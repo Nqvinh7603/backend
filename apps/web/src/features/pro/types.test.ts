@@ -45,13 +45,13 @@ describe("pricing from 13/12/2026 (copy)", () => {
     expect(proStrings("vi").perMonths(1)).toBe("1 tháng");
   });
 
-  it("Given the launch-week bonus, Then the line is the owner's copy; the policy lines promise no response time", () => {
+  it("Given the launch-week bonus, Then the line is the owner's copy; no refund guarantee anywhere in the Pro copy", () => {
     expect(proStrings("vi").bonus(1)).toBe("Mua gói 3 tháng trước 12/12: tặng thêm 1 tháng");
-    expect(proStrings("vi").refund).toBe("Hoàn tiền trong 7 ngày nếu không hài lòng, không cần lý do — gửi email kèm mã đơn.");
+    expect(proStrings("vi").noRenewal).toBe("Không tự gia hạn, không trừ tiền định kỳ.");
     for (const locale of ["vi", "en"] as const) {
       const text = proStrings(locale);
       expect(text.noRenewal).toMatch(/renewal|gia hạn/);
-      expect(`${text.refund} ${text.noRenewal}`).not.toMatch(/24|48/);
+      expect(JSON.stringify(text.checkout.trust(true, "a@b.c"))).not.toMatch(/không cần lý do|no questions asked|Hoàn tiền trong 7|Full refund/);
     }
   });
 });

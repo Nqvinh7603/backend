@@ -94,13 +94,12 @@ describe("Pro sections", () => {
     for (const text of ["## Pro", "Request Pro", "cf-ipcountry", "90 days", "60 different Pro questions", "at most 5 years", "VietQR"]) expect(en).toContain(text);
   });
 
-  it("Given both languages, Then the terms state the 13/12 prices, the 24-hour order expiry, no auto-renewal and the 7-day no-questions refund", () => {
+  it("Given both languages, Then the terms state the 13/12 prices, the 24-hour order expiry, no auto-renewal and the 7-day refund contact", () => {
     const vi = legalDoc("vi", "terms").body;
     const en = legalDoc("en", "terms").body;
-    for (const text of ["13/12/2026", "45.000đ", "109.000đ", "199.000đ", "299.000đ", "24 giờ", "hoàn đủ trong 7 ngày", "không cần lý do", "kèm mã đơn", "không trừ tiền định kỳ", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
-    for (const text of ["13 December 2026", "45,000 VND", "109,000 VND", "199,000 VND", "299,000 VND", "24 hours", "within 7 days", "no questions asked", "order code", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
-    // Không hứa thời gian trả lời, không còn câu "xét từng trường hợp" mâu thuẫn với hoàn tiền không cần lý do.
-    for (const body of [vi, en]) expect(body).not.toMatch(/24h|48h|48 giờ|48 hours|xem xét riêng|handled individually/);
-    expect(legalDoc("vi", "privacy").body).not.toContain("không hoàn tiền.");
+    for (const text of ["13/12/2026", "45.000đ", "109.000đ", "199.000đ", "299.000đ", "24 giờ", "7 ngày", "xem xét riêng", "không trừ tiền định kỳ", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
+    for (const text of ["13 December 2026", "45,000 VND", "109,000 VND", "199,000 VND", "299,000 VND", "24 hours", "7 days", "handled individually", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
+    // Không hứa hoàn tiền vô điều kiện, không hứa thời gian trả lời.
+    for (const body of [vi, en]) expect(body).not.toMatch(/24h|48h|48 giờ|48 hours|không cần lý do|no questions asked/);
   });
 });

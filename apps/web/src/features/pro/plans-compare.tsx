@@ -175,7 +175,7 @@ const MOBILE_ORDER: Record<Tier, string> = { member: "max-md:order-1", pro: "max
 export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null }) {
   const t = strings(locale, free, pro);
   const shared = proStrings(locale);
-  const policy = [shared.noRenewal, shared.refund];
+  const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
   const plans = usePlans(locale, initialPlans);
   const current: Tier | null = isLoading ? null : !user ? "guest" : isProUser(user) ? "pro" : "member";

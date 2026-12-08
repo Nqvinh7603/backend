@@ -135,7 +135,7 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 - **Sửa:** bật hay tắt email ưu đãi và email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
 - **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
   - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, mã giới thiệu, khoá IDE, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
-  - Thời hạn Pro còn lại bị huỷ. Muốn hoàn tiền (trong 7 ngày kể từ khi thanh toán), gửi email kèm mã đơn trước khi xoá.
+  - Thời hạn Pro còn lại bị huỷ, không hoàn tiền.
   - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó).
   - Bạn nhận một email xác nhận đã xoá. Chủ site và quản trị viên phải được hạ vai trò trước khi tự xoá.
   - Không tự xoá được thì gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}). Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
@@ -268,7 +268,7 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 - **Correct it:** turn offer emails and new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
 - **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google within the 10 minutes before. Deletion takes effect at once and cannot be undone:
   - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, your referral code, IDE tokens, every sign-in session and the session cookies in the browser you use.
-  - Any remaining Pro time is forfeited. For a refund (within 7 days of paying), email your order code before deleting.
+  - Any remaining Pro time is forfeited, with no refund.
   - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed).
   - You get one email confirming the deletion. Site owners and admins must be demoted before they can delete themselves.
   - If you cannot do it yourself, email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address. Progress kept in your browser you can clear yourself by clearing the site's data.
@@ -301,7 +301,7 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 - Có Pro bằng ba cách: gửi **Xin mở Pro** (miễn phí, người vận hành duyệt bằng tay, có thể từ chối mà không cần nêu lý do), được quản trị viên tặng hay kèm lời mời, hoặc mua.
 - **Giá:** từ 00:00 ngày 13/12/2026 (giờ Việt Nam): gói 1 tháng 45.000đ, 3 tháng 109.000đ, 12 tháng 199.000đ, trọn đời 299.000đ. Trước đó, giá và ưu đãi ra mắt ghi ở trang [Gói và quyền lợi](/pro/); gói 3 tháng trả tiền trước 13/12/2026 được tặng thêm 1 tháng. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
 - **Thanh toán:** chuyển khoản qua mã VietQR (mọi ứng dụng ngân hàng hoặc MoMo) tới tài khoản NGUYEN QUANG VINH, ghi đúng mã đơn ở nội dung chuyển khoản. Đơn chưa trả hết hạn sau 24 giờ. Pro bắt đầu sau khi người vận hành xác nhận đã nhận tiền (bằng tay, thường trong ngày); đang có Pro thì thời hạn được cộng nối tiếp.
-- **Hoàn tiền:** không hài lòng thì được hoàn đủ trong 7 ngày kể từ khi thanh toán, không cần lý do: gửi email tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) kèm mã đơn. Chuyển sai số tiền hay sai nội dung cũng liên hệ địa chỉ này.
+- **Hoàn tiền:** gửi email tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) trong 7 ngày kể từ khi thanh toán; mỗi trường hợp được xem xét riêng. Chuyển sai số tiền hay sai nội dung cũng liên hệ địa chỉ này.
 - **Không tự gia hạn:** trả một lần cho cả kỳ, không trừ tiền định kỳ. Hết kỳ, tài khoản trở về thành viên thường.
 - **Pro là của riêng bạn:** không cho người khác dùng chung tài khoản, không tải hàng loạt, chép lại hay đăng lại đáp án ở nơi khác. Mỗi ngày mở được tối đa 60 câu Pro khác nhau. Đáp án câu Pro hiện mờ email của bạn và chặn chép chữ, để truy được nguồn khi nội dung bị đăng lại.
 - Site ghi nhật ký xem đáp án Pro như ở trang [Quyền riêng tư](/privacy/). Khi có dấu hiệu dùng chung hay tải hàng loạt, người vận hành có thể thu hồi Pro; thu hồi vì lạm dụng thì không hoàn tiền.
@@ -388,7 +388,7 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 - You get Pro in one of three ways: send a **Request Pro** (free; the operator decides by hand and may decline without giving a reason), receive it from an admin or with an invitation, or buy it.
 - **Prices:** from 00:00 on 13 December 2026 (Vietnam time): 1 month for 45,000 VND, 3 months for 109,000 VND, 12 months for 199,000 VND, lifetime for 299,000 VND. Before then, prices and the launch offer are on the [Plans](/en/pro/) page; a 3-month plan paid before 13 December 2026 gets 1 extra month. Prices may change; an order keeps the price it was created with.
 - **Payment:** bank transfer with a VietQR code (any banking app or MoMo) to the account NGUYEN QUANG VINH, with the order code exactly as the transfer memo. Unpaid orders expire after 24 hours. Pro starts once the operator confirms the money arrived (by hand, usually the same day); if you already have Pro, the new period is added on top.
-- **Refunds:** not happy? You get a full refund within 7 days of paying, no questions asked: email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) with your order code. Use the same address if you sent the wrong amount or memo.
+- **Refunds:** email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) within 7 days of paying; each case is handled individually. Use the same address if you sent the wrong amount or memo.
 - **No auto-renewal:** one payment per period, no recurring charge. When the period ends, the account goes back to a regular membership.
 - **Pro is personal:** do not share your account, bulk-download, copy or republish answers elsewhere. You can open at most 60 different Pro questions per day. Pro answers carry a faint overlay of your email and block text copying, so republished content can be traced.
 - The site keeps a Pro answer view log as described in the [Privacy policy](/en/privacy/). When there are signs of account sharing or bulk downloading, the operator may revoke Pro; Pro revoked for abuse is not refunded.

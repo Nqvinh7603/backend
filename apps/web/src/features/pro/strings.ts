@@ -31,8 +31,7 @@ const strings = {
     perMonths: (months: number) => `${months} tháng`,
     // Tuần ra mắt (đến hết 12/12/2026): API chỉ gửi bonusMonths > 0 trong tuần đó, nên câu tự tắt khi hết hạn.
     bonus: (months: number) => `Mua gói 3 tháng trước 12/12: tặng thêm ${months} tháng`,
-    // Chính sách hiện ở /pro và trang thanh toán (chủ dự án duyệt 08/12/2026). Không hứa thời gian trả lời.
-    refund: "Hoàn tiền trong 7 ngày nếu không hài lòng, không cần lý do — gửi email kèm mã đơn.",
+    // Chính sách hiện ở /pro. Không hứa hoàn tiền vô điều kiện (chủ dự án 05/12 và 08/12/2026), không hứa thời gian trả lời.
     noRenewal: "Không tự gia hạn, không trừ tiền định kỳ.",
     lifetime: "trọn đời",
     request: {
@@ -110,7 +109,6 @@ const strings = {
         auto ? "Pro tự mở khi tiền về, thường dưới 1 phút. Không chờ ai duyệt." : "Pro mở ngay khi xác nhận đã nhận tiền, bạn nhận email báo.",
         "Chuyển qua VietQR (Napas 247): ngân hàng đối chiếu theo nội dung chuyển khoản, không nhập thông tin thẻ trên web.",
         "Trả một lần cho cả kỳ, không tự gia hạn, không trừ tiền định kỳ.",
-        "Hoàn tiền trong 7 ngày nếu không hài lòng, không cần lý do — gửi email kèm mã đơn.",
         `Chuyển rồi mà Pro chưa mở? Gửi email tới ${email} kèm mã đơn, xử lý trong ngày.`,
       ],
       voucher: {
@@ -168,7 +166,6 @@ const strings = {
     promo: (left: number) => `Launch offer — ${left} spots left`,
     perMonths: (months: number) => `${months} ${months === 1 ? "month" : "months"}`,
     bonus: (months: number) => `Buy the 3-month plan by 12/12: get ${months} extra month free`,
-    refund: "Not happy? Full refund within 7 days, no questions asked — email us your order code.",
     noRenewal: "No auto-renewal, no recurring charge.",
     lifetime: "lifetime",
     request: {
@@ -246,7 +243,6 @@ const strings = {
         auto ? "Pro opens by itself once the money arrives, usually within a minute. Nobody needs to approve it." : "Pro opens as soon as the payment is confirmed; you get an email.",
         "You pay by VietQR (Napas 247): the bank matches the transfer by its message, and you never enter card details on this site.",
         "One payment per period: no auto-renewal, no recurring charge.",
-        "Not happy? Full refund within 7 days, no questions asked — email us your order code.",
         `Paid but Pro is not open yet? Email ${email} with your order code; it is handled the same day.`,
       ],
       voucher: {
