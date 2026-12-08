@@ -21,7 +21,8 @@ import org.springframework.stereotype.Repository;
 public class InboxRepository {
 
 	/**
-	 * Both tables as (kind, id, pin, created_at, status, noise, expires_at), already narrowed by the search. noise = 1 for
+	 * Both tables as (kind, id, pin, created_at, status, noise, expires_at, amount_vnd), already narrowed by the search
+	 * and the created-at range [from, to). noise = 1 for
 	 * an order that needs nobody: replaced at checkout (switched plan / voucher), EXPIRED, or PENDING past its expiry.
 	 */
 	private static final String ROWS = """
@@ -30,15 +31,19 @@ public class InboxRepository {
 			         x.status,
 			         case when x.status = 'EXPIRED' or (x.status = 'CANCELLED' and x.cancel_reason = 'replaced')
 			                   or (x.status = 'PENDING' and x.expires_at <= :now) then 1 else 0 end as noise,
-			         x.expires_at
+			         x.expires_at, x.amount_vnd
 			  from payment_order x left join app_user u on u.id = x.user_id
 			  where (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar)
 			         or x.code = upper(cast(:raw as varchar)))
+			    and (cast(:from as timestamptz) is null or x.created_at >= cast(:from as timestamptz))
+			    and (cast(:to as timestamptz) is null or x.created_at < cast(:to as timestamptz))
 			  union all
 			  select 'REQUEST', x.id, case when x.status = 'PENDING' then 1 else 0 end, x.created_at, x.status, 0,
-			         cast(null as timestamptz)
+			         cast(null as timestamptz), 0
 			  from pro_request x join app_user u on u.id = x.user_id
 			  where (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar))
+			    and (cast(:from as timestamptz) is null or x.created_at >= cast(:from as timestamptz))
+			    and (cast(:to as timestamptz) is null or x.created_at < cast(:to as timestamptz))
 			)
 			""";
 
@@ -78,13 +83,16 @@ public class InboxRepository {
 	/** Real orders of the search, whatever the kind / status filter and the noise toggle (see {@link InboxPage.Summary}). */
 	public InboxPage.Summary summary(InboxQuery query, Instant now) {
 		return jdbc.sql(ROWS + """
-				select count(*) filter (where status = 'CONFIRMED') as paid,
-				       count(*) filter (where status = 'PENDING' and noise = 0) as pending,
-				       count(*) filter (where status = 'PAID_CLAIMED') as claimed
-				from inbox where kind = 'ORDER'
+				select count(*) filter (where kind = 'ORDER' and status = 'CONFIRMED') as paid,
+				       coalesce(sum(amount_vnd) filter (where kind = 'ORDER' and status = 'CONFIRMED'), 0) as revenue,
+				       count(*) filter (where kind = 'ORDER' and status = 'PENDING' and noise = 0) as pending,
+				       count(*) filter (where kind = 'ORDER' and status = 'PAID_CLAIMED') as claimed,
+				       count(*) filter (where kind = 'REQUEST' and status = 'PENDING') as requests
+				from inbox
 				""")
 			.params(params(query, now))
-			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("pending"), rs.getLong("claimed"), 0))
+			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("revenue"), rs.getLong("pending"),
+					rs.getLong("claimed"), rs.getLong("requests"), 0))
 			.single();
 	}
 
@@ -96,6 +104,8 @@ public class InboxRepository {
 		params.put("raw", query.q() == null ? null : query.q().strip());
 		params.put("kind", query.kind());
 		params.put("status", query.status());
+		params.put("from", query.from() == null ? null : Rows.ts(query.from()));
+		params.put("to", query.to() == null ? null : Rows.ts(query.to()));
 		return params;
 	}
 

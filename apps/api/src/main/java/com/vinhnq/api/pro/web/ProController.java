@@ -224,6 +224,18 @@ class ProController {
 			.body(view);
 	}
 
+	/**
+	 * The member's order history (newest first, at most {@link PaymentService#HISTORY_LIMIT}): paid, open and
+	 * cancelled orders; replaced and expired ones are left out. Open orders carry their QR ("Thanh toán tiếp").
+	 */
+	@GetMapping("/orders")
+	ResponseEntity<List<OrderBody>> orders(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(required = false) String locale,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		String lang = Views.locale(locale, acceptLanguage);
+		return noStore(payments.history(currentUser.of(principal).id()).stream().map(o -> view(o, lang)).toList());
+	}
+
 	@GetMapping("/orders/current")
 	ResponseEntity<OrderBody> current(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String locale,

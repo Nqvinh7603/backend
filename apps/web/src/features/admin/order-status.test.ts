@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isReplaced, orderStatusView, ordersSummary, shortVnTime } from "./order-status";
+import { amountGap, isReplaced, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, shortVnTime, timelineLabel, transferReason } from "./order-status";
 
 const now = Date.parse("2026-12-08T05:00:00Z"); // 12:00 giờ VN
 type Status = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -43,8 +43,38 @@ describe("order status helpers", () => {
     expect(shortVnTime("2026-01-31T17:03:00Z")).toBe("00:03 01/02");
   });
 
-  it("ordersSummary lists paid, waiting and claimed", () => {
+  it("ordersSummary lists paid (with revenue when known), waiting and claimed", () => {
     expect(ordersSummary({ paid: 3, pending: 16, claimed: 1 }, "vi")).toBe("Đã trả: 3 · Đang chờ: 16 · Báo đã chuyển: 1");
+    expect(ordersSummary({ paid: 2, revenueVnd: 278000, pending: 0, claimed: 0 }, "vi")).toBe("Đã trả: 2 (278.000đ) · Đang chờ: 0 · Báo đã chuyển: 0");
     expect(ordersSummary({ paid: 1000, pending: 0, claimed: 0 }, "en", (value) => value.toLocaleString("en"))).toBe("Paid: 1,000 · Waiting: 0 · Marked as paid: 0");
+  });
+});
+
+describe("orders tabs, transfers, timeline, CSV", () => {
+  it("Cần xử lý counts claimed orders, waiting requests and unmatched transfers", () => {
+    expect(orderTabCounts({ paid: 5, pending: 3, claimed: 1, requests: 2, unmatched: 4 })).toEqual({ action: 7, CONFIRMED: 5, PENDING: 3 });
+    expect(orderTabCounts({ paid: 0, pending: 0, claimed: 0 })).toEqual({ action: 0, CONFIRMED: 0, PENDING: 0 });
+    expect(orderTabCounts(undefined)).toEqual({});
+  });
+
+  it("amountGap is positive for overpay, negative for underpay, 0 when exact", () => {
+    expect(amountGap(80000, 79000)).toBe(1000);
+    expect(amountGap(70000, 79000)).toBe(-9000);
+    expect(amountGap(79000, 79000)).toBe(0);
+  });
+
+  it("labels transfer reasons and timeline kinds; unknown kinds stay readable", () => {
+    expect(transferReason("AMOUNT", "vi")).toBe("Lệch số tiền");
+    expect(timelineLabel("funnel.checkout_copied", "vi")).toBe("Chép thông tin");
+    expect(timelineLabel("audit.something.new", "en")).toBe("audit.something.new");
+  });
+
+  it("CSV escapes commas, quotes and formula starts, and keeps Vietnamese for Excel", () => {
+    const user = { id: 1, email: "a@b.com", name: "Nguyễn, \"Ba\"", rank: 0 };
+    const csv = ordersCsv([{ id: 1, code: "SRABCDE", user, plan: "PRO_3M", amountVnd: 39000, regularPriceVnd: 79000, months: 3, status: "CONFIRMED", createdAt: "2026-12-08T01:00:00Z", expiresAt: "", voucherCode: "=RAMAT", cancelReason: null, confirmedAt: "2026-12-08T01:05:00Z", providerRef: "sepay:1" }]);
+    const [header, row] = csv.replace("﻿", "").split("\r\n");
+    expect(csv.startsWith("﻿")).toBe(true);
+    expect(header).toBe("code,email,name,plan,amount_vnd,regular_vnd,status,cancel_reason,voucher,created_at,confirmed_at,provider_ref");
+    expect(row).toBe('SRABCDE,a@b.com,"Nguyễn, ""Ba""",PRO_3M,39000,79000,CONFIRMED,,"\'=RAMAT",2026-12-08T01:00:00Z,2026-12-08T01:05:00Z,sepay:1');
   });
 });

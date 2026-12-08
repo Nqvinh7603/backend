@@ -135,7 +135,7 @@ export function SegmentedTabs({ label, value, options, onChange }: { label: stri
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(option.value)}
-            className={cn("inline-flex h-full cursor-pointer items-center gap-1.5 px-3 text-ui font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
+            className={cn("inline-flex h-full cursor-pointer items-center gap-1.5 px-3 text-ui font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
           >
             {option.label}
             {option.count !== undefined && <span className={cn("text-meta tabular-nums", isActive ? "text-primary/80" : "text-muted-foreground/80")}>{option.count.toLocaleString()}</span>}
