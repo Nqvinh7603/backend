@@ -263,6 +263,7 @@ function PlanForm({ locale, plan, onSaved }: { locale: Locale; plan: ProPlan; on
   const [active, setActive] = useState(plan.active);
   const save = useSave(text);
   const id = `plan-${plan.code}`;
+  const isDayPlan = (plan.days ?? 0) > 0;
 
   return (
     <form
@@ -270,8 +271,9 @@ function PlanForm({ locale, plan, onSaved }: { locale: Locale; plan: ProPlan; on
       onSubmit={(event) => {
         event.preventDefault();
         const priceVnd = toInt(price);
-        const monthCount = toInt(months);
-        if (!(priceVnd > 0) || !(monthCount > 0)) return save.fail(text.invalidNumber);
+        // Gói theo ngày: API giữ nguyên thời hạn (months 0), form không gửi số tháng nào khác.
+        const monthCount = isDayPlan ? 0 : toInt(months);
+        if (!(priceVnd > 0) || !(isDayPlan || monthCount > 0)) return save.fail(text.invalidNumber);
         void save.run(async () => {
           await api(`/admin/pro/plans/${plan.code}`, { method: "PUT", body: { code: plan.code, nameVi: nameVi.trim(), nameEn: nameEn.trim(), priceVnd, months: monthCount, active } });
           onSaved();
@@ -280,13 +282,13 @@ function PlanForm({ locale, plan, onSaved }: { locale: Locale; plan: ProPlan; on
     >
       <p className="flex items-baseline justify-between gap-3">
         <span className="font-mono text-ui font-semibold">{plan.code}</span>
-        <span className="text-meta text-muted-foreground tabular-nums">{formatVnd(plan.priceVnd)} · {plan.lifetime ? text.lifetime : text.months(plan.months)}</span>
+        <span className="text-meta text-muted-foreground tabular-nums">{formatVnd(plan.priceVnd)} · {plan.lifetime ? text.lifetime : (plan.days ?? 0) > 0 ? text.days(plan.days!) : text.months(plan.months)}</span>
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField id={`${id}-vi`} label={text.nameVi} value={nameVi} onChange={setNameVi} isRequired maxLength={80} />
         <TextField id={`${id}-en`} label={text.nameEn} value={nameEn} onChange={setNameEn} isRequired maxLength={80} />
         <NumberField id={`${id}-price`} label={text.price} value={price} onChange={setPrice} min={1000} />
-        {plan.lifetime ? <p className="self-end pb-2 text-meta text-muted-foreground">{text.lifetimeNote}</p> : <NumberField id={`${id}-months`} label={text.monthsLabel} value={months} onChange={setMonths} min={1} max={36} />}
+        {plan.lifetime || isDayPlan ? <p className="self-end pb-2 text-meta text-muted-foreground">{plan.lifetime ? text.lifetimeNote : text.daysNote(plan.days!)}</p> : <NumberField id={`${id}-months`} label={text.monthsLabel} value={months} onChange={setMonths} min={1} max={36} />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-ui text-foreground">

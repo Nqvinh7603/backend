@@ -3,7 +3,8 @@ export type Tier = "MEMBER" | "PRO";
 export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null };
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
 // bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number };
+// days > 0: gói tính theo ngày (Pro 7 ngày, từ 13/12/2026), months khi đó là 0. Thiếu (API cũ) = gói theo tháng.
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -15,6 +16,7 @@ export type ProOrder = {
   regularPriceVnd?: number;
   promo?: boolean;
   months: number;
+  days?: number;
   status: OrderStatus;
   createdAt: string;
   expiresAt: string;
@@ -68,9 +70,18 @@ export const LIFETIME_PLAN = "PRO_LIFE";
 
 export const isLifetime = (plan: Pick<ProPlan, "lifetime">) => plan.lifetime === true;
 
+// Gói tính theo ngày (Pro 7 ngày): không có "giá mỗi tháng", không được tặng tháng ra mắt.
+export const isDayPlan = (plan: Pick<ProPlan, "days">) => (plan.days ?? 0) > 0;
+
+// Độ dài gói tính bằng ngày để so ngắn dài (tháng ≈ 30 ngày); trọn đời là vô hạn.
+function planLength(plan: ProPlan) {
+  if (isLifetime(plan)) return Infinity;
+  return isDayPlan(plan) ? plan.days! : plan.months * 30;
+}
+
 // Gói có thời hạn trước (ngắn → dài), gói trọn đời cuối cùng: thứ tự hiện trên trang so sánh và trang thanh toán.
 export function planOrder(a: ProPlan, b: ProPlan) {
-  return (isLifetime(a) ? Infinity : a.months) - (isLifetime(b) ? Infinity : b.months);
+  return planLength(a) - planLength(b);
 }
 
 // Giá thấp nhất mỗi tháng để ghi trên nút "Mở khoá Pro" (vd. "từ 16.583đ/tháng" thì khó đọc: làm tròn xuống nghìn).

@@ -132,7 +132,7 @@ export type MailCampaign = {
 export type CampaignPage = { items: MailCampaign[]; total: number };
 export type CampaignResults = { clicks: number; signups: number; unsubscribes: number; paidOrders: number; failures: { error: string; count: number }[] };
 export type AudienceCount = { recipients: number; overCap: number };
-export type RunningOffer = { key: string; code?: string | null; planCode: string; months: number; lifetime: boolean; priceVnd: number; regularVnd: number; endsAt?: string | null; daysLeft?: number | null };
+export type RunningOffer = { key: string; code?: string | null; planCode: string; months: number; days?: number; lifetime: boolean; priceVnd: number; regularVnd: number; endsAt?: string | null; daysLeft?: number | null };
 
 export const CAMPAIGN_FILTER_TYPES = ["all", ...CAMPAIGN_TYPES] as const;
 export const CAMPAIGN_FILTER_STATUSES = ["all", ...CAMPAIGN_STATUSES] as const;

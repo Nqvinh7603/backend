@@ -143,7 +143,7 @@ function OrderBody({ locale, text, order, statusLabel, pinned }: { locale: Local
         <span className="block text-meta text-muted-foreground">{text.codeNote}</span>
       </Row>
       <Row label={text.plan}>
-        {order.plan} · {order.plan === LIFETIME_PLAN ? pro.lifetime : pro.months(order.months)}
+        {order.plan} · {order.plan === LIFETIME_PLAN ? pro.lifetime : (order.days ?? 0) > 0 ? pro.days(order.days!) : pro.months(order.months)}
       </Row>
       <Row label={text.amount}>
         <span className="font-semibold tabular-nums">{formatVnd(order.amountVnd)}</span>

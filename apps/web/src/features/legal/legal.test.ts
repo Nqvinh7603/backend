@@ -97,8 +97,8 @@ describe("Pro sections", () => {
   it("Given both languages, Then the terms state the 13/12 prices, the 24-hour order expiry, no auto-renewal and the 7-day refund contact", () => {
     const vi = legalDoc("vi", "terms").body;
     const en = legalDoc("en", "terms").body;
-    for (const text of ["13/12/2026", "45.000đ", "109.000đ", "199.000đ", "299.000đ", "24 giờ", "7 ngày", "xem xét riêng", "không trừ tiền định kỳ", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
-    for (const text of ["13 December 2026", "45,000 VND", "109,000 VND", "199,000 VND", "299,000 VND", "24 hours", "7 days", "handled individually", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
+    for (const text of ["13/12/2026", "19.000đ", "45.000đ", "109.000đ", "199.000đ", "299.000đ", "24 giờ", "7 ngày", "xem xét riêng", "không trừ tiền định kỳ", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
+    for (const text of ["13 December 2026", "19,000 VND", "45,000 VND", "109,000 VND", "199,000 VND", "299,000 VND", "24 hours", "7 days", "handled individually", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
     // Không hứa hoàn tiền vô điều kiện, không hứa thời gian trả lời.
     for (const body of [vi, en]) expect(body).not.toMatch(/24h|48h|48 giờ|48 hours|không cần lý do|no questions asked/);
   });
