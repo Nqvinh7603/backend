@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { ProCheckout } from "@/features/pro/checkout";
+import { ProGiftBox } from "@/features/pro/gift-box";
 import { proStrings } from "@/features/pro/strings";
 import { ProReferralLine } from "@/features/referral/referral-banner";
 import { isLocale } from "@/lib/i18n";
@@ -11,7 +12,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/me/pro">):
   return isLocale(lang) ? { title: proStrings(lang).checkout.title, robots: { index: false, follow: false } } : {};
 }
 
-// Mở khoá Pro: chọn gói, thanh toán VietQR, hoặc xin mở Pro miễn phí. Nằm dưới /me nên đã cần đăng nhập (proxy.ts).
+// Mở khoá Pro: mã tặng Pro (?gift=), chọn gói, thanh toán VietQR, hoặc xin mở Pro miễn phí. Nằm dưới /me nên đã cần đăng nhập (proxy.ts).
 export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -19,6 +20,7 @@ export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
   return (
     <PageBody className="max-w-[48rem]">
       <PageHeader title={text.title} lead={text.lead} />
+      <ProGiftBox locale={lang} />
       <ProCheckout locale={lang} />
       <ProReferralLine locale={lang} />
     </PageBody>
