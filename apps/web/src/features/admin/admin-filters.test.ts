@@ -35,7 +35,7 @@ describe("People table URL state", () => {
 describe("Orders table URL state", () => {
   it("Given no query, Then All kinds and statuses", () => {
     const view = readOrdersView(params(""));
-    expect(view).toEqual({ kind: "all", status: "all", query: "", noise: false, paging: { size: 50, page: 1 } });
+    expect(view).toEqual({ kind: "all", status: "all", query: "", noise: false, from: "", to: "", paging: { size: 50, page: 1 } });
     expect(inboxPath(view)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&page=0&size=50");
   });
 
@@ -45,6 +45,12 @@ describe("Orders table URL state", () => {
     expect(shown.noise).toBe(true);
     expect(inboxPath(shown)).toBe("/admin/pro/inbox?kind=ALL&status=ALL&page=0&size=50&noise=true");
     expect(readOrdersView(params("noise=yes")).noise).toBe(false);
+  });
+
+  it("Given a date range, Then the inbox API gets it; malformed days are dropped", () => {
+    const view = readOrdersView(params("from=2026-12-01&to=2026-12-08&status=CONFIRMED"));
+    expect(inboxPath(view)).toBe("/admin/pro/inbox?kind=ALL&status=CONFIRMED&page=0&size=50&from=2026-12-01&to=2026-12-08");
+    expect(readOrdersView(params("from=01/12/2026&to=2026-13-45"))).toMatchObject({ from: "", to: "" });
   });
 
   it("Given needs-action requests, a search and page 3 of 25, Then the inbox API query (page 0-based)", () => {
