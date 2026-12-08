@@ -8,6 +8,8 @@ export type LaunchOffer = {
   code?: string | null;
   planCode: string;
   months: number;
+  // > 0: gói theo ngày (months khi đó là 0). API cũ không có.
+  days?: number;
   lifetime?: boolean;
   priceVnd: number;
   regularVnd: number;
@@ -27,6 +29,7 @@ export function parseOffer(value: unknown): LaunchOffer | null {
     code: typeof o.code === "string" ? o.code : null,
     planCode: o.planCode,
     months: o.months,
+    days: typeof o.days === "number" ? o.days : 0,
     lifetime: o.lifetime === true,
     priceVnd: o.priceVnd,
     regularVnd: o.regularVnd,
@@ -45,7 +48,7 @@ export function isOfferCardVisible(offer: LaunchOffer | null, dismissedKey: stri
 
 const copy = {
   vi: {
-    plan: (offer: LaunchOffer) => (offer.lifetime ? "Pro trọn đời" : `${offer.months} tháng Pro`),
+    plan: (offer: LaunchOffer) => (offer.lifetime ? "Pro trọn đời" : (offer.days ?? 0) > 0 ? `${offer.days} ngày Pro` : `${offer.months} tháng Pro`),
     days: (days: number) => `còn ${days} ngày`,
     title: (price: string, plan: string, days: string | null) => `Ưu đãi ${price} / ${plan}${days ? ` ${days}` : ""}`,
     body: "Giữ tiến độ bạn đã học: mở toàn bộ đáp án chuyên sâu, ôn và chạy code không giới hạn lượt.",
@@ -56,7 +59,7 @@ const copy = {
     lockLine: (price: string, plan: string, days: number) => `${price} / ${plan}, còn ${days} ngày`,
   },
   en: {
-    plan: (offer: LaunchOffer) => (offer.lifetime ? "lifetime Pro" : `${offer.months} months of Pro`),
+    plan: (offer: LaunchOffer) => (offer.lifetime ? "lifetime Pro" : (offer.days ?? 0) > 0 ? `${offer.days} days of Pro` : `${offer.months} months of Pro`),
     days: (days: number) => (days === 1 ? "last day" : `${days} days left`),
     title: (price: string, plan: string, days: string | null) => `${price} for ${plan}${days ? `, ${days}` : ""}`,
     body: "Keep the progress you have made: every in-depth answer, unlimited review and code runs.",

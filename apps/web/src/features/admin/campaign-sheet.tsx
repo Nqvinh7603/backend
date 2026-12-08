@@ -353,7 +353,7 @@ function OfferBox({ locale, t }: { locale: Locale; t: CampaignStrings }) {
         <p className="bg-warning-bg px-4 py-3 text-ui text-warning">{t.sheet.offerNone}</p>
       ) : (
         <div className="flex flex-col gap-1 border border-border px-4 py-3">
-          <p className="text-item text-foreground">{t.sheet.offerPrice(data.lifetime ? t.sheet.lifetime : t.sheet.months(data.months), vnd.format(data.priceVnd), vnd.format(data.regularVnd))}</p>
+          <p className="text-item text-foreground">{t.sheet.offerPrice(data.lifetime ? t.sheet.lifetime : (data.days ?? 0) > 0 ? t.sheet.days(data.days!) : t.sheet.months(data.months), vnd.format(data.priceVnd), vnd.format(data.regularVnd))}</p>
           <p className="text-ui text-nav-foreground">{data.code ? t.sheet.offerCode(data.code) : t.sheet.offerAuto}</p>
           <p className="text-meta text-muted-foreground">{data.endsAt ? t.sheet.offerEnds(data.daysLeft ?? 0, day.format(new Date(Date.parse(data.endsAt) - 1))) : t.sheet.offerOpen}</p>
         </div>

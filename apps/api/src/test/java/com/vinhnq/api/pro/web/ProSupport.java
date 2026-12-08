@@ -25,6 +25,15 @@ abstract class ProSupport extends IntegrationTestSupport {
 	@Autowired
 	TransactionTemplate tx;
 
+	/**
+	 * Plans first sold on 13/12/2026 (V40, V43) stay off unless a test turns them on, so the plan lists other tests
+	 * read do not change once the real date passes the switch.
+	 */
+	@org.junit.jupiter.api.BeforeEach
+	void plansFromTheSwitchOff() {
+		jdbc.update("update pro_plan set active = false where code in ('PRO_1M', 'PRO_7D')");
+	}
+
 	AppUser proUser() {
 		AppUser user = existingUser();
 		grant(user, null);

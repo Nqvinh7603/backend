@@ -163,7 +163,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                         <Buyer name={item.order.user.name} email={item.order.user.email} />
                       </TableCell>
                       <TableCell className="text-ui whitespace-nowrap text-muted-foreground">
-                        {item.order.plan} · {item.order.plan === LIFETIME_PLAN ? pro.lifetime : pro.months(item.order.months)}
+                        {item.order.plan} · {item.order.plan === LIFETIME_PLAN ? pro.lifetime : (item.order.days ?? 0) > 0 ? pro.days(item.order.days!) : pro.months(item.order.months)}
                         {item.order.promo && <span className="ml-1 text-primary">· {pro.promo}</span>}
                       </TableCell>
                       <TableCell className="text-right text-ui font-semibold whitespace-nowrap tabular-nums">{formatVnd(item.order.amountVnd)}</TableCell>

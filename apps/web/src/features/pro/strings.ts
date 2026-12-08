@@ -29,6 +29,11 @@ const strings = {
     },
     promo: (left: number) => `Ưu đãi ra mắt — còn ${left} suất`,
     perMonths: (months: number) => `${months} tháng`,
+    perDays: (days: number) => `${days} ngày`,
+    // Dòng dưới giá từng gói ở /pro và trang thanh toán (chủ dự án 08/12/2026, từ 13/12).
+    popular: "Phổ biến nhất",
+    cram: "Ôn cấp tốc trước buổi phỏng vấn",
+    cheaperThan: "rẻ hơn 1 ly trà sữa mỗi tháng",
     // Tuần ra mắt (đến hết 12/12/2026): API chỉ gửi bonusMonths > 0 trong tuần đó, nên câu tự tắt khi hết hạn.
     bonus: (months: number) => `Mua gói 3 tháng trước 12/12: tặng thêm ${months} tháng`,
     // Chính sách hiện ở /pro. Không hứa hoàn tiền vô điều kiện (chủ dự án 05/12 và 08/12/2026), không hứa thời gian trả lời.
@@ -170,6 +175,10 @@ const strings = {
     },
     promo: (left: number) => `Launch offer — ${left} spots left`,
     perMonths: (months: number) => `${months} ${months === 1 ? "month" : "months"}`,
+    perDays: (days: number) => `${days} ${days === 1 ? "day" : "days"}`,
+    popular: "Most popular",
+    cram: "Cram before an interview",
+    cheaperThan: "less than a coffee a month",
     bonus: (months: number) => `Buy the 3-month plan by 12/12: get ${months} extra month free`,
     noRenewal: "No auto-renewal, no recurring charge.",
     lifetime: "lifetime",

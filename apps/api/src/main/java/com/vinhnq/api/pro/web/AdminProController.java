@@ -239,7 +239,7 @@ class AdminProController {
 
 	/** One order row; {@code providerRef} is the bank feed's transaction id, null until matched. */
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
-			boolean promo, int months, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
+			boolean promo, int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef) {
 	}
 
@@ -273,8 +273,9 @@ class AdminProController {
 		return mapper.order(payments.cancel(actor(principal), code.toUpperCase(Locale.ROOT), body.reason()));
 	}
 
+	/** {@code days} (read only) > 0: a day-based plan; its {@code months} stays 0 whatever a PUT sends. */
 	record PlanBody(String code, @NotBlank @Size(max = 80) String nameVi, @NotBlank @Size(max = 80) String nameEn,
-			@NotNull Integer priceVnd, @NotNull Integer months, @NotNull Boolean active, Boolean lifetime,
+			@NotNull Integer priceVnd, @NotNull Integer months, Integer days, @NotNull Boolean active, Boolean lifetime,
 			java.time.Instant availableFrom, Integer nextPriceVnd, java.time.Instant nextPriceFrom) {
 	}
 

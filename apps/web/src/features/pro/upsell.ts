@@ -1,4 +1,4 @@
-import { effectivePrice, isLifetime, type ProPlan, type ProStatus, type TrialAllowance, type TrialCount } from "./types";
+import { effectivePrice, isDayPlan, isLifetime, type ProPlan, type ProStatus, type TrialAllowance, type TrialCount } from "./types";
 
 // Lúc nào mời Pro và mời thế nào (05/12/2026, kế hoạch kích hoạt): thành viên chưa Pro có lượt dùng thử mỗi ngày (giờ Việt Nam),
 // API đếm và chặn; ở đây chỉ chọn chữ và nút cho đúng tình huống. Không khoá thêm nội dung nào đang miễn phí.
@@ -32,7 +32,8 @@ export function preferredPlan(plans: ProPlan[], now?: number): ProPlan | undefin
   const promo = plans.find((plan) => effectivePrice(plan, now).isPromo);
   if (promo) return promo;
   // Gói trọn đời không có "giá mỗi tháng": chỉ chọn sẵn khi không còn gói có thời hạn nào.
-  const timed = plans.filter((plan) => !isLifetime(plan));
+  // Gói theo ngày cũng không có "giá mỗi tháng" (Pro 7 ngày là gói ôn gấp, không chọn sẵn).
+  const timed = plans.filter((plan) => !isLifetime(plan) && !isDayPlan(plan));
   if (!timed.length) return plans[0];
   return [...timed].sort((a, b) => effectivePrice(a, now).price / a.months - effectivePrice(b, now).price / b.months)[0];
 }

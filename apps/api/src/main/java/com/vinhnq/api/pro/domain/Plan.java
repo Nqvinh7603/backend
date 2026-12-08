@@ -4,12 +4,13 @@ import com.vinhnq.api.shared.domain.InvalidInputException;
 import java.time.Instant;
 
 /**
- * A paid plan (price in whole VND). {@code lifetime}: Pro with no end date; {@code months} is then a placeholder kept
- * for older readers and never used. {@code nextPriceVnd} becomes the price at {@code nextPriceFrom} (both null = no
+ * A paid plan (price in whole VND). It lasts {@code months} or, when {@code days} > 0, that many days ({@code months}
+ * is then 0). {@code lifetime}: Pro with no end date; {@code months} is then a placeholder kept for older readers and
+ * never used. {@code nextPriceVnd} becomes the price at {@code nextPriceFrom} (both null = no
  * change scheduled); {@code availableFrom}: not sold before that instant (null = always). Read through
  * {@link #asOf(Instant)}, so the switch happens by the clock, with no deploy.
  */
-public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, boolean active,
+public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
 		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom) {
 
 	/** This plan as it is sold at {@code at}: a scheduled price whose time has come is the price. */
@@ -17,7 +18,15 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		if (nextPriceFrom == null || nextPriceVnd == null || at.isBefore(nextPriceFrom)) {
 			return this;
 		}
-		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, active, lifetime, availableFrom, null, null);
+		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, days, active, lifetime, availableFrom, null, null);
+	}
+
+	/**
+	 * Lasts a number of days ({@code days}), not months. Such a plan is never covered by a voucher that does not name
+	 * it, and never gets the launch bonus.
+	 */
+	public boolean dayBased() {
+		return days > 0;
 	}
 
 	/** Active and past its first day of sale. */
@@ -33,7 +42,8 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		return "en".equals(locale) ? nameEn : nameVi;
 	}
 
-	public static void validate(String nameVi, String nameEn, int priceVnd, int months) {
+	/** {@code dayBased}: the plan lasts days (its months stay 0, the days are not editable). */
+	public static void validate(String nameVi, String nameEn, int priceVnd, int months, boolean dayBased) {
 		if (nameVi == null || nameVi.isBlank() || nameVi.length() > 80 || nameEn == null || nameEn.isBlank()
 				|| nameEn.length() > 80) {
 			throw new InvalidInputException("Plan names are required (at most 80 characters)");
@@ -41,7 +51,7 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		if (priceVnd < MIN_PRICE || priceVnd > MAX_PRICE) {
 			throw new InvalidInputException("priceVnd must be between " + MIN_PRICE + " and " + MAX_PRICE);
 		}
-		if (months < 1 || months > 36) {
+		if (!dayBased && (months < 1 || months > 36)) {
 			throw new InvalidInputException("months must be between 1 and 36");
 		}
 	}

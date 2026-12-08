@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 import { proStrings } from "./strings";
-import { formatVnd, type ProPlan } from "./types";
+import { formatVnd, isDayPlan, type ProPlan } from "./types";
 import { percentOff, planPrice, type VoucherQuote } from "./voucher";
 
 // Giá một gói: giá đang áp (đậm), giá thường gạch ngang + "Ưu đãi ra mắt — còn N suất" khi còn ưu đãi.
@@ -14,7 +14,7 @@ export function PriceTag({ locale, plan, className, quote }: { locale: Locale; p
     <span className={className}>
       <span className="font-bold text-foreground tabular-nums">{formatVnd(price.price)}</span>
       {price.price < price.regular && <s className="ml-2 text-muted-foreground tabular-nums">{formatVnd(price.regular)}</s>}
-      <span className="ml-1.5 text-muted-foreground">/ {plan.lifetime ? text.lifetime : text.perMonths(plan.months)}</span>
+      <span className="ml-1.5 text-muted-foreground">/ {plan.lifetime ? text.lifetime : isDayPlan(plan) ? text.perDays(plan.days!) : text.perMonths(plan.months)}</span>
       {price.applied === "voucher" && <span className="mt-0.5 block text-meta font-semibold text-primary">{v.appliedPlan(percentOff(price.price, price.regular))}</span>}
       {price.applied === "promo" && line?.voucherVnd != null && <span className="mt-0.5 block text-meta font-semibold text-primary">{v.promoBetterPlan}</span>}
       {price.applied === "promo" && line?.voucherVnd == null && price.remaining > 0 && <span className="mt-0.5 block text-meta font-semibold text-primary">{text.promo(price.remaining)}</span>}

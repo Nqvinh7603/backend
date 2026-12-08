@@ -8,9 +8,12 @@ import { api } from "@/features/api/client";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { planNote, POPULAR_PLAN } from "./plan-note";
+import { PlanNoteLines, PopularBadge } from "./plan-note-view";
 import { PriceTag } from "./price-tag";
 import { proStrings } from "./strings";
 import { cheapestPlan, planOrder, type ProPlan } from "./types";
+import { planPrice } from "./voucher";
 
 // Trang /pro (01/12/2026, chủ dự án: "feature so sánh kiểu pricing"): ba cột Khách · Thành viên · Pro, rồi bảng quyền lợi.
 // Công khai và lập chỉ mục. Giá lấy từ GET /api/pro/plans (công khai, có ưu đãi đang chạy); "Gói hiện tại" theo
@@ -183,7 +186,8 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
   const isGuest = !user;
   const sorted = plans ? [...plans].sort(planOrder) : [];
   const hasLifetime = sorted.some((plan) => plan.lifetime);
-  const cheapest = plans?.length ? cheapestPlan(plans) : null;
+  // Giá in to: gói "Phổ biến nhất" khi đang bán, không thì gói rẻ nhất.
+  const featured = sorted.find((plan) => plan.code === POPULAR_PLAN) ?? (plans?.length ? cheapestPlan(plans) : null);
   const href: Record<Tier, string> = {
     guest: localePath(locale, "/interview/"),
     member: `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`,
@@ -208,16 +212,25 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
                   plans === null ? (
                     <span className="text-ui text-muted-foreground">{t.loadingPrice}</span>
                   ) : (
-                    <div className="grid gap-2">
-                      {sorted.map((plan) => (
-                        <PriceTag key={plan.code} locale={locale} plan={plan} className={cn("block", plan === cheapest ? "text-subhead" : "text-ui")} />
-                      ))}
+                    <div className="grid gap-3">
+                      {sorted.map((plan) => {
+                        const note = planNote(plan, planPrice(plan).price, locale);
+                        return (
+                          <div key={plan.code}>
+                            <div className="flex items-start justify-between gap-2">
+                              <PriceTag locale={locale} plan={plan} className={cn("block", plan === featured ? "text-subhead" : "text-ui")} />
+                              {note.popular && <PopularBadge locale={locale} className="mt-0.5 shrink-0" />}
+                            </div>
+                            <PlanNoteLines lines={note.lines} />
+                          </div>
+                        );
+                      })}
                     </div>
                   )
                 ) : (
                   <span className="text-subhead font-bold text-foreground">{"price" in info ? info.price : ""}</span>
                 )}
-                <p className="mt-1 text-meta text-muted-foreground">{info.note}</p>
+                <p className={cn("text-meta text-muted-foreground", isPro ? "mt-3" : "mt-1")}>{info.note}</p>
               </div>
               {isPro && (
                 <ul className="mt-4 grid gap-1.5 text-meta text-muted-foreground">

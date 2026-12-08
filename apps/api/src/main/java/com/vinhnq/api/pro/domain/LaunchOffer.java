@@ -9,9 +9,9 @@ import java.time.temporal.ChronoUnit;
  * The Pro offer running now, as one member sees it: the voucher named in the active site banner, else the launch
  * promo. {@code key} identifies the offer for "dismissed" ({@code voucher:<code>} or {@code promo:<plan>:<last day>});
  * {@code code} is null for the promo (no code to type). {@code endsAt} null = no end date, then {@code daysLeft} is
- * null too. {@code card}: the Today card may show (the member tried Pro or hit a Pro lock, and has not closed it).
+ * null too. {@code days} > 0: a day-based plan ({@code months} is then 0). {@code card}: the Today card may show (the member tried Pro or hit a Pro lock, and has not closed it).
  */
-public record LaunchOffer(String key, String code, String planCode, int months, boolean lifetime, int priceVnd,
+public record LaunchOffer(String key, String code, String planCode, int months, int days, boolean lifetime, int priceVnd,
 		int regularVnd, Instant endsAt, Integer daysLeft, boolean card) {
 
 	/**
@@ -27,7 +27,7 @@ public record LaunchOffer(String key, String code, String planCode, int months, 
 	}
 
 	public LaunchOffer withCard(boolean show) {
-		return new LaunchOffer(key, code, planCode, months, lifetime, priceVnd, regularVnd, endsAt, daysLeft, show);
+		return new LaunchOffer(key, code, planCode, months, days, lifetime, priceVnd, regularVnd, endsAt, daysLeft, show);
 	}
 
 }

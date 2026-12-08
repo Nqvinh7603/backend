@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, planDetail, remainingMs, shouldAutoCreate, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
+import { planNote, POPULAR_PLAN } from "./plan-note";
+import { PlanNoteLines, PopularBadge } from "./plan-note-view";
 import { PriceTag } from "./price-tag";
 import { QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
@@ -130,7 +132,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
 
   const plans = status ? [...status.plans].sort(planOrder) : [];
   const openPlan = hasOpenOrder ? order.plan : null;
-  const plan = openPlan ?? (selected && plans.some((item) => item.code === selected) ? selected : null) ?? plans[0]?.code;
+  // Chọn sẵn gói "Phổ biến nhất" (3 tháng, như trước 13/12), không phải gói rẻ nhất xếp đầu (Pro 7 ngày).
+  const plan = openPlan ?? (selected && plans.some((item) => item.code === selected) ? selected : null) ?? (plans.find((item) => item.code === POPULAR_PLAN) ?? plans[0])?.code;
 
   async function createOrder(code: string, voucherCode?: string) {
     setState({ isBusy: true });
@@ -243,7 +246,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             </h2>
             <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
               {plans.map((item) => {
-                const price = planPrice(item, voucher.quote);
+                const note = planNote(item, planPrice(item, voucher.quote).price, locale);
                 const isActive = item.code === plan;
                 return (
                   <button
@@ -255,9 +258,12 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                     onClick={() => pick(item.code)}
                     className={cn("cursor-pointer border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
                   >
-                    <span className="block text-ui font-semibold text-foreground">{item.name}</span>
+                    <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
+                      {item.name}
+                      {note.popular && <PopularBadge locale={locale} />}
+                    </span>
                     <PriceTag locale={locale} plan={item} quote={voucher.quote} className="mt-0.5 block text-ui" />
-                    <span className="mt-0.5 block text-meta text-muted-foreground">{item.lifetime ? t.oneTimeShort : t.perMonth(formatVnd(Math.round(price.price / item.months / 1000) * 1000))}</span>
+                    <PlanNoteLines lines={note.lines} />
                   </button>
                 );
               })}
