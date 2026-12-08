@@ -73,6 +73,20 @@ class CommunityClickTest extends IntegrationTestSupport {
 				member.id())).containsExactly("pro");
 	}
 
+	/** Given the floating button and the sidebar entry (08/12/2026), when clicked, then each is stored under its own surface. */
+	@Test
+	void givenFabAndSidebar_whenClicking_thenStoredUnderTheirSurface() throws Exception {
+		AppUser member = existingUser();
+		for (String from : List.of("fab", "sidebar")) {
+			mvc.perform(click(from, randomIp(), BROWSER).with(signedInAs(member)))
+				.andExpect(status().isFound())
+				.andExpect(header().string("Location", INVITE));
+		}
+		assertThat(jdbc.queryForList(
+				"select detail from funnel_event where event = 'community_clicked' and user_id = ?", String.class,
+				member.id())).containsExactlyInAnyOrder("fab", "sidebar");
+	}
+
 	/** Given a missing or made-up surface, when clicked, then it is stored as other (never the raw value). */
 	@Test
 	void givenUnknownFrom_whenClicking_thenStoredAsOther() throws Exception {

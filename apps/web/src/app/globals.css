@@ -391,3 +391,9 @@ body:has([data-board]) .shell-content > footer { display: none; }
 .diff-code .tok-className { color: var(--tok-type); }
 .diff-code .tok-propertyName { color: var(--tok-keyword); }
 .diff-code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+/* Nút Discord nổi (features/community/community-fab.tsx): chân trang chừa chỗ dưới cùng để nút không đè dòng link
+   (điện thoại: trên thanh tab đáy 4rem + nút 3rem; máy tính: nút cao 2.5rem cách đáy 1.5rem). Chỉ khi nút đang hiện. */
+body:has(.community-fab) .shell-content > footer { padding-bottom: calc(9rem + env(safe-area-inset-bottom)); }
+@media (min-width: 64rem) {
+  body:has(.community-fab) .shell-content > footer { padding-bottom: 5rem; }
+}

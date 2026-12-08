@@ -157,7 +157,7 @@ class ActivationController {
 		funnel.recordGuest(body.guest(), event, body.detail());
 	}
 
-	@Operation(summary = "Public: count a Discord invite click (community_clicked, detail = footer | home | pro, anything else = other) and redirect 302 to the invite. Members by session, guests as a keyed day hash; bots not counted; guests capped per address and day")
+	@Operation(summary = "Public: count a Discord invite click (community_clicked, detail = footer | home | pro | fab | sidebar, anything else = other) and redirect 302 to the invite. Members by session, guests as a keyed day hash; bots not counted; guests capped per address and day")
 	@GetMapping("/api/go/discord")
 	ResponseEntity<Void> discord(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String from, HttpServletRequest request) {
