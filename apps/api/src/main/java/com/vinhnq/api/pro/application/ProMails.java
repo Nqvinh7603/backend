@@ -100,6 +100,16 @@ class ProMails {
 				hadPro ? "/me/" : "/interview/", List.of(), quote, args));
 	}
 
+	/**
+	 * A gift code's Pro was unlocked: the {@link #granted} mail, with a note naming the code and its campaign (may be
+	 * null).
+	 */
+	void giftUnlocked(AppUser user, boolean hadPro, Instant oldEnd, Instant newEnd, String code, String campaign) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String label = campaign == null || campaign.isBlank() ? code : code + " (" + campaign.strip() + ")";
+		granted(user, hadPro, oldEnd, newEnd, composer.text("proGranted.gift", locale, label));
+	}
+
 	private LocalDate lastDay(Instant end) {
 		return end.minusSeconds(1).atZone(zone()).toLocalDate();
 	}

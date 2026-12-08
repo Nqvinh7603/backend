@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { postAuthRedirect } from "@/features/auth/post-auth";
-import { AUTH_PREFIXES, classifyGuestPreview, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
+import { AUTH_PREFIXES, classifyGuestPreview, gatedNext, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
 import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
@@ -225,7 +225,7 @@ async function route(request: NextRequest): Promise<Response> {
     if (state === "invalid") {
       const url = request.nextUrl.clone();
       url.pathname = isEnglish ? "/en/login/" : "/login/";
-      url.search = `?next=${encodeURIComponent(pathname.endsWith("/") ? pathname : `${pathname}/`)}`;
+      url.search = `?next=${encodeURIComponent(gatedNext(pathname, request.nextUrl.search))}`;
       return NextResponse.redirect(url, { status: 307, headers: MEMBER_HEADERS });
     }
   } else {

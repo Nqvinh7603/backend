@@ -19,11 +19,12 @@
 * `c.v.a.s.config.AppProperties` (in Shared)
 * `c.v.a.u.application.CurrentUser` (in User)
 |Events listened to
-|* `c.v.a.p.domain.ProOrderPaid` 
-* `c.v.a.n.domain.ReengageSent` 
-* `c.v.a.u.domain.AccountCreated` 
+|* `c.v.a.n.domain.ReengageSent` 
 * `c.v.a.p.domain.ProOrderClaimed` 
-* `c.v.a.u.domain.AccountVerified` 
+* `c.v.a.u.domain.AccountCreated` 
+* `c.v.a.p.domain.ProOrderPaid` 
 * `c.v.a.p.domain.ProTrialUsed` 
+* `c.v.a.u.domain.AccountVerified` 
 * `c.v.a.p.domain.ProOrderCreated` 
+* `c.v.a.p.domain.ProGiftChanged` 
 |===

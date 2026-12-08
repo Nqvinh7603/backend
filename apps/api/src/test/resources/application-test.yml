@@ -48,6 +48,7 @@ app:
     expiring-cron: "-"
     digest-cron: "-"
     launch-bonus-cron: "-"
+    gift-cron: "-" # tests run the gift sweep explicitly
     launch-bonus: false # only PricingTest turns the launch-week bonus on (it moves the clock into that week)
 management:
   tracing:
