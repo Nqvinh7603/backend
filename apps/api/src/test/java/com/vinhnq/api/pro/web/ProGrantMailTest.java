@@ -62,10 +62,12 @@ class ProGrantMailTest extends ProSupport {
 			.contains("/interview/\"")
 			.contains("Lời nhắn từ SteelReed: Quà cho thành viên sớm &lt;b&gt;&amp;&lt;/b&gt;")
 			.contains("Bạn nhận email này vì")
+			.contains("Vào cộng đồng Discord (discord.gg/SxdnzMqgVD) và nhắn tên tài khoản để được mở khu Pro.")
 			.doesNotContain("<b>&</b>")
 			.doesNotContain("được duyệt")
 			.doesNotContain("internal-only-note");
 		assertThat(mail.text()).contains("Lời nhắn từ SteelReed: Quà cho thành viên sớm <b>&</b>")
+			.contains("discord.gg/SxdnzMqgVD")
 			.doesNotContain("internal-only-note");
 	}
 
@@ -87,6 +89,7 @@ class ProGrantMailTest extends ProSupport {
 			.contains(">Xem tài khoản</a>")
 			.contains("/me/\"")
 			.contains("Lời nhắn từ SteelReed: Bù cho 2 ngày Phỏng vấn thử bị lỗi.")
+			.contains("discord.gg/SxdnzMqgVD")
 			.doesNotContain("tặng bạn")
 			.doesNotContain("được duyệt");
 	}

@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /**
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
  * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
- * checkout steps, the two daily-challenge views and the two first-session steps may come from the browser; the rest
+ * checkout steps, the two daily-challenge views, the two first-session steps and the Discord click may come from the browser; the rest
  * are recorded by the API itself.
  */
 public enum FunnelEvent {
@@ -44,7 +44,9 @@ public enum FunnelEvent {
 	/** Not a funnel step: a gift code's Pro was unlocked after the member learned enough (detail = the code). */
 	GIFT_UNLOCKED,
 	/** Not a funnel step: a gift-code reservation expired unlocked (detail = the code). */
-	GIFT_EXPIRED;
+	GIFT_EXPIRED,
+	/** Not a funnel step, from the browser (08/12/2026): the Discord invite was clicked (detail = footer | home | pro). */
+	COMMUNITY_CLICKED;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 
@@ -55,7 +57,8 @@ public enum FunnelEvent {
 	public boolean fromBrowser() {
 		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
 				|| this == CHECKOUT_PLAN_SELECTED || this == CHECKOUT_QR_SHOWN || this == CHECKOUT_COPIED
-				|| this == CHECKOUT_LEFT || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED;
+				|| this == CHECKOUT_LEFT || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
+				|| this == COMMUNITY_CLICKED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

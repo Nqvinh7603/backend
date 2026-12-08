@@ -201,6 +201,33 @@ class MailComposerTest {
 			.doesNotContain("A note from SteelReed");
 	}
 
+	@Test
+	void givenDiscordLines_whenRenderingPaidGrantedAndExpiring_thenBothLanguagesHaveThem() {
+		for (MailLocale locale : List.of(MailLocale.VI, MailLocale.EN)) {
+			String join = composer.text("proDiscord.join", locale);
+			String leave = composer.text("proDiscord.leave", locale);
+			assertThat(join).contains("discord.gg/SxdnzMqgVD").doesNotContain("proDiscord");
+			assertThat(leave).contains("Discord").doesNotContain("proDiscord");
+			MailMessage paid = composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "proPaid", locale, "a@example.com",
+					"Ann", "/interview/", List.of(join), "Pro 3", "14/12/2026", "SR1");
+			MailMessage granted = composer.quotedNotice(MailKinds.PRO_GRANTED, "proGranted.new", locale,
+					"a@example.com", "Ann", "/interview/", List.of(join), null, 7, "14/12/2026");
+			MailMessage expiring = composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, "a@example.com",
+					"Ann", "/pro/", List.of(leave), "14/12/2026");
+			snapshot("pro-paid." + locale.tag(), paid);
+			snapshot("pro-expiring." + locale.tag(), expiring);
+			assertThat(paid.html()).contains(join);
+			assertThat(paid.text()).contains(join);
+			assertThat(granted.html()).contains(join);
+			assertThat(expiring.html()).contains(leave);
+			assertThat(expiring.text()).contains(leave);
+		}
+		assertThat(composer.text("proDiscord.join", MailLocale.VI))
+			.isEqualTo("Vào cộng đồng Discord (discord.gg/SxdnzMqgVD) và nhắn tên tài khoản để được mở khu Pro.");
+		assertThat(composer.text("proDiscord.leave", MailLocale.VI))
+			.isEqualTo("Khi Pro hết hạn, khu Pro trên Discord sẽ đóng với bạn; bạn vẫn ở lại cộng đồng chung.");
+	}
+
 	private static void snapshot(String name, MailMessage message) {
 		try {
 			Files.createDirectories(PREVIEW_DIR);

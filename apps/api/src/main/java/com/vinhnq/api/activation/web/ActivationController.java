@@ -123,7 +123,7 @@ class ActivationController {
 	record EventBody(String event, String detail) {
 	}
 
-	@Operation(summary = "Funnel event from the browser: upsell_shown, checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, challenge_viewed, ranking_viewed, activation_started or activation_completed (once per member, detail and day)")
+	@Operation(summary = "Funnel event from the browser: upsell_shown, checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, challenge_viewed, ranking_viewed, activation_started, activation_completed or community_clicked (once per member, detail and day)")
 	@PostMapping("/api/funnel/events")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void event(@AuthenticationPrincipal SessionUser principal, @RequestBody EventBody body) {
@@ -155,7 +155,7 @@ class ActivationController {
 	private static FunnelEvent browserEvent(String key) {
 		return FunnelEvent.fromKey(key)
 			.filter(FunnelEvent::fromBrowser)
-			.orElseThrow(() -> new InvalidInputException("event must be upsell_shown, checkout_opened, challenge_viewed or ranking_viewed"));
+			.orElseThrow(() -> new InvalidInputException("event is not a browser funnel event"));
 	}
 
 	private static <T> ResponseEntity<T> noStore(T body) {
