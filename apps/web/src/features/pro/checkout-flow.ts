@@ -25,8 +25,10 @@ export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order"
 // chưa có Pro trọn đời, có gói để chọn, và mã giảm giá trên link (?voucher=) đã kiểm xong. API giữ một đơn mở mỗi người,
 // cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
 // sau thay bằng đơn có mã, mỗi lượt vào từ link Threads để lại một đơn "Đã huỷ" (replaced) trong bảng quản trị.
+// Pro trọn đời: không mua thêm gói Pro, nhưng gói Max (chạy trên Pro) vẫn tự tạo đơn như thường.
 export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">, plan: string | undefined, isVoucherPending = false) {
-  return !isVoucherPending && status.paymentsEnabled && !status.bypass && status.lifetime !== true && !isOpenOrder(status.order) && !!plan && status.plans.some((item) => item.code === plan);
+  const picked = status.plans.find((item) => item.code === plan);
+  return !isVoucherPending && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
 }
 
 // Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động

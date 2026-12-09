@@ -20,7 +20,8 @@ import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
-import { formatVnd, planOrder, type ProOrder } from "./types";
+import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
+import { formatVnd, isMaxPlan, planOrder, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
@@ -161,8 +162,10 @@ export function ProCheckout({ locale }: { locale: Locale }) {
 
   const plans = status ? [...status.plans].sort(planOrder) : [];
   const openPlan = hasOpenOrder ? order.plan : null;
-  // Chọn sẵn gói "Phổ biến nhất" (3 tháng, như trước 13/12), không phải gói rẻ nhất xếp đầu (Pro 7 ngày).
-  const plan = openPlan ?? (selected && plans.some((item) => item.code === selected) ? selected : null) ?? (plans.find((item) => item.code === POPULAR_PLAN) ?? plans[0])?.code;
+  const ownsLifetime = status?.lifetime === true && !status.bypass;
+  // Chọn sẵn gói "Phổ biến nhất" (3 tháng, như trước 13/12), không phải gói rẻ nhất xếp đầu (Pro 7 ngày). Pro trọn đời:
+  // gói Pro không mua được nữa, chọn sẵn gói Max đầu tiên.
+  const plan = openPlan ?? (selected && plans.some((item) => item.code === selected) ? selected : null) ?? defaultPlan(plans, POPULAR_PLAN, ownsLifetime);
 
   async function createOrder(code: string, voucherCode?: string) {
     setState({ isBusy: true });
@@ -232,15 +235,24 @@ export function ProCheckout({ locale }: { locale: Locale }) {
     );
   if (!status) return <div className="h-96 animate-pulse border border-border bg-card" />;
 
-  if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} />;
+  if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} maxLines={maxStatusLines(locale, status.max)} />;
 
-  const hasLifetime = status.lifetime === true && !status.bypass;
-  const header = hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+  const hasLifetime = ownsLifetime;
+  const m = maxStrings(locale);
+  const proPlans = plans.filter((item) => !isMaxPlan(item));
+  const maxPlans = maxPlansOnly(plans);
+  // Max đang chạy: dòng trạng thái nói rõ Max tới đâu rồi Pro chạy tiếp bao lâu.
+  const maxLines = maxStatusLines(locale, status.max);
+  const header = maxLines.length ? maxLines.join(" ") : hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+  const orderPlan = hasOpenOrder ? plans.find((item) => item.code === order.plan) : undefined;
   const isClaimed = hasOpenOrder && order.status === "PAID_CLAIMED";
   const isExpired = countdown === 0;
   // "Pro hiện tới X → sau khi mua tới Y": chỉ cho gói có hạn, khi đã biết giờ máy (sau lần vẽ đầu).
   const entitlementEnd = status.entitlement?.expiresAt;
-  const afterPurchase = hasOpenOrder && !order.lifetime && now !== null && !(status.entitlement && !entitlementEnd) ? proEndAfter(entitlementEnd, now, order.months, order.days ?? 0) : null;
+  const isMaxOrder = hasOpenOrder && order.tier === "MAX";
+  const afterPurchase = hasOpenOrder && !isMaxOrder && !order.lifetime && now !== null && !(status.entitlement && !entitlementEnd) ? proEndAfter(entitlementEnd, now, order.months, order.days ?? 0) : null;
+  // Đơn Max: Max nối sau Max đang chạy (hoặc từ bây giờ); Pro (nếu có) được giữ và chạy tiếp sau đó.
+  const maxEndAfter = isMaxOrder && now !== null ? (orderPlan?.keep?.resumesAt ?? proEndAfter(status.max?.until, now, order.months, order.days ?? 0)) : null;
   const saveQr = async () => {
     if (!hasOpenOrder || !order.qrPayload) return;
     try {
@@ -278,7 +290,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   return (
     <div className="grid gap-6">
       {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
-      {hasLifetime && !hasOpenOrder ? (
+      {hasLifetime && !hasOpenOrder && maxPlans.length === 0 ? (
         <section role="status" className="border border-primary bg-primary/5 p-5">
           <h2 className="text-item text-foreground">{t.lifetimeOwned}</h2>
           <p className="mt-1 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
@@ -294,30 +306,36 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             <h2 id="pro-plans" className="text-item text-foreground">
               {t.stepPlan}
             </h2>
-            <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
-              {plans.map((item) => {
-                const note = planNote(item, planPrice(item, voucher.quote).price, locale);
-                const isActive = item.code === plan;
-                return (
-                  <button
-                    key={item.code}
-                    type="button"
-                    role="radio"
-                    aria-checked={isActive}
-                    disabled={isClaimed}
-                    onClick={() => pick(item.code)}
-                    className={cn("cursor-pointer border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
-                  >
-                    <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
-                      {item.name}
-                      {note.popular && <PopularBadge locale={locale} />}
-                    </span>
-                    <PriceTag locale={locale} plan={item} quote={voucher.quote} className="mt-0.5 block text-ui" />
-                    <PlanNoteLines lines={note.lines} />
-                  </button>
-                );
-              })}
-            </div>
+            {maxPlans.length === 0 ? (
+              <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
+                {plans.map((item) => (
+                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} />
+                ))}
+              </div>
+            ) : (
+              // Pro và Pro Max đặt cạnh nhau (màn rộng), Max nổi bật là "Thực chiến"; màn hẹp xếp chồng, Pro trước.
+              <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-4 lg:grid-cols-2">
+                <fieldset className="grid content-start gap-2">
+                  <legend className="mb-2 text-ui font-semibold text-foreground">{m.pro}</legend>
+                  {hasLifetime ? (
+                    <p className="border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{m.lifetimeProOnly}</p>
+                  ) : (
+                    proPlans.map((item) => <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} />)
+                  )}
+                </fieldset>
+                <fieldset className="grid content-start gap-2 border border-primary bg-primary/5 p-3 ring-1 ring-primary">
+                  <legend className="flex flex-wrap items-center gap-2 px-1 text-ui font-semibold text-foreground">
+                    {m.name}
+                    <span className="bg-primary px-2 py-0.5 text-meta font-semibold text-primary-foreground">{m.badge}</span>
+                  </legend>
+                  <p className="text-meta text-muted-foreground">{m.tagline}</p>
+                  {maxPlans.map((item) => (
+                    <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={keepLine(locale, item.keep)} />
+                  ))}
+                  <p className="text-meta text-muted-foreground">{m.noRefund}</p>
+                </fieldset>
+              </div>
+            )}
             {isClaimed ? (
               <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
             ) : isVoucherOpen ? (
@@ -382,6 +400,11 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   <p className="text-ui text-muted-foreground">
                     {order.planName ?? order.plan}
                   </p>
+                  {maxEndAfter && (
+                    <p className="mt-0.5 text-meta font-medium text-foreground">
+                      {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
+                    </p>
+                  )}
                   {afterPurchase && (
                     <p className="mt-0.5 text-meta font-medium text-foreground">
                       {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
@@ -466,7 +489,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   );
 }
 
-function PaidPanel({ locale, expiresAt }: { locale: Locale; expiresAt: string | null }) {
+// maxLines: vừa trả gói Max thì nói Max tới đâu, rồi Pro chạy tiếp bao lâu (thay cho hạn Pro chung).
+function PaidPanel({ locale, expiresAt, maxLines = [] }: { locale: Locale; expiresAt: string | null; maxLines?: string[] }) {
   const t = proStrings(locale).checkout;
   return (
     <section role="status" aria-labelledby="pro-paid" className="border border-success bg-card p-6 sm:p-8">
@@ -474,7 +498,7 @@ function PaidPanel({ locale, expiresAt }: { locale: Locale; expiresAt: string | 
       <h2 id="pro-paid" className="mt-3 text-subhead text-foreground">
         {t.paidTitle}
       </h2>
-      <p className="mt-1 text-ui text-muted-foreground">{expiresAt ? t.paidUntil(formatDate(locale, expiresAt)) : t.paid}</p>
+      <p className="mt-1 text-ui text-muted-foreground">{maxLines.length ? maxLines.join(" ") : expiresAt ? t.paidUntil(formatDate(locale, expiresAt)) : t.paid}</p>
       <div className="mt-5 flex flex-wrap gap-3">
         <Button asChild>
           <Link href={localePath(locale, "/interview/")}>{t.paidCta}</Link>
@@ -527,8 +551,31 @@ function VoucherForm({ text, value, quote, error, isChecking, onChange, onApply,
 
 function OrderNoteLine({ note, text }: { note: ReturnType<typeof orderNote>; text: ReturnType<typeof proStrings>["checkout"]["voucher"] }) {
   if (!note) return null;
-  const message = note.kind === "voucher" ? text.applied(note.code, note.percent) : note.kind === "promoBetter" ? text.promoBetter(note.code) : text.promo;
+  const message = note.kind === "voucher" ? text.applied(note.code, note.percent) : note.kind === "promoBetter" ? text.promoBetter(note.code) : note.kind === "lifetime" ? text.lifetimeApplied(note.percent) : text.promo;
   return <p className="mt-1 text-meta font-medium text-primary">{message}</p>;
+}
+
+// Một gói trong ô chọn: tên, giá (kèm ưu đãi / mã), giá mỗi tháng; extra là dòng riêng của gói Max (Pro được giữ).
+function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string | null }) {
+  const note = planNote(plan, planPrice(plan, quote).price, locale);
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isActive}
+      disabled={disabled}
+      onClick={() => onPick(plan.code)}
+      className={cn("cursor-pointer border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
+    >
+      <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
+        {plan.name}
+        {note.popular && <PopularBadge locale={locale} />}
+      </span>
+      <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
+      <PlanNoteLines lines={note.lines} />
+      {extra && <span className="mt-1 block text-meta font-medium text-foreground">{extra}</span>}
+    </button>
+  );
 }
 
 function TrustList({ title, items, terms }: { title: string; items: string[]; terms: { href: string; label: string } }) {

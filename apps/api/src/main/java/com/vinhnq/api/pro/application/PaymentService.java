@@ -6,6 +6,8 @@ import com.vinhnq.api.pro.domain.AlertKind;
 import com.vinhnq.api.pro.domain.BankTransfer;
 import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.pro.domain.LaunchBonus;
+import com.vinhnq.api.pro.domain.EntitlementSource;
+import com.vinhnq.api.pro.domain.MaxLaunch;
 import com.vinhnq.api.pro.domain.MemoCode;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
@@ -84,6 +86,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final OrderTimelineRepository timelines;
 
+	private final MaxLaunchService maxLaunch;
+
 	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
 	private final boolean launchBonus;
 
@@ -94,9 +98,10 @@ public class PaymentService implements PaymentConfirmation {
 	PaymentService(PaymentRepository payments, VoucherRepository vouchers, EntitlementRepository locks,
 			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
 			ApplicationEventPublisher events, java.time.Clock clock, BankTransferRepository transfers,
-			ViewRepository alerts, OrderTimelineRepository timelines,
+			ViewRepository alerts, OrderTimelineRepository timelines, MaxLaunchService maxLaunch,
 			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
 		this.clock = clock;
+		this.maxLaunch = maxLaunch;
 		this.transfers = transfers;
 		this.alerts = alerts;
 		this.timelines = timelines;
@@ -168,18 +173,78 @@ public class PaymentService implements PaymentConfirmation {
 	@Cacheable(cacheNames = PLANS_CACHE, key = "'offers'")
 	@Transactional(readOnly = true)
 	public List<PlanOffer> publicOffers() {
-		return offers();
+		return offers(maxLaunch.launched());
 	}
 
+	/** Every plan on sale, Max included (staff views and order views; never shown to members as such). */
 	@Transactional(readOnly = true)
 	public List<PlanOffer> offers() {
+		return offers(true);
+	}
+
+	/** The plans this member may buy: Max plans only once Max is launched, or for staff (preview). */
+	@Transactional(readOnly = true)
+	public List<PlanOffer> offers(long userId) {
+		return offers(maxLaunch.visibleTo(userId));
+	}
+
+	private List<PlanOffer> offers(boolean withMax) {
 		Promo promo = payments.promo();
 		Instant now = clock.instant();
 		return payments.plans(now)
 			.stream()
-			.filter(p -> p.onSale(now))
+			.filter(p -> p.onSale(now) && (withMax || !p.isMax()))
 			.map(p -> new PlanOffer(p, promo, launchBonus ? LaunchBonus.offeredFor(p.code(), now) : 0))
 			.toList();
+	}
+
+	/**
+	 * The Max discount this member gets at checkout without typing a code, per Max plan: the launch offer while it
+	 * runs, or the lifetime-Pro member discount, whichever is lower (they never stack). Empty when neither applies.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<MaxDiscount> maxDiscount(long userId, Plan plan) {
+		if (!plan.isMax()) {
+			return Optional.empty();
+		}
+		Instant now = clock.instant();
+		Voucher launch = launchVoucher(userId, now);
+		Integer launchVnd = launch == null ? null : launch.priceFor(plan.priceVnd());
+		Integer lifetimeVnd = entitlements.hasLifetime(userId) ? MaxLaunch.lifetimePrice(plan.priceVnd()) : null;
+		Price price = Price.of(plan.priceVnd(), null, launchVnd, lifetimeVnd);
+		return switch (price.applied()) {
+			case VOUCHER -> Optional.of(new MaxDiscount("launch", price.finalVnd(), launch.percentOff(), launch.endsAt()));
+			case LIFETIME -> Optional.of(new MaxDiscount("lifetime", price.finalVnd(), MaxLaunch.LIFETIME_PERCENT, null));
+			default -> Optional.empty();
+		};
+	}
+
+	/** The launch offer as guests see it (no member, so no lifetime discount): empty when it does not run now. */
+	@Transactional(readOnly = true)
+	public Optional<MaxDiscount> launchDiscount(Plan plan) {
+		if (!plan.isMax() || !maxLaunch.launched()) {
+			return Optional.empty();
+		}
+		return vouchers.findByCode(MaxLaunch.VOUCHER)
+			.filter(v -> v.problem(clock.instant(), 0) == null && v.coversPlan(plan))
+			.map(v -> new MaxDiscount("launch", v.priceFor(plan.priceVnd()), v.percentOff(), v.endsAt()));
+	}
+
+	/**
+	 * A Max discount applied without a code. {@code kind}: launch (the 7-day launch offer, until {@code endsAt}) or
+	 * lifetime (lifetime-Pro members, no end).
+	 */
+	public record MaxDiscount(String kind, int priceVnd, Integer percentOff, Instant endsAt) {
+	}
+
+	/** The launch-offer voucher when this member can use it now (launched, in its window, not used up), else null. */
+	private Voucher launchVoucher(long userId, Instant now) {
+		if (!maxLaunch.launched()) {
+			return null;
+		}
+		return vouchers.findByCode(MaxLaunch.VOUCHER)
+			.filter(v -> v.problem(now, vouchers.userRedemptions(MaxLaunch.VOUCHER, userId)) == null)
+			.orElse(null);
 	}
 
 	public LocalDate today() {
@@ -230,22 +295,32 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		Plan plan = payments.plan(planCode == null ? "" : planCode, clock.instant())
 			.filter(p -> p.onSale(clock.instant()))
+			// Max chưa ra mắt: chỉ nhân sự (xem trước) mới đặt được; với người khác gói này như không tồn tại.
+			.filter(p -> !p.isMax() || maxLaunch.visibleTo(user.id()))
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
 		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());
-		if (entitlements.hasLifetime(user.id())) {
-			// Pro trọn đời không hết hạn: mua thêm gói nào cũng không thêm được gì.
+		boolean lifetimeMember = entitlements.hasLifetime(user.id());
+		if (lifetimeMember && !plan.isMax()) {
+			// Pro trọn đời không hết hạn: mua thêm gói Pro nào cũng không thêm được gì (Max thì vẫn mua được).
 			throw new ProException(409, "already_lifetime", "Bạn đã có Pro trọn đời");
 		}
 		Instant now = clock.instant();
 		payments.expireDue(now);
 		Optional<Voucher> voucher = voucherCode == null ? Optional.empty()
 				: Optional.of(usableVoucher(voucherCode, plan, user.id(), now, true));
+		// Ưu đãi ra mắt Max tự áp dụng (không cần nhập mã); vẫn là một voucher nên được đếm và khoá như mọi voucher.
+		Voucher launch = plan.isMax() ? launchVoucher(user.id(), now) : null;
+		if (launch != null && !launch.code().equals(voucherCode)) {
+			vouchers.lock(launch.code());
+		}
 		payments.lockPromo();
 		Promo promo = payments.promo();
-		Price price = price(plan, promo, voucher.orElse(null));
+		Voucher priced = lower(plan, voucher.orElse(null), launch);
+		Price price = price(plan, promo, priced, lifetimeMember);
 		boolean isPromo = price.applied() == Price.Applied.PROMO;
-		String appliedVoucher = price.applied() == Price.Applied.VOUCHER ? voucherCode : null;
+		String appliedVoucher = price.applied() == Price.Applied.VOUCHER ? priced.code() : null;
+		boolean lifetimeDiscount = price.applied() == Price.Applied.LIFETIME;
 		Optional<PaymentOrder> open = payments.openFor(user.id());
 		if (open.isPresent()) {
 			PaymentOrder existing = open.get();
@@ -270,7 +345,7 @@ public class PaymentService implements PaymentConfirmation {
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
-					plan.months(), plan.days(), isPromo, expiresAt, appliedVoucher);
+					plan.months(), plan.days(), isPromo, expiresAt, appliedVoucher, plan.tier(), lifetimeDiscount);
 			if (id.isPresent()) {
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
@@ -314,9 +389,14 @@ public class PaymentService implements PaymentConfirmation {
 		Voucher voucher = usableVoucher(code, null, user.id(), clock.instant(), false);
 		Promo promo = payments.promo();
 		Instant at = clock.instant();
-		List<Quote> quotes = payments.plans(at).stream().filter(p -> p.onSale(at)).map(plan -> voucher.coversPlan(plan)
-				? new Quote(plan, price(plan, promo, voucher), null)
-				: new Quote(plan, price(plan, promo, null), Voucher.WRONG_PLAN)).toList();
+		boolean withMax = maxLaunch.visibleTo(user.id());
+		boolean lifetimeMember = withMax && entitlements.hasLifetime(user.id());
+		List<Quote> quotes = payments.plans(at)
+			.stream()
+			.filter(p -> p.onSale(at) && (withMax || !p.isMax()))
+			.map(plan -> voucher.coversPlan(plan) ? new Quote(plan, price(plan, promo, voucher, lifetimeMember), null)
+					: new Quote(plan, price(plan, promo, null, lifetimeMember), Voucher.WRONG_PLAN))
+			.toList();
 		if (quotes.stream().allMatch(q -> q.error() != null)) {
 			throw Voucher.exception(Voucher.WRONG_PLAN);
 		}
@@ -324,8 +404,23 @@ public class PaymentService implements PaymentConfirmation {
 	}
 
 	private Price price(Plan plan, Promo promo, Voucher voucher) {
+		return price(plan, promo, voucher, false);
+	}
+
+	/** {@code lifetimeMember}: the buyer has lifetime Pro, so a Max plan may get the member discount. */
+	private Price price(Plan plan, Promo promo, Voucher voucher, boolean lifetimeMember) {
 		Integer promoPrice = promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
-		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()));
+		Integer lifetimePrice = lifetimeMember && plan.isMax() ? MaxLaunch.lifetimePrice(plan.priceVnd()) : null;
+		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()),
+				lifetimePrice);
+	}
+
+	/** The voucher that makes {@code plan} cheaper (either may be null; on a tie the first). */
+	private static Voucher lower(Plan plan, Voucher a, Voucher b) {
+		if (a == null || b == null) {
+			return a == null ? b : a;
+		}
+		return b.priceFor(plan.priceVnd()) < a.priceFor(plan.priceVnd()) ? b : a;
 	}
 
 	/** @param plan the plan to check, or null to skip the plan check */
@@ -441,7 +536,12 @@ public class PaymentService implements PaymentConfirmation {
 		boolean lifetime = payments.plan(order.planCode(), now).map(Plan::lifetime).orElse(false);
 		Instant end;
 		int bonus = 0;
-		if (lifetime) {
+		if (order.isMax()) {
+			// Max chạy trên Pro: thời gian Pro còn lại được giữ (đóng băng) và chạy tiếp khi Max hết.
+			end = entitlements.grantMax(order.userId(), EntitlementSource.PAYMENT, order.months(), order.days(),
+					order.id(), by, "order " + order.code());
+		}
+		else if (lifetime) {
 			entitlements.grantLifetime(order.userId(), order.id(), by, "order " + order.code());
 			end = null;
 		}
@@ -457,6 +557,13 @@ public class PaymentService implements PaymentConfirmation {
 		detail.put("user", order.userId());
 		detail.put("amountVnd", order.amountVnd());
 		detail.put("plan", order.planCode());
+		if (order.isMax()) {
+			detail.put("tier", "MAX");
+			detail.put("maxUntil", end.toString());
+		}
+		if (order.lifetimeDiscount()) {
+			detail.put("lifetimeDiscount", true);
+		}
 		if (lifetime) {
 			detail.put("lifetime", true);
 		}

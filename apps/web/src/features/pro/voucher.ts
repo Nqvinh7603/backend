@@ -6,7 +6,8 @@ export const VOUCHER_PATTERN = /^[A-Z0-9]{4,16}$/;
 export const VOUCHER_ERRORS = ["voucher_invalid", "voucher_expired", "voucher_used_up", "voucher_plan"] as const;
 export type VoucherError = (typeof VOUCHER_ERRORS)[number];
 
-export type Applied = "voucher" | "promo" | "none";
+// lifetime: gói Max với giá -20% cho người có Pro trọn đời (API chọn cái thấp nhất, không cộng dồn).
+export type Applied = "voucher" | "promo" | "lifetime" | "none";
 export type VoucherPlanQuote = { plan: string; regularVnd: number; promoVnd: number | null; voucherVnd: number | null; finalVnd: number; applied: Applied; error: VoucherError | null };
 export type VoucherQuote = { code: string; plans: VoucherPlanQuote[] };
 
@@ -34,6 +35,9 @@ export function planPrice(plan: ProPlan, quote?: VoucherQuote | null, now?: numb
   const base = effectivePrice(plan, now);
   const line = quote?.plans.find((item) => item.plan === plan.code);
   if (!line) return { ...base, applied: base.isPromo ? "promo" : "none", error: null };
+  // Gói Max: ưu đãi ra mắt tự áp (không cần mã) có thể rẻ hơn mã vừa nhập; đơn thật lấy giá thấp hơn, ở đây cũng vậy.
+  const max = plan.maxDiscount?.priceVnd;
+  if (max != null && max < line.finalVnd) return { price: max, regular: line.regularVnd, applied: "none", isPromo: false, remaining: 0, error: line.error };
   return { price: line.finalVnd, regular: line.regularVnd, applied: line.applied, isPromo: line.applied === "promo", remaining: base.remaining, error: line.error };
 }
 
@@ -42,7 +46,7 @@ export function percentOff(price: number, regular: number) {
   return regular > 0 && price < regular ? Math.round(((regular - price) / regular) * 100) : 0;
 }
 
-export type OrderNote = { kind: "voucher"; code: string; percent: number } | { kind: "promoBetter"; code: string } | { kind: "promo" } | null;
+export type OrderNote = { kind: "voucher"; code: string; percent: number } | { kind: "promoBetter"; code: string } | { kind: "promo" } | { kind: "lifetime"; percent: number } | null;
 
 // Câu dưới số tiền của đơn: mã nào đã áp, hay giá ưu đãi tốt hơn mã người dùng nhập. API cũ không có các trường này: null.
 export function orderNote(order: Pick<ProOrder, "amountVnd" | "regularPriceVnd" | "promo" | "voucherCode" | "discount">, requested?: string | null): OrderNote {
@@ -50,5 +54,6 @@ export function orderNote(order: Pick<ProOrder, "amountVnd" | "regularPriceVnd" 
   if (order.discount === "voucher" && order.voucherCode) return { kind: "voucher", code: order.voucherCode, percent: percentOff(order.amountVnd, regular) };
   if ((order.discount === "promo" || order.promo) && requested) return { kind: "promoBetter", code: requested };
   if (order.discount === "promo" || order.promo) return { kind: "promo" };
+  if (order.discount === "lifetime") return { kind: "lifetime", percent: percentOff(order.amountVnd, regular) };
   return null;
 }
