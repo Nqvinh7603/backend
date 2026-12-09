@@ -8,7 +8,7 @@ import java.time.Instant;
  */
 public record GiftRedemption(long id, long codeId, String code, String campaign, int days, int unlockAfterCards,
 		long userId, Status status, Instant redeemedAt, Instant holdUntil,
-		Instant unlockedAt, Instant proUntil, Instant expiredAt) {
+		Instant unlockedAt, Instant proUntil, Instant expiredAt, PlanTier tier) {
 
 	public enum Status {
 

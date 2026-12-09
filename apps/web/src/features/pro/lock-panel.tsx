@@ -17,7 +17,7 @@ import { ProRequestForm } from "./request-form";
 import { useQuestionTotal } from "./site-counts";
 import { offerLockLine } from "./offer";
 import { proStrings } from "./strings";
-import { planOrder, type ProPlan, type TrialAllowance } from "./types";
+import { planOrder, proPlansOnly, type ProPlan, type TrialAllowance } from "./types";
 import { checkoutHref, preferredPlan, upsellState, type TrialKind } from "./upsell";
 import { upsellStrings } from "./upsell-strings";
 import { useLaunchOffer } from "./use-launch-offer";
@@ -92,7 +92,8 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   // Thành viên còn lượt đọc thử hôm nay (bài pro, không phải pro_only): nút chính là đọc toàn bài bằng 1 lượt.
   const trialLeft = variant === "post" && !isProOnly && state.kind === "trial" ? state : null;
   const perks = variant === "post" ? up.post.value(questionTotal) : up.value(questionTotal);
-  const plans = (isSignedIn ? status?.plans : guestPlans) ?? [];
+  // Bảng mời Pro chỉ bán Pro: gói Max (nếu đã ra mắt) có chỗ riêng ở /pro và /me/pro.
+  const plans = proPlansOnly((isSignedIn ? status?.plans : guestPlans) ?? []);
   const plan = plans.length ? preferredPlan(plans) : undefined;
   const isCompact = variant === "review";
   const request = status?.request;

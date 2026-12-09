@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.persistence;
 import com.vinhnq.api.pro.domain.AdminGiftCode;
 import com.vinhnq.api.pro.domain.GiftCode;
 import com.vinhnq.api.pro.domain.GiftRedemption;
+import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.GiftStats;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -24,7 +25,7 @@ public class GiftCodeRepository {
 
 	private static final String CODE_SELECT = """
 			select g.id, g.code, g.days, g.max_redemptions, g.valid_from, g.valid_until, g.unlock_after_cards,
-			       g.new_members_only, g.campaign, g.note, g.active, g.slots_taken, g.created_at,
+			       g.new_members_only, g.campaign, g.note, g.active, g.slots_taken, g.created_at, g.tier,
 			       u.id as u_id, u.email as u_email, u.name as u_name, u.avatar_url as u_avatar, ur.rank as u_rank
 			from pro_gift_code g
 			left join app_user u on u.id = g.created_by
@@ -33,7 +34,7 @@ public class GiftCodeRepository {
 
 	private static final String REDEMPTION_SELECT = """
 			select r.id, r.code_id, g.code, g.campaign, g.days, g.unlock_after_cards, r.user_id, r.status,
-			       r.redeemed_at, r.hold_until, r.unlocked_at, r.pro_until, r.expired_at
+			       r.redeemed_at, r.hold_until, r.unlocked_at, r.pro_until, r.expired_at, g.tier
 			from pro_gift_redemption r join pro_gift_code g on g.id = r.code_id
 			""";
 
@@ -48,11 +49,11 @@ public class GiftCodeRepository {
 
 	/** @return the new id, or empty when the code exists */
 	public Optional<Long> insert(String code, int days, int maxRedemptions, Instant validFrom, Instant validUntil,
-			int unlockAfterCards, boolean newMembersOnly, String campaign, String note, long createdBy) {
+			int unlockAfterCards, boolean newMembersOnly, String campaign, String note, long createdBy, PlanTier tier) {
 		return jdbc.sql("""
 				insert into pro_gift_code (code, days, max_redemptions, valid_from, valid_until, unlock_after_cards,
-				                           new_members_only, campaign, note, created_by)
-				values (:code, :days, :max, :from, :until, :cards, :newOnly, :campaign, :note, :by)
+				                           new_members_only, campaign, note, created_by, tier)
+				values (:code, :days, :max, :from, :until, :cards, :newOnly, :campaign, :note, :by, :tier)
 				on conflict (code) do nothing returning id
 				""")
 			.param("code", code)
@@ -65,6 +66,7 @@ public class GiftCodeRepository {
 			.param("campaign", campaign)
 			.param("note", note)
 			.param("by", createdBy)
+			.param("tier", tier.name())
 			.query(Long.class)
 			.optional();
 	}
@@ -235,7 +237,7 @@ public class GiftCodeRepository {
 				Rows.instant(rs, "valid_from"), Rows.instant(rs, "valid_until"), rs.getInt("unlock_after_cards"),
 				rs.getBoolean("new_members_only"), rs.getString("campaign"), rs.getString("note"),
 				rs.getBoolean("active"), rs.getInt("slots_taken"), Rows.instant(rs, "created_at"),
-				rs.getObject("u_id") == null ? null : Rows.user(rs));
+				rs.getObject("u_id") == null ? null : Rows.user(rs), PlanTier.of(rs.getString("tier")));
 	}
 
 	private GiftRedemption redemption(ResultSet rs, int n) throws SQLException {
@@ -243,7 +245,7 @@ public class GiftCodeRepository {
 				rs.getString("campaign"), rs.getInt("days"), rs.getInt("unlock_after_cards"), rs.getLong("user_id"),
 				GiftRedemption.Status.valueOf(rs.getString("status")), Rows.instant(rs, "redeemed_at"),
 				Rows.instant(rs, "hold_until"), Rows.instant(rs, "unlocked_at"),
-				Rows.instant(rs, "pro_until"), Rows.instant(rs, "expired_at"));
+				Rows.instant(rs, "pro_until"), Rows.instant(rs, "expired_at"), PlanTier.of(rs.getString("tier")));
 	}
 
 

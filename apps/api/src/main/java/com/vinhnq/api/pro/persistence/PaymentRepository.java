@@ -4,6 +4,7 @@ import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.Promo;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -21,13 +22,13 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PaymentRepository {
 
-	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days";
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount";
 
 	private final JdbcClient jdbc;
 
 	// --- plans and promo ------------------------------------------------------------------------------------
 
-	private static final String PLAN_COLUMNS = "code, name_vi, name_en, price_vnd, months, days, active, lifetime, available_from, next_price_vnd, next_price_from";
+	private static final String PLAN_COLUMNS = "code, name_vi, name_en, price_vnd, months, days, active, lifetime, available_from, next_price_vnd, next_price_from, tier";
 
 	/** Every plan (inactive too) as priced at {@code at}. */
 	public List<Plan> plans(Instant at) {
@@ -108,11 +109,13 @@ public class PaymentRepository {
 
 	/** @return false when the code is taken (caller retries with another code) */
 	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
-			int months, int days, boolean promo, Instant expiresAt, String voucherCode) {
+			int months, int days, boolean promo, Instant expiresAt, String voucherCode, PlanTier tier,
+			boolean lifetimeDiscount) {
 		return jdbc.sql("""
 				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, days, promo,
-				                           expires_at, voucher_code)
-				values (:code, :userId, :plan, :amount, :regular, :months, :days, :promo, :expiresAt, :voucher)
+				                           expires_at, voucher_code, tier, lifetime_discount)
+				values (:code, :userId, :plan, :amount, :regular, :months, :days, :promo, :expiresAt, :voucher,
+				        :tier, :lifetimeDiscount)
 				on conflict (code) do nothing returning id
 				""")
 			.param("code", code)
@@ -125,6 +128,8 @@ public class PaymentRepository {
 			.param("promo", promo)
 			.param("expiresAt", Rows.ts(expiresAt))
 			.param("voucher", voucherCode)
+			.param("tier", tier.name())
+			.param("lifetimeDiscount", lifetimeDiscount)
 			.query(Long.class)
 			.optional();
 	}
@@ -335,7 +340,8 @@ public class PaymentRepository {
 	static Plan plan(ResultSet rs, int n) throws SQLException {
 		return new Plan(rs.getString("code"), rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
 				rs.getInt("months"), rs.getInt("days"), rs.getBoolean("active"), rs.getBoolean("lifetime"), Rows.instant(rs, "available_from"),
-				(Integer) rs.getObject("next_price_vnd"), Rows.instant(rs, "next_price_from"));
+				(Integer) rs.getObject("next_price_vnd"), Rows.instant(rs, "next_price_from"),
+				PlanTier.of(rs.getString("tier")));
 	}
 
 	static PaymentOrder order(ResultSet rs, int n) throws SQLException {
@@ -344,7 +350,8 @@ public class PaymentRepository {
 				OrderStatus.valueOf(rs.getString("status")), Rows.instant(rs, "created_at"),
 				Rows.instant(rs, "expires_at"), Rows.instant(rs, "claimed_at"), Rows.instant(rs, "confirmed_at"),
 				Rows.nullableLong(rs, "confirmed_by"), Rows.instant(rs, "cancelled_at"), rs.getString("cancel_reason"),
-				rs.getString("provider_ref"), rs.getString("voucher_code"), rs.getInt("bonus_months"), rs.getInt("days"));
+				rs.getString("provider_ref"), rs.getString("voucher_code"), rs.getInt("bonus_months"), rs.getInt("days"),
+				PlanTier.of(rs.getString("tier")), rs.getBoolean("lifetime_discount"));
 	}
 
 }

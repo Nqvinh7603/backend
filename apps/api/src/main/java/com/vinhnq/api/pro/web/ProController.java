@@ -1,6 +1,11 @@
 package com.vinhnq.api.pro.web;
 
 import com.vinhnq.api.pro.application.EntitlementService;
+import com.vinhnq.api.pro.application.Entitlements;
+import com.vinhnq.api.pro.application.MaxLaunchService;
+import com.vinhnq.api.pro.domain.AccessTimeline;
+import com.vinhnq.api.pro.domain.Feature;
+import com.vinhnq.api.pro.domain.FeatureAccess;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.application.ProAccess;
 import com.vinhnq.api.pro.application.TrialService;
@@ -66,6 +71,10 @@ class ProController {
 
 	private final TrialService trials;
 
+	private final MaxLaunchService maxLaunch;
+
+	private final Entitlements features;
+
 	record EntitlementBody(String source, Instant expiresAt) {
 	}
 
@@ -83,7 +92,33 @@ class ProController {
 	 * (launch week), 0 = none.
 	 */
 	record PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-			int bonusMonths) {
+			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep) {
+	}
+
+	/**
+	 * A Max plan's price without typing a code: {@code kind} launch (the launch offer, until {@code endsAt}) or
+	 * lifetime (lifetime-Pro members, no end). Null when neither applies.
+	 */
+	record MaxDiscountBody(String kind, int priceVnd, Integer percentOff, Instant endsAt) {
+
+		static MaxDiscountBody of(PaymentService.MaxDiscount d) {
+			return new MaxDiscountBody(d.kind(), d.priceVnd(), d.percentOff(), d.endsAt());
+		}
+
+	}
+
+	/**
+	 * Buying this Max plan now keeps the member's Pro: {@code days} of it ({@code lifetime}: lifetime Pro) resume at
+	 * {@code resumesAt}, when this Max would end. Null when there is no Pro to keep (or for Pro plans).
+	 */
+	record KeepBody(long days, boolean lifetime, Instant resumesAt) {
+	}
+
+	/**
+	 * The member's Max now: active until {@code until}; then Pro for {@code proDays} more days until {@code proUntil}
+	 * ({@code proLifetime}: lifetime Pro resumes). Null when Max is not active.
+	 */
+	record MaxBody(Instant until, boolean proAfter, long proDays, Instant proUntil, boolean proLifetime) {
 	}
 
 	/**
@@ -92,7 +127,7 @@ class ProController {
 	 */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
-			boolean lifetime) {
+			boolean lifetime, MaxBody max, boolean maxVisible) {
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -126,12 +161,17 @@ class ProController {
 	 * remaining count changes with each sale.
 	 */
 	@GetMapping("/plans")
-	ResponseEntity<PlansResponse> plans(@RequestParam(required = false) String locale,
+	ResponseEntity<PlansResponse> plans(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(required = false) String locale,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 		String lang = Views.locale(locale, acceptLanguage);
 		LocalDate today = payments.today();
-		return noStore(new PlansResponse(payments.publicOffers().stream().map(o -> planBody(o, lang, today)).toList(),
-				payments.paymentsEnabled(), trials.allowance()));
+		// Nhân sự (xem trước) thấy cả gói Max khi Max chưa ra mắt; khách và thành viên dùng danh sách công khai (cache).
+		List<PlanOffer> offers = principal != null && !maxLaunch.launched() && maxLaunch.visibleTo(principal.id())
+				? payments.offers() : payments.publicOffers();
+		return noStore(new PlansResponse(offers.stream()
+			.map(o -> planBody(o, lang, today, payments.launchDiscount(o.plan()).orElse(null), null))
+			.toList(), payments.paymentsEnabled(), trials.allowance()));
 	}
 
 	@GetMapping("/status")
@@ -141,17 +181,23 @@ class ProController {
 		String lang = Views.locale(locale, acceptLanguage);
 		AppUser user = currentUser.of(principal);
 		ProStatus status = entitlements.status(user.id());
-		List<PlanOffer> offers = payments.offers();
+		List<PlanOffer> offers = payments.offers(user.id());
 		LocalDate today = payments.today();
-		List<PlanBody> plans = offers.stream().map(o -> planBody(o, lang, today)).toList();
-		Map<String, Plan> byCode = offers.stream().map(PlanOffer::plan).collect(Collectors.toMap(Plan::code, Function.identity()));
+		AccessTimeline timeline = entitlements.timeline(user.id());
+		List<PlanBody> plans = offers.stream()
+			.map(o -> planBody(o, lang, today, payments.maxDiscount(user.id(), o.plan()).orElse(null),
+					o.plan().isMax() ? keep(timeline, o.plan()) : null))
+			.toList();
+		Map<String, Plan> byCode = payments.offers().stream().map(PlanOffer::plan).collect(Collectors.toMap(Plan::code, Function.identity()));
 		OrderBody order = payments.current(user.id()).map(o -> OrderBody.of(o, byCode.get(o.planCode()), lang, payments)).orElse(null);
 		EntitlementBody entitlement = status.source() == null ? null
 				: new EntitlementBody(status.source().name(), status.expiresAt());
 		TrialBody trial = status.isPro() ? null : TrialBody.of(trials.usage(user.id()));
+		MaxBody max = timeline.max() ? new MaxBody(timeline.maxUntil(), timeline.proAfterMax(),
+				timeline.frozenProDays(), timeline.proAfterMaxUntil(), timeline.proAfterMaxLifetime()) : null;
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
 				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order, trial,
-				status.source() != null && status.expiresAt() == null));
+				timeline.proLifetime(), max, maxLaunch.visibleTo(user.id())));
 	}
 
 	/**
@@ -165,11 +211,40 @@ class ProController {
 				outcome.resetAt()));
 	}
 
-	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today) {
+	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today,
+			PaymentService.MaxDiscount discount, KeepBody keep) {
 		Plan p = offer.plan();
 		PromoBody promo = offer.activePromo(today).map(PromoBody::of).orElse(null);
 		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
-				offer.bonusMonths());
+				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep);
+	}
+
+	private static KeepBody keep(AccessTimeline timeline, Plan plan) {
+		AccessTimeline.Keep keep = timeline.keepFor(plan.months(), plan.days());
+		return keep == null ? null : new KeepBody(keep.days(), keep.lifetime(), keep.resumesAt());
+	}
+
+	/**
+	 * May the member open this Max-only item, and how ({@link Entitlements#canUse}: spends nothing)? For the web's
+	 * locks and "N lượt thử còn lại" notes; the module serving the item calls {@code start} itself.
+	 */
+	@GetMapping("/features/{feature}")
+	ResponseEntity<FeatureBody> feature(@AuthenticationPrincipal SessionUser principal, @PathVariable String feature,
+			@RequestParam String item) {
+		Feature f;
+		try {
+			f = Feature.valueOf(feature.toUpperCase(Locale.ROOT).replace('-', '_'));
+		}
+		catch (IllegalArgumentException ex) {
+			throw new NotFoundException("Unknown feature " + feature);
+		}
+		FeatureAccess a = features.canUse(currentUser.of(principal).id(), f, item);
+		return noStore(new FeatureBody(a.allowed(), a.readOnly(), a.reason().name(), a.trialsUsed(), a.trialsLimit(),
+				a.trialsLeft()));
+	}
+
+	record FeatureBody(boolean allowed, boolean readOnly, String reason, int trialsUsed, int trialsLimit,
+			int trialsLeft) {
 	}
 
 	record NewRequest(@Size(max = 500) String goal, @Size(max = 300) String profileUrl,
