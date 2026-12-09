@@ -1,0 +1,100 @@
+{
+  "order": 20,
+  "level": "mid",
+  "topic": "caching-redis",
+  "minutes": 10,
+  "title": {
+    "vi": "Cache quyền của user theo tổ chức bằng @Cacheable",
+    "en": "Caching per-organisation user permissions with @Cacheable"
+  },
+  "pr": {
+    "number": 684,
+    "branch": "agent/cache-org-permissions",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "perf(access): cache org permission lookups"
+  },
+  "files": [
+    "src/main/java/com/example/access/PermissionService.java",
+    "src/main/java/com/example/access/OrgAccess.java",
+    "src/main/java/com/example/access/MembershipService.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "cache-key-missing-org",
+      "categories": [
+        "SECURITY",
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/access/PermissionService.java",
+      "related": [
+        {
+          "ref": "caching-redis/spring-cache-cacheable-redis",
+          "title": {
+            "vi": "Caching trong Spring Boot với Redis: @Cacheable hoạt động thế nào, và cache-aside nằm ở đâu?",
+            "en": "Caching in Spring Boot with Redis: how does @Cacheable work, and where is cache-aside in it?"
+          }
+        },
+        {
+          "ref": "security/rbac-abac-permission-checks",
+          "title": {
+            "vi": "RBAC là gì, giới hạn ra sao, và vì sao nên kiểm permission thay vì role?",
+            "en": "What is RBAC, what are its limits, and why check permissions rather than roles?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "evict-self-invocation",
+      "categories": [
+        "BUG",
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/access/MembershipService.java",
+      "related": [
+        {
+          "ref": "transactions/transactional-self-invocation-rollback-rules",
+          "title": {
+            "vi": "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
+            "en": "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
+          }
+        },
+        {
+          "ref": "spring-boot/spring-jdk-dynamic-proxy-vs-cglib",
+          "title": {
+            "vi": "JDK dynamic proxy và CGLIB khác nhau thế nào? Spring Boot mặc định dùng loại nào?",
+            "en": "How do JDK dynamic proxies and CGLIB proxies differ? Which does Spring Boot use by default?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "local-cache-no-ttl",
+      "categories": [
+        "DESIGN",
+        "SECURITY"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/resources/application.yml",
+      "related": [
+        {
+          "ref": "caching-redis/multi-level-cache-local-redis",
+          "title": {
+            "vi": "Khi nào dùng local cache trong JVM thay vì (hoặc cùng với) Redis?",
+            "en": "When should you use an in-JVM local cache instead of (or alongside) Redis?"
+          }
+        },
+        {
+          "ref": "caching-redis/cache-ttl-too-short-too-long",
+          "title": {
+            "vi": "TTL trong cache là gì? Đặt TTL quá ngắn hoặc quá dài gây ra vấn đề gì, và chọn TTL thế nào?",
+            "en": "What is a cache TTL? What goes wrong when it is too short or too long, and how do you choose it?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "order": 5,
+  "level": "junior",
+  "topic": "sql-queries",
+  "minutes": 6,
+  "title": {
+    "vi": "Báo cáo doanh số có lọc và sắp xếp",
+    "en": "Sales report with filtering and sorting"
+  },
+  "pr": {
+    "number": 246,
+    "branch": "agent/report-sort-injection",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(report): add GET /api/reports/sales with status filter and sorting"
+  },
+  "files": [
+    "src/main/java/com/example/shop/report/SalesReportRepository.java",
+    "src/main/java/com/example/shop/report/SalesReportController.java"
+  ],
+  "issues": [
+    {
+      "id": "status-injection",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/shop/report/SalesReportRepository.java",
+      "related": [
+        {
+          "ref": "security/sql-injection-prevention-java",
+          "title": {
+            "vi": "SQL injection là gì, phòng thế nào, và dùng PreparedStatement rồi còn lỗ hổng ở đâu?",
+            "en": "What is SQL injection, how do you prevent it, and where can it still happen with PreparedStatement?"
+          }
+        },
+        {
+          "ref": "security/owasp-top-10-spring-boot",
+          "title": {
+            "vi": "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?",
+            "en": "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sort-injection",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/shop/report/SalesReportRepository.java",
+      "related": [
+        {
+          "ref": "security/sql-injection-prevention-java",
+          "title": {
+            "vi": "SQL injection là gì, phòng thế nào, và dùng PreparedStatement rồi còn lỗ hổng ở đâu?",
+            "en": "What is SQL injection, how do you prevent it, and where can it still happen with PreparedStatement?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-row-limit",
+      "categories": [
+        "PERFORMANCE",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/shop/report/SalesReportRepository.java",
+      "related": [
+        {
+          "ref": "sql-queries/offset-vs-keyset-pagination",
+          "title": {
+            "vi": "LIMIT và OFFSET dùng để làm gì? Vì sao OFFSET lớn chậm và thay bằng gì?",
+            "en": "What are LIMIT and OFFSET for? Why is a large OFFSET slow, and what do you use instead?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/mybatis-cursor-large-result-export",
+          "title": {
+            "vi": "Xuất báo cáo 2 triệu dòng bằng MyBatis mà không hết bộ nhớ: Cursor, fetchSize hay keyset?",
+            "en": "Exporting a 2-million-row report with MyBatis without running out of memory: Cursor, fetchSize or keyset?"
+          }
+        }
+      ]
+    }
+  ]
+}

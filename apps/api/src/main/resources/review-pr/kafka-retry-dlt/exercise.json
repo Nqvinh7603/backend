@@ -1,0 +1,98 @@
+{
+  "order": 24,
+  "level": "senior",
+  "topic": "messaging-kafka",
+  "minutes": 14,
+  "title": {
+    "vi": "Consumer Kafka gửi biên nhận và xuất hoá đơn, tự retry rồi đẩy sang DLT",
+    "en": "Kafka consumer that sends receipts and issues invoices, with retries and a DLT"
+  },
+  "pr": {
+    "number": 756,
+    "branch": "agent/payment-receipt-consumer",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(billing): receipt email and e-invoice on payment.succeeded"
+  },
+  "files": [
+    "src/main/java/com/example/billing/receipt/PaymentSucceededListener.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "blocking-retry-in-listener",
+      "categories": [
+        "BUG",
+        "PERFORMANCE"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/billing/receipt/PaymentSucceededListener.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/kafka-consumer-liveness-max-poll",
+          "title": {
+            "vi": "Heartbeat, session.timeout.ms và max.poll.interval.ms khác nhau thế nào, và xử lý record mất nhiều phút ra sao?",
+            "en": "How do heartbeats, session.timeout.ms and max.poll.interval.ms differ, and how do you handle records that take minutes?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/kafka-rebalance-protocols",
+          "title": {
+            "vi": "Eager, cooperative rebalance và KIP-848 khác nhau thế nào, và làm sao rolling deploy 50 pod mà lag không tăng vọt?",
+            "en": "How do eager, cooperative and KIP-848 rebalances differ, and how do you rolling-deploy 50 pods without a lag spike?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "email-inside-retry",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/billing/receipt/PaymentSucceededListener.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/idempotent-kafka-consumer",
+          "title": {
+            "vi": "Thiết kế Kafka consumer idempotent thế nào, và bảng processed message nên giữ bao lâu?",
+            "en": "How do you design an idempotent Kafka consumer, and how long should you keep the processed-message table?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/messaging-delivery-semantics",
+          "title": {
+            "vi": "At-most-once, at-least-once và exactly-once nghĩa là gì?",
+            "en": "What do at-most-once, at-least-once and exactly-once mean?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "dlt-drops-key-and-headers",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/billing/receipt/PaymentSucceededListener.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/kafka-poison-pill-retry-dlq",
+          "title": {
+            "vi": "Một record luôn làm consumer ném exception: chuyện gì xảy ra, và thiết kế retry/DLQ thế nào mà vẫn giữ thứ tự?",
+            "en": "One record always makes the consumer throw: what happens, and how do you design retries and a DLQ that keep ordering?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/kafka-message-key-partitioning",
+          "title": {
+            "vi": "Kafka chọn partition cho record thế nào, và thay đổi số partition của topic đang chạy có vấn đề gì?",
+            "en": "How does Kafka choose a record's partition, and what goes wrong when you change a live topic's partition count?"
+          }
+        }
+      ]
+    }
+  ]
+}

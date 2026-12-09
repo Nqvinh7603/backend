@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: fulfilment-service
+  datasource:
+    url: jdbc:postgresql://db:5432/fulfilment
+    username: fulfilment
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+
+carrier:
+  base-url: https://api.fastship.example
+  api-key: ${CARRIER_API_KEY}

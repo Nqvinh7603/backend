@@ -1,0 +1,11 @@
+spring:
+  cache:
+    cache-names: countries,plans,permissions
+    caffeine:
+      # Every pod has its own copy: the TTL is the upper bound on how long
+      # a revoked permission can still work on a pod that missed the evict.
+      spec: maximumSize=100000,expireAfterWrite=60s
+
+# Tighter: give countries/plans their own 1h cache via a CaffeineCacheManager bean,
+# and broadcast permission evictions to all pods (Redis pub/sub or a Kafka topic),
+# or move "permissions" to a shared Redis cache.

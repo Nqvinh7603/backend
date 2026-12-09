@@ -1,0 +1,76 @@
+{
+  "order": 25,
+  "level": "senior",
+  "topic": "concurrency",
+  "minutes": 15,
+  "title": {
+    "vi": "Lock Redis để chỉ một replica chi trả cho merchant",
+    "en": "Redis lock so only one replica pays out a merchant"
+  },
+  "pr": {
+    "number": 741,
+    "branch": "agent/redis-payout-lock",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(payout): cluster-wide Redis lock for scheduled payouts"
+  },
+  "files": [
+    "src/main/java/com/example/payout/RedisLock.java",
+    "src/main/java/com/example/payout/PayoutService.java",
+    "src/main/java/com/example/payout/PayoutScheduler.java"
+  ],
+  "issues": [
+    {
+      "id": "acquire-not-atomic",
+      "categories": ["BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/payout/RedisLock.java",
+      "related": [
+        {
+          "ref": "caching-redis/redis-distributed-lock-basics",
+          "title": {
+            "vi": "Cài distributed lock bằng Redis thế nào cho đúng ở mức cơ bản?",
+            "en": "How do you implement a basic Redis distributed lock correctly?"
+          }
+        },
+        {
+          "ref": "transactions/check-then-act-race-get-or-create",
+          "title": {
+            "vi": "Check-then-act là gì? Hai request cùng \"nếu chưa có thì tạo\" một bản ghi, làm sao không bị trùng?",
+            "en": "What is check-then-act? Two requests both \"create if missing\" — how do you avoid duplicates?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "lease-shorter-than-work",
+      "categories": ["BUG", "DESIGN"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/payout/PayoutService.java",
+      "related": [
+        {
+          "ref": "caching-redis/redis-lock-fencing-token",
+          "title": {
+            "vi": "Redis lock có an toàn khi failover hay GC pause không? Redlock và fencing token giải quyết được gì?",
+            "en": "Is a Redis lock safe across failover or GC pauses, and what do Redlock and fencing tokens solve?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "release-not-owner",
+      "categories": ["BUG"],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/payout/RedisLock.java",
+      "related": [
+        {
+          "ref": "caching-redis/redis-distributed-lock-basics",
+          "title": {
+            "vi": "Cài distributed lock bằng Redis thế nào cho đúng ở mức cơ bản?",
+            "en": "How do you implement a basic Redis distributed lock correctly?"
+          }
+        }
+      ]
+    }
+  ]
+}

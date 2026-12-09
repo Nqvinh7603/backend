@@ -1,0 +1,98 @@
+{
+  "order": 10,
+  "level": "junior",
+  "topic": "security",
+  "minutes": 8,
+  "title": {
+    "vi": "Upload ảnh đại diện",
+    "en": "Profile picture upload"
+  },
+  "pr": {
+    "number": 238,
+    "branch": "agent/avatar-upload",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(profile): upload and serve user avatars"
+  },
+  "files": [
+    "src/main/java/com/example/profile/AvatarService.java",
+    "src/main/java/com/example/profile/ProfileController.java",
+    "src/main/java/com/example/config/WebConfig.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "path-traversal",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/profile/AvatarService.java",
+      "related": [
+        {
+          "ref": "spring-boot/spring-file-upload-download-multipart",
+          "title": {
+            "vi": "Upload và download file trong Spring Boot thế nào cho an toàn, kể cả file lớn?",
+            "en": "How do you handle file upload and download in Spring Boot safely, including large files?"
+          }
+        },
+        {
+          "ref": "security/owasp-top-10-spring-boot",
+          "title": {
+            "vi": "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?",
+            "en": "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "trusted-content-type",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/profile/AvatarService.java",
+      "related": [
+        {
+          "ref": "spring-boot/spring-file-upload-download-multipart",
+          "title": {
+            "vi": "Upload và download file trong Spring Boot thế nào cho an toàn, kể cả file lớn?",
+            "en": "How do you handle file upload and download in Spring Boot safely, including large files?"
+          }
+        },
+        {
+          "ref": "security/xss-vs-csrf-and-csp",
+          "title": {
+            "vi": "XSS khác CSRF thế nào, và CSP giúp chống XSS ra sao?",
+            "en": "How do XSS and CSRF differ, and how does CSP help against XSS?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "memory",
+      "categories": [
+        "PERFORMANCE",
+        "SECURITY"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/resources/application.yml",
+      "related": [
+        {
+          "ref": "spring-boot/spring-file-upload-download-multipart",
+          "title": {
+            "vi": "Upload và download file trong Spring Boot thế nào cho an toàn, kể cả file lớn?",
+            "en": "How do you handle file upload and download in Spring Boot safely, including large files?"
+          }
+        },
+        {
+          "ref": "devops/s3-presigned-upload-security-checklist",
+          "title": {
+            "vi": "Làm sao bảo mật presigned upload URL? Giới hạn kích thước, loại file và xử lý URL bị lộ thế nào?",
+            "en": "How do you secure presigned upload URLs? How do you limit size and file type, and handle a leaked URL?"
+          }
+        }
+      ]
+    }
+  ]
+}

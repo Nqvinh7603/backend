@@ -1,0 +1,96 @@
+{
+  "order": 14,
+  "level": "mid",
+  "topic": "transactions",
+  "minutes": 12,
+  "title": {
+    "vi": "Audit log khi duyệt hoàn tiền",
+    "en": "Audit log for refund approvals"
+  },
+  "pr": {
+    "number": 417,
+    "branch": "agent/refund-approval-audit",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(refund): audit approvals, revoke loyalty points, block frozen wallets"
+  },
+  "files": [
+    "src/main/java/com/example/refund/RefundService.java",
+    "src/main/java/com/example/loyalty/LoyaltyService.java",
+    "src/main/java/com/example/wallet/WalletService.java"
+  ],
+  "issues": [
+    {
+      "id": "self-invocation",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/refund/RefundService.java",
+      "related": [
+        {
+          "ref": "transactions/transactional-self-invocation-rollback-rules",
+          "title": {
+            "vi": "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
+            "en": "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
+          }
+        },
+        {
+          "ref": "transactions/transactional-propagation-requires-new-nested",
+          "title": {
+            "vi": "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?",
+            "en": "What propagation types does @Transactional have? How does REQUIRES_NEW differ from NESTED?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "swallowed-rollback-only",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/loyalty/LoyaltyService.java",
+      "related": [
+        {
+          "ref": "transactions/transactional-propagation-requires-new-nested",
+          "title": {
+            "vi": "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?",
+            "en": "What propagation types does @Transactional have? How does REQUIRES_NEW differ from NESTED?"
+          }
+        },
+        {
+          "ref": "transactions/transactional-self-invocation-rollback-rules",
+          "title": {
+            "vi": "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
+            "en": "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "checked-commit",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/wallet/WalletService.java",
+      "related": [
+        {
+          "ref": "transactions/transactional-self-invocation-rollback-rules",
+          "title": {
+            "vi": "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
+            "en": "What are the @Transactional pitfalls: self-invocation, checked exceptions, readOnly and timeout?"
+          }
+        },
+        {
+          "ref": "java-core/java-checked-vs-unchecked-exceptions",
+          "title": {
+            "vi": "Checked và unchecked exception khác nhau thế nào? Tự tạo exception thì kế thừa lớp nào?",
+            "en": "What is the difference between checked and unchecked exceptions? Which class should a custom exception extend?"
+          }
+        }
+      ]
+    }
+  ]
+}

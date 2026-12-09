@@ -1,12 +1,17 @@
 // Kiểu dữ liệu của /api/review-pr (API: apps/api …/reviewpr/web/ReviewPrController.java). Bài nằm trong jar của API
 // (apps/api/src/main/resources/review-pr, định dạng ở ReviewPrCatalog); trang tải bằng phiên của người xem.
-// Trước khi nộp, API không gửi lỗi nào (kể cả số lượng); đáp án chỉ có trong kết quả chấm.
+// Trước khi nộp, API không gửi lỗi nào (kể cả số lượng, mức độ, bài review mẫu); đáp án chỉ có trong kết quả chấm.
 export type Localized = { vi: string; en: string };
 export type ReviewLevel = "JUNIOR" | "MID" | "SENIOR";
-export type ReviewCategory = "BUG" | "SECURITY" | "PERFORMANCE" | "DESIGN";
-// Một nhận xét phủ tối đa 5 dòng (API: ReviewGrader.MAX_MARK_LINES).
+// NIT: góp ý nhỏ, không chặn merge. Không bao giờ là đáp án của lỗi đã cài và không bị tính báo nhầm (ReviewGrader).
+export type ReviewCategory = "BUG" | "SECURITY" | "PERFORMANCE" | "DESIGN" | "NIT";
+export type Severity = "HIGH" | "MEDIUM" | "LOW";
+export type ReviewDecision = "APPROVE" | "REQUEST_CHANGES";
+// Một nhận xét phủ tối đa 5 dòng (API: ReviewGrader.MAX_MARK_LINES); tóm tắt review tối đa 2000 ký tự.
 export const MAX_MARK_LINES = 5;
-export const REVIEW_CATEGORIES: ReviewCategory[] = ["BUG", "SECURITY", "PERFORMANCE", "DESIGN"];
+export const MAX_NOTE = 280;
+export const MAX_SUMMARY = 2000;
+export const REVIEW_CATEGORIES: ReviewCategory[] = ["BUG", "SECURITY", "PERFORMANCE", "DESIGN", "NIT"];
 
 export type ReviewListItem = { slug: string; order: number; level: ReviewLevel; topic: string; minutes: number; title: Localized; files: number; attempts: number; best: number; lastAt?: string | null };
 
@@ -19,12 +24,13 @@ export type ReviewExercise = { slug: string; level: ReviewLevel; topic: string; 
 export type Mark = { id: string; file: string; from: number; to: number; category: ReviewCategory; note: string };
 
 export type IssueStatus = "FOUND" | "PARTIAL" | "MISSED";
-export type MarkVerdict = "HIT" | "PARTIAL" | "DUPLICATE" | "FALSE_POSITIVE";
+export type MarkVerdict = "HIT" | "PARTIAL" | "DUPLICATE" | "FALSE_POSITIVE" | "NIT";
 export type IssueLocation = { file: string; from: number; to: number };
 export type GradedIssue = {
   id: string;
   category: ReviewCategory;
   categories: ReviewCategory[];
+  severity: Severity;
   status: IssueStatus;
   mark?: number | null;
   yourCategory?: ReviewCategory | null;
@@ -35,4 +41,19 @@ export type GradedIssue = {
   fix: string;
   related: { ref: string; title: Localized }[];
 };
-export type GradedReview = { score: number; found: number; partial: number; missed: number; falsePositives: number; attempts: number; best: number; issues: GradedIssue[]; marks: { index: number; verdict: MarkVerdict; issueId?: string | null }[] };
+export type GradedReview = {
+  score: number;
+  found: number;
+  partial: number;
+  missed: number;
+  falsePositives: number;
+  attempts: number;
+  best: number;
+  issues: GradedIssue[];
+  marks: { index: number; verdict: MarkVerdict; issueId?: string | null }[];
+  // Quyết định của người học; expectedDecision = REQUEST_CHANGES khi PR có lỗi HIGH (duyệt PR đó bị trừ decisionPenalty).
+  decision?: ReviewDecision | null;
+  expectedDecision?: ReviewDecision | null;
+  decisionPenalty: number;
+  seniorReview: Localized;
+};

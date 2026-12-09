@@ -1,0 +1,5 @@
+# All 3 pods publish the same rows
+
+`@Scheduled` runs on every pod, and each run reads `PENDING` rows with a plain SELECT. Under READ COMMITTED nothing stops pod B from reading the rows pod A is sending in its still-open transaction, so whenever two runs overlap, both publish the same rows. With 3 pods polling every 500 ms that happens many times a day, and under a backlog (long transactions) almost every run. An outbox is at-least-once anyway, but here duplicates become routine and the copies interleave: the topic gets `Created, Cancelled, Created, Cancelled` for one order, and any consumer that does not dedupe ends with the order back in `Created`.
+
+Fix: run one active relay. The simplest is ShedLock (`@SchedulerLock(name = "outbox-relay", lockAtMostFor = "PT30S")`), which also keeps the global order. If one relay is too slow, claim rows with `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 500` so each row goes to one pod, but then two pods can publish events of the same order at once; keep ordering by assigning aggregates to pods (hash of `aggregate_id`).

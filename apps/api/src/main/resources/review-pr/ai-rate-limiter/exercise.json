@@ -1,0 +1,83 @@
+{
+  "order": 29,
+  "level": "senior",
+  "topic": "ai-pitfalls",
+  "minutes": 12,
+  "title": {
+    "vi": "Rate limiter cho login do AI viết, chạy trong bộ nhớ",
+    "en": "AI-written in-memory rate limiter for login"
+  },
+  "pr": {
+    "number": 763,
+    "branch": "agent/auth-rate-limit",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(auth): per-IP rate limit for /api/auth endpoints"
+  },
+  "files": [
+    "src/main/java/com/example/auth/AuthRateLimitFilter.java",
+    "src/main/java/com/example/auth/RateLimitProperties.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "non-atomic-counter",
+      "categories": ["BUG", "SECURITY"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/AuthRateLimitFilter.java",
+      "related": [
+        {
+          "ref": "collections-dsa/map-compute-merge-methods",
+          "title": {
+            "vi": "getOrDefault, putIfAbsent, computeIfAbsent và merge khác nhau thế nào?",
+            "en": "How do getOrDefault, putIfAbsent, computeIfAbsent and merge differ?"
+          }
+        },
+        {
+          "ref": "collections-dsa/concurrenthashmap-internals",
+          "title": {
+            "vi": "ConcurrentHashMap (Java 8+) đảm bảo thread-safe bên trong như thế nào?",
+            "en": "How is ConcurrentHashMap (Java 8+) thread-safe on the inside?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "spoofable-client-ip",
+      "categories": ["SECURITY"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/AuthRateLimitFilter.java",
+      "related": [
+        {
+          "ref": "devops/reverse-proxy-vs-forward-proxy",
+          "title": {
+            "vi": "Reverse proxy khác forward proxy thế nào? Backend sau proxy lấy đúng IP client và scheme ra sao?",
+            "en": "How does a reverse proxy differ from a forward proxy? How does a backend behind a proxy get the real client IP and scheme?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "counters-never-evicted",
+      "categories": ["BUG", "PERFORMANCE", "DESIGN"],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/auth/AuthRateLimitFilter.java",
+      "related": [
+        {
+          "ref": "caching-redis/redis-distributed-rate-limiter",
+          "title": {
+            "vi": "Thiết kế rate limiter phân tán bằng Redis cho API gateway hàng trăm nghìn request/giây thế nào?",
+            "en": "How would you design a Redis-backed distributed rate limiter for an API gateway at hundreds of thousands of requests per second?"
+          }
+        },
+        {
+          "ref": "caching-redis/rate-limiting-algorithms",
+          "title": {
+            "vi": "Các thuật toán rate limiting: fixed window, sliding window, token bucket, leaky bucket khác nhau thế nào?",
+            "en": "How do the rate limiting algorithms fixed window, sliding window, token bucket and leaky bucket differ?"
+          }
+        }
+      ]
+    }
+  ]
+}

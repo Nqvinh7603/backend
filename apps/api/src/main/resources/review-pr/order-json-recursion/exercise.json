@@ -1,0 +1,74 @@
+{
+  "order": 7,
+  "level": "junior",
+  "topic": "jpa-hibernate",
+  "minutes": 6,
+  "title": {
+    "vi": "API xem chi tiết đơn hàng kèm danh sách món",
+    "en": "Order detail API with its line items"
+  },
+  "pr": {
+    "number": 259,
+    "branch": "agent/order-json-recursion",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(order): add GET /api/admin/orders/{id} with items"
+  },
+  "files": [
+    "src/main/java/com/example/shop/order/OrderController.java",
+    "src/main/java/com/example/shop/order/OrderService.java",
+    "src/main/java/com/example/shop/order/Order.java",
+    "src/main/java/com/example/shop/order/OrderItem.java"
+  ],
+  "issues": [
+    {
+      "id": "entity-recursion",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/shop/order/OrderController.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-entity-vs-dto-api-response",
+          "title": {
+            "vi": "Vì sao không nên trả entity JPA thẳng ra API? Dùng DTO và projection thế nào?",
+            "en": "Why shouldn't you return JPA entities directly from an API? How do you use DTOs and projections?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-owning-side-mappedby",
+          "title": {
+            "vi": "Owning side trong quan hệ JPA là gì? mappedBy dùng để làm gì?",
+            "en": "What is the owning side of a JPA relationship, and what is mappedBy for?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "eager-items",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/shop/order/Order.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-fetch-type-lazy-vs-eager",
+          "title": {
+            "vi": "FetchType LAZY và EAGER khác nhau thế nào? Nên đặt mặc định ra sao?",
+            "en": "How do FetchType LAZY and EAGER differ, and what should the default be?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-n-plus-one-problem",
+          "title": {
+            "vi": "N+1 query là gì? Phát hiện và xử lý thế nào?",
+            "en": "What is the N+1 query problem, and how do you detect and fix it?"
+          }
+        }
+      ]
+    }
+  ]
+}

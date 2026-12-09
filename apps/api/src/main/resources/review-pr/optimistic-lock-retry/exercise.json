@@ -1,0 +1,98 @@
+{
+  "order": 16,
+  "level": "mid",
+  "topic": "concurrency",
+  "minutes": 12,
+  "title": {
+    "vi": "Optimistic locking và retry khi dùng voucher",
+    "en": "Optimistic locking and retry for voucher redemption"
+  },
+  "pr": {
+    "number": 503,
+    "branch": "agent/voucher-optimistic-lock",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "fix(voucher): prevent over-redemption with @Version and retry"
+  },
+  "files": [
+    "src/main/java/com/example/voucher/VoucherService.java",
+    "src/main/java/com/example/voucher/Voucher.java",
+    "src/main/java/com/example/voucher/VoucherController.java",
+    "src/main/resources/db/migration/V31__voucher_version_and_redemption_index.sql"
+  ],
+  "issues": [
+    {
+      "id": "retry-inside-transaction",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/voucher/VoucherService.java",
+      "related": [
+        {
+          "ref": "transactions/optimistic-locking-version-column",
+          "title": {
+            "vi": "Optimistic locking bằng cột version hoạt động thế nào? Vì sao không dùng timestamp?",
+            "en": "How does optimistic locking with a version column work, and why not use a timestamp?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-persistence-context-first-level-cache",
+          "title": {
+            "vi": "Persistence context và first-level cache của JPA là gì? Khác second-level cache thế nào?",
+            "en": "What are the JPA persistence context and first-level cache? How do they differ from the second-level cache?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbounded-retry",
+      "categories": [
+        "PERFORMANCE",
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/voucher/VoucherService.java",
+      "related": [
+        {
+          "ref": "transactions/lost-update-write-skew-serializable",
+          "title": {
+            "vi": "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?",
+            "en": "What are lost updates and write skew? Which isolation level prevents them, and how should apps retry?"
+          }
+        },
+        {
+          "ref": "transactions/optimistic-vs-pessimistic-locking",
+          "title": {
+            "vi": "Optimistic và pessimistic locking khác nhau thế nào? Khi nào dùng cái nào?",
+            "en": "How do optimistic and pessimistic locking differ, and when do you use each?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "duplicate-redemption",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/resources/db/migration/V31__voucher_version_and_redemption_index.sql",
+      "related": [
+        {
+          "ref": "transactions/check-then-act-race-get-or-create",
+          "title": {
+            "vi": "Check-then-act là gì? Hai request cùng \"nếu chưa có thì tạo\" một bản ghi, làm sao không bị trùng?",
+            "en": "What is check-then-act? Two requests both \"create if missing\" — how do you avoid duplicates?"
+          }
+        },
+        {
+          "ref": "sql-queries/primary-key-vs-unique-key",
+          "title": {
+            "vi": "Primary key khác unique key thế nào? Key khác index ra sao?",
+            "en": "How does a primary key differ from a unique key, and a key from an index?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 package com.vinhnq.api.reviewpr.application;
 
+import com.vinhnq.api.reviewpr.domain.ReviewDecision;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise;
 import com.vinhnq.api.reviewpr.domain.ReviewGrader;
 import com.vinhnq.api.reviewpr.domain.ReviewProgress;
@@ -25,7 +26,7 @@ public class ReviewPrService {
 	public record Listed(ReviewExercise exercise, ReviewProgress progress) {
 	}
 
-	public record Graded(ReviewGrader.Result result, ReviewProgress progress) {
+	public record Graded(ReviewExercise exercise, ReviewGrader.Result result, ReviewProgress progress) {
 	}
 
 	@Transactional(readOnly = true)
@@ -44,12 +45,12 @@ public class ReviewPrService {
 	}
 
 	@Transactional
-	public Graded submit(long userId, String slug, List<ReviewGrader.Mark> marks) {
+	public Graded submit(long userId, String slug, List<ReviewGrader.Mark> marks, ReviewDecision decision) {
 		ReviewExercise exercise = require(slug);
 		validate(exercise, marks);
-		ReviewGrader.Result result = ReviewGrader.grade(exercise, marks);
+		ReviewGrader.Result result = ReviewGrader.grade(exercise, marks, decision);
 		attempts.save(userId, slug, result);
-		return new Graded(result, attempts.progress(userId).getOrDefault(slug, ReviewProgress.NONE));
+		return new Graded(exercise, result, attempts.progress(userId).getOrDefault(slug, ReviewProgress.NONE));
 	}
 
 	private ReviewExercise require(String slug) {

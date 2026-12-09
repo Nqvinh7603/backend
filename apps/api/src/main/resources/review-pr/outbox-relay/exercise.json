@@ -1,0 +1,121 @@
+{
+  "order": 23,
+  "level": "senior",
+  "topic": "messaging-kafka",
+  "minutes": 15,
+  "title": {
+    "vi": "Relay đẩy bảng outbox lên Kafka bằng job định kỳ",
+    "en": "Scheduled relay that publishes the outbox table to Kafka"
+  },
+  "pr": {
+    "number": 748,
+    "branch": "agent/outbox-relay",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(orders): relay outbox events to Kafka"
+  },
+  "files": [
+    "src/main/java/com/example/orders/outbox/OutboxRelay.java",
+    "src/main/java/com/example/orders/outbox/OutboxRepository.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "marked-sent-before-ack",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/orders/outbox/OutboxRelay.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/kafka-producer-no-message-loss-config",
+          "title": {
+            "vi": "acks=0/1/all, retries và idempotent producer: cấu hình thế nào để Kafka không mất và không trùng message?",
+            "en": "acks=0/1/all, retries and the idempotent producer: how do you configure Kafka to neither lose nor duplicate messages?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/kafka-dual-write-outbox",
+          "title": {
+            "vi": "Dual write là gì, và làm sao publish event sau khi ghi DB mà không bị lệch (transactional outbox, CDC)?",
+            "en": "What is the dual write problem, and how do you publish an event after a DB write without divergence (transactional outbox, CDC)?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "every-pod-polls",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/outbox/OutboxRelay.java",
+      "related": [
+        {
+          "ref": "transactions/select-for-update-skip-locked",
+          "title": {
+            "vi": "FOR UPDATE SKIP LOCKED dùng để làm gì và có cạm bẫy gì?",
+            "en": "What is FOR UPDATE SKIP LOCKED for, and what are its pitfalls?"
+          }
+        },
+        {
+          "ref": "microservices/distributed-scheduled-jobs-quartz-shedlock",
+          "title": {
+            "vi": "Chạy scheduled job trên nhiều instance thế nào: Quartz cluster, ShedLock hay Kubernetes CronJob?",
+            "en": "How do you run scheduled jobs across many instances: Quartz cluster, ShedLock or Kubernetes CronJob?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-record-key",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/outbox/OutboxRelay.java",
+      "related": [
+        {
+          "ref": "messaging-kafka/kafka-message-key-partitioning",
+          "title": {
+            "vi": "Kafka chọn partition cho record thế nào, và thay đổi số partition của topic đang chạy có vấn đề gì?",
+            "en": "How does Kafka choose a record's partition, and what goes wrong when you change a live topic's partition count?"
+          }
+        },
+        {
+          "ref": "messaging-kafka/kafka-ordering-guarantees",
+          "title": {
+            "vi": "Kafka đảm bảo thứ tự message ở mức nào, và làm sao để event của một đơn hàng được xử lý đúng thứ tự từ đầu tới cuối?",
+            "en": "What ordering does Kafka guarantee, and how do you make an order's events get processed in order end to end?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbounded-batch",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/outbox/OutboxRepository.java",
+      "related": [
+        {
+          "ref": "transactions/long-transaction-harm-idle-in-transaction",
+          "title": {
+            "vi": "Vì sao transaction dài gây hại? \"Idle in transaction\" và autocommit liên quan thế nào?",
+            "en": "Why are long transactions harmful? How do \"idle in transaction\" and autocommit relate?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-persistence-context-first-level-cache",
+          "title": {
+            "vi": "Persistence context và first-level cache của JPA là gì? Khác second-level cache thế nào?",
+            "en": "What are the JPA persistence context and first-level cache? How do they differ from the second-level cache?"
+          }
+        }
+      ]
+    }
+  ]
+}
