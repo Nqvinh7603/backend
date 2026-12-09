@@ -48,10 +48,10 @@ export const stages: RoadmapStage[] = [
     nodes: [
       node("generics", "Generics", "Generics", ["generics-trong-java"]),
       node("lambda-stream", "Lambda, Stream API", "Lambdas, Stream API", ["lambda-va-stream-api"]),
-      node("modern-java", "Java 17–25: record, sealed, pattern matching", "Java 17–25: records, sealed types, pattern matching", ["java-17-21-record-sealed-pattern-matching"]),
+      node("modern-java", "Java 17–25: record, sealed, pattern matching", "Java 17–25: records, sealed types, pattern matching", ["java-17-21-record-sealed-pattern-matching", "nang-java-21-len-25"]),
       node("threads", "Thread, ExecutorService", "Threads, ExecutorService", ["thread-va-concurrency-co-ban", "executorservice-va-virtual-thread"]),
       node("jmm-locks", "Race condition, volatile, deadlock", "Race conditions, volatile, deadlock", ["race-condition-volatile-deadlock"]),
-      node("async", "CompletableFuture, virtual thread", "CompletableFuture, virtual threads", ["completablefuture-va-lap-trinh-bat-dong-bo"]),
+      node("async", "CompletableFuture, virtual thread", "CompletableFuture, virtual threads", ["completablefuture-va-lap-trinh-bat-dong-bo", "structured-concurrency-va-scoped-value"]),
       node("design-patterns", "Design pattern qua refactor", "Design patterns through refactoring", ["solid-voi-vi-du-java", "design-pattern-qua-refactor", "template-method-va-composition", "observer-pattern-va-spring-event", "adapter-va-factory-pattern"]),
       node("clean-code", "Clean code, refactoring", "Clean code, refactoring", ["clean-code-dat-ten-ham-va-luong-dieu-khien", "clean-code-loi-boundary-va-refactor"]),
       node("datetime", "Ngày giờ, timezone", "Dates, times, time zones", ["datetime-timezone-cho-backend", "luu-ngay-gio-trong-database-va-json"]),

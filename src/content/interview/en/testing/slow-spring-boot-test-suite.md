@@ -2,7 +2,7 @@
 title: "The team's Spring Boot test suite takes 15 minutes. How do you investigate and speed it up?"
 level: senior
 access: pro_only
-order: 230
+order: 250
 subtopic: integration-tests
 tags: [spring-boot, test-performance, ci, testcontainers]
 posts: [test-spring-boot-slice-va-testcontainers]

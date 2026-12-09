@@ -1,0 +1,55 @@
+---
+title: "Compact object headers ở Java 25 là gì, tiết kiệm được bao nhiêu và có nên bật không?"
+level: senior
+access: pro
+order: 160
+subtopic: jvm-internals
+tags: [jvm, object-header, memory, java-25, jep-519]
+posts: [nang-java-21-len-25, jvm-vung-nho-va-classloader]
+related: [jvm-runtime-memory-areas, g1-vs-zgc-gc-tuning, aot-cache-jvm-startup]
+quiz:
+  question: "JDK 25, 64-bit, compressed class pointer bật. Một `record Point(int x, int y)` chiếm bao nhiêu byte khi bật `-XX:+UseCompactObjectHeaders`?"
+  options:
+    - "24 byte, vì cờ chỉ đổi cách GC quét object"
+    - "16 byte: header 8 + hai int 8"
+    - "12 byte: header 4 + hai int 8"
+    - "32 byte vì phải căn lề 16 byte"
+  answer: 1
+  why: "Mặc định header là 12 byte (mark word 8 + class pointer nén 4), cộng 8 byte dữ liệu là 20, căn lề lên 24. Compact headers gộp class pointer vào mark word còn 8 byte, nên 8 + 8 = 16."
+---
+
+## Trả lời ngắn
+
+Mỗi object có **header** (mark word và con trỏ class). **Compact object headers** (JEP 519, Java 25) gộp lại còn **8 byte thay vì 12**. **Mặc định tắt**.
+
+| | Mặc định | Compact |
+| --- | --- | --- |
+| Header | 12 byte | 8 byte |
+| `record Point(int x, int y)` | 24 byte | 16 byte |
+| Cách bật | | `-XX:+UseCompactObjectHeaders` |
+
+**3 ý phải nói:**
+
+1. Lợi nhiều với object nhỏ: DTO, entry của map.
+2. JDK 25: cờ thường, hết experimental.
+3. Bật trên canary, đo heap và p99.
+
+## 1. Tiết kiệm bao nhiêu?
+
+Giống hộp đựng: đổi vỏ hộp mỏng hơn, món nhỏ được lợi nhiều nhất.
+
+- Đo trên JDK 25: 5 triệu `Point` từ khoảng 24 xuống 16 byte mỗi object (giảm 1/3).
+- Object lớn (mảng byte vài KB) gần như không đổi.
+- Heap ít đầy hơn thì GC chạy thưa hơn, CPU cho GC giảm theo.
+
+## 2. Khi nào chưa bật?
+
+- Chưa có số đo trước: không biết cờ giúp hay không.
+- Đang chạy JDK 21–23: chưa có cờ này; JDK 24 còn experimental.
+- Thư viện tự tính offset field bằng `Unsafe` với giả định header 12 byte: phải test kỹ.
+
+## Câu hỏi nối tiếp
+
+- **Sao không bật mặc định?** JDK 25 vẫn để người dùng chủ động bật sau khi đo.
+- **Có ảnh hưởng `hashCode` hay `synchronized` không?** Hành vi không đổi; JVM chỉ đổi cách xếp bit trong header.
+- **Bẫy:** "Header nhỏ hơn thì heap giảm 1/3." Chỉ object nhỏ mới được lợi nhiều; app nhiều mảng lớn giảm ít.
