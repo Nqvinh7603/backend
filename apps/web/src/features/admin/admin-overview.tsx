@@ -4,7 +4,8 @@ import { InlinePresenceDot } from "@/features/presence/presence-dot";
 import { presenceStrings } from "@/features/presence/presence-format";
 import { Activity, CheckCircle2, ChevronRight, Crown, FileQuestion, MessageSquareWarning, ReceiptText, ShieldAlert, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Contribution, CursorPage, InboxPage, Page } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
@@ -271,7 +272,7 @@ function TodayCard({ locale, page, error, onRetry }: { locale: Locale; page?: Ac
               <li key={row.id} className="mt-3 flex items-center gap-3 text-ui">
                 <Avatar className="size-7">
                   {row.avatarUrl && <AvatarImage src={row.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-                  <AvatarFallback className="text-meta">{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                  <MemberFallback id={row.id} name={row.name} email={row.email} className="text-meta" />
                 </Avatar>
                 <span className="min-w-0 flex-1 truncate text-foreground" title={row.email}>
                   {name}

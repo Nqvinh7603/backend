@@ -4,7 +4,8 @@ import { Ban, Check, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -148,7 +149,7 @@ function PersonBlock({ locale, title, label, party, canOpen }: { locale: Locale;
       <div className="flex items-center gap-3">
         <Avatar className="size-10">
           {party.avatarUrl && <AvatarImage src={party.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-          <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+          <MemberFallback id={party.id} name={party.name} email={party.email} />
         </Avatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-ui font-medium text-foreground" title={name}>{name}</p>

@@ -31,9 +31,10 @@ const PUBLIC = join(ROOT, "public");
 const W = 1200;
 const H = 630;
 const LOCALES = ["vi", "en"];
-const BRAND = { vi: "SteelReed", en: "SteelReed" };
+// Chữ của lockup B: chữ thường, Inter 700, khít -0.035em (giống Wordmark trong logo.tsx).
+const BRAND = { vi: "steelreed", en: "steelreed" };
 // Dấu SteelReed (giống LOGO_PATHS trong src/features/brand/logo.tsx), lưới 24.
-const LOGO_PATHS = ["M4 4h13v3.5H7.5v2.75H11v3.5H4z", "M13 10.25h7V20H7v-3.5h9.5v-2.75H13z"];
+const LOGO_PATHS = ["M3.5 20.5H8V17L3.5 11.5Z", "M9.75 20.5H14.25V13.5L9.75 8Z", "M16 20.5H20.5V9L18.85 6.98V13H17.65V5.52L16 3.5Z"];
 // Ảnh chia sẻ chung của site (og:image cho trang không có bìa riêng): public/covers/og/<lang>/_site.png (lib/seo.ts siteOgImage).
 const SITE_COVER = {
   vi: { label: "Java backend", main: "Ôn phỏng vấn Java backend", sub: "Từ Junior lên Senior, mỗi ngày một chút" },
@@ -44,7 +45,7 @@ const only = process.argv[2];
 // ---------- Font: Inter, ba bộ con (latin, latin-ext, vietnamese); ký tự nào lấy ở bộ có nó ----------
 const fontFiles = (weight) => ["latin", "latin-ext", "vietnamese"].map((subset) => join(ROOT, `node_modules/@fontsource/inter/files/inter-${subset}-${weight}-normal.woff`));
 const loadFont = (weight) => fontFiles(weight).map((file) => opentype.parse(new Uint8Array(readFileSync(file)).buffer));
-const FONTS = { 800: loadFont(800), 600: loadFont(600) };
+const FONTS = { 800: loadFont(800), 700: loadFont(700), 600: loadFont(600) };
 
 function glyphFor(weight, char) {
   for (const [index, font] of FONTS[weight].entries()) {
@@ -77,7 +78,7 @@ function pathData(commands) {
 
 // Mỗi glyph vẽ một lần trong <defs> (1 đơn vị = 1/256 em: đủ mịn ở cỡ 72px, file nhỏ), các chỗ dùng là <use> có scale.
 const GLYPH_EM = 256;
-function textRun(defs, text, x, y, size, weight, fill, opacity = 1) {
+function textRun(defs, text, x, y, size, weight, fill, opacity = 1, tracking = 0) {
   const uses = [];
   let cursor = x;
   let previous;
@@ -91,7 +92,7 @@ function textRun(defs, text, x, y, size, weight, fill, opacity = 1) {
       defs.set(item.id, d ? `<path id="g${item.id}" d="${d}"/>` : "");
     }
     if (defs.get(item.id)) uses.push(`<use href="#g${item.id}" transform="translate(${cursor.toFixed(1)} ${y}) scale(${scale.toFixed(5)})"/>`);
-    cursor += item.glyph.advanceWidth * em;
+    cursor += item.glyph.advanceWidth * em + tracking;
     previous = item;
   }
   return `<g fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ""}>${uses.join("")}</g>`;
@@ -237,7 +238,7 @@ function renderCover({ text, label, icon, theme, brand }) {
 
   // Thương hiệu, góc dưới trái.
   parts.push(`<rect x="${TEXT_X}" y="530" width="28" height="28" fill="#ffffff"/><g transform="translate(${TEXT_X} 530) scale(1.1667)" fill="${theme.bg}">${LOGO_PATHS.map((d) => `<path d="${d}"/>`).join("")}</g>`);
-  parts.push(textRun(defs, brand, TEXT_X + 42, 552, 22, 800, "#ffffff", 0.9));
+  parts.push(textRun(defs, brand, TEXT_X + 38, 552, 22, 700, "#ffffff", 0.9, -0.035 * 22));
 
   // Ô logo: vuông trắng, bóng cứng lệch 14px (không bóng mờ).
   const tile = 300;

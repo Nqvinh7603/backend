@@ -1,6 +1,7 @@
 import { UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { localePath, type Locale } from "@/lib/i18n";
 import { boardName, type BoardPerson } from "./board";
 import { profileStrings } from "./strings";
@@ -15,7 +16,13 @@ export function BoardLearner({ locale, person, isMe, detail }: { locale: Locale;
     <>
       <Avatar className="size-8 shrink-0">
         {person.avatarUrl && <AvatarImage src={person.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-        <AvatarFallback className="text-meta font-semibold">{person.name || person.username ? name.charAt(0).toUpperCase() : <UserRound className="size-4 text-muted-foreground" aria-hidden />}</AvatarFallback>
+        {person.name || person.username ? (
+          <MemberFallback id={person.username ?? person.name} name={person.name || person.username} className="text-meta" />
+        ) : (
+          <AvatarFallback>
+            <UserRound className="size-4 text-muted-foreground" aria-hidden />
+          </AvatarFallback>
+        )}
       </Avatar>
       <span className="min-w-0">
         <span className="flex min-w-0 items-center gap-2">

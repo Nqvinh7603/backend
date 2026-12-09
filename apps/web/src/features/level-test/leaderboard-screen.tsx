@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -78,7 +79,7 @@ export function LeaderboardScreen({ locale }: { locale: Locale }) {
                       <span className="flex min-w-0 items-center gap-2.5">
                         <Avatar className="size-7">
                           {row.avatarUrl && <AvatarImage src={row.avatarUrl} alt="" />}
-                          <AvatarFallback className="text-caption">{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                          <MemberFallback id={row.userId} name={name} className="text-caption" />
                         </Avatar>
                         {row.username ? (
                           <Link href={localePath(locale, `/u/${row.username}/`)} className="min-w-0 truncate text-ui text-foreground hover:text-primary">
