@@ -10,10 +10,11 @@ import { QuizText } from "@/features/interview/quiz-screen";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { fetchEligibility } from "./api";
+import { fetchEligibility, fetchLaunch } from "./api";
 import { LevelHistory } from "./level-history";
-import { levelLabel, waitUntil, type Eligibility } from "./scoring";
+import { currentPlan, levelLabel, waitUntil, type Eligibility } from "./scoring";
 import { levelTestStrings } from "./strings";
+import { TierCards } from "./tier-cards";
 
 export type SampleQuestion = { title: string; quiz: Quiz };
 
@@ -25,6 +26,18 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
   const { user, isLoading } = useCurrentUser();
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [failed, setFailed] = useState(false);
+  const [maxLaunched, setMaxLaunched] = useState(false);
+
+  // Pro Max đã ra mắt thì ai cũng thấy thẻ Max, kể cả khách; nhân sự xem trước qua eligibility.maxVisible. Lỗi: giữ hai thẻ.
+  useEffect(() => {
+    let isCancelled = false;
+    fetchLaunch()
+      .then((value) => !isCancelled && setMaxLaunched(value.maxLaunched === true))
+      .catch(() => undefined);
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -76,21 +89,7 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
           <h2 id="lt-tiers" className="text-subhead text-foreground">
             {t.tiersTitle}
           </h2>
-          <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            {[t.tierFree, t.tierPro].map((tier, index) => (
-              <div key={tier.name} className={cn("border p-5", index === 1 ? "border-primary/40 bg-primary-light" : "border-border bg-card")}>
-                <p className="text-ui font-semibold text-foreground">{tier.name}</p>
-                <ul className="mt-2 space-y-1.5">
-                  {tier.items.map((item) => (
-                    <li key={item} className="flex items-start gap-2 text-body text-muted-foreground">
-                      <Check className="mt-1 size-3.5 shrink-0 text-primary" aria-hidden />
-                      {item}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
+          <TierCards locale={locale} maxVisible={maxLaunched || eligibility?.maxVisible === true} current={currentPlan(eligibility)} />
         </section>
 
         {eligibility && eligibility.history.length > 0 && (
@@ -132,7 +131,7 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
   return (
     <>
       <section className="border border-border bg-card p-5">
-        <p className="text-meta font-semibold text-primary">{t.yourTier(eligibility.tier === "pro" ? t.tierPro.name : t.tierFree.name)}</p>
+        <p className="text-meta font-semibold text-primary">{t.yourTier({ free: t.tierFree, pro: t.tierPro, max: t.tierMax }[currentPlan(eligibility) ?? "free"].name)}</p>
         {eligibility.openAttempt ? (
           <Button asChild size="lg" className="mt-4 h-12 w-full text-lead font-semibold">
             <Link href={localePath(locale, "/level-test/exam/")}>
@@ -154,6 +153,11 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
             {eligibility.tier === "free" && (
               <Button asChild className="mt-4 w-full">
                 <Link href={localePath(locale, "/pro/")}>{t.upgrade}</Link>
+              </Button>
+            )}
+            {eligibility.tier === "pro" && !eligibility.max && eligibility.maxVisible && (
+              <Button asChild variant="outline" className="mt-4 w-full">
+                <Link href={localePath(locale, "/pro/")}>{t.upgradeMax}</Link>
               </Button>
             )}
           </div>

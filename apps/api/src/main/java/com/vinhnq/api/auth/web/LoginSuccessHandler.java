@@ -80,7 +80,9 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 					}
 				}
 				sessions.signIn(signedIn.user().id(), signedIn.user().role().key(), request, response);
-				// A first Google sign-in lands on /?welcome=1: the web sends the new member back to the page they signed
+				// A first sign-in (Google or GitHub) lands on /?welcome=1: the web sends the new member through the onboarding
+				// flow (/welcome/?next=<sob_next page>), and the session check keeps sending them there until it is done.
+				// Before 09/12/2026 the remembered page skipped it: the new member went back to the page they signed
 				// up from (sob_next cookie) or, without one, to the welcome step. An older web ignores the parameter.
 				response.sendRedirect(app.baseUrl()
 						+ (signedIn.created() ? WELCOME_PATH : returnPath != null ? returnPath : "/"));

@@ -109,4 +109,11 @@ describe("session tier", () => {
     expect((await check.info("abc")).tier).toBe("PRO");
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("given a new account that has not done the onboarding flow, when the API says so, then onboarding is carried (only when true)", async () => {
+    const answer = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", bypass: false, onboarding: true }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false, onboarding: true });
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", bypass: false, onboarding: false }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", onboarding: "yes" }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
+  });
 });

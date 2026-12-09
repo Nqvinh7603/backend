@@ -4,6 +4,7 @@ import com.vinhnq.api.coderun.domain.CodeJob;
 import com.vinhnq.api.coderun.domain.RunMode;
 import com.vinhnq.api.leveltest.application.LevelTestBoard;
 import com.vinhnq.api.leveltest.application.LevelTestService;
+import com.vinhnq.api.leveltest.application.LevelTestTiers;
 import com.vinhnq.api.leveltest.domain.LevelTest;
 import com.vinhnq.api.leveltest.domain.LevelTest.AreaScore;
 import com.vinhnq.api.leveltest.domain.LevelTest.Attempt;
@@ -59,6 +60,8 @@ class LevelTestController {
 
 	private final FeatureGates gates;
 
+	private final LevelTestTiers tiers;
+
 	private final Clock clock;
 
 	// --- responses ------------------------------------------------------------------------------------------
@@ -84,9 +87,13 @@ class LevelTestController {
 			ResultResponse result, boolean shared) {
 	}
 
+	/**
+	 * {@code tier}: free | pro (Max runs as Pro); {@code max}: Max is active (one attempt every 3 days, verified-level
+	 * badge); {@code maxVisible}: the member may see Max (launched, or staff preview), so the page shows its card.
+	 */
 	record EligibilityResponse(String tier, boolean canStart, Instant nextStartAt, String openAttempt,
 			int questions, int secondsPerQuestion, int codeMinutes, AttemptResponse latest,
-			List<LevelTest.HistoryPoint> history) {
+			List<LevelTest.HistoryPoint> history, boolean max, boolean maxVisible) {
 	}
 
 	record MissedResponse(int position, String slug, String topic, String area, String level, int answer,
@@ -129,7 +136,8 @@ class LevelTestController {
 	record ShareResponse(String id) {
 	}
 
-	record EnabledResponse(boolean enabled) {
+	/** {@code maxLaunched}: Pro Max is launched, so every viewer (guests too) sees its card. */
+	record EnabledResponse(boolean enabled, boolean maxLaunched) {
 	}
 
 	// --- endpoints ------------------------------------------------------------------------------------------
@@ -138,7 +146,7 @@ class LevelTestController {
 	@GetMapping("/api/level-test/enabled")
 	EnabledResponse enabled(HttpServletResponse response) {
 		HttpCaching.publicFor(response, Duration.ofMinutes(1));
-		return new EnabledResponse(gates.levelTestPublic());
+		return new EnabledResponse(gates.levelTestPublic(), tiers.maxLaunched());
 	}
 
 	@Operation(summary = "The member's eligibility (tier limits), latest attempt and level history")
@@ -150,7 +158,8 @@ class LevelTestController {
 		AttemptResponse latest = levelTests.current(userId, now).map(a -> view(a, now)).orElse(null);
 		return noStore(new EligibilityResponse(e.tier().key(), e.canStart(), e.nextStartAt(), e.openAttempt(),
 				LevelTestRules.QUESTIONS, LevelTestRules.SECONDS_PER_QUESTION,
-				(int) LevelTestRules.CODE_DURATION.toMinutes(), latest, levelTests.history(userId)));
+				(int) LevelTestRules.CODE_DURATION.toMinutes(), latest, levelTests.history(userId), e.max(),
+				e.maxVisible()));
 	}
 
 	@Operation(summary = "Start an attempt (or get the open one); 429 level_test_limit before the tier allows it")

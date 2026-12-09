@@ -5,4 +5,5 @@
 |Bean references
 |* `c.v.a.p.application.ProgressService` (in Progress)
 * `c.v.a.s.security.MemberAlias` (in Shared)
+* `c.v.a.l.application.LevelTestBadges` (in Leveltest)
 |===
