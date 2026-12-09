@@ -2,7 +2,7 @@
 title: "Khó khăn kỹ thuật lớn nhất trong dự án là gì và bạn giải quyết thế nào?"
 level: mid
 access: pro
-order: 240
+order: 250
 subtopic: project-stories
 tags: [star, behavioral, problem-solving]
 posts: [idempotency-kafka-va-ipn-thanh-toan, giai-quyet-van-de-va-trade-off]

@@ -2,7 +2,7 @@
 title: "PM muốn một con số chắc chắn cho deadline, hoặc ước lượng của bạn đã sai nhiều. Bạn xử lý thế nào?"
 level: senior
 access: pro
-order: 520
+order: 530
 subtopic: estimation
 tags: [estimation, stakeholder, trade-off]
 posts: [uoc-luong-va-chia-viec]

@@ -2,7 +2,7 @@
 title: "Team có coverage 85% nhưng bug vẫn lọt, bạn đánh giá chất lượng bộ test thế nào?"
 level: senior
 access: pro
-order: 160
+order: 170
 subtopic: unit-tests
 tags: [coverage, mutation-testing, test-quality]
 posts: [unit-test-junit-5-va-mockito]

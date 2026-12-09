@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: git
     title: "Git"
-    description: "Commit và branch bên trong, pull, merge, rebase, hoàn tác và chiến lược nhánh."
+    description: "Commit và branch bên trong, quy trình nhánh tính năng, pull, conflict, merge, rebase, hoàn tác và chiến lược nhánh."
   - id: docker
     title: "Docker"
     description: "Container, image, lệnh hằng ngày, Dockerfile, network, port, volume, Compose."
@@ -21,7 +21,7 @@ subtopics:
     description: "Log level, traceId, distributed tracing, log tập trung, OpenTelemetry và gỡ API chậm."
   - id: delivery
     title: "CI/CD và deploy"
-    description: "Pipeline, 12-factor, canary, deploy không downtime, migration và secret."
+    description: "Pipeline, chặn PR làm hỏng build, secret lọt vào repo, 12-factor, canary, deploy không downtime và migration."
   - id: aws
     title: "AWS cơ bản"
     description: "IAM, VPC, EC2 với Auto Scaling và Load Balancer, S3, RDS."

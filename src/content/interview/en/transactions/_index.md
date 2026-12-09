@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: acid-isolation
     title: "ACID and isolation"
-    description: "ACID, isolation levels, MVCC, lost updates and write skew."
+    description: "ACID, JDBC transactions, isolation levels, MVCC, lost updates and write skew."
   - id: database-locks
     title: "Database locks"
     description: "Shared/exclusive locks, gap locks, deadlocks and SKIP LOCKED."

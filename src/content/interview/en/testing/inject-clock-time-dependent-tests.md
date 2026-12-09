@@ -2,7 +2,7 @@
 title: "How do you test code that calls LocalDateTime.now() so it doesn't depend on when the test runs?"
 level: mid
 access: pro
-order: 150
+order: 160
 subtopic: unit-tests
 tags: [clock, java-time, unit-test, flaky-test]
 posts: [datetime-timezone-cho-backend, unit-test-junit-5-va-mockito]

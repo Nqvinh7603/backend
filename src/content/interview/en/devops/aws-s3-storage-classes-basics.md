@@ -2,7 +2,7 @@
 title: "What is S3? How do you choose a storage class, and is S3 strongly consistent?"
 level: junior
 access: pro
-order: 690
+order: 730
 subtopic: aws
 tags: [aws, s3, storage]
 related: [docker-volumes-bind-mounts]

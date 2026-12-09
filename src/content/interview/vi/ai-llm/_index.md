@@ -24,5 +24,5 @@ subtopics:
     description: "Test output tự do, LLM-as-judge và chặn regression prompt trong CI."
   - id: ai-written-code
     title: "Làm việc với code AI viết"
-    description: "Duyệt PR của agent, test AI viết, refactor sai và quy ước cho agent."
+    description: "Kiểm chứng gợi ý của AI, duyệt PR của agent, test AI viết, refactor sai và quy ước cho agent."
 ---
