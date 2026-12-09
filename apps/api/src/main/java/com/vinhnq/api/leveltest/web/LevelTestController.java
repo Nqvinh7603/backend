@@ -84,9 +84,13 @@ class LevelTestController {
 			ResultResponse result, boolean shared) {
 	}
 
+	/**
+	 * {@code tier}: free | pro (Max runs as Pro); {@code max}: Max is active (one attempt every 3 days, verified-level
+	 * badge); {@code maxVisible}: the member may see Max (launched, or staff preview), so the page shows its card.
+	 */
 	record EligibilityResponse(String tier, boolean canStart, Instant nextStartAt, String openAttempt,
 			int questions, int secondsPerQuestion, int codeMinutes, AttemptResponse latest,
-			List<LevelTest.HistoryPoint> history) {
+			List<LevelTest.HistoryPoint> history, boolean max, boolean maxVisible) {
 	}
 
 	record MissedResponse(int position, String slug, String topic, String area, String level, int answer,
@@ -150,7 +154,8 @@ class LevelTestController {
 		AttemptResponse latest = levelTests.current(userId, now).map(a -> view(a, now)).orElse(null);
 		return noStore(new EligibilityResponse(e.tier().key(), e.canStart(), e.nextStartAt(), e.openAttempt(),
 				LevelTestRules.QUESTIONS, LevelTestRules.SECONDS_PER_QUESTION,
-				(int) LevelTestRules.CODE_DURATION.toMinutes(), latest, levelTests.history(userId)));
+				(int) LevelTestRules.CODE_DURATION.toMinutes(), latest, levelTests.history(userId), e.max(),
+				e.maxVisible()));
 	}
 
 	@Operation(summary = "Start an attempt (or get the open one); 429 level_test_limit before the tier allows it")

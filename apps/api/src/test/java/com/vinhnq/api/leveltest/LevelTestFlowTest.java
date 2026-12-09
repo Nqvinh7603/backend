@@ -151,6 +151,115 @@ class LevelTestFlowTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenMaxMember_whenStartingAgain_thenOncePerThreeDaysBothRoundsAndMaxInEligibility() throws Exception {
+		AppUser max = maxUser(Instant.now().plus(20, ChronoUnit.DAYS));
+		Attempt first = levelTests.start(max.id(), "vi", t0);
+		assertThat(first.tier().key()).as("Max runs as Pro").isEqualTo("pro");
+		assertThat(finishRoundOne(first, 10).status()).as("both rounds").isEqualTo(Status.CODING);
+		levelTests.finishCode(max.id(), first.publicId(), "class Main {}", t0.plusSeconds(400));
+
+		assertThatThrownBy(() -> levelTests.start(max.id(), "vi", t0.plus(2, ChronoUnit.DAYS)))
+			.isInstanceOfSatisfying(LevelTestLimitException.class,
+					ex -> assertThat(ex.nextStartAt()).isEqualTo(t0.plus(3, ChronoUnit.DAYS)));
+		assertThat(levelTests.eligibility(max.id(), t0.plus(1, ChronoUnit.DAYS)))
+			.matches(e -> e.max() && !e.canStart() && e.nextStartAt().equals(t0.plus(3, ChronoUnit.DAYS)));
+		assertThat(levelTests.start(max.id(), "vi", t0.plus(3, ChronoUnit.DAYS)).publicId())
+			.isNotEqualTo(first.publicId());
+		mvc.perform(get("/api/level-test/me").with(signedInAs(max)))
+			.andExpect(jsonPath("$.tier").value("pro"))
+			.andExpect(jsonPath("$.max").value(true));
+	}
+
+	@Test
+	void givenProOrFreeMember_whenAskingEligibility_thenNoMaxAndMaxHiddenBeforeLaunch() throws Exception {
+		mvc.perform(get("/api/level-test/me").with(signedInAs(proUser())))
+			.andExpect(jsonPath("$.tier").value("pro"))
+			.andExpect(jsonPath("$.max").value(false))
+			.andExpect(jsonPath("$.maxVisible").value(false));
+		mvc.perform(get("/api/level-test/me").with(signedInAs(existingUser())))
+			.andExpect(jsonPath("$.tier").value("free"))
+			.andExpect(jsonPath("$.max").value(false));
+		// Staff preview Max (and stay unlimited).
+		mvc.perform(get("/api/level-test/me").with(signedInAs(admin())))
+			.andExpect(jsonPath("$.max").value(true))
+			.andExpect(jsonPath("$.maxVisible").value(true));
+	}
+
+	@Test
+	void givenMaxExpired_whenStartingAgain_thenBackToTheProSevenDays() {
+		AppUser member = proUser();
+		jdbc.update("insert into entitlement (user_id, plan, source, starts_at, expires_at) values (?, 'MAX', 'MANUAL', now() - interval '30 days', now() - interval '1 day')",
+				member.id());
+		Attempt first = levelTests.start(member.id(), "vi", t0);
+		levelTests.finishCode(member.id(), finishRoundOne(first, 10).publicId(), "class Main {}", t0.plusSeconds(400));
+
+		assertThatThrownBy(() -> levelTests.start(member.id(), "vi", t0.plus(3, ChronoUnit.DAYS)))
+			.isInstanceOfSatisfying(LevelTestLimitException.class,
+					ex -> assertThat(ex.nextStartAt()).isEqualTo(t0.plus(7, ChronoUnit.DAYS)));
+	}
+
+	// --- Max verified-level badge on the public profile ------------------------------------------------------
+
+	@Test
+	void givenMaxWithAVerifiedAttemptAndPublicProfile_whenProfileRead_thenBadgeShowsLatestVerifiedLevelAndDate()
+			throws Exception {
+		AppUser max = publicProfile(maxUser(Instant.now().plus(20, ChronoUnit.DAYS)));
+		Instant olderAt = Instant.parse("2026-11-01T03:00:00Z");
+		Instant newerAt = Instant.parse("2026-11-20T03:00:00Z");
+		doneAs(max, olderAt, "middle", true);
+		doneAs(max, newerAt, "senior", true);
+
+		mvc.perform(get("/api/profiles/{u}", usernameOf(max)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.verifiedLevel.level").value("senior"))
+			.andExpect(jsonPath("$.verifiedLevel.verifiedAt").value(newerAt.toString()));
+	}
+
+	@Test
+	void givenMaxWhoseLatestAttemptIsFlagged_whenProfileRead_thenBadgeShowsTheLastVerifiedOneOrNothing()
+			throws Exception {
+		AppUser max = publicProfile(maxUser(Instant.now().plus(20, ChronoUnit.DAYS)));
+		Instant verifiedAt = Instant.parse("2026-11-01T03:00:00Z");
+		doneAs(max, verifiedAt, "middle", true);
+		doneAs(max, Instant.parse("2026-11-20T03:00:00Z"), "senior", false);
+
+		mvc.perform(get("/api/profiles/{u}", usernameOf(max)))
+			.andExpect(jsonPath("$.verifiedLevel.level").value("middle"))
+			.andExpect(jsonPath("$.verifiedLevel.verifiedAt").value(verifiedAt.toString()));
+
+		AppUser onlyFlagged = publicProfile(maxUser(Instant.now().plus(20, ChronoUnit.DAYS)));
+		doneAs(onlyFlagged, Instant.parse("2026-11-20T03:00:00Z"), "senior", false);
+		mvc.perform(get("/api/profiles/{u}", usernameOf(onlyFlagged)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.verifiedLevel").value(nullValue()));
+	}
+
+	@Test
+	void givenNoActiveMax_whenProfileRead_thenNoBadgeButHistoryStays() throws Exception {
+		AppUser expired = publicProfile(maxUser(Instant.now().minus(1, ChronoUnit.DAYS)));
+		doneAs(expired, Instant.parse("2026-11-20T03:00:00Z"), "senior", true);
+		AppUser pro = publicProfile(proUser());
+		doneAs(pro, Instant.parse("2026-11-20T03:00:00Z"), "senior", true);
+
+		mvc.perform(get("/api/profiles/{u}", usernameOf(expired)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.verifiedLevel").value(nullValue()));
+		mvc.perform(get("/api/profiles/{u}", usernameOf(pro)))
+			.andExpect(jsonPath("$.verifiedLevel").value(nullValue()));
+		assertThat(levelTests.history(expired.id())).hasSize(1);
+	}
+
+	@Test
+	void givenMaxWithPrivateProfile_whenProfileRead_thenNotFound() throws Exception {
+		AppUser max = maxUser(Instant.now().plus(20, ChronoUnit.DAYS));
+		String username = "ltmax" + ThreadLocalRandom.current().nextInt(1_000_000, 9_999_999);
+		jdbc.update("update app_user set username = ?, profile_public = false where id = ?", username, max.id());
+		doneAs(max, Instant.parse("2026-11-20T03:00:00Z"), "senior", true);
+
+		mvc.perform(get("/api/profiles/{u}", username)).andExpect(status().isNotFound());
+	}
+
+	@Test
 	void givenAnEarlierAttempt_whenTheNextIsDrawn_thenItsQuestionsAreAvoided() {
 		AppUser member = existingUser();
 		Attempt first = finishAll(levelTests.start(member.id(), "vi", t0), 10);
@@ -458,6 +567,39 @@ class LevelTestFlowTest extends IntegrationTestSupport {
 		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at, note) values (?, 'MANUAL', now(), now() + interval '20 days', 'level test')",
 				user.id());
 		return user;
+	}
+
+	/** A member with Max until {@code until} (in the past = expired Max, so no Pro either). */
+	private AppUser maxUser(Instant until) {
+		AppUser user = existingUser();
+		jdbc.update("insert into entitlement (user_id, plan, source, starts_at, expires_at) values (?, 'MAX', 'MANUAL', ?, ?)",
+				user.id(), Timestamp.from(until.minus(30, ChronoUnit.DAYS)), Timestamp.from(until));
+		return user;
+	}
+
+	/** Gives the member a username and makes the profile public. */
+	private AppUser publicProfile(AppUser user) {
+		String username = "ltmax" + ThreadLocalRandom.current().nextInt(1_000_000, 9_999_999);
+		jdbc.update("update app_user set username = ?, profile_public = true where id = ?", username, user.id());
+		return user;
+	}
+
+	private String usernameOf(AppUser user) {
+		return jdbc.queryForObject("select username from app_user where id = ?", String.class, user.id());
+	}
+
+	/** A finished attempt of {@code user} at {@code at} with the given level; {@code verified} false = flagged. */
+	private void doneAs(AppUser user, Instant at, String level, boolean verified) {
+		Attempt attempt = levelTests.start(user.id(), "vi", t0);
+		Attempt after = finishRoundOne(attempt, 10);
+		if (after.status() == Status.CODING) {
+			levelTests.finishCode(user.id(), after.publicId(), "class Main {}", after.mcqFinishedAt().plusSeconds(30));
+		}
+		jdbc.update("""
+				update level_test_attempt set level = ?, verified = ?, flags = ?::text[], finished_at = ?,
+				    started_at = started_at - interval '400 days'
+				where public_id = ?""", level, verified, verified ? "{}" : "{focus}", Timestamp.from(at),
+				attempt.publicId());
 	}
 
 	private AppUser admin() {
