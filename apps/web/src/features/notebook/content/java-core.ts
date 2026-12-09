@@ -533,8 +533,8 @@ export const javaCore: Notebook = {
               en: "16 buckets, load factor 0.75, doubles when full.",
             },
             {
-              vi: "Bucket ≥ 8 node thành cây đỏ-đen.",
-              en: "A bucket with ≥ 8 nodes becomes a red-black tree.",
+              vi: "Bucket ≥ 8 node (mảng ≥ 64) thành cây đỏ-đen.",
+              en: "Bucket ≥ 8 nodes (table ≥ 64) becomes a red-black tree.",
             },
             {
               vi: "Một key `null` được; không thread-safe.",
@@ -686,8 +686,8 @@ export const javaCore: Notebook = {
           en: "HashMap: 16 buckets, 0.75, doubles.",
         },
         {
-          vi: "Bucket ≥ 8 node thành cây.",
-          en: "Bucket ≥ 8 nodes becomes a tree.",
+          vi: "≥ 8 node, mảng ≥ 64 thì thành cây.",
+          en: "≥ 8 nodes, table ≥ 64: treeify.",
         },
         {
           vi: "Xoá khi duyệt: removeIf.",
