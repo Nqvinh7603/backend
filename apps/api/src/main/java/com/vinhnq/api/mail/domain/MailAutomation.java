@@ -18,6 +18,9 @@ public enum MailAutomation {
 
 	REENGAGE("reengage", Mode.TOGGLEABLE, true, List.of(MailKinds.REENGAGE)),
 
+	/** Day-1 / Day-3 "3 câu hôm nay" to new members who consented. */
+	STARTER_PLAN("starter_plan", Mode.TOGGLEABLE, true, List.of(MailKinds.STARTER_PLAN)),
+
 	/** Off until the owner switches it on. */
 	WEEKLY_DIGEST("weekly_digest", Mode.TOGGLEABLE, false, List.of(MailKinds.WEEKLY_DIGEST)),
 

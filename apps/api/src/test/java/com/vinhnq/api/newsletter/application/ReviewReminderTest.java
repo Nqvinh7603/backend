@@ -164,7 +164,9 @@ class ReviewReminderTest extends IntegrationTestSupport {
 		long reengage = jdbc.queryForObject("select count(*) from reengage_mail where sent_at > ?", Long.class, dayAgo);
 		long digests = jdbc.queryForObject("select count(*) from weekly_digest_sent where sent_at > ?", Long.class,
 				dayAgo);
-		long fill = mail.bulkQuota().remaining() - reengage - digests - 2;
+		long starters = jdbc.queryForObject("select count(*) from starter_mail_sent where sent_at > ?", Long.class,
+				dayAgo);
+		long fill = mail.bulkQuota().remaining() - reengage - digests - starters - 2;
 		AppUser filler = existingUser();
 		jdbc.update("""
 				insert into review_reminder_sent (user_id, day, due_count, sent_at)

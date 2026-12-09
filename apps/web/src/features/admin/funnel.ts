@@ -77,3 +77,23 @@ export function levelTestLines(report: FunnelReport, today: string): LevelTestLi
     return { event, ...line, rate7: base ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: base ? rate(line.last30, previous?.last30 ?? 0) : null };
   });
 }
+
+// Kích hoạt người mới (09/12/2026): mỗi bước của bước làm quen bắt buộc rồi ngày 2, % so với bước ngay trên; hai dòng email
+// Ngày 1 / Ngày 3 (đã gửi, đã bấm; % bấm so với gửi; chi tiết day1 | day3).
+export const ACTIVATION_STEPS = ["signup", "welcome_shown", "onboarding_done", "first_card_learned", "returned_day2"] as const;
+export const STARTER_MAIL_STEPS = ["starter_mail_sent", "starter_mail_clicked"] as const;
+export type ActivationEvent = (typeof ACTIVATION_STEPS)[number] | (typeof STARTER_MAIL_STEPS)[number];
+export type ActivationLine = Omit<FunnelLine, "event"> & { event: ActivationEvent };
+
+function chain(report: FunnelReport, today: string, steps: readonly ActivationEvent[]): ActivationLine[] {
+  const days = lastDays(today);
+  return steps.map((event, index) => {
+    const line = counts(report, event, days);
+    const previous = index > 0 ? report.steps.find((item) => item.event === steps[index - 1]) : undefined;
+    return { event, ...line, rate7: index > 0 ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: index > 0 ? rate(line.last30, previous?.last30 ?? 0) : null };
+  });
+}
+
+export function activationLines(report: FunnelReport, today: string) {
+  return { steps: chain(report, today, ACTIVATION_STEPS), mail: chain(report, today, STARTER_MAIL_STEPS) };
+}
