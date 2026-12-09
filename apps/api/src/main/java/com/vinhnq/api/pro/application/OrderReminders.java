@@ -65,7 +65,11 @@ class OrderReminders {
 
 	private final Clock clock;
 
-	/** The scheduled run (every 10 minutes, one replica). */
+	/**
+	 * The scheduled run (every 10 minutes, one replica). Transactional itself: the call to {@link #run(Instant)} below
+	 * is a self-call and skips the proxy, and MailService.enqueue needs a surrounding transaction (MANDATORY).
+	 */
+	@Transactional
 	public int run() {
 		return run(clock.instant());
 	}
