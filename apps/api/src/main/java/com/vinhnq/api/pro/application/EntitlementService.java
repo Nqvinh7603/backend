@@ -231,6 +231,32 @@ public class EntitlementService {
 		return true;
 	}
 
+	/**
+	 * A prize: {@code months} of Pro (plan PRO, source MANUAL with {@code note}) stacked like any Pro grant
+	 * ({@link AccessTimeline#proStart}: from now, or where the running Pro chain ends; Max time is left as is), so it
+	 * never shortens anything. Nothing is added when the user has Pro with no end. Joins the caller's transaction
+	 * (which must make it idempotent).
+	 * @return the new entitlement's id, empty when nothing was added
+	 */
+	@Transactional
+	public java.util.Optional<Long> grantPrizeMonths(long userId, int months, String note) {
+		entitlements.lockUser(userId);
+		Instant now = clock.instant();
+		Instant start = AccessTimeline.proStart(entitlements.liveFor(userId, now), now);
+		if (start == null) {
+			return java.util.Optional.empty();
+		}
+		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
+		return java.util.Optional.of(entitlements.insert(userId, PlanTier.PRO, EntitlementSource.MANUAL, start, end, null,
+				note, null));
+	}
+
+	/** Revokes one entitlement (a prize found to be fraud); @return whether it was live and is revoked now. */
+	@Transactional
+	public boolean revokeEntitlement(long entitlementId, Long by, String reason) {
+		return entitlements.revokeOne(entitlementId, clock.instant(), by, reason);
+	}
+
 	/** @return how many live entitlements were revoked */
 	@Transactional
 	public int revokeAll(long userId, Long by, String reason) {

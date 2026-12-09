@@ -2,13 +2,15 @@ import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
+import { parseQuiz } from "@/features/interview/server/parse";
 import { stageOfPost } from "@/features/roadmap/stages";
 import { defaultAccess, frontmatterStatus, type ContentLang, type ContentType, type StatusFields } from "../status";
 
 // Nguồn nội dung cho lớp trạng thái: mọi bài và câu hỏi (cả hai ngôn ngữ) kèm trạng thái ghi trong frontmatter.
 // Hôm nay là Markdown trong Git; muốn chuyển nội dung vào database thì viết một ContentSource khác (đọc bảng)
 // rồi đổi `contentSource` bên dưới: proxy, route làm mới và danh mục quản trị chỉ biết tới interface này.
-export type SourceItem = { type: ContentType; slug: string; lang: ContentLang; title: string; group: string; groupLabel: string; date?: string; frontmatter: StatusFields; level?: string };
+// quiz (câu hỏi): vị trí 0–3 của lựa chọn đúng trong câu trắc nghiệm, gửi kèm danh mục để API tự chấm bài Kiểm tra trình độ.
+export type SourceItem = { type: ContentType; slug: string; lang: ContentLang; title: string; group: string; groupLabel: string; date?: string; frontmatter: StatusFields; level?: string; quiz?: number };
 
 export interface ContentSource {
   items(): Promise<SourceItem[]>;
@@ -47,7 +49,8 @@ async function readQuestions(lang: ContentLang): Promise<SourceItem[]> {
           .map(async (file): Promise<SourceItem> => {
             const slug = file.replace(/\.md$/, "");
             const { data } = matter(await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, file), "utf8"));
-            return { type: "question", slug, lang, title: String(data.title ?? slug), group: topic, groupLabel: String(index.title ?? topic), frontmatter: frontmatterStatus(data), level: typeof data.level === "string" ? data.level : undefined };
+            const quiz = parseQuiz(data.quiz);
+            return { type: "question", slug, lang, title: String(data.title ?? slug), group: topic, groupLabel: String(index.title ?? topic), frontmatter: frontmatterStatus(data), level: typeof data.level === "string" ? data.level : undefined, ...(quiz ? { quiz: quiz.answer } : {}) };
           }),
       );
     }),
@@ -76,16 +79,17 @@ export function sourceItems(): Promise<SourceItem[]> {
   return cached.items;
 }
 
-export type CatalogEntry = { type: ContentType; slug: string; titleVi?: string; titleEn?: string; group: string; groupLabel: string; date?: string; status?: string; featured: boolean; publishAt?: string; access?: string; level?: string };
+export type CatalogEntry = { type: ContentType; slug: string; titleVi?: string; titleEn?: string; group: string; groupLabel: string; date?: string; status?: string; featured: boolean; publishAt?: string; access?: string; level?: string; quiz?: number };
 
 // Danh mục gửi cho API (bảng quản trị lọc và phân trang bằng SQL): một dòng mỗi mục, gộp hai ngôn ngữ.
 // Trạng thái frontmatter lấy theo bản tiếng Việt, không có thì bản tiếng Anh. level (câu hỏi): thử thách hằng ngày cuối tuần chọn câu junior.
+// quiz (câu hỏi): vị trí đáp án đúng, giống nhau ở hai ngôn ngữ (content.test.ts kiểm), để API chấm bài Kiểm tra trình độ.
 export function toCatalog(items: SourceItem[]): { hash: string; entries: CatalogEntry[] } {
   const byKey = new Map<string, CatalogEntry>();
   const ordered = [...items].sort((a, b) => (a.lang === b.lang ? 0 : a.lang === "vi" ? -1 : 1));
   for (const item of ordered) {
     const key = `${item.type}:${item.slug}`;
-    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, access: item.frontmatter.access ?? defaultAccess(item.type), ...(item.level ? { level: item.level } : {}) };
+    const entry = byKey.get(key) ?? { type: item.type, slug: item.slug, group: item.group, groupLabel: item.groupLabel, date: item.date, status: item.frontmatter.status ?? undefined, featured: Boolean(item.frontmatter.featured), publishAt: item.frontmatter.publishAt ?? undefined, access: item.frontmatter.access ?? defaultAccess(item.type), ...(item.level ? { level: item.level } : {}), ...(item.quiz !== undefined ? { quiz: item.quiz } : {}) };
     if (item.lang === "vi") entry.titleVi = item.title;
     else entry.titleEn = item.title;
     byKey.set(key, entry);

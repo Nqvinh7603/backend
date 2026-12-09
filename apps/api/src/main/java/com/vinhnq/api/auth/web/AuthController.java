@@ -106,14 +106,15 @@ class AuthController {
 		ProStatus status = entitlements.status(user.id(), permissions);
 		return ResponseEntity.ok()
 			.header("Cache-Control", "no-store")
-			.body(new SessionTier(status.tier().name(), status.bypass(), features.reviewPr(authentication)));
+			.body(new SessionTier(status.tier().name(), status.bypass(), features.reviewPr(authentication),
+					features.levelTest(authentication)));
 	}
 
 	/**
 	 * What the web proxy needs to pick the full or the preview page of a Pro question, and whether the pages of
 	 * not-yet-launched features exist for this session ({@link FeatureGates}).
 	 */
-	record SessionTier(String tier, boolean bypass, boolean reviewPr) {
+	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest) {
 	}
 
 }

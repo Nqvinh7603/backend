@@ -125,3 +125,7 @@ include::module-auth.adoc[]
 plantuml::module-challenge.puml[,,format=svg]
 include::module-challenge.adoc[]
 
+== Leveltest
+plantuml::module-leveltest.puml[,,format=svg]
+include::module-leveltest.adoc[]
+
