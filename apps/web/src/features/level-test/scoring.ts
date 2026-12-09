@@ -27,7 +27,8 @@ export type AttemptResult = { score: number; level: TestLevel; mcqCorrect: numbe
 export type Attempt = { id: string; lang: Locale; tier: Tier; status: "mcq" | "coding" | "done"; total: number; answered: number; startedAt: string; serverNow: string; secondsPerQuestion: number; current: CurrentQuestion | null; code: CodeRound | null; result: AttemptResult | null; shared: boolean };
 // level / tier: enum của API (JUNIOR, PRO…); đọc qua toLevel.
 export type HistoryPoint = { publicId: string; finishedAt: string; level: string; score: number; verified: boolean; tier: string };
-export type Eligibility = { tier: Tier; canStart: boolean; nextStartAt: string | null; openAttempt: string | null; questions: number; secondsPerQuestion: number; codeMinutes: number; latest: Attempt | null; history: HistoryPoint[] };
+// max: Pro Max đang chạy (bài vẫn chạy như Pro, 3 ngày một lần, huy hiệu trên hồ sơ); maxVisible: người xem thấy được Max (đã ra mắt / nhân sự). Thiếu (API cũ) = không.
+export type Eligibility = { tier: Tier; canStart: boolean; nextStartAt: string | null; openAttempt: string | null; questions: number; secondsPerQuestion: number; codeMinutes: number; latest: Attempt | null; history: HistoryPoint[]; max?: boolean; maxVisible?: boolean };
 // Chữ câu đang làm (route /level-test/q/<id>/): câu hỏi + 4 lựa chọn theo thứ tự đã xáo, không có vị trí đúng.
 export type ShownQuestion = { position: number; title: string; question: string; options: string[] };
 export type MissedQuestion = { position: number; slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; title: string; question: string; options: string[]; picked: number | null; right: number; timedOut: boolean; why: string; posts: { title: string; href: string }[] };
@@ -39,6 +40,19 @@ export type BoardRow = { rank: number; userId: number; username: string | null; 
 export type Board = { weekStart: string; weekEnd: string; rows: BoardRow[] };
 
 const LEVEL_LABELS: Record<TestLevel, string> = { junior: "Junior", middle: "Middle", senior: "Senior" };
+
+// Gói hiển thị ở trang giới thiệu: Max là Pro + quyền thêm, nên Max đang chạy thắng tier "pro". Khách (chưa có eligibility): null.
+export type Plan = "free" | "pro" | "max";
+export function currentPlan(eligibility: Pick<Eligibility, "tier" | "max"> | null): Plan | null {
+  if (!eligibility) return null;
+  if (eligibility.max) return "max";
+  return eligibility.tier;
+}
+
+// Thẻ "Theo gói của bạn": thêm Pro Max khi người xem thấy được Max (hoặc đang có Max, vd. được tặng trước ngày ra mắt).
+export function planCards(maxVisible: boolean, current: Plan | null): Plan[] {
+  return maxVisible || current === "max" ? ["free", "pro", "max"] : ["free", "pro"];
+}
 
 export function levelLabel(level: TestLevel) {
   return LEVEL_LABELS[level];

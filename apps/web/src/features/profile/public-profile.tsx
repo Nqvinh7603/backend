@@ -7,6 +7,7 @@ import { formatDate } from "@shared/lib/i18n";
 import { profileStrings } from "./strings";
 import type { profileSummary } from "./summary";
 import type { PublicProfile } from "./types";
+import { VerifiedLevelBadge } from "./verified-level-badge";
 
 // Trang /u/<tên>: danh tính, bốn số chính, dải 14 ngày, tiến độ theo chặng. Khung kẻ tóc, không card nổi (DESIGN.md).
 export function PublicProfileView({ locale, profile, summary }: { locale: Locale; profile: PublicProfile; summary: ReturnType<typeof profileSummary> }) {
@@ -33,6 +34,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
             <span>@{profile.username}</span>
             <span>{text.joined(formatDate(new Date(profile.joinedAt), locale))}</span>
           </p>
+          <VerifiedLevelBadge locale={locale} verified={profile.verifiedLevel} />
         </div>
       </header>
 

@@ -23,6 +23,8 @@ const vi = {
   },
   profile: {
     joined: (date: string) => `Tham gia ${date}`,
+    verifiedLevel: "Trình độ đã xác thực",
+    verifiedLevelNote: "Bài kiểm tra trình độ Java backend gần nhất không có dấu hiệu bất thường (Pro Max)",
     streak: "Chuỗi ngày học",
     longest: (n: number) => `Dài nhất ${n} ngày`,
     days: (n: number) => `${n} ngày`,
@@ -91,6 +93,8 @@ const en: typeof vi = {
   },
   profile: {
     joined: (date: string) => `Joined ${date}`,
+    verifiedLevel: "Verified level",
+    verifiedLevelNote: "Latest Java backend level test with no anti-cheat flags (Pro Max)",
     streak: "Day streak",
     longest: (n: number) => `Longest ${n} days`,
     days: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
