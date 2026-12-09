@@ -51,6 +51,12 @@ public class UserRepository {
 		return jpa.findByEmailLower(email.toLowerCase(Locale.ROOT)).map(mapper::toDomain);
 	}
 
+	/** Email must already be lower-case. */
+	public AppUser insertProviderUser(String email, String name, String avatarUrl) {
+		jpa.insertProviderUser(email, name, avatarUrl);
+		return findByEmail(email).orElseThrow();
+	}
+
 	/** Email must already be lower-case; locale is {@code vi|en}. */
 	public AppUser insertPasswordUser(String email, String name, String locale, boolean marketingConsent) {
 		jpa.insertPasswordUser(email, name, locale, marketingConsent);
