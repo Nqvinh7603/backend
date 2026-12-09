@@ -6,7 +6,9 @@
 |_Services_
 
 * `c.v.a.p.application.EntitlementService`
+* `c.v.a.p.application.Entitlements` (via `c.v.a.p.application.FeatureEntitlements`)
 * `c.v.a.p.application.GiftCodeService`
+* `c.v.a.p.application.MaxLaunchService`
 * `c.v.a.p.application.OfferService`
 * `c.v.a.p.application.PaymentConfirmation` (via `c.v.a.p.application.PaymentService`)
 * `c.v.a.p.application.PostReadService`
@@ -36,7 +38,7 @@ _Others_
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.u.application.CurrentUser` (in User)
 |Events listened to
-|* `c.v.a.p.domain.ProOrderClaimed` (async) 
-* `c.v.a.i.domain.InviteAccepted` 
+|* `c.v.a.i.domain.InviteAccepted` 
+* `c.v.a.p.domain.ProOrderClaimed` (async) 
 * `c.v.a.p.domain.ProOrderPaid` (async) 
 |===

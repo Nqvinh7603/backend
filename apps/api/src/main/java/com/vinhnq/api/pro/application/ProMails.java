@@ -4,6 +4,7 @@ import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
@@ -108,6 +109,49 @@ class ProMails {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String label = campaign == null || campaign.isBlank() ? code : code + " (" + campaign.strip() + ")";
 		granted(user, hadPro, oldEnd, newEnd, composer.text("proGranted.gift", locale, label));
+	}
+
+	/**
+	 * A Max order was paid: Max until when, and what happens to the member's Pro ("Pro còn N ngày của bạn được giữ,
+	 * chạy tiếp từ dd/MM/yyyy"), from {@code timeline} read right after the grant.
+	 */
+	void maxPaid(AppUser user, PaymentOrder order, Plan plan, AccessTimeline timeline) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		List<String> lines = new ArrayList<>(maxLines(locale, timeline));
+		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "maxPaid", locale, user.email(), user.name(),
+				"/me/pro/", lines, planName, maxUntil(timeline), order.code()));
+	}
+
+	/** An admin gave Max directly ({@code message}: their words, may be null). */
+	void maxGranted(AppUser user, Instant maxUntil, AccessTimeline timeline, String message) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String quote = message == null ? null : composer.text("proGranted.message", locale, message);
+		mail.enqueue(composer.quotedNotice(MailKinds.PRO_GRANTED, "maxGranted", locale, user.email(), user.name(),
+				"/me/pro/", maxLines(locale, timeline), quote, date(maxUntil.minusSeconds(1))));
+	}
+
+	/** A gift code's Max was unlocked. */
+	void maxGiftUnlocked(AppUser user, Instant maxUntil, AccessTimeline timeline, String code, String campaign) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String label = campaign == null || campaign.isBlank() ? code : code + " (" + campaign.strip() + ")";
+		maxGranted(user, maxUntil, timeline, composer.text("proGranted.gift", locale, label));
+	}
+
+	/** The kept-Pro line (if any) and the Discord line of every Max mail. */
+	private List<String> maxLines(MailLocale locale, AccessTimeline timeline) {
+		List<String> lines = new ArrayList<>();
+		if (timeline.max() && timeline.proAfterMax()) {
+			lines.add(timeline.proAfterMaxLifetime()
+					? composer.text("maxPaid.keepForever", locale, date(timeline.maxUntil()))
+					: composer.text("maxPaid.keep", locale, timeline.frozenProDays(), date(timeline.maxUntil())));
+		}
+		lines.add(composer.text("maxDiscord.join", locale));
+		return lines;
+	}
+
+	private String maxUntil(AccessTimeline timeline) {
+		return timeline.maxUntil() == null ? "" : date(timeline.maxUntil().minusSeconds(1));
 	}
 
 	private LocalDate lastDay(Instant end) {

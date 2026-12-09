@@ -1,25 +1,31 @@
 package com.vinhnq.api.pro.application;
 
+import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
+import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.ProPolicy;
 import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.pro.domain.Tier;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.rbac.domain.Permission;
+import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.user.application.UserService;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Pro entitlements and the effective tier. {@link #grant} is the single way Pro is given: admins (MANUAL), invites
- * (INVITE) and payments (PAYMENT) all go through it. A future payment provider (VietQR auto-reconciliation, card
- * gateway…) only has to call {@link #grantPayment} (or {@code grant} with source PAYMENT) once the money is in.
+ * Pro / Max entitlements and the effective tier. {@link #grant} is the single way Pro is given with explicit dates
+ * (admins MANUAL, invites INVITE); paid and gifted time stacks through {@link #grantPayment}, {@link #grantDays},
+ * {@link #grantBonusMonths} (Pro) and {@link #grantMax} (Max). The time rules (Max on top of Pro, Pro frozen while
+ * Max runs, never lost) live in {@link AccessTimeline}.
  */
 @Service
 public class EntitlementService {
@@ -41,7 +47,7 @@ public class EntitlementService {
 	public ProStatus status(long userId, Set<Permission> permissions) {
 		if (ProPolicy.bypasses(permissions)) {
 			ProStatus own = fromEntitlements(userId);
-			return new ProStatus(Tier.PRO, true, own.expiresAt(), own.source());
+			return new ProStatus(Tier.PRO, true, own.expiresAt(), own.source(), true, own.maxUntil());
 		}
 		return fromEntitlements(userId);
 	}
@@ -52,10 +58,23 @@ public class EntitlementService {
 		return status(userId, users.actorOf(users.requireById(userId)).permissions());
 	}
 
+	/** Staff whose permissions see every Pro / Max feature anyway (and preview Max before its launch). */
+	@Transactional(readOnly = true)
+	public boolean bypasses(long userId) {
+		return ProPolicy.bypasses(users.actorOf(users.requireById(userId)).permissions());
+	}
+
 	/** Tier from the user's own grants only (staff bypass ignored): what a new grant adds to. */
 	@Transactional(readOnly = true)
 	public ProStatus ownStatus(long userId) {
 		return fromEntitlements(userId);
+	}
+
+	/** The user's own paid access now: Max until when, then how much Pro (staff bypass ignored). */
+	@Transactional(readOnly = true)
+	public AccessTimeline timeline(long userId) {
+		Instant now = clock.instant();
+		return AccessTimeline.of(entitlements.liveFor(userId, now), now);
 	}
 
 	private ProStatus fromEntitlements(long userId) {
@@ -65,26 +84,14 @@ public class EntitlementService {
 		if (current == null) {
 			return ProStatus.MEMBER;
 		}
-		return new ProStatus(Tier.PRO, false, periodEnd(live, now), current.source());
+		AccessTimeline timeline = AccessTimeline.of(live, now);
+		return new ProStatus(Tier.PRO, false, timeline.accessUntil(), current.source(), timeline.max(),
+				timeline.maxUntil());
 	}
 
-	/** End of the uninterrupted Pro period that contains {@code now}; null = no end. */
+	/** End of the uninterrupted paid period that contains {@code now}; null = no end. */
 	static Instant periodEnd(List<Entitlement> live, Instant now) {
-		Instant end = now;
-		boolean extended = true;
-		while (extended) {
-			extended = false;
-			for (Entitlement e : live) {
-				if (!e.startsAt().isAfter(end) && (e.expiresAt() == null || e.expiresAt().isAfter(end))) {
-					if (e.expiresAt() == null) {
-						return null;
-					}
-					end = e.expiresAt();
-					extended = true;
-				}
-			}
-		}
-		return end;
+		return AccessTimeline.chainEnd(live, now);
 	}
 
 	/**
@@ -96,36 +103,61 @@ public class EntitlementService {
 			String note, Long orderId) {
 		Instant start = startsAt == null ? clock.instant() : startsAt;
 		if (expiresAt != null && !expiresAt.isAfter(start)) {
-			throw new com.vinhnq.api.shared.domain.InvalidInputException("The end date must be in the future");
+			throw new InvalidInputException("The end date must be in the future");
 		}
 		return entitlements.insert(userId, source, start, expiresAt, grantedBy, note, orderId);
 	}
 
 	/**
-	 * A paid period of {@code months} plus {@code days} (an order has one of them, the other 0): starts now, or where
-	 * the current Pro period ends, so buying again before the end adds the period on top. Idempotent per order (a
-	 * second call returns the existing grant's end).
-	 * @return the end of the user's Pro period after this grant
+	 * A paid Pro period of {@code months} plus {@code days} (an order has one of them, the other 0): starts now, where
+	 * the current Pro ends, or (Max active) after Max and the Pro it froze, so nothing already paid is lost.
+	 * Idempotent per order.
+	 * @return the end of the user's paid period after this grant (null = no end)
 	 */
 	@Transactional
 	public Instant grantPayment(long userId, int months, int days, long orderId, Long confirmedBy, String note) {
 		entitlements.lockUser(userId);
 		if (entitlements.findByOrder(orderId).isEmpty()) {
-			Instant now = clock.instant();
-			Instant currentEnd = periodEnd(entitlements.liveFor(userId, now), now);
-			boolean hasActive = entitlements.liveFor(userId, now).stream().anyMatch(e -> e.isActive(now));
-			if (!(hasActive && currentEnd == null)) {
-				Instant start = hasActive ? currentEnd : now;
-				Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).plusDays(days).toInstant();
-				entitlements.insert(userId, EntitlementSource.PAYMENT, start, end, confirmedBy, note, orderId);
-			}
+			stackPro(userId, EntitlementSource.PAYMENT, months, days, confirmedBy, note, orderId);
 		}
 		return status(userId).expiresAt();
 	}
 
 	/**
+	 * Max for {@code months} plus {@code days}, on top of Pro. It starts where the current Max ends (else now), and
+	 * every time-limited Pro row still running then moves by the Max length (frozen; each move is logged in
+	 * entitlement_shift), so that Pro resumes when Max ends. Lifetime Pro needs no move. Idempotent per order
+	 * ({@code orderId} non-null). Joins the caller's transaction; the caller audits and mails.
+	 * @return the end of the user's Max after this grant
+	 */
+	@Transactional
+	public Instant grantMax(long userId, EntitlementSource source, int months, int days, Long orderId, Long grantedBy,
+			String note) {
+		entitlements.lockUser(userId);
+		if (orderId != null) {
+			Optional<Entitlement> existing = entitlements.findByOrder(orderId);
+			if (existing.isPresent()) {
+				return existing.get().expiresAt();
+			}
+		}
+		Instant now = clock.instant();
+		List<Entitlement> live = entitlements.liveFor(userId, now);
+		Instant start = AccessTimeline.of(live, now).maxStart();
+		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).plusDays(days).toInstant();
+		if (!end.isAfter(start)) {
+			throw new InvalidInputException("Max needs a positive length");
+		}
+		long maxId = entitlements.insert(userId, PlanTier.MAX, source, start, end, grantedBy, note, orderId);
+		for (AccessTimeline.Shift shift : AccessTimeline.freeze(live, start, Duration.between(start, end))) {
+			entitlements.shift(shift.row(), shift.newStartsAt(), shift.newExpiresAt(), maxId);
+		}
+		return end;
+	}
+
+	/**
 	 * Lifetime Pro for a paid order: one PAYMENT entitlement from now with no end. It replaces every live time-limited
-	 * entitlement (revoked with a reason), so the member holds exactly one grant afterwards. Idempotent per order.
+	 * Pro entitlement (revoked with a reason), so the member holds exactly one Pro grant afterwards; Max stays.
+	 * Idempotent per order.
 	 */
 	@Transactional
 	public void grantLifetime(long userId, long orderId, Long confirmedBy, String note) {
@@ -138,54 +170,65 @@ public class EntitlementService {
 		entitlements.insert(userId, EntitlementSource.PAYMENT, now, null, confirmedBy, note, orderId);
 	}
 
-	/** The member's own grants give Pro with no end right now (staff bypass alone does not count). */
+	/** The member's own grants give Pro with no end (staff bypass alone does not count; Max on top or not). */
 	@Transactional(readOnly = true)
 	public boolean hasLifetime(long userId) {
-		ProStatus own = fromEntitlements(userId);
-		return own.isPro() && own.expiresAt() == null;
+		return timeline(userId).proLifetime();
 	}
 
 	/**
-	 * {@code days} of Pro stacked like a payment: from now, or from where the current Pro period ends. Nothing is added
-	 * when the user already has Pro with no end. Joins the caller's transaction (which must make it idempotent).
-	 * @return the end of the user's Pro period after this grant (null = no end)
+	 * {@code days} of Pro stacked like a payment (after the current Pro, or after Max and the Pro it froze). Nothing is
+	 * added when the user already has Pro with no end. Joins the caller's transaction (which must make it idempotent).
+	 * @return the end of the user's paid period after this grant (null = no end, nothing added)
 	 */
 	@Transactional
 	public Instant grantDays(long userId, EntitlementSource source, int days, String note) {
-		entitlements.lockUser(userId);
-		Instant now = clock.instant();
-		List<Entitlement> live = entitlements.liveFor(userId, now);
-		boolean hasActive = live.stream().anyMatch(e -> e.isActive(now));
-		Instant currentEnd = periodEnd(live, now);
-		if (hasActive && currentEnd == null) {
-			return null;
-		}
-		Instant start = hasActive ? currentEnd : now;
-		Instant end = start.plus(java.time.Duration.ofDays(days));
-		entitlements.insert(userId, source, start, end, null, note, null);
-		return end;
+		return grantDays(userId, PlanTier.PRO, source, days, note);
 	}
 
 	/**
-	 * {@code months} of Pro stacked like a payment (from now, or where the current Pro period ends), as source PAYMENT
-	 * without an order of its own (a bonus that comes with a paid order). Nothing is added when the user already has Pro
-	 * with no end. Joins the caller's transaction (which must make it idempotent).
-	 * @return the end of the user's Pro period after this grant (null = no end)
+	 * Like {@link #grantDays(long, EntitlementSource, int, String)}; tier MAX gives {@code days} of Max instead (always
+	 * added, on top of any Pro).
+	 * @return the end of the user's paid period after this grant (null = no end)
+	 */
+	@Transactional
+	public Instant grantDays(long userId, PlanTier tier, EntitlementSource source, int days, String note) {
+		entitlements.lockUser(userId);
+		if (tier == PlanTier.MAX) {
+			grantMax(userId, source, 0, days, null, null, note);
+		}
+		else if (!stackPro(userId, source, 0, days, null, note, null)) {
+			return null;
+		}
+		return status(userId).expiresAt();
+	}
+
+	/**
+	 * {@code months} of Pro stacked like a payment, as source PAYMENT without an order of its own (a bonus that comes
+	 * with a paid order). Nothing is added when the user already has Pro with no end. Joins the caller's transaction
+	 * (which must make it idempotent).
+	 * @return the end of the user's paid period after this grant (null = no end)
 	 */
 	@Transactional
 	public Instant grantBonusMonths(long userId, int months, Long grantedBy, String note) {
 		entitlements.lockUser(userId);
-		Instant now = clock.instant();
-		List<Entitlement> live = entitlements.liveFor(userId, now);
-		boolean hasActive = live.stream().anyMatch(e -> e.isActive(now));
-		Instant currentEnd = periodEnd(live, now);
-		if (hasActive && currentEnd == null) {
+		if (!stackPro(userId, EntitlementSource.PAYMENT, months, 0, grantedBy, note, null)) {
 			return null;
 		}
-		Instant start = hasActive ? currentEnd : now;
-		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
-		entitlements.insert(userId, EntitlementSource.PAYMENT, start, end, grantedBy, note, null);
-		return end;
+		return status(userId).expiresAt();
+	}
+
+	/** @return false when nothing was added (the user has Pro with no end) */
+	private boolean stackPro(long userId, EntitlementSource source, int months, int days, Long grantedBy, String note,
+			Long orderId) {
+		Instant now = clock.instant();
+		Instant start = AccessTimeline.proStart(entitlements.liveFor(userId, now), now);
+		if (start == null) {
+			return false;
+		}
+		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).plusDays(days).toInstant();
+		entitlements.insert(userId, PlanTier.PRO, source, start, end, grantedBy, note, orderId);
+		return true;
 	}
 
 	/** @return how many live entitlements were revoked */

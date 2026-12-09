@@ -2,8 +2,9 @@
 import type { AdminGiftCode } from "@/features/api/client";
 import { dayEnd, dayStart } from "./voucher-form";
 
-export type GiftDraft = { code: string; days: string; maxRedemptions: string; unlockAfterCards: string; validFrom: string; validUntil: string; newMembersOnly: boolean; campaign: string; note: string };
-export type GiftBody = { code: string; days: number; maxRedemptions: number; unlockAfterCards: number; newMembersOnly: boolean; validFrom?: string; validUntil?: string; campaign?: string; note?: string };
+// tier MAX: mã tặng ngày Pro Max (chạy trên Pro, Pro còn lại được giữ). Thiếu = PRO như trước.
+export type GiftDraft = { code: string; days: string; maxRedemptions: string; unlockAfterCards: string; validFrom: string; validUntil: string; newMembersOnly: boolean; campaign: string; note: string; tier?: "PRO" | "MAX" };
+export type GiftBody = { code: string; days: number; maxRedemptions: number; unlockAfterCards: number; newMembersOnly: boolean; validFrom?: string; validUntil?: string; campaign?: string; note?: string; tier?: "MAX" };
 export type GiftDraftError = "code" | "days" | "max" | "unlock" | "window";
 
 export const EMPTY_GIFT: GiftDraft = { code: "", days: "30", maxRedemptions: "", unlockAfterCards: "5", validFrom: "", validUntil: "", newMembersOnly: true, campaign: "", note: "" };
@@ -31,6 +32,7 @@ export function giftBody(draft: GiftDraft): { body: GiftBody } | { error: GiftDr
       ...(draft.validUntil ? { validUntil: dayEnd(draft.validUntil) } : {}),
       ...(draft.campaign.trim() ? { campaign: draft.campaign.trim() } : {}),
       ...(draft.note.trim() ? { note: draft.note.trim() } : {}),
+      ...(draft.tier === "MAX" ? { tier: "MAX" as const } : {}),
     },
   };
 }
