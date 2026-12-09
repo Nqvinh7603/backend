@@ -143,7 +143,21 @@ jobs:
           java-version: 25
       # verify = test (Testcontainers, ArchUnit) + đóng jar; jar này đi thẳng vào image.
       # Push lên main chỉ tới đây khi không dùng lại được image của PR: test đã chạy ở PR, chỉ đóng gói.
-      - run: ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
+      - name: Build and test
+        run: |
+          start=$(date +%s)
+          set +e
+          ./mvnw -B -q ${{ github.event_name == 'push' && '-DskipTests package' || 'verify' }}
+          rc=$?
+          echo $(( $(date +%s) - start )) > target/build-seconds 2>/dev/null || true
+          exit $rc
+      # Bảng thời gian test (tổng, 20 lớp / 20 test chậm nhất, tổng theo Spring context) vào job summary và log.
+      - name: Test timings
+        if: always() && github.event_name != 'push'
+        run: |
+          [ -d target/surefire-reports ] || exit 0
+          java ../../.github/scripts/SurefireSummary.java target/surefire-reports target/test-contexts \
+            "$(cat target/build-seconds 2>/dev/null)" | tee -a "$GITHUB_STEP_SUMMARY"
       - run: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
       - uses: docker/build-push-action@v7
         with:
