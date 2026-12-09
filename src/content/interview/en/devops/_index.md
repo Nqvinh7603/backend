@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: git
     title: "Git"
-    description: "Commits and branches inside, pull, merge, rebase, undo, branching strategy."
+    description: "Commits and branches inside, the feature-branch flow, pull, conflicts, merge, rebase, undo, branching strategy."
   - id: docker
     title: "Docker"
     description: "Containers, images, daily commands, Dockerfiles, networks, ports, volumes, Compose."
@@ -21,7 +21,7 @@ subtopics:
     description: "Log levels, trace IDs, distributed tracing, central logging, OpenTelemetry, slow APIs."
   - id: delivery
     title: "CI/CD and deployment"
-    description: "Pipelines, 12-factor, canary, zero-downtime deploys, migrations, secrets."
+    description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, canary, zero-downtime deploys and migrations."
   - id: aws
     title: "AWS basics"
     description: "IAM, VPC, EC2 with Auto Scaling and a load balancer, S3, RDS."

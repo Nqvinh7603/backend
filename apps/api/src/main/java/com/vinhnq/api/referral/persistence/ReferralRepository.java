@@ -215,7 +215,8 @@ public class ReferralRepository {
 			       ru.id as ru_id, ru.email as ru_email, ru.name as ru_name, ru.avatar_url as ru_avatar, rr.rank as ru_rank,
 			       fu.id as fu_id, fu.email as fu_email, fu.name as fu_name, fu.avatar_url as fu_avatar, fr.rank as fu_rank,
 			       (fu.google_sub is not null or exists (select 1 from password_credential c
-			          where c.user_id = fu.id and c.verified_at is not null)) as friend_verified
+			          where c.user_id = fu.id and c.verified_at is not null)
+			        or exists (select 1 from user_identity ui where ui.user_id = fu.id and ui.email_verified)) as friend_verified
 			from referral r
 			join app_user ru on ru.id = r.referrer_id join role rr on rr.id = ru.role_id
 			join app_user fu on fu.id = r.referred_user_id join role fr on fr.id = fu.role_id

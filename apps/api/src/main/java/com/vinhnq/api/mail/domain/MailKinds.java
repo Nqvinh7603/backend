@@ -28,6 +28,9 @@ public final class MailKinds {
 
 	public static final String PRO_REVOKED = "pro_revoked";
 
+	/** Weekly level test prize: one more month of Pro for the top 3 (09/12/2026). */
+	public static final String LEVEL_TEST_PRIZE = "level_test_prize";
+
 	public static final String PRO_EXPIRING = "pro_expiring";
 
 	/** Transactional: an unpaid order the member showed intent on expires in about 3 hours (one per order). */

@@ -2,7 +2,7 @@
 title: "Terraform và IaC để làm gì? State file là gì, plan và apply làm gì?"
 level: mid
 access: pro
-order: 770
+order: 830
 subtopic: aws-ops
 tags: [aws, terraform, iac]
 related: [ci-cd-pipeline-stages-spring-boot]

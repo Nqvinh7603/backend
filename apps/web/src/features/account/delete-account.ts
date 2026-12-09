@@ -17,9 +17,11 @@ export function isConfirmed(typed: string, locale: Locale) {
   return plain === confirmWord(locale);
 }
 
-// Tài khoản có mật khẩu xác nhận bằng mật khẩu; tài khoản chỉ có Google phải đăng nhập Google lại (trong 10 phút).
-export function reauthMode(user: { hasPassword?: boolean }): "password" | "google" {
-  return user.hasPassword ? "password" : "google";
+// Tài khoản có mật khẩu xác nhận bằng mật khẩu; không có mật khẩu thì đăng nhập lại (trong 10 phút) bằng Google, hoặc
+// bằng GitHub khi tài khoản không có cả Google (tạo bằng GitHub).
+export function reauthMode(user: { hasPassword?: boolean; hasGoogle?: boolean }): "password" | "google" | "github" {
+  if (user.hasPassword) return "password";
+  return user.hasGoogle === false ? "github" : "google";
 }
 
 // Chủ site và quản trị viên phải được hạ vai trò trước (API trả 409 staff_account): báo ngay, không cho bấm.
@@ -28,8 +30,8 @@ export function isStaffRole(role?: string) {
 }
 
 // Nút "Đăng nhập lại bằng Google": API giữ đường về cố định /me/?reauth=1#delete-account (theo ngôn ngữ).
-export function googleReauthHref(locale: Locale) {
-  return `/api/auth/login?then=delete-account&locale=${locale}`;
+export function googleReauthHref(locale: Locale, provider: "google" | "github" = "google") {
+  return `/api/auth/login?then=delete-account&locale=${locale}${provider === "github" ? "&provider=github" : ""}`;
 }
 
 export function deleteErrorCode(code?: string): DeleteErrorCode | "other" {

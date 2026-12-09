@@ -89,10 +89,6 @@ include::module-readcount.adoc[]
 plantuml::module-account.puml[,,format=svg]
 include::module-account.adoc[]
 
-== Auth
-plantuml::module-auth.puml[,,format=svg]
-include::module-auth.adoc[]
-
 == Coderun
 plantuml::module-coderun.puml[,,format=svg]
 include::module-coderun.adoc[]
@@ -104,6 +100,10 @@ include::module-contribution.adoc[]
 == Dossier
 plantuml::module-dossier.puml[,,format=svg]
 include::module-dossier.adoc[]
+
+== Identity
+plantuml::module-identity.puml[,,format=svg]
+include::module-identity.adoc[]
 
 == Newsletter
 plantuml::module-newsletter.puml[,,format=svg]
@@ -117,7 +117,15 @@ include::module-referral.adoc[]
 plantuml::module-activation.puml[,,format=svg]
 include::module-activation.adoc[]
 
+== Auth
+plantuml::module-auth.puml[,,format=svg]
+include::module-auth.adoc[]
+
 == Challenge
 plantuml::module-challenge.puml[,,format=svg]
 include::module-challenge.adoc[]
+
+== Leveltest
+plantuml::module-leveltest.puml[,,format=svg]
+include::module-leveltest.adoc[]
 

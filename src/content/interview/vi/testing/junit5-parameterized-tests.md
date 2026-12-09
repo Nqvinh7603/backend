@@ -2,7 +2,7 @@
 title: "Parameterized test trong JUnit 5 là gì, và khi nào dùng @CsvSource hay @MethodSource?"
 level: junior
 access: pro
-order: 140
+order: 150
 subtopic: unit-tests
 tags: [junit5, parameterized-test, unit-test]
 posts: [unit-test-junit-5-va-mockito]
