@@ -9,7 +9,9 @@ name: Platform
 #     (cả *IT với image sandbox), web test + next build + smoke test image, rồi build và đẩy image tag <sha>.
 #     Deploy chỉ chạy trên main và chỉ khi mọi job trên đều xanh (job bị bỏ qua vì không đổi là bình thường).
 #   PR + main cộng lại chạy đúng toàn bộ test: test bị tách khỏi PR (tag "integration") chạy trên main trước khi deploy.
-# - Máy build 2 vCPU / 3 GB: các job nặng của một lần chạy nối đuôi nhau (api → runner → web) thay vì giành CPU/RAM.
+# - Máy build: biến repo BUILD_RUNS_ON trống = máy GitHub (ubuntu-latest; cache Maven/npm/Next qua actions/cache); đặt lại
+#   (vd ["self-hosted","build"]) thì chạy trên máy tự host như trước (cache giữ trên ổ). api / runner / web không chờ nhau:
+#   trên máy GitHub mỗi job một VM riêng chạy song song; máy tự host chỉ một runner nên các job tự xếp hàng.
 on:
   pull_request:
     paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
@@ -23,8 +25,8 @@ on:
         type: boolean
         default: false
       api_test_forks:
-        description: "Số JVM chạy test API song song (CI mặc định 1)"
-        default: "1"
+        description: "Số JVM chạy test API song song (trống = 1 trên máy tự host, 2 trên máy GitHub)"
+        default: ""
       api_test_jvm_args:
         description: "Cờ JVM cho các JVM test API (argLine); để trống = mặc định của CI"
         default: ""
@@ -73,9 +75,6 @@ jobs:
           }
           { plan web "$WEB"; plan api "$API"; plan runner "$RUNNER"; } | tee -a "$GITHUB_OUTPUT"
 
-  # Ba job nặng nối đuôi nhau api → runner → web (needs + !cancelled(): job trước bị bỏ qua hay đỏ thì job sau vẫn chạy).
-  # Máy build 2 vCPU / 3 GB: chạy song song thì mỗi job chỉ còn ~1 vCPU, RAM thiếu (next build + 2 JVM + Postgres) nên tổng
-  # thời gian không ngắn hơn mà còn chậm thêm vì swap; chạy lần lượt thì mỗi job dùng đủ 2 vCPU.
   api:
     needs: changes
     if: needs.changes.outputs.api == 'true'
@@ -103,9 +102,9 @@ jobs:
       # app thật + Postgres Testcontainers, 2 JVM song song) + đóng jar; jar này đi thẳng vào image.
       - name: Build and test
         env:
-          # 1 JVM: với C1 + SerialGC bộ test đã dùng hết 2 vCPU. Đo trên CI: 2 fork 359 s, 1 fork 365 s (bằng nhau),
-          # nên giữ 1 fork cho đỡ RAM (máy 3.3 GB). Máy dev nhiều lõi dùng mặc định 2 của pom.xml.
-          TEST_FORKS: ${{ inputs.api_test_forks || '1' }}
+          # Máy tự host (2 vCPU / 3.3 GB): 1 JVM. Với C1 + SerialGC bộ test đã dùng hết CPU; đo: 2 fork 359 s, 1 fork
+          # 365 s, nên giữ 1 fork cho đỡ RAM. Máy GitHub (RAM dư): 2 JVM, mỗi JVM một Postgres. Input api_test_forks ghi đè.
+          TEST_FORKS: ${{ inputs.api_test_forks || (runner.environment == 'self-hosted' && '1' || '2') }}
           # Máy build 2 vCPU yếu: JVM test chỉ dùng C1 (không tốn CPU cho C2) + SerialGC (không luồng GC song song). Đo
           # trên CI: dựng Spring context 92 s → 39 s, cả bước 545 s → 359 s. Máy mạnh (dev) thì C2 lại nhanh hơn, nên
           # pom.xml không đặt cờ này.
@@ -162,8 +161,8 @@ jobs:
   # cả *IT: dựng image sandbox với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB,
   # mạng, ghi 1 GB, đọc file máy).
   runner:
-    needs: [changes, api]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.runner == 'true' }}
+    needs: changes
+    if: needs.changes.outputs.runner == 'true'
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 25
@@ -225,8 +224,8 @@ jobs:
           df -h / | tail -1
 
   web:
-    needs: [changes, api, runner]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.web == 'true' }}
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 35
@@ -397,10 +396,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # Image chỉ tới đây sau khi test + smoke test qua.
+      # Image chỉ tới đây sau khi test + smoke test qua. Đẩy bằng buildx (cùng đầu vào, dùng cache của lần build trên):
+      # buildx hỏi GHCR từng layer theo digest và bỏ qua layer đã có, kể cả trên VM mới của máy GitHub.
       - name: Push image
         if: env.FULL == 'true'
-        run: docker push -q "ghcr.io/nqvinh7603/sob-web:$TAG"
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ runner.temp }}/web-image
+          file: apps/web/Dockerfile.ci
+          push: true
+          tags: ghcr.io/nqvinh7603/sob-web:${{ env.TAG }}
       # Runner tự host (ổ 20 GB): image đã nằm trên GHCR, xoá bản local không dùng + cache build để ổ không đầy (lỗi 07/12).
       - name: Clean up local images (self-hosted)
         if: always() && env.FULL == 'true' && runner.environment == 'self-hosted'
