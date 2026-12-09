@@ -2,7 +2,7 @@
 title: "What is a VPC? How do public and private subnets differ, and how is a security group different from a NACL?"
 level: junior
 access: free
-order: 680
+order: 720
 subtopic: aws
 tags: [aws, vpc, network]
 related: [docker-network-drivers-dns]

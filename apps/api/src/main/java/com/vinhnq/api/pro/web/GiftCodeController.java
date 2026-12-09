@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.web;
 import com.vinhnq.api.pro.application.GiftCodeService;
 import com.vinhnq.api.pro.domain.AdminGiftCode;
 import com.vinhnq.api.pro.domain.GiftCode;
+import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.GiftRedemption;
 import com.vinhnq.api.pro.web.Views.UserBody;
 import com.vinhnq.api.shared.domain.PageResult;
@@ -52,13 +53,13 @@ class GiftCodeController {
 	 * when the member already had Pro with no end).
 	 */
 	record GiftBody(String code, String campaign, int days, String status, int needed, int learned,
-			Instant redeemedAt, Instant holdUntil, Instant unlockedAt, Instant proUntil) {
+			Instant redeemedAt, Instant holdUntil, Instant unlockedAt, Instant proUntil, String tier) {
 
 		static GiftBody of(GiftCodeService.Progress progress) {
 			GiftRedemption r = progress.redemption();
 			return new GiftBody(r.code(), r.campaign(), r.days(), r.status().name().toLowerCase(Locale.ROOT),
 					r.unlockAfterCards(), progress.learned(), r.redeemedAt(), r.holdUntil(), r.unlockedAt(),
-					r.proUntil());
+					r.proUntil(), r.tier().name());
 		}
 
 	}
@@ -87,12 +88,12 @@ class GiftCodeController {
 	record AdminGiftBody(long id, String code, int days, int maxRedemptions, Instant validFrom, Instant validUntil,
 			int unlockAfterCards, boolean newMembersOnly, String campaign, String note, boolean active,
 			int slotsTaken, int slotsLeft, int reserved, int unlocked, int expired, int paidAfter, Instant createdAt,
-			UserBody createdBy) {
+			UserBody createdBy, String tier) {
 	}
 
 	record NewGiftBody(@NotBlank @Size(max = 20) String code, Integer days, Integer maxRedemptions, Instant validFrom,
 			Instant validUntil, Integer unlockAfterCards, Boolean newMembersOnly, @Size(max = 80) String campaign,
-			@Size(max = 300) String note) {
+			@Size(max = 300) String note, PlanTier tier) {
 	}
 
 	/** Newest first, numbered pages: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every code. */
@@ -111,7 +112,7 @@ class GiftCodeController {
 		return admin(gifts.create(currentUser.actor(principal),
 				new GiftCodeService.NewGift(body.code(), body.days(), body.maxRedemptions(), body.validFrom(),
 						body.validUntil(), body.unlockAfterCards(), body.newMembersOnly(), body.campaign(),
-						body.note())));
+						body.note(), body.tier())));
 	}
 
 	@PostMapping("/api/admin/pro/gifts/{id}/deactivate")
@@ -125,7 +126,8 @@ class GiftCodeController {
 		return new AdminGiftBody(g.id(), g.code(), g.days(), g.maxRedemptions(), g.validFrom(), g.validUntil(),
 				g.unlockAfterCards(), g.newMembersOnly(), g.campaign(), g.note(), g.active(), g.slotsTaken(),
 				g.slotsLeft(), row.stats().reserved(), row.stats().unlocked(), row.stats().expired(),
-				row.stats().paidAfter(), g.createdAt(), g.createdBy() == null ? null : mapper.user(g.createdBy()));
+				row.stats().paidAfter(), g.createdAt(), g.createdBy() == null ? null : mapper.user(g.createdBy()),
+				g.tier().name());
 	}
 
 }

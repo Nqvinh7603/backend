@@ -18,7 +18,7 @@ subtopics:
     description: "The filter chain, JWT login, resource-server checks, OAuth2/OIDC and SSO."
   - id: authorization
     title: "Authorization"
-    description: "RBAC, permissions and IDOR."
+    description: "Protecting endpoints by role on the server, RBAC, permissions and IDOR."
   - id: service-to-service
     title: "Service-to-service security"
     description: "mTLS, request signing, replay protection and secret rotation."

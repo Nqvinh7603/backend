@@ -14,16 +14,18 @@ import { planNote, POPULAR_PLAN } from "./plan-note";
 import { PlanNoteLines, PopularBadge } from "./plan-note-view";
 import { PriceTag } from "./price-tag";
 import { proStrings } from "./strings";
-import { cheapestPlan, planOrder, type ProPlan } from "./types";
+import { maxPlansOnly, maxStrings } from "./max";
+import { cheapestPlan, planOrder, proPlansOnly, type ProPlan } from "./types";
 import { planPrice } from "./voucher";
 
 // Trang /pro (01/12/2026, chủ dự án: "feature so sánh kiểu pricing"): ba cột Khách · Thành viên · Pro, rồi bảng quyền lợi.
 // Công khai và lập chỉ mục. Giá lấy từ GET /api/pro/plans (công khai, có ưu đãi đang chạy); "Gói hiện tại" theo
 // useCurrentUser, nên quản trị đang "xem với vai trò" cũng thấy đúng cột của vai trò đó.
 
-type Tier = "guest" | "member" | "pro";
+// max: cột Pro Max · Thực chiến, chỉ hiện khi API bán gói Max (đã ra mắt, hoặc nhân sự xem trước).
+type Tier = "guest" | "member" | "pro" | "max";
 type Cell = boolean | string;
-type Row = { label: string; cells: [Cell, Cell, Cell] };
+type Row = { label: string; cells: Cell[] };
 
 function strings(locale: Locale, free: number, pro: number) {
   const community = communityStrings(locale);
@@ -33,7 +35,20 @@ function strings(locale: Locale, free: number, pro: number) {
           guest: { name: "Khách", price: "0đ", note: "Không cần tài khoản", body: "Đọc thử thẻ chốt của câu miễn phí và làm trắc nghiệm.", cta: "Đọc thử ngay" },
           member: { name: "Thành viên", price: "Miễn phí", note: "Đăng ký bằng Google hoặc email", body: "Đọc đủ đáp án câu miễn phí, lưu tiến độ, ôn theo lịch, lộ trình và mô phỏng.", cta: "Tạo tài khoản" },
           pro: { name: "Pro", note: "Trả một lần cho cả kỳ", body: "Mở mọi câu chuyên sâu, phỏng vấn thử bấm giờ và chấm bài tự động.", cta: "Mở khoá Pro" },
+          max: { name: "Pro Max · Thực chiến", note: "Chạy trên Pro: Pro còn lại được giữ, chạy tiếp khi Max hết", body: "Mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ.", cta: "Chọn Pro Max" },
         },
+        // Nhóm quyền lợi riêng của Max (ma trận chủ dự án duyệt 09/12/2026). Dự án thực chiến đầy đủ chưa có: ghi thật "Sắp có".
+        maxGroup: {
+          title: "Thực chiến",
+          rows: [
+            { label: "Review PR do AI viết (tìm lỗi như reviewer thật)", cells: [false, "1 bài thử", "3 bài thử", "Mọi bài"] },
+            { label: "Lab xử lý sự cố", cells: [false, "1 bài thử", "3 bài thử", "Mọi bài"] },
+            { label: "Dự án thực chiến đầy đủ", cells: [false, false, false, "Sắp có"] },
+            { label: "Huy hiệu kỹ năng trên hồ sơ", cells: [false, false, false, true] },
+          ] satisfies Row[],
+        },
+        maxQ: "Đang có Pro mà mua Max thì sao?",
+        maxA: "Pro còn lại của bạn được giữ nguyên, tạm dừng trong lúc Max chạy và chạy tiếp khi Max hết. Có Pro trọn đời thì mua Max được giảm 20%. Không tự gia hạn, không hoàn tiền.",
         current: "Gói hiện tại",
         using: "Đang dùng",
         loadingPrice: "Đang tải giá…",
@@ -82,7 +97,19 @@ function strings(locale: Locale, free: number, pro: number) {
           guest: { name: "Guest", price: "0đ", note: "No account needed", body: "Read the key cards of free questions and take the quiz.", cta: "Try it now" },
           member: { name: "Member", price: "Free", note: "Sign up with Google or email", body: "Full answers to free questions, saved progress, scheduled review, roadmap and simulations.", cta: "Create an account" },
           pro: { name: "Pro", note: "One payment per period", body: "Every in-depth question, timed mock interviews and automatic grading.", cta: "Unlock Pro" },
+          max: { name: "Pro Max", note: "Runs on top of Pro: remaining Pro is kept and resumes after Max", body: "Everything in Pro, plus every Review PR exercise, every incident lab and skill badges on your profile.", cta: "Choose Pro Max" },
         },
+        maxGroup: {
+          title: "Hands-on",
+          rows: [
+            { label: "Review AI-written PRs (find bugs like a real reviewer)", cells: [false, "1 trial", "3 trials", "Every one"] },
+            { label: "Incident labs", cells: [false, "1 trial", "3 trials", "Every one"] },
+            { label: "Full real-world projects", cells: [false, false, false, "Coming soon"] },
+            { label: "Skill badges on your profile", cells: [false, false, false, true] },
+          ] satisfies Row[],
+        },
+        maxQ: "I already have Pro. What happens if I buy Max?",
+        maxA: "Your remaining Pro is kept: it pauses while Max runs and resumes when Max ends. Lifetime Pro members get 20% off Max. No auto-renewal, no refunds.",
         current: "Your plan",
         using: "Current plan",
         loadingPrice: "Loading price…",
@@ -127,7 +154,7 @@ function strings(locale: Locale, free: number, pro: number) {
       };
 }
 
-const TIERS: Tier[] = ["guest", "member", "pro"];
+const BASE_TIERS: Tier[] = ["guest", "member", "pro"];
 const CHECKOUT = "/me/pro/";
 
 // Giá đã có sẵn trong HTML (initial, server lấy từ API, làm mới 5 phút một lần); trình duyệt chỉ hỏi lại để số suất ưu đãi
@@ -158,7 +185,7 @@ function TierAction({ tier, isGuest, isCurrent, href, cta, using }: { tier: Tier
       </div>
     );
   }
-  if (!isGuest && tier !== "pro") return null;
+  if (!isGuest && tier !== "pro" && tier !== "max") return null;
   const isPrimary = isGuest ? tier === "member" : tier === "pro";
   return (
     <div className="mt-auto pt-6">
@@ -178,7 +205,7 @@ function CellValue({ value, yes, no }: { value: Cell; yes: string; no: string })
 }
 
 // Thứ tự thẻ trên điện thoại (một cột): Thành viên (tạo tài khoản) và Pro trước, Khách cuối, để Pro không nằm dưới thanh tab.
-const MOBILE_ORDER: Record<Tier, string> = { member: "max-md:order-1", pro: "max-md:order-2", guest: "max-md:order-3" };
+const MOBILE_ORDER: Record<Tier, string> = { member: "max-md:order-1", pro: "max-md:order-2", max: "max-md:order-3", guest: "max-md:order-4" };
 
 export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null }) {
   const t = strings(locale, free, pro);
@@ -190,7 +217,13 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
   const current: Tier | null = isLoading ? null : !user ? "guest" : isProUser(user) ? "pro" : "member";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
   const isGuest = !user;
-  const sorted = plans ? [...plans].sort(planOrder) : [];
+  const all = plans ? [...plans].sort(planOrder) : [];
+  const sorted = proPlansOnly(all);
+  const maxPlans = maxPlansOnly(all);
+  const hasMax = maxPlans.length > 0;
+  const TIERS: Tier[] = hasMax ? [...BASE_TIERS, "max"] : BASE_TIERS;
+  // Không có Max: bảng ba cột như cũ. Có Max: mọi dòng cũ Max giống Pro, thêm nhóm "Thực chiến".
+  const groups = hasMax ? [...t.groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: [...row.cells, row.cells[2]] })) })), t.maxGroup] : t.groups;
   const hasLifetime = sorted.some((plan) => plan.lifetime);
   // Giá in to: gói "Phổ biến nhất" khi đang bán, không thì gói rẻ nhất.
   const featured = sorted.find((plan) => plan.code === POPULAR_PLAN) ?? (plans?.length ? cheapestPlan(plans) : null);
@@ -198,19 +231,22 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
     guest: localePath(locale, "/interview/"),
     member: `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`,
     pro: localePath(locale, CHECKOUT),
+    max: `${localePath(locale, CHECKOUT)}?plan=${maxPlans[0]?.code ?? ""}`,
   };
 
   return (
     <div className="mt-8 grid min-w-0 grid-cols-1 gap-12">
-      <ul className="grid gap-4 md:grid-cols-3">
+      <ul className={cn("grid gap-4 md:grid-cols-3", hasMax && "md:grid-cols-2 xl:grid-cols-4")}>
         {TIERS.map((tier) => {
           const info = t.tiers[tier];
-          const isPro = tier === "pro";
+          const isPro = tier === "pro" || tier === "max";
           const isCurrent = tier === current;
+          const tierPlans = tier === "max" ? maxPlans : sorted;
           return (
-            <li key={tier} className={cn("relative flex flex-col border bg-card p-6", MOBILE_ORDER[tier], isPro ? "border-primary ring-1 ring-primary" : "border-border")}>
+            <li key={tier} className={cn("relative flex flex-col border bg-card p-6", MOBILE_ORDER[tier], isPro ? "border-primary ring-1 ring-primary" : "border-border", tier === "max" && "bg-primary/5")}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-item text-foreground">{info.name}</h2>
+                {tier === "max" && !isCurrent && <span className="bg-primary px-2 py-0.5 text-meta font-semibold text-primary-foreground">{maxStrings(locale).badge}</span>}
                 {isCurrent && <span className="bg-muted px-2 py-0.5 text-meta font-semibold text-foreground">{t.current}</span>}
               </div>
               <div className="mt-4 min-h-16">
@@ -219,7 +255,7 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
                     <span className="text-ui text-muted-foreground">{t.loadingPrice}</span>
                   ) : (
                     <div className="grid gap-3">
-                      {sorted.map((plan) => {
+                      {tierPlans.map((plan) => {
                         const note = planNote(plan, planPrice(plan).price, locale);
                         return (
                           <div key={plan.code}>
@@ -261,17 +297,17 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
         </h2>
         {/* Dưới 640px: mỗi quyền lợi một khối, ba gói xếp thành ba dòng nhỏ, không có cột nào bị đẩy ra ngoài màn hình. */}
         <div className="mt-4 border border-border bg-card sm:hidden">
-          {t.groups.map((group) => (
+          {groups.map((group) => (
             <section key={group.title} aria-label={group.title}>
               <h3 className="border-b border-border bg-muted/50 px-4 py-2 text-meta font-semibold tracking-wide text-muted-foreground uppercase">{group.title}</h3>
               <ul>
                 {group.rows.map((row) => (
                   <li key={row.label} className="border-b border-border px-4 py-3">
                     <p className="text-ui text-foreground">{row.label}</p>
-                    <dl className="mt-2 grid grid-cols-3 gap-2 text-center">
+                    <dl className={cn("mt-2 grid grid-cols-3 gap-2 text-center", hasMax && "grid-cols-4")}>
                       {row.cells.map((cell, index) => (
-                        <div key={TIERS[index]} className={cn("px-1 py-1.5", index === 2 && "bg-primary/5")}>
-                          <dt className={cn("text-meta font-semibold", index === 2 ? "text-primary" : "text-muted-foreground")}>{t.tiers[TIERS[index]].name}</dt>
+                        <div key={TIERS[index]} className={cn("px-1 py-1.5", index >= 2 && "bg-primary/5")}>
+                          <dt className={cn("text-meta font-semibold", index >= 2 ? "text-primary" : "text-muted-foreground")}>{TIERS[index] === "max" ? maxStrings(locale).badge : t.tiers[TIERS[index]].name}</dt>
                           <dd className="mt-1 [&>span]:text-meta">
                             <CellValue value={cell} yes={t.yes} no={t.no} />
                           </dd>
@@ -292,16 +328,16 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
                   {t.feature}
                 </th>
                 {TIERS.map((tier) => (
-                  <th key={tier} scope="col" className={cn("w-[22%] px-4 py-3 text-center text-ui font-semibold", tier === "pro" ? "bg-primary/5 text-primary" : "text-foreground")}>
+                  <th key={tier} scope="col" className={cn("px-4 py-3 text-center text-ui font-semibold", hasMax ? "w-[18%]" : "w-[22%]", tier === "pro" || tier === "max" ? "bg-primary/5 text-primary" : "text-foreground")}>
                     {t.tiers[tier].name}
                   </th>
                 ))}
               </tr>
             </thead>
-            {t.groups.map((group) => (
+            {groups.map((group) => (
               <tbody key={group.title}>
                 <tr className="border-b border-border bg-muted/50">
-                  <th scope="colgroup" colSpan={4} className="px-4 py-2 text-meta font-semibold tracking-wide text-muted-foreground uppercase">
+                  <th scope="colgroup" colSpan={TIERS.length + 1} className="px-4 py-2 text-meta font-semibold tracking-wide text-muted-foreground uppercase">
                     {group.title}
                   </th>
                 </tr>
@@ -311,7 +347,7 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
                       {row.label}
                     </th>
                     {row.cells.map((cell, index) => (
-                      <td key={TIERS[index]} className={cn("px-4 py-3 text-center", index === 2 && "bg-primary/5")}>
+                      <td key={TIERS[index]} className={cn("px-4 py-3 text-center", index >= 2 && "bg-primary/5")}>
                         <CellValue value={cell} yes={t.yes} no={t.no} />
                       </td>
                     ))}
@@ -325,6 +361,12 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
           <dl className="mt-4 border-l-2 border-primary pl-3">
             <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>
             <dd className="mt-0.5 text-ui text-muted-foreground">{t.lifetimeA}</dd>
+          </dl>
+        )}
+        {hasMax && (
+          <dl className="mt-4 border-l-2 border-primary pl-3">
+            <dt className="text-ui font-semibold text-foreground">{t.maxQ}</dt>
+            <dd className="mt-0.5 text-ui text-muted-foreground">{t.maxA}</dd>
           </dl>
         )}
         <p className="mt-4 text-ui text-muted-foreground">

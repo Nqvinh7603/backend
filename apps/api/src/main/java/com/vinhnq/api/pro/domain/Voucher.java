@@ -31,9 +31,12 @@ public record Voucher(long id, String code, Integer percentOff, Integer amountOf
 		return raw == null || raw.isBlank() ? null : raw.strip().toUpperCase(Locale.ROOT);
 	}
 
-	/** A voucher with no plan list covers every month-based plan; a day-based plan only when the list names it. */
+	/**
+	 * A voucher with no plan list covers every month-based Pro plan; a day-based or Max plan only when the list names
+	 * it.
+	 */
 	public boolean coversPlan(Plan plan) {
-		return planCodes == null ? !plan.dayBased() : planCodes.contains(plan.code());
+		return planCodes == null ? !plan.dayBased() && !plan.isMax() : planCodes.contains(plan.code());
 	}
 
 	/**

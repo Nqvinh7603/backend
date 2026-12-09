@@ -2,7 +2,7 @@
 title: "Làm sao để code review không thành bottleneck và không sa vào tranh cãi format?"
 level: senior
 access: pro
-order: 330
+order: 340
 subtopic: code-review
 tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]

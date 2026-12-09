@@ -5,7 +5,6 @@ import {
   FileText,
   FolderGit2,
   Gift,
-  GitPullRequest,
   HandHeart,
   Languages,
   LayoutDashboard,
@@ -99,8 +98,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
-        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice"] },
-        { key: "review-pr", label: menu.reviewPr, href: href("/review-pr/"), icon: GitPullRequest, match: ["/review-pr"], feature: "reviewPr" },
+        // Review PR là tab của Bài tập (chỉ người qua cổng thấy, 08/12/2026), không có mục riêng; trang một bài vẫn sáng Bài tập.
+        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr"] },
         { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
         { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],

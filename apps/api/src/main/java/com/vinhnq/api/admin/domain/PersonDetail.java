@@ -108,9 +108,10 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 	 * @param active not revoked, started and not over
 	 * @param grantedBy the admin who granted or confirmed it, null for automatic grants
 	 * @param note the admin note (or the system's note for automatic grants)
+	 * @param plan PRO or MAX
 	 */
 	public record Grant(long id, String source, Instant startsAt, Instant expiresAt, boolean active,
-			Instant revokedAt, Inviter grantedBy, String note, Long orderId) {
+			Instant revokedAt, Inviter grantedBy, String note, Long orderId, String plan) {
 	}
 
 	public record Order(String code, String plan, int amountVnd, String status, Instant createdAt,

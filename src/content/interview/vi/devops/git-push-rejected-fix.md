@@ -2,7 +2,7 @@
 title: "Push code lên remote bị reject thì xử lý thế nào?"
 level: junior
 access: pro
-order: 130
+order: 140
 subtopic: git
 tags: [git, push, force-with-lease]
 posts: [git, git-branching-merge-rebase]

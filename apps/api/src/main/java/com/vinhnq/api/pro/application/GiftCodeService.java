@@ -4,7 +4,9 @@ import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.pro.domain.AdminGiftCode;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.pro.domain.GiftCode;
+import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.GiftRedemption;
+import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.GiftRedemption.Status;
 import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.domain.ProGiftChanged;
@@ -63,10 +65,13 @@ public class GiftCodeService {
 
 	private final Clock clock;
 
+	private final MaxLaunchService maxLaunch;
+
 	GiftCodeService(GiftCodeRepository gifts, VoucherRepository checks, EntitlementService entitlements,
 			EntitlementRepository entitlementRows, UserService users, ProMails mails,
 			AuditService audit, ApplicationEventPublisher events, PlatformTransactionManager transactions,
-			Clock clock) {
+			Clock clock, MaxLaunchService maxLaunch) {
+		this.maxLaunch = maxLaunch;
 		this.gifts = gifts;
 		this.checks = checks;
 		this.entitlements = entitlements;
@@ -79,8 +84,16 @@ public class GiftCodeService {
 		this.clock = clock;
 	}
 
+	/** {@code tier}: null = PRO; MAX gives days of Max on top of the member's Pro. */
 	public record NewGift(String code, Integer days, Integer maxRedemptions, Instant validFrom, Instant validUntil,
-			Integer unlockAfterCards, Boolean newMembersOnly, String campaign, String note) {
+			Integer unlockAfterCards, Boolean newMembersOnly, String campaign, String note, PlanTier tier) {
+
+		public NewGift(String code, Integer days, Integer maxRedemptions, Instant validFrom, Instant validUntil,
+				Integer unlockAfterCards, Boolean newMembersOnly, String campaign, String note) {
+			this(code, days, maxRedemptions, validFrom, validUntil, unlockAfterCards, newMembersOnly, campaign, note,
+					null);
+		}
+
 	}
 
 	/** A member's redemption with how far they are: {@code learned} of {@code redemption.unlockAfterCards()}. */
@@ -114,8 +127,9 @@ public class GiftCodeService {
 		String campaign = blankToNull(input.campaign());
 		String note = blankToNull(input.note());
 		GiftCode.validate(code, days, max, input.validFrom(), input.validUntil(), unlock, campaign, note);
+		PlanTier tier = input.tier() == null ? PlanTier.PRO : input.tier();
 		long id = gifts.insert(code, days, max, input.validFrom(), input.validUntil(), unlock, newOnly, campaign, note,
-				actor.userId())
+				actor.userId(), tier)
 			.orElseThrow(() -> new ConflictException("Gift code " + code + " already exists"));
 		Map<String, Object> detail = new HashMap<>();
 		detail.put("code", code);
@@ -123,6 +137,7 @@ public class GiftCodeService {
 		detail.put("max", max);
 		detail.put("unlockAfterCards", unlock);
 		detail.put("newMembersOnly", newOnly);
+		detail.put("tier", tier.name());
 		if (campaign != null) {
 			detail.put("campaign", campaign);
 		}
@@ -167,7 +182,10 @@ public class GiftCodeService {
 	}
 
 	private Progress redeemNow(AppUser user, String code, Instant now) {
-		GiftCode gift = gifts.findByCode(code).orElseThrow(() -> GiftCode.exception(GiftCode.NOT_FOUND));
+		GiftCode gift = gifts.findByCode(code)
+			// Mã tặng Max trước khi Max ra mắt: như không tồn tại với thành viên (nhân sự vẫn thử được).
+			.filter(g -> g.tier() != PlanTier.MAX || maxLaunch.visibleTo(user.id()))
+			.orElseThrow(() -> GiftCode.exception(GiftCode.NOT_FOUND));
 		Optional<GiftRedemption> existing = gifts.findRedemption(gift.id(), user.id());
 		if (existing.isPresent()) {
 			return again(existing.get(), now);
@@ -277,18 +295,25 @@ public class GiftCodeService {
 	private void unlock(GiftRedemption r, Instant now) {
 		entitlementRows.lockUser(r.userId());
 		ProStatus before = entitlements.ownStatus(r.userId());
-		Instant end = entitlements.grantDays(r.userId(), EntitlementSource.GIFT, r.days(), "gift " + r.code());
+		Instant end = entitlements.grantDays(r.userId(), r.tier(), EntitlementSource.GIFT, r.days(), "gift " + r.code());
 		gifts.markUnlocked(r.id(), now, end);
 		Map<String, Object> detail = new HashMap<>();
 		detail.put("code", r.code());
 		detail.put("userId", r.userId());
 		detail.put("days", r.days());
+		if (r.tier() == PlanTier.MAX) {
+			detail.put("tier", "MAX");
+		}
 		if (end != null) {
 			detail.put("proUntil", end.toString());
 		}
 		audit.record(null, "pro.gift.unlock", "pro_gift:" + r.codeId(), detail);
 		events.publishEvent(new ProGiftChanged(r.userId(), r.code(), ProGiftChanged.Change.UNLOCKED));
-		if (end != null) {
+		if (r.tier() == PlanTier.MAX) {
+			AccessTimeline timeline = entitlements.timeline(r.userId());
+			mails.maxGiftUnlocked(users.requireById(r.userId()), timeline.maxUntil(), timeline, r.code(), r.campaign());
+		}
+		else if (end != null) {
 			// Nothing to tell when the member already had Pro with no end (grantDays added nothing).
 			AppUser user = users.requireById(r.userId());
 			mails.giftUnlocked(user, before.isPro(), before.expiresAt(), end, r.code(), r.campaign());

@@ -27,13 +27,13 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 	ReviewPrCatalog catalog;
 
 	@Test
-	void givenOwner_whenListAndDetailOpened_thenSixExercisesAndADiffWithoutTheAnswerKey() throws Exception {
+	void givenOwner_whenListAndDetailOpened_thenEveryExerciseAndADiffWithoutTheAnswerKey() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
 		ReviewExercise first = catalog.all().getFirst();
 
 		mvc.perform(get("/api/review-pr").with(signedInAs(owner)))
 			.andExpect(status().isOk())
-			.andExpect(jsonPath("$.items.length()").value(6))
+			.andExpect(jsonPath("$.items.length()").value(catalog.all().size()))
 			.andExpect(jsonPath("$.items[0].slug").value(first.slug()))
 			.andExpect(jsonPath("$.items[0].attempts").value(0));
 
@@ -44,7 +44,8 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		assertThat(body).doesNotContain("\"issues\"", "explanation", "\"fix\"", "categories", "//#", "##");
+		assertThat(body).doesNotContain("\"issues\"", "explanation", "\"fix\"", "categories", "severity",
+				"seniorReview", "//#", "##");
 		for (ReviewExercise.PlantedIssue issue : first.issues()) {
 			assertThat(body).doesNotContain(issue.id(), issue.title().vi(), issue.title().en());
 		}
@@ -95,9 +96,16 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 					at.from(), at.to(), issue.category().name().toLowerCase()));
 		}
 
-		mvc.perform(submit(owner, exercise.slug(), "{\"marks\":[" + String.join(",", marks) + "]}"))
+		mvc.perform(submit(owner, exercise.slug(),
+				"{\"decision\":\"REQUEST_CHANGES\",\"summary\":\"Blocking.\",\"marks\":[" + String.join(",", marks)
+						+ "]}"))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.score").value(100))
+			.andExpect(jsonPath("$.decision").value("REQUEST_CHANGES"))
+			.andExpect(jsonPath("$.decisionPenalty").value(0))
+			.andExpect(jsonPath("$.seniorReview.vi").isNotEmpty())
+			.andExpect(jsonPath("$.seniorReview.en").isNotEmpty())
+			.andExpect(jsonPath("$.issues[0].severity").isNotEmpty())
 			.andExpect(jsonPath("$.found").value(exercise.issues().size()))
 			.andExpect(jsonPath("$.issues[0].status").value("FOUND"))
 			.andExpect(jsonPath("$.issues[0].explanation.vi").isNotEmpty())
@@ -139,6 +147,10 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 			.andExpect(status().isBadRequest());
 		mvc.perform(submit(owner, exercise.slug(),
 				"{\"marks\":[{\"file\":\"" + file + "\",\"from\":1,\"to\":6,\"category\":\"BUG\"}]}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(submit(owner, exercise.slug(), "{\"decision\":\"MERGE\",\"marks\":[]}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(submit(owner, exercise.slug(), "{\"summary\":\"" + "x".repeat(2001) + "\",\"marks\":[]}"))
 			.andExpect(status().isBadRequest());
 		mvc.perform(submit(owner, "no-such-pr", "{\"marks\":[]}")).andExpect(status().isNotFound());
 		assertThat(jdbc.queryForObject("select count(*) from review_pr_attempt where user_id = ?", Integer.class,

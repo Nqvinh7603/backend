@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: sql-basics
     title: "SQL cơ bản"
-    description: "DDL/DML, khoá, thứ tự thực thi, GROUP BY, UNION và view."
+    description: "DDL/DML, khoá, thứ tự thực thi, GROUP BY, UNION, view, stored procedure và trigger."
   - id: joins-subqueries
     title: "JOIN, NULL và subquery"
     description: "Các loại JOIN, ON với WHERE, fan-out, bẫy NULL, EXISTS và IN."

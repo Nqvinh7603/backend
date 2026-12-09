@@ -2,7 +2,7 @@
 title: "How do you secure presigned upload URLs? How do you limit size and file type, and handle a leaked URL?"
 level: mid
 access: pro
-order: 725
+order: 780
 subtopic: aws
 tags: [aws, s3, presigned-url, security]
 related: [s3-direct-upload-presigned-put-flow, aws-s3-presigned-url-bucket-security]

@@ -1,0 +1,71 @@
+{
+  "order": 6,
+  "level": "junior",
+  "topic": "spring-boot",
+  "minutes": 6,
+  "title": {
+    "vi": "Job dọn phiên đăng nhập hết hạn",
+    "en": "Scheduled job that removes expired sessions"
+  },
+  "pr": {
+    "number": 252,
+    "branch": "agent/expired-session-cleanup",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(session): purge expired sessions every 10 minutes"
+  },
+  "files": [
+    "src/main/java/com/example/auth/session/SessionCleanupJob.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "load-all-sessions",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/session/SessionCleanupJob.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/spring-data-jpa-derived-query-jpql-modifying",
+          "title": {
+            "vi": "Derived query, @Query/JPQL và @Modifying trong Spring Data JPA dùng khi nào?",
+            "en": "When do you use derived queries, @Query/JPQL and @Modifying in Spring Data JPA?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-batch-insert-identity-generation",
+          "title": {
+            "vi": "Insert hay xử lý hàng triệu dòng bằng JPA thế nào cho nhanh? Vì sao IDENTITY làm mất batch insert?",
+            "en": "How do you insert or process millions of rows fast with JPA? Why does IDENTITY disable batch inserts?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "local-time-as-utc",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/auth/session/SessionCleanupJob.java",
+      "related": [
+        {
+          "ref": "java-core/unix-timestamp-instant-vs-localdate",
+          "title": {
+            "vi": "Unix timestamp có phụ thuộc timezone không? Khi nào dùng Instant, khi nào dùng LocalDate?",
+            "en": "Does a Unix timestamp depend on the time zone? When do you use Instant and when LocalDate?"
+          }
+        },
+        {
+          "ref": "spring-boot/spring-scheduled-pitfalls-thread-pool",
+          "title": {
+            "vi": "Những bẫy thường gặp với @Scheduled: job chậm làm trễ job khác, exception, chạy bù và timezone?",
+            "en": "What are the common @Scheduled pitfalls: slow jobs delaying others, exceptions, missed runs and timezones?"
+          }
+        }
+      ]
+    }
+  ]
+}

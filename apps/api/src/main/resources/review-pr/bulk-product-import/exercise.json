@@ -1,0 +1,91 @@
+{
+  "order": 17,
+  "level": "mid",
+  "topic": "jpa-hibernate",
+  "minutes": 12,
+  "title": {
+    "vi": "Import 100.000 sản phẩm nhà cung cấp từ file CSV bằng JPA",
+    "en": "Importing 100,000 supplier products from a CSV file with JPA"
+  },
+  "pr": {
+    "number": 655,
+    "branch": "agent/bulk-product-import",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(supplier): import supplier catalogue from CSV"
+  },
+  "files": [
+    "src/main/java/com/example/supplier/SupplierImportService.java",
+    "src/main/java/com/example/supplier/SupplierProduct.java",
+    "src/main/java/com/example/supplier/SupplierProductRepository.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "one-transaction-no-clear",
+      "categories": [
+        "PERFORMANCE",
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/supplier/SupplierImportService.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-persistence-context-first-level-cache",
+          "title": {
+            "vi": "Persistence context và first-level cache của JPA là gì? Khác second-level cache thế nào?",
+            "en": "What are the JPA persistence context and first-level cache? How do they differ from the second-level cache?"
+          }
+        },
+        {
+          "ref": "transactions/long-transaction-harm-idle-in-transaction",
+          "title": {
+            "vi": "Vì sao transaction dài gây hại? \"Idle in transaction\" và autocommit liên quan thế nào?",
+            "en": "Why are long transactions harmful? How do \"idle in transaction\" and autocommit relate?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "exists-query-per-row",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/supplier/SupplierImportService.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-n-plus-one-problem",
+          "title": {
+            "vi": "N+1 query là gì? Phát hiện và xử lý thế nào?",
+            "en": "What is the N+1 query problem, and how do you detect and fix it?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "identity-disables-batching",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/supplier/SupplierProduct.java",
+      "related": [
+        {
+          "ref": "jpa-hibernate/jpa-batch-insert-identity-generation",
+          "title": {
+            "vi": "Insert hay xử lý hàng triệu dòng bằng JPA thế nào cho nhanh? Vì sao IDENTITY làm mất batch insert?",
+            "en": "How do you insert or process millions of rows fast with JPA? Why does IDENTITY disable batch inserts?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/jpa-entity-id-generatedvalue-strategies",
+          "title": {
+            "vi": "@Entity, @Id, @GeneratedValue dùng để làm gì? Chọn IDENTITY, SEQUENCE, UUID hay AUTO?",
+            "en": "What are @Entity, @Id and @GeneratedValue for? Should you pick IDENTITY, SEQUENCE, UUID or AUTO?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,13 @@ export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string |
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
 // bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
 // days > 0: gói tính theo ngày (Pro 7 ngày, từ 13/12/2026), months khi đó là 0. Thiếu (API cũ) = gói theo tháng.
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number };
+// tier MAX: gói Pro Max · Thực chiến (chạy trên Pro; Pro còn lại được giữ và chạy tiếp khi Max hết). Thiếu (API cũ) = PRO.
+// maxDiscount: giá Max không cần nhập mã (ưu đãi ra mắt có ngày hết thật, hoặc -20% cho Pro trọn đời; lấy cái thấp hơn).
+// keep: mua gói Max này bây giờ thì Pro của bạn được giữ bao nhiêu ngày, chạy tiếp từ lúc nào (null = không có Pro để giữ).
+export type PlanTier = "PRO" | "MAX";
+export type MaxDiscount = { kind: "launch" | "lifetime"; priceVnd: number; percentOff?: number | null; endsAt?: string | null };
+export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -27,8 +33,9 @@ export type ProOrder = {
   memo?: string;
   // Mã giảm giá đã áp và loại giảm giá thắng (API mới); amountVnd luôn là số tiền cuối cùng phải chuyển.
   voucherCode?: string | null;
-  discount?: "promo" | "voucher" | null;
+  discount?: "promo" | "voucher" | "lifetime" | null;
   lifetime?: boolean;
+  tier?: PlanTier;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };
@@ -49,8 +56,12 @@ export type ProStatus = {
   order?: ProOrder | null;
   // null với Pro / quản trị; thiếu hẳn khi API là bản cũ (chưa có dùng thử).
   trial?: TrialStatus | null;
-  // Pro của chính thành viên không có ngày hết (gói trọn đời): không mua thêm gói nào nữa. Thiếu với API cũ.
+  // Pro của chính thành viên không có ngày hết (gói trọn đời): không mua thêm gói Pro nào nữa (Max vẫn mua được). Thiếu với API cũ.
   lifetime?: boolean;
+  // Max đang chạy: tới until; sau đó Pro thêm proDays ngày tới proUntil (proLifetime: Pro trọn đời chạy tiếp). null = không có Max.
+  max?: { until: string; proAfter: boolean; proDays: number; proUntil?: string | null; proLifetime: boolean } | null;
+  // Thấy được Max (đã ra mắt, hoặc nhân sự xem trước). Thiếu (API cũ) = không.
+  maxVisible?: boolean;
 };
 
 // 79000 → "79.000đ" (cả hai ngôn ngữ: giá bằng đồng, viết kiểu Việt Nam).
@@ -63,8 +74,16 @@ export function formatVnd(amount: number) {
 export function effectivePrice(plan: ProPlan, now?: number) {
   const promo = plan.promo;
   const isActive = Boolean(promo && promo.remaining > 0 && (!promo.endsAt || Date.parse(promo.endsAt) > (now ?? Date.now())));
-  return { price: isActive ? promo!.priceVnd : plan.priceVnd, regular: plan.priceVnd, isPromo: isActive, remaining: isActive ? promo!.remaining : 0 };
+  const price = isActive ? promo!.priceVnd : plan.priceVnd;
+  // Giá Max không cần mã (ra mắt / Pro trọn đời): API đã chọn cái thấp hơn; không cộng dồn với ưu đãi khác.
+  const max = plan.maxDiscount && plan.maxDiscount.priceVnd < price ? plan.maxDiscount.priceVnd : null;
+  return { price: max ?? price, regular: plan.priceVnd, isPromo: isActive && max === null, remaining: isActive && max === null ? promo!.remaining : 0 };
 }
+
+export const isMaxPlan = (plan: Pick<ProPlan, "tier">) => plan.tier === "MAX";
+
+// Gói Pro (bảng mời Pro, nút "Mở khoá Pro"): gói Max không bao giờ lẫn vào đây.
+export const proPlansOnly = (plans: ProPlan[]) => plans.filter((plan) => !isMaxPlan(plan));
 
 // Mã gói trọn đời (API tạo ở V25). Dùng khi dữ liệu chưa mang cờ lifetime (danh sách đơn của quản trị).
 export const LIFETIME_PLAN = "PRO_LIFE";
@@ -87,7 +106,7 @@ export function planOrder(a: ProPlan, b: ProPlan) {
 
 // Giá thấp nhất mỗi tháng để ghi trên nút "Mở khoá Pro" (vd. "từ 16.583đ/tháng" thì khó đọc: làm tròn xuống nghìn).
 export function cheapestPlan(plans: ProPlan[]) {
-  return [...plans].sort((a, b) => effectivePrice(a).price - effectivePrice(b).price)[0];
+  return proPlansOnly(plans).sort((a, b) => effectivePrice(a).price - effectivePrice(b).price)[0];
 }
 
 const LINKEDIN_GITHUB = /^https?:\/\/(www\.)?(linkedin\.com|github\.com)\/[^\s]{1,250}$/i;

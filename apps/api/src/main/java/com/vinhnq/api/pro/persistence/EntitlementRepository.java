@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.persistence;
 import com.vinhnq.api.pro.domain.AdminMember;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
+import com.vinhnq.api.pro.domain.PlanTier;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
@@ -21,7 +22,7 @@ public class EntitlementRepository {
 	/** Per-user advisory lock namespace (comments 0x0C0C, contributions 0x0C0B). */
 	private static final long LOCK_NAMESPACE = 0x0C0D_0000_0000_0000L;
 
-	private static final String COLUMNS = "x.id, x.user_id, x.source, x.starts_at, x.expires_at, x.granted_by, x.note, x.order_id, x.created_at, x.revoked_at";
+	private static final String COLUMNS = "x.id, x.user_id, x.source, x.starts_at, x.expires_at, x.granted_by, x.note, x.order_id, x.created_at, x.revoked_at, x.plan";
 
 	private final JdbcClient jdbc;
 
@@ -32,11 +33,17 @@ public class EntitlementRepository {
 
 	public long insert(long userId, EntitlementSource source, Instant startsAt, Instant expiresAt, Long grantedBy,
 			String note, Long orderId) {
+		return insert(userId, PlanTier.PRO, source, startsAt, expiresAt, grantedBy, note, orderId);
+	}
+
+	public long insert(long userId, PlanTier plan, EntitlementSource source, Instant startsAt, Instant expiresAt,
+			Long grantedBy, String note, Long orderId) {
 		return jdbc.sql("""
-				insert into entitlement (user_id, source, starts_at, expires_at, granted_by, note, order_id)
-				values (:userId, :source, :startsAt, cast(:expiresAt as timestamptz), cast(:grantedBy as bigint), cast(:note as varchar), cast(:orderId as bigint))
+				insert into entitlement (user_id, plan, source, starts_at, expires_at, granted_by, note, order_id)
+				values (:userId, :plan, :source, :startsAt, cast(:expiresAt as timestamptz), cast(:grantedBy as bigint), cast(:note as varchar), cast(:orderId as bigint))
 				returning id
 				""")
+			.param("plan", plan.name())
 			.param("userId", userId)
 			.param("source", source.name())
 			.param("startsAt", Rows.ts(startsAt))
@@ -78,17 +85,66 @@ public class EntitlementRepository {
 			.update();
 	}
 
-	/** Revokes the live entitlements that have an end date (a lifetime grant replaces them). */
+	/** Revokes the live Pro entitlements that have an end date (a lifetime Pro grant replaces them; Max stays). */
 	public int revokeTimeLimited(long userId, Instant now, Long by, String reason) {
 		return jdbc.sql("""
 				update entitlement set revoked_at = :now, revoked_by = cast(:by as bigint), revoke_reason = cast(:reason as varchar)
-				where user_id = :userId and revoked_at is null and expires_at is not null and expires_at > :now
+				where user_id = :userId and plan = 'PRO' and revoked_at is null and expires_at is not null and expires_at > :now
 				""")
 			.param("now", Rows.ts(now))
 			.param("by", by)
 			.param("reason", reason)
 			.param("userId", userId)
 			.update();
+	}
+
+	/**
+	 * Moves one Pro row for a Max grant ({@code maxId}) and logs the move in entitlement_shift (old and new period),
+	 * so every end date stays explainable.
+	 */
+	public void shift(Entitlement row, Instant newStartsAt, Instant newExpiresAt, long maxId) {
+		jdbc.sql("""
+				insert into entitlement_shift (entitlement_id, max_id, shift_seconds, old_starts_at, old_expires_at,
+				                               new_starts_at, new_expires_at)
+				values (:id, :maxId, :seconds, :oldStart, :oldEnd, :newStart, :newEnd)
+				""")
+			.param("id", row.id())
+			.param("maxId", maxId)
+			.param("seconds", java.time.Duration.between(row.expiresAt(), newExpiresAt).toSeconds())
+			.param("oldStart", Rows.ts(row.startsAt()))
+			.param("oldEnd", Rows.ts(row.expiresAt()))
+			.param("newStart", Rows.ts(newStartsAt))
+			.param("newEnd", Rows.ts(newExpiresAt))
+			.update();
+		jdbc.sql("update entitlement set starts_at = :start, expires_at = :end where id = :id")
+			.param("start", Rows.ts(newStartsAt))
+			.param("end", Rows.ts(newExpiresAt))
+			.param("id", row.id())
+			.update();
+	}
+
+	/** Every entitlement of the user (live or past), newest start first: the admin timeline. */
+	public List<Entitlement> allFor(long userId, int limit) {
+		return jdbc.sql("select " + COLUMNS + " from entitlement x where x.user_id = :userId"
+				+ " order by x.starts_at desc, x.id desc limit :limit")
+			.param("userId", userId)
+			.param("limit", limit)
+			.query(EntitlementRepository::entitlement)
+			.list();
+	}
+
+	/** How many times each of these rows was moved by a Max grant (frozen), by entitlement id. */
+	public java.util.Map<Long, Integer> shiftCounts(List<Long> ids) {
+		java.util.Map<Long, Integer> counts = new java.util.HashMap<>();
+		if (ids.isEmpty()) {
+			return counts;
+		}
+		jdbc.sql("select entitlement_id, count(*) as n from entitlement_shift where entitlement_id in (:ids)"
+				+ " group by entitlement_id")
+			.param("ids", ids)
+			.query((org.springframework.jdbc.core.RowCallbackHandler) rs -> counts.put(rs.getLong("entitlement_id"),
+					rs.getInt("n")));
+		return counts;
 	}
 
 	/** Entitlements live now (one row per entitlement), newest first, optional email search. */
@@ -130,7 +186,7 @@ public class EntitlementRepository {
 		return new Entitlement(rs.getLong("id"), rs.getLong("user_id"), EntitlementSource.valueOf(rs.getString("source")),
 				Rows.instant(rs, "starts_at"), Rows.instant(rs, "expires_at"), Rows.nullableLong(rs, "granted_by"),
 				rs.getString("note"), Rows.nullableLong(rs, "order_id"), Rows.instant(rs, "created_at"),
-				Rows.instant(rs, "revoked_at"));
+				Rows.instant(rs, "revoked_at"), PlanTier.of(rs.getString("plan")));
 	}
 
 }

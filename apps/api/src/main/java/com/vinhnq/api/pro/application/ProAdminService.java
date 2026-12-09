@@ -1,7 +1,9 @@
 package com.vinhnq.api.pro.application;
 
 import com.vinhnq.api.audit.application.AuditService;
+import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.AdminMember;
+import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.pro.domain.KeysetPage;
 import com.vinhnq.api.pro.domain.ProAlert;
@@ -23,6 +25,7 @@ import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -95,6 +98,57 @@ public class ProAdminService {
 		}
 		audit.record(actor.userId(), "pro.grant", "user:" + user.id(), detail);
 		return new Granted(user, mailed);
+	}
+
+	/** Result of a direct Max grant: the member's Max end after it, and whether they were mailed. */
+	public record MaxGranted(AppUser user, Instant maxUntil, boolean mailed) {
+	}
+
+	/**
+	 * Gives {@code days} of Max by email, on top of the member's Pro (frozen meanwhile, then resumes), stacked after a
+	 * running Max. Same rank rules, note and message as {@link #grant}. Allowed before the Max launch (staff test it).
+	 */
+	@Transactional
+	public MaxGranted grantMax(Actor actor, String email, int days, String rawNote, String rawMessage, boolean notify) {
+		if (email == null || email.isBlank()) {
+			throw new InvalidInputException("email is required");
+		}
+		if (days < 1 || days > 366) {
+			throw new InvalidInputException("days must be between 1 and 366");
+		}
+		AppUser user = users.findByEmail(email.strip().toLowerCase(Locale.ROOT))
+			.orElseThrow(() -> new NotFoundException("No user with this email"));
+		ProPolicy.checkCanManage(actor, user.id(), user.role().rank());
+		String note = ProRules.note(rawNote);
+		String message = ProRules.grantMessage(rawMessage);
+		Instant maxUntil = entitlements.grantMax(user.id(), EntitlementSource.MANUAL, 0, days, null, actor.userId(),
+				note);
+		if (notify) {
+			mails.maxGranted(user, maxUntil, entitlements.timeline(user.id()), message);
+		}
+		Map<String, Object> detail = new HashMap<>();
+		detail.put("user", user.id());
+		detail.put("tier", "MAX");
+		detail.put("days", days);
+		detail.put("maxUntil", maxUntil.toString());
+		detail.put("mailed", notify);
+		audit.record(actor.userId(), "pro.grant", "user:" + user.id(), detail);
+		return new MaxGranted(user, maxUntil, notify);
+	}
+
+	/** The member's access now, every period of their ledger (newest first) and how often each was moved by Max. */
+	public record Timeline(AccessTimeline now, List<Entitlement> periods, Map<Long, Integer> shifts) {
+	}
+
+	public static final int TIMELINE_LIMIT = 100;
+
+	@Transactional(readOnly = true)
+	public Timeline timeline(Actor actor, long userId) {
+		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		users.findById(userId).orElseThrow(() -> new NotFoundException("No user " + userId));
+		List<Entitlement> periods = entitlementRows.allFor(userId, TIMELINE_LIMIT);
+		return new Timeline(entitlements.timeline(userId), periods,
+				entitlementRows.shiftCounts(periods.stream().map(Entitlement::id).toList()));
 	}
 
 	/** The grant moved the end of the user's Pro (or started it). */

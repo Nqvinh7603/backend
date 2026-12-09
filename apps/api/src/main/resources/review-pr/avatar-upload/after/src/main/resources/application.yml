@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/app
+    username: app
+  jpa:
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 50MB ##memory
+      max-request-size: 50MB ##memory
+
+app:
+  avatar-dir: /var/app/avatars

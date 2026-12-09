@@ -2,7 +2,7 @@
 title: "What is git cherry-pick, how do you use it, and when should you avoid it?"
 level: junior
 access: pro
-order: 150
+order: 170
 subtopic: git
 tags: [git, cherry-pick, hotfix]
 posts: [git, git-branching-merge-rebase]

@@ -2,7 +2,7 @@
 title: "How big is your system (users, RPS, data), and how do you measure it?"
 level: mid
 access: pro
-order: 260
+order: 270
 subtopic: project-stories
 tags: [scale, metrics, behavioral]
 posts: [spring-boot-actuator-va-giam-sat-production, uoc-luong-back-of-the-envelope]

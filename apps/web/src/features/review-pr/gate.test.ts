@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyViewAs } from "@/features/access/view-as";
 import { normalizeGatePath } from "@/features/access/gate";
-import { isReviewPrPath, reviewPrAccess } from "./gate";
+import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAccess, reviewPrListHref, withoutReviewPrTab } from "./gate";
 
 describe("Review PR gate", () => {
   it("matches every URL form of the feature, nothing else", () => {
@@ -34,5 +34,27 @@ describe("Review PR gate", () => {
 
   it("given the session check is down, when opened, then 503 rather than a guess", () => {
     expect(reviewPrAccess({ state: "unavailable" })).toBe("unavailable");
+  });
+
+  it("given the old list URL, then only the list (not an exercise) is redirected, to the Review PR tab of Exercises", () => {
+    expect(isReviewPrListPath(normalizeGatePath("/review-pr/"))).toBe(true);
+    expect(isReviewPrListPath(normalizeGatePath("/en/review-pr"))).toBe(true);
+    expect(isReviewPrListPath(normalizeGatePath("/review-pr/order-list-endpoint/"))).toBe(false);
+    expect(reviewPrListHref("vi")).toBe("/project/?tab=review-pr");
+    expect(reviewPrListHref("en")).toBe("/en/project/?tab=review-pr");
+  });
+
+  it("given Exercises opened with ?tab=review-pr, then the proxy runs the same gate; other tabs and pages do not", () => {
+    const ask = (raw: string, search: string) => isReviewPrTabRequest(normalizeGatePath(raw), new URLSearchParams(search));
+    expect(ask("/project/", "tab=review-pr")).toBe(true);
+    expect(ask("/en/project/", "q=x&tab=review-pr")).toBe(true);
+    expect(ask("/project/", "tab=project")).toBe(false);
+    expect(ask("/project/", "kind=fix-ai")).toBe(false);
+    expect(ask("/project/wallet-setup/", "tab=review-pr")).toBe(false);
+  });
+
+  it("given someone the gate does not open for, then they land on Exercises without the tab and keep other filters", () => {
+    expect(withoutReviewPrTab(new URLSearchParams("tab=review-pr"))).toBe("");
+    expect(withoutReviewPrTab(new URLSearchParams("track=sql&tab=review-pr"))).toBe("?track=sql");
   });
 });

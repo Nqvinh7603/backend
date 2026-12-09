@@ -18,13 +18,14 @@ const exercises = fs
   .map((entry) => ({ slug: entry.name, data: JSON.parse(fs.readFileSync(path.join(ROOT, entry.name, "exercise.json"), "utf8")) as Exercise }));
 
 describe("Review PR content", () => {
-  it("ships six exercises", () => {
-    expect(exercises).toHaveLength(6);
+  it("ships thirty exercises", () => {
+    expect(exercises).toHaveLength(30);
   });
 
-  it.each(exercises)("$slug: both locales of the PR text and of every explanation exist", ({ slug, data }) => {
+  it.each(exercises)("$slug: both locales of the PR text, the senior review and every explanation exist", ({ slug, data }) => {
     for (const locale of ["vi", "en"]) {
       expect(fs.existsSync(path.join(ROOT, slug, `pr.${locale}.md`)), `pr.${locale}.md`).toBe(true);
+      expect(fs.existsSync(path.join(ROOT, slug, `review.${locale}.md`)), `review.${locale}.md`).toBe(true);
       for (const issue of data.issues) {
         const file = path.join(ROOT, slug, "explain", `${issue.id}.${locale}.md`);
         expect(fs.readFileSync(file, "utf8").startsWith("# "), file).toBe(true);

@@ -1,0 +1,84 @@
+{
+  "order": 28,
+  "level": "senior",
+  "topic": "transactions",
+  "minutes": 15,
+  "title": {
+    "vi": "Gửi email xác nhận, cộng điểm và analytics qua Spring event",
+    "en": "Confirmation email, loyalty points and analytics via Spring events"
+  },
+  "pr": {
+    "number": 757,
+    "branch": "agent/order-placed-events",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(orders): publish OrderPlacedEvent and move side effects to listeners"
+  },
+  "files": [
+    "src/main/java/com/example/orders/OrderService.java",
+    "src/main/java/com/example/orders/OrderEventListeners.java",
+    "src/main/java/com/example/orders/LoyaltyService.java",
+    "src/main/java/com/example/orders/AsyncConfig.java"
+  ],
+  "issues": [
+    {
+      "id": "email-before-commit",
+      "categories": ["BUG", "DESIGN"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/orders/OrderEventListeners.java",
+      "related": [
+        {
+          "ref": "spring-boot/spring-eventlistener-vs-transactional",
+          "title": {
+            "vi": "@EventListener và @TransactionalEventListener khác nhau thế nào? Khi nào dùng Kafka thay Spring event?",
+            "en": "@EventListener vs @TransactionalEventListener: what's the difference, and when do you use Kafka instead?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "after-commit-write-lost",
+      "categories": ["BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/orders/LoyaltyService.java",
+      "related": [
+        {
+          "ref": "spring-boot/spring-eventlistener-vs-transactional",
+          "title": {
+            "vi": "@EventListener và @TransactionalEventListener khác nhau thế nào? Khi nào dùng Kafka thay Spring event?",
+            "en": "@EventListener vs @TransactionalEventListener: what's the difference, and when do you use Kafka instead?"
+          }
+        },
+        {
+          "ref": "transactions/transactional-propagation-requires-new-nested",
+          "title": {
+            "vi": "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?",
+            "en": "What propagation types does @Transactional have? How does REQUIRES_NEW differ from NESTED?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbounded-event-executor",
+      "categories": ["PERFORMANCE", "DESIGN"],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/AsyncConfig.java",
+      "related": [
+        {
+          "ref": "concurrency/thread-pool-sizing",
+          "title": {
+            "vi": "Bạn chọn số thread và cấu hình cho một thread pool ở production như thế nào?",
+            "en": "How do you choose the size and configuration of a production thread pool?"
+          }
+        },
+        {
+          "ref": "concurrency/spring-async-pitfalls",
+          "title": {
+            "vi": "@Async trong Spring có những bẫy nào? Vì sao method @Async vẫn chạy đồng bộ?",
+            "en": "What are the pitfalls of @Async in Spring? Why does an @Async method still run synchronously?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "order": 3,
+  "level": "junior",
+  "topic": "security",
+  "minutes": 8,
+  "title": {
+    "vi": "Filter xác thực JWT cho API",
+    "en": "JWT authentication filter for the API"
+  },
+  "pr": {
+    "number": 231,
+    "branch": "agent/jwt-auth-filter",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(auth): authenticate API requests with the JWT from /login"
+  },
+  "files": [
+    "src/main/java/com/example/auth/JwtAuthFilter.java",
+    "src/main/java/com/example/auth/JwtService.java",
+    "src/main/java/com/example/auth/SecurityConfig.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "no-signature-check",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/JwtService.java",
+      "related": [
+        {
+          "ref": "security/encoding-hashing-encryption-signing",
+          "title": {
+            "vi": "Encoding, hashing, encryption và signing khác nhau thế nào? Payload JWT có bí mật không?",
+            "en": "How do encoding, hashing, encryption and signing differ? Is a JWT payload secret?"
+          }
+        },
+        {
+          "ref": "security/resource-server-jwt-validation-checklist",
+          "title": {
+            "vi": "Resource server phải kiểm gì khi verify JWT, và khi nào tự phát HS256 là đủ, khi nào cần IdP?",
+            "en": "What must a resource server check when verifying a JWT, and when is self-issued HS256 enough versus an IdP?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-expiry-check",
+      "categories": [
+        "SECURITY",
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/auth/JwtService.java",
+      "related": [
+        {
+          "ref": "security/resource-server-jwt-validation-checklist",
+          "title": {
+            "vi": "Resource server phải kiểm gì khi verify JWT, và khi nào tự phát HS256 là đủ, khi nào cần IdP?",
+            "en": "What must a resource server check when verifying a JWT, and when is self-issued HS256 enough versus an IdP?"
+          }
+        },
+        {
+          "ref": "security/jwt-revocation-logout-all-devices",
+          "title": {
+            "vi": "Làm sao thu hồi JWT trước khi hết hạn và thiết kế “đăng xuất mọi thiết bị”?",
+            "en": "How do you revoke a JWT before it expires and design “log out of all devices”?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-secret",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/resources/application.yml",
+      "related": [
+        {
+          "ref": "devops/secrets-management-ci-kubernetes",
+          "title": {
+            "vi": "Quản lý secret trong CI/CD và Kubernetes thế nào? Lỡ push secret lên Git thì làm gì?",
+            "en": "How do you manage secrets in CI/CD and Kubernetes? What do you do if a secret was pushed to Git?"
+          }
+        },
+        {
+          "ref": "spring-boot/spring-boot-property-precedence-configurationproperties",
+          "title": {
+            "vi": "Property trong application.properties bị ghi đè bởi giá trị khác thì kiểm tra gì? Nên dùng @Value hay @ConfigurationProperties?",
+            "en": "A property in application.properties is overridden by another value. What do you check? @Value or @ConfigurationProperties?"
+          }
+        }
+      ]
+    }
+  ]
+}

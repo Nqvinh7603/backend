@@ -260,7 +260,7 @@ public class PersonDetailRepository {
 	 */
 	public List<Grant> entitlements(long userId) {
 		return jdbc.sql("""
-				select e.id, e.source, e.starts_at, e.expires_at, e.note, e.revoked_at, e.order_id,
+				select e.id, e.source, e.starts_at, e.expires_at, e.note, e.revoked_at, e.order_id, e.plan,
 				       e.revoked_at is null and e.starts_at <= now() and (e.expires_at is null or e.expires_at > now()) as active,
 				       g.id as granted_by_id, g.name as granted_by_name, g.email as granted_by_email
 				from entitlement e left join app_user g on g.id = e.granted_by
@@ -276,7 +276,7 @@ public class PersonDetailRepository {
 				long orderId = rs.getLong("order_id");
 				return new Grant(rs.getLong("id"), rs.getString("source"), instant(rs, "starts_at"),
 						instant(rs, "expires_at"), rs.getBoolean("active"), instant(rs, "revoked_at"), granter,
-						rs.getString("note"), rs.wasNull() ? null : orderId);
+						rs.getString("note"), rs.wasNull() ? null : orderId, rs.getString("plan"));
 			})
 			.list();
 	}
