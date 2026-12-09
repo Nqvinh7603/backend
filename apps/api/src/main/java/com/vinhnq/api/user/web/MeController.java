@@ -50,7 +50,8 @@ class MeController {
 		List<String> permissions = held.stream().map(Permission::key).sorted().toList();
 		ImpersonationBody impersonation = Impersonation.current().map(ImpersonationBody::of).orElse(null);
 		return MeResponse.from(user, permissions, tiers.lookup(user.id(), held), impersonation,
-				new FeaturesBody(features.reviewPr(authentication), features.incidentLabs(authentication)));
+				new FeaturesBody(features.reviewPr(authentication), features.levelTest(authentication),
+						features.incidentLabs(authentication)));
 	}
 
 	/** Account settings: the newsletter opt-in and the language of mail sent unprompted. */
@@ -95,7 +96,7 @@ class MeController {
 	}
 
 	/** Not-yet-launched features this session may open (shared.security.FeatureGates): drives the menu only. */
-	record FeaturesBody(boolean reviewPr, boolean incidentLabs) {
+	record FeaturesBody(boolean reviewPr, boolean levelTest, boolean incidentLabs) {
 	}
 
 	record RoleBody(String key, String name, int rank) {

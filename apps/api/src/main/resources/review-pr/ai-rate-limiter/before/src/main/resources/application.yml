@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: identity-service
+  datasource:
+    url: jdbc:postgresql://db:5432/identity
+    username: identity
+    password: ${DB_PASSWORD}
+server:
+  port: 8080
+  forward-headers-strategy: native

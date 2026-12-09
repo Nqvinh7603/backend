@@ -69,6 +69,7 @@ public class PersonDetailRepository {
 				select u.id, u.email, u.name, u.avatar_url, u.status, u.created_at, u.last_login_at, u.notify_new_posts,
 				       u.google_sub is not null as google, r.key as role_key, r.name as role_name,
 				       pc.user_id is not null as has_password, pc.verified_at is not null as password_verified,
+				       gh.username as github_username, gh.linked_at as github_linked_at,
 				       ss.source as signup_source, ss.created_at as signup_at,
 				       (select max(s.last_access_time) from spring_session s where s.principal_name = :principal) as last_seen_ms,
 				       (select max(a.at) from audit_log a where a.target = :target and a.action = 'impersonation.start') as last_impersonated_at,
@@ -80,6 +81,7 @@ public class PersonDetailRepository {
 				""" + PeopleRepository.LIVE_PRO + """
 				left join entitlement ce on ce.id = p.current_id
 				left join password_credential pc on pc.user_id = u.id
+				left join user_identity gh on gh.user_id = u.id and gh.provider = 'github'
 				left join signup_source ss on ss.user_id = u.id
 				left join user_presence up on up.user_id = u.id
 				where u.id = :id
@@ -101,7 +103,8 @@ public class PersonDetailRepository {
 						rs.getString("status"), instant(rs, "created_at"), instant(rs, "last_login_at"), seen,
 						rs.getBoolean("notify_new_posts"),
 						new Auth(rs.getBoolean("google"), rs.getBoolean("has_password"),
-								rs.getBoolean("password_verified")),
+								rs.getBoolean("password_verified"), rs.getString("github_username"),
+								instant(rs, "github_linked_at")),
 						pro, source == null ? null : new Signup(source, instant(rs, "signup_at")),
 						instant(rs, "last_impersonated_at"), instant(rs, "presence_at"), rs.getBoolean("online"));
 			})
@@ -257,7 +260,7 @@ public class PersonDetailRepository {
 	 */
 	public List<Grant> entitlements(long userId) {
 		return jdbc.sql("""
-				select e.id, e.source, e.starts_at, e.expires_at, e.note, e.revoked_at, e.order_id,
+				select e.id, e.source, e.starts_at, e.expires_at, e.note, e.revoked_at, e.order_id, e.plan,
 				       e.revoked_at is null and e.starts_at <= now() and (e.expires_at is null or e.expires_at > now()) as active,
 				       g.id as granted_by_id, g.name as granted_by_name, g.email as granted_by_email
 				from entitlement e left join app_user g on g.id = e.granted_by
@@ -273,7 +276,7 @@ public class PersonDetailRepository {
 				long orderId = rs.getLong("order_id");
 				return new Grant(rs.getLong("id"), rs.getString("source"), instant(rs, "starts_at"),
 						instant(rs, "expires_at"), rs.getBoolean("active"), instant(rs, "revoked_at"), granter,
-						rs.getString("note"), rs.wasNull() ? null : orderId);
+						rs.getString("note"), rs.wasNull() ? null : orderId, rs.getString("plan"));
 			})
 			.list();
 	}

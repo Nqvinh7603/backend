@@ -1,18 +1,11 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { ReviewList } from "@/features/review-pr/review-list";
-import { reviewStrings } from "@/features/review-pr/strings";
+import { notFound, redirect } from "next/navigation";
+import { reviewPrListHref } from "@/features/review-pr/gate";
 import { isLocale } from "@/lib/i18n";
 
-export async function generateMetadata({ params }: PageProps<"/[lang]/review-pr">): Promise<Metadata> {
-  const { lang } = await params;
-  return isLocale(lang) ? { title: reviewStrings(lang).title, robots: { index: false, follow: false } } : {};
-}
-
-// Review PR do AI viết: chưa ra mắt, proxy trả 404 cho mọi người trừ phiên có cờ reviewPr (features/review-pr/gate.ts).
-// Danh sách và tiến độ tải ở trình duyệt bằng phiên của người xem.
+// Danh sách Review PR đã gộp vào Bài tập (tab Review PR, 08/12/2026). Proxy đã 404 người không qua cổng và chuyển hướng
+// người qua cổng trước khi tới đây; trang này chỉ là lưới an toàn.
 export default async function ReviewPrPage({ params }: PageProps<"/[lang]/review-pr">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  return <ReviewList locale={lang} />;
+  redirect(reviewPrListHref(lang));
 }

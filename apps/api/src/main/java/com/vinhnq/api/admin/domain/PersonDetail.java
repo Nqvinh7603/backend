@@ -45,8 +45,11 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 	 * @param google signs in with Google (the email is verified by Google)
 	 * @param password has an email + password credential
 	 * @param passwordVerified the password account clicked its email link
+	 * @param github linked GitHub login (user_identity), null when none
+	 * @param githubLinkedAt when that GitHub account was linked
 	 */
-	public record Auth(boolean google, boolean password, boolean passwordVerified) {
+	public record Auth(boolean google, boolean password, boolean passwordVerified, String github,
+			Instant githubLinkedAt) {
 	}
 
 	/** @param source first-touch source (?ref= or referring site, cookie sr_src); recordedAt = first signed-in request */
@@ -105,9 +108,10 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 	 * @param active not revoked, started and not over
 	 * @param grantedBy the admin who granted or confirmed it, null for automatic grants
 	 * @param note the admin note (or the system's note for automatic grants)
+	 * @param plan PRO or MAX
 	 */
 	public record Grant(long id, String source, Instant startsAt, Instant expiresAt, boolean active,
-			Instant revokedAt, Inviter grantedBy, String note, Long orderId) {
+			Instant revokedAt, Inviter grantedBy, String note, Long orderId, String plan) {
 	}
 
 	public record Order(String code, String plan, int amountVnd, String status, Instant createdAt,

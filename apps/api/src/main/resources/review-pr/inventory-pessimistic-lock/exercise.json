@@ -1,0 +1,90 @@
+{
+  "order": 26,
+  "level": "senior",
+  "topic": "transactions",
+  "minutes": 15,
+  "title": {
+    "vi": "Checkout giữ hàng bằng pessimistic lock rồi thanh toán",
+    "en": "Checkout that reserves stock with pessimistic locks, then charges"
+  },
+  "pr": {
+    "number": 748,
+    "branch": "agent/checkout-stock-lock",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(checkout): reserve stock with row locks and authorize payment"
+  },
+  "files": [
+    "src/main/java/com/example/checkout/CheckoutService.java",
+    "src/main/java/com/example/checkout/StockRepository.java",
+    "src/main/java/com/example/checkout/CheckoutRequest.java"
+  ],
+  "issues": [
+    {
+      "id": "lock-order-deadlock",
+      "categories": ["BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/checkout/CheckoutService.java",
+      "related": [
+        {
+          "ref": "transactions/database-deadlock-prevention",
+          "title": {
+            "vi": "Deadlock trong database là gì? Bạn phòng tránh và xử lý thế nào?",
+            "en": "What is a database deadlock, and how do you prevent and handle it?"
+          }
+        },
+        {
+          "ref": "transactions/jpa-lock-mode-types-pessimistic-write",
+          "title": {
+            "vi": "JPA có những LockModeType nào? Đã có isolation level cao hay distributed lock thì còn cần chúng không?",
+            "en": "What LockModeTypes does JPA offer? Do you still need them with a high isolation level or a distributed lock?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "payment-call-holding-locks",
+      "categories": ["PERFORMANCE", "DESIGN", "BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/checkout/CheckoutService.java",
+      "related": [
+        {
+          "ref": "transactions/long-transaction-harm-idle-in-transaction",
+          "title": {
+            "vi": "Vì sao transaction dài gây hại? \"Idle in transaction\" và autocommit liên quan thế nào?",
+            "en": "Why are long transactions harmful? How do \"idle in transaction\" and autocommit relate?"
+          }
+        },
+        {
+          "ref": "transactions/long-transaction-incident-timeouts",
+          "title": {
+            "vi": "Một service thỉnh thoảng làm cả database chậm vài phút rồi tự hết. Bạn điều tra và đặt timeout thế nào?",
+            "en": "A service occasionally slows the whole database for minutes, then recovers. How do you investigate and set timeouts?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retry-inside-transaction",
+      "categories": ["BUG"],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/checkout/CheckoutService.java",
+      "related": [
+        {
+          "ref": "transactions/database-deadlock-prevention",
+          "title": {
+            "vi": "Deadlock trong database là gì? Bạn phòng tránh và xử lý thế nào?",
+            "en": "What is a database deadlock, and how do you prevent and handle it?"
+          }
+        },
+        {
+          "ref": "transactions/transactional-propagation-requires-new-nested",
+          "title": {
+            "vi": "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?",
+            "en": "What propagation types does @Transactional have? How does REQUIRES_NEW differ from NESTED?"
+          }
+        }
+      ]
+    }
+  ]
+}

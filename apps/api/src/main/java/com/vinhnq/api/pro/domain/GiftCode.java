@@ -10,11 +10,12 @@ import java.util.regex.Pattern;
  * A Pro gift code ("mã tặng Pro"): {@code days} of Pro for up to {@code maxRedemptions} members. With
  * {@code unlockAfterCards} > 0 a redemption only reserves a slot; Pro comes once the member did that many distinct
  * server-recorded learning items after the redemption (questions read, answers opened, code run, daily challenge,
- * PR review), within {@link #HOLD}. {@code slotsTaken} = reserved + unlocked redemptions.
+ * PR review), within {@link #HOLD}. {@code slotsTaken} = reserved + unlocked redemptions. {@code tier} MAX: the
+ * code gives days of Max (on top of Pro) instead of Pro.
  */
 public record GiftCode(long id, String code, int days, int maxRedemptions, Instant validFrom, Instant validUntil,
 		int unlockAfterCards, boolean newMembersOnly, String campaign, String note, boolean active, int slotsTaken,
-		Instant createdAt, UserRef createdBy) {
+		Instant createdAt, UserRef createdBy, PlanTier tier) {
 
 	public static final Pattern CODE = Pattern.compile("[A-Z0-9]{4,20}");
 

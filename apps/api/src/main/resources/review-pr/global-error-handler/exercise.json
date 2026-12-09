@@ -1,0 +1,90 @@
+{
+  "order": 4,
+  "level": "junior",
+  "topic": "error-handling",
+  "minutes": 6,
+  "title": {
+    "vi": "Handler lỗi chung trả JSON cho mọi exception",
+    "en": "A global handler that returns JSON for every exception"
+  },
+  "pr": {
+    "number": 238,
+    "branch": "agent/global-error-handler",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(web): consistent JSON error body for all exceptions"
+  },
+  "files": [
+    "src/main/java/com/example/shop/web/GlobalExceptionHandler.java",
+    "src/main/java/com/example/shop/web/ApiError.java"
+  ],
+  "issues": [
+    {
+      "id": "catch-all-500",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/shop/web/GlobalExceptionHandler.java",
+      "related": [
+        {
+          "ref": "spring-boot/spring-restcontrolleradvice-exception-handling",
+          "title": {
+            "vi": "Vì sao nên xử lý lỗi bằng @RestControllerAdvice thay vì try-catch trong từng controller?",
+            "en": "Why handle errors with @RestControllerAdvice instead of try-catch in every controller?"
+          }
+        },
+        {
+          "ref": "web-api/http-status-codes-rest-api",
+          "title": {
+            "vi": "REST API nên trả status code nào cho tạo mới, xoá, lỗi xác thực và lỗi server?",
+            "en": "Which status codes should a REST API return for create, delete, auth failures and server errors?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "stack-trace-leak",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/shop/web/GlobalExceptionHandler.java",
+      "related": [
+        {
+          "ref": "web-api/spring-api-error-response-design",
+          "title": {
+            "vi": "Thiết kế error response cho hệ thống nhiều service thế nào, và vì sao không trả stack trace cho client?",
+            "en": "How do you design error responses for a multi-service system, and why not return stack traces to clients?"
+          }
+        },
+        {
+          "ref": "security/owasp-top-10-spring-boot",
+          "title": {
+            "vi": "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?",
+            "en": "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "lost-log",
+      "categories": [
+        "DESIGN",
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/shop/web/GlobalExceptionHandler.java",
+      "related": [
+        {
+          "ref": "devops/logging-levels-stdout-structured",
+          "title": {
+            "vi": "Chọn log level thế nào, vì sao log ra stdout trong container và structured logging lợi gì?",
+            "en": "How do you choose log levels, why log to stdout in containers, and what does structured logging buy you?"
+          }
+        }
+      ]
+    }
+  ]
+}

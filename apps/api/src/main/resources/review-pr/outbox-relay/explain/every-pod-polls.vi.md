@@ -1,0 +1,5 @@
+# Cả 3 pod cùng đẩy những row giống nhau
+
+`@Scheduled` chạy trên mọi pod, và mỗi lần chạy đọc row `PENDING` bằng một câu SELECT thường. Ở READ COMMITTED không gì ngăn pod B đọc những row mà pod A đang gửi trong transaction chưa commit, nên hễ hai lần chạy chồng lên nhau là cả hai cùng gửi những row đó. Với 3 pod poll mỗi 500 ms, chuyện này xảy ra nhiều lần mỗi ngày, và khi có backlog (transaction dài) thì gần như lần nào cũng vậy. Outbox vốn là at-least-once, nhưng ở đây trùng lặp thành chuyện thường ngày và các bản sao xen kẽ nhau: topic nhận `Created, Cancelled, Created, Cancelled` cho cùng một đơn, consumer nào không loại trùng sẽ đưa đơn về lại `Created`.
+
+Sửa: chỉ cho một relay hoạt động. Đơn giản nhất là ShedLock (`@SchedulerLock(name = "outbox-relay", lockAtMostFor = "PT30S")`), giữ được cả thứ tự toàn cục. Nếu một relay không đủ nhanh, claim row bằng `SELECT ... FOR UPDATE SKIP LOCKED LIMIT 500` để mỗi row chỉ về một pod, nhưng khi đó hai pod có thể cùng đẩy event của một đơn; muốn giữ thứ tự thì chia aggregate cho từng pod (hash của `aggregate_id`).

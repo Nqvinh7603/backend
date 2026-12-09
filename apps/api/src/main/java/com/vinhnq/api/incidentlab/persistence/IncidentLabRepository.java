@@ -18,7 +18,7 @@ import org.springframework.stereotype.Repository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** incident_lab_attempt and incident_lab_run (V49). Every query is keyed by the member, so one never reads another's. */
+/** incident_lab_attempt and incident_lab_run (V51). Every query is keyed by the member, so one never reads another's. */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class IncidentLabRepository {

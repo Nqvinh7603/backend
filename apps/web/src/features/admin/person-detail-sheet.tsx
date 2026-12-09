@@ -1,5 +1,6 @@
 "use client";
 
+import { ProTimelineLine } from "./pro-timeline-view";
 import { Check, Circle, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
@@ -37,7 +38,7 @@ const TEXT = {
     lastSeen: "Phiên gần nhất",
     lastImpersonated: "Lần đăng nhập hộ gần nhất",
     auth: "Đăng nhập bằng",
-    authMethod: { google: "Google", password: "Mật khẩu (đã xác minh)", passwordUnverified: "Mật khẩu (chưa xác minh)" } satisfies Record<AuthMethod, string>,
+    authMethod: { google: "Google", github: "GitHub", password: "Mật khẩu (đã xác minh)", passwordUnverified: "Mật khẩu (chưa xác minh)" } satisfies Record<AuthMethod, string>,
     activity: "14 ngày gần đây",
     activeDays: (n: number) => `${n}/14 ngày có hoạt động`,
     onboarding: "Bắt đầu",
@@ -89,7 +90,7 @@ const TEXT = {
     lastSeen: "Last session",
     lastImpersonated: "Last signed in as",
     auth: "Signs in with",
-    authMethod: { google: "Google", password: "Password (verified)", passwordUnverified: "Password (unverified)" } satisfies Record<AuthMethod, string>,
+    authMethod: { google: "Google", github: "GitHub", password: "Password (verified)", passwordUnverified: "Password (unverified)" } satisfies Record<AuthMethod, string>,
     activity: "Last 14 days",
     activeDays: (n: number) => `Active on ${n} of 14 days`,
     onboarding: "Getting started",
@@ -300,7 +301,7 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
         </Row>
         <Row label={text.lastSeen}>{account.lastSeenAt ? formatDate(locale, account.lastSeenAt, true) : text.never}</Row>
         <Row label={text.lastImpersonated}>{account.lastImpersonatedAt ? formatDate(locale, account.lastImpersonatedAt, true) : text.never}</Row>
-        <Row label={text.auth}>{methods.length ? methods.map((method) => text.authMethod[method]).join(", ") : "—"}</Row>
+        <Row label={text.auth}>{methods.length ? methods.map((method) => (method === "github" && account.auth.github ? `GitHub @${account.auth.github}` : text.authMethod[method])).join(", ") : "—"}</Row>
       </dl>
 
       <Section title={text.activity} aside={text.activeDays(activeDays)}>
@@ -391,11 +392,12 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
         <div className="flex flex-col gap-4">
           <div>
             <h4 className="mb-1.5 text-meta text-muted-foreground">{text.grants}</h4>
+            <ProTimelineLine locale={locale} userId={detail.account.id} />
             <List
               empty={text.none}
               items={(detail.payments.entitlements ?? []).map((grant) => ({
                 key: String(grant.id),
-                primary: `${sources[grant.source] ?? grant.source} · ${formatDay(locale, grant.startsAt)} → ${grant.expiresAt ? formatProLastDay(locale, grant.expiresAt, { dateStyle: "medium" }) : people.proForever}`,
+                primary: `${grant.plan === "MAX" ? "MAX · " : ""}${sources[grant.source] ?? grant.source} · ${formatDay(locale, grant.startsAt)} → ${grant.expiresAt ? formatProLastDay(locale, grant.expiresAt, { dateStyle: "medium" }) : people.proForever}`,
                 secondary: [grant.grantedBy ? text.grantedBy(grant.grantedBy.name || grant.grantedBy.email) : text.system, grant.orderId != null && text.order(grant.orderId), grant.revokedAt && `✕ ${formatDay(locale, grant.revokedAt)}`, grant.note && `“${grant.note}”`].filter(Boolean).join(" · "),
                 badge: text.grantStates[grantState(grant)],
               }))}

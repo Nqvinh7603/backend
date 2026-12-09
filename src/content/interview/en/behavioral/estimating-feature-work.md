@@ -2,7 +2,7 @@
 title: "How do you estimate a new feature, especially one with a lot of unknowns?"
 level: mid
 access: pro
-order: 510
+order: 520
 subtopic: estimation
 tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]

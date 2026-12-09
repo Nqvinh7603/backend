@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: jdbc:postgresql://db:5432/orders
+    username: orders
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false

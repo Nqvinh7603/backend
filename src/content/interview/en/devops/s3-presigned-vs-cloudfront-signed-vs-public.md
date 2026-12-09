@@ -2,7 +2,7 @@
 title: "Serving private files from S3: presigned URL, CloudFront signed URL/cookies or a public bucket? What fits a video course?"
 level: senior
 access: pro_only
-order: 746
+order: 830
 subtopic: aws
 tags: [aws, s3, cloudfront, presigned-url, cdn]
 related: [aws-s3-presigned-url-bucket-security, s3-presigned-upload-security-checklist]

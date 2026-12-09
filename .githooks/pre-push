@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Tuỳ chọn, không bắt buộc: chạy đúng phần kiểm tra nhanh của PR trước khi push, chỉ cho app có thay đổi so với origin/main.
+#   Bật:  git config core.hooksPath .githooks      Tắt: git config --unset core.hooksPath      Bỏ qua một lần: git push --no-verify
+# api: ./mvnw test (unit + ArchUnit + Modulith, không cần Docker). web: typecheck + lint + check:arch + vitest.
+# Bộ test đầy đủ (Testcontainers, next build) chạy trên main trước khi deploy (.github/workflows/platform.yml).
+set -euo pipefail
+top=$(git rev-parse --show-toplevel)
+base=$(git merge-base HEAD origin/main 2>/dev/null || echo HEAD~1)
+changed=$(git diff --name-only "$base"...HEAD; git diff --name-only HEAD)
+if grep -q '^apps/api/' <<<"$changed"; then
+  echo "pre-push: api fast tests"
+  (cd "$top/apps/api" && ./mvnw -B -q test)
+fi
+if grep -qE '^(apps/web/|src/content/|src/data/)' <<<"$changed"; then
+  echo "pre-push: web typecheck, lint, check:arch, vitest"
+  (cd "$top/apps/web" && npm run -s typecheck && npm run -s lint && npm run -s check:arch && npx vitest run)
+fi

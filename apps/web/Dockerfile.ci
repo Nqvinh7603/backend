@@ -1,11 +1,20 @@
 # Image của CI: chỉ đóng gói bản Next standalone đã build ở bước trước (không npm ci, không build lại).
-# Build context là thư mục CI ghép sẵn: standalone + .next/static + public + bài viết (content/) + bộ câu hỏi phỏng vấn (interview/)
-# + metadata và đề bài Luyện code (exercises/, chỉ exercise.properties + statement.*.md: scripts/copy-practice-catalog.mjs).
+# Build context là thư mục CI ghép sẵn (.github/workflows/platform.yml, bước "Assemble image context"), chia 4 thư mục = 4 layer,
+# từ ít đổi tới đổi mỗi lần, để docker push bỏ qua layer không đổi:
+#   deps/     node_modules của bản standalone (đổi theo package-lock)
+#   public/   apps/web/public (bìa bài viết, sơ đồ, ảnh)
+#   content/  bài viết (content/), câu hỏi phỏng vấn (interview/), metadata + đề Luyện code (exercises/, chỉ
+#             exercise.properties + statement.*.md + Main.java: scripts/copy-practice-catalog.mjs)
+#   app/      server.js + .next (trang dựng sẵn, đổi mỗi lần build) + .next/static
+# mtime trong context lấy theo nội dung file (.github/scripts/stable-mtimes.mjs) nên cùng nội dung = cùng layer.
 # Dockerfile đầy đủ (tự build từ mã nguồn) vẫn là apps/web/Dockerfile, dùng khi build ở máy.
 FROM node:26-alpine
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0 CONTENT_DIR=/app/content INTERVIEW_DIR=/app/interview EXERCISES_DIR=/app/exercises
 WORKDIR /app
-COPY --chown=node:node . ./
+COPY --chown=node:node deps/ ./
+COPY --chown=node:node public/ ./
+COPY --chown=node:node content/ ./
+COPY --chown=node:node app/ ./
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:3000/ >/dev/null || exit 1

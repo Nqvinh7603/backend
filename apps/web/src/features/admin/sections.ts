@@ -24,6 +24,8 @@ export const ADMIN_TABS = [
   { key: "activity", area: "overview", path: "/admin/activity/", permissions: ["users.read"], sub: true },
   { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["users.read"], sub: true },
   { key: "referrals", area: "overview", path: "/admin/referrals/", permissions: ["users.read"], sub: true },
+  // Kiểm tra trình độ (09/12/2026): bài có cờ gian lận, bảng xếp hạng tuần, giải và thu hồi giải. Mở từ khối phễu.
+  { key: "levelTest", area: "overview", path: "/admin/level-test/", permissions: ["users.read"], sub: true },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },

@@ -28,6 +28,10 @@ const strings = {
     empty: "Chưa có mã tặng Pro nào.",
     columns: { code: "Mã", gift: "Quà", window: "Thời hạn", slots: "Suất", funnel: "Giữ chỗ / mở / hết hạn", paid: "Trả phí sau", status: "Trạng thái" },
     days: (days: number) => `${days} ngày Pro`,
+    maxDays: (days: number) => `${days} ngày Pro Max`,
+    tierField: "Tặng gói",
+    tierPro: "Pro",
+    tierMax: "Pro Max · Thực chiến (Pro còn lại được giữ)",
     unlock: (cards: number) => (cards === 0 ? "mở ngay" : `sau ${cards} câu hoặc bài`),
     newOnly: "chỉ người chưa từng có Pro",
     noEnd: "Không hết hạn",
@@ -63,6 +67,10 @@ const strings = {
     empty: "No Pro gift codes yet.",
     columns: { code: "Code", gift: "Gift", window: "Valid", slots: "Slots", funnel: "Held / unlocked / expired", paid: "Paid later", status: "Status" },
     days: (days: number) => `${days} days of Pro`,
+    maxDays: (days: number) => `${days} days of Pro Max`,
+    tierField: "Gives",
+    tierPro: "Pro",
+    tierMax: "Pro Max (remaining Pro is kept)",
     unlock: (cards: number) => (cards === 0 ? "instant" : `after ${cards} questions or exercises`),
     newOnly: "members who never had Pro",
     noEnd: "No end date",
@@ -182,7 +190,7 @@ export function GiftCodesSection({ locale }: { locale: Locale }) {
                     </span>
                   </TableCell>
                   <TableCell className="text-meta whitespace-normal">
-                    <span className="block text-ui font-semibold">{text.days(gift.days)}</span>
+                    <span className="block text-ui font-semibold">{gift.tier === "MAX" ? text.maxDays(gift.days) : text.days(gift.days)}</span>
                     <span className="block">{text.unlock(gift.unlockAfterCards)}</span>
                     {gift.newMembersOnly && <span className="block text-muted-foreground">{text.newOnly}</span>}
                   </TableCell>
@@ -247,6 +255,12 @@ function CreateGiftDialog({ locale, onClose, onCreated }: { locale: Locale; onCl
       </Field>
       <Field id="gift-campaign" label={text.campaign}>
         <Input id="gift-campaign" maxLength={80} value={draft.campaign} onChange={(event) => set({ campaign: event.target.value })} className="h-11 md:h-10" />
+      </Field>
+      <Field id="gift-tier" label={text.tierField}>
+        <select id="gift-tier" value={draft.tier ?? "PRO"} onChange={(event) => set({ tier: event.target.value as "PRO" | "MAX" })} className="h-11 w-full border border-input bg-background px-3 text-ui md:h-10">
+          <option value="PRO">{text.tierPro}</option>
+          <option value="MAX">{text.tierMax}</option>
+        </select>
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field id="gift-days" label={text.daysField}>

@@ -3,6 +3,7 @@ package com.vinhnq.api.reviewpr.web;
 import com.vinhnq.api.reviewpr.application.ReviewPrService;
 import com.vinhnq.api.reviewpr.domain.DiffLine;
 import com.vinhnq.api.reviewpr.domain.ReviewCategory;
+import com.vinhnq.api.reviewpr.domain.ReviewDecision;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise;
 import com.vinhnq.api.reviewpr.domain.ReviewGrader;
 import com.vinhnq.api.reviewpr.domain.Text;
@@ -42,7 +43,7 @@ class ReviewPrController {
 	@Operation(summary = "Exercises with the member's attempts and best score")
 	@GetMapping("/api/review-pr")
 	ResponseEntity<ListResponse> list(Authentication authentication) {
-		long userId = allowed(authentication);
+		long userId = allowed(authentication, null);
 		List<ListItem> items = service.list(userId).stream().map(ListItem::of).toList();
 		return noStore(new ListResponse(items));
 	}
@@ -50,7 +51,7 @@ class ReviewPrController {
 	@Operation(summary = "One exercise: PR metadata and the diff, never the planted issues")
 	@GetMapping("/api/review-pr/{slug}")
 	ResponseEntity<DetailResponse> get(Authentication authentication, @PathVariable String slug) {
-		long userId = allowed(authentication);
+		long userId = allowed(authentication, slug);
 		return noStore(DetailResponse.of(service.get(userId, slug)));
 	}
 
@@ -58,15 +59,32 @@ class ReviewPrController {
 	@PostMapping("/api/review-pr/{slug}/submissions")
 	ResponseEntity<GradedResponse> submit(Authentication authentication, @PathVariable String slug,
 			@RequestBody SubmitBody body) {
-		long userId = allowed(authentication);
+		long userId = allowed(authentication, slug);
 		if (body == null || body.marks() == null) {
 			throw new InvalidInputException("marks is required");
 		}
 		List<ReviewGrader.Mark> marks = body.marks().stream().map(MarkBody::toMark).toList();
-		return noStore(GradedResponse.of(service.submit(userId, slug, marks)));
+		ReviewDecision decision = null;
+		if (body.decision() != null) {
+			decision = ReviewDecision.fromKey(body.decision())
+				.orElseThrow(() -> new InvalidInputException("decision is APPROVE|REQUEST_CHANGES"));
+		}
+		// The summary is the learner's own write-up, shown next to the model review on their screen; not stored.
+		if (body.summary() != null && body.summary().length() > ReviewGrader.MAX_SUMMARY) {
+			throw new InvalidInputException("Summary longer than " + ReviewGrader.MAX_SUMMARY + " characters");
+		}
+		return noStore(GradedResponse.of(service.submit(userId, slug, marks, decision)));
 	}
 
-	private long allowed(Authentication authentication) {
+	/**
+	 * The single access check of Review PR (list: {@code slug} null; one PR or a submission: its slug). Anyone who may
+	 * not use it gets 404, as if the feature did not exist.
+	 * <p>
+	 * TODO(entitlements): when the plan check lands, replace the owner-only gate below with
+	 * {@code entitlements.canUse(user.id(), Feature.REVIEW_PR, slug)} (slug null = may see the list). Until then
+	 * {@link FeatureGates#reviewPr} keeps it owner-only. Do not add another check elsewhere.
+	 */
+	private long allowed(Authentication authentication, String slug) {
 		if (!gates.reviewPr(authentication) || !(authentication.getPrincipal() instanceof SessionUser user)) {
 			throw new NotFoundException("Not found");
 		}
@@ -129,24 +147,25 @@ class ReviewPrController {
 				throw new InvalidInputException("file and from are required");
 			}
 			ReviewCategory c = ReviewCategory.fromKey(category)
-				.orElseThrow(() -> new InvalidInputException("category is BUG|SECURITY|PERFORMANCE|DESIGN"));
+				.orElseThrow(() -> new InvalidInputException("category is BUG|SECURITY|PERFORMANCE|DESIGN|NIT"));
 			String trimmed = note == null || note.isBlank() ? null : note.strip();
 			return new ReviewGrader.Mark(file, from, to == null ? from : to, c, trimmed);
 		}
 
 	}
 
-	record SubmitBody(List<MarkBody> marks) {
+	/** @param decision APPROVE | REQUEST_CHANGES (optional) @param summary the review's overall comment (optional) */
+	record SubmitBody(List<MarkBody> marks, String decision, String summary) {
 	}
 
-	record IssueBody(String id, String category, List<String> categories, String status, Integer mark,
+	record IssueBody(String id, String category, List<String> categories, String severity, String status, Integer mark,
 			String yourCategory, List<ReviewExercise.Location> locations, Text title, Text explanation, String fixFile,
 			String fix, List<ReviewExercise.RelatedQuestion> related) {
 
 		static IssueBody of(ReviewGrader.IssueOutcome o) {
 			ReviewExercise.PlantedIssue i = o.issue();
 			return new IssueBody(i.id(), i.category().name(), i.categories().stream().map(Enum::name).toList(),
-					o.status().name(), o.mark(), o.yourCategory() == null ? null : o.yourCategory().name(),
+					i.severity().name(), o.status().name(), o.mark(), o.yourCategory() == null ? null : o.yourCategory().name(),
 					i.locations(), i.title(), i.explanation(), i.fixFile(), i.fix(), i.related());
 		}
 
@@ -155,8 +174,13 @@ class ReviewPrController {
 	record MarkVerdictBody(int index, String verdict, String issueId) {
 	}
 
+	/**
+	 * @param expectedDecision REQUEST_CHANGES when the PR has a HIGH issue, else null
+	 * @param seniorReview the model review of the whole PR, only ever sent with a graded result
+	 */
 	record GradedResponse(int score, int found, int partial, int missed, int falsePositives, int attempts, int best,
-			List<IssueBody> issues, List<MarkVerdictBody> marks) {
+			List<IssueBody> issues, List<MarkVerdictBody> marks, String decision, String expectedDecision,
+			int decisionPenalty, Text seniorReview) {
 
 		static GradedResponse of(ReviewPrService.Graded g) {
 			ReviewGrader.Result r = g.result();
@@ -165,7 +189,10 @@ class ReviewPrController {
 					r.marks()
 						.stream()
 						.map(m -> new MarkVerdictBody(m.index(), m.verdict().name(), m.issueId()))
-						.toList());
+						.toList(),
+					r.decision() == null ? null : r.decision().name(),
+					r.expectedDecision() == null ? null : r.expectedDecision().name(), r.decisionPenalty(),
+					g.exercise().seniorReview());
 		}
 
 	}

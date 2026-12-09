@@ -2,7 +2,7 @@
 title: "If you built that project again, what would you change?"
 level: senior
 access: pro
-order: 270
+order: 280
 subtopic: project-stories
 tags: [trade-off, retrospective, behavioral]
 posts: [phan-tich-trade-off-nhu-senior, du-an-miniwallet-vi-dien-tu]

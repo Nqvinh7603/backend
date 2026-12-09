@@ -29,7 +29,7 @@ export type CurrentUser = {
   // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.
   impersonation?: ImpersonationInfo | null;
   // Tính năng chưa ra mắt mà phiên này mở được (API quyết, cùng một công tắc với cổng ở proxy): chỉ để hiện mục menu.
-  features?: { reviewPr?: boolean; incidentLabs?: boolean };
+  features?: { reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean };
 } & MarketingFields;
 
 export function isProUser(user: CurrentUser | null) {
@@ -48,7 +48,8 @@ export function can(user: CurrentUser | null, permission: string) {
   return Boolean(user?.permissions.includes(permission));
 }
 // user: người dùng giao diện dùng để vẽ (đã áp "xem với vai trò" nếu quản trị đang bật); realUser: tài khoản thật đang đăng nhập.
-type State = { user: CurrentUser | null; realUser: CurrentUser | null; viewAs: ViewAs | null; isLoading: boolean };
+// guestFeatures: tính năng đã ra mắt cho cả khách (chỉ hỏi khi chưa đăng nhập), vd. Kiểm tra trình độ (GET /api/level-test/enabled).
+type State = { user: CurrentUser | null; realUser: CurrentUser | null; viewAs: ViewAs | null; isLoading: boolean; guestFeatures?: { levelTest?: boolean } };
 
 const CurrentUserContext = createContext<State>({ user: null, realUser: null, viewAs: null, isLoading: true });
 
@@ -83,6 +84,14 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
         if (isCancelled) return;
         const viewAs = realUser?.bypass ? readViewAsCookie() : null;
         setState({ user: viewAsUser(realUser, viewAs), realUser, viewAs, isLoading: false });
+        if (!realUser) {
+          fetch("/api/level-test/enabled", { headers: { Accept: "application/json" } })
+            .then((response) => (response.ok ? (response.json() as Promise<{ enabled?: boolean }>) : null))
+            .catch(() => null)
+            .then((body) => {
+              if (!isCancelled && body?.enabled === true) setState((current) => ({ ...current, guestFeatures: { levelTest: true } }));
+            });
+        }
       });
     return () => {
       isCancelled = true;
@@ -93,6 +102,12 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
 
 export function useCurrentUser() {
   return useContext(CurrentUserContext);
+}
+
+// Tính năng chưa ra mắt mà giao diện được bày (menu, lối vào): cờ của phiên, khách thì cờ chung.
+export function useFeatures() {
+  const { user, guestFeatures } = useContext(CurrentUserContext);
+  return user?.features ?? guestFeatures;
 }
 
 function csrfToken() {

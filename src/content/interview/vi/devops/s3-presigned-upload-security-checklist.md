@@ -2,7 +2,7 @@
 title: "Làm sao bảo mật presigned upload URL? Giới hạn kích thước, loại file và xử lý URL bị lộ thế nào?"
 level: mid
 access: pro
-order: 725
+order: 780
 subtopic: aws
 tags: [aws, s3, presigned-url, security]
 related: [s3-direct-upload-presigned-put-flow, aws-s3-presigned-url-bucket-security]

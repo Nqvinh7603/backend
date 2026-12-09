@@ -25,6 +25,7 @@
       "categories": [
         "BUG"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/wallet/WalletService.java",
       "related": [
         {
@@ -48,6 +49,7 @@
       "categories": [
         "BUG"
       ],
+      "severity": "MEDIUM",
       "fixFile": "src/main/java/com/example/wallet/Wallet.java",
       "related": [
         {
@@ -65,6 +67,7 @@
         "SECURITY",
         "BUG"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/wallet/TransferRequest.java",
       "related": [
         {
@@ -81,6 +84,7 @@
       "categories": [
         "SECURITY"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/wallet/WalletService.java",
       "related": [
         {

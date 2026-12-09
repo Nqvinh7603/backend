@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: shop-api
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+security:
+  jwt:
+    secret: ${JWT_SECRET:shop-api-jwt-secret-2f9c41d7a8e35b06c1d94e7f} ##default-secret

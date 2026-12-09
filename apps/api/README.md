@@ -28,7 +28,7 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 - **Annotation processors** are listed in `maven-compiler-plugin` (JDK 23+ no longer discovers them on the classpath): Lombok first, then the binding, then MapStruct.
 
 **Run locally:** Postgres on :5432 (db/user/pass `backend`), then `GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… mvn spring-boot:run -Dspring-boot.run.profiles=local` (plain logs, public `/api/docs`). `mvn spring-boot:test-run` uses a throwaway Testcontainers Postgres instead.
-**Test:** `mvn verify` (needs Docker; non-default socket: set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`). **Image:** `docker build -t sob-api apps/api`.
+**Test:** two sets. `./mvnw test` = fast set (unit, `ArchitectureTest`, `ModularityTest`, exercise catalog; no Docker), what pull requests run. `./mvnw verify -Pintegration` = everything, also every `@Tag("integration")` class (all subclasses of `IntegrationTestSupport`: full app + Testcontainers Postgres); main runs this before it deploys. A new test that needs the app context or the database extends `IntegrationTestSupport`, so it lands in the full set by itself. Tests run in 2 JVMs locally (`-Dtest.forks=1` for one; CI on 2 vCPU runs 1 with `-XX:TieredStopAtLevel=1 -XX:+UseSerialGC`, which measured fastest there); each JVM has one Postgres container and each Spring context its own fresh database on it (`TestcontainersConfiguration`). Docker on a non-default socket: set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`. Optional pre-push hook with the fast checks: `git config core.hooksPath .githooks`. **Image:** `docker build -t sob-api apps/api`.
 **Ops:** health `GET /api/actuator/health`; metrics `GET /api/actuator/prometheus` (direct from the host / docker network, or `Authorization: Bearer $METRICS_TOKEN`); OpenAPI `GET /api/docs` and `/api/docs/openapi.json` (ADMIN/OWNER). Logs are ECS JSON with `requestId` (from `X-Request-Id`, echoed back). Scheduled jobs use ShedLock, so several replicas are safe.
 
 | Env var | Default | Purpose |
@@ -39,6 +39,7 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `APP_BASE_URL` | — | public origin, e.g. `https://steelreed.com` (links, CORS, OAuth redirect) |
 | `COOKIE_SECURE` | `true` | Secure flag on cookies; also enables HSTS |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | OAuth client; redirect URI `${APP_BASE_URL}/api/auth/oauth2/code/google` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | empty | GitHub OAuth app (sign-in + "Connect GitHub"); callback `${APP_BASE_URL}/api/auth/oauth2/code/github`. Either blank = no `github` registration and no button |
 | `OWNER_EMAILS` | empty | comma list; a verified login with one of them becomes OWNER |
 | `MAIL_HOST`, `MAIL_PORT` | `smtp.gmail.com`, `587` | SMTP with STARTTLS |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | SMTP login and From address (Gmail: app password) |

@@ -2,7 +2,7 @@
 title: "Cho user upload ảnh lên S3 an toàn thế nào? Presigned URL là gì, tránh lộ bucket ra sao?"
 level: senior
 access: pro
-order: 730
+order: 800
 subtopic: aws
 tags: [aws, s3, security, presigned-url]
 related: [aws-iam-role-for-ec2-no-access-keys]

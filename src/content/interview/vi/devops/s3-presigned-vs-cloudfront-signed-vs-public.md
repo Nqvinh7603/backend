@@ -2,7 +2,7 @@
 title: "Phục vụ file private từ S3: dùng presigned URL, CloudFront signed URL/cookie hay bucket public? Khoá học video chọn gì?"
 level: senior
 access: pro_only
-order: 746
+order: 830
 subtopic: aws
 tags: [aws, s3, cloudfront, presigned-url, cdn]
 related: [aws-s3-presigned-url-bucket-security, s3-presigned-upload-security-checklist]

@@ -11,14 +11,26 @@ import java.time.Instant;
  * {@link #asOf(Instant)}, so the switch happens by the clock, with no deploy.
  */
 public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
-		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom) {
+		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier) {
+
+	/** A Pro plan (every plan before Max). */
+	public Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
+			boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom) {
+		this(code, nameVi, nameEn, priceVnd, months, days, active, lifetime, availableFrom, nextPriceVnd, nextPriceFrom,
+				PlanTier.PRO);
+	}
 
 	/** This plan as it is sold at {@code at}: a scheduled price whose time has come is the price. */
 	public Plan asOf(Instant at) {
 		if (nextPriceFrom == null || nextPriceVnd == null || at.isBefore(nextPriceFrom)) {
 			return this;
 		}
-		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, days, active, lifetime, availableFrom, null, null);
+		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, days, active, lifetime, availableFrom, null, null,
+				tier);
+	}
+
+	public boolean isMax() {
+		return tier == PlanTier.MAX;
 	}
 
 	/**

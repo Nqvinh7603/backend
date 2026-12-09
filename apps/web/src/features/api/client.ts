@@ -16,7 +16,7 @@ export type PeopleCounts = { all: number; pro: number; newsletter: number; admin
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };
 // GET /api/admin/people/{id}/detail (chỉ OWNER, mỗi lần xem ghi audit): tóm tắt hoạt động, chỉ đọc. Bảng cá nhân chỉ có số đếm.
 export type PersonDetail = {
-  account: { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleName?: string | null; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastSeenAt?: string | null; newsletter: boolean; auth: { google: boolean; password: boolean; passwordVerified: boolean }; pro?: PersonPro | null; signup?: { source: string; recordedAt?: string | null } | null; lastImpersonatedAt?: string | null; presenceAt?: string | null; online?: boolean };
+  account: { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleName?: string | null; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastSeenAt?: string | null; newsletter: boolean; auth: { google: boolean; password: boolean; passwordVerified: boolean; github?: string | null; githubLinkedAt?: string | null }; pro?: PersonPro | null; signup?: { source: string; recordedAt?: string | null } | null; lastImpersonatedAt?: string | null; presenceAt?: string | null; online?: boolean };
   onboarding?: { answerAt?: string | null; codeAt?: string | null; simulationAt?: string | null; completedAt?: string | null; dismissedAt?: string | null } | null;
   interview: { learnedCards: number; dueCards: number; recentViews: { question: string; title?: string | null; day: string; hits: number }[] };
   code: { exercises: number; solved: number; recent: { exercise: string; runs: number; submits: number; solvedAt?: string | null; lastAt: string }[] };
@@ -33,7 +33,7 @@ export type PersonDetail = {
   activity: { day: string; count: number }[];
 };
 // Một kỳ Pro trong ngăn chi tiết (còn hạn hay đã qua), mới nhất trước.
-export type PersonGrant = { id: number; source: EntitlementSource; startsAt: string; expiresAt?: string | null; active: boolean; revokedAt?: string | null; grantedBy?: { id: number; name?: string | null; email: string } | null; note?: string | null; orderId?: number | null };
+export type PersonGrant = { id: number; source: EntitlementSource; startsAt: string; expiresAt?: string | null; active: boolean; revokedAt?: string | null; grantedBy?: { id: number; name?: string | null; email: string } | null; note?: string | null; orderId?: number | null; plan?: "PRO" | "MAX" };
 // GET /api/admin/roles: vai trò kèm quyền và số thành viên đang giữ.
 export type AdminRole = { id: number; key: string; name: string; description?: string; rank: number; system: boolean; permissions: string[]; members: number };
 // GET /api/admin/permissions: danh mục quyền (mô tả tiếng Anh từ server; tiếng Việt nằm ở strings.ts).
@@ -129,7 +129,7 @@ export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BU
 export type ProAlert = { id: number; user: ProUser; kind: ProAlertKind; day: string; detail?: unknown; createdAt: string; acknowledgedAt?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
 // regularPriceVnd: giá gốc trước ưu đãi / mã giảm giá; providerRef: mã giao dịch của sao kê ngân hàng (null khi chưa khớp).
-export type PaymentOrder = { id: number; code: string; user: ProUser; plan: string; amountVnd: number; regularPriceVnd?: number; months: number; days?: number; status: OrderStatus; promo?: boolean; voucherCode?: string | null; createdAt: string; expiresAt: string; claimedAt?: string | null; confirmedAt?: string | null; cancelledAt?: string | null; cancelReason?: string | null; providerRef?: string | null; bonusMonths?: number };
+export type PaymentOrder = { id: number; code: string; user: ProUser; plan: string; amountVnd: number; regularPriceVnd?: number; months: number; days?: number; status: OrderStatus; promo?: boolean; voucherCode?: string | null; createdAt: string; expiresAt: string; claimedAt?: string | null; confirmedAt?: string | null; cancelledAt?: string | null; cancelReason?: string | null; providerRef?: string | null; bonusMonths?: number; tier?: "PRO" | "MAX"; lifetimeDiscount?: boolean };
 // lifetime: gói trọn đời (chỉ đọc; API cũ không có). months của gói này là giá trị giữ chỗ, giữ nguyên khi lưu.
 // days > 0: gói theo ngày (Pro 7 ngày), months khi đó là 0 và không sửa được.
 export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; days?: number; active: boolean; lifetime?: boolean };
@@ -152,6 +152,6 @@ export type ProInvite = Invite & { pro?: boolean; proDays?: number | null };
 export type AdminVoucher = { id: number; code: string; percentOff: number | null; amountOffVnd: number | null; planCodes: string[] | null; startsAt: string | null; endsAt: string | null; maxRedemptions: number | null; perUserLimit: number; active: boolean; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null; redemptions: number };
 // Mã tặng Pro (admin, 08/12/2026): /api/admin/pro/gifts. slotsTaken = đang giữ chỗ + đã mở; paidAfter = người đã mở rồi trả
 // phí sau đó (đơn xác nhận sau lúc mở).
-export type AdminGiftCode = { id: number; code: string; days: number; maxRedemptions: number; validFrom: string | null; validUntil: string | null; unlockAfterCards: number; newMembersOnly: boolean; campaign: string | null; note: string | null; active: boolean; slotsTaken: number; slotsLeft: number; reserved: number; unlocked: number; expired: number; paidAfter: number; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null };
+export type AdminGiftCode = { id: number; code: string; days: number; maxRedemptions: number; validFrom: string | null; validUntil: string | null; unlockAfterCards: number; newMembersOnly: boolean; campaign: string | null; note: string | null; active: boolean; slotsTaken: number; slotsLeft: number; reserved: number; unlocked: number; expired: number; paidAfter: number; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null; tier?: "PRO" | "MAX" };
 // Banner trên đầu trang (admin): /api/admin/banners. Mỗi lúc chỉ một banner active (server tự tắt cái khác).
 export type AdminBanner = { id: number; textVi: string; textEn: string; link: string | null; startsAt: string | null; endsAt: string | null; active: boolean; updatedAt?: string | null };

@@ -1,5 +1,5 @@
 {
-  "order": 3,
+  "order": 11,
   "level": "mid",
   "topic": "security",
   "minutes": 10,
@@ -25,6 +25,7 @@
       "categories": [
         "SECURITY"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/admin/user/UserSearchRepository.java",
       "related": [
         {
@@ -42,6 +43,7 @@
         "SECURITY",
         "DESIGN"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/admin/user/AdminUserController.java",
       "related": [
         {
@@ -65,6 +67,7 @@
       "categories": [
         "PERFORMANCE"
       ],
+      "severity": "MEDIUM",
       "fixFile": "src/main/java/com/example/admin/user/UserSearchRepository.java",
       "related": [
         {

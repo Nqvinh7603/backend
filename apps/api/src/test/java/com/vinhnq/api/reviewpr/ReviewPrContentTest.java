@@ -24,7 +24,7 @@ import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The shipped exercises: they load (the catalog checks both locales, markers on changed lines, 2-4 issues, fixes and
+ * The shipped exercises: they load (the catalog checks both locales, markers on changed lines, 2-5 issues, severities, fixes, senior review and
  * related questions), and both the old and the new version of every PR compile with javac against the API's own
  * classpath plus a few stubs (Kafka, Redis: src/test/resources/review-pr-stubs). A typo in an exercise fails here,
  * not in front of a learner. The web checks that related questions exist (features/review-pr/content.test.ts).
@@ -39,19 +39,26 @@ class ReviewPrContentTest {
 	Path out;
 
 	@Test
-	void givenShippedContent_whenLoaded_thenSixExercisesEasyToHardWithIssuesOnChangedLines() {
+	void givenShippedContent_whenLoaded_thenThirtyExercisesTenPerLevelEasyToHardWithIssuesOnChangedLines() {
 		List<ReviewExercise> all = new ReviewPrCatalog().all();
 
-		assertThat(all).hasSize(6);
+		assertThat(all).hasSize(30);
 		assertThat(all).extracting(ReviewExercise::level)
 			.isSortedAccordingTo(Enum::compareTo)
 			.contains(ReviewExercise.Level.JUNIOR, ReviewExercise.Level.MID, ReviewExercise.Level.SENIOR);
+		for (ReviewExercise.Level level : ReviewExercise.Level.values()) {
+			assertThat(all).as(level + " exercises").filteredOn(e -> e.level() == level).hasSize(10);
+		}
+		assertThat(all).extracting(ReviewExercise::order).doesNotHaveDuplicates();
+		// A PR with a HIGH issue is one to block: most of them, so "Approve" is rarely the right call.
+		assertThat(all).filteredOn(ReviewExercise::hasBlocker).hasSizeGreaterThanOrEqualTo(26);
 		for (ReviewExercise e : all) {
+			assertThat(e.seniorReview().vi()).as(e.slug() + " senior review").isNotBlank();
 			int changed = e.files()
 				.stream()
 				.mapToInt(f -> (int) f.lines().stream().filter(l -> l.kind() == DiffLine.Kind.ADD).count())
 				.sum();
-			assertThat(changed).as(e.slug() + " changed lines").isBetween(15, 140);
+			assertThat(changed).as(e.slug() + " changed lines").isBetween(10, 150);
 			for (ReviewExercise.PlantedIssue issue : e.issues()) {
 				assertThat(issue.locations()).as(e.slug() + "/" + issue.id()).isNotEmpty();
 				assertThat(issue.fix()).as(e.slug() + "/" + issue.id() + " fix").isNotBlank();

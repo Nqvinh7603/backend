@@ -2,7 +2,7 @@
 title: "Chạy Spring Boot trên EC2 với Auto Scaling Group và Application Load Balancer thế nào?"
 level: mid
 access: pro
-order: 700
+order: 750
 subtopic: aws
 tags: [aws, ec2, auto-scaling, alb]
 related: [zero-downtime-rolling-update-graceful-shutdown, twelve-factor-app-spring-boot]

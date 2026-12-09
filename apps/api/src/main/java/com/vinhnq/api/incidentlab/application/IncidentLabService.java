@@ -9,6 +9,10 @@ import com.vinhnq.api.incidentlab.domain.Scoring;
 import com.vinhnq.api.incidentlab.domain.SourceAssembler;
 import com.vinhnq.api.incidentlab.domain.VerifyGrader;
 import com.vinhnq.api.incidentlab.persistence.IncidentLabRepository;
+import com.vinhnq.api.pro.application.Entitlements;
+import com.vinhnq.api.pro.domain.Feature;
+import com.vinhnq.api.pro.domain.FeatureAccess;
+import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
@@ -46,6 +50,8 @@ public class IncidentLabService {
 	private final IncidentLabRepository attempts;
 
 	private final CodeRunService codeRuns;
+
+	private final Entitlements entitlements;
 
 	public record Listed(IncidentLab lab, LabProgress progress) {
 	}
@@ -85,7 +91,7 @@ public class IncidentLabService {
 	@Transactional
 	public Attempt start(long userId, String slug) {
 		lab(slug);
-		ensureAllowed(userId, slug);
+		ensureAllowed(userId, slug, true);
 		return attempts.startOrResume(userId, slug);
 	}
 
@@ -122,7 +128,7 @@ public class IncidentLabService {
 	public UUID verify(long userId, UUID attemptId, Map<String, String> submitted) {
 		Attempt attempt = active(userId, attemptId);
 		IncidentLab lab = lab(attempt.slug());
-		ensureAllowed(userId, lab.slug());
+		ensureAllowed(userId, lab.slug(), false);
 		Map<String, String> files = new LinkedHashMap<>();
 		for (Map.Entry<String, String> entry : submitted.entrySet()) {
 			IncidentLab.LabFile file = lab.file(entry.getKey())
@@ -209,13 +215,17 @@ public class IncidentLabService {
 	}
 
 	/**
-	 * TIER INTEGRATION POINT. The single place where a plan check belongs, e.g.
-	 * {@code if (!tiers.canUse(userId, Feature.INCIDENT_LAB, slug)) throw ...}; it runs before an attempt starts and
-	 * before every sandbox verification. Deliberately empty here: until launch the feature gate
-	 * ({@code FeatureGates#incidentLabs}, owner only) is the only rule, and tiers are owned by another change.
+	 * Plan check (Pro Max, {@link Entitlements}): starting an attempt is a "start" of the lab (spends a trial the first
+	 * time, 403 {@code max_required} when locked); every verification re-checks without spending anything, and an item
+	 * only open read-only (Max ended) takes no new attempt or verification. The owner-only gate
+	 * ({@code FeatureGates#incidentLabs}) stays in front of all of this until launch.
 	 */
-	void ensureAllowed(long userId, String slug) {
-		// intentionally empty, see Javadoc
+	void ensureAllowed(long userId, String slug, boolean starting) {
+		FeatureAccess access = starting ? entitlements.start(userId, Feature.INCIDENT_LAB, slug)
+				: entitlements.canUse(userId, Feature.INCIDENT_LAB, slug);
+		if (!access.allowed() || access.readOnly()) {
+			throw new ProException(403, "max_required", "Pro Max is required for this incident lab");
+		}
 	}
 
 	static SourceAssembler.Assembled assemble(IncidentLab lab, Map<String, String> edited) {

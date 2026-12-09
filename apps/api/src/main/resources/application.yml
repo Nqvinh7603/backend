@@ -152,6 +152,13 @@ app:
     max-failures-per-email: 50 # ceiling across all IPs
     window: 15m
     max-mails-per-window: 3
+  github:
+    # "Tiếp tục với GitHub" + "Kết nối GitHub". Both set = a `github` client registration (callback
+    # ${APP_BASE_URL}/api/auth/oauth2/code/github, scopes read:user user:email) and the button shows; either blank = no
+    # registration, no button (safe to deploy before the OAuth app exists).
+    client-id: ${GITHUB_CLIENT_ID:}
+    client-secret: ${GITHUB_CLIENT_SECRET:}
+    timeout: 5s
   turnstile:
     # Cloudflare Turnstile on login / signup / forgot / resend. Both keys set = widget shown + every token verified;
     # either blank = off (no widget, no check). Cloudflare not answering within the timeout = 503 (fail-closed).

@@ -2,7 +2,7 @@
 title: "Nếu làm lại dự án đó, bạn sẽ thay đổi gì?"
 level: senior
 access: pro
-order: 270
+order: 280
 subtopic: project-stories
 tags: [trade-off, retrospective, behavioral]
 posts: [phan-tich-trade-off-nhu-senior, du-an-miniwallet-vi-dien-tu]

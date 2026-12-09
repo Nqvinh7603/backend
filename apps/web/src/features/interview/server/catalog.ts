@@ -358,3 +358,16 @@ export async function getPostInterviewLinks(locale: Locale, postSlug: string, li
     questions: matches.slice(0, limit).map(({ topic, question }) => ({ title: question.title, href: questionHref(locale, topic.id, question.slug), level: question.level })),
   };
 }
+
+export type QuizDetails = { slug: string; topic: string; level: QuestionLevel; title: string; quiz: Quiz; posts: string[] };
+
+// Bài Kiểm tra trình độ (09/12/2026): câu trắc nghiệm đầy đủ của các câu API đã rút. Chỉ route phía server đọc hàm này:
+// route câu đang làm chỉ lấy câu hỏi + lựa chọn; route báo cáo (Pro, bài đã nộp) mới lấy thêm lời giải thích và bài viết.
+// API chỉ rút câu đang hiện (không ẩn), nên đọc thẳng nội dung, không lọc lại theo bản đồ trạng thái.
+export async function getQuizDetails(locale: Locale, items: { slug: string; topic: string }[]): Promise<QuizDetails[]> {
+  const topics = await readLocale(locale);
+  return items.flatMap(({ slug, topic }) => {
+    const question = topics.find((item) => item.id === topic)?.questions.find((item) => item.slug === slug);
+    return question?.quiz ? [{ slug, topic, level: question.level, title: question.title, quiz: question.quiz, posts: question.posts }] : [];
+  });
+}

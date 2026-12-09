@@ -24,5 +24,5 @@ subtopics:
     description: "Testing free-form output, LLM-as-judge and prompt regression gates."
   - id: ai-written-code
     title: "Working with AI-written code"
-    description: "Reviewing agent PRs, AI-written tests, broken refactors, agent conventions."
+    description: "Verifying AI suggestions, reviewing agent PRs, AI-written tests, broken refactors, agent conventions."
 ---
