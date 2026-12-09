@@ -2,7 +2,7 @@
 title: "Stream có chậm hơn vòng for không? Khi nào dùng parallel stream ở backend?"
 level: senior
 access: pro_only
-order: 1020
+order: 1030
 subtopic: performance-upgrades
 tags: [stream, performance, parallel]
 posts: [lambda-va-stream-api]

@@ -1,0 +1,66 @@
+---
+title: "Structured concurrency giải quyết gì mà CompletableFuture không làm được, và StructuredTaskScope ở Java 25 dùng ra sao?"
+level: senior
+access: pro_only
+order: 530
+subtopic: java-25-concurrency
+tags: [structured-concurrency, structuredtaskscope, virtual-thread, java-25]
+posts: [structured-concurrency-va-scoped-value, completablefuture-va-lap-trinh-bat-dong-bo]
+related: [completablefuture-parallel-calls-timeout, scopedvalue-vs-threadlocal, java-virtual-threads, virtual-thread-pinning-jep-491]
+quiz:
+  question: "Java 25, `StructuredTaskScope.open()` fork hai nhánh; nhánh A ném lỗi sau 10 ms, nhánh B cần 5 giây. `join()` làm gì?"
+  options:
+    - "Chờ đủ 5 giây cho B xong rồi mới ném lỗi của A"
+    - "Trả về bình thường; lỗi của A chỉ hiện khi gọi `a.get()`"
+    - "Bỏ mặc B chạy nền và ném lỗi của A ngay"
+    - "Huỷ B (interrupt) và ném `FailedException` bọc lỗi của A"
+  answer: 3
+  why: "Joiner mặc định của `open()` là chờ mọi nhánh thành công: một nhánh lỗi thì scope huỷ các nhánh còn lại và `join()` ném `FailedException`. Không có nhánh nào chạy nền sau khi khối `try` kết thúc."
+---
+
+## Trả lời ngắn
+
+Task con **không sống lâu hơn khối `try` tạo ra nó**: một nhánh lỗi thì nhánh khác **bị huỷ**, không còn task mồ côi. Ở Java 25 vẫn là **preview** (JEP 505).
+
+```mermaid
+flowchart TD
+  O["open()"] --> F1["fork: đơn hàng"]
+  O --> F2["fork: khuyến mãi"]
+  F2 -->|"lỗi"| C["Huỷ nhánh còn lại"]
+  F1 --> J["join()"]
+  C --> J
+  J --> E["Kết quả, hoặc FailedException"]
+```
+
+**3 ý phải nói:**
+
+1. Lỗi, huỷ, timeout đi theo cây cha–con.
+2. Mỗi nhánh một virtual thread.
+3. API Java 25 khác Java 21.
+
+## 1. Code Java 25 trông thế nào?
+
+```java
+try (var scope = StructuredTaskScope.open()) {
+    var order = scope.fork(() -> orders.find(id));
+    var promo = scope.fork(() -> promos.find(id));
+    scope.join();                                   // lỗi: FailedException
+    return new Page(order.get(), promo.get());     // get() trước join(): IllegalStateException
+}
+```
+
+Timeout: `open(joiner, cf -> cf.withTimeout(Duration.ofSeconds(2)))`, quá hạn thì `join()` ném `TimeoutException`.
+
+## 2. Chọn Joiner nào?
+
+| Cần | Joiner |
+| --- | --- |
+| Đủ mọi kết quả | mặc định, `awaitAllSuccessfulOrThrow()` |
+| Kết quả nhanh nhất | `anySuccessfulResultOrThrow()` |
+| Nhánh tuỳ chọn được lỗi | `awaitAll()` rồi xem `subtask.state()` |
+
+## Câu hỏi nối tiếp
+
+- **AI sinh `new StructuredTaskScope.ShutdownOnFailure()`?** Đó là API Java 21–24, không biên dịch trên 25.
+- **Gọi `fork` từ thread khác được không?** Không, chỉ thread mở scope; thread khác ném `WrongThreadException`.
+- **Bẫy:** "Có structured concurrency thì không cần giới hạn song song." Mỗi nhánh vẫn tranh connection pool.

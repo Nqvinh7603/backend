@@ -24,7 +24,7 @@ subtopics:
     description: "Generic classes and methods, PECS, type erasure."
   - id: lambda-streams
     title: "Lambdas and streams"
-    description: "Functional interfaces, streams, Optional, collectors, parallel streams."
+    description: "Functional interfaces, streams, Optional, collectors and Stream Gatherers."
   - id: date-time
     title: "Dates and times with java.time"
     description: "Instant, LocalDate, ZoneId and time conventions across services."
@@ -33,5 +33,5 @@ subtopics:
     description: "How frameworks use reflection, and what annotation processors do instead."
   - id: performance-upgrades
     title: "Performance and Java upgrades"
-    description: "Moving from Java 8 to a newer LTS, and whether streams are slower than loops."
+    description: "What's new in Java 25, moving from Java 8 to a newer LTS, and whether streams are slower than loops."
 ---

@@ -24,7 +24,7 @@ subtopics:
     description: "Generic class và method, PECS, type erasure."
   - id: lambda-streams
     title: "Lambda và Stream"
-    description: "Functional interface, Stream, Optional, Collectors và parallel stream."
+    description: "Functional interface, Stream, Optional, Collectors và Stream Gatherers."
   - id: date-time
     title: "Ngày giờ với java.time"
     description: "Instant, LocalDate, ZoneId và quy ước thời gian giữa các service."
@@ -33,5 +33,5 @@ subtopics:
     description: "Framework dùng reflection thế nào, annotation processor khác gì."
   - id: performance-upgrades
     title: "Hiệu năng và nâng cấp Java"
-    description: "Nâng Java 8 lên bản LTS mới, stream có chậm hơn vòng for không."
+    description: "Java 25 có gì mới, nâng Java 8 lên bản LTS mới, stream có chậm hơn vòng for không."
 ---
