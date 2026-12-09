@@ -5,9 +5,9 @@ import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateRangePicker } from "@/components/ui/date-picker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type InboxItem, type InboxPage, type PaymentOrder, type ProRequest } from "@/features/api/client";
-import { Input } from "@/components/ui/input";
 import { LIFETIME_PLAN } from "@/features/pro/types";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
@@ -52,8 +52,7 @@ const TEXT = {
     showNoiseHint: "Đơn bị thay khi người mua đổi gói hoặc nhập mã, và đơn hết hạn: không cần xử lý nên mặc định ẩn.",
     tabs: { all: "Tất cả", action: "Cần xử lý", CONFIRMED: "Đã trả", PENDING: "Đang chờ" },
     tabsLabel: "Nhóm đơn",
-    from: "Từ ngày",
-    to: "Đến ngày",
+    dates: "Ngày tạo",
     csv: "Xuất CSV",
     csvFailed: "Chưa xuất được CSV.",
     unmatched: (count: string) => `${count} giao dịch chưa khớp đơn nào, xem ở tab Cần xử lý.`,
@@ -77,8 +76,7 @@ const TEXT = {
     showNoiseHint: "Orders replaced when the buyer switched plan or applied a code, and expired ones, need no action, so they are hidden by default.",
     tabs: { all: "All", action: "Needs action", CONFIRMED: "Paid", PENDING: "Waiting" },
     tabsLabel: "Order groups",
-    from: "From",
-    to: "To",
+    dates: "Created",
     csv: "Export CSV",
     csvFailed: "Could not export the CSV.",
     unmatched: (count: string) => `${count} transfers match no order; see Needs action.`,
@@ -162,11 +160,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
           <Checkbox checked={view.noise} onCheckedChange={(value) => setFilter({ noise: value === true ? "1" : "" })} />
           {t.showNoise}
         </label>
-        <div className="flex items-center gap-1.5">
-          <Input type="date" aria-label={t.from} title={t.from} value={view.from} max={view.to || undefined} onChange={(event) => setFilter({ from: event.target.value })} className="h-9 w-[9.5rem] bg-card text-ui" />
-          <span aria-hidden className="text-muted-foreground">–</span>
-          <Input type="date" aria-label={t.to} title={t.to} value={view.to} min={view.from || undefined} onChange={(event) => setFilter({ to: event.target.value })} className="h-9 w-[9.5rem] bg-card text-ui" />
-        </div>
+        <DateRangePicker locale={locale} aria-label={t.dates} placeholder={t.dates} from={view.from} to={view.to} onChange={({ from, to }) => setFilter({ from, to })} className="h-9 w-auto min-w-[11rem] max-w-full md:h-9" />
         <Button variant="outline" size="sm" className="h-9" onClick={() => void exportCsv()}>
           <Download aria-hidden />
           {t.csv}

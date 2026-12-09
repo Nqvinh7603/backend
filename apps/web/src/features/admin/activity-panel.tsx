@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { intlLocale } from "@/lib/format";
@@ -96,7 +96,7 @@ export function ActivityPanel({ locale, actor }: { locale: Locale; actor: Actor 
         <Button variant="outline" size="icon-sm" aria-label={t.prev} title={t.prev} onClick={() => goTo(shiftDay(day, -1))}>
           <ChevronLeft aria-hidden />
         </Button>
-        <Input type="date" aria-label={t.pickDay} value={day} max={today} onChange={(event) => event.target.value && goTo(readDay(event.target.value, today))} className="h-9 w-40 md:h-9" />
+        <DatePicker locale={locale} aria-label={t.pickDay} value={day} max={today} isClearable={false} onChange={(value) => value && goTo(readDay(value, today))} className="h-9 w-40 md:h-9" />
         <Button variant="outline" size="icon-sm" aria-label={t.next} title={t.next} disabled={day >= today} onClick={() => goTo(shiftDay(day, 1))}>
           <ChevronRight aria-hidden />
         </Button>

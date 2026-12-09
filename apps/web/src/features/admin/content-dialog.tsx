@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateTimePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api } from "@/features/api/client";
@@ -15,7 +15,7 @@ import { errorMessage } from "./use-resource";
 
 const INHERIT = "inherit";
 
-// <input type="datetime-local"> dùng giờ máy người sửa; API nhận ISO (UTC).
+// Giá trị "yyyy-MM-ddTHH:mm" (như datetime-local cũ) theo giờ máy người sửa; API nhận ISO (UTC).
 function toLocalInput(iso?: string | null) {
   if (!iso) return "";
   const date = new Date(iso);
@@ -89,7 +89,7 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
             </Field>
           <Field label={text.publishAt} hint={text.publishAtHint} htmlFor="content-publish-at">
             <div className="flex gap-2">
-              <Input id="content-publish-at" type="datetime-local" value={publishAt} onChange={(event) => setPublishAt(event.target.value)} className="flex-1" />
+              <DateTimePicker id="content-publish-at" locale={locale} value={publishAt} isClearable={false} onChange={setPublishAt} />
               {publishAt && (
                 <Button type="button" variant="ghost" onClick={() => setPublishAt("")}>
                   {text.clearSchedule}

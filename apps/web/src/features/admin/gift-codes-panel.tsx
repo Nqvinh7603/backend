@@ -260,8 +260,8 @@ function CreateGiftDialog({ locale, onClose, onCreated }: { locale: Locale; onCl
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
-        <DateField id="gift-start" label={text.validFrom} value={draft.validFrom} onChange={(validFrom) => set({ validFrom })} />
-        <DateField id="gift-end" label={text.validUntil} value={draft.validUntil} onChange={(validUntil) => set({ validUntil })} />
+        <DateField locale={locale} id="gift-start" label={text.validFrom} value={draft.validFrom} onChange={(validFrom) => set({ validFrom })} />
+        <DateField locale={locale} id="gift-end" label={text.validUntil} value={draft.validUntil} onChange={(validUntil) => set({ validUntil })} />
       </div>
       <label className="flex items-center gap-2 text-ui text-foreground">
         <Checkbox checked={draft.newMembersOnly} onCheckedChange={(value) => set({ newMembersOnly: value === true })} />

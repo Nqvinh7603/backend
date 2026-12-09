@@ -222,8 +222,8 @@ function CreateVoucherDialog({ locale, plans, onClose, onCreated }: { locale: Lo
         </fieldset>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <DateField id="voucher-start" label={text.startsAt} value={draft.startsAt} onChange={(startsAt) => set({ startsAt })} />
-        <DateField id="voucher-end" label={text.endsAt} value={draft.endsAt} onChange={(endsAt) => set({ endsAt })} />
+        <DateField locale={locale} id="voucher-start" label={text.startsAt} value={draft.startsAt} onChange={(startsAt) => set({ startsAt })} />
+        <DateField locale={locale} id="voucher-end" label={text.endsAt} value={draft.endsAt} onChange={(endsAt) => set({ endsAt })} />
       </div>
       <Field id="voucher-max" label={text.max}>
         <Input id="voucher-max" type="number" inputMode="numeric" min={1} value={draft.maxRedemptions} onChange={(event) => set({ maxRedemptions: event.target.value })} className="h-11 tabular-nums md:h-10" />
