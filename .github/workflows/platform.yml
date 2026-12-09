@@ -23,8 +23,8 @@ on:
         type: boolean
         default: false
       api_test_forks:
-        description: "Số JVM chạy test API song song (mặc định 2)"
-        default: "2"
+        description: "Số JVM chạy test API song song (CI mặc định 1)"
+        default: "1"
       api_test_jvm_args:
         description: "Cờ JVM cho các JVM test API (argLine); để trống = mặc định của CI"
         default: ""
@@ -103,7 +103,9 @@ jobs:
       # app thật + Postgres Testcontainers, 2 JVM song song) + đóng jar; jar này đi thẳng vào image.
       - name: Build and test
         env:
-          TEST_FORKS: ${{ inputs.api_test_forks || '2' }}
+          # 1 JVM: với C1 + SerialGC bộ test đã dùng hết 2 vCPU. Đo trên CI: 2 fork 359 s, 1 fork 365 s (bằng nhau),
+          # nên giữ 1 fork cho đỡ RAM (máy 3.3 GB). Máy dev nhiều lõi dùng mặc định 2 của pom.xml.
+          TEST_FORKS: ${{ inputs.api_test_forks || '1' }}
           # Máy build 2 vCPU yếu: JVM test chỉ dùng C1 (không tốn CPU cho C2) + SerialGC (không luồng GC song song). Đo
           # trên CI: dựng Spring context 92 s → 39 s, cả bước 545 s → 359 s. Máy mạnh (dev) thì C2 lại nhanh hơn, nên
           # pom.xml không đặt cờ này.
