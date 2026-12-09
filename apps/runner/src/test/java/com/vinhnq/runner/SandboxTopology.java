@@ -40,8 +40,11 @@ final class SandboxTopology implements AutoCloseable {
 
 	final Network network = Network.newNetwork();
 
+	// Durability off (tmpfs data dir, no fsync): the CI disk is slow and a test database never needs to survive a crash.
 	final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine").withNetwork(network)
-		.withNetworkAliases("db");
+		.withNetworkAliases("db")
+		.withTmpFs(java.util.Map.of("/var/lib/postgresql/data", "rw,size=256m"))
+		.withCommand("postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off");
 
 	final List<GenericContainer<?>> sandboxes = new ArrayList<>();
 

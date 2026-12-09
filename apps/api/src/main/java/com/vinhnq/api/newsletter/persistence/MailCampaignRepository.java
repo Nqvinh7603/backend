@@ -45,7 +45,8 @@ public class MailCampaignRepository {
 			u.status = 'ACTIVE' and u.email is not null
 			and u.marketing_consent_at is not null and u.marketing_opt_out_at is null
 			and (u.google_sub is not null
-			     or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			     or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
+			     or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
 			""";
 
 	private static final String PRO_NOW = """

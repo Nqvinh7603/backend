@@ -194,6 +194,12 @@ public class CredentialService {
 		return users.recordLogin(users.promoteIfOwner(user, user.email()));
 	}
 
+	/** The member has a password whose email link was clicked (or that was set by a reset link): a working sign-in. */
+	@Transactional(readOnly = true)
+	public boolean hasVerifiedPassword(long userId) {
+		return credentials.find(userId).filter(Credential::isVerified).isPresent();
+	}
+
 	/** Google proved the email: an unverified password someone else may have set must not survive the link. */
 	@Transactional
 	public void discardUnverified(long userId) {

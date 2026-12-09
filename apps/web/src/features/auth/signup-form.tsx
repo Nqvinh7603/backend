@@ -10,6 +10,7 @@ import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
 import { OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
+import { GithubButton } from "./github-button";
 import { GoogleButton } from "./google-button";
 import { NEXT_MAX_AGE_SIGNUP } from "./post-auth";
 import { authStrings } from "./strings";
@@ -74,9 +75,12 @@ export function SignupForm({ locale }: { locale: Locale }) {
 
   return (
     <>
-      {/* Nút Google đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
+      {/* Nút Google / GitHub đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
       <Suspense>
-        <GoogleButton label={text.google} query={optInQuery(consent, locale)} consent={consent} />
+        <div className="flex flex-col gap-3">
+          <GoogleButton label={text.google} query={optInQuery(consent, locale)} consent={consent} />
+          <GithubButton label={text.github} query={optInQuery(consent, locale)} consent={consent} />
+        </div>
       </Suspense>
       <OrDivider label={text.or} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">

@@ -45,8 +45,11 @@ public record PersonDetail(Account account, Onboarding onboarding, Interview int
 	 * @param google signs in with Google (the email is verified by Google)
 	 * @param password has an email + password credential
 	 * @param passwordVerified the password account clicked its email link
+	 * @param github linked GitHub login (user_identity), null when none
+	 * @param githubLinkedAt when that GitHub account was linked
 	 */
-	public record Auth(boolean google, boolean password, boolean passwordVerified) {
+	public record Auth(boolean google, boolean password, boolean passwordVerified, String github,
+			Instant githubLinkedAt) {
 	}
 
 	/** @param source first-touch source (?ref= or referring site, cookie sr_src); recordedAt = first signed-in request */

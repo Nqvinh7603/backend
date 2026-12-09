@@ -74,6 +74,17 @@ public class UserService {
 	}
 
 	/**
+	 * First sign-in with another provider (GitHub) that proved {@code verifiedEmail}: a MEMBER without Google identity or
+	 * password, created verified (same {@link AccountCreated} as a first Google sign-in). The caller links the identity.
+	 */
+	@Transactional
+	public AppUser createVerifiedUser(String verifiedEmail, String name, String avatarUrl) {
+		AppUser user = users.insertProviderUser(verifiedEmail.strip().toLowerCase(Locale.ROOT), name, avatarUrl);
+		events.publishEvent(new AccountCreated(user.id(), true));
+		return user;
+	}
+
+	/**
 	 * Password sign-up before verification: a MEMBER without Google identity.
 	 *
 	 * @param marketingConsent the unticked "vouchers, Pro offers and new posts by email" box was ticked: consent

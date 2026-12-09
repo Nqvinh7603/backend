@@ -17,7 +17,11 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -48,7 +52,7 @@ class SecurityConfig {
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
 			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/banner", "/api/challenge/today", "/api/challenge/ranking",
-			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", "/api/level-test/enabled", AuthPaths.TURNSTILE };
+			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", "/api/level-test/enabled", AuthPaths.TURNSTILE, AuthPaths.PROVIDERS };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
 
@@ -75,7 +79,8 @@ class SecurityConfig {
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
 			AccountLookup accounts, SessionImpersonation impersonations, ImpersonationAudit impersonationAudit,
 			BearerTokenLookup bearerTokens, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
-			ObservabilityProperties observability, InternalProperties internal) {
+			ObservabilityProperties observability, InternalProperties internal,
+			ClientRegistrationRepository registrations, OAuth2UserService<OAuth2UserRequest, OAuth2User> oauthUsers) {
 		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
 			.permitAll()
 			.requestMatchers("/api/actuator/prometheus")
@@ -105,11 +110,17 @@ class SecurityConfig {
 			.addFilterBefore(new AccountStatusFilter(accounts, impersonations, impersonationAudit, problems), AuthorizationFilter.class)
 			.headers(h -> securityHeaders(h, app))
 			.oauth2Login(o -> o.loginPage(AuthPaths.LOGIN)
-				.authorizationEndpoint(e -> e.baseUri(AuthPaths.AUTHORIZATION_BASE))
+				.authorizationEndpoint(e -> e.baseUri(AuthPaths.AUTHORIZATION_BASE)
+					.authorizationRequestResolver(OAuth2Linking.resolver(registrations))
+					.authorizationRequestRepository(OAuth2Linking.requests()))
 				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
 				.redirectionEndpoint(e -> e.baseUri(AuthPaths.CALLBACK_BASE + "/*"))
+				// Google is OIDC (its own user service); this one loads GitHub (verified email via the emails API).
+				.userInfoEndpoint(u -> u.userService(oauthUsers))
 				.successHandler(loginSuccess)
-				.failureHandler((req, res, ex) -> res.sendRedirect(app.baseUrl() + "/?login=failed")))
+				// A cancelled "Connect GitHub" goes back to the settings, still signed in; a failed sign-in to the login page.
+				.failureHandler((req, res, ex) -> res.sendRedirect(app.baseUrl()
+						+ (OAuth2Linking.linkUserId(req) != null ? OAuth2Linking.settingsPath(req, "failed") : "/?login=failed"))))
 			.logout(l -> l.logoutUrl(AuthPaths.LOGOUT)
 				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
 			.exceptionHandling(e -> e
