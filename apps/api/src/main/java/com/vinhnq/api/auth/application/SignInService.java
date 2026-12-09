@@ -5,6 +5,9 @@ import com.vinhnq.api.auth.domain.SignInResult.Reason;
 import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.auth.domain.SignInResult.SignedIn;
 import com.vinhnq.api.credentials.application.CredentialService;
+import com.vinhnq.api.identity.application.Identities;
+import com.vinhnq.api.identity.domain.GithubProfile;
+import com.vinhnq.api.identity.domain.LinkOutcome;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.settings.application.SettingsService;
@@ -39,6 +42,8 @@ public class SignInService {
 
 	private final CredentialService credentials;
 
+	private final Identities identities;
+
 	/** @param inviteToken token from the invite link, or null */
 	@Transactional
 	@Observed(name = "auth.google.signin", contextualName = "google-sign-in")
@@ -72,6 +77,85 @@ public class SignInService {
 			return new Rejected(Reason.INVITE_REQUIRED, null);
 		}
 		return new SignedIn(complete(google, invite), existing.isEmpty());
+	}
+
+	/**
+	 * GitHub sign-in. Rules, in order: a linked GitHub id signs in its member; otherwise GitHub must have given a
+	 * primary <em>verified</em> email (else {@code EMAIL_UNVERIFIED}); an account with that email is linked
+	 * automatically only when its email is verified on our side too (Google, verified password, or a verifying
+	 * identity) and it has no other GitHub account (else {@code LINK_REQUIRED}: sign in the usual way and link from the
+	 * settings); no account: a new verified one, under the same signup mode, invite and owner rules as Google.
+	 *
+	 * @param inviteToken token from the invite link, or null
+	 */
+	@Transactional
+	@Observed(name = "auth.github.signin", contextualName = "github-sign-in")
+	public SignInResult signIn(GithubProfile github, String inviteToken) {
+		Optional<AppUser> existing = identities.userIdForGithub(github.id()).flatMap(users::findById);
+		boolean linkNow = false;
+		if (existing.isEmpty()) {
+			if (github.verifiedEmail() == null) {
+				return new Rejected(Reason.EMAIL_UNVERIFIED, inviteToken);
+			}
+			existing = users.findByEmail(github.verifiedEmail());
+			if (existing.isPresent()) {
+				if (!identities.emailVerified(existing.get()) || identities.github(existing.get().id()).isPresent()) {
+					return new Rejected(Reason.LINK_REQUIRED, inviteToken);
+				}
+				linkNow = true;
+			}
+		}
+		if (existing.isPresent() && !existing.get().isActive()) {
+			return new Rejected(Reason.DISABLED, inviteToken);
+		}
+		Optional<Invite> invite;
+		if (inviteToken != null) {
+			invite = invites.findPending(inviteToken);
+			if (invite.isEmpty()) {
+				return new Rejected(Reason.INVITE_INVALID, inviteToken);
+			}
+			// The invite's address must be GitHub's verified email and, for an existing member, their own email.
+			if (!github.hasVerifiedEmail(invite.get().email())
+					|| existing.isPresent() && !github.hasVerifiedEmail(existing.get().email())) {
+				return new Rejected(Reason.EMAIL_MISMATCH, inviteToken);
+			}
+		}
+		else {
+			boolean emailIsAccount = existing.isEmpty() || github.hasVerifiedEmail(existing.get().email());
+			invite = github.verifiedEmail() != null && emailIsAccount
+					? invites.findPendingForEmail(github.verifiedEmail()) : Optional.empty();
+		}
+		boolean owner = users.isOwnerEmail(github.verifiedEmail());
+		if (existing.isEmpty() && !owner && invite.isEmpty() && settings.signupMode() == SignupMode.INVITE_ONLY) {
+			return new Rejected(Reason.INVITE_REQUIRED, null);
+		}
+		AppUser user;
+		if (existing.isPresent()) {
+			if (linkNow) {
+				if (identities.linkGithub(existing.get(), github, "signin") != LinkOutcome.LINKED) {
+					return new Rejected(Reason.LINK_REQUIRED, inviteToken);
+				}
+				// Both sides proved this email: an unverified password someone else may have set must not survive.
+				credentials.discardUnverified(existing.get().id());
+			}
+			else {
+				identities.refreshGithub(github);
+			}
+			user = users.recordLogin(existing.get());
+		}
+		else {
+			user = users.createVerifiedUser(github.verifiedEmail(), github.displayName(), github.avatarUrl());
+			if (identities.linkGithub(user, github, "signin") != LinkOutcome.LINKED) {
+				throw new IllegalStateException("GitHub account " + github.id() + " was linked concurrently");
+			}
+		}
+		if (invite.isPresent()) {
+			user = invites.accept(invite.get(), user);
+		}
+		// Owner bootstrap only when GitHub's verified email is this account's email.
+		AppUser signedIn = github.hasVerifiedEmail(user.email()) ? users.promoteIfOwner(user, github.verifiedEmail())
+				: user;
+		return new SignedIn(signedIn, existing.isEmpty());
 	}
 
 	private static boolean canLink(GoogleProfile google, AppUser account) {

@@ -1,0 +1,17 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.identity`
+|Spring components
+|_Services_
+
+* `c.v.a.i.application.Identities`
+
+_Configuration properties_
+
+* `c.v.a.i.application.GithubProperties`
+|Bean references
+|* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.c.application.CredentialService` (in Credentials)
+* `c.v.a.a.application.AuditService` (in Audit)
+|===

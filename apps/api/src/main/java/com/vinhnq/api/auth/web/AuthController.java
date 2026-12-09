@@ -20,13 +20,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@Tag(name = "Auth", description = "Google sign-in and logout")
+@Tag(name = "Auth", description = "Google / GitHub sign-in and logout")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AuthController {
 
@@ -48,6 +49,8 @@ class AuthController {
 
 	private final FeatureGates features;
 
+	private final ClientRegistrationRepository registrations;
+
 	/**
 	 * The only /api endpoint that redirects: starts the Google authorization code flow. With {@code invite}, the
 	 * token is kept in the session and applied when Google sends the user back. {@code notify=1} (the newsletter
@@ -58,7 +61,14 @@ class AuthController {
 	@GetMapping(AuthPaths.LOGIN)
 	ResponseEntity<Void> login(@RequestParam(required = false) String invite,
 			@RequestParam(required = false) String notify, @RequestParam(required = false) String locale,
-			@RequestParam(required = false) String then, HttpServletRequest request) {
+			@RequestParam(required = false) String then, @RequestParam(required = false) String provider,
+			HttpServletRequest request) {
+		// provider=github: same session handling, GitHub instead of Google; 404 while GitHub sign-in is not configured.
+		String registrationId = provider == null || provider.isEmpty() ? "google" : provider;
+		if (!"google".equals(registrationId)
+				&& (!"github".equals(registrationId) || registrations.findByRegistrationId(registrationId) == null)) {
+			throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown sign-in provider");
+		}
 		if ("delete-account".equals(then)) {
 			// A fresh Google sign-in to confirm deleting the account (DELETE /api/me/account): only this fixed path.
 			request.getSession()
@@ -74,8 +84,8 @@ class AuthController {
 			request.getSession().setAttribute(NOTIFY_ATTRIBUTE, Boolean.TRUE);
 			request.getSession().setAttribute(LOCALE_ATTRIBUTE, "en".equalsIgnoreCase(locale) ? "en" : "vi");
 		}
-		URI google = URI.create(app.baseUrl() + AuthPaths.AUTHORIZATION_BASE + "/google");
-		return ResponseEntity.status(HttpStatus.FOUND).location(google).build();
+		URI authorization = URI.create(app.baseUrl() + AuthPaths.AUTHORIZATION_BASE + "/" + registrationId);
+		return ResponseEntity.status(HttpStatus.FOUND).location(authorization).build();
 	}
 
 	/**

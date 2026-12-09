@@ -39,6 +39,7 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `APP_BASE_URL` | — | public origin, e.g. `https://steelreed.com` (links, CORS, OAuth redirect) |
 | `COOKIE_SECURE` | `true` | Secure flag on cookies; also enables HSTS |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | — | OAuth client; redirect URI `${APP_BASE_URL}/api/auth/oauth2/code/google` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | empty | GitHub OAuth app (sign-in + "Connect GitHub"); callback `${APP_BASE_URL}/api/auth/oauth2/code/github`. Either blank = no `github` registration and no button |
 | `OWNER_EMAILS` | empty | comma list; a verified login with one of them becomes OWNER |
 | `MAIL_HOST`, `MAIL_PORT` | `smtp.gmail.com`, `587` | SMTP with STARTTLS |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | SMTP login and From address (Gmail: app password) |

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { DeleteAccountSection } from "@/features/account/delete-account-section";
 import { EmailSettings } from "@/features/account/email-settings";
+import { GithubConnection } from "@/features/account/github-connection";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { LevelHistoryCard } from "@/features/level-test/history-card";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/me">): Pro
   return isLocale(lang) ? { title: getStrings(lang).web.menu.progress } : {};
 }
 
-// Tiến độ: tổng quan từ kho tiến độ, rồi cài đặt email, cuối cùng là khối tự xoá tài khoản (#delete-account). Mục lục gửi xuống chỉ gồm slug theo chặng và số bước bài tập.
+// Tiến độ: tổng quan từ kho tiến độ, rồi kết nối GitHub (#connections), cài đặt email, cuối cùng là khối tự xoá tài khoản (#delete-account). Mục lục gửi xuống chỉ gồm slug theo chặng và số bước bài tập.
 export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -44,6 +45,7 @@ export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) 
       </PageBody>
       <ProAccount locale={lang} />
       <ProfileSettings locale={lang} />
+      <GithubConnection locale={lang} />
       <EmailSettings locale={lang} />
       <DeleteAccountSection locale={lang} />
     </>
