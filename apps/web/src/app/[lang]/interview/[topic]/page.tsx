@@ -11,6 +11,9 @@ import { getGroup, getInterviewTopics, getTopic, questionHref } from "@/features
 import { interviewStrings } from "@/features/interview/strings";
 import { GroupIcon } from "@/features/interview/topic-icon";
 import { TopicQuestions, TopicQuestionsView } from "@/features/interview/topic-questions";
+import { notebookForTopic, notebookHref } from "@/features/notebook/catalog";
+import { notebookStrings } from "@/features/notebook/strings";
+import { StudySteps } from "@/features/notebook/study-steps";
 import { isLocale, localePath, type Locale } from "@/lib/i18n";
 
 // Chủ đề / câu không có trong danh sách dựng sẵn: chờ bản render tĩnh xong rồi mới trả (thay vì gửi khung dự phòng 200 trước),
@@ -61,6 +64,9 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
     .map((item) => ({ topic: item.id, href: questionHref(lang, item.id), heading: isMixed ? item.title : undefined, subtopics: item.subtopics }));
   const counts = topic ? topic.levels : group.levels;
   const head = topic ?? group;
+  // Sổ tay dạy nền cho chủ đề này (chỉ chủ site thấy dải ba bước cho tới khi ra mắt, features/notebook/study-steps.tsx).
+  const notebook = topic ? notebookForTopic(topic.id) : undefined;
+  const notebookText = notebookStrings(lang);
   const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, questions: text.questionsLabel, allSets: text.allSets, openSet: text.openSet, prevSet: text.prevSet, nextSet: text.nextSet, setDone: text.setDone, setNumber: text.setNumber, setOf: text.setOf, railProgress: text.railProgress, upNext: text.upNext, setFinished: text.setFinished, goNextSet: text.goNextSet, practiceTitle: text.practiceTitle, practiceHint: text.practiceHint, review: { label: text.tabs.review, href: localePath(lang, "/interview/review/") }, mock: { label: text.tabs.mock, href: localePath(lang, "/interview/mock/") }, levels };
 
   return (
@@ -100,6 +106,15 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           ))}
         </dl>
       </header>
+      {notebook && (
+        <StudySteps
+          labels={{ ...notebookText.steps, hint: notebookText.entryHint }}
+          notebookHref={notebookHref(lang, notebook.notebook.id, notebook.page.id)}
+          recallHref={notebookHref(lang, notebook.notebook.id, `${notebook.page.id}-recall`)}
+          questionsHref={questionHref(lang, topic!.id)}
+          current="questions"
+        />
+      )}
       {group.topics.length > 1 && (
         <LinkTabs
           className="mt-6"

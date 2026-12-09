@@ -6,7 +6,9 @@
 //   PUT  /api/internal/content/catalog  nhận danh mục Markdown (chỉ nhớ hash)
 //   POST /__mock/content    đặt các dòng trạng thái [{type, slug, lang, status, featured, publishAt}] (version tăng)
 //   Phiên "valid-admin-…" có quyền content.manage (xem trước mục ẩn) và bypass Pro; "valid-pro-…" là Pro;
-//   "valid-limit-…" là Pro đã hết hạn mức câu pro hôm nay; mọi phiên "valid-…" khác là MEMBER.
+//   "valid-limit-…" là Pro đã hết hạn mức câu pro hôm nay; "valid-owner-…" là chủ site (bypass + cờ reviewPr: Review PR, Sổ tay);
+//   mọi phiên "valid-…" khác là MEMBER.
+//   GET  /api/notebooks/entitlements  sổ tay đã mua: chủ site đủ cả bộ (trừ "valid-owner-nobooks-…": chưa mua gì); "valid-nb-<id>-…" có cuốn <id>; phiên khác rỗng
 //   POST /api/internal/pro/views  ghi lượt xem câu pro (cần X-Content-Token): 200 Pro, 429 daily_limit, 403 pro_required
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
 //   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
@@ -45,7 +47,8 @@ function sessionOf(request) {
   return match?.[1];
 }
 const isValid = (session) => Boolean(session) && (session === "e2e" || session.startsWith("valid-"));
-const tierOf = (session) => (session.startsWith("valid-admin") || session.startsWith("valid-pro") || session.startsWith("valid-limit") ? "PRO" : "MEMBER");
+const isOwner = (session) => session.startsWith("valid-owner");
+const tierOf = (session) => (isOwner(session) || session.startsWith("valid-admin") || session.startsWith("valid-pro") || session.startsWith("valid-limit") ? "PRO" : "MEMBER");
 const views = [];
 const postReads = [];
 const trialLeft = (session) => 3 - postReads.filter((read) => read.session === session).length;
@@ -100,7 +103,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(401, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"unauthenticated"}');
       return;
     }
-    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") }));
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true } : {}) }));
     return;
   }
   if (url.pathname === "/api/internal/pro/views" && request.method === "POST") {
@@ -190,10 +193,19 @@ const server = http.createServer(async (request, response) => {
     );
     return;
   }
+  if (url.pathname === "/api/notebooks/entitlements") {
+    if (!isValid(session)) {
+      response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthenticated"}');
+      return;
+    }
+    const bought = session.match(/^valid-nb-([a-z-]+?)-[a-z0-9]+$/)?.[1];
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ notebooks: bought ? [bought] : [], all: isOwner(session) && !session.includes("-nobooks"), comboPriceVnd: 199000 }));
+    return;
+  }
   if (url.pathname === "/api/me" && isValid(session)) {
-    const isAdmin = session.startsWith("valid-admin");
+    const isAdmin = session.startsWith("valid-admin") || isOwner(session);
     const tier = tierOf(session);
-    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: 1, email: tier === "PRO" ? "pro@example.com" : "member@example.com", name: tier === "PRO" ? "Pro" : "Member", role: isAdmin ? { key: "ADMIN", name: "Admin", rank: 80 } : { key: "MEMBER", name: "Member", rank: 10 }, permissions: isAdmin ? ["content.manage", "members.approve"] : [], tier, bypass: isAdmin, proExpiresAt: null }));
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id: 1, email: tier === "PRO" ? "pro@example.com" : "member@example.com", name: tier === "PRO" ? "Pro" : "Member", role: isAdmin ? { key: "ADMIN", name: "Admin", rank: 80 } : { key: "MEMBER", name: "Member", rank: 10 }, permissions: isAdmin ? ["content.manage", "members.approve"] : [], tier, bypass: isAdmin, proExpiresAt: null, ...(isOwner(session) ? { features: { reviewPr: true } } : {}) }));
     return;
   }
   response.writeHead(401, { "Content-Type": "application/json" }).end('{"error":"unauthenticated"}');

@@ -14,6 +14,7 @@ import {
   Map as MapIcon,
   MessagesSquare,
   Network,
+  NotebookPen,
   ReceiptText,
   Settings,
   SquareKanban,
@@ -98,6 +99,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "roadmap", label: menu.roadmap, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap"], inBottomBar: true },
         { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
+        // Sổ tay (09/12/2026): lý thuyết 5 phút trước khi luyện câu phỏng vấn. Chưa ra mắt: chỉ chủ site (cờ reviewPr, features/notebook/gate.ts).
+        { key: "notebook", label: menu.notebook, href: href("/notebooks/"), icon: NotebookPen, match: ["/notebooks"], feature: "reviewPr" },
         // Kiểm tra trình độ (09/12/2026): chưa ra mắt (feature levelTest, chỉ chủ site / quản trị) nên không vào sitemap; trang khoe
         // kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
         { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"], feature: "levelTest" },

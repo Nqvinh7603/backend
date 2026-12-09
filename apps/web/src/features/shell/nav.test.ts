@@ -45,7 +45,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "level-test", "simulations", "exercises", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "notebook", "level-test", "simulations", "exercises", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -63,6 +63,17 @@ describe("main group", () => {
     expect(activeKey(groups, "/level-test/r/abc234xyz9kq/")).toBe("level-test");
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
     expect(en.items.find((item) => item.key === "level-test")).toMatchObject({ label: "Level test", href: "/en/level-test/" });
+  });
+});
+
+describe("notebook item", () => {
+  it("Given the owner flag (reviewPr), Then Notebook shows right after Interview; otherwise it is hidden", () => {
+    const item = groups.find((group) => group.key === "main")!.items.find((entry) => entry.key === "notebook")!;
+    expect(item).toMatchObject({ label: "Sổ tay", href: "/notebooks/", feature: "reviewPr" });
+    expect(canSee(item, [], { reviewPr: true })).toBe(true);
+    expect(canSee(item, [], {})).toBe(false);
+    expect(canSee(item, ["content.manage"], { levelTest: true })).toBe(false);
+    expect(activeKey(groups, "/notebooks/java-core/")).toBe("notebook");
   });
 });
 

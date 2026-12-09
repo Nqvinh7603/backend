@@ -27,6 +27,8 @@ import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features
 import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAccess, reviewPrListHref, withoutReviewPrTab } from "@/features/review-pr/gate";
 import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTestAccess, sharerFrom } from "@/features/level-test/gate";
 import { createLaunchCheck } from "@/features/level-test/server/launch";
+import { createEntitlementChecker } from "@/features/notebook/server/entitlements";
+import { hasNotebook, isNotebookPath, notebookAccess, notebookBookTarget } from "@/features/notebook/gate";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -36,6 +38,7 @@ const spendTrial = createTrialRecorder({ origin: process.env.API_ORIGIN ?? "http
 const readPost = createPostReader({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const canPreview = createPreviewAccess({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 const levelTestLaunched = createLaunchCheck({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
+const notebookEntitlements = createEntitlementChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 // Trạng thái bài / câu hỏi (features/content): mỗi tiến trình tự theo dõi version ở API và tự làm mới cache của mình.
 const selfOrigin = process.env.SELF_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
 const contentWatcher = createContentWatcher({
@@ -196,7 +199,25 @@ async function route(request: NextRequest): Promise<Response> {
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
   }
-  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr;
+  // Sổ tay (features/notebook/gate.ts): chưa ra mắt thì 404 cho mọi người trừ chủ site. Qua cổng rồi, trang một cuốn chỉ trả
+  // bản đầy đủ cho người có quyền đọc cuốn đó (hasNotebook); người khác nhận ngầm bản xem trước /notebooks/<id>/preview/,
+  // nên phần khoá không bao giờ có trong HTML hay RSC của họ. Không bao giờ cache dùng chung.
+  const isNotebook = isNotebookPath(normalized);
+  let notebookRewrite: string | null = null;
+  if (isNotebook) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    const notebookSession = sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null;
+    const access = notebookAccess(notebookSession);
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
+    const book = notebookBookTarget(normalized);
+    if (book && !book.isPreview) {
+      const owned = notebookSession?.state === "valid" && !notebookSession.viewAs ? await notebookEntitlements(sessionId) : ({ state: "none" } as const);
+      if (owned.state === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+      if (!hasNotebook(owned, book.id)) notebookRewrite = `/${locale}/notebooks/${book.id}/preview/`;
+    }
+  }
+  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isNotebook;
 
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.
@@ -289,7 +310,7 @@ async function route(request: NextRequest): Promise<Response> {
   }
   // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
   const pro = session?.state === "valid" ? proRoute : null;
-  let rewriteTo: string | null = null;
+  let rewriteTo: string | null = notebookRewrite;
   let headers: Record<string, string> | null = isGated || isPreview || isLevelTest ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
   if (isQuestionPage && proRoute?.kind === "question") {
     headers = MEMBER_HEADERS;
