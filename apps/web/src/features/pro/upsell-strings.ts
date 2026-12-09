@@ -15,6 +15,7 @@ const strings = {
     invite: "Mời bạn bè nhận 7 ngày Pro",
     signUp: "Đăng ký miễn phí",
     signIn: "Đã có tài khoản? Đăng nhập",
+    quietPro: "Đáp án câu này dành cho thành viên Pro. Bấm sang câu tiếp theo để học tiếp.",
     seePlans: "Xem gói Pro",
     // Khách gặp chỗ khoá còn mở được bằng lượt thử (07/12/2026): nút chính là đăng ký, xong quay lại đúng chỗ và tự mở.
     guestTry: {
@@ -53,6 +54,7 @@ const strings = {
     invite: "Invite a friend, get 7 days of Pro",
     signUp: "Sign up free",
     signIn: "Have an account? Sign in",
+    quietPro: "This answer is for Pro members. Move on to the next card to keep going.",
     seePlans: "See Pro plans",
     guestTry: {
       answers: { title: "See this answer for free", cta: "Sign up free — open a Pro question", body: (n: number) => `A free account opens ${n} in-depth ${n === 1 ? "question" : "questions"} a day. Once signed up you come back to this question and the answer opens with 1 trial.` },

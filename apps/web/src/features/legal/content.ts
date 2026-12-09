@@ -70,6 +70,7 @@ Site chỉ dùng cookie cần cho đăng nhập và bảo mật, không dùng co
 | \`SESSION\` | Giữ bạn đăng nhập. HttpOnly, nên mã JavaScript không đọc được. Phiên hết hạn sau 30 ngày không dùng. |
 | \`XSRF-TOKEN\` | Chống giả mạo yêu cầu (CSRF) khi bạn gửi form. |
 | \`sob_next\` | Nhớ trang bạn định mở trước khi đi đăng nhập Google, tự hết hạn sau 10 phút. |
+| \`sr_onb\` | Ghi nhận bạn vừa xong (hoặc bỏ qua) bước làm quen, để không bị đưa lại bước đó; tự hết hạn sau 1 ngày. |
 | \`sr_mc\` | Chỉ khi bạn tích ô nhận email ưu đãi rồi đăng ký bằng Google: mang lựa chọn đó qua bước Google, tự hết hạn sau 10 phút và bị xoá ngay khi tài khoản được tạo. |
 | localStorage \`sr-banner-dismissed\` | Banner thông báo trên đầu trang bạn đã đóng, để không hiện lại. |
 | localStorage \`vinhnq-progress\` | Tiến độ học. |
@@ -203,6 +204,7 @@ The site only uses cookies needed for signing in and security, no advertising co
 | \`SESSION\` | Keeps you signed in. HttpOnly, so JavaScript cannot read it. The session ends after 30 days without use. |
 | \`XSRF-TOKEN\` | Protects forms against cross-site request forgery (CSRF). |
 | \`sob_next\` | Remembers the page you were opening before signing in with Google; expires after 10 minutes. |
+| \`sr_onb\` | Notes that you just finished (or skipped) the onboarding steps, so you are not sent back to them; expires after 1 day. |
 | \`sr_mc\` | Only when you tick the offer-email box and sign up with Google: carries that choice through the Google step, expires after 10 minutes and is deleted as soon as the account is created. |
 | localStorage \`sr-banner-dismissed\` | The top-of-page notice you closed, so it does not come back. |
 | localStorage \`vinhnq-progress\` | Learning progress. |

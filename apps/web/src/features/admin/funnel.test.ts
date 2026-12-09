@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { communityLine, funnelLines, lastDays, rate, type FunnelReport } from "./funnel";
+import { activationLines, communityLine, funnelLines, lastDays, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
   it("Given counts, Then the step-to-step rate is rounded and empty steps have no rate", () => {
@@ -58,4 +58,35 @@ describe("funnel", () => {
     expect(funnelLines(report, "2026-12-08").map((item) => item.event)).not.toContain("community_clicked");
     expect(communityLine({ steps: [], details: [], daily: [] }, "2026-12-08")).toMatchObject({ last7: 0, last30: 0, details: [] });
   });
+
+  it("Given activation events, Then the onboarding steps chain from sign-up and the email clicks compare to sends", () => {
+    const report: FunnelReport = {
+      steps: [
+        { event: "signup", detail: null, last7: 20, last30: 40 },
+        { event: "welcome_shown", detail: null, last7: 18, last30: 30 },
+        { event: "onboarding_done", detail: null, last7: 15, last30: 24 },
+        { event: "first_card_learned", detail: null, last7: 12, last30: 20 },
+        { event: "returned_day2", detail: null, last7: 6, last30: 10 },
+        { event: "starter_mail_sent", detail: null, last7: 10, last30: 16 },
+        { event: "starter_mail_clicked", detail: null, last7: 3, last30: 4 },
+      ],
+      details: [
+        { event: "onboarding_done", detail: "done", last7: 12, last30: 20 },
+        { event: "onboarding_done", detail: "skipped", last7: 3, last30: 4 },
+      ],
+      daily: [{ day: "2026-12-09", event: "returned_day2", subjects: 2 }],
+    };
+    const { steps, mail } = activationLines(report, "2026-12-09");
+    expect(steps.map((line) => [line.event, line.last30, line.rate30])).toEqual([
+      ["signup", 40, null],
+      ["welcome_shown", 30, 75],
+      ["onboarding_done", 24, 80],
+      ["first_card_learned", 20, 83],
+      ["returned_day2", 10, 50],
+    ]);
+    expect(steps[2].details).toEqual([{ detail: "done", last30: 20 }, { detail: "skipped", last30: 4 }]);
+    expect(steps[4].series.at(-1)).toBe(2);
+    expect(mail.map((line) => [line.event, line.rate30])).toEqual([["starter_mail_sent", null], ["starter_mail_clicked", 25]]);
+  });
 });
+

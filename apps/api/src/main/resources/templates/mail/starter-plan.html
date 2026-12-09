@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!--/* Day-1 / Day-3 "3 câu hôm nay" (consent-based): one line, three free questions for the member's level, one button. */-->
+<html th:replace="~{layout.html :: layout(~{::content})}" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="content">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr>
+      <td class="pad" style="padding:40px 48px 40px 48px;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+        <h1 class="fg h1" style="margin:0 0 14px 0;font-size:22px;line-height:30px;font-weight:700;color:#131a2b;" th:text="${heading}">Heading</h1>
+        <p class="fg" style="margin:0 0 22px 0;font-size:16px;line-height:26px;color:#131a2b;" th:text="${lead}">Lead</p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+          <tr th:each="q, it : ${questions}">
+            <td class="rule" th:style="${it.last} ? 'border-top:1px solid #e3e6ec;border-bottom:1px solid #e3e6ec;padding:14px 0;font-size:16px;line-height:24px;' : 'border-top:1px solid #e3e6ec;padding:14px 0;font-size:16px;line-height:24px;'" style="border-top:1px solid #e3e6ec;padding:14px 0;font-size:16px;line-height:24px;">
+              <span class="muted" style="font-size:14px;line-height:22px;color:#576074;" th:text="${it.count} + '.'">1.</span>
+              <a class="accent" th:href="${q.url}" href="#" target="_blank" style="color:#1e40af;font-weight:600;text-decoration:none;" th:text="${q.title}">Question</a>
+            </td>
+          </tr>
+        </table>
+        <p class="muted" style="margin:22px 0 0 0;font-size:15px;line-height:24px;color:#576074;" th:text="${note}">Note</p>
+      </td>
+    </tr>
+  </table>
+</th:block>
+</body>
+</html>

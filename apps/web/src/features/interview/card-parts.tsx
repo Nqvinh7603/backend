@@ -59,7 +59,8 @@ export function usePrefetchAnswer(locale: Locale, card: QuestionCard | undefined
 
 export function AnswerBody({ locale, answer, isPro, loadingLabel, emptyLabel, limitLabel, shortLabel, tipsLabel, followUpsLabel, lockVariant = "review" }: { locale: Locale; answer: CardAnswer; isPro?: boolean; loadingLabel: string; emptyLabel: string; limitLabel: string; shortLabel: string; tipsLabel?: string; followUpsLabel?: string; lockVariant?: "review" | "mock" }) {
   if (answer === undefined) return <p className="text-ui text-muted-foreground">{loadingLabel}</p>;
-  if (answer === "locked") return <ProLockPanel locale={locale} variant={lockVariant} />;
+  // Thẻ Pro giữa một bộ thẻ: người dùng không tự mở câu Pro này, nên bảng mời đi qua trần (proactive).
+  if (answer === "locked") return <ProLockPanel locale={locale} variant={lockVariant} proactive />;
   if (answer === "limit") return <p className="text-ui text-muted-foreground">{limitLabel}</p>;
   if (!answer || (!answer.short && !answer.details)) return <p className="text-ui text-muted-foreground">{emptyLabel}</p>;
   const body = <AnswerHtml answer={answer} labels={{ short: shortLabel, tips: tipsLabel, followUps: followUpsLabel }} />;

@@ -6,11 +6,13 @@ import { todayStrings } from "@/features/home/strings";
 import { HomeHeroActions, HomeStart } from "@/features/home/home-start";
 import { LearningWays, SampleKeyCard, SectionHead, TopicTiles } from "@/features/home/home-sections";
 import { OnboardingChecklist } from "@/features/activation/onboarding-checklist";
+import { pickSessionCards } from "@/features/activation/session-plan";
+import { TodayPlan } from "@/features/activation/today-plan";
 import { CommunityCard } from "@/features/community/community-card";
 import { DailyChallengeCard } from "@/features/challenge/daily-challenge-card";
 import { TodayBoard } from "@/features/home/today";
 import { StudyingNow } from "@/features/presence/studying-now";
-import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
+import { getGroupSummaries, getQuestionDeck, interviewTotal, questionHref } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { PostCard } from "@/features/posts/components/post-card";
 import { featuredFirst } from "@/features/content/status";
@@ -40,7 +42,9 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, labs, questionTotal, groups] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang), getGroupSummaries(lang)]);
+  const [posts, labs, questionTotal, groups, deck] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang), getGroupSummaries(lang), getQuestionDeck(lang)]);
+  // "Hôm nay của bạn: 3 câu" (thành viên ít tiến độ): vài câu free mỗi level, chỉ tiêu đề; trình duyệt bỏ câu đã học.
+  const planDecks = { junior: pickSessionCards(deck, "junior", 12), mid: pickSessionCards(deck, "mid", 12), senior: pickSessionCards(deck, "senior", 12) };
   const postTitles = Object.fromEntries(posts.map((post) => [post.slug, post.title]));
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
@@ -66,6 +70,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </section>
       <HomeStart>
         <div className="mt-8">
+          <TodayPlan locale={lang} decks={planDecks} />
           <ConsentPrompt locale={lang} />
           <OfferCard locale={lang} />
           <DailyChallengeCard locale={lang} />

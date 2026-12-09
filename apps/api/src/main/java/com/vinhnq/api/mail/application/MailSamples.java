@@ -6,6 +6,7 @@ import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.NewPostMail;
 import com.vinhnq.api.mail.domain.ReengageMail;
+import com.vinhnq.api.mail.domain.StarterPlanMail;
 import com.vinhnq.api.mail.domain.WelcomeMail;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.Duration;
@@ -38,6 +39,17 @@ public class MailSamples {
 							url(locale, "/architecture/kafka-consumer-group/"),
 							url(locale, "/practice/sql/wallet-count-per-user/"), 3));
 			case REVIEW_REMINDER -> composer.reviewReminder(locale, to, 12, 6, url(locale, "/interview/review/"),
+					unsubscribe, null);
+			case STARTER_PLAN -> composer.starterPlan(locale, to, new StarterPlanMail(1, "Middle",
+					List.of(new StarterPlanMail.Question(
+							locale == MailLocale.EN ? "How does HashMap work internally in Java 8+?"
+									: "HashMap trong Java 8+ hoạt động bên trong như thế nào?",
+							url(locale, "/interview/collections-dsa/hashmap-internals/")),
+							new StarterPlanMail.Question(
+									locale == MailLocale.EN ? "How does cache-aside work?" : "Cache-aside hoạt động thế nào?",
+									url(locale, "/interview/caching-redis/cache-aside-pattern/")),
+							new StarterPlanMail.Question(locale == MailLocale.EN ? "What is a database index?"
+									: "Index trong database là gì?", url(locale, "/interview/sql/index-basics/")))),
 					unsubscribe, null);
 			case REENGAGE -> composer.reengage(locale, to,
 					new ReengageMail(url(locale, "/interview/transactions/transactional-self-invocation-rollback-rules/"),

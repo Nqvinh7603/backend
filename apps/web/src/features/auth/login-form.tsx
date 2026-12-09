@@ -11,7 +11,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
 import { GoogleButton } from "./google-button";
-import { loginTarget } from "./post-auth";
+import { loginTarget, onboardingPath } from "./post-auth";
 import { authStrings, type AuthStrings } from "./strings";
 import { turnstileProblem, TurnstileWidget, useTurnstile } from "./turnstile";
 
@@ -40,9 +40,12 @@ export function LoginForm({ locale }: { locale: Locale }) {
     try {
       await api("/auth/login", { method: "POST", body: { email: trimmed, password, turnstileToken: turnstile.token ?? undefined } });
       const cookieNext = document.cookie.match(new RegExp(`(?:^|; )${NEXT_COOKIE}=([^;]+)`))?.[1];
-      const target = loginTarget({ next: searchParams.get("next"), nextCookie: cookieNext ? decodeURIComponent(cookieNext) : null, isVerified: searchParams.get("verified") === "1", isEnglish: locale === "en" });
+      const isVerified = searchParams.get("verified") === "1";
+      const target = loginTarget({ next: searchParams.get("next"), nextCookie: cookieNext ? decodeURIComponent(cookieNext) : null, isVerified, isEnglish: locale === "en" });
       document.cookie = `${NEXT_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
-      window.location.assign(target);
+      // Tài khoản mới đăng nhập lại (đã xác nhận email ở máy khác, chưa qua bước làm quen): qua đó trước, giữ trang định mở.
+      const welcome = isVerified ? null : await api<{ required?: boolean }>("/welcome").catch(() => null);
+      window.location.assign(welcome?.required ? onboardingPath(locale === "en", target) : target);
     } catch (cause) {
       setSending(false);
       // Token Turnstile chỉ dùng được một lần, kể cả khi sai mật khẩu: lấy token mới cho lần gửi sau.

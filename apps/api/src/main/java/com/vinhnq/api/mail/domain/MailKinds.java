@@ -45,6 +45,9 @@ public final class MailKinds {
 	/** The evening review reminder: only to members who consented to email, at most one a day. */
 	public static final String REVIEW_REMINDER = "review_reminder";
 
+	/** Day 1 and day 3 after sign-up, with consent: three free questions for the member's level. */
+	public static final String STARTER_PLAN = "starter_plan";
+
 	/** Transactional, once per member after sign-up: not marketing (no consent check, no monthly cap). */
 	public static final String WELCOME = "welcome";
 
@@ -65,7 +68,7 @@ public final class MailKinds {
 
 	/** Consent-based mail (campaigns, re-engagement, review reminder, weekly digest); every other kind is transactional. */
 	public static final Set<String> MARKETING = Set.of(NEW_POST, OFFER, ANNOUNCEMENT, REENGAGE, REVIEW_REMINDER,
-			WEEKLY_DIGEST);
+			WEEKLY_DIGEST, STARTER_PLAN);
 
 	private MailKinds() {
 	}
