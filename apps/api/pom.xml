@@ -268,9 +268,10 @@
 			</plugin>
 			<plugin>
 				<!--
-					Test classes are handed out to two JVMs as each one frees up. The suite mostly waits on Postgres and
-					on child processes (javac), so the second JVM fills the idle time. Every fork starts its own Postgres
-					(TestcontainersConfiguration) and every Spring context gets a fresh database there, so forks never share rows.
+					Test classes are handed out to the JVMs (test.forks) as each one frees up. Every fork starts its own
+					Postgres (TestcontainersConfiguration) and every Spring context gets a fresh database there, so forks
+					never share rows. Default 2 for multi-core dev machines (106 s instead of 165 s); the 2-vCPU CI box is
+					CPU-bound and runs 1 (platform.yml).
 				-->
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
