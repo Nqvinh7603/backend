@@ -278,9 +278,6 @@
 					<forkCount>${test.forks}</forkCount>
 					<reuseForks>true</reuseForks>
 					<excludedGroups>${test.excludedGroups}</excludedGroups>
-					<systemPropertyVariables>
-						<test.fork>${surefire.forkNumber}</test.fork>
-					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 			<plugin>

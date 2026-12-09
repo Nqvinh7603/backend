@@ -14,7 +14,7 @@ import org.springframework.test.context.TestExecutionListener;
 
 /**
  * Records which Spring test context every test class ran in, and how long building that context took (cache miss), to
- * {@code target/test-contexts/fork-<n>.tsv}. CI turns it into the per-context table of the job summary
+ * {@code target/test-contexts/fork-<pid>.tsv} (one file per surefire fork). CI turns it into the per-context table of the job summary
  * (.github/scripts/SurefireSummary.java). A context is labelled by the first test class that built it in its fork.
  */
 public class ContextTimingListener implements TestExecutionListener, Ordered {
@@ -22,7 +22,7 @@ public class ContextTimingListener implements TestExecutionListener, Ordered {
 	private static final Map<ApplicationContext, String> LABELS = new ConcurrentHashMap<>();
 
 	private static final Path OUT = Path.of("target", "test-contexts",
-			"fork-" + System.getProperty("test.fork", "1") + ".tsv");
+			"fork-" + ProcessHandle.current().pid() + ".tsv");
 
 	@Override
 	public int getOrder() {

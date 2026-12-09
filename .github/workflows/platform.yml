@@ -17,6 +17,17 @@ on:
     branches: [main]
     paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   workflow_dispatch:
+    inputs:
+      api_only:
+        description: "Chỉ chạy job api (đo thời gian test), bỏ runner/web"
+        type: boolean
+        default: false
+      api_test_forks:
+        description: "Số JVM chạy test API song song (mặc định 2)"
+        default: "2"
+      api_test_jvm_args:
+        description: "Cờ JVM cho các JVM test API (argLine), vd -XX:TieredStopAtLevel=1"
+        default: ""
 
 permissions:
   contents: read
@@ -51,11 +62,15 @@ jobs:
         id: plan
         env:
           DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          API_ONLY: ${{ inputs.api_only == true }}
           WEB: ${{ steps.filter.outputs.web }}
           API: ${{ steps.filter.outputs.api }}
           RUNNER: ${{ steps.filter.outputs.runner }}
         run: |
-          plan() { if [ "$DISPATCH" = true ] || [ "$2" = true ]; then echo "$1=true"; else echo "$1=false"; fi; }
+          plan() {
+            if [ "$API_ONLY" = true ]; then [ "$1" = api ] && echo "$1=true" || echo "$1=false"; return; fi
+            if [ "$DISPATCH" = true ] || [ "$2" = true ]; then echo "$1=true"; else echo "$1=false"; fi
+          }
           { plan web "$WEB"; plan api "$API"; plan runner "$RUNNER"; } | tee -a "$GITHUB_OUTPUT"
 
   # Ba job nặng nối đuôi nhau api → runner → web (needs + !cancelled(): job trước bị bỏ qua hay đỏ thì job sau vẫn chạy).
@@ -87,10 +102,15 @@ jobs:
       # PR: ./mvnw test = bộ nhanh (không Docker). Đầy đủ: verify -Pintegration = mọi test (cả @Tag("integration"):
       # app thật + Postgres Testcontainers, 2 JVM song song) + đóng jar; jar này đi thẳng vào image.
       - name: Build and test
+        env:
+          TEST_FORKS: ${{ inputs.api_test_forks || '2' }}
+          TEST_JVM_ARGS: ${{ inputs.api_test_jvm_args || '' }}
         run: |
           start=$(date +%s)
           set +e
-          if [ "$FULL" = true ]; then ./mvnw -B -q verify -Pintegration; else ./mvnw -B -q test; fi
+          args=(-B -q "-Dtest.forks=$TEST_FORKS")
+          if [ -n "$TEST_JVM_ARGS" ]; then args+=("-DargLine=$TEST_JVM_ARGS"); fi
+          if [ "$FULL" = true ]; then ./mvnw "${args[@]}" verify -Pintegration; else ./mvnw "${args[@]}" test; fi
           rc=$?
           echo $(( $(date +%s) - start )) > target/build-seconds 2>/dev/null || true
           exit $rc
