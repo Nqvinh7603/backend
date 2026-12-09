@@ -5,7 +5,7 @@ import { planCards, type Plan } from "./scoring";
 import { levelTestStrings } from "./strings";
 
 // "Theo gói của bạn": Miễn phí / Pro, thêm Pro Max khi người xem thấy được Max. Gói đang dùng được tô và ghi "Gói hiện tại";
-// khách (current = null) thấy thẻ Pro nổi như trước để gợi ý.
+// khách (current = null) thấy thẻ Pro nổi như trước để gợi ý. maxVisible = Max đã ra mắt (mọi người) hoặc nhân sự xem trước.
 export function TierCards({ locale, maxVisible, current }: { locale: Locale; maxVisible: boolean; current: Plan | null }) {
   const t = levelTestStrings(locale);
   const plans = planCards(maxVisible, current);

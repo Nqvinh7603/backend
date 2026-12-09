@@ -250,6 +250,35 @@ class LevelTestFlowTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenMaxWhoseOnlyVerifiedAttemptIsFreeRoundOneOnly_whenProfileRead_thenNoBadge() throws Exception {
+		AppUser member = publicProfile(existingUser());
+		doneAs(member, Instant.parse("2026-11-20T03:00:00Z"), "senior", true);
+		assertThat(jdbc.queryForObject("select tier from level_test_attempt where user_id = ?", String.class,
+				member.id())).isEqualTo("free");
+		jdbc.update("insert into entitlement (user_id, plan, source, starts_at, expires_at) values (?, 'MAX', 'MANUAL', now(), now() + interval '20 days')",
+				member.id());
+
+		mvc.perform(get("/api/profiles/{u}", usernameOf(member)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.verifiedLevel").value(nullValue()));
+	}
+
+	@Test
+	void givenMaxLaunched_whenGuestOrMemberAsks_thenMaxIsVisibleToEveryone() throws Exception {
+		mvc.perform(get("/api/level-test/enabled")).andExpect(jsonPath("$.maxLaunched").value(false));
+		jdbc.update("update pro_max_launch set enabled = true");
+		try {
+			mvc.perform(get("/api/level-test/enabled")).andExpect(jsonPath("$.maxLaunched").value(true));
+			mvc.perform(get("/api/level-test/me").with(signedInAs(existingUser())))
+				.andExpect(jsonPath("$.max").value(false))
+				.andExpect(jsonPath("$.maxVisible").value(true));
+		}
+		finally {
+			jdbc.update("update pro_max_launch set enabled = false");
+		}
+	}
+
+	@Test
 	void givenMaxWithPrivateProfile_whenProfileRead_thenNotFound() throws Exception {
 		AppUser max = maxUser(Instant.now().plus(20, ChronoUnit.DAYS));
 		String username = "ltmax" + ThreadLocalRandom.current().nextInt(1_000_000, 9_999_999);

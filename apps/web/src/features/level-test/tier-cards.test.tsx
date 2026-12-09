@@ -53,6 +53,12 @@ describe("tier cards", () => {
     expect(free).toContain("Current plan");
   });
 
+  it("Given a guest after Max is launched, Then three cards and none marked current", () => {
+    const html = renderToStaticMarkup(<TierCards locale="vi" maxVisible current={null} />);
+    expect(plansIn(html)).toEqual(["free", "pro", "max"]);
+    expect(currentIn(html)).toEqual([]);
+  });
+
   it("Given a guest, Then no card is marked current", () => {
     const html = renderToStaticMarkup(<TierCards locale="vi" maxVisible={false} current={null} />);
     expect(currentIn(html)).toEqual([]);

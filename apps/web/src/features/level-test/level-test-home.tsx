@@ -10,7 +10,7 @@ import { QuizText } from "@/features/interview/quiz-screen";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { fetchEligibility } from "./api";
+import { fetchEligibility, fetchLaunch } from "./api";
 import { LevelHistory } from "./level-history";
 import { currentPlan, levelLabel, waitUntil, type Eligibility } from "./scoring";
 import { levelTestStrings } from "./strings";
@@ -26,6 +26,18 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
   const { user, isLoading } = useCurrentUser();
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [failed, setFailed] = useState(false);
+  const [maxLaunched, setMaxLaunched] = useState(false);
+
+  // Pro Max đã ra mắt thì ai cũng thấy thẻ Max, kể cả khách; nhân sự xem trước qua eligibility.maxVisible. Lỗi: giữ hai thẻ.
+  useEffect(() => {
+    let isCancelled = false;
+    fetchLaunch()
+      .then((value) => !isCancelled && setMaxLaunched(value.maxLaunched === true))
+      .catch(() => undefined);
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -77,7 +89,7 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
           <h2 id="lt-tiers" className="text-subhead text-foreground">
             {t.tiersTitle}
           </h2>
-          <TierCards locale={locale} maxVisible={eligibility?.maxVisible === true} current={currentPlan(eligibility)} />
+          <TierCards locale={locale} maxVisible={maxLaunched || eligibility?.maxVisible === true} current={currentPlan(eligibility)} />
         </section>
 
         {eligibility && eligibility.history.length > 0 && (

@@ -31,6 +31,11 @@ public class LevelTestTiers {
 				status.bypass() || maxLaunch.launched());
 	}
 
+	/** Max is launched for everyone (guests included); staff see it earlier through {@link Resolved#maxVisible}. */
+	public boolean maxLaunched() {
+		return maxLaunch.launched();
+	}
+
 	/** Max is active for this member now (staff bypass included). */
 	public boolean hasMax(long userId) {
 		return hasMax(entitlements.status(userId));

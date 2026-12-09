@@ -4,6 +4,7 @@ import com.vinhnq.api.coderun.domain.CodeJob;
 import com.vinhnq.api.coderun.domain.RunMode;
 import com.vinhnq.api.leveltest.application.LevelTestBoard;
 import com.vinhnq.api.leveltest.application.LevelTestService;
+import com.vinhnq.api.leveltest.application.LevelTestTiers;
 import com.vinhnq.api.leveltest.domain.LevelTest;
 import com.vinhnq.api.leveltest.domain.LevelTest.AreaScore;
 import com.vinhnq.api.leveltest.domain.LevelTest.Attempt;
@@ -58,6 +59,8 @@ class LevelTestController {
 	private final LevelTestBoard board;
 
 	private final FeatureGates gates;
+
+	private final LevelTestTiers tiers;
 
 	private final Clock clock;
 
@@ -133,7 +136,8 @@ class LevelTestController {
 	record ShareResponse(String id) {
 	}
 
-	record EnabledResponse(boolean enabled) {
+	/** {@code maxLaunched}: Pro Max is launched, so every viewer (guests too) sees its card. */
+	record EnabledResponse(boolean enabled, boolean maxLaunched) {
 	}
 
 	// --- endpoints ------------------------------------------------------------------------------------------
@@ -142,7 +146,7 @@ class LevelTestController {
 	@GetMapping("/api/level-test/enabled")
 	EnabledResponse enabled(HttpServletResponse response) {
 		HttpCaching.publicFor(response, Duration.ofMinutes(1));
-		return new EnabledResponse(gates.levelTestPublic());
+		return new EnabledResponse(gates.levelTestPublic(), tiers.maxLaunched());
 	}
 
 	@Operation(summary = "The member's eligibility (tier limits), latest attempt and level history")
