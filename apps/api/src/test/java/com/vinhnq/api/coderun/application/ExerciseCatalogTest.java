@@ -129,7 +129,13 @@ class ExerciseCatalogTest {
 			for (TestCase test : tests) {
 				Path input = Files.writeString(dir.resolve("in.txt"), test.input());
 				long start = System.nanoTime();
-				Process p = new ProcessBuilder(java, "-Xmx" + exercise.memoryMb() + "m", "-cp", dir.toString(), "Main")
+				// Same JVM flags as the sandbox runs submissions with (apps/sandbox/src/Worker.java): C1 only, no perf
+				// data file, CDS on. Closer to production, and each of the few hundred short JVMs starts much faster.
+				Process p = new ProcessBuilder(java, "-Xmx" + exercise.memoryMb() + "m", "-Xms8m", "-Xss4m",
+						"-XX:MaxMetaspaceSize=48m", "-XX:MaxDirectMemorySize=8m", "-XX:+UseSerialGC",
+						"-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:-UsePerfData", "-Xshare:auto",
+						"-Xlog:disable", "--illegal-native-access=deny", "--sun-misc-unsafe-memory-access=deny",
+						"-Dfile.encoding=UTF-8", "-Dstdout.encoding=UTF-8", "-cp", dir.toString(), "Main")
 					.redirectInput(input.toFile())
 					.redirectError(ProcessBuilder.Redirect.DISCARD)
 					.start();
