@@ -7,6 +7,7 @@
 * `c.v.a.i.application.InviteService` (in Invite)
 * `c.v.a.s.application.SettingsService` (in Settings)
 * `c.v.a.c.application.CredentialService` (in Credentials)
+* `c.v.a.i.application.Identities` (in Identity)
 * `c.v.a.s.config.AppProperties` (in Shared)
 * `c.v.a.p.application.EntitlementService` (in Pro)
 * `c.v.a.s.security.FeatureGates` (in Shared)

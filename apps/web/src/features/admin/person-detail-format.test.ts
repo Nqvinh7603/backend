@@ -46,6 +46,8 @@ describe("authMethods", () => {
     expect(authMethods({ google: true, password: false, passwordVerified: false })).toEqual(["google"]);
     expect(authMethods({ google: true, password: true, passwordVerified: false })).toEqual(["google", "passwordUnverified"]);
     expect(authMethods({ google: false, password: true, passwordVerified: true })).toEqual(["password"]);
+    expect(authMethods({ google: true, password: false, passwordVerified: false, github: "octocat" })).toEqual(["google", "github"]);
+    expect(authMethods({ google: false, password: false, passwordVerified: false, github: null })).toEqual([]);
   });
 });
 

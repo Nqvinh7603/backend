@@ -14,6 +14,7 @@ import { TodayBoard } from "@/features/home/today";
 import { StudyingNow } from "@/features/presence/studying-now";
 import { getGroupSummaries, getQuestionDeck, interviewTotal, questionHref } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
+import { LevelTestHeroLink } from "@/features/level-test/hero-link";
 import { PostCard } from "@/features/posts/components/post-card";
 import { featuredFirst } from "@/features/content/status";
 import { getPosts } from "@/features/posts/server/content";
@@ -65,6 +66,8 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           <h1 className="mt-3 max-w-[40rem] text-title-sm text-balance text-foreground sm:text-display">{text.title}</h1>
           <p className="mt-4 max-w-xl text-lead text-balance text-muted-foreground">{text.heroLead}</p>
           <HomeHeroActions locale={lang} tryHref={sampleHref} />
+          {/* Kiểm tra trình độ (09/12/2026): chỉ hiện khi tính năng mở cho phiên này (chưa ra mắt: chủ site / quản trị). */}
+          <LevelTestHeroLink locale={lang} />
         </div>
         <SampleKeyCard locale={lang} href={sampleHref} />
       </section>

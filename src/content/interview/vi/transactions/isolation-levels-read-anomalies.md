@@ -2,7 +2,7 @@
 title: "Các isolation level chặn những hiện tượng nào: dirty read, non-repeatable read, phantom read?"
 level: junior
 access: free
-order: 120
+order: 130
 subtopic: acid-isolation
 tags: [isolation, anomalies, mysql, postgresql]
 posts: [transaction-isolation-locking, transaction-gay-hai-va-cach-tim]

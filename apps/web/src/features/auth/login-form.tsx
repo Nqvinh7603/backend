@@ -10,6 +10,7 @@ import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
 import { OrDivider } from "./auth-screen";
 import { EMAIL_PATTERN, FormNotice, PasswordField, TextField } from "./fields";
+import { GithubButton } from "./github-button";
 import { GoogleButton } from "./google-button";
 import { loginTarget, onboardingPath } from "./post-auth";
 import { authStrings, type AuthStrings } from "./strings";
@@ -63,7 +64,10 @@ export function LoginForm({ locale }: { locale: Locale }) {
 
   return (
     <>
-      <GoogleButton label={text.google} />
+      <div className="flex flex-col gap-3">
+        <GoogleButton label={text.google} />
+        <GithubButton label={text.github} />
+      </div>
       <OrDivider label={text.or} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         {outcome?.kind === "unverified" ? (

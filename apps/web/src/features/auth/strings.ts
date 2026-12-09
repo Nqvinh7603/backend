@@ -32,6 +32,7 @@ const strings = {
     },
     or: "hoặc",
     google: "Tiếp tục với Google",
+    github: "Tiếp tục với GitHub",
     locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập.",
     terms: "Tài khoản chỉ dùng để đăng nhập và lưu tiến độ học của bạn.",
     results: {
@@ -68,7 +69,9 @@ const strings = {
       retry: "Thử lại",
     },
     errors: {
-      failed: "Đăng nhập Google không thành công. Hãy thử lại.",
+      failed: "Đăng nhập không thành công. Hãy thử lại.",
+      github_link_required: "Email trên GitHub đã có tài khoản SteelReed. Hãy đăng nhập bằng cách cũ (Google hoặc mật khẩu), rồi bấm “Kết nối GitHub” ở trang Tiến độ.",
+      github_unverified: "Tài khoản GitHub chưa có email chính đã xác minh. Xác minh email trên GitHub, hoặc đăng nhập cách khác rồi kết nối GitHub ở trang Tiến độ.",
       disabled: "Tài khoản này đã bị khoá. Liên hệ quản trị viên nếu bạn nghĩ đây là nhầm lẫn.",
       invite_required: "Site đang chỉ nhận người được mời. Hãy xin quản trị viên một lời mời.",
       email_mismatch: "Email Google vừa dùng không khớp với lời mời. Hãy đăng nhập bằng đúng email được mời.",
@@ -112,6 +115,7 @@ const strings = {
     },
     or: "or",
     google: "Continue with Google",
+    github: "Continue with GitHub",
     locked: "This part is for members. Sign in free to unlock the roadmap, interview practice, simulations and exercises.",
     terms: "Your account is only used to sign you in and save your progress.",
     results: {
@@ -148,7 +152,9 @@ const strings = {
       retry: "Try again",
     },
     errors: {
-      failed: "Google sign-in didn't complete. Try again.",
+      failed: "Sign-in didn't complete. Try again.",
+      github_link_required: "Your GitHub email already has a SteelReed account. Sign in the usual way (Google or password), then press “Connect GitHub” on the Progress page.",
+      github_unverified: "Your GitHub account has no verified primary email. Verify one on GitHub, or sign in another way and connect GitHub on the Progress page.",
       disabled: "This account is disabled. Contact an admin if you think that's a mistake.",
       invite_required: "The site is invite-only right now. Ask an admin for an invite.",
       email_mismatch: "The Google email you used doesn't match the invite. Sign in with the invited email.",

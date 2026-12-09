@@ -7,6 +7,7 @@
 #   CF_ZONE_ID, CF_PURGE_TOKEN (xoá cache Cloudflare khi đổi trạng thái nội dung; token chỉ cần quyền Zone.Cache Purge),
 #   TURNSTILE_SECRET (khoá bí mật widget Turnstile; thiếu thì API tắt kiểm chống bot và web không hiện widget),
 #   TURNSTILE_SITE_KEY (tuỳ chọn: mặc định là site key công khai của steelreed.com bên dưới), TURNSTILE_HOSTNAMES (mặc định host của APP_BASE_URL),
+#   GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET (OAuth app GitHub cho "Tiếp tục với GitHub"; thiếu thì API không bật GitHub và web không hiện nút),
 #   RUNNER_DB_USER/RUNNER_DB_PASSWORD (role sob_runner; bước deploy tự tạo lần đầu, không dùng user của app).
 #   DB: mặc định Postgres trong container (COMPOSE_PROFILES=localdb, POSTGRES_PASSWORD). DB ngoài: DB_HOST, DB_PORT (5432), DB_NAME,
 #   DB_USER, DB_PASSWORD, DB_PARAMS (vd ?sslmode=require); user app cần CREATEROLE để bước deploy tạo role sob_runner.
@@ -64,6 +65,9 @@ x-api: &api
     DB_PASSWORD: ${DB_PASSWORD:-${POSTGRES_PASSWORD:-}}
     GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
     GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
+    # Trống (mặc định) = không có đăng nhập GitHub, web không hiện nút.
+    GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+    GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
     APP_BASE_URL: ${APP_BASE_URL:?missing}
     OWNER_EMAILS: ${OWNER_EMAILS:-}
     # Review PR do AI viết: false = chỉ chủ site (OWNER) thấy; true = mở cho mọi thành viên đã đăng nhập.

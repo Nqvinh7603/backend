@@ -2,7 +2,7 @@
 title: "Your push to the remote is rejected. How do you handle it?"
 level: junior
 access: pro
-order: 130
+order: 140
 subtopic: git
 tags: [git, push, force-with-lease]
 posts: [git, git-branching-merge-rebase]

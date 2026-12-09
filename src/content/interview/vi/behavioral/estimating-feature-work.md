@@ -2,7 +2,7 @@
 title: "Bạn ước lượng một tính năng mới như thế nào, nhất là khi có nhiều điều chưa biết?"
 level: mid
 access: pro
-order: 510
+order: 520
 subtopic: estimation
 tags: [estimation, planning]
 posts: [uoc-luong-va-chia-viec]

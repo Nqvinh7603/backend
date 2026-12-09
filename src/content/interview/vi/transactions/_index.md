@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: acid-isolation
     title: "ACID và isolation"
-    description: "ACID, isolation level, MVCC, lost update và write skew."
+    description: "ACID, transaction với JDBC, isolation level, MVCC, lost update và write skew."
   - id: database-locks
     title: "Khoá trong database"
     description: "Shared/exclusive, gap lock, deadlock và SKIP LOCKED."

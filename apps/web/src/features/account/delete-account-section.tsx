@@ -36,7 +36,7 @@ export function DeleteAccountSection({ locale }: { locale: Locale }) {
   const mode = reauthMode(realUser);
   const word = confirmWord(locale);
   const isStaff = isStaffRole(realUser.role);
-  const canSubmit = isConfirmed(typed, locale) && (mode === "google" || password.length > 0) && status.kind !== "working" && status.kind !== "done";
+  const canSubmit = isConfirmed(typed, locale) && (mode !== "password" || password.length > 0) && status.kind !== "working" && status.kind !== "done";
   const proUntil = realUser.tier === "PRO" && realUser.proExpiresAt ? text.pro(formatDay(locale, realUser.proExpiresAt)) : text.proNone;
 
   async function submit(event: FormEvent) {
@@ -88,12 +88,12 @@ export function DeleteAccountSection({ locale }: { locale: Locale }) {
           </div>
         ) : (
           <form id="delete-account-form" onSubmit={submit} className="flex flex-col gap-4 border-t border-border pt-4">
-            {mode === "google" && (
+            {mode !== "password" && (
               <div className="flex flex-col gap-2">
-                <p className="text-desc text-foreground">{isFresh ? text.googleFresh : text.googleHint}</p>
+                <p className="text-desc text-foreground">{isFresh ? text.googleFresh : mode === "github" ? text.githubHint : text.googleHint}</p>
                 {!isFresh && (
                   <Button asChild variant="outline" className="w-fit">
-                    <a href={googleReauthHref(locale)}>{text.googleButton}</a>
+                    <a href={googleReauthHref(locale, mode)}>{mode === "github" ? text.githubButton : text.googleButton}</a>
                   </Button>
                 )}
               </div>

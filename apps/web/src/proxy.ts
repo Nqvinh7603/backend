@@ -25,6 +25,8 @@ import { classifySqlDataRoute } from "@/features/sql-practice/gate";
 import { sqlExerciseAccess } from "@/features/sql-practice/server/catalog";
 import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features/interview/legacy-redirects";
 import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAccess, reviewPrListHref, withoutReviewPrTab } from "@/features/review-pr/gate";
+import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTestAccess, sharerFrom } from "@/features/level-test/gate";
+import { createLaunchCheck } from "@/features/level-test/server/launch";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -33,6 +35,7 @@ const recordView = createViewRecorder({ origin: process.env.API_ORIGIN ?? "http:
 const spendTrial = createTrialRecorder({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const readPost = createPostReader({ origin: process.env.API_ORIGIN ?? "http://localhost:8080", token: contentApi().token });
 const canPreview = createPreviewAccess({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
+const levelTestLaunched = createLaunchCheck({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 // Trạng thái bài / câu hỏi (features/content): mỗi tiến trình tự theo dõi version ở API và tự làm mới cache của mình.
 const selfOrigin = process.env.SELF_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
 const contentWatcher = createContentWatcher({
@@ -92,6 +95,11 @@ function withSource(request: NextRequest, response: Response): Response {
       return response;
     }
     if (request.cookies.has(SESSION_COOKIE)) return response;
+    // Link khoe Kiểm tra trình độ (?ref=leveltest&by=<mã>): nhớ người chia sẻ, API tính cho họ nếu khách đăng ký tài khoản mới.
+    const sharer = sharerFrom(ref, request.nextUrl.searchParams.get("by"));
+    if (sharer && !request.cookies.has(LEVEL_TEST_BY_COOKIE)) {
+      response.headers.append("Set-Cookie", `${LEVEL_TEST_BY_COOKIE}=${sharer}; Path=/; Max-Age=${LEVEL_TEST_BY_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
+    }
     // Link mời: giữ mã của lời mời đầu tiên (không ghi đè), kể cả khi trình duyệt đã có nguồn từ trước.
     const code = referralCode(ref);
     if (code && !request.cookies.has(REFERRAL_COOKIE)) {
@@ -176,6 +184,17 @@ async function route(request: NextRequest): Promise<Response> {
   if (!hasFileSuffix(pathname) && isReviewPrTabRequest(normalized, request.nextUrl.searchParams)) {
     const access = reviewPrAccess(sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null);
     if (access !== "open") return NextResponse.redirect(new URL(`${pathname}${withoutReviewPrTab(request.nextUrl.searchParams)}`, request.url), { status: 307, headers: MEMBER_HEADERS });
+  }
+  // Kiểm tra trình độ (features/level-test/gate.ts): chưa ra mắt thì chỉ phiên có cờ levelTest của API mở được; ra mắt rồi thì
+  // mọi người (khách thấy trang giới thiệu). Trang đổi theo cờ nên không bao giờ cache dùng chung.
+  const isLevelTest = isLevelTestPath(normalized);
+  if (isLevelTest) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    const levelSession = sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null;
+    const launched = levelSession?.state === "valid" && levelSession.levelTest ? true : await levelTestLaunched();
+    const access = levelTestAccess(levelSession, launched);
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
   }
   const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr;
 
@@ -283,7 +302,7 @@ async function route(request: NextRequest): Promise<Response> {
   // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
   const pro = session?.state === "valid" ? proRoute : null;
   let rewriteTo: string | null = null;
-  let headers: Record<string, string> | null = isGated || isPreview ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
+  let headers: Record<string, string> | null = isGated || isPreview || isLevelTest ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
   if (isQuestionPage && proRoute?.kind === "question") {
     headers = MEMBER_HEADERS;
     if (session?.state !== "valid") {

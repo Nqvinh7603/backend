@@ -48,6 +48,14 @@ public enum FunnelEvent {
 	GIFT_EXPIRED,
 	/** Not a funnel step, from the browser (08/12/2026): the Discord invite was clicked (detail = footer | home | pro). */
 	COMMUNITY_CLICKED,
+	/** Not a funnel step (09/12/2026): a member started the level test (detail = free | pro), by the API. */
+	LEVEL_TEST_STARTED,
+	/** Not a funnel step: a level test was finished (detail = junior | middle | senior), by the API. */
+	LEVEL_TEST_FINISHED,
+	/** Not a funnel step: a level test result was shared for the first time (detail = free | pro), by the API. */
+	LEVEL_TEST_SHARED,
+	/** Not a funnel step: a new account came from a shared level test result (detail = shared_link), by the API. */
+	LEVEL_TEST_SIGNUP,
 	/** The new member finished (detail = done) or skipped (detail = skipped) the mandatory onboarding flow (09/12/2026). */
 	ONBOARDING_DONE,
 	/** From the browser: the first key card was graded in the onboarding flow (detail = remembered | again). */
