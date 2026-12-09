@@ -3,6 +3,7 @@
 import { ArrowLeft, Check, Pencil } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { boardsApi } from "./api";
 import { failToast, InlineConfirm, Swatches } from "./bits";
@@ -117,14 +118,18 @@ export function DatesEditor({ start, due, done, onSave, t }: { start: string | n
         onSave({ startDate, dueDate, done: isDone });
       }}
     >
-      <label className="grid gap-1 text-label text-muted-foreground">
-        {t.startDate}
-        <Input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} />
-      </label>
-      <label className="grid gap-1 text-label text-muted-foreground">
-        {t.dueDate}
-        <Input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} autoFocus />
-      </label>
+      <div className="grid gap-1">
+        <label htmlFor="board-card-start" className="text-label text-muted-foreground">
+          {t.startDate}
+        </label>
+        <DatePicker id="board-card-start" locale={t.locale} value={startDate} max={dueDate || undefined} onChange={setStartDate} />
+      </div>
+      <div className="grid gap-1">
+        <label htmlFor="board-card-due" className="text-label text-muted-foreground">
+          {t.dueDate}
+        </label>
+        <DatePicker id="board-card-due" locale={t.locale} value={dueDate} min={startDate || undefined} onChange={setDueDate} autoFocus />
+      </div>
       <label className="flex items-center gap-2 text-ui">
         <input type="checkbox" className="size-4 accent-primary" checked={isDone} onChange={(event) => setDone(event.target.checked)} />
         {t.markDone}

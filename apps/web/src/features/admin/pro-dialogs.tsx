@@ -2,6 +2,7 @@
 
 import { useCallback, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,10 +84,11 @@ export function Field({ id, label, children }: { id: string; label: string; chil
   );
 }
 
-export function DateField({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+// Không chọn được ngày đã qua (như min={todayParam()} của ô date cũ).
+export function DateField({ id, label, value, onChange, locale }: { id: string; label: string; value: string; onChange: (value: string) => void; locale: Locale }) {
   return (
     <Field id={id} label={label}>
-      <Input id={id} type="date" min={todayParam()} value={value} onChange={(event) => onChange(event.target.value)} className="h-11 md:h-10" />
+      <DatePicker id={id} locale={locale} min={todayParam()} value={value} onChange={onChange} />
     </Field>
   );
 }

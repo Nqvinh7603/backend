@@ -2,6 +2,8 @@ import type { Locale } from "@/lib/i18n";
 
 // Chữ của "Bảng của tôi" (05/12/2026), hai ngôn ngữ ngang nhau. Tên gọi theo Trello bản tiếng Việt: bảng, danh sách, thẻ, nhãn.
 const vi = {
+  // Ngôn ngữ của bộ chữ, cho component cần định dạng theo locale (bộ chọn ngày) mà chỉ nhận t.
+  locale: "vi" as Locale,
   title: "Bảng của tôi",
   lead: "Bảng kanban riêng của bạn để lên kế hoạch ôn tập: danh sách, thẻ, nhãn, hạn, checklist. Chỉ mình bạn thấy.",
   all: "Tất cả bảng",
@@ -191,6 +193,7 @@ const vi = {
 };
 
 const en: typeof vi = {
+  locale: "en",
   title: "My boards",
   lead: "Your own kanban boards to plan your study: lists, cards, labels, due dates, checklists. Only you can see them.",
   all: "All boards",

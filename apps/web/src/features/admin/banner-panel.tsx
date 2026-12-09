@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AdminBanner } from "@/features/api/client";
@@ -193,9 +194,9 @@ function BannerDialog({ locale, banner, onClose, onSaved }: { locale: Locale; ba
       <div className="grid gap-4 sm:grid-cols-2">
         {/* Không chặn ngày đã qua: sửa một banner đang chạy giữ nguyên ngày bắt đầu cũ. */}
         <Field id="banner-start" label={text.startsAt}>
-          <Input id="banner-start" type="date" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} className="h-11 md:h-10" />
+          <DatePicker id="banner-start" locale={locale} value={startsAt} max={endsAt || undefined} onChange={setStartsAt} />
         </Field>
-        <DateField id="banner-end" label={text.endsAt} value={endsAt} onChange={setEndsAt} />
+        <DateField id="banner-end" locale={locale} label={text.endsAt} value={endsAt} onChange={setEndsAt} />
       </div>
       <label className="flex items-center gap-2 text-ui text-foreground">
         <Checkbox checked={active} onCheckedChange={(value) => setActive(value === true)} />

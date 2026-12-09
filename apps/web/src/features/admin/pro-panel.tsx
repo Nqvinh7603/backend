@@ -69,7 +69,7 @@ export function ApproveDialog({ locale, request, onClose, onDone }: { locale: Lo
         onDone();
       }}
     >
-      <DateField id="approve-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
+      <DateField locale={locale} id="approve-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
       <TextField id="approve-note" label={text.note} value={note} onChange={setNote} isMultiline />
     </FormDialog>
   );
@@ -124,7 +124,7 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
         <Label htmlFor="grant-email">{text.email}</Label>
         <Input id="grant-email" type="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@gmail.com" className="h-11 md:h-10" />
       </div>
-      <DateField id="grant-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
+      <DateField locale={locale} id="grant-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
       <TextField id="grant-note" label={text.note} value={note} onChange={setNote} isMultiline />
       <div className="flex flex-col gap-1.5">
         <label className="flex items-center gap-2 text-ui text-foreground">
@@ -356,7 +356,7 @@ function PromoForm({ locale, promo, plans, onSaved }: { locale: Locale; promo: P
         </div>
         <NumberField id="promo-price" label={text.promoPrice} value={price} onChange={setPrice} min={1000} />
         <NumberField id="promo-cap" label={text.cap} value={cap} onChange={setCap} min={0} />
-        <DateField id="promo-ends" label={text.endsAt} value={endsAt} onChange={setEndsAt} />
+        <DateField locale={locale} id="promo-ends" label={text.endsAt} value={endsAt} onChange={setEndsAt} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-ui text-foreground">

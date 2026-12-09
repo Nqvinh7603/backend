@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DateTimePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -396,7 +397,7 @@ function ScheduleDialog({ locale, t, onClose, onSchedule }: { locale: Locale; t:
       }
     }}>
       <Field label={t.sheet.scheduleAt} htmlFor="campaign-at">
-        <Input id="campaign-at" type="datetime-local" value={value} onChange={(event) => setValue(event.target.value)} />
+        <DateTimePicker id="campaign-at" locale={locale} value={value} isClearable={false} onChange={setValue} />
       </Field>
     </FormDialog>
   );
