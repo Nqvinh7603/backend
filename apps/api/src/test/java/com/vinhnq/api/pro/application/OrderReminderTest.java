@@ -44,6 +44,14 @@ class OrderReminderTest extends IntegrationTestSupport {
 	// --- eligible ---------------------------------------------------------------------------------------------
 
 	@Test
+	void givenTheScheduledEntryPoint_whenCalledFromTheScheduler_thenItOpensItsOwnTransaction() throws Exception {
+		// run() calls run(Instant) on itself, which skips the proxy: without its own @Transactional the mail enqueue
+		// (propagation MANDATORY) failed in production on 09/12/2026 for every due reminder.
+		assertThat(OrderReminders.class.getMethod("run")
+			.isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class)).isTrue();
+	}
+
+	@Test
 	void givenCopiedMemo_whenThreeHoursLeft_thenOneReminderWithPlanAmountMemoAndButton_andRunsAgainSendNothing() {
 		AppUser buyer = existingUser();
 		Order order = order(buyer, at(0, 14, 0), at(1, 14, 0), "PENDING");
