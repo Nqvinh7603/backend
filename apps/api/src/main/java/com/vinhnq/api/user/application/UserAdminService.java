@@ -50,6 +50,7 @@ public class UserAdminService {
 		if (change.status() != null && change.status() != target.status()) {
 			changeStatus(actor, target, change.status());
 		}
+		roles.requireAccessManagerLeft();
 		return users.findById(targetId).orElseThrow();
 	}
 

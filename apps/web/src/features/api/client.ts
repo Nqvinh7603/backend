@@ -4,7 +4,7 @@ import { IMPERSONATION_BLOCKED, IMPERSONATION_BLOCKED_EVENT, impersonationBlocke
 
 // Gọi Spring Boot qua /api (cùng origin, cookie phiên httpOnly). Lệnh ghi gửi kèm CSRF token đọc từ cookie XSRF-TOKEN.
 // Vai trò hệ thống; vai trò tuỳ chỉnh có khoá riêng (A-Z, 0-9, _), nên ở mọi chỗ khoá vai trò là string.
-export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
+export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MODERATOR" | "CONTRIBUTOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
 // source: kỳ đang chạy hôm nay (REQUEST = cấp khi duyệt yêu cầu); primarySource: nguồn xếp hạng cao nhất trong các kỳ còn hạn
@@ -37,7 +37,9 @@ export type PersonGrant = { id: number; source: EntitlementSource; startsAt: str
 // GET /api/admin/roles: vai trò kèm quyền và số thành viên đang giữ.
 export type AdminRole = { id: number; key: string; name: string; description?: string; rank: number; system: boolean; permissions: string[]; members: number };
 // GET /api/admin/permissions: danh mục quyền (mô tả tiếng Anh từ server; tiếng Việt nằm ở strings.ts).
-export type PermissionInfo = { key: string; description: string };
+// area: nhóm hàng trong ma trận vai trò × quyền; ownerOnly: chỉ vai trò OWNER giữ (server từ chối trao cho vai trò khác).
+export type PermissionInfo = { key: string; description: string; area?: PermissionArea; ownerOnly?: boolean };
+export type PermissionArea = "PEOPLE" | "ORDERS" | "CONTENT" | "EMAIL" | "ACCESS" | "SYSTEM";
 // Danh sách phân trang của API: trang tính từ 0.
 export type Page<T> = { items: T[]; page: number; size: number; total: number };
 export type Invite = { id: string; invitedByEmail?: string; email: string; role: string; roleName?: string; expiresAt: string; createdAt?: string; acceptedAt?: string; revokedAt?: string; link?: string; status?: "pending" | "accepted" | "revoked" | "expired" | "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED" };

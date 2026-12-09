@@ -177,7 +177,7 @@ class ActivationController {
 	}
 
 	@GetMapping("/api/admin/funnel")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<FunnelReport> report() {
 		return noStore(funnel.report());
 	}

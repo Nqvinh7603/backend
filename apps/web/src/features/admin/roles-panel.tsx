@@ -1,19 +1,36 @@
 "use client";
 
-import { Check, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { AdminRole, PermissionInfo } from "@/features/api/client";
+import { api, type AdminRole, type PermissionInfo } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
-import { byRankDesc, canDeleteRole, canEditRole, has, maxGrantableRank, type Actor } from "./rbac";
+import { byRankDesc, canDeleteRole, canEditRole, canToggle, has, maxGrantableRank, toggled, type Actor } from "./rbac";
 import { DeleteRoleDialog, RoleDialog } from "./role-dialogs";
 import { adminStrings, permissionLabel, roleLabel } from "./strings";
+import { errorMessage } from "./use-resource";
 import { useScrollFade } from "./use-scroll-fade";
+
+const AREA_ORDER = ["PEOPLE", "ORDERS", "CONTENT", "EMAIL", "ACCESS", "SYSTEM"];
+
+// Hàng của ma trận theo nhóm (thứ tự của Permission.Area ở API); quyền chưa có nhóm xuống cuối.
+export function permissionGroups(permissions: readonly PermissionInfo[]): [string, PermissionInfo[]][] {
+  const groups = new Map<string, PermissionInfo[]>();
+  for (const permission of permissions) {
+    const area = permission.area ?? "SYSTEM";
+    groups.set(area, [...(groups.get(area) ?? []), permission]);
+  }
+  return [...groups.entries()].sort(([a], [b]) => (AREA_ORDER.indexOf(a) + 1 || 99) - (AREA_ORDER.indexOf(b) + 1 || 99));
+}
 
 type Editing = { mode: "create" } | { mode: "edit"; role: AdminRole } | null;
 
-// Tab Vai trò: danh sách vai trò, ma trận quyền, và (nếu có roles.manage) tạo, sửa, xoá vai trò tuỳ chỉnh.
+// Tab Vai trò: danh sách vai trò, ma trận vai trò × quyền theo nhóm (bấm ô để cấp / bỏ, lưu ngay), và (nếu có
+// roles.manage) tạo, sửa, xoá vai trò tuỳ chỉnh. Server vẫn kiểm từng thay đổi (hạng, quyền mình có, quyền chỉ của
+// chủ sở hữu, không tự sửa vai trò của mình) và ghi nhật ký.
 export function RolesPanel({ locale, actor, roles, permissions, error, onChanged }: { locale: Locale; actor: Actor; roles: AdminRole[] | undefined; permissions: PermissionInfo[]; error?: string; onChanged: () => void }) {
   const text = adminStrings(locale);
   const t = text.rbac;
@@ -23,6 +40,20 @@ export function RolesPanel({ locale, actor, roles, permissions, error, onChanged
   const [deleting, setDeleting] = useState<AdminRole | null>(null);
   const { ref: matrixRef, style: matrixStyle } = useScrollFade<HTMLDivElement>({ onlyEnd: true });
   const formatCount = (value: number) => value.toLocaleString(locale === "vi" ? "vi-VN" : "en-US");
+  const [busyRole, setBusyRole] = useState<number | null>(null);
+
+  async function toggle(role: AdminRole, permission: string, isOn: boolean) {
+    setBusyRole(role.id);
+    try {
+      await api(`/admin/roles/${role.id}`, { method: "PATCH", body: { permissions: toggled(role.permissions, permission, isOn) } });
+      toast.success(t.matrixSaved(roleLabel(text, role.key, role.name)));
+      onChanged();
+    } catch (cause) {
+      toast.error(errorMessage(cause));
+    } finally {
+      setBusyRole(null);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-8">
@@ -120,7 +151,7 @@ export function RolesPanel({ locale, actor, roles, permissions, error, onChanged
             <h2 id="permission-matrix" className="text-base font-bold text-foreground">
               {t.matrix}
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">{t.matrixHint}</p>
+            <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t.matrixHint}</p>
           </div>
           <div className="border border-border bg-card">
             <Table containerProps={{ ref: matrixRef, style: matrixStyle, className: "scrollbar-clean" }}>
@@ -134,24 +165,41 @@ export function RolesPanel({ locale, actor, roles, permissions, error, onChanged
                   ))}
                 </TableRow>
               </TableHeader>
-              <TableBody>
-                {permissions.map((permission) => (
-                  <TableRow key={permission.key}>
-                    <TableCell scope="row" className="sticky left-0 z-10 bg-card py-2.5 pl-5 [tr:hover_&]:bg-item-hover">
-                      <p className="text-sm text-foreground">{permissionLabel(text, permission.key, permission.description)}</p>
-                      <p className="text-xs text-muted-foreground">{permission.key}</p>
+              {permissionGroups(permissions).map(([area, rows]) => (
+                <TableBody key={area}>
+                  <TableRow className="hover:bg-transparent">
+                    <TableCell colSpan={sorted.length + 1} className="sticky left-0 bg-muted/50 py-2 pl-5 text-label text-muted-foreground">
+                      {t.areas[area] ?? area}
                     </TableCell>
-                    {sorted.map((role) => {
-                      const isGranted = role.permissions.includes(permission.key);
-                      return (
-                        <TableCell key={role.id} className="text-center">
-                          {isGranted ? <Check className="inline size-4 text-primary" aria-label={t.granted} /> : <span className="text-muted-foreground" aria-label={t.notGranted}>–</span>}
-                        </TableCell>
-                      );
-                    })}
                   </TableRow>
-                ))}
-              </TableBody>
+                  {rows.map((permission) => (
+                    <TableRow key={permission.key}>
+                      <TableCell scope="row" className="sticky left-0 z-10 bg-card py-2.5 pl-5 [tr:hover_&]:bg-item-hover">
+                        <p className="text-sm text-foreground">{permissionLabel(text, permission.key, permission.description)}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {permission.key}
+                          {permission.ownerOnly && <span className="ml-2 text-warning">{t.ownerOnly}</span>}
+                        </p>
+                      </TableCell>
+                      {sorted.map((role) => {
+                        const isGranted = role.permissions.includes(permission.key);
+                        const label = t.grant(permissionLabel(text, permission.key, permission.description), roleLabel(text, role.key, role.name));
+                        return (
+                          <TableCell key={role.id} className="text-center">
+                            <Checkbox
+                              checked={isGranted}
+                              disabled={busyRole !== null || !canToggle(actor, role, permission)}
+                              aria-label={label}
+                              title={label}
+                              onCheckedChange={(value) => toggle(role, permission.key, value === true)}
+                            />
+                          </TableCell>
+                        );
+                      })}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              ))}
             </Table>
           </div>
         </section>

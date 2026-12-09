@@ -57,7 +57,7 @@ public class ReferralAdminService {
 
 	@Transactional(readOnly = true)
 	public PageResult<AdminReferral> page(Actor actor, String status, String q, int page, int size) {
-		RbacPolicy.require(actor, Permission.USERS_READ);
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
 		ReferralFilter filter = ReferralFilter.parse(status);
 		if (filter == null) {
 			throw new InvalidInputException("Unknown status " + status);
@@ -73,7 +73,7 @@ public class ReferralAdminService {
 
 	@Transactional(readOnly = true)
 	public AdminReferral one(Actor actor, long id) {
-		RbacPolicy.require(actor, Permission.USERS_READ);
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
 		return withEvidence(referrals.adminOne(id).orElseThrow(() -> new NotFoundException("No referral " + id)),
 				clock.instant());
 	}
@@ -81,7 +81,7 @@ public class ReferralAdminService {
 	/** What approving would grant now (nothing is written). Null when the referral cannot be approved. */
 	@Transactional(readOnly = true)
 	public ReferralGrant preview(Actor actor, long id) {
-		RbacPolicy.require(actor, Permission.USERS_READ);
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
 		AdminReferral referral = referrals.adminOne(id).orElseThrow(() -> new NotFoundException("No referral " + id));
 		if (referral.status() != ReferralStatus.BLOCKED && referral.status() != ReferralStatus.EXPIRED) {
 			return null;

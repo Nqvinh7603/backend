@@ -11,7 +11,7 @@ public record SummaryCounts(long paymentsClaimed, long proRequestsPending, long 
 
 	/** @param permissions permission keys without the {@code PERM_} prefix */
 	public AdminSummary visibleTo(Set<String> permissions) {
-		boolean pro = permissions.contains("members.approve");
+		boolean pro = permissions.contains("orders.view") || permissions.contains("members.approve");
 		boolean users = permissions.contains("users.read");
 		return new AdminSummary(pro ? paymentsClaimed : null, pro ? proRequestsPending : null,
 				permissions.contains("comments.moderate") ? commentsReported : null, pro ? alertsOpen : null,

@@ -56,6 +56,12 @@ interface RoleJpaRepository extends Repository<RoleEntity, Long> {
 			value = "insert into role_permission (role_id, permission_key) values (:roleId, :permissionKey)")
 	int addPermission(long roleId, String permissionKey);
 
+	@Query(nativeQuery = true, value = """
+			select count(*) from app_user u join role_permission rp on rp.role_id = u.role_id
+			where rp.permission_key = :permissionKey and u.status = 'ACTIVE'
+			""")
+	long countActiveHolders(String permissionKey);
+
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = "delete from role where id = :id and not system")
 	int delete(long id);

@@ -2,6 +2,7 @@ package com.vinhnq.api.rbac.domain;
 
 import com.vinhnq.api.shared.domain.ForbiddenException;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -25,6 +26,7 @@ public final class RbacPolicy {
 		if (role.isOwner()) {
 			throw new ForbiddenException("OWNER is only granted through OWNER_EMAILS");
 		}
+		requireNoOwnerOnly(role.permissions());
 		requireBelow(actor, role.rank(), "assign the role " + role.key());
 		requireHeld(actor, role.permissions());
 	}
@@ -32,12 +34,17 @@ public final class RbacPolicy {
 	public static void checkCanCreate(Actor actor, RoleDraft draft) {
 		require(actor, Permission.ROLES_MANAGE);
 		requireBelow(actor, draft.rank(), "create a role with rank " + draft.rank());
+		requireNoOwnerOnly(draft.permissions());
 		requireHeld(actor, draft.permissions());
 	}
 
 	/** System roles: OWNER and MEMBER are fixed; ADMIN and EDITOR keep their rank, and only OWNER edits them. */
 	public static void checkCanEdit(Actor actor, RoleDefinition role, RoleDraft change) {
 		require(actor, Permission.ROLES_MANAGE);
+		// Already implied by the rank rules; said plainly so nobody can cut their own way back into /admin/access.
+		if (actor.role().id() == role.id()) {
+			throw new ForbiddenException("You cannot change your own role; ask someone ranked above you");
+		}
 		if (role.system()) {
 			checkSystemRoleEdit(actor, role, change);
 		}
@@ -46,6 +53,9 @@ public final class RbacPolicy {
 			if (change.rank() != null) {
 				requireBelow(actor, change.rank(), "give a role rank " + change.rank());
 			}
+		}
+		if (change.permissions() != null) {
+			requireNoOwnerOnly(change.permissions());
 		}
 		requireHeld(actor, change.permissions() != null ? change.permissions() : role.permissions());
 	}
@@ -77,6 +87,14 @@ public final class RbacPolicy {
 		if (rank >= actor.role().rank()) {
 			throw new ForbiddenException("You cannot " + what + ": its rank must be below yours ("
 					+ actor.role().rank() + ")");
+		}
+	}
+
+	/** Owner-only permissions stay with the OWNER role, whoever asks. */
+	private static void requireNoOwnerOnly(Set<Permission> permissions) {
+		List<String> ownerOnly = permissions.stream().filter(Permission::ownerOnly).map(Permission::key).sorted().toList();
+		if (!ownerOnly.isEmpty()) {
+			throw new ForbiddenException("Only the owner may hold " + ownerOnly);
 		}
 	}
 

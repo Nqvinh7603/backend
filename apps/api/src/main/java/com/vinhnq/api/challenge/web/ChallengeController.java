@@ -91,7 +91,7 @@ class ChallengeController {
 	}
 
 	@GetMapping("/api/admin/challenge")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<List<Challenge.Day>> admin() {
 		return noStore(challenges.recentDays(clock.instant()));
 	}

@@ -54,7 +54,7 @@ public class ProAdminService {
 
 	@Transactional(readOnly = true)
 	public KeysetPage<AdminMember> members(Actor actor, String q, String cursor) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		return KeysetPage.of(entitlementRows.activePage(q, KeysetPage.idCursor(cursor), Instant.now(),
 				KeysetPage.SIZE + 1), KeysetPage.SIZE, m -> m.entitlement().id());
 	}
@@ -144,7 +144,7 @@ public class ProAdminService {
 
 	@Transactional(readOnly = true)
 	public Timeline timeline(Actor actor, long userId) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		users.findById(userId).orElseThrow(() -> new NotFoundException("No user " + userId));
 		List<Entitlement> periods = entitlementRows.allFor(userId, TIMELINE_LIMIT);
 		return new Timeline(entitlements.timeline(userId), periods,
@@ -185,7 +185,7 @@ public class ProAdminService {
 
 	@Transactional(readOnly = true)
 	public ViewHistory views(Actor actor, long userId, int page, int size) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		AppUser user = users.findById(userId).orElseThrow(() -> new NotFoundException("No user " + userId));
 		PageResult<QuestionView> rows = new PageResult<>(views.history(userId, PageResult.offset(page, size), size),
 				page, size, views.historyCount(userId));
@@ -199,7 +199,7 @@ public class ProAdminService {
 	 */
 	@Transactional(readOnly = true)
 	public KeysetPage<ProAlert> alerts(Actor actor, boolean openOnly, String cursor) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		boolean beforeOpen = true;
 		String id = cursor;
 		if (cursor != null && cursor.contains(":")) {

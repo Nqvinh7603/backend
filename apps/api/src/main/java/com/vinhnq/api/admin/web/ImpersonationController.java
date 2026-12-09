@@ -35,11 +35,11 @@ class ImpersonationController {
 	private final SessionImpersonation sessions;
 
 	/**
-	 * OWNER only (ROLE_OWNER), CSRF-protected. 403 for the owner's own account, disabled accounts and every staff
+	 * OWNER only: users.impersonate is owner-only (RbacPolicy never grants it to another role). CSRF-protected. 403 for the owner's own account, disabled accounts and every staff
 	 * account; 404 for an unknown id. Audited as {@code impersonation.start}.
 	 */
 	@PostMapping("/api/admin/people/{id}/impersonate")
-	@PreAuthorize("hasRole('OWNER')")
+	@PreAuthorize("hasAuthority('PERM_users.impersonate')")
 	ResponseEntity<ImpersonationBody> start(@AuthenticationPrincipal SessionUser principal, @PathVariable long id,
 			HttpServletRequest request, HttpServletResponse response) {
 		service.start(principal.id(), id);

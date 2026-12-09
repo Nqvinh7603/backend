@@ -111,14 +111,14 @@ public class GiftCodeService {
 
 	@Transactional(readOnly = true)
 	public PageResult<AdminGiftCode> list(Actor actor, int page, int size) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		return new PageResult<>(gifts.page(PageResult.offset(page, size), size), page, size, gifts.count());
 	}
 
 	/** @throws ConflictException when the code exists (also a turned-off one: codes are never reused) */
 	@Transactional
 	public AdminGiftCode create(Actor actor, NewGift input) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		String code = GiftCode.normalize(input.code());
 		int days = input.days() == null ? 30 : input.days();
 		int max = input.maxRedemptions() == null ? 0 : input.maxRedemptions();
@@ -148,7 +148,7 @@ public class GiftCodeService {
 	/** Idempotent. Reservations already taken keep their slot and can still unlock. */
 	@Transactional
 	public AdminGiftCode deactivate(Actor actor, long id) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		if (!gifts.deactivate(id)) {
 			throw new NotFoundException("No gift code " + id);
 		}

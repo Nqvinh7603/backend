@@ -321,7 +321,7 @@ class AdminReferralsTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenMemberOrReadOnlyStaff_thenMemberIsDenied_andUsersReadCanListButNotAct() throws Exception {
+	void givenMemberOrReadOnlyStaff_thenMemberIsDenied_andAnalyticsReadCanListButNotAct() throws Exception {
 		long id = referral(existingUser(), existingUser(), "BLOCKED", "same_device", 1);
 		AppUser member = existingUser();
 		mvc.perform(get("/api/admin/referrals/list").with(signedInAs(member))).andExpect(status().isForbidden());
@@ -330,7 +330,7 @@ class AdminReferralsTest extends IntegrationTestSupport {
 
 		long roleId = jdbc.queryForObject("insert into role (key, name, rank) values (?, 'Viewer', 30) returning id",
 				Long.class, "V_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase().replace('-', '_'));
-		jdbc.update("insert into role_permission (role_id, permission_key) values (?, 'users.read')", roleId);
+		jdbc.update("insert into role_permission (role_id, permission_key) values (?, 'analytics.read')", roleId);
 		AppUser viewer = existingUser();
 		jdbc.update("update app_user set role_id = ? where id = ?", roleId, viewer.id());
 		mvc.perform(get("/api/admin/referrals/list?status=ALL").with(signedInAs(viewer))).andExpect(status().isOk());

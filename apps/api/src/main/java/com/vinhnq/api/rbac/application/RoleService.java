@@ -20,6 +20,7 @@ import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Role catalogue and custom-role administration (audited). */
@@ -84,6 +85,7 @@ public class RoleService {
 		RoleDefinition after = roles.update(id, valueOr(change.name(), before.name()),
 				valueOr(change.description(), before.description()), valueOr(change.rank(), before.rank()),
 				valueOr(change.permissions(), before.permissions()));
+		requireAccessManagerLeft();
 		String action = after.permissions().equals(before.permissions()) ? "role.update" : "role.permissions";
 		audit.record(actor.userId(), action, target(after), Map.of("before", snapshot(before), "after",
 				snapshot(after)));
@@ -103,6 +105,17 @@ public class RoleService {
 		}
 		roles.delete(id);
 		audit.record(actor.userId(), "role.delete", target(role), Map.of("before", snapshot(role)));
+	}
+
+	/**
+	 * Refuses (and rolls back) a change that leaves no active user able to manage roles: someone must always be able to
+	 * open /admin/access and undo a mistake. OWNER holds every permission, so this bites only without an owner account.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireAccessManagerLeft() {
+		if (roles.countActiveHolders(Permission.ROLES_MANAGE) == 0) {
+			throw new ConflictException("Nobody active could manage roles after this change");
+		}
 	}
 
 	private static Map<String, Object> snapshot(RoleDefinition role) {

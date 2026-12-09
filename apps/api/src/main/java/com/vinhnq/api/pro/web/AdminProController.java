@@ -55,7 +55,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Admin console, tab Pro: requests, members, grants, views, alerts, payment orders, plans and the promo. */
+/**
+ * Admin console, tab Pro: requests, members, grants, views, alerts, payment orders, plans and the promo. Acting on
+ * members and payments needs members.approve (the class default); reading them orders.view; plans, the promo and
+ * vouchers plans.manage.
+ */
 @RestController
 @Tag(name = "Admin: Pro", description = "Pro approvals, grants, alerts and payments")
 @RequestMapping("/api/admin/pro")
@@ -94,6 +98,7 @@ class AdminProController {
 	}
 
 	@GetMapping("/requests")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	Page<AdminRequestBody> requests(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "PENDING") String status, @RequestParam(required = false) String q,
 			@RequestParam(required = false) String cursor) {
@@ -128,6 +133,7 @@ class AdminProController {
 	}
 
 	@GetMapping("/members")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	Page<MemberBody> members(@AuthenticationPrincipal SessionUser principal, @RequestParam(required = false) String q,
 			@RequestParam(required = false) String cursor) {
 		return Page.of(admin.members(actor(principal), q, cursor), mapper::member);
@@ -181,6 +187,7 @@ class AdminProController {
 	}
 
 	@GetMapping("/users/{userId}/timeline")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	AccessBody accessTimeline(@AuthenticationPrincipal SessionUser principal, @PathVariable long userId) {
 		ProAdminService.Timeline t = admin.timeline(actor(principal), userId);
 		var now = t.now();
@@ -199,12 +206,14 @@ class AdminProController {
 	}
 
 	@GetMapping("/max-launch")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	MaxLaunchBody maxLaunch() {
 		return launchBody(launches.state());
 	}
 
 	/** Owner only (403 for other admins). */
 	@PutMapping("/max-launch")
+	@PreAuthorize("hasAuthority('PERM_features.manage')")
 	MaxLaunchBody setMaxLaunch(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody MaxLaunchInput body) {
 		return launchBody(launches.set(actor(principal), body.enabled()));
 	}
@@ -249,6 +258,7 @@ class AdminProController {
 
 	/** Numbered pages, newest first: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every view. */
 	@GetMapping("/users/{userId}/views")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	ViewsResponse views(@AuthenticationPrincipal SessionUser principal, @PathVariable long userId,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
@@ -275,6 +285,7 @@ class AdminProController {
 	 * {@code from} / {@code to}: Vietnam calendar days (inclusive) of the creation time; rows, counts and summary follow.
 	 */
 	@GetMapping("/inbox")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	InboxBody inbox(@AuthenticationPrincipal SessionUser principal, @RequestParam(defaultValue = "ALL") String kind,
 			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "false") boolean noise,
@@ -303,6 +314,7 @@ class AdminProController {
 	}
 
 	@GetMapping("/alerts")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	Page<AlertBody> alerts(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "OPEN") String status, @RequestParam(required = false) String cursor) {
 		// ALL: open alerts pinned on top, then the rest newest first.
@@ -331,6 +343,7 @@ class AdminProController {
 	}
 
 	@GetMapping("/orders")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	Page<AdminOrderBody> orders(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "ALL") String status, @RequestParam(required = false) String q,
 			@RequestParam(required = false) String cursor) {
@@ -369,6 +382,7 @@ class AdminProController {
 	 * FAILED).
 	 */
 	@GetMapping("/orders/{code}/timeline")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	List<TimelineBody> timeline(@AuthenticationPrincipal SessionUser principal, @PathVariable String code) {
 		return payments.timeline(actor(principal), code.toUpperCase(Locale.ROOT))
 			.stream()
@@ -396,6 +410,7 @@ class AdminProController {
 
 	/** {@code status} OPEN (the queue, default) or ALL; newest first, numbered pages (0-based). */
 	@GetMapping("/transfers")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	TransfersBody transfers(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "OPEN") String status, @RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
@@ -435,11 +450,13 @@ class AdminProController {
 	}
 
 	@GetMapping("/plans")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	List<PlanBody> plans(@AuthenticationPrincipal SessionUser principal) {
 		return payments.plans(actor(principal)).stream().map(mapper::plan).toList();
 	}
 
 	@PutMapping("/plans/{code}")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	PlanBody updatePlan(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
 			@Valid @RequestBody PlanBody body) {
 		return mapper.plan(payments.updatePlan(actor(principal), code, body.nameVi(), body.nameEn(), body.priceVnd(),
@@ -451,11 +468,13 @@ class AdminProController {
 	}
 
 	@GetMapping("/promo")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	PromoBody promo(@AuthenticationPrincipal SessionUser principal) {
 		return mapper.promo(payments.promo(actor(principal)));
 	}
 
 	@PutMapping("/promo")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	PromoBody updatePromo(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody PromoBody body) {
 		return mapper.promo(payments.updatePromo(actor(principal), body.planCode(), body.priceVnd(), body.cap(),
 				body.endsAt(), body.active()));
@@ -476,6 +495,7 @@ class AdminProController {
 
 	/** Newest first, numbered pages: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every code. */
 	@GetMapping("/vouchers")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	PageResult<VoucherBody> vouchers(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
@@ -483,6 +503,7 @@ class AdminProController {
 	}
 
 	@PostMapping("/vouchers")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	@ResponseStatus(HttpStatus.CREATED)
 	VoucherBody createVoucher(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody NewVoucherBody body) {
 		return voucher(vouchers.create(actor(principal),
@@ -491,6 +512,7 @@ class AdminProController {
 	}
 
 	@PostMapping("/vouchers/{id}/deactivate")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	VoucherBody deactivateVoucher(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
 		return voucher(vouchers.deactivate(actor(principal), id));
 	}

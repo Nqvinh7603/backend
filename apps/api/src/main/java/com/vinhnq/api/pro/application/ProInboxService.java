@@ -45,7 +45,7 @@ public class ProInboxService {
 
 	@Transactional(readOnly = true)
 	public InboxPage page(Actor actor, InboxQuery query) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		Instant now = clock.instant();
 		List<Key> keys = inbox.page(query, now);
 		Map<Long, AdminOrder> orders = payments.adminByIds(ids(keys, "ORDER"))

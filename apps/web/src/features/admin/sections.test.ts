@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Actor } from "./rbac";
 import { ADMIN_AREAS, ADMIN_PERMISSIONS, ADMIN_TABS, areaBadges, areaPages, areaPath, areaPermissions, areaTabs, canOpen, isSubPage, LEGACY_ADMIN_PATHS, legacyAdminRedirect, pageHref, pagePath, visibleTabs } from "./sections";
 
-const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "newsletter.send", "content.manage", "comments.moderate", "members.approve"];
+const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "newsletter.send", "content.manage", "comments.moderate", "members.approve", "orders.view", "plans.manage", "analytics.read"];
 const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: ["comments.moderate"] };
 
@@ -13,10 +13,10 @@ describe("areas and tabs (option A: at most two levels)", () => {
   });
 
   it("Given features.manage or menu.manage, Then only their own Access tab opens", () => {
-    expect(areaTabs("access")).toEqual(["features", "menu"]);
+    expect(areaTabs("access")).toEqual(["features", "menu", "roles", "accessAudit"]);
     expect(visibleTabs({ id: 3, permissions: ["features.manage"] }, "access")).toEqual(["features"]);
     expect(visibleTabs({ id: 3, permissions: ["menu.manage"] }, "access")).toEqual(["menu"]);
-    expect(visibleTabs(owner, "access")).toEqual([]);
+    expect(visibleTabs(owner, "access")).toEqual(["roles", "accessAudit"]);
   });
 
   it("Given each page, Then tabs only on Content and Settings; Activity and Sources are sub-pages of Overview", () => {
@@ -55,8 +55,8 @@ describe("areas and tabs (option A: at most two levels)", () => {
   });
 
   it("ADMIN_PERMISSIONS covers exactly the page permissions", () => {
-    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "features.manage", "invites.manage", "members.approve", "menu.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
-    expect(areaPermissions("overview")).toEqual(expect.arrayContaining(["users.read", "members.approve"]));
+    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["analytics.read", "audit.read", "comments.moderate", "content.manage", "contributions.review", "features.manage", "invites.manage", "members.approve", "menu.manage", "newsletter.send", "orders.view", "plans.manage", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
+    expect(areaPermissions("overview")).toEqual(expect.arrayContaining(["analytics.read", "orders.view"]));
     expect(areaPermissions("content").sort()).toEqual(["comments.moderate", "content.manage", "contributions.review"]);
   });
 });
@@ -70,8 +70,10 @@ describe("visibleTabs", () => {
     expect(visibleTabs(moderator, "people")).toEqual([]);
     expect(visibleTabs(moderator, "overview")).toEqual(["overview"]);
   });
-  it("Given roles.assign without roles.manage, Then Roles & invites is still visible (read-only)", () => {
-    expect(visibleTabs({ id: 9, permissions: ["roles.assign"] }, "settings")).toEqual(["access"]);
+  it("Given roles.assign without roles.manage, Then the Roles tab is still visible (read-only); invites need invites.manage", () => {
+    expect(visibleTabs({ id: 9, permissions: ["roles.assign"] }, "access")).toEqual(["roles"]);
+    expect(visibleTabs({ id: 9, permissions: ["roles.assign"] }, "settings")).toEqual([]);
+    expect(visibleTabs({ id: 9, permissions: ["invites.manage"] }, "settings")).toEqual(["access"]);
   });
   it("Given no user or no permissions, Then nothing", () => {
     expect(visibleTabs(null, "people")).toEqual([]);
@@ -113,7 +115,7 @@ describe("legacyAdminRedirect", () => {
     ["/admin/people/newsletter", "/admin/people/?consent=yes"],
     ["/admin/people/admins", "/admin/people/?role=staff"],
     ["/admin/people/invites", "/admin/settings/access/"],
-    ["/admin/people/roles", "/admin/settings/access/"],
+    ["/admin/people/roles", "/admin/access/roles/"],
     ["/admin/payments", "/admin/orders/?kind=order"],
     ["/admin/payments/requests", "/admin/orders/?kind=request"],
     ["/admin/payments/plans", "/admin/settings/"],
@@ -127,7 +129,7 @@ describe("legacyAdminRedirect", () => {
     ["/admin/system/settings", "/admin/settings/system/"],
     ["/admin/system/banner", "/admin/settings/banner/"],
     ["/admin/users", "/admin/people/"],
-    ["/admin/roles", "/admin/settings/access/"],
+    ["/admin/roles", "/admin/access/roles/"],
     ["/admin/invites", "/admin/settings/access/"],
     ["/admin/pro", "/admin/orders/"],
     ["/admin/pro/orders", "/admin/orders/?kind=order"],

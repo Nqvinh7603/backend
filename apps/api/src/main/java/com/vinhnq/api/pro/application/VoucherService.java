@@ -39,14 +39,14 @@ public class VoucherService {
 
 	@Transactional(readOnly = true)
 	public PageResult<Voucher> list(Actor actor, int page, int size) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		return new PageResult<>(vouchers.page(PageResult.offset(page, size), size), page, size, vouchers.count());
 	}
 
 	/** @throws ConflictException when the code exists (also a deactivated one: codes are never reused) */
 	@Transactional
 	public Voucher create(Actor actor, NewVoucher input) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		String code = Voucher.normalize(input.code());
 		int perUser = input.perUserLimit() == null ? 1 : input.perUserLimit();
 		Voucher.validate(code, input.percentOff(), input.amountOffVnd(), input.startsAt(), input.endsAt(),
@@ -69,7 +69,7 @@ public class VoucherService {
 	/** Idempotent. Open orders already priced with it keep their price. */
 	@Transactional
 	public Voucher deactivate(Actor actor, long id) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		if (!vouchers.deactivate(id)) {
 			throw new NotFoundException("No voucher " + id);
 		}

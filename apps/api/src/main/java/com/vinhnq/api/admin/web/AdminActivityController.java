@@ -32,7 +32,7 @@ class AdminActivityController {
 	 * member). Same permission as People. Never cached: the day is still running.
 	 */
 	@GetMapping("/api/admin/activity")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<ActivityDay.Page> day(@RequestParam(required = false) String day,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {

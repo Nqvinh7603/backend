@@ -145,8 +145,12 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <FeaturesPanel locale={locale} />;
     case "menu":
       return <MenuPanel locale={locale} />;
+    case "roles":
+      return <RolesBody locale={locale} user={user} />;
+    case "accessAudit":
+      return <AuditPanel locale={locale} prefixes={ACCESS_AUDIT_PREFIXES} />;
     case "access":
-      return <AccessBody locale={locale} user={user} />;
+      return <InvitesBody locale={locale} user={user} />;
     case "alerts":
       return <AlertsPanel locale={locale} actor={user} />;
     case "audit":
@@ -169,16 +173,19 @@ function PeopleBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
   return <PeoplePanel locale={locale} actor={user} roles={roles} />;
 }
 
-// Phân quyền & lời mời: vai trò (roles.manage / roles.assign) rồi lời mời (invites.manage), mỗi khối hiện theo quyền.
-function AccessBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
+// Thao tác thuộc về quyền truy cập, cho tab Phân quyền › Nhật ký (API lọc theo tiền tố, tối đa năm).
+const ACCESS_AUDIT_PREFIXES = ["feature.", "menu.", "role.", "user.", "invite."];
+
+// Phân quyền › Vai trò: danh sách vai trò và ma trận vai trò × quyền (sửa được với roles.manage).
+function RolesBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
   const roles = useRoles(user);
-  const canRoles = has(user, "roles.manage") || has(user, "roles.assign");
-  return (
-    <div className="flex flex-col gap-10">
-      {canRoles && <RolesBlock locale={locale} user={user} roles={roles.data} error={roles.error} onChanged={roles.reload} />}
-      {has(user, "invites.manage") && <InvitesPanel locale={locale} actor={user} roles={roles.data ?? NO_ROLES} />}
-    </div>
-  );
+  return <RolesBlock locale={locale} user={user} roles={roles.data} error={roles.error} onChanged={roles.reload} />;
+}
+
+// Cài đặt › Lời mời: mời người mới vào với một vai trò (invites.manage).
+function InvitesBody({ locale, user }: { locale: Locale; user: CurrentUser }) {
+  const roles = useRoles(user);
+  return <InvitesPanel locale={locale} actor={user} roles={roles.data ?? NO_ROLES} />;
 }
 
 function RolesBlock({ locale, user, roles, error, onChanged }: { locale: Locale; user: CurrentUser; roles?: AdminRole[]; error?: string; onChanged: () => void }) {
