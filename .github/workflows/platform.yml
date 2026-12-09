@@ -26,7 +26,7 @@ on:
         description: "Số JVM chạy test API song song (mặc định 2)"
         default: "2"
       api_test_jvm_args:
-        description: "Cờ JVM cho các JVM test API (argLine), vd -XX:TieredStopAtLevel=1"
+        description: "Cờ JVM cho các JVM test API (argLine); để trống = mặc định của CI"
         default: ""
 
 permissions:
@@ -104,7 +104,10 @@ jobs:
       - name: Build and test
         env:
           TEST_FORKS: ${{ inputs.api_test_forks || '2' }}
-          TEST_JVM_ARGS: ${{ inputs.api_test_jvm_args || '' }}
+          # Máy build 2 vCPU yếu: JVM test chỉ dùng C1 (không tốn CPU cho C2) + SerialGC (không luồng GC song song). Đo
+          # trên CI: dựng Spring context 92 s → 39 s, cả bước 545 s → 359 s. Máy mạnh (dev) thì C2 lại nhanh hơn, nên
+          # pom.xml không đặt cờ này.
+          TEST_JVM_ARGS: ${{ inputs.api_test_jvm_args || '-XX:TieredStopAtLevel=1 -XX:+UseSerialGC' }}
         run: |
           start=$(date +%s)
           set +e
