@@ -358,3 +358,16 @@ export async function getPostInterviewLinks(locale: Locale, postSlug: string, li
     questions: matches.slice(0, limit).map(({ topic, question }) => ({ title: question.title, href: questionHref(locale, topic.id, question.slug), level: question.level })),
   };
 }
+
+export type QuizText = { slug: string; topic: string; level: QuestionLevel; title: string; question: string; options: string[] };
+
+// Bài Kiểm tra trình độ (09/12/2026): chữ câu trắc nghiệm của đúng các câu API đã rút cho một lượt làm, theo thứ tự đó.
+// Không bao giờ trả vị trí đáp án hay lời giải thích: API giữ đáp án và tự chấm. API chỉ rút câu đang hiện (không ẩn),
+// nên đọc thẳng nội dung, không lọc lại theo bản đồ trạng thái (tránh lệch vài giây khi trạng thái vừa đổi).
+export async function getQuizTexts(locale: Locale, items: { slug: string; topic: string }[]): Promise<QuizText[]> {
+  const topics = await readLocale(locale);
+  return items.flatMap(({ slug, topic }) => {
+    const question = topics.find((item) => item.id === topic)?.questions.find((item) => item.slug === slug);
+    return question?.quiz ? [{ slug, topic, level: question.level, title: question.title, question: question.quiz.question, options: question.quiz.options }] : [];
+  });
+}

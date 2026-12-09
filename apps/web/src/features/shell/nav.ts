@@ -4,6 +4,7 @@ import {
   Code2,
   FileText,
   FolderGit2,
+  Gauge,
   Gift,
   GitPullRequest,
   HandHeart,
@@ -98,6 +99,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "roadmap", label: menu.roadmap, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap"], inBottomBar: true },
         { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
+        // Kiểm tra trình độ (09/12/2026): bài 15 câu miễn phí không cần đăng ký, lối vào cho người mới; trang khoe kết quả /level-test/r/ cũng sáng mục này.
+        { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"] },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
         { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice"] },
         { key: "review-pr", label: menu.reviewPr, href: href("/review-pr/"), icon: GitPullRequest, match: ["/review-pr"], feature: "reviewPr" },

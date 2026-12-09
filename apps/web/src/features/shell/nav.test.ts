@@ -45,7 +45,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "simulations", "exercises", "review-pr", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "level-test", "simulations", "exercises", "review-pr", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -54,6 +54,15 @@ describe("main group", () => {
 
   it("Given /resources/, Then Resources lights up", () => {
     expect(activeKey(groups, "/resources/")).toBe("resources");
+  });
+
+  it("Level test is a public main item right after Interview, lit on its share pages too", () => {
+    const main = groups.find((group) => group.key === "main")!;
+    expect(main.items.find((item) => item.key === "level-test")).toMatchObject({ label: "Kiểm tra trình độ", href: "/level-test/" });
+    expect(main.items.find((item) => item.key === "level-test")?.requiresAuth).toBeUndefined();
+    expect(activeKey(groups, "/level-test/r/abc234xyz9kq/")).toBe("level-test");
+    const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
+    expect(en.items.find((item) => item.key === "level-test")).toMatchObject({ label: "Level test", href: "/en/level-test/" });
   });
 });
 

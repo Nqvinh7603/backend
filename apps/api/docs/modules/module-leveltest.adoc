@@ -1,0 +1,11 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.leveltest`
+|Bean references
+|* `c.v.a.c.application.ContentStatusService` (in Content)
+* `c.v.a.a.application.FunnelService` (in Activation)
+* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.s.config.InternalProperties` (in Shared)
+* `c.v.a.s.config.AppProperties` (in Shared)
+|===

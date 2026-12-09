@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { communityLine, funnelLines, lastDays, rate, type FunnelReport } from "./funnel";
+import { communityLine, funnelLines, lastDays, levelTestLines, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
   it("Given counts, Then the step-to-step rate is rounded and empty steps have no rate", () => {
@@ -57,5 +57,37 @@ describe("funnel", () => {
     expect(line.series.at(-1)).toBe(3);
     expect(funnelLines(report, "2026-12-08").map((item) => item.event)).not.toContain("community_clicked");
     expect(communityLine({ steps: [], details: [], daily: [] }, "2026-12-08")).toMatchObject({ last7: 0, last30: 0, details: [] });
+  });
+});
+
+describe("level test lines", () => {
+  it("Given level test events, Then started → finished → shared / claimed, each rate against its base step", () => {
+    const report: FunnelReport = {
+      steps: [
+        { event: "level_test_started", detail: null, last7: 20, last30: 40 },
+        { event: "level_test_finished", detail: null, last7: 10, last30: 30 },
+        { event: "level_test_shared", detail: null, last7: 2, last30: 3 },
+        { event: "level_test_claimed", detail: null, last7: 5, last30: 6 },
+      ],
+      details: [{ event: "level_test_claimed", detail: "new", last7: 4, last30: 5 }],
+      daily: [{ day: "2026-12-09", event: "level_test_started", subjects: 7 }],
+    };
+    const lines = levelTestLines(report, "2026-12-09");
+    expect(lines.map((line) => line.event)).toEqual(["level_test_started", "level_test_finished", "level_test_shared", "level_test_claimed"]);
+    expect(lines[0]).toMatchObject({ last30: 40, rate7: null, rate30: null });
+    expect(lines[0].series.at(-1)).toBe(7);
+    expect(lines[1]).toMatchObject({ rate7: 50, rate30: 75 });
+    expect(lines[2]).toMatchObject({ rate7: 20, rate30: 10 });
+    expect(lines[3]).toMatchObject({ rate7: 50, rate30: 20, details: [{ detail: "new", last30: 5 }] });
+  });
+
+  it("Given no level test yet, Then four empty lines without rates", () => {
+    const lines = levelTestLines({ steps: [], details: [], daily: [] }, "2026-12-09");
+    expect(lines.map((line) => [line.last30, line.rate30])).toEqual([
+      [0, null],
+      [0, null],
+      [0, null],
+      [0, null],
+    ]);
   });
 });

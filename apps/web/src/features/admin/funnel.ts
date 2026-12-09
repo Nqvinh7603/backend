@@ -58,3 +58,23 @@ export type CommunityLine = Omit<FunnelLine, "event" | "rate7" | "rate30"> & { e
 export function communityLine(report: FunnelReport, today: string): CommunityLine {
   return { event: "community_clicked", ...counts(report, "community_clicked", lastDays(today)) };
 }
+
+// Bài "Kiểm tra trình độ Java backend" (09/12/2026, không cần đăng ký): bắt đầu → nộp bài → chia sẻ, và đăng ký / đăng nhập
+// để mở báo cáo đầy đủ (level_test_claimed, chi tiết new = tài khoản tạo sau khi làm bài, existing = tài khoản cũ).
+// % của "nộp bài" so với "bắt đầu"; "chia sẻ" và "mở báo cáo" cùng so với "nộp bài". Đăng ký theo link ?ref=leveltest thì
+// xem ở trang Nguồn (/admin/sources), không lặp ở đây.
+export const LEVEL_TEST_STEPS = ["level_test_started", "level_test_finished", "level_test_shared", "level_test_claimed"] as const;
+export type LevelTestStep = (typeof LEVEL_TEST_STEPS)[number];
+export type LevelTestLine = Omit<FunnelLine, "event"> & { event: LevelTestStep };
+
+const LEVEL_TEST_BASE: Record<LevelTestStep, LevelTestStep | null> = { level_test_started: null, level_test_finished: "level_test_started", level_test_shared: "level_test_finished", level_test_claimed: "level_test_finished" };
+
+export function levelTestLines(report: FunnelReport, today: string): LevelTestLine[] {
+  const days = lastDays(today);
+  return LEVEL_TEST_STEPS.map((event) => {
+    const line = counts(report, event, days);
+    const base = LEVEL_TEST_BASE[event];
+    const previous = base ? report.steps.find((item) => item.event === base) : undefined;
+    return { event, ...line, rate7: base ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: base ? rate(line.last30, previous?.last30 ?? 0) : null };
+  });
+}

@@ -46,7 +46,18 @@ public enum FunnelEvent {
 	/** Not a funnel step: a gift-code reservation expired unlocked (detail = the code). */
 	GIFT_EXPIRED,
 	/** Not a funnel step, from the browser (08/12/2026): the Discord invite was clicked (detail = footer | home | pro). */
-	COMMUNITY_CLICKED;
+	COMMUNITY_CLICKED,
+	/** Not a funnel step (09/12/2026): the free level test was started (detail = guest | member), by the API. */
+	LEVEL_TEST_STARTED,
+	/** Not a funnel step: a level test was finished (detail = junior | middle | senior), by the API. */
+	LEVEL_TEST_FINISHED,
+	/** Not a funnel step: a level test result was shared for the first time (detail = guest | member), by the API. */
+	LEVEL_TEST_SHARED,
+	/**
+	 * Not a funnel step: a guest's level test was claimed after signing in to unlock the full report (detail = new for
+	 * an account created after the test started, existing otherwise), by the API.
+	 */
+	LEVEL_TEST_CLAIMED;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 

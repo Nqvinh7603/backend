@@ -13,6 +13,7 @@ import com.vinhnq.api.content.domain.ContentType;
 import com.vinhnq.api.content.domain.FreeQuestion;
 import com.vinhnq.api.content.domain.GroupFacet;
 import com.vinhnq.api.content.domain.Lang;
+import com.vinhnq.api.content.domain.QuizQuestion;
 import com.vinhnq.api.content.domain.StatusOverride;
 import com.vinhnq.api.content.domain.Visibility;
 import java.sql.ResultSet;
@@ -177,9 +178,9 @@ public class ContentRepository {
 		MapSqlParameterSource[] rows = items.stream().map(ContentRepository::catalogParams).toArray(MapSqlParameterSource[]::new);
 		batch.batchUpdate("""
 				insert into content_item (content_type, slug, title_vi, title_en, group_key, group_label, sort_date,
-				    sort_title, fm_status, fm_featured, fm_publish_at, fm_access, level)
+				    sort_title, fm_status, fm_featured, fm_publish_at, fm_access, level, quiz_answer)
 				values (:type, :slug, :titleVi, :titleEn, :group, :groupLabel, :date, :sortTitle, :fmStatus, :fmFeatured,
-				    :fmPublishAt, :fmAccess, :level)""", rows);
+				    :fmPublishAt, :fmAccess, :level, :quizAnswer)""", rows);
 		jdbc.sql("update content_state set catalog_hash = :hash, catalog_at = now() where id = 1").param("hash", hash).update();
 	}
 
@@ -346,6 +347,34 @@ public class ContentRepository {
 			.list();
 	}
 
+	/**
+	 * Questions with a graded quiz that anyone may be asked in the free level test: published in both languages (same
+	 * rules as {@link #freeQuestions}) whatever their access, with a title in both languages. Only slugs, levels and the
+	 * right option leave this method; the quiz text stays in the web app. Ordered by slug.
+	 */
+	public List<QuizQuestion> quizQuestions(Instant now) {
+		return jdbc.sql("""
+				select i.slug, i.group_key, i.title_vi, i.title_en, i.level, i.quiz_answer,
+				       coalesce(s.access, i.fm_access, 'pro') as access
+				from content_item i
+				left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
+				where i.content_type = 'question' and i.title_vi is not null and i.title_en is not null
+				  and i.quiz_answer is not null and i.level is not null
+				  and %s = 'published'
+				  and (%s is null or %s <= :now)
+				  and not exists (select 1 from content_status x
+				                  where x.content_type = 'question' and x.slug = i.slug and x.lang <> '*'
+				                    and ((x.status is not null and x.status <> 'published')
+				                      or (x.publish_at is not null and x.publish_at > :now)))
+				order by i.slug
+				""".formatted(EFF_STATUS, EFF_PUBLISH, EFF_PUBLISH))
+			.param("now", Timestamp.from(now))
+			.query((rs, n) -> new QuizQuestion(rs.getString("slug"), rs.getString("group_key"), rs.getString("title_vi"),
+					rs.getString("title_en"), rs.getString("level"), Access.fromKey(rs.getString("access")),
+					rs.getInt("quiz_answer")))
+			.list();
+	}
+
 	/** Titles and topic of one question, whatever its access (a stored challenge keeps showing after a change). */
 	public Optional<FreeQuestion> question(String slug) {
 		return jdbc.sql("select slug, group_key, title_vi, title_en, level from content_item where content_type = 'question' and slug = :slug")
@@ -413,14 +442,16 @@ public class ContentRepository {
 			.addValue("fmFeatured", item.fmFeatured())
 			.addValue("fmPublishAt", item.fmPublishAt() == null ? null : Timestamp.from(item.fmPublishAt()))
 			.addValue("fmAccess", item.fmAccess() == null ? null : item.fmAccess().key())
-			.addValue("level", item.level());
+			.addValue("level", item.level())
+			.addValue("quizAnswer", item.quizAnswer());
 	}
 
 	private static CatalogItem catalogItem(ResultSet rs) throws SQLException {
 		return new CatalogItem(new ContentKey(ContentType.fromKey(rs.getString("content_type")), rs.getString("slug")),
 				rs.getString("title_vi"), rs.getString("title_en"), rs.getString("group_key"), rs.getString("group_label"),
 				instant(rs, "sort_date"), visibility(rs.getString("fm_status")), rs.getBoolean("fm_featured"),
-				instant(rs, "fm_publish_at"), access(rs.getString("fm_access")), rs.getString("level"));
+				instant(rs, "fm_publish_at"), access(rs.getString("fm_access")), rs.getString("level"),
+				(Integer) rs.getObject("quiz_answer", Integer.class));
 	}
 
 	private static StatusOverride override(ResultSet rs, int rowNum) throws SQLException {
