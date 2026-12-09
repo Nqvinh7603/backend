@@ -77,6 +77,8 @@ class AdminProController {
 
 	private final ProInboxService inbox;
 
+	private final com.vinhnq.api.pro.application.MaxLaunchService launches;
+
 	record Page<T>(List<T> items, String nextCursor) {
 
 		static <S, T> Page<T> of(KeysetPage<S> page, java.util.function.Function<S, T> mapper) {
@@ -120,8 +122,9 @@ class AdminProController {
 
 	// --- members, grants, views -------------------------------------------------------------------------------
 
+	/** {@code plan}: PRO or MAX. */
 	record MemberBody(long id, UserBody user, String source, Instant startsAt, Instant expiresAt, String grantedByEmail,
-			String note, Instant createdAt) {
+			String note, Instant createdAt, String plan) {
 	}
 
 	@GetMapping("/members")
@@ -138,6 +141,77 @@ class AdminProController {
 	 */
 	record GrantBody(@NotBlank @Size(max = 320) String email, LocalDate expiresAt, @Size(max = 500) String note,
 			@Size(max = 300) String message, @JsonProperty("notify") Boolean sendMail) {
+	}
+
+	/**
+	 * Gives {@code days} of Max on top of the member's Pro (their Pro is frozen meanwhile, then resumes).
+	 * @param sendMail like {@link GrantBody}
+	 */
+	record MaxGrantBody(@NotBlank @Size(max = 320) String email, @NotNull @jakarta.validation.constraints.Min(1)
+			@jakarta.validation.constraints.Max(366) Integer days, @Size(max = 500) String note,
+			@Size(max = 300) String message, @JsonProperty("notify") Boolean sendMail) {
+	}
+
+	/** @param maxUntil the end of the member's Max after the grant */
+	record MaxGrantedBody(long userId, String email, Instant maxUntil, boolean mailed) {
+	}
+
+	@PostMapping("/grants/max")
+	@ResponseStatus(HttpStatus.CREATED)
+	MaxGrantedBody grantMax(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody MaxGrantBody body) {
+		ProAdminService.MaxGranted granted = admin.grantMax(actor(principal), body.email(), body.days(), body.note(),
+				body.message(), !Boolean.FALSE.equals(body.sendMail()));
+		return new MaxGrantedBody(granted.user().id(), granted.user().email(), granted.maxUntil(), granted.mailed());
+	}
+
+	/**
+	 * One period of the member's access ledger. {@code shifted}: times this Pro period was moved by a Max grant
+	 * (frozen while Max ran).
+	 */
+	record PeriodBody(long id, String plan, String source, Instant startsAt, Instant expiresAt, Instant revokedAt,
+			Long orderId, String note, boolean active, int shifted) {
+	}
+
+	/**
+	 * The member's access now and every period: "Max đến X, sau đó Pro N ngày đến Y". {@code accessUntil} null with
+	 * {@code lifetime} = Pro with no end.
+	 */
+	record AccessBody(boolean max, Instant maxUntil, boolean proAfterMax, long proAfterMaxDays,
+			Instant proAfterMaxUntil, boolean active, boolean lifetime, Instant accessUntil, List<PeriodBody> periods) {
+	}
+
+	@GetMapping("/users/{userId}/timeline")
+	AccessBody accessTimeline(@AuthenticationPrincipal SessionUser principal, @PathVariable long userId) {
+		ProAdminService.Timeline t = admin.timeline(actor(principal), userId);
+		var now = t.now();
+		List<PeriodBody> periods = t.periods().stream().map(e -> new PeriodBody(e.id(), e.plan().name(),
+				e.source().name(), e.startsAt(), e.expiresAt(), e.revokedAt(), e.orderId(), e.note(), e.isActive(now.now()),
+				t.shifts().getOrDefault(e.id(), 0))).toList();
+		return new AccessBody(now.max(), now.maxUntil(), now.proAfterMax(), now.frozenProDays(),
+				now.proAfterMaxUntil(), now.active(), now.lifetime(), now.accessUntil(), periods);
+	}
+
+	/** {@code enabled}: Max is on sale and visible to everyone; {@code launchedAt}: first switch-on (offer start). */
+	record MaxLaunchBody(boolean enabled, Instant launchedAt, Instant offerEndsAt) {
+	}
+
+	record MaxLaunchInput(@NotNull Boolean enabled) {
+	}
+
+	@GetMapping("/max-launch")
+	MaxLaunchBody maxLaunch() {
+		return launchBody(launches.state());
+	}
+
+	/** Owner only (403 for other admins). */
+	@PutMapping("/max-launch")
+	MaxLaunchBody setMaxLaunch(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody MaxLaunchInput body) {
+		return launchBody(launches.set(actor(principal), body.enabled()));
+	}
+
+	private static MaxLaunchBody launchBody(com.vinhnq.api.pro.domain.MaxLaunch launch) {
+		return new MaxLaunchBody(launch.enabled(), launch.launchedAt(), launch.launchedAt() == null ? null
+				: launch.launchedAt().plus(com.vinhnq.api.pro.domain.MaxLaunch.PROMO_LENGTH));
 	}
 
 	/** @param mailed the user was emailed (notify on and the grant changed their Pro) */
@@ -253,7 +327,7 @@ class AdminProController {
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef,
-			int bonusMonths) {
+			int bonusMonths, String tier, boolean lifetimeDiscount) {
 	}
 
 	@GetMapping("/orders")
@@ -357,7 +431,7 @@ class AdminProController {
 	/** {@code days} (read only) > 0: a day-based plan; its {@code months} stays 0 whatever a PUT sends. */
 	record PlanBody(String code, @NotBlank @Size(max = 80) String nameVi, @NotBlank @Size(max = 80) String nameEn,
 			@NotNull Integer priceVnd, @NotNull Integer months, Integer days, @NotNull Boolean active, Boolean lifetime,
-			java.time.Instant availableFrom, Integer nextPriceVnd, java.time.Instant nextPriceFrom) {
+			java.time.Instant availableFrom, Integer nextPriceVnd, java.time.Instant nextPriceFrom, String tier) {
 	}
 
 	@GetMapping("/plans")

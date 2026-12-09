@@ -6,16 +6,31 @@ import java.time.Instant;
  * A bank-transfer order; {@code code} is the transfer memo. The amount is fixed when the order is created, after
  * the promo or the voucher ({@code voucherCode}, null = none), so the bank feed matches the discounted amount.
  * It lasts {@code months} + {@code days} (one of them is 0: the plan's duration when ordered).
- * {@code bonusMonths}: extra months granted on top of {@code months} (launch week), 0 = none.
+ * {@code bonusMonths}: extra months granted on top of {@code months} (launch week), 0 = none. {@code tier}: the plan's
+ * tier when ordered; {@code lifetimeDiscount}: a Max order priced with the lifetime-Pro member discount.
  */
 public record PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd,
 		int months, boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 		Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
-		String voucherCode, int bonusMonths, int days) {
+		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount) {
 
-	/** {@code promo}, {@code voucher} or null: the discount this order was priced with. */
+	/** A Pro order (every order before Max). */
+	public PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd, int months,
+			boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
+			Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
+			String voucherCode, int bonusMonths, int days) {
+		this(id, code, userId, planCode, amountVnd, regularVnd, months, promo, status, createdAt, expiresAt, claimedAt,
+				confirmedAt, confirmedBy, cancelledAt, cancelReason, providerRef, voucherCode, bonusMonths, days,
+				PlanTier.PRO, false);
+	}
+
+	/** {@code promo}, {@code voucher}, {@code lifetime} or null: the discount this order was priced with. */
 	public String discount() {
-		return voucherCode != null ? "voucher" : promo ? "promo" : null;
+		return voucherCode != null ? "voucher" : promo ? "promo" : lifetimeDiscount ? "lifetime" : null;
+	}
+
+	public boolean isMax() {
+		return tier == PlanTier.MAX;
 	}
 
 }
