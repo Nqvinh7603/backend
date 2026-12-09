@@ -9,8 +9,8 @@ import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
 
 const TEXT = {
-  vi: { title: "Gói và quyền lợi", lead: "So sánh Khách, Thành viên và Pro. Tạo tài khoản là miễn phí; Pro mở thêm câu chuyên sâu, phỏng vấn thử và chấm bài tự động.", meta: "So sánh gói SteelReed: đọc thử miễn phí không cần tài khoản, thành viên miễn phí, và Pro cho câu phỏng vấn Java backend chuyên sâu." },
-  en: { title: "Plans and features", lead: "Compare Guest, Member and Pro. An account is free; Pro adds in-depth questions, mock interviews and automatic grading.", meta: "Compare SteelReed plans: try it free without an account, free membership, and Pro for in-depth Java backend interview questions." },
+  vi: { title: "Gói và quyền lợi", lead: "Tạo tài khoản là miễn phí. Pro mở thêm câu chuyên sâu, phỏng vấn thử và chấm bài tự động.", meta: "So sánh gói SteelReed: đọc thử miễn phí không cần tài khoản, thành viên miễn phí, và Pro cho câu phỏng vấn Java backend chuyên sâu." },
+  en: { title: "Plans and features", lead: "An account is free. Pro adds in-depth questions, mock interviews and automatic grading.", meta: "Compare SteelReed plans: try it free without an account, free membership, and Pro for in-depth Java backend interview questions." },
 };
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/pro">): Promise<Metadata> {
