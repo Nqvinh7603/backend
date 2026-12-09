@@ -1,0 +1,60 @@
+---
+title: "What's new in Java 25 LTS compared with Java 21 that a backend developer should know?"
+level: junior
+access: pro
+order: 1010
+subtopic: performance-upgrades
+tags: [java-25, java-21, lts, jep]
+posts: [nang-java-21-len-25, java-17-21-record-sealed-pattern-matching]
+related: [java-lts-versions-and-distributions, java-8-to-21-upgrade, stream-gatherers-java-24]
+quiz:
+  question: "A team on Java 21 asks what they'll have to change most when moving to 25. What's the best answer?"
+  options:
+    - "Rename every `javax.*` to `jakarta.*`, like the move to Java 17"
+    - "Almost no syntax changes; the gains are at runtime, so check JVM flags and old libraries"
+    - "Rewrite thread pools, because Java 25 removed `ExecutorService`"
+    - "Turn on `--enable-preview`, since every new Java 25 feature is a preview"
+  answer: 1
+  why: "Going from 21 to 25 has no namespace rename and no big API removals. Most of the benefit is at runtime (no pinning, AOT cache, compact headers); what breaks is removed JVM flags and libraries using `sun.misc.Unsafe`."
+---
+
+## Short answer
+
+Java 25 (9/2025) is the **LTS after 21**. Code barely changes; the gains are at **runtime**: no pinning, faster startup, a smaller heap.
+
+| Area | What's new (release it became final) |
+| --- | --- |
+| Runtime | no pinning (24), AOT cache (24–25), compact object headers (25) |
+| APIs | Stream Gatherers (24), ScopedValue (25), FFM API (22) |
+| Language | `_` variables (22), code before `super(...)` (25), `void main()` without a class (25) |
+
+**3 points to say:**
+
+1. LTS releases: 8, 11, 17, 21, 25.
+2. The gains are at runtime, not in syntax.
+3. Structured concurrency is still a preview.
+
+## 1. What do the language changes look like?
+
+Like a phone upgrade: faster, longer battery, a few new shortcuts.
+
+```java
+for (var _ : items) count++;              // unused variable: _ (Java 22)
+
+Child(String s) {
+    if (s.isBlank()) throw new IllegalArgumentException();
+    super(s.trim());                      // validate before super (Java 25)
+}
+```
+
+## 2. What breaks when you upgrade?
+
+- **Old JVM flags**: `-XX:+ZGenerational` is ignored; the Security Manager is permanently disabled since 24.
+- **Old libraries** calling `sun.misc.Unsafe`: JDK 24+ prints a warning; upgrade the library.
+- **Previews**: `StructuredTaskScope` needs `--enable-preview`, and its API still changes.
+
+## Follow-up questions
+
+- **Why wait for an LTS?** A non-LTS release gets 6 months of fixes; an LTS gets years.
+- **Which Java does Spring Boot 4 need?** At least 17, and it runs well on 25.
+- **Trap:** "Java 25 added virtual threads." They've been final since 21; 24 removed pinning on `synchronized`.
