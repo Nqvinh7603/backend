@@ -1,0 +1,122 @@
+{
+  "order": 15,
+  "level": "mid",
+  "topic": "performance",
+  "minutes": 12,
+  "title": {
+    "vi": "Tìm kiếm đơn hàng cho merchant",
+    "en": "Order search for merchants"
+  },
+  "pr": {
+    "number": 468,
+    "branch": "agent/merchant-order-search",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(orders): merchant order search with status filter and paging"
+  },
+  "files": [
+    "src/main/java/com/example/orders/MerchantOrderController.java",
+    "src/main/java/com/example/orders/CustomerOrderRepository.java",
+    "src/main/java/com/example/orders/OrderSummary.java",
+    "src/main/resources/db/migration/V23__order_search_indexes.sql"
+  ],
+  "issues": [
+    {
+      "id": "missing-composite-index",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/resources/db/migration/V23__order_search_indexes.sql",
+      "related": [
+        {
+          "ref": "sql-queries/composite-index-leftmost-prefix",
+          "title": {
+            "vi": "Composite index (a, b, c) phục vụ được những truy vấn nào, và nên xếp thứ tự cột thế nào?",
+            "en": "Which queries can a composite index (a, b, c) serve, and how should you order its columns?"
+          }
+        },
+        {
+          "ref": "sql-queries/how-to-choose-indexes",
+          "title": {
+            "vi": "Bạn đánh index cho một bảng như thế nào: dựa vào đâu, đánh cột nào, bao nhiêu là đủ?",
+            "en": "How do you index a table: what do you base it on, which columns, and how many is enough?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "leading-wildcard",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/CustomerOrderRepository.java",
+      "related": [
+        {
+          "ref": "sql-queries/why-index-not-used-sargable-query",
+          "title": {
+            "vi": "Vì sao có index mà truy vấn vẫn Seq Scan? Seq Scan có phải luôn xấu?",
+            "en": "Why does a query still do a Seq Scan despite an index, and is a Seq Scan always bad?"
+          }
+        },
+        {
+          "ref": "sql-queries/postgresql-index-types-gin-gist-brin",
+          "title": {
+            "vi": "Ngoài B-tree, PostgreSQL có những loại index nào (Hash, GIN, GiST, BRIN) và dùng khi nào?",
+            "en": "Besides B-tree, what index types does PostgreSQL offer (Hash, GIN, GiST, BRIN), and when?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "offset-and-count",
+      "categories": [
+        "PERFORMANCE"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/CustomerOrderRepository.java",
+      "related": [
+        {
+          "ref": "sql-queries/offset-vs-keyset-pagination",
+          "title": {
+            "vi": "LIMIT và OFFSET dùng để làm gì? Vì sao OFFSET lớn chậm và thay bằng gì?",
+            "en": "What are LIMIT and OFFSET for? Why is a large OFFSET slow, and what do you use instead?"
+          }
+        },
+        {
+          "ref": "jpa-hibernate/spring-data-pagination-pageable",
+          "title": {
+            "vi": "Phân trang trong Spring Data hoạt động thế nào? Page khác Slice ra sao?",
+            "en": "How does pagination work in Spring Data? How is Page different from Slice?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbounded-page-size",
+      "categories": [
+        "PERFORMANCE",
+        "SECURITY"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/orders/MerchantOrderController.java",
+      "related": [
+        {
+          "ref": "sql-queries/slow-search-pagination-large-table",
+          "title": {
+            "vi": "Trang danh sách tìm kiếm bằng LIKE và phân trang chạy chậm khi bảng lớn, bạn xử lý thế nào?",
+            "en": "A list page with LIKE search and pagination gets slow on a large table. How do you fix it?"
+          }
+        },
+        {
+          "ref": "web-api/bean-validation-request-dto",
+          "title": {
+            "vi": "Validate request DTO trong Spring thế nào, và vì sao validation ở tầng API chưa đủ?",
+            "en": "How do you validate request DTOs in Spring, and why is API-level validation not enough?"
+          }
+        }
+      ]
+    }
+  ]
+}

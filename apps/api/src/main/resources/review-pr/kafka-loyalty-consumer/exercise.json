@@ -1,5 +1,5 @@
 {
-  "order": 6,
+  "order": 22,
   "level": "senior",
   "topic": "messaging-kafka",
   "minutes": 15,
@@ -25,6 +25,7 @@
       "categories": [
         "BUG"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/loyalty/OrderPaidListener.java",
       "related": [
         {
@@ -56,6 +57,7 @@
         "BUG",
         "DESIGN"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/loyalty/LoyaltyService.java",
       "related": [
         {
@@ -80,6 +82,7 @@
         "BUG",
         "DESIGN"
       ],
+      "severity": "MEDIUM",
       "fixFile": "src/main/java/com/example/loyalty/OrderPaidListener.java",
       "related": [
         {

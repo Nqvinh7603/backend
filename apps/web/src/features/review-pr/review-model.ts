@@ -1,4 +1,4 @@
-import { MAX_MARK_LINES, type GradedReview, type Mark, type ReviewCategory, type ReviewFile } from "./types";
+import { MAX_MARK_LINES, MAX_SUMMARY, type DiffLine, type GradedIssue, type GradedReview, type Mark, type ReviewCategory, type ReviewDecision, type ReviewFile, type Severity } from "./types";
 
 // Phần thuần của màn review (không React): dòng nào bấm được, đi j/k, nhận xét nào nằm ở dòng nào, gói bài nộp,
 // đoạn văn kiểu Markdown tối giản của mô tả PR và lời giải.
@@ -40,12 +40,18 @@ export function isMarked(marks: Mark[], file: string, line: number) {
   return marks.some((m) => m.file === file && line >= m.from && line <= m.to);
 }
 
-// Bản nộp: ghi chú rỗng thì bỏ, thứ tự giữ như người học thêm (kết quả chấm trả verdict theo chỉ số này).
-export function toSubmission(marks: Mark[]) {
-  return { marks: marks.map(({ file, from, to, category, note }) => ({ file, from, to, category, note: note.trim() || undefined })) };
+// Bản nộp: ghi chú rỗng thì bỏ, thứ tự giữ như người học thêm (kết quả chấm trả verdict theo chỉ số này). Quyết định
+// (Approve / Request changes) và tóm tắt đi kèm như nút "Submit review" của GitHub; tóm tắt rỗng thì bỏ.
+export function toSubmission(marks: Mark[], decision?: ReviewDecision, summary = "") {
+  const trimmed = summary.trim().slice(0, MAX_SUMMARY);
+  return {
+    marks: marks.map(({ file, from, to, category, note }) => ({ file, from, to, category, note: note.trim() || undefined })),
+    ...(decision ? { decision } : {}),
+    ...(trimmed ? { summary: trimmed } : {}),
+  };
 }
 
-// Số 1–4 trên bàn phím → loại lỗi theo thứ tự hiện trên màn.
+// Số 1–5 trên bàn phím → loại lỗi theo thứ tự hiện trên màn.
 export function categoryForKey(key: string, order: readonly ReviewCategory[]): ReviewCategory | null {
   const n = Number(key);
   return Number.isInteger(n) && n >= 1 && n <= order.length ? order[n - 1] : null;
@@ -134,5 +140,114 @@ export function saveDraft(slug: string, marks: Mark[]) {
     else window.localStorage.removeItem(DRAFT_PREFIX + slug);
   } catch {
     // Chế độ riêng tư hay bị chặn lưu: review vẫn làm được, chỉ không giữ qua lần tải lại.
+  }
+}
+
+// Split view như GitHub: dòng giữ nguyên nằm cả hai bên; trong một khối thay đổi, dòng xoá thứ i đứng cạnh dòng thêm thứ i
+// (khối lệch thì bên ngắn hơn để trống). GAP chiếm cả hàng.
+export type SplitRow = { kind: "gap"; skipped: number } | { kind: "pair"; left: DiffLine | null; right: DiffLine | null };
+
+export function splitRows(lines: DiffLine[]): SplitRow[] {
+  const rows: SplitRow[] = [];
+  let dels: DiffLine[] = [];
+  let adds: DiffLine[] = [];
+  const flush = () => {
+    for (let i = 0; i < Math.max(dels.length, adds.length); i++) rows.push({ kind: "pair", left: dels[i] ?? null, right: adds[i] ?? null });
+    dels = [];
+    adds = [];
+  };
+  for (const line of lines) {
+    if (line.kind === "DEL") {
+      // Dòng xoá sau dòng thêm là khối mới (git in xoá trước thêm trong cùng một thay đổi).
+      if (adds.length) flush();
+      dels.push(line);
+    } else if (line.kind === "ADD") adds.push(line);
+    else {
+      flush();
+      rows.push(line.kind === "GAP" ? { kind: "gap", skipped: line.skipped ?? 0 } : { kind: "pair", left: line, right: line });
+    }
+  }
+  flush();
+  return rows;
+}
+
+// Cây file kiểu GitHub: gom theo thư mục, bỏ phần thư mục chung của mọi file (src/main/java/com/example/…) cho gọn.
+export type TreeGroup = { dir: string; files: { path: string; name: string }[] };
+
+export function fileTree(paths: string[]): { root: string; groups: TreeGroup[] } {
+  const dirOf = (path: string) => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "");
+  const dirs = paths.map(dirOf);
+  let root = dirs[0] ?? "";
+  for (const dir of dirs) {
+    while (root && dir !== root && !dir.startsWith(`${root}/`)) root = root.includes("/") ? root.slice(0, root.lastIndexOf("/")) : "";
+  }
+  const groups: TreeGroup[] = [];
+  for (const path of paths) {
+    const dir = dirOf(path);
+    const rel = root ? dir.slice(root.length).replace(/^\//, "") : dir;
+    let group = groups.find((g) => g.dir === rel);
+    if (!group) {
+      group = { dir: rel, files: [] };
+      groups.push(group);
+    }
+    group.files.push({ path, name: path.slice(dir ? dir.length + 1 : 0) });
+  }
+  return { root, groups };
+}
+
+// ] / [: file kế / trước (vòng lại ở hai đầu).
+export function stepFile(paths: string[], current: string | null, delta: 1 | -1): string | null {
+  if (!paths.length) return null;
+  const index = current ? paths.indexOf(current) : -1;
+  if (index < 0) return delta === 1 ? paths[0] : paths[paths.length - 1];
+  return paths[(index + delta + paths.length) % paths.length];
+}
+
+// Nhận xét kiểu "senior" gắn vào dòng cuối của mỗi vị trí lỗi (một lỗi ở hai chỗ thì hiện ở cả hai).
+export function issuesEndingAt(result: GradedReview | null, file: string, line: number): GradedIssue[] {
+  return (result?.issues ?? []).filter((issue) => issue.locations.some((l) => l.file === file && l.to === line));
+}
+
+// Mỗi file: bao nhiêu nhận xét của mình; sau khi chấm, bao nhiêu lỗi nằm trong file và bao nhiêu bị bỏ sót.
+export function fileSummary(path: string, marks: Mark[], result: GradedReview | null) {
+  const issues = (result?.issues ?? []).filter((issue) => issue.locations.some((l) => l.file === path));
+  return { marks: marks.filter((m) => m.file === path).length, issues: issues.length, missed: issues.filter((i) => i.status === "MISSED").length };
+}
+
+// Kết quả: lỗi nặng trước, cùng mức thì bỏ sót trước (cần đọc nhất), rồi theo thứ tự trong PR.
+const SEVERITY_RANK: Record<Severity, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
+export function orderIssues(issues: GradedIssue[]): GradedIssue[] {
+  const statusRank = { MISSED: 0, PARTIAL: 1, FOUND: 2 } as const;
+  return issues
+    .map((issue, index) => ({ issue, index }))
+    .sort((a, b) => SEVERITY_RANK[a.issue.severity] - SEVERITY_RANK[b.issue.severity] || statusRank[a.issue.status] - statusRank[b.issue.status] || a.index - b.index)
+    .map(({ issue }) => issue);
+}
+
+// Quyết định có đúng không: duyệt một PR có lỗi HIGH là sai (bị trừ điểm); Request changes luôn chấp nhận được.
+export type DecisionFeedback = "right" | "approved-blocker" | "either" | "none";
+export function decisionFeedback(result: GradedReview): DecisionFeedback {
+  if (!result.decision) return "none";
+  if (result.decisionPenalty > 0) return "approved-blocker";
+  return result.expectedDecision ? "right" : "either";
+}
+
+// Unified / Split: nhớ theo trình duyệt (tiện ích, lỗi storage thì về Unified).
+const DIFF_MODE_KEY = "sr_review_pr_diff_mode";
+export type DiffMode = "unified" | "split";
+
+export function loadDiffMode(): DiffMode {
+  try {
+    return window.localStorage.getItem(DIFF_MODE_KEY) === "split" ? "split" : "unified";
+  } catch {
+    return "unified";
+  }
+}
+
+export function saveDiffMode(mode: DiffMode) {
+  try {
+    window.localStorage.setItem(DIFF_MODE_KEY, mode);
+  } catch {
+    // Không lưu được thì lần sau mở lại là Unified.
   }
 }

@@ -1,0 +1,90 @@
+{
+  "order": 30,
+  "level": "senior",
+  "topic": "ai-pitfalls",
+  "minutes": 12,
+  "title": {
+    "vi": "AI \"tối ưu hiệu năng\" export hoá đơn bằng parallelStream",
+    "en": "AI \"performance optimization\" of an invoice export with parallelStream"
+  },
+  "pr": {
+    "number": 768,
+    "branch": "agent/faster-invoice-export",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "perf(export): build invoice export rows in parallel, add CSV endpoint"
+  },
+  "files": [
+    "src/main/java/com/example/export/InvoiceExportService.java",
+    "src/main/java/com/example/export/InvoiceExportController.java",
+    "src/main/java/com/example/export/ExportRow.java"
+  ],
+  "issues": [
+    {
+      "id": "unsafe-arraylist-add",
+      "categories": ["BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/export/InvoiceExportService.java",
+      "related": [
+        {
+          "ref": "java-core/parallel-stream-and-stream-performance",
+          "title": {
+            "vi": "Stream có chậm hơn vòng for không? Khi nào dùng parallel stream ở backend?",
+            "en": "Are streams slower than for loops? When would you use parallel streams in a backend?"
+          }
+        },
+        {
+          "ref": "collections-dsa/thread-safe-collections-java",
+          "title": {
+            "vi": "HashMap, Hashtable, synchronizedMap, ConcurrentHashMap và CopyOnWriteArrayList khác nhau thế nào khi dùng đa luồng?",
+            "en": "How do HashMap, Hashtable, synchronizedMap, ConcurrentHashMap and CopyOnWriteArrayList differ under concurrency?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "shared-date-format",
+      "categories": ["BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/export/InvoiceExportService.java",
+      "related": [
+        {
+          "ref": "java-core/java-time-vs-legacy-date",
+          "title": {
+            "vi": "Vì sao java.time thay cho Date và Calendar? Dùng LocalDate, LocalDateTime, Instant thế nào?",
+            "en": "Why did java.time replace Date and Calendar? How do you use LocalDate, LocalDateTime and Instant?"
+          }
+        },
+        {
+          "ref": "spring-boot/spring-bean-scopes-singleton-thread-safety",
+          "title": {
+            "vi": "Spring có những bean scope nào? Bean singleton có thread-safe không?",
+            "en": "What bean scopes does Spring have? Is a singleton bean thread-safe?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "blocking-calls-common-pool",
+      "categories": ["PERFORMANCE", "DESIGN"],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/export/InvoiceExportService.java",
+      "related": [
+        {
+          "ref": "java-core/parallel-stream-and-stream-performance",
+          "title": {
+            "vi": "Stream có chậm hơn vòng for không? Khi nào dùng parallel stream ở backend?",
+            "en": "Are streams slower than for loops? When would you use parallel streams in a backend?"
+          }
+        },
+        {
+          "ref": "concurrency/completablefuture-parallel-calls-timeout",
+          "title": {
+            "vi": "API gọi song song ba service, một cái thỉnh thoảng treo. Bạn thiết kế thế nào?",
+            "en": "Your API calls three services in parallel and one occasionally hangs. How do you design it?"
+          }
+        }
+      ]
+    }
+  ]
+}

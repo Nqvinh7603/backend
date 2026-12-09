@@ -9,7 +9,7 @@ import java.util.Optional;
  * result.
  */
 public record ReviewExercise(String slug, int order, Level level, String topic, int minutes, Text title,
-		PullRequest pr, List<ReviewFile> files, List<PlantedIssue> issues) {
+		PullRequest pr, List<ReviewFile> files, List<PlantedIssue> issues, Text seniorReview) {
 
 	public enum Level {
 
@@ -45,10 +45,11 @@ public record ReviewExercise(String slug, int order, Level level, String topic, 
 	/**
 	 * @param categories accepted tags, the first one is the expected answer (others are defensible too, so they earn
 	 * full credit)
+	 * @param severity how bad it is; weighs the score (HIGH 3, MEDIUM 2, LOW 1)
 	 * @param fix the corrected code (a snippet, shown after submitting)
 	 */
-	public record PlantedIssue(String id, List<ReviewCategory> categories, List<Location> locations, Text title,
-			Text explanation, String fixFile, String fix, List<RelatedQuestion> related) {
+	public record PlantedIssue(String id, List<ReviewCategory> categories, Severity severity, List<Location> locations,
+			Text title, Text explanation, String fixFile, String fix, List<RelatedQuestion> related) {
 
 		public ReviewCategory category() {
 			return categories.getFirst();
@@ -58,6 +59,11 @@ public record ReviewExercise(String slug, int order, Level level, String topic, 
 			return categories.contains(category);
 		}
 
+	}
+
+	/** A HIGH issue blocks the merge: the right call is "Request changes". */
+	public boolean hasBlocker() {
+		return issues.stream().anyMatch(i -> i.severity() == Severity.HIGH);
 	}
 
 	public Optional<ReviewFile> file(String path) {

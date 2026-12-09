@@ -1,0 +1,125 @@
+{
+  "order": 13,
+  "level": "mid",
+  "topic": "web-api",
+  "minutes": 12,
+  "title": {
+    "vi": "Idempotency-Key cho API thanh toán",
+    "en": "Idempotency-Key for the payment API"
+  },
+  "pr": {
+    "number": 352,
+    "branch": "agent/payment-idempotency-key",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(payment): support Idempotency-Key on POST /api/payments"
+  },
+  "files": [
+    "src/main/java/com/example/payment/PaymentService.java",
+    "src/main/java/com/example/payment/IdempotencyRecordRepository.java",
+    "src/main/java/com/example/payment/IdempotencyRecord.java",
+    "src/main/resources/db/migration/V14__idempotency_record.sql"
+  ],
+  "issues": [
+    {
+      "id": "check-then-insert",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/resources/db/migration/V14__idempotency_record.sql",
+      "related": [
+        {
+          "ref": "web-api/idempotency-key-rest-api",
+          "title": {
+            "vi": "Làm sao để client retry POST tạo đơn hàng mà không tạo trùng (idempotency key)?",
+            "en": "How do you let clients retry an order-creating POST without creating duplicates (idempotency key)?"
+          }
+        },
+        {
+          "ref": "transactions/check-then-act-race-get-or-create",
+          "title": {
+            "vi": "Check-then-act là gì? Hai request cùng \"nếu chưa có thì tạo\" một bản ghi, làm sao không bị trùng?",
+            "en": "What is check-then-act? Two requests both \"create if missing\" — how do you avoid duplicates?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "key-not-scoped",
+      "categories": [
+        "SECURITY",
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/payment/PaymentService.java",
+      "related": [
+        {
+          "ref": "web-api/idempotency-key-rest-api",
+          "title": {
+            "vi": "Làm sao để client retry POST tạo đơn hàng mà không tạo trùng (idempotency key)?",
+            "en": "How do you let clients retry an order-creating POST without creating duplicates (idempotency key)?"
+          }
+        },
+        {
+          "ref": "security/idor-object-level-authorization",
+          "title": {
+            "vi": "User đổi /orders/123 thành /orders/124 và xem được đơn người khác: lỗi gì, sửa thế nào?",
+            "en": "A user changes /orders/123 to /orders/124 and sees someone else's order: what's the bug and the fix?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "request-mismatch",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/payment/PaymentService.java",
+      "related": [
+        {
+          "ref": "web-api/idempotency-key-rest-api",
+          "title": {
+            "vi": "Làm sao để client retry POST tạo đơn hàng mà không tạo trùng (idempotency key)?",
+            "en": "How do you let clients retry an order-creating POST without creating duplicates (idempotency key)?"
+          }
+        },
+        {
+          "ref": "web-api/safe-vs-idempotent-http-methods",
+          "title": {
+            "vi": "Safe và idempotent khác nhau thế nào? Cho ví dụ method idempotent nhưng không safe?",
+            "en": "What is the difference between safe and idempotent? Name a method that is idempotent but not safe?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "charge-in-transaction",
+      "categories": [
+        "PERFORMANCE",
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/payment/PaymentService.java",
+      "related": [
+        {
+          "ref": "transactions/long-transaction-harm-idle-in-transaction",
+          "title": {
+            "vi": "Vì sao transaction dài gây hại? \"Idle in transaction\" và autocommit liên quan thế nào?",
+            "en": "Why are long transactions harmful? How do \"idle in transaction\" and autocommit relate?"
+          }
+        },
+        {
+          "ref": "sql-queries/hikaricp-connection-timeout-pool-exhaustion",
+          "title": {
+            "vi": "Lỗi \"Connection is not available, request timed out after 30000ms\" nghĩa là gì, bạn xử lý thế nào?",
+            "en": "What does \"Connection is not available, request timed out after 30000ms\" mean, and how do you fix it?"
+          }
+        }
+      ]
+    }
+  ]
+}

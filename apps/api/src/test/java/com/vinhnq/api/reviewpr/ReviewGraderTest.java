@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.vinhnq.api.reviewpr.domain.DiffLine;
 import com.vinhnq.api.reviewpr.domain.ReviewCategory;
+import com.vinhnq.api.reviewpr.domain.ReviewDecision;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise.Location;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise.PlantedIssue;
@@ -11,6 +12,7 @@ import com.vinhnq.api.reviewpr.domain.ReviewGrader;
 import com.vinhnq.api.reviewpr.domain.ReviewGrader.Mark;
 import com.vinhnq.api.reviewpr.domain.ReviewGrader.Status;
 import com.vinhnq.api.reviewpr.domain.ReviewGrader.Verdict;
+import com.vinhnq.api.reviewpr.domain.Severity;
 import com.vinhnq.api.reviewpr.domain.Text;
 import com.vinhnq.api.reviewpr.domain.UnifiedDiff;
 import java.util.List;
@@ -157,18 +159,86 @@ class ReviewGraderTest {
 		assertThat(diff.getLast().kind()).isEqualTo(DiffLine.Kind.GAP);
 	}
 
+	@Test
+	void givenIssuesOfDifferentSeverity_whenOnlyTheHighOneIsFound_thenTheScoreFollowsTheWeights() {
+		ReviewExercise weighted = exercise(
+				issue("sqli", List.of(ReviewCategory.SECURITY), Severity.HIGH, new Location("A.java", 10, 10)),
+				issue("index", List.of(ReviewCategory.PERFORMANCE), Severity.LOW, new Location("A.java", 30, 30)));
+
+		// HIGH weighs 3, LOW 1: finding only the HIGH one is 3 of 4.
+		assertThat(ReviewGrader.grade(weighted, List.of(mark("A.java", 10, ReviewCategory.SECURITY))).score())
+			.isEqualTo(75);
+		assertThat(ReviewGrader.grade(weighted, List.of(mark("A.java", 30, ReviewCategory.PERFORMANCE))).score())
+			.isEqualTo(25);
+	}
+
+	@Test
+	void givenANitOnAPlantedIssue_whenGraded_thenTheIssueIsMissedButTheNitIsNoFalseAlarm() {
+		ReviewGrader.Result r = ReviewGrader.grade(PR,
+				List.of(mark("A.java", 10, ReviewCategory.NIT), mark("A.java", 20, ReviewCategory.NIT)));
+
+		assertThat(r.issues().getFirst().status()).isEqualTo(Status.MISSED);
+		assertThat(r.falsePositives()).isZero();
+		assertThat(r.score()).isZero();
+		assertThat(r.marks()).extracting(ReviewGrader.MarkOutcome::verdict).containsOnly(Verdict.NIT);
+		assertThat(r.marks().getFirst().issueId()).as("the nit sits on a real issue").isEqualTo("race");
+		assertThat(r.marks().get(1).issueId()).isNull();
+	}
+
+	@Test
+	void givenNitsNextToARealComment_whenGraded_thenTheyCostNothing() {
+		ReviewGrader.Result r = ReviewGrader.grade(PR, List.of(mark("A.java", 11, ReviewCategory.BUG),
+				mark("A.java", 30, ReviewCategory.SECURITY), mark("A.java", 3, ReviewCategory.NIT)));
+
+		assertThat(r.score()).isEqualTo(100);
+	}
+
+	@Test
+	void givenAPrWithAHighIssue_whenApproved_thenPenalisedAndRequestChangesIsExpected() {
+		ReviewExercise blocker = exercise(
+				issue("sqli", List.of(ReviewCategory.SECURITY), Severity.HIGH, new Location("A.java", 10, 10)));
+		List<Mark> all = List.of(mark("A.java", 10, ReviewCategory.SECURITY));
+
+		ReviewGrader.Result approved = ReviewGrader.grade(blocker, all, ReviewDecision.APPROVE);
+		ReviewGrader.Result changes = ReviewGrader.grade(blocker, all, ReviewDecision.REQUEST_CHANGES);
+		ReviewGrader.Result emptyApproved = ReviewGrader.grade(blocker, List.of(), ReviewDecision.APPROVE);
+
+		assertThat(approved.score()).isEqualTo(100 - ReviewGrader.APPROVE_BLOCKER_PENALTY);
+		assertThat(approved.decisionPenalty()).isEqualTo(ReviewGrader.APPROVE_BLOCKER_PENALTY);
+		assertThat(approved.expectedDecision()).isEqualTo(ReviewDecision.REQUEST_CHANGES);
+		assertThat(changes.score()).isEqualTo(100);
+		assertThat(changes.decisionPenalty()).isZero();
+		assertThat(emptyApproved.score()).as("never below zero").isZero();
+	}
+
+	@Test
+	void givenAPrWithoutAHighIssue_whenApproved_thenNoPenaltyAndNoExpectedDecision() {
+		ReviewGrader.Result r = ReviewGrader.grade(PR,
+				List.of(mark("A.java", 11, ReviewCategory.BUG), mark("A.java", 30, ReviewCategory.SECURITY)),
+				ReviewDecision.APPROVE);
+
+		assertThat(r.score()).isEqualTo(100);
+		assertThat(r.expectedDecision()).isNull();
+		assertThat(r.decision()).isEqualTo(ReviewDecision.APPROVE);
+	}
+
 	private static Mark mark(String file, int line, ReviewCategory category) {
 		return new Mark(file, line, line, category, null);
 	}
 
 	private static PlantedIssue issue(String id, List<ReviewCategory> categories, Location... locations) {
+		return issue(id, categories, Severity.MEDIUM, locations);
+	}
+
+	private static PlantedIssue issue(String id, List<ReviewCategory> categories, Severity severity,
+			Location... locations) {
 		Text t = new Text("vi", "en");
-		return new PlantedIssue(id, categories, List.of(locations), t, t, "A.java", "fix", List.of());
+		return new PlantedIssue(id, categories, severity, List.of(locations), t, t, "A.java", "fix", List.of());
 	}
 
 	private static ReviewExercise exercise(PlantedIssue... issues) {
 		return new ReviewExercise("t", 1, ReviewExercise.Level.JUNIOR, "security", 5, new Text("t", "t"), null,
-				List.of(), List.of(issues));
+				List.of(), List.of(issues), new Text("r", "r"));
 	}
 
 }

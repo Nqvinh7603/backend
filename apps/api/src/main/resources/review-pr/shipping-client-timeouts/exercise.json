@@ -1,0 +1,99 @@
+{
+  "order": 18,
+  "level": "mid",
+  "topic": "error-handling",
+  "minutes": 10,
+  "title": {
+    "vi": "Client gọi API hãng vận chuyển để tạo vận đơn, có retry",
+    "en": "Carrier API client that books shipments, with retries"
+  },
+  "pr": {
+    "number": 662,
+    "branch": "agent/carrier-shipment-client",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(fulfilment): book shipments with the carrier API"
+  },
+  "files": [
+    "src/main/java/com/example/fulfilment/CarrierClient.java",
+    "src/main/java/com/example/fulfilment/FulfilmentService.java",
+    "src/main/resources/application.yml"
+  ],
+  "issues": [
+    {
+      "id": "no-timeouts",
+      "categories": [
+        "BUG",
+        "PERFORMANCE"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/fulfilment/CarrierClient.java",
+      "related": [
+        {
+          "ref": "microservices/timeout-retry-backoff-jitter",
+          "title": {
+            "vi": "Vì sao mọi lời gọi ra ngoài cần timeout, và retry với backoff, jitter thế nào cho đúng?",
+            "en": "Why does every outbound call need a timeout, and how do you retry correctly with backoff and jitter?"
+          }
+        },
+        {
+          "ref": "web-api/timeout-budget-sync-service-calls",
+          "title": {
+            "vi": "Request đi qua chuỗi 4 service gọi đồng bộ, bạn thiết kế timeout thế nào để một dependency chậm không kéo sập cả hệ thống?",
+            "en": "A request crosses a chain of 4 synchronous services — how do you set timeouts so one slow dependency can't take everything down?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "retry-duplicates",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/fulfilment/CarrierClient.java",
+      "related": [
+        {
+          "ref": "microservices/idempotency-key-external-call-timeout",
+          "title": {
+            "vi": "Gọi API tạo giao dịch bị timeout thì có gửi lại không, và claim idempotency key thế nào khi có lời gọi ra ngoài?",
+            "en": "A create-transaction API call timed out: do you resend, and how do you claim idempotency keys around external calls?"
+          }
+        },
+        {
+          "ref": "web-api/safe-vs-idempotent-http-methods",
+          "title": {
+            "vi": "Safe và idempotent khác nhau thế nào? Cho ví dụ method idempotent nhưng không safe?",
+            "en": "What is the difference between safe and idempotent? Name a method that is idempotent but not safe?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "null-on-failure",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/fulfilment/CarrierClient.java",
+      "related": [
+        {
+          "ref": "spring-boot/spring-restcontrolleradvice-exception-handling",
+          "title": {
+            "vi": "Vì sao nên xử lý lỗi bằng @RestControllerAdvice thay vì try-catch trong từng controller?",
+            "en": "Why handle errors with @RestControllerAdvice instead of try-catch in every controller?"
+          }
+        },
+        {
+          "ref": "microservices/third-party-api-integration-adapter",
+          "title": {
+            "vi": "Tích hợp API bên thứ ba thế nào để dễ đổi nhà cung cấp và test được trong CI?",
+            "en": "How do you integrate a third-party API so the provider is swappable and CI-testable?"
+          }
+        }
+      ]
+    }
+  ]
+}

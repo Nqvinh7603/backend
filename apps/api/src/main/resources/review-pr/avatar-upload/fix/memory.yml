@@ -1,0 +1,8 @@
+spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB      # an avatar does not need more
+      max-request-size: 6MB
+
+# AvatarService: stream to disk instead of byte[] content = file.getBytes()
+#   file.transferTo(target);

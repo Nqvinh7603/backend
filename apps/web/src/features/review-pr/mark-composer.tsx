@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { CategorySwatch } from "./parts";
 import { categoryForKey, revealVertically } from "./review-model";
 import type { ReviewStrings } from "./strings";
-import { REVIEW_CATEGORIES, type ReviewCategory } from "./types";
+import { MAX_NOTE, REVIEW_CATEGORIES, type ReviewCategory } from "./types";
 
 export type ComposerDraft = { file: string; from: number; to: number; category: ReviewCategory | null; note: string; editingId?: string };
 
@@ -20,7 +20,7 @@ type Props = {
   onCancel: () => void;
 };
 
-// Ô nhận xét như review comment của GitHub: chọn một trong bốn loại lỗi (radio group, phím 1–4), ghi chú tuỳ chọn,
+// Ô nhận xét như review comment của GitHub: chọn một trong năm loại (radio group, phím 1–5; Nit là góp ý nhỏ), ghi chú tuỳ chọn,
 // Enter để lưu (Shift + Enter xuống dòng trong ghi chú), Esc để huỷ. Mở ra là focus vào loại lỗi.
 export function MarkComposer({ draft, t, showTitle = true, onSave, onCancel }: Props) {
   const [category, setCategory] = useState<ReviewCategory | null>(draft.category);
@@ -38,7 +38,7 @@ export function MarkComposer({ draft, t, showTitle = true, onSave, onCancel }: P
   }, []);
 
   function save() {
-    if (category) onSave({ ...draft, category, note: note.slice(0, 280) });
+    if (category) onSave({ ...draft, category, note: note.slice(0, MAX_NOTE) });
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
@@ -74,13 +74,13 @@ export function MarkComposer({ draft, t, showTitle = true, onSave, onCancel }: P
         save();
       }}
       onKeyDown={onKeyDown}
-      className="space-y-3 bg-card px-3 py-3"
+      className="@container space-y-3 bg-card px-3 py-3"
       aria-label={t.composerTitle(fileName, t.lineRange(draft.from, draft.to))}
     >
       {showTitle && <p className="text-ui font-semibold text-foreground">{t.composerTitle(fileName, t.lineRange(draft.from, draft.to))}</p>}
       <fieldset>
         <legend className="mb-2 text-label text-muted-foreground">{t.categoryLabel}</legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 @min-[34rem]:grid-cols-3 @min-[48rem]:grid-cols-5">
           {REVIEW_CATEGORIES.map((value, index) => (
             <label
               key={value}
@@ -108,7 +108,7 @@ export function MarkComposer({ draft, t, showTitle = true, onSave, onCancel }: P
         <label htmlFor={`${id}-note`} className="mb-1.5 block text-label text-muted-foreground">
           {t.noteLabel}
         </label>
-        <Textarea id={`${id}-note`} value={note} onChange={(event) => setNote(event.target.value)} maxLength={280} rows={2} placeholder={t.notePlaceholder} className="min-h-16 bg-card text-base md:text-ui" />
+        <Textarea id={`${id}-note`} value={note} onChange={(event) => setNote(event.target.value)} maxLength={MAX_NOTE} rows={2} placeholder={t.notePlaceholder} className="min-h-16 bg-card text-base md:text-ui" />
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>

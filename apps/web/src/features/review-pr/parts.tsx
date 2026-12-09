@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { highlightLines } from "./highlight";
 import { parseBlocks, type Inline } from "./review-model";
 import type { ReviewStrings } from "./strings";
-import type { IssueStatus, MarkVerdict, ReviewCategory } from "./types";
+import type { IssueStatus, MarkVerdict, ReviewCategory, Severity } from "./types";
 
 // Mảnh giao diện dùng chung của Review PR. Màu loại lỗi là một ô vuông nhỏ cạnh chữ màu thường (chữ luôn đủ tương phản,
 // không thành pill màu khắp nơi: DESIGN.md "mùi AI").
@@ -16,6 +16,7 @@ const CATEGORY_SWATCH: Record<ReviewCategory, string> = {
   SECURITY: "bg-warning",
   PERFORMANCE: "bg-primary",
   DESIGN: "bg-muted-foreground",
+  NIT: "border border-muted-foreground bg-transparent",
 };
 
 export function CategoryTag({ category, t, className }: { category: ReviewCategory; t: ReviewStrings; className?: string }) {
@@ -29,6 +30,27 @@ export function CategoryTag({ category, t, className }: { category: ReviewCatego
 
 export function CategorySwatch({ category, className }: { category: ReviewCategory; className?: string }) {
   return <span className={cn("inline-block size-2 shrink-0", CATEGORY_SWATCH[category], className)} aria-hidden="true" />;
+}
+
+// Mức độ: ba vạch như LevelMeter (đầy = chặn merge), chữ thường, màu chỉ ở vạch.
+const SEVERITY_BARS: Record<Severity, { filled: number; tone: string }> = {
+  HIGH: { filled: 3, tone: "bg-destructive" },
+  MEDIUM: { filled: 2, tone: "bg-warning" },
+  LOW: { filled: 1, tone: "bg-muted-foreground" },
+};
+
+export function SeverityLabel({ severity, t, className }: { severity: Severity; t: ReviewStrings; className?: string }) {
+  const { filled, tone } = SEVERITY_BARS[severity];
+  return (
+    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 text-tag text-foreground", className)}>
+      <span className="flex items-end gap-px" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className={cn("w-1", i === 0 ? "h-1.5" : i === 1 ? "h-2.5" : "h-3.5", i < filled ? tone : "bg-border-strong")} />
+        ))}
+      </span>
+      {t.severity[severity]}
+    </span>
+  );
 }
 
 const STATUS_STYLE: Record<IssueStatus, { icon: typeof Check; className: string }> = {
@@ -52,6 +74,7 @@ const VERDICT_STYLE: Record<MarkVerdict, string> = {
   PARTIAL: "text-warning",
   DUPLICATE: "text-muted-foreground",
   FALSE_POSITIVE: "text-destructive",
+  NIT: "text-muted-foreground",
 };
 
 export function VerdictLabel({ verdict, t }: { verdict: MarkVerdict; t: ReviewStrings }) {

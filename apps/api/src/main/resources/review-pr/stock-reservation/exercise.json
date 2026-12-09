@@ -1,5 +1,5 @@
 {
-  "order": 4,
+  "order": 12,
   "level": "mid",
   "topic": "transactions",
   "minutes": 12,
@@ -25,6 +25,7 @@
       "categories": [
         "BUG"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/inventory/ProductRepository.java",
       "related": [
         {
@@ -56,6 +57,7 @@
         "BUG",
         "DESIGN"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/inventory/InventoryService.java",
       "related": [
         {
@@ -79,6 +81,7 @@
       "categories": [
         "BUG"
       ],
+      "severity": "MEDIUM",
       "fixFile": "src/main/java/com/example/inventory/OutOfStockException.java",
       "related": [
         {

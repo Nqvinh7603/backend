@@ -1,0 +1,96 @@
+{
+  "order": 8,
+  "level": "junior",
+  "topic": "security",
+  "minutes": 8,
+  "title": {
+    "vi": "Quên mật khẩu: gửi mã đặt lại qua email",
+    "en": "Forgot password: email a reset code"
+  },
+  "pr": {
+    "number": 264,
+    "branch": "agent/password-reset-token",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(auth): forgot-password flow with emailed reset code"
+  },
+  "files": [
+    "src/main/java/com/example/auth/PasswordResetService.java",
+    "src/main/java/com/example/auth/AuthController.java"
+  ],
+  "issues": [
+    {
+      "id": "weak-token",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/PasswordResetService.java",
+      "related": [
+        {
+          "ref": "system-design/url-shortener-unguessable-unique-codes",
+          "title": {
+            "vi": "URL shortener: làm sao để mã không đoán được, mỗi long URL chỉ một mã, và sống sót khi bộ cấp số chết?",
+            "en": "URL shortener: how do you make codes unguessable, keep one code per long URL, and survive the ID allocator dying?"
+          }
+        },
+        {
+          "ref": "security/password-storage-bcrypt-argon2",
+          "title": {
+            "vi": "Lưu mật khẩu thế nào cho đúng? Vì sao không dùng SHA-256 hay mã hoá?",
+            "en": "How should you store passwords, and why not SHA-256 or encryption?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "token-reusable",
+      "categories": [
+        "SECURITY",
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/PasswordResetService.java",
+      "related": [
+        {
+          "ref": "security/refresh-token-rotation-reuse-detection",
+          "title": {
+            "vi": "Vì sao cần refresh token, và thiết kế refresh token xoay vòng có phát hiện dùng lại thế nào?",
+            "en": "Why do we need refresh tokens, and how does rotation with reuse detection work?"
+          }
+        },
+        {
+          "ref": "security/owasp-top-10-spring-boot",
+          "title": {
+            "vi": "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?",
+            "en": "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "user-enumeration",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/auth/AuthController.java",
+      "related": [
+        {
+          "ref": "security/owasp-top-10-spring-boot",
+          "title": {
+            "vi": "OWASP Top 10 gồm những gì, và áp dụng vào dự án Spring Boot ra sao?",
+            "en": "What's in the OWASP Top 10, and how do you apply it to a Spring Boot project?"
+          }
+        },
+        {
+          "ref": "security/authentication-vs-authorization-401-403",
+          "title": {
+            "vi": "Authentication khác authorization thế nào? 401 và 403 khác nhau ra sao?",
+            "en": "How do authentication and authorization differ, and what about 401 vs 403?"
+          }
+        }
+      ]
+    }
+  ]
+}

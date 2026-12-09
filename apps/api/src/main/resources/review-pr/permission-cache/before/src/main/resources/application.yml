@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: workspace-service
+  datasource:
+    url: jdbc:postgresql://db:5432/workspace
+    username: workspace
+    password: ${DB_PASSWORD}
+  cache:
+    cache-names: countries,plans
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=1h
