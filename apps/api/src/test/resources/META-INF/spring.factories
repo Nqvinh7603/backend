@@ -1,0 +1,2 @@
+# Diagnostics: which Spring context each test class ran in and how long it took to build (CI job summary).
+org.springframework.test.context.TestExecutionListener=com.vinhnq.api.ContextTimingListener

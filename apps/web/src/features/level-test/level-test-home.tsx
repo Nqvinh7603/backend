@@ -1,0 +1,240 @@
+"use client";
+
+import { ArrowRight, Check, Clock, Code2, ListChecks, Loader2, ShieldCheck, Trophy } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { useCurrentUser } from "@/features/auth/current-user";
+import type { Quiz } from "@/features/interview/deck";
+import { QuizText } from "@/features/interview/quiz-screen";
+import { intlLocale } from "@/lib/format";
+import { localePath, type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { fetchEligibility } from "./api";
+import { LevelHistory } from "./level-history";
+import { levelLabel, waitUntil, type Eligibility } from "./scoring";
+import { levelTestStrings } from "./strings";
+
+export type SampleQuestion = { title: string; quiz: Quiz };
+
+// Trang giới thiệu (09/12/2026, phương án A "giới thiệu + thẻ hành động"): trái là hai vòng thi, luật phòng thi và so sánh
+// gói; phải (từ lg) là thẻ hành động. Khách: một câu mẫu làm thử ngay (không tính điểm) + mời đăng ký. Thành viên: gói của
+// họ, nút vào phòng thi (hay làm tiếp / ngày được làm lại), kết quả gần nhất, biểu đồ cấp độ (Pro).
+export function LevelTestHome({ locale, sample }: { locale: Locale; sample: SampleQuestion | null }) {
+  const t = levelTestStrings(locale);
+  const { user, isLoading } = useCurrentUser();
+  const [eligibility, setEligibility] = useState<Eligibility | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    let isCancelled = false;
+    fetchEligibility()
+      .then((value) => !isCancelled && setEligibility(value))
+      .catch(() => !isCancelled && setFailed(true));
+    return () => {
+      isCancelled = true;
+    };
+  }, [user]);
+
+  return (
+    <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          {t.rounds.map((round, index) => (
+            <section key={round.title} className="border border-border bg-card p-5">
+              <div className="flex items-center gap-2 text-primary">
+                {index === 0 ? <ListChecks className="size-5" aria-hidden /> : <Code2 className="size-5" aria-hidden />}
+                <h2 className="text-ui font-semibold text-foreground">{round.title}</h2>
+              </div>
+              <p className="mt-2 text-body text-muted-foreground">{round.body}</p>
+              <p className="mt-3 flex items-center gap-1.5 text-meta font-semibold text-foreground">
+                <Clock className="size-3.5 text-muted-foreground" aria-hidden />
+                {round.meta}
+              </p>
+            </section>
+          ))}
+        </div>
+
+        <section aria-labelledby="lt-rules" className="border border-border bg-card p-5">
+          <h2 id="lt-rules" className="flex items-center gap-2 text-ui font-semibold text-foreground">
+            <ShieldCheck className="size-4 text-primary" aria-hidden />
+            {t.rulesTitle}
+          </h2>
+          <ul className="mt-3 space-y-2">
+            {t.rules.map((rule) => (
+              <li key={rule} className="flex items-start gap-2 text-body text-foreground">
+                <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
+                {rule}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-meta text-muted-foreground">{t.honesty}</p>
+        </section>
+
+        <section aria-labelledby="lt-tiers">
+          <h2 id="lt-tiers" className="text-subhead text-foreground">
+            {t.tiersTitle}
+          </h2>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2">
+            {[t.tierFree, t.tierPro].map((tier, index) => (
+              <div key={tier.name} className={cn("border p-5", index === 1 ? "border-primary/40 bg-primary-light" : "border-border bg-card")}>
+                <p className="text-ui font-semibold text-foreground">{tier.name}</p>
+                <ul className="mt-2 space-y-1.5">
+                  {tier.items.map((item) => (
+                    <li key={item} className="flex items-start gap-2 text-body text-muted-foreground">
+                      <Check className="mt-1 size-3.5 shrink-0 text-primary" aria-hidden />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {eligibility && eligibility.history.length > 0 && (
+          <section aria-labelledby="lt-history" className="border border-border bg-card p-5">
+            <h2 id="lt-history" className="text-ui font-semibold text-foreground">
+              {t.historyTitle}
+            </h2>
+            <div className="mt-3">{eligibility.tier === "pro" ? <LevelHistory locale={locale} points={eligibility.history} /> : <p className="text-meta text-muted-foreground">{t.historyPro}</p>}</div>
+          </section>
+        )}
+      </div>
+
+      <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
+        {isLoading ? (
+          <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.loading}</div>
+        ) : !user ? (
+          <GuestCard locale={locale} sample={sample} />
+        ) : failed ? (
+          <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.error}</div>
+        ) : !eligibility ? (
+          <div className="flex items-center gap-2 border border-border bg-card p-5 text-ui text-muted-foreground">
+            <Loader2 className="size-4 animate-spin" />
+            {t.loading}
+          </div>
+        ) : (
+          <MemberCard locale={locale} eligibility={eligibility} />
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Eligibility }) {
+  const t = levelTestStrings(locale);
+  // API chỉ trả nextStartAt khi còn phải chờ, nên không cần giờ hiện tại ở đây.
+  const wait = waitUntil(eligibility, 0);
+  const date = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric" });
+  const latest = eligibility.latest?.status === "done" ? eligibility.latest : null;
+  return (
+    <>
+      <section className="border border-border bg-card p-5">
+        <p className="text-meta font-semibold text-primary">{t.yourTier(eligibility.tier === "pro" ? t.tierPro.name : t.tierFree.name)}</p>
+        {eligibility.openAttempt ? (
+          <Button asChild size="lg" className="mt-4 h-12 w-full text-lead font-semibold">
+            <Link href={localePath(locale, "/level-test/exam/")}>
+              {t.resume}
+              <ArrowRight />
+            </Link>
+          </Button>
+        ) : eligibility.canStart ? (
+          <Button asChild size="lg" className="mt-4 h-12 w-full text-lead font-semibold">
+            <Link href={localePath(locale, "/level-test/exam/")}>
+              {t.start}
+              <ArrowRight />
+            </Link>
+          </Button>
+        ) : (
+          <div className="mt-3">
+            <p className="text-body text-foreground">{t.limitReached}</p>
+            {wait && <p className="mt-1 text-body text-muted-foreground">{t.nextAt(date.format(wait))}</p>}
+            {eligibility.tier === "free" && (
+              <Button asChild className="mt-4 w-full">
+                <Link href={localePath(locale, "/pro/")}>{t.upgrade}</Link>
+              </Button>
+            )}
+          </div>
+        )}
+      </section>
+      {latest?.result && (
+        <section className="border border-border bg-card p-5">
+          <p className="text-meta text-muted-foreground">{t.latest}</p>
+          <p className="mt-1 text-subhead text-foreground">
+            {levelLabel(latest.result.level)} · <span className="tabular-nums">{latest.result.score}/100</span>
+          </p>
+          <Link href={`${localePath(locale, "/level-test/result/")}?id=${latest.id}`} className="mt-2 inline-flex items-center gap-1 text-ui font-semibold text-primary hover:underline">
+            {t.viewResult}
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </section>
+      )}
+      <Button asChild variant="outline" className="w-full">
+        <Link href={localePath(locale, "/level-test/leaderboard/")}>
+          <Trophy />
+          {t.leaderboard}
+        </Link>
+      </Button>
+    </>
+  );
+}
+
+// Khách: một câu mẫu chọn được ngay (đáp án câu free vốn công khai), rồi mời đăng ký để làm bài thật.
+function GuestCard({ locale, sample }: { locale: Locale; sample: SampleQuestion | null }) {
+  const t = levelTestStrings(locale);
+  const [pick, setPick] = useState<number | null>(null);
+  const next = encodeURIComponent(localePath(locale, "/level-test/"));
+  return (
+    <section className="border border-border bg-card p-5">
+      <p className="text-meta font-semibold text-primary">{t.guestTitle}</p>
+      {sample && (
+        <div className="mt-3">
+          <p className="text-meta text-muted-foreground">{t.guestSample}</p>
+          <p className="mt-1 text-body font-semibold text-foreground">
+            <QuizText text={sample.quiz.question} />
+          </p>
+          <div className="mt-3 grid gap-2">
+            {sample.quiz.options.map((option, index) => {
+              const isAnswer = index === sample.quiz.answer;
+              const isPick = pick === index;
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  disabled={pick !== null}
+                  onClick={() => setPick(index)}
+                  className={cn(
+                    "border px-3 py-2 text-left text-ui transition-colors",
+                    pick === null && "border-border-strong hover:border-primary hover:bg-primary/5",
+                    pick !== null && isAnswer && "border-success bg-success-bg",
+                    pick !== null && isPick && !isAnswer && "border-destructive bg-destructive/10",
+                    pick !== null && !isAnswer && !isPick && "border-border text-muted-foreground",
+                  )}
+                >
+                  <QuizText text={option} />
+                </button>
+              );
+            })}
+          </div>
+          {pick !== null && (
+            <p className="mt-3 text-meta text-foreground" aria-live="polite">
+              <span className={cn("font-semibold", pick === sample.quiz.answer ? "text-success" : "text-destructive")}>{pick === sample.quiz.answer ? t.sampleRight : t.sampleWrong}</span> <QuizText text={sample.quiz.why} />
+            </p>
+          )}
+        </div>
+      )}
+      <Button asChild size="lg" className="mt-5 w-full">
+        <Link href={`${localePath(locale, "/signup/")}?next=${next}`}>
+          {t.guestCta}
+          <ArrowRight />
+        </Link>
+      </Button>
+      <Button asChild variant="ghost" className="mt-2 w-full text-muted-foreground">
+        <Link href={`${localePath(locale, "/login/")}?next=${next}`}>{t.guestLogin}</Link>
+      </Button>
+      <p className="mt-3 text-meta text-muted-foreground">{t.guestNote}</p>
+    </section>
+  );
+}

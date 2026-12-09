@@ -23,6 +23,9 @@ public final class AuthPaths {
 	/** Public Turnstile config of the password forms (site key or null). */
 	public static final String TURNSTILE = "/api/auth/turnstile";
 
+	/** Public: which sign-in providers are configured ({@code {"google":true,"github":bool}}). */
+	public static final String PROVIDERS = "/api/auth/providers";
+
 	public static final String AUTHORIZATION_BASE = "/api/auth/oauth2/authorization";
 
 	public static final String CALLBACK_BASE = "/api/auth/oauth2/code";

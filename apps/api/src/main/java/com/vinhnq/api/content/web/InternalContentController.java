@@ -76,12 +76,12 @@ class InternalContentController {
 	record CatalogEntry(@NotBlank String type, @NotBlank @Size(max = 200) String slug, @Size(max = 300) String titleVi,
 			@Size(max = 300) String titleEn, @Size(max = 64) String group, @Size(max = 200) String groupLabel,
 			Instant date, String status, boolean featured, Instant publishAt, String access,
-			@Size(max = 8) String level) {
+			@Size(max = 8) String level, Integer quiz) {
 
 		CatalogItem toDomain() {
 			return new CatalogItem(new ContentKey(ContentType.fromKey(type), slug), titleVi, titleEn, group, groupLabel,
 					date, status == null || status.isBlank() ? null : Visibility.fromKey(status), featured, publishAt,
-					access == null || access.isBlank() ? null : Access.fromKey(access), level);
+					access == null || access.isBlank() ? null : Access.fromKey(access), level, quiz);
 		}
 
 	}

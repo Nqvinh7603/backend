@@ -2,7 +2,7 @@
 title: "MVCC hoạt động thế nào ở InnoDB và PostgreSQL? Read view được tạo khi nào?"
 level: mid
 access: pro
-order: 130
+order: 140
 subtopic: acid-isolation
 tags: [mvcc, innodb, postgresql, vacuum]
 posts: [transaction-ben-trong-mvcc-undo-log, transaction-isolation-locking]

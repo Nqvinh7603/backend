@@ -45,7 +45,8 @@ public class ReviewReminderRepository {
 			  and u.marketing_consent_at is not null
 			  and u.marketing_opt_out_at is null
 			  and (u.google_sub is not null
-			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
+			       or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
 			  and not exists (select 1 from review_reminder_sent r where r.user_id = u.id and r.day = :day)
 			  and d.due > 0
 			order by u.id

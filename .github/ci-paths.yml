@@ -1,7 +1,5 @@
-# Đường dẫn quyết định mỗi app của Platform (.github/workflows/platform.yml). Một nguồn cho hai việc:
-# - dorny/paths-filter: app nào có thay đổi thì mới build;
-# - .github/scripts/tree-key.sh --app <tên>: khoá nội dung của image (tag ci-<khoá>). PR build + test xong đẩy image với khoá
-#   này; main gặp đúng khoá thì chỉ đổi tag rồi deploy, không build lại.
+# Đường dẫn quyết định mỗi app của Platform (.github/workflows/platform.yml): dorny/paths-filter chỉ chạy app có thay đổi
+# (PR: kiểm tra nhanh; main: test đầy đủ + build image + deploy). .github/scripts/tree-key.sh --app <tên> cũng đọc file này.
 # Chỉ dùng "thư-mục/**" hoặc đường dẫn file (tree-key.sh đọc file này, không hiểu glob khác).
 web:
   - "apps/web/**"

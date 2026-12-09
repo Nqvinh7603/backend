@@ -6,10 +6,10 @@ name: CI/CD
 # job này chạy trên cùng máy build 2 vCPU với Platform, chạy thừa thì giành CPU của job web/api.
 on:
   pull_request:
-    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**"]
+    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**", ".githooks/**"]
   push:
     branches: [main]
-    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**"]
+    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**", ".githooks/**"]
   workflow_dispatch:
 
 permissions:

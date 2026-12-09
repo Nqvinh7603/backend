@@ -2,7 +2,7 @@
 title: "Where do secrets live on AWS: Secrets Manager, Parameter Store or environment variables?"
 level: mid
 access: pro
-order: 790
+order: 850
 subtopic: aws-ops
 tags: [aws, secrets, security]
 related: [secrets-management-ci-kubernetes, twelve-factor-app-spring-boot]

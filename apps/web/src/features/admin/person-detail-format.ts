@@ -33,11 +33,12 @@ export function onboardingSteps(onboarding: PersonDetail["onboarding"]): { step:
   ];
 }
 
-export type AuthMethod = "google" | "password" | "passwordUnverified";
+export type AuthMethod = "google" | "github" | "password" | "passwordUnverified";
 
 export function authMethods(auth: PersonDetail["account"]["auth"]): AuthMethod[] {
   const methods: AuthMethod[] = [];
   if (auth.google) methods.push("google");
+  if (auth.github) methods.push("github");
   if (auth.password) methods.push(auth.passwordVerified ? "password" : "passwordUnverified");
   return methods;
 }

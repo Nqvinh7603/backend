@@ -54,6 +54,14 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 			""")
 	int upsert(String sub, String email, String name, String avatarUrl);
 
+	/** First sign-in with another provider (GitHub) whose verified email is new: no Google identity, no password. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			insert into app_user (google_sub, email, name, avatar_url, created_at, last_login_at, role_id)
+			values (null, :email, :name, :avatarUrl, now(), now(), (select id from role where key = 'MEMBER'))
+			""")
+	int insertProviderUser(String email, String name, String avatarUrl);
+
 	/** Password sign-up: no Google identity yet, never logged in; the ticked box is consent from sign-up. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
@@ -107,7 +115,8 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 			select u.id, u.email, u.name, u.locale from app_user u
 			where u.notify_new_posts and u.status = 'ACTIVE' and u.email is not null
 			  and (u.google_sub is not null
-			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
+			       or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
 			order by u.id
 			""")
 	List<Object[]> findSubscribers();
@@ -116,7 +125,8 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 			select count(*) from app_user u
 			where u.notify_new_posts and u.status = 'ACTIVE' and u.email is not null
 			  and (u.google_sub is not null
-			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
+			       or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
 			""")
 	long countSubscribers();
 

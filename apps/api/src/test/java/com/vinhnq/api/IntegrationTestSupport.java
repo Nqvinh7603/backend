@@ -18,6 +18,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -28,7 +29,13 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** Full app + real Postgres (Testcontainers) + MockMvc through the real filter chain (security, session). */
+/**
+ * Full app + real Postgres (Testcontainers) + MockMvc through the real filter chain (security, session).
+ * <p>
+ * Tagged {@code integration} (inherited by every subclass): {@code ./mvnw test} skips these, {@code ./mvnw verify
+ * -Pintegration} runs them too. Pull requests run the fast set, main runs everything before it deploys.
+ */
+@Tag("integration")
 @SpringBootTest
 @AutoConfigureMockMvc
 @AutoConfigureMetrics

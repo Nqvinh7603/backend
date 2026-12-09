@@ -19,6 +19,10 @@ describe("self-service account deletion", () => {
     expect(reauthMode({})).toBe("google");
     expect(googleReauthHref("vi")).toBe("/api/auth/login?then=delete-account&locale=vi");
     expect(googleReauthHref("en")).toBe("/api/auth/login?then=delete-account&locale=en");
+    // Created with GitHub (no Google, no password): signs in again with GitHub.
+    expect(reauthMode({ hasPassword: false, hasGoogle: false })).toBe("github");
+    expect(reauthMode({ hasPassword: false, hasGoogle: true })).toBe("google");
+    expect(googleReauthHref("vi", "github")).toBe("/api/auth/login?then=delete-account&locale=vi&provider=github");
   });
 
   it("Given an owner or admin, Then the form is not offered (the API refuses with staff_account)", () => {

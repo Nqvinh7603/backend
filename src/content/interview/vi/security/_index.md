@@ -18,7 +18,7 @@ subtopics:
     description: "Filter chain, đăng nhập JWT, kiểm JWT ở resource server, OAuth2/OIDC và SSO."
   - id: authorization
     title: "Phân quyền"
-    description: "RBAC, permission và lỗi IDOR."
+    description: "Chặn endpoint theo role ở server, RBAC, permission và lỗi IDOR."
   - id: service-to-service
     title: "Service gọi service"
     description: "mTLS, ký request, chống replay và xoay secret."

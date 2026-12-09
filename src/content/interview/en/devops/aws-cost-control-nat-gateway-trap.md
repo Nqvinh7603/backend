@@ -2,7 +2,7 @@
 title: "How do you cut an AWS bill? What is the NAT gateway and data transfer trap?"
 level: senior
 access: pro_only
-order: 820
+order: 880
 subtopic: aws-ops
 tags: [aws, cost, finops]
 related: [aws-vpc-subnet-security-group, aws-ec2-auto-scaling-alb-spring-boot]
