@@ -290,7 +290,8 @@ class ProMaxTest extends ProSupport {
 	@Test
 	void givenMax10DaysLeft_whenBuysMax1Month_thenNewEndIsOldEndPlusOneMonth() throws Exception {
 		AppUser member = existingUser();
-		Instant oldEnd = Instant.now().plus(Duration.ofDays(10));
+		// Postgres keeps microseconds and rounds the rest; truncate first so the expected end matches what is stored.
+		Instant oldEnd = Instant.now().plus(Duration.ofDays(10)).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
 		jdbc.update("insert into entitlement (user_id, plan, source, starts_at, expires_at) values (?, 'MAX', 'MANUAL', ?, ?)",
 				member.id(), Timestamp.from(Instant.now().minus(Duration.ofDays(20))), Timestamp.from(oldEnd));
 
