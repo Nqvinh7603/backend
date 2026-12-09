@@ -6,7 +6,6 @@ import {
   FolderGit2,
   Gauge,
   Gift,
-  GitPullRequest,
   HandHeart,
   Languages,
   LayoutDashboard,
@@ -103,8 +102,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         // kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
         { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"], feature: "levelTest" },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
-        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice"] },
-        { key: "review-pr", label: menu.reviewPr, href: href("/review-pr/"), icon: GitPullRequest, match: ["/review-pr"], feature: "reviewPr" },
+        // Review PR là tab của Bài tập (chỉ người qua cổng thấy, 08/12/2026), không có mục riêng; trang một bài vẫn sáng Bài tập.
+        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr"] },
         { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
         { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],

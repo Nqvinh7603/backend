@@ -1,0 +1,77 @@
+{
+  "order": 27,
+  "level": "senior",
+  "topic": "security",
+  "minutes": 14,
+  "title": {
+    "vi": "Báo cáo doanh thu theo tháng cho ứng dụng multi-tenant",
+    "en": "Monthly revenue report in a multi-tenant app"
+  },
+  "pr": {
+    "number": 752,
+    "branch": "agent/revenue-report",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(reports): monthly revenue summary with top customers"
+  },
+  "files": [
+    "src/main/java/com/example/reports/ReportController.java",
+    "src/main/java/com/example/reports/ReportService.java",
+    "src/main/java/com/example/reports/InvoiceRepository.java",
+    "src/main/java/com/example/reports/RevenueSummary.java"
+  ],
+  "issues": [
+    {
+      "id": "tenant-from-header",
+      "categories": ["SECURITY"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/reports/ReportController.java",
+      "related": [
+        {
+          "ref": "security/idor-object-level-authorization",
+          "title": {
+            "vi": "User đổi /orders/123 thành /orders/124 và xem được đơn người khác: lỗi gì, sửa thế nào?",
+            "en": "A user changes /orders/123 to /orders/124 and sees someone else's order: what's the bug and the fix?"
+          }
+        },
+        {
+          "ref": "data-modeling/multi-tenant-database-isolation-models",
+          "title": {
+            "vi": "Thiết kế dữ liệu multi-tenant: chung bảng có tenant_id, schema mỗi tenant hay database mỗi tenant?",
+            "en": "Multi-tenant data design: shared tables with tenant_id, a schema per tenant, or a database per tenant?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "native-query-no-tenant",
+      "categories": ["SECURITY", "BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/reports/InvoiceRepository.java",
+      "related": [
+        {
+          "ref": "data-modeling/multi-tenant-database-isolation-models",
+          "title": {
+            "vi": "Thiết kế dữ liệu multi-tenant: chung bảng có tenant_id, schema mỗi tenant hay database mỗi tenant?",
+            "en": "Multi-tenant data design: shared tables with tenant_id, a schema per tenant, or a database per tenant?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "cache-key-without-tenant",
+      "categories": ["SECURITY", "BUG"],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/reports/ReportService.java",
+      "related": [
+        {
+          "ref": "caching-redis/spring-cache-cacheable-redis",
+          "title": {
+            "vi": "Caching trong Spring Boot với Redis: @Cacheable hoạt động thế nào, và cache-aside nằm ở đâu?",
+            "en": "Caching in Spring Boot with Redis: how does @Cacheable work, and where is cache-aside in it?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "order": 19,
+  "level": "mid",
+  "topic": "security",
+  "minutes": 10,
+  "title": {
+    "vi": "Tự viết bước verify JWT cho API thay cho HTTP Basic",
+    "en": "Hand-written JWT verification replacing HTTP Basic on the API"
+  },
+  "pr": {
+    "number": 671,
+    "branch": "agent/jwt-bearer-auth",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "feat(auth): accept bearer JWTs on the API"
+  },
+  "files": [
+    "src/main/java/com/example/auth/JwtService.java",
+    "src/main/java/com/example/auth/JwtAuthenticationFilter.java",
+    "src/main/java/com/example/auth/SecurityConfig.java"
+  ],
+  "issues": [
+    {
+      "id": "alg-from-header",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/JwtService.java",
+      "related": [
+        {
+          "ref": "security/resource-server-jwt-validation-checklist",
+          "title": {
+            "vi": "Resource server phải kiểm gì khi verify JWT, và khi nào tự phát HS256 là đủ, khi nào cần IdP?",
+            "en": "What must a resource server check when verifying a JWT, and when is self-issued HS256 enough versus an IdP?"
+          }
+        },
+        {
+          "ref": "security/jwt-structure-resource-server",
+          "title": {
+            "vi": "JWT có cấu trúc thế nào, và Spring Security OAuth2 Resource Server xử lý một JWT ra sao?",
+            "en": "What is the structure of a JWT, and how does Spring Security's OAuth2 Resource Server process one?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "exp-unit-mismatch",
+      "categories": [
+        "SECURITY",
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/auth/JwtService.java",
+      "related": [
+        {
+          "ref": "security/jwt-revocation-logout-all-devices",
+          "title": {
+            "vi": "Làm sao thu hồi JWT trước khi hết hạn và thiết kế “đăng xuất mọi thiết bị”?",
+            "en": "How do you revoke a JWT before it expires and design “log out of all devices”?"
+          }
+        },
+        {
+          "ref": "security/resource-server-jwt-validation-checklist",
+          "title": {
+            "vi": "Resource server phải kiểm gì khi verify JWT, và khi nào tự phát HS256 là đủ, khi nào cần IdP?",
+            "en": "What must a resource server check when verifying a JWT, and when is self-issued HS256 enough versus an IdP?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "timing-compare",
+      "categories": [
+        "SECURITY"
+      ],
+      "severity": "LOW",
+      "fixFile": "src/main/java/com/example/auth/JwtService.java",
+      "related": [
+        {
+          "ref": "security/hmac-vs-digital-signature",
+          "title": {
+            "vi": "HMAC khác hash thường và chữ ký số thế nào, và vì sao đã có HTTPS vẫn cần ký request?",
+            "en": "How does HMAC differ from a plain hash and a digital signature, and why sign requests despite HTTPS?"
+          }
+        }
+      ]
+    }
+  ]
+}

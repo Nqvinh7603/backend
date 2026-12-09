@@ -1,5 +1,6 @@
 "use client";
 
+import { ProTimelineLine } from "./pro-timeline-view";
 import { Check, Circle, LogIn } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
@@ -391,11 +392,12 @@ function DetailBody({ locale, text, detail }: { locale: Locale; text: Text; deta
         <div className="flex flex-col gap-4">
           <div>
             <h4 className="mb-1.5 text-meta text-muted-foreground">{text.grants}</h4>
+            <ProTimelineLine locale={locale} userId={detail.account.id} />
             <List
               empty={text.none}
               items={(detail.payments.entitlements ?? []).map((grant) => ({
                 key: String(grant.id),
-                primary: `${sources[grant.source] ?? grant.source} · ${formatDay(locale, grant.startsAt)} → ${grant.expiresAt ? formatProLastDay(locale, grant.expiresAt, { dateStyle: "medium" }) : people.proForever}`,
+                primary: `${grant.plan === "MAX" ? "MAX · " : ""}${sources[grant.source] ?? grant.source} · ${formatDay(locale, grant.startsAt)} → ${grant.expiresAt ? formatProLastDay(locale, grant.expiresAt, { dateStyle: "medium" }) : people.proForever}`,
                 secondary: [grant.grantedBy ? text.grantedBy(grant.grantedBy.name || grant.grantedBy.email) : text.system, grant.orderId != null && text.order(grant.orderId), grant.revokedAt && `✕ ${formatDay(locale, grant.revokedAt)}`, grant.note && `“${grant.note}”`].filter(Boolean).join(" · "),
                 badge: text.grantStates[grantState(grant)],
               }))}

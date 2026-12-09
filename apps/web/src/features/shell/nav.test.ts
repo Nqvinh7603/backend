@@ -45,7 +45,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "level-test", "simulations", "exercises", "review-pr", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "level-test", "simulations", "exercises", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -139,11 +139,10 @@ describe("roadmap entry", () => {
 });
 
 describe("unreleased features", () => {
-  it("Given Review PR, When /api/me has not turned the flag on, Then the menu item is hidden; with the flag it shows", () => {
-    const item = groups.find((group) => group.key === "main")!.items.find((i) => i.key === "review-pr")!;
-    expect(item).toMatchObject({ href: "/review-pr/", feature: "reviewPr" });
-    expect(canSee(item, [], undefined)).toBe(false);
-    expect(canSee(item, ["users.read"], { reviewPr: false })).toBe(false);
-    expect(canSee(item, [], { reviewPr: true })).toBe(true);
+  it("Given Review PR (a tab inside Exercises), Then the sidebar has no item of its own and its pages light up Exercises", () => {
+    const items = groups.flatMap((group) => group.items);
+    expect(items.some((item) => item.href.includes("/review-pr"))).toBe(false);
+    expect(activeKey(groups, "/review-pr/order-list-endpoint/")).toBe("exercises");
+    expect(activeKey(groups, "/project/")).toBe("exercises");
   });
 });

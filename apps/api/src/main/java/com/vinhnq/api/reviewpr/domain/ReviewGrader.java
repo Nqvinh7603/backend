@@ -9,25 +9,34 @@ import java.util.List;
  * <ul>
  * <li>A mark <em>hits</em> an issue when its lines overlap one of the issue's locations widened by
  * {@value #TOLERANCE} line on each side (same file).</li>
- * <li>Each issue is worth 1 point: a hit with an accepted category = 1 (FOUND), a hit with another category = 0.5
- * (PARTIAL: right line, wrong reason), no hit = 0 (MISSED). One mark counts for at most one issue; the pairing that
- * earns the most points wins (exhaustive search: at most a handful of issues).</li>
+ * <li>Each issue weighs its {@link Severity#weight() severity} (HIGH 3, MEDIUM 2, LOW 1): a hit with an accepted
+ * category earns the full weight (FOUND), a hit with another category half of it (PARTIAL: right line, wrong reason),
+ * no hit nothing (MISSED). One mark counts for at most one issue; the pairing that earns the most wins (exhaustive
+ * search: at most a handful of issues).</li>
+ * <li>A {@link ReviewCategory#NIT NIT} mark is a non-blocking remark: it never pairs with an issue (calling a real
+ * problem a nit is a miss) and is never a false alarm.</li>
  * <li>A mark covers at most {@value #MAX_MARK_LINES} lines (the API rejects wider ones); a wider mark never hits
  * anything and counts as a false positive, so selecting a whole file cannot match every issue.</li>
- * <li>A mark that hits no issue is a false positive and costs {@value #FALSE_POSITIVE_COST} point; a second mark on an
- * issue that is already paired is a duplicate and costs nothing.</li>
- * <li>Score = max(0, points - penalties) / issues, as a whole percentage.</li>
+ * <li>Any other mark that hits no issue is a false positive and costs {@value #FALSE_POSITIVE_COST} weight; a second
+ * mark on an issue that is already paired is a duplicate and costs nothing.</li>
+ * <li>Points = max(0, earned - penalties) / total weight, as a whole percentage. Then the decision: approving a PR
+ * that has a HIGH issue costs {@value #APPROVE_BLOCKER_PENALTY} points (floor 0); requesting changes is always
+ * defensible since every PR here has planted issues.</li>
  * </ul>
  */
 public final class ReviewGrader {
 
 	public static final int TOLERANCE = 1;
 
-	public static final double FALSE_POSITIVE_COST = 0.25;
+	public static final double FALSE_POSITIVE_COST = 0.5;
+
+	public static final int APPROVE_BLOCKER_PENALTY = 15;
 
 	public static final int MAX_MARKS = 40;
 
 	public static final int MAX_NOTE = 280;
+
+	public static final int MAX_SUMMARY = 2000;
 
 	/** Widest mark: an issue is pointed at, not a file. */
 	public static final int MAX_MARK_LINES = 5;
@@ -46,7 +55,7 @@ public final class ReviewGrader {
 
 	public enum Verdict {
 
-		HIT, PARTIAL, DUPLICATE, FALSE_POSITIVE
+		HIT, PARTIAL, DUPLICATE, FALSE_POSITIVE, NIT
 
 	}
 
@@ -55,15 +64,25 @@ public final class ReviewGrader {
 			ReviewCategory yourCategory) {
 	}
 
-	/** @param issueId the issue this mark was paired with (HIT, PARTIAL) or overlaps (DUPLICATE); null otherwise */
+	/** @param issueId the issue this mark was paired with (HIT, PARTIAL) or overlaps (DUPLICATE, NIT); null otherwise */
 	public record MarkOutcome(int index, Verdict verdict, String issueId) {
 	}
 
+	/**
+	 * @param decision what the reviewer chose (null: not given, no feedback on it)
+	 * @param expectedDecision REQUEST_CHANGES when the PR has a HIGH issue, else null (either call is defensible)
+	 * @param decisionPenalty points taken off for approving a blocker (0 or {@value #APPROVE_BLOCKER_PENALTY})
+	 */
 	public record Result(int score, int found, int partial, int missed, int falsePositives,
-			List<IssueOutcome> issues, List<MarkOutcome> marks) {
+			List<IssueOutcome> issues, List<MarkOutcome> marks, ReviewDecision decision,
+			ReviewDecision expectedDecision, int decisionPenalty) {
 	}
 
 	public static Result grade(ReviewExercise exercise, List<Mark> marks) {
+		return grade(exercise, marks, null);
+	}
+
+	public static Result grade(ReviewExercise exercise, List<Mark> marks, ReviewDecision decision) {
 		List<ReviewExercise.PlantedIssue> issues = exercise.issues();
 		int[] best = new int[issues.size()];
 		Arrays.fill(best, -1);
@@ -72,10 +91,12 @@ public final class ReviewGrader {
 		List<IssueOutcome> issueOutcomes = new ArrayList<>();
 		String[] pairedWith = new String[marks.size()];
 		int halfPoints = 0;
+		int totalWeight = 0;
 		int found = 0;
 		int partial = 0;
 		for (int i = 0; i < issues.size(); i++) {
 			ReviewExercise.PlantedIssue issue = issues.get(i);
+			totalWeight += issue.severity().weight();
 			int m = best[i];
 			if (m < 0) {
 				issueOutcomes.add(new IssueOutcome(issue, Status.MISSED, null, null));
@@ -84,7 +105,7 @@ public final class ReviewGrader {
 			pairedWith[m] = issue.id();
 			ReviewCategory category = marks.get(m).category();
 			boolean exact = issue.accepts(category);
-			halfPoints += exact ? 2 : 1;
+			halfPoints += issue.severity().weight() * (exact ? 2 : 1);
 			if (exact) {
 				found++;
 			}
@@ -105,11 +126,14 @@ public final class ReviewGrader {
 				continue;
 			}
 			String overlapping = issues.stream()
-				.filter(issue -> hits(issue, mark))
+				.filter(issue -> overlaps(issue, mark))
 				.map(ReviewExercise.PlantedIssue::id)
 				.findFirst()
 				.orElse(null);
-			if (overlapping == null) {
+			if (mark.category() == ReviewCategory.NIT) {
+				markOutcomes.add(new MarkOutcome(m, Verdict.NIT, overlapping));
+			}
+			else if (overlapping == null) {
 				falsePositives++;
 				markOutcomes.add(new MarkOutcome(m, Verdict.FALSE_POSITIVE, null));
 			}
@@ -119,12 +143,20 @@ public final class ReviewGrader {
 		}
 
 		double points = Math.max(0, halfPoints / 2.0 - FALSE_POSITIVE_COST * falsePositives);
-		int score = issues.isEmpty() ? 0 : (int) Math.round(100 * points / issues.size());
-		return new Result(score, found, partial, issues.size() - found - partial, falsePositives,
-				List.copyOf(issueOutcomes), List.copyOf(markOutcomes));
+		int base = totalWeight == 0 ? 0 : (int) Math.round(100 * points / totalWeight);
+		ReviewDecision expected = exercise.hasBlocker() ? ReviewDecision.REQUEST_CHANGES : null;
+		int penalty = decision == ReviewDecision.APPROVE && expected == ReviewDecision.REQUEST_CHANGES
+				? APPROVE_BLOCKER_PENALTY : 0;
+		return new Result(Math.max(0, base - penalty), found, partial, issues.size() - found - partial,
+				falsePositives, List.copyOf(issueOutcomes), List.copyOf(markOutcomes), decision, expected, penalty);
 	}
 
+	/** A NIT never pairs with an issue; other marks pair when they overlap it and are at most MAX_MARK_LINES wide. */
 	static boolean hits(ReviewExercise.PlantedIssue issue, Mark mark) {
+		return mark.category() != ReviewCategory.NIT && overlaps(issue, mark);
+	}
+
+	private static boolean overlaps(ReviewExercise.PlantedIssue issue, Mark mark) {
 		if (mark.to() - mark.from() + 1 > MAX_MARK_LINES) {
 			return false;
 		}
@@ -142,6 +174,7 @@ public final class ReviewGrader {
 			return;
 		}
 		ReviewExercise.PlantedIssue issue = issues.get(i);
+		int weight = issue.severity().weight();
 		for (int m = 0; m < marks.size(); m++) {
 			Mark mark = marks.get(m);
 			if (used[m] || !hits(issue, mark)) {
@@ -149,8 +182,8 @@ public final class ReviewGrader {
 			}
 			used[m] = true;
 			current[i] = m;
-			search(issues, marks, i + 1, current, used, value + (issue.accepts(mark.category()) ? 2 : 1), best,
-					bestValue);
+			search(issues, marks, i + 1, current, used, value + weight * (issue.accepts(mark.category()) ? 2 : 1),
+					best, bestValue);
 			used[m] = false;
 		}
 		current[i] = -1;

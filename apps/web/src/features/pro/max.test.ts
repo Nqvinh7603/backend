@@ -1,0 +1,92 @@
+import { describe, expect, it } from "vitest";
+import { shouldAutoCreate } from "./checkout-flow";
+import { accessNote, canWork, featureAccessPath, spendsTrial, type FeatureAccess } from "./entitlements";
+import { defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines } from "./max";
+import { cheapestPlan, effectivePrice, proPlansOnly, type ProPlan, type ProStatus } from "./types";
+import { orderNote, planPrice, type VoucherQuote } from "./voucher";
+
+const pro3: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 109000, months: 3, tier: "PRO" };
+const max1: ProPlan = { code: "MAX_1M", name: "Max 1 tháng", priceVnd: 99000, months: 1, tier: "MAX" };
+const max3: ProPlan = { code: "MAX_3M", name: "Max 3 tháng", priceVnd: 249000, months: 3, tier: "MAX" };
+
+describe("Max plans never leak into Pro-only places", () => {
+  it("given Pro and Max plans, then the Pro paywall and cheapest Pro plan ignore Max", () => {
+    expect(proPlansOnly([pro3, max1]).map((plan) => plan.code)).toEqual(["PRO_3M"]);
+    expect(maxPlansOnly([pro3, max1]).map((plan) => plan.code)).toEqual(["MAX_1M"]);
+    expect(cheapestPlan([pro3, max1]).code).toBe("PRO_3M");
+  });
+  it("given a plan without a tier (older API), then it is Pro", () => {
+    expect(proPlansOnly([{ ...pro3, tier: undefined }])).toHaveLength(1);
+  });
+});
+
+describe("Max price without a code (launch offer or lifetime -20%)", () => {
+  const launch = { ...max1, maxDiscount: { kind: "launch" as const, priceVnd: 69000, percentOff: 30, endsAt: "2026-12-16T05:00:00Z" } };
+  it("given the launch offer, then the shown price is the discounted one, labelled with the real end time", () => {
+    expect(effectivePrice(launch).price).toBe(69000);
+    expect(discountLine("vi", launch.maxDiscount)).toBe("Ưu đãi ra mắt -30%, đến 12:00 16/12/2026");
+  });
+  it("given a lifetime member, then -20% is named as such", () => {
+    expect(discountLine("vi", { kind: "lifetime", priceVnd: 199000, percentOff: 20 })).toBe("Giảm 20% cho người có Pro trọn đời");
+    expect(discountLine("en", { kind: "lifetime", priceVnd: 199000, percentOff: 20 })).toBe("20% off for Lifetime Pro members");
+  });
+  it("given a typed voucher worse than the launch offer, then the lower one shows (never stacked)", () => {
+    const quote: VoucherQuote = { code: "TET10", plans: [{ plan: "MAX_1M", regularVnd: 99000, promoVnd: null, voucherVnd: 89000, finalVnd: 89000, applied: "voucher", error: null }] };
+    expect(planPrice(launch, quote).price).toBe(69000);
+  });
+  it("given a Max order priced with the lifetime discount, then the order note says so", () => {
+    expect(orderNote({ amountVnd: 199000, regularPriceVnd: 249000, discount: "lifetime" })).toEqual({ kind: "lifetime", percent: 20 });
+  });
+});
+
+describe("Pro kept while Max runs", () => {
+  it("given 50 Pro days, then the line names the days and the resume date (Vietnam time)", () => {
+    expect(keepLine("vi", { days: 50, lifetime: false, resumesAt: "2027-01-08T17:30:00Z" })).toBe("Pro còn 50 ngày của bạn được giữ, chạy tiếp từ 09/01/2027.");
+  });
+  it("given lifetime Pro, then it is kept as lifetime", () => {
+    expect(keepLine("en", { days: 0, lifetime: true, resumesAt: "2027-01-08T05:00:00Z" })).toBe("Your lifetime Pro is kept and resumes on 01/08/2027.");
+  });
+  it("given no Pro, then nothing", () => {
+    expect(keepLine("vi", null)).toBeNull();
+  });
+  it("given Max with frozen Pro, then the header says Max until X then Pro N days until Y", () => {
+    const max = { until: "2027-01-09T00:00:00Z", proAfter: true, proDays: 50, proUntil: "2027-02-28T00:00:00Z", proLifetime: false };
+    expect(maxStatusLines("vi", max)).toEqual(["Pro Max đến hết ngày 09/01/2027.", "Sau đó Pro thêm 50 ngày, đến hết ngày 28/02/2027."]);
+    expect(maxStatusLines("vi", null)).toEqual([]);
+  });
+});
+
+describe("checkout for lifetime Pro members", () => {
+  const status = { paymentsEnabled: true, bypass: false, lifetime: true, order: null, plans: [pro3, max1, max3] } as Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">;
+  it("given lifetime Pro, then the default plan is Max and a Max order is created by itself", () => {
+    expect(defaultPlan(status.plans, "PRO_3M", true)).toBe("MAX_1M");
+    expect(shouldAutoCreate(status, "MAX_1M")).toBe(true);
+  });
+  it("given lifetime Pro, then a Pro plan is still never ordered", () => {
+    expect(shouldAutoCreate(status, "PRO_3M")).toBe(false);
+  });
+  it("given a regular member, then the popular Pro plan stays the default", () => {
+    expect(defaultPlan(status.plans, "PRO_3M", false)).toBe("PRO_3M");
+  });
+});
+
+describe("feature access helper (Entitlements.canUse on the web)", () => {
+  const access = (patch: Partial<FeatureAccess>): FeatureAccess => ({ allowed: true, readOnly: false, reason: "TRIAL", trialsUsed: 0, trialsLimit: 1, trialsLeft: 1, ...patch });
+  it("builds the API path with the item encoded", () => {
+    expect(featureAccessPath("review-pr", "product-cache-redis")).toBe("/pro/features/review-pr?item=product-cache-redis");
+  });
+  it("given a trial left, then starting spends one and the note says how many are left", () => {
+    expect(spendsTrial(access({}))).toBe(true);
+    expect(accessNote("vi", access({}))).toBe("Bắt đầu sẽ dùng 1 lượt thử (còn 1/1).");
+  });
+  it("given Max ended, then the item is read-only", () => {
+    const past = access({ reason: "PAST_MAX", readOnly: true, trialsLeft: 0, trialsUsed: 1 });
+    expect(canWork(past)).toBe(false);
+    expect(accessNote("en", past)).toContain("review your work");
+  });
+  it("given no trial left, then locked with an upgrade note; projects say Max only", () => {
+    expect(accessNote("vi", access({ allowed: false, reason: "LOCKED", trialsUsed: 3, trialsLimit: 3, trialsLeft: 0 }))).toBe("Bạn đã dùng hết 3 lượt thử. Mở Pro Max để làm mọi bài.");
+    expect(accessNote("vi", access({ allowed: false, reason: "LOCKED", trialsLimit: 0, trialsLeft: 0 }))).toBe("Phần này dành cho Pro Max.");
+    expect(accessNote("vi", access({ reason: "MAX" }))).toBeNull();
+  });
+});

@@ -14,6 +14,7 @@ import { BANK_REF_MAX, BANK_REF_MIN, canSubmitConfirm, normalizeBankRef } from "
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
 import { dateParam, formatVnd, grantDays } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
+import { MaxLaunchSection } from "./pro-timeline-view";
 import { LoadError, TableSkeleton } from "./list-states";
 import { errorMessage, useResource } from "./use-resource";
 
@@ -97,8 +98,11 @@ export function RejectDialog({ locale, request, onClose, onDone }: { locale: Loc
 }
 
 // Cấp Pro theo email; mở từ một dòng của bảng Người dùng thì email điền sẵn.
+// tier MAX: tặng N ngày Pro Max (chạy trên Pro; Pro còn lại được giữ), cũng theo email, cũng có thư báo.
 export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { locale: Locale; initialEmail?: string; onClose: () => void; onDone: (email: string) => void }) {
   const text = proStrings(locale);
+  const [tier, setTier] = useState<"PRO" | "MAX">("PRO");
+  const [maxDays, setMaxDays] = useState("30");
   const [email, setEmail] = useState(initialEmail);
   const [expiresAt, setExpiresAt] = useState("");
   const [note, setNote] = useState("");
@@ -113,10 +117,9 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
       onClose={onClose}
       onSubmit={async () => {
         const address = email.trim();
-        await api("/admin/pro/grants", {
-          method: "POST",
-          body: { email: address, expiresAt: dateParam(expiresAt), note: note.trim() || undefined, message: notify ? message.trim() || undefined : undefined, notify },
-        });
+        const common = { email: address, note: note.trim() || undefined, message: notify ? message.trim() || undefined : undefined, notify };
+        if (tier === "MAX") await api("/admin/pro/grants/max", { method: "POST", body: { ...common, days: toInt(maxDays) } });
+        else await api("/admin/pro/grants", { method: "POST", body: { ...common, expiresAt: dateParam(expiresAt) } });
         onDone(address);
       }}
     >
@@ -124,14 +127,34 @@ export function GrantDialog({ locale, initialEmail = "", onClose, onDone }: { lo
         <Label htmlFor="grant-email">{text.email}</Label>
         <Input id="grant-email" type="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@gmail.com" className="h-11 md:h-10" />
       </div>
-      <DateField locale={locale} id="grant-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="grant-tier">{text.tierField}</Label>
+        <Select value={tier} onValueChange={(value) => setTier(value as "PRO" | "MAX")}>
+          <SelectTrigger id="grant-tier" className="h-11 md:h-10">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="PRO">{text.tierPro}</SelectItem>
+            <SelectItem value="MAX">{text.tierMax}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {tier === "MAX" ? (
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="grant-max-days">{text.maxDays}</Label>
+          <Input id="grant-max-days" type="number" inputMode="numeric" required min={1} max={366} value={maxDays} onChange={(event) => setMaxDays(event.target.value)} className="h-11 tabular-nums md:h-10" />
+          <p className="text-meta text-muted-foreground">{text.maxGrantNote}</p>
+        </div>
+      ) : (
+        <DateField locale={locale} id="grant-expires" label={text.expiresAt} value={expiresAt} onChange={setExpiresAt} />
+      )}
       <TextField id="grant-note" label={text.note} value={note} onChange={setNote} isMultiline />
       <div className="flex flex-col gap-1.5">
         <label className="flex items-center gap-2 text-ui text-foreground">
           <Checkbox checked={notify} onCheckedChange={(value) => setNotify(value === true)} />
           {text.grantNotify}
         </label>
-        {notify && <p className="text-meta text-muted-foreground">{text.grantMailPreview(grantDays(expiresAt))}</p>}
+        {notify && tier === "PRO" && <p className="text-meta text-muted-foreground">{text.grantMailPreview(grantDays(expiresAt))}</p>}
       </div>
       {notify && <TextField id="grant-message" label={text.grantMessage} value={message} onChange={setMessage} isMultiline maxLength={300} />}
     </FormDialog>
@@ -209,6 +232,9 @@ export function PlansSection({ locale }: { locale: Locale }) {
   const promo = useResource<ProPromo>("/admin/pro/promo");
   return (
     <div className="grid gap-5 xl:grid-cols-2">
+      <div className="xl:col-span-2">
+        <MaxLaunchSection locale={locale} />
+      </div>
       <section className="flex flex-col gap-3 border border-border bg-card p-5">
         <h2 className="text-subhead text-foreground">{text.plansTitle}</h2>
         <p className="text-desc text-muted-foreground">{text.plansBody}</p>

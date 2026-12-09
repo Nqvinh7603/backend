@@ -44,6 +44,7 @@ interface AdminProMapper {
 	@Mapping(target = "expiresAt", source = "entitlement.expiresAt")
 	@Mapping(target = "note", source = "entitlement.note")
 	@Mapping(target = "createdAt", source = "entitlement.createdAt")
+	@Mapping(target = "plan", source = "entitlement.plan")
 	MemberBody member(AdminMember member);
 
 	ViewBody view(QuestionView view);
@@ -68,6 +69,8 @@ interface AdminProMapper {
 	@Mapping(target = "voucherCode", source = "order.voucherCode")
 	@Mapping(target = "providerRef", source = "order.providerRef")
 	@Mapping(target = "bonusMonths", source = "order.bonusMonths")
+	@Mapping(target = "tier", source = "order.tier")
+	@Mapping(target = "lifetimeDiscount", source = "order.lifetimeDiscount")
 	AdminOrderBody order(AdminOrder order);
 
 	/** After confirm / cancel the screen already shows the member, so the body carries no user. */

@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: shop-api
+  jpa:
+    open-in-view: false
+
+session:
+  ttl: 30d

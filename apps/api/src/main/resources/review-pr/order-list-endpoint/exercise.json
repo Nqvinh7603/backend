@@ -25,6 +25,7 @@
       "categories": [
         "PERFORMANCE"
       ],
+      "severity": "MEDIUM",
       "fixFile": "src/main/java/com/example/shop/order/OrderRepository.java",
       "related": [
         {
@@ -56,6 +57,7 @@
         "PERFORMANCE",
         "DESIGN"
       ],
+      "severity": "HIGH",
       "fixFile": "src/main/java/com/example/shop/order/OrderController.java",
       "related": [
         {

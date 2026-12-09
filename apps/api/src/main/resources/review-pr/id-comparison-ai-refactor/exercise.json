@@ -1,0 +1,97 @@
+{
+  "order": 9,
+  "level": "junior",
+  "topic": "java-core",
+  "minutes": 7,
+  "title": {
+    "vi": "Refactor phân quyền sửa và xoá comment",
+    "en": "Refactor of comment edit and delete permissions"
+  },
+  "pr": {
+    "number": 214,
+    "branch": "agent/comment-permission-refactor",
+    "base": "main",
+    "author": "ai-agent[bot]",
+    "commit": "refactor(comment): share lookup and author check, add edit window"
+  },
+  "files": [
+    "src/main/java/com/example/comment/CommentService.java",
+    "src/main/java/com/example/comment/CurrentUser.java",
+    "src/main/java/com/example/comment/Comment.java"
+  ],
+  "issues": [
+    {
+      "id": "long-identity",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "HIGH",
+      "fixFile": "src/main/java/com/example/comment/CommentService.java",
+      "related": [
+        {
+          "ref": "java-core/java-wrapper-autoboxing-integer-cache",
+          "title": {
+            "vi": "Wrapper class và autoboxing là gì? Vì sao Integer a = 128, b = 128 thì a == b lại false?",
+            "en": "What are wrapper classes and autoboxing? Why is a == b false for Integer a = 128, b = 128?"
+          }
+        },
+        {
+          "ref": "java-core/java-double-equals-vs-equals",
+          "title": {
+            "vi": "== và equals khác nhau thế nào? So sánh chuỗi, mảng và enum ra sao cho đúng?",
+            "en": "What is the difference between == and equals? How do you correctly compare strings, arrays and enums?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "string-identity",
+      "categories": [
+        "BUG"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/comment/CommentService.java",
+      "related": [
+        {
+          "ref": "java-core/java-double-equals-vs-equals",
+          "title": {
+            "vi": "== và equals khác nhau thế nào? So sánh chuỗi, mảng và enum ra sao cho đúng?",
+            "en": "What is the difference between == and equals? How do you correctly compare strings, arrays and enums?"
+          }
+        },
+        {
+          "ref": "java-core/java-string-immutability-string-pool",
+          "title": {
+            "vi": "Vì sao String immutable? String pool là gì, new String(\"abc\") tạo mấy object?",
+            "en": "Why is String immutable? What is the string pool, and how many objects does new String(\"abc\") create?"
+          }
+        }
+      ]
+    },
+    {
+      "id": "optional-get",
+      "categories": [
+        "BUG",
+        "DESIGN"
+      ],
+      "severity": "MEDIUM",
+      "fixFile": "src/main/java/com/example/comment/CommentService.java",
+      "related": [
+        {
+          "ref": "java-core/java-optional-best-practices",
+          "title": {
+            "vi": "Dùng Optional thế nào cho đúng? orElse khác orElseGet ra sao?",
+            "en": "How do you use Optional properly? How does orElse differ from orElseGet?"
+          }
+        },
+        {
+          "ref": "spring-boot/spring-restcontrolleradvice-exception-handling",
+          "title": {
+            "vi": "Vì sao nên xử lý lỗi bằng @RestControllerAdvice thay vì try-catch trong từng controller?",
+            "en": "Why handle errors with @RestControllerAdvice instead of try-catch in every controller?"
+          }
+        }
+      ]
+    }
+  ]
+}
