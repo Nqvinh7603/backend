@@ -72,6 +72,8 @@ x-api: &api
     OWNER_EMAILS: ${OWNER_EMAILS:-}
     # Review PR do AI viết: false = chỉ chủ site (OWNER) thấy; true = mở cho mọi thành viên đã đăng nhập.
     REVIEW_PR_PUBLIC: ${REVIEW_PR_PUBLIC:-false}
+    # Sổ tay bán lẻ: false = chỉ chủ site thấy danh mục và đặt đơn; true = mở bán cho mọi người.
+    NOTEBOOK_PUBLIC: ${NOTEBOOK_PUBLIC:-false}
     # Gửi mail (xác thực email, quên mật khẩu, lời mời) qua SMTP; thiếu thì mail nằm chờ trong outbox.
     MAIL_HOST: ${MAIL_HOST:-smtp.gmail.com}
     MAIL_PORT: ${MAIL_PORT:-587}

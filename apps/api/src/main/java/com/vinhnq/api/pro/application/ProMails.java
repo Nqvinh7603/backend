@@ -195,6 +195,14 @@ class ProMails {
 				"/interview/", lines, planName, period(locale, expiresAt), order.code()));
 	}
 
+	/** A notebook order was paid: the notebook(s) are the member's for good. */
+	void notebookPaid(AppUser user, PaymentOrder order, Plan plan) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "notebookPaid", locale, user.email(),
+				user.name(), "/notebooks/", List.of(), planName, order.code()));
+	}
+
 	/**
 	 * Reminder for an unpaid order: plan, amount and memo, a button back to checkout (the same order and QR).
 	 * {@code claimed}: the member said they transferred but the money has not arrived, so the copy asks for a receipt

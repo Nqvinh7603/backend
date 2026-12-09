@@ -69,16 +69,19 @@ interface AdminProMapper {
 	@Mapping(target = "voucherCode", source = "order.voucherCode")
 	@Mapping(target = "providerRef", source = "order.providerRef")
 	@Mapping(target = "bonusMonths", source = "order.bonusMonths")
-	@Mapping(target = "tier", source = "order.tier")
+	@Mapping(target = "tier", expression = "java(order.order().kind())")
 	@Mapping(target = "lifetimeDiscount", source = "order.lifetimeDiscount")
+	@Mapping(target = "notebook", source = "order.notebook")
 	AdminOrderBody order(AdminOrder order);
 
 	/** After confirm / cancel the screen already shows the member, so the body carries no user. */
 	@Mapping(target = "user", ignore = true)
 	@Mapping(target = "plan", source = "planCode")
 	@Mapping(target = "regularPriceVnd", source = "regularVnd")
+	@Mapping(target = "tier", expression = "java(order.kind())")
 	AdminOrderBody order(PaymentOrder order);
 
+	@Mapping(target = "tier", expression = "java(plan.kind())")
 	PlanBody plan(Plan plan);
 
 	@Mapping(target = "endsAt", source = "endsOn")

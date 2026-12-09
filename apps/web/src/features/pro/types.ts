@@ -35,7 +35,9 @@ export type ProOrder = {
   voucherCode?: string | null;
   discount?: "promo" | "voucher" | "lifetime" | null;
   lifetime?: boolean;
-  tier?: PlanTier;
+  tier?: PlanTier | "NOTEBOOK";
+  // Đơn sổ tay (tier NOTEBOOK): id sổ tay, hoặc "all" = trọn bộ. Không có thời hạn (months = days = 0).
+  notebook?: string | null;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };
