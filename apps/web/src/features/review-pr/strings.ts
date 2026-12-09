@@ -1,3 +1,4 @@
+import type { ExerciseStatus } from "@/features/practice/filters";
 import type { Locale } from "@/lib/i18n";
 import type { IssueStatus, MarkVerdict, ReviewCategory, ReviewLevel } from "./types";
 
@@ -8,9 +9,8 @@ const vi = {
   listLabel: "Các pull request",
   minutes: (n: number) => `${n} phút`,
   files: (n: number) => `${n} file`,
-  best: "Tốt nhất",
-  notTried: "Chưa làm",
-  attempts: (n: number) => `${n} lần nộp`,
+  bestScore: (best: number) => `Tốt nhất ${best}/100`,
+  rowStatus: { todo: "Chưa làm", attempted: "Đã nộp, chưa đạt 80", done: "Đạt" } satisfies Record<ExerciseStatus, string>,
   levels: { JUNIOR: "Junior", MID: "Mid", SENIOR: "Senior" } satisfies Record<ReviewLevel, string>,
   topics: {
     "jpa-hibernate": "JPA & Hibernate",
@@ -29,7 +29,7 @@ const vi = {
   retryLoad: "Thử lại",
   emptyList: "Chưa có pull request nào để review.",
   notFound: "Không tìm thấy pull request này.",
-  back: "Review PR",
+  back: "Bài tập",
   wantsToMerge: (author: string, base: string, branch: string): string[] => [author, " muốn merge 1 commit vào ", base, " từ ", branch],
   description: "Mô tả của agent",
   filesChanged: "File thay đổi",
@@ -87,9 +87,8 @@ const en: ReviewStrings = {
   listLabel: "Pull requests",
   minutes: (n) => `${n} min`,
   files: (n) => `${n} ${n === 1 ? "file" : "files"}`,
-  best: "Best",
-  notTried: "Not tried",
-  attempts: (n) => `${n} ${n === 1 ? "attempt" : "attempts"}`,
+  bestScore: (best) => `Best ${best}/100`,
+  rowStatus: { todo: "Not tried", attempted: "Submitted, below 80", done: "Passed" },
   levels: { JUNIOR: "Junior", MID: "Mid", SENIOR: "Senior" },
   topics: {
     "jpa-hibernate": "JPA & Hibernate",
@@ -108,7 +107,7 @@ const en: ReviewStrings = {
   retryLoad: "Try again",
   emptyList: "No pull requests to review yet.",
   notFound: "This pull request does not exist.",
-  back: "Review PR",
+  back: "Exercises",
   wantsToMerge: (author, base, branch) => [author, " wants to merge 1 commit into ", base, " from ", branch],
   description: "Agent's description",
   filesChanged: "Files changed",
