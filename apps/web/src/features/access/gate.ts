@@ -13,7 +13,8 @@ export const DATA_PREFIXES = ["/search", "/vocab/data"] as const;
 // /leaderboard: đổi 15 phút một lần, dựng phía trình duyệt (meta noindex, follow). /u/<tên> (hồ sơ công khai) thì lập chỉ mục.
 // /share: trang khoe điểm trắc nghiệm, mỗi kết quả một URL, không đáng lập chỉ mục.
 // /review-pr: tính năng chưa ra mắt (404 với mọi người trừ chủ site, features/review-pr/gate.ts); không ghi vào robots.txt để khỏi lộ.
-export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboard", "/share", "/review-pr", ...DATA_PREFIXES] as const;
+// /incident-labs: Sự cố production, cùng luật với /review-pr (features/incident-labs/gate.ts).
+export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboard", "/share", "/review-pr", "/incident-labs", ...DATA_PREFIXES] as const;
 
 // Máy tìm kiếm được lập chỉ mục trang này không (path đã bỏ /en): sitemap, robots.txt và meta robots cùng đọc từ đây.
 export function isIndexable(path: string) {

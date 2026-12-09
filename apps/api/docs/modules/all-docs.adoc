@@ -117,6 +117,10 @@ include::module-referral.adoc[]
 plantuml::module-activation.puml[,,format=svg]
 include::module-activation.adoc[]
 
+== Incidentlab
+plantuml::module-incidentlab.puml[,,format=svg]
+include::module-incidentlab.adoc[]
+
 == Challenge
 plantuml::module-challenge.puml[,,format=svg]
 include::module-challenge.adoc[]

@@ -14,8 +14,12 @@ public class FeatureGates {
 
 	private final boolean reviewPrPublic;
 
-	public FeatureGates(@Value("${app.review-pr.public:false}") boolean reviewPrPublic) {
+	private final boolean incidentLabsPublic;
+
+	public FeatureGates(@Value("${app.review-pr.public:false}") boolean reviewPrPublic,
+			@Value("${app.incident-labs.public:false}") boolean incidentLabsPublic) {
 		this.reviewPrPublic = reviewPrPublic;
+		this.incidentLabsPublic = incidentLabsPublic;
 	}
 
 	/**
@@ -23,11 +27,23 @@ public class FeatureGates {
 	 * member) until {@code REVIEW_PR_PUBLIC=true}, then every signed-in member.
 	 */
 	public boolean reviewPr(Authentication authentication) {
+		return ownerUntilLaunch(authentication, reviewPrPublic);
+	}
+
+	/**
+	 * "Incident labs" (simulated production incidents): same rule, own switch {@code INCIDENT_LABS_PUBLIC}. Tiers (Pro)
+	 * are a separate check inside the feature, not here.
+	 */
+	public boolean incidentLabs(Authentication authentication) {
+		return ownerUntilLaunch(authentication, incidentLabsPublic);
+	}
+
+	private static boolean ownerUntilLaunch(Authentication authentication, boolean launched) {
 		if (authentication == null || !authentication.isAuthenticated()
 				|| authentication instanceof AnonymousAuthenticationToken) {
 			return false;
 		}
-		return reviewPrPublic || authentication.getAuthorities()
+		return launched || authentication.getAuthorities()
 			.stream()
 			.anyMatch(a -> "ROLE_OWNER".equals(a.getAuthority()));
 	}

@@ -45,7 +45,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "simulations", "exercises", "review-pr", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "simulations", "exercises", "review-pr", "incident-labs", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -136,5 +136,16 @@ describe("unreleased features", () => {
     expect(canSee(item, [], undefined)).toBe(false);
     expect(canSee(item, ["users.read"], { reviewPr: false })).toBe(false);
     expect(canSee(item, [], { reviewPr: true })).toBe(true);
+  });
+
+  it("Given Incident labs, When /api/me has not turned its own flag on, Then the item is hidden (the Review PR flag does not count); with the flag it shows", () => {
+    const item = groups.find((group) => group.key === "main")!.items.find((i) => i.key === "incident-labs")!;
+    expect(item).toMatchObject({ href: "/incident-labs/", feature: "incidentLabs" });
+    expect(navGroups("en", getStrings("en").web.menu)[0].items.find((i) => i.key === "incident-labs")?.href).toBe("/en/incident-labs/");
+    expect(canSee(item, [], undefined)).toBe(false);
+    expect(canSee(item, ["users.read"], { reviewPr: true })).toBe(false);
+    expect(canSee(item, [], { incidentLabs: false })).toBe(false);
+    expect(canSee(item, [], { incidentLabs: true })).toBe(true);
+    expect(activeKey(groups, "/incident-labs/checkout-pool-exhaustion/")).toBe("incident-labs");
   });
 });

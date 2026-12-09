@@ -1,0 +1,165 @@
+{
+  "order": 5,
+  "level": "SENIOR",
+  "minutes": 25,
+  "service": "payment-service",
+  "title": {
+    "vi": "Khách bị trừ tiền hai lần khi acquirer chậm",
+    "en": "Customers charged twice while the acquirer is slow"
+  },
+  "summary": {
+    "vi": "Tối mở bán 12.12, acquirer chậm dần tới p99 khoảng 2,5 s. Tỉ lệ lỗi của payment-service gần như không đổi, nhưng tổng đài bắt đầu nhận phiếu \"bị trừ tiền hai lần\" và số giao dịch trừ tiền vượt số đơn đã thanh toán.",
+    "en": "On the 12.12 pre-sale evening the acquirer slows down to a p99 of about 2.5 s. payment-service's error rate barely moves, yet support starts getting \"charged twice\" tickets and captured charges outnumber paid orders."
+  },
+  "alert": {
+    "title": {
+      "vi": "payment-service: số giao dịch capture trên mỗi đơn PAID vượt 1,005 trong 5 phút (đang 1,021)",
+      "en": "payment-service: captured charges per PAID order above 1.005 for 5 min (now 1.021)"
+    },
+    "severity": "SEV1",
+    "startedAt": "2026-12-02T13:14:00Z",
+    "symptom": {
+      "vi": "Webhook charge.captured của acquirer nhiều hơn số đơn PAID; log có \"Read timed out\" và \"Retrying charge attempt 2/3\"; tỉ lệ 504 của POST /api/payments chỉ 0,3%",
+      "en": "The acquirer's charge.captured webhooks outnumber PAID orders; logs show \"Read timed out\" and \"Retrying charge attempt 2/3\"; the 504 rate of POST /api/payments is only 0.3%"
+    },
+    "impact": {
+      "vi": "Khoảng 1,8% đơn trong 40 phút bị trừ tiền 2 hoặc 3 lần (1.684 đơn, khoảng 2,1 tỷ đồng phải hoàn); phiếu hỗ trợ \"trừ tiền hai lần\" tăng liên tục.",
+      "en": "About 1.8% of orders over 40 minutes were charged 2 or 3 times (1,684 orders, about 2.1 billion VND to refund); \"charged twice\" support tickets keep climbing."
+    }
+  },
+  "files": [
+    { "path": "src/main/java/com/pay/payment/PaymentService.java", "editable": true },
+    { "path": "src/main/java/com/pay/payment/PaymentController.java", "editable": false },
+    { "path": "src/main/java/com/pay/payment/OrderRepository.java", "editable": false },
+    { "path": "src/main/java/com/pay/PaymentApplication.java", "editable": false },
+    { "path": "src/main/java/com/pay/infra/acquirer/AcquirerClient.java", "editable": false },
+    { "path": "src/main/java/com/pay/infra/acquirer/AcquirerTimeoutException.java", "editable": false },
+    { "path": "src/main/java/com/pay/infra/acquirer/AcquirerServerException.java", "editable": false },
+    { "path": "src/main/java/com/pay/infra/acquirer/AcquirerClientException.java", "editable": false },
+    { "path": "src/main/java/com/pay/infra/retry/RetryTemplate.java", "editable": false }
+  ],
+  "checks": [
+    {
+      "id": "functional",
+      "title": {
+        "vi": "Thanh toán vẫn đúng: thẻ hợp lệ thành PAID, thẻ bị từ chối không retry, 503 hay request thất lạc được retry tới PAID",
+        "en": "Payments still work: a good card ends PAID, a declined card is not retried, a 503 or a lost request is retried to PAID"
+      }
+    },
+    {
+      "id": "flaky-network",
+      "title": {
+        "vi": "Tái hiện sự cố: 400 đơn qua acquirer chập chờn (trừ tiền rồi timeout, mất request, 503), mỗi đơn bị trừ đúng 1 lần, tổng tiền khớp",
+        "en": "Incident replay: 400 orders through a flaky acquirer (charged then timed out, lost requests, 503s), each charged exactly once, totals match"
+      }
+    },
+    {
+      "id": "client-retry",
+      "title": {
+        "vi": "order-service gọi lại sau 502/504 và app gửi lại: vẫn trừ tiền đúng 1 lần mỗi đơn, đơn bị mất request vẫn thành PAID",
+        "en": "order-service calls again after a 502/504 and the app resubmits: still exactly one charge per order, orders with lost requests still end PAID"
+      }
+    }
+  ],
+  "timeLimitMs": 8000,
+  "memoryMb": 128,
+  "rootCause": {
+    "question": {
+      "vi": "Nguyên nhân gốc của sự cố là gì?",
+      "en": "What is the root cause of the incident?"
+    },
+    "options": [
+      {
+        "id": "acquirer-bug",
+        "text": {
+          "vi": "Acquirer bị lỗi khi quá tải nên capture một request hai lần",
+          "en": "The overloaded acquirer had a bug and captured some requests twice"
+        }
+      },
+      {
+        "id": "timeout-too-short",
+        "text": {
+          "vi": "Read timeout 2 s quá ngắn so với p99 2,5 s của acquirer",
+          "en": "The 2 s read timeout is too short for the acquirer's 2.5 s p99"
+        }
+      },
+      {
+        "id": "key-per-attempt",
+        "text": {
+          "vi": "Mỗi lần retry gửi một Idempotency-Key mới (key được sinh bên trong đoạn code được retry), nên khi timeout xảy ra sau lúc acquirer đã trừ tiền, lần retry thành một giao dịch trừ tiền mới",
+          "en": "Every retry sends a new Idempotency-Key (the key is generated inside the retried code), so a timeout after the acquirer already captured turns the retry into a second charge"
+        }
+      },
+      {
+        "id": "double-click",
+        "text": {
+          "vi": "Trang thanh toán chậm nên khách bấm \"Thanh toán\" hai lần",
+          "en": "The payment page was slow, so customers clicked \"Pay\" twice"
+        }
+      },
+      {
+        "id": "kafka-redelivery",
+        "text": {
+          "vi": "Consumer Kafka bị rebalance nên giao lại sự kiện OrderConfirmed, order-service yêu cầu thanh toán hai lần",
+          "en": "A Kafka consumer rebalance redelivered OrderConfirmed events, so order-service requested payment twice"
+        }
+      }
+    ],
+    "correct": "key-per-attempt",
+    "explanation": {
+      "vi": "Mỗi đơn bị trừ trùng chỉ có một request POST /api/payments (một traceId), bên trong có \"Read timed out\" rồi \"Retrying charge attempt 2/3\", và hai giao dịch capture mang hai Idempotency-Key khác nhau. PaymentService gọi chargeRequest(order) bên trong callback của RetryTemplate, nên mỗi lần thử sinh UUID mới. Khi acquirer chậm, 4,6% request vượt read timeout 2 s, và theo log của acquirer khoảng 40% trong số đó đã capture xong, chỉ mất phản hồi. Với key mới, acquirer coi lần retry là giao dịch mới: số replay idempotent bằng 0 suốt sự cố, tỉ lệ capture trên đơn PAID lên 1,025. Không phải lỗi acquirer vì họ nhận hai request với hai key khác nhau; tăng timeout chỉ giảm tần suất, timeout nào xảy ra sau lúc capture vẫn trừ trùng; lượt gửi lại của khách vẫn ở mức 0,2/s như mọi ngày và đã bị chặn vì đơn đã PAID; đợt rebalance Kafka lúc 13:15 là của notification-service, không phải luồng thanh toán.",
+      "en": "Every double-charged order has a single POST /api/payments (one traceId) containing \"Read timed out\" then \"Retrying charge attempt 2/3\", and its two captures carry two different Idempotency-Keys. PaymentService calls chargeRequest(order) inside the RetryTemplate callback, so every attempt generates a new UUID. With the acquirer slow, 4.6% of requests exceeded the 2 s read timeout, and according to the acquirer's logs about 40% of those had already captured and only lost the response. With a new key the acquirer treats the retry as a new charge: idempotent replays stay at 0 for the whole incident and captures per PAID order reach 1.025. Not an acquirer bug, since it received two requests with two different keys; a longer timeout only lowers the frequency, any timeout after the capture still double charges; customer resubmits stay at the usual 0.2/s and are stopped because the order is already PAID; the 13:15 Kafka rebalance belongs to notification-service, not the payment flow."
+    }
+  },
+  "hints": [
+    {
+      "vi": "So panel capture trên mỗi đơn PAID với panel timeout và retry. Acquirer báo bao nhiêu lần replay idempotent? Chọn một đơn bị trừ trùng trong log và lần theo traceId của nó.",
+      "en": "Compare the captures-per-PAID-order panel with the timeouts and retries panel. How many idempotent replays does the acquirer report? Pick one double-charged order in the logs and follow its traceId."
+    },
+    {
+      "vi": "Trong PaymentService, Idempotency-Key được tạo ở đâu, và dòng đó chạy bao nhiêu lần khi RetryTemplate thử lại? Một timeout có cho bạn biết tiền đã bị trừ hay chưa không?",
+      "en": "In PaymentService, where is the Idempotency-Key created, and how many times does that line run when RetryTemplate retries? Does a timeout tell you whether the money was taken?"
+    },
+    {
+      "vi": "Tạo key một lần cho mỗi ý định thanh toán, gắn với đơn (ví dụ \"pay-\" + orderId), bên ngoài callback retry, để cả retry của mình lẫn lần gọi lại của order-service đều gửi cùng key. Vẫn retry timeout và 5xx, không bao giờ retry 4xx.",
+      "en": "Create the key once per payment intent, tied to the order (e.g. \"pay-\" + orderId), outside the retry callback, so both our retries and order-service's second call send the same key. Keep retrying timeouts and 5xx, never 4xx."
+    }
+  ],
+  "related": [
+    {
+      "ref": "microservices/idempotency-key-external-call-timeout",
+      "title": {
+        "vi": "Gọi API tạo giao dịch bị timeout thì có gửi lại không, và claim idempotency key thế nào khi có lời gọi ra ngoài?",
+        "en": "A create-transaction API call timed out: do you resend, and how do you claim idempotency keys around external calls?"
+      }
+    },
+    {
+      "ref": "microservices/timeout-retry-backoff-jitter",
+      "title": {
+        "vi": "Vì sao mọi lời gọi ra ngoài cần timeout, và retry với backoff, jitter thế nào cho đúng?",
+        "en": "Why does every outbound call need a timeout, and how do you retry correctly with backoff and jitter?"
+      }
+    },
+    {
+      "ref": "web-api/idempotency-key-rest-api",
+      "title": {
+        "vi": "Làm sao để client retry POST tạo đơn hàng mà không tạo trùng (idempotency key)?",
+        "en": "How do you let clients retry an order-creating POST without creating duplicates (idempotency key)?"
+      }
+    },
+    {
+      "ref": "microservices/idempotency-distributed-systems",
+      "title": {
+        "vi": "Idempotency là gì và vì sao hệ thống phân tán cần nó?",
+        "en": "What is idempotency and why do distributed systems need it?"
+      }
+    },
+    {
+      "ref": "behavioral/blameless-postmortem-action-items",
+      "title": {
+        "vi": "Postmortem blameless là gì? Thế nào là một action item tốt?",
+        "en": "What is a blameless postmortem? What makes a good action item?"
+      }
+    }
+  ]
+}
