@@ -3,13 +3,13 @@ import { FAB_DISMISS_MS, isFabDismissed, isFabHiddenOn } from "./fab-visibility"
 
 describe("isFabHiddenOn", () => {
   it("given a work surface, when the shell renders, then the floating Discord button is hidden", () => {
-    for (const path of ["/admin", "/admin/", "/admin/people/", "/practice/two-sum/", "/practice/sql/joins-1/", "/project/url-shortener/", "/review-pr/n-plus-one/", "/interview/mock/", "/interview/quiz/", "/interview/java/what-is-jvm/", "/me/boards/42/"]) {
+    for (const path of ["/admin", "/admin/", "/admin/people/", "/practice/two-sum/", "/practice/sql/joins-1/", "/project/url-shortener/", "/review-pr/n-plus-one/", "/incident-labs/checkout-pool-exhaustion/", "/interview/mock/", "/interview/quiz/", "/interview/java/what-is-jvm/", "/me/boards/42/"]) {
       expect(isFabHiddenOn(path), path).toBe(true);
     }
   });
 
   it("given a reading or listing page, when the shell renders, then the button shows", () => {
-    for (const path of ["/", "/posts/", "/posts/jvm/", "/interview/", "/interview/java/", "/practice/sql/", "/project/", "/review-pr/", "/me/", "/me/boards/", "/pro/", "/administrator"]) {
+    for (const path of ["/", "/posts/", "/posts/jvm/", "/interview/", "/interview/java/", "/practice/sql/", "/project/", "/review-pr/", "/incident-labs/", "/me/", "/me/boards/", "/pro/", "/administrator"]) {
       expect(isFabHiddenOn(path), path).toBe(false);
     }
   });

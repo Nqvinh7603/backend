@@ -113,6 +113,10 @@ One tmpfs directory per slot (`/sandbox/N` in the runner, `/io` in the sandbox),
 2. A reference solution in `apps/api/src/test/resources/exercise-solutions/<slug>/Main.java`; generate the `.out` files with it. `ExerciseCatalogTest` fails unless the reference passes every test and the starter compiles but does not.
 3. Outputs are compared line by line, ignoring trailing spaces and trailing blank lines.
 
+## Incident labs use the same queue
+
+The API's `incidentlab` module (simulated production incidents, owner-only until launch) queues its verifications through `CodeRunService.enqueue` (`code_job.exercise = incident:<slug>`): same runners, sandboxes, per-user and global limits, nothing changes here. A lab's multi-file service is assembled into the one `Main.java` the sandbox compiles, with a hidden harness that runs one check per test and prints a verdict authenticated by a per-run nonce (`incidentlab/domain/SourceAssembler`, `VerifyGrader`). Lab content and its local check script: `apps/api/src/main/resources/incident-labs/`, `apps/api/scripts/incident-lab-check.sh`.
+
 ## Running the tests
 
 `./mvnw -B verify` (needs Docker). `SandboxSecurityIT` builds `apps/sandbox` and the runner image from `target/`, then submits the malicious samples; `JobQueueIT` runs four concurrent runners against one queue and checks the least-privilege role. On a non-default Docker socket set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.

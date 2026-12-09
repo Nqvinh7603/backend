@@ -27,6 +27,7 @@ import { mayBeLegacyInterviewPath, resolveLegacyInterviewPath } from "@/features
 import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAccess, reviewPrListHref, withoutReviewPrTab } from "@/features/review-pr/gate";
 import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTestAccess, sharerFrom } from "@/features/level-test/gate";
 import { createLaunchCheck } from "@/features/level-test/server/launch";
+import { incidentLabsAccess, isIncidentLabsPath } from "@/features/incident-labs/gate";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -196,7 +197,15 @@ async function route(request: NextRequest): Promise<Response> {
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
   }
-  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr;
+  // Sự cố production (features/incident-labs/gate.ts): cùng luật với Review PR, cờ incidentLabs riêng.
+  const isIncidentLabs = isIncidentLabsPath(normalized);
+  if (isIncidentLabs) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    const access = incidentLabsAccess(sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null);
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
+  }
+  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isIncidentLabs;
 
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.

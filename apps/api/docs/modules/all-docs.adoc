@@ -113,6 +113,10 @@ include::module-referral.adoc[]
 plantuml::module-activation.puml[,,format=svg]
 include::module-activation.adoc[]
 
+== Incidentlab
+plantuml::module-incidentlab.puml[,,format=svg]
+include::module-incidentlab.adoc[]
+
 == Auth
 plantuml::module-auth.puml[,,format=svg]
 include::module-auth.adoc[]

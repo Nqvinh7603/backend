@@ -222,6 +222,8 @@ app:
     cron: "0 */10 * * * *"
   review-pr: # "Review an AI-written PR": owner-only until launch; true opens it to every signed-in member
     public: ${REVIEW_PR_PUBLIC:false}
+  incident-labs: # "Incident labs" (simulated production incidents): owner-only until launch; true opens it to members
+    public: ${INCIDENT_LABS_PUBLIC:false}
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
     daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day

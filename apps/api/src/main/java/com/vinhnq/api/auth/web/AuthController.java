@@ -110,7 +110,7 @@ class AuthController {
 		return ResponseEntity.ok()
 			.header("Cache-Control", "no-store")
 			.body(new SessionTier(status.tier().name(), status.bypass(), features.reviewPr(authentication),
-					features.levelTest(authentication), welcome.required(user.id())));
+					features.levelTest(authentication), features.incidentLabs(authentication), welcome.required(user.id())));
 	}
 
 	/**
@@ -119,7 +119,8 @@ class AuthController {
 	 * not finished nor skipped the mandatory onboarding flow; the web proxy sends it there first, keeping the page it was
 	 * heading to as {@code ?next=} (whatever way the account signed in: Google, password, a future provider).
 	 */
-	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest, boolean onboarding) {
+	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest, boolean incidentLabs,
+			boolean onboarding) {
 	}
 
 }
