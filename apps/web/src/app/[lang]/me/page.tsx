@@ -5,6 +5,7 @@ import { DeleteAccountSection } from "@/features/account/delete-account-section"
 import { EmailSettings } from "@/features/account/email-settings";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
+import { LevelHistoryCard } from "@/features/level-test/history-card";
 import { ProgressOverview } from "@/features/me/progress-overview";
 import { ProAccount } from "@/features/pro/pro-account";
 import { ProfileSettings } from "@/features/profile/profile-settings";
@@ -39,6 +40,7 @@ export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) 
       <PageBody className="max-w-[44rem]">
         <PageHeader title={getStrings(lang).web.menu.progress} lead={meStrings(lang).progress.lead} />
         <ProgressOverview locale={lang} catalog={catalog} />
+        <LevelHistoryCard locale={lang} />
       </PageBody>
       <ProAccount locale={lang} />
       <ProfileSettings locale={lang} />

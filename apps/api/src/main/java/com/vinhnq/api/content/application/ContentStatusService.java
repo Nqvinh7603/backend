@@ -12,6 +12,7 @@ import com.vinhnq.api.content.domain.FreeQuestion;
 import com.vinhnq.api.content.domain.GroupFacet;
 import com.vinhnq.api.content.domain.Lang;
 import com.vinhnq.api.content.domain.PurgeUrls;
+import com.vinhnq.api.content.domain.QuizQuestion;
 import com.vinhnq.api.content.domain.StatusChange;
 import com.vinhnq.api.content.domain.StatusOverride;
 import com.vinhnq.api.content.domain.StatusSnapshot;
@@ -184,6 +185,12 @@ public class ContentStatusService {
 	@Transactional(readOnly = true)
 	public List<FreeQuestion> freeQuestions(Instant now) {
 		return content.freeQuestions(now);
+	}
+
+	/** Questions the free level test may ask (any access, published, with a graded quiz). */
+	@Transactional(readOnly = true)
+	public List<QuizQuestion> quizQuestions(Instant now) {
+		return content.quizQuestions(now);
 	}
 
 	@Transactional(readOnly = true)
