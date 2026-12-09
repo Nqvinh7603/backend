@@ -9,16 +9,16 @@ subtopics:
     description: "Làm quen codebase có sẵn và nhận tính năng chưa biết làm."
   - id: project-stories
     title: "Kể về dự án"
-    description: "Giới thiệu dự án, vai trò, khó khăn lớn nhất, quy mô và nếu làm lại."
+    description: "Giới thiệu dự án, vai trò, repo và CV làm bằng chứng, khó khăn lớn nhất, quy mô và nếu làm lại."
   - id: code-review
     title: "Code review"
-    description: "Chuẩn bị PR, review nhìn gì và để review không thành bottleneck."
+    description: "Chuẩn bị PR, nhận góp ý, review nhìn gì và để review không thành bottleneck."
   - id: incidents
     title: "Sự cố production"
     description: "15 phút đầu của sự cố và postmortem."
   - id: estimation
-    title: "Ước lượng, deadline và đánh đổi"
-    description: "Ước lượng khi còn ẩn số, deadline với PM, bảo vệ kiến trúc trước business."
+    title: "Scrum, ước lượng và đánh đổi"
+    description: "Sự kiện Scrum và Definition of Done, ước lượng khi còn ẩn số, deadline với PM, bảo vệ kiến trúc trước business."
   - id: people
     title: "Làm việc với người"
     description: "Bất đồng thiết kế, góp ý thẳng, onboard và mentor."

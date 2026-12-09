@@ -2,7 +2,7 @@
 title: "AI tách hàm \"không đổi hành vi\" mà dữ liệu bị ghi dở: lỗi ở đâu và chặn thế nào?"
 level: mid
 access: pro
-order: 720
+order: 730
 subtopic: ai-written-code
 tags: [spring, transactional, code-review, ai-generated-code, archunit]
 posts: [duyet-code-ai-viet, orm-va-jpa-phan-2]

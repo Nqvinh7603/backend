@@ -2,7 +2,7 @@
 title: "Hệ thống của bạn lớn cỡ nào (users, RPS, dữ liệu) và bạn đo bằng gì?"
 level: mid
 access: pro
-order: 260
+order: 270
 subtopic: project-stories
 tags: [scale, metrics, behavioral]
 posts: [spring-boot-actuator-va-giam-sat-production, uoc-luong-back-of-the-envelope]

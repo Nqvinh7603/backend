@@ -2,7 +2,7 @@
 title: "What is RBAC, what are its limits, and why check permissions rather than roles?"
 level: mid
 access: pro
-order: 510
+order: 520
 subtopic: authorization
 tags: [rbac, abac, authorization, spring-security]
 posts: [phan-quyen-rbac-sso-va-oauth2, refresh-token-xoay-vong-va-phan-quyen-spring]
