@@ -188,6 +188,33 @@ public class EntitlementService {
 		return end;
 	}
 
+	/**
+	 * A prize: {@code months} of Pro stacked like a payment (from now, or where the current Pro period ends, so it
+	 * never shortens anything), source MANUAL with {@code note}. Nothing is added when the user has Pro with no end.
+	 * Joins the caller's transaction (which must make it idempotent).
+	 * @return the new entitlement's id, empty when nothing was added
+	 */
+	@Transactional
+	public java.util.Optional<Long> grantPrizeMonths(long userId, int months, String note) {
+		entitlements.lockUser(userId);
+		Instant now = clock.instant();
+		List<Entitlement> live = entitlements.liveFor(userId, now);
+		boolean hasActive = live.stream().anyMatch(e -> e.isActive(now));
+		Instant currentEnd = periodEnd(live, now);
+		if (hasActive && currentEnd == null) {
+			return java.util.Optional.empty();
+		}
+		Instant start = hasActive ? currentEnd : now;
+		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
+		return java.util.Optional.of(entitlements.insert(userId, EntitlementSource.MANUAL, start, end, null, note, null));
+	}
+
+	/** Revokes one entitlement (a prize found to be fraud); @return whether it was live and is revoked now. */
+	@Transactional
+	public boolean revokeEntitlement(long entitlementId, Long by, String reason) {
+		return entitlements.revokeOne(entitlementId, clock.instant(), by, reason);
+	}
+
 	/** @return how many live entitlements were revoked */
 	@Transactional
 	public int revokeAll(long userId, Long by, String reason) {

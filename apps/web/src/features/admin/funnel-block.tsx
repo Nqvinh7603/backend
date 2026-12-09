@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { vietnamDate } from "@/features/pro/protected-answer";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { communityLine, funnelLines, levelTestLines, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep } from "./funnel";
 import { LoadError } from "./list-states";
+import { pageHref } from "./sections";
 import { useResource } from "./use-resource";
 
 const TEXT = {
@@ -28,10 +30,11 @@ const TEXT = {
       order_claimed: "Báo đã chuyển khoản",
       order_confirmed: "Đơn được xác nhận",
     } satisfies Record<FunnelStep, string>,
-    details: { answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời", memo: "nội dung CK", amount: "số tiền", account: "chủ tài khoản", footer: "chân trang", home: "Hôm nay", pro: "trang Pro", fab: "nút nổi", sidebar: "thanh bên", other: "khác", guest: "khách", member: "thành viên", new: "tài khoản mới", existing: "tài khoản cũ", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
+    details: { answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời", memo: "nội dung CK", amount: "số tiền", account: "chủ tài khoản", footer: "chân trang", home: "Hôm nay", pro: "trang Pro", fab: "nút nổi", sidebar: "thanh bên", other: "khác", guest: "khách", member: "thành viên", free: "miễn phí", shared_link: "link khoe", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
     community: "Bấm vào Discord",
     levelTest: "Kiểm tra trình độ",
-    levelTestSteps: { level_test_started: "Bắt đầu làm bài", level_test_finished: "Nộp bài", level_test_shared: "Chia sẻ kết quả", level_test_claimed: "Đăng ký / đăng nhập mở báo cáo" } satisfies Record<LevelTestStep, string>,
+    levelTestOpen: "Bài làm & giải",
+    levelTestSteps: { level_test_started: "Bắt đầu làm bài", level_test_finished: "Nộp bài", level_test_shared: "Chia sẻ kết quả", level_test_signup: "Đăng ký từ link khoe" } satisfies Record<LevelTestStep, string>,
     seriesLabel: (step: string, total: number) => `${step}: ${total} trong 30 ngày qua`,
   },
   en: {
@@ -53,10 +56,11 @@ const TEXT = {
       order_claimed: "Reported a transfer",
       order_confirmed: "Order confirmed",
     } satisfies Record<FunnelStep, string>,
-    details: { answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell", memo: "message", amount: "amount", account: "account name", footer: "footer", home: "home", pro: "/pro", fab: "floating button", sidebar: "sidebar", other: "other", guest: "guest", member: "member", new: "new account", existing: "existing account", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
+    details: { answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell", memo: "message", amount: "amount", account: "account name", footer: "footer", home: "home", pro: "/pro", fab: "floating button", sidebar: "sidebar", other: "other", guest: "guest", member: "member", free: "free", shared_link: "shared link", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
     community: "Clicked Discord",
     levelTest: "Level test",
-    levelTestSteps: { level_test_started: "Started the test", level_test_finished: "Finished", level_test_shared: "Shared the result", level_test_claimed: "Signed up / in for the report" } satisfies Record<LevelTestStep, string>,
+    levelTestOpen: "Attempts & prizes",
+    levelTestSteps: { level_test_started: "Started the test", level_test_finished: "Finished", level_test_shared: "Shared the result", level_test_signup: "Signed up from a shared link" } satisfies Record<LevelTestStep, string>,
     seriesLabel: (step: string, total: number) => `${step}: ${total} over the last 30 days`,
   },
 };
@@ -113,7 +117,12 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
             {/* Bài Kiểm tra trình độ (không phải bước phễu chính): bắt đầu → nộp → chia sẻ / mở báo cáo, % so với bước gốc. */}
             {levelTest && (
               <div className="border-t border-border">
-                <p className="px-5 pt-3 text-caption font-semibold text-muted-foreground">{text.levelTest}</p>
+                <p className="flex items-center justify-between px-5 pt-3 text-caption font-semibold text-muted-foreground">
+                  {text.levelTest}
+                  <Link href={pageHref(locale, "levelTest")} className="text-primary hover:underline">
+                    {text.levelTestOpen}
+                  </Link>
+                </p>
                 <ol className="divide-y divide-border">
                   {levelTest.map((line) => (
                     <li key={line.event}>

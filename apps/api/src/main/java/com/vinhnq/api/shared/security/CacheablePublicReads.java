@@ -25,7 +25,7 @@ final class CacheablePublicReads {
 			Pattern.compile("^/api/leaderboard/?$"), Pattern.compile("^/api/profiles/[^/]+/?$"),
 			Pattern.compile("^/api/challenge/(today|ranking)/?$"),
 			Pattern.compile("^/api/posts/reads/?$"),
-			Pattern.compile("^/api/level-test/results/[a-z0-9]+/?$"),
+			Pattern.compile("^/api/level-test/results/[a-z0-9]+/?$"), Pattern.compile("^/api/level-test/enabled/?$"),
 			// Not cached (no-store), but a guest clicking the Discord link must get no cookie at all.
 			Pattern.compile("^/api/go/discord/?$"));
 

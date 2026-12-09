@@ -44,14 +44,11 @@ class SecurityConfig {
 
 	private static final String[] PUBLIC_PATHS = { "/api/actuator/health", "/api/actuator/health/**",
 			"/api/actuator/info", AuthPaths.LOGIN, AuthPaths.REGISTER, AuthPaths.VERIFY, AuthPaths.VERIFY_RESEND,
-			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET,
-			// Free level test (no sign-up): the attempt cookie identifies a guest; claiming it needs a session.
-			"/api/level-test/attempts", "/api/level-test/attempts/current", "/api/level-test/attempts/current/finish",
-			"/api/level-test/attempts/current/share" };
+			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
 			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/banner", "/api/challenge/today", "/api/challenge/ranking",
-			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", AuthPaths.TURNSTILE };
+			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", "/api/level-test/enabled", AuthPaths.TURNSTILE };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
 

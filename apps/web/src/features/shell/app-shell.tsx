@@ -11,7 +11,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { OnboardingCelebration, OnboardingChip } from "@/features/activation/onboarding-chip";
 import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
 import { areaStrings } from "@/features/admin/area-strings";
-import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
+import { CurrentUserProvider, useCurrentUser, useFeatures } from "@/features/auth/current-user";
 import { LeaderboardNotice } from "@/features/profile/leaderboard-notice";
 import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
@@ -218,11 +218,12 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
 
 function SidebarGroups({ locale, groups, current, labels }: { locale: Locale; groups: NavGroup[]; current?: string; labels: ShellLabels }) {
   const { user, isLoading } = useCurrentUser();
+  const features = useFeatures();
   const isGuest = !user && !isLoading;
   return (
     <div className="flex flex-col">
       {groups.map((group) => {
-        const items = group.items.filter((item) => canSee(item, user?.permissions, user?.features));
+        const items = group.items.filter((item) => canSee(item, user?.permissions, features));
         if (!items.length) return null;
         if (group.key === "admin") return <AdminGroup key={group.key} locale={locale} group={group} items={items} current={current} label={labels.menu.admin} />;
         const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} />);

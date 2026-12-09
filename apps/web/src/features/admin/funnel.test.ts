@@ -61,24 +61,24 @@ describe("funnel", () => {
 });
 
 describe("level test lines", () => {
-  it("Given level test events, Then started → finished → shared / claimed, each rate against its base step", () => {
+  it("Given level test events, Then started → finished → shared → sign-ups, each rate against the step before", () => {
     const report: FunnelReport = {
       steps: [
         { event: "level_test_started", detail: null, last7: 20, last30: 40 },
         { event: "level_test_finished", detail: null, last7: 10, last30: 30 },
         { event: "level_test_shared", detail: null, last7: 2, last30: 3 },
-        { event: "level_test_claimed", detail: null, last7: 5, last30: 6 },
+        { event: "level_test_signup", detail: null, last7: 1, last30: 6 },
       ],
-      details: [{ event: "level_test_claimed", detail: "new", last7: 4, last30: 5 }],
+      details: [{ event: "level_test_signup", detail: "shared_link", last7: 1, last30: 5 }],
       daily: [{ day: "2026-12-09", event: "level_test_started", subjects: 7 }],
     };
     const lines = levelTestLines(report, "2026-12-09");
-    expect(lines.map((line) => line.event)).toEqual(["level_test_started", "level_test_finished", "level_test_shared", "level_test_claimed"]);
+    expect(lines.map((line) => line.event)).toEqual(["level_test_started", "level_test_finished", "level_test_shared", "level_test_signup"]);
     expect(lines[0]).toMatchObject({ last30: 40, rate7: null, rate30: null });
     expect(lines[0].series.at(-1)).toBe(7);
     expect(lines[1]).toMatchObject({ rate7: 50, rate30: 75 });
     expect(lines[2]).toMatchObject({ rate7: 20, rate30: 10 });
-    expect(lines[3]).toMatchObject({ rate7: 50, rate30: 20, details: [{ detail: "new", last30: 5 }] });
+    expect(lines[3]).toMatchObject({ rate7: 50, rate30: 200, details: [{ detail: "shared_link", last30: 5 }] });
   });
 
   it("Given no level test yet, Then four empty lines without rates", () => {

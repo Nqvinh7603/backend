@@ -1,11 +1,11 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { contentApi } from "@/features/content/server/api";
-import { isResultId, isTestLevel, type AttemptItem, type SharedResult } from "../scoring";
+import { isResultId, isTestLevel, type SharedResult } from "../scoring";
 
 // Gọi API phía server cho bài Kiểm tra trình độ.
 
-// Kết quả công khai (trang chia sẻ + ảnh og): chỉ cấp độ và điểm. Cache 5 phút như API (kết quả đã nộp không đổi nữa).
+// Kết quả công khai (trang chia sẻ + ảnh og): cấp độ, điểm, dấu xác thực, hạng tuần. Cache 5 phút như API.
 // Không có / chưa nộp là null (trang 404). Lỗi mạng / 5xx thì ném ra, không cache kết quả rỗng.
 export async function getSharedResult(id: string): Promise<SharedResult | null> {
   "use cache";
@@ -19,19 +19,16 @@ export async function getSharedResult(id: string): Promise<SharedResult | null> 
   return isTestLevel(body.level) ? body : null;
 }
 
-// Câu đã rút của một lượt đang làm (API nội bộ, CONTENT_TOKEN): chỉ slug và chủ đề, để route /level-test/items/ trả chữ câu
-// hỏi đúng các câu đó. Không có / đã nộp / API lỗi là null.
-export async function getOpenItems(id: string): Promise<AttemptItem[] | null> {
-  const { origin, token } = contentApi();
-  if (!token || !isResultId(id)) return null;
+// Gọi API thay mặt trình duyệt (route /level-test/q|review/): chuyển nguyên cookie phiên, API tự kiểm quyền chủ bài và cờ.
+export async function asMember<T>(request: Request, path: string): Promise<{ status: number; body: T | null }> {
   try {
-    const response = await fetch(`${origin}/api/internal/level-test/attempts/${encodeURIComponent(id)}/items`, {
-      headers: { "X-Content-Token": token, Accept: "application/json" },
+    const response = await fetch(`${contentApi().origin}/api${path}`, {
+      headers: { Accept: "application/json", Cookie: request.headers.get("cookie") ?? "" },
       cache: "no-store",
-      signal: AbortSignal.timeout(3_000),
+      signal: AbortSignal.timeout(4_000),
     });
-    return response.ok ? ((await response.json()) as AttemptItem[]) : null;
+    return { status: response.status, body: response.ok ? ((await response.json()) as T) : null };
   } catch {
-    return null;
+    return { status: 503, body: null };
   }
 }

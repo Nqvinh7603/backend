@@ -78,6 +78,19 @@ public class EntitlementRepository {
 			.update();
 	}
 
+	/** Revokes one entitlement if not revoked yet; @return whether it was revoked now. */
+	public boolean revokeOne(long id, Instant now, Long by, String reason) {
+		return jdbc.sql("""
+				update entitlement set revoked_at = :now, revoked_by = cast(:by as bigint), revoke_reason = cast(:reason as varchar)
+				where id = :id and revoked_at is null
+				""")
+			.param("now", Rows.ts(now))
+			.param("by", by)
+			.param("reason", reason)
+			.param("id", id)
+			.update() == 1;
+	}
+
 	/** Revokes the live entitlements that have an end date (a lifetime grant replaces them). */
 	public int revokeTimeLimited(long userId, Instant now, Long by, String reason) {
 		return jdbc.sql("""

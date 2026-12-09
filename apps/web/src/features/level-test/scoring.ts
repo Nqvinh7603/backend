@@ -1,34 +1,57 @@
 import { localePath, type Locale } from "@/lib/i18n";
 
-// Kiểu dữ liệu và hàm thuần của bài Kiểm tra trình độ (API chấm điểm, ở đây chỉ hiển thị). Ngưỡng cấp độ là bản sao của
-// LevelTestRules ở API (điểm theo độ khó: junior 1, mid 2, senior 3; Senior từ 75, Middle từ 45 trên 100), chỉ để
-// hiện dòng "thiếu N điểm để lên …"; cấp độ thật luôn do API trả về.
+// Kiểu dữ liệu và hàm thuần của bài Kiểm tra trình độ v2 (09/12/2026). API chấm điểm và quyết cấp độ; ở đây chỉ hiển thị.
+// Ngưỡng là bản sao của LevelTestRules ở API, chỉ để vẽ thang điểm và dòng "thiếu N điểm để lên …":
+//   vòng 1: điểm theo độ khó (junior 1, mid 2, senior 3) trên 100; Pro: tổng = 70% vòng 1 + 30% vòng 2 (code);
+//   Senior từ 75, Middle từ 45, còn lại Junior.
 export type TestLevel = "junior" | "middle" | "senior";
 export type QuestionLevel = "junior" | "mid" | "senior";
+export type Tier = "free" | "pro";
 export const LEVEL_TEST_AREAS = ["java", "concurrency", "jvm", "database", "spring", "messaging", "system-design"] as const;
 export type LevelTestArea = (typeof LEVEL_TEST_AREAS)[number];
 
 export const SENIOR_MIN_SCORE = 75;
 export const MIDDLE_MIN_SCORE = 45;
-// Nguồn ghi cho link chia sẻ (features/acquisition/source.ts): đăng ký từ link này hiện ở trang Nguồn với tên "leveltest".
+export const MCQ_WEIGHT_PERCENT = 70;
+// Nguồn ghi cho link chia sẻ (features/acquisition/source.ts); by = mã kết quả của người chia sẻ (API ghi người mời).
 export const SHARE_REF = "leveltest";
+// Đổi tab / rời cửa sổ từ lần này trở đi thì bài không được "Đã xác thực" (khớp FOCUS_LIMIT ở API).
+export const FOCUS_LIMIT = 3;
+// Một lần sửa code chèn từ chừng này ký tự trở lên bị ghi nhận (khớp LARGE_INSERT ở API).
+export const LARGE_INSERT = 300;
 
 export type AreaScore = { area: LevelTestArea; correct: number; total: number; percent: number };
-export type MissedQuestion = { slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; titleVi: string; titleEn: string; skipped: boolean };
-export type SuggestedQuestion = { slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; titleVi: string; titleEn: string; free: boolean };
-export type LevelTestResult = { correct: number; total: number; score: number; level: TestLevel; weakArea: AreaScore | null; full: boolean; claimable: boolean; areas: AreaScore[]; missed: MissedQuestion[]; next: SuggestedQuestion[] };
-export type AttemptItem = { slug: string; topic: string; area: LevelTestArea; level: QuestionLevel };
-// GET /api/level-test/attempts/current: items chỉ có khi đang làm (không bao giờ có đáp án), result chỉ có khi đã nộp.
-export type Attempt = { id: string; lang: Locale; startedAt: string; finishedAt: string | null; minutes: number; total: number; shared: boolean; items: AttemptItem[]; result: LevelTestResult | null };
-// Câu hỏi đang làm (route /level-test/items/): chữ câu hỏi và 4 lựa chọn, không có vị trí đúng.
-export type TestQuestion = { slug: string; topic: string; level: QuestionLevel; title: string; question: string; options: string[] };
-// GET /api/level-test/results/<id>: trang chia sẻ chỉ có cấp độ và điểm.
-export type SharedResult = { id: string; lang: Locale; level: TestLevel; correct: number; total: number; score: number; finishedAt: string };
+export type CurrentQuestion = { position: number; slug: string; topic: string; level: QuestionLevel; options: number; order: number[]; servedAt: string | null; deadline: string | null };
+export type CodeRound = { problem: string; startedAt: string | null; deadline: string };
+export type AttemptResult = { score: number; level: TestLevel; mcqCorrect: number; mcqScore: number; codeScore: number | null; codePassed: number | null; codeTotal: number | null; verified: boolean; weakArea: AreaScore | null; seconds: number | null; weekStart: string | null };
+export type Attempt = { id: string; lang: Locale; tier: Tier; status: "mcq" | "coding" | "done"; total: number; answered: number; startedAt: string; serverNow: string; secondsPerQuestion: number; current: CurrentQuestion | null; code: CodeRound | null; result: AttemptResult | null; shared: boolean };
+// level / tier: enum của API (JUNIOR, PRO…); đọc qua toLevel.
+export type HistoryPoint = { publicId: string; finishedAt: string; level: string; score: number; verified: boolean; tier: string };
+export type Eligibility = { tier: Tier; canStart: boolean; nextStartAt: string | null; openAttempt: string | null; questions: number; secondsPerQuestion: number; codeMinutes: number; latest: Attempt | null; history: HistoryPoint[] };
+// Chữ câu đang làm (route /level-test/q/<id>/): câu hỏi + 4 lựa chọn theo thứ tự đã xáo, không có vị trí đúng.
+export type ShownQuestion = { position: number; title: string; question: string; options: string[] };
+export type MissedQuestion = { position: number; slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; title: string; question: string; options: string[]; picked: number | null; right: number; timedOut: boolean; why: string; posts: { title: string; href: string }[] };
+export type Suggestion = { slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; titleVi: string; titleEn: string; free: boolean };
+// Route /level-test/review/<id>/: báo cáo của API + chữ câu sai, lời giải thích, bài viết liên quan (chỉ Pro mới có).
+export type Review = { attempt: Attempt; full: boolean; areas: AreaScore[]; missed: MissedQuestion[]; next: Suggestion[]; weeklyRank: number | null; postSlugs: string[] };
+export type SharedResult = { id: string; lang: Locale; level: TestLevel; score: number; mcqCorrect: number; total: number; codeScore: number | null; verified: boolean; weeklyRank: number | null; finishedAt: string };
+export type BoardRow = { rank: number; userId: number; username: string | null; name: string | null; avatarUrl: string | null; alias: string; publicId: string; score: number; level: string; seconds: number };
+export type Board = { weekStart: string; weekEnd: string; rows: BoardRow[] };
 
 const LEVEL_LABELS: Record<TestLevel, string> = { junior: "Junior", middle: "Middle", senior: "Senior" };
 
 export function levelLabel(level: TestLevel) {
   return LEVEL_LABELS[level];
+}
+
+export function questionLevelLabel(level: QuestionLevel) {
+  return level === "mid" ? "Mid" : level === "junior" ? "Junior" : "Senior";
+}
+
+// Bảng xếp hạng trả enum hoa (JUNIOR…), kết quả trả khoá thường: đưa về một dạng.
+export function toLevel(value: string): TestLevel | null {
+  const key = value.toLowerCase();
+  return key === "junior" || key === "middle" || key === "senior" ? key : null;
 }
 
 export function isTestLevel(value: unknown): value is TestLevel {
@@ -42,32 +65,42 @@ export function pointsToNext(score: number): { level: TestLevel; points: number 
   return { level: "middle", points: MIDDLE_MIN_SCORE - Math.max(0, score) };
 }
 
-// Đồng hồ mềm: "mm:ss", không âm.
+// Đồng hồ: "mm:ss", không âm.
 export function formatClock(seconds: number) {
   const value = Math.max(0, Math.floor(seconds));
   return `${String(Math.floor(value / 60)).padStart(2, "0")}:${String(value % 60).padStart(2, "0")}`;
 }
 
-// Giây còn lại của bài (âm = đã quá giờ; bài không bị dừng).
-export function secondsLeft(startedAt: string, minutes: number, now: number) {
-  const started = Date.parse(startedAt);
-  if (!Number.isFinite(started)) return minutes * 60;
-  return Math.round((started + minutes * 60_000 - now) / 1000);
+// Giây còn lại tới hạn, theo giờ của API: lệch giữa đồng hồ máy và máy chủ (skewMs = giờ máy − giờ API) được trừ ra.
+export function secondsUntil(deadline: string | null, nowMs: number, skewMs = 0) {
+  if (!deadline) return 0;
+  const end = Date.parse(deadline);
+  if (!Number.isFinite(end)) return 0;
+  return Math.ceil((end - (nowMs - skewMs)) / 1000);
 }
 
-// Bề ngang thanh điểm một mảng: 0–100, giữ một vạch mỏng cho 0% để thanh vẫn thấy được.
+// Phần còn lại của câu (0–1) cho thanh thời gian.
+export function timeFraction(left: number, total: number) {
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(1, left / total));
+}
+
 export function barWidth(percent: number) {
   if (!Number.isFinite(percent)) return 2;
   return Math.max(2, Math.min(100, Math.round(percent)));
 }
 
-export function answeredCount(picks: Record<string, number | null | undefined>, items: { slug: string }[]) {
-  return items.filter((item) => typeof picks[item.slug] === "number").length;
+// Thời gian làm bài cho bảng xếp hạng: "18 phút 05 giây" kiểu ngắn "18:05".
+export function formatDuration(seconds: number) {
+  const value = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(value / 3600);
+  const rest = formatClock(value % 3600);
+  return hours ? `${hours}:${rest}` : rest;
 }
 
-// Thân POST finish: mọi câu đã rút, câu bỏ qua là null.
-export function finishBody(items: { slug: string }[], picks: Record<string, number | null | undefined>, seconds: number) {
-  return { seconds: Math.max(0, Math.round(seconds)), answers: items.map((item) => ({ slug: item.slug, pick: typeof picks[item.slug] === "number" ? picks[item.slug] : null })) };
+// Lần thay đổi lớn nhất của editor (số ký tự chèn vào trong một bước): dán bị chặn, nhưng vẫn đo phòng tiện ích chèn hộ.
+export function insertedChars(before: string, after: string) {
+  return Math.max(0, after.length - before.length);
 }
 
 // Mã kết quả công khai do API sinh (12 ký tự a-z, 2-9); kiểm trước khi gọi API hay vẽ ảnh.
@@ -79,7 +112,24 @@ export function resultPath(locale: Locale, id: string) {
   return localePath(locale, `/level-test/r/${id}/`);
 }
 
-// Link khoe kết quả: kèm ?ref=leveltest để người mới vào từ link này được ghi nguồn.
+// Link khoe kết quả: ?ref=leveltest (nguồn) và by=<mã kết quả> (người mời) để đăng ký từ link này tính cho người chia sẻ.
 export function sharePath(locale: Locale, id: string) {
-  return `${resultPath(locale, id)}?ref=${SHARE_REF}`;
+  return `${resultPath(locale, id)}?ref=${SHARE_REF}&by=${id}`;
+}
+
+// Lịch sử cấp độ cho biểu đồ: cũ trước, mỗi điểm là một bài đã xong.
+export function historySeries(points: HistoryPoint[]) {
+  return [...points]
+    .sort((a, b) => Date.parse(a.finishedAt) - Date.parse(b.finishedAt))
+    .map((point) => {
+      const level = toLevel(point.level) ?? "junior";
+      return { publicId: point.publicId, finishedAt: point.finishedAt, score: point.score, verified: point.verified, level, step: level === "senior" ? 2 : level === "middle" ? 1 : 0 };
+    });
+}
+
+// Đã tới lúc làm lại chưa: null = làm được ngay.
+export function waitUntil(eligibility: Pick<Eligibility, "canStart" | "nextStartAt">, nowMs: number) {
+  if (eligibility.canStart || !eligibility.nextStartAt) return null;
+  const at = Date.parse(eligibility.nextStartAt);
+  return Number.isFinite(at) && at > nowMs ? new Date(at) : null;
 }

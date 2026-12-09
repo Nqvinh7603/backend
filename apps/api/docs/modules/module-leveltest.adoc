@@ -3,9 +3,15 @@
 |Base package
 |`com.vinhnq.api.leveltest`
 |Bean references
-|* `c.v.a.c.application.ContentStatusService` (in Content)
-* `c.v.a.a.application.FunnelService` (in Activation)
+|* `c.v.a.p.application.EntitlementService` (in Pro)
 * `c.v.a.u.application.UserService` (in User)
-* `c.v.a.s.config.InternalProperties` (in Shared)
+* `c.v.a.m.application.MailService` (in Mail)
+* `c.v.a.m.application.MailComposer` (in Mail)
+* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.a.application.FunnelService` (in Activation)
+* `c.v.a.c.application.ContentStatusService` (in Content)
+* `c.v.a.c.application.CodeRunService` (in Coderun)
+* `c.v.a.s.security.MemberAlias` (in Shared)
+* `c.v.a.s.security.FeatureGates` (in Shared)
 * `c.v.a.s.config.AppProperties` (in Shared)
 |===

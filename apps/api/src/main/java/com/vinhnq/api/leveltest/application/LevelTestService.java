@@ -2,64 +2,66 @@ package com.vinhnq.api.leveltest.application;
 
 import com.vinhnq.api.activation.application.FunnelService;
 import com.vinhnq.api.activation.domain.FunnelEvent;
+import com.vinhnq.api.coderun.application.CodeRunService;
+import com.vinhnq.api.coderun.domain.CodeJob;
+import com.vinhnq.api.coderun.domain.Exercise;
+import com.vinhnq.api.coderun.domain.GradedRun;
+import com.vinhnq.api.coderun.domain.RunMode;
+import com.vinhnq.api.coderun.domain.RunStatus;
 import com.vinhnq.api.content.application.ContentStatusService;
 import com.vinhnq.api.content.domain.Access;
-import com.vinhnq.api.content.domain.FreeQuestion;
 import com.vinhnq.api.content.domain.QuizQuestion;
 import com.vinhnq.api.leveltest.domain.LevelTest.Attempt;
 import com.vinhnq.api.leveltest.domain.LevelTest.Candidate;
 import com.vinhnq.api.leveltest.domain.LevelTest.Drawn;
+import com.vinhnq.api.leveltest.domain.LevelTest.Eligibility;
 import com.vinhnq.api.leveltest.domain.LevelTest.Grade;
+import com.vinhnq.api.leveltest.domain.LevelTest.HistoryPoint;
 import com.vinhnq.api.leveltest.domain.LevelTest.Item;
 import com.vinhnq.api.leveltest.domain.LevelTest.Missed;
 import com.vinhnq.api.leveltest.domain.LevelTest.Report;
 import com.vinhnq.api.leveltest.domain.LevelTest.Shared;
-import com.vinhnq.api.leveltest.domain.LevelTest.Started;
+import com.vinhnq.api.leveltest.domain.LevelTest.Signals;
+import com.vinhnq.api.leveltest.domain.LevelTest.Status;
 import com.vinhnq.api.leveltest.domain.LevelTest.Suggestion;
+import com.vinhnq.api.leveltest.domain.LevelTest.Tier;
 import com.vinhnq.api.leveltest.domain.LevelTestArea;
-import com.vinhnq.api.leveltest.domain.LevelTestRateLimitedException;
+import com.vinhnq.api.leveltest.domain.LevelTestLimitException;
 import com.vinhnq.api.leveltest.domain.LevelTestRules;
+import com.vinhnq.api.leveltest.domain.TestLevel;
 import com.vinhnq.api.leveltest.persistence.LevelTestRepository;
-import com.vinhnq.api.shared.config.InternalProperties;
 import com.vinhnq.api.shared.domain.ConflictException;
+import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
-import com.vinhnq.api.shared.domain.SecretToken;
-import com.vinhnq.api.user.application.UserService;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The free "Java backend level test" (lead magnet, 09/12/2026): anyone, no sign-up, draws 15 quiz questions
- * ({@link LevelTestRules}), answers them in the browser and is graded here: right options never leave the API before
- * grading. A guest is known by an opaque token in an httpOnly cookie; signing up or in claims the attempt, which
- * unlocks the full gap report. Funnel events: started, finished, shared, claimed.
+ * The Java backend level test (v2, 09/12/2026): signed-in members only. Round 1 is timed here question by question
+ * (the next question is shown only after the previous one is answered or timed out), round 2 (Pro) runs on the code
+ * runner. Grading, flags and the level are decided here ({@link LevelTestRules}); right options never leave the API
+ * before the attempt is finished, and then only to its Pro owner (the full report).
  */
 @Slf4j
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class LevelTestService {
-
-	/** Guests seen from one address and day count at most this many times per funnel event. */
-	static final int FUNNEL_GUEST_CAP = 20;
-
-	static final int PURGE_BATCH = 500;
 
 	private static final String ID_ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 
@@ -69,194 +71,297 @@ public class LevelTestService {
 
 	private static final int SUGGESTION_AREAS = 2;
 
+	private static final int SIMILARITY_SAMPLE = 200;
+
 	private static final SecureRandom RANDOM = new SecureRandom();
 
 	private final LevelTestRepository attempts;
 
 	private final ContentStatusService content;
 
+	private final CodeRunService codeRuns;
+
 	private final FunnelService funnel;
 
-	private final UserService users;
+	private final LevelTestTiers tiers;
 
-	private final byte[] hashKey;
+	private final LevelTestBoard board;
 
-	LevelTestService(LevelTestRepository attempts, ContentStatusService content, FunnelService funnel,
-			UserService users, InternalProperties internal) {
-		this.attempts = attempts;
-		this.content = content;
-		this.funnel = funnel;
-		this.users = users;
-		String secret = internal.enabled() ? internal.contentToken() : "steelreed-level-test";
-		this.hashKey = ("level-test:" + secret).getBytes(StandardCharsets.UTF_8);
-	}
+	// --- start ----------------------------------------------------------------------------------------------
 
-	/** Who is asking: a signed-in member ({@code userId}) or a guest, with the address used for limits and funnel. */
-	public record Caller(Long userId, String ip, String userAgent) {
+	@Transactional
+	public Eligibility eligibility(long userId, Instant now) {
+		LevelTestTiers.Resolved tier = tiers.of(userId);
+		Optional<Attempt> open = attempts.open(userId).map(a -> advance(a, now)).filter(a -> !a.finished());
+		Instant next = nextStart(userId, tier);
+		boolean can = open.isEmpty() && (next == null || !next.isAfter(now));
+		return new Eligibility(tier.tier(), can, next != null && next.isAfter(now) ? next : null,
+				open.map(Attempt::publicId).orElse(null), tier.bypass());
 	}
 
 	/**
-	 * Draws a new attempt. @throws LevelTestRateLimitedException past {@link LevelTestRules#MAX_STARTS_PER_HOUR} from
-	 * this address; ConflictException when the catalog has no graded question yet
+	 * A new attempt: 20 questions, the first shown now. An open attempt is returned as is (one at a time).
+	 * @throws LevelTestLimitException before the tier's next allowed start
 	 */
 	@Transactional
-	public Started start(Caller caller, String lang, Instant now) {
-		String ipHash = hash(caller.ip());
-		if (attempts.countStartedSince(ipHash, now.minus(LevelTestRules.RATE_WINDOW)) >= LevelTestRules.MAX_STARTS_PER_HOUR) {
-			throw new LevelTestRateLimitedException(LevelTestRules.MAX_STARTS_PER_HOUR);
+	public Attempt start(long userId, String lang, Instant now) {
+		Optional<Attempt> open = attempts.open(userId).map(a -> advance(a, now)).filter(a -> !a.finished());
+		if (open.isPresent()) {
+			return open.get();
+		}
+		LevelTestTiers.Resolved tier = tiers.of(userId);
+		Instant next = nextStart(userId, tier);
+		if (next != null && next.isAfter(now)) {
+			throw new LevelTestLimitException(next);
 		}
 		List<Candidate> pool = content.quizQuestions(now)
 			.stream()
-			.map(q -> new Candidate(q.slug(), q.topic(), q.level(), q.answer(), q.access() == Access.FREE))
+			.map(q -> new Candidate(q.slug(), q.topic(), q.level(), q.answer()))
 			.toList();
-		List<Drawn> drawn = LevelTestRules.draw(pool, RANDOM);
+		List<Drawn> drawn = LevelTestRules.draw(pool, attempts.seenSlugs(userId), RANDOM);
 		if (drawn.isEmpty()) {
 			throw new ConflictException("The level test has no questions yet");
 		}
-		SecretToken token = SecretToken.generate();
-		long id = attempts.insert(newPublicId(), token.hash(), caller.userId(), lang, ipHash, drawn, now);
-		record(caller, FunnelEvent.LEVEL_TEST_STARTED, caller.userId() == null ? "guest" : "member");
-		return new Started(attempts.findById(id).orElseThrow(), token.value());
+		long id = attempts.insert(newPublicId(), userId, lang, tier.tier(), drawn, now);
+		funnel.record(userId, FunnelEvent.LEVEL_TEST_STARTED, tier.tier().key(), now);
+		return attempts.findById(id).orElseThrow();
+	}
+
+	/** Staff (bypass) are never limited, so the owner can test on production; their attempts never rank. */
+	private Instant nextStart(long userId, LevelTestTiers.Resolved tier) {
+		if (tier.bypass()) {
+			return null;
+		}
+		return attempts.lastStart(userId).map(last -> last.plus(LevelTestRules.cooldown(tier.tier()))).orElse(null);
+	}
+
+	// --- round 1 --------------------------------------------------------------------------------------------
+
+	/** The member's open attempt (time-outs applied), else their latest finished one. */
+	@Transactional
+	public Optional<Attempt> current(long userId, Instant now) {
+		Optional<Attempt> open = attempts.open(userId).map(a -> advance(a, now));
+		return open.isPresent() ? open : attempts.latestDone(userId);
+	}
+
+	/** One attempt of this member, time-outs applied. */
+	@Transactional
+	public Attempt mine(long userId, String publicId, Instant now) {
+		return advance(owned(userId, publicId), now);
 	}
 
 	/**
-	 * The attempt of this browser (cookie token), else the signed-in member's newest one, as the caller may see it.
-	 */
-	@Transactional(readOnly = true)
-	public Optional<Report> current(String token, Long userId, Instant now) {
-		return locate(token, userId).map(a -> report(a, userId, now));
-	}
-
-	/** Questions of an attempt still in progress (slugs only): the web app shows their quiz text. */
-	@Transactional(readOnly = true)
-	public List<Item> openItems(String publicId) {
-		Attempt attempt = attempts.findByPublicId(publicId)
-			.filter(a -> !a.finished())
-			.orElseThrow(() -> new NotFoundException("No level test in progress " + publicId));
-		return attempt.items();
-	}
-
-	/**
-	 * Grades this browser's attempt. {@code picks}: slug → option 0-3 (missing or null = skipped). A second finish
-	 * returns the stored grade unchanged.
+	 * Answers the question at {@code position} with the option shown at {@code shown} (null = skip). Late answers
+	 * (past 60 s + grace) count as timed out; an answer for another position than the current one changes nothing.
 	 */
 	@Transactional
-	public Report finish(String token, Caller caller, Map<String, Integer> picks, int seconds, Instant now) {
-		Attempt attempt = byToken(token);
-		if (attempt.finished()) {
-			return report(attempt, caller.userId(), now);
+	public Attempt answer(long userId, String publicId, int position, Integer shown, Instant now) {
+		Attempt attempt = advance(owned(userId, publicId), now);
+		Optional<Item> current = attempt.current();
+		if (current.isEmpty() || current.get().position() != position) {
+			return attempt;
 		}
-		List<Item> graded = attempt.items().stream().map(item -> {
-			Integer pick = picks.get(item.slug());
-			Integer valid = pick != null && pick >= 0 && pick <= 3 ? pick : null;
-			return new Item(item.position(), item.slug(), item.topic(), item.area(), item.level(), item.answer(), valid,
-					valid != null && valid == item.answer());
-		}).toList();
-		Grade grade = LevelTestRules.grade(graded);
-		int elapsed = Math.clamp(seconds, 0, 24 * 3600);
-		if (attempts.finish(attempt.id(), graded, elapsed, grade.correct(), grade.score(), grade.level(), now)) {
-			Long owner = attempt.userId();
-			record(new Caller(owner, caller.ip(), caller.userAgent()), FunnelEvent.LEVEL_TEST_FINISHED,
-					grade.level().key());
+		Item item = current.get();
+		if (shown != null && (shown < 0 || shown >= item.options().size())) {
+			throw new InvalidInputException("option is 0-3");
 		}
-		return report(attempts.findById(attempt.id()).orElseThrow(), caller.userId(), now);
+		boolean inTime = item.servedAt() != null && LevelTestRules.inTime(item.servedAt(), now);
+		Integer pick = inTime && shown != null ? item.options().get(shown) : null;
+		attempts.answer(attempt.id(), position, pick, pick != null && pick == item.answer(), !inTime, now);
+		return advance(attempts.findById(attempt.id()).orElseThrow(), now);
 	}
 
-	/**
-	 * The signed-in member takes this browser's guest attempt: the full report unlocks. Their own attempt again is a
-	 * no-op; someone else's is "not found" (the token is not theirs to use).
-	 */
+	/** Raises the anti-cheat counters of an open attempt (the page reports totals; they only grow). */
 	@Transactional
-	public Report claim(String token, long userId, Instant now) {
-		Attempt attempt = byToken(token);
-		if (attempt.userId() != null && attempt.userId() != userId) {
-			throw new NotFoundException("No level test to claim");
-		}
-		if (attempt.userId() == null && attempts.claim(attempt.id(), userId, now)) {
-			boolean isNew = users.findById(userId)
-				.map(u -> u.createdAt() != null && !u.createdAt().isBefore(attempt.startedAt()))
-				.orElse(false);
-			funnel.record(userId, FunnelEvent.LEVEL_TEST_CLAIMED, isNew ? "new" : "existing", now);
-		}
-		return report(attempts.findById(attempt.id()).orElseThrow(), userId, now);
-	}
-
-	/** Marks this browser's finished attempt as shared (first time counts in the funnel); returns its public id. */
-	@Transactional
-	public String share(String token, Caller caller, Instant now) {
-		Attempt attempt = byToken(token);
+	public void signals(long userId, String publicId, Signals signals) {
+		Attempt attempt = owned(userId, publicId);
 		if (!attempt.finished()) {
-			throw new ConflictException("Finish the level test before sharing it");
+			attempts.raiseSignals(attempt.id(), new Signals(clampCount(signals.focusLosses()),
+					clampCount(signals.fullscreenExits()), clampCount(signals.pasteAttempts()),
+					Math.clamp(signals.maxInsert(), 0, 1_000_000)));
 		}
-		if (attempts.markShared(attempt.id(), now)) {
-			record(new Caller(attempt.userId(), caller.ip(), caller.userAgent()), FunnelEvent.LEVEL_TEST_SHARED,
-					attempt.userId() == null ? "guest" : "member");
-		}
-		return attempt.publicId();
 	}
 
-	/** The share page: level and score of a finished attempt, nothing else. */
-	@Transactional(readOnly = true)
-	public Optional<Shared> shared(String publicId) {
-		return attempts.findByPublicId(publicId)
-			.filter(Attempt::finished)
-			.map(a -> new Shared(a.publicId(), a.lang(), a.level(), a.correct(), a.total(), a.score(), a.finishedAt()));
+	/**
+	 * Applies the clock: questions past their time are closed as timed out (the next one is shown now), round 1 ends
+	 * after the last question, round 2 ends when its 25 minutes (plus grace) are over.
+	 */
+	Attempt advance(Attempt attempt, Instant now) {
+		if (attempt.status() == Status.MCQ) {
+			boolean changed = false;
+			for (Item item : attempt.items()) {
+				if (item.answered()) {
+					continue;
+				}
+				if (item.servedAt() == null) {
+					attempts.serve(attempt.id(), item.position(), now);
+					changed = true;
+					break;
+				}
+				if (LevelTestRules.inTime(item.servedAt(), now)) {
+					break;
+				}
+				attempts.answer(attempt.id(), item.position(), null, false, true, LevelTestRules.deadline(item.servedAt()));
+				changed = true;
+			}
+			Attempt fresh = changed ? attempts.findById(attempt.id()).orElseThrow() : attempt;
+			if (fresh.items().stream().allMatch(Item::answered)) {
+				return endRoundOne(fresh, now);
+			}
+			return fresh;
+		}
+		if (attempt.status() == Status.CODING && now.isAfter(codeDeadline(attempt).plus(LevelTestRules.CODE_GRACE))) {
+			return close(attempt, now, true);
+		}
+		return attempt;
 	}
 
-	/** Deletes unclaimed guest attempts older than {@link LevelTestRules#GUEST_RETENTION}, in batches. */
+	private Attempt endRoundOne(Attempt attempt, Instant now) {
+		Grade grade = LevelTestRules.grade(attempt.items());
+		TestLevel level = LevelTestRules.levelOf(grade.score());
+		String problem = attempt.tier() == Tier.PRO ? pickProblem(attempt.userId(), level) : null;
+		Status next = problem == null ? Status.DONE : Status.CODING;
+		if (next == Status.CODING) {
+			attempts.finishMcq(attempt.id(), grade.correct(), grade.score(), Status.CODING, problem, now);
+			attempts.startCode(attempt.id(), now);
+			return attempts.findById(attempt.id()).orElseThrow();
+		}
+		attempts.finishMcq(attempt.id(), grade.correct(), grade.score(), Status.MCQ, null, now);
+		return close(attempts.findById(attempt.id()).orElseThrow(), now, true);
+	}
+
+	// --- round 2 --------------------------------------------------------------------------------------------
+
+	public static Instant codeDeadline(Attempt attempt) {
+		Instant start = attempt.codeStartedAt() != null ? attempt.codeStartedAt() : attempt.mcqFinishedAt();
+		return start.plus(LevelTestRules.CODE_DURATION);
+	}
+
+	/** Runs (examples) or submits (all tests) the member's code on the round-2 problem, within the 25 minutes. */
 	@Transactional
-	public int purge(Instant now) {
-		Instant before = now.minus(LevelTestRules.GUEST_RETENTION);
-		int total = 0;
-		int deleted;
-		do {
-			deleted = attempts.purgeGuests(before, PURGE_BATCH);
-			total += deleted;
+	public CodeJob run(long userId, String publicId, RunMode mode, String source, Instant now) {
+		Attempt attempt = advance(owned(userId, publicId), now);
+		if (attempt.status() != Status.CODING) {
+			throw new ConflictException("The coding round is not open");
 		}
-		while (deleted == PURGE_BATCH);
-		return total;
+		if (now.isAfter(codeDeadline(attempt).plus(LevelTestRules.GRACE))) {
+			throw new ConflictException("Time is up");
+		}
+		CodeJob job = codeRuns.submit(userId, attempt.codeProblem(), mode, source);
+		attempts.addCodeRun(attempt.id(), job.id(), mode == RunMode.SUBMIT, source);
+		return job;
 	}
 
-	// --- report ----------------------------------------------------------------------------------------------
+	/**
+	 * Ends round 2 with the final source: the best graded submission counts. Before the deadline a submission still
+	 * being graded answers 409 {@code grading} (the page asks again); after it, ungraded runs count as nothing.
+	 */
+	@Transactional
+	public Attempt finishCode(long userId, String publicId, String source, Instant now) {
+		Attempt attempt = advance(owned(userId, publicId), now);
+		if (attempt.status() != Status.CODING) {
+			return attempt;
+		}
+		if (source != null && !source.isBlank()) {
+			attempts.saveSource(attempt.id(), source);
+			attempt = attempts.findById(attempt.id()).orElseThrow();
+		}
+		return close(attempt, now, now.isAfter(codeDeadline(attempt).plus(LevelTestRules.GRACE)));
+	}
 
-	private Report report(Attempt attempt, Long userId, Instant now) {
-		boolean mine = userId != null && attempt.userId() != null && attempt.userId().longValue() == userId;
-		boolean claimable = userId != null && attempt.userId() == null;
-		if (!attempt.finished()) {
-			return new Report(attempt, null, mine, claimable, List.of(), List.of());
+	/** Grades and closes the attempt. {@code late}: ungraded runs no longer wait. */
+	private Attempt close(Attempt attempt, Instant now, boolean late) {
+		Integer passed = null;
+		Integer total = null;
+		Integer codeScore = null;
+		if (attempt.status() == Status.CODING) {
+			GradedRun best = null;
+			for (UUID id : attempt.codeJobs()) {
+				CodeRunService.RunView view = codeRuns.get(attempt.userId(), id);
+				if (view.graded() == null) {
+					if (!late && view.job().status() != RunStatus.FAILED) {
+						throw new ConflictException("grading");
+					}
+					continue;
+				}
+				if (best == null || view.graded().passed() * Math.max(1, best.total()) > best.passed()
+						* Math.max(1, view.graded().total())) {
+					best = view.graded();
+				}
+			}
+			passed = best == null ? 0 : best.passed();
+			total = best == null ? 0 : best.total();
+			codeScore = best == null ? 0 : LevelTestRules.percent(best.passed(), best.total());
 		}
 		Grade grade = LevelTestRules.grade(attempt.items());
-		if (!mine) {
-			return new Report(attempt, grade, false, claimable, List.of(), List.of());
+		int score = LevelTestRules.combined(grade.score(), codeScore, attempt.tier());
+		double similarity = attempt.codeSource() == null ? 0
+				: LevelTestRules.maxSimilarity(attempt.codeSource(),
+						attempts.otherSources(attempt.codeProblem(), attempt.userId(), SIMILARITY_SAMPLE));
+		List<String> flags = LevelTestRules.flags(attempt.items(), attempt.signals(), similarity);
+		TestLevel level = LevelTestRules.levelOf(score);
+		int seconds = (int) Math.max(0, Duration.between(attempt.startedAt(), now).toSeconds());
+		LevelTestRepository.Final f = new LevelTestRepository.Final(passed, total, codeScore, score, level,
+				flags.isEmpty(), flags, seconds, LevelTestRules.weekStart(now));
+		if (attempts.finish(attempt.id(), f, now)) {
+			funnel.record(attempt.userId(), FunnelEvent.LEVEL_TEST_FINISHED, level.key(), now);
 		}
-		return new Report(attempt, grade, true, false, missed(attempt), suggestions(attempt, grade, now));
+		return attempts.findById(attempt.id()).orElseThrow();
 	}
 
-	private List<Missed> missed(Attempt attempt) {
-		List<Missed> missed = new ArrayList<>();
-		for (Item item : attempt.items()) {
-			if (Boolean.TRUE.equals(item.correct())) {
-				continue;
-			}
-			Optional<FreeQuestion> question = content.question(item.slug());
-			missed.add(new Missed(item.slug(), item.topic(), item.area(), item.level(),
-					question.map(FreeQuestion::titleVi).orElse(item.slug()),
-					question.map(FreeQuestion::titleEn).orElse(item.slug()), item.pick() == null));
+	/** A writing exercise of the level's difficulty this member did not get before, else the nearest one. */
+	private String pickProblem(long userId, TestLevel level) {
+		Set<String> used = attempts.usedProblems(userId);
+		List<Exercise> writes = codeRuns.exercises()
+			.stream()
+			.filter(e -> e.meta().kind() == Exercise.Kind.WRITE)
+			.collect(Collectors.toCollection(ArrayList::new));
+		if (writes.isEmpty()) {
+			return null;
 		}
-		return missed;
+		Collections.shuffle(writes, RANDOM);
+		List<String> order = List.of("easy", "medium", "hard");
+		int target = order.indexOf(LevelTestRules.codeDifficulty(level));
+		Comparator<Exercise> byFit = Comparator
+			.comparingInt((Exercise e) -> used.contains(e.slug()) ? 1 : 0)
+			.thenComparingInt(e -> Math.abs(order.indexOf(e.meta().difficulty().key()) - target))
+			.thenComparingInt(e -> e.meta().lab() == null ? 0 : 1);
+		return writes.stream().min(byFit).map(Exercise::slug).orElse(null);
 	}
+
+	// --- result ---------------------------------------------------------------------------------------------
 
 	/**
-	 * Up to three questions in each of the two weakest areas, at the levels worth studying next, not already asked;
-	 * free ones first. Stable for an attempt (seeded by its id), so reloading the report shows the same list.
+	 * The owner's view of a finished attempt: a Free attempt shows the level, the score and the weakest area; a Pro
+	 * attempt adds every missed question (with the right option), suggestions and the weekly rank.
 	 */
+	@Transactional(readOnly = true)
+	public Report report(long userId, String publicId, Instant now) {
+		Attempt attempt = owned(userId, publicId);
+		if (!attempt.finished()) {
+			throw new ConflictException("The level test is not finished");
+		}
+		Grade grade = LevelTestRules.grade(attempt.items());
+		Integer rank = board.rankOf(attempt);
+		if (attempt.tier() != Tier.PRO) {
+			return new Report(attempt, grade, false, List.of(), List.of(), rank);
+		}
+		List<Missed> missed = attempt.items()
+			.stream()
+			.filter(i -> !Boolean.TRUE.equals(i.correct()))
+			.map(i -> new Missed(i.position(), i.slug(), i.topic(), i.area(), i.level(), i.answer(), i.pick(),
+					i.timedOut(), i.options()))
+			.toList();
+		return new Report(attempt, grade, true, missed, suggestions(attempt, grade, now), rank);
+	}
+
 	private List<Suggestion> suggestions(Attempt attempt, Grade grade, Instant now) {
 		List<LevelTestArea> weak = grade.weakToStrong().stream().limit(SUGGESTION_AREAS).map(a -> a.area()).toList();
-		if (weak.isEmpty()) {
+		if (weak.isEmpty() || attempt.level() == null) {
 			return List.of();
 		}
-		Set<String> asked = attempt.items().stream().map(Item::slug).collect(Collectors.toCollection(HashSet::new));
-		List<String> levels = LevelTestRules.nextLevels(grade.level());
+		Set<String> asked = attempt.items().stream().map(Item::slug).collect(Collectors.toSet());
+		List<String> levels = LevelTestRules.nextLevels(attempt.level());
 		List<QuizQuestion> pool = new ArrayList<>(content.quizQuestions(now));
 		Collections.shuffle(pool, new Random(attempt.id()));
 		pool.sort(Comparator.comparing((QuizQuestion q) -> q.access() != Access.FREE)
@@ -277,39 +382,43 @@ public class LevelTestService {
 		return next;
 	}
 
-	// --- helpers ---------------------------------------------------------------------------------------------
-
-	private Optional<Attempt> locate(String token, Long userId) {
-		Optional<Attempt> byCookie = SecretToken.isWellFormed(token)
-				? attempts.findByToken(new SecretToken(token).hash()) : Optional.empty();
-		if (byCookie.isPresent() || userId == null) {
-			return byCookie;
+	/** Marks a finished attempt as shared (first time counts in the funnel); returns its public id. */
+	@Transactional
+	public String share(long userId, String publicId, Instant now) {
+		Attempt attempt = owned(userId, publicId);
+		if (!attempt.finished()) {
+			throw new ConflictException("Finish the level test before sharing it");
 		}
-		return attempts.latestOfUser(userId);
+		if (attempts.markShared(attempt.id(), now)) {
+			funnel.record(userId, FunnelEvent.LEVEL_TEST_SHARED, attempt.tier().key(), now);
+		}
+		return attempt.publicId();
 	}
 
-	private Attempt byToken(String token) {
-		if (!SecretToken.isWellFormed(token)) {
-			throw new NotFoundException("No level test in this browser");
-		}
-		return attempts.findByToken(new SecretToken(token).hash())
-			.orElseThrow(() -> new NotFoundException("No level test in this browser"));
+	/** The share page: level, score, verified mark and weekly rank of a finished attempt, nothing else. */
+	@Transactional(readOnly = true)
+	public Optional<Shared> shared(String publicId) {
+		return attempts.findByPublicId(publicId)
+			.filter(Attempt::finished)
+			.map(a -> new Shared(a.publicId(), a.lang(), a.level(), a.score(), a.mcqCorrect() == null ? 0 : a.mcqCorrect(),
+					a.total(), a.codeScore(), a.verified(), board.rankOf(a), a.finishedAt()));
 	}
 
-	private void record(Caller caller, FunnelEvent event, String detail) {
-		try {
-			if (caller.userId() != null) {
-				funnel.record(caller.userId(), event, detail);
-			}
-			else {
-				funnel.recordGuest(caller.ip(), caller.userAgent() == null ? "" : caller.userAgent(), event, detail,
-						FUNNEL_GUEST_CAP);
-			}
-		}
-		catch (RuntimeException ex) {
-			// Counting is secondary: a lost funnel row never fails the test itself.
-			log.warn("level test funnel event {} not recorded", event.key(), ex);
-		}
+	@Transactional(readOnly = true)
+	public List<HistoryPoint> history(long userId) {
+		return attempts.history(userId, 30);
+	}
+
+	// --- helpers --------------------------------------------------------------------------------------------
+
+	private Attempt owned(long userId, String publicId) {
+		return attempts.findByPublicId(publicId)
+			.filter(a -> a.userId() == userId)
+			.orElseThrow(() -> new NotFoundException("No level test " + publicId));
+	}
+
+	private static int clampCount(int value) {
+		return Math.clamp(value, 0, 10_000);
 	}
 
 	private static String newPublicId() {
@@ -318,18 +427,6 @@ public class LevelTestService {
 			id.append(ID_ALPHABET.charAt(RANDOM.nextInt(ID_ALPHABET.length())));
 		}
 		return id.toString();
-	}
-
-	/** Keyed hash of the address (32 hex chars): the raw IP is never stored. */
-	private String hash(String ip) {
-		try {
-			Mac mac = Mac.getInstance("HmacSHA256");
-			mac.init(new SecretKeySpec(hashKey, "HmacSHA256"));
-			return HexFormat.of().formatHex(mac.doFinal(String.valueOf(ip).getBytes(StandardCharsets.UTF_8)), 0, 16);
-		}
-		catch (GeneralSecurityException ex) {
-			throw new IllegalStateException(ex);
-		}
 	}
 
 }

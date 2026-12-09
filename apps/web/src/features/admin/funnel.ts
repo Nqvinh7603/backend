@@ -59,15 +59,14 @@ export function communityLine(report: FunnelReport, today: string): CommunityLin
   return { event: "community_clicked", ...counts(report, "community_clicked", lastDays(today)) };
 }
 
-// Bài "Kiểm tra trình độ Java backend" (09/12/2026, không cần đăng ký): bắt đầu → nộp bài → chia sẻ, và đăng ký / đăng nhập
-// để mở báo cáo đầy đủ (level_test_claimed, chi tiết new = tài khoản tạo sau khi làm bài, existing = tài khoản cũ).
-// % của "nộp bài" so với "bắt đầu"; "chia sẻ" và "mở báo cáo" cùng so với "nộp bài". Đăng ký theo link ?ref=leveltest thì
-// xem ở trang Nguồn (/admin/sources), không lặp ở đây.
-export const LEVEL_TEST_STEPS = ["level_test_started", "level_test_finished", "level_test_shared", "level_test_claimed"] as const;
+// Bài "Kiểm tra trình độ Java backend" (09/12/2026, thành viên): bắt đầu → nộp bài → chia sẻ → tài khoản mới đến từ link
+// khoe kết quả (level_test_signup, "Thách bạn làm thử"). % của "nộp bài" so với "bắt đầu", "chia sẻ" so với "nộp bài",
+// "đăng ký từ link" so với "chia sẻ". Nguồn leveltest (mọi lượt vào từ ?ref=leveltest) xem ở trang Nguồn.
+export const LEVEL_TEST_STEPS = ["level_test_started", "level_test_finished", "level_test_shared", "level_test_signup"] as const;
 export type LevelTestStep = (typeof LEVEL_TEST_STEPS)[number];
 export type LevelTestLine = Omit<FunnelLine, "event"> & { event: LevelTestStep };
 
-const LEVEL_TEST_BASE: Record<LevelTestStep, LevelTestStep | null> = { level_test_started: null, level_test_finished: "level_test_started", level_test_shared: "level_test_finished", level_test_claimed: "level_test_finished" };
+const LEVEL_TEST_BASE: Record<LevelTestStep, LevelTestStep | null> = { level_test_started: null, level_test_finished: "level_test_started", level_test_shared: "level_test_finished", level_test_signup: "level_test_shared" };
 
 export function levelTestLines(report: FunnelReport, today: string): LevelTestLine[] {
   const days = lastDays(today);
