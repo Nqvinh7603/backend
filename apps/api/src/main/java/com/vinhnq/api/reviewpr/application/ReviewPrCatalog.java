@@ -3,6 +3,7 @@ package com.vinhnq.api.reviewpr.application;
 import com.vinhnq.api.reviewpr.domain.DiffLine;
 import com.vinhnq.api.reviewpr.domain.ReviewCategory;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise;
+import com.vinhnq.api.reviewpr.domain.Severity;
 import com.vinhnq.api.reviewpr.domain.Text;
 import com.vinhnq.api.reviewpr.domain.UnifiedDiff;
 import java.io.IOException;
@@ -32,8 +33,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <pre>
  *   exercise.json        order, level, topic, minutes, title.vi|en, pr {number, branch, base, author, commit},
- *                        files (paths, in display order), issues [{id, categories, fixFile, related}]
+ *                        files (paths, in display order), issues [{id, categories, severity, fixFile, related}]
  *   pr.vi.md, pr.en.md   the PR description the "agent" wrote
+ *   review.vi.md, review.en.md  the model "senior review" of the whole PR (shown after submitting)
  *   after/&lt;path&gt;         new version of each file; a trailing {@code //#id} (Java) or {@code ##id} (YAML) marks
  *                        the lines of issue {@code id} and is stripped before anything is shown
  *   before/&lt;path&gt;        old version (absent: the PR adds the file)
@@ -49,7 +51,11 @@ public class ReviewPrCatalog {
 	static final Pattern MARKER = Pattern.compile("\\s*(?://|#)#([a-z0-9-]+(?:,[a-z0-9-]+)*)\\s*$");
 
 	static final Set<String> TOPICS = Set.of("jpa-hibernate", "transactions", "security", "concurrency",
-			"caching-redis", "messaging-kafka", "java-core", "spring-boot", "sql-queries", "web-api");
+			"caching-redis", "messaging-kafka", "java-core", "spring-boot", "sql-queries", "web-api", "performance",
+			"error-handling", "ai-pitfalls");
+
+	/** Files per PR: enough for a service + entity + config, small enough to review in one sitting. */
+	static final int MAX_FILES = 4;
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -135,7 +141,7 @@ public class ReviewPrCatalog {
 			files.add(new ReviewExercise.ReviewFile(path, language(path), added, additions, deletions, after.size(),
 					lines));
 		}
-		require(!files.isEmpty() && files.size() <= 3, slug, "1 to 3 files");
+		require(!files.isEmpty() && files.size() <= MAX_FILES, slug, "1 to " + MAX_FILES + " files");
 
 		List<ReviewExercise.PlantedIssue> issues = new ArrayList<>();
 		for (JsonNode node : root.path("issues")) {
@@ -146,6 +152,9 @@ public class ReviewPrCatalog {
 					.orElseThrow(() -> invalid(slug, "unknown category " + c.asString())));
 			}
 			require(!categories.isEmpty(), slug, id + ": categories required");
+			require(!categories.contains(ReviewCategory.NIT), slug, id + ": a planted issue is never a NIT");
+			Severity severity = Severity.fromKey(node.path("severity").asString(null))
+				.orElseThrow(() -> invalid(slug, id + ": severity is HIGH|MEDIUM|LOW"));
 			Map<String, TreeMap<Integer, Boolean>> where = marked.remove(id);
 			require(where != null, slug, id + ": no //#" + id + " marker in any file");
 			List<ReviewExercise.Location> locations = new ArrayList<>();
@@ -167,7 +176,7 @@ public class ReviewPrCatalog {
 				related.add(new ReviewExercise.RelatedQuestion(ref, localized(r.path("title"), slug, "related title")));
 			}
 			require(!related.isEmpty(), slug, id + ": at least one related interview question");
-			issues.add(new ReviewExercise.PlantedIssue(id, List.copyOf(categories), List.copyOf(locations),
+			issues.add(new ReviewExercise.PlantedIssue(id, List.copyOf(categories), severity, List.copyOf(locations),
 					new Text(explainVi[0], explainEn[0]), new Text(explainVi[1], explainEn[1]), fixFile, fix,
 					List.copyOf(related)));
 		}
@@ -175,8 +184,10 @@ public class ReviewPrCatalog {
 		require(issues.size() >= 2 && issues.size() <= 5, slug, "2 to 5 issues");
 		require(issues.stream().map(ReviewExercise.PlantedIssue::id).distinct().count() == issues.size(), slug,
 				"duplicate issue id");
+		Text seniorReview = new Text(read(dir, "review.vi.md", slug).strip(), read(dir, "review.en.md", slug).strip());
+		require(seniorReview.complete(), slug, "senior review needs vi and en");
 		return new ReviewExercise(slug, root.path("order").asInt(), level, topic, minutes, title, pullRequest,
-				List.copyOf(files), List.copyOf(issues));
+				List.copyOf(files), List.copyOf(issues), seniorReview);
 	}
 
 	private static boolean isAdded(ReviewExercise.ReviewFile file, int line) {
