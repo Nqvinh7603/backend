@@ -22,7 +22,7 @@ public class ContextTimingListener implements TestExecutionListener, Ordered {
 	private static final Map<ApplicationContext, String> LABELS = new ConcurrentHashMap<>();
 
 	private static final Path OUT = Path.of("target", "test-contexts",
-			"fork-" + System.getProperty("surefire.forkNumber", "1") + ".tsv");
+			"fork-" + System.getProperty("test.fork", "1") + ".tsv");
 
 	@Override
 	public int getOrder() {

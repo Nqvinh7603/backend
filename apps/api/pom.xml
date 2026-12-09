@@ -21,6 +21,15 @@
 		<mapstruct.version>1.6.3</mapstruct.version>
 		<spring-modulith.version>2.2.0</spring-modulith.version>
 		<lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
+		<!-- Test JVMs run side by side (each with its own Postgres container): -Dtest.forks=1 runs them one by one. -->
+		<test.forks>2</test.forks>
+		<!--
+			Two test sets (README "Tests"):
+			  ./mvnw test                    fast: unit, ArchUnit, Modulith, exercise catalog; no Docker (pull requests)
+			  ./mvnw verify -Pintegration    everything: also the @Tag("integration") classes (IntegrationTestSupport,
+			                                 Testcontainers Postgres); main runs this before it deploys
+		-->
+		<test.excludedGroups>integration</test.excludedGroups>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -219,6 +228,14 @@
 		</dependency>
 	</dependencies>
 
+	<profiles>
+		<profile>
+			<id>integration</id>
+			<properties>
+				<test.excludedGroups></test.excludedGroups>
+			</properties>
+		</profile>
+	</profiles>
 	<build>
 		<plugins>
 			<plugin>
@@ -247,6 +264,23 @@
 						<arg>-Amapstruct.defaultComponentModel=spring</arg>
 						<arg>-Amapstruct.unmappedTargetPolicy=ERROR</arg>
 					</compilerArgs>
+				</configuration>
+			</plugin>
+			<plugin>
+				<!--
+					Test classes are handed out to two JVMs as each one frees up. The suite mostly waits on Postgres and
+					on child processes (javac), so the second JVM fills the idle time. Every fork starts its own Postgres
+					(TestcontainersConfiguration) and every Spring context gets a fresh database there, so forks never share rows.
+				-->
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<configuration>
+					<forkCount>${test.forks}</forkCount>
+					<reuseForks>true</reuseForks>
+					<excludedGroups>${test.excludedGroups}</excludedGroups>
+					<systemPropertyVariables>
+						<test.fork>${surefire.forkNumber}</test.fork>
+					</systemPropertyVariables>
 				</configuration>
 			</plugin>
 			<plugin>
