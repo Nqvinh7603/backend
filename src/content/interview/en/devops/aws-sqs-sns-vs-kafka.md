@@ -2,7 +2,7 @@
 title: "How do SQS, SNS and Kafka (MSK) differ? What are visibility timeout and a DLQ?"
 level: junior
 access: pro
-order: 760
+order: 820
 subtopic: aws-ops
 tags: [aws, sqs, sns, messaging]
 related: [logs-metrics-traces-incident-debug]

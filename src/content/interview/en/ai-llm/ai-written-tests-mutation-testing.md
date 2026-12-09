@@ -2,7 +2,7 @@
 title: "AI-written tests are all green: how do you know they're worth anything?"
 level: mid
 access: pro
-order: 710
+order: 720
 subtopic: ai-written-code
 tags: [testing, mutation-testing, ai-generated-code]
 posts: [duyet-code-ai-viet, unit-test-junit-5-va-mockito]

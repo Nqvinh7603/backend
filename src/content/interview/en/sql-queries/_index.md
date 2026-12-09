@@ -6,7 +6,7 @@ concise: true
 subtopics:
   - id: sql-basics
     title: "SQL basics"
-    description: "DDL/DML, keys, execution order, GROUP BY, UNION and views."
+    description: "DDL/DML, keys, execution order, GROUP BY, UNION, views, stored procedures and triggers."
   - id: joins-subqueries
     title: "JOINs, NULLs and subqueries"
     description: "JOIN types, ON vs WHERE, fan-out, NULL traps, EXISTS vs IN."

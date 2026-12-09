@@ -2,7 +2,7 @@
 title: "PM muốn ra MVP sớm hơn một tháng, business coi kiến trúc là chi phí thừa: bạn phản hồi thế nào?"
 level: senior
 access: pro_only
-order: 530
+order: 540
 subtopic: estimation
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
