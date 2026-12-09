@@ -266,7 +266,7 @@ class LevelTestFlowTest extends IntegrationTestSupport {
 	@Test
 	void givenMaxLaunched_whenGuestOrMemberAsks_thenMaxIsVisibleToEveryone() throws Exception {
 		mvc.perform(get("/api/level-test/enabled")).andExpect(jsonPath("$.maxLaunched").value(false));
-		jdbc.update("update pro_max_launch set enabled = true");
+		setFlag("pro_max", "EVERYONE");
 		try {
 			mvc.perform(get("/api/level-test/enabled")).andExpect(jsonPath("$.maxLaunched").value(true));
 			mvc.perform(get("/api/level-test/me").with(signedInAs(existingUser())))
@@ -274,7 +274,7 @@ class LevelTestFlowTest extends IntegrationTestSupport {
 				.andExpect(jsonPath("$.maxVisible").value(true));
 		}
 		finally {
-			jdbc.update("update pro_max_launch set enabled = false");
+			setFlag("pro_max", "STAFF");
 		}
 	}
 

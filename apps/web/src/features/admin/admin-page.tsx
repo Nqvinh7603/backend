@@ -18,9 +18,11 @@ import { ChallengeBlock } from "./challenge-block";
 import { CampaignsPanel } from "./campaigns-panel";
 import { ContentPanel } from "./content-panel";
 import { EmailAutomationsPanel, EmailOverviewPanel } from "./email-panel";
+import { FeaturesPanel } from "./features-panel";
 import { FunnelBlock } from "./funnel-block";
 import { InvitesPanel } from "./invites-panel";
 import { MailLogPanel } from "./mail-log-panel";
+import { MenuPanel } from "./menu-panel";
 import { ModerationPanel } from "./moderation-panel";
 import type { NewsletterPost } from "./newsletter";
 import { OrdersPanel } from "./orders-panel";
@@ -139,6 +141,10 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <CampaignsPanel locale={locale} actor={user} posts={newsletterPosts} />;
     case "emailLog":
       return <MailLogPanel locale={locale} />;
+    case "features":
+      return <FeaturesPanel locale={locale} />;
+    case "menu":
+      return <MenuPanel locale={locale} />;
     case "access":
       return <AccessBody locale={locale} user={user} />;
     case "alerts":

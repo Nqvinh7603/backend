@@ -7,9 +7,16 @@ const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: ["comments.moderate"] };
 
 describe("areas and tabs (option A: at most two levels)", () => {
-  it("Given the admin area, Then six sidebar pages", () => {
-    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "email", "settings"]);
-    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/settings/"]);
+  it("Given the admin area, Then seven sidebar pages (Access holds features and the menu)", () => {
+    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "email", "access", "settings"]);
+    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+  });
+
+  it("Given features.manage or menu.manage, Then only their own Access tab opens", () => {
+    expect(areaTabs("access")).toEqual(["features", "menu"]);
+    expect(visibleTabs({ id: 3, permissions: ["features.manage"] }, "access")).toEqual(["features"]);
+    expect(visibleTabs({ id: 3, permissions: ["menu.manage"] }, "access")).toEqual(["menu"]);
+    expect(visibleTabs(owner, "access")).toEqual([]);
   });
 
   it("Given each page, Then tabs only on Content and Settings; Activity and Sources are sub-pages of Overview", () => {
@@ -48,7 +55,7 @@ describe("areas and tabs (option A: at most two levels)", () => {
   });
 
   it("ADMIN_PERMISSIONS covers exactly the page permissions", () => {
-    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "invites.manage", "members.approve", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
+    expect([...ADMIN_PERMISSIONS].sort()).toEqual(["audit.read", "comments.moderate", "content.manage", "contributions.review", "features.manage", "invites.manage", "members.approve", "menu.manage", "newsletter.send", "roles.assign", "roles.manage", "settings.manage", "users.read"]);
     expect(areaPermissions("overview")).toEqual(expect.arrayContaining(["users.read", "members.approve"]));
     expect(areaPermissions("content").sort()).toEqual(["comments.moderate", "content.manage", "contributions.review"]);
   });

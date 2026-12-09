@@ -1,0 +1,132 @@
+package com.vinhnq.api.access.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.jayway.jsonpath.JsonPath;
+import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.rbac.domain.SystemRole;
+import com.vinhnq.api.user.domain.AppUser;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+
+/** The sidebar menu from the API: filtered per visitor, edited by menu.manage only, audited. */
+class MenuApiTest extends IntegrationTestSupport {
+
+	private static final List<String> MAIN = List.of("today", "roadmap", "posts", "interview", "level-test",
+			"simulations", "exercises", "resources", "vocab");
+
+	/** Back to the V53 seed: the menu is global state. */
+	@AfterEach
+	void resetMenu() {
+		jdbc.update("update menu_item set visible = true, badge = null, audience = 'EVERYONE', required_permission = null, "
+				+ "required_flag = case key when 'level-test' then 'level_test' end");
+		for (int i = 0; i < MAIN.size(); i++) {
+			jdbc.update("update menu_item set sort_order = ? where key = ?", (i + 1) * 10, MAIN.get(i));
+		}
+		clearCaches();
+	}
+
+	@Test
+	void givenAGuest_whenReadingTheMenu_thenEveryPublicItemInOrderButNotUnreleasedOnes() throws Exception {
+		String body = mvc.perform(get("/api/menu"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		List<String> main = JsonPath.read(body, "$.items[?(@.group == 'main')].key");
+		assertThat(main).containsExactly("today", "roadmap", "posts", "interview", "simulations", "exercises",
+				"resources", "vocab");
+		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'mine')].key")).contains("progress",
+				"leaderboard");
+	}
+
+	@Test
+	void givenStaff_whenReadingTheMenu_thenTheLevelTestItemShowsBecauseItsFlagIsOnForThem() throws Exception {
+		mvc.perform(get("/api/menu").with(signedInAs(existingUser(SystemRole.ADMIN))))
+			.andExpect(jsonPath("$.items[*].key", hasItem("level-test")))
+			.andExpect(jsonPath("$.items[?(@.key == 'level-test')].flag").value("levelTest"));
+	}
+
+	@Test
+	void givenOwnerHidesAndBadgesItems_whenOthersReadNext_thenTheMenuFollowsAndChangesAreAudited() throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+		update(owner, "vocab", "{\"visible\":false,\"audience\":\"EVERYONE\"}").andExpect(status().isOk());
+		update(owner, "resources", "{\"visible\":true,\"badge\":\"NEW\",\"audience\":\"EVERYONE\"}")
+			.andExpect(jsonPath("$.badge").value("NEW"));
+
+		mvc.perform(get("/api/menu"))
+			.andExpect(jsonPath("$.items[*].key", not(hasItem("vocab"))))
+			.andExpect(jsonPath("$.items[?(@.key == 'resources')].badge").value("NEW"));
+		mvc.perform(get("/api/admin/menu").with(signedInAs(owner)))
+			.andExpect(jsonPath("$[?(@.key == 'vocab')].visible").value(false));
+		assertThat(auditRows("menu.update", "menu:vocab")).isEqualTo(1);
+	}
+
+	@Test
+	void givenAProOnlyItem_whenFreeAndProMembersRead_thenOnlyProSeesIt() throws Exception {
+		update(existingUser(SystemRole.OWNER), "boards", "{\"visible\":true,\"audience\":\"PRO\"}")
+			.andExpect(status().isOk());
+		AppUser pro = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) values (?, 'MANUAL', "
+				+ "now() - interval '1 day', now() + interval '10 days')", pro.id());
+
+		mvc.perform(get("/api/menu").with(signedInAs(existingUser())))
+			.andExpect(jsonPath("$.items[*].key", not(hasItem("boards"))));
+		mvc.perform(get("/api/menu").with(signedInAs(pro))).andExpect(jsonPath("$.items[*].key", hasItem("boards")));
+	}
+
+	@Test
+	void givenOwnerReorders_whenReadingNext_thenTheNewOrderAndIncompleteListsAreRefused() throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+		List<String> reordered = List.of("interview", "today", "roadmap", "posts", "level-test", "simulations",
+				"exercises", "resources", "vocab");
+		reorder(owner, "main", reordered).andExpect(status().isOk());
+
+		String body = mvc.perform(get("/api/menu")).andReturn().getResponse().getContentAsString();
+		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'main')].key")).startsWith("interview",
+				"today");
+		assertThat(auditRows("menu.reorder", "menu:main")).isPositive();
+
+		reorder(owner, "main", List.of("today", "roadmap")).andExpect(status().isBadRequest());
+		reorder(owner, "admin", reordered).andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void givenNoMenuManage_whenEditing_then403_andUnknownPermissionsAreRefused() throws Exception {
+		AppUser admin = existingUser(SystemRole.ADMIN);
+		mvc.perform(get("/api/admin/menu").with(signedInAs(admin))).andExpect(status().isForbidden());
+		update(admin, "vocab", "{\"visible\":false,\"audience\":\"EVERYONE\"}").andExpect(status().isForbidden());
+		update(existingUser(SystemRole.OWNER), "vocab",
+				"{\"visible\":true,\"audience\":\"EVERYONE\",\"permission\":\"made.up\"}")
+			.andExpect(status().isBadRequest());
+		update(existingUser(SystemRole.OWNER), "nope", "{\"visible\":true,\"audience\":\"EVERYONE\"}")
+			.andExpect(status().isNotFound());
+	}
+
+	private ResultActions update(AppUser actor, String key, String json) throws Exception {
+		return mvc.perform(put("/api/admin/menu/" + key).with(signedInAs(actor))
+			.with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(json));
+	}
+
+	private ResultActions reorder(AppUser actor, String group, List<String> keys) throws Exception {
+		String list = String.join("\",\"", keys);
+		return mvc.perform(put("/api/admin/menu/order").with(signedInAs(actor))
+			.with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"group\":\"" + group + "\",\"keys\":[\"" + list + "\"]}"));
+	}
+
+}

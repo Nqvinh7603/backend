@@ -111,7 +111,7 @@ class ProMaxTest extends ProSupport {
 	}
 
 	private void setLaunched(boolean on) {
-		jdbc.update("update pro_max_launch set enabled = ?", on);
+		setFlag("pro_max", on ? "EVERYONE" : "STAFF");
 	}
 
 	// --- helpers ---------------------------------------------------------------------------------------------

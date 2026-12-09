@@ -22,13 +22,15 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.User, "User", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Progress, "Progress", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Pro, "Pro", $techn="Module", $descr="", $tags="", $link="")
-    Component(ApiApplication.ApiApplication.Referral, "Referral", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Referral, "Referral", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Audit, "Audit", $techn="Module", $descr="", $tags="", $link="")
   }
 
 }
 
+Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Rbac, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
@@ -50,8 +52,6 @@ Rel(ApiApplication.ApiApplication.Rbac, ApiApplication.ApiApplication.Audit, "us
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Rbac, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes

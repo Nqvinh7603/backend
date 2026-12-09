@@ -1,12 +1,13 @@
 package com.vinhnq.api.auth.web;
 
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.AuthPaths;
-import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,7 +48,7 @@ class AuthController {
 
 	private final EntitlementService entitlements;
 
-	private final FeatureGates features;
+	private final FeatureFlags flags;
 
 	private final ClientRegistrationRepository registrations;
 
@@ -106,13 +107,13 @@ class AuthController {
 		ProStatus status = entitlements.status(user.id(), permissions);
 		return ResponseEntity.ok()
 			.header("Cache-Control", "no-store")
-			.body(new SessionTier(status.tier().name(), status.bypass(), features.reviewPr(authentication),
-					features.levelTest(authentication)));
+			.body(new SessionTier(status.tier().name(), status.bypass(),
+					flags.isEnabled(Flag.REVIEW_PR, authentication), flags.isEnabled(Flag.LEVEL_TEST, authentication)));
 	}
 
 	/**
 	 * What the web proxy needs to pick the full or the preview page of a Pro question, and whether the pages of
-	 * not-yet-launched features exist for this session ({@link FeatureGates}).
+	 * not-yet-launched features exist for this session ({@link FeatureFlags}).
 	 */
 	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest) {
 	}

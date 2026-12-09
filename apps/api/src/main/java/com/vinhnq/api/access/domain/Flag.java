@@ -1,0 +1,95 @@
+package com.vinhnq.api.access.domain;
+
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The catalogue of unreleased features. Code checks a flag (it cannot check one that does not exist), so flags are
+ * defined here and only their audience lives in the {@code feature_flag} table (seeded by Flyway V53; a test keeps
+ * both equal).
+ * <p>
+ * {@code launchAudience}: who gets it on launch. {@code envProperty}: the old launch switch; when it is {@code true}
+ * the flag is pinned to {@code launchAudience} and the table is ignored (docs/access-control.md explains why).
+ * {@code previewWhileImpersonating}: the owner acting as a member keeps the feature, to see the member's view of it.
+ * {@code audiences}: the audiences that make sense for the feature.
+ */
+public enum Flag {
+
+	/** "Review an AI-written PR": the API needs a session, so its launch audience is MEMBER. */
+	REVIEW_PR("review_pr", "reviewPr", Audience.MEMBER, "app.review-pr.public", false, EnumSet.allOf(Audience.class)),
+
+	/** Java backend level test: guests see its intro once launched. */
+	LEVEL_TEST("level_test", "levelTest", Audience.EVERYONE, "app.level-test.public", true,
+			EnumSet.allOf(Audience.class)),
+
+	/**
+	 * Pro Max plans. Two states only: STAFF (staff with the Pro bypass preview it, nobody can buy it) and EVERYONE (on
+	 * sale; the first launch opens the launch offer).
+	 */
+	PRO_MAX("pro_max", "proMax", Audience.EVERYONE, null, false, EnumSet.of(Audience.STAFF, Audience.EVERYONE));
+
+	private final String key;
+
+	private final String clientKey;
+
+	private final Audience launchAudience;
+
+	private final String envProperty;
+
+	private final boolean previewWhileImpersonating;
+
+	private final Set<Audience> audiences;
+
+	Flag(String key, String clientKey, Audience launchAudience, String envProperty, boolean previewWhileImpersonating,
+			Set<Audience> audiences) {
+		this.key = key;
+		this.clientKey = clientKey;
+		this.launchAudience = launchAudience;
+		this.envProperty = envProperty;
+		this.previewWhileImpersonating = previewWhileImpersonating;
+		this.audiences = Set.copyOf(audiences);
+	}
+
+	/** Key in the database and the admin API. */
+	public String key() {
+		return key;
+	}
+
+	/** Name in the JSON the web reads ({@code features.reviewPr}). */
+	public String clientKey() {
+		return clientKey;
+	}
+
+	public Audience launchAudience() {
+		return launchAudience;
+	}
+
+	public Optional<String> envProperty() {
+		return Optional.ofNullable(envProperty);
+	}
+
+	/** The env variable behind {@link #envProperty()} ({@code app.review-pr.public} → {@code REVIEW_PR_PUBLIC}). */
+	public Optional<String> envVariable() {
+		return envProperty().map(p -> p.replaceFirst("^app\\.", "").replaceAll("[-.]", "_").toUpperCase(Locale.ROOT));
+	}
+
+	public boolean previewWhileImpersonating() {
+		return previewWhileImpersonating;
+	}
+
+	public Set<Audience> audiences() {
+		return audiences;
+	}
+
+	public boolean allows(Audience audience) {
+		return audiences.contains(audience);
+	}
+
+	public static Optional<Flag> fromKey(String key) {
+		return Arrays.stream(values()).filter(f -> f.key.equals(key)).findFirst();
+	}
+
+}

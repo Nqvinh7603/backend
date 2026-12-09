@@ -25,6 +25,6 @@ _Others_
 * `c.v.a.c.application.CodeRunService` (in Coderun)
 * `c.v.a.p.application.MaxLaunchService` (in Pro)
 * `c.v.a.s.security.MemberAlias` (in Shared)
-* `c.v.a.s.security.FeatureGates` (in Shared)
+* `c.v.a.a.application.FeatureFlags` (in Access)
 * `c.v.a.s.config.AppProperties` (in Shared)
 |===
