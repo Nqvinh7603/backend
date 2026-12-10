@@ -7,6 +7,7 @@ import {
   FolderGit2,
   Gauge,
   Gift,
+  Siren,
   HandHeart,
   KeyRound,
   Languages,
@@ -16,6 +17,7 @@ import {
   Map as MapIcon,
   MessagesSquare,
   Network,
+  NotebookPen,
   ReceiptText,
   Settings,
   SquareKanban,
@@ -57,7 +59,7 @@ export type NavItem = {
   // Ai thấy mục này (từ GET /api/menu). API đã lọc cho tài khoản thật; web chỉ dùng để thu hẹp khi "xem với vai trò".
   audience?: Audience;
 };
-export type FeatureKey = "reviewPr" | "levelTest" | "proMax";
+export type FeatureKey = "reviewPr" | "levelTest" | "incidentLabs" | "notebook" | "proMax";
 export type MenuBadge = "NEW" | "BETA";
 
 export const BADGE_LABELS: Record<Locale, Record<MenuBadge, string>> = { vi: { NEW: "Mới", BETA: "Beta" }, en: { NEW: "New", BETA: "Beta" } };
@@ -111,12 +113,15 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "roadmap", label: menu.roadmap, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap"], inBottomBar: true },
         { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
+        // Sổ tay (09/12/2026): lý thuyết 5 phút trước khi luyện câu phỏng vấn. Chưa ra mắt: cờ notebook (/admin/access, features/notebook/gate.ts).
+        { key: "notebook", label: menu.notebook, href: href("/notebooks/"), icon: NotebookPen, match: ["/notebooks"], feature: "notebook" },
         // Kiểm tra trình độ (09/12/2026): chưa ra mắt (feature levelTest, chỉ chủ site / quản trị) nên không vào sitemap; trang khoe
         // kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
         { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"], feature: "levelTest" },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
         // Review PR là tab của Bài tập (chỉ người qua cổng thấy, 08/12/2026), không có mục riêng; trang một bài vẫn sáng Bài tập.
         { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr"] },
+        { key: "incident-labs", label: menu.incidentLabs, href: href("/incident-labs/"), icon: Siren, match: ["/incident-labs"], feature: "incidentLabs" },
         { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
         { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],
@@ -163,9 +168,11 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   gift: Gift,
   "hand-heart": HandHeart,
   trophy: Trophy,
+  "notebook-pen": NotebookPen,
+  siren: Siren,
 };
 
-const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "proMax"] satisfies FeatureKey[];
+const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "proMax"] satisfies FeatureKey[];
 
 // Sidebar dựng từ API: thứ tự, nhãn, ẩn hiện và nhãn nhỏ lấy từ bảng; cách một mục sáng lên (tiền tố đường dẫn, exact,
 // thanh dưới điện thoại, cần đăng nhập) vẫn lấy từ menu tĩnh theo khoá. Nhóm Quản trị luôn từ code (quyền), để không mục

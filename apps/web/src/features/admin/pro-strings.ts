@@ -73,6 +73,8 @@ const strings = {
     promo: "Ưu đãi",
     // Pro Max · Thực chiến (09/12/2026)
     maxTier: "MAX",
+    // Sổ tay bán lẻ (đơn tier NOTEBOOK): mua một lần, không có thời hạn.
+    notebookTier: "Sổ tay (vĩnh viễn)",
     tierField: "Gói",
     tierPro: "Pro",
     tierMax: "Pro Max · Thực chiến",
@@ -208,6 +210,7 @@ const strings = {
     status: "Status",
     promo: "Promo",
     maxTier: "MAX",
+    notebookTier: "Notebook (lifetime)",
     tierField: "Plan",
     tierPro: "Pro",
     tierMax: "Pro Max",

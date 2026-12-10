@@ -85,6 +85,13 @@ describe("session tier", () => {
     expect((await check.info("abc")).bypass).toBe(true);
   });
 
+  it("given the owner with unreleased features, then only flags that are exactly true are carried", async () => {
+    const owner = createSessionChecker({ origin: "http://api", fetch: json({ tier: "PRO", bypass: true, reviewPr: true, incidentLabs: true }) });
+    expect(await owner.info("abc")).toEqual({ state: "valid", tier: "PRO", bypass: true, reviewPr: true, incidentLabs: true });
+    const member = createSessionChecker({ origin: "http://api", fetch: json({ tier: "MEMBER", bypass: false, reviewPr: false, incidentLabs: "true" }) });
+    expect(await member.info("abc")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
+  });
+
   it.each([{ tier: "pro" }, { tier: "GOD" }, {}, "nonsense"])("given an unexpected body %j, then MEMBER (never upgraded by guess)", async (body) => {
     const check = createSessionChecker({ origin: "http://api", fetch: json(body) });
     expect(await check.info("abc")).toMatchObject({ state: "valid", tier: "MEMBER" });
@@ -101,5 +108,12 @@ describe("session tier", () => {
     expect(await check("abc")).toBe("valid");
     expect((await check.info("abc")).tier).toBe("PRO");
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("given a new account that has not done the onboarding flow, when the API says so, then onboarding is carried (only when true)", async () => {
+    const answer = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", bypass: false, onboarding: true }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false, onboarding: true });
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", bypass: false, onboarding: false }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", onboarding: "yes" }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
   });
 });

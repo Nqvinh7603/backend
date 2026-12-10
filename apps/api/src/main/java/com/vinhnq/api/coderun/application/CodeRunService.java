@@ -8,6 +8,7 @@ import com.vinhnq.api.coderun.domain.ExerciseRunGraded;
 import com.vinhnq.api.coderun.domain.GradedRun;
 import com.vinhnq.api.coderun.domain.Grader;
 import com.vinhnq.api.coderun.domain.NewJob;
+import com.vinhnq.api.coderun.domain.RawRun;
 import com.vinhnq.api.coderun.domain.RunMode;
 import com.vinhnq.api.coderun.domain.RunStatus;
 import com.vinhnq.api.coderun.domain.TestCase;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.AccessLevel;
@@ -35,6 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CodeRunService {
+
+	/** Largest source a caller module may queue (code_job.source is capped at 64 KB in the schema). */
+	public static final int MAX_EXTERNAL_SOURCE = 64 * 1024;
 
 	private final ExerciseCatalog catalog;
 
@@ -86,6 +91,47 @@ public class CodeRunService {
 		if (source.getBytes(StandardCharsets.UTF_8).length > limits.maxSource().toBytes()) {
 			throw new InvalidInputException("source is larger than " + limits.maxSource().toKilobytes() + " KB");
 		}
+		checkLimits(userId);
+		List<String> inputs = exercise.testsFor(mode).stream().map(TestCase::input).toList();
+		NewJob job = new NewJob(UUID.randomUUID(), userId, slug, mode, source, inputs, exercise.timeLimitMs(),
+				exercise.memoryMb(), (int) limits.outputBytes().toBytes());
+		jobs.insert(job);
+		return jobs.find(job.id(), userId).orElseThrow();
+	}
+
+	/**
+	 * Queues a job on behalf of another module (incident labs): same queue, runners and per-user / global limits as
+	 * exercises, but graded by the caller from {@link #externalRun}. {@code kind} must not be an exercise slug (it is
+	 * stored in code_job.exercise, e.g. {@code incident:<slug>}), so this module never grades or counts it.
+	 */
+	@Transactional
+	public UUID enqueue(long userId, String kind, String source, List<String> inputs, int timeMs, int memoryMb) {
+		if (kind == null || !kind.contains(":") || catalog.find(kind).isPresent()) {
+			throw new IllegalArgumentException("kind must be namespaced, got " + kind);
+		}
+		if (source == null || source.getBytes(StandardCharsets.UTF_8).length > MAX_EXTERNAL_SOURCE) {
+			throw new InvalidInputException("source is larger than " + MAX_EXTERNAL_SOURCE / 1024 + " KB");
+		}
+		checkLimits(userId);
+		NewJob job = new NewJob(UUID.randomUUID(), userId, kind, RunMode.SUBMIT, source, inputs, timeMs, memoryMb,
+				(int) limits.outputBytes().toBytes());
+		jobs.insert(job);
+		return job.id();
+	}
+
+	/** A job queued by {@link #enqueue}: raw facts only. {@code position} is set while queued. */
+	public record ExternalRun(RunStatus status, long position, RawRun raw, String error) {
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<ExternalRun> externalRun(long userId, UUID id) {
+		return jobs.find(id, userId)
+			.map(job -> new ExternalRun(job.status(), job.status() == RunStatus.QUEUED ? jobs.position(id) : 0,
+					job.status() == RunStatus.DONE ? job.raw() : null, job.error()));
+	}
+
+	/** Per-user and global limits, under the per-user advisory lock (held until the transaction ends). */
+	private void checkLimits(long userId) {
 		jobs.lockUser(userId);
 		CodeJobRepository.Usage usage = jobs.usage(userId);
 		if (usage.active() > 0) {
@@ -109,11 +155,6 @@ public class CodeRunService {
 			throw new CodeRunException.RateLimited("queue_full", "Too many runs are waiting, try again shortly",
 					Math.max(5, 10 * queued / slots));
 		}
-		List<String> inputs = exercise.testsFor(mode).stream().map(TestCase::input).toList();
-		NewJob job = new NewJob(UUID.randomUUID(), userId, slug, mode, source, inputs, exercise.timeLimitMs(),
-				exercise.memoryMb(), (int) limits.outputBytes().toBytes());
-		jobs.insert(job);
-		return jobs.find(job.id(), userId).orElseThrow();
 	}
 
 	public record RunView(CodeJob job, long position, GradedRun graded) {
@@ -129,9 +170,14 @@ public class CodeRunService {
 		if (job.status() != RunStatus.DONE || job.raw() == null) {
 			return new RunView(job, 0, null);
 		}
+		Optional<Exercise> known = catalog.find(job.exercise());
+		if (known.isEmpty()) {
+			// Queued by another module (enqueue): graded there, never here.
+			return new RunView(job, 0, null);
+		}
 		GradedRun graded = job.graded();
 		if (graded == null) {
-			Exercise exercise = exercise(job.exercise());
+			Exercise exercise = known.get();
 			graded = Grader.grade(exercise.testsFor(job.mode()), job.raw());
 			if (jobs.saveGraded(id, graded)) {
 				boolean submit = job.mode() == RunMode.SUBMIT;

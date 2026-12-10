@@ -93,7 +93,7 @@ Vì sao cache cờ mà không cache quyền? Cờ được đọc ở gần như
 
 Cache bị **xoá sau khi transaction commit** (`AfterCommit.clear`), không phải trước. Nếu xoá trước commit, một request song song có thể đọc dòng cũ và nhét lại vào cache cho tới hết TTL.
 
-**Biến môi trường và bảng, cái nào thắng?** `REVIEW_PR_PUBLIC=true` hay `LEVEL_TEST_PUBLIC=true` *ghim* cờ ở nhóm ra mắt và thắng bảng (màn Tính năng khoá ô chọn và nói vì sao). Không đặt hay `false` thì bảng quyết. Chọn vậy để một lần deploy đã ra mắt không bị ai vô tình tắt từ giao diện; muốn quản lý ở giao diện thì gỡ biến.
+**Biến môi trường và bảng, cái nào thắng?** `REVIEW_PR_PUBLIC`, `LEVEL_TEST_PUBLIC`, `INCIDENT_LABS_PUBLIC`, `NOTEBOOK_PUBLIC` bằng `true` *ghim* cờ ở nhóm ra mắt và thắng bảng (màn Tính năng khoá ô chọn và nói vì sao). Không đặt hay `false` thì bảng quyết. Chọn vậy để một lần deploy đã ra mắt không bị ai vô tình tắt từ giao diện; muốn quản lý ở giao diện thì gỡ biến.
 
 ## 5. Rào chắn
 
@@ -109,7 +109,7 @@ Cache bị **xoá sau khi transaction commit** (`AfterCommit.clear`), không ph�
 
 ## 6. Thêm một cờ hay một quyền trong 3 bước
 
-**Cờ tính năng mới** (ví dụ `incident_labs`):
+**Cờ tính năng mới** (ví dụ `incident_labs`, `notebook` đã làm đúng như vậy):
 
 1. Thêm hằng vào `Flag.java` (khoá, tên cho web, nhóm ra mắt, biến môi trường nếu có).
 2. Migration mới: `insert into feature_flag (key, audience, note) values ('incident_labs', 'OWNER', '…');`

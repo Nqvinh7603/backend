@@ -9,6 +9,7 @@ import com.vinhnq.api.pro.domain.LaunchBonus;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.pro.domain.MaxLaunch;
 import com.vinhnq.api.pro.domain.MemoCode;
+import com.vinhnq.api.pro.domain.Notebook;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
@@ -23,6 +24,7 @@ import com.vinhnq.api.pro.domain.VietQrPayload;
 import com.vinhnq.api.pro.domain.Voucher;
 import com.vinhnq.api.pro.persistence.BankTransferRepository;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
+import com.vinhnq.api.pro.persistence.NotebookRepository;
 import com.vinhnq.api.pro.persistence.OrderTimelineRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
 import com.vinhnq.api.pro.persistence.ViewRepository;
@@ -88,6 +90,10 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final MaxLaunchService maxLaunch;
 
+	private final NotebookRepository notebooks;
+
+	private final NotebookAccess notebookAccess;
+
 	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
 	private final boolean launchBonus;
 
@@ -99,8 +105,11 @@ public class PaymentService implements PaymentConfirmation {
 			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
 			ApplicationEventPublisher events, java.time.Clock clock, BankTransferRepository transfers,
 			ViewRepository alerts, OrderTimelineRepository timelines, MaxLaunchService maxLaunch,
+			NotebookRepository notebooks, NotebookAccess notebookAccess,
 			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
 		this.clock = clock;
+		this.notebooks = notebooks;
+		this.notebookAccess = notebookAccess;
 		this.maxLaunch = maxLaunch;
 		this.transfers = transfers;
 		this.alerts = alerts;
@@ -193,7 +202,7 @@ public class PaymentService implements PaymentConfirmation {
 		Instant now = clock.instant();
 		return payments.plans(now)
 			.stream()
-			.filter(p -> p.onSale(now) && (withMax || !p.isMax()))
+			.filter(p -> p.onSale(now) && !p.isNotebook() && (withMax || !p.isMax()))
 			.map(p -> new PlanOffer(p, promo, launchBonus ? LaunchBonus.offeredFor(p.code(), now) : 0))
 			.toList();
 	}
@@ -256,6 +265,46 @@ public class PaymentService implements PaymentConfirmation {
 		return clock.instant();
 	}
 
+	/** Any plan by code (inactive and notebook plans too): names an order's plan in order views. */
+	@Transactional(readOnly = true)
+	public Optional<Plan> plan(String code) {
+		return payments.plan(code, clock.instant());
+	}
+
+	/** Notebook plans on sale, in catalog order (no access check: callers apply {@link NotebookAccess}). */
+	@Transactional(readOnly = true)
+	public List<Plan> notebookPlans() {
+		Instant now = clock.instant();
+		return payments.plans(now).stream().filter(p -> p.isNotebook() && p.onSale(now)).toList();
+	}
+
+	/** Cached copy of {@link #notebookPlans()} for the public catalog; evicted with the price list. */
+	@Cacheable(cacheNames = PLANS_CACHE, key = "'notebooks'")
+	@Transactional(readOnly = true)
+	public List<Plan> publicNotebookPlans() {
+		return notebookPlans();
+	}
+
+	/**
+	 * What the combo ({@link Notebook#ALL_PLAN}) costs this member: its list price minus the current prices of the
+	 * notebooks they own ({@link Notebook#comboPrice}); null when they own every notebook.
+	 */
+	private Integer comboPrice(Plan combo, List<String> owned) {
+		Map<String, Integer> prices = new HashMap<>();
+		notebookPlans().forEach(p -> prices.put(p.notebook(), p.priceVnd()));
+		return Notebook.comboPrice(combo.priceVnd(), owned, id -> prices.getOrDefault(id, 0));
+	}
+
+	/** The combo price for this member now (see {@link #comboPrice(Plan, List)}); empty without a combo on sale. */
+	@Transactional(readOnly = true)
+	public Optional<Integer> comboPriceFor(long userId) {
+		List<String> owned = notebooks.owned(userId);
+		return notebookPlans().stream()
+			.filter(p -> Notebook.ALL.equals(p.notebook()))
+			.findFirst()
+			.map(combo -> comboPrice(combo, owned));
+	}
+
 	@Transactional(readOnly = true)
 	public Optional<PaymentOrder> current(long userId) {
 		return payments.openFor(userId).filter(o -> o.status() != OrderStatus.PENDING || o.expiresAt().isAfter(clock.instant()));
@@ -297,11 +346,16 @@ public class PaymentService implements PaymentConfirmation {
 			.filter(p -> p.onSale(clock.instant()))
 			// Max chưa ra mắt: chỉ nhân sự (xem trước) mới đặt được; với người khác gói này như không tồn tại.
 			.filter(p -> !p.isMax() || maxLaunch.visibleTo(user.id()))
+			// Sổ tay chưa mở bán: chỉ chủ site đặt được; với người khác gói này như không tồn tại.
+			.filter(p -> !p.isNotebook() || notebookAccess.visibleTo(user.id()))
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
 		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());
+		if (plan.isNotebook()) {
+			plan = notebookPlan(user.id(), plan);
+		}
 		boolean lifetimeMember = entitlements.hasLifetime(user.id());
-		if (lifetimeMember && !plan.isMax()) {
+		if (lifetimeMember && plan.isPro()) {
 			// Pro trọn đời không hết hạn: mua thêm gói Pro nào cũng không thêm được gì (Max thì vẫn mua được).
 			throw new ProException(409, "already_lifetime", "Bạn đã có Pro trọn đời");
 		}
@@ -344,14 +398,35 @@ public class PaymentService implements PaymentConfirmation {
 		Instant expiresAt = now.plus(properties.orderTtl());
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
+			// A notebook order lasts nothing (months = days = 0, see V52): it grants notebooks, never Pro time.
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
-					plan.months(), plan.days(), isPromo, expiresAt, appliedVoucher, plan.tier(), lifetimeDiscount);
+					plan.isNotebook() ? 0 : plan.months(), plan.isNotebook() ? 0 : plan.days(), isPromo, expiresAt,
+					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook());
 			if (id.isPresent()) {
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
 			}
 		}
 		throw new IllegalStateException("Could not allocate an order code");
+	}
+
+	/**
+	 * A notebook plan as this member may buy it (caller holds the member's lock): 409 notebook_owned when they already
+	 * own what it sells (every notebook, for the combo). The combo is priced with {@link #comboPrice} (owned notebooks
+	 * deducted), as its regular price for this member.
+	 */
+	private Plan notebookPlan(long userId, Plan plan) {
+		List<String> owned = notebooks.owned(userId);
+		// The owner reads every notebook anyway (NotebookService) but may still order one to test checkout.
+		if (owned.containsAll(Notebook.granted(plan.notebook()))) {
+			throw new ProException(409, "notebook_owned", "Bạn đã có sổ tay này");
+		}
+		if (!Notebook.ALL.equals(plan.notebook()) || owned.isEmpty()) {
+			return plan;
+		}
+		Integer price = comboPrice(plan, owned);
+		return new Plan(plan.code(), plan.nameVi(), plan.nameEn(), price, plan.months(), plan.days(), plan.active(),
+				plan.lifetime(), plan.availableFrom(), null, null, plan.tier(), plan.notebook());
 	}
 
 	/** Checkout voucher checks allowed per member in {@link #VOUCHER_CHECK_WINDOW}. */
@@ -393,7 +468,7 @@ public class PaymentService implements PaymentConfirmation {
 		boolean lifetimeMember = withMax && entitlements.hasLifetime(user.id());
 		List<Quote> quotes = payments.plans(at)
 			.stream()
-			.filter(p -> p.onSale(at) && (withMax || !p.isMax()))
+			.filter(p -> p.onSale(at) && !p.isNotebook() && (withMax || !p.isMax()))
 			.map(plan -> voucher.coversPlan(plan) ? new Quote(plan, price(plan, promo, voucher, lifetimeMember), null)
 					: new Quote(plan, price(plan, promo, null, lifetimeMember), Voucher.WRONG_PLAN))
 			.toList();
@@ -536,7 +611,14 @@ public class PaymentService implements PaymentConfirmation {
 		boolean lifetime = payments.plan(order.planCode(), now).map(Plan::lifetime).orElse(false);
 		Instant end;
 		int bonus = 0;
-		if (order.isMax()) {
+		List<String> notebooksGranted = List.of();
+		if (order.isNotebook()) {
+			// Sổ tay: quyền vĩnh viễn, không đụng tới thời hạn Pro / Max. Sổ đã có thì giữ nguyên (không cấp lại).
+			notebooksGranted = notebooks.grant(order.userId(), Notebook.granted(order.notebook()), "PAYMENT", order.id(),
+					by, "order " + order.code());
+			end = null;
+		}
+		else if (order.isMax()) {
 			// Max chạy trên Pro: thời gian Pro còn lại được giữ (đóng băng) và chạy tiếp khi Max hết.
 			end = entitlements.grantMax(order.userId(), EntitlementSource.PAYMENT, order.months(), order.days(),
 					order.id(), by, "order " + order.code());
@@ -557,6 +639,10 @@ public class PaymentService implements PaymentConfirmation {
 		detail.put("user", order.userId());
 		detail.put("amountVnd", order.amountVnd());
 		detail.put("plan", order.planCode());
+		if (order.isNotebook()) {
+			detail.put("notebook", order.notebook());
+			detail.put("notebooksGranted", notebooksGranted);
+		}
 		if (order.isMax()) {
 			detail.put("tier", "MAX");
 			detail.put("maxUntil", end.toString());

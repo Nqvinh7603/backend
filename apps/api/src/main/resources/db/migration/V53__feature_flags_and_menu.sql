@@ -12,10 +12,12 @@ create table feature_flag (
     updated_at timestamptz  not null default now()
 );
 
--- Today's behaviour: Review PR owner-only; level test owners and admins (now: every staff role); Max as stored by the
--- old switch (STAFF = preview for staff with the Pro bypass, EVERYONE = launched).
+-- Today's behaviour: Review PR, incident labs and notebooks owner-only; level test owners and admins (now: every staff
+-- role); Max as stored by the old switch (STAFF = preview for staff with the Pro bypass, EVERYONE = launched).
 insert into feature_flag (key, audience) values
     ('review_pr', 'OWNER'),
+    ('incident_labs', 'OWNER'),
+    ('notebook', 'OWNER'),
     ('level_test', 'STAFF'),
     ('pro_max', coalesce((select case when enabled then 'EVERYONE' else 'STAFF' end from pro_max_launch where id = 1),
         'STAFF'));
@@ -58,11 +60,13 @@ insert into menu_item (key, group_key, label_vi, label_en, path, icon, sort_orde
     ('roadmap', 'main', 'Lộ trình', 'Roadmap', '/roadmap/', 'map', 20, null),
     ('posts', 'main', 'Bài viết', 'Posts', '/posts/', 'library-big', 30, null),
     ('interview', 'main', 'Phỏng vấn', 'Interview', '/interview/', 'messages-square', 40, null),
-    ('level-test', 'main', 'Kiểm tra trình độ', 'Level test', '/level-test/', 'gauge', 50, 'level_test'),
-    ('simulations', 'main', 'Mô phỏng', 'Simulations', '/architecture/', 'network', 60, null),
-    ('exercises', 'main', 'Bài tập', 'Exercises', '/project/', 'code', 70, null),
-    ('resources', 'main', 'Kho tài nguyên', 'Resources', '/resources/', 'book-marked', 80, null),
-    ('vocab', 'main', 'Từ vựng', 'Vocabulary', '/vocab/', 'languages', 90, null),
+    ('notebook', 'main', 'Sổ tay', 'Notebook', '/notebooks/', 'notebook-pen', 50, 'notebook'),
+    ('level-test', 'main', 'Kiểm tra trình độ', 'Level test', '/level-test/', 'gauge', 60, 'level_test'),
+    ('simulations', 'main', 'Mô phỏng', 'Simulations', '/architecture/', 'network', 70, null),
+    ('exercises', 'main', 'Bài tập', 'Exercises', '/project/', 'code', 80, null),
+    ('incident-labs', 'main', 'Sự cố production', 'Incident labs', '/incident-labs/', 'siren', 90, 'incident_labs'),
+    ('resources', 'main', 'Kho tài nguyên', 'Resources', '/resources/', 'book-marked', 100, null),
+    ('vocab', 'main', 'Từ vựng', 'Vocabulary', '/vocab/', 'languages', 110, null),
     ('progress', 'mine', 'Tiến độ', 'Progress', '/me/', 'trending-up', 10, null),
     ('saved', 'mine', 'Đã lưu', 'Saved', '/me/saved/', 'bookmark', 20, null),
     ('boards', 'mine', 'Bảng của tôi', 'My boards', '/me/boards/', 'square-kanban', 30, null),

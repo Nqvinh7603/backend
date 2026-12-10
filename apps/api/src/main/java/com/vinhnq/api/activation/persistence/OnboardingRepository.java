@@ -69,15 +69,44 @@ public class OnboardingRepository {
 			.update();
 	}
 
-	/** The welcome step of a member: level (null = none) and when it was answered or skipped (null = not yet). */
-	public record WelcomeRow(String level, Instant welcomeAt) {
+	/**
+	 * The onboarding flow of a member: level and goal (null = none), when the level was answered or skipped, when the
+	 * whole flow was finished or skipped, and when they first opened Pro content (null = not yet).
+	 */
+	public record WelcomeRow(String level, String goal, Instant welcomeAt, Instant onboardedAt, Instant proOpenedAt) {
 	}
 
 	public Optional<WelcomeRow> welcome(long userId) {
-		return jdbc.sql("select level, welcome_at from onboarding where user_id = :u")
+		return jdbc.sql("select level, goal, welcome_at, onboarded_at, pro_opened_at from onboarding where user_id = :u")
 			.param("u", userId)
-			.query((rs, n) -> new WelcomeRow(rs.getString("level"), instant(rs.getTimestamp("welcome_at"))))
+			.query((rs, n) -> new WelcomeRow(rs.getString("level"), rs.getString("goal"),
+					instant(rs.getTimestamp("welcome_at")), instant(rs.getTimestamp("onboarded_at")),
+					instant(rs.getTimestamp("pro_opened_at"))))
 			.optional();
+	}
+
+	/** Sets the goal (null keeps an earlier answer). */
+	public void saveGoal(long userId, String goal) {
+		jdbc.sql("update onboarding set goal = coalesce(cast(:goal as varchar), goal) where user_id = :u")
+			.param("goal", goal)
+			.param("u", userId)
+			.update();
+	}
+
+	/** Finishes (or skips) the onboarding flow. @return true when this call finished it (first time) */
+	public boolean markOnboarded(long userId, Instant at) {
+		return jdbc.sql("update onboarding set onboarded_at = :at where user_id = :u and onboarded_at is null")
+			.param("at", Timestamp.from(at))
+			.param("u", userId)
+			.update() == 1;
+	}
+
+	/** The member opened Pro content themselves (kept once: the first time). */
+	public void markProOpened(long userId, Instant at) {
+		jdbc.sql("update onboarding set pro_opened_at = coalesce(pro_opened_at, :at) where user_id = :u")
+			.param("at", Timestamp.from(at))
+			.param("u", userId)
+			.update();
 	}
 
 	/** Answers (level set) or skips (level null keeps any earlier answer) the welcome step. */

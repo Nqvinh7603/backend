@@ -7,6 +7,7 @@ import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.newsletter.persistence.ReengageRepository;
 import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
+import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
 import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.Duration;
@@ -50,12 +51,16 @@ public class ReviewReminderService {
 
 	private final WeeklyDigestRepository digests;
 
+	private final StarterMailRepository starters;
+
 	private final String baseUrl;
 
 	ReviewReminderService(ReviewReminderRepository repository, ReengageRepository reengage, MailService mail,
 			MailComposer composer, NewsletterService newsletter, ReviewReminderProperties properties,
-			MailAutomations automations, WeeklyDigestRepository digests, AppProperties app) {
+			MailAutomations automations, WeeklyDigestRepository digests, AppProperties app,
+			StarterMailRepository starters) {
 		this.repository = repository;
+		this.starters = starters;
 		this.reengage = reengage;
 		this.mail = mail;
 		this.composer = composer;
@@ -82,7 +87,7 @@ public class ReviewReminderService {
 		repository.lockSender();
 		Instant dayAgo = now.minus(Duration.ofDays(1));
 		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - repository.sentSince(dayAgo)
-				- digests.sentSince(dayAgo);
+				- digests.sentSince(dayAgo) - starters.sentSince(dayAgo);
 		LocalDate day = LocalDate.ofInstant(now, ReengageService.ZONE);
 		repository.purgeBefore(day.minusDays(KEEP_DAYS));
 		int sent = 0;

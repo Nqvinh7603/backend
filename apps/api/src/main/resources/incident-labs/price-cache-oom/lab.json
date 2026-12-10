@@ -1,0 +1,163 @@
+{
+  "order": 2,
+  "level": "MID",
+  "minutes": 20,
+  "service": "pricing-service",
+  "title": {
+    "vi": "pricing-service chết vì OutOfMemoryError cứ 40 phút một lần sau bản deploy khuyến mãi",
+    "en": "pricing-service dies of OutOfMemoryError every 40 minutes after the promo release"
+  },
+  "summary": {
+    "vi": "Sáng 03/12, sau bản v2.14.0 (giá khuyến mãi theo phân khúc khách), heap của pricing-service tăng đều rồi pod chết vì OutOfMemoryError, khởi động lại, rồi lại chết sau khoảng 40 phút. Lưu lượng bình thường, hôm qua platform vừa đổi cờ JVM, price-engine cũng đang chậm hơn.",
+    "en": "On the morning of 03/12, after release v2.14.0 (promo prices per customer segment), pricing-service's heap climbs steadily, pods die of OutOfMemoryError, restart, and die again about 40 minutes later. Traffic is normal, platform changed a JVM flag yesterday, and price-engine is slower than usual."
+  },
+  "alert": {
+    "title": {
+      "vi": "pricing-service: 6 lần restart pod trong 10 phút (OutOfMemoryError / OOMKilled)",
+      "en": "pricing-service: 6 pod restarts in 10 minutes (OutOfMemoryError / OOMKilled)"
+    },
+    "severity": "SEV2",
+    "startedAt": "2026-12-03T05:56:00Z",
+    "symptom": {
+      "vi": "Pod restart theo đợt; trước mỗi đợt GC chiếm 20–30% thời gian, p99 lên khoảng 2 s (bình thường 50 ms); log có \"java.lang.OutOfMemoryError: Java heap space\"",
+      "en": "Pods restart in waves; before each wave GC takes 20–30% of the time and p99 reaches about 2 s (normally 50 ms); logs show \"java.lang.OutOfMemoryError: Java heap space\""
+    },
+    "impact": {
+      "vi": "Mỗi đợt restart, 4–7% request lấy giá trả 5xx: trang sản phẩm và giỏ hàng không hiện giá; 10 phút trước mỗi đợt, giá hiện chậm gấp 20 lần.",
+      "en": "During each restart wave 4–7% of price requests return 5xx: product pages and carts show no price; in the 10 minutes before each wave prices load 20 times slower."
+    }
+  },
+  "files": [
+    { "path": "src/main/java/com/shop/pricing/PriceService.java", "editable": true },
+    { "path": "src/main/java/com/shop/pricing/web/PriceController.java", "editable": false },
+    { "path": "src/main/java/com/shop/pricing/PricingApplication.java", "editable": false },
+    { "path": "src/main/java/com/shop/pricing/engine/PriceEngineClient.java", "editable": false },
+    { "path": "src/main/java/com/shop/pricing/engine/PriceQuote.java", "editable": false },
+    { "path": "src/main/java/com/shop/pricing/customer/CustomerDirectory.java", "editable": false },
+    { "path": "src/main/java/com/shop/pricing/customer/Segment.java", "editable": false }
+  ],
+  "checks": [
+    {
+      "id": "functional",
+      "title": {
+        "vi": "Giá vẫn đúng theo SKU, tiền tệ và phân khúc (GOLD rẻ hơn STANDARD); đổi giá niêm yết thì khách thấy giá mới sau TTL 60 s",
+        "en": "Prices still right per SKU, currency and segment (GOLD pays less than STANDARD); a list price change reaches customers after the 60 s TTL"
+      }
+    },
+    {
+      "id": "soak",
+      "title": {
+        "vi": "Tái hiện sự cố: 150 000 báo giá từ 50 000 khách trên 20 000 SKU × 3 tiền tệ với -Xmx128m, heap giữ lại sau GC ≤ 40 MB",
+        "en": "Incident replay: 150 000 quotes from 50 000 customers over 20 000 SKUs × 3 currencies at -Xmx128m, heap kept after GC ≤ 40 MB"
+      }
+    },
+    {
+      "id": "hit-rate",
+      "title": {
+        "vi": "Cache vẫn có ích: 60 000 request lưu lượng thường (sản phẩm hot, GC chạy định kỳ), số lần gọi price-engine ≤ 20% số request",
+        "en": "The cache still pays off: 60 000 requests of normal traffic (hot products, regular GCs), price-engine calls ≤ 20% of requests"
+      }
+    }
+  ],
+  "timeLimitMs": 8000,
+  "memoryMb": 128,
+  "rootCause": {
+    "question": {
+      "vi": "Nguyên nhân gốc của sự cố là gì?",
+      "en": "What is the root cause of the incident?"
+    },
+    "options": [
+      {
+        "id": "heap-too-small",
+        "text": {
+          "vi": "Heap 1536 MB quá nhỏ: hôm qua platform hạ MaxRAMPercentage từ 80 xuống 75 nên heap mất 100 MB",
+          "en": "A 1536 MB heap is too small: yesterday platform lowered MaxRAMPercentage from 80 to 75, taking 100 MB off the heap"
+        }
+      },
+      {
+        "id": "http-client-leak",
+        "text": {
+          "vi": "HTTP client gọi price-engine rò bộ nhớ: price-engine chậm nên connection và buffer bị giữ lại không trả",
+          "en": "The HTTP client to price-engine leaks: price-engine is slow, so connections and buffers pile up and are never released"
+        }
+      },
+      {
+        "id": "unbounded-cache",
+        "text": {
+          "vi": "Cache báo giá không có giới hạn và không bao giờ xóa entry hết hạn; từ v2.14.0 khóa có thêm customerId nên số khóa tăng theo số khách thay vì số SKU",
+          "en": "The quote cache has no bound and never removes expired entries; since v2.14.0 its key includes customerId, so the number of keys grows with customers instead of SKUs"
+        }
+      },
+      {
+        "id": "traffic-spike",
+        "text": {
+          "vi": "Lưu lượng tăng đột biến, số object tạo ra vượt tốc độ dọn của GC",
+          "en": "A traffic spike allocates objects faster than the GC can reclaim them"
+        }
+      },
+      {
+        "id": "metaspace-leak",
+        "text": {
+          "vi": "Rò Metaspace: v2.14.0 sinh class động (proxy, lambda) mỗi request và class loader không được thu hồi",
+          "en": "A Metaspace leak: v2.14.0 generates classes (proxies, lambdas) per request and the class loader is never collected"
+        }
+      }
+    ],
+    "correct": "unbounded-cache",
+    "explanation": {
+      "vi": "Old gen sau GC tăng đều khoảng 29 MB/phút ngay từ bản deploy v2.14.0 lúc 05:12, không có điểm dừng, và về lại 330 MB sau mỗi lần restart: đó là dữ liệu sống tích lũy, không phải rác. Heap dump (MAT) chỉ ra một ConcurrentHashMap trong PriceService.cache giữ 1,12 GB với 589 214 entry, khóa PriceKey(sku, currency, customerId) có 452 870 customerId khác nhau và 63% entry đã hết hạn mà vẫn nằm đó. PriceEngineClient.quote() chỉ cần (sku, currency, segment) nên customerId trong khóa chỉ nhân bản cùng một báo giá; hit rate tụt từ 94% xuống 22% và mỗi pod thêm khoảng 15 nghìn entry/phút (1,9 KB mỗi entry). Không phải heap nhỏ: với cờ mới, bản 2.13.4 chạy 12 giờ với old gen phẳng 420 MB, còn tốc độ tăng này làm đầy heap cỡ nào cũng được. Không phải HTTP client (2,1 MB, 50 connection) hay Metaspace (142 MB, phẳng, nằm ngoài heap); lưu lượng chỉ tăng 2%. price-engine chậm là hệ quả: nó bị gọi gấp 13 lần.",
+      "en": "Old gen after GC climbs steadily by about 29 MB/min from the v2.14.0 deploy at 05:12, never levels off, and falls back to 330 MB after each restart: that is live data accumulating, not garbage. The heap dump (MAT) shows one ConcurrentHashMap in PriceService.cache retaining 1.12 GB with 589 214 entries, key PriceKey(sku, currency, customerId) with 452 870 distinct customerIds, and 63% of the entries already expired yet still there. PriceEngineClient.quote() only needs (sku, currency, segment), so customerId in the key just duplicates the same quote; the hit rate fell from 94% to 22% and each pod adds about 15 thousand entries per minute (1.9 KB each). Not a small heap: with the new flag, 2.13.4 ran 12 hours with a flat 420 MB old gen, and this growth rate fills any heap. Not the HTTP client (2.1 MB, 50 connections) nor Metaspace (142 MB, flat, off-heap); traffic is up only 2%. The slow price-engine is a consequence: it gets 13 times more calls."
+    }
+  },
+  "hints": [
+    {
+      "vi": "Xem đường old gen sau GC: nó lên xuống hay tăng đều? Bắt đầu tăng từ lúc nào, trùng với thay đổi nào (cờ JVM hôm qua hay bản deploy sáng nay)? Nhìn thêm hit rate và số entry của cache.",
+      "en": "Look at old gen after GC: does it go up and down or climb steadily? When did it start, and which change does that match (yesterday's JVM flag or this morning's deploy)? Check the cache hit rate and entry count too."
+    },
+    {
+      "vi": "Đọc kết quả MAT trong log rồi mở PriceService: khóa cache gồm những gì, còn PriceEngineClient.quote() thực sự cần gì để tính giá? Entry hết hạn có bao giờ bị xóa khỏi map không?",
+      "en": "Read the MAT result in the logs, then open PriceService: what is in the cache key, and what does PriceEngineClient.quote() actually need to compute a price? Are expired entries ever removed from the map?"
+    },
+    {
+      "vi": "Sửa cả hai: khóa theo (sku, currency, segment) và giới hạn kích thước, ví dụ LinkedHashMap với accessOrder = true và removeEldestEntry khi quá khoảng 10 000 entry (nhớ đồng bộ hóa), vẫn giữ kiểm tra TTL 60 s khi đọc.",
+      "en": "Fix both: key by (sku, currency, segment) and bound the size, e.g. a LinkedHashMap with accessOrder = true and removeEldestEntry past about 10 000 entries (synchronized), still checking the 60 s TTL on read."
+    }
+  ],
+  "related": [
+    {
+      "ref": "jvm/java-outofmemoryerror-types-memory-leak",
+      "title": {
+        "vi": "Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì? Nghi memory leak trên production bạn làm gì?",
+        "en": "The heap has free space but you still get OutOfMemoryError: what could it be? How do you chase a production memory leak?"
+      }
+    },
+    {
+      "ref": "collections-dsa/lru-cache-linkedhashmap",
+      "title": {
+        "vi": "Thiết kế LRU cache bằng Java Collections như thế nào?",
+        "en": "How would you build an LRU cache with Java Collections?"
+      }
+    },
+    {
+      "ref": "devops/jvm-container-crashloop-oomkilled-debug",
+      "title": {
+        "vi": "Pod Spring Boot bị CrashLoopBackOff hoặc restart với exit code 137. Bạn điều tra thế nào?",
+        "en": "A Spring Boot pod is in CrashLoopBackOff or restarts with exit code 137. How do you investigate?"
+      }
+    },
+    {
+      "ref": "caching-redis/cache-ttl-too-short-too-long",
+      "title": {
+        "vi": "TTL trong cache là gì? Đặt TTL quá ngắn hoặc quá dài gây ra vấn đề gì, và chọn TTL thế nào?",
+        "en": "What is a cache TTL? What goes wrong when it is too short or too long, and how do you choose it?"
+      }
+    },
+    {
+      "ref": "behavioral/memorable-bug-debugging-story",
+      "title": {
+        "vi": "Kể về một bug bạn nhớ nhất từng debug. Bạn tiếp cận nó thế nào?",
+        "en": "Tell me about the most memorable bug you have debugged. How did you approach it?"
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import com.vinhnq.api.mail.domain.ReengageMail;
 import com.vinhnq.api.newsletter.domain.ReengageSent;
 import com.vinhnq.api.newsletter.persistence.ReengageRepository;
 import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
+import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
 import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.pro.application.ProTrialProperties;
 import com.vinhnq.api.shared.config.AppProperties;
@@ -58,6 +59,8 @@ public class ReengageService {
 
 	private final WeeklyDigestRepository digests;
 
+	private final StarterMailRepository starters;
+
 	private final ProTrialProperties trial;
 
 	private final ApplicationEventPublisher events;
@@ -67,8 +70,9 @@ public class ReengageService {
 	ReengageService(ReengageRepository repository, MailService mail, MailComposer composer, NewsletterService newsletter,
 			ReengageProperties properties, ProTrialProperties trial, ApplicationEventPublisher events,
 			MailAutomations automations, ReviewReminderRepository reminders, WeeklyDigestRepository digests,
-			AppProperties app) {
+			AppProperties app, StarterMailRepository starters) {
 		this.repository = repository;
+		this.starters = starters;
 		this.mail = mail;
 		this.composer = composer;
 		this.newsletter = newsletter;
@@ -98,7 +102,8 @@ public class ReengageService {
 		long room = Math.min(settings.hourlyCap() - repository.sentSince(now.minus(Duration.ofHours(1))),
 				mail.bulkQuota().remaining() - repository.sentSince(now.minus(Duration.ofDays(1)))
 						- reminders.sentSince(now.minus(Duration.ofDays(1)))
-						- digests.sentSince(now.minus(Duration.ofDays(1))));
+						- digests.sentSince(now.minus(Duration.ofDays(1)))
+						- starters.sentSince(now.minus(Duration.ofDays(1))));
 		if (room <= 0) {
 			return 0;
 		}

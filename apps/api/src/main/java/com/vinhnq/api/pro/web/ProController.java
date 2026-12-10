@@ -33,9 +33,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -188,8 +185,7 @@ class ProController {
 			.map(o -> planBody(o, lang, today, payments.maxDiscount(user.id(), o.plan()).orElse(null),
 					o.plan().isMax() ? keep(timeline, o.plan()) : null))
 			.toList();
-		Map<String, Plan> byCode = payments.offers().stream().map(PlanOffer::plan).collect(Collectors.toMap(Plan::code, Function.identity()));
-		OrderBody order = payments.current(user.id()).map(o -> OrderBody.of(o, byCode.get(o.planCode()), lang, payments)).orElse(null);
+		OrderBody order = payments.current(user.id()).map(o -> view(o, lang)).orElse(null);
 		EntitlementBody entitlement = status.source() == null ? null
 				: new EntitlementBody(status.source().name(), status.expiresAt());
 		TrialBody trial = status.isPro() ? null : TrialBody.of(trials.usage(user.id()));
@@ -334,9 +330,7 @@ class ProController {
 	}
 
 	private OrderBody view(PaymentOrder order, String lang) {
-		Plan plan = payments.offers().stream().map(PlanOffer::plan).filter(p -> p.code().equals(order.planCode()))
-			.findFirst().orElse(null);
-		return OrderBody.of(order, plan, lang, payments);
+		return OrderBody.of(order, payments.plan(order.planCode()).orElse(null), lang, payments);
 	}
 
 	private static <T> ResponseEntity<T> noStore(T body) {
