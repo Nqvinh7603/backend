@@ -256,6 +256,24 @@ public class PaymentService implements PaymentConfirmation {
 			.orElse(null);
 	}
 
+	/**
+	 * Mã giảm giá tự áp khi người mua không nhập mã (chủ dự án duyệt 10/12/2026: đơn 49k treo vì không biết có RAMAT).
+	 * Hết hạn, hết suất hay không phủ gói thì như không có; sau ngày kết thúc của mã thì danh sách này không còn tác dụng.
+	 */
+	static final List<String> AUTO_VOUCHERS = List.of("RAMAT");
+
+	/** The first auto-applied voucher usable now by this member for {@code plan}, else null. */
+	private Voucher autoVoucher(Plan plan, long userId, Instant now) {
+		for (String code : AUTO_VOUCHERS) {
+			Optional<Voucher> found = vouchers.findByCode(code)
+				.filter(v -> v.coversPlan(plan) && v.problem(now, vouchers.userRedemptions(code, userId)) == null);
+			if (found.isPresent()) {
+				return found.get();
+			}
+		}
+		return null;
+	}
+
 	public LocalDate today() {
 		return LocalDate.ofInstant(clock.instant(), properties.dayZone());
 	}
@@ -365,6 +383,10 @@ public class PaymentService implements PaymentConfirmation {
 				: Optional.of(usableVoucher(voucherCode, plan, user.id(), now, true));
 		// Ưu đãi ra mắt Max tự áp dụng (không cần nhập mã); vẫn là một voucher nên được đếm và khoá như mọi voucher.
 		Voucher launch = plan.isMax() ? launchVoucher(user.id(), now) : null;
+		// Không nhập mã mà đang có mã tự áp (RAMAT tới hết 12/12) cho gói này: áp luôn, khỏi phải đi tìm mã.
+		if (launch == null && voucherCode == null) {
+			launch = autoVoucher(plan, user.id(), now);
+		}
 		if (launch != null && !launch.code().equals(voucherCode)) {
 			vouchers.lock(launch.code());
 		}
@@ -382,8 +404,10 @@ public class PaymentService implements PaymentConfirmation {
 				throw new ProException(409, "order_open", "Your last order is waiting for confirmation");
 			}
 			boolean samePlan = existing.planCode().equals(plan.code());
-			if (samePlan && (voucherCode == null || (java.util.Objects.equals(existing.voucherCode(), appliedVoucher)
-					&& existing.amountVnd() == price.finalVnd()))) {
+			// Không nhập mã: giữ đơn cũ, trừ khi giá bây giờ rẻ hơn (mã tự áp vừa có hiệu lực, đơn cũ còn giá thường).
+			if (samePlan && (voucherCode == null ? existing.amountVnd() <= price.finalVnd()
+					: java.util.Objects.equals(existing.voucherCode(), appliedVoucher)
+						&& existing.amountVnd() == price.finalVnd())) {
 				return new Created(existing, false);
 			}
 			payments.cancel(existing.id(), user.id(), "replaced", now);
