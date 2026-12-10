@@ -2,7 +2,8 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -164,7 +165,7 @@ function Member({ locale, row, day, canDetail }: { locale: Locale; row: Activity
     <>
       <Avatar className="size-9">
         {row.avatarUrl && <AvatarImage src={row.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-        <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+        <MemberFallback id={row.id} name={row.name} email={row.email} />
       </Avatar>
       <span className="min-w-0">
         <span className="flex items-center gap-2 text-ui font-medium text-foreground">

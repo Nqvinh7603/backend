@@ -1,6 +1,7 @@
 import { Flame, Languages, MessagesSquare, Route, Trophy } from "lucide-react";
 import Link from "next/link";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@shared/lib/i18n";
@@ -26,7 +27,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
       <header className="flex items-center gap-5">
         <Avatar className="size-20 shrink-0 border border-border">
           {profile.avatarUrl && <AvatarImage src={profile.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-          <AvatarFallback className="text-title">{name.charAt(0).toUpperCase()}</AvatarFallback>
+          <MemberFallback id={profile.username} name={name} className="text-title" />
         </Avatar>
         <div className="min-w-0">
           <h1 className="text-title text-balance text-foreground">{name}</h1>
