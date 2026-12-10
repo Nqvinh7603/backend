@@ -7,7 +7,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -74,6 +73,13 @@ public final class LabCheck {
 		return VerifyGrader.grade(spec.checks(), new RawRun(compile, tests), nonce, assembled, spec.memoryMb());
 	}
 
+	/**
+	 * The sandbox runs each check alone on its own CPU; CI runs the whole suite (and sometimes a second runner) on two
+	 * shared vCPUs, so a starter that finishes in a few hundred ms there can miss its limit here. The test allows a
+	 * multiple of the lab's limit; a check that really hangs (deadlock labs) still times out, only later.
+	 */
+	static final int TIME_SCALE = Integer.getInteger("labcheck.timeScale", 3);
+
 	/** Same JVM flags as apps/sandbox/src/Worker.java, plus one CPU like the sandbox container. */
 	static RawRun.Test runOne(Path dir, Spec spec, String input) throws IOException, InterruptedException {
 		String java = Paths.get(System.getProperty("java.home"), "bin", "java").toString();
@@ -88,7 +94,7 @@ public final class LabCheck {
 		try (OutputStream in = p.getOutputStream()) {
 			in.write(input.getBytes(StandardCharsets.UTF_8));
 		}
-		boolean done = p.waitFor(spec.timeLimitMs(), TimeUnit.MILLISECONDS);
+		boolean done = p.waitFor((long) spec.timeLimitMs() * TIME_SCALE, TimeUnit.MILLISECONDS);
 		if (!done) {
 			p.destroyForcibly().waitFor();
 		}
@@ -103,7 +109,8 @@ public final class LabCheck {
 				return stream.readAllBytes();
 			}
 			catch (IOException e) {
-				throw new UncheckedIOException(e);
+				// the pipe closes under us when a timed-out process is killed: whatever was read is lost, report no output
+				return new byte[0];
 			}
 		});
 	}
