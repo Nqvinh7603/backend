@@ -29,7 +29,7 @@ export default async function NotebookPreviewPage({ params }: PageProps<"/[lang]
   const notebook = getNotebook(lang, book, { preview: true });
   if (!notebook || !notebook.pages.some((page) => !page.soon)) notFound();
   return (
-    <PageBody className="mx-0 max-w-[76rem]">
+    <PageBody className="max-w-[76rem]">
       <BookView notebook={notebook} />
     </PageBody>
   );

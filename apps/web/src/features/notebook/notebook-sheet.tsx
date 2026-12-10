@@ -142,7 +142,7 @@ function Block({ block, text }: { block: LocalBlock; text: NotebookStrings }) {
   );
 }
 
-// Một trang sổ. Dùng cho trang web (đọc, bản xem trước) và bản xuất ảnh (`isExport`: luôn sáng, rộng 1080px).
+// Một trang sổ: dải đầu màu của cuốn (data-nb-book), thân chữ tối trên giấy. Dùng cho trang web (đọc, bản xem trước) và bản xuất ảnh (`isExport`: luôn sáng, rộng 1080px).
 export function NotebookSheet({
   bookId,
   bookTitle,
@@ -160,10 +160,10 @@ export function NotebookSheet({
 }) {
   const hasFooter = page.questions.length > 0 || page.recall.length > 0;
   return (
-    <article id={page.id} className="nb-sheet scroll-mt-20" data-export={isExport ? "" : undefined} data-nb-sheet={page.id} aria-labelledby={`${page.id}-title`}>
+    <article id={page.id} className="nb-sheet scroll-mt-20" data-nb-book={bookId} data-export={isExport ? "" : undefined} data-nb-sheet={page.id} aria-labelledby={`${page.id}-title`}>
       <div className="nb-spiral" aria-hidden />
       <div className="nb-body">
-        <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <header className="nb-band flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
           <div className="flex min-w-0 items-center gap-4">
             <NotebookIcon id={bookId as CoverId} className="size-14 shrink-0 max-sm:size-10" />
             <div className="min-w-0">
