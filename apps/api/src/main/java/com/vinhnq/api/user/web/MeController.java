@@ -1,9 +1,9 @@
 package com.vinhnq.api.user.web;
 
+import com.vinhnq.api.access.application.FeatureFlags;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.rbac.domain.RoleSummary;
 import com.vinhnq.api.shared.security.Impersonation;
-import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.application.ProTierLookup;
@@ -17,6 +17,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -41,7 +42,7 @@ class MeController {
 
 	private final ProTierLookup tiers;
 
-	private final FeatureGates features;
+	private final FeatureFlags flags;
 
 	@GetMapping("/api/me")
 	MeResponse me(@AuthenticationPrincipal SessionUser principal, Authentication authentication) {
@@ -50,8 +51,7 @@ class MeController {
 		List<String> permissions = held.stream().map(Permission::key).sorted().toList();
 		ImpersonationBody impersonation = Impersonation.current().map(ImpersonationBody::of).orElse(null);
 		return MeResponse.from(user, permissions, tiers.lookup(user.id(), held), impersonation,
-				new FeaturesBody(features.reviewPr(authentication), features.levelTest(authentication),
-						features.incidentLabs(authentication)));
+				flags.forClient(authentication));
 	}
 
 	/** Account settings: the newsletter opt-in and the language of mail sent unprompted. */
@@ -95,10 +95,6 @@ class MeController {
 		users.dismissMarketingPrompt(currentUser.of(principal));
 	}
 
-	/** Not-yet-launched features this session may open (shared.security.FeatureGates): drives the menu only. */
-	record FeaturesBody(boolean reviewPr, boolean levelTest, boolean incidentLabs) {
-	}
-
 	record RoleBody(String key, String name, int rank) {
 	}
 
@@ -115,10 +111,10 @@ class MeController {
 			UserStatus status, boolean hasPassword, boolean hasGoogle, boolean notifyNewPosts, String locale,
 			String tier, boolean bypass, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
 			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt,
-			ImpersonationBody impersonation, FeaturesBody features) {
+			ImpersonationBody impersonation, Map<String, Boolean> features) {
 
 		static MeResponse from(AppUser user, List<String> permissions, ProTierLookup.ProTier tier,
-				ImpersonationBody impersonation, FeaturesBody features) {
+				ImpersonationBody impersonation, Map<String, Boolean> features) {
 			RoleSummary r = user.role();
 			return new MeResponse(user.id(), user.email(), user.name(), user.avatarUrl(),
 					new RoleBody(r.key(), r.name(), r.rank()), permissions, user.status(), user.hasPassword(),

@@ -64,6 +64,20 @@ public abstract class IntegrationTestSupport {
 		setSignupMode(SignupMode.OPEN);
 	}
 
+	/** Feature flags are global state too: back to the V56 seed after every test. */
+	@AfterEach
+	void resetFeatureFlags() {
+		jdbc.update("update feature_flag set audience = case when key in ('review_pr', 'incident_labs', 'notebook') then 'OWNER' else 'STAFF' end, "
+				+ "note = '', updated_by = null");
+		clearCaches();
+	}
+
+	/** Sets a flag's audience straight in the table (as another instance would) and drops the cached copy. */
+	protected void setFlag(String key, String audience) {
+		jdbc.update("update feature_flag set audience = ? where key = ?", audience, key);
+		caches.getCache("feature-flags").clear();
+	}
+
 	/** Each test gets its own user so tests never share rows. */
 	@Autowired
 	private org.springframework.cache.CacheManager caches;

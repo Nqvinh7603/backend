@@ -24,9 +24,10 @@ spring:
     password: ${DB_PASSWORD}
   cache:
     type: caffeine
-    cache-names: pro-plans,site-banner,challenge-ranking,presence-online
-    # Small and short: only public, read-mostly data is cached (never sessions, roles or entitlements). Every write
-    # that changes the cached data evicts it; the TTL only bounds staleness from writes made outside the app.
+    cache-names: pro-plans,site-banner,challenge-ranking,presence-online,feature-flags,menu-items
+    # Small and short: only read-mostly data is cached (never sessions, roles or entitlements; feature flags and the
+    # menu are site config). Every write that changes the cached data evicts it; the TTL only bounds staleness from
+    # writes made outside the app (or on another instance).
     caffeine:
       spec: maximumSize=100,expireAfterWrite=60s,recordStats
   modulith:
@@ -220,11 +221,15 @@ app:
     window-start: "11:30" # Vietnam time
     window-end: "20:00" # exclusive; also never past what is left of mail.bulk-daily-cap
     cron: "0 */10 * * * *"
-  review-pr: # "Review an AI-written PR": owner-only until launch; true opens it to every signed-in member
+  # Launch switches of the flags. Who sees a feature now lives in feature_flag (/admin/access); true here pins the flag
+  # to its launch audience (env wins over the table), false or unset leaves it to the table.
+  review-pr: # "Review an AI-written PR": true = every signed-in member
     public: ${REVIEW_PR_PUBLIC:false}
-  notebook: # "Sổ tay" sold one by one (not in Pro / Max): owner-only catalog and checkout until launch
+  level-test: # Java backend level test: true = everyone, guests included
+    public: ${LEVEL_TEST_PUBLIC:false}
+  notebook: # "Sổ tay" sold one by one (not in Pro / Max): true = catalog and checkout for everyone
     public: ${NOTEBOOK_PUBLIC:false}
-  incident-labs: # "Incident labs" (simulated production incidents): owner-only until launch; true opens it to members
+  incident-labs: # "Incident labs" (simulated production incidents): true = every signed-in member
     public: ${INCIDENT_LABS_PUBLIC:false}
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}

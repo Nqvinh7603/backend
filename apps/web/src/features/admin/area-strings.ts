@@ -16,6 +16,7 @@ const strings = {
       orders: { label: "Đơn hàng", title: "Đơn hàng" },
       content: { label: "Nội dung", title: "Nội dung" },
       email: { label: "Email", title: "Email" },
+      access: { label: "Phân quyền", title: "Phân quyền & tính năng" },
       settings: { label: "Cài đặt", title: "Cài đặt" },
     } satisfies Record<AdminArea, AreaText>,
     pages: {
@@ -34,6 +35,8 @@ const strings = {
       emailAutomations: { label: "Tự động", description: "Email site tự gửi: bật, tắt, xem mẫu, gửi thử cho chính bạn." },
       campaigns: { label: "Chiến dịch", description: "Bản tin bài mới, ưu đãi và thông báo: soạn, hẹn giờ, gửi và xem kết quả." },
       emailLog: { label: "Nhật ký", description: "Từng email đã xếp hàng trong 40 ngày qua: gửi được, đang chờ hay lỗi." },
+      features: { label: "Tính năng", description: "Ai thấy từng tính năng chưa ra mắt. Đổi ở đây có hiệu lực từ lượt tải trang kế tiếp, không cần deploy." },
+      menu: { label: "Menu", description: "Thứ tự, ẩn hiện, nhãn và người thấy từng mục của sidebar. Ẩn một mục chỉ đổi giao diện: trang vẫn giữ cổng riêng." },
       access: { label: "Phân quyền & lời mời", description: "Vai trò và quyền của từng vai trò; mời người mới vào với một vai trò." },
       alerts: { label: "Cảnh báo hệ thống", description: "Dấu hiệu dùng chung tài khoản Pro. Cảnh báo chưa xem luôn ở đầu." },
       audit: { label: "Nhật ký", description: "Ai đã làm gì trong khu quản trị, lúc nào." },
@@ -87,6 +90,7 @@ const strings = {
       orders: { label: "Orders", title: "Orders" },
       content: { label: "Content", title: "Content" },
       email: { label: "Email", title: "Email" },
+      access: { label: "Access", title: "Access & features" },
       settings: { label: "Settings", title: "Settings" },
     } satisfies Record<AdminArea, AreaText>,
     pages: {
@@ -105,6 +109,8 @@ const strings = {
       emailAutomations: { label: "Automated", description: "Emails the site sends by itself: switch on or off, preview, send yourself a test." },
       campaigns: { label: "Campaigns", description: "New-post newsletters, offers and announcements: write, schedule, send and see results." },
       emailLog: { label: "Log", description: "Every email queued in the last 40 days: delivered, waiting or failed." },
+      features: { label: "Features", description: "Who sees each unreleased feature. Changes apply from the next page load, no deploy needed." },
+      menu: { label: "Menu", description: "Order, visibility, badge and audience of each sidebar item. Hiding an item only changes the menu: the page keeps its own gate." },
       access: { label: "Roles & invites", description: "Roles and their permissions; invite someone in with a role." },
       alerts: { label: "System alerts", description: "Signs of a shared Pro account. Unseen alerts stay on top." },
       audit: { label: "Audit log", description: "Who did what in the admin area, and when." },

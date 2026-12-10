@@ -27,7 +27,9 @@ import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
-import { activeKey, canSee, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
+import { viewerOf } from "@/features/access/audience";
+import { MenuProvider, useMenu } from "./menu-provider";
+import { activeKey, BADGE_LABELS, canSee, groupsFromMenu, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SearchCommand } from "./search-command";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu, type UserMenuLabels } from "./user-menu";
@@ -59,13 +61,15 @@ const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password",
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
-      {/* Nhịp "đang online": một lần cho cả app, chỉ khi đã đăng nhập và tab đang hiện. */}
-      <PresenceHeartbeat />
-      <AdminSummaryProvider>
-        <QuestionTotalProvider total={props.questionTotal}>
-          <Shell {...props} />
-        </QuestionTotalProvider>
-      </AdminSummaryProvider>
+      <MenuProvider>
+        {/* Nhịp "đang online": một lần cho cả app, chỉ khi đã đăng nhập và tab đang hiện. */}
+        <PresenceHeartbeat />
+        <AdminSummaryProvider>
+          <QuestionTotalProvider total={props.questionTotal}>
+            <Shell {...props} />
+          </QuestionTotalProvider>
+        </AdminSummaryProvider>
+      </MenuProvider>
     </CurrentUserProvider>
   );
 }
@@ -74,7 +78,9 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
   // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Phỏng vấn.
   useProgressSync();
   const pathname = stripLocale(usePathname());
-  const groups = navGroups(locale, labels.menu);
+  // Menu từ API (thứ tự, ẩn hiện, nhãn đặt ở /admin/access); chưa có hay API lỗi thì menu tĩnh.
+  const { items: menuItems } = useMenu();
+  const groups = menuItems ? groupsFromMenu(locale, labels.menu, menuItems) : navGroups(locale, labels.menu);
   const current = activeKey(groups, pathname);
   const [isDrawerOpen, setDrawerOpen] = useState(false);
   const sidebarNav = useRef<HTMLElement>(null);
@@ -217,16 +223,19 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
 }
 
 function SidebarGroups({ locale, groups, current, labels }: { locale: Locale; groups: NavGroup[]; current?: string; labels: ShellLabels }) {
-  const { user, isLoading } = useCurrentUser();
+  const { user, isLoading, viewAs } = useCurrentUser();
   const features = useFeatures();
   const isGuest = !user && !isLoading;
+  // "Xem với vai trò": API lọc menu theo tài khoản thật, nên thu hẹp thêm theo vai trò đang giả.
+  const viewer = viewAs ? viewerOf(user) : undefined;
+  const badgeLabels = BADGE_LABELS[locale];
   return (
     <div className="flex flex-col">
       {groups.map((group) => {
-        const items = group.items.filter((item) => canSee(item, user?.permissions, features));
+        const items = group.items.filter((item) => canSee(item, user?.permissions, features, viewer));
         if (!items.length) return null;
         if (group.key === "admin") return <AdminGroup key={group.key} locale={locale} group={group} items={items} current={current} label={labels.menu.admin} />;
-        const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} />);
+        const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} badgeLabel={item.badge ? badgeLabels[item.badge] : undefined} />);
         if (!group.label) {
           return (
             <div key={group.key} className="flex flex-col gap-1">
@@ -311,9 +320,9 @@ function CommunitySidebarLink({ locale }: { locale: Locale }) {
   );
 }
 
-type SidebarLinkProps = { item: NavItem; isActive: boolean; isLocked: boolean; count?: number; countLabel?: string; dotLabel?: string; onNavigate?: () => void };
+type SidebarLinkProps = { item: NavItem; isActive: boolean; isLocked: boolean; count?: number; countLabel?: string; dotLabel?: string; badgeLabel?: string; onNavigate?: () => void };
 
-function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel, onNavigate }: SidebarLinkProps) {
+function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel, badgeLabel, onNavigate }: SidebarLinkProps) {
   const Icon = item.icon;
   return (
     <MemberLink
@@ -330,6 +339,8 @@ function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel
     >
       <Icon className="size-[17px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
+      {/* Nhãn Mới / Beta (đặt ở /admin/access): chữ nhỏ trong khung kẻ tóc vuông, không pill, không màu nhấn. */}
+      {badgeLabel && <span className="shell-text shrink-0 border border-border px-1 text-caption text-muted-foreground">{badgeLabel}</span>}
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
       {count > 0 && <PendingCount count={count} label={countLabel ?? ""} />}
       {dotLabel && <span className="absolute top-1.5 right-1.5 size-2 bg-primary" aria-hidden="true" />}

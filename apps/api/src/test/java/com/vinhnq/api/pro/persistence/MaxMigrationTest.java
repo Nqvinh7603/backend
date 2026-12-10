@@ -107,7 +107,9 @@ class MaxMigrationTest extends IntegrationTestSupport {
 				.containsExactly("MAX_1M:99000:1:MAX", "MAX_3M:249000:3:MAX", "MAX_12M:699000:12:MAX");
 			assertThat(sql.queryForList("select distinct tier from pro_plan where code like 'PRO_%'", String.class))
 				.containsExactly("PRO");
-			assertThat(sql.queryForObject("select enabled from pro_max_launch", Boolean.class)).isFalse();
+			// Off until launched (since V56 the switch is the pro_max feature flag: STAFF = preview only).
+			assertThat(sql.queryForObject("select audience from feature_flag where key = 'pro_max'", String.class))
+				.isEqualTo("STAFF");
 			assertThat(sql.queryForMap("select active, starts_at, ends_at, percent_off from pro_voucher where code = 'MAXLAUNCH'"))
 				.containsEntry("active", false)
 				.containsEntry("starts_at", null)

@@ -218,7 +218,7 @@ public class IncidentLabService {
 	 * Plan check (Pro Max, {@link Entitlements}): starting an attempt is a "start" of the lab (spends a trial the first
 	 * time, 403 {@code max_required} when locked); every verification re-checks without spending anything, and an item
 	 * only open read-only (Max ended) takes no new attempt or verification. The owner-only gate
-	 * ({@code FeatureGates#incidentLabs}) stays in front of all of this until launch.
+	 * (the {@code incident_labs} feature flag) stays in front of all of this until launch.
 	 */
 	void ensureAllowed(long userId, String slug, boolean starting) {
 		FeatureAccess access = starting ? entitlements.start(userId, Feature.INCIDENT_LAB, slug)

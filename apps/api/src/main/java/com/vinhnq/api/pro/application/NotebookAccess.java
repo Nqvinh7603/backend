@@ -1,34 +1,33 @@
 package com.vinhnq.api.pro.application;
 
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.user.application.UserService;
-import org.springframework.beans.factory.annotation.Value;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * The notebook launch switch ({@code app.notebook.public}, env NOTEBOOK_PUBLIC, default false), the same pattern as
- * {@code app.review-pr.public}: until it is on, only the owner sees the notebook catalog and may order a notebook; for
- * everyone else notebook plans do not exist (404 / unknown plan).
+ * Who may see and buy notebooks: the {@link Flag#NOTEBOOK} feature flag (owner-only until launch, set in
+ * /admin/access; {@code NOTEBOOK_PUBLIC=true} still pins it open). For everyone else notebook plans do not exist (404 /
+ * unknown plan).
  */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class NotebookAccess {
 
 	private final UserService users;
 
-	private final boolean open;
-
-	NotebookAccess(UserService users, @Value("${app.notebook.public:false}") boolean open) {
-		this.users = users;
-		this.open = open;
-	}
+	private final FeatureFlags flags;
 
 	/** Launched: everyone (guests included) sees the catalog. */
 	public boolean launched() {
-		return open;
+		return flags.isOpenToEveryone(Flag.NOTEBOOK);
 	}
 
-	/** May this member see the catalog and order a notebook (launched, or the owner)? */
+	/** May this member see the catalog and order a notebook? */
 	public boolean visibleTo(long userId) {
-		return open || isOwner(userId);
+		return flags.isEnabledFor(Flag.NOTEBOOK, userId);
 	}
 
 	/** The owner (OWNER_EMAILS) has every notebook without buying it. */

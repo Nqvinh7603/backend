@@ -1,5 +1,7 @@
 package com.vinhnq.api.reviewpr.web;
 
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.reviewpr.application.ReviewPrService;
 import com.vinhnq.api.reviewpr.domain.DiffLine;
 import com.vinhnq.api.reviewpr.domain.ReviewCategory;
@@ -9,7 +11,6 @@ import com.vinhnq.api.reviewpr.domain.ReviewGrader;
 import com.vinhnq.api.reviewpr.domain.Text;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
-import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -27,7 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * "Review an AI-written PR". Behind {@link FeatureGates#reviewPr}: anyone else gets 404, as if the feature did not
+ * "Review an AI-written PR". Behind {@link Flag#REVIEW_PR}: anyone else gets 404, as if the feature did not
  * exist (guests: 401 from the security chain, like every member endpoint). The answer key (issues, explanations,
  * fixes) only leaves the API in the response of a submit.
  */
@@ -38,7 +39,7 @@ class ReviewPrController {
 
 	private final ReviewPrService service;
 
-	private final FeatureGates gates;
+	private final FeatureFlags flags;
 
 	@Operation(summary = "Exercises with the member's attempts and best score")
 	@GetMapping("/api/review-pr")
@@ -80,12 +81,13 @@ class ReviewPrController {
 	 * The single access check of Review PR (list: {@code slug} null; one PR or a submission: its slug). Anyone who may
 	 * not use it gets 404, as if the feature did not exist.
 	 * <p>
-	 * TODO(entitlements): when the plan check lands, replace the owner-only gate below with
-	 * {@code entitlements.canUse(user.id(), Feature.REVIEW_PR, slug)} (slug null = may see the list). Until then
-	 * {@link FeatureGates#reviewPr} keeps it owner-only. Do not add another check elsewhere.
+	 * Who gets in is the {@link Flag#REVIEW_PR} audience, set in /admin/access. TODO(entitlements): when the plan
+	 * check lands, add {@code entitlements.canUse(user.id(), Feature.REVIEW_PR, slug)} after the flag check below
+	 * (slug null = may see the list). Do not add another check elsewhere.
 	 */
 	private long allowed(Authentication authentication, String slug) {
-		if (!gates.reviewPr(authentication) || !(authentication.getPrincipal() instanceof SessionUser user)) {
+		if (!flags.isEnabled(Flag.REVIEW_PR, authentication)
+				|| !(authentication.getPrincipal() instanceof SessionUser user)) {
 			throw new NotFoundException("Not found");
 		}
 		return user.id();

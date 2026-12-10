@@ -1,5 +1,7 @@
 package com.vinhnq.api.auth.web;
 
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.activation.application.WelcomeService;
 import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.pro.application.EntitlementService;
@@ -7,7 +9,6 @@ import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.rbac.domain.Permission;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.AuthPaths;
-import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,7 +49,7 @@ class AuthController {
 
 	private final EntitlementService entitlements;
 
-	private final FeatureGates features;
+	private final FeatureFlags flags;
 
 	private final ClientRegistrationRepository registrations;
 
@@ -109,18 +110,20 @@ class AuthController {
 		ProStatus status = entitlements.status(user.id(), permissions);
 		return ResponseEntity.ok()
 			.header("Cache-Control", "no-store")
-			.body(new SessionTier(status.tier().name(), status.bypass(), features.reviewPr(authentication),
-					features.levelTest(authentication), features.incidentLabs(authentication), welcome.required(user.id())));
+			.body(new SessionTier(status.tier().name(), status.bypass(),
+					flags.isEnabled(Flag.REVIEW_PR, authentication), flags.isEnabled(Flag.LEVEL_TEST, authentication),
+					flags.isEnabled(Flag.INCIDENT_LABS, authentication), flags.isEnabled(Flag.NOTEBOOK, authentication),
+					welcome.required(user.id())));
 	}
 
 	/**
 	 * What the web proxy needs to pick the full or the preview page of a Pro question, and whether the pages of
-	 * not-yet-launched features exist for this session ({@link FeatureGates}). {@code onboarding}: a new account that has
+	 * not-yet-launched features exist for this session ({@link FeatureFlags}). {@code onboarding}: a new account that has
 	 * not finished nor skipped the mandatory onboarding flow; the web proxy sends it there first, keeping the page it was
 	 * heading to as {@code ?next=} (whatever way the account signed in: Google, password, a future provider).
 	 */
 	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest, boolean incidentLabs,
-			boolean onboarding) {
+			boolean notebook, boolean onboarding) {
 	}
 
 }

@@ -1,5 +1,7 @@
 package com.vinhnq.api.incidentlab.web;
 
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Flag;
 import com.fasterxml.jackson.annotation.JsonRawValue;
 import com.vinhnq.api.incidentlab.application.IncidentLabService;
 import com.vinhnq.api.incidentlab.domain.Attempt;
@@ -9,7 +11,6 @@ import com.vinhnq.api.incidentlab.domain.Text;
 import com.vinhnq.api.incidentlab.domain.VerifyGrader;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
-import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,7 +33,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * "Incident labs": on call for a simulated production incident. Behind {@link FeatureGates#incidentLabs}: anyone else
+ * "Incident labs": on call for a simulated production incident. Behind {@link Flag#INCIDENT_LABS}: anyone else
  * gets 404 as if the feature did not exist (guests: 401 from the security chain). The answer key (correct option,
  * explanation, postmortem, reference fix) only leaves the API after the member answered / finished.
  */
@@ -43,7 +44,7 @@ class IncidentLabController {
 
 	private final IncidentLabService service;
 
-	private final FeatureGates gates;
+	private final FeatureFlags flags;
 
 	@Operation(summary = "Labs with the member's progress")
 	@GetMapping("/api/incident-labs")
@@ -144,7 +145,7 @@ class IncidentLabController {
 	}
 
 	private long allowed(Authentication authentication) {
-		if (!gates.incidentLabs(authentication) || !(authentication.getPrincipal() instanceof SessionUser user)) {
+		if (!flags.isEnabled(Flag.INCIDENT_LABS, authentication) || !(authentication.getPrincipal() instanceof SessionUser user)) {
 			throw new NotFoundException("Not found");
 		}
 		return user.id();

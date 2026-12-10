@@ -18,6 +18,7 @@ top to bottom direction
 System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
   Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Mail, "Mail", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Access, "Access", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.User, "User", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Content, "Content", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Pro, "Pro", $techn="Module", $descr="", $tags="", $link="")
@@ -30,9 +31,11 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Access, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Access, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
@@ -51,11 +54,15 @@ Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Activ
 Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Content, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Coderun, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Access, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Audit, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Mail, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Access, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Access, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.User, ApiApplication.ApiApplication.Access, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Content, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Content, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Content, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")

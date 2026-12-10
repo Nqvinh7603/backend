@@ -20,7 +20,7 @@ export type StudyStepsProps = {
 };
 
 // Dải ba bước trên trang chủ đề Phỏng vấn: ① Sổ tay (5 phút) → ② Ôn nhanh → ③ Câu phỏng vấn; bước đang ở tô màu nhấn.
-// Sổ tay chưa ra mắt: chỉ người qua cổng (cờ reviewPr của /api/me, cùng cổng ở proxy) thấy; HTML tĩnh không có dải này.
+// Sổ tay chưa ra mắt: chỉ người qua cổng (cờ notebook của /api/me, cùng cổng ở proxy) thấy; HTML tĩnh không có dải này.
 export function StudySteps(props: StudyStepsProps) {
   const { user } = useCurrentUser();
   if (!canSeeNotebook(user)) return null;

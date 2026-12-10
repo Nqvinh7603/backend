@@ -1,5 +1,7 @@
 package com.vinhnq.api.leveltest.web;
 
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.coderun.domain.CodeJob;
 import com.vinhnq.api.coderun.domain.RunMode;
 import com.vinhnq.api.leveltest.application.LevelTestBoard;
@@ -12,7 +14,6 @@ import com.vinhnq.api.leveltest.domain.LevelTest.Status;
 import com.vinhnq.api.leveltest.domain.LevelTestRules;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
-import com.vinhnq.api.shared.security.FeatureGates;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.shared.web.HttpCaching;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,7 +39,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Java backend level test, signed-in members only, behind {@link FeatureGates#levelTest} (404 for everyone else
+ * Java backend level test, signed-in members only, behind {@link Flag#LEVEL_TEST} (404 for everyone else
  * until launch). Round 1 hands out one question at a time (slug and shown option order, never the right option);
  * the web app renders its text after asking this API with the member's session. The public result endpoint (share
  * page) has level and score only.
@@ -58,7 +59,7 @@ class LevelTestController {
 
 	private final LevelTestBoard board;
 
-	private final FeatureGates gates;
+	private final FeatureFlags flags;
 
 	private final LevelTestTiers tiers;
 
@@ -146,7 +147,7 @@ class LevelTestController {
 	@GetMapping("/api/level-test/enabled")
 	EnabledResponse enabled(HttpServletResponse response) {
 		HttpCaching.publicFor(response, Duration.ofMinutes(1));
-		return new EnabledResponse(gates.levelTestPublic(), tiers.maxLaunched());
+		return new EnabledResponse(flags.isOpenToEveryone(Flag.LEVEL_TEST), tiers.maxLaunched());
 	}
 
 	@Operation(summary = "The member's eligibility (tier limits), latest attempt and level history")
@@ -311,7 +312,7 @@ class LevelTestController {
 
 	/** The signed-in member, or 404 when the feature is off for this session (as if it did not exist). */
 	private long member(Authentication authentication) {
-		if (!gates.levelTest(authentication) || authentication == null
+		if (!flags.isEnabled(Flag.LEVEL_TEST, authentication) || authentication == null
 				|| !(authentication.getPrincipal() instanceof SessionUser user)) {
 			throw new NotFoundException("Not found");
 		}

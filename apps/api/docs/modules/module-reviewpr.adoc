@@ -3,5 +3,5 @@
 |Base package
 |`com.vinhnq.api.reviewpr`
 |Bean references
-|* `c.v.a.s.security.FeatureGates` (in Shared)
+|* `c.v.a.a.application.FeatureFlags` (in Access)
 |===

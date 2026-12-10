@@ -1,45 +1,38 @@
 package com.vinhnq.api.pro.persistence;
 
-import com.vinhnq.api.pro.domain.MaxLaunch;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The Max launch switch (pro_max_launch, one row) and the launch-offer voucher window. */
+/**
+ * When Max was first launched (pro_max_launch, one row) and the launch-offer voucher window. Whether Max is on sale
+ * now is the {@code pro_max} feature flag (V56).
+ */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class MaxLaunchRepository {
 
 	private final JdbcClient jdbc;
 
-	public MaxLaunch get() {
-		return jdbc.sql("select enabled, launched_at from pro_max_launch where id = 1")
-			.query((rs, n) -> new MaxLaunch(rs.getBoolean("enabled"), Rows.instant(rs, "launched_at")))
+	/** The first launch, or null if Max was never launched. */
+	public Instant launchedAt() {
+		return jdbc.sql("select launched_at from pro_max_launch where id = 1")
+			.query((rs, n) -> Rows.instant(rs, "launched_at"))
 			.optional()
-			.orElse(MaxLaunch.OFF);
+			.orElse(null);
 	}
 
-	/** Row lock for the rest of the transaction (two owners switching at once). */
-	public MaxLaunch lock() {
-		return jdbc.sql("select enabled, launched_at from pro_max_launch where id = 1 for update")
-			.query((rs, n) -> new MaxLaunch(rs.getBoolean("enabled"), Rows.instant(rs, "launched_at")))
-			.optional()
-			.orElse(MaxLaunch.OFF);
-	}
-
-	/** Sets the switch; {@code launched_at} is only set the first time it goes on. */
-	public void set(boolean enabled, Instant at, long by) {
-		jdbc.sql("""
-				update pro_max_launch set enabled = :enabled, updated_at = :at, updated_by = :by,
-				  launched_at = case when :enabled and launched_at is null then :at else launched_at end
-				where id = 1
+	/** Records the first launch; false (and no change) when Max was launched before. */
+	public boolean markLaunched(Instant at, long by) {
+		return jdbc.sql("""
+				update pro_max_launch set launched_at = :at, updated_at = :at, updated_by = :by
+				where id = 1 and launched_at is null
 				""")
-			.param("enabled", enabled)
 			.param("at", Rows.ts(at))
 			.param("by", by)
-			.update();
+			.update() == 1;
 	}
 
 	/** Opens the launch-offer voucher for [from, until) (only once: a voucher that already has dates stays as it is). */

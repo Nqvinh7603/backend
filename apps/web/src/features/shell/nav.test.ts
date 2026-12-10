@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { getStrings } from "@/lib/i18n";
-import { activeKey, canSee, navGroups } from "./nav";
+import { GUEST, viewerOf } from "@/features/access/audience";
+import { activeKey, canSee, groupsFromMenu, navGroups, type MenuApiItem } from "./nav";
 
 const groups = navGroups("vi", getStrings("vi").web.menu);
 const admin = groups.find((group) => group.key === "admin")!;
 const visibleLabels = (permissions: string[]) => admin.items.filter((item) => canSee(item, permissions)).map((item) => item.label);
 
 describe("admin group of the main sidebar", () => {
-  it("Given an owner, Then six pages (tabs live in each page header, not in the sidebar)", () => {
-    const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage"];
-    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Email", "Cài đặt"]);
-    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/settings/"]);
+  it("Given an owner, Then seven pages (tabs live in each page header, not in the sidebar)", () => {
+    const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage", "features.manage", "menu.manage"];
+    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Email", "Phân quyền", "Cài đặt"]);
+    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+  });
+
+  it("Given an admin without features.manage or menu.manage, Then no Access item", () => {
+    expect(visibleLabels(["users.read", "settings.manage"])).not.toContain("Phân quyền");
   });
 
   it("Given only comments.moderate, Then Overview and Content only", () => {
@@ -67,10 +72,11 @@ describe("main group", () => {
 });
 
 describe("notebook item", () => {
-  it("Given the owner flag (reviewPr), Then Notebook shows right after Interview; otherwise it is hidden", () => {
+  it("Given the notebook flag, Then Notebook shows right after Interview; otherwise it is hidden (reviewPr alone no longer opens it)", () => {
     const item = groups.find((group) => group.key === "main")!.items.find((entry) => entry.key === "notebook")!;
-    expect(item).toMatchObject({ label: "Sổ tay", href: "/notebooks/", feature: "reviewPr" });
-    expect(canSee(item, [], { reviewPr: true })).toBe(true);
+    expect(item).toMatchObject({ label: "Sổ tay", href: "/notebooks/", feature: "notebook" });
+    expect(canSee(item, [], { notebook: true })).toBe(true);
+    expect(canSee(item, [], { reviewPr: true })).toBe(false);
     expect(canSee(item, [], {})).toBe(false);
     expect(canSee(item, ["content.manage"], { levelTest: true })).toBe(false);
     expect(activeKey(groups, "/notebooks/java-core/")).toBe("notebook");
@@ -166,5 +172,40 @@ describe("unreleased features", () => {
     expect(canSee(item, [], { incidentLabs: false })).toBe(false);
     expect(canSee(item, [], { incidentLabs: true })).toBe(true);
     expect(activeKey(groups, "/incident-labs/checkout-pool-exhaustion/")).toBe("incident-labs");
+  });
+});
+
+describe("menu from the API", () => {
+  const api: MenuApiItem[] = [
+    { key: "interview", group: "main", labelVi: "Phỏng vấn", labelEn: "Interview", path: "/interview/", icon: "messages-square", audience: "EVERYONE" },
+    { key: "today", group: "main", labelVi: "Hôm nay", labelEn: "Today", path: "/", icon: "sun", badge: "NEW", audience: "EVERYONE" },
+    { key: "level-test", group: "main", labelVi: "Kiểm tra", labelEn: "Level test", path: "/level-test/", icon: "gauge", audience: "EVERYONE", flag: "levelTest" },
+    { key: "boards", group: "mine", labelVi: "Bảng", labelEn: "Boards", path: "/me/boards/", icon: "square-kanban", audience: "PRO" },
+  ];
+  const fromApi = groupsFromMenu("vi", getStrings("vi").web.menu, api);
+
+  it("Given the API order and labels, Then the sidebar follows them and keeps how each item lights up", () => {
+    const main = fromApi.find((group) => group.key === "main")!;
+    expect(main.items.map((item) => item.key)).toEqual(["interview", "today", "level-test"]);
+    expect(main.items[1]).toMatchObject({ label: "Hôm nay", href: "/", badge: "NEW", inBottomBar: true });
+    expect(activeKey(fromApi, "/review/")).toBe("interview");
+    expect(fromApi.find((group) => group.key === "mine")!.items[0]).toMatchObject({ label: "Bảng", requiresAuth: true });
+  });
+
+  it("Given English, Then English labels and /en links", () => {
+    const en = groupsFromMenu("en", getStrings("en").web.menu, api).find((group) => group.key === "main")!;
+    expect(en.items[0]).toMatchObject({ label: "Interview", href: "/en/interview/" });
+  });
+
+  it("The admin group never comes from the API (nobody can hide the way back to /admin/access)", () => {
+    expect(fromApi.find((group) => group.key === "admin")!.items.map((item) => item.key)).toEqual(admin.items.map((item) => item.key));
+  });
+
+  it("Given an admin viewing as a guest, Then member-only and flagged items drop out", () => {
+    const items = fromApi.flatMap((group) => group.items).filter((item) => item.audience);
+    const asGuest = items.filter((item) => canSee(item, [], undefined, GUEST)).map((item) => item.key);
+    expect(asGuest).toEqual(["interview", "today"]);
+    const asPro = items.filter((item) => canSee(item, [], { levelTest: true }, viewerOf({ permissions: [], tier: "PRO" }))).map((item) => item.key);
+    expect(asPro).toEqual(["interview", "today", "level-test", "boards"]);
   });
 });

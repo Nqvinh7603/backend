@@ -11,7 +11,7 @@ import { has, type Actor } from "./rbac";
 export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending";
 export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "usersOnline" | "proActive" | "revenueMonthVnd", number | null>>;
 
-export const ADMIN_AREAS = ["overview", "people", "orders", "content", "email", "settings"] as const;
+export const ADMIN_AREAS = ["overview", "people", "orders", "content", "email", "access", "settings"] as const;
 export type AdminArea = (typeof ADMIN_AREAS)[number];
 
 // `sub`: trang con không nằm trên hàng tab (Hoạt động, Nguồn, Giới thiệu của Tổng quan); đầu trang có lối về trang gốc.
@@ -36,6 +36,9 @@ export const ADMIN_TABS = [
   { key: "emailAutomations", area: "email", path: "/admin/email/automations/", permissions: ["users.read", "newsletter.send"] },
   { key: "campaigns", area: "email", path: "/admin/email/campaigns/", permissions: ["users.read", "newsletter.send"] },
   { key: "emailLog", area: "email", path: "/admin/email/log/", permissions: ["users.read", "newsletter.send"] },
+  // Phân quyền (10/12/2026): ai thấy tính năng chưa ra mắt (thay biến môi trường + deploy) và menu sidebar.
+  { key: "features", area: "access", path: "/admin/access/", permissions: ["features.manage"] },
+  { key: "menu", area: "access", path: "/admin/access/menu/", permissions: ["menu.manage"] },
   { key: "plans", area: "settings", path: "/admin/settings/", permissions: ["members.approve"] },
   { key: "banner", area: "settings", path: "/admin/settings/banner/", permissions: ["settings.manage"] },
   { key: "access", area: "settings", path: "/admin/settings/access/", permissions: ["roles.manage", "roles.assign", "invites.manage"] },

@@ -14,7 +14,7 @@ const owner = {
   state: "valid" as const,
   tier: "PRO" as const,
   bypass: true,
-  reviewPr: true,
+  notebook: true,
 };
 const strings = (value: T | undefined, locale: "vi" | "en"): string[] => (value === undefined ? [] : [typeof value === "string" ? value : value[locale]]);
 
