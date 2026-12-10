@@ -21,7 +21,7 @@ class FlagMigrationTest extends IntegrationTestSupport {
 		flyway(schema, "52").migrate();
 		jdbc.update("update " + s + "pro_max_launch set enabled = true");
 
-		flyway(schema, "53").migrate();
+		flyway(schema, "56").migrate();
 
 		assertThat(jdbc.queryForList("select key || '=' || audience from " + s + "feature_flag order by key",
 				String.class))

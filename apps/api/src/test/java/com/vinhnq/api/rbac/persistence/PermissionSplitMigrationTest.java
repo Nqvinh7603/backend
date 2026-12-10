@@ -15,15 +15,15 @@ class PermissionSplitMigrationTest extends IntegrationTestSupport {
 	DataSource dataSource;
 
 	@Test
-	void givenACustomRoleOnV53_whenMigratingToV57_thenItGetsTheSplitPermissionsAndNothingOwnerOnly() {
+	void givenACustomRoleOnV56_whenMigratingToV57_thenItGetsTheSplitPermissionsAndNothingOwnerOnly() {
 		String schema = "split_" + System.nanoTime();
 		String s = schema + ".";
-		flyway(schema, "53").migrate();
+		flyway(schema, "56").migrate();
 		jdbc.update("insert into " + s + "role (key, name, rank) values ('SUPPORT', 'Support', 30)");
 		jdbc.update("insert into " + s + "role_permission (role_id, permission_key) select id, p from " + s
 				+ "role, unnest(array['users.read', 'members.approve']) p where key = 'SUPPORT'");
 
-		flyway(schema, "54").migrate();
+		flyway(schema, "57").migrate();
 
 		assertThat(jdbc.queryForList("select permission_key from " + s + "role_permission rp join " + s
 				+ "role r on r.id = rp.role_id where r.key = 'SUPPORT' order by 1", String.class))
