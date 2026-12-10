@@ -57,3 +57,11 @@ export function orderNote(order: Pick<ProOrder, "amountVnd" | "regularPriceVnd" 
   if (order.discount === "lifetime") return { kind: "lifetime", percent: percentOff(order.amountVnd, regular) };
   return null;
 }
+
+// Mã tự áp ở trang thanh toán khi link không mang ?voucher= (chủ dự án duyệt 10/12/2026), cùng mã với
+// PaymentService.AUTO_VOUCHERS ở API. Hết hạn thì trả null; API vẫn là bên quyết giá.
+export const AUTO_VOUCHER = { code: "RAMAT", endsAt: "2026-12-12T17:00:00Z" } as const;
+
+export function autoVoucher(now = Date.now()): string | null {
+  return now < Date.parse(AUTO_VOUCHER.endsAt) ? AUTO_VOUCHER.code : null;
+}

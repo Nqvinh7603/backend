@@ -24,7 +24,7 @@ import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from 
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { formatVnd, planOrder, type PlanTier, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
-import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
 import { OfferOptIn } from "@/features/account/offer-opt-in";
@@ -36,9 +36,14 @@ function requestedPlan() {
 }
 
 // ?voucher=TET20 (link trong email, banner): điền sẵn ô mã giảm giá.
-function requestedVoucher() {
+function linkVoucher() {
   if (typeof window === "undefined") return "";
   return (new URLSearchParams(window.location.search).get("voucher") ?? "").replace(/\s+/g, "").toUpperCase().slice(0, 16);
+}
+
+// Không có ?voucher= mà đang có mã tự áp (cùng danh sách PaymentService.AUTO_VOUCHERS): điền sẵn luôn, khỏi đi tìm mã.
+function requestedVoucher() {
+  return linkVoucher() || autoVoucher() || "";
 }
 
 const formatDate = (locale: Locale, iso: string) => new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(iso));
@@ -214,6 +219,12 @@ export function ProCheckout({ locale }: { locale: Locale }) {
       // thì lần tạo tự động sau đó mang mã luôn.
       if (plan && shouldRepriceForVoucher(order)) await createOrder(plan, quote.code);
     } catch (cause) {
+      // Mã tự áp mà người này không dùng được (đã dùng, hết suất): lặng lẽ bỏ, giá thường như chưa có mã.
+      if (!linkVoucher() && code === autoVoucher()) {
+        setVoucherInput("");
+        setVoucherOpen(false);
+        return setVoucher({});
+      }
       setVoucher({ error: v.errors[voucherCheckError(cause instanceof ApiError ? cause.code : undefined)] });
     }
   }

@@ -107,6 +107,43 @@ class VoucherTest extends ProSupport {
 			.isEqualTo("CANCELLED");
 	}
 
+	/**
+	 * Given the auto-applied launch voucher (RAMAT) is live and a member already holds an open order at the plain price,
+	 * when checkout orders again without a code, then the order is replaced at the voucher price; once the voucher has
+	 * ended, an order without a code is back to the plain price.
+	 */
+	@Test
+	void givenAutoVoucher_whenOrderingWithoutCode_thenItIsApplied_andAPricierOpenOrderIsReplaced() throws Exception {
+		jdbc.update("delete from pro_voucher where code = 'RAMAT'");
+		try {
+			AppUser member = existingUser();
+			String plain = read(order(member, "PRO_12M", null).andExpect(jsonPath("$.amountVnd").value(199000)), "$.code");
+			jdbc.update("insert into pro_voucher (code, amount_off_vnd, plan_codes, ends_at, per_user_limit) "
+					+ "values ('RAMAT', 40000, 'PRO_3M', now() + interval '1 day', 1)");
+			// RAMAT does not cover the 12-month plan: that open order stays as it is.
+			order(member, "PRO_12M", null).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(plain));
+
+			String old = read(order(member, "PRO_3M", null).andExpect(jsonPath("$.amountVnd").value(39000))
+				.andExpect(jsonPath("$.voucherCode").value("RAMAT")), "$.code");
+			order(member, "PRO_3M", null).andExpect(status().isOk()).andExpect(jsonPath("$.code").value(old));
+
+			AppUser late = existingUser();
+			jdbc.update("update pro_voucher set ends_at = null where code = 'RAMAT'");
+			jdbc.update("update pro_voucher set active = false where code = 'RAMAT'");
+			String pricey = read(order(late, "PRO_3M", null).andExpect(jsonPath("$.amountVnd").value(79000)), "$.code");
+			jdbc.update("update pro_voucher set active = true where code = 'RAMAT'");
+			String repriced = read(order(late, "PRO_3M", null).andExpect(status().isCreated())
+				.andExpect(jsonPath("$.amountVnd").value(39000)), "$.code");
+			assertThat(repriced).isNotEqualTo(pricey);
+			assertThat(jdbc.queryForObject("select status from payment_order where code = ?", String.class, pricey))
+				.isEqualTo("CANCELLED");
+		}
+		finally {
+			jdbc.update("delete from payment_order where voucher_code = 'RAMAT'");
+			jdbc.update("delete from pro_voucher where code = 'RAMAT'");
+		}
+	}
+
 	@Test
 	void givenUnusableVouchers_whenOrdering_thenTheMatchingErrorAndNoOrder() throws Exception {
 		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProPlan } from "./types";
-import { isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 10, endsAt: null } };
 const plan12: ProPlan = { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null };
@@ -74,5 +74,12 @@ describe("order note", () => {
   it("Given an old API order without discount fields, Then promo or nothing", () => {
     expect(orderNote({ amountVnd: 49000, regularPriceVnd: 79000, promo: true })).toEqual({ kind: "promo" });
     expect(orderNote({ amountVnd: 79000, regularPriceVnd: 79000, promo: false })).toBeNull();
+  });
+});
+
+describe("autoVoucher", () => {
+  it("điền RAMAT tới hết 23:59 12/12 giờ Việt Nam, sau đó thôi", () => {
+    expect(autoVoucher(Date.parse("2026-12-12T23:59:00+07:00"))).toBe("RAMAT");
+    expect(autoVoucher(Date.parse("2026-12-13T00:00:00+07:00"))).toBeNull();
   });
 });
