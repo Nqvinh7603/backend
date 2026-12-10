@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Download, X } from "lucide-react";
+import { Check, Download, Mail, X } from "lucide-react";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, ConfirmOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
 import { canManagePro, has, type Actor } from "./rbac";
+import { errorMessage } from "./use-resource";
 import { UnmatchedTransfers } from "./transfers-panel";
 import { usePagedList } from "./use-paged-list";
 
@@ -47,6 +48,10 @@ const TEXT = {
     empty: "Không có đơn hay yêu cầu nào khớp bộ lọc.",
     cancel: "Huỷ",
     confirmed: "Đã xác nhận đơn.",
+    nudge: "Nhắc đơn",
+    nudgeHint: "Gửi một email nhắc người mua chuyển khoản nốt (mỗi đơn một lần).",
+    nudged: (at: string) => `Đã nhắc lúc ${at}`,
+    nudgeSent: (code: string) => `Đã gửi email nhắc đơn ${code}.`,
     rowLabel: (what: string, who: string) => `Mở chi tiết ${what} của ${who}`,
     showNoise: "Hiện đơn đã thay / hết hạn",
     showNoiseHint: "Đơn bị thay khi người mua đổi gói hoặc nhập mã, và đơn hết hạn: không cần xử lý nên mặc định ẩn.",
@@ -71,6 +76,10 @@ const TEXT = {
     empty: "No order or request matches these filters.",
     cancel: "Cancel",
     confirmed: "Order confirmed.",
+    nudge: "Nudge",
+    nudgeHint: "Send the buyer one email asking them to finish the transfer (once per order).",
+    nudged: (at: string) => `Nudged at ${at}`,
+    nudgeSent: (code: string) => `Nudge email sent for order ${code}.`,
     rowLabel: (what: string, who: string) => `Open details of ${what} by ${who}`,
     showNoise: "Show replaced / expired orders",
     showNoiseHint: "Orders replaced when the buyer switched plan or applied a code, and expired ones, need no action, so they are hidden by default.",
@@ -123,6 +132,8 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
     const allowed = canManagePro(actor, user);
     return { allowed, reason: allowed ? undefined : user.id === actor.id ? pro.self : pro.noRight };
   };
+  // Đơn đang chờ chuyển khoản: nút "Nhắc đơn" (một email, mỗi đơn một lần), không cần ghim.
+  const nudgeOf = (item: InboxItem, className?: string) => item.kind === "ORDER" && item.order.status === "PENDING" && <NudgeAction order={item.order} locale={locale} className={className} labels={t} onDone={reload} />;
   const actionsOf = (item: InboxItem, className?: string) => <ItemActions item={item} className={className} {...permission(item)} labels={{ confirm: pro.confirmShort, cancel: t.cancel, approve: pro.approve, reject: pro.reject }} onConfirm={confirm} onDialog={setDialog} />;
   // Đổi loại thì bỏ trạng thái không có ở loại mới (Đã duyệt không có ở đơn thanh toán).
   const setKind = (kind: string) => setFilter({ kind, ...(statusesFor(kind as OrderKind).includes(view.status) ? {} : { status: "all" }) });
@@ -249,7 +260,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                     </>
                   )}
                   <TableCell className="text-ui whitespace-nowrap text-muted-foreground tabular-nums">{time.format(new Date(item.kind === "ORDER" ? item.order.createdAt : item.request.createdAt))}</TableCell>
-                  <TableCell className="pr-4">{item.pinned && actionsOf(item)}</TableCell>
+                  <TableCell className="pr-4">{item.pinned ? actionsOf(item) : nudgeOf(item)}</TableCell>
                 </TableRow>
               );
             })}
@@ -263,12 +274,16 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
         locale={locale}
         item={selected}
         canOpenPerson={has(actor, "users.read")}
-        actions={selected?.pinned && (
-          <div className="flex flex-col gap-2">
-            {actionsOf(selected, "justify-start")}
-            {permission(selected).reason && <p className="text-meta text-muted-foreground">{permission(selected).reason}</p>}
-          </div>
-        )}
+        actions={
+          selected?.pinned ? (
+            <div className="flex flex-col gap-2">
+              {actionsOf(selected, "justify-start")}
+              {permission(selected).reason && <p className="text-meta text-muted-foreground">{permission(selected).reason}</p>}
+            </div>
+          ) : (
+            selected && nudgeOf(selected, "items-start")
+          )
+        }
         onClose={() => setParams({ row: null }, "replace")}
       />
 
@@ -293,6 +308,38 @@ function Buyer({ name, email }: { name?: string; email: string }) {
     </div>
   );
 }
+
+// "Nhắc đơn" (10/12/2026): POST /admin/pro/orders/{code}/nudge gửi một email cho người mua đơn PENDING; đã nhắc thì nút tắt
+// và ghi "Đã nhắc lúc …". Chặn click nổi lên dòng như ItemActions.
+function NudgeAction({ order, locale, className, labels, onDone }: { order: PaymentOrder; locale: Locale; className?: string; labels: { nudge: string; nudgeHint: string; nudged: (at: string) => string; nudgeSent: (code: string) => string }; onDone: () => void }) {
+  const [isBusy, setBusy] = useState(false);
+  const [nudgedAt, setNudgedAt] = useState(order.nudgedAt ?? null);
+  const at = nudgedAt ?? order.nudgedAt ?? null;
+  const send = async () => {
+    setBusy(true);
+    try {
+      const updated = await api<PaymentOrder>(`/admin/pro/orders/${order.code}/nudge`, { method: "POST" });
+      setNudgedAt(updated.nudgedAt ?? new Date().toISOString());
+      toast.success(labels.nudgeSent(order.code));
+      onDone();
+    } catch (cause) {
+      toast.error(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className={cn("flex flex-col items-end gap-1", className)} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <Button size="sm" variant="outline" disabled={isBusy || Boolean(at)} title={at ? undefined : labels.nudgeHint} onClick={send}>
+        <Mail aria-hidden />
+        {labels.nudge}
+      </Button>
+      {at && <span className="text-meta whitespace-nowrap text-muted-foreground tabular-nums">{labels.nudged(nudgedTime(at, locale))}</span>}
+    </div>
+  );
+}
+
+const nudgedTime = (at: string, locale: Locale) => new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(at));
 
 // Nút xử lý của một dòng cần xử lý (trên bảng và trong ngăn chi tiết). Chặn click / phím nổi lên dòng để không mở ngăn.
 function ItemActions({ item, allowed, reason, labels, className, onConfirm, onDialog }: { item: InboxItem; className?: string; allowed: boolean; reason?: string; labels: { confirm: string; cancel: string; approve: string; reject: string }; onConfirm: (order: PaymentOrder) => void; onDialog: (dialog: Dialog) => void }) {

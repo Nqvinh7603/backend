@@ -77,6 +77,7 @@ const TIMELINE = {
   vi: {
     "audit.pro.order.confirm": "Xác nhận đơn",
     "audit.pro.order.cancel": "Huỷ đơn",
+    "audit.pro.order.nudge": "Nhắc đơn",
     "audit.pro.transfer.match": "Ghép giao dịch",
     "funnel.checkout_opened": "Mở trang thanh toán",
     "funnel.checkout_plan_selected": "Chọn gói",
@@ -84,11 +85,13 @@ const TIMELINE = {
     "funnel.checkout_copied": "Chép thông tin",
     "funnel.checkout_left": "Rời trang",
     "mail.pro_order_reminder": "Email nhắc thanh toán",
+    "mail.pro_order_nudge": "Email nhắc đơn (quản trị gửi)",
     "mail.pro_payment_confirmed": "Email đã nhận tiền",
   },
   en: {
     "audit.pro.order.confirm": "Order confirmed",
     "audit.pro.order.cancel": "Order cancelled",
+    "audit.pro.order.nudge": "Order nudged",
     "audit.pro.transfer.match": "Transfer matched",
     "funnel.checkout_opened": "Opened checkout",
     "funnel.checkout_plan_selected": "Picked a plan",
@@ -96,6 +99,7 @@ const TIMELINE = {
     "funnel.checkout_copied": "Copied details",
     "funnel.checkout_left": "Left the page",
     "mail.pro_order_reminder": "Reminder email",
+    "mail.pro_order_nudge": "Nudge email (sent by an admin)",
     "mail.pro_payment_confirmed": "Payment received email",
   },
 } satisfies Record<Locale, Record<string, string>>;

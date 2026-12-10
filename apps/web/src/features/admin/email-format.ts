@@ -57,6 +57,7 @@ export const KIND_TYPES: Record<string, AutomationKey | "test"> = {
   pro_payment_confirmed: "pro",
   pro_expiring: "pro_expiring",
   pro_order_reminder: "order_reminder",
+  pro_order_nudge: "pro",
   pro_rejected: "pro",
   pro_revoked: "pro",
   referral_rewarded: "pro",

@@ -36,6 +36,9 @@ public final class MailKinds {
 	/** Transactional: an unpaid order the member showed intent on expires in about 3 hours (one per order). */
 	public static final String PRO_ORDER_REMINDER = "pro_order_reminder";
 
+	/** Transactional: an admin's one-click "Nhắc đơn" for a PENDING order (one per order, 10/12/2026). */
+	public static final String PRO_ORDER_NUDGE = "pro_order_nudge";
+
 	public static final String PRO_PAYMENT_CONFIRMED = "pro_payment_confirmed";
 
 	public static final String REFERRAL_REWARDED = "referral_rewarded";
