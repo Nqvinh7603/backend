@@ -302,11 +302,11 @@ public class PaymentRepository {
 
 	/** PAID_CLAIMED longer than the reminder age and not yet in a digest. */
 	public List<AdminOrder> staleClaims(Instant claimedBefore, int limit) {
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.BUYER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at from payment_order x" + Rows.BUYER_JOIN
 				+ " where x.status = 'PAID_CLAIMED' and x.claimed_at <= :before and x.reminded_at is null order by x.id limit :limit")
 			.param("before", Rows.ts(claimedBefore))
 			.param("limit", limit)
-			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))
+			.query(PaymentRepository::adminOrder)
 			.list();
 	}
 
@@ -320,7 +320,7 @@ public class PaymentRepository {
 	}
 
 	public List<AdminOrder> page(OrderStatus status, String q, Long before, int limit) {
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.BUYER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at from payment_order x" + Rows.BUYER_JOIN
 				+ " where (cast(:status as varchar) is null or x.status = cast(:status as varchar))"
 				+ " and (cast(:before as bigint) is null or x.id < cast(:before as bigint))"
 				+ " and (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar) or x.code = upper(cast(:raw as varchar)))"
@@ -330,7 +330,7 @@ public class PaymentRepository {
 			.param("q", Rows.like(q))
 			.param("raw", q == null ? null : q.strip())
 			.param("limit", limit)
-			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))
+			.query(PaymentRepository::adminOrder)
 			.list();
 	}
 
@@ -339,10 +339,10 @@ public class PaymentRepository {
 		if (ids.isEmpty()) {
 			return List.of();
 		}
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + " from payment_order x" + Rows.BUYER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at from payment_order x" + Rows.BUYER_JOIN
 				+ " where x.id in (:ids)")
 			.param("ids", ids)
-			.query((rs, n) -> new AdminOrder(order(rs, n), Rows.user(rs)))
+			.query(PaymentRepository::adminOrder)
 			.list();
 	}
 
@@ -354,6 +354,22 @@ public class PaymentRepository {
 				notebook == null ? Rows.instant(rs, "available_from") : null,
 				(Integer) rs.getObject("next_price_vnd"), Rows.instant(rs, "next_price_from"),
 				PlanTier.of(rs.getString("tier")), notebook);
+	}
+
+	/** An admin row: the order, its buyer and when an admin nudged it (null = never). */
+	static AdminOrder adminOrder(ResultSet rs, int n) throws SQLException {
+		return new AdminOrder(order(rs, n), Rows.user(rs), Rows.instant(rs, "nudged_at"));
+	}
+
+	/**
+	 * Marks a PENDING order as nudged by an admin, once: false when it is no longer PENDING or was nudged before
+	 * (the caller holds the row lock from {@link #lockByCode}).
+	 */
+	public boolean markNudged(long id, Instant at) {
+		return jdbc.sql("update payment_order set nudged_at = :at where id = :id and status = 'PENDING' and nudged_at is null")
+			.param("at", Rows.ts(at))
+			.param("id", id)
+			.update() == 1;
 	}
 
 	static PaymentOrder order(ResultSet rs, int n) throws SQLException {

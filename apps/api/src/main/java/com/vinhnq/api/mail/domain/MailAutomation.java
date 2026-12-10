@@ -36,7 +36,7 @@ public enum MailAutomation {
 	PRO("pro", Mode.REQUIRED, true,
 			List.of(MailKinds.PRO_APPROVED, MailKinds.PRO_PAYMENT_CONFIRMED, MailKinds.PRO_REJECTED,
 					MailKinds.PRO_REVOKED, MailKinds.REFERRAL_REWARDED, MailKinds.PRO_REQUEST_ADMIN,
-					MailKinds.PRO_PAYMENT_CLAIMED, MailKinds.PRO_DIGEST)),
+					MailKinds.PRO_PAYMENT_CLAIMED, MailKinds.PRO_DIGEST, MailKinds.PRO_ORDER_NUDGE)),
 
 	ACCOUNT_DELETED("account_deleted", Mode.REQUIRED, true, List.of(MailKinds.ACCOUNT_DELETED)),
 

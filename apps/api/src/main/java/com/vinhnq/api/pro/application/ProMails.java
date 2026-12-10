@@ -219,6 +219,21 @@ class ProMails {
 				TIME.format(order.expiresAt().atZone(zone()))));
 	}
 
+	/**
+	 * The admin's one-click "Nhắc đơn": a short personal note (plan and price of the order, reply to this mail if the
+	 * QR got stuck) and a button back to checkout with the order's plan (the same open order and QR). {@code offer}:
+	 * add the 39k-for-3-months line ({@link OrderNudges#offerLine}).
+	 */
+	void orderNudge(AppUser user, PaymentOrder order, Plan plan, boolean offer) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		String name = user.name() == null || user.name().isBlank() ? composer.text("greeting.fallback", locale)
+				: user.name().strip();
+		List<String> lines = offer ? List.of(composer.text("orderNudge.offer", locale)) : List.of();
+		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_NUDGE, "orderNudge", locale, user.email(), null,
+				"/me/pro/?plan=" + order.planCode(), lines, name, planName, composer.vnd(locale, order.amountVnd())));
+	}
+
 	private String period(MailLocale locale, Instant expiresAt) {
 		return expiresAt == null ? composer.text("proApproved.forever", locale)
 				: composer.text("proApproved.until", locale, date(expiresAt.minusSeconds(1)));
