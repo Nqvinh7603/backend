@@ -2,6 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import type { NotebookId } from "@/features/pro/notebooks";
 import type { Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { formatVnd, isWritten, NOTEBOOK_COMBO, NOTEBOOKS, notebookHref } from "./catalog";
 import { NotebookCover, type CoverId } from "./notebook-cover";
 import { PriceOrOwned } from "./owned-badge";
@@ -17,7 +18,8 @@ type Card = {
   isSoon: boolean;
 };
 
-// Mục lục Sổ tay: lưới thẻ bìa 3/2/1 cột (như Thư viện: khung kẻ tóc, không bóng). Mỗi thẻ: bìa vẽ tay, tên, một câu, số trang
+// Mục lục Sổ tay: lưới thẻ bìa 3/2/1 cột (như Thư viện: khung kẻ tóc, không bóng mờ). Mỗi thẻ mang màu của cuốn (data-nb-book):
+// vùng bìa nền nhạt cùng màu, tên sách và ô vuông trước số trang tô màu cuốn. Thẻ: bìa, tên, một câu, số trang
 // (đã viết / tổng), giá hoặc "Đã sở hữu"; cuốn chưa có trang nào là "Sắp ra" (không link). Cuối là thẻ trọn bộ.
 export function NotebookIndex({ locale }: { locale: Locale }) {
   const text = notebookStrings(locale);
@@ -51,14 +53,14 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
         {cards.map((card) => {
           const body = (
             <>
-              <div className="flex justify-center border-b border-border bg-muted/40 px-6 py-5">
-                <NotebookCover id={card.id} className={card.isSoon ? "h-44 w-auto opacity-60" : "h-44 w-auto"} />
+              <div className="nb-card-top flex justify-center px-6 py-6">
+                <NotebookCover id={card.id} className={cn("nb-cover-lift h-44 w-auto", card.isSoon && "nb-cover-soon")} />
               </div>
               <div className="flex flex-1 flex-col p-5">
-                <h2 className="text-item text-foreground">{card.title}</h2>
+                <h2 className="nb-tint text-item">{card.title}</h2>
                 <p className="mt-1 line-clamp-2 text-desc text-muted-foreground">{card.tagline}</p>
                 <div className="mt-auto flex items-center justify-between gap-3 pt-4">
-                  <span className="text-meta text-muted-foreground">{card.meta}</span>
+                  <span className="nb-chip text-meta text-muted-foreground">{card.meta}</span>
                   {card.isSoon ? (
                     <span className="text-tag text-muted-foreground">{text.soon}</span>
                   ) : (
@@ -69,9 +71,9 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
             </>
           );
           return (
-            <li key={card.id} className="flex">
+            <li key={card.id} className="flex" data-nb-book={card.id}>
               {card.href ? (
-                <Link href={card.href} className="flex w-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
+                <Link href={card.href} className="nb-card flex w-full flex-col border border-border bg-card transition-colors">
                   {body}
                 </Link>
               ) : (
