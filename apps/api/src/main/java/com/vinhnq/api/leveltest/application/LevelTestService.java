@@ -96,7 +96,7 @@ public class LevelTestService {
 		Instant next = nextStart(userId, tier);
 		boolean can = open.isEmpty() && (next == null || !next.isAfter(now));
 		return new Eligibility(tier.tier(), can, next != null && next.isAfter(now) ? next : null,
-				open.map(Attempt::publicId).orElse(null), tier.bypass());
+				open.map(Attempt::publicId).orElse(null), tier.bypass(), tier.max(), tier.maxVisible());
 	}
 
 	/**
@@ -132,7 +132,7 @@ public class LevelTestService {
 		if (tier.bypass()) {
 			return null;
 		}
-		return attempts.lastStart(userId).map(last -> last.plus(LevelTestRules.cooldown(tier.tier()))).orElse(null);
+		return attempts.lastStart(userId).map(last -> last.plus(LevelTestRules.cooldown(tier.tier(), tier.max()))).orElse(null);
 	}
 
 	// --- round 1 --------------------------------------------------------------------------------------------

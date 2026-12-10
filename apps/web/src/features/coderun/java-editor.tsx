@@ -17,7 +17,8 @@ import type { Diagnostic } from "./api";
 export type JavaEditorHandle = { setValue: (value: string) => void; focusLine: (line: number) => void };
 
 // fill: editor cao bằng khung chứa (màn làm bài); không có thì cao 18–32rem như khối editor trong trang lab.
-type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean };
+// readOnly: chỉ xem (file khoá của bài Sự cố production): không sửa được nhưng vẫn chọn, chép, tìm được.
+type Props = { initialValue: string; onChange: (value: string) => void; onRun: () => void; diagnostics: Diagnostic[]; label: string; language?: Extension; placeholderText?: string; indent?: number; fill?: boolean; readOnly?: boolean };
 
 const theme = EditorView.theme({
   "&": { fontSize: "14px", backgroundColor: "var(--card)", color: "var(--foreground)" },
@@ -34,7 +35,7 @@ const theme = EditorView.theme({
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });
 
-export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill }, ref) {
+export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEditor({ initialValue, onChange, onRun, diagnostics, label, language, placeholderText, indent = 4, fill, readOnly = false }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const callbacks = useRef({ onChange, onRun });
@@ -67,6 +68,7 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
             if (update.docChanged) callbacks.current.onChange(update.state.doc.toString());
           }),
           EditorView.contentAttributes.of({ "aria-label": label }),
+          ...(readOnly ? [EditorState.readOnly.of(true), EditorView.contentAttributes.of({ "aria-readonly": "true" })] : []),
           theme,
         ],
       }),

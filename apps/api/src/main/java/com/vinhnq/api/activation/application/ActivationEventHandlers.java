@@ -2,6 +2,7 @@ package com.vinhnq.api.activation.application;
 
 import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.newsletter.domain.ReengageSent;
+import com.vinhnq.api.newsletter.domain.StarterMailSent;
 import com.vinhnq.api.pro.domain.ProOrderClaimed;
 import com.vinhnq.api.pro.domain.ProOrderCreated;
 import com.vinhnq.api.pro.domain.ProGiftChanged;
@@ -27,6 +28,8 @@ class ActivationEventHandlers {
 	private final FunnelService funnel;
 
 	private final WelcomeMailService welcome;
+
+	private final UpsellService upsells;
 
 	@TransactionalEventListener
 	public void on(AccountCreated event) {
@@ -55,6 +58,13 @@ class ActivationEventHandlers {
 	@TransactionalEventListener
 	public void on(ProTrialUsed event) {
 		record(event.userId(), FunnelEvent.PRO_TRIAL_USED, event.kind().key());
+		try {
+			// Reaching for Pro content ends the new member's quiet period for proactive upsells.
+			upsells.proOpened(event.userId());
+		}
+		catch (RuntimeException ex) {
+			log.warn("pro_opened not stored for user {}", event.userId(), ex);
+		}
 	}
 
 	@TransactionalEventListener
@@ -85,6 +95,11 @@ class ActivationEventHandlers {
 	@TransactionalEventListener
 	public void on(ReengageSent event) {
 		record(event.userId(), FunnelEvent.REENGAGE_SENT, event.pendingStep());
+	}
+
+	@TransactionalEventListener
+	public void on(StarterMailSent event) {
+		record(event.userId(), FunnelEvent.STARTER_MAIL_SENT, "day" + event.mail());
 	}
 
 	private void record(long userId, FunnelEvent event, String detail) {

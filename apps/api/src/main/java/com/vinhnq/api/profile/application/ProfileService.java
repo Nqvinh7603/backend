@@ -1,5 +1,6 @@
 package com.vinhnq.api.profile.application;
 
+import com.vinhnq.api.leveltest.application.LevelTestBadges;
 import com.vinhnq.api.profile.domain.ProfileException;
 import com.vinhnq.api.profile.domain.ProfileOwner;
 import com.vinhnq.api.profile.domain.ProfileSettings;
@@ -27,6 +28,8 @@ public class ProfileService {
 	private final ProfileRepository profiles;
 
 	private final StatsCache cache;
+
+	private final LevelTestBadges levelTests;
 
 	@Transactional(readOnly = true)
 	public ProfileSettings settings(long userId) {
@@ -66,8 +69,12 @@ public class ProfileService {
 		String username = rawUsername == null ? "" : rawUsername.strip().toLowerCase(java.util.Locale.ROOT);
 		ProfileOwner owner = profiles.publicOwner(username).orElseThrow(() -> new NotFoundException("No profile"));
 		StoredStats stats = cache.fresh(owner.userId(), Instant.now());
+		// Max "verified level" badge: only on a public profile (this one), only while Max is active.
+		PublicProfile.VerifiedLevel verified = levelTests.verifiedLevel(owner.userId())
+			.map(v -> new PublicProfile.VerifiedLevel(v.level(), v.verifiedAt()))
+			.orElse(null);
 		return new PublicProfile(owner.username(), owner.name(), owner.avatarUrl(), owner.joinedAt(), stats.stats(),
-				stats.computedAt());
+				stats.computedAt(), verified);
 	}
 
 }

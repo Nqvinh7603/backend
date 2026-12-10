@@ -95,6 +95,25 @@ public class LevelTestRepository {
 			.flatMap(this::findById);
 	}
 
+	/**
+	 * Level and finish time of the member's latest finished, verified (no flags) attempt that went through both rounds
+	 * (a Pro / Max attempt with a coding problem); Free round-1-only attempts never count.
+	 */
+	public Optional<VerifiedLevel> latestVerified(long userId) {
+		return jdbc.sql("""
+				select level, finished_at from level_test_attempt
+				where user_id = :userId and status = 'done' and verified and level is not null
+				  and tier = 'pro' and code_problem is not null
+				order by finished_at desc limit 1""")
+			.param("userId", userId)
+			.query((rs, n) -> new VerifiedLevel(TestLevel.fromKey(rs.getString("level")).orElse(TestLevel.JUNIOR),
+					instant(rs, "finished_at")))
+			.optional();
+	}
+
+	public record VerifiedLevel(TestLevel level, Instant at) {
+	}
+
 	/** Questions this member got in earlier attempts. */
 	public Set<String> seenSlugs(long userId) {
 		return new HashSet<>(jdbc.sql("""

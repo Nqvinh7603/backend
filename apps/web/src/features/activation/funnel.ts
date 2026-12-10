@@ -7,7 +7,9 @@ import { api } from "@/features/api/client";
 // Báo là phụ: lỗi mạng, chưa đăng nhập hay API cũ (404) đều bỏ qua. Trong một trang chỉ gửi một lần mỗi khoá.
 // activation_started / activation_completed: buổi học đầu sau đăng ký (/welcome/session/, 07/12/2026).
 // Bấm link Discord (community_clicked) không báo từ đây: link đi qua /api/go/discord, API tự đếm (cả khách).
-export type BrowserFunnelEvent = "upsell_shown" | "checkout_opened" | "challenge_viewed" | "ranking_viewed" | "checkout_plan_selected" | "checkout_qr_shown" | "checkout_copied" | "checkout_left" | "activation_started" | "activation_completed";
+// first_card_learned (bước 2 của bước làm quen, chi tiết remembered | again) và starter_mail_clicked (mở link email
+// Ngày 1 / Ngày 3, chi tiết day1 | day3): 09/12/2026. upsell_shown không báo từ đây nữa: POST /api/upsell (upsell-slot.ts).
+export type BrowserFunnelEvent = "checkout_opened" | "challenge_viewed" | "ranking_viewed" | "checkout_plan_selected" | "checkout_qr_shown" | "checkout_copied" | "checkout_left" | "activation_started" | "activation_completed" | "first_card_learned" | "starter_mail_clicked";
 
 const sent = new Set<string>();
 

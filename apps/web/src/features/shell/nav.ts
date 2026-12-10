@@ -6,6 +6,7 @@ import {
   FolderGit2,
   Gauge,
   Gift,
+  Siren,
   HandHeart,
   Languages,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import {
   Map as MapIcon,
   MessagesSquare,
   Network,
+  NotebookPen,
   ReceiptText,
   Settings,
   SquareKanban,
@@ -50,7 +52,7 @@ export type NavItem = {
   // Tính năng chưa ra mắt: chỉ hiện khi /api/me bật cờ đó (features/review-pr/gate.ts), không vào sitemap.
   feature?: FeatureKey;
 };
-export type FeatureKey = "reviewPr" | "levelTest";
+export type FeatureKey = "reviewPr" | "levelTest" | "incidentLabs";
 export type NavGroup = { key: "main" | "mine" | "admin"; label?: string; items: NavItem[] };
 
 // Icon từng mục quản trị: cùng bộ lucide, nét 17px như các mục khác.
@@ -98,12 +100,15 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "roadmap", label: menu.roadmap, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap"], inBottomBar: true },
         { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
+        // Sổ tay (09/12/2026): lý thuyết 5 phút trước khi luyện câu phỏng vấn. Chưa ra mắt: chỉ chủ site (cờ reviewPr, features/notebook/gate.ts).
+        { key: "notebook", label: menu.notebook, href: href("/notebooks/"), icon: NotebookPen, match: ["/notebooks"], feature: "reviewPr" },
         // Kiểm tra trình độ (09/12/2026): chưa ra mắt (feature levelTest, chỉ chủ site / quản trị) nên không vào sitemap; trang khoe
         // kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
         { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"], feature: "levelTest" },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
         // Review PR là tab của Bài tập (chỉ người qua cổng thấy, 08/12/2026), không có mục riêng; trang một bài vẫn sáng Bài tập.
         { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr"] },
+        { key: "incident-labs", label: menu.incidentLabs, href: href("/incident-labs/"), icon: Siren, match: ["/incident-labs"], feature: "incidentLabs" },
         { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
         { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],

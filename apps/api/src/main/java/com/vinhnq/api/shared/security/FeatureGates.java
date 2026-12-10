@@ -17,10 +17,14 @@ public class FeatureGates {
 
 	private final boolean levelTestPublic;
 
+	private final boolean incidentLabsPublic;
+
 	public FeatureGates(@Value("${app.review-pr.public:false}") boolean reviewPrPublic,
-			@Value("${app.level-test.public:false}") boolean levelTestPublic) {
+			@Value("${app.level-test.public:false}") boolean levelTestPublic,
+			@Value("${app.incident-labs.public:false}") boolean incidentLabsPublic) {
 		this.reviewPrPublic = reviewPrPublic;
 		this.levelTestPublic = levelTestPublic;
+		this.incidentLabsPublic = incidentLabsPublic;
 	}
 
 	/**
@@ -51,6 +55,17 @@ public class FeatureGates {
 	/** Whether the level test is open to everyone (launched). */
 	public boolean levelTestPublic() {
 		return levelTestPublic;
+	}
+
+	/**
+	 * "Incident labs" (simulated production incidents): only the owner (never while impersonating) until
+	 * {@code INCIDENT_LABS_PUBLIC=true}, then every signed-in member. Tiers are checked inside the feature.
+	 */
+	public boolean incidentLabs(Authentication authentication) {
+		if (!signedIn(authentication)) {
+			return false;
+		}
+		return incidentLabsPublic || hasRole(authentication, "ROLE_OWNER");
 	}
 
 	private static boolean signedIn(Authentication authentication) {

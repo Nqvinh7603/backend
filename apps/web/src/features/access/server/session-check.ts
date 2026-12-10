@@ -10,7 +10,9 @@ export type SessionState = "valid" | "invalid" | "unavailable";
 export type Tier = "MEMBER" | "PRO";
 // reviewPr: phiên này mở được "Review PR do AI viết" (API quyết theo một công tắc, features/review-pr/gate.ts); chỉ có mặt khi true.
 // levelTest: phiên này mở được "Kiểm tra trình độ" khi chưa ra mắt (features/level-test/gate.ts); chỉ có mặt khi true.
-export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean; reviewPr?: boolean; levelTest?: boolean };
+// incidentLabs: cùng kiểu, cho "Sự cố production" (features/incident-labs/gate.ts).
+// onboarding: tài khoản mới chưa qua bước làm quen bắt buộc (API, 09/12/2026); chỉ có mặt khi true.
+export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean; reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean; onboarding?: boolean };
 
 type Options = {
   origin: string;
@@ -37,8 +39,8 @@ export function createSessionChecker({ origin, fetch: doFetch = fetch, now = Dat
       // 200 {tier, bypass}; 204 (API cũ) = thành viên thường. Thân lạ cũng chỉ là MEMBER: không bao giờ đoán lên PRO.
       if (response.status === 204) return { state: "valid", tier: "MEMBER", bypass: false };
       if (response.status === 200) {
-        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown; reviewPr?: unknown; levelTest?: unknown } | null;
-        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true, ...(body?.reviewPr === true ? { reviewPr: true } : {}), ...(body?.levelTest === true ? { levelTest: true } : {}) };
+        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown; reviewPr?: unknown; levelTest?: unknown; incidentLabs?: unknown; onboarding?: unknown } | null;
+        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true, ...(body?.reviewPr === true ? { reviewPr: true } : {}), ...(body?.levelTest === true ? { levelTest: true } : {}), ...(body?.incidentLabs === true ? { incidentLabs: true } : {}), ...(body?.onboarding === true ? { onboarding: true } : {}) };
       }
       if (response.status === 401 || response.status === 403) return { state: "invalid" };
       return { state: "unavailable" };

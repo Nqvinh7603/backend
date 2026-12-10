@@ -2,7 +2,7 @@
 // Phần thuần: tính từ giá đang hiện (sau ưu đãi / mã giảm giá), nên trước 13/12 giá ra mắt cũng ra đúng số mỗi tháng.
 import type { Locale } from "@/lib/i18n";
 import { proStrings } from "./strings";
-import { formatVnd, isDayPlan, isLifetime, type ProPlan } from "./types";
+import { effectivePrice, formatVnd, isDayPlan, isLifetime, type ProPlan } from "./types";
 
 // Gói gắn nhãn "Phổ biến nhất", và gói dài nhất kèm câu so với ly trà sữa.
 export const POPULAR_PLAN = "PRO_3M";
@@ -14,7 +14,14 @@ export function perMonthVnd(price: number, months: number) {
   return Math.round(price / months / 1000) * 1000;
 }
 
-export type PlanNote = { popular: boolean; lines: string[] };
+// Giá in to trên thẻ tầng ở /pro: "từ 16.000đ/tháng", giá mỗi tháng thấp nhất trong các gói tính theo tháng
+// (giá đang bán, kể cả ưu đãi ra mắt). Không có gói theo tháng (chỉ gói ngày, trọn đời) thì null.
+export function fromPerMonth(plans: ProPlan[]) {
+  const values = plans.filter((plan) => !isLifetime(plan) && !isDayPlan(plan) && plan.months > 0).map((plan) => perMonthVnd(effectivePrice(plan).price, plan.months)!);
+  return values.length ? Math.min(...values) : null;
+}
+
+export type PlanNote ={ popular: boolean; lines: string[] };
 
 // shownPrice: số tiền đang in đậm trên thẻ gói (giá ưu đãi, giá theo mã, hay giá thường).
 export function planNote(plan: ProPlan, shownPrice: number, locale: Locale): PlanNote {

@@ -1,0 +1,165 @@
+{
+  "order": 4,
+  "level": "SENIOR",
+  "minutes": 25,
+  "service": "wallet-service",
+  "title": {
+    "vi": "Chuyển tiền lỗi \"deadlock detected\" sau khi bật tính năng chia hóa đơn nhóm",
+    "en": "Transfers fail with \"deadlock detected\" after the group bill-split launch"
+  },
+  "summary": {
+    "vi": "Tối thứ Sáu, tính năng \"Chia đều và thanh toán\" cho nhóm bạn vừa bật 100%. Giờ ăn tối, Postgres báo hàng trăm deadlock mỗi phút, POST /api/transfers trả 500 và nhiều nhóm bị thanh toán dở dang. Database không bận, pool còn dư, GC êm.",
+    "en": "Friday evening, the \"Split evenly and settle\" feature for friend groups has just gone to 100%. At dinner time Postgres reports hundreds of deadlocks a minute, POST /api/transfers returns 500s and many groups end up half settled. The database is not busy, the pool has headroom, GC is quiet."
+  },
+  "alert": {
+    "title": {
+      "vi": "wallet-service: tỉ lệ 5xx của POST /api/transfers vượt 2% (đang 3,7%)",
+      "en": "wallet-service: 5xx rate of POST /api/transfers above 2% (now 3.7%)"
+    },
+    "severity": "SEV2",
+    "startedAt": "2026-12-04T12:47:00Z",
+    "symptom": {
+      "vi": "p99 latency 1,35 s (bình thường 85 ms); log đầy \"CannotAcquireLockException ... ERROR: deadlock detected\"; Postgres đếm khoảng 540 deadlock mỗi phút",
+      "en": "p99 latency 1.35 s (normally 85 ms); logs full of \"CannotAcquireLockException ... ERROR: deadlock detected\"; Postgres counts about 540 deadlocks a minute"
+    },
+    "impact": {
+      "vi": "Gần 4% lượt chuyển tiền trả 500 lúc cao điểm; khoảng 1 trên 6 nhóm bấm \"Chia đều và thanh toán\" bị chuyển dở dang, người dùng thấy \"Giao dịch thất bại, vui lòng thử lại\".",
+      "en": "Almost 4% of transfers return 500 at peak; about 1 in 6 groups that tap \"Split evenly and settle\" end up half settled, users see \"Transfer failed, please try again\"."
+    }
+  },
+  "files": [
+    { "path": "src/main/java/com/wallet/transfer/TransferService.java", "editable": true },
+    { "path": "src/main/java/com/wallet/transfer/TransferController.java", "editable": false },
+    { "path": "src/main/java/com/wallet/transfer/AccountRepository.java", "editable": false },
+    { "path": "src/main/java/com/wallet/transfer/TransferRepository.java", "editable": false },
+    { "path": "src/main/java/com/wallet/WalletApplication.java", "editable": false },
+    { "path": "src/main/java/com/wallet/infra/tx/TransactionTemplate.java", "editable": false },
+    { "path": "src/main/java/com/wallet/infra/db/Database.java", "editable": false },
+    { "path": "src/main/java/com/wallet/infra/db/PessimisticLockingFailureException.java", "editable": false },
+    { "path": "src/main/java/com/wallet/infra/db/DeadlockDetectedException.java", "editable": false }
+  ],
+  "checks": [
+    {
+      "id": "functional",
+      "title": {
+        "vi": "Chuyển tiền vẫn đúng: chuyển được cả hai chiều, thiếu số dư 422, cùng tài khoản 400, tài khoản không tồn tại 404",
+        "en": "Transfers still work: both directions, insufficient funds 422, same account 400, unknown account 404"
+      }
+    },
+    {
+      "id": "opposite-transfers",
+      "title": {
+        "vi": "Tái hiện sự cố: 72 lượt chuyển ngược chiều cùng lúc (A↔B, B↔C, C↔A), 0 deadlock, tất cả thành công, số dư khớp",
+        "en": "Incident replay: 72 concurrent transfers in opposite directions (A↔B, B↔C, C↔A), 0 deadlocks, all succeed, balances add up"
+      }
+    },
+    {
+      "id": "parallelism",
+      "title": {
+        "vi": "Không tuần tự hóa cả service: chuyển tiền trên 12 cặp tài khoản rời nhau vẫn chạy song song (≥ 4 transaction cùng giữ khóa)",
+        "en": "No service-wide serialization: transfers on 12 disjoint account pairs still run in parallel (≥ 4 transactions holding locks at once)"
+      }
+    }
+  ],
+  "timeLimitMs": 8000,
+  "memoryMb": 128,
+  "rootCause": {
+    "question": {
+      "vi": "Nguyên nhân gốc của sự cố là gì?",
+      "en": "What is the root cause of the incident?"
+    },
+    "options": [
+      {
+        "id": "isolation-low",
+        "text": {
+          "vi": "Isolation READ COMMITTED quá thấp nên các transaction giẫm lên nhau; phải chạy SERIALIZABLE",
+          "en": "READ COMMITTED is too weak, so transactions step on each other; they must run SERIALIZABLE"
+        }
+      },
+      {
+        "id": "missing-index",
+        "text": {
+          "vi": "Thiếu index nên select ... for update quét cả bảng accounts và khóa lan sang các dòng không liên quan",
+          "en": "A missing index makes select ... for update scan the whole accounts table and lock unrelated rows"
+        }
+      },
+      {
+        "id": "lock-order",
+        "text": {
+          "vi": "Hai transaction khóa cùng hai dòng accounts theo thứ tự ngược nhau, vì thứ tự khóa phụ thuộc chiều chuyển (nguồn trước, đích sau)",
+          "en": "Two transactions lock the same two accounts rows in opposite order, because the lock order follows the transfer direction (source first, then destination)"
+        }
+      },
+      {
+        "id": "pool-too-small",
+        "text": {
+          "vi": "Hikari pool 20 connection quá nhỏ cho lưu lượng settle-up, transaction phải chờ connection",
+          "en": "The 20-connection Hikari pool is too small for the settle-up traffic, so transactions wait for connections"
+        }
+      },
+      {
+        "id": "gc-pause",
+        "text": {
+          "vi": "GC dừng lâu làm transaction giữ khóa lâu hơn, các transaction khác chờ tới mức Postgres coi là deadlock",
+          "en": "Long GC pauses make transactions hold locks longer, until Postgres treats the waits as deadlocks"
+        }
+      }
+    ],
+    "correct": "lock-order",
+    "explanation": {
+      "vi": "Mỗi khối \"deadlock detected\" trong log Postgres có đúng hai process cùng chạy select ... from accounts where id = $1 for update, mỗi bên giữ một dòng và chờ dòng bên kia (ShareLock on transaction, while locking tuple): đó là khóa dòng, không phải khóa bảng, và pg_locks có 0 khóa mức relation. TransferService khóa tài khoản nguồn rồi mới tới tài khoản đích, nên thứ tự khóa đi theo chiều chuyển. Settle-up chạy song song mọi khoản nợ trong nhóm, nên A→B (khóa A, chờ B) và B→A (khóa B, chờ A) gặp nhau liên tục: khoảng 540 deadlock mỗi phút, mỗi lần nạn nhân chờ đủ deadlock_timeout 1 s rồi bị hủy (40P01) và trả 500. Retry 3 lần của settlement worker chỉ che lỗi và kéo dài hàng chờ khóa (26 phiên chờ). SERIALIZABLE vẫn khóa y như vậy và thêm lỗi 40001; pool chỉ dùng 9/20, pending 0; GC dừng tối đa 15 ms so với lock wait p99 1,05 s.",
+      "en": "Every \"deadlock detected\" block in the Postgres log has exactly two processes running select ... from accounts where id = $1 for update, each holding one row and waiting for the other's (ShareLock on transaction, while locking tuple): row locks, not a table lock, and pg_locks shows 0 relation-level locks. TransferService locks the source account and then the destination, so the lock order follows the transfer direction. Settle-up runs every debt of a group in parallel, so A→B (holds A, waits for B) and B→A (holds B, waits for A) meet constantly: about 540 deadlocks a minute, each victim waits the full 1 s deadlock_timeout, is aborted (40P01) and returns 500. The settlement worker's 3 retries only hid the errors and lengthened the lock queues (26 waiting sessions). SERIALIZABLE takes the same locks and adds 40001 failures; the pool uses 9 of 20 with 0 pending; GC pauses peak at 15 ms against a 1.05 s lock-wait p99."
+    }
+  },
+  "hints": [
+    {
+      "vi": "Đọc kỹ một khối ERROR: deadlock detected trong log Postgres: hai process đang chạy câu lệnh gì, mỗi bên giữ dòng nào và chờ dòng nào? So cặp tài khoản của hai lượt chuyển trong cùng một nhóm settle-up.",
+      "en": "Read one ERROR: deadlock detected block in the Postgres log closely: which statement do the two processes run, which row does each hold and which does it wait for? Compare the account pairs of two transfers from the same settle-up group."
+    },
+    {
+      "vi": "Trong TransferService.transfer, thứ tự khóa hai dòng phụ thuộc vào điều gì? Chuyện gì xảy ra khi A→B và B→A chạy cùng lúc và mỗi bên vừa khóa xong dòng đầu tiên?",
+      "en": "In TransferService.transfer, what decides the order in which the two rows are locked? What happens when A→B and B→A run at the same time and each has just locked its first row?"
+    },
+    {
+      "vi": "Khóa hai dòng theo một thứ tự toàn cục, không phụ thuộc chiều chuyển, ví dụ id nhỏ trước: findByIdForUpdate(min) rồi findByIdForUpdate(max), sau đó mới xác định đâu là nguồn, đâu là đích. Retry hay một lock toàn cục không phải là cách sửa: cái đầu chỉ che deadlock, cái sau tuần tự hóa mọi lượt chuyển.",
+      "en": "Lock both rows in one global order that does not depend on the direction, e.g. lowest id first: findByIdForUpdate(min) then findByIdForUpdate(max), and only then work out which one is the source. Retrying or a global lock is not the fix: the first only hides the deadlocks, the second serializes every transfer."
+    }
+  ],
+  "related": [
+    {
+      "ref": "transactions/database-deadlock-prevention",
+      "title": {
+        "vi": "Deadlock trong database là gì? Bạn phòng tránh và xử lý thế nào?",
+        "en": "What is a database deadlock, and how do you prevent and handle it?"
+      }
+    },
+    {
+      "ref": "concurrency/java-deadlock-livelock-starvation",
+      "title": {
+        "vi": "Deadlock là gì, phát hiện và phòng tránh thế nào? Livelock, starvation khác gì?",
+        "en": "What is a deadlock, and how do you detect and prevent it? How do livelock and starvation differ?"
+      }
+    },
+    {
+      "ref": "transactions/jpa-lock-mode-types-pessimistic-write",
+      "title": {
+        "vi": "JPA có những LockModeType nào? Đã có isolation level cao hay distributed lock thì còn cần chúng không?",
+        "en": "What LockModeTypes does JPA offer? Do you still need them with a high isolation level or a distributed lock?"
+      }
+    },
+    {
+      "ref": "transactions/lost-update-write-skew-serializable",
+      "title": {
+        "vi": "Lost update và write skew là gì? Isolation level nào chặn được và ứng dụng phải retry ra sao?",
+        "en": "What are lost updates and write skew? Which isolation level prevents them, and how should apps retry?"
+      }
+    },
+    {
+      "ref": "behavioral/blameless-postmortem-action-items",
+      "title": {
+        "vi": "Postmortem blameless là gì? Thế nào là một action item tốt?",
+        "en": "What is a blameless postmortem? What makes a good action item?"
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@ import { readPageSize, readTablePage, type PageSize } from "./table-state";
 
 type Params = { get(name: string): string | null };
 
-export const AUTOMATION_KEYS = ["welcome", "review_reminder", "reengage", "weekly_digest", "pro_expiring", "order_reminder", "contribution_accepted", "campaigns", "pro", "account_deleted", "auth"] as const;
+export const AUTOMATION_KEYS = ["welcome", "review_reminder", "reengage", "starter_plan", "weekly_digest", "pro_expiring", "order_reminder", "contribution_accepted", "campaigns", "pro", "account_deleted", "auth"] as const;
 export type AutomationKey = (typeof AUTOMATION_KEYS)[number];
 export type AutomationMode = "TOGGLEABLE" | "MANUAL" | "REQUIRED";
 
@@ -47,6 +47,7 @@ export const KIND_TYPES: Record<string, AutomationKey | "test"> = {
   welcome: "welcome",
   review_reminder: "review_reminder",
   reengage: "reengage",
+  starter_plan: "starter_plan",
   contribution_accepted: "contribution_accepted",
   new_post: "campaigns",
   offer: "campaigns",
