@@ -25,8 +25,8 @@ export const database: Notebook = {
           id: "what-index",
           title: { vi: "Index là gì", en: "What an index is" },
           key: {
-            vi: "Index = B-tree đã sắp xếp: tìm O(log n), khỏi quét bảng.",
-            en: "An index is a sorted B-tree: O(log n) lookups, no full scan.",
+            vi: "Index mặc định là B-tree đã sắp xếp: tìm O(log n), khỏi quét bảng.",
+            en: "The default index is a sorted B-tree: O(log n) lookups, no full scan.",
           },
           hook: {
             vi: "Như mục lục cuối sách: tra trang, khỏi lật từng tờ.",
@@ -91,12 +91,12 @@ export const database: Notebook = {
           id: "composite",
           title: { vi: "Index nhiều cột", en: "Composite indexes" },
           key: {
-            vi: "Index (a, b) dùng cho a, hoặc a + b; không cho b riêng.",
-            en: "Index (a, b) serves a, or a + b; not b alone.",
+            vi: "Index (a, b) tra được theo a, hoặc a + b; b riêng thường không.",
+            en: "Index (a, b) seeks on a, or a + b; b alone usually not.",
           },
           hook: {
-            vi: "Danh bạ xếp theo họ rồi tên: không tra được chỉ bằng tên.",
-            en: "A phone book by surname then name: you can't search by first name.",
+            vi: "Danh bạ xếp theo họ rồi tên: không tra nhanh được chỉ bằng tên.",
+            en: "A phone book sorted by surname, then first name: no quick lookup by first name.",
           },
           points: [],
           art: {
@@ -123,8 +123,12 @@ export const database: Notebook = {
           },
           points: [
             {
-              vi: "EXPLAIN hiện Index Only Scan.",
-              en: "EXPLAIN shows an Index Only Scan.",
+              vi: "EXPLAIN: PostgreSQL hiện Index Only Scan, MySQL hiện Using index.",
+              en: "EXPLAIN: PostgreSQL shows Index Only Scan, MySQL shows Using index.",
+            },
+            {
+              vi: "InnoDB: secondary index đã kèm sẵn cột PK.",
+              en: "InnoDB: a secondary index already carries the PK columns.",
             },
           ],
         },
@@ -135,8 +139,8 @@ export const database: Notebook = {
             en: "Why an index gets ignored",
           },
           key: {
-            vi: "Bọc cột trong hàm thì index trên cột đó vô dụng.",
-            en: "Wrapping the column in a function disables its index.",
+            vi: "Bọc cột trong hàm thì index thường trên cột đó vô dụng.",
+            en: "Wrapping the column in a function disables its plain index.",
           },
           points: [
             {
@@ -147,13 +151,17 @@ export const database: Notebook = {
               vi: "Cột ít giá trị khác nhau: index ít tác dụng.",
               en: "Low-cardinality columns gain little from an index.",
             },
+            {
+              vi: "Buộc phải lọc theo hàm: tạo index trên biểu thức.",
+              en: "Must filter on a function: index the expression.",
+            },
           ],
           art: {
             kind: "code",
             lines: [
               {
                 code: "WHERE YEAR(created_at) = 2025",
-                note: { vi: "quét cả bảng", en: "full scan" },
+                note: { vi: "không dùng index", en: "index not used" },
               },
               {
                 code: "WHERE created_at >= '2025-01-01' AND created_at < '2026-01-01'",
@@ -178,6 +186,10 @@ export const database: Notebook = {
               vi: "So số dòng ước lượng với số dòng thật.",
               en: "Compare estimated rows with actual rows.",
             },
+            {
+              vi: "EXPLAIN ANALYZE chạy thật: cẩn thận với UPDATE, DELETE.",
+              en: "EXPLAIN ANALYZE really runs it: careful with UPDATE, DELETE.",
+            },
           ],
         },
       ],
@@ -199,8 +211,8 @@ export const database: Notebook = {
             en: "What is the leftmost prefix rule?",
           },
           a: {
-            vi: "Index (a, b) chỉ dùng được khi điều kiện có cột a.",
-            en: "Index (a, b) only helps when the filter includes a.",
+            vi: "Index (a, b) chỉ tra nhanh khi điều kiện có cột a.",
+            en: "Index (a, b) only seeks well when the filter includes a.",
           },
           question: {
             topic: "sql-queries",
@@ -224,8 +236,8 @@ export const database: Notebook = {
       ],
       recall: [
         {
-          vi: "Index = B-tree, tìm O(log n).",
-          en: "Index = B-tree, O(log n) lookups.",
+          vi: "Index mặc định B-tree, tìm O(log n).",
+          en: "Default index: B-tree, O(log n) lookups.",
         },
         {
           vi: "Đọc nhanh, ghi chậm, tốn chỗ.",
@@ -233,12 +245,12 @@ export const database: Notebook = {
         },
         { vi: "Clustered chứa cả dòng.", en: "Clustered holds the whole row." },
         {
-          vi: "Index (a, b) cần có cột a.",
-          en: "Index (a, b) needs column a.",
+          vi: "Index (a, b): thiếu cột a thường không dùng.",
+          en: "Index (a, b): without a, usually unused.",
         },
         {
-          vi: "Hàm trên cột làm mất index.",
-          en: "Functions on a column kill the index.",
+          vi: "Hàm trên cột làm mất index thường.",
+          en: "Functions on a column kill a plain index.",
         },
         { vi: "Đo bằng EXPLAIN ANALYZE.", en: "Measure with EXPLAIN ANALYZE." },
       ],
@@ -321,6 +333,14 @@ export const database: Notebook = {
               vi: "Mặc định: PostgreSQL Read Committed, MySQL Repeatable Read.",
               en: "Defaults: PostgreSQL Read Committed, MySQL Repeatable Read.",
             },
+            {
+              vi: "InnoDB RR: snapshot và gap lock chặn gần hết phantom.",
+              en: "InnoDB RR: snapshots and gap locks block most phantoms.",
+            },
+            {
+              vi: "PostgreSQL RR không có phantom; xung đột ghi thì báo lỗi.",
+              en: "PostgreSQL RR has no phantoms; write conflicts raise an error.",
+            },
           ],
           art: {
             kind: "table",
@@ -346,13 +366,17 @@ export const database: Notebook = {
           id: "mvcc",
           title: "MVCC",
           key: {
-            vi: "MVCC: mỗi tx đọc bản chụp, đọc không chặn ghi.",
-            en: "MVCC: each tx reads a snapshot; reads don't block writes.",
+            vi: "MVCC: đọc theo bản chụp, đọc và ghi không chặn nhau.",
+            en: "MVCC: reads use a snapshot; reads and writes don't block each other.",
           },
           points: [
             {
-              vi: "Ghi tạo phiên bản mới, bản cũ dọn sau.",
-              en: "Writes create a new version; old ones are cleaned later.",
+              vi: "RC chụp mỗi câu lệnh; RR chụp một lần cho cả tx.",
+              en: "RC snapshots per statement; RR once per transaction.",
+            },
+            {
+              vi: "Ghi tạo phiên bản mới; bản cũ dọn sau (VACUUM, purge).",
+              en: "Writes create a new version; old ones are cleaned later (VACUUM, purge).",
             },
           ],
         },
@@ -365,8 +389,8 @@ export const database: Notebook = {
           },
           points: [
             {
-              vi: "Sửa: cập nhật nguyên tử hoặc khoá.",
-              en: "Fix: an atomic update or a lock.",
+              vi: "Sửa: cập nhật nguyên tử, cột version hoặc khoá.",
+              en: "Fix: an atomic update, a version column or a lock.",
             },
           ],
           art: {
@@ -408,8 +432,8 @@ export const database: Notebook = {
           id: "deadlock",
           title: "Deadlock",
           key: {
-            vi: "Hai tx chờ khoá của nhau: DB huỷ một bên.",
-            en: "Two txs wait on each other's locks: the DB kills one.",
+            vi: "Hai tx chờ khoá của nhau: DB rollback một bên.",
+            en: "Two txs wait on each other's locks: the DB rolls one back.",
           },
           points: [
             {
@@ -417,8 +441,8 @@ export const database: Notebook = {
               en: "Lock rows in the same order.",
             },
             {
-              vi: "Giữ tx ngắn, thử lại khi bị huỷ.",
-              en: "Keep txs short; retry when killed.",
+              vi: "Giữ tx ngắn, thử lại khi bị rollback.",
+              en: "Keep txs short; retry when rolled back.",
             },
           ],
         },

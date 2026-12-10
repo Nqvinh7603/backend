@@ -25,8 +25,8 @@ export const javaCore: Notebook = {
           id: "stack-heap",
           title: { vi: "Stack và heap", en: "Stack vs heap" },
           key: {
-            vi: "Tham chiếu nằm trên stack, object nằm trên heap.",
-            en: "References live on the stack, objects on the heap.",
+            vi: "Biến cục bộ nằm trên stack, object nằm trên heap.",
+            en: "Local variables live on the stack, objects on the heap.",
           },
           points: [],
           art: {
@@ -35,8 +35,8 @@ export const javaCore: Notebook = {
             rows: [
               [
                 { vi: "Chứa", en: "Holds" },
-                { vi: "biến cục bộ, tham chiếu", en: "locals, references" },
-                { vi: "object, mảng", en: "objects, arrays" },
+                { vi: "biến cục bộ (primitive, tham chiếu)", en: "locals (primitives, references)" },
+                { vi: "object, mảng và field của chúng", en: "objects, arrays and their fields" },
               ],
               [
                 { vi: "Của ai", en: "Owner" },
@@ -54,8 +54,8 @@ export const javaCore: Notebook = {
             en: "String pool, == and equals",
           },
           key: {
-            vi: "`==` so địa chỉ, `equals` so nội dung.",
-            en: "`==` compares addresses, `equals` compares content.",
+            vi: "Với object, `==` so tham chiếu, `equals` so nội dung.",
+            en: "For objects, `==` compares references, `equals` compares content.",
           },
           points: [
             {
@@ -214,8 +214,8 @@ export const javaCore: Notebook = {
             en: "String vs StringBuilder vs StringBuffer?",
           },
           a: {
-            vi: "String không đổi; Builder đổi được, nhanh; Buffer đổi được, có khoá.",
-            en: "String is fixed; Builder is mutable and fast; Buffer is mutable and locked.",
+            vi: "String không đổi; Builder đổi được, nhanh; Buffer đổi được, synchronized.",
+            en: "String is immutable; Builder is mutable and fast; Buffer is mutable and synchronized.",
           },
           question: {
             topic: "java-core",
@@ -236,8 +236,8 @@ export const javaCore: Notebook = {
       ],
       recall: [
         {
-          vi: "Object trên heap, tham chiếu trên stack.",
-          en: "Objects on the heap, references on the stack.",
+          vi: "Object trên heap, biến cục bộ trên stack.",
+          en: "Objects on the heap, locals on the stack.",
         },
         {
           vi: "So nội dung dùng equals, không dùng ==.",
@@ -358,8 +358,8 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "Key nên immutable: String, Integer, record.",
-              en: "Keys should be immutable: String, Integer, record.",
+              vi: "Key nên immutable: String, Integer, record có field immutable.",
+              en: "Keys should be immutable: String, Integer, a record of immutable fields.",
             },
           ],
           art: {
@@ -435,7 +435,7 @@ export const javaCore: Notebook = {
           vi: "Dùng chung field cho equals và hash.",
           en: "Same fields for equals and hash.",
         },
-        { vi: "Key phải immutable.", en: "Keys must be immutable." },
+        { vi: "Key nên immutable.", en: "Keys should be immutable." },
       ],
     },
     {
@@ -529,8 +529,8 @@ export const javaCore: Notebook = {
           },
           points: [
             {
-              vi: "16 bucket, load factor 0.75, đầy thì gấp đôi.",
-              en: "16 buckets, load factor 0.75, doubles when full.",
+              vi: "16 bucket, load factor 0.75: vượt 75% thì gấp đôi.",
+              en: "16 buckets, load factor 0.75: past 75% full, it doubles.",
             },
             {
               vi: "Bucket ≥ 8 node (mảng ≥ 64) thành cây đỏ-đen.",
@@ -568,8 +568,8 @@ export const javaCore: Notebook = {
           id: "fail-fast",
           title: { vi: "Iterator fail-fast", en: "Fail-fast iterators" },
           key: {
-            vi: "Sửa list khi đang duyệt thì ném ConcurrentModificationException.",
-            en: "Changing a list while iterating throws ConcurrentModificationException.",
+            vi: "Sửa list khi đang duyệt (không qua iterator): thường ném ConcurrentModificationException.",
+            en: "Changing a list mid-loop (not via the iterator) usually throws ConcurrentModificationException.",
           },
           points: [],
           art: {
@@ -577,7 +577,7 @@ export const javaCore: Notebook = {
             lines: [
               {
                 code: "for (var x : list) list.remove(x);",
-                note: { vi: "lỗi", en: "throws" },
+                note: { vi: "sai: thường CME", en: "wrong: usually CME" },
               },
               {
                 code: "list.removeIf(x -> x < 0);",
@@ -630,7 +630,7 @@ export const javaCore: Notebook = {
                 },
               },
               {
-                code: "removeEldestEntry(e) → size() > cap",
+                code: "removeEldestEntry(e) { return size() > cap; }",
                 note: {
                   vi: "bỏ cái lâu không dùng",
                   en: "evict least recently used",

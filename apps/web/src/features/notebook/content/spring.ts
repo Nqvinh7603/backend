@@ -85,8 +85,8 @@ export const spring: Notebook = {
               en: "@Service, @Repository, @Controller are all @Component.",
             },
             {
-              vi: "@Bean là method trong class @Configuration.",
-              en: "@Bean is a method in a @Configuration class.",
+              vi: "@Bean là method, thường đặt trong class @Configuration.",
+              en: "@Bean is a method, usually in a @Configuration class.",
             },
           ],
         },
@@ -94,8 +94,8 @@ export const spring: Notebook = {
           id: "bean-scopes",
           title: { vi: "Bean scope", en: "Bean scopes" },
           key: {
-            vi: "Mặc định singleton: một bean cho cả app.",
-            en: "Default is singleton: one bean for the whole app.",
+            vi: "Mặc định singleton: một instance cho mỗi container.",
+            en: "Default is singleton: one instance per container.",
           },
           points: [
             {
@@ -105,6 +105,10 @@ export const spring: Notebook = {
             {
               vi: "Prototype tiêm vào singleton chỉ tạo một lần.",
               en: "A prototype injected into a singleton is created once.",
+            },
+            {
+              vi: "Cần bản mới mỗi lần: `ObjectProvider<T>.getObject()`.",
+              en: "Need a fresh one each time: `ObjectProvider<T>.getObject()`.",
             },
           ],
           art: {
@@ -135,8 +139,8 @@ export const spring: Notebook = {
           },
           points: [
             {
-              vi: "Thiếu cả hai: NoUniqueBeanDefinitionException.",
-              en: "Neither: NoUniqueBeanDefinitionException.",
+              vi: "Thiếu cả hai, tên biến không khớp bean: NoUniqueBeanDefinitionException.",
+              en: "Neither, and no bean matches the parameter name: NoUniqueBeanDefinitionException.",
             },
           ],
           hook: {
@@ -153,12 +157,12 @@ export const spring: Notebook = {
           },
           points: [
             {
-              vi: "Bị cấm mặc định từ Spring Boot 2.6.",
-              en: "Banned by default since Spring Boot 2.6.",
+              vi: "Cấm mặc định từ Boot 2.6; vòng qua constructor thì luôn lỗi.",
+              en: "Banned by default since Boot 2.6; constructor cycles always fail.",
             },
             {
-              vi: "Sửa: tách service thứ ba hoặc dùng event.",
-              en: "Fix: extract a third service or use an event.",
+              vi: "Sửa: tách service thứ ba, dùng event; tạm thời `@Lazy`.",
+              en: "Fix: extract a third service or use an event; `@Lazy` as a stopgap.",
             },
           ],
         },
@@ -223,8 +227,8 @@ export const spring: Notebook = {
         },
         { vi: "@Qualifier thắng @Primary.", en: "@Qualifier beats @Primary." },
         {
-          vi: "Phụ thuộc vòng bị cấm từ 2.6.",
-          en: "Circular deps banned since 2.6.",
+          vi: "Phụ thuộc vòng bị cấm từ Boot 2.6.",
+          en: "Circular deps banned since Boot 2.6.",
         },
       ],
     },
@@ -279,8 +283,8 @@ export const spring: Notebook = {
               en: "Private or final methods skip the proxy too.",
             },
             {
-              vi: "Sửa: tách sang bean khác.",
-              en: "Fix: move it to another bean.",
+              vi: "Sửa: tách sang bean khác hoặc dùng TransactionTemplate.",
+              en: "Fix: move it to another bean or use TransactionTemplate.",
             },
           ],
           art: {
@@ -309,16 +313,16 @@ export const spring: Notebook = {
           },
           points: [
             {
-              vi: "Checked exception vẫn commit!",
-              en: "A checked exception still commits!",
+              vi: "Checked exception vẫn commit; cần thì `rollbackFor = Exception.class`.",
+              en: "A checked exception still commits; use `rollbackFor = Exception.class`.",
             },
             {
-              vi: "Muốn rollback: `rollbackFor = Exception.class`.",
-              en: "To roll back: `rollbackFor = Exception.class`.",
+              vi: "Tự catch lỗi trong cùng method: tx vẫn commit.",
+              en: "Catch it inside the same method: the tx still commits.",
             },
             {
-              vi: "Nuốt exception trong catch: không rollback.",
-              en: "Swallowing the exception in catch: no rollback.",
+              vi: "Bean @Transactional bên trong ném lỗi, ngoài catch: UnexpectedRollbackException.",
+              en: "Inner @Transactional bean throws, outer catches: UnexpectedRollbackException.",
             },
           ],
         },
@@ -377,8 +381,8 @@ export const spring: Notebook = {
           },
           points: [
             {
-              vi: "Chỉ đọc: `readOnly = true` cho DB tối ưu.",
-              en: "Read-only: `readOnly = true` lets the DB optimise.",
+              vi: "Chỉ đọc: `readOnly = true`, Hibernate bỏ flush và dirty checking.",
+              en: "Read-only: `readOnly = true`; Hibernate skips flush and dirty checking.",
             },
             {
               vi: "Đừng gọi HTTP chậm bên trong transaction.",
@@ -450,7 +454,7 @@ export const spring: Notebook = {
         },
         {
           vi: "Đặt ở method public tầng service.",
-          en: "Public service methods only.",
+          en: "Put it on public service methods.",
         },
       ],
     },
