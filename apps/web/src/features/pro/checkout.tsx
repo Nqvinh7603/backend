@@ -21,7 +21,8 @@ import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
-import { formatVnd, isMaxPlan, planOrder, type ProOrder, type ProPlan } from "./types";
+import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
+import { formatVnd, planOrder, type PlanTier, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
@@ -131,6 +132,9 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   // Đến từ bảng mời Pro: ?plan=<mã> mở sẵn gói đó (thường là gói đang ưu đãi). Lần vẽ đầu là khung chờ (chưa có status),
   // nên đọc URL ngay trong hàm khởi tạo không lệch với bản dựng trên server.
   const [selected, setSelected] = useState<string | null>(requestedPlan);
+  // Tầng đang xem ở công tắc "Pro | Max" (null = theo gói đang chọn) và gói chọn gần nhất của mỗi tầng (quay lại thì giữ).
+  const [viewTier, setViewTier] = useState<PlanTier | null>(null);
+  const lastPick = useRef<Partial<Record<PlanTier, string>>>({});
   useEffect(() => {
     reportFunnel("checkout_opened", requestedPlan() ? "upsell" : "");
   }, []);
@@ -239,8 +243,10 @@ export function ProCheckout({ locale }: { locale: Locale }) {
 
   const hasLifetime = ownsLifetime;
   const m = maxStrings(locale);
-  const proPlans = plans.filter((item) => !isMaxPlan(item));
   const maxPlans = maxPlansOnly(plans);
+  const tiers = pickerTiers(plans);
+  const planTier = tierOf(plans.find((item) => item.code === plan) ?? {});
+  const activeTier = viewTier ?? planTier;
   // Max đang chạy: dòng trạng thái nói rõ Max tới đâu rồi Pro chạy tiếp bao lâu.
   const maxLines = maxStatusLines(locale, status.max);
   const header = maxLines.length ? maxLines.join(" ") : hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
@@ -265,9 +271,20 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const pick = (code: string) => {
     if ((code === plan && hasOpenOrder) || state.isBusy) return;
     setSelected(code);
+    lastPick.current[tierOf(plans.find((item) => item.code === code) ?? {})] = code;
     reportFunnel("checkout_plan_selected", planDetail(code));
     // Quản trị viên chỉ tạo đơn thử khi bấm nút, không tự tạo khi đổi gói.
     if (!status.bypass) void createOrder(code, voucher.quote?.code);
+  };
+  // Đổi tầng: chọn luôn gói hợp lý của tầng đó (gói đã chọn lần trước, gói cùng độ dài, gói 3 tháng) để QR khớp với
+  // thứ đang thấy. Người có Pro trọn đời xem tầng Pro chỉ thấy dòng giải thích, không có gói nào để chọn.
+  const switchTier = (tier: PlanTier) => {
+    if (tier === activeTier) return;
+    if (plan) lastPick.current[planTier] = plan;
+    setViewTier(tier);
+    if (tier === "PRO" && hasLifetime) return;
+    const next = planForTier(plans, tier, plan, lastPick.current[tier]);
+    if (next) pick(next);
   };
   const copied = (field: "memo" | "amount" | "account") => {
     reach("copied");
@@ -306,35 +323,55 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             <h2 id="pro-plans" className="text-item text-foreground">
               {t.stepPlan}
             </h2>
-            {maxPlans.length === 0 ? (
+            {tiers.length === 1 ? (
               <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
                 {plans.map((item) => (
                   <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} />
                 ))}
               </div>
             ) : (
-              // Pro và Pro Max đặt cạnh nhau (màn rộng), Max nổi bật là "Thực chiến"; màn hẹp xếp chồng, Pro trước.
-              <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-4 lg:grid-cols-2">
-                <fieldset className="grid content-start gap-2">
-                  <legend className="mb-2 text-ui font-semibold text-foreground">{m.pro}</legend>
-                  {hasLifetime ? (
-                    <p className="border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{m.lifetimeProOnly}</p>
-                  ) : (
-                    proPlans.map((item) => <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} />)
-                  )}
-                </fieldset>
-                <fieldset className="grid content-start gap-2 border border-primary bg-primary/5 p-3 ring-1 ring-primary">
-                  <legend className="flex flex-wrap items-center gap-2 px-1 text-ui font-semibold text-foreground">
-                    {m.name}
-                    <span className="bg-primary px-2 py-0.5 text-meta font-semibold text-primary-foreground">{m.badge}</span>
-                  </legend>
-                  <p className="text-meta text-muted-foreground">{m.tagline}</p>
-                  {maxPlans.map((item) => (
-                    <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={keepLine(locale, item.keep)} />
+              // Có Max (09/12/2026, làm lại sau khi chủ dự án thấy hai cột lệch nhau): một công tắc tầng, dưới là một lưới gói
+              // cùng kiểu thẻ. Max không bán thì không có công tắc, trang y như chỉ có Pro.
+              <>
+                <div role="tablist" aria-label={m.tiers} className="mt-3 grid grid-cols-2 border border-border bg-muted p-0.5 sm:inline-grid">
+                  {tiers.map((tier) => (
+                    <button
+                      key={tier}
+                      type="button"
+                      role="tab"
+                      id={`tier-${tier}`}
+                      aria-selected={tier === activeTier}
+                      aria-controls="tier-panel"
+                      disabled={isClaimed || state.isBusy}
+                      onClick={() => switchTier(tier)}
+                      className={cn(
+                        "h-9 cursor-pointer px-4 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
+                        tier === activeTier ? "bg-card font-semibold text-foreground ring-1 ring-border-strong" : "font-medium text-muted-foreground hover:text-foreground disabled:opacity-60",
+                      )}
+                    >
+                      {tier === "MAX" ? m.tab : m.pro}
+                    </button>
                   ))}
-                  <p className="text-meta text-muted-foreground">{m.noRefund}</p>
-                </fieldset>
-              </div>
+                </div>
+                <div id="tier-panel" role="tabpanel" aria-labelledby={`tier-${activeTier}`}>
+                  <p className="mt-3 text-ui text-muted-foreground">{activeTier === "MAX" ? m.tagline : m.proTagline}</p>
+                  {activeTier === "PRO" && hasLifetime ? (
+                    <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{m.lifetimeProOnly}</p>
+                  ) : (
+                    <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      {plansOfTier(plans, activeTier).map((item) => (
+                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={activeTier === "MAX" ? keepLine(locale, item.keep) : null} />
+                      ))}
+                    </div>
+                  )}
+                  <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta text-muted-foreground">
+                    {activeTier === "MAX" && <span>{m.noRefund}</span>}
+                    <Link href={`${localePath(locale, "/pro/")}#compare-title`} className="font-semibold text-primary underline-offset-4 hover:underline">
+                      {m.compare}
+                    </Link>
+                  </p>
+                </div>
+              </>
             )}
             {isClaimed ? (
               <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
@@ -565,7 +602,7 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra }: 
       aria-checked={isActive}
       disabled={disabled}
       onClick={() => onPick(plan.code)}
-      className={cn("cursor-pointer border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
+      className={cn("flex cursor-pointer flex-col justify-start border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {plan.name}

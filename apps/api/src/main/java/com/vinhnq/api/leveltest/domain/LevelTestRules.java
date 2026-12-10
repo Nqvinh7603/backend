@@ -39,7 +39,8 @@ import java.util.random.RandomGenerator;
  * Middle medium, Senior hard); score = tests passed by the best submission / its tests, 0-100.</li>
  * <li>Combined score: Pro = 70% round 1 + 30% round 2; Free = round 1. Level: Senior from {@value #SENIOR_MIN_SCORE},
  * Middle from {@value #MIDDLE_MIN_SCORE}, Junior below.</li>
- * <li>Limits: Free one attempt per {@link #FREE_COOLDOWN}, Pro one per {@link #PRO_COOLDOWN} (from the last start).</li>
+ * <li>Limits: Free one attempt per {@link #FREE_COOLDOWN}, Pro one per {@link #PRO_COOLDOWN}, Max (everything in Pro)
+ * one per {@link #MAX_COOLDOWN} (from the last start).</li>
  * <li>Flags (no "verified" mark, no leaderboard, no prize): {@code too_fast} (at least {@value #TOO_FAST_COUNT} right
  * answers within {@value #TOO_FAST_MILLIS} ms each), {@code focus} (at least {@value #FOCUS_LIMIT} focus losses),
  * {@code large_insert} (one editor change of at least {@value #LARGE_INSERT} chars), {@code similar} (code at least
@@ -67,6 +68,8 @@ public final class LevelTestRules {
 	public static final Duration FREE_COOLDOWN = Duration.ofDays(30);
 
 	public static final Duration PRO_COOLDOWN = Duration.ofDays(7);
+
+	public static final Duration MAX_COOLDOWN = Duration.ofDays(3);
 
 	public static final int TOO_FAST_COUNT = 5;
 
@@ -104,6 +107,14 @@ public final class LevelTestRules {
 	}
 
 	public static Duration cooldown(Tier tier) {
+		return cooldown(tier, false);
+	}
+
+	/** {@code max}: Max is active (Max includes Pro, so an attempt still runs as {@link Tier#PRO}). */
+	public static Duration cooldown(Tier tier, boolean max) {
+		if (max) {
+			return MAX_COOLDOWN;
+		}
 		return tier == Tier.PRO ? PRO_COOLDOWN : FREE_COOLDOWN;
 	}
 

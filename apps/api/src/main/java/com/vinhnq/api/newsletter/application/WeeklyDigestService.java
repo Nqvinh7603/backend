@@ -7,6 +7,7 @@ import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.newsletter.persistence.ReengageRepository;
 import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
+import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
 import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.DayOfWeek;
@@ -45,6 +46,8 @@ public class WeeklyDigestService {
 
 	private final ReviewReminderRepository reminders;
 
+	private final StarterMailRepository starters;
+
 	private final MailService mail;
 
 	private final MailComposer composer;
@@ -57,8 +60,9 @@ public class WeeklyDigestService {
 
 	WeeklyDigestService(WeeklyDigestRepository repository, ReengageRepository reengage,
 			ReviewReminderRepository reminders, MailService mail, MailComposer composer, MailAutomations automations,
-			UnsubscribeLinks links, AppProperties app) {
+			UnsubscribeLinks links, AppProperties app, StarterMailRepository starters) {
 		this.repository = repository;
+		this.starters = starters;
 		this.reengage = reengage;
 		this.reminders = reminders;
 		this.mail = mail;
@@ -80,7 +84,7 @@ public class WeeklyDigestService {
 		repository.lockSender();
 		Instant dayAgo = now.minus(Duration.ofDays(1));
 		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - reminders.sentSince(dayAgo)
-				- repository.sentSince(dayAgo);
+				- repository.sentSince(dayAgo) - starters.sentSince(dayAgo);
 		int sent = 0;
 		long after = 0;
 		while (sent < room) {

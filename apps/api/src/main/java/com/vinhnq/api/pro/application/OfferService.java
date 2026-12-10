@@ -82,7 +82,7 @@ public class OfferService {
 	}
 
 	private Optional<LaunchOffer> running(long userId, Instant now) {
-		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now)).toList();
+		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now) && !p.isNotebook()).toList();
 		Optional<LaunchOffer> fromBanner = banners.activeBanner()
 			.stream()
 			.filter(b -> b.showsAt(now))

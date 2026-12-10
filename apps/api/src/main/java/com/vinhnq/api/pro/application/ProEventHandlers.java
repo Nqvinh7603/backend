@@ -59,6 +59,11 @@ class ProEventHandlers {
 	@ApplicationModuleListener
 	void on(ProOrderPaid event) {
 		PaymentOrder order = payments.findByCode(event.orderCode()).orElseThrow();
+		if (order.isNotebook()) {
+			mails.notebookPaid(users.requireById(event.userId()), order,
+					payments.plan(order.planCode(), java.time.Instant.now()).orElse(null));
+			return;
+		}
 		if (order.isMax()) {
 			// Thư Max nói rõ Pro còn bao nhiêu ngày được giữ và chạy tiếp từ ngày nào.
 			mails.maxPaid(users.requireById(event.userId()), order,

@@ -8,6 +8,7 @@ import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.mail.domain.NewPostMail;
 import com.vinhnq.api.mail.domain.ReengageMail;
+import com.vinhnq.api.mail.domain.StarterPlanMail;
 import com.vinhnq.api.mail.domain.WelcomeMail;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.net.URI;
@@ -117,6 +118,28 @@ public class MailComposer {
 		model.put("unsubscribeLabel", m("reminder.unsubscribe", locale));
 		MailRenderer.Rendered rendered = renderer.render("action", locale, model);
 		return new MailMessage(MailKinds.REVIEW_REMINDER, to, (String) model.get("subject"), rendered.html(),
+				rendered.text(), oneClickUrl);
+	}
+
+	/**
+	 * Day-1 / Day-3 "3 câu hôm nay cho level X": three free questions for the member's level, each a link. Sent only with
+	 * consent, so it carries the one-click unsubscribe (footer + header). No offers in it: like the review reminder it
+	 * does not count toward the monthly marketing cap.
+	 */
+	public MailMessage starterPlan(MailLocale locale, String to, StarterPlanMail mail, String unsubscribePageUrl,
+			String oneClickUrl) {
+		int day = mail.mail() == 3 ? 3 : 1;
+		Map<String, Object> model = common(locale, m("starter.subject." + day, locale, mail.level()),
+				m("starter.preheader", locale), m("starter.reason", locale));
+		model.put("heading", m("starter.heading." + day, locale, mail.level()));
+		model.put("lead", m("starter.lead", locale));
+		model.put("questions",
+				mail.questions().stream().map(q -> Map.of("title", q.title(), "url", q.url())).toList());
+		model.put("note", m("starter.note", locale));
+		model.put("unsubscribeUrl", unsubscribePageUrl);
+		model.put("unsubscribeLabel", m("starter.unsubscribe", locale));
+		MailRenderer.Rendered rendered = renderer.render("starter-plan", locale, model);
+		return new MailMessage(MailKinds.STARTER_PLAN, to, (String) model.get("subject"), rendered.html(),
 				rendered.text(), oneClickUrl);
 	}
 

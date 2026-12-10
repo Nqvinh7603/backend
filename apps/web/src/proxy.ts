@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { postAuthRedirect } from "@/features/auth/post-auth";
+import { onboardingGate, ONBOARDED_COOKIE, postAuthRedirect } from "@/features/auth/post-auth";
 import { AUTH_PREFIXES, classifyGuestPreview, gatedNext, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
 import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
@@ -29,6 +29,7 @@ import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTest
 import { createLaunchCheck } from "@/features/level-test/server/launch";
 import { createEntitlementChecker } from "@/features/notebook/server/entitlements";
 import { hasNotebook, isNotebookPath, notebookAccess, notebookBookTarget } from "@/features/notebook/gate";
+import { incidentLabsAccess, isIncidentLabsPath } from "@/features/incident-labs/gate";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -217,7 +218,15 @@ async function route(request: NextRequest): Promise<Response> {
       if (!hasNotebook(owned, book.id)) notebookRewrite = `/${locale}/notebooks/${book.id}/preview/`;
     }
   }
-  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isNotebook;
+    // Sự cố production (features/incident-labs/gate.ts): cùng luật với Review PR, cờ incidentLabs riêng.
+  const isIncidentLabs = isIncidentLabsPath(normalized);
+  if (isIncidentLabs) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    const access = incidentLabsAccess(sessionId ? applyViewAs(await checkSession.info(sessionId), viewAsCookie) : null);
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access !== "open") return errorPage(404, locale, MEMBER_HEADERS);
+  }
+  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isIncidentLabs || isNotebook;
 
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.
@@ -275,6 +284,18 @@ async function route(request: NextRequest): Promise<Response> {
       url.search = `?next=${encodeURIComponent(gatedNext(pathname, request.nextUrl.search))}`;
       return NextResponse.redirect(url, { status: 307, headers: MEMBER_HEADERS });
     }
+    // Tài khoản mới chưa qua bước làm quen 60 giây (API báo onboarding=true): qua đó trước, trang này đi kèm ?next= (giữ cả
+    // ?gift= / ?voucher=). Bất kể đăng nhập bằng gì (features/auth/post-auth.ts).
+    const onboardingTarget = onboardingGate({
+      path: normalized,
+      isEnglish,
+      onboarding: session.onboarding,
+      viewAs: Boolean(session.viewAs) || Boolean(request.cookies.get(IMPERSONATION_COOKIE)?.value),
+      isDone: request.cookies.get(ONBOARDED_COOKIE)?.value === "1",
+      isNavigation: isHumanNavigation(request.headers) && !isPrefetch(request.headers),
+      target: gatedNext(pathname, request.nextUrl.search),
+    });
+    if (onboardingTarget) return NextResponse.redirect(new URL(onboardingTarget, request.url), { status: 307, headers: MEMBER_HEADERS });
   } else {
     const limited = await limitGuest(request, sessionId, locale);
     if (limited) return limited;
@@ -294,8 +315,8 @@ async function route(request: NextRequest): Promise<Response> {
     // Dựng URL bằng chuỗi: nextUrl.clone() theo cấu hình trailingSlash lại bỏ dấu / cuối, sinh vòng chuyển hướng.
     return NextResponse.redirect(new URL(`${pathname}/${request.nextUrl.search}`, request.url), 308);
   }
-  // Vừa đăng nhập xong (Spring Boot đưa về trang chủ): quay lại trang người dùng định mở; người mới không có trang nào
-  // để quay lại thì sang bước chào mừng /welcome/ (features/auth/post-auth.ts).
+  // Vừa đăng nhập xong (Spring Boot đưa về trang chủ): lần đầu thì sang bước làm quen /welcome/?next=<trang định mở>, không thì
+  // quay lại trang định mở (features/auth/post-auth.ts).
   const path = isEnglish ? pathname.slice(3) || "/" : pathname;
   const afterAuth = postAuthRedirect({ path, isEnglish, hasSession: Boolean(sessionId), nextCookie: request.cookies.get(NEXT_COOKIE)?.value, search: request.nextUrl.searchParams });
   if (afterAuth) {

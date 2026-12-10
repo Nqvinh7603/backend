@@ -12,7 +12,17 @@ import java.time.Instant;
 public record PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd,
 		int months, boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 		Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
-		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount) {
+		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook) {
+
+	/** A Pro or Max order; {@code notebook} (null here) marks an order of a notebook plan ({@link Plan#notebook}). */
+	public PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd, int months,
+			boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
+			Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
+			String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount) {
+		this(id, code, userId, planCode, amountVnd, regularVnd, months, promo, status, createdAt, expiresAt, claimedAt,
+				confirmedAt, confirmedBy, cancelledAt, cancelReason, providerRef, voucherCode, bonusMonths, days, tier,
+				lifetimeDiscount, null);
+	}
 
 	/** A Pro order (every order before Max). */
 	public PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd, int months,
@@ -30,7 +40,17 @@ public record PaymentOrder(long id, String code, long userId, String planCode, i
 	}
 
 	public boolean isMax() {
-		return tier == PlanTier.MAX;
+		return tier == PlanTier.MAX && notebook == null;
+	}
+
+	/** Buys notebooks, not Pro / Max time. */
+	public boolean isNotebook() {
+		return notebook != null;
+	}
+
+	/** PRO, MAX or NOTEBOOK: what the API shows as the order's kind. */
+	public String kind() {
+		return notebook != null ? "NOTEBOOK" : tier.name();
 	}
 
 }

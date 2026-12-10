@@ -6,8 +6,8 @@
 //   PUT  /api/internal/content/catalog  nhận danh mục Markdown (chỉ nhớ hash)
 //   POST /__mock/content    đặt các dòng trạng thái [{type, slug, lang, status, featured, publishAt}] (version tăng)
 //   Phiên "valid-admin-…" có quyền content.manage (xem trước mục ẩn) và bypass Pro; "valid-pro-…" là Pro;
-//   "valid-limit-…" là Pro đã hết hạn mức câu pro hôm nay; "valid-owner-…" là chủ site (bypass + cờ reviewPr: Review PR, Sổ tay);
-//   mọi phiên "valid-…" khác là MEMBER.
+//   "valid-limit-…" là Pro đã hết hạn mức câu pro hôm nay; "valid-owner-…" là chủ site (bypass, có cờ tính năng chưa ra mắt
+//   reviewPr + incidentLabs; reviewPr cũng mở Sổ tay); mọi phiên "valid-…" khác là MEMBER.
 //   GET  /api/notebooks/entitlements  sổ tay đã mua: chủ site đủ cả bộ (trừ "valid-owner-nobooks-…": chưa mua gì); "valid-nb-<id>-…" có cuốn <id>; phiên khác rỗng
 //   POST /api/internal/pro/views  ghi lượt xem câu pro (cần X-Content-Token): 200 Pro, 429 daily_limit, 403 pro_required
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
@@ -47,7 +47,7 @@ function sessionOf(request) {
   return match?.[1];
 }
 const isValid = (session) => Boolean(session) && (session === "e2e" || session.startsWith("valid-"));
-const isOwner = (session) => session.startsWith("valid-owner");
+const isOwner = (session) => Boolean(session) && session.startsWith("valid-owner");
 const tierOf = (session) => (isOwner(session) || session.startsWith("valid-admin") || session.startsWith("valid-pro") || session.startsWith("valid-limit") ? "PRO" : "MEMBER");
 const views = [];
 const postReads = [];
@@ -103,7 +103,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(401, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"unauthenticated"}');
       return;
     }
-    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true } : {}) }));
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true, incidentLabs: true } : {}) }));
     return;
   }
   if (url.pathname === "/api/internal/pro/views" && request.method === "POST") {

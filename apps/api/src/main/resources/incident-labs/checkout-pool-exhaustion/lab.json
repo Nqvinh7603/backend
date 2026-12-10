@@ -1,0 +1,166 @@
+{
+  "order": 3,
+  "level": "MID",
+  "minutes": 20,
+  "service": "checkout-service",
+  "title": {
+    "vi": "Checkout trả 503 hàng loạt khi cổng thanh toán chậm",
+    "en": "Checkout returns 503s when the payment provider slows down"
+  },
+  "summary": {
+    "vi": "Tối Black Friday, cổng thanh toán chậm từ 150 ms lên 600 ms. Database vẫn rảnh, nhưng checkout-service báo hết connection và trả 503 cho gần 4 trên 10 đơn.",
+    "en": "Black Friday evening, the payment provider slows from 150 ms to 600 ms. The database is idle, yet checkout-service runs out of connections and returns 503 for almost 4 in 10 orders."
+  },
+  "alert": {
+    "title": {
+      "vi": "checkout-service: tỉ lệ 5xx của POST /api/checkout vượt 5% (đang 38%)",
+      "en": "checkout-service: 5xx rate of POST /api/checkout above 5% (now 38%)"
+    },
+    "severity": "SEV2",
+    "startedAt": "2026-11-27T12:06:00Z",
+    "symptom": {
+      "vi": "p99 latency 1,9 s (bình thường 0,4 s); log đầy \"HikariPool-1 - Connection is not available, request timed out after 1000ms\"",
+      "en": "p99 latency 1.9 s (normally 0.4 s); logs full of \"HikariPool-1 - Connection is not available, request timed out after 1000ms\""
+    },
+    "impact": {
+      "vi": "Khoảng 38% lượt checkout thất bại trong giờ cao điểm Black Friday; khách thấy \"Hệ thống bận, thử lại sau\".",
+      "en": "About 38% of checkouts fail at Black Friday peak; customers see \"System busy, try again later\"."
+    }
+  },
+  "files": [
+    { "path": "src/main/java/com/shop/checkout/CheckoutService.java", "editable": true },
+    { "path": "src/main/java/com/shop/checkout/CheckoutController.java", "editable": false },
+    { "path": "src/main/java/com/shop/checkout/OrderRepository.java", "editable": false },
+    { "path": "src/main/java/com/shop/checkout/InventoryRepository.java", "editable": false },
+    { "path": "src/main/java/com/shop/CheckoutApplication.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/payment/PaymentClient.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/tx/TransactionTemplate.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/db/ConnectionPool.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/db/ConnectionTimeoutException.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/db/Database.java", "editable": false }
+  ],
+  "checks": [
+    {
+      "id": "functional",
+      "title": {
+        "vi": "Checkout vẫn đúng: thanh toán được, bị từ chối (trả hàng về kho), hết hàng (không trừ tiền)",
+        "en": "Checkout still works: paid, declined (stock released), out of stock (nobody charged)"
+      }
+    },
+    {
+      "id": "load",
+      "title": {
+        "vi": "Tái hiện sự cố: 60 checkout cùng lúc, cổng thanh toán 600 ms, không 503, p99 ≤ 1,5 s",
+        "en": "Incident replay: 60 concurrent checkouts, provider at 600 ms, no 503, p99 ≤ 1.5 s"
+      }
+    },
+    {
+      "id": "pool-hold",
+      "title": {
+        "vi": "Hết nguyên nhân gốc: không giữ connection DB trong lúc gọi cổng thanh toán (giữ < 300 ms)",
+        "en": "Root cause gone: no DB connection held while calling the provider (held < 300 ms)"
+      }
+    }
+  ],
+  "timeLimitMs": 8000,
+  "memoryMb": 128,
+  "rootCause": {
+    "question": {
+      "vi": "Nguyên nhân gốc của sự cố là gì?",
+      "en": "What is the root cause of the incident?"
+    },
+    "options": [
+      {
+        "id": "db-overload",
+        "text": {
+          "vi": "Database quá tải vì lượng đơn Black Friday, query chậm nên connection trả về muộn",
+          "en": "The database is overloaded by Black Friday orders; slow queries return connections late"
+        }
+      },
+      {
+        "id": "pool-too-small",
+        "text": {
+          "vi": "maximum-pool-size = 10 quá nhỏ cho lưu lượng cao điểm",
+          "en": "maximum-pool-size = 10 is too small for peak traffic"
+        }
+      },
+      {
+        "id": "http-in-tx",
+        "text": {
+          "vi": "Lời gọi HTTP tới cổng thanh toán nằm trong transaction, nên mỗi checkout giữ một connection suốt thời gian chờ cổng thanh toán",
+          "en": "The HTTP call to the payment provider runs inside the transaction, so every checkout holds a connection for the whole provider wait"
+        }
+      },
+      {
+        "id": "leak",
+        "text": {
+          "vi": "Rò connection: có nhánh code mượn connection mà không trả",
+          "en": "A connection leak: some code path borrows a connection and never returns it"
+        }
+      },
+      {
+        "id": "tomcat-threads",
+        "text": {
+          "vi": "Tomcat hết thread vì lưu lượng tăng đột biến",
+          "en": "Tomcat ran out of threads because of a traffic spike"
+        }
+      }
+    ],
+    "correct": "http-in-tx",
+    "explanation": {
+      "vi": "Database rảnh (CPU 15–20%, query 2 ms) nhưng pg_stat_activity có tới 60 phiên \"idle in transaction\": connection bị mượn mà không chạy SQL nào. CheckoutService bọc cả lời gọi PaymentClient.charge() trong tx.execute(), nên mỗi checkout giữ connection bằng đúng độ trễ của cổng thanh toán. Ở 150 ms, 10 connection mỗi pod phục vụ được khoảng 65 checkout/giây; khi cổng chậm lên 600 ms thì chỉ còn khoảng 16/giây, request thứ 11 trở đi xếp hàng quá 1000 ms và nhận ConnectionTimeoutException → 503. Tăng pool chỉ dời ngưỡng (và lấy hết slot của Postgres); không phải rò vì active về 0 ngay khi cổng hồi phục; Tomcat không hết thread vì lưu lượng chỉ tăng 20%.",
+      "en": "The database is idle (15–20% CPU, 2 ms queries) yet pg_stat_activity shows up to 60 sessions \"idle in transaction\": connections borrowed with no SQL running. CheckoutService wraps PaymentClient.charge() inside tx.execute(), so every checkout holds a connection for exactly the provider's latency. At 150 ms, 10 connections per pod serve about 65 checkouts/s; at 600 ms only about 16/s, so the 11th request onwards waits over 1000 ms and gets ConnectionTimeoutException → 503. A bigger pool only moves the threshold (and eats Postgres' slots); it is not a leak because active drops to 0 as soon as the provider recovers; Tomcat is not starved, traffic is only up 20%."
+    }
+  },
+  "hints": [
+    {
+      "vi": "So hình dạng panel độ trễ cổng thanh toán với panel Hikari pending. Database có bận không (CPU, thời gian query, số phiên idle in transaction)?",
+      "en": "Compare the shape of the payment-provider latency panel with Hikari pending. Is the database itself busy (CPU, query time, idle-in-transaction sessions)?"
+    },
+    {
+      "vi": "Trong CheckoutService, xem đoạn từ lúc mượn connection (tx.execute) tới lúc trả: việc chậm nhất nằm trong đó là gì?",
+      "en": "In CheckoutService, look at what runs between borrowing the connection (tx.execute) and giving it back: what is the slowest thing in there?"
+    },
+    {
+      "vi": "Tách thành hai transaction ngắn: (1) giữ hàng + tạo đơn PENDING_PAYMENT; gọi cổng thanh toán khi không có transaction nào mở; (2) ghi PAID hoặc PAYMENT_FAILED (và trả hàng về kho nếu bị từ chối).",
+      "en": "Split it into two short transactions: (1) reserve stock + insert PENDING_PAYMENT; call the provider with no transaction open; (2) record PAID or PAYMENT_FAILED (and release the stock on a decline)."
+    }
+  ],
+  "related": [
+    {
+      "ref": "sql-queries/hikaricp-connection-timeout-pool-exhaustion",
+      "title": {
+        "vi": "Lỗi \"Connection is not available, request timed out after 30000ms\" nghĩa là gì, bạn xử lý thế nào?",
+        "en": "What does \"Connection is not available, request timed out after 30000ms\" mean, and how do you fix it?"
+      }
+    },
+    {
+      "ref": "transactions/long-transaction-harm-idle-in-transaction",
+      "title": {
+        "vi": "Vì sao transaction dài gây hại? \"Idle in transaction\" và autocommit liên quan thế nào?",
+        "en": "Why are long transactions harmful? How do \"idle in transaction\" and autocommit relate?"
+      }
+    },
+    {
+      "ref": "sql-queries/hikaricp-pool-sizing",
+      "title": {
+        "vi": "Bạn chọn kích thước connection pool thế nào, và khi nào cần PgBouncer?",
+        "en": "How do you size a connection pool, and when do you need PgBouncer?"
+      }
+    },
+    {
+      "ref": "web-api/timeout-budget-sync-service-calls",
+      "title": {
+        "vi": "Request đi qua chuỗi 4 service gọi đồng bộ, bạn thiết kế timeout thế nào để một dependency chậm không kéo sập cả hệ thống?",
+        "en": "A request crosses a chain of 4 synchronous services — how do you set timeouts so one slow dependency can't take everything down?"
+      }
+    },
+    {
+      "ref": "behavioral/incident-response-first-15-minutes",
+      "title": {
+        "vi": "API trả 5xx tăng đột biến. Bạn làm gì trong 15 phút đầu?",
+        "en": "Your API's 5xx rate suddenly spikes. What do you do in the first 15 minutes?"
+      }
+    }
+  ]
+}

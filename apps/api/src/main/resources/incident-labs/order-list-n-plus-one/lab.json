@@ -1,0 +1,171 @@
+{
+  "order": 1,
+  "level": "JUNIOR",
+  "minutes": 15,
+  "service": "order-service",
+  "title": {
+    "vi": "Màn hình Đơn hàng chậm 30 lần sau khi tăng page size lên 200",
+    "en": "The orders screen gets 30× slower after the page size goes up to 200"
+  },
+  "summary": {
+    "vi": "Bản phát hành 2026.10.2 đổi page size mặc định của màn hình Đơn hàng (back-office) từ 20 lên 200. Lưu lượng không đổi, từng câu SQL vẫn chỉ 1–2 ms, nhưng GET /api/orders chậm từ 120 ms lên 3,8 s và số câu SQL/giây tăng gần 7 lần.",
+    "en": "Release 2026.10.2 changed the default page size of the back-office orders screen from 20 to 200. Traffic is unchanged and every SQL statement still takes 1–2 ms, yet GET /api/orders goes from 120 ms to 3.8 s and SQL statements per second grow almost sevenfold."
+  },
+  "alert": {
+    "title": {
+      "vi": "order-service: p99 của GET /api/orders vượt 1 s trong 5 phút (đang 3,8 s)",
+      "en": "order-service: p99 of GET /api/orders above 1 s for 5 minutes (now 3.8 s)"
+    },
+    "severity": "SEV3",
+    "startedAt": "2026-10-14T02:20:00Z",
+    "symptom": {
+      "vi": "p99 3,8 s (bình thường 120 ms); số câu SQL/giây từ order-service tăng từ khoảng 400 lên 2.600, nhưng mỗi câu chỉ 1–2 ms; HikariPool-1 có lúc bận 9–10/10 connection",
+      "en": "p99 3.8 s (normally 120 ms); SQL statements/s from order-service up from about 400 to 2,600, yet each one takes only 1–2 ms; HikariPool-1 peaks at 9–10 of 10 connections busy"
+    },
+    "impact": {
+      "vi": "Khoảng 40 nhân viên CSKH và vận hành chờ 1–4 s mỗi lần mở hay lật trang Đơn hàng Checkout của khách không bị ảnh hưởng.",
+      "en": "About 40 support and operations staff wait 1–4 s every time they open or page through the orders screen Customer checkout is not affected."
+    }
+  },
+  "files": [
+    { "path": "src/main/java/com/shop/admin/orders/AdminOrderService.java", "editable": true },
+    { "path": "src/main/java/com/shop/admin/orders/OrderSummaryMapper.java", "editable": true },
+    { "path": "src/main/java/com/shop/admin/orders/AdminOrderController.java", "editable": false },
+    { "path": "src/main/java/com/shop/admin/orders/OrderSummaryDto.java", "editable": false },
+    { "path": "src/main/java/com/shop/admin/orders/OrderPageDto.java", "editable": false },
+    { "path": "src/main/java/com/shop/orders/domain/Order.java", "editable": false },
+    { "path": "src/main/java/com/shop/orders/domain/Customer.java", "editable": false },
+    { "path": "src/main/java/com/shop/orders/domain/OrderItem.java", "editable": false },
+    { "path": "src/main/java/com/shop/orders/repository/OrderRepository.java", "editable": false },
+    { "path": "src/main/java/com/shop/orders/repository/CustomerRepository.java", "editable": false },
+    { "path": "src/main/java/com/shop/orders/repository/OrderItemRepository.java", "editable": false },
+    { "path": "src/main/java/com/shop/OrderServiceApplication.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/orm/Lazy.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/data/Page.java", "editable": false },
+    { "path": "src/main/java/com/shop/infra/db/Database.java", "editable": false }
+  ],
+  "checks": [
+    {
+      "id": "functional",
+      "title": {
+        "vi": "Danh sách vẫn đúng: mới nhất trước, tên khách, số dòng hàng (cả đơn rỗng), tổng tiền, page size từ 1 tới 200",
+        "en": "The list still works: newest first, customer names, line counts (empty orders too), totals, page sizes 1 to 200"
+      }
+    },
+    {
+      "id": "query-count",
+      "title": {
+        "vi": "Hết nguyên nhân gốc: số câu SQL mỗi trang không tăng theo page size (≤ 5 cho cả trang 10 dòng lẫn 200 dòng)",
+        "en": "Root cause gone: SQL statements per page do not grow with the page size (≤ 5 for a page of 10 and of 200)"
+      }
+    },
+    {
+      "id": "page-200",
+      "title": {
+        "vi": "Tái hiện sự cố: 20.000 đơn, trang 200 dòng, trung vị ≤ 400 ms, đọc ≤ 4.500 dòng cho 3 trang (không tải cả bảng)",
+        "en": "Incident replay: 20,000 orders, pages of 200, median ≤ 400 ms, ≤ 4,500 rows fetched for 3 pages (no whole-table loads)"
+      }
+    }
+  ],
+  "timeLimitMs": 8000,
+  "memoryMb": 128,
+  "rootCause": {
+    "question": {
+      "vi": "Nguyên nhân gốc của sự cố là gì?",
+      "en": "What is the root cause of the incident?"
+    },
+    "options": [
+      {
+        "id": "missing-index",
+        "text": {
+          "vi": "Thiếu index trên orders.created_at, nên câu lấy trang đơn hàng phải quét và sắp xếp cả bảng",
+          "en": "orders.created_at has no index, so the page query scans and sorts the whole table"
+        }
+      },
+      {
+        "id": "noisy-neighbor",
+        "text": {
+          "vi": "reporting-service dùng chung Postgres và chiếm hết CPU của database",
+          "en": "reporting-service shares the Postgres instance and eats the database's CPU"
+        }
+      },
+      {
+        "id": "pool-too-small",
+        "text": {
+          "vi": "HikariPool-1 chỉ có 10 connection, quá nhỏ cho trang 200 dòng",
+          "en": "HikariPool-1 has only 10 connections, too few for pages of 200 rows"
+        }
+      },
+      {
+        "id": "n-plus-one",
+        "text": {
+          "vi": "N+1: mapper gọi getCustomer() và getItems() (quan hệ LAZY) cho từng dòng, nên mỗi trang chạy 2 + 2 × size câu SQL; trang 200 dòng thành 402 câu",
+          "en": "N+1: the mapper calls getCustomer() and getItems() (LAZY associations) for every row, so each page runs 2 + 2 × size SQL statements; a page of 200 becomes 402"
+        }
+      },
+      {
+        "id": "json-slow",
+        "text": {
+          "vi": "Jackson serialize 200 DTO mỗi response quá chậm",
+          "en": "Jackson is too slow serializing 200 DTOs per response"
+        }
+      }
+    ],
+    "correct": "n-plus-one",
+    "explanation": {
+      "vi": "Lưu lượng phẳng (khoảng 6 request/giây) và từng câu SQL vẫn nhanh (p50 1,3 ms), nhưng số câu mỗi request tăng gấp 10: request log ghi \"sql: 42 statements\" khi size=20 và \"sql: 402 statements\" khi size=200. Log org.hibernate.SQL của một request cho thấy 1 câu orders, 1 câu count, rồi 200 lần \"from customers where id=?\" xen kẽ 200 lần \"from order_items where order_id=?\". findPage chỉ đọc bảng orders; OrderSummaryMapper gọi getCustomer().getName() (dòng 13) và getItems().size() (dòng 14), mỗi lệnh kích hoạt một lazy load. 402 round trip × khoảng 1,3 ms, cộng lazy init và thời gian chờ connection, ra 1–4 s. Không phải index: câu lấy trang orders chỉ 1,1 ms và dùng orders_created_at_idx. Không phải hàng xóm ồn: CPU của reporting phẳng 14%, phần tăng là của order-service. Pool bận là hệ quả (mỗi request giữ connection gần 1 s), không phải nguyên nhân. Serialize JSON chỉ 6 ms trong trace.",
+      "en": "Traffic is flat (about 6 requests/s) and each statement is still fast (p50 1.3 ms), but the number of statements per request grows tenfold: the request log says \"sql: 42 statements\" at size=20 and \"sql: 402 statements\" at size=200. The org.hibernate.SQL log of one request shows 1 orders query, 1 count, then 200 × \"from customers where id=?\" interleaved with 200 × \"from order_items where order_id=?\". findPage reads only the orders table; OrderSummaryMapper calls getCustomer().getName() (line 13) and getItems().size() (line 14), and each triggers a lazy load. 402 round trips × about 1.3 ms, plus lazy initialization and connection waits, make 1–4 s. Not an index: the orders page query takes 1.1 ms and uses orders_created_at_idx. Not a noisy neighbour: reporting's CPU is flat at 14%, the growth is order-service's. The busy pool is a consequence (each request holds a connection for about 1 s), not the cause. JSON serialization takes 6 ms in the trace."
+    }
+  },
+  "hints": [
+    {
+      "vi": "So panel số câu SQL/giây với panel lưu lượng: lưu lượng phẳng mà số câu SQL tăng gần 7 lần. Từng câu có chậm không? So dòng \"sql: … statements\" trong request log trước và sau 02:10.",
+      "en": "Compare the SQL statements/s panel with the traffic panel: traffic is flat while statements grow almost sevenfold. Is any single statement slow? Compare the \"sql: … statements\" part of the request log before and after 02:10."
+    },
+    {
+      "vi": "Lọc log theo traceId của request lúc 02:31 (on-call bật org.hibernate.SQL): sau câu lấy trang orders là chuỗi \"customers where id=?\" và \"order_items where order_id=?\" lặp lại. Dòng nào trong OrderSummaryMapper chạm vào quan hệ LAZY của Order?",
+      "en": "Filter the logs by the traceId of the 02:31 request (on-call turned on org.hibernate.SQL): after the orders page query comes a repeating \"customers where id=?\" and \"order_items where order_id=?\". Which lines of OrderSummaryMapper touch a LAZY association of Order?"
+    },
+    {
+      "vi": "Lấy customer ngay trong câu lấy trang (orders.findPageWithCustomer, tức JOIN FETCH) và đếm số dòng hàng của cả trang bằng một câu (orderItems.countByOrderIdIn(ids), đơn không có dòng nào thì là 0). Truyền số đếm vào mapper thay vì gọi getItems().",
+      "en": "Fetch the customer in the page query itself (orders.findPageWithCustomer, a JOIN FETCH) and count the lines of the whole page in one statement (orderItems.countByOrderIdIn(ids); an order with no lines gets 0). Pass the count to the mapper instead of calling getItems()."
+    }
+  ],
+  "related": [
+    {
+      "ref": "jpa-hibernate/jpa-n-plus-one-problem",
+      "title": {
+        "vi": "N+1 query là gì? Phát hiện và xử lý thế nào?",
+        "en": "What is the N+1 query problem, and how do you detect and fix it?"
+      }
+    },
+    {
+      "ref": "jpa-hibernate/jpa-fetch-type-lazy-vs-eager",
+      "title": {
+        "vi": "FetchType LAZY và EAGER khác nhau thế nào? Nên đặt mặc định ra sao?",
+        "en": "How do FetchType LAZY and EAGER differ, and what should the default be?"
+      }
+    },
+    {
+      "ref": "jpa-hibernate/jpa-entitygraph-vs-join-fetch",
+      "title": {
+        "vi": "@EntityGraph khác JOIN FETCH thế nào? Fetch nhiều collection cùng lúc có bẫy gì?",
+        "en": "How does @EntityGraph differ from JOIN FETCH? What goes wrong when fetching several collections at once?"
+      }
+    },
+    {
+      "ref": "jpa-hibernate/spring-data-pagination-pageable",
+      "title": {
+        "vi": "Phân trang trong Spring Data hoạt động thế nào? Page khác Slice ra sao?",
+        "en": "How does pagination work in Spring Data? How is Page different from Slice?"
+      }
+    },
+    {
+      "ref": "behavioral/memorable-bug-debugging-story",
+      "title": {
+        "vi": "Kể về một bug bạn nhớ nhất từng debug. Bạn tiếp cận nó thế nào?",
+        "en": "Tell me about the most memorable bug you have debugged. How did you approach it?"
+      }
+    }
+  ]
+}

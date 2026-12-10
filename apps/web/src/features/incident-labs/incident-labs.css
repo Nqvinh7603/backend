@@ -1,0 +1,24 @@
+/* Sự cố production (features/incident-labs). Màu đường của biểu đồ: hai sắc phân loại (mỗi panel tối đa hai đường),
+   đã qua validate_palette của skill dataviz cho cả hai nền (sáng: dải sáng, CVD ΔE 31, tương phản ≥ 3:1 trên #fff;
+   tối: CVD ΔE 29.5 trên #10151f). Màu theo thứ tự đường trong panel, không theo hạng. Ngưỡng là màu trạng thái (destructive),
+   không dùng làm màu đường. */
+.incident-viz {
+  --viz-1: #2563eb;
+  --viz-2: #e8590c;
+  --viz-grid: color-mix(in srgb, var(--border) 70%, transparent);
+  --viz-window: color-mix(in srgb, var(--destructive) 7%, transparent);
+  --viz-alert: var(--foreground);
+  --viz-threshold: var(--destructive);
+}
+.dark .incident-viz {
+  --viz-1: #3b82f6;
+  --viz-2: #e76624;
+  --viz-window: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+
+/* Danh sách log: cuộn trong khung, thanh cuộn mảnh. */
+.incident-log-scroll { scrollbar-width: thin; }
+
+/* Cuộn ngang của tab ở điện thoại: không hiện thanh cuộn. */
+.incident-tabs { scrollbar-width: none; }
+.incident-tabs::-webkit-scrollbar { display: none; }

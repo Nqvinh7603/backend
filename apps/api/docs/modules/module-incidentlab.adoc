@@ -1,0 +1,9 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.incidentlab`
+|Bean references
+|* `c.v.a.c.application.CodeRunService` (in Coderun)
+* `c.v.a.p.application.Entitlements` (in Pro)
+* `c.v.a.s.security.FeatureGates` (in Shared)
+|===

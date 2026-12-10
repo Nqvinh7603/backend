@@ -10,6 +10,13 @@ import type { StepKey } from "./onboarding";
 // Ba khoá answer / code / simulation trùng ba bước của danh sách "Bắt đầu", nên xong một việc ở đây là xong một bước ở đó.
 export type Level = "junior" | "middle" | "senior";
 export const LEVELS: Level[] = ["junior", "middle", "senior"];
+// Mục tiêu (bước 1 của bước làm quen, 09/12/2026): phỏng vấn trong 2 tuần | trong 1–2 tháng | chỉ học thêm.
+export type Goal = "two_weeks" | "one_two_months" | "learning";
+export const GOALS: Goal[] = ["two_weeks", "one_two_months", "learning"];
+
+export function isGoal(value: unknown): value is Goal {
+  return value === "two_weeks" || value === "one_two_months" || value === "learning";
+}
 
 export type Starter = { key: StepKey; path: string; title: Record<Locale, string>; meta: Record<Locale, string> };
 

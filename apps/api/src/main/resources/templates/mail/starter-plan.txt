@@ -1,0 +1,13 @@
+[(${heading})]
+
+[(${lead})]
+[# th:each="q, it : ${questions}"]
+[(${it.count})]. [(${q.title})]
+[(${q.url})]
+[/]
+[(${note})]
+
+--
+[(${footerReason})]
+[# th:if="${unsubscribeUrl != null}"][(${unsubscribeLabel})]: [(${unsubscribeUrl})]
+[/][(#{site.name})] - [(${baseUrl})]/
