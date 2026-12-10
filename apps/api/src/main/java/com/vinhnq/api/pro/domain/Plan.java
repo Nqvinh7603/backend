@@ -11,7 +11,19 @@ import java.time.Instant;
  * {@link #asOf(Instant)}, so the switch happens by the clock, with no deploy.
  */
 public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
-		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier) {
+		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier,
+		String notebook) {
+
+	/**
+	 * A Pro or Max plan. {@code notebook} (any other constructor: null) marks a notebook plan ({@link Notebook}): it
+	 * sells that notebook ({@link Notebook#ALL}: every one) for good, never Pro / Max time; its {@code tier} is PRO
+	 * only for older readers of the row.
+	 */
+	public Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
+			boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier) {
+		this(code, nameVi, nameEn, priceVnd, months, days, active, lifetime, availableFrom, nextPriceVnd, nextPriceFrom,
+				tier, null);
+	}
 
 	/** A Pro plan (every plan before Max). */
 	public Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
@@ -26,11 +38,26 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 			return this;
 		}
 		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, days, active, lifetime, availableFrom, null, null,
-				tier);
+				tier, notebook);
 	}
 
 	public boolean isMax() {
-		return tier == PlanTier.MAX;
+		return tier == PlanTier.MAX && notebook == null;
+	}
+
+	/** Sells notebooks ({@link Notebook}), not Pro / Max time. */
+	public boolean isNotebook() {
+		return notebook != null;
+	}
+
+	/** Sells Pro time (not Max, not a notebook). */
+	public boolean isPro() {
+		return tier == PlanTier.PRO && notebook == null;
+	}
+
+	/** PRO, MAX or NOTEBOOK: what the API shows as the plan's kind. */
+	public String kind() {
+		return notebook != null ? "NOTEBOOK" : tier.name();
 	}
 
 	/**

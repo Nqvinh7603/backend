@@ -9,6 +9,7 @@
 * `c.v.a.p.application.Entitlements` (via `c.v.a.p.application.FeatureEntitlements`)
 * `c.v.a.p.application.GiftCodeService`
 * `c.v.a.p.application.MaxLaunchService`
+* `c.v.a.p.application.NotebookService`
 * `c.v.a.p.application.OfferService`
 * `c.v.a.p.application.PaymentConfirmation` (via `c.v.a.p.application.PaymentService`)
 * `c.v.a.p.application.PostReadService`
@@ -28,6 +29,7 @@ _Configuration properties_
 _Others_
 
 * `c.v.a.p.application.GiftSweep`
+* `c.v.a.p.application.NotebookAccess`
 * `c.v.a.p.application.ProAccess`
 |Bean references
 |* `c.v.a.u.application.UserService` (in User)

@@ -72,6 +72,8 @@ x-api: &api
     OWNER_EMAILS: ${OWNER_EMAILS:-}
     # Review PR do AI viết: false = chỉ chủ site (OWNER) thấy; true = mở cho mọi thành viên đã đăng nhập.
     REVIEW_PR_PUBLIC: ${REVIEW_PR_PUBLIC:-false}
+    # Sổ tay bán lẻ: false = chỉ chủ site thấy danh mục và đặt đơn; true = mở bán cho mọi người.
+    NOTEBOOK_PUBLIC: ${NOTEBOOK_PUBLIC:-false}
     # Incident labs (sự cố production giả lập): false = chỉ chủ site (OWNER) thấy; true = mở cho mọi thành viên.
     INCIDENT_LABS_PUBLIC: ${INCIDENT_LABS_PUBLIC:-false}
     # Gửi mail (xác thực email, quên mật khẩu, lời mời) qua SMTP; thiếu thì mail nằm chờ trong outbox.

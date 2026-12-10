@@ -222,6 +222,8 @@ app:
     cron: "0 */10 * * * *"
   review-pr: # "Review an AI-written PR": owner-only until launch; true opens it to every signed-in member
     public: ${REVIEW_PR_PUBLIC:false}
+  notebook: # "Sổ tay" sold one by one (not in Pro / Max): owner-only catalog and checkout until launch
+    public: ${NOTEBOOK_PUBLIC:false}
   incident-labs: # "Incident labs" (simulated production incidents): owner-only until launch; true opens it to members
     public: ${INCIDENT_LABS_PUBLIC:false}
   pro:
