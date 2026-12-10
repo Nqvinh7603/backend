@@ -3,7 +3,8 @@
 import { Flag, LoaderCircle, LogIn, Pencil, Reply, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -320,10 +321,6 @@ function ThreadRow({ locale, item, canReply, isSignedIn, onReplied, onMoreReplie
   );
 }
 
-function initials(name?: string) {
-  return (name ?? "?").trim().charAt(0).toUpperCase() || "?";
-}
-
 function CommentView({ locale, comment, isSignedIn, onReply, onChanged, onDelete, onReport }: { locale: Locale; comment: CommentItem; isSignedIn: boolean; onReply?: () => void; onChanged: (comment: CommentItem) => void; onDelete: (comment: CommentItem) => Promise<void>; onReport: (comment: CommentItem) => void }) {
   const text = commentStrings(locale);
   const [isEditing, setEditing] = useState(false);
@@ -346,7 +343,7 @@ function CommentView({ locale, comment, isSignedIn, onReply, onChanged, onDelete
     <article className="flex gap-3" id={`comment-${comment.id}`}>
       <Avatar className="mt-0.5 size-8 shrink-0">
         {author?.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-        <AvatarFallback className="text-meta font-semibold">{initials(author?.name)}</AvatarFallback>
+        <MemberFallback id={author?.id} name={author?.name} className="text-meta" />
       </Avatar>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">

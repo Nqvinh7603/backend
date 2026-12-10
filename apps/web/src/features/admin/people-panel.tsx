@@ -198,7 +198,7 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
       <TableCell className="max-w-72 py-3 pl-4">
         <div className="flex items-center gap-3">
           {/* Chấm xanh khi đang online; viền theo nền dòng (thẻ, hay nền xanh nhạt khi dòng đang mở). */}
-          <AvatarWithPresence name={displayName} src={person.avatarUrl} online={isOnline} onlineLabel={presence.online} className={cn("size-8", isDisabled && "opacity-60")} ringClassName={isSelected ? "ring-primary-light" : "ring-card"} />
+          <AvatarWithPresence id={person.id} name={person.name || ""} email={person.email} src={person.avatarUrl} online={isOnline} onlineLabel={presence.online} className={cn("size-8", isDisabled && "opacity-60")} ringClassName={isSelected ? "ring-primary-light" : "ring-card"} />
           <div className="min-w-0">
             <p className="flex items-center gap-2 text-ui font-medium text-foreground">
               <span className="truncate" title={displayName}>{displayName}</span>

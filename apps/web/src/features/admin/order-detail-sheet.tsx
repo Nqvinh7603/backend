@@ -3,7 +3,8 @@
 import { ExternalLink, UserRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { InboxItem, OrderTimelineEntry, PaymentOrder, ProRequest, ProUser } from "@/features/api/client";
 import { LIFETIME_PLAN } from "@/features/pro/types";
@@ -129,7 +130,7 @@ function Buyer({ locale, text, user, canOpenPerson }: { locale: Locale; text: Te
       <div className="flex items-center gap-3">
         <Avatar className="size-10">
           {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-          <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+          <MemberFallback id={user.id} name={user.name} email={user.email} />
         </Avatar>
         <div className="min-w-0 flex-1">
           <p className="truncate text-ui font-medium text-foreground" title={name}>{name}</p>

@@ -175,7 +175,7 @@ export function PersonDetailSheet({ locale, userId, person, canDetail, actorId, 
       >
         <div className="flex items-center gap-3 border-b border-border px-5 pt-5 pb-4 pr-14">
           {name ? (
-            <AvatarWithPresence name={name} src={avatar} online={isOnline} onlineLabel={presenceStrings(locale).online} className="size-10" ringClassName="ring-popover" />
+            <AvatarWithPresence id={userId} name={(detail ? detail.account.name : person?.name) || ""} email={detail ? detail.account.email : person?.email} src={avatar} online={isOnline} onlineLabel={presenceStrings(locale).online} className="size-10" ringClassName="ring-popover" />
           ) : (
             <Skeleton className="size-10 shrink-0" />
           )}

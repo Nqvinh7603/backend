@@ -15,7 +15,7 @@ import { CurrentUserProvider, useCurrentUser, useFeatures } from "@/features/aut
 import { LeaderboardNotice } from "@/features/profile/leaderboard-notice";
 import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
-import { BrandBadge } from "@/features/brand/logo";
+import { BrandBadge, Wordmark } from "@/features/brand/logo";
 import { communityStrings } from "@/features/community/community";
 import { CommunityFab } from "@/features/community/community-fab";
 import { CommunityLink } from "@/features/community/community-link";
@@ -119,9 +119,9 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
       <Sheet open={isDrawerOpen} onOpenChange={setDrawerOpen}>
         <SheetContent side="left" className="w-72 gap-0 bg-background p-0 [&>button]:sr-only">
           <SheetTitle className="sr-only">{labels.nav.mobile}</SheetTitle>
-          <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4 text-ui font-bold tracking-tight">
+          <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4">
             <BrandBadge />
-            <span className="truncate">{labels.siteTitle}</span>
+            <Wordmark className="truncate text-subhead font-bold" />
           </div>
           <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-3" onClick={(event) => (event.target as HTMLElement).closest("a") && setDrawerOpen(false)}>
             <OnboardingChip locale={locale} />
@@ -141,9 +141,9 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />
           </Button>
-          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-bold lg:hidden" aria-label={labels.siteTitle}>
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 lg:hidden" aria-label={labels.siteTitle}>
             <BrandBadge size="sm" />
-            <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
+            <Wordmark className="truncate text-item font-bold max-sm:hidden" />
           </Link>
           <SearchCommand locale={locale} urls={searchUrls} placeholder={labels.nav.searchHint} label={labels.nav.search} />
           <div className="ml-auto flex items-center gap-1">
@@ -205,9 +205,9 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
 
   return (
     <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
-      <Link href={locale === "vi" ? "/" : "/en/"} className="flex min-w-0 flex-1 items-center gap-2.5 font-bold" title={labels.siteTitle}>
+      <Link href={locale === "vi" ? "/" : "/en/"} className="flex min-w-0 flex-1 items-center gap-2.5" title={labels.siteTitle} aria-label={labels.siteTitle}>
         <BrandBadge />
-        <span className="shell-text truncate text-ui font-bold tracking-tight">{labels.siteTitle}</span>
+        <Wordmark className="shell-text truncate text-subhead font-bold" />
       </Link>
       <Button variant="ghost" size="icon" className="shell-toggle text-muted-foreground" aria-label={isCollapsed ? labels.nav.expand : labels.nav.collapse} aria-pressed={isCollapsed} onClick={toggle}>
         <PanelLeft />
