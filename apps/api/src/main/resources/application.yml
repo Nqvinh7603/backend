@@ -216,12 +216,21 @@ app:
     window-start: "19:30" # Vietnam time
     window-end: "21:00" # exclusive; also never past what is left of mail.bulk-daily-cap
     cron: "0 */10 * * * *"
-  # Launch switches of the first flags. Who sees a feature now lives in feature_flag (/admin/access); true here pins the
-  # flag to its launch audience (env wins over the table), false or unset leaves it to the table.
+  starter-mail: # Day-1 / Day-3 "3 câu hôm nay cho level X"; consented new members only, never on a day they studied (V50)
+    enabled: ${STARTER_MAIL_ENABLED:true}
+    window-start: "11:30" # Vietnam time
+    window-end: "20:00" # exclusive; also never past what is left of mail.bulk-daily-cap
+    cron: "0 */10 * * * *"
+  # Launch switches of the flags. Who sees a feature now lives in feature_flag (/admin/access); true here pins the flag
+  # to its launch audience (env wins over the table), false or unset leaves it to the table.
   review-pr: # "Review an AI-written PR": true = every signed-in member
     public: ${REVIEW_PR_PUBLIC:false}
   level-test: # Java backend level test: true = everyone, guests included
     public: ${LEVEL_TEST_PUBLIC:false}
+  notebook: # "Sổ tay" sold one by one (not in Pro / Max): true = catalog and checkout for everyone
+    public: ${NOTEBOOK_PUBLIC:false}
+  incident-labs: # "Incident labs" (simulated production incidents): true = every signed-in member
+    public: ${INCIDENT_LABS_PUBLIC:false}
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
     daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day

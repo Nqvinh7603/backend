@@ -93,6 +93,9 @@ class GithubSignInTest extends IntegrationTestSupport {
 		assertThat(identities.emailVerified(user)).isTrue();
 		assertThat(users.findByEmail("public-" + email)).as("the unverified public email is never used").isEmpty();
 		assertThat(browser.perform(get("/api/me")).getResponse().getContentAsString()).contains("\"id\":" + user.id());
+		// A first GitHub sign-in goes through the mandatory onboarding flow like any new account.
+		assertThat(browser.perform(get("/api/auth/session")).getResponse().getContentAsString())
+			.contains("\"onboarding\":true");
 	}
 
 	@Test

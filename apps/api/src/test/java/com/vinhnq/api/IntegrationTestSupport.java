@@ -67,7 +67,7 @@ public abstract class IntegrationTestSupport {
 	/** Feature flags are global state too: back to the V53 seed after every test. */
 	@AfterEach
 	void resetFeatureFlags() {
-		jdbc.update("update feature_flag set audience = case key when 'review_pr' then 'OWNER' else 'STAFF' end, "
+		jdbc.update("update feature_flag set audience = case when key in ('review_pr', 'incident_labs', 'notebook') then 'OWNER' else 'STAFF' end, "
 				+ "note = '', updated_by = null");
 		clearCaches();
 	}

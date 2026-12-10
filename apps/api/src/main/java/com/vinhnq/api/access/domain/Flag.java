@@ -21,6 +21,13 @@ public enum Flag {
 	/** "Review an AI-written PR": the API needs a session, so its launch audience is MEMBER. */
 	REVIEW_PR("review_pr", "reviewPr", Audience.MEMBER, "app.review-pr.public", false, EnumSet.allOf(Audience.class)),
 
+	/** "Incident labs" (simulated production incidents); tiers are checked inside the feature. */
+	INCIDENT_LABS("incident_labs", "incidentLabs", Audience.MEMBER, "app.incident-labs.public", false,
+			EnumSet.allOf(Audience.class)),
+
+	/** "Sổ tay" notebooks sold one by one (not in Pro / Max): the catalog is public once launched. */
+	NOTEBOOK("notebook", "notebook", Audience.EVERYONE, "app.notebook.public", false, EnumSet.allOf(Audience.class)),
+
 	/** Java backend level test: guests see its intro once launched. */
 	LEVEL_TEST("level_test", "levelTest", Audience.EVERYONE, "app.level-test.public", true,
 			EnumSet.allOf(Audience.class)),

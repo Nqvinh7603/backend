@@ -78,6 +78,11 @@ public class FeatureFlags {
 		return isEnabled(flag, viewers.of(authentication));
 	}
 
+	/** Whether this member may use the feature (for services that only know the user id). */
+	public boolean isEnabledFor(Flag flag, long userId) {
+		return isEnabled(flag, viewers.of(userId));
+	}
+
 	/** Every flag by its client key ({@code reviewPr}), for {@code /api/me} and the session check. */
 	public Map<String, Boolean> forClient(Authentication authentication) {
 		Viewer viewer = viewers.of(authentication);

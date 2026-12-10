@@ -22,14 +22,15 @@ import org.springframework.test.web.servlet.ResultActions;
 /** The sidebar menu from the API: filtered per visitor, edited by menu.manage only, audited. */
 class MenuApiTest extends IntegrationTestSupport {
 
-	private static final List<String> MAIN = List.of("today", "roadmap", "posts", "interview", "level-test",
-			"simulations", "exercises", "resources", "vocab");
+	private static final List<String> MAIN = List.of("today", "roadmap", "posts", "interview", "notebook", "level-test",
+			"simulations", "exercises", "incident-labs", "resources", "vocab");
 
 	/** Back to the V53 seed: the menu is global state. */
 	@AfterEach
 	void resetMenu() {
 		jdbc.update("update menu_item set visible = true, badge = null, audience = 'EVERYONE', required_permission = null, "
-				+ "required_flag = case key when 'level-test' then 'level_test' end");
+				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' "
+				+ "when 'incident-labs' then 'incident_labs' end");
 		for (int i = 0; i < MAIN.size(); i++) {
 			jdbc.update("update menu_item set sort_order = ? where key = ?", (i + 1) * 10, MAIN.get(i));
 		}
@@ -89,8 +90,8 @@ class MenuApiTest extends IntegrationTestSupport {
 	@Test
 	void givenOwnerReorders_whenReadingNext_thenTheNewOrderAndIncompleteListsAreRefused() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
-		List<String> reordered = List.of("interview", "today", "roadmap", "posts", "level-test", "simulations",
-				"exercises", "resources", "vocab");
+		List<String> reordered = List.of("interview", "today", "roadmap", "posts", "notebook", "level-test",
+				"simulations", "exercises", "incident-labs", "resources", "vocab");
 		reorder(owner, "main", reordered).andExpect(status().isOk());
 
 		String body = mvc.perform(get("/api/menu")).andReturn().getResponse().getContentAsString();

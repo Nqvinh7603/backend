@@ -71,6 +71,24 @@ class FeatureFlagApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenOwnerOnlyNotebooksAndIncidentLabs_whenOpenedToMembers_thenTheSessionCarriesBothFlags() throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+		AppUser member = existingUser();
+		mvc.perform(get("/api/auth/session").with(signedInAs(member)))
+			.andExpect(jsonPath("$.notebook").value(false))
+			.andExpect(jsonPath("$.incidentLabs").value(false));
+		mvc.perform(get("/api/auth/session").with(signedInAs(owner))).andExpect(jsonPath("$.notebook").value(true));
+
+		change(owner, "notebook", "MEMBER").andExpect(status().isOk());
+		change(owner, "incident_labs", "MEMBER").andExpect(status().isOk());
+
+		mvc.perform(get("/api/auth/session").with(signedInAs(member)))
+			.andExpect(jsonPath("$.notebook").value(true))
+			.andExpect(jsonPath("$.incidentLabs").value(true));
+		mvc.perform(get("/api/me").with(signedInAs(member))).andExpect(jsonPath("$.features.notebook").value(true));
+	}
+
+	@Test
 	void givenAProAudience_whenFreeAndProMembersAsk_thenOnlyProGetsIn() throws Exception {
 		AppUser free = existingUser();
 		AppUser pro = existingUser();

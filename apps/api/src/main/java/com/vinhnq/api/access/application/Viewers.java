@@ -1,6 +1,8 @@
 package com.vinhnq.api.access.application;
 
 import com.vinhnq.api.access.domain.Viewer;
+import com.vinhnq.api.rbac.application.ActorProvider;
+import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.shared.security.SessionUser;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -20,6 +22,8 @@ class Viewers {
 
 	private final MemberTiers tiers;
 
+	private final ActorProvider actors;
+
 	Viewer of(Authentication authentication) {
 		if (authentication == null || !authentication.isAuthenticated()
 				|| !(authentication.getPrincipal() instanceof SessionUser user)) {
@@ -31,6 +35,12 @@ class Viewers {
 			.collect(Collectors.toSet());
 		boolean staff = authorities.stream().anyMatch(a -> a.startsWith("PERM_"));
 		return new SessionViewer(user.id(), authorities.contains("ROLE_OWNER"), staff, tiers);
+	}
+
+	/** A member known only by id (a service deciding for a user, outside a request's authentication). */
+	Viewer of(long userId) {
+		Actor actor = actors.actorOf(userId);
+		return new SessionViewer(userId, actor.isOwner(), !actor.permissions().isEmpty(), tiers);
 	}
 
 	/** A signed-in member; the tier is read once, on first use. */

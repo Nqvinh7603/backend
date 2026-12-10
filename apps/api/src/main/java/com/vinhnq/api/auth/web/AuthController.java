@@ -2,6 +2,7 @@ package com.vinhnq.api.auth.web;
 
 import com.vinhnq.api.access.application.FeatureFlags;
 import com.vinhnq.api.access.domain.Flag;
+import com.vinhnq.api.activation.application.WelcomeService;
 import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.ProStatus;
@@ -51,6 +52,8 @@ class AuthController {
 	private final FeatureFlags flags;
 
 	private final ClientRegistrationRepository registrations;
+
+	private final WelcomeService welcome;
 
 	/**
 	 * The only /api endpoint that redirects: starts the Google authorization code flow. With {@code invite}, the
@@ -108,14 +111,19 @@ class AuthController {
 		return ResponseEntity.ok()
 			.header("Cache-Control", "no-store")
 			.body(new SessionTier(status.tier().name(), status.bypass(),
-					flags.isEnabled(Flag.REVIEW_PR, authentication), flags.isEnabled(Flag.LEVEL_TEST, authentication)));
+					flags.isEnabled(Flag.REVIEW_PR, authentication), flags.isEnabled(Flag.LEVEL_TEST, authentication),
+					flags.isEnabled(Flag.INCIDENT_LABS, authentication), flags.isEnabled(Flag.NOTEBOOK, authentication),
+					welcome.required(user.id())));
 	}
 
 	/**
 	 * What the web proxy needs to pick the full or the preview page of a Pro question, and whether the pages of
-	 * not-yet-launched features exist for this session ({@link FeatureFlags}).
+	 * not-yet-launched features exist for this session ({@link FeatureFlags}). {@code onboarding}: a new account that has
+	 * not finished nor skipped the mandatory onboarding flow; the web proxy sends it there first, keeping the page it was
+	 * heading to as {@code ?next=} (whatever way the account signed in: Google, password, a future provider).
 	 */
-	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest) {
+	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest, boolean incidentLabs,
+			boolean notebook, boolean onboarding) {
 	}
 
 }

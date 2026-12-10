@@ -15,17 +15,18 @@ class FlagMigrationTest extends IntegrationTestSupport {
 	DataSource dataSource;
 
 	@Test
-	void givenMaxLaunchedOnV48_whenMigratingToV53_thenTheFlagIsOpenToEveryone() {
+	void givenMaxLaunchedOnV52_whenMigratingToV53_thenTheFlagIsOpenToEveryone() {
 		String schema = "flags_" + System.nanoTime();
 		String s = schema + ".";
-		flyway(schema, "48").migrate();
+		flyway(schema, "52").migrate();
 		jdbc.update("update " + s + "pro_max_launch set enabled = true");
 
 		flyway(schema, "53").migrate();
 
 		assertThat(jdbc.queryForList("select key || '=' || audience from " + s + "feature_flag order by key",
 				String.class))
-			.containsExactly("level_test=STAFF", "pro_max=EVERYONE", "review_pr=OWNER");
+			.containsExactly("incident_labs=OWNER", "level_test=STAFF", "notebook=OWNER", "pro_max=EVERYONE",
+					"review_pr=OWNER");
 		assertThat(jdbc.queryForList("select permission_key from " + s + "role_permission rp join " + s
 				+ "role r on r.id = rp.role_id where r.key = 'OWNER' and permission_key in ('features.manage', "
 				+ "'menu.manage') order by 1", String.class))

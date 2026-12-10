@@ -5,6 +5,7 @@ const HIDDEN_ON: RegExp[] = [
   /^\/practice\/(?!sql\/?$)[^/]+/, // bài code /practice/<bài> và SQL /practice/sql/<bài> (không phải danh sách /practice/sql/)
   /^\/project\/[^/]+/, // bài lab có trình soạn code /project/<lab>
   /^\/review-pr\/[^/]+/, // màn review PR /review-pr/<bài>
+  /^\/incident-labs\/[^/]+/, // bàn trực sự cố /incident-labs/<bài>
   /^\/interview\/(mock|quiz)(\/|$)/, // phỏng vấn thử, làm quiz
   /^\/interview\/[^/]+\/[^/]+/, // trình đọc câu hỏi /interview/<chủ đề>/<câu> (thanh dưới riêng)
   /^\/me\/boards\/[^/]+/, // bảng kanban đầy màn hình

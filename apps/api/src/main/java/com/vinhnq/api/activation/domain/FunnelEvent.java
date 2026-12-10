@@ -8,7 +8,8 @@ import java.util.regex.Pattern;
 /**
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
  * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
- * checkout steps, the two daily-challenge views, the two first-session steps and the Discord click may come from the browser; the rest
+ * checkout steps, the two daily-challenge views, the two first-session steps, the Discord click, the first key card and
+ * the starter-mail click may come from the browser; the rest
  * are recorded by the API itself.
  */
 public enum FunnelEvent {
@@ -54,7 +55,17 @@ public enum FunnelEvent {
 	/** Not a funnel step: a level test result was shared for the first time (detail = free | pro), by the API. */
 	LEVEL_TEST_SHARED,
 	/** Not a funnel step: a new account came from a shared level test result (detail = shared_link), by the API. */
-	LEVEL_TEST_SIGNUP;
+	LEVEL_TEST_SIGNUP,
+	/** The new member finished (detail = done) or skipped (detail = skipped) the mandatory onboarding flow (09/12/2026). */
+	ONBOARDING_DONE,
+	/** From the browser: the first key card was graded in the onboarding flow (detail = remembered | again). */
+	FIRST_CARD_LEARNED,
+	/** Not a funnel step: the Day-1 / Day-3 "3 câu hôm nay" mail was queued (detail = day1 | day3). */
+	STARTER_MAIL_SENT,
+	/** From the browser: a member opened a link of that mail (detail = day1 | day3). */
+	STARTER_MAIL_CLICKED,
+	/** A member was active again on the Vietnam day after the one they signed up on (recorded by an hourly job). */
+	RETURNED_DAY2;
 
 	private static final Pattern DETAIL = Pattern.compile("[a-z0-9_-]{0,32}");
 
@@ -66,7 +77,7 @@ public enum FunnelEvent {
 		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
 				|| this == CHECKOUT_PLAN_SELECTED || this == CHECKOUT_QR_SHOWN || this == CHECKOUT_COPIED
 				|| this == CHECKOUT_LEFT || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
-				|| this == COMMUNITY_CLICKED;
+				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

@@ -11,5 +11,6 @@
 * `c.v.a.s.config.AppProperties` (in Shared)
 * `c.v.a.p.application.EntitlementService` (in Pro)
 * `c.v.a.a.application.FeatureFlags` (in Access)
+* `c.v.a.a.application.WelcomeService` (in Activation)
 * `c.v.a.s.security.SessionSignIn` (in Shared)
 |===

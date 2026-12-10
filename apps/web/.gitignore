@@ -43,3 +43,6 @@ next-env.d.ts
 # playwright
 /test-results
 /playwright-report
+
+# Sổ tay: ảnh xuất bằng scripts/export-notebook.mjs
+/notebook-export

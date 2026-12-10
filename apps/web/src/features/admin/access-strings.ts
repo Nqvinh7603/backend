@@ -18,6 +18,8 @@ const strings = {
     flags: {
       review_pr: { name: "Review PR do AI viết", description: "Bài tập đọc một PR có lỗi cài sẵn và chấm nhận xét." },
       level_test: { name: "Kiểm tra trình độ", description: "Bài kiểm tra Java backend 20 câu, bảng xếp hạng tuần." },
+      incident_labs: { name: "Sự cố production", description: "Trực on-call cho sự cố production giả lập." },
+      notebook: { name: "Sổ tay", description: "Lý thuyết 5 phút trước câu phỏng vấn, bán lẻ từng cuốn (không thuộc Pro / Max)." },
       pro_max: { name: "Gói Pro Max", description: "Bảng giá, thanh toán và tính năng chỉ có ở Max.", launchNote: "Lần ra mắt đầu tiên mở ưu đãi ra mắt 7 ngày (mã MAXLAUNCH)." },
     } as Record<string, FlagText>,
     columns: { feature: "Tính năng", status: "Trạng thái", audience: "Ai thấy", updated: "Cập nhật" },
@@ -58,6 +60,8 @@ const strings = {
     flags: {
       review_pr: { name: "Review an AI-written PR", description: "Read a PR with planted bugs and get your review graded." },
       level_test: { name: "Level test", description: "The 20-question Java backend test and its weekly board." },
+      incident_labs: { name: "Incident labs", description: "On call for a simulated production incident." },
+      notebook: { name: "Notebook", description: "Five-minute theory before interview questions, sold one by one (not in Pro / Max)." },
       pro_max: { name: "Pro Max plans", description: "Prices, checkout and the Max-only features.", launchNote: "The first launch opens the 7-day launch offer (code MAXLAUNCH)." },
     } as Record<string, FlagText>,
     columns: { feature: "Feature", status: "Status", audience: "Who sees it", updated: "Updated" },
