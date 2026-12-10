@@ -2,111 +2,130 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import "./notebook.css";
 
-// Bìa và icon của từng sổ tay: SVG vẽ tay ngay trong code (không ảnh, không bộ icon ngoài), cùng dáng trang sổ: giấy ngà, dải lò
-// xo bên trái, nét mực navy. Màu lấy từ biến CSS (.nb-cover trong notebook.css) nên đổi theo nền tối; bản xuất ảnh luôn sáng.
-// Mỗi cuốn một hình: java-core tách cà phê + hộp class, java-concurrency các luồng song song, database trụ dữ liệu + cây index,
-// spring chiếc lá, system-design hộp và mũi tên, docker-devops chồng container, all (trọn bộ) chồng sách.
+// Bìa và icon của từng sổ tay: SVG vẽ ngay trong code (không ảnh, không bộ icon ngoài). Mỗi cuốn một màu riêng tràn hết bìa,
+// gáy đậm hơn; hình phẳng nhiều mảng (kem + hai sắc nhạt của màu cuốn). Màu là token data-nb-book trong notebook.css (một chỗ,
+// có bản nền tối). Hình: java-core tách cà phê + hộp class, java-concurrency các luồng qua một điểm đồng bộ, database trụ dữ
+// liệu + cây index, spring chiếc lá, system-design hộp và mũi tên, docker-devops chồng container, all (trọn bộ) chồng sáu cuốn.
 export type CoverId = "java-core" | "java-concurrency" | "database" | "spring" | "system-design" | "docker-devops" | "all";
 
-// Nét và mảng tô là class (.nb-ink, .nb-soft, .nb-thin trong notebook.css): thuộc tính SVG không nhận var() ở mọi trình duyệt.
+const BOOK_IDS = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops"] as const;
 
-// Hình vẽ trong ô 120×120 (gốc toạ độ ở góc trên trái của vùng vẽ).
+// Hình vẽ trong ô 120×120 (gốc toạ độ ở góc trên trái của vùng vẽ). Mảng tô / nét là class (.nb-f-*, .nb-s-* trong notebook.css).
 const MOTIFS: Record<CoverId, ReactNode> = {
   "java-core": (
     <>
-      <rect x="62" y="14" width="40" height="34" className="nb-soft" />
-      <path d="M62 26h40M62 36h40" className="nb-ink" />
-      <path d="M24 58h52v26a18 18 0 0 1-18 18H42a18 18 0 0 1-18-18z" className="nb-soft" />
-      <path d="M76 64h6a10 10 0 0 1 0 20h-8" className="nb-ink" />
-      <path d="M16 108h76" className="nb-ink" />
-      <path d="M38 50c-4-5 4-8 0-14M52 50c-4-5 4-8 0-14" className="nb-ink" />
+      <rect x="62" y="8" width="44" height="40" className="nb-f-light" />
+      <rect x="62" y="8" width="44" height="12" className="nb-f-deep" />
+      <path d="M70 30h28M70 39h20" className="nb-s-deep nb-s-thin" />
+      <path d="M34 46c-5-6 5-10 0-17M48 46c-5-6 5-10 0-17" className="nb-s-light nb-s-thin" />
+      <path d="M78 62h5a12 12 0 0 1 0 24h-7" className="nb-s-cream" />
+      <path d="M20 54h58v28a22 22 0 0 1-22 22H42a22 22 0 0 1-22-22z" className="nb-f-cream" />
+      <rect x="20" y="66" width="58" height="9" className="nb-f-light" />
+      <rect x="10" y="106" width="78" height="8" rx="4" className="nb-f-deep" />
     </>
   ),
   "java-concurrency": (
     <>
-      <path d="M14 30c14-6 28 6 42 0s28-6 42 0" className="nb-ink" />
-      <path d="M14 60c14-6 28 6 42 0s28-6 42 0" className="nb-ink" />
-      <path d="M14 90c14-6 28 6 42 0s28-6 42 0" className="nb-ink" />
-      <path d="M92 24l8 6-8 6M92 54l8 6-8 6M92 84l8 6-8 6" className="nb-ink" />
-      <rect x="50" y="18" width="12" height="84" className="nb-soft" />
+      <path d="M8 28c14-8 28 8 42 0s28-8 42 0" className="nb-s-cream" />
+      <path d="M8 60c14-8 28 8 42 0s28-8 42 0" className="nb-s-light" />
+      <path d="M8 92c14-8 28 8 42 0s28-8 42 0" className="nb-s-cream" />
+      <path d="M100 20l10 8-10 8M100 84l10 8-10 8" className="nb-s-cream" />
+      <path d="M100 52l10 8-10 8" className="nb-s-light" />
+      <rect x="49" y="10" width="18" height="100" rx="3" className="nb-f-deep" />
+      <rect x="54" y="18" width="8" height="84" className="nb-f-pale" />
     </>
   ),
   database: (
     <>
-      <path d="M14 30v52c0 7 13 12 28 12s28-5 28-12V30" className="nb-soft" />
-      <ellipse cx="42" cy="30" rx="28" ry="10" className="nb-soft" />
-      <path d="M14 48c0 7 13 12 28 12s28-5 28-12M14 66c0 7 13 12 28 12s28-5 28-12" className="nb-ink" />
-      <circle cx="94" cy="40" r="7" className="nb-soft" />
-      <circle cx="82" cy="72" r="6" className="nb-soft" />
-      <circle cx="106" cy="72" r="6" className="nb-soft" />
-      <path d="M90 46l-5 20M98 46l5 20M76 92h36" className="nb-ink" />
+      <path d="M8 26v58c0 8 14 14 32 14s32-6 32-14V26z" className="nb-f-cream" />
+      <path d="M8 46c0 8 14 14 32 14s32-6 32-14M8 66c0 8 14 14 32 14s32-6 32-14" className="nb-s-c nb-s-thin" />
+      <ellipse cx="40" cy="26" rx="32" ry="12" className="nb-f-light" />
+      <path d="M93 42l-11 28M97 42l11 28" className="nb-s-cream nb-s-thin" />
+      <circle cx="95" cy="36" r="10" className="nb-f-light" />
+      <circle cx="80" cy="76" r="9" className="nb-f-cream" />
+      <circle cx="110" cy="76" r="9" className="nb-f-pale" />
+      <rect x="70" y="98" width="50" height="7" rx="3.5" className="nb-f-deep" />
     </>
   ),
   spring: (
     <>
-      <path d="M22 98C20 52 52 20 100 18c2 48-30 80-78 80z" className="nb-soft" />
-      <path d="M22 98C46 74 66 54 92 28" className="nb-ink" />
-      <path d="M44 76l-2-20M58 62l-1-20M72 48l-2-14M44 76l20 2M58 62l20 2M72 48l16 1" className="nb-ink" />
-      <path d="M22 98l-8 10" className="nb-ink" />
+      <path d="M14 104C2 90 2 66 16 52c12 16 12 36-2 52z" className="nb-f-light" />
+      <path d="M22 100C20 52 54 16 108 12c2 52-32 88-86 88z" className="nb-f-cream" />
+      <path d="M22 100C46 76 68 54 98 24" className="nb-s-c nb-s-thin" />
+      <path d="M46 76l-2-20M62 60l-1-20M78 44l-2-14M46 76l20 2M62 60l20 2M78 44l16 1" className="nb-s-light nb-s-thin" />
+      <path d="M22 100l-10 12" className="nb-s-deep" />
     </>
   ),
   "system-design": (
     <>
-      <rect x="40" y="10" width="40" height="26" className="nb-soft" />
-      <rect x="8" y="80" width="40" height="26" className="nb-soft" />
-      <rect x="72" y="80" width="40" height="26" className="nb-soft" />
-      <path d="M60 36v18M60 54H28v22M60 54h32v22" className="nb-ink" />
-      <path d="M23 70l5 7 5-7M87 70l5 7 5-7" className="nb-ink" />
-      <path d="M48 93h24" className="nb-ink" strokeDasharray="4 5" />
+      <path d="M60 40v16M60 56H28v18M60 56h32v18" className="nb-s-cream" />
+      <path d="M21 68l7 8 7-8M85 68l7 8 7-8" className="nb-s-cream" />
+      <rect x="36" y="8" width="48" height="32" className="nb-f-cream" />
+      <rect x="44" y="18" width="32" height="6" className="nb-f-light" />
+      <rect x="4" y="80" width="46" height="30" className="nb-f-light" />
+      <rect x="70" y="80" width="46" height="30" className="nb-f-pale" />
+      <path d="M52 95h16" className="nb-s-deep nb-s-thin" strokeDasharray="3 5" />
     </>
   ),
   "docker-devops": (
     <>
-      <rect x="16" y="62" width="28" height="24" className="nb-soft" />
-      <rect x="46" y="62" width="28" height="24" className="nb-soft" />
-      <rect x="76" y="62" width="28" height="24" className="nb-soft" />
-      <rect x="31" y="36" width="28" height="24" className="nb-soft" />
-      <rect x="61" y="36" width="28" height="24" className="nb-soft" />
-      <rect x="46" y="10" width="28" height="24" className="nb-soft" />
-      <path d="M25 66v16M35 66v16M55 66v16M65 66v16M85 66v16M95 66v16M40 40v16M50 40v16M70 40v16M80 40v16M55 14v16M65 14v16" className="nb-ink nb-thin" />
-      <path d="M8 102c10-6 20 6 30 0s20-6 30 0 20 6 30 0 14-4 18-2" className="nb-ink" />
+      <rect x="10" y="58" width="32" height="28" className="nb-f-cream" />
+      <rect x="44" y="58" width="32" height="28" className="nb-f-light" />
+      <rect x="78" y="58" width="32" height="28" className="nb-f-cream" />
+      <rect x="27" y="28" width="32" height="28" className="nb-f-light" />
+      <rect x="61" y="28" width="32" height="28" className="nb-f-pale" />
+      <rect x="44" y="0" width="32" height="26" className="nb-f-cream" />
+      <path
+        d="M21 64v16M31 64v16M55 64v16M65 64v16M89 64v16M99 64v16M38 34v16M48 34v16M72 34v16M82 34v16M55 6v14M65 6v14"
+        className="nb-s-c nb-s-thin"
+      />
+      <path d="M2 104c10-7 20 7 30 0s20-7 30 0 20 7 30 0 16-5 26-2" className="nb-s-light" />
     </>
   ),
+  // Trọn bộ: chồng sáu cuốn, mỗi cuốn đúng màu của nó (token theo data-nb-book của từng nhóm).
   all: (
     <>
-      <rect x="18" y="80" width="86" height="20" className="nb-soft" />
-      <rect x="24" y="58" width="78" height="20" className="nb-soft" />
-      <rect x="14" y="36" width="82" height="20" className="nb-soft" />
-      <rect x="30" y="14" width="70" height="20" className="nb-soft" />
-      <path d="M30 80v20M36 58v20M26 36v20M42 14v20" className="nb-ink" />
-      <path d="M56 90h36M50 68h40M40 46h44M54 24h36" className="nb-ink nb-thin" />
+      {BOOK_IDS.map((id, index) => {
+        const y = 6 + index * 17;
+        const x = [14, 6, 18, 10, 4, 16][index];
+        const width = [92, 100, 86, 96, 104, 90][index];
+        return (
+          <g key={id} data-nb-book={id}>
+            <rect x={x} y={y} width={width} height="15" className="nb-f-light" />
+            <rect x={x} y={y} width="10" height="15" className="nb-f-deep" />
+            <rect x={x + width - 22} y={y + 5} width="14" height="5" className="nb-f-cream" />
+          </g>
+        );
+      })}
     </>
   ),
 };
 
-// Bìa đầy đủ (thẻ ở mục lục, đầu trang một cuốn): khung giấy 3:4 có dải lò xo, hình ở giữa.
+// Bìa đầy đủ (thẻ ở mục lục, đầu trang một cuốn): bìa 3:4 màu cuốn tràn hết, gáy đậm bên trái, hình ở giữa, nhãn kem phía dưới.
 export function NotebookCover({ id, className, title }: { id: CoverId; className?: string; title?: string }) {
-  const holes = Array.from({ length: 9 }, (_, index) => 14 + index * 17);
   return (
-    <svg viewBox="0 0 150 200" className={cn("nb-cover block", className)} role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
-      <rect x="1" y="1" width="148" height="198" className="nb-cover-paper" />
-      <path d="M26 1v198" className="nb-cover-margin" strokeDasharray="4 4" />
-      {holes.map((y) => (
-        <g key={y}>
-          <circle cx="16" cy={y} r="3.5" className="nb-cover-hole" />
-          <path d={`M2 ${y - 2}h12`} className="nb-cover-ring" />
-        </g>
-      ))}
-      <path d="M40 168h96M40 178h66" className="nb-ink nb-thin" opacity="0.5" />
-      <g transform="translate(30 30)">{MOTIFS[id]}</g>
+    <svg
+      viewBox="0 0 150 200"
+      data-nb-book={id}
+      className={cn("nb-cover block", className)}
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+    >
+      <rect width="150" height="200" className="nb-bg" />
+      <rect width="18" height="200" className="nb-spine" />
+      <path d="M0 22h18M0 178h18" className="nb-s-light nb-s-thin" />
+      <rect x="40" y="158" width="88" height="24" className="nb-f-cream" />
+      <rect x="48" y="166" width="44" height="8" className="nb-f-c" />
+      <g transform="translate(24 28)">{MOTIFS[id]}</g>
     </svg>
   );
 }
 
-// Icon vuông (đầu trang sổ, bản xuất ảnh): chỉ hình, không lò xo.
+// Icon vuông (dải đầu trang sổ, bản xuất ảnh): chỉ hình, nằm trên nền màu của dải.
 export function NotebookIcon({ id, className }: { id: CoverId; className?: string }) {
   return (
-    <svg viewBox="-4 -4 128 128" className={cn("nb-cover block", className)} aria-hidden>
+    <svg viewBox="-4 -4 128 128" data-nb-book={id} className={cn("nb-cover block", className)} aria-hidden>
       {MOTIFS[id]}
     </svg>
   );

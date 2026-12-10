@@ -40,7 +40,7 @@ function Toc({ notebook, text }: { notebook: LocalNotebook; text: NotebookString
                 {page.index + 1}. {page.title} <span className="text-meta">({text.soon})</span>
               </span>
             ) : (
-              <a href={`#${page.id}`} className="inline-flex min-h-6 items-center font-medium text-primary underline-offset-4 hover:underline">
+              <a href={`#${page.id}`} className="nb-tint inline-flex min-h-6 items-center font-medium underline-offset-4 hover:underline">
                 {page.index + 1}. {page.title}
               </a>
             )}
@@ -76,15 +76,15 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
     ),
   );
   return (
-    <div className={handFont.variable}>
+    <div className={handFont.variable} data-nb-book={notebook.id}>
       <Link href={notebookHref(notebook.locale)} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" />
         {text.back}
       </Link>
-      <header className="mt-3 flex max-w-3xl items-start gap-5">
-        <NotebookCover id={notebook.id as CoverId} className="h-28 w-auto shrink-0 sm:h-36" />
+      <header className="nb-head-panel mt-3 flex max-w-3xl items-start gap-5 p-4 sm:p-5">
+        <NotebookCover id={notebook.id as CoverId} className="nb-cover-lift h-28 w-auto shrink-0 sm:h-36" />
         <div className="min-w-0">
-          <h1 className="text-title-sm text-foreground sm:text-title">{notebook.title}</h1>
+          <h1 className="nb-tint text-title-sm sm:text-title">{notebook.title}</h1>
           <p className="mt-2 text-lead text-muted-foreground">{notebook.summary}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
             <span>{text.pages(pageCount)}</span>
