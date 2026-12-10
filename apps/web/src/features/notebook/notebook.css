@@ -1,18 +1,106 @@
-/* Sổ tay (features/notebook): trang giấy ngà, dải lò xo bên trái, mực navy, tiêu đề viết tay, hai cột khối đánh số,
-   chân trang hai khung nét đứt. Ngoại lệ có chủ ý của DESIGN.md (chủ dự án chọn dáng "trang sổ" 09/12/2026):
-   chỉ dùng trong .nb-sheet, không đem ra màn khác. Bản xuất ảnh ([data-export]) luôn sáng, rộng 1080px. */
+/* Sổ tay (features/notebook): trang giấy ngà, dải lò xo bên trái, tiêu đề viết tay, hai cột khối đánh số, chân trang hai khung
+   nét đứt. Ngoại lệ có chủ ý của DESIGN.md (chủ dự án chọn dáng "trang sổ" 09/12/2026, đổi màu 10/12/2026: "sặc sỡ", mỗi cuốn
+   một màu nhận ra ngay): chỉ dùng trong .nb-sheet / .nb-cover / thẻ mục lục Sổ tay, không đem ra màn khác.
+   Bản xuất ảnh ([data-export]) luôn sáng, rộng 1080px. */
+
+/* Màu riêng từng cuốn: token ở MỘT chỗ này. Gắn data-nb-book="<id>" lên phần tử, mọi thứ bên trong lấy theo.
+   --nb-c     màu chính: nền bìa, dải đầu trang sổ, số khối (chữ trắng trên nó ≥ 4.5:1)
+   --nb-deep  gáy bìa, chi tiết đậm trong hình
+   --nb-light / --nb-pale  hai sắc nhạt cho hình phẳng trên bìa (cùng --nb-cream)
+   --nb-soft  nền vùng bìa trên thẻ mục lục và khung đầu trang một cuốn
+   --nb-tint  chữ / nét màu trên giấy và trên card (≥ 4.5:1 trên --card, giấy ngà và --nb-soft) */
+[data-nb-book] {
+  --nb-cream: #fffaf0;
+  --nb-soft: var(--nb-pale);
+}
+[data-nb-book="java-core"] {
+  --nb-c: #c2410c;
+  --nb-deep: #7c2d12;
+  --nb-light: #fdba74;
+  --nb-pale: #ffedd5;
+  --nb-tint: #9a3412;
+}
+[data-nb-book="java-concurrency"] {
+  --nb-c: #6d28d9;
+  --nb-deep: #3b0f7a;
+  --nb-light: #c4b5fd;
+  --nb-pale: #ede9fe;
+  --nb-tint: #5b21b6;
+}
+[data-nb-book="database"] {
+  --nb-c: #0f766e;
+  --nb-deep: #0b3f3b;
+  --nb-light: #5eead4;
+  --nb-pale: #ccfbf1;
+  --nb-tint: #115e59;
+}
+[data-nb-book="spring"] {
+  --nb-c: #15803d;
+  --nb-deep: #0f3d20;
+  --nb-light: #86efac;
+  --nb-pale: #dcfce7;
+  --nb-tint: #166534;
+}
+[data-nb-book="system-design"] {
+  --nb-c: #be185d;
+  --nb-deep: #6b0f3a;
+  --nb-light: #f9a8d4;
+  --nb-pale: #fce7f3;
+  --nb-tint: #9d174d;
+}
+[data-nb-book="docker-devops"] {
+  --nb-c: #0369a1;
+  --nb-deep: #0a3b5c;
+  --nb-light: #7dd3fc;
+  --nb-pale: #e0f2fe;
+  --nb-tint: #075985;
+}
+[data-nb-book="all"] {
+  --nb-c: #1e40af;
+  --nb-deep: #172554;
+  --nb-light: #93c5fd;
+  --nb-pale: #dbeafe;
+  --nb-tint: #1e3a8a;
+}
+/* Nền tối: bìa giữ màu chính; chữ / nét màu sang sắc sáng, nền nhạt pha màu chính vào --card. Bản xuất ảnh không đổi. */
+.dark [data-nb-book]:not([data-export]):not([data-export] *) {
+  --nb-soft: color-mix(in oklab, var(--nb-c) 22%, var(--card));
+}
+.dark [data-nb-book="java-core"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #fdba74;
+}
+.dark [data-nb-book="java-concurrency"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #c4b5fd;
+}
+.dark [data-nb-book="database"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #5eead4;
+}
+.dark [data-nb-book="spring"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #86efac;
+}
+.dark [data-nb-book="system-design"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #f9a8d4;
+}
+.dark [data-nb-book="docker-devops"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #7dd3fc;
+}
+.dark [data-nb-book="all"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #93c5fd;
+}
 
 .nb-sheet {
   --nb-paper: #fbf8f0;
-  --nb-rule: rgb(30 64 175 / 0.07);
-  --nb-ink: #1e3a8a;
+  --nb-ink: var(--nb-tint);
+  --nb-rule: color-mix(in srgb, var(--nb-c) 8%, transparent);
   --nb-text: #1f2937;
   --nb-muted: #57534e;
-  --nb-line: rgb(30 58 138 / 0.28);
-  --nb-box: rgb(30 58 138 / 0.05);
+  --nb-line: color-mix(in srgb, var(--nb-c) 30%, transparent);
+  --nb-box: color-mix(in srgb, var(--nb-c) 6%, transparent);
   --nb-hole: #e7e2d6;
   --nb-ring: #9aa3b5;
   --nb-spiral: 2.75rem;
+  --nb-pad-y: 1.75rem;
+  --nb-pad-x: 1.75rem;
   position: relative;
   display: flex;
   background-color: var(--nb-paper);
@@ -27,71 +115,99 @@
 
 .dark .nb-sheet:not([data-export]) {
   --nb-paper: #131926;
-  --nb-rule: rgb(147 197 253 / 0.05);
-  --nb-ink: #93c5fd;
+  --nb-rule: color-mix(in srgb, var(--nb-light) 6%, transparent);
   --nb-text: #e6eaf3;
   --nb-muted: #a8b0c0;
-  --nb-line: rgb(147 197 253 / 0.3);
-  --nb-box: rgb(147 197 253 / 0.06);
+  --nb-line: color-mix(in srgb, var(--nb-light) 32%, transparent);
+  --nb-box: color-mix(in srgb, var(--nb-light) 7%, transparent);
   --nb-hole: #0b0f19;
   --nb-ring: #4b5568;
 }
 
-/* Bìa / icon (notebook-cover.tsx): cùng bộ màu với trang sổ, đổi theo nền tối (trừ bản xuất ảnh, luôn sáng). */
-.nb-sheet,
-.nb-cover {
-  --nb-box-strong: rgb(30 64 175 / 0.1);
+/* Bìa / icon (notebook-cover.tsx): hình phẳng nhiều mảng màu trên nền màu chính, gáy đậm hơn. Thuộc tính SVG không nhận var()
+   ở mọi trình duyệt nên mảng tô / nét là class. */
+.nb-bg {
+  fill: var(--nb-c);
 }
-.nb-cover {
-  --nb-paper: #fbf8f0;
-  --nb-ink: #1e3a8a;
-  --nb-line: rgb(30 58 138 / 0.28);
-  --nb-hole: #e7e2d6;
-  --nb-ring: #9aa3b5;
+.nb-spine {
+  fill: var(--nb-deep);
 }
-.dark .nb-cover:not([data-export] *) {
-  --nb-paper: #131926;
-  --nb-ink: #93c5fd;
-  --nb-line: rgb(147 197 253 / 0.3);
-  --nb-hole: #0b0f19;
-  --nb-ring: #4b5568;
-  --nb-box-strong: rgb(147 197 253 / 0.12);
+.nb-f-cream {
+  fill: var(--nb-cream);
 }
-.dark .nb-sheet:not([data-export]) {
-  --nb-box-strong: rgb(147 197 253 / 0.12);
+.nb-f-light {
+  fill: var(--nb-light);
 }
-.nb-ink {
+.nb-f-pale {
+  fill: var(--nb-pale);
+}
+.nb-f-deep {
+  fill: var(--nb-deep);
+}
+.nb-f-c {
+  fill: var(--nb-c);
+}
+.nb-s-cream,
+.nb-s-light,
+.nb-s-deep,
+.nb-s-c {
   fill: none;
-  stroke: var(--nb-ink);
-  stroke-width: 2.5;
+  stroke-width: 6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.nb-thin {
-  stroke-width: 1.5;
+.nb-s-cream {
+  stroke: var(--nb-cream);
 }
-.nb-soft {
-  fill: var(--nb-box-strong);
-  stroke: var(--nb-ink);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
+.nb-s-light {
+  stroke: var(--nb-light);
 }
-.nb-cover-paper {
-  fill: var(--nb-paper);
-  stroke: var(--nb-line);
-  stroke-width: 2;
+.nb-s-deep {
+  stroke: var(--nb-deep);
 }
-.nb-cover-margin {
-  stroke: var(--nb-line);
-  stroke-width: 1.5;
+.nb-s-c {
+  stroke: var(--nb-c);
 }
-.nb-cover-hole {
-  fill: var(--nb-hole);
+.nb-s-thin {
+  stroke-width: 3.5;
 }
-.nb-cover-ring {
-  stroke: var(--nb-ring);
-  stroke-width: 2.5;
-  stroke-linecap: round;
+/* Cuốn "Sắp ra": vẫn màu, chỉ dịu đi. */
+.nb-cover-soon {
+  filter: saturate(0.78);
+}
+/* Bìa trên thẻ / đầu trang: bóng cứng lệch, màu gáy (không bóng mờ). */
+.nb-cover-lift {
+  filter: drop-shadow(5px 5px 0 color-mix(in srgb, var(--nb-deep) 28%, transparent));
+}
+.nb-cover-lift.nb-cover-soon {
+  filter: saturate(0.78) drop-shadow(5px 5px 0 color-mix(in srgb, var(--nb-deep) 22%, transparent));
+}
+
+/* Thẻ mục lục và khung đầu trang một cuốn. */
+.nb-card-top {
+  background: var(--nb-soft);
+  border-bottom: 1px solid color-mix(in srgb, var(--nb-c) 22%, transparent);
+}
+.nb-card:hover {
+  border-color: var(--nb-c);
+}
+.nb-tint {
+  color: var(--nb-tint);
+}
+.nb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+.nb-chip::before {
+  content: "";
+  width: 0.625rem;
+  height: 0.625rem;
+  background: var(--nb-c);
+}
+.nb-head-panel {
+  background: var(--nb-soft);
+  border: 1px solid color-mix(in srgb, var(--nb-c) 22%, transparent);
 }
 
 /* Dải lò xo: lỗ đục + vòng thép, lặp mỗi 28px. */
@@ -120,7 +236,16 @@
   container-type: inline-size;
   flex: 1;
   min-width: 0;
-  padding: 1.75rem 1.75rem 1.25rem;
+  padding: var(--nb-pad-y) var(--nb-pad-x) 1.25rem;
+}
+
+/* Dải đầu trang: nền màu chính của cuốn tràn hết bề ngang thân trang, gáy đậm phía dưới, chữ trắng. */
+.nb-band {
+  margin: calc(var(--nb-pad-y) * -1) calc(var(--nb-pad-x) * -1) 0;
+  padding: 1.25rem var(--nb-pad-x) 1.1rem;
+  background: var(--nb-c);
+  border-bottom: 5px solid var(--nb-deep);
+  color: #fff;
 }
 
 .nb-hand {
@@ -132,22 +257,22 @@
 .nb-title {
   font-size: var(--text-display);
   line-height: 1.1;
-  color: var(--nb-ink);
+  color: #fff;
 }
 
 .nb-subject {
   display: inline-block;
   margin-top: 0.25rem;
   padding-bottom: 2px;
-  border-bottom: 2px solid var(--nb-ink);
+  border-bottom: 2px solid #fff;
   font-size: var(--text-heading);
   line-height: 1.25;
-  color: var(--nb-ink);
+  color: #fff;
 }
 
 .nb-page-no {
   font-size: var(--text-lead);
-  color: var(--nb-muted);
+  color: #fff;
 }
 
 /* Khối đánh số: hai cột từ 40rem bề ngang của trang (container), đọc dọc từng cột như vở. */
@@ -182,11 +307,11 @@
   justify-content: center;
   width: 1.75rem;
   height: 1.75rem;
-  border: 1.5px solid var(--nb-ink);
   border-radius: 9999px;
+  background: var(--nb-c);
   font-size: var(--text-lead);
   line-height: 1;
-  color: var(--nb-ink);
+  color: #fff;
 }
 
 .nb-heading {
@@ -411,6 +536,8 @@
 @media (max-width: 639px) {
   .nb-sheet {
     --nb-spiral: 1.25rem;
+    --nb-pad-y: 1.25rem;
+    --nb-pad-x: 1rem;
   }
   .nb-spiral {
     background-size:
@@ -418,7 +545,7 @@
       70% 28px;
   }
   .nb-body {
-    padding: 1.25rem 1rem 1rem;
+    padding-bottom: 1rem;
   }
   .nb-title {
     font-size: var(--text-title);
@@ -431,8 +558,12 @@
   min-height: 1350px;
   border: none;
 }
+.nb-sheet[data-export] {
+  --nb-pad-y: 2.5rem;
+  --nb-pad-x: 2.75rem;
+}
 .nb-sheet[data-export] .nb-body {
-  padding: 2.5rem 2.75rem 2rem;
+  padding-bottom: 2rem;
 }
 .nb-sheet[data-export] .nb-key,
 .nb-sheet[data-export] .nb-points,
