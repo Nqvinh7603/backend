@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shouldAutoCreate } from "./checkout-flow";
-import { accessNote, canWork, featureAccessPath, spendsTrial, type FeatureAccess } from "./entitlements";
+import { accessLink, accessNote, canWork, featureAccessPath, guestTrialNote, spendsTrial, type FeatureAccess } from "./entitlements";
 import { defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines } from "./max";
 import { cheapestPlan, effectivePrice, proPlansOnly, type ProPlan, type ProStatus } from "./types";
 import { orderNote, planPrice, type VoucherQuote } from "./voucher";
@@ -84,8 +84,31 @@ describe("feature access helper (Entitlements.canUse on the web)", () => {
     expect(canWork(past)).toBe(false);
     expect(accessNote("en", past)).toContain("review your work");
   });
-  it("given no trial left, then locked with an upgrade note; projects say Max only", () => {
-    expect(accessNote("vi", access({ allowed: false, reason: "LOCKED", trialsUsed: 3, trialsLimit: 3, trialsLeft: 0 }))).toBe("Bạn đã dùng hết 3 lượt thử. Mở Pro Max để làm mọi bài.");
+  const freeLocked = access({ allowed: false, reason: "LOCKED", trialsUsed: 1, trialsLimit: 1, trialsLeft: 0 });
+  const proLocked = access({ allowed: false, reason: "LOCKED", trialsUsed: 3, trialsLimit: 3, trialsLeft: 0 });
+  it("given a free member out of trials before Max launches, when the note is drawn, then it invites to Pro with a link to /me/pro", () => {
+    expect(accessNote("vi", freeLocked)).toBe("Bạn đã dùng hết lượt thử. Lên Pro để có 3 lượt mỗi loại.");
+    expect(accessNote("en", freeLocked)).toBe("You used your free trial. Get Pro for 3 trials of each kind.");
+    expect(accessLink("vi", freeLocked)).toEqual({ href: "/me/pro/", label: "Lên Pro" });
+  });
+  it("given a Pro member out of trials before Max launches, when the note is drawn, then Max is coming soon and nothing to buy", () => {
+    expect(accessNote("vi", proLocked)).toBe("Bạn đã dùng hết 3 lượt thử của Pro. Pro Max (mở mọi bài) sắp ra mắt.");
+    expect(accessNote("en", proLocked)).toBe("You used all 3 Pro trials. Pro Max (every item) is coming soon.");
+    expect(accessLink("vi", proLocked)).toBeNull();
+  });
+  it("given Max launched, when anyone is out of trials, then the note and link open Pro Max", () => {
+    expect(accessNote("vi", freeLocked, true)).toBe("Bạn đã dùng hết 1 lượt thử. Mở Pro Max để làm mọi bài.");
+    expect(accessLink("en", proLocked, true)).toEqual({ href: "/me/pro/", label: "Get Pro Max" });
+  });
+  it("given a guest, then the note invites to sign in for 1 free item", () => {
+    expect(guestTrialNote("vi")).toBe("Đăng nhập để thử miễn phí 1 bài");
+    expect(guestTrialNote("en")).toBe("Sign in to try 1 item free");
+  });
+  it("given an allowed item, then no upgrade link", () => {
+    expect(accessLink("vi", access({}))).toBeNull();
+  });
+  it("given no trial left and Max launched, then locked with the Max note; projects say Max only", () => {
+    expect(accessNote("vi", proLocked, true)).toBe("Bạn đã dùng hết 3 lượt thử. Mở Pro Max để làm mọi bài.");
     expect(accessNote("vi", access({ allowed: false, reason: "LOCKED", trialsLimit: 0, trialsLeft: 0 }))).toBe("Phần này dành cho Pro Max.");
     expect(accessNote("vi", access({ reason: "MAX" }))).toBeNull();
   });

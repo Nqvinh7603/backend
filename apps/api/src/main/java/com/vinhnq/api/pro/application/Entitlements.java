@@ -18,8 +18,8 @@ import com.vinhnq.api.pro.domain.FeatureAccess;
  * Matrix (owner decision 09/12/2026): Free = 1 trial item per feature, Pro = 3, Max = everything, staff with the Pro
  * bypass = everything. A trial is spent when an item is first started; opening it again spends nothing. Full projects
  * have no trial. When Max ends, items started with it stay open read-only (or continue as a trial while trials are
- * left). Before Max is launched (owner switch) only staff get in ({@code NOT_LAUNCHED} for everyone else), which is
- * today's owner-only Review PR behaviour.
+ * left). Trials do not wait for the Max launch switch (10/12/2026): Free and Pro members can try items before Max
+ * is sold; who sees a feature at all is its feature flag (/admin/access).
  */
 public interface Entitlements {
 
