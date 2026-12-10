@@ -1,4 +1,4 @@
--- V54: finer permissions derived from the admin endpoints, two more built-in roles. Every role keeps exactly what it
+-- V57: finer permissions derived from the admin endpoints, two more built-in roles. Every role keeps exactly what it
 -- could do before: a new permission is granted to each role that held the coarse one it was split from.
 
 insert into permission (key, description) values

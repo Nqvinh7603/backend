@@ -8,14 +8,14 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** V54 splits coarse permissions: every role keeps exactly what it could do before. */
+/** V57 splits coarse permissions: every role keeps exactly what it could do before. */
 class PermissionSplitMigrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	DataSource dataSource;
 
 	@Test
-	void givenACustomRoleOnV53_whenMigratingToV54_thenItGetsTheSplitPermissionsAndNothingOwnerOnly() {
+	void givenACustomRoleOnV53_whenMigratingToV57_thenItGetsTheSplitPermissionsAndNothingOwnerOnly() {
 		String schema = "split_" + System.nanoTime();
 		String s = schema + ".";
 		flyway(schema, "53").migrate();

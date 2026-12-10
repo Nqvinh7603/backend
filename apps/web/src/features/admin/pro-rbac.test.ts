@@ -5,11 +5,11 @@ import { ADMIN_PERMISSIONS, visibleTabs } from "./sections";
 const approver: Actor = { id: 2, role: "ADMIN", roleRank: 80, permissions: ["members.approve"] };
 
 describe("Pro admin sections", () => {
-  it("Given members.approve only, Then Orders but not Plans or Alerts (they need plans.manage and orders.view since V54)", () => {
+  it("Given members.approve only, Then Orders but not Plans or Alerts (they need plans.manage and orders.view since V57)", () => {
     expect(visibleTabs(approver, "orders")).toEqual(["orders"]);
     expect(visibleTabs(approver, "settings")).toEqual([]);
   });
-  it("Given orders.view and plans.manage (what V54 gives every members.approve role), Then Orders, Plans and Alerts", () => {
+  it("Given orders.view and plans.manage (what V57 gives every members.approve role), Then Orders, Plans and Alerts", () => {
     const staff = { id: 4, permissions: ["members.approve", "orders.view", "plans.manage"] };
     expect(visibleTabs(staff, "orders")).toEqual(["orders"]);
     expect(visibleTabs(staff, "settings")).toEqual(["plans", "alerts"]);
