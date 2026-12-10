@@ -42,7 +42,9 @@ function linkVoucher() {
 }
 
 // Không có ?voucher= mà đang có mã tự áp (cùng danh sách PaymentService.AUTO_VOUCHERS): điền sẵn luôn, khỏi đi tìm mã.
+// Lúc prerender (không có window) trả "" như linkVoucher: Next chặn đọc Date.now() khi dựng sẵn trang.
 function requestedVoucher() {
+  if (typeof window === "undefined") return "";
   return linkVoucher() || autoVoucher() || "";
 }
 
