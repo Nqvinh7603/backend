@@ -64,7 +64,7 @@ public abstract class IntegrationTestSupport {
 		setSignupMode(SignupMode.OPEN);
 	}
 
-	/** Feature flags are global state too: back to the V53 seed after every test. */
+	/** Feature flags are global state too: back to the V56 seed after every test. */
 	@AfterEach
 	void resetFeatureFlags() {
 		jdbc.update("update feature_flag set audience = case when key in ('review_pr', 'incident_labs', 'notebook') then 'OWNER' else 'STAFF' end, "

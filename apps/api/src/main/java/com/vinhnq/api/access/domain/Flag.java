@@ -8,7 +8,7 @@ import java.util.Set;
 
 /**
  * The catalogue of unreleased features. Code checks a flag (it cannot check one that does not exist), so flags are
- * defined here and only their audience lives in the {@code feature_flag} table (seeded by Flyway V53; a test keeps
+ * defined here and only their audience lives in the {@code feature_flag} table (seeded by Flyway V56; a test keeps
  * both equal).
  * <p>
  * {@code launchAudience}: who gets it on launch. {@code envProperty}: the old launch switch; when it is {@code true}
