@@ -2,7 +2,6 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
-import { LOGO_PATHS, WORDMARK } from "@/features/brand/logo";
 
 // Ảnh chia sẻ 1200×630 (og:image) vẽ khi có người gọi, cache ở trình duyệt / CDN: câu hỏi phỏng vấn free và điểm trắc nghiệm.
 // Chỉ vẽ chữ công khai (tên câu, cấp độ, chủ đề, điểm), không bao giờ có đáp án. Font Inter đủ ba subset để có dấu tiếng Việt.
@@ -29,8 +28,7 @@ export function loadFonts() {
   return fonts;
 }
 
-// Dấu Reed Bars gộp một path (LOGO_PATHS trong features/brand/logo.tsx).
-export const LOGO = LOGO_PATHS.join(" ");
+export const LOGO = "M4 4h13v3.5H7.5v2.75H11v3.5H4z M13 10.25h7V20H7v-3.5h9.5v-2.75H13z";
 
 export type CardInput = { eyebrow: string; title: string; highlight?: string; footer: string };
 
@@ -41,10 +39,10 @@ export async function renderCard({ eyebrow, title, highlight, footer }: CardInpu
       <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", background: "#0f172a", color: "#e2e8f0", padding: "64px 72px", fontFamily: FONT_STACK }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <svg width="48" height="48" viewBox="0 0 24 24">
-            <rect width="24" height="24" fill="#1e40af" />
+            <rect width="24" height="24" rx="4.5" fill="#1e40af" />
             <path d={LOGO} fill="#fff" />
           </svg>
-          <span style={{ fontSize: 30, fontWeight: 700, color: "#fff", letterSpacing: "-0.035em" }}>{WORDMARK}</span>
+          <span style={{ fontSize: 30, fontWeight: 700, color: "#fff" }}>SteelReed</span>
           <span style={{ fontSize: 26, color: "#93c5fd", marginLeft: 12 }}>{eyebrow}</span>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
