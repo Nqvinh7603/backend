@@ -60,7 +60,11 @@ describe("notebook catalog", () => {
       notebook: { id: "spring" },
       page: { id: "ioc-di" },
     });
-    expect(notebookForTopic("devops")).toBeUndefined();
+    expect(notebookForTopic("devops")).toMatchObject({
+      notebook: { id: "docker-devops" },
+      page: { id: "images-containers" },
+    });
+    expect(notebookForTopic("web-api")).toBeUndefined();
   });
 });
 
