@@ -891,6 +891,7 @@ public class PaymentService implements PaymentConfirmation {
 			.map(row -> row.user() == null ? null : row.user().email())
 			.orElse(null);
 		return timelines.forOrder(order, email, List.of(com.vinhnq.api.mail.domain.MailKinds.PRO_ORDER_REMINDER,
+				com.vinhnq.api.mail.domain.MailKinds.PRO_ORDER_NUDGE,
 				com.vinhnq.api.mail.domain.MailKinds.PRO_PAYMENT_CONFIRMED));
 	}
 

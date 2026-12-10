@@ -1,6 +1,7 @@
 package com.vinhnq.api.pro.web;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.vinhnq.api.pro.application.OrderNudges;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.application.ProInboxService;
 import com.vinhnq.api.pro.application.ProAdminService;
@@ -82,6 +83,8 @@ class AdminProController {
 	private final ProInboxService inbox;
 
 	private final com.vinhnq.api.pro.application.MaxLaunchService launches;
+
+	private final OrderNudges nudges;
 
 	record Page<T>(List<T> items, String nextCursor) {
 
@@ -339,7 +342,7 @@ class AdminProController {
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef,
-			int bonusMonths, String tier, boolean lifetimeDiscount, String notebook) {
+			int bonusMonths, String tier, boolean lifetimeDiscount, String notebook, Instant nudgedAt) {
 	}
 
 	@GetMapping("/orders")
@@ -371,6 +374,15 @@ class AdminProController {
 	AdminOrderBody cancelOrder(@AuthenticationPrincipal SessionUser principal, @PathVariable String code,
 			@Valid @RequestBody CancelBody body) {
 		return mapper.order(payments.cancel(actor(principal), code.toUpperCase(Locale.ROOT), body.reason()));
+	}
+
+	/**
+	 * "Nhắc đơn": one transactional mail to the buyer of a PENDING order, at most once per order. 409 when the order
+	 * is not PENDING or was already nudged.
+	 */
+	@PostMapping("/orders/{code}/nudge")
+	AdminOrderBody nudge(@AuthenticationPrincipal SessionUser principal, @PathVariable String code) {
+		return mapper.order(nudges.nudge(actor(principal), code.toUpperCase(Locale.ROOT)));
 	}
 
 	record TimelineBody(Instant at, String kind, String detail) {
