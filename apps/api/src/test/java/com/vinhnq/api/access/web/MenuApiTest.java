@@ -25,7 +25,7 @@ class MenuApiTest extends IntegrationTestSupport {
 	private static final List<String> MAIN = List.of("today", "roadmap", "posts", "interview", "notebook", "level-test",
 			"simulations", "exercises", "incident-labs", "resources", "vocab");
 
-	/** Back to the V53 seed: the menu is global state. */
+	/** Back to the V56 seed: the menu is global state. */
 	@AfterEach
 	void resetMenu() {
 		jdbc.update("update menu_item set visible = true, badge = null, audience = 'EVERYONE', required_permission = null, "

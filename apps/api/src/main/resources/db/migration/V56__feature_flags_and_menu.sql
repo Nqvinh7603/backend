@@ -1,4 +1,4 @@
--- V53 (V49 skipped; V50-V52 belong to other branches). Who sees each unreleased feature, and the sidebar menu, move
+-- V56 (V49 skipped; V50-V52 belong to other branches). Who sees each unreleased feature, and the sidebar menu, move
 -- from env vars and code into two tables the owner edits in /admin/access. The Flag enum and the menu seed below are
 -- the catalogue: a test keeps the rows and the enum equal.
 

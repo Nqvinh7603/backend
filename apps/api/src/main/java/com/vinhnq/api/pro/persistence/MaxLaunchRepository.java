@@ -8,7 +8,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * When Max was first launched (pro_max_launch, one row) and the launch-offer voucher window. Whether Max is on sale
- * now is the {@code pro_max} feature flag (V53).
+ * now is the {@code pro_max} feature flag (V56).
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)

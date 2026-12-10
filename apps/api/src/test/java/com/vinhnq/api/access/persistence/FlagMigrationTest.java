@@ -8,14 +8,14 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** V53 keeps today's behaviour: a Max already launched by the old switch stays launched. */
+/** V56 keeps today's behaviour: a Max already launched by the old switch stays launched. */
 class FlagMigrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	DataSource dataSource;
 
 	@Test
-	void givenMaxLaunchedOnV52_whenMigratingToV53_thenTheFlagIsOpenToEveryone() {
+	void givenMaxLaunchedOnV52_whenMigratingToV56_thenTheFlagIsOpenToEveryone() {
 		String schema = "flags_" + System.nanoTime();
 		String s = schema + ".";
 		flyway(schema, "52").migrate();
