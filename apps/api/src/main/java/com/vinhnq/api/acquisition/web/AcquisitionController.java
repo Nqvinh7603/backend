@@ -38,7 +38,7 @@ class AcquisitionController {
 	}
 
 	@GetMapping("/api/admin/acquisition")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<Report> report(@RequestParam(defaultValue = "30") int days) {
 		int period = AcquisitionService.PERIODS.contains(days) ? days : 30;
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new Report(period, acquisition.stats(period)));

@@ -14,11 +14,14 @@ import { usePagedList } from "./use-paged-list";
 const COLUMNS = 4;
 
 // Nhật ký thao tác quản trị: ai làm gì, với ai, lúc nào. Mới nhất trước, phân trang ?page=&size= như bảng Người dùng.
-export function AuditPanel({ locale }: { locale: Locale }) {
+// prefixes: chỉ các thao tác bắt đầu bằng một trong số này (Phân quyền › Nhật ký: feature., menu., role., user., invite.).
+export function AuditPanel({ locale, prefixes = [] }: { locale: Locale; prefixes?: readonly string[] }) {
   const text = adminStrings(locale);
   const [params, setParams] = useUrlParams();
   const paging = readPaging(params);
-  const list = usePagedList<Page<AuditEntry>>(`/admin/audit?${new URLSearchParams(pagingQuery(paging))}`, paging, setParams, PAGE_DEFAULTS);
+  const query = new URLSearchParams(pagingQuery(paging));
+  prefixes.forEach((prefix) => query.append("prefix", prefix));
+  const list = usePagedList<Page<AuditEntry>>(`/admin/audit?${query}`, paging, setParams, PAGE_DEFAULTS);
   const page = list.data;
   const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { dateStyle: "medium", timeStyle: "short" });
 

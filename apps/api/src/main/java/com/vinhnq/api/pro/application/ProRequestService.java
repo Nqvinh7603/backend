@@ -83,7 +83,7 @@ public class ProRequestService {
 
 	@Transactional(readOnly = true)
 	public KeysetPage<AdminRequest> page(Actor actor, RequestStatus status, String q, String cursor) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		return KeysetPage.of(requests.page(status, q, KeysetPage.idCursor(cursor), KeysetPage.SIZE + 1),
 				KeysetPage.SIZE, r -> r.request().id());
 	}

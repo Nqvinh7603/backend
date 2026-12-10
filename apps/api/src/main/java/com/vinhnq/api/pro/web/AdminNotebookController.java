@@ -48,6 +48,7 @@ class AdminNotebookController {
 
 	/** Latest grants (at most {@link NotebookService#ADMIN_LIMIT}), of one member when {@code userId} is given. */
 	@GetMapping("/grants")
+	@PreAuthorize("hasAuthority('PERM_orders.view')")
 	List<GrantRow> grants(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) Long userId) {
 		return notebooks.grants(currentUser.actor(principal), userId).stream().map(GrantRow::of).toList();

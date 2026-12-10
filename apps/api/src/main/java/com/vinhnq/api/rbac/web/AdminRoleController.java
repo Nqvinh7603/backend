@@ -56,7 +56,9 @@ class AdminRoleController {
 	@GetMapping("/api/admin/permissions")
 	@PreAuthorize("hasAnyAuthority('PERM_roles.manage', 'PERM_roles.assign', 'PERM_invites.manage')")
 	List<PermissionResponse> permissions() {
-		return Arrays.stream(Permission.values()).map(p -> new PermissionResponse(p.key(), p.description())).toList();
+		return Arrays.stream(Permission.values())
+			.map(p -> new PermissionResponse(p.key(), p.description(), p.area().name(), p.ownerOnly()))
+			.toList();
 	}
 
 	@Operation(summary = "Create a custom role (rank below yours, only permissions you hold)")
@@ -108,7 +110,8 @@ class AdminRoleController {
 			@Min(0) @Max(99) Integer rank, List<String> permissions) {
 	}
 
-	record PermissionResponse(String key, String description) {
+	/** {@code area}: group in the role × permission matrix; {@code ownerOnly}: only the OWNER role ever holds it. */
+	record PermissionResponse(String key, String description, String area, boolean ownerOnly) {
 	}
 
 	record RoleResponse(long id, String key, String name, String description, int rank, boolean system,

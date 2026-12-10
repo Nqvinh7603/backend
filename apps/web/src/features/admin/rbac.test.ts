@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AdminRole } from "../api/client";
-import { assignableRoles, canModerateAuthor, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, maxGrantableRank, validateDraft, type Actor } from "./rbac";
+import { permissionGroups } from "./roles-panel";
+import { assignableRoles, canModerateAuthor, canChangeUserRole, canChangeUserStatus, canDeleteRole, canEditRole, canToggle, canViewPersonDetail, maxGrantableRank, toggled, validateDraft, type Actor } from "./rbac";
 
 const ALL = ["users.read", "users.manage", "roles.assign", "roles.manage", "invites.manage", "contributions.review", "settings.manage", "audit.read", "content.edit", "analytics.read", "newsletter.send", "content.manage"];
 const role = (key: string, rank: number, permissions: string[], system = true, members = 0): AdminRole => ({ id: rank, key, name: key, rank, system, permissions, members });
@@ -94,5 +95,39 @@ describe("comment moderation (mirrors ModerationPolicy)", () => {
     expect(canModerateAuthor(editor, { id: 9, rank: 80 })).toBe(false);
     expect(canModerateAuthor(editor, { id: 5, rank: 10 })).toBe(false);
     expect(canModerateAuthor({ ...editor, permissions: [] }, { id: 9, rank: 10 })).toBe(false);
+  });
+});
+
+describe("role × permission matrix", () => {
+  const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: [...ALL, "users.detail"] };
+  const admin: Actor = { id: 2, role: "ADMIN", roleRank: 80, permissions: ["roles.manage", "users.read"] };
+  const reviewer = role("REVIEWER", 30, ["contributions.review"], false);
+
+  it("Given the owner, Then system roles below OWNER are editable but OWNER, MEMBER and owner-only permissions are locked", () => {
+    expect(canToggle(owner, role("ADMIN", 80, []), { key: "users.read" })).toBe(true);
+    expect(canToggle(owner, role("OWNER", 100, ALL), { key: "users.read" })).toBe(false);
+    expect(canToggle(owner, role("MEMBER", 10, []), { key: "users.read" })).toBe(false);
+    expect(canToggle(owner, reviewer, { key: "users.detail", ownerOnly: true })).toBe(false);
+  });
+
+  it("Given an admin, Then only custom roles below them and only permissions they hold", () => {
+    expect(canToggle(admin, reviewer, { key: "users.read" })).toBe(true);
+    expect(canToggle(admin, reviewer, { key: "audit.read" })).toBe(false);
+    expect(canToggle(admin, role("ADMIN", 80, []), { key: "users.read" })).toBe(false);
+  });
+
+  it("Toggling adds or removes one key and keeps the list sorted", () => {
+    expect(toggled(["b", "c"], "a", true)).toEqual(["a", "b", "c"]);
+    expect(toggled(["a", "b"], "a", false)).toEqual(["b"]);
+  });
+
+  it("Rows are grouped by area in the API's order", () => {
+    const groups = permissionGroups([{ key: "audit.read", description: "", area: "ACCESS" }, { key: "users.read", description: "", area: "PEOPLE" }, { key: "x", description: "" }]);
+    expect(groups.map(([area]) => area)).toEqual(["PEOPLE", "ACCESS", "SYSTEM"]);
+  });
+
+  it("Person detail needs users.detail (owner-only), not the role name", () => {
+    expect(canViewPersonDetail(owner)).toBe(true);
+    expect(canViewPersonDetail({ id: 3, role: "OWNER", permissions: [] })).toBe(false);
   });
 });

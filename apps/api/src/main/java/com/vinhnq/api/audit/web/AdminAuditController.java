@@ -7,7 +7,9 @@ import com.vinhnq.api.shared.domain.PageResult;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import java.time.Instant;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -22,12 +24,17 @@ class AdminAuditController {
 
 	private final AuditService audit;
 
-	/** Numbered pages, newest first: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every entry. */
+	/**
+	 * Numbered pages, newest first: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every matching
+	 * entry. {@code prefix} (repeatable, at most 5): only actions starting with it, e.g. the access log of
+	 * /admin/access asks for {@code feature.}, {@code menu.}, {@code role.}, {@code user.}, {@code invite.}.
+	 */
 	@GetMapping("/api/admin/audit")
 	@PreAuthorize("hasAuthority('PERM_audit.read')")
 	PageResult<AuditResponse> page(@RequestParam(defaultValue = "0") @Min(0) int page,
-			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
-		return audit.page(page, size).map(AuditResponse::from);
+			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size,
+			@RequestParam(required = false) List<@Pattern(regexp = "[a-z]{1,24}\\.?") String> prefix) {
+		return audit.page(page, size, prefix == null ? List.of() : prefix).map(AuditResponse::from);
 	}
 
 	record AuditResponse(long id, Long actorId, String actorEmail, String action, String target, @JsonRawValue String detail,

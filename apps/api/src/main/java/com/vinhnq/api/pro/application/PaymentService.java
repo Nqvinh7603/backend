@@ -555,7 +555,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional(readOnly = true)
 	public KeysetPage<AdminOrder> page(Actor actor, OrderStatus status, String q, String cursor) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		return KeysetPage.of(payments.page(status, q, KeysetPage.idCursor(cursor), KeysetPage.SIZE + 1),
 				KeysetPage.SIZE, o -> o.order().id());
 	}
@@ -757,7 +757,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional(readOnly = true)
 	public List<Plan> plans(Actor actor) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		return payments.plans(clock.instant());
 	}
 
@@ -765,7 +765,7 @@ public class PaymentService implements PaymentConfirmation {
 	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	public Plan updatePlan(Actor actor, String code, String nameVi, String nameEn, int priceVnd, int months,
 			boolean active) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		Plan current = payments.plan(code, clock.instant()).orElseThrow(() -> new NotFoundException("No plan " + code));
 		// A day-based plan keeps its days (not editable here) and months 0, whatever the form sent.
 		if (current.dayBased()) {
@@ -783,14 +783,14 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional(readOnly = true)
 	public Promo promo(Actor actor) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		return payments.promo();
 	}
 
 	@Transactional
 	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
 	public Promo updatePromo(Actor actor, String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		if (planCode == null || payments.plan(planCode, clock.instant()).isEmpty()) {
 			throw new InvalidInputException("Unknown plan " + planCode);
 		}
@@ -884,7 +884,7 @@ public class PaymentService implements PaymentConfirmation {
 	 */
 	@Transactional(readOnly = true)
 	public List<com.vinhnq.api.pro.domain.OrderTimelineEntry> timeline(Actor actor, String code) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		PaymentOrder order = payments.findByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
 		String email = payments.adminByIds(List.of(order.id())).stream()
 			.findFirst()
@@ -899,7 +899,7 @@ public class PaymentService implements PaymentConfirmation {
 
 	@Transactional(readOnly = true)
 	public PageResult<BankTransfer> transfers(Actor actor, boolean openOnly, int page, int size) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		return transfers.page(openOnly, page, size);
 	}
 

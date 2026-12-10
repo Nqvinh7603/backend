@@ -59,13 +59,13 @@ class AdminPeopleController {
 	}
 
 	/**
-	 * Read-only activity summary of one account (support, abuse prevention), OWNER only: ROLE_OWNER, which only
-	 * OWNER_EMAILS can hold. Admins and editors get 403 even with users.read. Every view is audited
+	 * Read-only activity summary of one account (support, abuse prevention), OWNER only: users.detail is
+	 * owner-only (OWNER comes only from OWNER_EMAILS). Admins and editors get 403 even with users.read. Every view is audited
 	 * ({@code people.detail.view}, target {@code user:<id>}). {@code lang} (vi, en) picks catalog titles. 404 when the
 	 * user does not exist.
 	 */
 	@GetMapping("/api/admin/people/{id}/detail")
-	@PreAuthorize("hasRole('OWNER')")
+	@PreAuthorize("hasAuthority('PERM_users.detail')")
 	PersonDetail detail(@AuthenticationPrincipal SessionUser principal, @PathVariable long id,
 			@RequestParam(defaultValue = "vi") String lang) {
 		return details.view(principal.id(), id, "en".equalsIgnoreCase(lang) ? "en" : "vi");

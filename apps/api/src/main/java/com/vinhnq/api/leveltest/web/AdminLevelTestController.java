@@ -47,7 +47,7 @@ class AdminLevelTestController {
 
 	@Operation(summary = "Attempts newest first (keyset `before` = last id), optionally only flagged ones")
 	@GetMapping("/api/admin/level-test/attempts")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<AttemptsPage> attempts(@RequestParam(defaultValue = "false") boolean flagged,
 			@RequestParam(required = false) Long before) {
 		List<LevelTest.AdminRow> rows = board.adminPage(flagged, before, PAGE + 1);
@@ -57,7 +57,7 @@ class AdminLevelTestController {
 
 	@Operation(summary = "The weekly board of the week starting `week` (a Monday, Vietnam), staff excluded")
 	@GetMapping("/api/admin/level-test/board")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<BoardResponse> board(@RequestParam(required = false) String week) {
 		LocalDate start;
 		try {
@@ -71,7 +71,7 @@ class AdminLevelTestController {
 	}
 
 	@GetMapping("/api/admin/level-test/prizes")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<List<LevelTest.Prize>> prizes() {
 		return noStore(board.prizes(60));
 	}

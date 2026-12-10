@@ -98,7 +98,7 @@ class GiftCodeController {
 
 	/** Newest first, numbered pages: {@code page} 0-based, {@code size} 1..1000; {@code total} counts every code. */
 	@GetMapping("/api/admin/pro/gifts")
-	@PreAuthorize("hasAuthority('PERM_members.approve')")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	PageResult<AdminGiftBody> list(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "" + PageResult.DEFAULT_SIZE) @Min(1) @Max(PageResult.MAX_SIZE) int size) {
@@ -106,7 +106,7 @@ class GiftCodeController {
 	}
 
 	@PostMapping("/api/admin/pro/gifts")
-	@PreAuthorize("hasAuthority('PERM_members.approve')")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	@ResponseStatus(HttpStatus.CREATED)
 	AdminGiftBody create(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody NewGiftBody body) {
 		return admin(gifts.create(currentUser.actor(principal),
@@ -116,7 +116,7 @@ class GiftCodeController {
 	}
 
 	@PostMapping("/api/admin/pro/gifts/{id}/deactivate")
-	@PreAuthorize("hasAuthority('PERM_members.approve')")
+	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	AdminGiftBody deactivate(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
 		return admin(gifts.deactivate(currentUser.actor(principal), id));
 	}

@@ -70,7 +70,7 @@ class AdminReferralController {
 	 * @param page 0-based page number; {@code total} counts every row of the same filter
 	 */
 	@GetMapping("/list")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<PageResult<ReferralBody>> list(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String q,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
@@ -81,7 +81,7 @@ class AdminReferralController {
 	}
 
 	@GetMapping("/{id}")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<ReferralBody> one(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
@@ -96,7 +96,7 @@ class AdminReferralController {
 	}
 
 	@GetMapping("/{id}/preview")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<PreviewBody> preview(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
 		ReferralGrant grant = admin.preview(currentUser.actor(principal), id);
 		PreviewBody body = grant == null ? new PreviewBody(false, 0, 0, null, false)

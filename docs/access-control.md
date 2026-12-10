@@ -54,7 +54,10 @@ erDiagram
 ```
 
 - `permission` và `feature_flag` là **danh mục do code định nghĩa** (`Permission.java`, `Flag.java`). Bảng chỉ giữ dữ liệu đổi được (ai có quyền, ai thấy cờ). Giao diện không tạo được quyền hay cờ mới, vì không có dòng code nào kiểm chúng. Test giữ enum và bảng khớp nhau.
-- Mỗi người **một vai trò** (`app_user.role_id`, có từ V5). Vai trò có hạng (`rank`) để chặn leo thang: chỉ quản lý được người và vai trò xếp dưới mình.
+- Mỗi người **một vai trò** (`app_user.role_id`, có từ V5; đây chính là bảng `user_role` với ràng buộc "tối đa một"). Không làm nhiều vai trò mỗi người vì hạng (`rank`) chặn leo thang theo *một* con số: chỉ quản lý được người và vai trò xếp dưới mình. Cần quyền ghép thì tạo vai trò tuỳ chỉnh.
+- Vai trò có sẵn (không xoá được): OWNER (100, mọi quyền, không sửa được, chỉ có qua `OWNER_EMAILS`), ADMIN (80), EDITOR (50), MODERATOR (40: kiểm duyệt bình luận, duyệt đóng góp), CONTRIBUTOR (20: sửa nội dung, đang dành sẵn), MEMBER (10: không có quyền quản trị). Vai trò tuỳ chỉnh tạo ở tab Vai trò.
+- Quyền tách theo endpoint (V57): `analytics.read` (hoạt động, nguồn, phễu, giới thiệu), `orders.view` (xem đơn, yêu cầu Pro, cảnh báo) tách khỏi `members.approve` (hành động), `plans.manage` (gói, mã giảm giá, mã quà). Vai trò nào có quyền cũ thì được thêm quyền mới, nên không ai mất gì.
+- `users.detail` và `users.impersonate` là quyền **chỉ của chủ sở hữu** (`ownerOnly`): server từ chối trao cho vai trò khác, kể cả khi chính OWNER bấm.
 - `menu_item` chỉ chứa nhóm Chính và Của tôi. Nhóm Quản trị suy ra từ quyền trong code (`features/admin/sections.ts`), để không ai ẩn được lối vào `/admin/access`.
 
 ## 3. Một request đi qua những gì
@@ -83,7 +86,7 @@ sequenceDiagram
 
 | Dữ liệu | Cách đọc | Hiệu lực sau khi sửa |
 | --- | --- | --- |
-| Vai trò, quyền | Mỗi request một query (không cache) | Request kế tiếp |
+| Vai trò, quyền | Mỗi request một query (không cache, không phiên bản) | Request kế tiếp, không cần đăng nhập lại |
 | Cờ, menu | Caffeine (`feature-flags`, `menu-items`), TTL 60 s | Request kế tiếp trên máy chủ đã sửa; tối đa 60 s trên máy chủ khác |
 
 Vì sao cache cờ mà không cache quyền? Cờ được đọc ở gần như mọi trang (menu, proxy) và đổi vài lần một tháng; quyền thì nhạy cảm, nên luôn đọc mới (một query theo khoá chính, rẻ).
@@ -100,6 +103,9 @@ Cache bị **xoá sau khi transaction commit** (`AfterCommit.clear`), không ph�
 - Mỗi cờ chỉ nhận các nhóm hợp lý với nó (Pro Max chỉ có Quản trị xem trước / Mọi người).
 - Cờ không có dòng trong bảng, hoặc mục menu trỏ tới cờ code không còn biết, thì **đóng**, không bao giờ mở nhầm.
 - Hạng vai trò chặn leo thang: không ai trao quyền mình không có, không ai sửa vai trò ngang hay trên mình, OWNER chỉ có qua `OWNER_EMAILS`.
+- **Không tự cắt đường về:** không ai sửa được vai trò của chính mình hay đổi vai trò của chính mình (`RbacPolicy.checkCanEdit`, `UserPolicy`).
+- **Luôn còn người quản lý quyền:** mọi thay đổi vai trò, quyền hay trạng thái người dùng mà để lại 0 người đang hoạt động có `roles.manage` thì bị từ chối và rollback (`RoleService.requireAccessManagerLeft`). OWNER có mọi quyền và không sửa được, nên chừng nào còn một chủ sở hữu thì luôn có đường về.
+- Mọi thay đổi vai trò, quyền, người dùng, lời mời, cờ, menu đều vào `audit_log`; tab Phân quyền › Nhật ký lọc đúng các thao tác đó (`GET /api/admin/audit?prefix=role.&prefix=feature.…`).
 
 ## 6. Thêm một cờ hay một quyền trong 3 bước
 

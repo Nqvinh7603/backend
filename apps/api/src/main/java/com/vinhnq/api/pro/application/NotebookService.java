@@ -86,7 +86,7 @@ public class NotebookService {
 
 	@Transactional(readOnly = true)
 	public List<NotebookGrant> grants(Actor actor, Long userId) {
-		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
+		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
 		return notebooks.recent(userId, ADMIN_LIMIT);
 	}
 

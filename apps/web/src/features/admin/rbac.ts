@@ -9,7 +9,7 @@ export const OWNER_RANK = 100;
 // Rank lớn nhất server nhận cho vai trò tạo qua API (@Max(99)).
 export const MAX_CUSTOM_RANK = 99;
 // Hạng mặc định của vai trò hệ thống, dùng khi /api/me cũ chưa trả rank.
-const SYSTEM_RANKS: Record<string, number> = { OWNER: 100, ADMIN: 80, EDITOR: 50, MEMBER: 10 };
+const SYSTEM_RANKS: Record<string, number> = { OWNER: 100, ADMIN: 80, EDITOR: 50, MODERATOR: 40, CONTRIBUTOR: 20, MEMBER: 10 };
 // OWNER và MEMBER cố định hẳn; ADMIN và EDITOR chỉ OWNER sửa được quyền (hạng vẫn giữ).
 const FIXED_SYSTEM_ROLES = ["OWNER", "MEMBER"];
 
@@ -88,9 +88,23 @@ export function canModerateAuthor(actor: Actor, author: { id: number; rank: numb
   return has(actor, "comments.moderate") && author.id !== actor.id && author.rank < rankOf(actor);
 }
 
-// Chi tiết người dùng (GET /api/admin/people/{id}/detail): chỉ OWNER (ROLE_OWNER, chỉ OWNER_EMAILS giữ được), admin cũng không.
+// Chi tiết người dùng (GET /api/admin/people/{id}/detail): quyền users.detail, chỉ vai trò OWNER giữ được (ownerOnly).
 export function canViewPersonDetail(actor: Actor | null | undefined) {
-  return actor?.role === "OWNER";
+  return has(actor, "users.detail");
+}
+
+// Ô của ma trận vai trò × quyền sửa được khi: sửa được vai trò đó, quyền không chỉ dành cho OWNER, và mình đang có quyền đó
+// (server: RbacPolicy.requireNoOwnerOnly, requireHeld).
+export function canToggle(actor: Actor, role: AdminRole, permission: { key: string; ownerOnly?: boolean }) {
+  return canEditRole(actor, role) && !permission.ownerOnly && has(actor, permission.key);
+}
+
+// Bật / tắt một quyền của vai trò: danh sách quyền mới, giữ thứ tự chữ cái như API trả.
+export function toggled(permissions: readonly string[], key: string, isOn: boolean) {
+  const next = new Set(permissions);
+  if (isOn) next.add(key);
+  else next.delete(key);
+  return [...next].sort();
 }
 
 // Pro (ProPolicy ở API): cần members.approve, không phải chính mình, người kia xếp hạng dưới mình.

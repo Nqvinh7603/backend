@@ -26,7 +26,7 @@ class AdminSummaryController {
 
 	/** Numbers the caller may not see are {@code null}. Counts may be up to 30 s old. */
 	@GetMapping("/api/admin/summary")
-	@PreAuthorize("hasAnyAuthority('PERM_members.approve', 'PERM_comments.moderate', 'PERM_contributions.review', 'PERM_users.read')")
+	@PreAuthorize("hasAnyAuthority('PERM_orders.view', 'PERM_members.approve', 'PERM_comments.moderate', 'PERM_contributions.review', 'PERM_users.read')")
 	ResponseEntity<AdminSummary> get(Authentication authentication) {
 		Set<String> permissions = authentication.getAuthorities()
 			.stream()

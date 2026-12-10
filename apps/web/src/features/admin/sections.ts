@@ -21,13 +21,13 @@ type TabDef = { key: string; area: AdminArea; path: string; permissions: readonl
 // Thứ tự trong mảng là thứ tự tab; tab đầu của mỗi trang nằm ở URL gốc của trang. Tổng quan (khoá "overview", /admin/)
 // mở được với bất kỳ quyền quản trị nào.
 export const ADMIN_TABS = [
-  { key: "activity", area: "overview", path: "/admin/activity/", permissions: ["users.read"], sub: true },
-  { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["users.read"], sub: true },
-  { key: "referrals", area: "overview", path: "/admin/referrals/", permissions: ["users.read"], sub: true },
+  { key: "activity", area: "overview", path: "/admin/activity/", permissions: ["analytics.read"], sub: true },
+  { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["analytics.read"], sub: true },
+  { key: "referrals", area: "overview", path: "/admin/referrals/", permissions: ["analytics.read"], sub: true },
   // Kiểm tra trình độ (09/12/2026): bài có cờ gian lận, bảng xếp hạng tuần, giải và thu hồi giải. Mở từ khối phễu.
-  { key: "levelTest", area: "overview", path: "/admin/level-test/", permissions: ["users.read"], sub: true },
+  { key: "levelTest", area: "overview", path: "/admin/level-test/", permissions: ["analytics.read"], sub: true },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
-  { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
+  { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["orders.view", "members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
   { key: "contentStatus", area: "content", path: "/admin/content/status/", permissions: ["content.manage"] },
   // Email (07/12/2026): Tổng quan (hạn mức Resend, người nhận) · Tự động (bật/tắt, xem mẫu, gửi thử) · Chiến dịch (bản tin bài
@@ -39,10 +39,14 @@ export const ADMIN_TABS = [
   // Phân quyền (10/12/2026): ai thấy tính năng chưa ra mắt (thay biến môi trường + deploy) và menu sidebar.
   { key: "features", area: "access", path: "/admin/access/", permissions: ["features.manage"] },
   { key: "menu", area: "access", path: "/admin/access/menu/", permissions: ["menu.manage"] },
-  { key: "plans", area: "settings", path: "/admin/settings/", permissions: ["members.approve"] },
+  // Vai trò × quyền (ma trận sửa được) và nhật ký các thay đổi về quyền (10/12/2026).
+  { key: "roles", area: "access", path: "/admin/access/roles/", permissions: ["roles.manage", "roles.assign"] },
+  { key: "accessAudit", area: "access", path: "/admin/access/audit/", permissions: ["audit.read"] },
+  { key: "plans", area: "settings", path: "/admin/settings/", permissions: ["plans.manage"] },
   { key: "banner", area: "settings", path: "/admin/settings/banner/", permissions: ["settings.manage"] },
-  { key: "access", area: "settings", path: "/admin/settings/access/", permissions: ["roles.manage", "roles.assign", "invites.manage"] },
-  { key: "alerts", area: "settings", path: "/admin/settings/alerts/", permissions: ["members.approve"], badges: ["alertsOpen"] },
+  // Lời mời (vai trò dời sang Phân quyền › Vai trò, 10/12/2026); khoá "access" giữ cho URL cũ.
+  { key: "access", area: "settings", path: "/admin/settings/access/", permissions: ["invites.manage"] },
+  { key: "alerts", area: "settings", path: "/admin/settings/alerts/", permissions: ["orders.view"], badges: ["alertsOpen"] },
   { key: "audit", area: "settings", path: "/admin/settings/audit/", permissions: ["audit.read"] },
   { key: "system", area: "settings", path: "/admin/settings/system/", permissions: ["settings.manage"] },
 ] as const satisfies readonly TabDef[];
@@ -54,7 +58,7 @@ export type AdminTab = TabDef & { key: AdminTabKey };
 // Có ít nhất một quyền này thì sidebar hiện nhóm Quản trị (và Tổng quan mở được).
 export const ADMIN_PERMISSIONS: string[] = [...new Set(ADMIN_TABS.flatMap((tab) => tab.permissions))];
 // Quyền đọc được ít nhất một con số của /api/admin/summary (khớp @PreAuthorize ở AdminSummaryController).
-export const SUMMARY_PERMISSIONS = ["members.approve", "comments.moderate", "contributions.review", "users.read"];
+export const SUMMARY_PERMISSIONS = ["orders.view", "members.approve", "comments.moderate", "contributions.review", "users.read"];
 // Mọi loại việc đang chờ, theo thứ tự gấp: tiền của người đọc, người chờ mở Pro, kiểm duyệt, cảnh báo.
 export const ALL_BADGES: readonly BadgeKey[] = ["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"];
 
@@ -140,7 +144,7 @@ export const LEGACY_ADMIN_PATHS: Record<string, LegacyTarget> = {
   "/admin/people/newsletter": { key: "people", query: { consent: "yes" } },
   "/admin/people/admins": { key: "people", query: { role: "staff" } },
   "/admin/people/invites": { key: "access" },
-  "/admin/people/roles": { key: "access" },
+  "/admin/people/roles": { key: "roles" },
   "/admin/payments": { key: "orders", query: { kind: "order" } },
   "/admin/payments/requests": { key: "orders", query: { kind: "request" } },
   "/admin/payments/plans": { key: "plans" },
@@ -154,7 +158,7 @@ export const LEGACY_ADMIN_PATHS: Record<string, LegacyTarget> = {
   "/admin/system/banner": { key: "banner" },
   // Trước 05/12/2026.
   "/admin/users": { key: "people" },
-  "/admin/roles": { key: "access" },
+  "/admin/roles": { key: "roles" },
   "/admin/invites": { key: "access" },
   "/admin/pro": { key: "orders" },
   "/admin/pro/orders": { key: "orders", query: { kind: "order" } },
@@ -173,7 +177,7 @@ const LEGACY_TABS: Record<string, LegacyTarget> = {
   users: { key: "people" },
   invites: { key: "access" },
   contributions: { key: "moderation", query: { type: "contribution" } },
-  roles: { key: "access" },
+  roles: { key: "roles" },
   content: { key: "contentStatus" },
   newsletter: { key: "campaigns" },
   comments: { key: "moderation", query: { type: "comment" } },

@@ -22,8 +22,8 @@ describe("admin group of the main sidebar", () => {
     expect(visibleLabels(["comments.moderate"])).toEqual(["Tổng quan", "Nội dung"]);
   });
 
-  it("Given only members.approve, Then Overview, Orders and Settings (plans, alerts)", () => {
-    expect(visibleLabels(["members.approve"])).toEqual(["Tổng quan", "Đơn hàng", "Cài đặt"]);
+  it("Given members.approve with orders.view and plans.manage, Then Overview, Orders and Settings (plans, alerts)", () => {
+    expect(visibleLabels(["members.approve", "orders.view", "plans.manage"])).toEqual(["Tổng quan", "Đơn hàng", "Cài đặt"]);
   });
 
   it("Given no admin permission or a guest, Then no admin item at all", () => {

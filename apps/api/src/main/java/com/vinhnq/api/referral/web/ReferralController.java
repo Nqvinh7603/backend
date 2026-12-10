@@ -70,7 +70,7 @@ class ReferralController {
 	}
 
 	@GetMapping("/api/admin/referrals")
-	@PreAuthorize("hasAuthority('PERM_users.read')")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
 	ResponseEntity<ReferralOverview> overview() {
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(referrals.overview());
 	}

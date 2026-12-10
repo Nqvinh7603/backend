@@ -57,6 +57,11 @@ public class RoleRepository {
 		return jpa.countMembers(roleId);
 	}
 
+	/** Active users whose role grants {@code permission}. */
+	public long countActiveHolders(Permission permission) {
+		return jpa.countActiveHolders(permission.key());
+	}
+
 	public long countPendingInvites(long roleId) {
 		return jpa.countPendingInvites(roleId);
 	}
