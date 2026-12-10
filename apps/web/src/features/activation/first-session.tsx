@@ -122,7 +122,9 @@ export function FirstSession({ locale, decks }: { locale: Locale; decks: Decks }
   );
 }
 
-function KeyCard({ locale, card, label, onGraded }: { locale: Locale; card: QuestionCard; label: string; onGraded: () => void }) {
+// Một thẻ chốt: tiêu đề, "Lật thẻ chốt", phần ngắn của đáp án, rồi hai nút chấm (vào lịch Leitner, tính vào hôm nay).
+// Dùng ở buổi học đầu và bước 2 của bước làm quen (labels: "Nhớ rồi" / "Chưa").
+export function KeyCard({ locale, card, label, onGraded, labels }: { locale: Locale; card: QuestionCard; label: string; onGraded: (remembered: boolean) => void; labels?: { remembered: string; forgot: string; hint?: string } }) {
   const text = sessionStrings(locale);
   const [isOpen, setOpen] = useState(false);
   const full = useAnswer(locale, card, false);
@@ -130,7 +132,7 @@ function KeyCard({ locale, card, label, onGraded }: { locale: Locale; card: Ques
   const answer = full && typeof full === "object" ? { ...full, details: "", tips: "" } : full;
   const grade = (remembered: boolean) => {
     gradeCard(card.id, remembered);
-    onGraded();
+    onGraded(remembered);
   };
   return (
     <section aria-labelledby={`card-${card.id}`} className="mt-5 border border-border bg-card">
@@ -149,12 +151,12 @@ function KeyCard({ locale, card, label, onGraded }: { locale: Locale; card: Ques
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
             <Button onClick={() => grade(true)}>
               <Check />
-              {text.remembered}
+              {labels?.remembered ?? text.remembered}
             </Button>
             <Button variant="outline" onClick={() => grade(false)}>
-              {text.forgot}
+              {labels?.forgot ?? text.forgot}
             </Button>
-            <span className="text-meta text-muted-foreground">{text.gradeHint}</span>
+            <span className="text-meta text-muted-foreground">{labels?.hint ?? text.gradeHint}</span>
           </div>
         </>
       ) : (

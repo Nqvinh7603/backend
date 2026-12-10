@@ -11,7 +11,9 @@ export type ProfileStats = {
   activity: DayCount[];
   lastActiveDay?: string | null;
 };
-export type PublicProfile = { username: string; name?: string; avatarUrl?: string; joinedAt: string; stats: ProfileStats; computedAt: string };
+// verifiedLevel: huy hiệu Pro Max "Trình độ đã xác thực" (bài kiểm tra trình độ gần nhất không bị gắn cờ); null khi không hiện (không có Max). Thiếu với API cũ.
+export type VerifiedLevel = { level: "junior" | "middle" | "senior"; verifiedAt: string };
+export type PublicProfile = { username: string; name?: string; avatarUrl?: string; joinedAt: string; stats: ProfileStats; computedAt: string; verifiedLevel?: VerifiedLevel | null };
 // Từ 06/12/2026 mọi dòng có name/avatarUrl (như header); username chỉ khi hồ sơ công khai (để link). alias (6 ký tự, API băm từ id có khoá,
 // không lộ id hay email) luôn có để nhận ra dòng của mình, và là tên thay thế khi name rỗng.
 export type LeaderboardRow = { position: number; rank: number; username?: string | null; name?: string | null; avatarUrl?: string | null; alias?: string | null; value: number };

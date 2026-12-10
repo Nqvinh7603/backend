@@ -11,5 +11,6 @@
 * `c.v.a.u.application.UserService` (in User)
 * `c.v.a.p.application.ProTrialProperties` (in Pro)
 * `c.v.a.m.application.MailAutomations` (in Mail)
+* `c.v.a.c.application.ContentStatusService` (in Content)
 * `c.v.a.u.application.CurrentUser` (in User)
 |===

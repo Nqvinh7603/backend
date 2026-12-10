@@ -50,6 +50,7 @@ public class EmailStatsRepository {
 				     + (select count(*) from reengage_mail where sent_at > :since)
 				     + (select count(*) from review_reminder_sent where sent_at > :since)
 				     + (select count(*) from weekly_digest_sent where sent_at > :since)
+				     + (select count(*) from starter_mail_sent where sent_at > :since)
 				""").param("since", Timestamp.from(since)).query(Long.class).single();
 	}
 

@@ -3,11 +3,13 @@ package com.vinhnq.api.activation.web;
 import com.vinhnq.api.activation.application.CommunityClickService;
 import com.vinhnq.api.activation.application.FunnelService;
 import com.vinhnq.api.activation.application.OnboardingService;
+import com.vinhnq.api.activation.application.UpsellService;
 import com.vinhnq.api.activation.application.WelcomeService;
 import com.vinhnq.api.activation.domain.CommunityClick;
 import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.activation.domain.FunnelReport;
 import com.vinhnq.api.activation.domain.Onboarding;
+import com.vinhnq.api.activation.domain.StudyGoal;
 import com.vinhnq.api.activation.domain.StudyLevel;
 import com.vinhnq.api.activation.domain.Welcome;
 import com.vinhnq.api.shared.domain.InvalidInputException;
@@ -55,6 +57,8 @@ class ActivationController {
 
 	private final CommunityClickService communityClicks;
 
+	private final UpsellService upsells;
+
 	record Steps(boolean answer, boolean code, boolean simulation) {
 	}
 
@@ -82,11 +86,16 @@ class ActivationController {
 		return noStore(OnboardingBody.of(onboarding.state(userId), welcome.state(userId).level()));
 	}
 
-	/** {@code pending}: a new member who has neither answered nor skipped the welcome step yet. */
-	record WelcomeBody(String level, boolean pending, Instant answeredAt) {
+	/**
+	 * {@code pending}: a new member who has neither answered nor skipped the level yet. {@code required}: a new member
+	 * who has not finished nor skipped the onboarding flow (the web sends them through it first).
+	 */
+	record WelcomeBody(String level, String goal, boolean pending, boolean required, Instant answeredAt,
+			Instant onboardedAt) {
 
 		static WelcomeBody of(Welcome w) {
-			return new WelcomeBody(w.level() == null ? null : w.level().key(), w.pending(), w.welcomeAt());
+			return new WelcomeBody(w.level() == null ? null : w.level().key(), w.goal() == null ? null : w.goal().key(),
+					w.pending(), w.required(), w.welcomeAt(), w.onboardedAt());
 		}
 
 	}
@@ -102,16 +111,49 @@ class ActivationController {
 		return noStore(WelcomeBody.of(welcome.shown(currentUser.of(principal).id())));
 	}
 
-	/** {@code level}: junior | middle | senior, or null to skip ("Bỏ qua"). */
-	record WelcomeAnswer(String level) {
+	/**
+	 * {@code level}: junior | middle | senior, or null to skip ("Bỏ qua"); {@code goal}: two_weeks | one_two_months |
+	 * learning, or null to keep.
+	 */
+	record WelcomeAnswer(String level, String goal) {
 	}
 
-	@Operation(summary = "Answer (level) or skip (no level) the welcome step; funnel event welcome_level")
+	@Operation(summary = "Answer (level, goal) or skip (no level) the welcome step; funnel event welcome_level")
 	@PostMapping("/api/welcome")
 	ResponseEntity<WelcomeBody> answerWelcome(@AuthenticationPrincipal SessionUser principal,
 			@RequestBody(required = false) WelcomeAnswer body) {
 		StudyLevel level = StudyLevel.parse(body == null ? null : body.level());
-		return noStore(WelcomeBody.of(welcome.answer(currentUser.of(principal).id(), level)));
+		StudyGoal goal = StudyGoal.parse(body == null ? null : body.goal());
+		return noStore(WelcomeBody.of(welcome.answer(currentUser.of(principal).id(), level, goal)));
+	}
+
+	/** {@code skipped}: the small "Bỏ qua" link instead of the last step's button. */
+	record WelcomeDone(Boolean skipped) {
+	}
+
+	@Operation(summary = "Finish or skip the mandatory onboarding flow (funnel event onboarding_done, detail done | skipped)")
+	@PostMapping("/api/welcome/done")
+	ResponseEntity<WelcomeBody> finishWelcome(@AuthenticationPrincipal SessionUser principal,
+			@RequestBody(required = false) WelcomeDone body) {
+		return noStore(WelcomeBody.of(welcome.finish(currentUser.of(principal).id(), body != null && Boolean.TRUE.equals(body.skipped()))));
+	}
+
+	/**
+	 * {@code surface}: where the upsell renders (offer_card, banner, review, mock, question, runner…). {@code proactive}:
+	 * the member did not open Pro content (offer card, banner, a Pro card inside a deck); false for a lock on Pro content
+	 * they opened.
+	 */
+	record UpsellAsk(String surface, Boolean proactive) {
+	}
+
+	record UpsellAnswer(boolean allowed) {
+	}
+
+	@Operation(summary = "May this upsell render now? Locks on opened Pro content: always (counts upsell_shown). Proactive upsells: not in the first 3 days unless the member opened Pro content, then one surface per member and Vietnam day (counts upsell_shown when allowed)")
+	@PostMapping("/api/upsell")
+	ResponseEntity<UpsellAnswer> upsell(@AuthenticationPrincipal SessionUser principal, @RequestBody UpsellAsk body) {
+		return noStore(new UpsellAnswer(upsells.claim(currentUser.of(principal).id(), body.surface(),
+				!Boolean.FALSE.equals(body.proactive()))));
 	}
 
 	record SimulationBody(String flow) {
@@ -134,7 +176,7 @@ class ActivationController {
 	record EventBody(String event, String detail) {
 	}
 
-	@Operation(summary = "Funnel event from the browser: upsell_shown, checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, challenge_viewed, ranking_viewed, activation_started, activation_completed or community_clicked (once per member, detail and day)")
+	@Operation(summary = "Funnel event from the browser: upsell_shown (older web; now POST /api/upsell), checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, challenge_viewed, ranking_viewed, activation_started, activation_completed, community_clicked, first_card_learned or starter_mail_clicked (once per member, detail and day)")
 	@PostMapping("/api/funnel/events")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void event(@AuthenticationPrincipal SessionUser principal, @RequestBody EventBody body) {

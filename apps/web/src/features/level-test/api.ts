@@ -7,6 +7,8 @@ import type { Attempt, Board, Eligibility, Review, ShownQuestion } from "./scori
 // Gọi API Kiểm tra trình độ từ trình duyệt (cùng origin, cookie phiên). Chữ câu hỏi và báo cáo đi qua route của web
 // (/level-test/q|review/<id>/), route đó hỏi lại API bằng chính phiên này.
 export const fetchEligibility = () => api<Eligibility>("/level-test/me");
+// Công khai, cache 1 phút: maxLaunched cho khách biết Pro Max đã ra mắt (thẻ thứ ba ở "Theo gói của bạn").
+export const fetchLaunch = () => api<{ enabled: boolean; maxLaunched?: boolean }>("/level-test/enabled");
 export const startAttempt = (lang: Locale) => api<Attempt>("/level-test/attempts", { method: "POST", body: { lang } });
 export const answerQuestion = (id: string, position: number, option: number | null) => api<Attempt>(`/level-test/attempts/${id}/answer`, { method: "POST", body: { position, option } });
 export const sendSignals = (id: string, signals: { focusLosses: number; fullscreenExits: number; pasteAttempts: number; maxInsert: number }) =>

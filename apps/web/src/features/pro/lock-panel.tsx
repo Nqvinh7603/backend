@@ -5,8 +5,8 @@ import { ArrowRight, Check, Gift, LockKeyhole, QrCode } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { useUpsellSlot } from "./upsell-slot";
 import { Button } from "@/components/ui/button";
-import { reportFunnel } from "@/features/activation/funnel";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { withNextHref } from "@/features/auth/post-auth";
@@ -46,7 +46,11 @@ export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline
 // thanh toán mở sẵn gói ưu đãi, nút phụ "Mời bạn bè nhận 7 ngày Pro". Thành viên còn thấy lối "Xin mở Pro miễn phí" ở chân.
 // proOnly: mục pro_only (khó nhất), không có lượt dùng thử: không nhắc tới lượt thử, chỉ mời Pro (khách: mời tạo tài khoản).
 // post: bài viết Pro (variant "post"); access "pro_only" của bài cũng là proOnly.
-export function ProLockPanel({ locale, variant, proOnly = false, post }: { locale: Locale; variant: Variant; proOnly?: boolean; post?: PostPaywall }) {
+// proactive (09/12/2026): bảng hiện ở chỗ người dùng KHÔNG tự mở nội dung Pro (thẻ Pro giữa bộ Ôn lại / Phỏng vấn thử): qua
+// trần (upsell-slot.ts: không trong 3 ngày đầu, tối đa một chỗ mỗi ngày); bị chặn thì chỉ một dòng trung tính, không giá,
+// không nút. Không proactive (mặc định): khoá trên nội dung Pro người dùng tự mở, luôn hiện. upsell_shown đếm ở API, chỉ
+// khi bảng thật sự vẽ.
+export function ProLockPanel({ locale, variant, proOnly = false, post, proactive = false }: { locale: Locale; variant: Variant; proOnly?: boolean; post?: PostPaywall; proactive?: boolean }) {
   const text = proStrings(locale);
   const up = upsellStrings(locale);
   const { user, isLoading } = useCurrentUser();
@@ -64,9 +68,7 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   const isGuest = state.kind === "guest";
   const guestTry = isGuest && trialKind ? up.guestTry[trialKind] : null;
 
-  useEffect(() => {
-    if (isSignedIn) reportFunnel("upsell_shown", variant === "post" || !isProOnly ? SURFACE[variant] : `${variant}_pro_only`);
-  }, [isSignedIn, variant, isProOnly]);
+  const slot = useUpsellSlot(variant === "post" || !isProOnly ? SURFACE[variant] : `${variant}_pro_only`, { proactive, enabled: isSignedIn });
 
   const fallback = {
     question: { title: text.locked.title, body: text.locked.body },
@@ -98,7 +100,9 @@ export function ProLockPanel({ locale, variant, proOnly = false, post }: { local
   const isCompact = variant === "review";
   const request = status?.request;
   // Ưu đãi có hạn đang chạy (mã trong banner hoặc ưu đãi ra mắt): thêm "còn N ngày" dưới bảng giá cho thành viên.
-  const offerLine = offerLockLine(locale, useLaunchOffer(isSignedIn && !isCompact));
+  const offerLine = offerLockLine(locale, useLaunchOffer(isSignedIn && !isCompact && (!proactive || slot === true)));
+
+  if (proactive && isSignedIn && slot !== true) return <p className="border border-border bg-card px-5 py-4 text-ui text-muted-foreground">{up.quietPro}</p>;
 
   return (
     <section aria-labelledby={`pro-lock-${variant}`} className="border border-border bg-card">

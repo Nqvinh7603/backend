@@ -77,10 +77,6 @@ include::module-credentials.adoc[]
 plantuml::module-pro.puml[,,format=svg]
 include::module-pro.adoc[]
 
-== Profile
-plantuml::module-profile.puml[,,format=svg]
-include::module-profile.adoc[]
-
 == Readcount
 plantuml::module-readcount.puml[,,format=svg]
 include::module-readcount.adoc[]
@@ -117,6 +113,10 @@ include::module-referral.adoc[]
 plantuml::module-activation.puml[,,format=svg]
 include::module-activation.adoc[]
 
+== Incidentlab
+plantuml::module-incidentlab.puml[,,format=svg]
+include::module-incidentlab.adoc[]
+
 == Auth
 plantuml::module-auth.puml[,,format=svg]
 include::module-auth.adoc[]
@@ -128,4 +128,8 @@ include::module-challenge.adoc[]
 == Leveltest
 plantuml::module-leveltest.puml[,,format=svg]
 include::module-leveltest.adoc[]
+
+== Profile
+plantuml::module-profile.puml[,,format=svg]
+include::module-profile.adoc[]
 

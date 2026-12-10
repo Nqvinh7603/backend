@@ -3,6 +3,7 @@ import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
+import { OnboardingGate } from "@/features/activation/onboarding-gate";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
@@ -79,6 +80,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             }
           >
             {children}
+            {/* Bước làm quen bắt buộc của tài khoản mới (lớp phía trình duyệt, cần người dùng hiện tại: trong AppShell). */}
+            <OnboardingGate locale={lang} />
           </AppShell>
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />
           <MediaZoom labels={strings.web.zoom} />

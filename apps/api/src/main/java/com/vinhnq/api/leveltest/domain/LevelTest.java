@@ -13,7 +13,7 @@ public final class LevelTest {
 	private LevelTest() {
 	}
 
-	/** The member's tier when an attempt starts (Max counts as Pro). */
+	/** The member's tier when an attempt starts (Max counts as Pro; only its limit differs, see {@link LevelTestRules}). */
 	public enum Tier {
 
 		FREE("free"), PRO("pro");
@@ -150,7 +150,9 @@ public final class LevelTest {
 	}
 
 	/** Can this member start now: tier, the next allowed start when not, and the attempt still open, if any. */
-	public record Eligibility(Tier tier, boolean canStart, Instant nextStartAt, String openAttempt, boolean bypass) {
+	/** {@code max}: Max is active (attempts run as Pro, more often); {@code maxVisible}: the member may see Max. */
+	public record Eligibility(Tier tier, boolean canStart, Instant nextStartAt, String openAttempt, boolean bypass,
+			boolean max, boolean maxVisible) {
 	}
 
 	/** A question answered wrong (or skipped / timed out), for the full report. */

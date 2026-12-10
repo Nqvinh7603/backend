@@ -36,6 +36,7 @@ const strings = {
     cheaperThan: "rẻ hơn 1 ly trà sữa mỗi tháng",
     // Tuần ra mắt (đến hết 12/12/2026): API chỉ gửi bonusMonths > 0 trong tuần đó, nên câu tự tắt khi hết hạn.
     bonus: (months: number) => `Mua gói 3 tháng trước 12/12: tặng thêm ${months} tháng`,
+    bonusShort: (months: number) => `+${months} tháng tặng`,
     // Chính sách hiện ở /pro. Không hứa hoàn tiền vô điều kiện (chủ dự án 05/12 và 08/12/2026), không hứa thời gian trả lời.
     noRenewal: "Không tự gia hạn, không trừ tiền định kỳ.",
     lifetime: "trọn đời",
@@ -181,6 +182,7 @@ const strings = {
     cram: "Cram before an interview",
     cheaperThan: "less than a coffee a month",
     bonus: (months: number) => `Buy the 3-month plan by 12/12: get ${months} extra month free`,
+    bonusShort: (months: number) => `+${months} ${months === 1 ? "month" : "months"} free`,
     noRenewal: "No auto-renewal, no recurring charge.",
     lifetime: "lifetime",
     request: {

@@ -18,14 +18,17 @@ top to bottom direction
 System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
   Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Progress, "Progress", $techn="Module", $descr="", $tags="", $link="")
-    Component(ApiApplication.ApiApplication.Profile, "Profile", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Leveltest, "Leveltest", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Profile, "Profile", $techn="Module", $descr="", $tags="", $link="")
   }
 
 }
 
+Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Progress, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Leveltest, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
