@@ -1,7 +1,7 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { BrandBadge } from "@/features/brand/logo";
+import { BrandBadge, Wordmark } from "@/features/brand/logo";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { localePath, type Locale } from "@/lib/i18n";
 import { authStrings } from "./strings";
@@ -15,9 +15,9 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
     <div className="grid min-h-[calc(100dvh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <aside className="hidden border-r border-border bg-card lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-12 xl:px-16">
         <div className="max-w-[28rem]">
-          <Link href={localePath(locale, "/")} className="inline-flex items-center gap-3 text-item font-bold tracking-tight text-foreground">
+          <Link href={localePath(locale, "/")} aria-label={text.brand.name} className="inline-flex items-center gap-2.5 text-foreground">
             <BrandBadge />
-            {text.brand.name}
+            <Wordmark className="text-subhead font-bold" />
           </Link>
           <p className="mt-14 text-title-sm sm:text-title text-balance text-foreground">{text.brand.value}</p>
           <ul className="mt-8 flex flex-col gap-4">
