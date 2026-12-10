@@ -4,7 +4,8 @@ import { Bookmark, Code2, Crown, Gift, LogOut, SquareKanban, TrendingUp, type Lu
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { signOut, useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
@@ -122,11 +123,10 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
 }
 
 function UserAvatar({ user, className }: { user: CurrentUser; className?: string }) {
-  const initials = user.name?.split(/\s+/).map((part) => part[0]).slice(-2).join("") ?? "?";
   return (
     <Avatar className={className}>
       {user.avatarUrl && <AvatarImage src={user.avatarUrl} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback>{initials}</AvatarFallback>
+      <MemberFallback id={user.id} name={user.name} email={user.email} />
     </Avatar>
   );
 }

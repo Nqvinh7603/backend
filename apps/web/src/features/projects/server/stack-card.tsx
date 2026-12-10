@@ -2,6 +2,7 @@ import "server-only";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ImageResponse } from "next/og";
+import { WORDMARK } from "@/features/brand/logo";
 import { FONT_STACK, loadFonts, LOGO } from "@/features/share/server/card-image";
 import type { Locale } from "@/lib/i18n";
 import { SITE_HOST } from "@/lib/seo";
@@ -50,7 +51,7 @@ export async function renderStackCard(locale: Locale, variant: CardVariant, ids:
             <rect width="24" height="24" fill="#fff" />
             <path d={LOGO} fill={NAVY} />
           </svg>
-          <span style={{ fontSize: 30 * s, fontWeight: 700 }}>SteelReed</span>
+          <span style={{ fontSize: 30 * s, fontWeight: 700, letterSpacing: "-0.035em" }}>{WORDMARK}</span>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: isTall ? 40 : 16 }}>

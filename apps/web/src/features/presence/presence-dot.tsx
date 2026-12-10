@@ -1,4 +1,5 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
+import { MemberFallback } from "@/features/avatar/member-fallback";
 import { cn } from "@/lib/utils";
 
 // Chấm xanh "đang online" như Messenger / Zalo: tròn, góc dưới phải của ảnh đại diện, ≈ 28% cỡ ảnh, màu success (không glow),
@@ -10,11 +11,11 @@ export function PresenceDot({ label, className, ringClassName = "ring-background
 
 // Ảnh đại diện (hoặc chữ cái đầu) kèm chấm khi online. Dùng lại được ở bảng xếp hạng / hồ sơ sau này; hiện chỉ dùng trong quản trị,
 // không bày công khai trên ảnh của người khác.
-export function AvatarWithPresence({ name, src, online, onlineLabel, className, ringClassName }: { name: string; src?: string | null; online: boolean; onlineLabel: string; className?: string; ringClassName?: string }) {
+export function AvatarWithPresence({ id, name, email, src, online, onlineLabel, className, ringClassName }: { id?: number | string | null; name: string; email?: string | null; src?: string | null; online: boolean; onlineLabel: string; className?: string; ringClassName?: string }) {
   return (
     <Avatar className={className}>
       {src && <AvatarImage src={src} alt="" referrerPolicy="no-referrer" />}
-      <AvatarFallback>{name.slice(0, 1).toUpperCase()}</AvatarFallback>
+      <MemberFallback id={id} name={name} email={email} />
       {online && <PresenceDot label={onlineLabel} ringClassName={ringClassName} />}
     </Avatar>
   );
