@@ -17,9 +17,7 @@ import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge, Wordmark } from "@/features/brand/logo";
 import { communityStrings } from "@/features/community/community";
-import { CommunityFab } from "@/features/community/community-fab";
 import { CommunityLink } from "@/features/community/community-link";
-import { DiscordLogo } from "@/features/community/discord-logo";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
@@ -119,7 +117,6 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
           <OnboardingChip locale={locale} />
           <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
         </nav>
-        <CommunitySidebarLink locale={locale} />
       </aside>
 
       <Sheet open={isDrawerOpen} onOpenChange={setDrawerOpen}>
@@ -133,7 +130,6 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
             <OnboardingChip locale={locale} />
             <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
           </nav>
-          <CommunitySidebarLink locale={locale} />
         </SheetContent>
       </Sheet>
 
@@ -188,7 +184,6 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
       </div>
 
       <OnboardingCelebration locale={locale} />
-      <CommunityFab locale={locale} pathname={pathname} />
       <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
     </div>
   );
@@ -302,20 +297,6 @@ function AdminGroup({ locale, group, items, current, label }: { locale: Locale; 
       <div className="shell-collapsed-only mt-5 pt-1">
         <SidebarLink item={{ ...overview, key: "admin-collapsed", label, icon: ShieldCheck }} isActive={isInAdmin} isLocked={false} dotLabel={total ? text.pending(total) : undefined} onNavigate={reload} />
       </div>
-    </div>
-  );
-}
-
-// Mục Discord ghim ở đáy sidebar và menu trượt (08/12/2026): link ngoài mở tab mới, cùng kiểu dòng với SidebarLink,
-// đứng ngoài vùng cuộn nên không bị nhóm Quản trị (hiện sau /api/me) đẩy xuống. Sidebar thu gọn còn logo, tên đọc ở title.
-function CommunitySidebarLink({ locale }: { locale: Locale }) {
-  const text = communityStrings(locale);
-  return (
-    <div className="shrink-0 border-t border-border px-3 py-3">
-      <CommunityLink surface="sidebar" newTabLabel={text.newTab} title={text.cta} aria-label={`${text.cta} ${text.newTab}`} className="flex h-9 items-center gap-3 px-3 text-nav text-nav-foreground transition-colors hover:bg-item-hover hover:text-foreground">
-        <DiscordLogo className="size-[17px]" />
-        <span className="shell-text flex-1 truncate">{text.cta}</span>
-      </CommunityLink>
     </div>
   );
 }
