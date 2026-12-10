@@ -14,8 +14,9 @@ export const DATA_PREFIXES = ["/search", "/vocab/data"] as const;
 // /share: trang khoe điểm trắc nghiệm, mỗi kết quả một URL, không đáng lập chỉ mục. /level-test: Kiểm tra trình độ chưa ra
 // mắt (features/level-test/gate.ts, 404 với người không có cờ); ra mắt thì bỏ khỏi đây và thêm trang giới thiệu vào sitemap.
 // /review-pr: tính năng chưa ra mắt (404 với mọi người trừ chủ site, features/review-pr/gate.ts); không ghi vào robots.txt để khỏi lộ.
+// /notebook: Sổ tay chưa ra mắt (cùng cổng chủ site, features/notebook/gate.ts).
 // /incident-labs: Sự cố production, cùng luật với /review-pr (features/incident-labs/gate.ts).
-export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboard", "/share", "/level-test", "/review-pr", "/incident-labs", ...DATA_PREFIXES] as const;
+export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboard", "/share", "/level-test", "/review-pr", "/incident-labs", "/notebooks", ...DATA_PREFIXES] as const;
 
 // Máy tìm kiếm được lập chỉ mục trang này không (path đã bỏ /en): sitemap, robots.txt và meta robots cùng đọc từ đây.
 export function isIndexable(path: string) {
