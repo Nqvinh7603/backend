@@ -1,9 +1,10 @@
 import { localePath, type Locale } from "@/lib/i18n";
 import { database } from "./content/database";
+import { dockerDevops } from "./content/docker-devops";
 import { javaConcurrency } from "./content/java-concurrency";
 import { javaCore } from "./content/java-core";
 import { spring } from "./content/spring";
-import { dockerDevops, systemDesign } from "./content/upcoming";
+import { systemDesign } from "./content/system-design";
 import type { Art, LocalArt, LocalBlock, LocalNotebook, LocalPage, Notebook, NotebookPage, T, WrittenPage } from "./types";
 
 // Sáu cuốn theo thứ tự học (id ổn định: URL, mã sản phẩm NOTEBOOK_<ID>).
