@@ -1,6 +1,6 @@
 ---
 title: "System Design"
-description: "How the system design interview runs, estimation, trade-offs, and the classics: URL shortener, chat, news feed."
+description: "How the system design interview runs, estimation, trade-offs, the classics (URL shortener, chat, news feed) and deep dives: ticketing, leaderboards, crawlers, AI chat."
 order: 170
 concise: true
 subtopics:
@@ -9,7 +9,7 @@ subtopics:
     description: "Clarifying, NFRs, trade-off analysis and defending the design."
   - id: building-blocks
     title: "Building blocks"
-    description: "Load balancers, CDNs, API gateways and when not to cache."
+    description: "Load balancers, CDNs, API gateways, when not to cache, consistent hashing and distributed IDs."
   - id: estimation
     title: "Capacity estimation"
     description: "QPS, downtime, Little's Law, and turning numbers into decisions."
@@ -19,4 +19,7 @@ subtopics:
   - id: classic-designs
     title: "Classic design problems"
     description: "URL shortener, chat, news feed, notifications and wallet transfers."
+  - id: deep-designs
+    title: "Deep-dive design problems"
+    description: "Ticketing without overselling, leaderboards, autocomplete, file storage, crawlers, delayed jobs and AI chat."
 ---
