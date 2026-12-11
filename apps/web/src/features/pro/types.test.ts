@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { proStrings } from "./strings";
-import { cheapestPlan, effectivePrice, formatVnd, validateRequest, type ProPlan } from "./types";
+import { cheapestPlan, comboAsPlan, effectivePrice, formatThousands, formatVnd, validateRequest, type ProPlan } from "./types";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 12 } };
 const plan12: ProPlan = { code: "PRO_12M", name: "12 tháng", priceVnd: 199000, months: 12 };
@@ -53,5 +53,16 @@ describe("pricing from 13/12/2026 (copy)", () => {
       expect(text.noRenewal).toMatch(/renewal|gia hạn/);
       expect(JSON.stringify(text.checkout.trust(true, "a@b.c"))).not.toMatch(/không cần lý do|no questions asked|Hoàn tiền trong 7|Full refund/);
     }
+  });
+});
+
+describe("combo Pro + notebooks", () => {
+  it("writes the saving in thousands, rounded down", () => {
+    expect(formatThousands(29_000)).toBe("29k");
+    expect(formatThousands(29_500)).toBe("29k");
+  });
+
+  it("is picked like a 3-month Pro plan, with no promo", () => {
+    expect(comboAsPlan({ code: "COMBO_3M_NB_ALL", name: "Combo", priceVnd: 179_000, months: 3, separateVnd: 208_000, savingVnd: 29_000 })).toEqual({ code: "COMBO_3M_NB_ALL", name: "Combo", priceVnd: 179_000, months: 3, tier: "PRO" });
   });
 });

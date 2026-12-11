@@ -6,6 +6,7 @@ import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.PlanTier;
+import com.vinhnq.api.pro.domain.ProCombo;
 import com.vinhnq.api.pro.domain.Promo;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -349,10 +350,12 @@ public class PaymentRepository {
 
 	static Plan plan(ResultSet rs, int n) throws SQLException {
 		String notebook = rs.getString("notebook");
-		// A notebook plan's available_from only hides it from older images (V52): this image ignores it.
-		return new Plan(rs.getString("code"), rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
+		// A notebook plan's available_from only hides it from older images (V52): this image ignores it. The combo (V59)
+		// keeps its own: it goes on sale with the 13/12/2026 prices.
+		String code = rs.getString("code");
+		return new Plan(code, rs.getString("name_vi"), rs.getString("name_en"), rs.getInt("price_vnd"),
 				rs.getInt("months"), rs.getInt("days"), rs.getBoolean("active"), rs.getBoolean("lifetime"),
-				notebook == null ? Rows.instant(rs, "available_from") : null,
+				notebook == null || ProCombo.is(code) ? Rows.instant(rs, "available_from") : null,
 				(Integer) rs.getObject("next_price_vnd"), Rows.instant(rs, "next_price_from"),
 				PlanTier.of(rs.getString("tier")), notebook);
 	}

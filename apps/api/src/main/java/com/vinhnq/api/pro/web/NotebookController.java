@@ -4,6 +4,7 @@ import com.vinhnq.api.pro.application.NotebookService;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.domain.Notebook;
 import com.vinhnq.api.pro.domain.Plan;
+import com.vinhnq.api.pro.web.Views.ComboBody;
 import com.vinhnq.api.pro.web.Views.OrderBody;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.shared.security.SessionUser;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import java.util.List;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -53,7 +55,11 @@ class NotebookController {
 
 	}
 
-	record CatalogResponse(List<CatalogItem> notebooks, CatalogItem combo, boolean paymentsEnabled) {
+	/**
+	 * {@code combo}: the six notebooks at once ({@code all}); {@code proCombo}: Pro 3 months + the six notebooks in one
+	 * order (Pro checkout, plan {@code ProCombo.CODE}), null when the caller may not buy it (owns all six, lifetime Pro).
+	 */
+	record CatalogResponse(List<CatalogItem> notebooks, CatalogItem combo, boolean paymentsEnabled, ComboBody proCombo) {
 	}
 
 	/**
@@ -76,7 +82,10 @@ class NotebookController {
 			.findFirst()
 			.map(p -> CatalogItem.of(p, lang))
 			.orElse(null);
-		return noStore(new CatalogResponse(singles, combo, payments.paymentsEnabled()));
+		Optional<PaymentService.ComboOffer> proCombo = principal == null ? payments.publicCombo()
+				: payments.combo(principal.id());
+		return noStore(new CatalogResponse(singles, combo, payments.paymentsEnabled(),
+				proCombo.map(c -> ComboBody.of(c, lang)).orElse(null)));
 	}
 
 	/**

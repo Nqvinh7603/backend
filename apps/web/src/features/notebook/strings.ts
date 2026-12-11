@@ -47,6 +47,9 @@ const strings = {
     owned: "Đã sở hữu",
     comboTitle: "Trọn bộ 6 sổ tay",
     comboTagline: "Mọi cuốn, kể cả trang ra sau. Mua một lần.",
+    proComboLead: "3 tháng Pro (mọi câu chuyên sâu, bài Pro) và trọn bộ 6 sổ tay dùng vĩnh viễn, một lần chuyển khoản. Giá cố định, không áp mã giảm giá.",
+    proComboSaving: (amount: string) => `Tiết kiệm ${amount}`,
+    proComboBuy: "Mua combo",
   },
   en: {
     title: "Notebook",
@@ -93,6 +96,9 @@ const strings = {
     owned: "Owned",
     comboTitle: "All 6 notebooks",
     comboTagline: "Every book, including future pages. Buy once.",
+    proComboLead: "3 months of Pro (every in-depth answer, Pro posts) and all 6 notebooks for good, in one transfer. Fixed price, discount codes do not apply.",
+    proComboSaving: (amount: string) => `Save ${amount}`,
+    proComboBuy: "Get the combo",
   },
 } as const;
 

@@ -33,9 +33,12 @@ public record Voucher(long id, String code, Integer percentOff, Integer amountOf
 
 	/**
 	 * A voucher with no plan list covers every month-based Pro plan; a day-based, Max or notebook plan only when the list names
-	 * it.
+	 * it. The combo ({@link ProCombo}) never, even when the list names it.
 	 */
 	public boolean coversPlan(Plan plan) {
+		if (plan.isCombo()) {
+			return false;
+		}
 		return planCodes == null ? !plan.dayBased() && plan.isPro() : planCodes.contains(plan.code());
 	}
 

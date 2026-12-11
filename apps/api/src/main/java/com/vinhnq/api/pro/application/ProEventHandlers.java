@@ -59,6 +59,12 @@ class ProEventHandlers {
 	@ApplicationModuleListener
 	void on(ProOrderPaid event) {
 		PaymentOrder order = payments.findByCode(event.orderCode()).orElseThrow();
+		if (order.isCombo()) {
+			// Combo: one mail naming both what was bought (Pro until … and the six notebooks).
+			mails.comboPaid(users.requireById(event.userId()), order,
+					payments.plan(order.planCode(), java.time.Instant.now()).orElse(null), event.periodEnd());
+			return;
+		}
 		if (order.isNotebook()) {
 			mails.notebookPaid(users.requireById(event.userId()), order,
 					payments.plan(order.planCode(), java.time.Instant.now()).orElse(null));

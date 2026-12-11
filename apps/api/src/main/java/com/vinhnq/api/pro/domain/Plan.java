@@ -55,9 +55,14 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		return tier == PlanTier.PRO && notebook == null;
 	}
 
-	/** PRO, MAX or NOTEBOOK: what the API shows as the plan's kind. */
+	/** The combo Pro 3 months + every notebook ({@link ProCombo}): a notebook plan that also grants Pro time. */
+	public boolean isCombo() {
+		return notebook != null && ProCombo.is(code);
+	}
+
+	/** PRO, MAX, NOTEBOOK or COMBO: what the API shows as the plan's kind. */
 	public String kind() {
-		return notebook != null ? "NOTEBOOK" : tier.name();
+		return isCombo() ? "COMBO" : notebook != null ? "NOTEBOOK" : tier.name();
 	}
 
 	/**

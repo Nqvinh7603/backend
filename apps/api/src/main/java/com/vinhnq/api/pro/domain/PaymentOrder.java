@@ -48,9 +48,14 @@ public record PaymentOrder(long id, String code, long userId, String planCode, i
 		return notebook != null;
 	}
 
-	/** PRO, MAX or NOTEBOOK: what the API shows as the order's kind. */
+	/** The combo Pro 3 months + every notebook ({@link ProCombo}): grants notebooks and {@code months} of Pro. */
+	public boolean isCombo() {
+		return notebook != null && ProCombo.is(planCode);
+	}
+
+	/** PRO, MAX, NOTEBOOK or COMBO: what the API shows as the order's kind. */
 	public String kind() {
-		return notebook != null ? "NOTEBOOK" : tier.name();
+		return isCombo() ? "COMBO" : notebook != null ? "NOTEBOOK" : tier.name();
 	}
 
 }

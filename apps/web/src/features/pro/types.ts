@@ -35,8 +35,9 @@ export type ProOrder = {
   voucherCode?: string | null;
   discount?: "promo" | "voucher" | "lifetime" | null;
   lifetime?: boolean;
-  tier?: PlanTier | "NOTEBOOK";
+  tier?: PlanTier | "NOTEBOOK" | "COMBO";
   // Đơn sổ tay (tier NOTEBOOK): id sổ tay, hoặc "all" = trọn bộ. Không có thời hạn (months = days = 0).
+  // Đơn combo (tier COMBO, notebook "all"): months tháng Pro + trọn bộ sổ tay, một lần trả.
   notebook?: string | null;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
@@ -64,7 +65,19 @@ export type ProStatus = {
   max?: { until: string; proAfter: boolean; proDays: number; proUntil?: string | null; proLifetime: boolean } | null;
   // Thấy được Max (đã ra mắt, hoặc nhân sự xem trước). Thiếu (API cũ) = không.
   maxVisible?: boolean;
+  // Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026) khi mình mua được (sổ tay mở cho mình, chưa có đủ 6 cuốn, không Pro trọn đời).
+  combo?: ProCombo | null;
 };
+
+// Combo Pro + sổ tay (API ProCombo): một giá cho mọi người, không áp mã giảm giá / ưu đãi. separateVnd: PRO_3M + NB_ALL mua
+// lẻ (null = không biết); savingVnd: phần tiết kiệm (0 = không rẻ hơn).
+export type ProCombo = { code: string; name: string; priceVnd: number; months: number; separateVnd?: number | null; savingVnd: number };
+
+// "Tiết kiệm 29k": số tiền làm tròn xuống nghìn, viết gọn kiểu Việt Nam (cả hai ngôn ngữ, như giá).
+export const formatThousands = (amount: number) => `${Math.floor(amount / 1000)}k`;
+
+// Combo dưới dạng một gói Pro (chọn gói, tự tạo đơn): tầng PRO, months tháng, không ưu đãi.
+export const comboAsPlan = (combo: ProCombo): ProPlan => ({ code: combo.code, name: combo.name, priceVnd: combo.priceVnd, months: combo.months, tier: "PRO" });
 
 // 79000 → "79.000đ" (cả hai ngôn ngữ: giá bằng đồng, viết kiểu Việt Nam).
 export function formatVnd(amount: number) {
