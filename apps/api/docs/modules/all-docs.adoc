@@ -137,3 +137,7 @@ include::module-leveltest.adoc[]
 plantuml::module-profile.puml[,,format=svg]
 include::module-profile.adoc[]
 
+== Studyplan
+plantuml::module-studyplan.puml[,,format=svg]
+include::module-studyplan.adoc[]
+

@@ -45,6 +45,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
     Component(ApiApplication.ApiApplication.Challenge, "Challenge", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Leveltest, "Leveltest", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Profile, "Profile", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Studyplan, "Studyplan", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Acquisition, "Acquisition", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Audit, "Audit", $techn="Module", $descr="", $tags="", $link="")
     Component(ApiApplication.ApiApplication.Board, "Board", $techn="Module", $descr="", $tags="", $link="")
@@ -55,6 +56,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
+Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Settings, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Settings, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
@@ -154,6 +156,11 @@ Rel(ApiApplication.ApiApplication.Leveltest, ApiApplication.ApiApplication.Acces
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Progress, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Profile, ApiApplication.ApiApplication.Leveltest, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Studyplan, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Studyplan, ApiApplication.ApiApplication.Content, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Studyplan, ApiApplication.ApiApplication.Leveltest, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Studyplan, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Studyplan, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Acquisition, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Audit, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Board, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
@@ -188,7 +195,6 @@ Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Audit, "
 Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Rbac, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Progress, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
 hide stereotypes

@@ -37,6 +37,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -402,6 +403,26 @@ public class LevelTestService {
 			.filter(Attempt::finished)
 			.map(a -> new Shared(a.publicId(), a.lang(), a.level(), a.score(), a.mcqCorrect() == null ? 0 : a.mcqCorrect(),
 					a.total(), a.codeScore(), a.verified(), board.rankOf(a), a.finishedAt()));
+	}
+
+	/** Weak areas of the member's latest finished attempt as interview topics (the prep plan studies them first). */
+	@Transactional(readOnly = true)
+	public Optional<WeakSpots> weakSpots(long userId) {
+		return attempts.history(userId, 1)
+			.stream()
+			.findFirst()
+			.flatMap(point -> attempts.findByPublicId(point.publicId()))
+			.map(attempt -> new WeakSpots(attempt.level() == null ? null : attempt.level().key(),
+					LevelTestRules.grade(attempt.items())
+						.weakToStrong()
+						.stream()
+						.flatMap(score -> score.area().topics().stream())
+						.toList()));
+	}
+
+	/** Every interview topic the level test covers, area by area (the prep plan's default topics). */
+	public static List<String> coveredTopics() {
+		return Arrays.stream(LevelTestArea.values()).flatMap(a -> a.topics().stream()).toList();
 	}
 
 	@Transactional(readOnly = true)
