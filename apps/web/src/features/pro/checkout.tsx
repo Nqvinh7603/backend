@@ -199,7 +199,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   // Vào trang là có QR: tạo (hoặc lấy lại) đơn của gói mặc định ngay, không chờ thêm một cú bấm.
   const autoCreated = useRef(false);
   const autoCreate = useEffectEvent(() => {
-    if (!status || autoCreated.current || !shouldAutoCreate({ ...status, plans: buyable }, plan, isVoucherPending)) return;
+    if (!status || autoCreated.current || !shouldAutoCreate({ ...status, plans: buyable }, plan, isVoucherPending, Boolean(requestedPlan()))) return;
     autoCreated.current = true;
     void createOrder(plan!, voucher.quote?.code);
   });

@@ -345,7 +345,6 @@ function NudgeAction({ order, locale, className, labels, onDone }: { order: Paym
         {labels.nudge}
       </Button>
       {at && <span className="text-meta whitespace-nowrap text-muted-foreground tabular-nums">{labels.nudged(nudgedTime(at, locale))}</span>}
-      {!at && state.reason && <span className="max-w-48 text-meta text-muted-foreground">{state.reason}</span>}
     </div>
   );
 }
