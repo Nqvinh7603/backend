@@ -1,0 +1,11 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.studyplan`
+|Bean references
+|* `c.v.a.c.application.ContentStatusService` (in Content)
+* `c.v.a.l.application.LevelTestService` (in Leveltest)
+* `c.v.a.p.application.ProAccess` (in Pro)
+* `c.v.a.p.application.NotebookService` (in Pro)
+* `c.v.a.u.application.CurrentUser` (in User)
+|===
