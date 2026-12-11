@@ -1,12 +1,12 @@
 import type { Notebook } from "../types";
 
-// Sổ tay Docker và DevOps: image, container, Compose, CI/CD. Ví dụ đóng gói service Spring Boot + PostgreSQL. Luật độ dài ở types.ts.
+// Sổ tay Docker và DevOps: image, container, Compose, CI/CD, Terraform và AWS cốt lõi. Ví dụ đóng gói service Spring Boot + PostgreSQL. Luật độ dài ở types.ts.
 export const dockerDevops: Notebook = {
   id: "docker-devops",
   title: { vi: "Docker và DevOps", en: "Docker and DevOps" },
   summary: {
-    vi: "Image và container, Docker Compose, CI/CD cơ bản.",
-    en: "Images and containers, Docker Compose, CI/CD basics.",
+    vi: "Image và container, Docker Compose, CI/CD cơ bản, Terraform và AWS cốt lõi.",
+    en: "Images and containers, Docker Compose, CI/CD basics, Terraform and core AWS.",
   },
   priceVnd: 39_000,
   pages: [
@@ -753,6 +753,220 @@ export const dockerDevops: Notebook = {
         {
           vi: "Migration: expand trước, contract sau.",
           en: "Migrations: expand first, contract later.",
+        },
+      ],
+    },
+    {
+      id: "terraform-aws",
+      title: { vi: "Terraform và AWS cốt lõi", en: "Terraform and core AWS" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "terraform-state",
+          title: { vi: "State và lock", en: "State and locking" },
+          key: {
+            vi: "State là sổ ghi resource; để chung ở S3, mỗi lúc một người ghi.",
+            en: "State is the resource ledger; keep it in S3, one writer at a time.",
+          },
+          hook: {
+            vi: "Một sổ cái, một cây bút.",
+            en: "One ledger, one pen.",
+          },
+          points: [
+            {
+              vi: "Terraform 1.11+: `use_lockfile = true`, DynamoDB đã deprecated.",
+              en: "Terraform 1.11+: `use_lockfile = true`; DynamoDB locking is deprecated.",
+            },
+            {
+              vi: "Bucket state: versioning, mã hoá, chặn public.",
+              en: "State bucket: versioning, encryption, no public access.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["code .tf", "plan", { vi: "review", en: "review" }, "apply", "state"],
+          },
+        },
+        {
+          id: "modules-envs",
+          title: { vi: "Module và môi trường", en: "Modules and environments" },
+          key: {
+            vi: "Module có version dùng chung; mỗi môi trường một thư mục, một state, một account.",
+            en: "Shared versioned modules; one directory, state and account per environment.",
+          },
+          points: [
+            {
+              vi: "Pin `version` hoặc `?ref=v1.2.0`, nâng qua PR.",
+              en: "Pin `version` or `?ref=v1.2.0`; upgrade through PRs.",
+            },
+            {
+              vi: "Workspace không phải ranh giới quyền.",
+              en: "Workspaces are not a permission boundary.",
+            },
+            {
+              vi: "`for_each` theo key, `count` chỉ để bật tắt.",
+              en: "`for_each` by key; `count` only for on/off.",
+            },
+          ],
+        },
+        {
+          id: "refactor-safely",
+          title: { vi: "Refactor không xoá", en: "Refactor without destroying" },
+          key: {
+            vi: "Đổi địa chỉ resource bằng `moved`, nhận resource cũ bằng `import`.",
+            en: "Change addresses with `moved`; adopt existing resources with `import`.",
+          },
+          points: [
+            {
+              vi: "Plan có `-/+` cho DB: dừng lại đọc kỹ.",
+              en: "A `-/+` on a DB in the plan: stop and read.",
+            },
+            {
+              vi: "`prevent_destroy` mất theo khi xoá block.",
+              en: "`prevent_destroy` disappears with the deleted block.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "moved {", note: { vi: "đổi tên, không destroy", en: "rename, no destroy" } },
+              { code: "  from = aws_db_instance.main", note: { vi: "địa chỉ cũ", en: "old address" } },
+              { code: "  to = module.db.aws_db_instance.this }", note: { vi: "địa chỉ mới", en: "new address" } },
+            ],
+          },
+        },
+        {
+          id: "iam-evaluation",
+          title: { vi: "IAM quyết định thế nào", en: "How IAM decides" },
+          key: {
+            vi: "Explicit deny thắng tất cả; SCP và boundary chỉ đặt trần; cần một Allow.",
+            en: "An explicit deny wins; SCPs and boundaries set ceilings; you need one Allow.",
+          },
+          points: [
+            {
+              vi: "Role cho máy và CI: credentials tạm, không access key.",
+              en: "Roles for machines and CI: temporary credentials, no access keys.",
+            },
+            {
+              vi: "CI vào AWS bằng OIDC, khoá `sub` theo repo.",
+              en: "CI reaches AWS through OIDC, `sub` pinned to the repo.",
+            },
+          ],
+          art: {
+            kind: "layers",
+            items: [
+              { label: "Explicit Deny", note: { vi: "thắng mọi Allow", en: "beats every Allow" } },
+              { label: "SCP", note: { vi: "trần của account", en: "account ceiling" } },
+              { label: "Permission boundary", note: { vi: "trần của role", en: "role ceiling" } },
+              { label: { vi: "Identity hoặc resource policy", en: "Identity or resource policy" }, note: { vi: "nơi cấp Allow", en: "where Allow comes from" } },
+            ],
+          },
+        },
+        {
+          id: "edge-and-balancers",
+          title: { vi: "Cổng vào: CloudFront, ALB, NLB", en: "Front doors: CloudFront, ALB, NLB" },
+          key: {
+            vi: "CloudFront cache ở edge, ALB chia tải HTTP, NLB cho TCP và IP tĩnh.",
+            en: "CloudFront caches at the edge, ALB balances HTTP, NLB handles TCP and static IPs.",
+          },
+          points: [
+            {
+              vi: "S3 private, CloudFront đọc qua OAC.",
+              en: "S3 stays private; CloudFront reads through OAC.",
+            },
+            {
+              vi: "Deploy bằng tên file hash, không invalidation.",
+              en: "Deploy with hashed file names, not invalidations.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [{ vi: "người dùng", en: "user" }, "CloudFront", "ALB", "ECS / EC2", "RDS"],
+          },
+        },
+        {
+          id: "dr-strategies",
+          title: { vi: "DR: RTO và RPO", en: "DR: RTO and RPO" },
+          key: {
+            vi: "RTO: bao lâu chạy lại; RPO: mất bao nhiêu dữ liệu. Chọn rẻ nhất vẫn đạt.",
+            en: "RTO: time to recover; RPO: data you may lose. Pick the cheapest that meets both.",
+          },
+          hook: {
+            vi: "Nến, máy phát tắt, máy phát chạy, hai lưới điện.",
+            en: "Candles, generator off, generator idling, two grids.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: [{ vi: "Chiến lược", en: "Strategy" }, "RTO / RPO"],
+            rows: [
+              ["Backup & restore", { vi: "giờ / giờ", en: "hours / hours" }],
+              ["Pilot light", { vi: "chục phút / phút", en: "tens of minutes / minutes" }],
+              ["Warm standby", { vi: "phút / giây", en: "minutes / seconds" }],
+              ["Multi-site", { vi: "gần 0 / gần 0", en: "near 0 / near 0" }],
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "State file của Terraform là gì, để ở đâu?",
+            en: "What is Terraform's state file, and where does it live?",
+          },
+          a: {
+            vi: "Sổ ghi resource đang quản lý; để ở S3 có lock, không ở Git.",
+            en: "The ledger of managed resources; in S3 with locking, never in Git.",
+          },
+          question: { topic: "devops", slug: "aws-terraform-state-plan-apply" },
+        },
+        {
+          q: {
+            vi: "User, role và policy khác nhau thế nào?",
+            en: "User vs role vs policy?",
+          },
+          a: {
+            vi: "User có key cố định, role cấp credentials tạm, policy ghi quyền.",
+            en: "Users hold fixed keys, roles give temporary credentials, policies list permissions.",
+          },
+          question: { topic: "devops", slug: "aws-iam-user-role-policy" },
+        },
+        {
+          q: {
+            vi: "Hệ thống chịu một AZ sập thế nào?",
+            en: "How does a system survive losing one AZ?",
+          },
+          a: {
+            vi: "Mỗi tầng chạy ở ít nhất hai AZ, dư công suất cho AZ còn lại.",
+            en: "Every tier in at least two AZs, with spare capacity in the rest.",
+          },
+          question: { topic: "devops", slug: "aws-multi-az-high-availability" },
+        },
+      ],
+      recall: [
+        {
+          vi: "State ở S3, bật `use_lockfile`.",
+          en: "State in S3 with `use_lockfile`.",
+        },
+        {
+          vi: "Module pin version, nâng qua PR.",
+          en: "Pin module versions; upgrade via PR.",
+        },
+        {
+          vi: "Refactor bằng `moved`, không destroy.",
+          en: "Refactor with `moved`, never destroy.",
+        },
+        {
+          vi: "Explicit deny luôn thắng.",
+          en: "An explicit deny always wins.",
+        },
+        {
+          vi: "CI vào AWS bằng OIDC, không key.",
+          en: "CI uses OIDC, no access keys.",
+        },
+        {
+          vi: "DR: chọn rẻ nhất vẫn đạt RTO, RPO.",
+          en: "DR: cheapest option meeting RTO and RPO.",
         },
       ],
     },
