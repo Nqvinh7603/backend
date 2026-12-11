@@ -38,7 +38,7 @@ class MaxMigrationTest extends IntegrationTestSupport {
 	void givenProductionLikeProData_whenV46Runs_thenEverythingIsProAndNoEndDateChanges() {
 		HikariDataSource main = (HikariDataSource) dataSource;
 		String db = "mig_max_" + UUID.randomUUID().toString().substring(0, 8);
-		jdbc.execute("create database " + db);
+		adminSql("create database " + db);
 		try {
 			String url = main.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + db + "$1");
 			DriverManagerDataSource ds = new DriverManagerDataSource(url, main.getUsername(), main.getPassword());
@@ -116,7 +116,7 @@ class MaxMigrationTest extends IntegrationTestSupport {
 				.containsEntry("percent_off", 30);
 		}
 		finally {
-			jdbc.execute("drop database if exists " + db + " with (force)");
+			adminSql("drop database if exists " + db + " with (force)");
 		}
 	}
 
@@ -155,6 +155,25 @@ class MaxMigrationTest extends IntegrationTestSupport {
 			out.put(userId, AccessTimeline.of(live, now));
 		}
 		return out;
+	}
+
+	/**
+	 * CREATE / DROP DATABASE on one pooled connection with the app's 5 s statement_timeout lifted: on a busy CI host
+	 * they can take longer (flaky 11/12/2026). They cannot run in a transaction, so SET LOCAL is not an option.
+	 */
+	private void adminSql(String sql) {
+		jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Void>) connection -> {
+			try (java.sql.Statement statement = connection.createStatement()) {
+				statement.execute("set statement_timeout = 0");
+				try {
+					statement.execute(sql);
+				}
+				finally {
+					statement.execute("reset statement_timeout");
+				}
+			}
+			return null;
+		});
 	}
 
 }
