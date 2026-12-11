@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { formatVnd, isWritten, NOTEBOOK_COMBO, NOTEBOOKS, notebookHref } from "./catalog";
 import { NotebookCover, type CoverId } from "./notebook-cover";
 import { PriceOrOwned } from "./owned-badge";
+import { ProComboCard } from "./pro-combo-card";
 import { notebookStrings } from "./strings";
 
 type Card = {
@@ -85,6 +86,7 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
           );
         })}
       </ul>
+      <ProComboCard locale={locale} />
     </>
   );
 }

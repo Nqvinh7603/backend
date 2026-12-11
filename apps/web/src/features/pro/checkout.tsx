@@ -22,7 +22,7 @@ import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
-import { formatVnd, planOrder, type PlanTier, type ProOrder, type ProPlan } from "./types";
+import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
@@ -176,12 +176,17 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const ownsLifetime = status?.lifetime === true && !status.bypass;
   // Chọn sẵn gói "Phổ biến nhất" (3 tháng, như trước 13/12), không phải gói rẻ nhất xếp đầu (Pro 7 ngày). Pro trọn đời:
   // gói Pro không mua được nữa, chọn sẵn gói Max đầu tiên.
-  const plan = openPlan ?? (selected && plans.some((item) => item.code === selected) ? selected : null) ?? defaultPlan(plans, POPULAR_PLAN, ownsLifetime);
+  const combo = status?.combo ?? null;
+  // Combo Pro + sổ tay chọn được như một gói (thẻ riêng dưới lưới), nhưng không vào lưới gói, giá mỗi tháng hay công tắc tầng.
+  const buyable = combo ? [...plans, comboAsPlan(combo)] : plans;
+  const plan = openPlan ?? (selected && buyable.some((item) => item.code === selected) ? selected : null) ?? defaultPlan(plans, POPULAR_PLAN, ownsLifetime);
 
   async function createOrder(code: string, voucherCode?: string) {
     setState({ isBusy: true });
     try {
-      const created = await api<ProOrder>("/pro/orders", { method: "POST", body: { plan: code, locale, ...(voucherCode ? { voucher: voucherCode } : {}) } });
+      // Combo không bao giờ áp mã (API từ chối voucher_plan): không gửi mã đang nhập theo.
+      const withVoucher = voucherCode && code !== combo?.code;
+      const created = await api<ProOrder>("/pro/orders", { method: "POST", body: { plan: code, locale, ...(withVoucher ? { voucher: voucherCode } : {}) } });
       setStatus((previous) => (previous ? { ...previous, order: created } : previous));
       setState({ isBusy: false });
     } catch (cause) {
@@ -194,7 +199,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   // Vào trang là có QR: tạo (hoặc lấy lại) đơn của gói mặc định ngay, không chờ thêm một cú bấm.
   const autoCreated = useRef(false);
   const autoCreate = useEffectEvent(() => {
-    if (!status || autoCreated.current || !shouldAutoCreate(status, plan, isVoucherPending)) return;
+    if (!status || autoCreated.current || !shouldAutoCreate({ ...status, plans: buyable }, plan, isVoucherPending)) return;
     autoCreated.current = true;
     void createOrder(plan!, voucher.quote?.code);
   });
@@ -341,6 +346,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                 {plans.map((item) => (
                   <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} />
                 ))}
+                {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
               </div>
             ) : (
               // Có Max (09/12/2026, làm lại sau khi chủ dự án thấy hai cột lệch nhau): một công tắc tầng, dưới là một lưới gói
@@ -375,6 +381,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                       {plansOfTier(plans, activeTier).map((item) => (
                         <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={activeTier === "MAX" ? keepLine(locale, item.keep) : null} />
                       ))}
+                      {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
                     </div>
                   )}
                   <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta text-muted-foreground">
@@ -624,6 +631,33 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra }: 
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />
       {extra && <span className="mt-1 block text-meta font-medium text-foreground">{extra}</span>}
+    </button>
+  );
+}
+
+// Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026): thẻ chọn trải hết hàng dưới các gói Pro, giá cố định (không mã, không
+// ưu đãi), nhãn "Tiết kiệm 29k" so với mua lẻ PRO_3M + NB_ALL theo giá API tính.
+function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Locale; combo: ProCombo; isActive: boolean; disabled: boolean; onPick: (code: string) => void }) {
+  const text = proStrings(locale).checkout.combo;
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isActive}
+      disabled={disabled}
+      onClick={() => onPick(combo.code)}
+      className={cn("col-span-full flex cursor-pointer flex-col justify-start border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
+    >
+      <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
+        {combo.name}
+        {combo.savingVnd > 0 && <span className="border border-success/40 bg-success/10 px-1.5 py-0.5 text-tag font-semibold text-success">{text.saving(formatThousands(combo.savingVnd))}</span>}
+      </span>
+      <span className="mt-0.5 block text-ui">
+        <span className="font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd)}</span>
+        {combo.separateVnd != null && combo.separateVnd > combo.priceVnd && <s className="ml-2 text-muted-foreground tabular-nums" aria-label={text.separate(formatVnd(combo.separateVnd))}>{formatVnd(combo.separateVnd)}</s>}
+      </span>
+      <span className="mt-1 block text-meta text-muted-foreground">{text.includes}</span>
+      <span className="block text-meta text-muted-foreground">{text.noVoucher}</span>
     </button>
   );
 }

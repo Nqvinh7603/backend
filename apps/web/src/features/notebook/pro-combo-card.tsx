@@ -1,0 +1,56 @@
+"use client";
+
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { buttonVariants } from "@/components/ui/button";
+import { useCurrentUser } from "@/features/auth/current-user";
+import { getNotebookCatalog } from "@/features/pro/notebooks";
+import { formatThousands, type ProCombo } from "@/features/pro/types";
+import { localePath, type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { formatVnd } from "./catalog";
+import { notebookStrings } from "./strings";
+
+// Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026) dưới lưới mục lục. Trang tĩnh: giá và phần tiết kiệm lấy từ
+// GET /api/notebooks/catalog (proCombo), không có (chưa tới ngày bán, đã có đủ 6 cuốn, Pro trọn đời) thì không vẽ gì.
+// Mua: sang trang thanh toán Pro với ?plan=<mã combo> (trang đó tự tạo đơn và hiện QR); khách đăng nhập trước.
+export function ProComboCard({ locale }: { locale: Locale }) {
+  const text = notebookStrings(locale);
+  const { user } = useCurrentUser();
+  const [combo, setCombo] = useState<ProCombo | null>(null);
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    let isLive = true;
+    getNotebookCatalog(locale)
+      .then((catalog) => isLive && setCombo(catalog.proCombo ?? null))
+      .catch(() => isLive && setCombo(null));
+    return () => {
+      isLive = false;
+    };
+  }, [locale, userId]);
+  if (!combo) return null;
+  const checkout = `${localePath(locale, "/me/pro/")}?plan=${combo.code}`;
+  const href = user ? checkout : `${localePath(locale, "/login/")}?next=${encodeURIComponent(checkout)}`;
+  return (
+    <section aria-labelledby="pro-combo" className="mt-6 flex flex-col gap-4 border border-primary bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 id="pro-combo" className="flex flex-wrap items-center gap-2 text-item text-foreground">
+          {combo.name}
+          {combo.savingVnd > 0 && <span className="border border-success/40 bg-success/10 px-1.5 py-0.5 text-tag font-semibold text-success">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
+        </h2>
+        <p className="mt-1 text-desc text-muted-foreground">{text.proComboLead}</p>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <span className="text-ui">
+          <span className="font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd, locale)}</span>
+          {combo.separateVnd != null && combo.separateVnd > combo.priceVnd && <s className="ml-2 text-muted-foreground tabular-nums">{formatVnd(combo.separateVnd, locale)}</s>}
+        </span>
+        <Link href={href} className={cn(buttonVariants({ size: "lg" }))}>
+          {text.proComboBuy}
+          <ArrowRight />
+        </Link>
+      </div>
+    </section>
+  );
+}
