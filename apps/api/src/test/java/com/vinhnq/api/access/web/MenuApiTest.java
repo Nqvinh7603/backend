@@ -28,7 +28,8 @@ class MenuApiTest extends IntegrationTestSupport {
 	/** Back to the V56 seed: the menu is global state. */
 	@AfterEach
 	void resetMenu() {
-		jdbc.update("update menu_item set visible = true, badge = null, audience = 'EVERYONE', required_permission = null, "
+		jdbc.update("update menu_item set visible = true, badge = case key when 'plan' then 'NEW' end, "
+				+ "audience = case key when 'plan' then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
 				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' "
 				+ "when 'incident-labs' then 'incident_labs' end");
 		for (int i = 0; i < MAIN.size(); i++) {

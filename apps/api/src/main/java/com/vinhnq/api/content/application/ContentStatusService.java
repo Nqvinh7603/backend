@@ -16,6 +16,7 @@ import com.vinhnq.api.content.domain.QuizQuestion;
 import com.vinhnq.api.content.domain.StatusChange;
 import com.vinhnq.api.content.domain.StatusOverride;
 import com.vinhnq.api.content.domain.StatusSnapshot;
+import com.vinhnq.api.content.domain.StudyQuestion;
 import com.vinhnq.api.content.domain.Visibility;
 import com.vinhnq.api.content.persistence.CdnPurgeRepository;
 import com.vinhnq.api.content.persistence.ContentRepository;
@@ -191,6 +192,12 @@ public class ContentStatusService {
 	@Transactional(readOnly = true)
 	public List<QuizQuestion> quizQuestions(Instant now) {
 		return content.quizQuestions(now);
+	}
+
+	/** Questions the interview prep plan may show (any access, never hidden or scheduled), in learning order. */
+	@Transactional(readOnly = true)
+	public List<StudyQuestion> studyQuestions(Instant now) {
+		return content.studyQuestions(now);
 	}
 
 	@Transactional(readOnly = true)
