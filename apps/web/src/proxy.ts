@@ -31,7 +31,7 @@ import { createEntitlementChecker } from "@/features/notebook/server/entitlement
 import { hasNotebook, isNotebookExportPath, isNotebookPath, notebookAccess, notebookBookTarget, notebookExportAccess } from "@/features/notebook/gate";
 import { needsLaunch } from "@/features/access/feature-gate";
 import { createLaunchedFeatures, launchOf } from "@/features/access/server/launched-features";
-import { incidentLabsAccess, isIncidentLabsPath } from "@/features/incident-labs/gate";
+import { incidentLabsAccess, incidentLabsListHref, isIncidentLabsListPath, isIncidentLabsPath, isIncidentLabsTabRequest } from "@/features/incident-labs/gate";
 
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
@@ -198,6 +198,12 @@ async function route(request: NextRequest): Promise<Response> {
     const access = reviewPrAccess(tabSession, await launchFor(tabSession, "reviewPr"));
     if (access !== "open") return NextResponse.redirect(new URL(`${pathname}${withoutReviewPrTab(request.nextUrl.searchParams)}`, request.url), { status: 307, headers: MEMBER_HEADERS });
   }
+  // Tab Sự cố production của Bài tập (11/12/2026): cùng luật, cờ incidentLabs.
+  if (!hasFileSuffix(pathname) && isIncidentLabsTabRequest(normalized, request.nextUrl.searchParams)) {
+    const tabSession = await gateSession();
+    const access = incidentLabsAccess(tabSession, await launchFor(tabSession, "incidentLabs"));
+    if (access !== "open") return NextResponse.redirect(new URL(`${pathname}${withoutReviewPrTab(request.nextUrl.searchParams)}`, request.url), { status: 307, headers: MEMBER_HEADERS });
+  }
   // Kiểm tra trình độ (features/level-test/gate.ts): chưa ra mắt thì chỉ phiên có cờ levelTest của API mở được; ra mắt rồi thì
   // mọi người (khách thấy trang giới thiệu). Trang đổi theo cờ nên không bao giờ cache dùng chung.
   const isLevelTest = isLevelTestPath(normalized);
@@ -239,6 +245,8 @@ async function route(request: NextRequest): Promise<Response> {
     const access = incidentLabsAccess(incidentSession, await launchFor(incidentSession, "incidentLabs"));
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access === "not_found") return errorPage(404, locale, MEMBER_HEADERS);
+    // Danh sách đã gộp vào Bài tập (tab Sự cố production, 11/12/2026); trang một bài giữ nguyên URL.
+    if (access === "open" && isIncidentLabsListPath(normalized)) return NextResponse.redirect(new URL(incidentLabsListHref(locale), request.url), { status: 307, headers: MEMBER_HEADERS });
   }
   const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isIncidentLabs || (isNotebook && !notebookAsGuest);
 

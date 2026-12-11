@@ -33,6 +33,7 @@ export function isReviewPrTabRequest(path: string, params: URLSearchParams) {
   return path === EXERCISES_PATH && params.get(EXERCISE_TAB_PARAM) === REVIEW_PR_TAB;
 }
 
+// Bỏ ?tab= (dùng cho mọi tab có cổng: Review PR, Sự cố production).
 export function withoutReviewPrTab(params: URLSearchParams) {
   const next = new URLSearchParams(params);
   next.delete(EXERCISE_TAB_PARAM);

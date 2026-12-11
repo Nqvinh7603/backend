@@ -23,15 +23,14 @@ import org.springframework.test.web.servlet.ResultActions;
 class MenuApiTest extends IntegrationTestSupport {
 
 	private static final List<String> MAIN = List.of("today", "roadmap", "posts", "interview", "notebook", "level-test",
-			"simulations", "exercises", "incident-labs", "resources", "vocab");
+			"simulations", "exercises", "resources", "vocab");
 
 	/** Back to the V56 seed: the menu is global state. */
 	@AfterEach
 	void resetMenu() {
 		jdbc.update("update menu_item set visible = true, badge = case key when 'plan' then 'NEW' end, "
 				+ "audience = case key when 'plan' then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
-				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' "
-				+ "when 'incident-labs' then 'incident_labs' end");
+				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' end");
 		for (int i = 0; i < MAIN.size(); i++) {
 			jdbc.update("update menu_item set sort_order = ? where key = ?", (i + 1) * 10, MAIN.get(i));
 		}
@@ -51,6 +50,17 @@ class MenuApiTest extends IntegrationTestSupport {
 				"resources", "vocab");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'mine')].key")).contains("progress",
 				"leaderboard");
+	}
+
+	@Test
+	void givenIncidentLabsFoldedIntoExercises_whenTheOwnerReadsTheMenu_thenThereIsNoSeparateIncidentLabsItem()
+			throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+		mvc.perform(get("/api/menu").with(signedInAs(owner)))
+			.andExpect(jsonPath("$.items[*].key", hasItem("exercises")))
+			.andExpect(jsonPath("$.items[*].key", not(hasItem("incident-labs"))));
+		mvc.perform(get("/api/admin/menu").with(signedInAs(owner)))
+			.andExpect(jsonPath("$[*].key", not(hasItem("incident-labs"))));
 	}
 
 	@Test
@@ -92,7 +102,7 @@ class MenuApiTest extends IntegrationTestSupport {
 	void givenOwnerReorders_whenReadingNext_thenTheNewOrderAndIncompleteListsAreRefused() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
 		List<String> reordered = List.of("interview", "today", "roadmap", "posts", "notebook", "level-test",
-				"simulations", "exercises", "incident-labs", "resources", "vocab");
+				"simulations", "exercises", "resources", "vocab");
 		reorder(owner, "main", reordered).andExpect(status().isOk());
 
 		String body = mvc.perform(get("/api/menu")).andReturn().getResponse().getContentAsString();

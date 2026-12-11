@@ -50,7 +50,7 @@ describe("admin group of the main sidebar", () => {
 describe("main group", () => {
   it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
     const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "notebook", "level-test", "simulations", "exercises", "incident-labs", "resources", "vocab"]);
+    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "notebook", "level-test", "simulations", "exercises", "resources", "vocab"]);
     expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
     expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -163,15 +163,20 @@ describe("unreleased features", () => {
     expect(activeKey(groups, "/project/")).toBe("exercises");
   });
 
-  it("Given Incident labs, When /api/me has not turned its own flag on, Then the item is hidden (the Review PR flag does not count); with the flag it shows", () => {
-    const item = groups.find((group) => group.key === "main")!.items.find((i) => i.key === "incident-labs")!;
-    expect(item).toMatchObject({ href: "/incident-labs/", feature: "incidentLabs" });
-    expect(navGroups("en", getStrings("en").web.menu)[0].items.find((i) => i.key === "incident-labs")?.href).toBe("/en/incident-labs/");
-    expect(canSee(item, [], undefined)).toBe(false);
-    expect(canSee(item, ["users.read"], { reviewPr: true })).toBe(false);
-    expect(canSee(item, [], { incidentLabs: false })).toBe(false);
-    expect(canSee(item, [], { incidentLabs: true })).toBe(true);
-    expect(activeKey(groups, "/incident-labs/checkout-pool-exhaustion/")).toBe("incident-labs");
+  it("Given Incident labs (a tab inside Exercises since 11/12/2026), Then the sidebar has no item of its own and its pages light up Exercises", () => {
+    for (const locale of ["vi", "en"] as const) {
+      const items = navGroups(locale, getStrings(locale).web.menu).flatMap((group) => group.items);
+      expect(items.some((item) => item.key === "incident-labs" || item.href.includes("/incident-labs"))).toBe(false);
+    }
+    expect(activeKey(groups, "/incident-labs/checkout-pool-exhaustion/")).toBe("exercises");
+    expect(activeKey(groups, "/incident-labs/")).toBe("exercises");
+  });
+
+  it("Given an old API menu that still lists incident-labs, When the sidebar is built, Then that row does not reuse Exercises' highlight", () => {
+    const fromApi = groupsFromMenu("vi", getStrings("vi").web.menu, [
+      { key: "exercises", group: "main", labelVi: "Bài tập", labelEn: "Exercises", path: "/project/", icon: "code", audience: "EVERYONE" },
+    ]);
+    expect(activeKey(fromApi, "/incident-labs/checkout-pool-exhaustion/")).toBe("exercises");
   });
 });
 

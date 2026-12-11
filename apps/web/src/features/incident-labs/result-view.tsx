@@ -9,6 +9,7 @@ import { elapsedSeconds, formatClock, SCORE_MAX } from "./console-model";
 import { MarkdownView, SolutionDiff } from "./parts";
 import type { IncidentStrings } from "./strings";
 import type { LabDetail, LabResult } from "./types";
+import { incidentLabsListHref } from "./gate";
 
 // Màn kết quả sau khi đóng sự cố hay bỏ cuộc: điểm và bốn phần điểm (rail phải dính từ xl), postmortem, bản sửa mẫu
 // (diff với code ban đầu), câu phỏng vấn liên quan, "Trực lại".
@@ -52,7 +53,7 @@ export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { la
         {isStarting ? t.acknowledging : t.tryAgain}
       </Button>
       <Button asChild variant="outline" className="mt-2 w-full">
-        <Link href={localePath(locale, "/incident-labs/")}>{t.backToList}</Link>
+        <Link href={incidentLabsListHref(locale)}>{t.backToList}</Link>
       </Button>
     </div>
   );
