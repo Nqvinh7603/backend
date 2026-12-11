@@ -26,9 +26,17 @@ export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order"
 // cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
 // sau thay bằng đơn có mã, mỗi lượt vào từ link Threads để lại một đơn "Đã huỷ" (replaced) trong bảng quản trị.
 // Pro trọn đời: không mua thêm gói Pro, nhưng gói Max (chạy trên Pro) vẫn tự tạo đơn như thường.
-export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans">, plan: string | undefined, isVoucherPending = false) {
+// Đang có Pro còn hạn (11/12/2026): không tự tạo đơn. Trước đây trả xong 39k, trang tải lại tự tạo thêm đơn giá thường
+// (mã RAMAT mỗi người một lần), bảng quản trị đầy đơn "chưa trả" ảo. Gia hạn thì bấm tay; gói Max (nâng cấp) và link
+// ?plan= (người dùng tự chọn gói) vẫn tự tạo như cũ.
+export function hasActivePro(entitlement: ProStatus["entitlement"], now = Date.now()) {
+  return !!entitlement && (!entitlement.expiresAt || Date.parse(entitlement.expiresAt) > now);
+}
+
+export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> & Partial<Pick<ProStatus, "entitlement">>, plan: string | undefined, isVoucherPending = false, requested = false, now = Date.now()) {
   const picked = status.plans.find((item) => item.code === plan);
-  return !isVoucherPending && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
+  const renewing = hasActivePro(status.entitlement, now) && picked?.tier !== "MAX" && !requested;
+  return !isVoucherPending && !renewing && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
 }
 
 // Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động
