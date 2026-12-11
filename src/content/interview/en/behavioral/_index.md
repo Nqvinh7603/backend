@@ -22,4 +22,7 @@ subtopics:
   - id: people
     title: "Working with people"
     description: "Design disagreements, hard feedback, onboarding and mentoring."
+  - id: ops-stories
+    title: "Ops and DevOps stories"
+    description: "Moving from manual scripts to CI/CD, explaining infra cost to a client, a failed deploy and rollback, a production incident with a client."
 ---
