@@ -19,6 +19,7 @@ import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.pro.domain.Promo;
+import com.vinhnq.api.pro.web.Views.ComboBody;
 import com.vinhnq.api.pro.web.Views.OrderBody;
 import com.vinhnq.api.pro.web.Views.RequestBody;
 import com.vinhnq.api.shared.domain.NotFoundException;
@@ -121,10 +122,11 @@ class ProController {
 	/**
 	 * {@code trial}: today's Pro trial of a member without Pro (null for Pro and staff). {@code lifetime}: the member's
 	 * own Pro has no end date, so checkout is closed for them ("Bạn đã có Pro trọn đời").
+	 * {@code combo}: Pro 3 months + every notebook in one order, when this member may buy it (null otherwise).
 	 */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
-			boolean lifetime, MaxBody max, boolean maxVisible) {
+			boolean lifetime, MaxBody max, boolean maxVisible, ComboBody combo) {
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -148,8 +150,11 @@ class ProController {
 	record MockTrialBody(boolean pro, int used, int limit, int remaining, Instant resetAt) {
 	}
 
-	/** {@code trial}: the free member's daily Pro trial (config), quoted by the guest paywall. */
-	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled, TrialAllowance trial) {
+	/**
+	 * {@code trial}: the free member's daily Pro trial (config), quoted by the guest paywall. {@code combo}: the Pro +
+	 * notebooks combo once notebooks are open to everyone (null otherwise).
+	 */
+	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled, TrialAllowance trial, ComboBody combo) {
 	}
 
 	/**
@@ -168,7 +173,8 @@ class ProController {
 				? payments.offers() : payments.publicOffers();
 		return noStore(new PlansResponse(offers.stream()
 			.map(o -> planBody(o, lang, today, payments.launchDiscount(o.plan()).orElse(null), null))
-			.toList(), payments.paymentsEnabled(), trials.allowance()));
+			.toList(), payments.paymentsEnabled(), trials.allowance(),
+				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null)));
 	}
 
 	@GetMapping("/status")
@@ -193,7 +199,8 @@ class ProController {
 				timeline.frozenProDays(), timeline.proAfterMaxUntil(), timeline.proAfterMaxLifetime()) : null;
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
 				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order, trial,
-				timeline.proLifetime(), max, maxLaunch.visibleTo(user.id())));
+				timeline.proLifetime(), max, maxLaunch.visibleTo(user.id()),
+				payments.combo(user.id()).map(c -> ComboBody.of(c, lang)).orElse(null)));
 	}
 
 	/**

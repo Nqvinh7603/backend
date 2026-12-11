@@ -14,6 +14,7 @@ import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.Price;
+import com.vinhnq.api.pro.domain.ProCombo;
 import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.domain.ProOrderClaimed;
 import com.vinhnq.api.pro.domain.ProOrderCreated;
@@ -289,11 +290,59 @@ public class PaymentService implements PaymentConfirmation {
 		return payments.plan(code, clock.instant());
 	}
 
-	/** Notebook plans on sale, in catalog order (no access check: callers apply {@link NotebookAccess}). */
+	/**
+	 * Notebook plans on sale, in catalog order (no access check: callers apply {@link NotebookAccess}). The Pro +
+	 * notebooks combo is not one of them ({@link #comboOffer}).
+	 */
 	@Transactional(readOnly = true)
 	public List<Plan> notebookPlans() {
 		Instant now = clock.instant();
-		return payments.plans(now).stream().filter(p -> p.isNotebook() && p.onSale(now)).toList();
+		return payments.plans(now).stream().filter(p -> p.isNotebook() && !p.isCombo() && p.onSale(now)).toList();
+	}
+
+	/**
+	 * The combo Pro 3 months + every notebook ({@link ProCombo}) on sale now. {@code separateVnd}: what
+	 * {@link ProCombo#PRO_PLAN} and {@link Notebook#ALL_PLAN} cost bought apart at their list prices (null when one of
+	 * them is missing); {@code savingVnd}: the difference (0 when the combo is not cheaper).
+	 */
+	public record ComboOffer(Plan plan, Integer separateVnd) {
+
+		public int savingVnd() {
+			return separateVnd == null ? 0 : ProCombo.saving(plan.priceVnd(), separateVnd);
+		}
+
+	}
+
+	/** The combo as guests see it (cached with the price list): empty until notebooks are open to everyone. */
+	@Cacheable(cacheNames = PLANS_CACHE, key = "'combo'")
+	@Transactional(readOnly = true)
+	public Optional<ComboOffer> publicCombo() {
+		return notebookAccess.launched() ? comboOffer() : Optional.empty();
+	}
+
+	/**
+	 * The combo this member may buy now: empty when notebooks are hidden from them, they have lifetime Pro (nothing to
+	 * add) or they already own every notebook (3 months of Pro alone is cheaper).
+	 */
+	@Transactional(readOnly = true)
+	public Optional<ComboOffer> combo(long userId) {
+		if (!notebookAccess.visibleTo(userId) || entitlements.hasLifetime(userId)
+				|| notebooks.owned(userId).containsAll(Notebook.ids())) {
+			return Optional.empty();
+		}
+		return comboOffer();
+	}
+
+	private Optional<ComboOffer> comboOffer() {
+		Instant now = clock.instant();
+		List<Plan> all = payments.plans(now);
+		Optional<Integer> pro = all.stream().filter(p -> ProCombo.PRO_PLAN.equals(p.code())).findFirst().map(Plan::priceVnd);
+		Optional<Integer> books = all.stream()
+			.filter(p -> Notebook.ALL_PLAN.equals(p.code()))
+			.findFirst()
+			.map(Plan::priceVnd);
+		Integer separate = pro.isPresent() && books.isPresent() ? pro.get() + books.get() : null;
+		return all.stream().filter(p -> p.isCombo() && p.onSale(now)).findFirst().map(p -> new ComboOffer(p, separate));
 	}
 
 	/** Cached copy of {@link #notebookPlans()} for the public catalog; evicted with the price list. */
@@ -373,7 +422,7 @@ public class PaymentService implements PaymentConfirmation {
 			plan = notebookPlan(user.id(), plan);
 		}
 		boolean lifetimeMember = entitlements.hasLifetime(user.id());
-		if (lifetimeMember && plan.isPro()) {
+		if (lifetimeMember && (plan.isPro() || plan.isCombo())) {
 			// Pro trọn đời không hết hạn: mua thêm gói Pro nào cũng không thêm được gì (Max thì vẫn mua được).
 			throw new ProException(409, "already_lifetime", "Bạn đã có Pro trọn đời");
 		}
@@ -422,9 +471,11 @@ public class PaymentService implements PaymentConfirmation {
 		Instant expiresAt = now.plus(properties.orderTtl());
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
-			// A notebook order lasts nothing (months = days = 0, see V52): it grants notebooks, never Pro time.
+			// A notebook order lasts nothing (months = days = 0, see V52): it grants notebooks, never Pro time. The
+			// combo keeps its 3 months: it grants both.
+			boolean timeless = plan.isNotebook() && !plan.isCombo();
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
-					plan.isNotebook() ? 0 : plan.months(), plan.isNotebook() ? 0 : plan.days(), isPromo, expiresAt,
+					timeless ? 0 : plan.months(), timeless ? 0 : plan.days(), isPromo, expiresAt,
 					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook());
 			if (id.isPresent()) {
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
@@ -437,7 +488,8 @@ public class PaymentService implements PaymentConfirmation {
 	/**
 	 * A notebook plan as this member may buy it (caller holds the member's lock): 409 notebook_owned when they already
 	 * own what it sells (every notebook, for the combo). The combo is priced with {@link #comboPrice} (owned notebooks
-	 * deducted), as its regular price for this member.
+	 * deducted), as its regular price for this member. The Pro + notebooks combo ({@link ProCombo}) keeps one price
+	 * for everyone (nothing deducted); a member owning every notebook gets 409 notebook_owned for it too.
 	 */
 	private Plan notebookPlan(long userId, Plan plan) {
 		List<String> owned = notebooks.owned(userId);
@@ -445,7 +497,7 @@ public class PaymentService implements PaymentConfirmation {
 		if (owned.containsAll(Notebook.granted(plan.notebook()))) {
 			throw new ProException(409, "notebook_owned", "Bạn đã có sổ tay này");
 		}
-		if (!Notebook.ALL.equals(plan.notebook()) || owned.isEmpty()) {
+		if (plan.isCombo() || !Notebook.ALL.equals(plan.notebook()) || owned.isEmpty()) {
 			return plan;
 		}
 		Integer price = comboPrice(plan, owned);
@@ -508,7 +560,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	/** {@code lifetimeMember}: the buyer has lifetime Pro, so a Max plan may get the member discount. */
 	private Price price(Plan plan, Promo promo, Voucher voucher, boolean lifetimeMember) {
-		Integer promoPrice = promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
+		// The combo is never discounted (ProCombo): no promo either, even one an admin pointed at it.
+		Integer promoPrice = !plan.isCombo() && promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
 		Integer lifetimePrice = lifetimeMember && plan.isMax() ? MaxLaunch.lifetimePrice(plan.priceVnd()) : null;
 		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()),
 				lifetimePrice);
@@ -636,7 +689,15 @@ public class PaymentService implements PaymentConfirmation {
 		Instant end;
 		int bonus = 0;
 		List<String> notebooksGranted = List.of();
-		if (order.isNotebook()) {
+		if (order.isCombo()) {
+			// Combo: every notebook for good (as NB_ALL) and the order's months of Pro, granted like PRO_3M (extends the
+			// current Pro; under Max it waits its turn). No launch bonus: it only ever applies to PRO_3M.
+			notebooksGranted = notebooks.grant(order.userId(), Notebook.granted(order.notebook()), "PAYMENT", order.id(),
+					by, "order " + order.code());
+			end = entitlements.grantPayment(order.userId(), order.months(), order.days(), order.id(), by,
+					"order " + order.code());
+		}
+		else if (order.isNotebook()) {
 			// Sổ tay: quyền vĩnh viễn, không đụng tới thời hạn Pro / Max. Sổ đã có thì giữ nguyên (không cấp lại).
 			notebooksGranted = notebooks.grant(order.userId(), Notebook.granted(order.notebook()), "PAYMENT", order.id(),
 					by, "order " + order.code());
@@ -666,6 +727,10 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.isNotebook()) {
 			detail.put("notebook", order.notebook());
 			detail.put("notebooksGranted", notebooksGranted);
+		}
+		if (order.isCombo()) {
+			detail.put("combo", true);
+			detail.put("proUntil", String.valueOf(end));
 		}
 		if (order.isMax()) {
 			detail.put("tier", "MAX");

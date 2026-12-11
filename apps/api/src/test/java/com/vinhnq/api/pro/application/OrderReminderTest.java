@@ -64,7 +64,7 @@ class OrderReminderTest extends IntegrationTestSupport {
 
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
 		assertThat(mailbox.sentTo(buyer.email())).hasSize(1);
-		assertThat(mail.subject()).isEqualTo("Đơn Pro " + order.code + " sẽ hết hạn lúc 14:00 "
+		assertThat(mail.subject()).isEqualTo("Đơn " + order.code + " sẽ hết hạn lúc 14:00 "
 				+ day.plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM")));
 		assertThat(mail.html()).contains("Gói: Pro 3 tháng")
 			.contains("Số tiền: 39.000 VND")
@@ -251,7 +251,7 @@ class OrderReminderTest extends IntegrationTestSupport {
 		assertThat(reminders.run(at(1, 11, 0))).isEqualTo(1);
 
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
-		assertThat(mail.subject()).isEqualTo("Đơn Pro " + order.code + ": tụi mình chưa thấy tiền về");
+		assertThat(mail.subject()).isEqualTo("Đơn " + order.code + ": tụi mình chưa thấy tiền về");
 		assertThat(mail.html()).contains("Tụi mình chưa thấy tiền về cho đơn " + order.code
 				+ ". Nếu bạn đã chuyển, trả lời email này kèm ảnh giao dịch, tụi mình kiểm tra trong ngày.")
 			.contains("Nội dung chuyển khoản: " + order.code)

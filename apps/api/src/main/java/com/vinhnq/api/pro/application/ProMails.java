@@ -195,6 +195,15 @@ class ProMails {
 				"/interview/", lines, planName, period(locale, expiresAt), order.code()));
 	}
 
+	/** A combo order was paid: Pro is open until {@code expiresAt} and every notebook is the member's for good. */
+	void comboPaid(AppUser user, PaymentOrder order, Plan plan, Instant expiresAt) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "comboPaid", locale, user.email(), user.name(),
+				"/notebooks/", List.of(composer.text("proDiscord.join", locale)), planName, period(locale, expiresAt),
+				order.code()));
+	}
+
 	/** A notebook order was paid: the notebook(s) are the member's for good. */
 	void notebookPaid(AppUser user, PaymentOrder order, Plan plan) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
