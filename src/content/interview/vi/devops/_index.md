@@ -15,13 +15,13 @@ subtopics:
     description: "Reverse proxy và vì sao đặt Nginx trước Spring Boot."
   - id: kubernetes
     title: "Kubernetes"
-    description: "Pod, Service, probe, DNS, requests/limits và pod bị OOMKilled."
+    description: "Pod, Service, ConfigMap và Secret, Ingress, probe, DNS, rolling update, requests/limits, HPA, RBAC, Helm, pod bị OOMKilled và StatefulSet."
   - id: observability
     title: "Log, metric và trace"
-    description: "Log level, traceId, distributed tracing, log tập trung, OpenTelemetry và gỡ API chậm."
+    description: "Log level, traceId, distributed tracing, Prometheus và SLO, log tập trung, OpenTelemetry và gỡ API chậm."
   - id: delivery
     title: "CI/CD và deploy"
-    description: "Pipeline, chặn PR làm hỏng build, secret lọt vào repo, 12-factor, canary, deploy không downtime và migration."
+    description: "Pipeline, chặn PR làm hỏng build, secret lọt vào repo, 12-factor, GitHub Actions, canary, GitOps, deploy không downtime và migration."
   - id: aws
     title: "AWS cơ bản"
     description: "IAM, VPC, EC2 với Auto Scaling và Load Balancer, S3, RDS."

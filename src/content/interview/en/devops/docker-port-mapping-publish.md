@@ -2,7 +2,7 @@
 title: "What is port mapping in Docker? How do -p, EXPOSE and -P differ?"
 level: junior
 access: pro
-order: 260
+order: 270
 subtopic: docker
 tags: [docker, network, port]
 posts: [docker-cho-spring-boot]

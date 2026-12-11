@@ -2,7 +2,7 @@
 title: "Requests và limits trong Kubernetes khác nhau thế nào? Đặt cho JVM và HPA ra sao?"
 level: mid
 access: pro
-order: 440
+order: 470
 subtopic: kubernetes
 tags: [kubernetes, resources, jvm, hpa]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
