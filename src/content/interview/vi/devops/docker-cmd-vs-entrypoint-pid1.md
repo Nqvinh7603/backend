@@ -2,7 +2,7 @@
 title: "CMD và ENTRYPOINT khác nhau thế nào? Vì sao dạng shell làm Spring Boot không tắt êm?"
 level: junior
 access: free
-order: 250
+order: 350
 subtopic: docker
 tags: [docker, dockerfile, entrypoint, graceful-shutdown]
 posts: [docker-cho-spring-boot]

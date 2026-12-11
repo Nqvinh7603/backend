@@ -2,7 +2,7 @@
 title: "What is Helm? How do charts and per-environment values work, and when isn't Helm worth it?"
 level: mid
 access: pro
-order: 500
+order: 600
 subtopic: kubernetes
 tags: [kubernetes, helm, kustomize, deployment]
 posts: [kubernetes-cho-backend-dev-phan-2, gitops-va-argo-cd]

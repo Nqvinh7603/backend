@@ -2,7 +2,7 @@
 title: "How does uploading straight from the browser to S3 work? Why not stream the file through Spring Boot?"
 level: junior
 access: pro
-order: 740
+order: 840
 subtopic: aws
 tags: [aws, s3, presigned-url, upload]
 related: [aws-s3-presigned-url-bucket-security, aws-s3-storage-classes-basics]

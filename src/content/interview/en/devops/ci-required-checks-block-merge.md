@@ -2,7 +2,7 @@
 title: "How do you make sure a PR that breaks the build can't be merged into main?"
 level: junior
 access: pro
-order: 620
+order: 720
 subtopic: delivery
 tags: [ci, github-actions, branch-protection, pull-request]
 posts: [ci-cd-pipeline-cho-backend]

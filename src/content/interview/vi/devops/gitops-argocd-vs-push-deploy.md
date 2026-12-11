@@ -2,7 +2,7 @@
 title: "GitOps là gì? Argo CD (kéo về) khác pipeline tự `kubectl apply` (đẩy lên) thế nào?"
 level: mid
 access: pro
-order: 670
+order: 800
 subtopic: delivery
 tags: [gitops, argo-cd, kubernetes, ci-cd]
 posts: [gitops-va-argo-cd, ci-cd-pipeline-cho-backend]

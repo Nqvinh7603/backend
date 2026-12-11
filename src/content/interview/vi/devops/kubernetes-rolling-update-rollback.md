@@ -2,7 +2,7 @@
 title: "Rolling update trong Kubernetes chạy thế nào? maxSurge, maxUnavailable là gì, rollback bằng `kubectl rollout undo` ra sao?"
 level: mid
 access: pro
-order: 460
+order: 560
 subtopic: kubernetes
 tags: [kubernetes, deployment, rolling-update, rollback]
 posts: [kubernetes-cho-backend-dev-phan-2, chien-luoc-deploy-rolling-blue-green-canary]

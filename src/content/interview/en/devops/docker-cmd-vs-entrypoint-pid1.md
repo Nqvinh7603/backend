@@ -2,7 +2,7 @@
 title: "How do CMD and ENTRYPOINT differ? Why does the shell form stop Spring Boot from shutting down cleanly?"
 level: junior
 access: free
-order: 250
+order: 350
 subtopic: docker
 tags: [docker, dockerfile, entrypoint, graceful-shutdown]
 posts: [docker-cho-spring-boot]
