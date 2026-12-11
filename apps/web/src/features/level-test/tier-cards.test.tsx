@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { VerifiedLevelBadge } from "@/features/profile/verified-level-badge";
-import { currentPlan, planCards } from "./scoring";
+import { currentPlan, eligibilityAs, planCards } from "./scoring";
 import { TierCards } from "./tier-cards";
 
 const plansIn = (html: string) => [...html.matchAll(/data-plan="(\w+)"/g)].map((m) => m[1]);
@@ -15,6 +15,14 @@ describe("current plan", () => {
   it("Given Pro or Free without Max (or an older API without the field), Then the tier itself", () => {
     expect(currentPlan({ tier: "pro", max: false })).toBe("pro");
     expect(currentPlan({ tier: "free" })).toBe("free");
+  });
+
+  it("Given an admin (real eligibility says Max) viewing as a role, Then the plan shown is that role's plan", () => {
+    const admin = { tier: "pro", max: true } as const;
+    expect(currentPlan(eligibilityAs(admin, "max"))).toBe("max");
+    expect(currentPlan(eligibilityAs(admin, "pro"))).toBe("pro");
+    expect(currentPlan(eligibilityAs(admin, "member"))).toBe("free");
+    expect(eligibilityAs(admin, null)).toBe(admin);
   });
 
   it("Given a guest (no eligibility), Then no current plan", () => {

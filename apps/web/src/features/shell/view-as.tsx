@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, X } from "lucide-react";
+import { Check, Crown, Eye, Gem, User, UserX, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { VIEW_AS_ROLES, type ViewAs } from "@/features/access/view-as";
@@ -13,19 +13,22 @@ import { cn } from "@/lib/utils";
 const STRINGS = {
   vi: {
     menu: "Xem với vai trò",
-    roles: { guest: "Khách", member: "Thành viên", pro: "Pro" },
-    active: (role: string) => `Đang xem với vai trò ${role}`,
+    roles: { guest: "Khách", member: "Thành viên", pro: "Pro", max: "Pro Max" },
+    active: (role: string) => `Đang xem như ${role}`,
     note: "Site hiển thị y như tài khoản đó. Không ghi lượt xem, không tính hạn mức.",
     exit: "Thoát",
   },
   en: {
     menu: "View as",
-    roles: { guest: "Guest", member: "Member", pro: "Pro" },
+    roles: { guest: "Guest", member: "Member", pro: "Pro", max: "Pro Max" },
     active: (role: string) => `Viewing as ${role}`,
     note: "The site looks exactly like it does for that account. No views or limits are recorded.",
     exit: "Exit",
   },
 } satisfies Record<Locale, unknown>;
+
+// Mỗi vai trò một biểu tượng (Pro là vương miện như mục "Gói Pro của tôi", Pro Max là viên ngọc); vai trò đang bật có dấu tích.
+const ROLE_ICONS: Record<ViewAs, LucideIcon> = { guest: UserX, member: User, pro: Crown, max: Gem };
 
 export function ViewAsMenuItems({ locale }: { locale: Locale }) {
   const { realUser, viewAs } = useCurrentUser();
@@ -35,12 +38,17 @@ export function ViewAsMenuItems({ locale }: { locale: Locale }) {
     <>
       <DropdownMenuSeparator />
       <DropdownMenuLabel className="px-2.5 text-xs font-normal text-muted-foreground">{t.menu}</DropdownMenuLabel>
-      {VIEW_AS_ROLES.map((role) => (
-        <DropdownMenuItem key={role} onSelect={() => setViewAs(role)} aria-checked={viewAs === role} role="menuitemradio" className="min-h-10 gap-2.5 px-2.5 py-2">
-          <Eye className={cn("text-muted-foreground", viewAs !== role && "opacity-40")} />
-          {t.roles[role]}
-        </DropdownMenuItem>
-      ))}
+      {VIEW_AS_ROLES.map((role) => {
+        const Icon = ROLE_ICONS[role];
+        const isActive = viewAs === role;
+        return (
+          <DropdownMenuItem key={role} onSelect={() => setViewAs(role)} aria-checked={isActive} role="menuitemradio" className="min-h-10 gap-2.5 px-2.5 py-2">
+            <Icon className={cn(isActive ? "text-primary" : "text-muted-foreground")} />
+            <span className="min-w-0 flex-1">{t.roles[role]}</span>
+            {isActive && <Check className="text-primary" aria-hidden="true" />}
+          </DropdownMenuItem>
+        );
+      })}
     </>
   );
 }

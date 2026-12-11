@@ -12,8 +12,12 @@ describe("applyViewAs", () => {
     expect(applyViewAs(admin, "guest")).toEqual({ state: "invalid", viewAs: "guest" });
   });
 
+  it("Given an admin session, When viewing as Pro Max, Then the session is a Pro without bypass (like a real Max member's session) marked max", () => {
+    expect(applyViewAs(admin, "max")).toEqual({ state: "valid", tier: "PRO", bypass: false, viewAs: "max" });
+  });
+
   it("Given a non-admin session, When it sets the cookie (even to pro), Then nothing changes (never escalates)", () => {
-    for (const role of ["pro", "member", "guest"]) {
+    for (const role of ["max", "pro", "member", "guest"]) {
       expect(applyViewAs(member, role)).toBe(member);
       expect(applyViewAs(pro, role)).toBe(pro);
     }
@@ -25,12 +29,12 @@ describe("applyViewAs", () => {
   });
 
   it("Given no cookie or an unknown value, When applied to an admin, Then the admin keeps full access", () => {
-    for (const value of [undefined, null, "", "admin", "PRO", "pro "]) expect(applyViewAs(admin, value), String(value)).toBe(admin);
+    for (const value of [undefined, null, "", "admin", "PRO", "pro ", "MAX", "promax"]) expect(applyViewAs(admin, value), String(value)).toBe(admin);
   });
 });
 
 describe("parseViewAs", () => {
-  it("accepts only the three roles", () => {
-    expect(["guest", "member", "pro", "admin", "Guest", undefined].map(parseViewAs)).toEqual(["guest", "member", "pro", null, null, null]);
+  it("accepts only the four roles", () => {
+    expect(["guest", "member", "pro", "max", "admin", "Guest", "MAX", undefined].map(parseViewAs)).toEqual(["guest", "member", "pro", "max", null, null, null, null]);
   });
 });
