@@ -482,7 +482,9 @@ jobs:
           # Service không phải api/web (theo COMPOSE_PROFILES, vd. sandbox-2); compose không bao giờ được bật cả hai màu.
           others=$(compose config --services | grep -vxE '(api|web)-(blue|green)')
           # Mọi service đang bật (kể cả profile runner-slot-2 nếu COMPOSE_PROFILES có); image đã có thì không tải lại.
-          compose pull --quiet
+          # Mạng từ server prod tới registry hay treo (11/12: 3 lần treo 15 phút): mỗi lần tải tối đa 4 phút, thử lại 3 lần.
+          pulled=false; for attempt in 1 2 3; do if timeout 240 docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull --quiet; then pulled=true; break; fi; echo "::warning::compose pull attempt $attempt failed"; sleep 15; done
+          [ "$pulled" = true ] || { echo "::error::compose pull failed 3 times"; exit 1; }
           # Chưa --remove-orphans: lần cutover đầu, api/web cũ (service "api"/"web") vẫn phục vụ tới khi màu mới healthy.
           # Runner tắt tới khi API mới chạy xong Flyway (bảng code_job) và role được cấp quyền.
           # runner chỉ có khi bật profile coderunner; không có thì không --scale (compose báo lỗi service không tồn tại).
@@ -601,7 +603,9 @@ jobs:
           set_tag() { grep -q "^$1=" "$envf" && sed -i "s/^$1=.*/$1=$TAG/" "$envf" || echo "$1=$TAG" >> "$envf"; }
           if [ "$RUNNER_BUILT" = "true" ]; then set_tag RUNNER_TAG; set_tag SANDBOX_TAG; fi
           compose() { docker compose -p sob-runner --env-file "$envf" -f infra/compose.runner-host.yml "$@"; }
-          compose pull --quiet
+          # Mạng từ server prod tới registry hay treo (11/12: 3 lần treo 15 phút): mỗi lần tải tối đa 4 phút, thử lại 3 lần.
+          pulled=false; for attempt in 1 2 3; do if timeout 240 docker compose -p sob-runner --env-file "$envf" -f infra/compose.runner-host.yml pull --quiet; then pulled=true; break; fi; echo "::warning::compose pull attempt $attempt failed"; sleep 15; done
+          [ "$pulled" = true ] || { echo "::error::compose pull failed 3 times"; exit 1; }
           compose up -d --remove-orphans
           compose ps
           docker logout ghcr.io >/dev/null 2>&1 || true
