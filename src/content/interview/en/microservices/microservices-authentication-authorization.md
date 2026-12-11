@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you design authentication and authorization for a microservices system?"
 level: senior
 access: pro

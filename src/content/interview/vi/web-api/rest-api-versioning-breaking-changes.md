@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Bạn versioning API thế nào và quản lý breaking change ra sao?"
 level: senior
 access: pro

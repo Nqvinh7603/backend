@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What are namespaces, RBAC and ServiceAccounts in Kubernetes? How do you grant access to pods and developers?"
 level: mid
 access: pro

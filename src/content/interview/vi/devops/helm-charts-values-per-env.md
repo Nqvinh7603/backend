@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Helm là gì? Chart, values cho từng môi trường dùng thế nào, khi nào không đáng dùng Helm?"
 level: mid
 access: pro

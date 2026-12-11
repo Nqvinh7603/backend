@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Khi nào bạn chủ động denormalize, và làm sao giữ dữ liệu dư thừa luôn đúng?"
 level: senior
 access: pro

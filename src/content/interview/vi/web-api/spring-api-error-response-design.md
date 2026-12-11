@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế error response cho hệ thống nhiều service thế nào, và vì sao không trả stack trace cho client?"
 level: senior
 access: pro

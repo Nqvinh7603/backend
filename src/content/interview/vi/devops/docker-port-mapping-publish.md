@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Port mapping trong Docker là gì? -p, EXPOSE và -P khác nhau thế nào?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "CI, continuous delivery, continuous deployment khác nhau thế nào? Pipeline cho Spring Boot gồm những bước nào?"
 level: junior
 access: pro

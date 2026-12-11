@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Traffic sắp tăng gấp 10 lần đợt sale, bạn chuẩn bị và chống quá tải thế nào?"
 level: senior
 access: pro

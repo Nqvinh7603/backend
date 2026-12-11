@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Team có coverage 85% nhưng bug vẫn lọt, bạn đánh giá chất lượng bộ test thế nào?"
 level: senior
 access: pro

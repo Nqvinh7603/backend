@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế authentication và authorization cho hệ thống microservices thế nào?"
 level: senior
 access: pro

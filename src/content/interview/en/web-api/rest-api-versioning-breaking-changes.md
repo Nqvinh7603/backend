@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you version an API and manage breaking changes?"
 level: senior
 access: pro

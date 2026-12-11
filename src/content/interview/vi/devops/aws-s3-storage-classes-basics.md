@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "S3 là gì? Chọn storage class thế nào, S3 có strongly consistent không?"
 level: junior
 access: pro

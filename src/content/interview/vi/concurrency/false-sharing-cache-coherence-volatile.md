@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "CPU đã có cache coherence, sao Java vẫn cần volatile? False sharing là gì?"
 level: senior
 access: pro

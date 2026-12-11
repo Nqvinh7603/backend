@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì? Nghi memory leak trên production bạn làm gì?"
 level: senior
 access: pro

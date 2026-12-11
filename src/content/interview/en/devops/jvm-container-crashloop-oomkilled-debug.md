@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "A Spring Boot pod is in CrashLoopBackOff or restarts with exit code 137. How do you investigate?"
 level: senior
 access: pro

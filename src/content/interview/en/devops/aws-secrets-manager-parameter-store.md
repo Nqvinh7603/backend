@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Where do secrets live on AWS: Secrets Manager, Parameter Store or environment variables?"
 level: mid
 access: pro

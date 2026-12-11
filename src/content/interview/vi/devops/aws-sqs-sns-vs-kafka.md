@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "SQS, SNS và Kafka (MSK) khác nhau thế nào? Visibility timeout và DLQ là gì?"
 level: junior
 access: pro

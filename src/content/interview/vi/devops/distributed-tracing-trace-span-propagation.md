@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Distributed tracing hoạt động thế nào: trace, span và context được truyền giữa các service ra sao?"
 level: mid
 access: pro

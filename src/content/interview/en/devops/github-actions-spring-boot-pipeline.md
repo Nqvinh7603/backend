@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you write a GitHub Actions pipeline for Spring Boot: Maven cache, image tagged by git SHA, promoting the same image to production?"
 level: mid
 access: pro

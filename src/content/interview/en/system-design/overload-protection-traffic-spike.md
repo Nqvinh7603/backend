@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Traffic will jump 10x for a sale. How do you prepare and protect against overload?"
 level: senior
 access: pro

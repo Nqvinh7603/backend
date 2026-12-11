@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Redis lock có an toàn khi failover hay GC pause không? Redlock và fencing token giải quyết được gì?"
 level: senior
 access: pro

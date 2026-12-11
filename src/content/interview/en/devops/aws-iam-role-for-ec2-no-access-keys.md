@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does an app on EC2 get permission to read S3 without access keys in the code?"
 level: mid
 access: pro

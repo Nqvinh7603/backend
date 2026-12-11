@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does Ingress differ from NodePort and LoadBalancer Services? How do you expose 10 HTTP services?"
 level: mid
 access: pro

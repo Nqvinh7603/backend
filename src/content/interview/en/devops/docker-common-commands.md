@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Which Docker commands do you use every day, and what for?"
 level: junior
 access: pro

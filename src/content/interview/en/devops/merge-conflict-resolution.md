@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "You hit a merge conflict while updating your branch: how do you read the conflict markers and resolve it safely?"
 level: junior
 access: pro

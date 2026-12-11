@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Namespace, RBAC và ServiceAccount trong Kubernetes là gì? Cấp quyền cho pod và cho dev thế nào?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How would you raise a system's availability from 99.5% to 99.95%?"
 level: senior
 access: pro

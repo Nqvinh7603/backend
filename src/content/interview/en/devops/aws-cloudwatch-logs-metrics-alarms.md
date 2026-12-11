@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is CloudWatch for? How do logs, metrics and alarms differ?"
 level: junior
 access: pro

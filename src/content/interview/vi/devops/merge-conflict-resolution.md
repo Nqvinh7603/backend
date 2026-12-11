@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Gặp merge conflict khi cập nhật nhánh: đọc conflict marker và xử lý an toàn thế nào?"
 level: junior
 access: pro

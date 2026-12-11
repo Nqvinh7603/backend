@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Why can an \"online\" ALTER still stall production, and how do you migrate schemas safely?"
 level: senior
 access: pro

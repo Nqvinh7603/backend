@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Docker network là gì? Container gọi nhau bằng tên thế nào, và có những loại network nào?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How is RDS different from running Postgres yourself on EC2? Multi-AZ vs read replica?"
 level: mid
 access: pro

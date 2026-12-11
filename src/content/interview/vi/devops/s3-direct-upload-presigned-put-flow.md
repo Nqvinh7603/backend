@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Upload file lên S3 trực tiếp từ browser hoạt động thế nào? Vì sao không cho file đi qua Spring Boot?"
 level: junior
 access: pro

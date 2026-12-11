@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you build a deploy pipeline for Spring Boot on AWS (ECR then ECS)? Rolling vs blue/green?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Pod, Deployment và Service trong Kubernetes là gì? Đưa service ra ngoài cluster bằng cách nào?"
 level: junior
 access: pro

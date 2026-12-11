@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is S3? How do you choose a storage class, and is S3 strongly consistent?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Những lệnh Docker nào bạn dùng hằng ngày, và dùng để làm gì?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Chạy Spring Boot trên EC2 với Auto Scaling Group và Application Load Balancer thế nào?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Cho user upload ảnh lên S3 an toàn thế nào? Presigned URL là gì, tránh lộ bucket ra sao?"
 level: senior
 access: pro

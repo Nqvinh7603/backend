@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you convince an interviewer (or stakeholders) your design is good before writing any code?"
 level: senior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Mô tả một tình huống inner class hoặc lambda gây rò rỉ bộ nhớ trong backend, và cách bạn tìm ra nó?"
 level: senior
 access: pro

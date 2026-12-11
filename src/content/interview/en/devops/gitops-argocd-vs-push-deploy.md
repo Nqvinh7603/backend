@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is GitOps? How does Argo CD (pull) differ from a pipeline running `kubectl apply` (push)?"
 level: mid
 access: pro

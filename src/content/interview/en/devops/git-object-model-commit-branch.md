@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does Git store data? What are a commit, a branch, the staging area and HEAD really?"
 level: junior
 access: pro

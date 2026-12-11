@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế lưu lịch hẹn tương lai và sự kiện lặp lại cho ứng dụng đa quốc gia thế nào?"
 level: senior
 access: pro

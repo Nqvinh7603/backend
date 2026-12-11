@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What does volatile guarantee? What are happens-before and safe publication?"
 level: senior
 access: pro

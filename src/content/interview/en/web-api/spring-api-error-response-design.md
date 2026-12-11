@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you design error responses for a multi-service system, and why not return stack traces to clients?"
 level: senior
 access: pro

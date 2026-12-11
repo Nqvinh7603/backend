@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do ConfigMaps and Secrets differ? Env or volume, and do pods pick up config changes on their own?"
 level: mid
 access: pro

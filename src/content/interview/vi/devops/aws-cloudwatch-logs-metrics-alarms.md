@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "CloudWatch dùng để làm gì? Logs, metrics và alarm khác nhau thế nào?"
 level: junior
 access: pro

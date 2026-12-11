@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does distributed tracing work: traces, spans, and how context propagates between services?"
 level: mid
 access: pro

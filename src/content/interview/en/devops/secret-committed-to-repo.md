@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "You committed the database password to the repo: what do you do, and how do you configure through environment variables so it doesn't happen again?"
 level: junior
 access: pro

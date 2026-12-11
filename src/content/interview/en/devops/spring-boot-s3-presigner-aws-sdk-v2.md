@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you create presigned URLs in Spring Boot with AWS SDK v2? Why is the URL expiry cut short when signed with an IAM role?"
 level: mid
 access: pro

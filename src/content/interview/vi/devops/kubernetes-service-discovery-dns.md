@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Service discovery trong Kubernetes hoạt động thế nào, từ tên DNS tới pod?"
 level: mid
 access: pro

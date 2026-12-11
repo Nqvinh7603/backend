@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you let users upload images to S3 safely? What is a presigned URL, and how do you avoid leaking the bucket?"
 level: senior
 access: pro

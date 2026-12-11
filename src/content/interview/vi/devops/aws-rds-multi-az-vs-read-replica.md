@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "RDS khác tự cài Postgres trên EC2 thế nào? Multi-AZ khác read replica ra sao?"
 level: mid
 access: pro

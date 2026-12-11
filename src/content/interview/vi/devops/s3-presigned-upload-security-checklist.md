@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Làm sao bảo mật presigned upload URL? Giới hạn kích thước, loại file và xử lý URL bị lộ thế nào?"
 level: mid
 access: pro

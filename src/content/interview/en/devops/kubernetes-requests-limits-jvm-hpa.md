@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do Kubernetes requests and limits differ? How should you set them for the JVM and the HPA?"
 level: mid
 access: pro

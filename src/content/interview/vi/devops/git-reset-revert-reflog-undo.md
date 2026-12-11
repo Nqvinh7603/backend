@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Hoàn tác thay đổi trong Git thế nào: reset, revert, amend, reflog khác nhau ra sao?"
 level: junior
 access: pro

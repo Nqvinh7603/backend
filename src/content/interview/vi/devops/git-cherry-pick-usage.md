@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Git cherry-pick là gì, dùng thế nào, và khi nào không nên dùng?"
 level: junior
 access: pro
