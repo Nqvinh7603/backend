@@ -30,6 +30,15 @@ on:
       api_test_jvm_args:
         description: "Cờ JVM cho các JVM test API (argLine); để trống = mặc định của CI"
         default: ""
+      web_only:
+        description: "Chỉ chạy job web (thử bản build / deploy web), bỏ api/runner"
+        type: boolean
+        default: false
+      web_deploy_mode:
+        description: "Cách giao web cho lần chạy này (default = theo biến repo WEB_DEPLOY_MODE, trống = image)"
+        type: choice
+        options: [default, image, rsync]
+        default: default
 
 permissions:
   contents: read
@@ -65,12 +74,14 @@ jobs:
         env:
           DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
           API_ONLY: ${{ inputs.api_only == true }}
+          WEB_ONLY: ${{ inputs.web_only == true }}
           WEB: ${{ steps.filter.outputs.web }}
           API: ${{ steps.filter.outputs.api }}
           RUNNER: ${{ steps.filter.outputs.runner }}
         run: |
           plan() {
             if [ "$API_ONLY" = true ]; then [ "$1" = api ] && echo "$1=true" || echo "$1=false"; return; fi
+            if [ "$WEB_ONLY" = true ]; then [ "$1" = web ] && echo "$1=true" || echo "$1=false"; return; fi
             if [ "$DISPATCH" = true ] || [ "$2" = true ]; then echo "$1=true"; else echo "$1=false"; fi
           }
           { plan web "$WEB"; plan api "$API"; plan runner "$RUNNER"; } | tee -a "$GITHUB_OUTPUT"
@@ -229,10 +240,20 @@ jobs:
     # Máy build: biến repo BUILD_RUNS_ON (vd ["self-hosted","build"]) để không tốn phút Actions; trống = máy GitHub.
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '"ubuntu-latest"') }}
     timeout-minutes: 35
+    outputs:
+      # Chế độ rsync: tên release vừa đẩy lên prod (~/sob/web-releases/<tên>); trống = chế độ image (đã đẩy image $TAG).
+      release: ${{ steps.release.outputs.name }}
     defaults:
       run:
         working-directory: apps/web
     env:
+      # Cách giao bản build cho prod (infra/README.md "Web: chế độ rsync"), biến repo WEB_DEPLOY_MODE:
+      #   image (mặc định): đóng image sob-web:<sha>, smoke test image, đẩy lên GHCR; prod kéo image (~1,2 GB).
+      #   rsync: cùng cây /app đó, smoke test bằng node:26-alpine mount cây, rsync phần đổi vào ~/sob/web-releases/<tên>
+      #          trên prod; không build / đẩy image. workflow_dispatch có thể ghi đè cho một lần chạy (web_deploy_mode).
+      WEB_MODE: ${{ (inputs.web_deploy_mode == 'rsync' || (inputs.web_deploy_mode != 'image' && vars.WEB_DEPLOY_MODE == 'rsync')) && 'rsync' || 'image' }}
+      # Image chạy web ở chế độ rsync: phải trùng FROM của apps/web/Dockerfile.ci và mặc định trong infra/compose.web-release.yml.
+      WEB_RUNTIME_IMAGE: node:26-alpine
       # Cache cục bộ của runner tự host: _work/.sob-ci-cache (riêng từng runner, cùng ổ với workspace nên mv tức thì; giữ
       # giữa các lần chạy, không nén/tải lên cache của Actions).
       CI_CACHE: ${{ github.workspace }}/../../.sob-ci-cache
@@ -347,9 +368,19 @@ jobs:
           node scripts/copy-practice-catalog.mjs ../api/src/main/resources/exercises "$ctx/content/exercises"
           node ../../.github/scripts/stable-mtimes.mjs "$ctx"
           du -sh "$ctx"/*
+      # Chế độ rsync: ghép 4 thư mục của context thành đúng cây /app của image (cùng thứ tự COPY trong Dockerfile.ci; 4 phần
+      # không trùng file). Hard-link trong máy build: không tốn ổ, giữ mtime theo nội dung.
+      - name: Assemble release tree (rsync)
+        if: env.FULL == 'true' && env.WEB_MODE == 'rsync'
+        run: |
+          rel="$RUNNER_TEMP/web-release"
+          rm -rf "$rel" && mkdir -p "$rel"
+          for part in deps public content app; do cp -al "$RUNNER_TEMP/web-image/$part/." "$rel/"; done
+          test -f "$rel/apps/web/server.js" && test -d "$rel/apps/web/.next/static" && test -d "$rel/content"
+          du -sh "$rel"
       # Đóng gói vào Docker trên máy (chưa đẩy), chạy thử rồi mới đẩy: image hỏng không tới được VPS.
       - uses: docker/build-push-action@v7
-        if: env.FULL == 'true'
+        if: env.FULL == 'true' && env.WEB_MODE != 'rsync'
         with:
           context: ${{ runner.temp }}/web-image
           file: apps/web/Dockerfile.ci
@@ -359,15 +390,31 @@ jobs:
       # Chạy image với API giả (chỉ trả phiên hợp lệ, không có bài nào phía API): trang Bài tập vẫn phải liệt kê bài
       # Java từ danh mục trong image (bản cũ đọc thư mục không có trong image và hiện "Java 0"), trang bài và lab mở
       # được, và image không mang file lời giải / test ẩn nào.
+      # Chế độ rsync chạy đúng như trên prod (infra/compose.web-release.yml): node:26-alpine, cây mount vào /app, cùng ENV/CMD,
+      # uid của user build. Chạy trên BẢN CHÉP của cây: Next ghi cache ISR vào apps/web/.next lúc chạy, không được lọt vào release.
       - name: Smoke test web image
         if: env.FULL == 'true'
         run: |
           IMAGE=ghcr.io/nqvinh7603/sob-web:$TAG
-          if docker run --rm --entrypoint sh "$IMAGE" -c 'find /app/exercises -type f | grep -vE "^/app/exercises/[a-z0-9-]+/(exercise\.properties|statement\.[a-z]{2}\.md|Main\.java)$"'; then
+          if [ "$WEB_MODE" = rsync ]; then
+            smoke="$RUNNER_TEMP/web-smoke-tree"
+            rm -rf "$smoke" && cp -a "$RUNNER_TEMP/web-release" "$smoke"
+            run_web() {
+              docker run -d --name web-smoke --network host --user "$(id -u):$(id -g)" -v "$smoke:/app" -w /app \
+                -e NODE_ENV=production -e NEXT_TELEMETRY_DISABLED=1 -e PORT=3000 -e HOSTNAME=0.0.0.0 \
+                -e CONTENT_DIR=/app/content -e INTERVIEW_DIR=/app/interview -e EXERCISES_DIR=/app/exercises \
+                "$@" "$WEB_RUNTIME_IMAGE" node apps/web/server.js
+            }
+            exercise_files() { (cd "$smoke" && find exercises -type f | sed 's#^#/app/#'); }
+          else
+            run_web() { docker run -d --name web-smoke --network host "$@" "$IMAGE"; }
+            exercise_files() { docker run --rm --entrypoint sh "$IMAGE" -c 'find /app/exercises -type f'; }
+          fi
+          if exercise_files | grep -vE "^/app/exercises/[a-z0-9-]+/(exercise\.properties|statement\.[a-z]{2}\.md|Main\.java)$"; then
             echo "::error::/app/exercises chứa file ngoài exercise.properties / statement.*.md / Main.java (code khởi đầu)"; exit 1
           fi
           node scripts/mock-session-api.mjs 4790 &
-          docker run -d --name web-smoke --network host -e API_ORIGIN=http://127.0.0.1:4790 "$IMAGE"
+          run_web -e API_ORIGIN=http://127.0.0.1:4790
           for i in $(seq 1 30); do curl -fsS -o /dev/null -b SESSION=e2e http://127.0.0.1:3000/project/ && break; sleep 1; done
           title=$(sed -n 's/^title\.vi=//p' ../api/src/main/resources/exercises/exception-trong-java/exercise.properties)
           page=$(curl -fsS -b SESSION=e2e http://127.0.0.1:3000/project/)
@@ -386,12 +433,32 @@ jobs:
           grep -qi "^x-frame-options: DENY" <<<"$head" || { echo "::error::thiếu X-Frame-Options"; exit 1; }
           grep -qi "^content-security-policy: frame-ancestors 'none'" <<<"$head" || { echo "::error::thiếu CSP frame-ancestors"; exit 1; }
           ! grep -qi "^x-powered-by" <<<"$head" || { echo "::error::còn X-Powered-By"; exit 1; }
-          echo "web image OK: /project/ lists \"$title\""
+          echo "web ($WEB_MODE) OK: /project/ lists \"$title\""
       - name: Stop smoke container
         if: always()
-        run: docker rm -f web-smoke >/dev/null 2>&1 || true
+        run: |
+          docker rm -f web-smoke >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/web-smoke-tree"
+      # Chế độ rsync: chỉ tới đây sau khi test + smoke test qua. Khoá ~/.ssh/steelreed_deploy của user runner trên máy build,
+      # trên prod bị giới hạn bằng rrsync vào ~/sob/web-releases (chỉ nhận file, không shell, không build gì trên prod).
+      - name: Push web release (rsync)
+        id: release
+        if: env.FULL == 'true' && env.WEB_MODE == 'rsync'
+        env:
+          WEB_RELEASE_SSH: ${{ vars.WEB_RELEASE_SSH || 'admin@103.216.117.162' }}
+          WEB_RELEASE_SSH_PORT: ${{ vars.WEB_RELEASE_SSH_PORT || '24700' }}
+        run: |
+          key="$HOME/.ssh/steelreed_deploy"
+          [ -f "$key" ] || { echo "::error::$key not found: rsync mode needs the self-hosted build runner (WEB_DEPLOY_MODE=image to go back)"; exit 1; }
+          export RSYNC_RSH="ssh -i $key -p $WEB_RELEASE_SSH_PORT -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=15"
+          name="$(date -u +%Y%m%d%H%M%S)-${TAG:0:12}"
+          ../../.github/scripts/web-release-push.sh "$RUNNER_TEMP/web-release" "$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Remove release tree (rsync)
+        if: always() && env.WEB_MODE == 'rsync'
+        run: rm -rf "$RUNNER_TEMP/web-release"
       - uses: docker/login-action@v4
-        if: env.FULL == 'true'
+        if: env.FULL == 'true' && env.WEB_MODE != 'rsync'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -399,7 +466,7 @@ jobs:
       # Image chỉ tới đây sau khi test + smoke test qua. Đẩy bằng buildx (cùng đầu vào, dùng cache của lần build trên):
       # buildx hỏi GHCR từng layer theo digest và bỏ qua layer đã có, kể cả trên VM mới của máy GitHub.
       - name: Push image
-        if: env.FULL == 'true'
+        if: env.FULL == 'true' && env.WEB_MODE != 'rsync'
         uses: docker/build-push-action@v7
         with:
           context: ${{ runner.temp }}/web-image
@@ -458,12 +525,29 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # "BUILT" = image $TAG mới có trên GHCR: vừa build, hoặc image của PR vừa được gắn tag $TAG (job changes).
           WEB_BUILT: ${{ needs.web.result == 'success' }}
+          # Chế độ rsync (infra/README.md "Web: chế độ rsync"): job web đã rsync bản build vào ~/sob/web-releases/<tên>,
+          # không có image web mới. Trống = chế độ image.
+          WEB_RELEASE: ${{ needs.web.outputs.release }}
           API_BUILT: ${{ needs.api.result == 'success' }}
           RUNNER_BUILT: ${{ needs.runner.result == 'success' }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          set_tag() { grep -q "^$1=" ~/sob/.env && sed -i "s/^$1=.*/$1=$TAG/" ~/sob/.env || echo "$1=$TAG" >> ~/sob/.env; }
-          [ "$WEB_BUILT" = "true" ] && set_tag WEB_TAG
+          set_kv() { grep -q "^$1=" ~/sob/.env && sed -i "s/^$1=.*/$1=$2/" ~/sob/.env || echo "$1=$2" >> ~/sob/.env; }
+          set_tag() { set_kv "$1" "$TAG"; }
+          # Chế độ web trong ~/sob/.env đi theo loại bản build vừa giao (release thì rsync, image thì image), nên đổi biến
+          # repo WEB_DEPLOY_MODE chỉ có hiệu lực từ lần build web kế tiếp; infra/deploy.sh đọc WEB_DEPLOY_MODE ở đây.
+          if [ "$WEB_BUILT" = "true" ]; then
+            if [ -n "$WEB_RELEASE" ]; then
+              infra/web-release.sh check "$WEB_RELEASE"
+              set_kv WEB_RELEASE "$WEB_RELEASE"
+              # Container web chạy bằng uid của user deploy (file Next ghi vào release xoá được khi dọn).
+              set_kv WEB_UID "$(id -u)"; set_kv WEB_GID "$(id -g)"
+              set_kv WEB_DEPLOY_MODE rsync
+            else
+              set_tag WEB_TAG
+              set_kv WEB_DEPLOY_MODE image
+            fi
+          fi
           [ "$API_BUILT" = "true" ] && set_tag API_TAG
           if [ "$RUNNER_BUILT" = "true" ]; then set_tag RUNNER_TAG; set_tag SANDBOX_TAG; fi
           # Khoá chung web ↔ api cho trạng thái nội dung (tab Nội dung): sinh một lần, giữ nguyên các lần sau.
@@ -476,15 +560,19 @@ jobs:
             ( umask 077; printf 'RUNNER_DB_USER=sob_runner\nRUNNER_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> ~/sob/.env )
             echo "generated runner database credentials"
           fi
-          compose() { docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml "$@"; }
+          # Chế độ rsync: web-blue/web-green chạy node:26-alpine mount release (infra/compose.web-release.yml), không kéo image web.
+          files="-f infra/compose.yml"
+          grep -qx 'WEB_DEPLOY_MODE=rsync' ~/sob/.env && files="$files -f infra/compose.web-release.yml"
+          # shellcheck disable=SC2086
+          compose() { docker compose -p sob --env-file ~/sob/.env $files "$@"; }
           # Blue-green (infra/README.md): api/web không bao giờ bị dựng lại tại chỗ. infra/deploy.sh bật màu đang nghỉ, đợi
           # healthy, đổi route Traefik, đợi 10s rồi dừng màu cũ; bản mới không lên thì dừng nó, giữ bản cũ, job đỏ.
           # Service không phải api/web (theo COMPOSE_PROFILES, vd. sandbox-2); compose không bao giờ được bật cả hai màu.
           others=$(compose config --services | grep -vxE '(api|web)-(blue|green)')
           # Mọi service đang bật (kể cả profile runner-slot-2 nếu COMPOSE_PROFILES có); image đã có thì không tải lại.
           # Image web ~1,2 GB với một layer lớn: timeout từng lần làm layer tải dở bị bỏ và tải lại từ đầu (11/12 hỏng 3 lần).
-          # Tải một lần, không timeout riêng; job deploy có timeout-minutes.
-          docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull --quiet
+          # Tải một lần, không timeout riêng; job deploy có timeout-minutes. Chế độ rsync: web chỉ cần node:26-alpine.
+          compose pull --quiet
           # Chưa --remove-orphans: lần cutover đầu, api/web cũ (service "api"/"web") vẫn phục vụ tới khi màu mới healthy.
           # Runner tắt tới khi API mới chạy xong Flyway (bảng code_job) và role được cấp quyền.
           # runner chỉ có khi bật profile coderunner; không có thì không --scale (compose báo lỗi service không tồn tại).
@@ -518,6 +606,8 @@ jobs:
           # nghỉ (vẫn có trong compose.yml), container dừng của nó giữ image cho rollback.
           if [ -n "$others" ]; then compose up -d --remove-orphans $others; fi
           infra/deploy.sh status
+          # Chế độ rsync: giữ 5 release mới nhất + mọi release container web-blue/web-green (kể cả màu đang nghỉ) còn dùng.
+          if [ -d ~/sob/web-releases ]; then infra/web-release.sh prune 5; fi
           # Ổ VPS chỉ 20 GB: mỗi lần deploy xoá mọi image sob-* không còn container nào dùng (rollback thì kéo lại từ GHCR).
           used=$(docker ps -a --format '{{.Image}}')
           docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '/sob-(web|api|runner|sandbox):' | while read -r img; do

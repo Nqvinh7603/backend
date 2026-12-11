@@ -90,7 +90,7 @@ describe("notebook item", () => {
 describe("mine group", () => {
   it("My boards sits after Saved, members only, with /en link", () => {
     const mine = groups.find((group) => group.key === "mine")!;
-    expect(mine.items.map((item) => item.key)).toEqual(["progress", "saved", "boards", "projects", "invite", "contributions", "leaderboard"]);
+    expect(mine.items.map((item) => item.key)).toEqual(["progress", "plan", "saved", "boards", "projects", "invite", "contributions", "leaderboard"]);
     expect(mine.items.find((item) => item.key === "contributions")).toMatchObject({ label: "Đóng góp", href: "/me/contributions/", requiresAuth: true });
     expect(mine.items.find((item) => item.key === "projects")).toMatchObject({ label: "Dự án của tôi", href: "/me/projects/", requiresAuth: true });
     expect(mine.items.find((item) => item.key === "boards")).toMatchObject({ label: "Bảng của tôi", href: "/me/boards/", requiresAuth: true });

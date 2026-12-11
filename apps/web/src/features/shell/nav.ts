@@ -2,6 +2,7 @@ import {
   Bookmark,
   Circle,
   BookMarked,
+  CalendarCheck,
   Code2,
   FileText,
   FolderGit2,
@@ -132,6 +133,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
       label: menu.groups.mine,
       items: [
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], exact: true, requiresAuth: true },
+        // Lộ trình ôn cấp tốc (11/12/2026): lịch ôn theo ngày tới buổi phỏng vấn, mảng yếu của bài Kiểm tra trình độ trước.
+        { key: "plan", label: menu.plan, href: href("/me/plan/"), icon: CalendarCheck, match: ["/me/plan"], requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
         { key: "boards", label: menu.boards, href: href("/me/boards/"), icon: SquareKanban, match: ["/me/boards"], requiresAuth: true },
         { key: "projects", label: menu.projects, href: href("/me/projects/"), icon: FolderGit2, match: ["/me/projects", "/projects"], requiresAuth: true },
@@ -169,6 +172,7 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   gift: Gift,
   "hand-heart": HandHeart,
   trophy: Trophy,
+  "calendar-check": CalendarCheck,
   "notebook-pen": NotebookPen,
   siren: Siren,
 };

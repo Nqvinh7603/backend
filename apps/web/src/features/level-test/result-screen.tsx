@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, Check, Link2, Map as MapIcon, ShieldAlert, ShieldCheck, Sparkles, Trophy } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck, Check, Link2, Map as MapIcon, ShieldAlert, ShieldCheck, Sparkles, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ShareButton } from "@/features/share/share-button";
 import { SimulationLinks } from "@/features/simulations/simulation-links";
 import { QuizText } from "@/features/interview/quiz-screen";
+import { planStrings } from "@/features/plan/strings";
 import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { useCopy } from "@/lib/use-copy";
@@ -85,6 +86,8 @@ export function ResultScreen({ locale }: { locale: Locale }) {
           </div>
         </section>
 
+        <PlanCta locale={locale} />
+
         {review.full ? <FullReport locale={locale} review={review} /> : <ProUpsell locale={locale} />}
       </div>
 
@@ -98,6 +101,27 @@ export function ResultScreen({ locale }: { locale: Locale }) {
         </Button>
       </aside>
     </div>
+  );
+}
+
+// Lộ trình ôn cấp tốc (/me/plan/): xếp câu theo ngày tới buổi phỏng vấn, mảng yếu vừa thấy lên trước.
+function PlanCta({ locale }: { locale: Locale }) {
+  const t = planStrings(locale);
+  return (
+    <section aria-labelledby="lt-plan-cta" className="flex flex-wrap items-center justify-between gap-4 border border-border bg-card p-5 sm:p-6">
+      <div className="min-w-0 flex-1 basis-64">
+        <h2 id="lt-plan-cta" className="text-item text-foreground">
+          {t.fromLevelTest}
+        </h2>
+        <p className="mt-1 text-desc text-muted-foreground">{t.fromLevelTestBody}</p>
+      </div>
+      <Button asChild>
+        <Link href={localePath(locale, "/me/plan/")}>
+          <CalendarCheck />
+          {t.fromLevelTest}
+        </Link>
+      </Button>
+    </section>
   );
 }
 
