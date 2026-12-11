@@ -3,7 +3,7 @@ status: hidden
 title: "`count` khác `for_each` thế nào trong Terraform? `prevent_destroy` và `create_before_destroy` bảo vệ được gì, không bảo vệ được gì?"
 level: mid
 access: pro
-order: 1020
+order: 1140
 subtopic: iac
 tags: [terraform, iac]
 posts: [terraform-thuc-chien-state-module-moi-truong]

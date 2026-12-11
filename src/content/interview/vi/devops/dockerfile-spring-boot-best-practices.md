@@ -2,7 +2,7 @@
 title: "Viết Dockerfile cho Spring Boot thế nào cho image nhỏ, build nhanh và an toàn?"
 level: mid
 access: pro
-order: 300
+order: 400
 subtopic: docker
 tags: [docker, spring-boot, image]
 posts: [docker-cho-spring-boot]

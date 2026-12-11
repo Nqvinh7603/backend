@@ -3,11 +3,11 @@ status: hidden
 title: "Getting into EC2 in a private subnet: SSM Session Manager or SSH through a bastion? How do you tunnel to RDS without opening port 22?"
 level: mid
 access: pro
-order: 910
+order: 1010
 subtopic: aws-deep
 tags: [aws, ssm, ssh, security]
 posts: []
-related: [aws-vpc-subnet-security-group, aws-iam-role-for-ec2-no-access-keys]
+related: [ssh-hardening-ufw-fail2ban, aws-vpc-subnet-security-group, aws-iam-role-for-ec2-no-access-keys]
 quiz:
   question: "An instance in a private subnet has no NAT and no VPC endpoints, but has the SSM role. Session Manager says it isn't online. Why?"
   options:

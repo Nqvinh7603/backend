@@ -2,7 +2,7 @@
 title: "How does a Docker image differ from a container, and how do registries, tags and push/pull work?"
 level: junior
 access: pro
-order: 220
+order: 320
 subtopic: docker
 tags: [docker, image, container, registry]
 posts: [docker-cho-spring-boot]

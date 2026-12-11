@@ -3,11 +3,11 @@ status: hidden
 title: "Vào EC2 trong private subnet: dùng SSM Session Manager hay SSH qua bastion? Mở tunnel tới RDS thế nào mà không mở port 22?"
 level: mid
 access: pro
-order: 910
+order: 1010
 subtopic: aws-deep
 tags: [aws, ssm, ssh, security]
 posts: []
-related: [aws-vpc-subnet-security-group, aws-iam-role-for-ec2-no-access-keys]
+related: [ssh-hardening-ufw-fail2ban, aws-vpc-subnet-security-group, aws-iam-role-for-ec2-no-access-keys]
 quiz:
   question: "Instance trong private subnet không có NAT, không có VPC endpoint, đã gắn role SSM. Session Manager báo instance không online. Vì sao?"
   options:

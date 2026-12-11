@@ -3,7 +3,7 @@ status: hidden
 title: "How do KMS and envelope encryption work? SSE-KMS for S3, RDS encryption, and the key incidents you see most?"
 level: senior
 access: pro
-order: 950
+order: 1050
 subtopic: aws-deep
 tags: [aws, kms, encryption, s3, rds, security]
 posts: []

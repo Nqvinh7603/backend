@@ -3,7 +3,7 @@ status: hidden
 title: "How do you run Terraform in CI: plan on the PR, apply on merge, log in to AWS with OIDC instead of access keys, and protect prod?"
 level: senior
 access: pro_only
-order: 1060
+order: 1180
 subtopic: iac
 tags: [terraform, ci-cd, aws, oidc, security]
 posts: [terraform-thuc-chien-state-module-moi-truong]

@@ -3,11 +3,11 @@ status: hidden
 title: "Terraform, CloudFormation, CDK hay Pulumi: chọn công cụ IaC nào, và điều gì làm lựa chọn đổi?"
 level: senior
 access: pro
-order: 1070
+order: 1190
 subtopic: iac
 tags: [terraform, cloudformation, cdk, pulumi, iac]
 posts: [terraform-thuc-chien-state-module-moi-truong]
-related: [aws-terraform-state-plan-apply, terraform-remote-state-locking-s3]
+related: [aws-terraform-state-plan-apply, ansible-playbook-idempotency-vs-terraform]
 quiz:
   question: "Team chỉ dùng AWS, không muốn tự giữ state, muốn viết hạ tầng bằng TypeScript. Hợp nhất?"
   options:

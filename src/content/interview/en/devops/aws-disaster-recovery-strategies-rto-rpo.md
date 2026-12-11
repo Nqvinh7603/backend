@@ -3,7 +3,7 @@ status: hidden
 title: "Disaster recovery on AWS: backup & restore, pilot light, warm standby or multi-site? How do you choose by RTO and RPO?"
 level: senior
 access: pro_only
-order: 980
+order: 1080
 subtopic: aws-deep
 tags: [aws, disaster-recovery, rto, rpo, availability]
 posts: [thiet-ke-dr-tren-aws-rto-rpo]

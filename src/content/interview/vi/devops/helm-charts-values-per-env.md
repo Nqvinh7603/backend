@@ -2,7 +2,7 @@
 title: "Helm là gì? Chart, values cho từng môi trường dùng thế nào, khi nào không đáng dùng Helm?"
 level: mid
 access: pro
-order: 500
+order: 600
 subtopic: kubernetes
 tags: [kubernetes, helm, kustomize, deployment]
 posts: [kubernetes-cho-backend-dev-phan-2, gitops-va-argo-cd]

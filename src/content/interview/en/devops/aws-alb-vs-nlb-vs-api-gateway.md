@@ -3,7 +3,7 @@ status: hidden
 title: "ALB, NLB or API Gateway: which one goes in front of a service on AWS? How do timeouts, static IPs and cost differ?"
 level: mid
 access: pro
-order: 920
+order: 1020
 subtopic: aws-deep
 tags: [aws, alb, nlb, api-gateway, networking]
 posts: []

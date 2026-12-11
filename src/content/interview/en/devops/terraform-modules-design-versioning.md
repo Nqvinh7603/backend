@@ -3,7 +3,7 @@ status: hidden
 title: "How do you design reusable Terraform modules? How do you pin versions, and when shouldn't you extract a module?"
 level: mid
 access: pro
-order: 1030
+order: 1150
 subtopic: iac
 tags: [terraform, iac, modules]
 posts: [terraform-thuc-chien-state-module-moi-truong]

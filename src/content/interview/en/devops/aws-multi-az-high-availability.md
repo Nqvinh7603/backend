@@ -2,7 +2,7 @@
 title: "How do you design a system that survives one AZ going down on AWS? What breaks when an AZ fails?"
 level: senior
 access: pro_only
-order: 870
+order: 990
 subtopic: aws-ops
 tags: [aws, high-availability, multi-az]
 related: [aws-rds-multi-az-vs-read-replica, aws-vpc-subnet-security-group]

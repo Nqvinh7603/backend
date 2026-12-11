@@ -2,7 +2,7 @@
 title: "What is CloudWatch for? How do logs, metrics and alarms differ?"
 level: junior
 access: pro
-order: 810
+order: 910
 subtopic: aws-ops
 tags: [aws, cloudwatch, observability]
 related: [logs-metrics-traces-incident-debug, logging-levels-stdout-structured]

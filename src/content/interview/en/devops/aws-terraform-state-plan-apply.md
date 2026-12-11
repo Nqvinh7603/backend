@@ -2,8 +2,8 @@
 title: "Why use Terraform and IaC? What is the state file, and what do plan and apply do?"
 level: mid
 access: pro
-order: 830
-subtopic: aws-ops
+order: 1110
+subtopic: iac
 tags: [aws, terraform, iac]
 related: [ci-cd-pipeline-stages-spring-boot]
 quiz:

@@ -2,7 +2,7 @@
 title: "ECS Fargate, EKS or Lambda for a Java service: how do you choose? How do you handle cold start?"
 level: mid
 access: pro
-order: 840
+order: 930
 subtopic: aws-ops
 tags: [aws, ecs, eks, lambda, java]
 posts: [kubernetes-cho-backend-dev]

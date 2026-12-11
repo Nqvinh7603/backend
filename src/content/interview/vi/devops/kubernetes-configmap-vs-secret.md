@@ -2,7 +2,7 @@
 title: "ConfigMap và Secret khác nhau thế nào? Nạp qua env hay volume, đổi config thì pod có tự cập nhật không?"
 level: mid
 access: pro
-order: 420
+order: 520
 subtopic: kubernetes
 tags: [kubernetes, configmap, secret, configuration]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

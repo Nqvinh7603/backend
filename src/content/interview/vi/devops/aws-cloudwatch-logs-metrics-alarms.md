@@ -2,7 +2,7 @@
 title: "CloudWatch dùng để làm gì? Logs, metrics và alarm khác nhau thế nào?"
 level: junior
 access: pro
-order: 810
+order: 910
 subtopic: aws-ops
 tags: [aws, cloudwatch, observability]
 related: [logs-metrics-traces-incident-debug, logging-levels-stdout-structured]

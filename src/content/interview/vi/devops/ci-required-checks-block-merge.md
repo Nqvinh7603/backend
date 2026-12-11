@@ -2,7 +2,7 @@
 title: "Làm sao để một PR làm hỏng build không thể merge vào main?"
 level: junior
 access: pro
-order: 620
+order: 720
 subtopic: delivery
 tags: [ci, github-actions, branch-protection, pull-request]
 posts: [ci-cd-pipeline-cho-backend]
