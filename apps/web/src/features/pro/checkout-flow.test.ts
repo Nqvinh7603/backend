@@ -37,6 +37,15 @@ const base: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" 
 const order = (status: ProOrder["status"]) => ({ code: "SRABCDE", plan: "PRO_3M", amountVnd: 79000, months: 3, status, createdAt: "", expiresAt: "" }) as ProOrder;
 
 describe("shouldAutoCreate", () => {
+  it("Given a member whose Pro is still active, When they open the Pro page, Then no order is created (renew by hand)", () => {
+    const now = Date.parse("2026-12-11T09:00:00Z");
+    const active = { ...base, entitlement: { source: "PAYMENT" as const, expiresAt: "2027-03-11T09:00:00Z" } };
+    expect(shouldAutoCreate(active, "PRO_3M", false, false, now)).toBe(false);
+    expect(shouldAutoCreate(active, "PRO_3M", false, true, now)).toBe(true);
+    const expired = { ...base, entitlement: { source: "PAYMENT" as const, expiresAt: "2026-12-01T00:00:00Z" } };
+    expect(shouldAutoCreate(expired, "PRO_3M", false, false, now)).toBe(true);
+  });
+
   it("given a member with no open order, when the page loads, then the QR is created right away", () => {
     expect(shouldAutoCreate(base, "PRO_3M")).toBe(true);
   });
