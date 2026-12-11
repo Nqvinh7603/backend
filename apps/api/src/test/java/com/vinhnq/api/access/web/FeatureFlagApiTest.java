@@ -1,8 +1,12 @@
 package com.vinhnq.api.access.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -100,6 +104,29 @@ class FeatureFlagApiTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/level-test/me").with(signedInAs(free))).andExpect(status().isNotFound());
 		mvc.perform(get("/api/level-test/me").with(signedInAs(pro))).andExpect(status().isOk());
 		mvc.perform(get("/api/level-test/enabled")).andExpect(jsonPath("$.enabled").value(false));
+	}
+
+	@Test
+	void givenNothingLaunched_whenAGuestAsksWhatIsLaunched_thenNoUnreleasedFeatureIsNamed() throws Exception {
+		mvc.perform(get("/api/features/launched"))
+			.andExpect(status().isOk())
+			.andExpect(header().string("Cache-Control", containsString("public")))
+			.andExpect(header().doesNotExist("Set-Cookie"))
+			.andExpect(jsonPath("$.everyone").isEmpty())
+			.andExpect(jsonPath("$.members").isEmpty());
+	}
+
+	@Test
+	void givenNotebookForEveryoneAndReviewPrForMembers_whenAGuestAsks_thenEachIsListedUnderItsAudience() throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+		change(owner, "notebook", "EVERYONE").andExpect(status().isOk());
+		change(owner, "review_pr", "MEMBER").andExpect(status().isOk());
+		change(owner, "incident_labs", "PRO").andExpect(status().isOk());
+
+		mvc.perform(get("/api/features/launched"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.everyone").value(contains("notebook")))
+			.andExpect(jsonPath("$.members").value(containsInAnyOrder("notebook", "reviewPr")));
 	}
 
 	@Test

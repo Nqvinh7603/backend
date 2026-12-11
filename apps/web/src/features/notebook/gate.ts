@@ -1,13 +1,15 @@
+import { featureAccess, type FeatureAccess, type FeatureLaunch } from "@/features/access/feature-gate";
 import type { EffectiveSession } from "@/features/access/view-as";
 
 // Cổng của Sổ tay (09/12/2026). Hai tầng, cả hai quyết ở proxy (server), không ở trình duyệt:
 //  1. Ra mắt: cờ notebook (bảng feature_flag, đổi ở /admin/access; NOTEBOOK_PUBLIC=true ghim mở). API trả cờ trong
-//     /api/auth/session (proxy) và /api/me (menu). Ai không có cờ nhận 404.
+//     /api/auth/session (proxy) và /api/me (menu). Khách không có phiên nên dựa vào cờ ra mắt chung (GET /api/features/launched):
+//     mở cho Mọi người thì khách xem mục lục (giá) và bản xem trước; mở cho Thành viên thì khách đi đăng nhập; chưa ra mắt: 404.
 //  2. Quyền đọc từng cuốn (mua trọn đời, bán riêng từng cuốn hoặc cả bộ; Pro KHÔNG gồm sổ tay): hasNotebook() trên kết quả
 //     GET /api/notebooks/entitlements (API ở nhánh feat/notebook-purchase, phải merge trước nhánh này). Chưa có quyền thì
 //     proxy viết lại ngầm sang bản xem trước /notebooks/<id>/preview/ (trang tĩnh chỉ chứa phần mở + tiêu đề khối khoá).
-// TODO(notebook-launch): khách chưa có phiên nên chưa qua cổng 1 kể cả khi cờ là Mọi người: khi mở cho khách, thêm một kiểm
-// tra công khai như levelTestLaunched ở proxy; bỏ "/notebooks" khỏi NOINDEX_PREFIXES, thêm mục lục + bản xem trước vào sitemap.
+// Mua vẫn cần đăng nhập: nút mua (buy-button.tsx) đưa khách đi đăng nhập rồi quay lại trang đang xem.
+// TODO(notebook-seo): trang vẫn noindex; muốn lập chỉ mục thì bỏ robots noindex ở trang, thêm mục lục + bản xem trước vào sitemap.
 export const NOTEBOOK_PATH = "/notebooks";
 export const NOTEBOOK_PREVIEW_SEGMENT = "preview";
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -17,15 +19,26 @@ export function isNotebookPath(path: string) {
   return path === NOTEBOOK_PATH || path.startsWith(`${NOTEBOOK_PATH}/`);
 }
 
-//   open         phiên hợp lệ có cờ notebook (sau khi áp "xem với vai trò": vai trò nào cũng mất cờ)
-//   unavailable  không kiểm được phiên (API chậm / lỗi): 503, không đoán
-//   not_found    mọi trường hợp còn lại, kể cả khách và phiên hết hạn
-export type NotebookAccess = "open" | "unavailable" | "not_found";
+//   open         phiên hợp lệ có cờ notebook; khách khi đã ra mắt cho Mọi người; "xem với vai trò" khi đã ra mắt
+//   sign_in      khách (hay phiên hết hạn) khi chỉ mới ra mắt cho Thành viên: đi đăng nhập
+//   unavailable  không kiểm được phiên / cờ ra mắt (API chậm / lỗi): 503, không đoán
+//   not_found    mọi trường hợp còn lại
+export type NotebookAccess = FeatureAccess;
 
-export function notebookAccess(session: EffectiveSession | null): NotebookAccess {
-  if (!session) return "not_found";
-  if (session.state === "unavailable") return "unavailable";
-  return session.state === "valid" && session.notebook === true && !session.viewAs ? "open" : "not_found";
+// launch: cờ ra mắt chung (features/access/feature-gate.ts), chỉ dùng khi không có phiên thật.
+export function notebookAccess(session: EffectiveSession | null, launch: FeatureLaunch | null = "closed"): NotebookAccess {
+  return featureAccess(session, session?.notebook === true, launch, { guestsBrowse: true });
+}
+
+// /notebooks/export/: công cụ xuất ảnh vẽ bản ĐẦY ĐỦ mọi trang (scripts/export-notebook.mjs), nên chỉ cho quản trị thật
+// (bypass, không "xem với vai trò") có cờ notebook; mọi người khác 404, kể cả khi Sổ tay đã ra mắt.
+export function isNotebookExportPath(path: string) {
+  return path === `${NOTEBOOK_PATH}/export`;
+}
+
+export function notebookExportAccess(session: EffectiveSession | null): "open" | "unavailable" | "not_found" {
+  if (session?.state === "unavailable") return "unavailable";
+  return session?.state === "valid" && session.bypass === true && session.notebook === true && !session.viewAs ? "open" : "not_found";
 }
 
 // Trang một cuốn: /notebooks/<id>/ (bản đầy đủ) hoặc /notebooks/<id>/preview/ (bản xem trước, ai qua cổng 1 cũng mở được).

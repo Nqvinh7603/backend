@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { applyViewAs } from "@/features/access/view-as";
 import { normalizeGatePath } from "@/features/access/gate";
 import { FREE_BLOCKS, isWritten, localNotebook, NOTEBOOKS } from "./catalog";
-import { hasNotebook, isNotebookPath, notebookAccess, notebookBookTarget } from "./gate";
+import { hasNotebook, isNotebookExportPath, isNotebookPath, notebookAccess, notebookBookTarget, notebookExportAccess } from "./gate";
 import { NotebookSheet } from "./notebook-sheet";
 import { notebookStrings } from "./strings";
 import type { NotebookBlock, T, WrittenPage } from "./types";
@@ -97,6 +97,40 @@ describe("notebook gate", () => {
     for (const raw of ["/notebooks/", "/en/notebooks/", "/notebooks/java-core/", "/vi/NOTEBOOKS/spring/preview/", "/notebooks.rsc", "/en/notebooks/database/index.rsc"])
       expect(isNotebookPath(normalizeGatePath(raw)), raw).toBe(true);
     for (const raw of ["/notebook/", "/notebooksx/", "/interview/notebooks/", "/"]) expect(isNotebookPath(normalizeGatePath(raw)), raw).toBe(false);
+  });
+
+  it("Given notebooks launched for everyone, When a guest (or an expired session) opens /notebooks, Then the catalog and preview are served without sign-in", () => {
+    expect(notebookAccess(null, "everyone")).toBe("open");
+    expect(notebookAccess({ state: "invalid" }, "everyone")).toBe("open");
+    expect(notebookAccess(applyViewAs(owner, "guest"), "everyone")).toBe("open");
+  });
+
+  it("Given notebooks launched for members only, When a guest opens /notebooks, Then they are sent to sign in", () => {
+    expect(notebookAccess(null, "members")).toBe("sign_in");
+    expect(notebookAccess({ state: "invalid" }, "members")).toBe("sign_in");
+  });
+
+  it("Given notebooks not launched, When a guest opens /notebooks, Then 404; When the launch state is unknown, Then 503", () => {
+    expect(notebookAccess(null, "closed")).toBe("not_found");
+    expect(notebookAccess(null, null)).toBe("unavailable");
+  });
+
+  it("Given notebooks launched, When a member with the flag, a member without it, or the owner viewing as a member opens it, Then the session's own flag decides (view-as follows the launch)", () => {
+    expect(notebookAccess({ state: "valid", tier: "MEMBER", bypass: false, notebook: true }, "closed")).toBe("open");
+    expect(notebookAccess({ state: "valid", tier: "MEMBER", bypass: false }, "everyone")).toBe("not_found");
+    expect(notebookAccess(applyViewAs(owner, "member"), "everyone")).toBe("open");
+    expect(notebookAccess(applyViewAs(owner, "member"), "closed")).toBe("not_found");
+  });
+
+  it("Given the export tool (full text of every page), When anyone but a real admin with the flag opens it, Then 404 even after launch", () => {
+    expect(isNotebookExportPath(normalizeGatePath("/en/notebooks/export/"))).toBe(true);
+    expect(isNotebookExportPath(normalizeGatePath("/notebooks/java-core/"))).toBe(false);
+    expect(notebookExportAccess(owner)).toBe("open");
+    expect(notebookExportAccess(null)).toBe("not_found");
+    expect(notebookExportAccess({ state: "invalid" })).toBe("not_found");
+    expect(notebookExportAccess({ state: "valid", tier: "PRO", bypass: false, notebook: true })).toBe("not_found");
+    for (const role of ["guest", "member", "pro"]) expect(notebookExportAccess(applyViewAs(owner, role)), role).toBe("not_found");
+    expect(notebookExportAccess({ state: "unavailable" })).toBe("unavailable");
   });
 
   it("Given the owner, Then /notebooks opens; guests, members, Pro, admins and the owner viewing as a role get 404", () => {

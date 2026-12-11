@@ -1,7 +1,9 @@
 // Cổng của "Review PR do AI viết" (07/12/2026, chủ dự án: chỉ mình chủ site thấy cho tới lúc ra mắt).
 // Một công tắc duy nhất nằm ở API: REVIEW_PR_PUBLIC (mặc định false = chỉ OWNER). API trả cờ reviewPr trong /api/auth/session
 // (proxy dùng để 404 trang) và trong /api/me (menu), và tự 404 mọi endpoint /api/review-pr/** cho người khác.
-// Trang không tồn tại với mọi người khác, kể cả khách: 404 chứ không mời đăng nhập, để không lộ là có tính năng này.
+// Chưa ra mắt: trang không tồn tại với mọi người khác, kể cả khách (404, không lộ là có tính năng này). Ra mắt rồi (cờ mở
+// cho Thành viên / Mọi người, 11/12/2026): khách đi đăng nhập rồi quay lại, như trang cần đăng nhập khác.
+import { featureAccess, type FeatureAccess, type FeatureLaunch } from "@/features/access/feature-gate";
 import type { EffectiveSession } from "@/features/access/view-as";
 
 export const REVIEW_PR_PATH = "/review-pr";
@@ -38,13 +40,13 @@ export function withoutReviewPrTab(params: URLSearchParams) {
   return search ? `?${search}` : "";
 }
 
-//   open         phiên hợp lệ có cờ reviewPr (sau khi áp "xem với vai trò": vai trò nào cũng mất cờ)
-//   unavailable  không kiểm được phiên (API chậm / lỗi): 503, không đoán
-//   not_found    mọi trường hợp còn lại, kể cả khách và phiên hết hạn
-export type ReviewPrAccess = "open" | "unavailable" | "not_found";
+//   open         phiên hợp lệ có cờ reviewPr; quản trị "xem với vai trò" thành viên khi đã ra mắt
+//   sign_in      khách (hay phiên hết hạn) khi đã ra mắt: đi đăng nhập (bài Review PR cần phiên, khách không xem được)
+//   unavailable  không kiểm được phiên / cờ ra mắt (API chậm / lỗi): 503, không đoán
+//   not_found    mọi trường hợp còn lại
+export type ReviewPrAccess = FeatureAccess;
 
-export function reviewPrAccess(session: EffectiveSession | null): ReviewPrAccess {
-  if (!session) return "not_found";
-  if (session.state === "unavailable") return "unavailable";
-  return session.state === "valid" && session.reviewPr === true && !session.viewAs ? "open" : "not_found";
+// launch: cờ ra mắt chung (features/access/feature-gate.ts), chỉ dùng khi không có phiên thật.
+export function reviewPrAccess(session: EffectiveSession | null, launch: FeatureLaunch | null = "closed"): ReviewPrAccess {
+  return featureAccess(session, session?.reviewPr === true, launch, { guestsBrowse: false });
 }
