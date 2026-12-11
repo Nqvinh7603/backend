@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Server Linux có vấn đề: đĩa đầy, load cao, port đã bị chiếm. Bạn kiểm tra theo thứ tự nào, bằng lệnh gì?"
 level: junior
 access: pro

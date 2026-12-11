@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "One VPS, no Kubernetes: how do you do blue-green deploys with Docker Compose behind Nginx and roll back in seconds?"
 level: senior
 access: pro_only

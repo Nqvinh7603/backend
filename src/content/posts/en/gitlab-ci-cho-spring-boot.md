@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "GitLab CI for Spring Boot: from commit to production"
 description: "Build a GitLab CI pipeline for a Spring Boot service: test, image build and deploy stages; GitLab Runner and executors; protected and masked variables; staging and production environments; a manual approval before production and rollback from the Environments page."
 date: 2026-12-11

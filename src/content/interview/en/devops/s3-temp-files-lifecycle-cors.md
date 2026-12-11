@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "An S3 bucket for temporary files (pending uploads, exports): how do you keep it private, set up CORS and auto-delete after 1 day?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Moving an app to a new server with near-zero downtime: what do you do with Route 53 records (A, CNAME, alias) and TTL?"
 level: senior
 access: pro_only

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "GitLab CI cho Spring Boot: từ commit tới production"
 description: "Dựng pipeline GitLab CI cho service Spring Boot: stage test, build image và deploy; GitLab Runner và executor; biến protected và masked; môi trường staging và production; nút duyệt tay trước production và rollback từ trang Environments."
 date: 2026-12-11

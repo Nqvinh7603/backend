@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "AWS CLI: những lệnh nào bạn thực sự dùng hằng ngày, và đăng nhập thế nào cho an toàn?"
 level: junior
 access: pro

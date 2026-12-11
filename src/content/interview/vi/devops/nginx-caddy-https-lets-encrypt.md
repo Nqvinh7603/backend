@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Dựng HTTPS cho nhiều subdomain bằng Nginx + Let's Encrypt hoặc Caddy: chuyển HTTP sang HTTPS và tự gia hạn chứng chỉ thế nào?"
 level: mid
 access: pro

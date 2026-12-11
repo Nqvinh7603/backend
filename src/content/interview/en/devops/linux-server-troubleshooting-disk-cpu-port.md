@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "A Linux server misbehaves: full disk, high load, port already in use. In what order do you check, and with which commands?"
 level: junior
 access: pro

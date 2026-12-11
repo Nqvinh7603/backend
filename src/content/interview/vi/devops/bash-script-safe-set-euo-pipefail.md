@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Viết script Bash deploy hay backup an toàn thế nào: set -euo pipefail, quote biến, chạy lại nhiều lần không hỏng?"
 level: mid
 access: pro

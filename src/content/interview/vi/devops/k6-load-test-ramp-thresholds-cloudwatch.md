@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Viết load test bằng k6 cho API trên AWS: VU, tăng tải dần, ngưỡng p95, và nhìn gì trên CloudWatch trong lúc chạy?"
 level: mid
 access: pro

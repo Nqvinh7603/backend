@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "User, group, chmod và chown trên Linux: cấp quyền cho app Spring Boot thế nào, vì sao không chmod 777?"
 level: junior
 access: pro

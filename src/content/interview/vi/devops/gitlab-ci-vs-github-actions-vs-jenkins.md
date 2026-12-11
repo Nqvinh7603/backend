@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "GitLab CI, GitHub Actions hay Jenkins: khi nào chọn cái nào?"
 level: mid
 access: pro

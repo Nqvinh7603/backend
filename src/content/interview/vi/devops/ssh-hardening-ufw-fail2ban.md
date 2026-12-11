@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Nhận một VPS mới: khoá SSH, bật firewall ufw và fail2ban thế nào để không tự khoá mình ở ngoài?"
 level: mid
 access: pro

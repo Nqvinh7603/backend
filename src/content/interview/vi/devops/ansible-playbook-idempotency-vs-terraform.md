@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Ansible là gì: inventory, playbook, idempotent, và khác gì script Bash hay Terraform?"
 level: mid
 access: pro

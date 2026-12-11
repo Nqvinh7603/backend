@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Users, groups, chmod and chown on Linux: how do you grant a Spring Boot app access, and why not chmod 777?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Chạy việc định kỳ trên server (backup, dọn file): cron hay systemd timer?"
 level: mid
 access: pro

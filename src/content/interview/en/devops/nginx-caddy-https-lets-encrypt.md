@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "HTTPS for several subdomains with Nginx + Let's Encrypt or Caddy: how do you redirect HTTP to HTTPS and auto-renew certificates?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Chỉ có một VPS, không Kubernetes: deploy blue-green bằng Docker Compose sau Nginx và rollback trong vài giây thế nào?"
 level: senior
 access: pro_only

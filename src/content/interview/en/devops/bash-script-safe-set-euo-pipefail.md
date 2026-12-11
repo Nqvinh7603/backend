@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you write a safe Bash deploy or backup script: set -euo pipefail, quoting, and safe to run again?"
 level: mid
 access: pro

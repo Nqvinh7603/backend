@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "You get a fresh VPS: how do you lock down SSH, turn on the ufw firewall and fail2ban without locking yourself out?"
 level: mid
 access: pro

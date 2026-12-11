@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Deploy Spring Boot lên VPS Linux: systemd, Nginx HTTPS và blue-green rollback"
 description: "Đưa một service Spring Boot lên một VPS Ubuntu 24.04 mà không cần Kubernetes: chạy bằng systemd, Nginx làm HTTPS với Let's Encrypt, rồi nâng lên blue-green bằng Docker Compose để deploy không rớt request và rollback trong vài giây."
 date: 2026-12-11

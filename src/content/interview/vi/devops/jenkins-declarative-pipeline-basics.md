@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Jenkinsfile kiểu declarative gồm những gì: agent, stages, credentials và bước duyệt tay?"
 level: mid
 access: pro

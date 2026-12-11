@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Running periodic jobs on a server (backups, cleanup): cron or a systemd timer?"
 level: mid
 access: pro

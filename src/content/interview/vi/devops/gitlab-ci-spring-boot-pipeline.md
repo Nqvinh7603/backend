@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "GitLab CI cho Spring Boot: .gitlab-ci.yml, Runner, biến protected/masked và duyệt tay trước khi lên production hoạt động thế nào?"
 level: mid
 access: pro

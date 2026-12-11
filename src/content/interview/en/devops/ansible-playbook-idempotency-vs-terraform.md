@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is Ansible: inventory, playbooks, idempotency, and how does it differ from Bash scripts or Terraform?"
 level: mid
 access: pro

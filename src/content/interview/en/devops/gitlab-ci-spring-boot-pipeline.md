@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "GitLab CI for Spring Boot: how do .gitlab-ci.yml, runners, protected/masked variables and a manual approval before production work?"
 level: mid
 access: pro
