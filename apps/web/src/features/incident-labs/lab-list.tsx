@@ -3,7 +3,6 @@
 import { BellRing, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LevelMeter } from "@/features/posts/components/level-meter";
@@ -15,10 +14,11 @@ import type { LabListItem } from "./types";
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; items: LabListItem[] };
 
-// Danh sách sự cố: dòng kẻ (DESIGN.md: danh sách là dòng, không là card), dễ → khó. Mỗi dòng: mức độ, tên, dòng alert
-// (mono, như trên điện thoại trực), cấp, phút, service; bên phải điểm tốt nhất / đang xử lý / chưa trực. Cách tính điểm
-// ở cột phải từ xl (dưới xl nằm dưới danh sách).
-export function LabList({ locale }: { locale: Locale }) {
+// Tab Sự cố production của Bài tập (11/12/2026; chỉ người qua cổng mới dựng component này, API tự 404 /api/incident-labs
+// cho người khác). Danh sách sự cố: dòng kẻ (DESIGN.md: danh sách là dòng, không là card), dễ → khó. Mỗi dòng: mức độ,
+// tên, dòng alert (mono, như trên điện thoại trực), cấp, phút, service; bên phải điểm tốt nhất / đang xử lý / chưa trực.
+// Cột phải của Bài tập là tiến độ Luyện code, nên cách tính điểm nằm dưới danh sách.
+export function LabRows({ locale }: { locale: Locale }) {
   const t = incidentStrings(locale);
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -34,56 +34,53 @@ export function LabList({ locale }: { locale: Locale }) {
   }, [attempt]);
 
   return (
-    <PageBody className="max-w-[88rem] min-[1700px]:ml-0">
-      <PageHeader title={t.title} lead={t.lead} />
-      <div className="mt-8 grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <div className="min-w-0">
-          {load.status === "loading" && (
-            <div className="divide-y divide-border border-y border-border" aria-busy="true">
-              <p className="sr-only" role="status">
-                {t.loading}
-              </p>
-              {[0, 1, 2, 3, 4].map((i) => (
-                <div key={i} className="flex items-center gap-4 py-5">
-                  <Skeleton className="h-6 w-12 rounded-none" />
-                  <div className="flex-1 space-y-2">
-                    <Skeleton className="h-5 w-2/3 rounded-none" />
-                    <Skeleton className="h-4 w-1/2 rounded-none" />
-                  </div>
-                  <Skeleton className="h-8 w-14 rounded-none" />
+    <div className="mt-4">
+      <div className="min-w-0">
+        {load.status === "loading" && (
+          <div className="divide-y divide-border border-y border-border" aria-busy="true">
+            <p className="sr-only" role="status">
+              {t.loading}
+            </p>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="flex items-center gap-4 py-5">
+                <Skeleton className="h-6 w-12 rounded-none" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-5 w-2/3 rounded-none" />
+                  <Skeleton className="h-4 w-1/2 rounded-none" />
                 </div>
-              ))}
-            </div>
-          )}
-          {load.status === "error" && (
-            <div className="border-y border-border py-8">
-              <p className="text-lead text-foreground">{t.loadError}</p>
-              <Button
-                onClick={() => {
-                  setLoad({ status: "loading" });
-                  setAttempt((n) => n + 1);
-                }}
-                variant="outline"
-                className="mt-4"
-              >
-                {t.retryLoad}
-              </Button>
-            </div>
-          )}
-          {load.status === "ready" && load.items.length === 0 && <p className="border-y border-border py-8 text-lead text-muted-foreground">{t.emptyList}</p>}
-          {load.status === "ready" && load.items.length > 0 && (
-            <ol aria-label={t.listLabel} className="divide-y divide-border border-y border-border">
-              {load.items.map((item) => (
-                <li key={item.slug}>
-                  <LabRow item={item} t={t} locale={locale} />
-                </li>
-              ))}
-            </ol>
-          )}
-        </div>
-        <ScoringRules t={t} />
+                <Skeleton className="h-8 w-14 rounded-none" />
+              </div>
+            ))}
+          </div>
+        )}
+        {load.status === "error" && (
+          <div className="border-y border-border py-8">
+            <p className="text-lead text-foreground">{t.loadError}</p>
+            <Button
+              onClick={() => {
+                setLoad({ status: "loading" });
+                setAttempt((n) => n + 1);
+              }}
+              variant="outline"
+              className="mt-4"
+            >
+              {t.retryLoad}
+            </Button>
+          </div>
+        )}
+        {load.status === "ready" && load.items.length === 0 && <p className="border-y border-border py-8 text-lead text-muted-foreground">{t.emptyList}</p>}
+        {load.status === "ready" && load.items.length > 0 && (
+          <ol aria-label={t.listLabel} className="divide-y divide-border border-y border-border">
+            {load.items.map((item) => (
+              <li key={item.slug}>
+                <LabRow item={item} t={t} locale={locale} />
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
-    </PageBody>
+      <ScoringRules t={t} className="mt-8 max-w-prose border border-border bg-card p-4" />
+    </div>
   );
 }
 

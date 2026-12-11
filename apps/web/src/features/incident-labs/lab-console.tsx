@@ -15,7 +15,7 @@ import { accessNote, canWork, type FeatureAccess } from "@/features/pro/entitlem
 import { FeatureAccessNote, FeatureLockCard } from "@/features/pro/feature-access-note";
 import { useFeatureAccess } from "@/features/pro/use-feature-access";
 import { useMaxLaunched } from "@/features/pro/use-max-launched";
-import { localePath, type Locale } from "@/lib/i18n";
+import { type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { abandonAttempt, answerRootCause, fetchLab, fetchResult, fetchTelemetry, fetchVerification, isVerificationDone, resolveAttempt, revealHint, startAttempt, startVerification } from "./api";
 import { CodeView } from "./code-view";
@@ -28,6 +28,7 @@ import { ResultView } from "./result-view";
 import { incidentStrings, type IncidentStrings } from "./strings";
 import type { Attempt, LabDetail, LabDiagnostic, LabResult, Telemetry, Verification } from "./types";
 import { VerifyPanel, type VerifyNotice } from "./verify-panel";
+import { incidentLabsListHref } from "./gate";
 
 // locked: 403 max_required (hết lượt thử, chưa từng mở lab này): API không gửi lab.
 type Load = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "locked" } | { status: "ready"; lab: LabDetail };
@@ -536,7 +537,7 @@ function TelemetryGate({ telemetry, t, onRetry, children }: { telemetry: Telemet
 function LabHeader({ lab, t, locale }: { lab: LabDetail; t: IncidentStrings; locale: Locale }) {
   return (
     <header>
-      <Link href={localePath(locale, "/incident-labs/")} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+      <Link href={incidentLabsListHref(locale)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
         <ArrowLeft className="size-4" aria-hidden="true" />
         {t.back}
       </Link>
@@ -681,7 +682,7 @@ function LoadState({ load, t, locale, access, maxLaunched, onRetry }: { load: Ex
   if (load.status === "locked") {
     return (
       <Frame>
-        <FeatureLockCard locale={locale} access={access} maxLaunched={maxLaunched} backHref={localePath(locale, "/incident-labs/")} backLabel={t.backToList} />
+        <FeatureLockCard locale={locale} access={access} maxLaunched={maxLaunched} backHref={incidentLabsListHref(locale)} backLabel={t.backToList} />
       </Frame>
     );
   }
@@ -707,7 +708,7 @@ function LoadState({ load, t, locale, access, maxLaunched, onRetry }: { load: Ex
       <div className="mt-6 flex gap-2">
         {load.status === "error" && <Button onClick={onRetry}>{t.retryLoad}</Button>}
         <Button asChild variant="outline">
-          <Link href={localePath(locale, "/incident-labs/")}>{t.backToList}</Link>
+          <Link href={incidentLabsListHref(locale)}>{t.backToList}</Link>
         </Button>
       </div>
     </Frame>

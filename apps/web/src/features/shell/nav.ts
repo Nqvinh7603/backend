@@ -120,9 +120,9 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         // kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
         { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"], feature: "levelTest" },
         { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
-        // Review PR là tab của Bài tập (chỉ người qua cổng thấy, 08/12/2026), không có mục riêng; trang một bài vẫn sáng Bài tập.
-        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr"] },
-        { key: "incident-labs", label: menu.incidentLabs, href: href("/incident-labs/"), icon: Siren, match: ["/incident-labs"], feature: "incidentLabs" },
+        // Review PR (08/12/2026) và Sự cố production (11/12/2026) là tab của Bài tập (chỉ người qua cổng thấy), không có mục
+        // riêng; trang một bài vẫn sáng Bài tập.
+        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr", "/incident-labs"] },
         { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
         { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
       ],
