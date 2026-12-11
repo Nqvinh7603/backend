@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế gợi ý tìm kiếm (autocomplete): trả top 5 gợi ý dưới 100 ms khi người dùng gõ từng chữ?"
 level: senior
 access: pro

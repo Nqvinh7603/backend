@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế bảng xếp hạng thời gian thực cho 10 triệu người chơi: top 100 và hạng của tôi?"
 level: senior
 access: pro

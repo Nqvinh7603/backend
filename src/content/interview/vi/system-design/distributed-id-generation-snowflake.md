@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Sinh ID duy nhất cho hệ thống nhiều máy: UUID, sequence của DB hay Snowflake, và đồng hồ chạy lùi thì sao?"
 level: mid
 access: pro

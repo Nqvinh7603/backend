@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Design a real-time leaderboard for 10 million players: the top 100 and my own rank?"
 level: senior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế dịch vụ lưu file như Dropbox: chia khối, chống trùng và đồng bộ nhiều thiết bị?"
 level: senior
 access: pro

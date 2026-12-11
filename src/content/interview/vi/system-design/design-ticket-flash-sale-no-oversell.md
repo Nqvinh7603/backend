@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế hệ thống bán vé concert: 200 nghìn người tranh 5 nghìn vé mà không bán quá số ghế?"
 level: senior
 access: pro

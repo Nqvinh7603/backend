@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Generating unique IDs across many machines: UUID, a DB sequence or Snowflake, and what if the clock goes backwards?"
 level: mid
 access: pro

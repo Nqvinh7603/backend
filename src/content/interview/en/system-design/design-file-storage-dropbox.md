@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Design a file storage service like Dropbox: chunking, deduplication and syncing many devices?"
 level: senior
 access: pro

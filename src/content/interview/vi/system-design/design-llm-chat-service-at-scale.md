@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế dịch vụ chat AI (kiểu ChatGPT) cho 1 triệu người dùng: streaming, giới hạn token và chi phí GPU?"
 level: senior
 access: pro
