@@ -3,7 +3,7 @@ status: hidden
 title: "Writing a k6 load test for an API on AWS: VUs, ramping up, a p95 threshold, and what to watch in CloudWatch while it runs?"
 level: mid
 access: pro
-order: 990
+order: 970
 subtopic: aws-ops
 tags: [k6, load-test, aws, cloudwatch]
 posts: [performance-test-load-stress-soak]

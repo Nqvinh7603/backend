@@ -30,5 +30,11 @@ subtopics:
     description: "IAM, VPC, AWS CLI, EC2 với Auto Scaling và Load Balancer, S3 (cả bucket file tạm), RDS."
   - id: aws-ops
     title: "Chạy app trên AWS"
-    description: "ECS, EKS hay Lambda, SQS và SNS, CloudWatch, Terraform và Ansible, high availability, chi phí, deploy Spring Boot, đổi cỡ EC2, chuyển server bằng Route 53, load test bằng k6."
+    description: "ECS, EKS hay Lambda, SQS và SNS, CloudWatch, high availability, chi phí, deploy Spring Boot, đổi cỡ EC2, chuyển server bằng Route 53, load test bằng k6."
+  - id: aws-deep
+    title: "AWS chuyên sâu"
+    description: "Session Manager thay bastion, ALB, NLB hay API Gateway, chính sách Auto Scaling, CloudFront, KMS, STS và OIDC, IAM quyết định quyền thế nào, disaster recovery."
+  - id: iac
+    title: "Terraform và IaC"
+    description: "State và plan, Ansible, remote state và lock, count và for_each, module, môi trường, drift và refactor, Terraform trong CI, chọn công cụ IaC."
 ---

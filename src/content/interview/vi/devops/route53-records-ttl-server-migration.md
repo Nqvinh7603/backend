@@ -3,7 +3,7 @@ status: hidden
 title: "Chuyển app sang server mới với downtime gần như bằng 0: bản ghi Route 53 (A, CNAME, alias) và TTL cần làm gì?"
 level: senior
 access: pro_only
-order: 1000
+order: 980
 subtopic: aws-ops
 tags: [aws, route53, dns, migration]
 posts: []

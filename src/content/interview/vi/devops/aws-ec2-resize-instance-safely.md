@@ -3,7 +3,7 @@ status: hidden
 title: "Cần nâng EC2 từ t3.small lên t3.large: làm thế nào an toàn, giữ nguyên địa chỉ IP và kiểm gì sau khi xong?"
 level: mid
 access: pro
-order: 980
+order: 960
 subtopic: aws-ops
 tags: [aws, ec2, operations, migration]
 posts: []

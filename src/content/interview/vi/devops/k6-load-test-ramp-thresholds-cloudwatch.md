@@ -3,7 +3,7 @@ status: hidden
 title: "Viết load test bằng k6 cho API trên AWS: VU, tăng tải dần, ngưỡng p95, và nhìn gì trên CloudWatch trong lúc chạy?"
 level: mid
 access: pro
-order: 990
+order: 970
 subtopic: aws-ops
 tags: [k6, load-test, aws, cloudwatch]
 posts: [performance-test-load-stress-soak]

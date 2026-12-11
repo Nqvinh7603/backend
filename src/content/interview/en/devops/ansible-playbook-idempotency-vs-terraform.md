@@ -3,8 +3,8 @@ status: hidden
 title: "What is Ansible: inventory, playbooks, idempotency, and how does it differ from Bash scripts or Terraform?"
 level: mid
 access: pro
-order: 940
-subtopic: aws-ops
+order: 1120
+subtopic: iac
 tags: [ansible, configuration-management, terraform, automation]
 posts: []
 related: [aws-terraform-state-plan-apply, bash-script-safe-set-euo-pipefail, spring-boot-systemd-service]

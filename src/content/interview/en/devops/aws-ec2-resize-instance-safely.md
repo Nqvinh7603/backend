@@ -3,7 +3,7 @@ status: hidden
 title: "You need to grow an EC2 instance from t3.small to t3.large: how do you do it safely, keep the IP address, and what do you check afterwards?"
 level: mid
 access: pro
-order: 980
+order: 960
 subtopic: aws-ops
 tags: [aws, ec2, operations, migration]
 posts: []

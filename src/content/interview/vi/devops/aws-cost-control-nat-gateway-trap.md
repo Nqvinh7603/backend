@@ -2,7 +2,7 @@
 title: "Làm sao giảm hoá đơn AWS? NAT gateway và data transfer là cái bẫy gì?"
 level: senior
 access: pro_only
-order: 1020
+order: 1000
 subtopic: aws-ops
 tags: [aws, cost, finops]
 related: [aws-vpc-subnet-security-group, aws-ec2-auto-scaling-alb-spring-boot]
