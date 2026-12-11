@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountGap, isReplaced, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, shortVnTime, timelineLabel, transferReason } from "./order-status";
+import { amountGap, browsingNote, intentStageLabel, isReplaced, nudgeState, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, shortVnTime, showsIntent, timelineLabel, transferReason } from "./order-status";
 
 const now = Date.parse("2026-12-08T05:00:00Z"); // 12:00 giờ VN
 type Status = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -76,5 +76,38 @@ describe("orders tabs, transfers, timeline, CSV", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     expect(header).toBe("code,email,name,plan,amount_vnd,regular_vnd,status,cancel_reason,voucher,created_at,confirmed_at,provider_ref");
     expect(row).toBe('SRABCDE,a@b.com,"Nguyễn, ""Ba""",PRO_3M,39000,79000,CONFIRMED,,"\'=RAMAT",2026-12-08T01:00:00Z,2026-12-08T01:05:00Z,sepay:1');
+  });
+});
+
+describe("intent stage (checkout creates the order on open)", () => {
+  it("given each stage, when labelled, then vi and en read the furthest step", () => {
+    expect(intentStageLabel("OPENED", "vi")).toBe("Chỉ mở trang");
+    expect(intentStageLabel("QR", "vi")).toBe("Đã xem QR");
+    expect(intentStageLabel("COPIED", "vi")).toBe("Đã sao chép nội dung CK");
+    expect(intentStageLabel("CLAIMED", "vi")).toBe("Báo đã chuyển");
+    expect(intentStageLabel("COPIED", "en")).toBe("Copied the transfer details");
+    expect(intentStageLabel(undefined, "vi")).toBe("");
+  });
+
+  it("given OPENED or QR, when deciding the Nhắc đơn button, then it is disabled with the reason", () => {
+    expect(nudgeState({ intentStage: "OPENED" }, "vi")).toEqual({ enabled: false, reason: "Chỉ mở trang, chưa có ý định trả." });
+    expect(nudgeState({ intentStage: "QR" }, "vi")).toEqual({ enabled: false, reason: "Mới xem QR, chưa chép nội dung chuyển khoản." });
+    expect(nudgeState({ intentStage: null }, "en").enabled).toBe(false);
+  });
+
+  it("given COPIED or CLAIMED, when not nudged yet, then the button is enabled; once nudged it is disabled without a reason", () => {
+    expect(nudgeState({ intentStage: "COPIED" }, "vi")).toEqual({ enabled: true });
+    expect(nudgeState({ intentStage: "CLAIMED" }, "en")).toEqual({ enabled: true });
+    expect(nudgeState({ intentStage: "COPIED", nudgedAt: "2026-12-11T03:00:00Z" }, "vi")).toEqual({ enabled: false });
+    expect(showsIntent("QR")).toBe(false);
+    expect(showsIntent("COPIED")).toBe(true);
+  });
+
+  it("given pending orders without intent, when summarised, then they show as a muted extra, not in Đang chờ", () => {
+    expect(browsingNote({ pendingBrowsing: 5 }, "vi")).toBe("(+5 đơn chỉ mở trang / xem QR)");
+    expect(browsingNote({ pendingBrowsing: 1 }, "en")).toBe("(+1 order only opened / saw the QR)");
+    expect(browsingNote({ pendingBrowsing: 0 }, "vi")).toBe("");
+    expect(browsingNote({}, "vi")).toBe("");
+    expect(orderTabCounts({ paid: 0, pending: 2, claimed: 0, pendingBrowsing: 9 }).PENDING).toBe(2);
   });
 });

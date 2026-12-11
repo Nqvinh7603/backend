@@ -4,6 +4,7 @@ import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
+import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
@@ -25,8 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * "Nhắc đơn" (10/12/2026): an admin sends one personal mail about a PENDING order whose buyer stopped at the VietQR
- * step. At most one per order ({@code payment_order.nudged_at}). Transactional mail about the buyer's own order: no
- * consent check, not bulk, so no marketing / daily cap. Same permission as confirming an order.
+ * step. At most one per order ({@code payment_order.nudged_at}), and only when the buyer copied the payment details
+ * or claimed (11/12/2026: checkout creates an order on open, so the rest only looked at prices). Transactional mail
+ * about the buyer's own order: no consent check, not bulk, so no marketing / daily cap. Same permission as confirming
+ * an order.
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -49,13 +52,21 @@ public class OrderNudges {
 
 	private final Clock clock;
 
-	/** @return the order row with its new {@code nudgedAt}; 409 when not PENDING or already nudged, 404 unknown code */
+	/**
+	 * @return the order row with its new {@code nudgedAt}; 409 when not PENDING or already nudged, 409 no_intent when the
+	 * buyer never copied the payment details (stage OPENED / QR), 404 unknown code
+	 */
 	@Transactional
 	public AdminOrder nudge(Actor actor, String code) {
 		RbacPolicy.require(actor, Permission.MEMBERS_APPROVE);
 		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
 		if (order.status() != OrderStatus.PENDING) {
 			throw new ConflictException("Only a PENDING order can be nudged");
+		}
+		AdminOrder row = payments.adminByIds(List.of(order.id())).getFirst();
+		if (row.intentStage() == null || !row.intentStage().showsIntent()) {
+			// Checkout creates the order as soon as the page opens: no copied memo / amount / account, no intent to pay.
+			throw new ProException(409, "no_intent", "The buyer only looked at checkout, never copied the payment details");
 		}
 		AppUser buyer = users.findById(order.userId())
 			.filter(AppUser::isActive)

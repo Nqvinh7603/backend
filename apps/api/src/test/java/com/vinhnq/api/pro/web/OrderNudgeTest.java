@@ -12,7 +12,7 @@ import java.time.ZoneId;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 
-/** Admin "Nhắc đơn" (10/12/2026): one transactional mail per PENDING order. */
+/** Admin "Nhắc đơn" (10/12/2026): one transactional mail per PENDING order whose buyer copied the payment details. */
 class OrderNudgeTest extends ProSupport {
 
 	private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -25,6 +25,7 @@ class OrderNudgeTest extends ProSupport {
 	void givenPendingOrder_whenNudged_thenOneMail_auditRow_andNudgedAt() throws Exception {
 		AppUser buyer = existingUser();
 		String code = order(buyer, "PENDING", "PRO_3M", 39000);
+		copied(buyer);
 
 		postJson(admin(), "/api/admin/pro/orders/" + code.toLowerCase() + "/nudge", "")
 			.andExpect(status().isOk())
@@ -54,6 +55,7 @@ class OrderNudgeTest extends ProSupport {
 	void givenAlreadyNudged_whenNudgedAgain_then409_andNoSecondMail() throws Exception {
 		AppUser buyer = existingUser();
 		String code = order(buyer, "PENDING", "PRO_3M", 39000);
+		copied(buyer);
 		AppUser admin = admin();
 		postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "").andExpect(status().isOk());
 		postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "").andExpect(status().isConflict());
@@ -68,6 +70,7 @@ class OrderNudgeTest extends ProSupport {
 		for (String status : new String[] { "PAID_CLAIMED", "CONFIRMED", "CANCELLED", "EXPIRED" }) {
 			AppUser buyer = existingUser();
 			String code = order(buyer, status, "PRO_3M", 39000);
+			copied(buyer);
 			postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "").andExpect(status().isConflict());
 			deliverMail();
 			assertThat(mailbox.sentTo(buyer.email())).as(status).isEmpty();
@@ -81,6 +84,7 @@ class OrderNudgeTest extends ProSupport {
 	void givenMemberOrEditor_whenNudging_thenForbidden_andNothingSent() throws Exception {
 		AppUser buyer = existingUser();
 		String code = order(buyer, "PENDING", "PRO_3M", 39000);
+		copied(buyer);
 		for (SystemRole role : new SystemRole[] { SystemRole.MEMBER, SystemRole.EDITOR }) {
 			postJson(existingUser(role), "/api/admin/pro/orders/" + code + "/nudge", "")
 				.andExpect(status().isForbidden());
@@ -96,12 +100,55 @@ class OrderNudgeTest extends ProSupport {
 		AppUser buyer = existingUser();
 		jdbc.update("update app_user set locale = 'en' where id = ?", buyer.id());
 		String code = order(buyer, "PENDING", "PRO_12M", 199000);
+		copied(buyer);
 		postJson(admin(), "/api/admin/pro/orders/" + code + "/nudge", "").andExpect(status().isOk());
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
 		assertThat(mail.subject()).endsWith("order isn't paid yet");
 		assertThat(mail.text()).contains("(199,000 VND)").contains("Continue to payment")
 			.contains("/en/me/pro/?plan=PRO_12M")
 			.doesNotContain("39k");
+	}
+
+	/**
+	 * Given a PENDING order whose buyer only opened checkout, or also saw the QR, when an admin nudges it, then 409
+	 * no_intent, no mail and nudgedAt stays null; once the buyer copied the memo the same order can be nudged.
+	 */
+	@Test
+	void givenBuyerOnlyOpenedOrSawQr_whenNudged_then409NoIntent_andNoMail() throws Exception {
+		AppUser admin = admin();
+		AppUser opened = existingUser();
+		String openedCode = order(opened, "PENDING", "PRO_3M", 39000);
+		AppUser sawQr = existingUser();
+		String qrCode = order(sawQr, "PENDING", "PRO_3M", 39000);
+		funnel(sawQr, "checkout_qr_shown", "pro_3m");
+		funnel(sawQr, "checkout_left", "qr");
+
+		for (String code : new String[] { openedCode, qrCode }) {
+			postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "")
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.error").value("no_intent"));
+			assertThat(jdbc.queryForObject("select nudged_at from payment_order where code = ?", Instant.class, code))
+				.isNull();
+		}
+		deliverMail();
+		assertThat(mailbox.sentTo(opened.email())).isEmpty();
+		assertThat(mailbox.sentTo(sawQr.email())).isEmpty();
+
+		funnel(sawQr, "checkout_copied", "memo");
+		postJson(admin, "/api/admin/pro/orders/" + qrCode + "/nudge", "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.intentStage").value("COPIED"));
+	}
+
+	/** The buyer copied the transfer memo just now (a checkout funnel event, as the browser reports it). */
+	private void copied(AppUser user) {
+		funnel(user, "checkout_copied", "memo");
+	}
+
+	private void funnel(AppUser user, String event, String detail) {
+		jdbc.update("""
+				insert into funnel_event (day, event, detail, subject, user_id, created_at)
+				values (cast((now() at time zone 'Asia/Ho_Chi_Minh') as date), ?, ?, ?, ?, clock_timestamp())""", event,
+				detail, "u:" + user.id(), user.id());
 	}
 
 	private String order(AppUser user, String status, String plan, int amount) {

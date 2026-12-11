@@ -121,14 +121,16 @@ class ProInboxTest extends ProSupport {
 				"ORDER:" + cancelled);
 		assertThat((Integer) JsonPath.read(body, "$.total")).isEqualTo(4);
 		assertThat((Integer) JsonPath.read(body, "$.summary.paid")).isEqualTo(1);
-		assertThat((Integer) JsonPath.read(body, "$.summary.pending")).isEqualTo(1);
+		// The pending order's buyer never copied the transfer details: not waiting, only browsing (11/12/2026).
+		assertThat((Integer) JsonPath.read(body, "$.summary.pending")).isZero();
+		assertThat((Integer) JsonPath.read(body, "$.summary.pendingBrowsing")).isEqualTo(1);
 		assertThat((Integer) JsonPath.read(body, "$.summary.claimed")).isEqualTo(1);
 
 		String all = inbox("q=" + tag + "&noise=true");
 		assertThat(rows(all)).containsExactly("ORDER:" + claimed, "ORDER:" + confirmed, "ORDER:" + pending,
 				"ORDER:" + stale, "ORDER:" + expired, "ORDER:" + cancelled, "ORDER:" + replaced);
 		assertThat((Integer) JsonPath.read(all, "$.total")).isEqualTo(7);
-		assertThat((Integer) JsonPath.read(all, "$.summary.pending")).isEqualTo(1);
+		assertThat((Integer) JsonPath.read(all, "$.summary.pendingBrowsing")).isEqualTo(1);
 
 		assertThat(rows(inbox("q=" + tag + "&status=CANCELLED"))).containsExactly("ORDER:" + cancelled);
 		assertThat(rows(inbox("q=" + tag + "&status=CANCELLED&noise=true"))).containsExactly("ORDER:" + cancelled,

@@ -12,7 +12,7 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { lacksBankFeed } from "./confirm-order";
 import { orderDiscount, orderTimeline, type OrderMoment } from "./order-detail-format";
-import { orderStatusView, timelineLabel } from "./order-status";
+import { intentStageLabel, orderStatusView, timelineLabel } from "./order-status";
 import { useResource } from "./use-resource";
 import { Row, Section } from "./person-detail-sheet";
 import { formatDate, formatVnd } from "./pro-format";
@@ -37,6 +37,7 @@ const TEXT = {
     cancelReason: "Lý do huỷ",
     bonus: "Tháng tặng thêm",
     bonusMonths: (months: number) => `+${months} tháng`,
+    stage: "Đã tới bước",
     timeline: "Diễn biến",
     timelineEmpty: "Chưa có hoạt động nào khác.",
     timelineFailed: "Chưa tải được diễn biến.",
@@ -65,6 +66,7 @@ const TEXT = {
     cancelReason: "Cancel reason",
     bonus: "Bonus months",
     bonusMonths: (months: number) => `+${months} month${months === 1 ? "" : "s"}`,
+    stage: "Furthest step",
     timeline: "Activity",
     timelineEmpty: "No other activity yet.",
     timelineFailed: "Could not load the activity.",
@@ -158,6 +160,7 @@ function OrderBody({ locale, text, order, pinned }: { locale: Locale; text: Text
         {order.status === "PAID_CLAIMED" && lacksBankFeed(order) && <span className="ml-2 text-meta text-muted-foreground">{pro.noFeed}</span>}
         {view.muted && view.hint && <span className="mt-1 block text-meta text-muted-foreground">{view.hint}</span>}
       </Row>
+      {order.intentStage && <Row label={text.stage}>{intentStageLabel(order.intentStage, locale)}</Row>}
       <Row label={text.code}>
         <span className="font-mono font-semibold tracking-wide">{order.code}</span>
         <span className="block text-meta text-muted-foreground">{text.codeNote}</span>

@@ -1,6 +1,7 @@
 package com.vinhnq.api.pro.persistence;
 
 import com.vinhnq.api.pro.domain.AdminOrder;
+import com.vinhnq.api.pro.domain.IntentStage;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
@@ -302,7 +303,7 @@ public class PaymentRepository {
 
 	/** PAID_CLAIMED longer than the reminder age and not yet in a digest. */
 	public List<AdminOrder> staleClaims(Instant claimedBefore, int limit) {
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at from payment_order x" + Rows.BUYER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at, i.intent_rank from payment_order x" + Rows.BUYER_JOIN + IntentSql.JOIN
 				+ " where x.status = 'PAID_CLAIMED' and x.claimed_at <= :before and x.reminded_at is null order by x.id limit :limit")
 			.param("before", Rows.ts(claimedBefore))
 			.param("limit", limit)
@@ -320,7 +321,7 @@ public class PaymentRepository {
 	}
 
 	public List<AdminOrder> page(OrderStatus status, String q, Long before, int limit) {
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at from payment_order x" + Rows.BUYER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at, i.intent_rank from payment_order x" + Rows.BUYER_JOIN + IntentSql.JOIN
 				+ " where (cast(:status as varchar) is null or x.status = cast(:status as varchar))"
 				+ " and (cast(:before as bigint) is null or x.id < cast(:before as bigint))"
 				+ " and (cast(:q as varchar) is null or lower(u.email) like cast(:q as varchar) or x.code = upper(cast(:raw as varchar)))"
@@ -339,7 +340,7 @@ public class PaymentRepository {
 		if (ids.isEmpty()) {
 			return List.of();
 		}
-		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at from payment_order x" + Rows.BUYER_JOIN
+		return jdbc.sql("select " + COLUMNS + ", " + Rows.USER_COLUMNS + ", x.nudged_at, i.intent_rank from payment_order x" + Rows.BUYER_JOIN + IntentSql.JOIN
 				+ " where x.id in (:ids)")
 			.param("ids", ids)
 			.query(PaymentRepository::adminOrder)
@@ -358,7 +359,7 @@ public class PaymentRepository {
 
 	/** An admin row: the order, its buyer and when an admin nudged it (null = never). */
 	static AdminOrder adminOrder(ResultSet rs, int n) throws SQLException {
-		return new AdminOrder(order(rs, n), Rows.user(rs), Rows.instant(rs, "nudged_at"));
+		return new AdminOrder(order(rs, n), Rows.user(rs), Rows.instant(rs, "nudged_at"), IntentStage.ofRank(rs.getInt("intent_rank")));
 	}
 
 	/**

@@ -80,19 +80,25 @@ public class InboxRepository {
 			.single();
 	}
 
-	/** Real orders of the search, whatever the kind / status filter and the noise toggle (see {@link InboxPage.Summary}). */
+	/**
+	 * Real orders of the search, whatever the kind / status filter and the noise toggle (see {@link InboxPage.Summary}).
+	 * The intent stage is looked up for open PENDING rows only (the join leaves {@code x} null for the rest).
+	 */
 	public InboxPage.Summary summary(InboxQuery query, Instant now) {
 		return jdbc.sql(ROWS + """
-				select count(*) filter (where kind = 'ORDER' and status = 'CONFIRMED') as paid,
-				       coalesce(sum(amount_vnd) filter (where kind = 'ORDER' and status = 'CONFIRMED'), 0) as revenue,
-				       count(*) filter (where kind = 'ORDER' and status = 'PENDING' and noise = 0) as pending,
-				       count(*) filter (where kind = 'ORDER' and status = 'PAID_CLAIMED') as claimed,
-				       count(*) filter (where kind = 'REQUEST' and status = 'PENDING') as requests
-				from inbox
-				""")
+				select count(*) filter (where b.kind = 'ORDER' and b.status = 'CONFIRMED') as paid,
+				       coalesce(sum(b.amount_vnd) filter (where b.kind = 'ORDER' and b.status = 'CONFIRMED'), 0) as revenue,
+				       count(*) filter (where b.kind = 'ORDER' and b.status = 'PENDING' and b.noise = 0 and i.intent_rank >= 2) as pending,
+				       count(*) filter (where b.kind = 'ORDER' and b.status = 'PENDING' and b.noise = 0 and i.intent_rank < 2) as browsing,
+				       count(*) filter (where b.kind = 'ORDER' and b.status = 'PAID_CLAIMED') as claimed,
+				       count(*) filter (where b.kind = 'REQUEST' and b.status = 'PENDING') as requests
+				from inbox b
+				left join payment_order x on b.kind = 'ORDER' and b.status = 'PENDING' and b.noise = 0
+				                         and x.id = b.id
+				""" + IntentSql.JOIN)
 			.params(params(query, now))
 			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("revenue"), rs.getLong("pending"),
-					rs.getLong("claimed"), rs.getLong("requests"), 0))
+					rs.getLong("claimed"), rs.getLong("requests"), 0, rs.getLong("browsing")))
 			.single();
 	}
 
