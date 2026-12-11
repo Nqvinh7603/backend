@@ -1,12 +1,13 @@
 import type { Notebook } from "../types";
 
-// Sổ tay Docker và DevOps: image, container, Compose, CI/CD, Terraform và AWS cốt lõi. Ví dụ đóng gói service Spring Boot + PostgreSQL. Luật độ dài ở types.ts.
+// Sổ tay DevOps (id giữ `docker-devops`, mã gói NB_DOCKER_DEVOPS): Docker, Compose, CI/CD, Linux, Kubernetes, AWS, mạng,
+// database, giám sát, Terraform. Thứ tự học trước học sau. Ví dụ đóng gói service Spring Boot + PostgreSQL. Luật độ dài ở types.ts.
 export const dockerDevops: Notebook = {
   id: "docker-devops",
-  title: { vi: "Docker và DevOps", en: "Docker and DevOps" },
+  title: { vi: "DevOps", en: "DevOps" },
   summary: {
-    vi: "Image và container, Docker Compose, CI/CD cơ bản, Terraform và AWS cốt lõi.",
-    en: "Images and containers, Docker Compose, CI/CD basics, Terraform and core AWS.",
+    vi: "Docker, Compose, CI/CD, Linux, Kubernetes, AWS, mạng và giám sát, Terraform.",
+    en: "Docker, Compose, CI/CD, Linux, Kubernetes, AWS, networking and monitoring, Terraform.",
   },
   priceVnd: 39_000,
   pages: [
@@ -754,6 +755,1080 @@ export const dockerDevops: Notebook = {
           vi: "Migration: expand trước, contract sau.",
           en: "Migrations: expand first, contract later.",
         },
+      ],
+    },
+    {
+      id: "linux-ops",
+      title: { vi: "Linux và vận hành server", en: "Linux and running a server" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "systemd-unit",
+          title: { vi: "Chạy app bằng systemd", en: "Running the app with systemd" },
+          key: {
+            vi: "systemd giữ app chạy nền, tự chạy lại khi app chết và khi reboot.",
+            en: "systemd keeps the app running in the background, restarting it after crashes and reboots.",
+          },
+          points: [
+            {
+              vi: "`Restart=on-failure`: app chết là tự chạy lại.",
+              en: "`Restart=on-failure`: a crashed app starts again.",
+            },
+            {
+              vi: "Chạy bằng user riêng, secret để trong `EnvironmentFile`.",
+              en: "Run as a dedicated user; secrets go in an `EnvironmentFile`.",
+            },
+            {
+              vi: "Sửa file unit xong phải `systemctl daemon-reload`.",
+              en: "After editing a unit file, run `systemctl daemon-reload`.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              {
+                code: "ExecStart=/usr/bin/java -jar /opt/app/app.jar",
+                note: { vi: "đường dẫn tuyệt đối", en: "absolute paths" },
+              },
+              { code: "User=app", note: { vi: "không chạy bằng root", en: "not root" } },
+              {
+                code: "systemctl enable --now app",
+                note: { vi: "chạy khi boot và chạy ngay", en: "start at boot and right now" },
+              },
+            ],
+          },
+        },
+        {
+          id: "journalctl",
+          title: { vi: "Đọc log bằng journalctl", en: "Reading logs with journalctl" },
+          key: {
+            vi: "App ghi log ra stdout, systemd gom vào journal, đọc bằng journalctl.",
+            en: "The app logs to stdout, systemd collects it into the journal, journalctl reads it.",
+          },
+          points: [
+            {
+              vi: "`-p err` chỉ lọc lỗi; `-b` từ lần boot này.",
+              en: "`-p err` shows errors only; `-b` since this boot.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "journalctl -u app -f", note: { vi: "xem trực tiếp", en: "follow live" } },
+              { code: 'journalctl -u app --since "1 hour ago"', note: { vi: "log một giờ qua", en: "the last hour" } },
+              {
+                code: "systemctl status app",
+                note: { vi: "trạng thái và vài dòng log cuối", en: "state plus the last log lines" },
+              },
+            ],
+          },
+        },
+        {
+          id: "troubleshoot-order",
+          title: { vi: "Server có vấn đề: soi theo thứ tự", en: "Server trouble: check in order" },
+          key: {
+            vi: "Soi theo thứ tự: đĩa, RAM và CPU, cổng, rồi mới đọc log.",
+            en: "Check in order: disk, memory and CPU, ports, then the logs.",
+          },
+          points: [
+            {
+              vi: "`free -h`: nhìn cột available, không phải cột free.",
+              en: "`free -h`: read the available column, not free.",
+            },
+            {
+              vi: "Xoá file mà đĩa không giảm: `lsof +L1` tìm tiến trình giữ.",
+              en: "Deleted files but the disk is still full: `lsof +L1` finds the holder.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["df -h, du -sh", "top, free -h", "ss -ltnp, lsof -i :8080", "journalctl"],
+          },
+        },
+        {
+          id: "ssh-firewall",
+          title: { vi: "SSH và firewall", en: "SSH and the firewall" },
+          key: {
+            vi: "SSH chỉ cho đăng nhập bằng key; firewall chặn hết, chỉ mở 22, 80, 443.",
+            en: "SSH with keys only; the firewall denies everything except 22, 80 and 443.",
+          },
+          points: [
+            {
+              vi: "Mở `ufw allow OpenSSH` trước khi `ufw enable`, kẻo tự khoá mình.",
+              en: "Run `ufw allow OpenSSH` before `ufw enable`, or you lock yourself out.",
+            },
+            {
+              vi: "fail2ban chặn IP đoán mật khẩu nhiều lần.",
+              en: "fail2ban bans IPs after repeated failed logins.",
+            },
+            {
+              vi: "Bẫy: cổng Docker publish đi vòng qua ufw.",
+              en: "Trap: ports published by Docker bypass ufw.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "PasswordAuthentication no", note: { vi: "chỉ key", en: "keys only" } },
+              { code: "PermitRootLogin no", note: { vi: "trong sshd_config", en: "in sshd_config" } },
+            ],
+          },
+        },
+        {
+          id: "permissions",
+          title: { vi: "Quyền file", en: "File permissions" },
+          key: {
+            vi: "Cấp quyền ít nhất đủ dùng; `chmod 777` là cho mọi người ghi.",
+            en: "Grant the least that works; `chmod 777` lets everyone write.",
+          },
+          hook: {
+            vi: "r=4, w=2, x=1; ba số: chủ, nhóm, người khác.",
+            en: "r=4, w=2, x=1; three digits: owner, group, others.",
+          },
+          points: [
+            {
+              vi: "File secret: `chmod 600`, chủ là user chạy app.",
+              en: "Secret files: `chmod 600`, owned by the app user.",
+            },
+            {
+              vi: "Thư mục cần quyền x mới vào được.",
+              en: "A directory needs x before you can enter it.",
+            },
+            {
+              vi: "Permission denied: sửa chủ bằng `chown`, đừng mở 777.",
+              en: "Permission denied: fix the owner with `chown`; don't open 777.",
+            },
+          ],
+        },
+        {
+          id: "cron-vs-timer",
+          title: "cron vs systemd timer",
+          key: {
+            vi: "cron gọn cho việc đơn giản; systemd timer có log, chạy bù, không chạy chồng.",
+            en: "cron is fine for simple jobs; systemd timers add logs, catch-up runs and no overlap.",
+          },
+          points: [
+            {
+              vi: "Bẫy: cron chạy với PATH tối giản, dùng đường dẫn tuyệt đối.",
+              en: "Trap: cron runs with a minimal PATH; use absolute paths.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["", "cron", "systemd timer"],
+            rows: [
+              ["Log", { vi: "tự ghi hoặc mail", en: "DIY or mail" }, "journalctl"],
+              [
+                { vi: "Máy tắt lúc tới giờ", en: "Off at run time" },
+                { vi: "bỏ lỡ", en: "skipped" },
+                { vi: "chạy bù (`Persistent=true`)", en: "catch-up run (`Persistent=true`)" },
+              ],
+              [
+                { vi: "Lần trước chưa xong", en: "Previous run still going" },
+                { vi: "chạy chồng", en: "runs overlap" },
+                { vi: "không chạy chồng", en: "no overlap" },
+              ],
+            ],
+          },
+        },
+        {
+          id: "https-proxy",
+          title: { vi: "HTTPS với Nginx hoặc Caddy", en: "HTTPS with Nginx or Caddy" },
+          key: {
+            vi: "Reverse proxy giữ cert TLS, app chỉ nghe localhost; Caddy tự xin cert Let's Encrypt.",
+            en: "The reverse proxy holds the TLS cert, the app listens on localhost; Caddy gets Let's Encrypt certs itself.",
+          },
+          points: [
+            {
+              vi: "Nginx: certbot xin cert, timer tự gia hạn.",
+              en: "Nginx: certbot gets the cert; a timer renews it.",
+            },
+            {
+              vi: "Cert ngắn hạn, Let's Encrypt không còn email nhắc: tự giám sát.",
+              en: "Certs are short-lived and Let's Encrypt no longer emails reminders: monitor expiry.",
+            },
+            {
+              vi: "App đọc header `X-Forwarded-Proto` để biết request là HTTPS.",
+              en: "The app reads `X-Forwarded-Proto` to know the request was HTTPS.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [{ vi: "trình duyệt", en: "browser" }, "Nginx / Caddy :443", "app 127.0.0.1:8080"],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Chạy Spring Boot như một service trên Linux thế nào?",
+            en: "How do you run Spring Boot as a Linux service?",
+          },
+          a: {
+            vi: "Unit systemd: user riêng, Restart=on-failure, enable khi boot, log qua journalctl.",
+            en: "A systemd unit: dedicated user, Restart=on-failure, enabled at boot, logs via journalctl.",
+          },
+          question: { topic: "devops", slug: "spring-boot-systemd-service" },
+        },
+        {
+          q: {
+            vi: "Server chậm hoặc app không lên, kiểm tra gì trước?",
+            en: "The server is slow or the app won't start. What do you check first?",
+          },
+          a: {
+            vi: "Đĩa (df), RAM và CPU (free, top), cổng (ss -ltnp), rồi đọc log.",
+            en: "Disk (df), memory and CPU (free, top), ports (ss -ltnp), then the logs.",
+          },
+          question: { topic: "devops", slug: "linux-server-troubleshooting-disk-cpu-port" },
+        },
+        {
+          q: {
+            vi: "Bảo vệ SSH trên VPS thế nào?",
+            en: "How do you harden SSH on a VPS?",
+          },
+          a: {
+            vi: "Chỉ key, tắt login root, ufw chỉ mở cổng cần, fail2ban chặn IP dò.",
+            en: "Keys only, no root login, ufw opens only needed ports, fail2ban bans probing IPs.",
+          },
+          question: { topic: "devops", slug: "ssh-hardening-ufw-fail2ban" },
+        },
+      ],
+      recall: [
+        {
+          vi: "systemd: Restart=on-failure, enable --now.",
+          en: "systemd: Restart=on-failure, enable --now.",
+        },
+        { vi: "Xem log: journalctl -u app -f.", en: "Logs: journalctl -u app -f." },
+        {
+          vi: "Soi đĩa, RAM, CPU, cổng, rồi log.",
+          en: "Check disk, memory, CPU, ports, then logs.",
+        },
+        {
+          vi: "SSH chỉ key; allow OpenSSH trước enable.",
+          en: "SSH keys only; allow OpenSSH before enable.",
+        },
+        { vi: "Không bao giờ chmod 777.", en: "Never chmod 777." },
+        {
+          vi: "Cert ngắn hạn: tự gia hạn, tự giám sát.",
+          en: "Short-lived certs: auto-renew and monitor.",
+        },
+      ],
+    },
+    {
+      id: "kubernetes",
+      title: { vi: "Kubernetes", en: "Kubernetes" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "compose-to-k8s",
+          title: { vi: "Từ Compose sang Kubernetes", en: "From Compose to Kubernetes" },
+          key: {
+            vi: "Kubernetes như Compose cho nhiều máy, tự kéo hệ thống về trạng thái khai báo.",
+            en: "Kubernetes is Compose for many machines, always pulling the system back to the declared state.",
+          },
+          hook: {
+            vi: "Khai báo muốn gì, không ra lệnh làm gì.",
+            en: "Declare what you want, not what to do.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: ["Docker Compose", "Kubernetes"],
+            rows: [
+              ["container", "Pod"],
+              ["replicas, restart", "Deployment"],
+              [
+                { vi: "tên service", en: "service name" },
+                { vi: "Service (DNS nội bộ)", en: "Service (internal DNS)" },
+              ],
+              [{ vi: "Nginx làm proxy", en: "Nginx as a proxy" }, "Ingress"],
+              [".env", "ConfigMap / Secret"],
+              ["volume", "PersistentVolumeClaim"],
+              ["healthcheck", "probes"],
+              [{ vi: "blue-green làm tay", en: "manual blue-green" }, "rolling update"],
+              [{ vi: "script rollback", en: "rollback script" }, "kubectl rollout undo"],
+            ],
+          },
+        },
+        {
+          id: "pod-deployment-service",
+          title: "Pod, Deployment, Service",
+          key: {
+            vi: "Pod chạy container, Deployment giữ đủ số Pod, Service cho địa chỉ ổn định.",
+            en: "A Pod runs containers, a Deployment keeps enough Pods, a Service gives a stable address.",
+          },
+          points: [
+            {
+              vi: "Pod chết là mất, IP đổi: đừng gọi thẳng IP Pod.",
+              en: "Pods die and their IPs change: never call a Pod IP.",
+            },
+            {
+              vi: "Service chọn Pod theo label, chia tải giữa chúng.",
+              en: "A Service picks Pods by label and balances across them.",
+            },
+            {
+              vi: "Gọi nội bộ: `app.prod.svc.cluster.local`, cùng namespace chỉ cần `app`.",
+              en: "Internal calls: `app.prod.svc.cluster.local`, or just `app` in the same namespace.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "kubectl apply -f app.yaml", note: { vi: "khai báo trạng thái muốn có", en: "declare the desired state" } },
+              { code: "kubectl get pods -o wide", note: { vi: "Pod nào, chạy ở node nào", en: "which Pods, on which nodes" } },
+              { code: "kubectl port-forward svc/app 8080:80", note: { vi: "gọi thử từ máy mình", en: "try it from your machine" } },
+            ],
+          },
+        },
+        {
+          id: "probes",
+          title: { vi: "Readiness, liveness, startup", en: "Readiness, liveness, startup" },
+          key: {
+            vi: "Readiness hỏng: ngừng nhận traffic; liveness hỏng: restart; startup: chờ app khởi động xong.",
+            en: "Readiness fails: no traffic; liveness fails: restart; startup: wait until the app has booted.",
+          },
+          points: [
+            {
+              vi: "Liveness không kiểm tra DB: DB chậm là restart hàng loạt.",
+              en: "Liveness must not check the DB: a slow DB restarts everything.",
+            },
+            {
+              vi: "Startup probe cho Spring Boot khởi động chậm, thay initialDelay dài.",
+              en: "A startup probe covers slow Spring Boot starts instead of a long initialDelay.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              {
+                code: "livenessProbe: /actuator/health/liveness",
+                note: { vi: "Boot tự bật khi chạy trên K8s", en: "Boot enables these on Kubernetes" },
+              },
+              { code: "readinessProbe: /actuator/health/readiness" },
+            ],
+          },
+        },
+        {
+          id: "requests-limits",
+          title: { vi: "Requests, limits và JVM", en: "Requests, limits and the JVM" },
+          key: {
+            vi: "Requests để chọn node; limits là trần: vượt RAM bị kill, vượt CPU bị bóp.",
+            en: "Requests pick the node; limits are ceilings: over memory gets killed, over CPU gets throttled.",
+          },
+          points: [
+            {
+              vi: "Đặt request RAM bằng limit, heap `MaxRAMPercentage` khoảng 75.",
+              en: "Set the memory request equal to the limit; heap via `MaxRAMPercentage` around 75.",
+            },
+            {
+              vi: "Limit CPU thấp làm JVM khởi động rất chậm.",
+              en: "A low CPU limit makes the JVM start very slowly.",
+            },
+            {
+              vi: "HPA tính % CPU theo requests: thiếu requests thì HPA không chạy.",
+              en: "HPA measures CPU % against requests: no requests, no scaling.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "requests: { memory: 1Gi, cpu: 500m }" },
+              { code: "limits: { memory: 1Gi }", note: { vi: "vượt là OOMKilled, exit 137", en: "exceed it: OOMKilled, exit 137" } },
+              { code: "averageUtilization: 70", note: { vi: "HPA: % của CPU request", en: "HPA: % of the CPU request" } },
+            ],
+          },
+        },
+        {
+          id: "configmap-secret",
+          title: "ConfigMap vs Secret",
+          key: {
+            vi: "ConfigMap cho cấu hình thường, Secret cho mật khẩu; Secret chỉ base64, không phải mã hoá.",
+            en: "ConfigMap for plain config, Secret for passwords; a Secret is only base64, not encryption.",
+          },
+          points: [
+            {
+              vi: "Bật mã hoá etcd, giới hạn RBAC đọc Secret.",
+              en: "Enable etcd encryption and limit who can read Secrets with RBAC.",
+            },
+            {
+              vi: "Secret thật thường lấy từ vault: External Secrets, Secrets Manager.",
+              en: "Real secrets often come from a vault: External Secrets, Secrets Manager.",
+            },
+            {
+              vi: "Đổi ConfigMap dạng env: phải restart Pod mới nhận.",
+              en: "ConfigMaps used as env vars apply only after a Pod restart.",
+            },
+          ],
+        },
+        {
+          id: "exposing",
+          title: { vi: "Mở app ra ngoài", en: "Exposing the app" },
+          key: {
+            vi: "Nhiều app HTTP: một Ingress định tuyến theo host, path, thay vì mỗi app một LB.",
+            en: "Many HTTP apps: one Ingress routes by host and path instead of one LB per app.",
+          },
+          points: [
+            {
+              vi: "Ingress cần một ingress controller chạy trong cluster.",
+              en: "An Ingress needs an ingress controller running in the cluster.",
+            },
+            {
+              vi: "ingress-nginx đã ngừng bảo trì (3/2026): chọn controller khác hoặc Gateway API.",
+              en: "ingress-nginx is retired (March 2026): pick another controller or Gateway API.",
+            },
+            {
+              vi: "TLS thường kết thúc ở Ingress, cert do cert-manager cấp.",
+              en: "TLS usually terminates at the Ingress, with certs from cert-manager.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["", { vi: "Truy cập từ", en: "Reachable from" }],
+            rows: [
+              ["ClusterIP", { vi: "trong cluster", en: "inside the cluster" }],
+              ["NodePort", { vi: "IP node : cổng 30000–32767", en: "node IP : port 30000–32767" }],
+              ["LoadBalancer", { vi: "LB của cloud, mỗi Service một cái", en: "a cloud LB, one per Service" }],
+              ["Ingress", { vi: "một cổng HTTP(S) cho nhiều Service", en: "one HTTP(S) entry for many Services" }],
+            ],
+          },
+        },
+        {
+          id: "rolling-update",
+          title: { vi: "Rolling update và rollback", en: "Rolling updates and rollback" },
+          key: {
+            vi: "Deployment thay Pod dần dần; Pod mới ready rồi mới tắt Pod cũ.",
+            en: "A Deployment replaces Pods gradually; old Pods stop only once new ones are ready.",
+          },
+          points: [
+            {
+              vi: "`maxSurge`: thêm tối đa mấy Pod; `maxUnavailable`: được thiếu mấy.",
+              en: "`maxSurge`: how many extra Pods; `maxUnavailable`: how many may be missing.",
+            },
+            {
+              vi: "Mặc định 25% / 25%; `maxUnavailable: 0` để luôn đủ Pod.",
+              en: "Defaults are 25% / 25%; `maxUnavailable: 0` keeps full capacity.",
+            },
+            {
+              vi: "Cần readiness đúng và graceful shutdown, không thì rớt request.",
+              en: "Needs correct readiness and graceful shutdown, or requests drop.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "kubectl set image deployment/app app=app:4f2c1a9", note: { vi: "tag theo commit SHA", en: "tag = commit SHA" } },
+              { code: "kubectl rollout status deployment/app", note: { vi: "chờ xong", en: "wait until done" } },
+              { code: "kubectl rollout undo deployment/app", note: { vi: "về bản trước", en: "back to the previous revision" } },
+            ],
+          },
+        },
+        {
+          id: "debug-pods",
+          title: { vi: "Pod lỗi: CrashLoopBackOff, OOMKilled", en: "Failing Pods: CrashLoopBackOff, OOMKilled" },
+          key: {
+            vi: "Xem describe và events trước, rồi log của lần chạy trước bằng `--previous`.",
+            en: "Read describe and events first, then the previous run's logs with `--previous`.",
+          },
+          points: [
+            {
+              vi: "CrashLoopBackOff: app chết liên tục, K8s chờ lâu dần rồi thử lại.",
+              en: "CrashLoopBackOff: the app keeps dying; Kubernetes waits longer before each retry.",
+            },
+            {
+              vi: "OOMKilled, exit 137: tăng limit RAM hoặc giảm heap.",
+              en: "OOMKilled, exit 137: raise the memory limit or shrink the heap.",
+            },
+            {
+              vi: "ImagePullBackOff: sai tên, sai tag image hoặc thiếu quyền registry.",
+              en: "ImagePullBackOff: wrong image name or tag, or no registry access.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "kubectl describe pod app-7d9f", note: "Last State, Reason, Events" },
+              { code: "kubectl logs app-7d9f --previous", note: { vi: "log trước lần chết", en: "logs from before the crash" } },
+              { code: "kubectl get events --sort-by=.lastTimestamp", note: { vi: "chuyện gì vừa xảy ra", en: "what just happened" } },
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Readiness và liveness probe khác nhau thế nào?",
+            en: "Readiness vs liveness probe?",
+          },
+          a: {
+            vi: "Readiness hỏng thì ngừng nhận traffic; liveness hỏng thì container bị restart.",
+            en: "Failing readiness stops traffic; failing liveness restarts the container.",
+          },
+          question: { topic: "devops", slug: "kubernetes-readiness-liveness-probes" },
+        },
+        {
+          q: {
+            vi: "Pod Spring Boot bị CrashLoopBackOff, debug thế nào?",
+            en: "A Spring Boot Pod is in CrashLoopBackOff. How do you debug it?",
+          },
+          a: {
+            vi: "describe xem Reason và exit code, logs --previous, events; 137 là OOMKilled.",
+            en: "describe for Reason and exit code, logs --previous, events; 137 means OOMKilled.",
+          },
+          question: { topic: "devops", slug: "jvm-container-crashloop-oomkilled-debug" },
+        },
+        {
+          q: {
+            vi: "Rolling update và rollback trong Kubernetes chạy thế nào?",
+            en: "How do rolling updates and rollbacks work in Kubernetes?",
+          },
+          a: {
+            vi: "Thay Pod dần theo maxSurge, maxUnavailable; lỗi thì `kubectl rollout undo`.",
+            en: "Pods are replaced per maxSurge and maxUnavailable; on failure, `kubectl rollout undo`.",
+          },
+          question: { topic: "devops", slug: "kubernetes-rolling-update-rollback" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Compose cho một máy, Kubernetes cho nhiều máy.",
+          en: "Compose for one host, Kubernetes for many.",
+        },
+        { vi: "Gọi Service, đừng gọi IP Pod.", en: "Call the Service, never a Pod IP." },
+        { vi: "Readiness ngắt traffic, liveness restart.", en: "Readiness cuts traffic, liveness restarts." },
+        { vi: "Liveness không kiểm tra DB.", en: "Liveness never checks the DB." },
+        { vi: "Exit 137 là OOMKilled.", en: "Exit 137 means OOMKilled." },
+        { vi: "Secret chỉ base64, không phải mã hoá.", en: "A Secret is base64, not encryption." },
+      ],
+    },
+    {
+      id: "aws-core",
+      title: { vi: "AWS dịch vụ cốt lõi", en: "AWS core services" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "ec2",
+          title: "EC2",
+          key: {
+            vi: "EC2 là máy ảo tính tiền theo thời gian chạy; ổ đĩa EBS gắn qua mạng.",
+            en: "EC2 is a VM billed for the time it runs; its disk is EBS, attached over the network.",
+          },
+          points: [
+            {
+              vi: "Bẫy: stop/start đổi IP public; cần IP cố định thì Elastic IP.",
+              en: "Trap: stop/start changes the public IP; for a fixed one, use an Elastic IP.",
+            },
+            {
+              vi: "Hay hỏi: đổi cỡ máy? Snapshot, stop, đổi type, start.",
+              en: "Asked: resizing? Snapshot, stop, change the type, start.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["", { vi: "Nhớ", en: "Remember" }],
+            rows: [
+              [{ vi: "Họ máy", en: "Families" }, { vi: "t burst, m cân bằng, c CPU, r RAM", en: "t burst, m balanced, c CPU, r memory" }],
+              ["EBS", { vi: "còn khi stop; ổ root mặc định xoá khi terminate", en: "survives stop; the root volume is deleted on terminate by default" }],
+              ["Snapshot", { vi: "backup tăng dần, chép được sang region khác", en: "incremental backup, copyable to another region" }],
+              ["Elastic IP", { vi: "IP cố định; IPv4 public nào cũng tính tiền", en: "a fixed IP; every public IPv4 is billed" }],
+            ],
+          },
+        },
+        {
+          id: "vpc",
+          title: { vi: "VPC, subnet, SG và NACL", en: "VPC, subnets, SGs and NACLs" },
+          key: {
+            vi: "VPC là mạng riêng; subnet public có đường ra Internet Gateway, private thì không.",
+            en: "A VPC is your private network; public subnets route to an Internet Gateway, private ones don't.",
+          },
+          points: [
+            {
+              vi: "App, DB ở private; ra Internet qua NAT Gateway, tốn tiền.",
+              en: "Apps and DBs sit private; outbound goes via a NAT Gateway, which costs money.",
+            },
+            {
+              vi: "Bẫy: SG của DB mở 0.0.0.0/0; hãy chỉ cho SG app.",
+              en: "Trap: a DB SG open to 0.0.0.0/0; allow only the app's SG.",
+            },
+            {
+              vi: "Hay hỏi: EC2 không vào được RDS? Soi SG, route, NACL.",
+              en: "Asked: EC2 can't reach RDS? Check SGs, routes, NACLs.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["", "Security Group", "NACL"],
+            rows: [
+              [{ vi: "Gắn vào", en: "Attached to" }, { vi: "ENI của instance", en: "an instance's ENI" }, "subnet"],
+              ["Stateful", { vi: "có: chiều về tự mở", en: "yes: return traffic allowed" }, { vi: "không: phải mở cổng về", en: "no: open return ports too" }],
+              ["Deny", { vi: "không, chỉ allow", en: "no, allow only" }, { vi: "có, xét theo số thứ tự", en: "yes, by rule number" }],
+            ],
+          },
+        },
+        {
+          id: "iam-apps",
+          title: { vi: "IAM cho app", en: "IAM for apps" },
+          key: {
+            vi: "Người dùng là user, máy và app dùng role; không access key trong code.",
+            en: "People are users; machines and apps use roles; no access keys in code.",
+          },
+          points: [
+            {
+              vi: "EC2 nhận role qua instance profile, ECS qua task role.",
+              en: "EC2 gets a role via an instance profile; ECS via a task role.",
+            },
+            {
+              vi: "Bẫy: IMDSv1 để SSRF lấy được credentials; bắt buộc IMDSv2.",
+              en: "Trap: IMDSv1 lets SSRF steal credentials; require IMDSv2.",
+            },
+            {
+              vi: "Policy được xét ra sao: xem trang Terraform và AWS.",
+              en: "How policies are evaluated: see the Terraform and AWS page.",
+            },
+          ],
+        },
+        {
+          id: "s3",
+          title: "S3",
+          key: {
+            vi: "S3 lưu object theo bucket và key: bền, rẻ, gần như không giới hạn.",
+            en: "S3 stores objects by bucket and key: durable, cheap, practically unlimited.",
+          },
+          points: [
+            {
+              vi: "Bucket private, presigned URL; lifecycle đẩy file cũ sang lớp rẻ.",
+              en: "Private buckets, presigned URLs; lifecycle moves old files to cheaper classes.",
+            },
+            {
+              vi: "Bẫy: presigned URL ký bằng role hết hạn theo credentials tạm.",
+              en: "Trap: a URL signed with role credentials dies when they expire.",
+            },
+            {
+              vi: "Hay hỏi: upload file lớn? Presigned PUT thẳng lên S3, multipart.",
+              en: "Asked: large uploads? Presigned PUT straight to S3, multipart.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["S3 Standard", { vi: "Standard-IA (sau 30 ngày)", en: "Standard-IA (after 30 days)" }, "Glacier", { vi: "xoá", en: "expire" }],
+          },
+        },
+        {
+          id: "rds",
+          title: "RDS",
+          key: {
+            vi: "RDS là DB được AWS lo backup, vá lỗi, failover; bạn vẫn lo schema và query.",
+            en: "RDS is a database where AWS handles backups, patching and failover; schema and queries are still yours.",
+          },
+          points: [
+            {
+              vi: "Bẫy: Multi-AZ để chịu lỗi, không chia tải đọc.",
+              en: "Trap: Multi-AZ is for failover, not read scaling.",
+            },
+            {
+              vi: "Read replica bất đồng bộ: đọc ngay sau ghi có thể cũ.",
+              en: "Read replicas are async: a read right after a write may be stale.",
+            },
+            {
+              vi: "Hay hỏi: sau failover? App kết nối lại cùng endpoint DNS.",
+              en: "Asked: after failover? The app reconnects to the same DNS endpoint.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["", "Multi-AZ", "Read replica"],
+            rows: [
+              [{ vi: "Sao chép", en: "Replication" }, { vi: "đồng bộ", en: "synchronous" }, { vi: "bất đồng bộ", en: "asynchronous" }],
+              [{ vi: "Để làm gì", en: "Purpose" }, { vi: "chịu lỗi, failover tự động", en: "availability, automatic failover" }, { vi: "chia tải đọc", en: "read scaling" }],
+              [{ vi: "Đọc được standby", en: "Readable standby" }, { vi: "không (bản một standby)", en: "no (single standby)" }, { vi: "có", en: "yes" }],
+            ],
+          },
+        },
+        {
+          id: "ecs-eks",
+          title: "ECS Fargate vs EKS",
+          key: {
+            vi: "Fargate chạy container không cần quản lý máy; EKS là Kubernetes do AWS giữ control plane.",
+            en: "Fargate runs containers with no servers to manage; EKS is Kubernetes with an AWS-run control plane.",
+          },
+          points: [
+            {
+              vi: "Team nhỏ, vài service: ECS Fargate đủ và ít việc.",
+              en: "Small team, a few services: ECS Fargate is enough and low-effort.",
+            },
+            {
+              vi: "Bẫy: chọn EKS vì CV, rồi tốn người vận hành.",
+              en: "Trap: choosing EKS for the CV, then paying in ops effort.",
+            },
+            {
+              vi: "Hay hỏi: khi nào EKS? Cần hệ sinh thái K8s, nhiều cloud.",
+              en: "Asked: when EKS? You need the K8s ecosystem or multi-cloud.",
+            },
+          ],
+        },
+        {
+          id: "cloudwatch",
+          title: "CloudWatch",
+          key: {
+            vi: "CloudWatch gom log, metric và báo động khi metric vượt ngưỡng.",
+            en: "CloudWatch collects logs and metrics and raises alarms when a metric crosses a threshold.",
+          },
+          points: [
+            {
+              vi: "Bẫy: log group mặc định giữ mãi, tiền tăng dần; đặt retention.",
+              en: "Trap: log groups keep logs forever by default and costs grow; set retention.",
+            },
+            {
+              vi: "RAM và đĩa EC2 không có sẵn: cần CloudWatch agent.",
+              en: "EC2 memory and disk metrics aren't built in: install the CloudWatch agent.",
+            },
+            {
+              vi: "Hay hỏi: alarm gì? Lỗi 5xx, latency p99, CPU, DB connections.",
+              en: "Asked: which alarms? 5xx errors, p99 latency, CPU, DB connections.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["metric", "alarm", "SNS", "email, Slack, on-call"],
+          },
+        },
+        {
+          id: "route53",
+          title: "Route 53",
+          key: {
+            vi: "Route 53 là DNS: trỏ tên miền tới IP, ALB, CloudFront; TTL là thời gian cache.",
+            en: "Route 53 is DNS: it points names at IPs, ALBs or CloudFront; TTL is how long answers are cached.",
+          },
+          points: [
+            {
+              vi: "Alias dùng được ở tên gốc; CNAME thì không.",
+              en: "Alias works at the zone apex; CNAME doesn't.",
+            },
+            {
+              vi: "Bẫy: TTL dài thì đổi IP xong vẫn vào máy cũ.",
+              en: "Trap: with a long TTL, clients keep hitting the old server after the switch.",
+            },
+            {
+              vi: "Hay hỏi: chuyển server? Hạ TTL trước, đổi record, giữ máy cũ.",
+              en: "Asked: moving servers? Lower TTL first, switch the record, keep the old box.",
+            },
+          ],
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "VPC, subnet và security group là gì?",
+            en: "What are a VPC, subnets and security groups?",
+          },
+          a: {
+            vi: "VPC là mạng riêng, subnet chia public và private, SG là firewall stateful của instance.",
+            en: "A VPC is a private network, subnets split public from private, an SG is a stateful instance firewall.",
+          },
+          question: { topic: "devops", slug: "aws-vpc-subnet-security-group" },
+        },
+        {
+          q: {
+            vi: "RDS Multi-AZ và read replica khác nhau thế nào?",
+            en: "RDS Multi-AZ vs read replica?",
+          },
+          a: {
+            vi: "Multi-AZ đồng bộ để failover; read replica bất đồng bộ để chia tải đọc.",
+            en: "Multi-AZ is synchronous, for failover; read replicas are async, for read scaling.",
+          },
+          question: { topic: "devops", slug: "aws-rds-multi-az-vs-read-replica" },
+        },
+        {
+          q: {
+            vi: "Chọn ECS Fargate, EKS hay Lambda?",
+            en: "ECS Fargate, EKS or Lambda?",
+          },
+          a: {
+            vi: "Fargate cho container ít vận hành, EKS khi cần Kubernetes, Lambda cho việc ngắn theo sự kiện.",
+            en: "Fargate for low-ops containers, EKS when you need Kubernetes, Lambda for short event-driven work.",
+          },
+          question: { topic: "devops", slug: "aws-ecs-fargate-vs-eks-vs-lambda" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Stop/start đổi IP public, Elastic IP thì không.",
+          en: "Stop/start changes the public IP; an Elastic IP doesn't.",
+        },
+        { vi: "SG stateful, NACL stateless.", en: "SGs are stateful, NACLs stateless." },
+        { vi: "App dùng role, không access key.", en: "Apps use roles, not access keys." },
+        { vi: "S3 private, chia sẻ bằng presigned URL.", en: "S3 stays private; share via presigned URLs." },
+        { vi: "Multi-AZ chịu lỗi, replica chia tải đọc.", en: "Multi-AZ for failover, replicas for reads." },
+        { vi: "Log group: luôn đặt retention.", en: "Log groups: always set retention." },
+      ],
+    },
+    {
+      id: "network-db-monitoring",
+      title: { vi: "Mạng, database và giám sát cho DevOps", en: "Networking, databases and monitoring for DevOps" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "net-toolkit",
+          title: { vi: "Soi mạng theo từng tầng", en: "Debugging the network layer by layer" },
+          key: {
+            vi: "Soi từ dưới lên: DNS, cổng TCP, TLS, rồi mới tới HTTP.",
+            en: "Work bottom-up: DNS, the TCP port, TLS, and only then HTTP.",
+          },
+          points: [
+            {
+              vi: "Thiếu chain trung gian: trình duyệt vẫn qua, client Java lỗi.",
+              en: "Missing intermediate cert: browsers may cope, Java clients fail.",
+            },
+            {
+              vi: "`openssl x509 -noout -enddate` xem ngày hết hạn cert.",
+              en: "`openssl x509 -noout -enddate` shows the expiry date.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: [{ vi: "Tầng", en: "Layer" }, { vi: "Lệnh", en: "Command" }],
+            rows: [
+              ["DNS", "`dig +short api.example.com`"],
+              ["TCP", "`ss -ltnp`, `nc -vz host 443`"],
+              [{ vi: "Đường đi", en: "Route" }, "`mtr host`, `traceroute host`"],
+              ["TLS", "`openssl s_client -connect host:443 -servername host`"],
+              ["HTTP", "`curl -v https://host/health`"],
+            ],
+          },
+        },
+        {
+          id: "db-dump-restore",
+          title: { vi: "Backup và restore DB", en: "Database backup and restore" },
+          key: {
+            vi: "Dump logic chỉ về lúc dump; về đúng thời điểm cần base backup cộng WAL.",
+            en: "A logical dump restores to dump time only; point-in-time needs a base backup plus WAL.",
+          },
+          points: [
+            {
+              vi: "`pg_dump -Fc` rồi `pg_restore -j 4`: nén, restore song song.",
+              en: "`pg_dump -Fc` then `pg_restore -j 4`: compressed, parallel restore.",
+            },
+            {
+              vi: "MySQL: `mysqldump --single-transaction` để không khoá bảng InnoDB.",
+              en: "MySQL: `mysqldump --single-transaction` avoids locking InnoDB tables.",
+            },
+            {
+              vi: "MySQL PITR: dump cộng binlog; RDS có sẵn khi bật backup.",
+              en: "MySQL PITR: dump plus binlog; RDS offers it with automated backups on.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "pg_dump -Fc -d app -f app.dump", note: { vi: "định dạng custom, nén", en: "custom format, compressed" } },
+              {
+                code: "pg_restore -j 4 -d app_restore app.dump",
+                note: { vi: "restore sang DB khác để kiểm tra", en: "restore into another DB to verify" },
+              },
+            ],
+          },
+        },
+        {
+          id: "db-roles-pooling",
+          title: { vi: "Quyền DB và số kết nối", en: "DB roles and connections" },
+          key: {
+            vi: "App dùng role ít quyền; kết nối có hạn, dùng pool chứ đừng tăng max_connections.",
+            en: "The app uses a least-privilege role; connections are scarce, so pool them instead of raising max_connections.",
+          },
+          points: [
+            {
+              vi: "App không dùng superuser, không có quyền DROP; migration dùng role khác.",
+              en: "The app never uses a superuser and can't DROP; migrations use another role.",
+            },
+            {
+              vi: "Mỗi kết nối Postgres là một tiến trình, tốn RAM.",
+              en: "Each Postgres connection is a process and costs memory.",
+            },
+            {
+              vi: "Tổng pool mọi instance phải nhỏ hơn max_connections; cần thì PgBouncer.",
+              en: "Pools across all instances must stay under max_connections; add PgBouncer if needed.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              {
+                code: "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA app TO app_rw;",
+                note: { vi: "đủ cho CRUD", en: "enough for CRUD" },
+              },
+              {
+                code: "spring.datasource.hikari.maximum-pool-size=10",
+                note: { vi: "nhân với số instance", en: "times the number of instances" },
+              },
+            ],
+          },
+        },
+        {
+          id: "backup-321",
+          title: { vi: "Backup 3-2-1 và diễn tập restore", en: "3-2-1 backups and restore drills" },
+          key: {
+            vi: "Backup chưa từng restore thử thì coi như chưa có.",
+            en: "A backup you have never restored doesn't count.",
+          },
+          hook: {
+            vi: "3 bản, 2 loại lưu trữ, 1 bản ở nơi khác.",
+            en: "3 copies, 2 media, 1 off-site.",
+          },
+          points: [
+            {
+              vi: "Diễn tập định kỳ: restore, kiểm dữ liệu, đo thời gian.",
+              en: "Drill regularly: restore, check the data, time it.",
+            },
+            {
+              vi: "Một bản không xoá được (Object Lock): chống ransomware, xoá nhầm.",
+              en: "Keep one copy undeletable (Object Lock) against ransomware and mistakes.",
+            },
+            {
+              vi: "Báo động khi backup đêm qua không chạy.",
+              en: "Alert when last night's backup didn't run.",
+            },
+          ],
+        },
+        {
+          id: "server-logs",
+          title: { vi: "Log trên server", en: "Logs on a server" },
+          key: {
+            vi: "Log nào cũng phải có giới hạn, không thì sớm muộn đầy đĩa.",
+            en: "Every log needs a limit, or sooner or later it fills the disk.",
+          },
+          points: [
+            {
+              vi: "Bẫy: Docker mặc định không giới hạn log container.",
+              en: "Trap: Docker doesn't cap container logs by default.",
+            },
+            {
+              vi: "Đặt trong `/etc/docker/daemon.json`; chỉ áp cho container tạo mới.",
+              en: "Set it in `/etc/docker/daemon.json`; it only applies to new containers.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: [{ vi: "Nguồn", en: "Source" }, { vi: "Giới hạn bằng", en: "Limit with" }],
+            rows: [
+              ["journald", "`SystemMaxUse=1G`"],
+              [{ vi: "file log của app", en: "app log files" }, { vi: "logrotate: xoay, nén, giữ N bản", en: "logrotate: rotate, compress, keep N" }],
+              ["Docker json-file", "`max-size: 10m`, `max-file: 3`"],
+            ],
+          },
+        },
+        {
+          id: "alerting",
+          title: { vi: "Giám sát: báo động cái gì", en: "Monitoring: what to alert on" },
+          key: {
+            vi: "Báo động thứ người dùng cảm thấy hoặc sắp sập; còn lại để dashboard.",
+            en: "Alert on what users feel or what is about to break; the rest goes on dashboards.",
+          },
+          points: [
+            {
+              vi: "Mỗi alert phải có việc cần làm, không thì sẽ bị lờ.",
+              en: "Every alert needs an action, or people learn to ignore it.",
+            },
+            {
+              vi: "AWS dùng CloudWatch alarm; tự host thì Prometheus, Alertmanager, Grafana.",
+              en: "On AWS, CloudWatch alarms; self-hosted, Prometheus, Alertmanager and Grafana.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: [{ vi: "Báo khi", en: "Alert when" }, { vi: "Vì sao", en: "Why" }],
+            rows: [
+              [{ vi: "đĩa > 85%", en: "disk > 85%" }, { vi: "đầy là DB, log chết", en: "a full disk kills the DB and logs" }],
+              [
+                { vi: "CPU credit (máy t) sắp hết", en: "CPU credits (t instances) running out" },
+                { vi: "bị bóp CPU hoặc tính thêm tiền", en: "throttled or billed extra" },
+              ],
+              [{ vi: "tỉ lệ 5xx tăng", en: "5xx rate rises" }, { vi: "người dùng đang lỗi", en: "users are failing" }],
+              [{ vi: "latency p95 vượt ngưỡng", en: "p95 latency over target" }, { vi: "người dùng đang chờ", en: "users are waiting" }],
+              [{ vi: "cert còn dưới 14 ngày", en: "cert expires within 14 days" }, { vi: "hết hạn là sập HTTPS", en: "expiry breaks HTTPS" }],
+            ],
+          },
+        },
+        {
+          id: "jenkins-vs-gitlab",
+          title: "Jenkins vs GitLab CI",
+          key: {
+            vi: "Jenkins tự host, plugin nhiều, tự lo bảo trì; GitLab CI đi kèm repo, file YAML.",
+            en: "Jenkins is self-hosted with many plugins and upkeep is yours; GitLab CI ships with the repo as YAML.",
+          },
+          points: [
+            {
+              vi: "Jenkins: `Jenkinsfile` declarative, agent chạy job, plugin phải cập nhật.",
+              en: "Jenkins: declarative `Jenkinsfile`, agents run jobs, plugins need updates.",
+            },
+            {
+              vi: "GitLab CI: `.gitlab-ci.yml`, stage, runner, cache, artifact.",
+              en: "GitLab CI: `.gitlab-ci.yml`, stages, runners, cache, artifacts.",
+            },
+            {
+              vi: "Ý tưởng giống nhau: build một lần, test, deploy có duyệt.",
+              en: "Same ideas: build once, test, deploy with approval.",
+            },
+          ],
+        },
+        {
+          id: "ansible",
+          title: "Ansible",
+          key: {
+            vi: "Ansible cấu hình nhiều server qua SSH, không cần agent; task chạy lại không đổi gì.",
+            en: "Ansible configures many servers over SSH with no agent; rerunning a task changes nothing.",
+          },
+          hook: {
+            vi: "Terraform dựng máy, Ansible cấu hình máy.",
+            en: "Terraform builds the box, Ansible configures it.",
+          },
+          points: [
+            {
+              vi: "Role gom task, template, biến theo việc: nginx, java, postgres.",
+              en: "Roles bundle tasks, templates and variables per job: nginx, java, postgres.",
+            },
+            {
+              vi: "Handler chỉ chạy khi có task báo changed, vd restart nginx.",
+              en: "Handlers run only when a task reports changed, e.g. restart nginx.",
+            },
+            {
+              vi: "Secret mã hoá bằng `ansible-vault`, commit được.",
+              en: "Secrets are encrypted with `ansible-vault` and can be committed.",
+            },
+          ],
+        },
+      ],
+      questions: [
+        {
+          q: { vi: "Nên đặt alert cho cái gì?", en: "What should you alert on?" },
+          a: {
+            vi: "Thứ người dùng cảm thấy: lỗi 5xx, latency p95; thứ sắp sập: đĩa, cert.",
+            en: "What users feel: 5xx errors, p95 latency; what is about to break: disk, certs.",
+          },
+          question: { topic: "devops", slug: "prometheus-grafana-slo-alerting" },
+        },
+        {
+          q: { vi: "Jenkins, GitLab CI hay GitHub Actions?", en: "Jenkins, GitLab CI or GitHub Actions?" },
+          a: {
+            vi: "Repo ở đâu dùng CI ở đó; Jenkins khi cần tự host, tuỳ biến sâu.",
+            en: "Use the CI where the repo lives; Jenkins when you need self-hosting and deep customisation.",
+          },
+          question: { topic: "devops", slug: "gitlab-ci-vs-github-actions-vs-jenkins" },
+        },
+        {
+          q: { vi: "Ansible khác Terraform thế nào?", en: "Ansible vs Terraform?" },
+          a: {
+            vi: "Terraform dựng hạ tầng có state; Ansible cấu hình server, task idempotent.",
+            en: "Terraform provisions infrastructure with state; Ansible configures servers with idempotent tasks.",
+          },
+          question: { topic: "devops", slug: "ansible-playbook-idempotency-vs-terraform" },
+        },
+      ],
+      recall: [
+        { vi: "Soi mạng: DNS, TCP, TLS, rồi HTTP.", en: "Network: DNS, TCP, TLS, then HTTP." },
+        { vi: "Backup chưa restore thử là chưa có.", en: "An untested backup isn't a backup." },
+        { vi: "3 bản, 2 loại, 1 nơi khác.", en: "3 copies, 2 media, 1 off-site." },
+        { vi: "Tổng pool nhỏ hơn max_connections.", en: "Total pools stay under max_connections." },
+        { vi: "Log nào cũng cần giới hạn.", en: "Every log needs a limit." },
+        { vi: "Alert phải có việc cần làm.", en: "Every alert needs an action." },
       ],
     },
     {
