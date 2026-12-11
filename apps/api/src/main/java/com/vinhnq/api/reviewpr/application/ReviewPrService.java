@@ -1,5 +1,9 @@
 package com.vinhnq.api.reviewpr.application;
 
+import com.vinhnq.api.pro.application.Entitlements;
+import com.vinhnq.api.pro.domain.Feature;
+import com.vinhnq.api.pro.domain.FeatureAccess;
+import com.vinhnq.api.pro.domain.ProException;
 import com.vinhnq.api.reviewpr.domain.ReviewDecision;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise;
 import com.vinhnq.api.reviewpr.domain.ReviewGrader;
@@ -14,7 +18,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Lists exercises with the member's progress, grades a submitted review and records the attempt. */
+/**
+ * Lists exercises with the member's progress, grades a submitted review and records the attempt.
+ * <p>
+ * Plan check (Pro Max, {@link Entitlements}; Free 1 trial exercise, Pro 3, Max / staff all): the list is open to the
+ * whole flag audience; opening one exercise is {@code canUse} (403 {@code max_required} when locked, so a locked member
+ * never gets the diff); the first submit is the "start" that spends a trial, in the submit's transaction (a refused or
+ * failed submit spends nothing). An exercise only open read-only (Max ended, no trial left) takes no new submit.
+ */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ReviewPrService {
@@ -22,6 +33,8 @@ public class ReviewPrService {
 	private final ReviewPrCatalog catalog;
 
 	private final ReviewPrRepository attempts;
+
+	private final Entitlements entitlements;
 
 	public record Listed(ReviewExercise exercise, ReviewProgress progress) {
 	}
@@ -41,6 +54,9 @@ public class ReviewPrService {
 	@Transactional(readOnly = true)
 	public Listed get(long userId, String slug) {
 		ReviewExercise exercise = require(slug);
+		if (!entitlements.canUse(userId, Feature.REVIEW_PR, slug).allowed()) {
+			throw maxRequired();
+		}
 		return new Listed(exercise, attempts.progress(userId).getOrDefault(slug, ReviewProgress.NONE));
 	}
 
@@ -48,9 +64,17 @@ public class ReviewPrService {
 	public Graded submit(long userId, String slug, List<ReviewGrader.Mark> marks, ReviewDecision decision) {
 		ReviewExercise exercise = require(slug);
 		validate(exercise, marks);
+		FeatureAccess access = entitlements.start(userId, Feature.REVIEW_PR, slug);
+		if (access.readOnly()) {
+			throw maxRequired();
+		}
 		ReviewGrader.Result result = ReviewGrader.grade(exercise, marks, decision);
 		attempts.save(userId, slug, result);
 		return new Graded(exercise, result, attempts.progress(userId).getOrDefault(slug, ReviewProgress.NONE));
+	}
+
+	private static ProException maxRequired() {
+		return new ProException(403, "max_required", "Pro Max is required for this exercise");
 	}
 
 	private ReviewExercise require(String slug) {

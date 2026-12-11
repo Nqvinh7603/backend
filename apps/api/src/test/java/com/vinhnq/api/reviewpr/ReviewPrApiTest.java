@@ -157,6 +157,79 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 				owner.id())).isZero();
 	}
 
+	// --- plan check (flag opened to members; Free 1 trial exercise, Pro 3, staff all) ---------------------------------
+
+	@Test
+	void givenFreeMember_whenFirstExerciseSubmitted_thenTrialSpent_secondExerciseLocked_firstStaysOpen() throws Exception {
+		setFlag("review_pr", "MEMBER");
+		AppUser member = existingUser();
+		ReviewExercise first = catalog.all().get(0);
+		ReviewExercise second = catalog.all().get(1);
+
+		mvc.perform(get("/api/review-pr").with(signedInAs(member))).andExpect(status().isOk());
+		mvc.perform(get("/api/review-pr/" + first.slug()).with(signedInAs(member))).andExpect(status().isOk());
+		mvc.perform(submit(member, first.slug(), "{\"marks\":[]}")).andExpect(status().isOk());
+
+		mvc.perform(get("/api/review-pr/" + second.slug()).with(signedInAs(member)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("max_required"));
+		String locked = mvc.perform(submit(member, second.slug(), "{\"marks\":[]}"))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("max_required"))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		assertThat(locked).doesNotContain("seniorReview", "\"issues\"", "explanation");
+
+		// Reopening (and resubmitting) the started exercise spends nothing.
+		mvc.perform(get("/api/review-pr/" + first.slug()).with(signedInAs(member))).andExpect(status().isOk());
+		mvc.perform(submit(member, first.slug(), "{\"marks\":[]}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.attempts").value(2));
+		assertThat(jdbc.queryForObject("select count(*) from review_pr_attempt where user_id = ?", Integer.class,
+				member.id())).isEqualTo(2);
+	}
+
+	@Test
+	void givenFreeMember_whenSubmitIsMalformed_thenNoTrialIsSpent() throws Exception {
+		setFlag("review_pr", "MEMBER");
+		AppUser member = existingUser();
+		ReviewExercise first = catalog.all().get(0);
+
+		mvc.perform(submit(member, first.slug(),
+				"{\"marks\":[{\"file\":\"Nope.java\",\"from\":1,\"to\":1,\"category\":\"BUG\"}]}"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(get("/api/review-pr/" + catalog.all().get(1).slug()).with(signedInAs(member)))
+			.andExpect(status().isOk());
+	}
+
+	@Test
+	void givenProMember_whenThreeExercisesSubmitted_thenTheFourthIsLocked() throws Exception {
+		setFlag("review_pr", "MEMBER");
+		AppUser pro = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note) values (?, 'MANUAL', 'test')", pro.id());
+
+		for (int i = 0; i < 3; i++) {
+			mvc.perform(submit(pro, catalog.all().get(i).slug(), "{\"marks\":[]}")).andExpect(status().isOk());
+		}
+		mvc.perform(get("/api/review-pr/" + catalog.all().get(3).slug()).with(signedInAs(pro)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("max_required"));
+		mvc.perform(submit(pro, catalog.all().get(3).slug(), "{\"marks\":[]}")).andExpect(status().isForbidden());
+		mvc.perform(get("/api/review-pr/" + catalog.all().get(2).slug()).with(signedInAs(pro))).andExpect(status().isOk());
+	}
+
+	@Test
+	void givenStaff_whenEveryExerciseSubmitted_thenNoneIsLocked() throws Exception {
+		setFlag("review_pr", "MEMBER");
+		AppUser admin = existingUser(SystemRole.ADMIN);
+
+		for (ReviewExercise exercise : catalog.all()) {
+			mvc.perform(get("/api/review-pr/" + exercise.slug()).with(signedInAs(admin))).andExpect(status().isOk());
+			mvc.perform(submit(admin, exercise.slug(), "{\"marks\":[]}")).andExpect(status().isOk());
+		}
+	}
+
 	private static org.springframework.test.web.servlet.RequestBuilder submit(AppUser user, String slug, String json) {
 		return post("/api/review-pr/" + slug + "/submissions").with(signedInAs(user))
 			.with(xsrf())

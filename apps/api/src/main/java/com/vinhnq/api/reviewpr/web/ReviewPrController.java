@@ -29,8 +29,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * "Review an AI-written PR". Behind {@link Flag#REVIEW_PR}: anyone else gets 404, as if the feature did not
- * exist (guests: 401 from the security chain, like every member endpoint). The answer key (issues, explanations,
- * fixes) only leaves the API in the response of a submit.
+ * exist (guests: 401 from the security chain, like every member endpoint). Inside it, one exercise is a Pro Max item
+ * (403 {@code max_required} once the member's trials are used, see {@link ReviewPrService}). The answer key (issues,
+ * explanations, fixes) only leaves the API in the response of a submit.
  */
 @RestController
 @Tag(name = "Review PR", description = "Review an AI-written pull request; graded against planted issues")
@@ -44,7 +45,7 @@ class ReviewPrController {
 	@Operation(summary = "Exercises with the member's attempts and best score")
 	@GetMapping("/api/review-pr")
 	ResponseEntity<ListResponse> list(Authentication authentication) {
-		long userId = allowed(authentication, null);
+		long userId = allowed(authentication);
 		List<ListItem> items = service.list(userId).stream().map(ListItem::of).toList();
 		return noStore(new ListResponse(items));
 	}
@@ -52,7 +53,7 @@ class ReviewPrController {
 	@Operation(summary = "One exercise: PR metadata and the diff, never the planted issues")
 	@GetMapping("/api/review-pr/{slug}")
 	ResponseEntity<DetailResponse> get(Authentication authentication, @PathVariable String slug) {
-		long userId = allowed(authentication, slug);
+		long userId = allowed(authentication);
 		return noStore(DetailResponse.of(service.get(userId, slug)));
 	}
 
@@ -60,7 +61,7 @@ class ReviewPrController {
 	@PostMapping("/api/review-pr/{slug}/submissions")
 	ResponseEntity<GradedResponse> submit(Authentication authentication, @PathVariable String slug,
 			@RequestBody SubmitBody body) {
-		long userId = allowed(authentication, slug);
+		long userId = allowed(authentication);
 		if (body == null || body.marks() == null) {
 			throw new InvalidInputException("marks is required");
 		}
@@ -78,14 +79,13 @@ class ReviewPrController {
 	}
 
 	/**
-	 * The single access check of Review PR (list: {@code slug} null; one PR or a submission: its slug). Anyone who may
-	 * not use it gets 404, as if the feature did not exist.
+	 * The feature gate of Review PR (every endpoint). Anyone outside the flag audience gets 404, as if the feature did
+	 * not exist.
 	 * <p>
-	 * Who gets in is the {@link Flag#REVIEW_PR} audience, set in /admin/access. TODO(entitlements): when the plan
-	 * check lands, add {@code entitlements.canUse(user.id(), Feature.REVIEW_PR, slug)} after the flag check below
-	 * (slug null = may see the list). Do not add another check elsewhere.
+	 * Who gets in is the {@link Flag#REVIEW_PR} audience, set in /admin/access. The plan check (trials / Pro Max) is
+	 * {@link ReviewPrService}'s: {@code canUse} on opening an exercise, {@code start} on the first submit.
 	 */
-	private long allowed(Authentication authentication, String slug) {
+	private long allowed(Authentication authentication) {
 		if (!flags.isEnabled(Flag.REVIEW_PR, authentication)
 				|| !(authentication.getPrincipal() instanceof SessionUser user)) {
 			throw new NotFoundException("Not found");

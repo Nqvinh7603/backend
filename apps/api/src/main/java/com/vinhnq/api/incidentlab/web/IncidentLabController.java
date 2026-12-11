@@ -34,7 +34,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * "Incident labs": on call for a simulated production incident. Behind {@link Flag#INCIDENT_LABS}: anyone else
- * gets 404 as if the feature did not exist (guests: 401 from the security chain). The answer key (correct option,
+ * gets 404 as if the feature did not exist (guests: 401 from the security chain). Inside it, each lab is a Pro Max
+ * item (trials, 403 {@code max_required}: see {@link IncidentLabService}). The answer key (correct option,
  * explanation, postmortem, reference fix) only leaves the API after the member answered / finished.
  */
 @RestController
@@ -64,8 +65,7 @@ class IncidentLabController {
 	@Operation(summary = "Pre-recorded metrics and logs of the incident")
 	@GetMapping("/api/incident-labs/{slug}/telemetry")
 	ResponseEntity<TelemetryResponse> telemetry(Authentication authentication, @PathVariable String slug) {
-		allowed(authentication);
-		IncidentLab lab = service.lab(slug);
+		IncidentLab lab = service.viewable(allowed(authentication), slug);
 		// Static per release: the browser may keep it for a while (still private: the feature is gated).
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())

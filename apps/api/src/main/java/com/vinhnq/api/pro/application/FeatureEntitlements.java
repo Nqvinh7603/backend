@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** {@link Entitlements} over feature_use (first starts), the member's tier and the Max launch switch. */
+/** {@link Entitlements} over feature_use (first starts) and the member's tier (not the Max launch switch). */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class FeatureEntitlements implements Entitlements {
@@ -23,8 +23,6 @@ class FeatureEntitlements implements Entitlements {
 	private static final Pattern ITEM = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._/-]{0,119}");
 
 	private final EntitlementService entitlements;
-
-	private final MaxLaunchService launch;
 
 	private final FeatureUseRepository uses;
 
@@ -71,7 +69,7 @@ class FeatureEntitlements implements Entitlements {
 		FeatureAccess.Started started = uses.via(userId, feature, item)
 			.map(v -> v == Via.TRIAL ? FeatureAccess.Started.TRIAL : FeatureAccess.Started.WITH_MAX)
 			.orElse(FeatureAccess.Started.NO);
-		return FeatureAccess.decide(feature, launch.launched(), status.bypass(), status.max(), status.isPro(), started,
+		return FeatureAccess.decide(feature, status.bypass(), status.max(), status.isPro(), started,
 				uses.trialsUsed(userId, feature));
 	}
 

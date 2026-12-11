@@ -305,4 +305,66 @@ class IncidentLabApiTest extends IntegrationTestSupport {
 			.andExpect(status().isNotFound());
 	}
 
+	// --- plan check (flag opened to members; Free 1 trial lab, Pro 3, staff all) --------------------------------------
+
+	ResultActions startLab(AppUser user, String slug) throws Exception {
+		return postJson(user, "/api/incident-labs/" + slug + "/attempts", Map.of());
+	}
+
+	@Test
+	void givenFreeMember_whenFirstLabStarted_thenTrialSpent_secondLabLocked_firstStaysOpen() throws Exception {
+		setFlag("incident_labs", "MEMBER");
+		AppUser member = existingUser();
+		String other = catalog.all().stream().map(IncidentLab::slug).filter(s -> !s.equals(SLUG)).findFirst().orElseThrow();
+
+		mvc.perform(get("/api/incident-labs").with(signedInAs(member))).andExpect(status().isOk());
+		// Opening a lab spends nothing: both are still open before anything is started.
+		mvc.perform(get("/api/incident-labs/" + other).with(signedInAs(member))).andExpect(status().isOk());
+		mvc.perform(get("/api/incident-labs/" + SLUG).with(signedInAs(member))).andExpect(status().isOk());
+		String attempt = body(startLab(member, SLUG).andExpect(status().isOk())).get("id").asString();
+		postJson(member, "/api/incident-labs/attempts/" + attempt + "/hints", Map.of()).andExpect(status().isOk());
+
+		mvc.perform(get("/api/incident-labs/" + other).with(signedInAs(member)))
+			.andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("max_required"));
+		mvc.perform(get("/api/incident-labs/" + other + "/telemetry").with(signedInAs(member)))
+			.andExpect(status().isForbidden());
+		startLab(member, other).andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("max_required"));
+
+		// Reopening and resuming the started lab spends nothing.
+		mvc.perform(get("/api/incident-labs/" + SLUG).with(signedInAs(member)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.attempt.id").value(attempt));
+		mvc.perform(get("/api/incident-labs/" + SLUG + "/telemetry").with(signedInAs(member))).andExpect(status().isOk());
+		assertThat(body(startLab(member, SLUG).andExpect(status().isOk())).get("id").asString()).isEqualTo(attempt);
+		assertThat(jdbc.queryForObject("select count(*) from incident_lab_attempt where user_id = ?", Integer.class,
+				member.id())).isEqualTo(1);
+	}
+
+	@Test
+	void givenProMember_whenThreeLabsStarted_thenTheFourthIsLocked() throws Exception {
+		setFlag("incident_labs", "MEMBER");
+		AppUser pro = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note) values (?, 'MANUAL', 'test')", pro.id());
+		List<String> slugs = catalog.all().stream().map(IncidentLab::slug).toList();
+
+		for (int i = 0; i < 3; i++) {
+			startLab(pro, slugs.get(i)).andExpect(status().isOk());
+		}
+		mvc.perform(get("/api/incident-labs/" + slugs.get(3)).with(signedInAs(pro))).andExpect(status().isForbidden());
+		startLab(pro, slugs.get(3)).andExpect(status().isForbidden());
+		mvc.perform(get("/api/incident-labs/" + slugs.get(2)).with(signedInAs(pro))).andExpect(status().isOk());
+	}
+
+	@Test
+	void givenStaff_whenEveryLabStarted_thenNoneIsLocked() throws Exception {
+		setFlag("incident_labs", "MEMBER");
+		AppUser admin = existingUser(SystemRole.ADMIN);
+
+		for (IncidentLab l : catalog.all()) {
+			mvc.perform(get("/api/incident-labs/" + l.slug()).with(signedInAs(admin))).andExpect(status().isOk());
+			startLab(admin, l.slug()).andExpect(status().isOk());
+		}
+	}
+
 }
