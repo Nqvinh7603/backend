@@ -1,0 +1,31 @@
+# Web chạy từ thư mục release (WEB_DEPLOY_MODE=rsync, infra/README.md "Web: chế độ rsync"), không dùng image sob-web.
+# infra/deploy.sh tự thêm file này khi ~/sob/.env có WEB_DEPLOY_MODE=rsync; lệnh tay thì thêm
+#   -f infra/compose.yml -f infra/compose.web-release.yml
+# Cây ~/sob/web-releases/<WEB_RELEASE> là đúng /app của image cũ (apps/web/Dockerfile.ci: server.js ở apps/web/, .next/static,
+# public, content/, interview/, exercises/), CI rsync lên. Cùng node:26-alpine, cùng ENV/CMD, cùng healthcheck / RAM (compose.yml).
+# Mount đọc-ghi như lớp ghi của container image: Next ghi cache ISR vào apps/web/.next (CI chép riêng .next, không hard-link,
+# nên ghi ở bản này không lan sang bản khác). Chạy bằng uid/gid của user deploy (WEB_UID/WEB_GID, job deploy ghi vào .env)
+# để file Next tạo ra xoá được khi dọn bản cũ.
+x-web-release: &web-release
+  image: ${WEB_RUNTIME_IMAGE:-node:26-alpine}
+  user: "${WEB_UID:-1000}:${WEB_GID:-1000}"
+  working_dir: /app
+  command: ["node", "apps/web/server.js"]
+  environment:
+    # ENV của image cũ (apps/web/Dockerfile.ci); API_ORIGIN, CONTENT_TOKEN, NODE_OPTIONS lấy từ compose.yml.
+    NODE_ENV: production
+    NEXT_TELEMETRY_DISABLED: "1"
+    PORT: "3000"
+    HOSTNAME: 0.0.0.0
+    CONTENT_DIR: /app/content
+    INTERVIEW_DIR: /app/interview
+    EXERCISES_DIR: /app/exercises
+  volumes:
+    - type: bind
+      source: ${WEB_RELEASES_DIR:-${HOME:?missing}/sob/web-releases}/${WEB_RELEASE:?WEB_RELEASE missing in ~/sob/.env}
+      target: /app
+      bind: { create_host_path: false }
+
+services:
+  web-blue: *web-release
+  web-green: *web-release

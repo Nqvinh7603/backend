@@ -13,7 +13,7 @@ Cloudflare ─ tunnel ─► traefik (alias "web":3000, "api":8080) ─► web-b
 
 ## Một lần deploy (job `deploy` trong `.github/workflows/platform.yml`)
 
-1. `compose pull`, bật db/sandbox, tắt runner.
+1. `compose pull` (chế độ rsync: không kéo image web, xem "Web: chế độ rsync"), bật db/sandbox, tắt runner.
 2. `infra/deploy.sh switch api` (chỉ khi api vừa build, không thì `ensure api`): bật màu đang nghỉ với tag mới → đợi Docker health `healthy` (tối đa 300s) → đổi route → đợi Traefik nạp route → đợi 10s cho request cũ chạy nốt → dừng màu cũ.
 3. Cấp quyền role runner (cần bảng do Flyway tạo).
 4. `infra/deploy.sh switch web` (hoặc `ensure web`), tối đa 180s.
@@ -22,6 +22,57 @@ Cloudflare ─ tunnel ─► traefik (alias "web":3000, "api":8080) ─► web-b
 Bản mới không healthy trong hạn: `deploy.sh` dừng nó, route không đổi, màu cũ vẫn phục vụ, job đỏ.
 
 RAM lúc đổi: chỉ một app có hai bản cùng lúc (api trước, web sau). Đỉnh là lúc đổi api: thêm tối đa 512m (thực tế ~350–450m) trong 1–3 phút; trần cộng lại ~2.3 GB > 2 GB RAM, phần dư vào swap 3 GB. Web đổi sau khi api cũ đã dừng (thêm tối đa 448m).
+
+## Web: chế độ rsync (`WEB_DEPLOY_MODE`)
+
+Mặc định (`image`) job web đóng image `sob-web:<sha>` (~1,2 GB) và prod kéo về: 10–15 phút. Chế độ `rsync` giao **cùng bản
+build đó** dưới dạng thư mục: cùng `next build`, cùng cây `/app` của `apps/web/Dockerfile.ci`, cùng `node:26-alpine`, ENV, lệnh
+`node apps/web/server.js`, healthcheck và trần RAM. Chỉ khác cách chở tới prod.
+
+```
+máy build (vinh-vps, user runner)                                prod (admin, ~/sob)
+next build → ghép cây /app → smoke test (node:26-alpine           ~/sob/web-releases/<yyyymmddHHMMSS>-<sha>/
+mount bản chép của cây) → rsync phần đổi ──ssh, rrsync──────────►   (chỉ nhận file vào đúng thư mục này, không shell)
+                                                                  job deploy: WEB_RELEASE=<tên> → deploy.sh switch web
+```
+
+- **Đẩy** (`.github/scripts/web-release-push.sh`): bản cũ trên prod làm nền. Phần ít đổi (node_modules, public, content,
+  `.next/static`) `--link-dest` = hard-link, không tốn ổ; `apps/web/.next` (trừ static) `--copy-dest` = chép tại chỗ trên prod,
+  **không** hard-link vì Next ghi đè cache ISR trong `.next/server` lúc chạy (hard-link sẽ làm bản rollback đổi theo). File
+  `RELEASE` ghi cuối: thiếu nó là release dở, job deploy từ chối (`infra/web-release.sh check`). Khoá SSH trên prod bị giới hạn
+  `restrict,command="/usr/bin/rrsync /home/admin/sob/web-releases"`. Prod không build gì.
+- **Chạy** (`infra/compose.web-release.yml`, `deploy.sh` tự thêm khi `~/sob/.env` có `WEB_DEPLOY_MODE=rsync`): `web-blue` /
+  `web-green` là `node:26-alpine` mount `~/sob/web-releases/$WEB_RELEASE` vào `/app` (đọc-ghi, như lớp ghi của container image),
+  chạy bằng uid/gid của admin (`WEB_UID`/`WEB_GID`). Blue-green, Traefik, watchdog không đổi.
+- **Deploy**: job deploy ghi `WEB_RELEASE`, `WEB_DEPLOY_MODE=rsync` vào `~/sob/.env` (không kéo image web), `deploy.sh switch web`,
+  rồi `infra/web-release.sh prune 5`: giữ 5 release mới nhất và mọi release mà container `web-blue`/`web-green` (kể cả màu đang
+  nghỉ = bản rollback) hay `WEB_RELEASE` còn dùng.
+- `WEB_DEPLOY_MODE` trong `~/sob/.env` luôn theo loại bản build web giao gần nhất (release → `rsync`, image → `image`), nên đổi
+  biến repo chỉ có hiệu lực từ lần build web kế tiếp. api / runner vẫn là image như cũ.
+
+### Bật / tắt
+
+- Thử trước (không đổi biến repo): Actions → Platform → Run workflow, chọn `web_deploy_mode = rsync` (+ `web_only` để bỏ
+  api/runner). Trên nhánh khác main: build + smoke test + đẩy release lên prod, **không** deploy (release thừa bị prune sau).
+  Trên main: deploy thật bằng rsync.
+- Bật hẳn: biến repo `WEB_DEPLOY_MODE=rsync` (Settings → Variables, hoặc `gh variable set WEB_DEPLOY_MODE --body rsync`).
+- Tắt: `gh variable set WEB_DEPLOY_MODE --body image` (hoặc xoá biến). Lần build web kế tiếp (push main, hoặc Run workflow với
+  `web_only`) đẩy lại image và đưa prod về chế độ image.
+- Tắt ngay không chờ build, trên prod: sửa `~/sob/.env` thành `WEB_DEPLOY_MODE=image` (`WEB_TAG` vẫn là image cuối cùng, compose
+  tự kéo nếu đã bị xoá), rồi `infra/deploy.sh switch web`. Nhớ đổi cả biến repo, không thì lần build sau lại giao rsync.
+
+### Rollback (chế độ rsync)
+
+```bash
+cd ~/actions-runner/_work/<repo>/<repo>   # bản checkout có infra/
+infra/deploy.sh status                     # màu + release đang chạy
+infra/deploy.sh rollback web               # bật lại màu đang nghỉ (container vẫn mount release trước), đổi route
+infra/web-release.sh list                  # release còn trên máy, đánh dấu bản đang dùng
+# về một release bất kỳ: sửa WEB_RELEASE=<tên> trong ~/sob/.env rồi
+infra/deploy.sh switch web
+```
+
+Sau `rollback`, sửa `WEB_RELEASE` trong `~/sob/.env` về bản tốt để lần `switch` sau không dựng lại bản lỗi.
 
 ## Quy tắc migration: expand / contract
 

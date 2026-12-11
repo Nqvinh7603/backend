@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Blue-green cho api và web (infra/README.md). Chạy trên VPS từ gốc repo (job deploy) hoặc tay khi rollback.
 #
-#   infra/deploy.sh switch   api|web   bật màu đang nghỉ với image/env hiện tại trong ~/sob/.env, đợi healthy, chuyển route,
+#   infra/deploy.sh switch   api|web   bật màu đang nghỉ với image (web rsync: WEB_RELEASE)/env hiện tại trong ~/sob/.env, đợi healthy, chuyển route,
 #                                      đợi DRAIN giây, dừng màu cũ. Lỗi health: dừng màu mới, giữ màu cũ, exit 1.
 #   infra/deploy.sh ensure   api|web   chỉ switch khi chưa có màu nào đang chạy (lần đầu / sau sự cố / còn service cũ).
-#   infra/deploy.sh rollback api|web   bật lại container của màu đang nghỉ (image cũ còn giữ), chuyển route về đó, dừng màu hiện tại.
+#   infra/deploy.sh rollback api|web   bật lại container của màu đang nghỉ (image / release cũ còn giữ), chuyển route về đó, dừng màu hiện tại.
 #   infra/deploy.sh routes             viết lại routes.yml theo trạng thái đang lưu (không bật / dừng gì).
-#   infra/deploy.sh status             in màu đang chạy của mỗi app.
+#   infra/deploy.sh status             in màu đang chạy của mỗi app (và chế độ web: image / rsync + release).
 #
 # Trạng thái: file SOB_STATE (mặc định ~/sob/active-color), dạng "api=blue" / "web=green". "legacy" = container của service
 # api/web trước blue-green (chỉ có ở lần cutover đầu tiên).
@@ -18,8 +18,12 @@ HEALTH_TIMEOUT_API=${HEALTH_TIMEOUT_API:-300}
 HEALTH_TIMEOUT_WEB=${HEALTH_TIMEOUT_WEB:-180}
 DRAIN=${DRAIN:-10}
 TRAEFIK_IMAGE=${TRAEFIK_IMAGE:-traefik:v3.7.20}
+ENV_FILE=${SOB_ENV:-$HOME/sob/.env}
+# Web chạy từ thư mục release thay vì image (WEB_DEPLOY_MODE=rsync trong ~/sob/.env, infra/README.md): thêm override.
+WEB_FILES=""
+grep -qx 'WEB_DEPLOY_MODE=rsync' "$ENV_FILE" 2>/dev/null && WEB_FILES=" -f infra/compose.web-release.yml"
 # Lệnh compose đầy đủ; test đổi sang file override và env riêng.
-read -r -a COMPOSE <<< "${SOB_COMPOSE:-docker compose -p $PROJECT --env-file $HOME/sob/.env -f infra/compose.yml}"
+read -r -a COMPOSE <<< "${SOB_COMPOSE:-docker compose -p $PROJECT --env-file $ENV_FILE -f infra/compose.yml$WEB_FILES}"
 
 compose() { "${COMPOSE[@]}" "$@"; }
 log() { echo "[deploy] $*"; }
@@ -218,6 +222,8 @@ case $cmd in
       *) cutover "$app" switch ;;
     esac ;;
   routes) prepare_traefik; render_routes; ensure_traefik ;;
-  status) for app in api web; do echo "$app=$(active_of "$app")"; done ;;
+  status)
+    for app in api web; do echo "$app=$(active_of "$app")"; done
+    if [ -n "$WEB_FILES" ]; then echo "web mode=rsync release=$(grep '^WEB_RELEASE=' "$ENV_FILE" | tail -1 | cut -d= -f2-)"; else echo "web mode=image"; fi ;;
   *) sed -n '2,12p' "$0"; exit 2 ;;
 esac
