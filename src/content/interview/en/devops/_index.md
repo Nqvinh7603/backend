@@ -37,4 +37,10 @@ subtopics:
   - id: iac
     title: "Terraform and IaC"
     description: "State and plan, Ansible, remote state and locking, count vs for_each, modules, environments, drift and refactoring, Terraform in CI, choosing an IaC tool."
+  - id: net-debug
+    title: "Network and TLS debugging"
+    description: "DNS returning an old IP, broken TLS certificates, a site that is down: layer by layer with dig, curl, ss, openssl."
+  - id: db-ops
+    title: "Running databases"
+    description: "Least-privilege database users, MySQL vs PostgreSQL from an operator's view, 3-2-1 backups and restore drills, pg_dump, pg_basebackup and PITR."
 ---

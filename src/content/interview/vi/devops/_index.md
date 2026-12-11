@@ -37,4 +37,10 @@ subtopics:
   - id: iac
     title: "Terraform và IaC"
     description: "State và plan, Ansible, remote state và lock, count và for_each, module, môi trường, drift và refactor, Terraform trong CI, chọn công cụ IaC."
+  - id: net-debug
+    title: "Gỡ lỗi mạng và TLS"
+    description: "DNS trả IP cũ, chứng chỉ TLS lỗi, website không vào được: gỡ từng lớp bằng dig, curl, ss, openssl."
+  - id: db-ops
+    title: "Vận hành database"
+    description: "User database theo least privilege, MySQL và PostgreSQL nhìn từ vận hành, backup 3-2-1 và restore thử, pg_dump, pg_basebackup và PITR."
 ---
