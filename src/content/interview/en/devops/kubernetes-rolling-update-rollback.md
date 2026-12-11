@@ -3,7 +3,7 @@ status: hidden
 title: "How does a Kubernetes rolling update work? What are maxSurge and maxUnavailable, and how do you roll back with `kubectl rollout undo`?"
 level: mid
 access: pro
-order: 460
+order: 560
 subtopic: kubernetes
 tags: [kubernetes, deployment, rolling-update, rollback]
 posts: [kubernetes-cho-backend-dev-phan-2, chien-luoc-deploy-rolling-blue-green-canary]

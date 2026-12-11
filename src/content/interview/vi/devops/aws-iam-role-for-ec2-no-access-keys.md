@@ -3,7 +3,7 @@ status: hidden
 title: "App trên EC2 cần đọc S3 thì cấp quyền thế nào mà không để access key trong code?"
 level: mid
 access: pro
-order: 770
+order: 880
 subtopic: aws
 tags: [aws, iam, security, ec2]
 related: [secrets-management-ci-kubernetes, aws-iam-user-role-policy]

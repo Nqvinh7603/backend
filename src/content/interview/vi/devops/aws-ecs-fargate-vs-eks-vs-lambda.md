@@ -3,7 +3,7 @@ status: hidden
 title: "Chạy Java service trên ECS Fargate, EKS hay Lambda: chọn thế nào? Cold start xử lý ra sao?"
 level: mid
 access: pro
-order: 840
+order: 950
 subtopic: aws-ops
 tags: [aws, ecs, eks, lambda, java]
 posts: [kubernetes-cho-backend-dev]

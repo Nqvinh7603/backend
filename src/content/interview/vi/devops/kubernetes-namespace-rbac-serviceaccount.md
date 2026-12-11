@@ -3,7 +3,7 @@ status: hidden
 title: "Namespace, RBAC và ServiceAccount trong Kubernetes là gì? Cấp quyền cho pod và cho dev thế nào?"
 level: mid
 access: pro
-order: 490
+order: 590
 subtopic: kubernetes
 tags: [kubernetes, rbac, namespace, security]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

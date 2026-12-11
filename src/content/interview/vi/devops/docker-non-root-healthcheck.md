@@ -3,7 +3,7 @@ status: hidden
 title: "Vì sao không chạy container bằng root? HEALTHCHECK của Docker dùng khi nào, khác probe Kubernetes ra sao?"
 level: mid
 access: pro
-order: 310
+order: 410
 subtopic: docker
 tags: [docker, security, healthcheck, kubernetes]
 posts: [docker-cho-spring-boot]

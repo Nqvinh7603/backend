@@ -3,7 +3,7 @@ status: hidden
 title: "Viết pipeline GitHub Actions cho Spring Boot thế nào: cache Maven, tag image theo git SHA, promote cùng image lên production?"
 level: mid
 access: pro
-order: 650
+order: 760
 subtopic: delivery
 tags: [ci-cd, github-actions, docker, spring-boot]
 posts: [ci-cd-pipeline-cho-backend, gitops-va-argo-cd]

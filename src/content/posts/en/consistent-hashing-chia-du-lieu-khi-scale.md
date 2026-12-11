@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Consistent hashing and partitioning data as you scale"
 description: "Why placing keys with hash % N moves almost every key when you add a machine, how a hash ring moves only about 1/N of them, how virtual nodes even out the load, and a small TreeMap-based ConsistentHashRouter in Java."
 date: 2026-12-11

@@ -3,7 +3,7 @@ status: hidden
 title: "Lỡ commit mật khẩu database lên repo: xử lý thế nào, và cấu hình qua biến môi trường ra sao để không lặp lại?"
 level: junior
 access: pro
-order: 630
+order: 730
 subtopic: delivery
 tags: [secrets, git, environment-variables, spring-boot, docker-compose]
 posts: [twelve-factor-app, docker-cho-spring-boot]

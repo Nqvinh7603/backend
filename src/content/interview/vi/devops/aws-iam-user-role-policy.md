@@ -2,7 +2,7 @@
 title: "IAM là gì? User, role và policy khác nhau thế nào, least privilege nghĩa là gì?"
 level: junior
 access: free
-order: 710
+order: 810
 subtopic: aws
 tags: [aws, iam, security]
 related: [secrets-management-ci-kubernetes]

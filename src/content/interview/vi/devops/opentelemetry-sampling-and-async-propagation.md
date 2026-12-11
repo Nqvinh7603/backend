@@ -2,7 +2,7 @@
 title: "Với OpenTelemetry, bạn chọn head hay tail sampling, giữ trace qua Kafka thế nào và kiểm soát chi phí ra sao?"
 level: senior
 access: pro_only
-order: 570
+order: 670
 subtopic: observability
 tags: [opentelemetry, sampling, tracing, kafka]
 posts: [distributed-tracing-opentelemetry]

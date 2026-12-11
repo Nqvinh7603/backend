@@ -3,7 +3,7 @@ status: hidden
 title: "What are namespaces, RBAC and ServiceAccounts in Kubernetes? How do you grant access to pods and developers?"
 level: mid
 access: pro
-order: 490
+order: 590
 subtopic: kubernetes
 tags: [kubernetes, rbac, namespace, security]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

@@ -3,7 +3,7 @@ status: hidden
 title: "How do you create presigned URLs in Spring Boot with AWS SDK v2? Why is the URL expiry cut short when signed with an IAM role?"
 level: mid
 access: pro
-order: 790
+order: 910
 subtopic: aws
 tags: [aws, s3, presigned-url, spring-boot, sdk-v2]
 related: [aws-iam-role-for-ec2-no-access-keys, s3-direct-upload-presigned-put-flow]

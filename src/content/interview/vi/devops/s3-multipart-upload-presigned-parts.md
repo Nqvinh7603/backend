@@ -3,7 +3,7 @@ status: hidden
 title: "Upload file lớn lên S3 bằng multipart upload và presigned URL cho từng part thế nào? Part dở dang tốn tiền ra sao?"
 level: senior
 access: pro
-order: 820
+order: 940
 subtopic: aws
 tags: [aws, s3, multipart-upload, presigned-url]
 related: [s3-direct-upload-presigned-put-flow, aws-s3-storage-classes-basics]

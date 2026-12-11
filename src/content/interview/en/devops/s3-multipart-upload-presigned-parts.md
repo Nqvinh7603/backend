@@ -3,7 +3,7 @@ status: hidden
 title: "How do you upload large files to S3 with multipart upload and a presigned URL per part? How do abandoned parts cost money?"
 level: senior
 access: pro
-order: 820
+order: 940
 subtopic: aws
 tags: [aws, s3, multipart-upload, presigned-url]
 related: [s3-direct-upload-presigned-put-flow, aws-s3-storage-classes-basics]

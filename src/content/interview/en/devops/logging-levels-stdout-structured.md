@@ -3,7 +3,7 @@ status: hidden
 title: "How do you choose log levels, why log to stdout in containers, and what does structured logging buy you?"
 level: junior
 access: pro
-order: 510
+order: 610
 subtopic: observability
 tags: [logging, structured-logging, container]
 posts: [logging-tap-trung-elk-va-structured-log, twelve-factor-app]

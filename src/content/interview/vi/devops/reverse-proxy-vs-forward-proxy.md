@@ -3,7 +3,7 @@ status: hidden
 title: "Reverse proxy khác forward proxy thế nào? Backend sau proxy lấy đúng IP client và scheme ra sao?"
 level: junior
 access: pro
-order: 310
+order: 410
 subtopic: proxy
 tags: [nginx, reverse-proxy, networking]
 posts: [reverse-proxy-nginx-routing]

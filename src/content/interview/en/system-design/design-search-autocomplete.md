@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Design search autocomplete: return the top 5 suggestions in under 100 ms as the user types each letter?"
 level: senior
 access: pro

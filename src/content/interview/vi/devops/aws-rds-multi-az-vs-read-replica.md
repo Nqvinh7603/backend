@@ -3,7 +3,7 @@ status: hidden
 title: "RDS khác tự cài Postgres trên EC2 thế nào? Multi-AZ khác read replica ra sao?"
 level: mid
 access: pro
-order: 760
+order: 870
 subtopic: aws
 tags: [aws, rds, database, high-availability]
 related: [db-migration-during-rolling-deploy]

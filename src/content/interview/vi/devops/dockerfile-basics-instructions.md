@@ -3,7 +3,7 @@ status: hidden
 title: "Dockerfile là gì? Viết một Dockerfile cơ bản gồm những lệnh nào?"
 level: junior
 access: pro
-order: 240
+order: 340
 subtopic: docker
 tags: [docker, dockerfile, image]
 posts: [docker-cho-spring-boot]

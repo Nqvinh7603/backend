@@ -3,7 +3,7 @@ status: hidden
 title: "How does the HPA compute the pod count? Which metric should Spring Boot scale on, and why is scale-down slow?"
 level: mid
 access: pro
-order: 480
+order: 580
 subtopic: kubernetes
 tags: [kubernetes, hpa, autoscaling, spring-boot]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

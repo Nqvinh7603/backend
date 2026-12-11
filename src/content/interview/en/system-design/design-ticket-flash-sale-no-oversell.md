@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Design a concert ticketing system: 200,000 people fight over 5,000 tickets, without selling more seats than exist?"
 level: senior
 access: pro

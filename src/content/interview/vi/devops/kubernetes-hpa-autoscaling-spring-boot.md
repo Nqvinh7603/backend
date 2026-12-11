@@ -3,7 +3,7 @@ status: hidden
 title: "HPA tính số pod thế nào? Spring Boot nên scale theo metric nào, và vì sao scale down chậm?"
 level: mid
 access: pro
-order: 480
+order: 580
 subtopic: kubernetes
 tags: [kubernetes, hpa, autoscaling, spring-boot]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

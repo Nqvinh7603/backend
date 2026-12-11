@@ -3,7 +3,7 @@ status: hidden
 title: "Why not run containers as root? When is Docker's HEALTHCHECK useful, and how does it differ from Kubernetes probes?"
 level: mid
 access: pro
-order: 310
+order: 410
 subtopic: docker
 tags: [docker, security, healthcheck, kubernetes]
 posts: [docker-cho-spring-boot]

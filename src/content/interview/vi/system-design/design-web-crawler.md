@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế web crawler tải 1 tỷ trang mỗi tháng: frontier, lịch sự với từng site và chống trùng?"
 level: senior
 access: pro

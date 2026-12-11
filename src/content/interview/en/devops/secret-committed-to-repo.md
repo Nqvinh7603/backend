@@ -3,7 +3,7 @@ status: hidden
 title: "You committed the database password to the repo: what do you do, and how do you configure through environment variables so it doesn't happen again?"
 level: junior
 access: pro
-order: 630
+order: 730
 subtopic: delivery
 tags: [secrets, git, environment-variables, spring-boot, docker-compose]
 posts: [twelve-factor-app, docker-cho-spring-boot]

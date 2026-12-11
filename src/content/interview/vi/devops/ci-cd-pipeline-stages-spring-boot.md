@@ -3,7 +3,7 @@ status: hidden
 title: "CI, continuous delivery, continuous deployment khác nhau thế nào? Pipeline cho Spring Boot gồm những bước nào?"
 level: junior
 access: pro
-order: 610
+order: 710
 subtopic: delivery
 tags: [ci-cd, pipeline, testcontainers]
 posts: [ci-cd-pipeline-cho-backend, git, twelve-factor-app]

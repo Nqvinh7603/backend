@@ -3,7 +3,7 @@ status: hidden
 title: "How does Ingress differ from NodePort and LoadBalancer Services? How do you expose 10 HTTP services?"
 level: mid
 access: pro
-order: 430
+order: 530
 subtopic: kubernetes
 tags: [kubernetes, ingress, gateway-api, service]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

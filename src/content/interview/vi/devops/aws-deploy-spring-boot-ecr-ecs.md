@@ -3,7 +3,7 @@ status: hidden
 title: "Pipeline deploy Spring Boot lên AWS (ECR rồi ECS) làm thế nào? Rolling khác blue/green ra sao?"
 level: mid
 access: pro
-order: 860
+order: 970
 subtopic: aws-ops
 tags: [aws, ecr, ecs, ci-cd, deploy]
 posts: [ci-cd-pipeline-cho-backend, chien-luoc-deploy-rolling-blue-green-canary]

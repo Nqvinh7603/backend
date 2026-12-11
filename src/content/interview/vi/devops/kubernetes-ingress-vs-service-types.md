@@ -3,7 +3,7 @@ status: hidden
 title: "Ingress khác Service NodePort và LoadBalancer thế nào? Có 10 service HTTP thì mở ra ngoài ra sao?"
 level: mid
 access: pro
-order: 430
+order: 530
 subtopic: kubernetes
 tags: [kubernetes, ingress, gateway-api, service]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]
