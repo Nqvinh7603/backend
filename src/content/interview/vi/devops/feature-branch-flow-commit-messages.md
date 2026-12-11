@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Kể quy trình làm một tính năng với Git: tạo nhánh, commit, mở PR; commit message nên viết thế nào?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Rolling, blue-green và canary khác nhau thế nào? Feature flag giúp gì cho deploy?"
 level: mid
 access: pro

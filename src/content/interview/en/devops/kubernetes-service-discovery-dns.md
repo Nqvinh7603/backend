@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does service discovery work in Kubernetes, from the DNS name to the pod?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does a Kubernetes rolling update work? What are maxSurge and maxUnavailable, and how do you roll back with `kubectl rollout undo`?"
 level: mid
 access: pro

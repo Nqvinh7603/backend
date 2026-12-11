@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is git cherry-pick, how do you use it, and when should you avoid it?"
 level: junior
 access: pro

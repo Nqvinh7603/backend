@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Vì sao lệnh ALTER \"online\" vẫn làm tắc production, và bạn migrate schema an toàn thế nào?"
 level: senior
 access: pro

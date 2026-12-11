@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế dữ liệu multi-tenant: chung bảng có tenant_id, schema mỗi tenant hay database mỗi tenant?"
 level: senior
 access: pro

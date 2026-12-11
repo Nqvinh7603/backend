@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you make sure a PR that breaks the build can't be merged into main?"
 level: junior
 access: pro

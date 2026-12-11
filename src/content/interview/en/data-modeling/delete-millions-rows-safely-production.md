@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How would you delete 50 million old rows from a live production table?"
 level: senior
 access: pro

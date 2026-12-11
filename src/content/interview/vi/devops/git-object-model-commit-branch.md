@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Git lưu dữ liệu thế nào? Commit, branch, staging area và HEAD thực chất là gì?"
 level: junior
 access: pro

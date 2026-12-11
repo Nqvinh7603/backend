@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "HPA tính số pod thế nào? Spring Boot nên scale theo metric nào, và vì sao scale down chậm?"
 level: mid
 access: pro

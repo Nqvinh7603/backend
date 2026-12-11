@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "The heap has free space but you still get OutOfMemoryError: what could it be? How do you chase a production memory leak?"
 level: senior
 access: pro

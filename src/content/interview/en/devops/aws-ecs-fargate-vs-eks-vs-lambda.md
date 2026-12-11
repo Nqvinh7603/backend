@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "ECS Fargate, EKS or Lambda for a Java service: how do you choose? How do you handle cold start?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Vì sao thường đặt Nginx trước Spring Boot thay vì mở thẳng ứng dụng ra Internet?"
 level: junior
 access: pro

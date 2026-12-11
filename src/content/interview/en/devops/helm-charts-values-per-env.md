@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is Helm? How do charts and per-environment values work, and when isn't Helm worth it?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "StatefulSet khác Deployment thế nào? Có nên chạy PostgreSQL trong Kubernetes không?"
 level: senior
 access: pro

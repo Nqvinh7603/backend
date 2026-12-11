@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you secure presigned upload URLs? How do you limit size and file type, and handle a leaked URL?"
 level: mid
 access: pro

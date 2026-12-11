@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What are compact object headers in Java 25, how much do they save, and should you turn them on?"
 level: senior
 access: pro

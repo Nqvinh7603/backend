@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế API cho tác vụ chạy lâu như export file vài trăm MB thế nào?"
 level: senior
 access: pro

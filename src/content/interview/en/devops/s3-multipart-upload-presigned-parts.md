@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you upload large files to S3 with multipart upload and a presigned URL per part? How do abandoned parts cost money?"
 level: senior
 access: pro

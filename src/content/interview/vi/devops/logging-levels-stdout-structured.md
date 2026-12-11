@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Chọn log level thế nào, vì sao log ra stdout trong container và structured logging lợi gì?"
 level: junior
 access: pro

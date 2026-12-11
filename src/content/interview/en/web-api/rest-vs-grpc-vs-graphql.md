@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "When would you choose gRPC or GraphQL over REST?"
 level: senior
 access: pro

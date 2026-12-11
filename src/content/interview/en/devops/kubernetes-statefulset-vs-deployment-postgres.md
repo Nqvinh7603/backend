@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does a StatefulSet differ from a Deployment? Should you run PostgreSQL in Kubernetes?"
 level: senior
 access: pro

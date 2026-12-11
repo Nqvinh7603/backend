@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Làm sao thuyết phục người phỏng vấn (hoặc stakeholder) rằng thiết kế của bạn tốt khi chưa có dòng code nào?"
 level: senior
 access: pro

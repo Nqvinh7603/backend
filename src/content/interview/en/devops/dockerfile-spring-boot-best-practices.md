@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you write a Dockerfile for Spring Boot that is small, builds fast and is secure?"
 level: mid
 access: pro

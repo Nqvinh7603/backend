@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is a Dockerfile, and which instructions does a basic one contain?"
 level: junior
 access: pro

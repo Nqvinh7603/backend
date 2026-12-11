@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Lỡ commit mật khẩu database lên repo: xử lý thế nào, và cấu hình qua biến môi trường ra sao để không lặp lại?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you monitor Spring Boot with Prometheus and Grafana? What are SLIs and SLOs, and what should you alert on?"
 level: mid
 access: pro

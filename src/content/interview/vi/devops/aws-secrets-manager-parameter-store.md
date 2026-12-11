@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Secret lưu ở đâu trên AWS: Secrets Manager, Parameter Store hay biến môi trường?"
 level: mid
 access: pro

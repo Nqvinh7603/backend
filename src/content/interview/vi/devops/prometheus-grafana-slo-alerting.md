@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Giám sát Spring Boot bằng Prometheus và Grafana thế nào? SLI, SLO là gì, nên cảnh báo theo cái gì?"
 level: mid
 access: pro

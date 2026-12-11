@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "GitOps là gì? Argo CD (kéo về) khác pipeline tự `kubectl apply` (đẩy lên) thế nào?"
 level: mid
 access: pro

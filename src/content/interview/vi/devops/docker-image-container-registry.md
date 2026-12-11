@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Docker image khác container thế nào, và registry, tag, push/pull hoạt động ra sao?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Vì sao không chạy container bằng root? HEALTHCHECK của Docker dùng khi nào, khác probe Kubernetes ra sao?"
 level: mid
 access: pro

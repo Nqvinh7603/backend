@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Your push to the remote is rejected. How do you handle it?"
 level: junior
 access: pro

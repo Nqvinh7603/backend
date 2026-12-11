@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Describe how an inner class or lambda can cause a memory leak in a backend, and how you would find it?"
 level: senior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Bạn nâng availability của một hệ thống từ 99,5% lên 99,95% thế nào?"
 level: senior
 access: pro

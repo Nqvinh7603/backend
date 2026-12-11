@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Làm sao mọi dòng log của một request có cùng traceId, kể cả qua @Async, và log request/response an toàn?"
 level: mid
 access: pro

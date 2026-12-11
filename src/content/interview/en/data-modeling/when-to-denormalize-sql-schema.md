@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "When do you deliberately denormalize, and how do you keep redundant data correct?"
 level: senior
 access: pro

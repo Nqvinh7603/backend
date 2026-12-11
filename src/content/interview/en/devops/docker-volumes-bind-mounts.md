@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is a Docker volume? How do named volumes, bind mounts and tmpfs differ?"
 level: junior
 access: pro

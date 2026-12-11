@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế sổ cái ghi kép (double-entry ledger) cho hệ thống thanh toán/đặt vé thế nào?"
 level: senior
 access: pro

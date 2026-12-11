@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Bạn xoá 50 triệu dòng dữ liệu cũ khỏi một bảng production đang chạy như thế nào?"
 level: senior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Reverse proxy khác forward proxy thế nào? Backend sau proxy lấy đúng IP client và scheme ra sao?"
 level: junior
 access: pro

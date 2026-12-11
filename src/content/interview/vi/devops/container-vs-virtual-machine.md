@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Container khác máy ảo thế nào?"
 level: junior
 access: pro

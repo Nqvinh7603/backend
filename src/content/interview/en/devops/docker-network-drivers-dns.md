@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is a Docker network? How do containers reach each other by name, and which network types exist?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Requests và limits trong Kubernetes khác nhau thế nào? Đặt cho JVM và HPA ra sao?"
 level: mid
 access: pro

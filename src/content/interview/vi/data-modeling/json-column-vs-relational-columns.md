@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Khi nào đưa thuộc tính vào cột JSON, khi nào tách thành cột hoặc bảng thật?"
 level: senior
 access: pro

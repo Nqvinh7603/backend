@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you run Spring Boot on EC2 with an Auto Scaling Group and an Application Load Balancer?"
 level: mid
 access: pro

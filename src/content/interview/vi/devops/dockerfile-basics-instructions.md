@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Dockerfile là gì? Viết một Dockerfile cơ bản gồm những lệnh nào?"
 level: junior
 access: pro

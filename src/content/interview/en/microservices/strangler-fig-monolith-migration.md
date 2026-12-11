@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How would you split a monolith running in production into microservices, step by step?"
 level: senior
 access: pro

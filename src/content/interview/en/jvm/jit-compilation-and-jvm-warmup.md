@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is the JIT, and how does it affect benchmarks and freshly started services?"
 level: senior
 access: pro

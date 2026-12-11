@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Ước lượng xong 30K QPS đọc, bạn ra quyết định thiết kế gì tiếp theo?"
 level: senior
 access: pro

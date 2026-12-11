@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "What is port mapping in Docker? How do -p, EXPOSE and -P differ?"
 level: junior
 access: pro

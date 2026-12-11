@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Chạy Java service trên ECS Fargate, EKS hay Lambda: chọn thế nào? Cold start xử lý ra sao?"
 level: mid
 access: pro

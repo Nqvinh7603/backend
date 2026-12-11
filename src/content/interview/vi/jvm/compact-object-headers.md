@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Compact object headers ở Java 25 là gì, tiết kiệm được bao nhiêu và có nên bật không?"
 level: senior
 access: pro

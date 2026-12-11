@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Tạo presigned URL trong Spring Boot bằng AWS SDK v2 thế nào? Vì sao hạn URL bị cắt ngắn khi ký bằng IAM role?"
 level: mid
 access: pro

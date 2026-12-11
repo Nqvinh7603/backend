@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you undo changes in Git: how do reset, revert, amend and reflog differ?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Git Flow hay trunk-based development? Chọn chiến lược branching cho team thế nào?"
 level: mid
 access: pro

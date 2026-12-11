@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Ingress khác Service NodePort và LoadBalancer thế nào? Có 10 service HTTP thì mở ra ngoài ra sao?"
 level: mid
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Docker Compose dùng để làm gì, viết file compose cho Spring Boot + PostgreSQL + Redis thế nào?"
 level: junior
 access: pro

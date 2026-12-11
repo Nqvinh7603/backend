@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "When should an attribute go into a JSON column, and when into real columns or tables?"
 level: senior
 access: pro

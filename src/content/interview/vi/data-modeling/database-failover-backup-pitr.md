@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Primary chết thì failover thế nào cho đúng, và vì sao replica không thay được backup + PITR?"
 level: senior
 access: pro

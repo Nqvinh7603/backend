@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Why put Nginx in front of Spring Boot instead of exposing the application to the Internet directly?"
 level: junior
 access: pro

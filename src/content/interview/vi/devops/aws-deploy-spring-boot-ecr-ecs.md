@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Pipeline deploy Spring Boot lên AWS (ECR rồi ECS) làm thế nào? Rolling khác blue/green ra sao?"
 level: mid
 access: pro

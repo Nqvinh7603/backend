@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Upload file lớn lên S3 bằng multipart upload và presigned URL cho từng part thế nào? Part dở dang tốn tiền ra sao?"
 level: senior
 access: pro

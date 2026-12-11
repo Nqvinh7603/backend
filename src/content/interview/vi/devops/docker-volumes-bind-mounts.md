@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Docker volume là gì? Named volume, bind mount và tmpfs khác nhau thế nào?"
 level: junior
 access: pro

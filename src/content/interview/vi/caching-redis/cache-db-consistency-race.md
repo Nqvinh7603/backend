@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Làm sao giữ cache nhất quán với DB khi xoá cache thất bại hoặc có race giữa reader và writer?"
 level: senior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you design an API for long-running work like exporting a file of several hundred MB?"
 level: senior
 access: pro

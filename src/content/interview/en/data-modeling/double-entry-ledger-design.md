@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you design a double-entry ledger for a payment or booking system?"
 level: senior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Terraform và IaC để làm gì? State file là gì, plan và apply làm gì?"
 level: mid
 access: pro

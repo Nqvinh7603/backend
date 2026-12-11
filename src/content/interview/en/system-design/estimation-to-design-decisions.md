@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "You estimated 30K read QPS. What design decisions come next?"
 level: senior
 access: pro

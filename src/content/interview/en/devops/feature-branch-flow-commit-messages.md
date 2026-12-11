@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Walk through building a feature with Git: branch, commits, PR. How should commit messages be written?"
 level: junior
 access: pro

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Is a Redis lock safe across failover or GC pauses, and what do Redlock and fencing tokens solve?"
 level: senior
 access: pro

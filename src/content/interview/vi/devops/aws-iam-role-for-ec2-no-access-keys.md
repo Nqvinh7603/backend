@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "App trên EC2 cần đọc S3 thì cấp quyền thế nào mà không để access key trong code?"
 level: mid
 access: pro

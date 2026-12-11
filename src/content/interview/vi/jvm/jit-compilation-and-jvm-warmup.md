@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "JIT là gì và ảnh hưởng thế nào tới benchmark hoặc lúc service mới khởi động?"
 level: senior
 access: pro

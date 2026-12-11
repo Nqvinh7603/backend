@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you keep the cache consistent with the DB when cache deletes fail or readers race with writers?"
 level: senior
 access: pro

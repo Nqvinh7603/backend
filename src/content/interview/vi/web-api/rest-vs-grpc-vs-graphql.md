@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Khi nào chọn gRPC hoặc GraphQL thay vì REST?"
 level: senior
 access: pro

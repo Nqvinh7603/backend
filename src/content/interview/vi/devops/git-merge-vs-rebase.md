@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Merge và rebase khác nhau thế nào? Khi nào dùng squash, khi nào force push an toàn?"
 level: mid
 access: pro

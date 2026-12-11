@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Viết pipeline GitHub Actions cho Spring Boot thế nào: cache Maven, tag image theo git SHA, promote cùng image lên production?"
 level: mid
 access: pro

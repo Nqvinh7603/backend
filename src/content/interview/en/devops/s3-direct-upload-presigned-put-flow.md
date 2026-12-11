@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How does uploading straight from the browser to S3 work? Why not stream the file through Spring Boot?"
 level: junior
 access: pro

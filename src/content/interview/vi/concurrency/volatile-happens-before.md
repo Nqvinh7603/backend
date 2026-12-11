@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "volatile bảo đảm gì? Happens-before và safe publication là gì?"
 level: senior
 access: pro

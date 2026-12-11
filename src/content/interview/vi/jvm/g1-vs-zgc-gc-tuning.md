@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "G1 và ZGC khác nhau thế nào, khi nào chọn ZGC và bạn tinh chỉnh GC những gì?"
 level: senior
 access: pro

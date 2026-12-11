@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "How do you fail over correctly when the primary dies, and why don't replicas replace backups + PITR?"
 level: senior
 access: pro
