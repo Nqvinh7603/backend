@@ -14,11 +14,14 @@ public record InboxPage(List<InboxItem> items, int page, int size, long total, l
 
 	/**
 	 * Real orders of the search and date range only: {@code paid} CONFIRMED (and {@code revenueVnd} their amounts),
-	 * {@code pending} PENDING still before expiry, {@code claimed} PAID_CLAIMED; {@code requests} Pro requests waiting
-	 * for a decision. Replaced, expired and admin-cancelled orders are not counted. {@code unmatched}: open bank
-	 * transfers no order took (whole queue, not the search).
+	 * {@code pending} PENDING still before expiry whose buyer copied the payment details (intent stage COPIED or
+	 * CLAIMED), {@code pendingBrowsing} the other PENDING ones (only opened checkout or saw the QR: checkout creates the
+	 * order on open), {@code claimed} PAID_CLAIMED; {@code requests} Pro requests waiting for a decision. Replaced,
+	 * expired and admin-cancelled orders are not counted. {@code unmatched}: open bank transfers no order took (whole
+	 * queue, not the search).
 	 */
-	public record Summary(long paid, long revenueVnd, long pending, long claimed, long requests, long unmatched) {
+	public record Summary(long paid, long revenueVnd, long pending, long claimed, long requests, long unmatched,
+			long pendingBrowsing) {
 	}
 
 }

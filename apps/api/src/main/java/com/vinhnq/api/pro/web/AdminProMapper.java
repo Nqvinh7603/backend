@@ -77,6 +77,7 @@ interface AdminProMapper {
 	/** After confirm / cancel the screen already shows the member, so the body carries no user. */
 	@Mapping(target = "user", ignore = true)
 	@Mapping(target = "nudgedAt", ignore = true)
+	@Mapping(target = "intentStage", ignore = true)
 	@Mapping(target = "plan", source = "planCode")
 	@Mapping(target = "regularPriceVnd", source = "regularVnd")
 	@Mapping(target = "tier", expression = "java(order.kind())")

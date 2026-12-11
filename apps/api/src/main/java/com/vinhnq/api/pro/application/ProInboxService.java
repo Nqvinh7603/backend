@@ -66,7 +66,7 @@ public class ProInboxService {
 	private InboxPage.Summary summary(InboxQuery query, Instant now) {
 		InboxPage.Summary orders = inbox.summary(query, now);
 		return new InboxPage.Summary(orders.paid(), orders.revenueVnd(), orders.pending(), orders.claimed(),
-				orders.requests(), transfers.countOpen());
+				orders.requests(), transfers.countOpen(), orders.pendingBrowsing());
 	}
 
 	private static List<Long> ids(List<Key> keys, String kind) {

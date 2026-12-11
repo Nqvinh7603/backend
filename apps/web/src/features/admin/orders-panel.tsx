@@ -22,7 +22,7 @@ import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
 import { findRow, readRowParam, rowParam } from "./order-detail-format";
 import { OrderDetailSheet, StatusBadge } from "./order-detail-sheet";
-import { orderStatusView, ordersCsv, ordersSummary, orderTabCounts } from "./order-status";
+import { browsingNote, intentStageLabel, nudgeState, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, showsIntent } from "./order-status";
 import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, ConfirmOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
@@ -31,7 +31,7 @@ import { errorMessage } from "./use-resource";
 import { UnmatchedTransfers } from "./transfers-panel";
 import { usePagedList } from "./use-paged-list";
 
-const COLUMNS = 7;
+const COLUMNS = 8;
 
 const TEXT = {
   vi: {
@@ -41,7 +41,7 @@ const TEXT = {
     kinds: { all: "Tất cả", order: "Đơn thanh toán", request: "Yêu cầu Pro" } satisfies Record<OrderKind, string>,
     action: "Cần xử lý",
     all: "Tất cả",
-    columns: { code: "Mã", buyer: "Người mua", plan: "Gói", amount: "Số tiền", status: "Trạng thái", created: "Tạo lúc" },
+    columns: { code: "Mã", buyer: "Người mua", plan: "Gói", amount: "Số tiền", status: "Trạng thái", stage: "Đã tới bước", created: "Tạo lúc" },
     request: "Yêu cầu Pro",
     freePro: "Pro miễn phí",
     summary: (total: string, pinned: number) => (pinned ? `${total} dòng · ${pinned} cần xử lý được ghim lên đầu` : `${total} dòng · mới nhất trước`),
@@ -69,7 +69,7 @@ const TEXT = {
     kinds: { all: "All", order: "Payment orders", request: "Pro requests" } satisfies Record<OrderKind, string>,
     action: "Needs action",
     all: "All",
-    columns: { code: "Code", buyer: "Buyer", plan: "Plan", amount: "Amount", status: "Status", created: "Created" },
+    columns: { code: "Code", buyer: "Buyer", plan: "Plan", amount: "Amount", status: "Status", stage: "Furthest step", created: "Created" },
     request: "Pro request",
     freePro: "Free Pro",
     summary: (total: string, pinned: number) => (pinned ? `${total} rows · ${pinned} needing action pinned on top` : `${total} rows · newest first`),
@@ -179,7 +179,12 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
         {shown && <span className="ml-auto text-meta text-muted-foreground tabular-nums">{t.summary(number.format(shown.total), shown.pinned)}</span>}
       </div>
 
-      {shown?.summary && (view.kind !== "request") && <p className="text-ui font-medium text-foreground tabular-nums">{ordersSummary(shown.summary, locale, (value) => number.format(value))}</p>}
+      {shown?.summary && (view.kind !== "request") && (
+        <p className="text-ui font-medium text-foreground tabular-nums">
+          {ordersSummary(shown.summary, locale, (value) => number.format(value))}
+          {browsingNote(shown.summary, locale, (value) => number.format(value)) && <span className="ml-1.5 font-normal text-muted-foreground">{browsingNote(shown.summary, locale, (value) => number.format(value))}</span>}
+        </p>
+      )}
 
       {view.status === "action" ? <UnmatchedTransfers locale={locale} onChanged={reload} /> : (shown?.summary?.unmatched ?? 0) > 0 && (
         <button type="button" onClick={() => setFilter({ status: "action" })} className="w-fit cursor-pointer text-left text-ui font-medium text-warning underline-offset-4 hover:underline">
@@ -190,7 +195,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
       {list.error && <LoadError locale={locale} message={list.error} onRetry={reload} />}
 
       <div className="border border-border bg-card">
-        <Table className="min-w-[56rem]">
+        <Table className="min-w-[64rem]">
           <TableHeader className="bg-muted/50 [&_tr]:border-b-0">
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-4">{t.columns.code}</TableHead>
@@ -198,6 +203,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
               <TableHead>{t.columns.plan}</TableHead>
               <TableHead className="text-right">{t.columns.amount}</TableHead>
               <TableHead>{t.columns.status}</TableHead>
+              <TableHead>{t.columns.stage}</TableHead>
               <TableHead>{t.columns.created}</TableHead>
               <TableHead className="pr-4" />
             </TableRow>
@@ -243,6 +249,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                           {item.order.status === "PAID_CLAIMED" && lacksBankFeed(item.order) && <span className="text-meta whitespace-nowrap text-muted-foreground">{pro.noFeed}</span>}
                         </div>
                       </TableCell>
+                      <TableCell className={cn("text-ui whitespace-nowrap", showsIntent(item.order.intentStage) ? "font-medium text-foreground" : "text-muted-foreground")}>{intentStageLabel(item.order.intentStage, locale) || "—"}</TableCell>
                     </>
                   ) : (
                     <>
@@ -257,6 +264,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                       <TableCell>
                         <StatusBadge status={item.request.status} label={pro.requestStatus[item.request.status]} isAction={item.pinned} />
                       </TableCell>
+                      <TableCell className="text-ui text-muted-foreground">—</TableCell>
                     </>
                   )}
                   <TableCell className="text-ui whitespace-nowrap text-muted-foreground tabular-nums">{time.format(new Date(item.kind === "ORDER" ? item.order.createdAt : item.request.createdAt))}</TableCell>
@@ -310,11 +318,13 @@ function Buyer({ name, email }: { name?: string; email: string }) {
 }
 
 // "Nhắc đơn" (10/12/2026): POST /admin/pro/orders/{code}/nudge gửi một email cho người mua đơn PENDING; đã nhắc thì nút tắt
-// và ghi "Đã nhắc lúc …". Chặn click nổi lên dòng như ItemActions.
+// và ghi "Đã nhắc lúc …". 11/12/2026: chỉ bật khi người mua đã chép nội dung CK (hoặc báo đã chuyển), vì trang thanh toán tự tạo
+// đơn khi mở; chưa thì nút tắt kèm lý do ("Chỉ mở trang…" / "Mới xem QR…"). Chặn click nổi lên dòng như ItemActions.
 function NudgeAction({ order, locale, className, labels, onDone }: { order: PaymentOrder; locale: Locale; className?: string; labels: { nudge: string; nudgeHint: string; nudged: (at: string) => string; nudgeSent: (code: string) => string }; onDone: () => void }) {
   const [isBusy, setBusy] = useState(false);
   const [nudgedAt, setNudgedAt] = useState(order.nudgedAt ?? null);
   const at = nudgedAt ?? order.nudgedAt ?? null;
+  const state = nudgeState({ nudgedAt: at, intentStage: order.intentStage }, locale);
   const send = async () => {
     setBusy(true);
     try {
@@ -330,11 +340,12 @@ function NudgeAction({ order, locale, className, labels, onDone }: { order: Paym
   };
   return (
     <div className={cn("flex flex-col items-end gap-1", className)} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
-      <Button size="sm" variant="outline" disabled={isBusy || Boolean(at)} title={at ? undefined : labels.nudgeHint} onClick={send}>
+      <Button size="sm" variant="outline" disabled={isBusy || !state.enabled} title={at ? undefined : (state.reason ?? labels.nudgeHint)} onClick={send}>
         <Mail aria-hidden />
         {labels.nudge}
       </Button>
       {at && <span className="text-meta whitespace-nowrap text-muted-foreground tabular-nums">{labels.nudged(nudgedTime(at, locale))}</span>}
+      {!at && state.reason && <span className="max-w-48 text-meta text-muted-foreground">{state.reason}</span>}
     </div>
   );
 }

@@ -131,7 +131,9 @@ export type ProAlertKind = "LIMIT_HIT" | "MULTI_COUNTRY" | "MULTI_SESSION" | "BU
 export type ProAlert = { id: number; user: ProUser; kind: ProAlertKind; day: string; detail?: unknown; createdAt: string; acknowledgedAt?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
 // regularPriceVnd: giá gốc trước ưu đãi / mã giảm giá; providerRef: mã giao dịch của sao kê ngân hàng (null khi chưa khớp).
-export type PaymentOrder = { id: number; code: string; user: ProUser; plan: string; amountVnd: number; regularPriceVnd?: number; months: number; days?: number; status: OrderStatus; promo?: boolean; voucherCode?: string | null; createdAt: string; expiresAt: string; claimedAt?: string | null; confirmedAt?: string | null; cancelledAt?: string | null; cancelReason?: string | null; providerRef?: string | null; bonusMonths?: number; tier?: "PRO" | "MAX" | "NOTEBOOK"; lifetimeDiscount?: boolean; notebook?: string | null; nudgedAt?: string | null };
+export type PaymentOrder = { id: number; code: string; user: ProUser; plan: string; amountVnd: number; regularPriceVnd?: number; months: number; days?: number; status: OrderStatus; promo?: boolean; voucherCode?: string | null; createdAt: string; expiresAt: string; claimedAt?: string | null; confirmedAt?: string | null; cancelledAt?: string | null; cancelReason?: string | null; providerRef?: string | null; bonusMonths?: number; tier?: "PRO" | "MAX" | "NOTEBOOK"; lifetimeDiscount?: boolean; notebook?: string | null; nudgedAt?: string | null; intentStage?: IntentStage | null };
+// Bước xa nhất người mua tới ở trang thanh toán (11/12/2026; trang tự tạo đơn khi mở): OPENED chỉ mở, QR đã thấy mã QR, COPIED đã chép nội dung CK / số tiền / số TK, CLAIMED bấm "Tôi đã chuyển".
+export type IntentStage = "OPENED" | "QR" | "COPIED" | "CLAIMED";
 // lifetime: gói trọn đời (chỉ đọc; API cũ không có). months của gói này là giá trị giữ chỗ, giữ nguyên khi lưu.
 // days > 0: gói theo ngày (Pro 7 ngày), months khi đó là 0 và không sửa được.
 export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; days?: number; active: boolean; lifetime?: boolean };
@@ -140,7 +142,7 @@ export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 // Bảng Đơn hàng (GET /api/admin/pro/inbox): đơn thanh toán và yêu cầu Pro chung một bảng, dòng cần xử lý (pinned) ở đầu.
 export type InboxItem = { kind: "ORDER"; pinned: boolean; order: PaymentOrder; request?: null } | { kind: "REQUEST"; pinned: boolean; request: ProRequest; order?: null };
 // summary: đơn thật của ô tìm kiếm (đã trả, đang chờ còn hạn, báo đã chuyển), không theo bộ lọc loại / trạng thái. API cũ không có.
-export type InboxSummary = { paid: number; revenueVnd?: number; pending: number; claimed: number; requests?: number; unmatched?: number };
+export type InboxSummary = { paid: number; revenueVnd?: number; pending: number; claimed: number; requests?: number; unmatched?: number; pendingBrowsing?: number };
 export type InboxPage = Page<InboxItem> & { pinned: number; summary?: InboxSummary };
 // Giao dịch ngân hàng chưa khớp đơn nào (GET /api/admin/pro/transfers): lý do và trạng thái xử lý.
 export type BankTransferReason = "NO_CODE" | "UNKNOWN_CODE" | "AMOUNT" | "ALREADY_PAID";

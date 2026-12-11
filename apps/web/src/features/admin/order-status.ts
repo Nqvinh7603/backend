@@ -2,7 +2,7 @@
 // - Đơn bị thay lúc thanh toán (đổi gói / nhập mã, cancel_reason "replaced") không phải "Đã huỷ": nhãn riêng, màu nhạt.
 // - Đơn huỷ thật (người mua / quản trị) giữ "Đã huỷ", lý do nằm trong title (rê chuột) và ngăn chi tiết.
 // - Đơn chờ chuyển ghi giờ hết hạn, màu nhạt: tự hết hạn, không cần ai làm gì. Đã quá hạn (chưa quét) thì ghi Hết hạn.
-import type { BankTransferReason, InboxSummary, OrderStatus, PaymentOrder } from "@/features/api/client";
+import type { BankTransferReason, InboxSummary, IntentStage, OrderStatus, PaymentOrder } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import type { OrderTab } from "./admin-filters";
 import { formatVnd } from "./pro-format";
@@ -52,9 +52,42 @@ export function orderStatusView(order: Pick<PaymentOrder, "status" | "cancelReas
 }
 
 // Dòng tóm tắt trên bảng: chỉ đơn thật (đã trả kèm doanh thu, đang chờ còn hạn, báo đã chuyển) của ô tìm kiếm và khoảng ngày.
+// "Đang chờ" chỉ đếm đơn người mua đã chép nội dung CK (11/12/2026); đơn mới mở trang / xem QR ghi riêng, nhạt (browsingNote).
 export function ordersSummary(summary: Pick<InboxSummary, "paid" | "pending" | "claimed" | "revenueVnd">, locale: Locale, format: (value: number) => string = String): string {
   const revenue = summary.revenueVnd !== undefined ? ` (${formatVnd(summary.revenueVnd)})` : "";
   return locale === "vi" ? `Đã trả: ${format(summary.paid)}${revenue} · Đang chờ: ${format(summary.pending)} · Báo đã chuyển: ${format(summary.claimed)}` : `Paid: ${format(summary.paid)}${revenue} · Waiting: ${format(summary.pending)} · Marked as paid: ${format(summary.claimed)}`;
+}
+
+// "(+M đơn chỉ mở trang / xem QR)": đơn chờ chuyển mà người mua chưa chép nội dung CK (trang thanh toán tự tạo đơn khi mở),
+// không tính vào "Đang chờ". Không có thì chuỗi rỗng.
+export function browsingNote(summary: Pick<InboxSummary, "pendingBrowsing">, locale: Locale, format: (value: number) => string = String): string {
+  const count = summary.pendingBrowsing ?? 0;
+  if (count <= 0) return "";
+  return locale === "vi" ? `(+${format(count)} đơn chỉ mở trang / xem QR)` : `(+${format(count)} order${count === 1 ? "" : "s"} only opened / saw the QR)`;
+}
+
+const STAGES = {
+  vi: {
+    label: { OPENED: "Chỉ mở trang", QR: "Đã xem QR", COPIED: "Đã sao chép nội dung CK", CLAIMED: "Báo đã chuyển" },
+    noIntent: { OPENED: "Chỉ mở trang, chưa có ý định trả.", QR: "Mới xem QR, chưa chép nội dung chuyển khoản." },
+  },
+  en: {
+    label: { OPENED: "Only opened the page", QR: "Saw the QR", COPIED: "Copied the transfer details", CLAIMED: "Marked as paid" },
+    noIntent: { OPENED: "Only opened the page, no sign of paying yet.", QR: "Only saw the QR, never copied the transfer details." },
+  },
+} satisfies Record<Locale, { label: Record<IntentStage, string>; noIntent: Record<"OPENED" | "QR", string> }>;
+
+// Cột "Đã tới bước". Không có bước (bản API cũ) thì không ghi gì.
+export const intentStageLabel = (stage: IntentStage | null | undefined, locale: Locale) => (stage ? STAGES[locale].label[stage] : "");
+
+// Có ý định trả (đã chép nội dung CK hoặc báo đã chuyển): mới được "Nhắc đơn" và mới tính là "Đang chờ".
+export const showsIntent = (stage: IntentStage | null | undefined) => stage === "COPIED" || stage === "CLAIMED";
+
+// Nút "Nhắc đơn": bật khi chưa nhắc và người mua đã chép nội dung CK; khi tắt vì chưa có ý định thì kèm lý do (title + dòng nhỏ).
+export function nudgeState(order: Pick<PaymentOrder, "nudgedAt" | "intentStage">, locale: Locale): { enabled: boolean; reason?: string } {
+  if (order.nudgedAt) return { enabled: false };
+  if (showsIntent(order.intentStage)) return { enabled: true };
+  return { enabled: false, reason: STAGES[locale].noIntent[order.intentStage === "QR" ? "QR" : "OPENED"] };
 }
 
 // Số trên tab: Cần xử lý = đơn báo đã chuyển + yêu cầu chờ duyệt + giao dịch chưa khớp; Đã trả; Đang chờ. Tất cả không đếm.
