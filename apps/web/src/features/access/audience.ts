@@ -37,9 +37,10 @@ export function widens(from: Audience, to: Audience) {
 }
 
 // Người dùng giao diện đang vẽ (đã áp "xem với vai trò") thành người xem của Audience. Max chỉ biết qua quyền quản trị:
-// /api/me không trả hạng Max, nên chỉ gọi hàm này khi cần thu hẹp (xem với vai trò), không để mở rộng.
-export function viewerOf(user: { role?: string; permissions: string[]; tier?: string; bypass?: boolean } | null): Viewer {
+// /api/me không trả hạng Max, nên chỉ gọi hàm này khi cần thu hẹp (xem với vai trò), không để mở rộng. isMax: quản trị đang
+// "xem với vai trò" Pro Max (cookie chỉ có tác dụng với phiên quản trị thật, features/access/view-as.ts).
+export function viewerOf(user: { role?: string; permissions: string[]; tier?: string; bypass?: boolean } | null, isMax = false): Viewer {
   if (!user) return GUEST;
   const staff = user.permissions.length > 0;
-  return { signedIn: true, owner: user.role === "OWNER", staff, max: staff, pro: staff || user.tier === "PRO" || Boolean(user.bypass) };
+  return { signedIn: true, owner: user.role === "OWNER", staff, max: staff || isMax, pro: staff || isMax || user.tier === "PRO" || Boolean(user.bypass) };
 }

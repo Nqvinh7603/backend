@@ -12,7 +12,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { fetchEligibility, fetchLaunch } from "./api";
 import { LevelHistory } from "./level-history";
-import { currentPlan, levelLabel, waitUntil, type Eligibility } from "./scoring";
+import { currentPlan, eligibilityAs, levelLabel, waitUntil, type Eligibility } from "./scoring";
 import { levelTestStrings } from "./strings";
 import { TierCards } from "./tier-cards";
 
@@ -23,7 +23,7 @@ export type SampleQuestion = { title: string; quiz: Quiz };
 // họ, nút vào phòng thi (hay làm tiếp / ngày được làm lại), kết quả gần nhất, biểu đồ cấp độ (Pro).
 export function LevelTestHome({ locale, sample }: { locale: Locale; sample: SampleQuestion | null }) {
   const t = levelTestStrings(locale);
-  const { user, isLoading } = useCurrentUser();
+  const { user, isLoading, viewAs } = useCurrentUser();
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [failed, setFailed] = useState(false);
   const [maxLaunched, setMaxLaunched] = useState(false);
@@ -43,12 +43,12 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
     if (!user) return;
     let isCancelled = false;
     fetchEligibility()
-      .then((value) => !isCancelled && setEligibility(value))
+      .then((value) => !isCancelled && setEligibility(eligibilityAs(value, viewAs)))
       .catch(() => !isCancelled && setFailed(true));
     return () => {
       isCancelled = true;
     };
-  }, [user]);
+  }, [user, viewAs]);
 
   return (
     <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">

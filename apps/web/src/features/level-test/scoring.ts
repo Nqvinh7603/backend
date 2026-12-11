@@ -1,3 +1,4 @@
+import type { ViewAs } from "@/features/access/view-as";
 import { localePath, type Locale } from "@/lib/i18n";
 
 // Kiểu dữ liệu và hàm thuần của bài Kiểm tra trình độ v2 (09/12/2026). API chấm điểm và quyết cấp độ; ở đây chỉ hiển thị.
@@ -47,6 +48,13 @@ export function currentPlan(eligibility: Pick<Eligibility, "tier" | "max"> | nul
   if (!eligibility) return null;
   if (eligibility.max) return "max";
   return eligibility.tier;
+}
+
+// Quản trị "xem với vai trò" (features/access/view-as.ts): API trả gói của tài khoản thật (nhân sự), nên giao diện vẽ gói theo
+// vai trò đang giả: Thành viên = Miễn phí, Pro = Pro không Max, Pro Max = Pro + Max. Chỉ đổi chữ / thẻ, không đổi quyền ở API.
+export function eligibilityAs<T extends Pick<Eligibility, "tier" | "max">>(eligibility: T, viewAs: ViewAs | null): T {
+  if (!viewAs || viewAs === "guest") return eligibility;
+  return { ...eligibility, tier: viewAs === "member" ? "free" : "pro", max: viewAs === "max" } as T;
 }
 
 // Thẻ "Theo gói của bạn": thêm Pro Max khi người xem thấy được Max (hoặc đang có Max, vd. được tặng trước ngày ra mắt).

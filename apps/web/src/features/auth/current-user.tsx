@@ -61,7 +61,7 @@ function readViewAsCookie() {
 export function viewAsUser(user: CurrentUser | null, viewAs: ViewAs | null): CurrentUser | null {
   if (!user || !viewAs || !user.bypass) return user;
   if (viewAs === "guest") return null;
-  return { ...user, tier: viewAs === "pro" ? "PRO" : "MEMBER", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
+  return { ...user, tier: viewAs === "member" ? "MEMBER" : "PRO", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
 }
 
 // Bật / tắt "xem với vai trò" (chỉ quản trị thấy nút): cookie 8 giờ rồi tải lại trang, để cả proxy lẫn bộ nhớ đệm phía trình duyệt

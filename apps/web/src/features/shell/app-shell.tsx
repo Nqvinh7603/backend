@@ -222,7 +222,7 @@ function SidebarGroups({ locale, groups, current, labels }: { locale: Locale; gr
   const features = useFeatures();
   const isGuest = !user && !isLoading;
   // "Xem với vai trò": API lọc menu theo tài khoản thật, nên thu hẹp thêm theo vai trò đang giả.
-  const viewer = viewAs ? viewerOf(user) : undefined;
+  const viewer = viewAs ? viewerOf(user, viewAs === "max") : undefined;
   const badgeLabels = BADGE_LABELS[locale];
   return (
     <div className="flex flex-col">

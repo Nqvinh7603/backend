@@ -12,6 +12,12 @@ describe("audience (mirror of Audience.java)", () => {
     expect(seen(viewerOf({ permissions: ["users.read"], role: "OWNER" }))).toEqual(["OWNER", "STAFF", "MAX", "PRO", "MEMBER", "EVERYONE"]);
   });
 
+  it("Given an admin viewing as Pro Max (lowered to a Pro user), Then MAX menu items show but staff-only ones do not", () => {
+    expect(seen(viewerOf({ permissions: [], tier: "PRO", role: "MEMBER" }, true))).toEqual(["MAX", "PRO", "MEMBER", "EVERYONE"]);
+    expect(seen(viewerOf({ permissions: [], tier: "PRO", role: "MEMBER" }, false))).toEqual(["PRO", "MEMBER", "EVERYONE"]);
+    expect(viewerOf(null, true)).toBe(GUEST);
+  });
+
   it("Given a move to a wider audience, Then it widens; narrower or same does not", () => {
     expect(widens("OWNER", "EVERYONE")).toBe(true);
     expect(widens("EVERYONE", "MEMBER")).toBe(false);
