@@ -2,7 +2,7 @@
 title: "Service discovery trong Kubernetes hoạt động thế nào, từ tên DNS tới pod?"
 level: mid
 access: pro
-order: 430
+order: 450
 subtopic: kubernetes
 tags: [kubernetes, service-discovery, dns, kube-proxy]
 posts: [kubernetes-cho-backend-dev]

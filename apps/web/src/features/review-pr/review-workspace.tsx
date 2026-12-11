@@ -2,13 +2,18 @@
 
 import { ArrowLeft, Bot, GitCommitHorizontal, GitPullRequest, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "@/features/api/client";
+import { useCurrentUser } from "@/features/auth/current-user";
 import { LevelMeter } from "@/features/posts/components/level-meter";
+import { accessNote, canWork, type FeatureAccess } from "@/features/pro/entitlements";
+import { FeatureAccessNote, FeatureLockCard } from "@/features/pro/feature-access-note";
+import { useFeatureAccess } from "@/features/pro/use-feature-access";
+import { useMaxLaunched } from "@/features/pro/use-max-launched";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DiffView, fileId, inlineIssueId, lineId } from "./diff-view";
@@ -22,7 +27,8 @@ import { reviewStrings, type ReviewStrings } from "./strings";
 import { SubmitReviewDialog } from "./submit-review";
 import { REVIEW_CATEGORIES, type GradedIssue, type GradedReview, type IssueLocation, type Mark, type ReviewCategory, type ReviewDecision, type ReviewExercise } from "./types";
 
-type Load = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; exercise: ReviewExercise };
+// locked: 403 max_required (hết lượt thử, chưa từng làm bài này): API không gửi diff.
+type Load = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "locked" } | { status: "ready"; exercise: ReviewExercise };
 type Range = { file: string; from: number; to: number };
 
 function isTextField(target: EventTarget | null) {
@@ -65,6 +71,12 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
   // Split chỉ có ở màn rộng: ở điện thoại hai cột code không đọc được.
   const effectiveMode: DiffMode = isDesktop ? mode : "unified";
   const [attempt, setAttempt] = useState(0);
+  // Lượt thử Pro Max (Free 1 bài, Pro 3): dòng "Nộp sẽ dùng 1 lượt thử" cạnh nút nộp; lượt trừ ở API lúc nộp lần đầu.
+  const { user } = useCurrentUser();
+  const { access, reload: reloadAccess } = useFeatureAccess("review-pr", slug, Boolean(user));
+  const maxLaunched = useMaxLaunched();
+  const isGuest = !user;
+  const isReadOnly = Boolean(access && !canWork(access) && access.allowed);
 
   useEffect(() => {
     let isCurrent = true;
@@ -77,7 +89,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
         // Nháp còn lại từ lần trước (cùng trình duyệt): chỉ giữ nhận xét còn trỏ đúng file / dòng.
         setMarks(loadDraft(slug).filter((m) => data.files.some((f) => f.path === m.file && m.from >= 1 && m.to <= f.lineCount && m.from <= m.to) && REVIEW_CATEGORIES.includes(m.category)));
       })
-      .catch((error: unknown) => isCurrent && setLoad({ status: error instanceof ApiError && error.status === 404 ? "missing" : "error" }));
+      .catch((error: unknown) => isCurrent && setLoad({ status: loadFailure(error) }));
     return () => {
       isCurrent = false;
     };
@@ -254,8 +266,15 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
       setResult(graded);
       setCollapsed(new Set());
       saveDraft(slug, []);
+      reloadAccess();
       requestAnimationFrame(() => document.getElementById("review-top")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" }));
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 403) {
+        // Hết lượt giữa chừng (vd. đã nộp bài khác ở tab khác): khoá, không chấm.
+        setFinishOpen(false);
+        reloadAccess();
+        setLoad({ status: "locked" });
+      }
       setSubmitError(true);
     } finally {
       setSubmitting(false);
@@ -286,7 +305,8 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
     window.setTimeout(() => setFlash((current) => (current === key ? null : current)), 1600);
   }
 
-  if (load.status !== "ready") return <LoadState load={load} t={t} locale={locale} onRetry={fetchExercise} />;
+  if (load.status !== "ready") return <LoadState load={load} t={t} locale={locale} access={access} maxLaunched={maxLaunched} onRetry={fetchExercise} />;
+  const accessLine = isGuest || accessNote(locale, access, maxLaunched) ? <FeatureAccessNote locale={locale} access={access} isGuest={isGuest} maxLaunched={maxLaunched} /> : null;
   const { pr } = load.exercise;
   const selection: Range | null = draft ? { file: draft.file, from: draft.from, to: draft.to } : pending;
   const tabStop = cursor ?? targets[0] ?? null;
@@ -428,7 +448,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
                 <ResultActions t={t} locale={locale} onRetry={retry} className="mt-5" />
               </div>
             ) : (
-              <ReviewRail t={t} marks={marks} onFinish={() => setFinishOpen(true)} onPick={(mark) => focusLine({ file: mark.file, line: mark.to })} />
+              <ReviewRail t={t} marks={marks} canFinish={!isReadOnly} note={accessLine} onFinish={() => setFinishOpen(true)} onPick={(mark) => focusLine({ file: mark.file, line: mark.to })} />
             )}
           </div>
         </aside>
@@ -448,14 +468,17 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
             </Button>
           </div>
         ) : (
-          <div className="flex items-center gap-3">
-            <p className="min-w-0 flex-1 text-ui text-muted-foreground" aria-live="polite">
-              {t.marked(marks.length)}
-            </p>
-            <Button onClick={() => setFinishOpen(true)} className="h-11">
-              {t.finishReview}
-            </Button>
-          </div>
+          <>
+            {accessLine && <div className="mb-2">{accessLine}</div>}
+            <div className="flex items-center gap-3">
+              <p className="min-w-0 flex-1 text-ui text-muted-foreground" aria-live="polite">
+                {t.marked(marks.length)}
+              </p>
+              <Button onClick={() => setFinishOpen(true)} disabled={isReadOnly} className="h-11">
+                {t.finishReview}
+              </Button>
+            </div>
+          </>
         )}
       </div>
 
@@ -473,7 +496,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
       </Sheet>
 
       <SubmitReviewDialog
-        open={isFinishOpen && !result}
+        open={isFinishOpen && !result && !isReadOnly}
         onOpenChange={setFinishOpen}
         t={t}
         comments={marks.length}
@@ -489,7 +512,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
   );
 }
 
-function ReviewRail({ t, marks, onFinish, onPick }: { t: ReviewStrings; marks: Mark[]; onFinish: () => void; onPick: (mark: Mark) => void }) {
+function ReviewRail({ t, marks, canFinish, note, onFinish, onPick }: { t: ReviewStrings; marks: Mark[]; canFinish: boolean; note: ReactNode; onFinish: () => void; onPick: (mark: Mark) => void }) {
   return (
     <>
       <div className="border border-border bg-card p-4">
@@ -512,10 +535,11 @@ function ReviewRail({ t, marks, onFinish, onPick }: { t: ReviewStrings; marks: M
             ))}
           </ul>
         )}
-        <Button onClick={onFinish} className="mt-4 h-12 w-full text-lead">
+        <Button onClick={onFinish} disabled={!canFinish} className="mt-4 h-12 w-full text-lead">
           {t.finishReview}
         </Button>
         <p className="mt-2 text-meta text-muted-foreground">{t.submitHint}</p>
+        {note && <div className="mt-2">{note}</div>}
       </div>
       <div className="border border-border p-4">
         <p className="text-desc text-muted-foreground">{t.howTo}</p>
@@ -548,7 +572,20 @@ function ResultActions({ t, locale, onRetry, className }: { t: ReviewStrings; lo
   );
 }
 
-function LoadState({ load, t, locale, onRetry }: { load: Exclude<Load, { status: "ready" }>; t: ReviewStrings; locale: Locale; onRetry: () => void }) {
+function loadFailure(error: unknown): "missing" | "locked" | "error" {
+  if (error instanceof ApiError && error.status === 404) return "missing";
+  if (error instanceof ApiError && error.status === 403) return "locked";
+  return "error";
+}
+
+function LoadState({ load, t, locale, access, maxLaunched, onRetry }: { load: Exclude<Load, { status: "ready" }>; t: ReviewStrings; locale: Locale; access: FeatureAccess | null; maxLaunched: boolean; onRetry: () => void }) {
+  if (load.status === "locked") {
+    return (
+      <PageBody className="max-w-[1440px]">
+        <FeatureLockCard locale={locale} access={access} maxLaunched={maxLaunched} backHref={reviewPrListHref(locale)} backLabel={t.backToList} />
+      </PageBody>
+    );
+  }
   if (load.status === "loading") {
     return (
       <PageBody className="max-w-[1440px]">

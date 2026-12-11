@@ -15,13 +15,13 @@ subtopics:
     description: "Reverse proxies and why Nginx sits in front of Spring Boot."
   - id: kubernetes
     title: "Kubernetes"
-    description: "Pods, Services, probes, DNS, requests/limits and OOMKilled pods."
+    description: "Pods, Services, ConfigMaps and Secrets, Ingress, probes, DNS, rolling updates, requests/limits, HPA, RBAC, Helm, OOMKilled pods and StatefulSets."
   - id: observability
     title: "Logs, metrics and traces"
-    description: "Log levels, trace IDs, distributed tracing, central logging, OpenTelemetry, slow APIs."
+    description: "Log levels, trace IDs, distributed tracing, Prometheus and SLOs, central logging, OpenTelemetry, slow APIs."
   - id: delivery
     title: "CI/CD and deployment"
-    description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, canary, zero-downtime deploys and migrations."
+    description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, GitHub Actions, canary, GitOps, zero-downtime deploys and migrations."
   - id: aws
     title: "AWS basics"
     description: "IAM, VPC, EC2 with Auto Scaling and a load balancer, S3, RDS."

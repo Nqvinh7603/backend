@@ -2,7 +2,7 @@
 title: "Readiness, liveness và startup probe khác nhau thế nào? Cấu hình cho Spring Boot ra sao?"
 level: mid
 access: pro
-order: 420
+order: 440
 subtopic: kubernetes
 tags: [kubernetes, probes, actuator]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev, spring-boot-actuator-va-giam-sat-production]

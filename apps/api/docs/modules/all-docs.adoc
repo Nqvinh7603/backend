@@ -41,10 +41,6 @@ include::module-rbac.adoc[]
 plantuml::module-access.puml[,,format=svg]
 include::module-access.adoc[]
 
-== Reviewpr
-plantuml::module-reviewpr.puml[,,format=svg]
-include::module-reviewpr.adoc[]
-
 == User
 plantuml::module-user.puml[,,format=svg]
 include::module-user.adoc[]
@@ -112,6 +108,10 @@ include::module-newsletter.adoc[]
 == Referral
 plantuml::module-referral.puml[,,format=svg]
 include::module-referral.adoc[]
+
+== Reviewpr
+plantuml::module-reviewpr.puml[,,format=svg]
+include::module-reviewpr.adoc[]
 
 == Activation
 plantuml::module-activation.puml[,,format=svg]

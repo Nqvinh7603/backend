@@ -476,15 +476,16 @@ class ProMaxTest extends ProSupport {
 		}
 
 		@Test
-		void givenSwitchOff_thenMaxInvisibleToGuestsAndMembers_andOrdersRefused() throws Exception {
+		void givenSwitchOff_thenMaxInvisibleToGuestsAndMembers_andOrdersRefused_butTrialsWork() throws Exception {
 			AppUser member = existingUser();
 			mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[?(@.tier == 'MAX')]").isEmpty());
 			getAs(member, "/api/pro/plans").andExpect(jsonPath("$.plans[?(@.tier == 'MAX')]").isEmpty());
 			getAs(member, "/api/pro/status").andExpect(jsonPath("$.plans[?(@.tier == 'MAX')]").isEmpty())
 				.andExpect(jsonPath("$.maxVisible").value(false));
 			order(member, "MAX_1M").andExpect(status().isBadRequest());
+			// Trials do not wait for the launch: a free member still gets their 1 trial item.
 			assertThat(features.canUse(member.id(), Feature.REVIEW_PR, "pr-1").reason())
-				.isEqualTo(FeatureAccess.Reason.NOT_LAUNCHED);
+				.isEqualTo(FeatureAccess.Reason.TRIAL);
 		}
 
 		@Test

@@ -76,11 +76,24 @@ public class IncidentLabService {
 			.toList();
 	}
 
-	/** The lab and the member's active attempt, else their latest finished one (null when never tried). */
+	/**
+	 * The lab and the member's active attempt, else their latest finished one (null when never tried). 403
+	 * {@code max_required} when the lab is locked for them (no trial left, never started).
+	 */
 	@Transactional(readOnly = true)
 	public Detail detail(long userId, String slug) {
-		IncidentLab lab = lab(slug);
+		IncidentLab lab = viewable(userId, slug);
 		return new Detail(lab, attempts.latest(userId, slug).orElse(null));
+	}
+
+	/** The lab, if the member may open it ({@code canUse}, spends nothing): else 403 {@code max_required}. */
+	@Transactional(readOnly = true)
+	public IncidentLab viewable(long userId, String slug) {
+		IncidentLab lab = lab(slug);
+		if (!entitlements.canUse(userId, Feature.INCIDENT_LAB, slug).allowed()) {
+			throw maxRequired();
+		}
+		return lab;
 	}
 
 	public IncidentLab lab(String slug) {
@@ -98,6 +111,7 @@ public class IncidentLabService {
 	@Transactional
 	public Attempt revealHint(long userId, UUID attemptId) {
 		Attempt attempt = active(userId, attemptId);
+		ensureAllowed(userId, attempt.slug(), false);
 		if (attempt.hintsUsed() >= IncidentLab.HINTS) {
 			throw new ConflictException("Every hint is already revealed");
 		}
@@ -109,6 +123,7 @@ public class IncidentLabService {
 	@Transactional
 	public Attempt answer(long userId, UUID attemptId, String option) {
 		Attempt attempt = active(userId, attemptId);
+		ensureAllowed(userId, attempt.slug(), false);
 		IncidentLab lab = lab(attempt.slug());
 		if (option == null || !lab.rootCause().has(option)) {
 			throw new InvalidInputException("Unknown option");
@@ -215,17 +230,22 @@ public class IncidentLabService {
 	}
 
 	/**
-	 * Plan check (Pro Max, {@link Entitlements}): starting an attempt is a "start" of the lab (spends a trial the first
-	 * time, 403 {@code max_required} when locked); every verification re-checks without spending anything, and an item
-	 * only open read-only (Max ended) takes no new attempt or verification. The owner-only gate
-	 * (the {@code incident_labs} feature flag) stays in front of all of this until launch.
+	 * Plan check (Pro Max, {@link Entitlements}; Free 1 trial lab, Pro 3, Max / staff all): opening a lab (detail,
+	 * telemetry) is {@code canUse}; starting an attempt is the "start" of the lab (spends a trial the first time, 403
+	 * {@code max_required} when locked); hints, answers and verifications re-check without spending anything, and an
+	 * item only open read-only (Max ended) takes no new attempt, hint, answer or verification (its finished results stay
+	 * readable). Who sees the feature at all is the {@code incident_labs} feature flag, in front of all of this.
 	 */
 	void ensureAllowed(long userId, String slug, boolean starting) {
 		FeatureAccess access = starting ? entitlements.start(userId, Feature.INCIDENT_LAB, slug)
 				: entitlements.canUse(userId, Feature.INCIDENT_LAB, slug);
 		if (!access.allowed() || access.readOnly()) {
-			throw new ProException(403, "max_required", "Pro Max is required for this incident lab");
+			throw maxRequired();
 		}
+	}
+
+	private static ProException maxRequired() {
+		return new ProException(403, "max_required", "Pro Max is required for this incident lab");
 	}
 
 	static SourceAssembler.Assembled assemble(IncidentLab lab, Map<String, String> edited) {
