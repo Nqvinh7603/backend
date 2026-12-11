@@ -37,6 +37,22 @@ describe("Incident labs gate", () => {
     expect(incidentLabsAccess({ state: "unavailable" })).toBe("unavailable");
   });
 
+  it("given incident labs launched for members, when a guest opens it, then they are sent to sign in, not 404", () => {
+    expect(incidentLabsAccess(null, "members")).toBe("sign_in");
+    expect(incidentLabsAccess({ state: "invalid" }, "members")).toBe("sign_in");
+    expect(incidentLabsAccess(null, "everyone")).toBe("sign_in");
+  });
+
+  it("given incident labs not launched, when a guest opens it, then 404; given the launch state is unknown, then 503", () => {
+    expect(incidentLabsAccess(null, "closed")).toBe("not_found");
+    expect(incidentLabsAccess(null, null)).toBe("unavailable");
+  });
+
+  it("given incident labs launched, when a member with the flag or the owner viewing as a member opens it, then the page is served", () => {
+    expect(incidentLabsAccess({ state: "valid", tier: "MEMBER", bypass: false, incidentLabs: true }, "closed")).toBe("open");
+    expect(incidentLabsAccess(applyViewAs({ state: "valid", tier: "PRO", bypass: true, incidentLabs: true }, "member"), "members")).toBe("open");
+  });
+
   it("is never indexed (noindex, not in the sitemap)", () => {
     expect(isIndexable("/incident-labs/")).toBe(false);
     expect(isIndexable("/incident-labs/checkout-pool-exhaustion/")).toBe(false);

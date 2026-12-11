@@ -36,6 +36,23 @@ describe("Review PR gate", () => {
     expect(reviewPrAccess({ state: "unavailable" })).toBe("unavailable");
   });
 
+  it("given Review PR launched for members (or everyone), when a guest opens it, then they are sent to sign in, not 404", () => {
+    expect(reviewPrAccess(null, "members")).toBe("sign_in");
+    expect(reviewPrAccess({ state: "invalid" }, "members")).toBe("sign_in");
+    expect(reviewPrAccess(null, "everyone")).toBe("sign_in");
+  });
+
+  it("given Review PR not launched, when a guest opens it, then 404; given the launch state is unknown, then 503", () => {
+    expect(reviewPrAccess(null, "closed")).toBe("not_found");
+    expect(reviewPrAccess(null, null)).toBe("unavailable");
+  });
+
+  it("given Review PR launched, when a member with the flag or the owner viewing as a member opens it, then the page is served", () => {
+    expect(reviewPrAccess({ state: "valid", tier: "MEMBER", bypass: false, reviewPr: true }, "closed")).toBe("open");
+    expect(reviewPrAccess(applyViewAs({ state: "valid", tier: "PRO", bypass: true, reviewPr: true }, "member"), "members")).toBe("open");
+    expect(reviewPrAccess({ state: "valid", tier: "MEMBER", bypass: false }, "members")).toBe("not_found");
+  });
+
   it("given the old list URL, then only the list (not an exercise) is redirected, to the Review PR tab of Exercises", () => {
     expect(isReviewPrListPath(normalizeGatePath("/review-pr/"))).toBe(true);
     expect(isReviewPrListPath(normalizeGatePath("/en/review-pr"))).toBe(true);
