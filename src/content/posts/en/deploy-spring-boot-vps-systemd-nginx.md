@@ -45,7 +45,7 @@ Go in three steps, each fixing one pain. Like opening a shop: first someone perm
 
 ### 2.1 What matters in steps 1 and 2?
 
-- The unit has `User=app`, `Restart=on-failure`, and an `EnvironmentFile=` with mode 600; see the [systemd question](/en/interview/devops/spring-boot-systemd-service/).
+- The unit has `User=app`, `Restart=on-failure`, and an `EnvironmentFile=` with mode 600.
 - `sudo certbot --nginx -d api.example.com` writes the 443 config and the 80 → 443 redirect; keep port 80 open for renewals.
 - The app listens on `127.0.0.1`; the firewall opens only 22, 80, 443.
 

@@ -45,7 +45,7 @@ Service chạy bằng `nohup java -jar` trên một VPS 4 GB. Mỗi lần deploy
 
 ### 2.1 Bước 1 và 2 cần nhớ gì?
 
-- Unit file có `User=app`, `Restart=on-failure`, `EnvironmentFile=` quyền 600; xem câu [systemd](/interview/devops/spring-boot-systemd-service/).
+- Unit file có `User=app`, `Restart=on-failure`, `EnvironmentFile=` quyền 600.
 - `sudo certbot --nginx -d api.example.com` sửa sẵn cấu hình 443 và redirect 80 → 443; giữ port 80 mở để gia hạn.
 - App chỉ nghe `127.0.0.1`, firewall chỉ mở 22, 80, 443.
 
