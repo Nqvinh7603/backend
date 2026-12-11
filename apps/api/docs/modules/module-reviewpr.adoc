@@ -3,5 +3,6 @@
 |Base package
 |`com.vinhnq.api.reviewpr`
 |Bean references
-|* `c.v.a.a.application.FeatureFlags` (in Access)
+|* `c.v.a.p.application.Entitlements` (in Pro)
+* `c.v.a.a.application.FeatureFlags` (in Access)
 |===

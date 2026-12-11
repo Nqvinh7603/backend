@@ -107,21 +107,70 @@ class MaxRulesTest {
 		assertThat(Price.of(249000, null, 199000, 199000).applied()).isEqualTo(Price.Applied.LIFETIME);
 	}
 
+	// decide(feature, staff, max, pro, started, trialsUsed): no Max launch argument, trials run before Max launches.
+
 	@Test
-	void featureMatrix() {
-		Feature pr = Feature.REVIEW_PR;
+	void givenFreeMember_whenNoItemStarted_thenOneTrialIsOffered() {
+		FeatureAccess a = FeatureAccess.decide(Feature.REVIEW_PR, false, false, false, FeatureAccess.Started.NO, 0);
+		assertThat(a.reason()).isEqualTo(FeatureAccess.Reason.TRIAL);
+		assertThat(a.allowed()).isTrue();
+		assertThat(a.trialsLimit()).isEqualTo(1);
+		assertThat(a.trialsLeft()).isEqualTo(1);
+	}
+
+	@Test
+	void givenFreeMember_whenTheirTrialIsSpent_thenAnotherItemIsLocked_butTheStartedOneStaysOpen() {
+		FeatureAccess other = FeatureAccess.decide(Feature.INCIDENT_LAB, false, false, false, FeatureAccess.Started.NO, 1);
+		assertThat(other.reason()).isEqualTo(FeatureAccess.Reason.LOCKED);
+		assertThat(other.allowed()).isFalse();
+		assertThat(other.trialsLeft()).isZero();
+		FeatureAccess same = FeatureAccess.decide(Feature.INCIDENT_LAB, false, false, false, FeatureAccess.Started.TRIAL, 1);
+		assertThat(same.reason()).isEqualTo(FeatureAccess.Reason.STARTED);
+		assertThat(same.canWork()).isTrue();
+	}
+
+	@Test
+	void givenProMember_whenTrialsUsed_thenThreeItemsThenLocked() {
 		FeatureAccess.Started no = FeatureAccess.Started.NO;
-		assertThat(FeatureAccess.decide(pr, false, false, true, true, no, 0).reason())
-			.isEqualTo(FeatureAccess.Reason.NOT_LAUNCHED);
-		assertThat(FeatureAccess.decide(pr, false, true, false, false, no, 0).reason()).isEqualTo(FeatureAccess.Reason.STAFF);
-		assertThat(FeatureAccess.decide(pr, true, false, false, false, no, 0).trialsLimit()).isEqualTo(1);
-		assertThat(FeatureAccess.decide(pr, true, false, false, true, no, 2).reason()).isEqualTo(FeatureAccess.Reason.TRIAL);
-		assertThat(FeatureAccess.decide(pr, true, false, false, true, no, 3).reason()).isEqualTo(FeatureAccess.Reason.LOCKED);
-		assertThat(FeatureAccess.decide(pr, true, false, false, false, FeatureAccess.Started.TRIAL, 1).canWork()).isTrue();
-		assertThat(FeatureAccess.decide(Feature.PROJECT_FULL, true, false, false, true, FeatureAccess.Started.WITH_MAX, 0)
+		assertThat(FeatureAccess.decide(Feature.REVIEW_PR, false, false, true, no, 2).reason())
+			.isEqualTo(FeatureAccess.Reason.TRIAL);
+		FeatureAccess locked = FeatureAccess.decide(Feature.REVIEW_PR, false, false, true, no, 3);
+		assertThat(locked.reason()).isEqualTo(FeatureAccess.Reason.LOCKED);
+		assertThat(locked.trialsLimit()).isEqualTo(3);
+	}
+
+	@Test
+	void givenStaffOrMax_whenAnyItem_thenOpenWithoutTrials() {
+		FeatureAccess.Started no = FeatureAccess.Started.NO;
+		assertThat(FeatureAccess.decide(Feature.REVIEW_PR, true, false, false, no, 9).reason())
+			.isEqualTo(FeatureAccess.Reason.STAFF);
+		FeatureAccess max = FeatureAccess.decide(Feature.PROJECT_FULL, false, true, false, no, 0);
+		assertThat(max.reason()).isEqualTo(FeatureAccess.Reason.MAX);
+		assertThat(max.canWork()).isTrue();
+	}
+
+	@Test
+	void givenNoStaffOrMax_thenNotLaunchedIsNeverReturned() {
+		for (Feature f : Feature.values()) {
+			for (FeatureAccess.Started started : FeatureAccess.Started.values()) {
+				for (int used = 0; used <= 4; used++) {
+					for (boolean pro : new boolean[] { false, true }) {
+						assertThat(FeatureAccess.decide(f, false, false, pro, started, used).reason())
+							.isNotEqualTo(FeatureAccess.Reason.NOT_LAUNCHED);
+					}
+				}
+			}
+		}
+	}
+
+	@Test
+	void givenItemStartedWithMaxThatEnded_whenNoTrialLeft_thenReadOnly_elseItContinuesAsATrial() {
+		assertThat(FeatureAccess.decide(Feature.PROJECT_FULL, false, false, true, FeatureAccess.Started.WITH_MAX, 0)
 			.readOnly()).isTrue();
-		assertThat(FeatureAccess.decide(Feature.PROJECT_FULL, true, false, true, false, no, 0).reason())
-			.isEqualTo(FeatureAccess.Reason.MAX);
+		FeatureAccess trial = FeatureAccess.decide(Feature.REVIEW_PR, false, false, false,
+				FeatureAccess.Started.WITH_MAX, 0);
+		assertThat(trial.reason()).isEqualTo(FeatureAccess.Reason.TRIAL);
+		assertThat(trial.readOnly()).isFalse();
 	}
 
 }

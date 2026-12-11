@@ -7,9 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/features/api/client";
+import { useCurrentUser } from "@/features/auth/current-user";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { pollDelay } from "@/features/coderun/poll";
 import { LevelMeter } from "@/features/posts/components/level-meter";
+import { accessNote, canWork, type FeatureAccess } from "@/features/pro/entitlements";
+import { FeatureAccessNote, FeatureLockCard } from "@/features/pro/feature-access-note";
+import { useFeatureAccess } from "@/features/pro/use-feature-access";
+import { useMaxLaunched } from "@/features/pro/use-max-launched";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { abandonAttempt, answerRootCause, fetchLab, fetchResult, fetchTelemetry, fetchVerification, isVerificationDone, resolveAttempt, revealHint, startAttempt, startVerification } from "./api";
@@ -24,7 +29,8 @@ import { incidentStrings, type IncidentStrings } from "./strings";
 import type { Attempt, LabDetail, LabDiagnostic, LabResult, Telemetry, Verification } from "./types";
 import { VerifyPanel, type VerifyNotice } from "./verify-panel";
 
-type Load = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "ready"; lab: LabDetail };
+// locked: 403 max_required (hết lượt thử, chưa từng mở lab này): API không gửi lab.
+type Load = { status: "loading" } | { status: "error" } | { status: "missing" } | { status: "locked" } | { status: "ready"; lab: LabDetail };
 type Tab = "metrics" | "logs" | "code" | "verify";
 type Held = { attempt: Attempt; receivedAt: number };
 type TelemetryLoad = { status: "idle" | "loading" | "error" } | { status: "ready"; data: Telemetry };
@@ -72,6 +78,11 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
   const lab = load.status === "ready" ? load.lab : null;
   const attempt = held?.attempt ?? null;
   const isActive = attempt?.status === "ACTIVE";
+  // Lượt thử Pro Max (Free 1 lab, Pro 3): dòng cạnh nút nhận alert; lượt trừ ở API khi bắt đầu lượt trực đầu tiên.
+  const { user } = useCurrentUser();
+  const { access, reload: reloadAccess } = useFeatureAccess("incident-lab", slug, Boolean(user));
+  const maxLaunched = useMaxLaunched();
+  const isReadOnly = Boolean(access && access.allowed && !canWork(access));
 
   useEffect(() => {
     alive.current = true;
@@ -96,7 +107,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
           if (isCurrent) setResult(finished);
         }
       })
-      .catch((error: unknown) => isCurrent && setLoad({ status: error instanceof ApiError && error.status === 404 ? "missing" : "error" }));
+      .catch((error: unknown) => isCurrent && setLoad({ status: loadFailure(error) }));
     return () => {
       isCurrent = false;
     };
@@ -158,6 +169,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
     setActionError(null);
     try {
       const next = await startAttempt(slug);
+      reloadAccess();
       hold(next);
       setResult(null);
       setRun(null);
@@ -166,7 +178,12 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
       openTab("metrics");
       window.scrollTo({ top: 0 });
     } catch (error) {
-      fail(error);
+      if (error instanceof ApiError && error.status === 403) {
+        // Max đã hết (chỉ xem lại): báo tại chỗ; hết lượt thử (vd. vừa bắt đầu lab khác ở tab khác): khoá cả trang.
+        reloadAccess();
+        if (access?.readOnly) setActionError(accessNote(locale, access, maxLaunched) ?? t.actionError);
+        else setLoad({ status: "locked" });
+      } else fail(error);
     } finally {
       setBusy(null);
     }
@@ -249,7 +266,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
     setPendingLine({ path: diagnostic.path, line: diagnostic.line });
   }
 
-  if (!lab) return <LoadState load={load as Exclude<Load, { status: "ready" }>} t={t} locale={locale} onRetry={() => (setLoad({ status: "loading" }), setReload((n) => n + 1))} />;
+  if (!lab) return <LoadState load={load as Exclude<Load, { status: "ready" }>} t={t} locale={locale} access={access} maxLaunched={maxLaunched} onRetry={() => (setLoad({ status: "loading" }), setReload((n) => n + 1))} />;
 
   const header = <LabHeader lab={lab} t={t} locale={locale} />;
 
@@ -262,11 +279,12 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
           <div className="min-w-0">
             <AlertCard lab={lab} t={t} locale={locale} isFiring />
             <p className="mt-5 max-w-[65ch] text-lead text-foreground/85">{lab.summary[locale]}</p>
-            <Button onClick={start} disabled={busy === "start"} className="mt-6 h-12 px-6 text-lead">
+            <Button onClick={start} disabled={busy === "start" || isReadOnly} className="mt-6 h-12 px-6 text-lead">
               {busy === "start" ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <BellRing className="size-4" aria-hidden="true" />}
               {busy === "start" ? t.acknowledging : t.acknowledge}
             </Button>
             <p className="mt-2 text-meta text-muted-foreground">{t.startNote(lab.minutes)}</p>
+            <FeatureAccessNote locale={locale} access={access} isGuest={!user} maxLaunched={maxLaunched} className="mt-1" />
             {actionError && (
               <p role="alert" className="mt-3 text-desc text-destructive">
                 {actionError}
@@ -653,7 +671,20 @@ function RootCausePanel({ lab, attempt, t, locale, isBusy, onAnswer }: { lab: La
   );
 }
 
-function LoadState({ load, t, locale, onRetry }: { load: Exclude<Load, { status: "ready" }>; t: IncidentStrings; locale: Locale; onRetry: () => void }) {
+function loadFailure(error: unknown): "missing" | "locked" | "error" {
+  if (error instanceof ApiError && error.status === 404) return "missing";
+  if (error instanceof ApiError && error.status === 403) return "locked";
+  return "error";
+}
+
+function LoadState({ load, t, locale, access, maxLaunched, onRetry }: { load: Exclude<Load, { status: "ready" }>; t: IncidentStrings; locale: Locale; access: FeatureAccess | null; maxLaunched: boolean; onRetry: () => void }) {
+  if (load.status === "locked") {
+    return (
+      <Frame>
+        <FeatureLockCard locale={locale} access={access} maxLaunched={maxLaunched} backHref={localePath(locale, "/incident-labs/")} backLabel={t.backToList} />
+      </Frame>
+    );
+  }
   if (load.status === "loading") {
     return (
       <Frame>
