@@ -2,7 +2,7 @@
 title: "How do ConfigMaps and Secrets differ? Env or volume, and do pods pick up config changes on their own?"
 level: mid
 access: pro
-order: 420
+order: 520
 subtopic: kubernetes
 tags: [kubernetes, configmap, secret, configuration]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

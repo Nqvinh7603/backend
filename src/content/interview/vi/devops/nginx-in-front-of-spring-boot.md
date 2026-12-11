@@ -2,7 +2,7 @@
 title: "Vì sao thường đặt Nginx trước Spring Boot thay vì mở thẳng ứng dụng ra Internet?"
 level: junior
 access: pro
-order: 320
+order: 420
 subtopic: proxy
 tags: [nginx, reverse-proxy, tls, spring-boot]
 posts: [reverse-proxy-nginx-routing, docker-cho-spring-boot]

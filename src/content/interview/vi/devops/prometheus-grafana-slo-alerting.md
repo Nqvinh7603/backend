@@ -2,7 +2,7 @@
 title: "Giám sát Spring Boot bằng Prometheus và Grafana thế nào? SLI, SLO là gì, nên cảnh báo theo cái gì?"
 level: mid
 access: pro
-order: 540
+order: 640
 subtopic: observability
 tags: [observability, prometheus, grafana, micrometer, slo]
 posts: [spring-boot-actuator-va-giam-sat-production, logging-tap-trung-elk-va-structured-log]
