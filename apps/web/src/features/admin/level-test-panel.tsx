@@ -4,42 +4,23 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/features/api/client";
-import { formatDuration, levelLabel, toLevel, type BoardRow } from "@/features/level-test/scoring";
+import { formatDuration, type BoardRow } from "@/features/level-test/scoring";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { LoadError } from "./list-states";
 import { has, type Actor } from "./rbac";
 import { useResource } from "./use-resource";
 
-// Kiểm tra trình độ trong quản trị (09/12/2026): ba khối trên một trang con của Tổng quan.
-//   Bài làm: mới nhất trước, lọc "chỉ bài bị gắn cờ", kèm tín hiệu (rời phòng, thoát toàn màn hình, dán, chèn lớn nhất)
-//            để xem tay; tải thêm bằng con trỏ id (keyset).
-//   Bảng tuần này: như thành viên thấy (bài Pro đã xác thực), để soi trước giờ trao giải sáng thứ Hai.
-//   Giải: top 3 các tuần, ai được, thu hồi (cần quyền members.approve; thu hồi cả tháng Pro, có ghi audit).
-type Signals = { focusLosses: number; fullscreenExits: number; pasteAttempts: number; maxInsert: number };
-type AdminRow = { id: number; publicId: string; userId: number; email: string; tier: string; status: string; score: number | null; level: string | null; verified: boolean; flags: string[]; signals: Signals; startedAt: string; finishedAt: string | null; seconds: number | null };
-type AttemptsPage = { items: AdminRow[]; next: number | null };
+// Kiểm tra trình độ trong quản trị, hai tab cuối (09/12/2026; 11/12/2026 tách thành tab của mục riêng):
+//   Bảng xếp hạng: bảng tuần này như thành viên thấy (bài Pro đã xác thực), để soi trước giờ trao giải sáng thứ Hai.
+//   Giải thưởng: top 3 các tuần, ai được, thu hồi (cần quyền members.approve; thu hồi cả tháng Pro, có ghi audit).
+// Tổng quan và Bài làm ở level-test-overview.tsx, level-test-attempts.tsx.
 type Prize = { id: number; weekStart: string; rank: number; publicId: string; userId: number; email: string; name: string | null; score: number; entitlementId: number | null; grantedAt: string; revokedAt: string | null; revokeReason: string | null };
 type BoardResponse = { weekStart: string; weekEnd: string; rows: BoardRow[] };
 
 const TEXT = {
   vi: {
-    attempts: "Bài làm",
-    flaggedOnly: "Chỉ bài bị gắn cờ",
-    all: "Tất cả",
-    more: "Xem thêm",
     member: "Thành viên",
-    tier: "Gói",
-    result: "Kết quả",
-    flags: "Cờ",
-    signals: "Tín hiệu",
-    started: "Bắt đầu",
-    none: "Chưa có bài nào.",
-    verified: "đã xác thực",
-    open: "đang làm",
-    signalText: (s: Signals) => `rời ${s.focusLosses} · thoát FS ${s.fullscreenExits} · dán ${s.pasteAttempts} · chèn ${s.maxInsert}`,
-    flagNames: { too_fast: "quá nhanh", focus: "rời phòng", large_insert: "chèn lớn", similar: "giống bài khác" } as Record<string, string>,
     board: "Bảng tuần này",
     boardEmpty: "Chưa có bài Pro đã xác thực tuần này.",
     prizes: "Giải top 3",
@@ -53,21 +34,7 @@ const TEXT = {
     reasonPrompt: "Lý do thu hồi (ghi vào audit):",
   },
   en: {
-    attempts: "Attempts",
-    flaggedOnly: "Flagged only",
-    all: "All",
-    more: "Load more",
     member: "Member",
-    tier: "Plan",
-    result: "Result",
-    flags: "Flags",
-    signals: "Signals",
-    started: "Started",
-    none: "No attempts yet.",
-    verified: "verified",
-    open: "in progress",
-    signalText: (s: Signals) => `left ${s.focusLosses} · FS exits ${s.fullscreenExits} · pastes ${s.pasteAttempts} · insert ${s.maxInsert}`,
-    flagNames: { too_fast: "too fast", focus: "left the room", large_insert: "large insert", similar: "similar code" } as Record<string, string>,
     board: "This week's board",
     boardEmpty: "No verified Pro attempt this week yet.",
     prizes: "Top-3 prizes",
@@ -82,101 +49,7 @@ const TEXT = {
   },
 };
 
-export function LevelTestPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
-  return (
-    <div className="flex flex-col gap-10">
-      <AttemptsBlock locale={locale} />
-      <BoardBlock locale={locale} />
-      <PrizesBlock locale={locale} canRevoke={has(actor, "members.approve")} />
-    </div>
-  );
-}
-
-function AttemptsBlock({ locale }: { locale: Locale }) {
-  const text = TEXT[locale];
-  const [flagged, setFlagged] = useState(true);
-  const first = useResource<AttemptsPage>(`/admin/level-test/attempts?flagged=${flagged}`);
-  const [extra, setExtra] = useState<AdminRow[]>([]);
-  const [next, setNext] = useState<number | null | undefined>(undefined);
-  const time = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const rows = [...(first.data?.items ?? []), ...extra];
-  const cursor = next === undefined ? first.data?.next : next;
-  const switchTo = (value: boolean) => {
-    setFlagged(value);
-    setExtra([]);
-    setNext(undefined);
-  };
-  const loadMore = async () => {
-    if (!cursor) return;
-    const page = await api<AttemptsPage>(`/admin/level-test/attempts?flagged=${flagged}&before=${cursor}`);
-    setExtra((value) => [...value, ...page.items]);
-    setNext(page.next);
-  };
-  if (first.error && !first.data) return <LoadError locale={locale} message={first.error} onRetry={first.reload} />;
-  return (
-    <section aria-labelledby="lt-admin-attempts">
-      <div className="mb-3 flex flex-wrap items-center gap-3">
-        <h2 id="lt-admin-attempts" className="text-subhead text-foreground">
-          {text.attempts}
-        </h2>
-        <div className="ml-auto inline-flex border border-border">
-          {[true, false].map((value) => (
-            <button key={String(value)} type="button" onClick={() => switchTo(value)} className={cn("px-3 py-1.5 text-meta font-semibold", flagged === value ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground")}>
-              {value ? text.flaggedOnly : text.all}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="border border-border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>{text.member}</TableHead>
-              <TableHead>{text.tier}</TableHead>
-              <TableHead>{text.result}</TableHead>
-              <TableHead>{text.flags}</TableHead>
-              <TableHead className="max-lg:hidden">{text.signals}</TableHead>
-              <TableHead className="text-right">{text.started}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} className="py-6 text-center text-muted-foreground">
-                  {first.data ? text.none : "…"}
-                </TableCell>
-              </TableRow>
-            ) : (
-              rows.map((row) => {
-                const level = row.level ? toLevel(row.level) : null;
-                return (
-                  <TableRow key={row.id}>
-                    <TableCell className="max-w-[16rem] truncate">{row.email}</TableCell>
-                    <TableCell className="uppercase">{row.tier}</TableCell>
-                    <TableCell className="tabular-nums">
-                      {row.status === "done" ? `${level ? levelLabel(level) : ""} · ${row.score}/100${row.verified ? ` · ${text.verified}` : ""}` : text.open}
-                      {row.seconds !== null && <span className="text-muted-foreground"> · {formatDuration(row.seconds)}</span>}
-                    </TableCell>
-                    <TableCell>{row.flags.length ? <span className="text-destructive">{row.flags.map((flag) => text.flagNames[flag] ?? flag).join(", ")}</span> : "–"}</TableCell>
-                    <TableCell className="text-meta tabular-nums text-muted-foreground max-lg:hidden">{text.signalText(row.signals)}</TableCell>
-                    <TableCell className="text-right tabular-nums text-muted-foreground">{time.format(new Date(row.startedAt))}</TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
-      {cursor && (
-        <Button variant="outline" size="sm" className="mt-3" onClick={() => void loadMore()}>
-          {text.more}
-        </Button>
-      )}
-    </section>
-  );
-}
-
-function BoardBlock({ locale }: { locale: Locale }) {
+export function LevelTestBoardPanel({ locale }: { locale: Locale }) {
   const text = TEXT[locale];
   const board = useResource<BoardResponse>("/admin/level-test/board");
   if (board.error && !board.data) return <LoadError locale={locale} message={board.error} onRetry={board.reload} />;
@@ -206,7 +79,8 @@ function BoardBlock({ locale }: { locale: Locale }) {
   );
 }
 
-function PrizesBlock({ locale, canRevoke }: { locale: Locale; canRevoke: boolean }) {
+export function LevelTestPrizesPanel({ locale, actor }: { locale: Locale; actor: Actor }) {
+  const canRevoke = has(actor, "members.approve");
   const text = TEXT[locale];
   const prizes = useResource<Prize[]>("/admin/level-test/prizes");
   const [busy, setBusy] = useState<number | null>(null);

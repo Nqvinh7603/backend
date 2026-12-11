@@ -8,10 +8,14 @@ const admin = groups.find((group) => group.key === "admin")!;
 const visibleLabels = (permissions: string[]) => admin.items.filter((item) => canSee(item, permissions)).map((item) => item.label);
 
 describe("admin group of the main sidebar", () => {
-  it("Given an owner, Then seven pages (tabs live in each page header, not in the sidebar)", () => {
+  it("Given an owner, Then the admin pages (tabs live in each page header, not in the sidebar)", () => {
     const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage", "features.manage", "menu.manage"];
     expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Email", "Phân quyền", "Cài đặt"]);
-    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/level-test/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+  });
+
+  it("Given analytics.read, Then Level test is its own sidebar item next to Overview", () => {
+    expect(visibleLabels(["analytics.read"])).toEqual(["Tổng quan", "Kiểm tra trình độ"]);
   });
 
   it("Given an admin without features.manage or menu.manage, Then no Access item", () => {
@@ -118,6 +122,7 @@ describe("activeKey", () => {
     expect(activeKey(groups, "/admin/people/")).toBe("admin-people");
     expect(activeKey(groups, "/admin/orders")).toBe("admin-orders");
     expect(activeKey(groups, "/admin/content/status/")).toBe("admin-content");
+    expect(activeKey(groups, "/admin/level-test/attempts/")).toBe("admin-levelTest");
     expect(activeKey(groups, "/admin/settings/audit/")).toBe("admin-settings");
     expect(activeKey(groups, "/admin/unknown/")).toBe("admin");
   });

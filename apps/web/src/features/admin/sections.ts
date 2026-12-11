@@ -11,7 +11,7 @@ import { has, type Actor } from "./rbac";
 export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending";
 export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "usersOnline" | "proActive" | "revenueMonthVnd", number | null>>;
 
-export const ADMIN_AREAS = ["overview", "people", "orders", "content", "email", "access", "settings"] as const;
+export const ADMIN_AREAS = ["overview", "people", "orders", "content", "levelTest", "email", "access", "settings"] as const;
 export type AdminArea = (typeof ADMIN_AREAS)[number];
 
 // `sub`: trang con không nằm trên hàng tab (Hoạt động, Nguồn, Giới thiệu của Tổng quan); đầu trang có lối về trang gốc.
@@ -24,14 +24,18 @@ export const ADMIN_TABS = [
   { key: "activity", area: "overview", path: "/admin/activity/", permissions: ["analytics.read"], sub: true },
   { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["analytics.read"], sub: true },
   { key: "referrals", area: "overview", path: "/admin/referrals/", permissions: ["analytics.read"], sub: true },
-  // Kiểm tra trình độ (09/12/2026): bài có cờ gian lận, bảng xếp hạng tuần, giải và thu hồi giải. Mở từ khối phễu.
-  { key: "levelTest", area: "overview", path: "/admin/level-test/", permissions: ["analytics.read"], sub: true },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["orders.view", "members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
   { key: "contentStatus", area: "content", path: "/admin/content/status/", permissions: ["content.manage"] },
   // Email (07/12/2026): Tổng quan (hạn mức Resend, người nhận) · Tự động (bật/tắt, xem mẫu, gửi thử) · Chiến dịch (bản tin bài
   // mới, ưu đãi, thông báo; dời Bản tin từ Cài đặt vào đây) · Nhật ký gửi. Xem: users.read hoặc newsletter.send.
+  // Kiểm tra trình độ (11/12/2026, mục riêng ở sidebar thay cho trang con của Tổng quan): Tổng quan (số liệu theo khoảng
+  // ngày, kết quả theo chủ đề) · Bài làm (ai làm, điểm, lọc, ngăn chi tiết) · Bảng xếp hạng tuần · Giải thưởng (thu hồi được).
+  { key: "levelTest", area: "levelTest", path: "/admin/level-test/", permissions: ["analytics.read"] },
+  { key: "levelTestAttempts", area: "levelTest", path: "/admin/level-test/attempts/", permissions: ["analytics.read"] },
+  { key: "levelTestBoard", area: "levelTest", path: "/admin/level-test/board/", permissions: ["analytics.read"] },
+  { key: "levelTestPrizes", area: "levelTest", path: "/admin/level-test/prizes/", permissions: ["analytics.read"] },
   { key: "email", area: "email", path: "/admin/email/", permissions: ["users.read", "newsletter.send"] },
   { key: "emailAutomations", area: "email", path: "/admin/email/automations/", permissions: ["users.read", "newsletter.send"] },
   { key: "campaigns", area: "email", path: "/admin/email/campaigns/", permissions: ["users.read", "newsletter.send"] },
