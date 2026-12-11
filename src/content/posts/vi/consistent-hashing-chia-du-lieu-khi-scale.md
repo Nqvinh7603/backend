@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Consistent hashing và chia dữ liệu khi scale"
 description: "Vì sao chia key bằng hash % N làm gần hết key đổi chỗ khi thêm máy, vòng hash chỉ dời khoảng 1/N key thế nào, virtual node giúp tải đều ra sao, và một ConsistentHashRouter nhỏ bằng TreeMap trong Java."
 date: 2026-12-11

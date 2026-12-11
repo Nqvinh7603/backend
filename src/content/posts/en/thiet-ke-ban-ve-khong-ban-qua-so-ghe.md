@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Designing a ticketing system that never sells more seats than exist"
 description: "Concert ticketing case study: 200,000 people chase 5,000 tickets. A waiting room admits users at a steady pace, an atomic Lua hold in Redis, a conditional UPDATE in the DB as the final check, holds that expire after 10 minutes, and payments with an idempotency key."
 date: 2026-12-11

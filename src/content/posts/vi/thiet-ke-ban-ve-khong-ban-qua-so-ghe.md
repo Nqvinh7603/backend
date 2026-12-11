@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế hệ thống bán vé không bán quá số ghế"
 description: "Case study bán vé concert: 200 nghìn người tranh 5 nghìn vé. Phòng chờ cho vào theo nhịp, giữ chỗ atomic trong Redis bằng Lua, chốt vé bằng UPDATE có điều kiện trong DB, giữ chỗ hết hạn sau 10 phút và thanh toán có idempotency key."
 date: 2026-12-11

@@ -1,4 +1,5 @@
 ---
+status: hidden
 title: "Thiết kế dịch vụ hẹn giờ chạy job (delayed job) cho 10 triệu lời nhắc mỗi ngày, không mất và không chạy trùng?"
 level: senior
 access: pro
