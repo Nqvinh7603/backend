@@ -31,7 +31,9 @@ import { PlansSection } from "./pro-panel";
 import { has } from "./rbac";
 import { ReferralsBlock } from "./referrals-block";
 import { ReferralsPanel } from "./referrals-panel";
-import { LevelTestPanel } from "./level-test-panel";
+import { LevelTestAttempts } from "./level-test-attempts";
+import { LevelTestOverview } from "./level-test-overview";
+import { LevelTestBoardPanel, LevelTestPrizesPanel } from "./level-test-panel";
 import { RolesPanel } from "./roles-panel";
 import { areaOf, canOpen, isSubPage, pageHref, visibleTabs, type AdminPageKey } from "./sections";
 import { SettingsPanel } from "./settings-panel";
@@ -114,7 +116,13 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
     case "referrals":
       return <ReferralsPanel locale={locale} actor={user} />;
     case "levelTest":
-      return <LevelTestPanel locale={locale} actor={user} />;
+      return <LevelTestOverview locale={locale} />;
+    case "levelTestAttempts":
+      return <LevelTestAttempts locale={locale} actor={user} />;
+    case "levelTestBoard":
+      return <LevelTestBoardPanel locale={locale} />;
+    case "levelTestPrizes":
+      return <LevelTestPrizesPanel locale={locale} actor={user} />;
     case "people":
       return <PeopleBody locale={locale} user={user} />;
     case "orders":

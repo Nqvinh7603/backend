@@ -7,9 +7,9 @@ const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: ["comments.moderate"] };
 
 describe("areas and tabs (option A: at most two levels)", () => {
-  it("Given the admin area, Then seven sidebar pages (Access holds features and the menu)", () => {
-    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "email", "access", "settings"]);
-    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+  it("Given the admin area, Then eight sidebar pages (Access holds features and the menu; Level test has its own)", () => {
+    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "levelTest", "email", "access", "settings"]);
+    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/level-test/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
   });
 
   it("Given features.manage or menu.manage, Then only their own Access tab opens", () => {
@@ -19,9 +19,10 @@ describe("areas and tabs (option A: at most two levels)", () => {
     expect(visibleTabs(owner, "access")).toEqual(["roles", "accessAudit"]);
   });
 
-  it("Given each page, Then tabs only on Content and Settings; Activity and Sources are sub-pages of Overview", () => {
+  it("Given each page, Then People and Orders have no tab row; Activity, Sources and Referrals are sub-pages of Overview", () => {
     expect(areaTabs("overview")).toEqual(["overview"]);
-    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals", "levelTest"]);
+    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals"]);
+    expect(isSubPage("levelTest")).toBe(false);
     expect(isSubPage("referrals")).toBe(true);
     expect(isSubPage("activity")).toBe(true);
     expect(isSubPage("people")).toBe(false);
@@ -30,6 +31,15 @@ describe("areas and tabs (option A: at most two levels)", () => {
     expect(areaTabs("content")).toEqual(["moderation", "contentStatus"]);
     expect(areaTabs("settings")).toEqual(["plans", "banner", "access", "alerts", "audit", "system"]);
     expect(areaTabs("email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
+  });
+
+  it("Given analytics.read, Then Level test is its own sidebar page with four tabs (overview, attempts, board, prizes)", () => {
+    expect(areaTabs("levelTest")).toEqual(["levelTest", "levelTestAttempts", "levelTestBoard", "levelTestPrizes"]);
+    expect(areaPath("levelTest")).toBe("/admin/level-test/");
+    expect(pagePath("levelTestAttempts")).toBe("/admin/level-test/attempts/");
+    expect(visibleTabs({ id: 7, permissions: ["analytics.read"] }, "levelTest")).toHaveLength(4);
+    expect(visibleTabs(moderator, "levelTest")).toEqual([]);
+    expect(areaPermissions("levelTest")).toEqual(["analytics.read"]);
   });
 
   it("Given newsletter.send or users.read, Then every Email tab (writing is checked per action); old newsletter URLs land on Campaigns", () => {

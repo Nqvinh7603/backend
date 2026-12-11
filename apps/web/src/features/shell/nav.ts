@@ -71,6 +71,7 @@ const ADMIN_ICONS: Record<AdminArea, LucideIcon> = {
   people: Users,
   orders: ReceiptText,
   content: FileText,
+  levelTest: Gauge,
   email: Mail,
   access: KeyRound,
   settings: Settings,
