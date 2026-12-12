@@ -10,7 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** content_reference (V66): reference answers pushed by the web app. */
+/** content_reference (V67): reference answers pushed by the web app. */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ReferenceRepository {
