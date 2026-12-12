@@ -59,7 +59,7 @@ class BannerTest extends IntegrationTestSupport {
 		// Given a row as V22 / an older API writes it (no audiences column in the insert)
 		jdbc.update("insert into site_banner (text_vi, text_en, active) values ('Cũ', 'Old', true)");
 		clearCaches();
-		// Then the V67 default is all four audiences, and a save without audiences keeps everyone too
+		// Then the V65 default is all four audiences, and a save without audiences keeps everyone too
 		assertThat(jdbc.queryForObject("select array_to_string(audiences, ',') from site_banner", String.class))
 			.isEqualTo("GUEST,FREE,PRO,MAX");
 		mvc.perform(get("/api/banners")).andExpect(jsonPath("$.banners[0].audiences").value(org.hamcrest.Matchers
