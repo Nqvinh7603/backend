@@ -21,7 +21,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * bug_report and bug_report_screenshot (V67). The member's name and email are read with a join on app_user (the admin
+ * bug_report and bug_report_screenshot (V66). The member's name and email are read with a join on app_user (the admin
  * list shows who sent it), like the admin summary reads other tables straight. ip_hash is written, never read back out.
  */
 @Repository
