@@ -21,6 +21,7 @@ import { CommunityLink } from "@/features/community/community-link";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
+import { policyPath } from "@/features/pro/policy";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
@@ -51,6 +52,7 @@ const COPYRIGHT: Record<Locale, string> = {
 };
 const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: "Footer links" };
 const PLANS_LABEL: Record<Locale, string> = { vi: "Gói Pro", en: "Pro plans" };
+const POLICY_LABEL: Record<Locale, string> = { vi: "Chính sách gói", en: "Plan policy" };
 const CONTRIBUTE_LABEL: Record<Locale, string> = { vi: "Đóng góp", en: "Contribute" };
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
@@ -168,6 +170,9 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
             </Link>
             <Link href={localePath(locale, "/pro/")} aria-current={pathname.startsWith("/pro") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {PLANS_LABEL[locale]}
+            </Link>
+            <Link href={policyPath(locale)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
+              {POLICY_LABEL[locale]}
             </Link>
             <CommunityLink surface="footer" newTabLabel={communityStrings(locale).newTab} className="inline-flex min-h-6 items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline">
               <MessagesSquare className="size-3.5" aria-hidden="true" />

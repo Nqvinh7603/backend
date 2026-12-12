@@ -424,24 +424,30 @@ public class PaymentRepository {
 
 	/**
 	 * The member's CONFIRMED Pro orders among {@code ids} that may be credited to Max ({@code MaxCredit}): Pro time
-	 * plans only (no notebook, no combo, no lifetime plan), by id.
+	 * plans and the Pro + notebooks combo (no notebook plan, no lifetime plan), by id. A combo counts for its Pro
+	 * portion only ({@link MaxCredit.PaidPro#comboShare}), split with the given list prices.
 	 */
-	public java.util.Map<Long, MaxCredit.PaidPro> paidPro(long userId, List<Long> ids) {
+	public java.util.Map<Long, MaxCredit.PaidPro> paidPro(long userId, List<Long> ids, int comboProListVnd,
+			int comboNotebooksListVnd) {
 		java.util.Map<Long, MaxCredit.PaidPro> out = new java.util.HashMap<>();
 		if (ids.isEmpty()) {
 			return out;
 		}
 		jdbc.sql("""
-				select o.id, o.code, o.amount_vnd, o.months, o.days from payment_order o
+				select o.id, o.code, o.amount_vnd, o.months, o.days, o.plan_code = :combo as combo from payment_order o
 				left join pro_plan p on p.code = o.plan_code
 				where o.user_id = :userId and o.id in (:ids) and o.status = 'CONFIRMED' and o.tier = 'PRO'
-				  and o.notebook is null and coalesce(p.lifetime, false) = false
+				  and (o.notebook is null or o.plan_code = :combo) and coalesce(p.lifetime, false) = false
 				""")
 			.param("userId", userId)
 			.param("ids", ids)
+			.param("combo", ProCombo.CODE)
 			.query((org.springframework.jdbc.core.RowCallbackHandler) rs -> out.put(rs.getLong("id"),
-					new MaxCredit.PaidPro(rs.getLong("id"), rs.getString("code"), rs.getInt("amount_vnd"),
-							rs.getInt("months"), rs.getInt("days"))));
+					rs.getBoolean("combo")
+							? MaxCredit.PaidPro.combo(rs.getLong("id"), rs.getString("code"), rs.getInt("amount_vnd"),
+									rs.getInt("months"), rs.getInt("days"), comboProListVnd, comboNotebooksListVnd)
+							: new MaxCredit.PaidPro(rs.getLong("id"), rs.getString("code"), rs.getInt("amount_vnd"),
+									rs.getInt("months"), rs.getInt("days"))));
 		return out;
 	}
 

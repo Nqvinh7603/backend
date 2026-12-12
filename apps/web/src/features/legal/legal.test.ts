@@ -15,8 +15,8 @@ describe("legal pages", () => {
     for (const kind of ["terms", "privacy"] as const) {
       const vi = legalDoc("vi", kind);
       const en = legalDoc("en", kind);
-      expect(vi.updated).toBe("Cập nhật: 08/12/2026");
-      expect(en.updated).toContain("8 December 2026");
+      expect(vi.updated).toBe("Cập nhật: 12/12/2026");
+      expect(en.updated).toContain("12 December 2026");
       expect(vi.body.match(/^## /gm)?.length).toBe(en.body.match(/^## /gm)?.length);
     }
   });
@@ -101,5 +101,10 @@ describe("Pro sections", () => {
     for (const text of ["13 December 2026", "19,000 VND", "45,000 VND", "109,000 VND", "199,000 VND", "299,000 VND", "24 hours", "7 days", "handled individually", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
     // Không hứa hoàn tiền vô điều kiện, không hứa thời gian trả lời.
     for (const body of [vi, en]) expect(body).not.toMatch(/24h|48h|48 giờ|48 hours|không cần lý do|no questions asked/);
+    // Không cam kết hoàn tiền (chủ dự án 12/12/2026), và trỏ sang trang Chính sách gói.
+    expect(vi).toContain("không cam kết hoàn tiền");
+    expect(en).toContain("does not promise refunds");
+    expect(vi).toContain("](/pro/chinh-sach/)");
+    expect(en).toContain("](/en/pro/policy/)");
   });
 });

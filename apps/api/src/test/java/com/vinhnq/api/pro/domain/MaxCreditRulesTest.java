@@ -87,7 +87,7 @@ class MaxCreditRulesTest {
 
 	@Test
 	void givenPaidRowOfAnOrderNotInThePaidList_thenNoCredit() {
-		// Combo, lifetime plan or unconfirmed order: the repository leaves it out of the paid list.
+		// Lifetime plan or unconfirmed order: the repository leaves it out of the paid list.
 		assertThat(MaxCredit.of(List.of(paid(1, days(-10), days(80))), NOW, Map.of(), false).isEmpty()).isTrue();
 	}
 
@@ -176,6 +176,66 @@ class MaxCreditRulesTest {
 		assertThat(keep.resumesAt()).isEqualTo(plusMonths(NOW, 1));
 		assertThat(AccessTimeline.keepAfterUpgrade(List.of(paid(1, days(-10), days(80))), NOW, 1, 0, Set.of(1L)))
 			.isNull();
+	}
+
+	// --- Pro + notebooks combo: only the Pro portion counts -------------------------------------------------------
+
+	private static final long COMBO_ORDER = 777;
+
+	/** COMBO_3M_NB_ALL paid 179.000đ; list prices PRO_3M 109.000đ, NB_ALL 99.000đ. */
+	private static final MaxCredit.PaidPro COMBO = MaxCredit.PaidPro.combo(COMBO_ORDER, "SRCOMBO", 179_000, 3, 0,
+			109_000, 99_000);
+
+	private static Entitlement comboRow(long id, Instant start, Instant end) {
+		return new Entitlement(id, 7, EntitlementSource.PAYMENT, start, end, null, null, COMBO_ORDER, start, null,
+				PlanTier.PRO);
+	}
+
+	@Test
+	void givenComboPrices_whenSplit_thenProPortionIsPaidTimesProListOverBothLists() {
+		// 179.000 × 109.000 ÷ 208.000 = 93.802,9 → 93.802đ.
+		assertThat(MaxCredit.PaidPro.comboShare(179_000, 109_000, 99_000)).isEqualTo(93_802);
+		assertThat(COMBO.amountVnd()).isEqualTo(93_802);
+		assertThat(COMBO.combo()).isTrue();
+		// Unknown Pro list price: nothing to credit; unknown notebooks price: the whole combo counts as Pro.
+		assertThat(MaxCredit.PaidPro.comboShare(179_000, 0, 99_000)).isZero();
+		assertThat(MaxCredit.PaidPro.comboShare(179_000, 109_000, 0)).isEqualTo(179_000);
+		assertThat(MaxCredit.PaidPro.comboShare(0, 109_000, 99_000)).isZero();
+	}
+
+	@Test
+	void givenComboBought10DaysAgo_whenMaxNow_thenProPortionProratedLikePaidPro() {
+		Entitlement pro = comboRow(1, days(-10), plusMonths(days(-10), 3));
+
+		MaxCredit credit = MaxCredit.of(List.of(pro), NOW, Map.of(COMBO_ORDER, COMBO), false);
+
+		// 93.802 × 80 ÷ 90 = 83.379đ; Max 3 tháng at the launch price 174.000đ → 90.621đ.
+		assertThat(credit.valueVnd()).isEqualTo(83_379);
+		assertThat(credit.days()).isEqualTo(80);
+		assertThat(credit.fromCombo()).isTrue();
+		assertThat(credit.parts()).singleElement()
+			.isEqualTo(new MaxCredit.Part(1, COMBO_ORDER, "SRCOMBO", 93_802, 80, 90, 83_379, true));
+		assertThat(credit.apply(174_000)).isEqualTo(90_621);
+	}
+
+	@Test
+	void givenPaidProAndCombo_thenBothCredited_onlyComboPartMarked() {
+		Entitlement pro = paid(1, days(-10), plusMonths(days(-10), 3));
+		Entitlement combo = comboRow(2, plusMonths(days(-10), 3), plusMonths(plusMonths(days(-10), 3), 3));
+
+		MaxCredit credit = MaxCredit.of(List.of(pro, combo), NOW, Map.of(PAID_ORDER, ORDERS.get(PAID_ORDER),
+				COMBO_ORDER, COMBO), false);
+
+		assertThat(credit.entitlementIds()).containsExactly(1L, 2L);
+		assertThat(credit.parts()).extracting(MaxCredit.Part::combo).containsExactly(false, true);
+		// The queued combo is untouched so far: its whole Pro portion counts.
+		assertThat(credit.valueVnd()).isEqualTo(70_222 + 93_802);
+	}
+
+	@Test
+	void givenComboAndLifetimePro_thenNoCredit() {
+		assertThat(MaxCredit.of(List.of(comboRow(1, days(-10), days(80))), NOW, Map.of(COMBO_ORDER, COMBO), true))
+			.isEqualTo(MaxCredit.NONE);
 	}
 
 }

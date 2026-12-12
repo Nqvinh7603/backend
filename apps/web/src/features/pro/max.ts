@@ -30,7 +30,7 @@ export function maxStrings(locale: Locale) {
         compare: "So sánh Pro và Max",
         tagline: "Mọi bài Review PR, mọi lab xử lý sự cố, huy hiệu kỹ năng trên hồ sơ. Gồm luôn mọi thứ của Pro.",
         onTop: "Chạy trên Pro: Pro trả phí còn lại được trừ vào giá Max; Pro tặng được giữ, chạy tiếp khi Max hết.",
-        credit: (price: string, days: number, used: string, pay: string) => `Giá Max ${price} → trừ Pro còn lại ${days} ngày (−${used}) → Bạn trả ${pay}.`,
+        credit: (price: string, days: number, used: string, pay: string, combo = false) => `Giá Max ${price} → trừ ${combo ? "phần Pro trong combo còn lại" : "Pro còn lại"} ${days} ngày (−${used}) → Bạn trả ${pay}.`,
         creditForfeited: "Phần dư không hoàn.",
         keep: (days: number, from: string) => `Pro còn ${days} ngày của bạn được giữ, chạy tiếp từ ${from}.`,
         keepLifetime: (from: string) => `Pro trọn đời của bạn được giữ nguyên, chạy tiếp từ ${from}.`,
@@ -55,7 +55,7 @@ export function maxStrings(locale: Locale) {
         compare: "Compare Pro and Max",
         tagline: "Every Review PR exercise, every incident lab, skill badges on your profile. Includes everything in Pro.",
         onTop: "Runs on top of Pro: your remaining paid Pro comes off the Max price; gifted Pro is kept and resumes when Max ends.",
-        credit: (price: string, days: number, used: string, pay: string) => `Max price ${price} → minus your remaining Pro, ${days === 1 ? "1 day" : `${days} days`} (−${used}) → You pay ${pay}.`,
+        credit: (price: string, days: number, used: string, pay: string, combo = false) => `Max price ${price} → minus ${combo ? "the Pro part of your combo left" : "your remaining Pro"}, ${days === 1 ? "1 day" : `${days} days`} (−${used}) → You pay ${pay}.`,
         creditForfeited: "The rest is not refunded.",
         keep: (days: number, from: string) => `Your remaining ${days === 1 ? "1 day" : `${days} days`} of Pro are kept and resume on ${from}.`,
         keepLifetime: (from: string) => `Your lifetime Pro is kept and resumes on ${from}.`,
@@ -88,14 +88,15 @@ export function creditBreakdown(credit: MaxCredit | null | undefined, price: num
   if (!credit || credit.valueVnd <= 0 || credit.days <= 0) return null;
   const pay = price <= MIN_PRICE_VND ? price : Math.max(MIN_PRICE_VND, price - credit.valueVnd);
   const used = price - pay;
-  return used > 0 ? { price, days: credit.days, used, pay, forfeited: credit.valueVnd - used } : null;
+  return used > 0 ? { price, days: credit.days, used, pay, forfeited: credit.valueVnd - used, combo: credit.combo === true } : null;
 }
 
 // "Giá Max 174.000đ → trừ Pro còn lại 80 ngày (−70.222đ) → Bạn trả 103.778đ." (+ "Phần dư không hoàn." khi có dư).
+// Pro đến từ combo Pro + sổ tay (credit.combo): "trừ phần Pro trong combo còn lại…" (chỉ phần Pro được quy đổi, sổ tay giữ nguyên).
 export function creditLine(locale: Locale, breakdown: ReturnType<typeof creditBreakdown>) {
   if (!breakdown) return null;
   const m = maxStrings(locale);
-  const line = m.credit(formatVnd(breakdown.price), breakdown.days, formatVnd(breakdown.used), formatVnd(breakdown.pay));
+  const line = m.credit(formatVnd(breakdown.price), breakdown.days, formatVnd(breakdown.used), formatVnd(breakdown.pay), breakdown.combo);
   return breakdown.forfeited > 0 ? `${line} ${m.creditForfeited}` : line;
 }
 

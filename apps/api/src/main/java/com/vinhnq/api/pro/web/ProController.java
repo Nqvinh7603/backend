@@ -97,16 +97,18 @@ class ProController {
 	 * Paid Pro credited to this Max plan (owner decision 12/12/2026, {@code MaxCredit}): {@code days} of paid Pro worth
 	 * {@code valueVnd}; {@code usedVnd} of it comes off {@code priceVnd} (the Max price after its best discount), so the
 	 * member pays {@code payVnd}; {@code forfeitedVnd} is lost to the minimum price ("phần dư không hoàn"). The credited
-	 * Pro is used up when the order is paid. Null when there is nothing to credit (no paid Pro, lifetime Pro, Pro plans).
+	 * Pro is used up when the order is paid. {@code combo}: some of it is the Pro portion of a Pro + notebooks combo
+	 * (the notebooks stay). Null when there is nothing to credit (no paid Pro, lifetime Pro, Pro plans).
 	 */
-	record CreditBody(long days, int valueVnd, int priceVnd, int usedVnd, int payVnd, int forfeitedVnd) {
+	record CreditBody(long days, int valueVnd, int priceVnd, int usedVnd, int payVnd, int forfeitedVnd,
+			boolean combo) {
 
 		static CreditBody of(PaymentService.MaxUpgrade u) {
 			if (u == null || u.credit().isEmpty()) {
 				return null;
 			}
 			return new CreditBody(u.credit().days(), u.credit().valueVnd(), u.priceVnd(), u.usedVnd(), u.payVnd(),
-					u.credit().valueVnd() - u.usedVnd());
+					u.credit().valueVnd() - u.usedVnd(), u.credit().fromCombo());
 		}
 
 	}
