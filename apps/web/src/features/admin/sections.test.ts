@@ -21,7 +21,7 @@ describe("areas and tabs (option A: at most two levels)", () => {
 
   it("Given each page, Then People and Orders have no tab row; Activity, Sources and Referrals are sub-pages of Overview", () => {
     expect(areaTabs("overview")).toEqual(["overview"]);
-    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals"]);
+    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals", "aiSpend"]);
     expect(isSubPage("levelTest")).toBe(false);
     expect(isSubPage("referrals")).toBe(true);
     expect(isSubPage("activity")).toBe(true);

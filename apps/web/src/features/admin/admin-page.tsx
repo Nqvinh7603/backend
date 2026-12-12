@@ -32,6 +32,7 @@ import { PlansSection } from "./pro-panel";
 import { has } from "./rbac";
 import { ReferralsBlock } from "./referrals-block";
 import { ReferralsPanel } from "./referrals-panel";
+import { AiSpendPanel } from "./ai-spend-panel";
 import { LevelTestAttempts } from "./level-test-attempts";
 import { LevelTestBank } from "./level-test-bank";
 import { LevelTestOverview } from "./level-test-overview";
@@ -115,6 +116,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
           <ReferralsBlock locale={locale} />
         </div>
       );
+    case "aiSpend":
+      return <AiSpendPanel locale={locale} actor={user} />;
     case "referrals":
       return <ReferralsPanel locale={locale} actor={user} />;
     case "levelTest":

@@ -6,6 +6,7 @@
 |_Services_
 
 * `c.v.a.c.application.CdnPurgeDispatcher`
+* `c.v.a.c.application.ContentReferences`
 * `c.v.a.c.application.ContentStatusService`
 
 _Configuration properties_
