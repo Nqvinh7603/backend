@@ -1,0 +1,11 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.duel`
+|Bean references
+|* `c.v.a.c.application.ContentStatusService` (in Content)
+* `c.v.a.s.ratelimit.RateLimiter` (in Shared)
+* `c.v.a.s.security.MemberAlias` (in Shared)
+* `c.v.a.a.application.FeatureFlags` (in Access)
+* `c.v.a.s.config.AppProperties` (in Shared)
+|===

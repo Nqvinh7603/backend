@@ -74,14 +74,27 @@ public class RateLimiter {
 
 	/** Takes a token or throws 429 with Retry-After. */
 	public void require(Limit limit, String subject) {
-		Decision d = take(limit, subject);
+		require(limit, subject, false);
+	}
+
+	/** {@link #require(Limit, String)}, also limited without Redis when {@code strict} (see {@link #take(Limit, String, boolean)}). */
+	public void require(Limit limit, String subject, boolean strict) {
+		Decision d = take(limit, subject, strict);
 		if (!d.allowed()) {
 			throw new TooManyRequestsException("Too many requests; try again shortly", d.retryAfter());
 		}
 	}
 
 	public Decision take(Limit limit, String subject) {
-		if (!enabled) {
+		return take(limit, subject, false);
+	}
+
+	/**
+	 * {@code strict}: also limit while REDIS_URL is unset (per-instance bucket in memory), for features whose limit is
+	 * part of their design (quiz duel rooms and answers) rather than an extra.
+	 */
+	public Decision take(Limit limit, String subject, boolean strict) {
+		if (!enabled && !strict) {
 			return new Decision(true, Duration.ZERO, false);
 		}
 		String key = PREFIX + limit.name() + ":" + subject;

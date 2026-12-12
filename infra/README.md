@@ -102,6 +102,7 @@ Lưu ý: rollback không hoàn tác migration. Vì quy tắc expand/contract, AP
 - Đổi biến môi trường của api/web trong `~/sob/.env`: `infra/deploy.sh switch api|web` để áp dụng không downtime.
 - Đổi cấu hình Traefik hoặc tunnel trong `compose.yml` làm container đó dựng lại (vài giây gián đoạn); các lần deploy app bình thường không đụng tới.
 - `infra/deploy.sh routes`: viết lại `routes.yml` theo màu đang chạy.
+- WebSocket (`/api/ws/**`, "Đấu nhanh 1v1"): route `api-ws` trên cửa `web` đi thẳng tới api (không qua rewrite của Next.js). Có sẵn sau lần deploy api kế tiếp, hoặc chạy `infra/deploy.sh routes` một lần. Cloudflare Tunnel và Traefik chuyển WebSocket không cần cấu hình thêm; Cloudflare đóng kết nối im lặng quá 100 s nên client ping mỗi 25 s.
 
 ## Kiểm thử ở máy
 

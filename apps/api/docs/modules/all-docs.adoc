@@ -77,6 +77,10 @@ include::module-settings.adoc[]
 plantuml::module-credentials.puml[,,format=svg]
 include::module-credentials.adoc[]
 
+== Duel
+plantuml::module-duel.puml[,,format=svg]
+include::module-duel.adoc[]
+
 == Pro
 plantuml::module-pro.puml[,,format=svg]
 include::module-pro.adoc[]

@@ -152,6 +152,10 @@ app:
     connect-timeout: 500ms
     command-timeout: 200ms
     open-for: 10s
+  # "Đấu nhanh 1v1" (quiz duel, flag quiz_duel): rooms in Redis when REDIS_URL is set (shared by blue/green; Redis down =
+  # duels paused with a message), else in this instance's memory. Defaults in DuelProperties (5 questions, 15 s each,
+  # 20 s reconnect grace, rooms 10 min waiting / 30 min max, 20 rooms per member per hour).
+  duel: {}
   cookie-secure: ${COOKIE_SECURE:true}
   owner-emails: ${OWNER_EMAILS:}
   mail:

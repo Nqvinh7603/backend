@@ -93,6 +93,13 @@ http:
       rule: "PathPrefix(\`/\`)"
       service: api
       middlewares: [same-headers]
+    # WebSocket của "Đấu nhanh 1v1" (/api/ws/duel): không dựa vào rewrite /api/* của Next.js cho upgrade
+    # (không được đảm bảo), nên trên cửa web (tunnel đi vào) đường này đi thẳng tới api. Traefik tự chuyển upgrade WebSocket; luật dài hơn nên ưu tiên hơn "/".
+    api-ws:
+      entryPoints: [web]
+      rule: "PathPrefix(\`/api/ws/\`)"
+      service: api
+      middlewares: [same-headers]
   middlewares:
     # Bỏ các header chỉ Traefik thêm, để app nhận đúng những gì nó nhận trước khi có Traefik.
     same-headers:
