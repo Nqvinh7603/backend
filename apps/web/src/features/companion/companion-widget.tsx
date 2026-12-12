@@ -1,15 +1,18 @@
 "use client";
 
-import { ArrowRight, Bug, EyeOff, Lightbulb, MessageSquareWarning, Swords, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Bug, EyeOff, Lightbulb, MessageSquareWarning, Swords, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { api } from "@/features/api/client";
 import { useCurrentUser, useFeatures } from "@/features/auth/current-user";
 import { challengeTitle, type ChallengeToday } from "@/features/challenge/challenge";
 import { useMenu } from "@/features/shell/menu-provider";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { AskOttoChat, askOtto } from "./ask-otto-chat";
+import { MAX_QUESTION } from "./ask-otto";
 import { companionActions, dayPart, isHiddenRoute, pickDaily, shouldAnimateEntrance, type DayPart } from "./companion";
 import { FeedbackDialog } from "./feedback-dialog";
 import { installErrorRing } from "./feedback";
@@ -39,6 +42,16 @@ type Moment = { part: DayPart; tip: string };
 function Companion({ locale }: { locale: Locale }) {
   const t = companionStrings(locale);
   const [isOpen, setOpen] = useState(false);
+  // "Hỏi Otto": khung chat thay nội dung bảng (máy tính) hoặc mở tấm che toàn màn hình (điện thoại, < 640px).
+  const [view, setView] = useState<"home" | "chat">("home");
+  const isSmall = useIsSmall();
+  const { user } = useCurrentUser();
+  const isSheet = view === "chat" && isSmall;
+  function openChat(question?: string) {
+    setView("chat");
+    if (isSmall) setOpen(false);
+    if (question && user) void askOtto(question, locale);
+  }
   // Hiện nhẹ một lần mỗi phiên; giờ và mẹo trong ngày đọc sau khi gắn (không đọc đồng hồ lúc render ở server).
   const [isEntering, setEntering] = useState(false);
   const [moment, setMoment] = useState<Moment | null>(null);
@@ -81,14 +94,20 @@ function Companion({ locale }: { locale: Locale }) {
           </button>
         </PopoverAnchor>
       </div>
-      <PopoverContent side="top" align="end" sideOffset={10} aria-label={t.panelLabel} className="w-80 p-0">
-        {isOpen && <Panel locale={locale} moment={moment} onClose={() => setOpen(false)} />}
+      <PopoverContent side="top" align="end" sideOffset={10} aria-label={view === "chat" ? t.ask.title : t.panelLabel} className={cn("p-0", view === "chat" && !isSmall ? "flex h-[min(36rem,calc(100dvh-8rem))] w-[24rem] flex-col" : "w-80")}>
+        {isOpen && (view === "chat" && !isSmall ? <AskOttoChat locale={locale} onBack={() => setView("home")} onClose={() => setOpen(false)} className="h-full" /> : <Panel locale={locale} moment={moment} onClose={() => setOpen(false)} onAsk={openChat} />)}
       </PopoverContent>
+      <Sheet open={isSheet} onOpenChange={(open) => !open && setView("home")}>
+        <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} className="h-[100dvh] gap-0 p-0">
+          <SheetTitle className="sr-only">{t.ask.title}</SheetTitle>
+          {isSheet && <AskOttoChat locale={locale} onClose={() => setView("home")} className="h-full" />}
+        </SheetContent>
+      </Sheet>
     </Popover>
   );
 }
 
-function Panel({ locale, moment, onClose }: { locale: Locale; moment: Moment | null; onClose: () => void }) {
+function Panel({ locale, moment, onClose, onAsk }: { locale: Locale; moment: Moment | null; onClose: () => void; onAsk: (question?: string) => void }) {
   const t = companionStrings(locale);
   const { user } = useCurrentUser();
   const features = useFeatures();
@@ -112,6 +131,8 @@ function Panel({ locale, moment, onClose }: { locale: Locale; moment: Moment | n
           <X className="size-4" />
         </button>
       </div>
+
+      {features?.askOtto === true && <AskEntry locale={locale} onAsk={onAsk} />}
 
       {challenge ? (
         <Link href={localePath(locale, "/thu-thach/")} onClick={onClose} className="group flex items-start gap-3 border-b border-border px-4 py-3 hover:bg-item-hover">
@@ -169,6 +190,48 @@ function Panel({ locale, moment, onClose }: { locale: Locale; moment: Moment | n
       </div>
     </div>
   );
+}
+
+// Ô "Hỏi Otto" ở đầu bảng: gõ rồi Enter mở khung chat và gửi luôn (khách: mở khung chat với lời mời đăng nhập).
+function AskEntry({ locale, onAsk }: { locale: Locale; onAsk: (question?: string) => void }) {
+  const t = companionStrings(locale).ask;
+  const [draft, setDraft] = useState("");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onAsk(draft.trim() || undefined);
+      }}
+      className="flex items-center gap-2 border-b border-border px-4 py-3"
+    >
+      <label htmlFor="ask-otto-entry" className="sr-only">
+        {t.title}
+      </label>
+      <input
+        id="ask-otto-entry"
+        value={draft}
+        maxLength={MAX_QUESTION}
+        placeholder={`${t.title}: ${t.placeholder}`}
+        onChange={(event) => setDraft(event.target.value)}
+        className="h-9 min-w-0 flex-1 border border-input bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      />
+      <button type="submit" aria-label={t.send} title={t.send} className="flex size-9 shrink-0 cursor-pointer items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+        <ArrowUp className="size-4" aria-hidden="true" />
+      </button>
+    </form>
+  );
+}
+
+const SMALL = "(max-width: 639px)";
+
+function subscribeSmall(listener: () => void) {
+  const query = window.matchMedia(SMALL);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+
+function useIsSmall() {
+  return useSyncExternalStore(subscribeSmall, () => window.matchMedia(SMALL).matches, () => false);
 }
 
 // Thử thách hôm nay (GET /api/challenge/today, công khai, có cache): chỉ hỏi khi mở bảng. Lỗi hay không có thì dùng mẹo.

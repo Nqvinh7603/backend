@@ -116,6 +116,7 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 - **Cloudflare** đứng trước site (CDN, chống tấn công), nên xử lý địa chỉ IP và thông tin của mọi lượt truy cập theo chính sách của Cloudflare.
 - **Google** xử lý việc đăng nhập Google và gửi email. Ảnh đại diện Google của bạn được tải thẳng từ máy chủ của Google.
 - **Anthropic** (Claude): khi bạn dùng Phỏng vấn với AI chấm, câu hỏi, đáp án của SteelReed và câu trả lời bạn gõ được gửi tới API của Anthropic để chấm. Site không gửi tên, email hay mã tài khoản của bạn. Câu trả lời và kết quả chấm được lưu trong lịch sử của bạn; bạn tự xoá được từng lượt ở trang Phỏng vấn với AI chấm (xoá tài khoản cũng xoá hết).
+- **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày để quản trị viên xem mẫu ẩn danh nhằm cải thiện chất lượng, rồi tự xoá (xoá tài khoản cũng xoá ngay).
 
 ## Lưu bao lâu
 
@@ -251,6 +252,7 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 - **Cloudflare** sits in front of the site (CDN, attack protection), so it processes the IP address and request details of every visit under Cloudflare's own policies.
 - **Google** handles Google sign-in and sends email. Your Google profile picture loads directly from Google's servers.
 - **Anthropic** (Claude): when you use the AI-graded mock interview, the question, SteelReed's answer and the answer you type are sent to Anthropic's API for grading. The site sends no name, email or account ID. Your answers and their grading are kept in your history; you can delete each interview on the AI-graded mock interview page (deleting your account removes them all).
+- **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days so admins can review anonymous samples to improve quality, then deleted automatically (deleting your account deletes them at once).
 
 ## How long data is kept
 

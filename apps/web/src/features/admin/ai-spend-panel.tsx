@@ -11,7 +11,11 @@ import { errorMessage, useResource } from "./use-resource";
 // Phỏng vấn thử với AI chấm (12/12/2026): chi tiêu Claude tháng này so với trần (analytics.read) và công tắc tạm dừng
 // (features.manage). Tạm dừng: không chấm câu mới, lịch sử vẫn xem được. Trần tháng / ngày nằm trong cấu hình API.
 type TopUser = { userId: number; email?: string | null; name?: string | null; calls: number; costUsd: number };
-export type AiSpend = { month: string; costUsd: number; capUsd: number; todayUsd: number; dailyCapUsd: number; calls: number; averageUsd: number; refusals: number; paused: boolean; configured: boolean; model: string; topUsers: TopUser[] };
+// chat: phần "Hỏi Otto" (Claude Haiku) trong tổng trên, có trần ngày riêng để không lấn phần chấm bài.
+type ChatSpend = { model: string; calls: number; refusals: number; costUsd: number; todayUsd: number; dailyCapUsd: number };
+export type AiSpend = { month: string; costUsd: number; capUsd: number; todayUsd: number; dailyCapUsd: number; calls: number; averageUsd: number; refusals: number; paused: boolean; configured: boolean; model: string; topUsers: TopUser[]; chat?: ChatSpend };
+// GET /api/admin/ai-interview/otto-samples: hỏi đáp gần đây (giữ 30 ngày), không có thông tin tài khoản.
+type OttoSample = { id: number; lang: string; tier: string; question: string; answer?: string | null; sources: string; outcome: string; createdAt: string };
 
 const TEXT = {
   vi: {
@@ -34,6 +38,13 @@ const TEXT = {
     cost: "Chi phí",
     empty: "Chưa có lượt gọi nào tháng này.",
     error: "Chưa tải được số liệu.",
+    chat: "Hỏi Otto",
+    chatNote: "Nằm trong tổng ở trên; trần ngày riêng của chat",
+    samples: "Hỏi đáp gần đây (ẩn danh, giữ 30 ngày)",
+    samplesEmpty: "Chưa có câu hỏi nào.",
+    question: "Câu hỏi",
+    answer: "Trả lời",
+    outcome: "Kết quả",
   },
   en: {
     month: "This month",
@@ -55,6 +66,13 @@ const TEXT = {
     cost: "Cost",
     empty: "No calls this month yet.",
     error: "Could not load the numbers.",
+    chat: "Ask Otto",
+    chatNote: "Included in the totals above; chat's own daily cap",
+    samples: "Recent questions (anonymous, kept 30 days)",
+    samplesEmpty: "No questions yet.",
+    question: "Question",
+    answer: "Answer",
+    outcome: "Outcome",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -107,6 +125,19 @@ export function AiSpendPanel({ locale, actor }: { locale: Locale; actor: Current
         )}
         {saveError && <p className="text-ui text-destructive">{saveError}</p>}
       </section>
+      {data.chat && (
+        <section className="grid gap-3">
+          <h2 className="text-ui font-semibold text-foreground">
+            {t.chat} <span className="font-normal text-muted-foreground">· {data.chat.model}</span>
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Stat label={t.month} value={usd(data.chat.costUsd, 3)} note={t.chatNote} />
+            <Stat label={t.today} value={usd(data.chat.todayUsd, 3)} note={`${t.of} ${usd(data.chat.dailyCapUsd, 0)}`} />
+            <Stat label={t.calls} value={String(data.chat.calls)} note={`${t.refusals}: ${data.chat.refusals}`} />
+          </div>
+          <OttoSamples locale={locale} />
+        </section>
+      )}
       <section className="grid gap-3">
         <h2 className="text-ui font-semibold text-foreground">{t.top}</h2>
         <div className="overflow-x-auto border border-border bg-card">
@@ -138,6 +169,35 @@ export function AiSpendPanel({ locale, actor }: { locale: Locale; actor: Current
         </div>
       </section>
     </div>
+  );
+}
+
+function OttoSamples({ locale }: { locale: Locale }) {
+  const t = TEXT[locale];
+  const { data } = useResource<OttoSample[]>("/admin/ai-interview/otto-samples?limit=20");
+  return (
+    <details className="border border-border bg-card">
+      <summary className="cursor-pointer px-5 py-3 text-ui text-foreground">{t.samples}</summary>
+      <div className="grid gap-3 border-t border-border p-5">
+        {data && data.length === 0 && <p className="text-ui text-muted-foreground">{t.samplesEmpty}</p>}
+        {data?.map((sample) => (
+          <article key={sample.id} className="grid gap-1 border-b border-border pb-3 last:border-b-0 last:pb-0">
+            <p className="text-meta text-muted-foreground">
+              {new Date(sample.createdAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB")} · {sample.lang} · {sample.tier} · {t.outcome}: {sample.outcome}
+            </p>
+            <p className="text-ui text-foreground">
+              <span className="font-medium">{t.question}:</span> {sample.question}
+            </p>
+            {sample.answer && (
+              <p className="text-ui whitespace-pre-wrap text-muted-foreground">
+                <span className="font-medium text-foreground">{t.answer}:</span> {sample.answer}
+              </p>
+            )}
+            {sample.sources && <p className="text-meta break-all text-muted-foreground">{sample.sources}</p>}
+          </article>
+        ))}
+      </div>
+    </details>
   );
 }
 

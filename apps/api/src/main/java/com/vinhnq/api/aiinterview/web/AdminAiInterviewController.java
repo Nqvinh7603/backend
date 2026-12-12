@@ -2,6 +2,8 @@ package com.vinhnq.api.aiinterview.web;
 
 import com.vinhnq.api.aiinterview.application.AiAdminService;
 import com.vinhnq.api.aiinterview.domain.AiSpend;
+import com.vinhnq.api.aiinterview.domain.OttoSample;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -47,6 +49,16 @@ class AdminAiInterviewController {
 			.body(SpendBody.of(admin.pause(currentUser.actor(principal), body != null && body.paused())));
 	}
 
+	/** Recent "Hỏi Otto" exchanges (kept 30 days), newest first, with no account detail. */
+	@GetMapping("/otto-samples")
+	@PreAuthorize("hasAuthority('PERM_analytics.read')")
+	ResponseEntity<List<OttoSample>> ottoSamples(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(defaultValue = "0") long before, @RequestParam(defaultValue = "30") int limit) {
+		return ResponseEntity.ok()
+			.cacheControl(CacheControl.noStore())
+			.body(admin.ottoSamples(currentUser.actor(principal), before, limit));
+	}
+
 	record PauseBody(boolean paused) {
 	}
 
@@ -55,7 +67,8 @@ class AdminAiInterviewController {
 
 	record SpendBody(LocalDate month, BigDecimal costUsd, BigDecimal capUsd, BigDecimal todayUsd,
 			BigDecimal dailyCapUsd, int calls, BigDecimal averageUsd,
-			int refusals, boolean paused, boolean configured, String model, List<TopUserBody> topUsers) {
+			int refusals, boolean paused, boolean configured, String model, List<TopUserBody> topUsers,
+			AiSpend.Chat chat) {
 
 		static SpendBody of(AiSpend s) {
 			return new SpendBody(s.month(), s.costUsd(), s.capUsd(), s.todayUsd(), s.dailyCapUsd(), s.calls(), s.averageUsd(), s.refusals(),
@@ -63,7 +76,8 @@ class AdminAiInterviewController {
 					s.topUsers()
 						.stream()
 						.map(u -> new TopUserBody(u.userId(), u.email(), u.name(), u.calls(), u.costUsd()))
-						.toList());
+						.toList(),
+					s.chat());
 		}
 
 	}

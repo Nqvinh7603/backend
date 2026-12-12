@@ -1,0 +1,212 @@
+package com.vinhnq.api.aiinterview.application;
+
+import com.vinhnq.api.aiinterview.domain.AiInterviewException;
+import com.vinhnq.api.aiinterview.domain.AiTier;
+import com.vinhnq.api.aiinterview.domain.ModelReply;
+import com.vinhnq.api.aiinterview.domain.OttoPrompt;
+import com.vinhnq.api.aiinterview.persistence.AiUsageRepository;
+import com.vinhnq.api.aiinterview.persistence.OttoMessageRepository;
+import com.vinhnq.api.content.application.ContentReferences;
+import com.vinhnq.api.content.domain.Access;
+import com.vinhnq.api.content.domain.ReferenceHit;
+import com.vinhnq.api.pro.application.EntitlementService;
+import com.vinhnq.api.pro.domain.ProStatus;
+import com.vinhnq.api.shared.domain.InvalidInputException;
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * "Hỏi Otto": a short answer to a backend question, grounded only in SteelReed's reference answers (Claude Haiku 5.5).
+ * <p>
+ * {@link #prepare}: validates, then in one short transaction holding the member's rate row lock checks key set, not
+ * paused (kill switch, the day's or month's AI cost at its budget, or chat's own share of the day spent), one message
+ * per {@code min-seconds-between-calls}, quota left; then picks the sources by keyword search. A Free member only gets
+ * excerpts of FREE questions: a paid question is passed by title and link only (locked), so paid text never reaches
+ * the model. {@link #answer}: streams the reply (no transaction open), then records the call (always, billed even on a
+ * refusal) and the exchange. Only OK replies count toward the quota; no source found = a fixed reply, no API call.
+ */
+@Service
+@Slf4j
+public class OttoChatService {
+
+	private final AiUsageRepository usage;
+
+	private final OttoMessageRepository messages;
+
+	private final ContentReferences references;
+
+	private final EntitlementService entitlements;
+
+	private final OttoChatModel model;
+
+	private final AiProperties ai;
+
+	private final OttoProperties props;
+
+	private final Clock clock;
+
+	private final TransactionTemplate tx;
+
+	OttoChatService(AiUsageRepository usage, OttoMessageRepository messages, ContentReferences references,
+			EntitlementService entitlements, OttoChatModel model, AiProperties ai, OttoProperties props, Clock clock,
+			PlatformTransactionManager transactions) {
+		this.usage = usage;
+		this.messages = messages;
+		this.references = references;
+		this.entitlements = entitlements;
+		this.model = model;
+		this.ai = ai;
+		this.props = props;
+		this.clock = clock;
+		this.tx = new TransactionTemplate(transactions);
+	}
+
+	public record Status(boolean configured, boolean paused, AiTier tier, int used, int limit, int maxChars) {
+	}
+
+	/** A checked question, ready to stream. */
+	public record Prepared(long userId, AiTier tier, OttoPrompt.Request request) {
+	}
+
+	/** What the chat shows after the answer: the outcome and today's quota. */
+	public record Result(ModelReply.Outcome outcome, boolean noSource, int used, int limit) {
+	}
+
+	public Status status(long userId) {
+		AiTier tier = tier(userId);
+		return tx.execute(t -> new Status(model.configured(), pausedNow(), tier, usage.chatsOn(userId, today()),
+				props.messagesPerDay(tier), props.maxQuestionChars()));
+	}
+
+	public Prepared prepare(long userId, String lang, String text, List<OttoPrompt.Turn> history) {
+		String language = "en".equals(lang) ? "en" : "vi";
+		String question = text == null ? "" : text.strip();
+		if (question.length() < 2) {
+			throw new InvalidInputException("Type a question first");
+		}
+		if (question.length() > props.maxQuestionChars()) {
+			throw new InvalidInputException("A question is at most " + props.maxQuestionChars() + " characters");
+		}
+		List<OttoPrompt.Turn> turns = OttoPrompt.history(history, props.historyTurns(), props.maxQuestionChars() * 3);
+		AiTier tier = tier(userId);
+		Instant now = clock.instant();
+		tx.executeWithoutResult(t -> {
+			Instant last = usage.lockChatRate(userId);
+			if (!model.configured()) {
+				throw AiInterviewException.notConfigured();
+			}
+			if (pausedNow()) {
+				throw AiInterviewException.paused();
+			}
+			if (last.plusSeconds(props.minSecondsBetweenCalls()).isAfter(now)) {
+				throw AiInterviewException.rateLimited();
+			}
+			int limit = props.messagesPerDay(tier);
+			if (usage.chatsOn(userId, today()) >= limit) {
+				throw AiInterviewException.chatQuota(limit);
+			}
+			usage.touchChatRate(userId, now);
+		});
+		return new Prepared(userId, tier, new OttoPrompt.Request(language, turns, sources(tier, language, question, turns),
+				question));
+	}
+
+	public Result answer(Prepared p, Consumer<String> onText) {
+		OttoPrompt.Request request = p.request();
+		int limit = props.messagesPerDay(p.tier());
+		String sourceList = request.sources().stream().map(OttoPrompt.Source::href).collect(Collectors.joining(" "));
+		if (request.sources().isEmpty()) {
+			String reply = "en".equals(request.lang())
+					? "SteelReed has no article on this topic yet. Try a question about Java, Spring, databases or system design."
+					: "SteelReed chưa có bài về chủ đề này. Bạn thử hỏi về Java, Spring, cơ sở dữ liệu hay thiết kế hệ thống nhé.";
+			onText.accept(reply);
+			tx.executeWithoutResult(t -> messages.save(p.userId(), request.lang(), p.tier().name(), request.question(),
+					reply, "", "NO_SOURCE", clock.instant()));
+			return new Result(ModelReply.Outcome.OK, true, used(p.userId()), limit);
+		}
+		ModelReply reply = model.stream(request, onText);
+		BigDecimal cost = reply.usage().cost(props.prices());
+		tx.executeWithoutResult(t -> {
+			usage.record(p.userId(), reply.model() == null ? props.model() : reply.model(), "CHAT",
+					reply.outcome().name(), reply.usage(), cost, reply.refusalCategory(), today(), clock.instant());
+			messages.save(p.userId(), request.lang(), p.tier().name(), request.question(), reply.json(), sourceList,
+					reply.outcome().name(), clock.instant());
+		});
+		if (reply.outcome() == ModelReply.Outcome.REFUSED) {
+			log.info("Otto reply refused (category {})", reply.refusalCategory());
+		}
+		else if (reply.outcome() != ModelReply.Outcome.OK) {
+			log.warn("Otto reply failed: {}", reply.outcome());
+		}
+		return new Result(reply.outcome(), false, used(p.userId()), limit);
+	}
+
+	/**
+	 * The best matches for the question (or, when it finds nothing, for it together with the member's previous
+	 * question: "and in Spring?"). Readable ones carry an excerpt; ones the tier may not read are locked.
+	 */
+	List<OttoPrompt.Source> sources(AiTier tier, String lang, String question, List<OttoPrompt.Turn> turns) {
+		Instant now = clock.instant();
+		List<ReferenceHit> hits = references.search(question, lang, props.sources(), props.excerptChars(), now);
+		if (hits.isEmpty()) {
+			String previous = turns.stream().filter(OttoPrompt.Turn::user).reduce((a, b) -> b).map(OttoPrompt.Turn::text)
+				.orElse(null);
+			if (previous != null) {
+				hits = references.search(previous + " " + question, lang, props.sources(), props.excerptChars(), now);
+			}
+		}
+		List<OttoPrompt.Source> out = new ArrayList<>();
+		for (ReferenceHit h : hits) {
+			boolean readable = h.access() == Access.FREE || tier.readsPaidQuestions();
+			out.add(new OttoPrompt.Source(out.size() + 1, h.title(), href(lang, h.topic(), h.slug()), !readable,
+					readable ? excerpt(h.excerpt()) : null));
+		}
+		return out;
+	}
+
+	/** Same as the web's questionHref: Vietnamese pages have no prefix. */
+	static String href(String lang, String topic, String slug) {
+		return ("en".equals(lang) ? "/en" : "") + "/interview/" + topic + "/" + slug + "/";
+	}
+
+	/** Cut at the last line break before the limit, so an excerpt ends on a whole line. */
+	private String excerpt(String body) {
+		if (body == null || body.length() < props.excerptChars()) {
+			return body;
+		}
+		int cut = body.lastIndexOf('\n');
+		return cut > props.excerptChars() / 2 ? body.substring(0, cut) : body;
+	}
+
+	/** Kill switch, the shared day / month budgets, or chat's own share of the day. */
+	boolean pausedNow() {
+		LocalDate today = today();
+		return usage.paused() || usage.dayCost(today).compareTo(ai.dailyBudgetUsd()) >= 0
+				|| usage.monthCost(today.withDayOfMonth(1)).compareTo(ai.monthlyBudgetUsd()) >= 0
+				|| usage.chatDayCost(today).compareTo(props.dailyBudgetUsd()) >= 0;
+	}
+
+	private int used(long userId) {
+		return tx.execute(t -> usage.chatsOn(userId, today()));
+	}
+
+	private AiTier tier(long userId) {
+		ProStatus status = entitlements.status(userId);
+		return AiTier.of(status.bypass(), status.max(), status.isPro());
+	}
+
+	private LocalDate today() {
+		return LocalDate.now(clock.withZone(AiInterviewService.ZONE));
+	}
+
+}

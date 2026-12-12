@@ -1,8 +1,12 @@
 package com.vinhnq.api.content.application;
 
 import com.vinhnq.api.content.domain.QuestionReference;
+import com.vinhnq.api.content.domain.ReferenceHit;
+import com.vinhnq.api.content.domain.SearchTerms;
+import com.vinhnq.api.content.persistence.ContentRepository;
 import com.vinhnq.api.content.persistence.ReferenceRepository;
 import com.vinhnq.api.shared.domain.InvalidInputException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -23,6 +27,8 @@ public class ContentReferences {
 
 	private final ReferenceRepository references;
 
+	private final ContentRepository content;
+
 	@Transactional(readOnly = true)
 	public Map<String, String> hashes() {
 		return references.hashes();
@@ -40,6 +46,20 @@ public class ContentReferences {
 	@Transactional(readOnly = true)
 	public Optional<String> reference(String slug, String lang) {
 		return references.body(slug, lang);
+	}
+
+	/**
+	 * Published interview questions whose reference answer in {@code lang} best matches {@code text} (keyword search,
+	 * whatever their access: the caller strips what the reader may not see). Empty when no searchable word is left.
+	 */
+	@Transactional(readOnly = true)
+	public List<ReferenceHit> search(String text, String lang, int limit, int excerptChars, Instant now) {
+		String tsquery = SearchTerms.orQuery(text);
+		if (tsquery.isEmpty()) {
+			return List.of();
+		}
+		return content.searchReferences("en".equals(lang) ? "en" : "vi", tsquery, text.strip(), limit, excerptChars,
+				now);
 	}
 
 }
