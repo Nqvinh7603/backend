@@ -86,7 +86,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />
           <MediaZoom labels={strings.web.zoom} />
           {/* Thông báo thành công / thất bại của mọi thao tác (polish-checklist.md, mục 4). Đứng trên thanh tab dưới (điện thoại, máy tính bảng);
-              từ máy tính lùi sang trái cột nút của Rèn (features/companion) để không đè lên nhau. */}
+              từ máy tính lùi sang trái cột nút của Reed (features/companion) để không đè lên nhau. */}
           <Toaster position="bottom-right" offset={{ bottom: 80, right: 96 }} mobileOffset={{ bottom: 76 }} closeButton />
         </ThemeProvider>
       </body>

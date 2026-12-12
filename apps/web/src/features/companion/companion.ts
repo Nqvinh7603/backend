@@ -1,5 +1,5 @@
-// Rèn, bạn đồng hành nổi góc phải dưới (12/12/2026), và hộp "Góp ý & báo lỗi". Phần thuần, có test: trang nào ẩn Rèn, lựa
-// chọn "Ẩn Rèn" của trình duyệt, lời chào theo giờ, mẹo trong ngày, lối tắt theo tính năng đã ra mắt cho người xem.
+// Reed, bạn đồng hành nổi góc phải dưới (12/12/2026), và hộp "Góp ý & báo lỗi". Phần thuần, có test: trang nào ẩn Reed, lựa
+// chọn "Ẩn Reed" của trình duyệt, lời chào theo giờ, mẹo trong ngày, lối tắt theo tính năng đã ra mắt cho người xem.
 import { localePath, type Locale } from "@/lib/i18n";
 
 // Không che nút chính và không làm phiền khi đang tập trung: khu quản trị, trang mua / thanh toán, phòng thi Kiểm tra trình độ,
@@ -35,7 +35,7 @@ export function writeHidden(storage: Storage | undefined, hidden: boolean) {
   }
 }
 
-// Rèn hiện ra nhẹ một lần mỗi phiên (sessionStorage); lần sau trong phiên đứng yên.
+// Reed hiện ra nhẹ một lần mỗi phiên (sessionStorage); lần sau trong phiên đứng yên.
 export function shouldAnimateEntrance(storage: Storage | undefined): boolean {
   try {
     if (storage?.getItem(ENTERED_KEY) === "1") return false;
