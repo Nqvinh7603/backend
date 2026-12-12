@@ -9,7 +9,7 @@ export const spring: Notebook = {
     vi: "IoC/DI, vòng đời bean, auto-configuration, @Transactional, Spring MVC và Security cơ bản.",
     en: "IoC/DI, the bean lifecycle, auto-configuration, @Transactional, Spring MVC and Security basics.",
   },
-  priceVnd: 59_000,
+  priceVnd: 19_000,
   pages: [
     {
       id: "ioc-di",

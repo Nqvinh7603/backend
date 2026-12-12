@@ -8,7 +8,7 @@ export const database: Notebook = {
     vi: "SQL cơ bản, index, transaction và isolation, khoá, N+1, chuẩn hoá.",
     en: "SQL basics, indexes, transactions and isolation, locking, N+1, normalization.",
   },
-  priceVnd: 49_000,
+  priceVnd: 25_000,
   pages: [
     {
       id: "sql-basics",
