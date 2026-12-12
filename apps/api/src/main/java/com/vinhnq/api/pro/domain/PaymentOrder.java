@@ -8,11 +8,29 @@ import java.time.Instant;
  * It lasts {@code months} + {@code days} (one of them is 0: the plan's duration when ordered).
  * {@code bonusMonths}: extra months granted on top of {@code months} (launch week), 0 = none. {@code tier}: the plan's
  * tier when ordered; {@code lifetimeDiscount}: a Max order priced with the lifetime-Pro member discount.
+ * {@code creditVnd} / {@code creditDays} / {@code creditEntitlements}: the paid Pro credited to a Max order
+ * ({@link MaxCredit}): đồng taken off the amount, paid Pro days, and the entitlement rows used up when it is paid (0 / 0
+ * / empty = no credit).
  */
 public record PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd,
 		int months, boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 		Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
-		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook) {
+		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook,
+		int creditVnd, int creditDays, java.util.List<Long> creditEntitlements) {
+
+	public PaymentOrder {
+		creditEntitlements = creditEntitlements == null ? java.util.List.of() : java.util.List.copyOf(creditEntitlements);
+	}
+
+	/** An order without upgrade credit. */
+	public PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd, int months,
+			boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
+			Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
+			String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook) {
+		this(id, code, userId, planCode, amountVnd, regularVnd, months, promo, status, createdAt, expiresAt, claimedAt,
+				confirmedAt, confirmedBy, cancelledAt, cancelReason, providerRef, voucherCode, bonusMonths, days, tier,
+				lifetimeDiscount, notebook, 0, 0, null);
+	}
 
 	/** A Pro or Max order; {@code notebook} (null here) marks an order of a notebook plan ({@link Plan#notebook}). */
 	public PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd, int months,

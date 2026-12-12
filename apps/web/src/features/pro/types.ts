@@ -4,13 +4,17 @@ export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string |
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
 // bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
 // days > 0: gói tính theo ngày (Pro 7 ngày, từ 13/12/2026), months khi đó là 0. Thiếu (API cũ) = gói theo tháng.
-// tier MAX: gói Pro Max · Thực chiến (chạy trên Pro; Pro còn lại được giữ và chạy tiếp khi Max hết). Thiếu (API cũ) = PRO.
+// tier MAX: gói Pro Max · Thực chiến (chạy trên Pro). Từ 12/12/2026: Pro trả phí còn lại được quy ra tiền trừ vào giá Max và
+// dùng hết khi Max mở (credit); Pro tặng / được cấp được giữ và chạy tiếp khi Max hết. Thiếu (API cũ) = PRO.
 // maxDiscount: giá Max không cần nhập mã (ưu đãi ra mắt có ngày hết thật, hoặc -20% cho Pro trọn đời; lấy cái thấp hơn).
-// keep: mua gói Max này bây giờ thì Pro của bạn được giữ bao nhiêu ngày, chạy tiếp từ lúc nào (null = không có Pro để giữ).
+// keep: mua gói Max này bây giờ thì Pro (không trả phí) của bạn được giữ bao nhiêu ngày, chạy tiếp từ lúc nào (null = không có).
+// credit: Pro trả phí còn days ngày, trị giá valueVnd; usedVnd trừ vào priceVnd (giá Max sau ưu đãi) nên trả payVnd;
+// forfeitedVnd: phần dư mất vì giá không xuống dưới 1.000đ (không hoàn). null = không có gì để trừ (API cũ cũng vậy).
 export type PlanTier = "PRO" | "MAX";
 export type MaxDiscount = { kind: "launch" | "lifetime"; priceVnd: number; percentOff?: number | null; endsAt?: string | null };
 export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null };
+export type MaxCredit = { days: number; valueVnd: number; priceVnd: number; usedVnd: number; payVnd: number; forfeitedVnd: number };
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; credit?: MaxCredit | null };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -39,6 +43,9 @@ export type ProOrder = {
   // Đơn sổ tay (tier NOTEBOOK): id sổ tay, hoặc "all" = trọn bộ. Không có thời hạn (months = days = 0).
   // Đơn combo (tier COMBO, notebook "all"): months tháng Pro + trọn bộ sổ tay, một lần trả.
   notebook?: string | null;
+  // Đơn Max của người đang có Pro trả phí: creditVnd đồng đã trừ (Pro còn lại creditDays ngày), amountVnd là số sau khi trừ.
+  creditVnd?: number;
+  creditDays?: number;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };

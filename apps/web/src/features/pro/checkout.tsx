@@ -20,7 +20,7 @@ import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { proStrings } from "./strings";
-import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
+import { creditBreakdown, creditLine, defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
@@ -379,7 +379,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   ) : (
                     <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {plansOfTier(plans, activeTier).map((item) => (
-                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={activeTier === "MAX" ? keepLine(locale, item.keep) : null} />
+                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={activeTier === "MAX" ? [creditLine(locale, creditBreakdown(item.credit, planPrice(item, voucher.quote).price)), keepLine(locale, item.keep)].filter(Boolean).join(" ") || null : null} />
                       ))}
                       {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
                     </div>
@@ -460,6 +460,11 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   {maxEndAfter && (
                     <p className="mt-0.5 text-meta font-medium text-foreground">
                       {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
+                    </p>
+                  )}
+                  {isMaxOrder && (order.creditVnd ?? 0) > 0 && (
+                    <p className="mt-0.5 text-meta text-muted-foreground">
+                      {m.credit(formatVnd(order.amountVnd + order.creditVnd!), order.creditDays ?? 0, formatVnd(order.creditVnd!), formatVnd(order.amountVnd))}
                     </p>
                   )}
                   {afterPurchase && (
