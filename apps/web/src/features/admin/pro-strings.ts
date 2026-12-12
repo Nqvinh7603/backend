@@ -73,6 +73,7 @@ const strings = {
     promo: "Ưu đãi",
     // Pro Max · Thực chiến (09/12/2026)
     maxTier: "MAX",
+    creditOff: (amount: string) => `trừ Pro −${amount}`,
     // Sổ tay bán lẻ (đơn tier NOTEBOOK): mua một lần, không có thời hạn.
     notebookTier: "Sổ tay (vĩnh viễn)",
     // Combo (đơn tier COMBO): Pro theo tháng + trọn bộ sổ tay trong một đơn.
@@ -212,6 +213,7 @@ const strings = {
     status: "Status",
     promo: "Promo",
     maxTier: "MAX",
+    creditOff: (amount: string) => `Pro credit −${amount}`,
     notebookTier: "Notebook (lifetime)",
     comboTier: (months: number) => `Combo: Pro ${months} months + 6 notebooks`,
     tierField: "Plan",

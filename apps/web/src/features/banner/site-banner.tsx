@@ -3,10 +3,11 @@
 import { ArrowRight, Check, Copy, X } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
-import { BANNER_DISMISS_KEY, bannerText, formatCountdown, isBannerVisible, isSafeLink, localizedLink, splitOnCode, voucherCode, type SiteBanner } from "./banner";
+import { BANNER_DISMISS_KEY, bannerAudienceOf, bannerText, formatCountdown, isBannerVisible, isSafeLink, localizedLink, pickBanner, splitOnCode, voucherCode, type SiteBanner } from "./banner";
 
 const LABELS = {
   vi: { close: "Đóng thông báo", offer: "Ưu đãi", notice: "Thông báo", openPro: "Mở Pro", open: "Xem", copy: (code: string) => `Chép mã ${code}`, copied: "Đã chép", copiedCode: (code: string) => `Đã chép mã ${code}` },
@@ -45,8 +46,12 @@ const noop = () => () => undefined;
 // Giờ lúc tải trang ở trình duyệt (đủ để bỏ banner đã quá hạn trong bản cache); trên server là null.
 const loadedAt = typeof window === "undefined" ? null : Date.now();
 
-// Dải thông báo trên đầu mọi trang (khách và thành viên), nội dung do quản trị đặt. Đóng thì nhớ theo id banner ở trình duyệt.
-export function SiteBannerBar({ banner, locale }: { banner: SiteBanner | null; locale: Locale }) {
+// Dải thông báo trên đầu mọi trang, nội dung do quản trị đặt, mỗi đối tượng một banner (khách, thành viên chưa Pro, Pro, Max).
+// Chọn ở trình duyệt theo người xem (đã áp "xem với vai trò"), nên trang vẫn cache chung được; lúc chưa biết người xem chỉ hiện
+// banner dành cho cả bốn đối tượng. Đóng thì nhớ theo id banner ở trình duyệt.
+export function SiteBannerBar({ banners, locale }: { banners: readonly SiteBanner[]; locale: Locale }) {
+  const { user, isLoading } = useCurrentUser();
+  const banner = pickBanner(banners, isLoading ? null : bannerAudienceOf(user));
   const dismissed = useSyncExternalStore(subscribe, readDismissed, () => null);
   const now = useSyncExternalStore(noop, () => loadedAt, () => null);
   if (!isBannerVisible(banner, dismissed, now)) return null;

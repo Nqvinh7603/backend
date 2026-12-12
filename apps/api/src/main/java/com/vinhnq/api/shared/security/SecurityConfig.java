@@ -51,7 +51,7 @@ class SecurityConfig {
 			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET, "/api/bug-reports" };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
-			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/notebooks/catalog", "/api/banner", "/api/challenge/today", "/api/challenge/ranking",
+			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/notebooks/catalog", "/api/banner", "/api/banners", "/api/challenge/today", "/api/challenge/ranking",
 			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", "/api/level-test/enabled", "/api/features/launched", "/api/menu", AuthPaths.TURNSTILE, AuthPaths.PROVIDERS };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };

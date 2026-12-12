@@ -40,7 +40,9 @@ export function orderTimeline(order: PaymentOrder): { moment: OrderMoment; at: s
 
 // Khoản giảm của đơn: mã giảm giá thắng ưu đãi (giống API); saved = giá gốc − số tiền, 0 khi API cũ không gửi giá gốc.
 export function orderDiscount(order: PaymentOrder): { kind: "voucher"; code: string; saved: number } | { kind: "promo"; saved: number } | null {
-  const saved = order.regularPriceVnd && order.regularPriceVnd > order.amountVnd ? order.regularPriceVnd - order.amountVnd : 0;
+  // Phần trừ Pro còn lại (đơn Max) không phải giảm giá: hiện riêng ở dòng "Trừ Pro còn lại".
+  const beforeCredit = order.amountVnd + (order.creditVnd ?? 0);
+  const saved = order.regularPriceVnd && order.regularPriceVnd > beforeCredit ? order.regularPriceVnd - beforeCredit : 0;
   if (order.voucherCode) return { kind: "voucher", code: order.voucherCode, saved };
   if (order.promo) return { kind: "promo", saved };
   return null;
