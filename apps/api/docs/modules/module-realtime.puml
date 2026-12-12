@@ -1,0 +1,37 @@
+@startuml
+title <size:24>Realtime</size>
+
+set separator none
+top to bottom direction
+
+<style>
+  root {
+    BackgroundColor: #ffffff
+    FontColor: #444444
+  }
+</style>
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Component>
+
+System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
+  Container_Boundary("ApiApplication.ApiApplication_boundary", "ApiApplication", $tags="") {
+    Component(ApiApplication.ApiApplication.Invite, "Invite", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Pro, "Pro", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Realtime, "Realtime", $techn="Module", $descr="", $tags="", $link="")
+    Component(ApiApplication.ApiApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
+  }
+
+}
+
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Pro, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
+
+SHOW_LEGEND(true)
+hide stereotypes
+@enduml

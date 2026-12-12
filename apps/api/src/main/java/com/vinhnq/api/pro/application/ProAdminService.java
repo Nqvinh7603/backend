@@ -52,6 +52,8 @@ public class ProAdminService {
 
 	private final ProRequestService requests;
 
+	private final org.springframework.context.ApplicationEventPublisher events;
+
 	@Transactional(readOnly = true)
 	public KeysetPage<AdminMember> members(Actor actor, String q, String cursor) {
 		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
@@ -86,6 +88,9 @@ public class ProAdminService {
 		long id = entitlements.grant(user.id(), EntitlementSource.MANUAL, null, expiresAt, actor.userId(), note, null);
 		ProStatus after = entitlements.ownStatus(user.id());
 		boolean mailed = notify && changed(before, after);
+		if (changed(before, after)) {
+			events.publishEvent(new com.vinhnq.api.pro.domain.ProGranted(user.id(), after.expiresAt()));
+		}
 		if (mailed) {
 			mails.granted(user, before.isPro(), before.expiresAt(), after.expiresAt(), message);
 		}

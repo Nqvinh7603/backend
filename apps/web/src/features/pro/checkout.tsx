@@ -24,6 +24,7 @@ import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from 
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
+import { useLiveEvent } from "@/features/realtime/live-events";
 import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
@@ -131,6 +132,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   useEffect(() => {
     if (hasOpenOrder) hadOpenOrder.current = true;
   }, [hasOpenOrder]);
+  // Webhook SePay xác nhận → API đẩy "order.paid" qua SSE: đọc lại ngay thay vì chờ nhịp 5 giây (nhịp vẫn giữ làm dự phòng).
+  useLiveEvent(["order.paid", "pro.granted"], () => reload());
   // Đã trả khi đơn vừa thấy mở nay không còn mở mà có Pro. Trước 09/12/2026 chỉ xét "có Pro": người đang có Pro mở trang
   // để gia hạn thấy ngay màn "Pro đã mở" dù chưa trả gì.
   useEffect(() => {

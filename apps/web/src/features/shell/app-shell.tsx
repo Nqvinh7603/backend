@@ -20,6 +20,7 @@ import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
+import { LiveEvents } from "@/features/realtime/live-events";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,8 @@ export function AppShell(props: Props) {
       <MenuProvider>
         {/* Nhịp "đang online": một lần cho cả app, chỉ khi đã đăng nhập và tab đang hiện. */}
         <PresenceHeartbeat />
+        {/* Sự kiện trực tiếp (SSE): thanh toán xong, được mở Pro, đơn mới cho quản trị. */}
+        <LiveEvents locale={props.locale} />
         <AdminSummaryProvider>
           <QuestionTotalProvider total={props.questionTotal}>
             <Shell {...props} />

@@ -9,10 +9,16 @@
 * `c.v.a.s.config.InternalProperties`
 * `c.v.a.s.config.LimitsProperties`
 * `c.v.a.s.config.ObservabilityProperties`
+* `c.v.a.s.redis.RedisProperties`
 
 _Others_
 
 * `c.v.a.s.error.ProblemWriter`
+* `c.v.a.s.ratelimit.RateLimiter`
+* `c.v.a.s.realtime.ClusterBus`
+* `c.v.a.s.realtime.LiveEvents`
+* `c.v.a.s.realtime.SseHub`
+* `c.v.a.s.redis.RedisGateway`
 * `c.v.a.s.security.MemberAlias`
 * `c.v.a.s.security.SessionImpersonation`
 * `c.v.a.s.security.SessionSignIn`

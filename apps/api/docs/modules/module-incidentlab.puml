@@ -27,8 +27,8 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 }
 
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Access, "listens to", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Access, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Coderun, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Incidentlab, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")

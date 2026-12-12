@@ -18,6 +18,7 @@
 * `c.v.a.p.application.ProInboxService`
 * `c.v.a.p.application.ProNotices`
 * `c.v.a.p.application.ProRequestService`
+* `c.v.a.p.application.ProStatusQuery`
 * `c.v.a.p.application.TrialService`
 * `c.v.a.p.application.ViewService`
 * `c.v.a.p.application.VoucherService`
@@ -41,6 +42,7 @@ _Others_
 * `c.v.a.m.application.MailService` (in Mail)
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.u.application.CurrentUser` (in User)
+* `c.v.a.s.ratelimit.RateLimiter` (in Shared)
 |Events listened to
 |* `c.v.a.a.domain.FlagChanged` 
 * `c.v.a.p.domain.ProOrderClaimed` (async) 

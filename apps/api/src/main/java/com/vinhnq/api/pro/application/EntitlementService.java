@@ -55,13 +55,13 @@ public class EntitlementService {
 	/** Tier of any user (looks up their role). */
 	@Transactional(readOnly = true)
 	public ProStatus status(long userId) {
-		return status(userId, users.actorOf(users.requireById(userId)).permissions());
+		return status(userId, users.actorById(userId).permissions());
 	}
 
 	/** Staff whose permissions see every Pro / Max feature anyway (and preview Max before its launch). */
 	@Transactional(readOnly = true)
 	public boolean bypasses(long userId) {
-		return ProPolicy.bypasses(users.actorOf(users.requireById(userId)).permissions());
+		return ProPolicy.bypasses(users.actorById(userId).permissions());
 	}
 
 	/** Tier from the user's own grants only (staff bypass ignored): what a new grant adds to. */

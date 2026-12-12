@@ -63,6 +63,24 @@ public class PeopleRepository {
 	private static final String FROM = "from app_user u join role r on r.id = u.role_id\n"
 			+ "left join user_presence up on up.user_id = u.id\n" + LIVE_PRO;
 
+	/**
+	 * The same live-Pro columns the filters read ({@code active, expires_at, paid}) for EVERY user at once: one grouped
+	 * pass over entitlement and a hash join, instead of {@link #LIVE_PRO}'s lateral lookup per user, which is right for
+	 * a 25-row page but not for counting all members (50k members: 48 ms → 15 ms, SqlPlanBench). A user without a live
+	 * period has no row (p.* null), which every filter already treats as "not Pro".
+	 */
+	private static final String COUNTS_FROM = "from app_user u join role r on r.id = u.role_id\n"
+			+ "left join user_presence up on up.user_id = u.id\n" + """
+			left join (
+			  select e.user_id, bool_or(e.starts_at <= now()) as active,
+			         case when bool_or(e.expires_at is null) then null else max(e.expires_at) end as expires_at,
+			         coalesce(bool_or(e.source = 'PAYMENT'), false) as paid
+			  from entitlement e
+			  where e.revoked_at is null and (e.expires_at is null or e.expires_at > now())
+			  group by e.user_id
+			) p on p.user_id = u.id
+			""";
+
 	private final JdbcClient jdbc;
 
 	public List<Person> page(PeopleQuery query, int limit) {
@@ -106,7 +124,7 @@ public class PeopleRepository {
 				       count(*) filter (where p.active) as pro_count,
 				       count(*) filter (where u.marketing_consent_at is not null) as consented_count,
 				       count(*) filter (where r.key <> 'MEMBER') as admins_count
-				""" + FROM + "where true" + search(search, params);
+				""" + COUNTS_FROM + "where true" + search(search, params);
 		return jdbc.sql(sql)
 			.params(params)
 			.query((rs, n) -> new PeopleCounts(rs.getLong("all_count"), rs.getLong("pro_count"),
