@@ -157,5 +157,5 @@ export type AdminVoucher = { id: number; code: string; percentOff: number | null
 // Mã tặng Pro (admin, 08/12/2026): /api/admin/pro/gifts. slotsTaken = đang giữ chỗ + đã mở; paidAfter = người đã mở rồi trả
 // phí sau đó (đơn xác nhận sau lúc mở).
 export type AdminGiftCode = { id: number; code: string; days: number; maxRedemptions: number; validFrom: string | null; validUntil: string | null; unlockAfterCards: number; newMembersOnly: boolean; campaign: string | null; note: string | null; active: boolean; slotsTaken: number; slotsLeft: number; reserved: number; unlocked: number; expired: number; paidAfter: number; createdAt: string; createdBy: { id: number; email: string; name?: string | null } | null; tier?: "PRO" | "MAX" };
-// Banner trên đầu trang (admin): /api/admin/banners. Mỗi lúc chỉ một banner active (server tự tắt cái khác).
-export type AdminBanner = { id: number; textVi: string; textEn: string; link: string | null; startsAt: string | null; endsAt: string | null; active: boolean; updatedAt?: string | null };
+// Banner trên đầu trang (admin): /api/admin/banners. Mỗi đối tượng (audiences) chỉ một banner active trong cùng khoảng thời gian (API trả 409).
+export type AdminBanner = { id: number; textVi: string; textEn: string; link: string | null; startsAt: string | null; endsAt: string | null; active: boolean; updatedAt?: string | null; audiences?: ("GUEST" | "FREE" | "PRO" | "MAX")[] };

@@ -25,6 +25,8 @@ export type CurrentUser = {
   // Hạng tính ở server: MEMBER hoặc PRO; bypass = quản trị xem được mọi thứ. Chỉ để vẽ giao diện: cổng thật ở proxy + API.
   tier?: "MEMBER" | "PRO";
   bypass?: boolean;
+  // Pro Max đang còn (tier vẫn là PRO); quản trị bypass luôn true. API cũ không có.
+  max?: boolean;
   proExpiresAt?: string | null;
   // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.
   impersonation?: ImpersonationInfo | null;
@@ -61,7 +63,7 @@ function readViewAsCookie() {
 export function viewAsUser(user: CurrentUser | null, viewAs: ViewAs | null): CurrentUser | null {
   if (!user || !viewAs || !user.bypass) return user;
   if (viewAs === "guest") return null;
-  return { ...user, tier: viewAs === "member" ? "MEMBER" : "PRO", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
+  return { ...user, tier: viewAs === "member" ? "MEMBER" : "PRO", max: viewAs === "max", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
 }
 
 // Bật / tắt "xem với vai trò" (chỉ quản trị thấy nút): cookie 8 giờ rồi tải lại trang, để cả proxy lẫn bộ nhớ đệm phía trình duyệt
