@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** ai_call, ai_spend_month, ai_control and ai_rate (V65): what the AI costs, the kill switch, call spacing. */
+/** ai_call, ai_spend_month, ai_control and ai_rate (V66): what the AI costs, the kill switch, call spacing. */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AiUsageRepository {

@@ -1,4 +1,4 @@
--- V65 (V64 belongs to the Pro→Max credit branch). "Phỏng vấn thử với AI chấm": Claude grades a member's typed answer
+-- V66 (V64: Pro→Max credit, V65: banner audience). "Phỏng vấn thử với AI chấm": Claude grades a member's typed answer
 -- against SteelReed's own reference answer. Owner-only until the owner sets ANTHROPIC_API_KEY and launches it.
 
 -- Reference answers (key card + "3 ý phải nói" + body, mermaid stripped) pushed by the web app, which owns the Markdown.

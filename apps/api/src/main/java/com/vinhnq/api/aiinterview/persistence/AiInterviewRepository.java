@@ -15,7 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** ai_interview_session and ai_interview_item (V65). Every read is scoped to the owner's user id. */
+/** ai_interview_session and ai_interview_item (V66). Every read is scoped to the owner's user id. */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AiInterviewRepository {
