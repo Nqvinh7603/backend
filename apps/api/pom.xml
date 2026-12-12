@@ -85,6 +85,12 @@
 			<groupId>com.github.ben-manes.caffeine</groupId>
 			<artifactId>caffeine</artifactId>
 		</dependency>
+		<!-- Redis (optional, inert until REDIS_URL is set): plain Lettuce, no Spring Data auto-configuration, so a Redis
+		     outage can never fail startup or the health check. Cache invalidation fan-out, realtime pub/sub, rate limits. -->
+		<dependency>
+			<groupId>io.lettuce</groupId>
+			<artifactId>lettuce-core</artifactId>
+		</dependency>
 		<!-- Tracing: Micrometer Observation → OpenTelemetry bridge; traceId/spanId in every log line, OTLP export opt-in. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
@@ -165,7 +171,7 @@
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
-			<scope>runtime</scope>
+			<!-- compile: the realtime fallback uses PGConnection.getNotifications (LISTEN/NOTIFY) -->
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

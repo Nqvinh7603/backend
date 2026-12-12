@@ -1,0 +1,65 @@
+package com.vinhnq.api.pro.application;
+
+import com.vinhnq.api.pro.domain.AccessTimeline;
+import com.vinhnq.api.pro.domain.PaymentOrder;
+import com.vinhnq.api.pro.domain.ProRequest;
+import com.vinhnq.api.pro.domain.ProStatus;
+import com.vinhnq.api.pro.domain.TrialUsage;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Everything the checkout / "Pro của tôi" screen reads ({@code GET /api/pro/status}), in ONE read-only transaction:
+ * the user row comes from the persistence context after the first load and their role permissions from
+ * {@code UserService#actorById}'s per-transaction memo, instead of five separate look-ups (17 → 11 SQL statements per
+ * request, measured with {@code HotPathBench}). Same reads, same results as before.
+ */
+@Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class ProStatusQuery {
+
+	private final EntitlementService entitlements;
+
+	private final PaymentService payments;
+
+	private final TrialService trials;
+
+	private final ProRequestService requests;
+
+	private final MaxLaunchService maxLaunch;
+
+	/**
+	 * {@code discounts}: Max price offers by plan code (absent = none); {@code upgrades}: Max upgrade credit by plan
+	 * code; {@code trial} null for Pro members. Callers reprice an open Max order BEFORE this (that is a write).
+	 */
+	public record Snapshot(ProStatus status, List<PaymentService.PlanOffer> offers, LocalDate today,
+			AccessTimeline timeline, Map<String, PaymentService.MaxDiscount> discounts,
+			Map<String, PaymentService.MaxUpgrade> upgrades, PaymentOrder current,
+			TrialUsage trial, ProRequest latestRequest, PaymentService.ComboOffer combo, boolean maxLaunchVisible,
+			boolean paymentsEnabled, boolean autoConfirm) {
+	}
+
+	@Transactional(readOnly = true)
+	public Snapshot load(long userId) {
+		ProStatus status = entitlements.status(userId);
+		List<PaymentService.PlanOffer> offers = payments.offers(userId);
+		Map<String, PaymentService.MaxDiscount> discounts = new LinkedHashMap<>();
+		for (PaymentService.PlanOffer offer : offers) {
+			payments.maxDiscount(userId, offer.plan()).ifPresent(d -> discounts.put(offer.plan().code(), d));
+		}
+		AccessTimeline timeline = entitlements.timeline(userId);
+		Map<String, PaymentService.MaxUpgrade> upgrades = payments.maxUpgrades(userId,
+				offers.stream().map(PaymentService.PlanOffer::plan).toList());
+		return new Snapshot(status, offers, payments.today(), timeline, discounts, upgrades,
+				payments.current(userId).orElse(null), status.isPro() ? null : trials.usage(userId),
+				requests.latest(userId).orElse(null), payments.combo(userId).orElse(null), maxLaunch.visibleTo(userId),
+				payments.paymentsEnabled(), payments.autoConfirm());
+	}
+
+}

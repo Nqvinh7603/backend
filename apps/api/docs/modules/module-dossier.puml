@@ -24,7 +24,7 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
-Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Dossier, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Dossier, ApiApplication.ApiApplication.Pro, "uses", $techn="", $tags="", $link="")
 

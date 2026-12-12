@@ -186,6 +186,15 @@ public class UserService {
 		return users.findById(user.id()).orElseThrow();
 	}
 
+	/**
+	 * The user (by id) as an RBAC actor; looked up once per read-only transaction (a page assembled in one transaction
+	 * asks several times), every time otherwise.
+	 */
+	@Transactional(readOnly = true)
+	public Actor actorById(long userId) {
+		return com.vinhnq.api.shared.persistence.TxMemo.get("actor", userId, id -> actorOf(requireById(id)));
+	}
+
 	/** The user as an RBAC actor: their role and its permissions. */
 	@Transactional(readOnly = true)
 	public Actor actorOf(AppUser user) {

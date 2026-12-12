@@ -28,10 +28,10 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 
 }
 
-Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Audit, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.Shared, "depends on", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.Mail, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Contribution, ApiApplication.ApiApplication.User, "uses", $techn="", $tags="", $link="")

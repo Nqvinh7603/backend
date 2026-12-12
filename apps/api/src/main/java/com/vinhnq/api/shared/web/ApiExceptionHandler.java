@@ -57,6 +57,15 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 		return Problems.of(HttpStatus.GONE, "gone", ex.getMessage());
 	}
 
+	@ExceptionHandler(com.vinhnq.api.shared.domain.TooManyRequestsException.class)
+	org.springframework.http.ResponseEntity<ProblemDetail> tooMany(
+			com.vinhnq.api.shared.domain.TooManyRequestsException ex) {
+		long seconds = Math.max(1, (ex.retryAfter().toMillis() + 999) / 1000);
+		return org.springframework.http.ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+			.header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+			.body(Problems.of(HttpStatus.TOO_MANY_REQUESTS, "rate_limited", ex.getMessage()));
+	}
+
 	@ExceptionHandler(Exception.class)
 	ProblemDetail unexpected(Exception ex) {
 		log.error("Unhandled exception", ex);

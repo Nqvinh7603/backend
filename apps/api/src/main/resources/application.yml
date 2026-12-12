@@ -101,6 +101,14 @@ management:
   health:
     mail:
       enabled: false # SMTP being down must not mark the API unhealthy; the outbox retries
+  endpoint:
+    health:
+      status:
+        # "redis" reports DEGRADED (not DOWN) when unreachable: every Redis feature has a fallback. Ranked below UP so
+        # the overall status, which the container health check greps for UP, stays UP.
+        order: down,out-of-service,up,degraded,unknown
+        http-mapping:
+          degraded: 200
   # Tracing (Micrometer Observation → OpenTelemetry). Every request gets a trace; traceId/spanId go into each log
   # line (ECS trace.id / span.id). Spans leave the process only when OTEL_EXPORTER_OTLP_ENDPOINT is set (Boot maps
   # the OTEL_* variables); with no collector nothing is exported and nothing retries in the background.
@@ -134,6 +142,16 @@ logging:
 
 app:
   base-url: ${APP_BASE_URL}
+  # Optional Redis (TLS + password): L1 cache invalidation across instances, realtime (SSE) fan-out, token-bucket rate
+  # limits. Blank REDIS_URL = all of it off, app unchanged. Unreachable = fallbacks (Postgres NOTIFY, in-memory buckets),
+  # health "redis: DEGRADED", overall UP. Durable data never lives in Redis.
+  redis:
+    url: ${REDIS_URL:}
+    password: ${REDIS_PASSWORD:}
+    ca-file: ${REDIS_CA_FILE:}
+    connect-timeout: 500ms
+    command-timeout: 200ms
+    open-for: 10s
   cookie-secure: ${COOKIE_SECURE:true}
   owner-emails: ${OWNER_EMAILS:}
   mail:

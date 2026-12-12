@@ -113,6 +113,10 @@ include::module-identity.adoc[]
 plantuml::module-newsletter.puml[,,format=svg]
 include::module-newsletter.adoc[]
 
+== Realtime
+plantuml::module-realtime.puml[,,format=svg]
+include::module-realtime.adoc[]
+
 == Referral
 plantuml::module-referral.puml[,,format=svg]
 include::module-referral.adoc[]

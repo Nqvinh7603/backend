@@ -15,6 +15,7 @@ import com.vinhnq.api.pro.domain.TrialAllowance;
 import com.vinhnq.api.pro.domain.TrialUsage;
 import com.vinhnq.api.pro.application.PaymentService.PlanOffer;
 import com.vinhnq.api.pro.application.ProRequestService;
+import com.vinhnq.api.pro.application.ProStatusQuery;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProStatus;
@@ -70,6 +71,14 @@ class ProController {
 	private final TrialService trials;
 
 	private final MaxLaunchService maxLaunch;
+
+	private final ProStatusQuery statusQuery;
+
+	private final com.vinhnq.api.shared.ratelimit.RateLimiter rateLimiter;
+
+	/** Picking plans creates orders; 20 per member per 10 minutes is far above real use (Redis token bucket). */
+	static final com.vinhnq.api.shared.ratelimit.RateLimiter.Limit ORDER_LIMIT = new com.vinhnq.api.shared.ratelimit.RateLimiter.Limit(
+			"order", 20, java.time.Duration.ofMinutes(10));
 
 	private final Entitlements features;
 
@@ -203,28 +212,28 @@ class ProController {
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 		String lang = Views.locale(locale, acceptLanguage);
 		AppUser user = currentUser.of(principal);
-		// An open Max order priced with a Pro credit that no longer matches the member's Pro is replaced first.
+		// An open Max order priced with a Pro credit that no longer matches the member's Pro is replaced first (a write,
+		// in its own transaction, before the read-only snapshot below).
 		payments.repriceMaxOrder(user);
-		ProStatus status = entitlements.status(user.id());
-		List<PlanOffer> offers = payments.offers(user.id());
-		LocalDate today = payments.today();
-		AccessTimeline timeline = entitlements.timeline(user.id());
-		java.util.Map<String, PaymentService.MaxUpgrade> upgrades = payments.maxUpgrades(user.id(),
-				offers.stream().map(PlanOffer::plan).toList());
-		List<PlanBody> plans = offers.stream()
-			.map(o -> planBody(o, lang, today, payments.maxDiscount(user.id(), o.plan()).orElse(null),
+		ProStatusQuery.Snapshot s = statusQuery.load(user.id());
+		ProStatus status = s.status();
+		AccessTimeline timeline = s.timeline();
+		java.util.Map<String, PaymentService.MaxUpgrade> upgrades = s.upgrades();
+		List<PlanBody> plans = s.offers()
+			.stream()
+			.map(o -> planBody(o, lang, s.today(), s.discounts().get(o.plan().code()),
 					keep(upgrades.get(o.plan().code())), CreditBody.of(upgrades.get(o.plan().code()))))
 			.toList();
-		OrderBody order = payments.current(user.id()).map(o -> view(o, lang)).orElse(null);
+		OrderBody order = s.current() == null ? null : view(s.current(), lang);
 		EntitlementBody entitlement = status.source() == null ? null
 				: new EntitlementBody(status.source().name(), status.expiresAt());
-		TrialBody trial = status.isPro() ? null : TrialBody.of(trials.usage(user.id()));
+		TrialBody trial = s.trial() == null ? null : TrialBody.of(s.trial());
 		MaxBody max = timeline.max() ? new MaxBody(timeline.maxUntil(), timeline.proAfterMax(),
 				timeline.frozenProDays(), timeline.proAfterMaxUntil(), timeline.proAfterMaxLifetime()) : null;
 		return noStore(new StatusResponse(status.tier().name(), status.bypass(), entitlement,
-				requests.latest(user.id()).map(RequestBody::of).orElse(null), plans, payments.paymentsEnabled(), payments.autoConfirm(), order, trial,
-				timeline.proLifetime(), max, maxLaunch.visibleTo(user.id()),
-				payments.combo(user.id()).map(c -> ComboBody.of(c, lang)).orElse(null)));
+				s.latestRequest() == null ? null : RequestBody.of(s.latestRequest()), plans, s.paymentsEnabled(),
+				s.autoConfirm(), order, trial, timeline.proLifetime(), max, s.maxLaunchVisible(),
+				s.combo() == null ? null : ComboBody.of(s.combo(), lang)));
 	}
 
 	/**
@@ -321,6 +330,7 @@ class ProController {
 	ResponseEntity<OrderBody> order(@AuthenticationPrincipal SessionUser principal,
 			@Valid @org.springframework.web.bind.annotation.RequestBody NewOrder body,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		rateLimiter.require(ORDER_LIMIT, String.valueOf(principal.id()));
 		PaymentService.Created created = payments.createOrder(currentUser.of(principal), body.plan(), body.voucher());
 		OrderBody view = view(created.order(), Views.locale(body.locale(), acceptLanguage));
 		return ResponseEntity.status(created.isNew() ? HttpStatus.CREATED : HttpStatus.OK)

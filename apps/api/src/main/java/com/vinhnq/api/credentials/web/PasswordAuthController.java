@@ -65,6 +65,12 @@ class PasswordAuthController {
 
 	private final TurnstileVerifier turnstile;
 
+	private final com.vinhnq.api.shared.ratelimit.RateLimiter rateLimiter;
+
+	/** Burst cap per client IP (Redis token bucket); the per-account failure lockout stays in Postgres. */
+	static final com.vinhnq.api.shared.ratelimit.RateLimiter.Limit LOGIN_LIMIT = new com.vinhnq.api.shared.ratelimit.RateLimiter.Limit(
+			"login", 20, java.time.Duration.ofMinutes(5));
+
 	@Operation(summary = "Create a password account and email a verification link")
 	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
 			value = """
@@ -111,6 +117,7 @@ class PasswordAuthController {
 	ResponseEntity<?> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request,
 			HttpServletResponse response) {
 		String ip = ClientIp.of(request);
+		rateLimiter.require(LOGIN_LIMIT, ip);
 		turnstile.require(body.turnstileToken(), TurnstileAction.LOGIN, ip);
 		return switch (accounts.login(body.email(), body.password(), ip)) {
 			case LoginOutcome.Success success -> {

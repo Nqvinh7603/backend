@@ -14,7 +14,7 @@ class UserActorProvider implements ActorProvider {
 
 	@Override
 	public Actor actorOf(long userId) {
-		return users.actorOf(users.requireById(userId));
+		return users.actorById(userId);
 	}
 
 }

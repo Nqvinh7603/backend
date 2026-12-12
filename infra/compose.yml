@@ -107,6 +107,16 @@ x-api: &api
     TURNSTILE_HOSTNAMES: ${TURNSTILE_HOSTNAMES:-}
     CF_ZONE_ID: ${CF_ZONE_ID:-}
     CF_PURGE_TOKEN: ${CF_PURGE_TOKEN:-}
+    # Redis (tuỳ chọn; trống = tắt, app chạy như cũ): xoá cache L1 trên mọi bản blue/green, sự kiện trực tiếp (SSE),
+    # giới hạn tần suất. Redis ở máy vinh-steelreed, đi qua service redis-tunnel (profile "redis") bên dưới:
+    # REDIS_URL=rediss://redis-tunnel:6380, REDIS_PASSWORD (chỉ nằm trong ~/sob/.env), REDIS_CA_DIR=thư mục chứa ca.crt.
+    # Redis không tới được: health "redis: DEGRADED", tổng thể vẫn UP, dùng Postgres NOTIFY / bộ đếm trong RAM.
+    REDIS_URL: ${REDIS_URL:-}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    REDIS_CA_FILE: ${REDIS_CA_FILE:-}
+  volumes:
+    # CA tự ký của Redis (công khai, không phải bí mật). Không đặt REDIS_CA_DIR thì gắn /dev/null (vô hại).
+    - ${REDIS_CA_DIR:-/dev/null}:/run/redis:ro
   # Heap = 70% (MaxRAMPercentage). 512m chạy sát trần (~435 MiB lúc rảnh) nên dễ bị OOM-kill khi tải tăng; máy mới
   # 2 vCPU / 4 GB còn ~1.9 GB trống nên đặt 768m (đổi bằng API_MEM_LIMIT trong ~/sob/.env nếu cần).
   mem_limit: ${API_MEM_LIMIT:-768m}
@@ -272,6 +282,30 @@ services:
       retries: 3
       start_period: 10s
       start_interval: 1s
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+
+  # Đường hầm SSH tới Redis ở máy vinh-steelreed (221.121.0.124): nhà cung cấp máy đó chỉ mở cổng 22 từ ngoài vào (đo
+  # 12/12/2026), nên không mở cổng Redis ra Internet. Khoá chỉ được phép chuyển tiếp tới 127.0.0.1:6380 (authorized_keys
+  # "restrict,port-forwarding,permitopen,command=/bin/false", user redistunnel không shell). Bên trong vẫn là TLS + mật
+  # khẩu (chứng chỉ có tên redis-tunnel). Chỉ chạy khi bật profile: docker compose ... --profile redis up -d redis-tunnel
+  redis-tunnel:
+    image: alpine:3.21
+    profiles: ["redis"]
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - >-
+        apk add --no-cache -q openssh-client-default &&
+        exec ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3
+        -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/keys/known_hosts -i /keys/id_ed25519
+        -L 0.0.0.0:6380:127.0.0.1:6380 redistunnel@221.121.0.124
+    volumes:
+      - ${REDIS_TUNNEL_DIR:-/dev/null}:/keys:ro
+    mem_limit: 32m
+    pids_limit: 32
     logging:
       driver: json-file
       options: { max-size: "1m", max-file: "2" }

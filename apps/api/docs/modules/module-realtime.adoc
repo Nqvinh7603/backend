@@ -1,0 +1,14 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.realtime`
+|Bean references
+|* `c.v.a.s.realtime.LiveEvents` (in Shared)
+* `c.v.a.s.config.AppProperties` (in Shared)
+|Events listened to
+|* `c.v.a.p.domain.ProOrderPaid` 
+* `c.v.a.p.domain.ProOrderCreated` 
+* `c.v.a.p.domain.ProGranted` 
+* `c.v.a.p.domain.ProGiftChanged` 
+* `c.v.a.i.domain.InviteAccepted` 
+|===
