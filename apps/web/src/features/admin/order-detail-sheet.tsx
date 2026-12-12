@@ -37,6 +37,8 @@ const TEXT = {
     cancelReason: "Lý do huỷ",
     bonus: "Tháng tặng thêm",
     bonusMonths: (months: number) => `+${months} tháng`,
+    credit: "Trừ Pro còn lại",
+    creditValue: (amount: string, days: number) => `−${amount} (Pro trả phí còn ${days} ngày, dùng hết khi Max mở)`,
     stage: "Đã tới bước",
     timeline: "Diễn biến",
     timelineEmpty: "Chưa có hoạt động nào khác.",
@@ -66,6 +68,8 @@ const TEXT = {
     cancelReason: "Cancel reason",
     bonus: "Bonus months",
     bonusMonths: (months: number) => `+${months} month${months === 1 ? "" : "s"}`,
+    credit: "Pro credit",
+    creditValue: (amount: string, days: number) => `−${amount} (${days} day${days === 1 ? "" : "s"} of paid Pro, used up when Max starts)`,
     stage: "Furthest step",
     timeline: "Activity",
     timelineEmpty: "No other activity yet.",
@@ -176,6 +180,11 @@ function OrderBody({ locale, text, order, pinned }: { locale: Locale; text: Text
         <Row label={text.discount}>
           {discount.kind === "voucher" ? <>{text.voucher} <span className="font-mono">{discount.code}</span></> : pro.promo}
           {discount.saved > 0 && <span className="text-muted-foreground"> · {text.saved(formatVnd(discount.saved))}</span>}
+        </Row>
+      )}
+      {(order.creditVnd ?? 0) > 0 && (
+        <Row label={text.credit}>
+          <span className="tabular-nums">{text.creditValue(formatVnd(order.creditVnd!), order.creditDays ?? 0)}</span>
         </Row>
       )}
       {orderTimeline(order).map(({ moment, at }) => (
