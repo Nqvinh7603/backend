@@ -96,6 +96,7 @@ x-api: &api
     PAYMENT_WEBHOOK_ENABLED: ${PAYMENT_WEBHOOK_ENABLED:-false}
     PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
     SEPAY_API_KEY: ${SEPAY_API_KEY:-}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     SEPAY_ALLOWED_IPS: ${SEPAY_ALLOWED_IPS:-}
     # Đổi trạng thái bài (tab Nội dung) thì xoá các URL liên quan khỏi cache Cloudflare (hàng đợi trong Postgres,
     # thử lại khi lỗi). Thiếu một trong hai thì bỏ qua và ghi cảnh báo.
