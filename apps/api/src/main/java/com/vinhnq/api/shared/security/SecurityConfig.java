@@ -48,7 +48,7 @@ class SecurityConfig {
 
 	private static final String[] PUBLIC_PATHS = { "/api/actuator/health", "/api/actuator/health/**",
 			"/api/actuator/info", AuthPaths.LOGIN, AuthPaths.REGISTER, AuthPaths.VERIFY, AuthPaths.VERIFY_RESEND,
-			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET };
+			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET, "/api/bug-reports" };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
 			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/notebooks/catalog", "/api/banner", "/api/challenge/today", "/api/challenge/ranking",

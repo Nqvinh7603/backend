@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository;
 /**
  * The overview numbers in one round trip. Each count rides a (partial) index: payment_order_status_ix,
  * pro_request_status_ix, comment_moderation_ix, pro_alert_open_ix, contribution_status_created_ix,
- * app_user_created_ix, entitlement_user_ix. Read straight from the tables so this feature depends on no other.
+ * app_user_created_ix, entitlement_user_ix, bug_report_new_ix. Read straight from the tables so this feature depends on no other.
  */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -33,12 +33,13 @@ public class SummaryRepository {
 				     where status = 'CONFIRMED'
 				       and confirmed_at >= date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh') at time zone 'Asia/Ho_Chi_Minh')
 				    as revenue_month_vnd,
-				  (select count(*) from user_presence where last_seen_at > now() - interval '2 minutes') as users_online
+				  (select count(*) from user_presence where last_seen_at > now() - interval '2 minutes') as users_online,
+				  (select count(*) from bug_report where status = 'NEW') as bug_reports_new
 				""")
 			.query((rs, n) -> new SummaryCounts(rs.getLong("payments_claimed"), rs.getLong("pro_requests_pending"),
 					rs.getLong("comments_reported"), rs.getLong("alerts_open"), rs.getLong("contributions_pending"),
 					rs.getLong("users_total"), rs.getLong("users_new_7d"), rs.getLong("pro_active"),
-					rs.getLong("revenue_month_vnd"), rs.getLong("users_online")))
+					rs.getLong("revenue_month_vnd"), rs.getLong("users_online"), rs.getLong("bug_reports_new")))
 			.single();
 	}
 

@@ -19,6 +19,7 @@ import { CampaignsPanel } from "./campaigns-panel";
 import { ContentPanel } from "./content-panel";
 import { EmailAutomationsPanel, EmailOverviewPanel } from "./email-panel";
 import { FeaturesPanel } from "./features-panel";
+import { FeedbackPanel } from "./feedback-panel";
 import { FunnelBlock } from "./funnel-block";
 import { InvitesPanel } from "./invites-panel";
 import { MailLogPanel } from "./mail-log-panel";
@@ -132,6 +133,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <OrdersPanel locale={locale} actor={user} />;
     case "moderation":
       return <ModerationPanel locale={locale} actor={user} />;
+    case "feedback":
+      return <FeedbackPanel locale={locale} />;
     case "contentStatus":
       return <ContentPanel locale={locale} />;
     case "plans":

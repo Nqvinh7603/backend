@@ -41,6 +41,10 @@ include::module-rbac.adoc[]
 plantuml::module-access.puml[,,format=svg]
 include::module-access.adoc[]
 
+== Bugreport
+plantuml::module-bugreport.puml[,,format=svg]
+include::module-bugreport.adoc[]
+
 == User
 plantuml::module-user.puml[,,format=svg]
 include::module-user.adoc[]

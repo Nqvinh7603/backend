@@ -336,6 +336,16 @@ body:has([data-board]) .shell-content { height: 100dvh; min-height: 0; }
 body:has([data-board]) .shell-content > main { display: flex; min-height: 0; flex-direction: column; }
 body:has([data-board]) .shell-content > footer { display: none; }
 
+/* Rèn và nút báo lỗi (features/companion): góc phải dưới, trên thanh tab đáy ở điện thoại (chừa vùng an toàn), sát góc từ lg.
+   Ẩn ở màn làm bài, trình đọc câu hỏi và bảng kanban (màn công cụ toàn khung, có thanh riêng). Hiện nhẹ một lần mỗi phiên. */
+.companion { bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem); }
+@media (min-width: 64rem) { .companion { bottom: 1.5rem; } }
+body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion, body:has([data-board]) .companion { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .companion-enter { animation: companion-enter 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) 0.8s both; }
+}
+@keyframes companion-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {
   position: relative;

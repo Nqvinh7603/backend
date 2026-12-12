@@ -28,7 +28,7 @@ describe("areas and tabs (option A: at most two levels)", () => {
     expect(isSubPage("people")).toBe(false);
     expect(areaTabs("people")).toEqual(["people"]);
     expect(areaTabs("orders")).toEqual(["orders"]);
-    expect(areaTabs("content")).toEqual(["moderation", "contentStatus"]);
+    expect(areaTabs("content")).toEqual(["moderation", "feedback", "contentStatus"]);
     expect(areaTabs("settings")).toEqual(["plans", "banner", "access", "alerts", "audit", "system"]);
     expect(areaTabs("email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
   });
@@ -58,9 +58,9 @@ describe("areas and tabs (option A: at most two levels)", () => {
   });
 
   it("Sidebar badges: Overview counts every waiting job, Orders and Content their own, Settings the alerts", () => {
-    expect(areaBadges("overview")).toEqual(["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"]);
+    expect(areaBadges("overview")).toEqual(["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "bugReportsNew", "alertsOpen"]);
     expect(areaBadges("orders")).toEqual(["paymentsClaimed", "proRequestsPending"]);
-    expect(areaBadges("content")).toEqual(["commentsReported", "contributionsPending"]);
+    expect(areaBadges("content")).toEqual(["commentsReported", "contributionsPending", "bugReportsNew"]);
     expect(areaBadges("settings")).toEqual(["alertsOpen"]);
     expect(areaBadges("people")).toEqual([]);
   });
