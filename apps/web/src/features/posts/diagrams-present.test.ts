@@ -51,5 +51,5 @@ describe("pre-rendered diagrams", () => {
     }
     expect(count).toBeGreaterThan(0);
     expect(missing, "chạy: node scripts/build-diagrams.mjs").toEqual([]);
-  }, 60_000);
+  }, 240_000); // ~1.300 file Markdown parse đầy đủ; máy build 2 CPU mất hơn 60 s (12/12/2026)
 });
