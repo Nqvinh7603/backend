@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { duelRoomPath, isDuelCode } from "@/features/duel/model";
-import { duelRoomMetadata, DuelRoomRoute } from "@/features/duel/duel-route";
+import { DuelRoomRoute } from "@/features/duel/duel-route";
+import { duelRoomMetadata } from "@/features/duel/server/room-metadata";
 import { isLocale } from "@/lib/i18n";
 
 // Không dựng sẵn phòng nào: Cache Components cần ít nhất một tham số nên dựng một mã không hợp lệ (luôn 404).

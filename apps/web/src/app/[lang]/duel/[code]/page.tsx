@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { duelRoomPath, isDuelCode } from "@/features/duel/model";
-import { duelRoomMetadata, DuelRoomRoute } from "@/features/duel/duel-route";
+import { DuelRoomRoute } from "@/features/duel/duel-route";
+import { duelRoomMetadata } from "@/features/duel/server/room-metadata";
 import { isLocale } from "@/lib/i18n";
 
 // No room is prebuilt: Cache Components needs at least one param, so an invalid code is built (always 404).
