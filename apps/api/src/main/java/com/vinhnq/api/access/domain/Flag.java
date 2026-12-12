@@ -38,6 +38,9 @@ public enum Flag {
 	/** "Đấu nhanh 1v1": real-time quiz duel between two members (WebSocket); the owner tests it first. */
 	QUIZ_DUEL("quiz_duel", "quizDuel", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
 
+	/** "Hỏi Otto": chat in Otto's panel (Claude Haiku 5.5); guests see a sign-in prompt, quotas by tier inside. */
+	ASK_OTTO("ask_otto", "askOtto", Audience.EVERYONE, null, false, EnumSet.allOf(Audience.class)),
+
 	/**
 	 * Pro Max plans. Two states only: STAFF (staff with the Pro bypass preview it, nobody can buy it) and EVERYONE (on
 	 * sale; the first launch opens the launch offer).

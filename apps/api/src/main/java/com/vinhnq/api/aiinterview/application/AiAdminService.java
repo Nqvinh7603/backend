@@ -2,6 +2,9 @@ package com.vinhnq.api.aiinterview.application;
 
 import com.vinhnq.api.aiinterview.domain.AiSpend;
 import com.vinhnq.api.aiinterview.persistence.AiUsageRepository;
+import com.vinhnq.api.aiinterview.domain.OttoSample;
+import com.vinhnq.api.aiinterview.persistence.OttoMessageRepository;
+import java.util.List;
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.rbac.domain.Actor;
 import com.vinhnq.api.rbac.domain.Permission;
@@ -30,6 +33,10 @@ public class AiAdminService {
 
 	private final AiProperties props;
 
+	private final OttoProperties otto;
+
+	private final OttoMessageRepository messages;
+
 	private final AuditService audit;
 
 	private final Clock clock;
@@ -44,9 +51,18 @@ public class AiAdminService {
 		LocalDate today = today();
 		LocalDate month = today.withDayOfMonth(1);
 		AiUsageRepository.MonthTotals totals = usage.totals(month);
+		AiUsageRepository.MonthTotals chat = usage.chatTotals(month);
 		return new AiSpend(month, totals.cost(), props.monthlyBudgetUsd(), usage.dayCost(today),
 				props.dailyBudgetUsd(), totals.calls(), totals.refusals(), usage.paused(), model.configured(),
-				props.model(), usage.topUsers(month, TOP_USERS));
+				props.model(), usage.topUsers(month, TOP_USERS), new AiSpend.Chat(otto.model(), chat.calls(),
+						chat.refusals(), chat.cost(), usage.chatDayCost(today), otto.dailyBudgetUsd()));
+	}
+
+	/** Recent "Hỏi Otto" exchanges for quality review, without any account detail (analytics.read). */
+	@Transactional(readOnly = true)
+	public List<OttoSample> ottoSamples(Actor actor, long before, int limit) {
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
+		return messages.samples(Math.max(0, before), Math.clamp(limit, 1, 100));
 	}
 
 	@Transactional

@@ -14,6 +14,7 @@ import com.vinhnq.api.content.domain.FreeQuestion;
 import com.vinhnq.api.content.domain.GroupFacet;
 import com.vinhnq.api.content.domain.Lang;
 import com.vinhnq.api.content.domain.QuizQuestion;
+import com.vinhnq.api.content.domain.ReferenceHit;
 import com.vinhnq.api.content.domain.StatusOverride;
 import com.vinhnq.api.content.domain.StudyQuestion;
 import com.vinhnq.api.content.domain.Visibility;
@@ -402,6 +403,47 @@ public class ContentRepository {
 			.query((rs, n) -> new StudyQuestion(rs.getString("slug"), rs.getString("group_key"), rs.getString("title_vi"),
 					rs.getString("title_en"), rs.getString("level"), (Integer) rs.getObject("ord", Integer.class),
 					Access.fromKey(rs.getString("access"))))
+			.list();
+	}
+
+	/**
+	 * Published questions (same rules as {@link #studyQuestions}) whose reference answer in {@code lang} matches a word
+	 * of {@code tsquery} ({@code a | b | c}, plain words only) or whose title is close to {@code text}, best first:
+	 * full-text rank (0..1) plus twice the title similarity. Only the first {@code excerptChars} of each answer return.
+	 */
+	public List<ReferenceHit> searchReferences(String lang, String tsquery, String text, int limit, int excerptChars,
+			Instant now) {
+		return jdbc.sql("""
+				select slug, group_key, title, access, score, excerpt from (
+				  select i.slug, i.group_key, t.title, coalesce(s.access, i.fm_access, 'pro') as access,
+				         left(r.body, :chars) as excerpt, r.tsv @@ q.query as hit,
+				         ts_rank_cd(r.tsv, q.query, 32)
+				           + 2 * greatest(word_similarity(lower(t.title), lower(:text)), similarity(lower(t.title), lower(:text))) as score
+				  from content_reference r
+				  cross join (select to_tsquery('simple', :tsq) as query) q
+				  join content_item i on i.content_type = 'question' and i.slug = r.slug
+				  cross join lateral (select case when r.lang = 'en' then i.title_en else i.title_vi end as title) t
+				  left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
+				  where r.lang = :lang and i.title_vi is not null and i.title_en is not null
+				    and %s in ('published', 'members')
+				    and (%s is null or %s <= :now)
+				    and not exists (select 1 from content_status x
+				                    where x.content_type = 'question' and x.slug = i.slug and x.lang <> '*'
+				                      and ((x.status is not null and x.status = 'hidden')
+				                        or (x.publish_at is not null and x.publish_at > :now)))
+				) m
+				where hit or score >= 0.6
+				order by score desc, slug
+				limit :limit
+				""".formatted(EFF_STATUS, EFF_PUBLISH, EFF_PUBLISH))
+			.param("lang", lang)
+			.param("tsq", tsquery)
+			.param("text", text)
+			.param("chars", excerptChars)
+			.param("limit", limit)
+			.param("now", Timestamp.from(now))
+			.query((rs, n) -> new ReferenceHit(rs.getString("slug"), rs.getString("group_key"), rs.getString("title"),
+					Access.fromKey(rs.getString("access")), rs.getDouble("score"), rs.getString("excerpt")))
 			.list();
 	}
 

@@ -81,7 +81,7 @@ class SecurityConfig {
 			BearerTokenLookup bearerTokens, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
 			ObservabilityProperties observability, InternalProperties internal,
 			ClientRegistrationRepository registrations, OAuth2UserService<OAuth2UserRequest, OAuth2User> oauthUsers) {
-		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
+		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC)
 			.permitAll()
 			.requestMatchers("/api/actuator/prometheus")
 			.access(new MetricsAccess(observability))
