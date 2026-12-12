@@ -3,7 +3,7 @@ status: hidden
 title: "JIT là gì và ảnh hưởng thế nào tới benchmark hoặc lúc service mới khởi động?"
 level: senior
 access: pro
-order: 150
+order: 170
 subtopic: jvm-internals
 tags: [jit, jvm, performance]
 posts: [java-co-ban]

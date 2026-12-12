@@ -3,7 +3,7 @@ status: hidden
 title: "Compact object headers ở Java 25 là gì, tiết kiệm được bao nhiêu và có nên bật không?"
 level: senior
 access: pro
-order: 160
+order: 180
 subtopic: jvm-internals
 tags: [jvm, object-header, memory, java-25, jep-519]
 posts: [nang-java-21-len-25, jvm-vung-nho-va-classloader]

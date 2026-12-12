@@ -2,7 +2,7 @@
 title: "How does the AOT cache in Java 24–25 make Spring Boot start faster, and how is it different from a GraalVM native image?"
 level: senior
 access: pro_only
-order: 170
+order: 190
 subtopic: jvm-internals
 tags: [jvm, aot-cache, startup, project-leyden, java-25, graalvm]
 posts: [nang-java-21-len-25, docker-cho-spring-boot]
