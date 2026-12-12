@@ -65,9 +65,11 @@ export function useDuelSocket(code: string, enabled: boolean, initial: DuelView 
   }, [code, enabled]);
 
   const answer = useCallback((q: number, shown: number) => {
-    dispatch({ type: "select", q, shown });
+    // Chỉ nhận lựa chọn khi gửi được ngay (đang nối lại thì nút vẫn bấm lại được sau).
     const ws = socket.current;
-    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "answer", q, o: shown }));
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    dispatch({ type: "select", q, shown });
+    ws.send(JSON.stringify({ t: "answer", q, o: shown }));
   }, []);
 
   return { state, answer };
