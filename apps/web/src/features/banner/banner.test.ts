@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { bannerText, formatCountdown, isBannerVisible, isSafeLink, localizedLink, parseBanner, splitOnCode, voucherCode, type SiteBanner } from "./banner";
+import { viewAsUser, type CurrentUser } from "@/features/auth/current-user";
+import { bannerAudienceOf, bannerText, findAudienceConflict, formatCountdown, isBannerVisible, isSafeLink, localizedLink, parseBanner, parseBanners, pickBanner, splitOnCode, voucherCode, windowsOverlap, type SiteBanner } from "./banner";
 
 const banner: SiteBanner = { id: 7, textVi: "Tết: giảm 20% Pro", textEn: "Tet: 20% off Pro", link: "/me/pro/?voucher=TET20", startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-31T00:00:00Z" };
 const now = Date.parse("2026-12-05T00:00:00Z");
@@ -48,7 +49,7 @@ describe("banner link", () => {
   it("Given a malformed API body, Then it is treated as no banner", () => {
     expect(parseBanner({ id: "x" })).toBeNull();
     expect(parseBanner(null)).toBeNull();
-    expect(parseBanner({ id: 1, textVi: "a", textEn: "b" })).toEqual({ id: 1, textVi: "a", textEn: "b", link: null, startsAt: null, endsAt: null });
+    expect(parseBanner({ id: 1, textVi: "a", textEn: "b" })).toEqual({ id: 1, textVi: "a", textEn: "b", link: null, startsAt: null, endsAt: null, audiences: ["GUEST", "FREE", "PRO", "MAX"] });
   });
 });
 
@@ -97,5 +98,73 @@ describe("countdown", () => {
     expect(formatCountdown(end, at("2026-12-12T16:59:59Z"), "vi")).toBeNull();
     expect(formatCountdown(null, 0, "vi")).toBeNull();
     expect(formatCountdown("not a date", 0, "vi")).toBeNull();
+  });
+});
+
+describe("banner per audience", () => {
+  const all: SiteBanner = { id: 1, textVi: "Chào", textEn: "Hi", audiences: ["GUEST", "FREE", "PRO", "MAX"] };
+  const guest: SiteBanner = { id: 2, textVi: "Đăng ký", textEn: "Sign up", audiences: ["GUEST"] };
+  const free: SiteBanner = { id: 3, textVi: "Pro 39k mã RAMAT", textEn: "Pro 39k code RAMAT", audiences: ["FREE"] };
+  const pro: SiteBanner = { id: 4, textVi: "Lên Max", textEn: "Upgrade to Max", audiences: ["PRO"] };
+  const max: SiteBanner = { id: 5, textVi: "Cảm ơn", textEn: "Thanks", audiences: ["MAX"] };
+  const user = (patch: Partial<CurrentUser>): CurrentUser => ({ id: 9, email: "a@b.c", permissions: [], tier: "MEMBER", ...patch });
+
+  it("Given one banner per audience, When each viewer looks, Then each sees their own (Pro never sees the RAMAT offer)", () => {
+    const banners = [guest, free, pro, max];
+    expect(pickBanner(banners, "GUEST")).toBe(guest);
+    expect(pickBanner(banners, "FREE")).toBe(free);
+    expect(pickBanner(banners, "PRO")).toBe(pro);
+    expect(pickBanner(banners, "MAX")).toBe(max);
+    expect(pickBanner([guest, free], "PRO")).toBeNull();
+  });
+
+  it("Given the viewer is not known yet (server render, /api/me loading), Then only a banner for all four audiences shows", () => {
+    expect(pickBanner([guest, free, pro, max], null)).toBeNull();
+    expect(pickBanner([all], null)).toBe(all);
+    expect(pickBanner([{ ...all, audiences: undefined }], null)?.id).toBe(1);
+  });
+
+  it("Given /api/me, Then guest → GUEST, member or expired Pro → FREE, Pro → PRO, Max (incl. lifetime) → MAX", () => {
+    expect(bannerAudienceOf(null)).toBe("GUEST");
+    expect(bannerAudienceOf(user({ tier: "MEMBER" }))).toBe("FREE");
+    expect(bannerAudienceOf(user({ tier: "PRO" }))).toBe("PRO");
+    expect(bannerAudienceOf(user({ tier: "PRO", max: true }))).toBe("MAX");
+    expect(bannerAudienceOf(user({ tier: "PRO", max: true, proExpiresAt: null }))).toBe("MAX");
+  });
+
+  it("Given the owner views as each role, Then the banner switches to that audience; without view-as staff count as MAX", () => {
+    const owner = user({ tier: "PRO", bypass: true, max: true, role: "OWNER", permissions: ["settings.manage"] });
+    const banners = [guest, free, pro, max];
+    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "guest")))).toBe(guest);
+    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "member")))).toBe(free);
+    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "pro")))).toBe(pro);
+    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "max")))).toBe(max);
+    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, null)))).toBe(max);
+  });
+
+  it("Given an API body with banners, Then each is parsed, unknown audiences dropped, malformed items skipped", () => {
+    expect(parseBanners({ banners: [{ id: 1, textVi: "a", textEn: "b", audiences: ["PRO", "STAFF"] }, { id: "x" }] })).toEqual([{ id: 1, textVi: "a", textEn: "b", link: null, startsAt: null, endsAt: null, audiences: ["PRO"] }]);
+    expect(parseBanners(null)).toEqual([]);
+    expect(parseBanners({ banners: "nope" })).toEqual([]);
+  });
+});
+
+describe("audience conflict (admin pre-check)", () => {
+  const on = { id: 1, active: true, audiences: ["GUEST", "FREE"] as ("GUEST" | "FREE")[], startsAt: null, endsAt: "2026-12-20T00:00:00Z" };
+
+  it("Given an active banner for FREE, When another active one targets FREE in an overlapping window, Then it names the banner and audience", () => {
+    expect(findAudienceConflict([on], { audiences: ["FREE", "PRO"], startsAt: "2026-12-19T00:00:00Z", endsAt: null })).toEqual({ banner: on, audience: "FREE" });
+  });
+
+  it("Given disjoint audiences, touching windows, the banner itself or an inactive one, Then no conflict", () => {
+    expect(findAudienceConflict([on], { audiences: ["PRO", "MAX"] })).toBeNull();
+    expect(findAudienceConflict([on], { audiences: ["FREE"], startsAt: "2026-12-20T00:00:00Z" })).toBeNull();
+    expect(findAudienceConflict([on], { id: 1, audiences: ["FREE"] })).toBeNull();
+    expect(findAudienceConflict([{ ...on, active: false }], { audiences: ["FREE"] })).toBeNull();
+  });
+
+  it("Given open-ended windows, Then they overlap everything after or before", () => {
+    expect(windowsOverlap({}, { startsAt: "2030-01-01T00:00:00Z" })).toBe(true);
+    expect(windowsOverlap({ endsAt: "2026-12-01T00:00:00Z" }, { startsAt: "2026-12-02T00:00:00Z" })).toBe(false);
   });
 });

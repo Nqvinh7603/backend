@@ -3,7 +3,7 @@ status: hidden
 title: "What is the JIT, and how does it affect benchmarks and freshly started services?"
 level: senior
 access: pro
-order: 150
+order: 170
 subtopic: jvm-internals
 tags: [jit, jvm, performance]
 posts: [java-co-ban]

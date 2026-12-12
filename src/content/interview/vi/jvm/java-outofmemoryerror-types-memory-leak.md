@@ -3,7 +3,7 @@ status: hidden
 title: "Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì? Nghi memory leak trên production bạn làm gì?"
 level: senior
 access: pro
-order: 310
+order: 330
 subtopic: production-troubleshooting
 tags: [oom, memory-leak, troubleshooting, metaspace]
 posts: [garbage-collector-g1-zgc-va-oom, jvm-vung-nho-va-classloader]
