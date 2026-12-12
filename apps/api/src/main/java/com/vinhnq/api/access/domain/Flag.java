@@ -32,6 +32,9 @@ public enum Flag {
 	LEVEL_TEST("level_test", "levelTest", Audience.EVERYONE, "app.level-test.public", true,
 			EnumSet.allOf(Audience.class)),
 
+	/** "Phỏng vấn thử với AI chấm": paid Claude grading; the owner launches it once ANTHROPIC_API_KEY is set. */
+	AI_INTERVIEW("ai_interview", "aiInterview", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
+
 	/**
 	 * Pro Max plans. Two states only: STAFF (staff with the Pro bypass preview it, nobody can buy it) and EVERYONE (on
 	 * sale; the first launch opens the launch offer).

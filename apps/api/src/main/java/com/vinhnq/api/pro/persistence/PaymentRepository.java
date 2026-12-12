@@ -2,6 +2,7 @@ package com.vinhnq.api.pro.persistence;
 
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.IntentStage;
+import com.vinhnq.api.pro.domain.MaxCredit;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
@@ -24,7 +25,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PaymentRepository {
 
-	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount, x.notebook";
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount, x.notebook, x.credit_vnd, x.credit_days, x.credit_entitlements";
 
 	private final JdbcClient jdbc;
 
@@ -121,13 +122,27 @@ public class PaymentRepository {
 	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
 			int months, int days, boolean promo, Instant expiresAt, String voucherCode, PlanTier tier,
 			boolean lifetimeDiscount, String notebook) {
+		return insertOrder(code, userId, planCode, amountVnd, regularVnd, months, days, promo, expiresAt, voucherCode,
+				tier, lifetimeDiscount, notebook, 0, 0, List.of());
+	}
+
+	/** {@code creditVnd} / {@code creditDays} / {@code creditEntitlements}: a Max order's upgrade credit. */
+	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
+			int months, int days, boolean promo, Instant expiresAt, String voucherCode, PlanTier tier,
+			boolean lifetimeDiscount, String notebook, int creditVnd, long creditDays, List<Long> creditEntitlements) {
 		return jdbc.sql("""
 				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, days, promo,
-				                           expires_at, voucher_code, tier, lifetime_discount, notebook)
+				                           expires_at, voucher_code, tier, lifetime_discount, notebook, credit_vnd,
+				                           credit_days, credit_entitlements)
 				values (:code, :userId, :plan, :amount, :regular, :months, :days, :promo, :expiresAt, :voucher,
-				        :tier, :lifetimeDiscount, :notebook)
+				        :tier, :lifetimeDiscount, :notebook, :creditVnd, :creditDays,
+				        cast(nullif(cast(:credited as varchar), '') as bigint[]))
 				on conflict (code) do nothing returning id
 				""")
+			.param("creditVnd", creditVnd)
+			.param("creditDays", (int) creditDays)
+			.param("credited", creditEntitlements.isEmpty() ? ""
+					: "{" + String.join(",", creditEntitlements.stream().map(String::valueOf).toList()) + "}")
 			.param("code", code)
 			.param("userId", userId)
 			.param("plan", planCode)
@@ -206,10 +221,17 @@ public class PaymentRepository {
 	 * yet expired) opens again, so its memo code and QR stay the ones the member may already have scanned.
 	 */
 	public Optional<String> reopenReplaced(long userId, String planCode, int amountVnd, String voucherCode, Instant now) {
+		return reopenReplaced(userId, planCode, amountVnd, voucherCode, 0, now);
+	}
+
+	/** Like {@link #reopenReplaced(long, String, int, String, Instant)}, with the same upgrade credit too. */
+	public Optional<String> reopenReplaced(long userId, String planCode, int amountVnd, String voucherCode,
+			int creditVnd, Instant now) {
 		return jdbc.sql("""
 				update payment_order set status = 'PENDING', cancelled_at = null, cancelled_by = null, cancel_reason = null
 				where id = (select id from payment_order
 				            where user_id = :userId and plan_code = :plan and amount_vnd = :amount
+				              and credit_vnd = :creditVnd
 				              and voucher_code is not distinct from cast(:voucher as varchar)
 				              and status = 'CANCELLED' and cancel_reason = 'replaced' and expires_at > :now
 				            order by id desc limit 1)
@@ -219,6 +241,7 @@ public class PaymentRepository {
 			.param("plan", planCode)
 			.param("amount", amountVnd)
 			.param("voucher", voucherCode)
+			.param("creditVnd", creditVnd)
 			.param("now", Rows.ts(now))
 			.query(String.class)
 			.optional();
@@ -383,7 +406,49 @@ public class PaymentRepository {
 				Rows.instant(rs, "expires_at"), Rows.instant(rs, "claimed_at"), Rows.instant(rs, "confirmed_at"),
 				Rows.nullableLong(rs, "confirmed_by"), Rows.instant(rs, "cancelled_at"), rs.getString("cancel_reason"),
 				rs.getString("provider_ref"), rs.getString("voucher_code"), rs.getInt("bonus_months"), rs.getInt("days"),
-				PlanTier.of(rs.getString("tier")), rs.getBoolean("lifetime_discount"), rs.getString("notebook"));
+				PlanTier.of(rs.getString("tier")), rs.getBoolean("lifetime_discount"), rs.getString("notebook"),
+				rs.getInt("credit_vnd"), rs.getInt("credit_days"), longs(rs.getArray("credit_entitlements")));
+	}
+
+	private static List<Long> longs(java.sql.Array array) throws SQLException {
+		if (array == null) {
+			return List.of();
+		}
+		Object[] values = (Object[]) array.getArray();
+		List<Long> out = new java.util.ArrayList<>(values.length);
+		for (Object v : values) {
+			out.add(((Number) v).longValue());
+		}
+		return out;
+	}
+
+	/**
+	 * The member's CONFIRMED Pro orders among {@code ids} that may be credited to Max ({@code MaxCredit}): Pro time
+	 * plans and the Pro + notebooks combo (no notebook plan, no lifetime plan), by id. A combo counts for its Pro
+	 * portion only ({@link MaxCredit.PaidPro#comboShare}), split with the given list prices.
+	 */
+	public java.util.Map<Long, MaxCredit.PaidPro> paidPro(long userId, List<Long> ids, int comboProListVnd,
+			int comboNotebooksListVnd) {
+		java.util.Map<Long, MaxCredit.PaidPro> out = new java.util.HashMap<>();
+		if (ids.isEmpty()) {
+			return out;
+		}
+		jdbc.sql("""
+				select o.id, o.code, o.amount_vnd, o.months, o.days, o.plan_code = :combo as combo from payment_order o
+				left join pro_plan p on p.code = o.plan_code
+				where o.user_id = :userId and o.id in (:ids) and o.status = 'CONFIRMED' and o.tier = 'PRO'
+				  and (o.notebook is null or o.plan_code = :combo) and coalesce(p.lifetime, false) = false
+				""")
+			.param("userId", userId)
+			.param("ids", ids)
+			.param("combo", ProCombo.CODE)
+			.query((org.springframework.jdbc.core.RowCallbackHandler) rs -> out.put(rs.getLong("id"),
+					rs.getBoolean("combo")
+							? MaxCredit.PaidPro.combo(rs.getLong("id"), rs.getString("code"), rs.getInt("amount_vnd"),
+									rs.getInt("months"), rs.getInt("days"), comboProListVnd, comboNotebooksListVnd)
+							: new MaxCredit.PaidPro(rs.getLong("id"), rs.getString("code"), rs.getInt("amount_vnd"),
+									rs.getInt("months"), rs.getInt("days"))));
+		return out;
 	}
 
 }

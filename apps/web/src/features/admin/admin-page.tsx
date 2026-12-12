@@ -19,6 +19,7 @@ import { CampaignsPanel } from "./campaigns-panel";
 import { ContentPanel } from "./content-panel";
 import { EmailAutomationsPanel, EmailOverviewPanel } from "./email-panel";
 import { FeaturesPanel } from "./features-panel";
+import { FeedbackPanel } from "./feedback-panel";
 import { FunnelBlock } from "./funnel-block";
 import { InvitesPanel } from "./invites-panel";
 import { MailLogPanel } from "./mail-log-panel";
@@ -31,6 +32,7 @@ import { PlansSection } from "./pro-panel";
 import { has } from "./rbac";
 import { ReferralsBlock } from "./referrals-block";
 import { ReferralsPanel } from "./referrals-panel";
+import { AiSpendPanel } from "./ai-spend-panel";
 import { LevelTestAttempts } from "./level-test-attempts";
 import { LevelTestBank } from "./level-test-bank";
 import { LevelTestOverview } from "./level-test-overview";
@@ -114,6 +116,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
           <ReferralsBlock locale={locale} />
         </div>
       );
+    case "aiSpend":
+      return <AiSpendPanel locale={locale} actor={user} />;
     case "referrals":
       return <ReferralsPanel locale={locale} actor={user} />;
     case "levelTest":
@@ -132,6 +136,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <OrdersPanel locale={locale} actor={user} />;
     case "moderation":
       return <ModerationPanel locale={locale} actor={user} />;
+    case "feedback":
+      return <FeedbackPanel locale={locale} />;
     case "contentStatus":
       return <ContentPanel locale={locale} />;
     case "plans":

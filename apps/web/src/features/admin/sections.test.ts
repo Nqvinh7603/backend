@@ -21,14 +21,14 @@ describe("areas and tabs (option A: at most two levels)", () => {
 
   it("Given each page, Then People and Orders have no tab row; Activity, Sources and Referrals are sub-pages of Overview", () => {
     expect(areaTabs("overview")).toEqual(["overview"]);
-    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals"]);
+    expect(areaPages("overview")).toEqual(["overview", "activity", "sources", "referrals", "aiSpend"]);
     expect(isSubPage("levelTest")).toBe(false);
     expect(isSubPage("referrals")).toBe(true);
     expect(isSubPage("activity")).toBe(true);
     expect(isSubPage("people")).toBe(false);
     expect(areaTabs("people")).toEqual(["people"]);
     expect(areaTabs("orders")).toEqual(["orders"]);
-    expect(areaTabs("content")).toEqual(["moderation", "contentStatus"]);
+    expect(areaTabs("content")).toEqual(["moderation", "feedback", "contentStatus"]);
     expect(areaTabs("settings")).toEqual(["plans", "banner", "access", "alerts", "audit", "system"]);
     expect(areaTabs("email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
   });
@@ -58,9 +58,9 @@ describe("areas and tabs (option A: at most two levels)", () => {
   });
 
   it("Sidebar badges: Overview counts every waiting job, Orders and Content their own, Settings the alerts", () => {
-    expect(areaBadges("overview")).toEqual(["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"]);
+    expect(areaBadges("overview")).toEqual(["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "bugReportsNew", "alertsOpen"]);
     expect(areaBadges("orders")).toEqual(["paymentsClaimed", "proRequestsPending"]);
-    expect(areaBadges("content")).toEqual(["commentsReported", "contributionsPending"]);
+    expect(areaBadges("content")).toEqual(["commentsReported", "contributionsPending", "bugReportsNew"]);
     expect(areaBadges("settings")).toEqual(["alertsOpen"]);
     expect(areaBadges("people")).toEqual([]);
   });

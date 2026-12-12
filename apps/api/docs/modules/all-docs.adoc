@@ -41,6 +41,10 @@ include::module-rbac.adoc[]
 plantuml::module-access.puml[,,format=svg]
 include::module-access.adoc[]
 
+== Bugreport
+plantuml::module-bugreport.puml[,,format=svg]
+include::module-bugreport.adoc[]
+
 == User
 plantuml::module-user.puml[,,format=svg]
 include::module-user.adoc[]
@@ -84,6 +88,10 @@ include::module-readcount.adoc[]
 == Account
 plantuml::module-account.puml[,,format=svg]
 include::module-account.adoc[]
+
+== Aiinterview
+plantuml::module-aiinterview.puml[,,format=svg]
+include::module-aiinterview.adoc[]
 
 == Coderun
 plantuml::module-coderun.puml[,,format=svg]

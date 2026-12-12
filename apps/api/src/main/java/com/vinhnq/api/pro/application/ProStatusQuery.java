@@ -34,9 +34,13 @@ public class ProStatusQuery {
 
 	private final MaxLaunchService maxLaunch;
 
-	/** {@code discounts}: Max price offers by plan code (absent = none); {@code trial} null for Pro members. */
+	/**
+	 * {@code discounts}: Max price offers by plan code (absent = none); {@code upgrades}: Max upgrade credit by plan
+	 * code; {@code trial} null for Pro members. Callers reprice an open Max order BEFORE this (that is a write).
+	 */
 	public record Snapshot(ProStatus status, List<PaymentService.PlanOffer> offers, LocalDate today,
-			AccessTimeline timeline, Map<String, PaymentService.MaxDiscount> discounts, PaymentOrder current,
+			AccessTimeline timeline, Map<String, PaymentService.MaxDiscount> discounts,
+			Map<String, PaymentService.MaxUpgrade> upgrades, PaymentOrder current,
 			TrialUsage trial, ProRequest latestRequest, PaymentService.ComboOffer combo, boolean maxLaunchVisible,
 			boolean paymentsEnabled, boolean autoConfirm) {
 	}
@@ -49,7 +53,10 @@ public class ProStatusQuery {
 		for (PaymentService.PlanOffer offer : offers) {
 			payments.maxDiscount(userId, offer.plan()).ifPresent(d -> discounts.put(offer.plan().code(), d));
 		}
-		return new Snapshot(status, offers, payments.today(), entitlements.timeline(userId), discounts,
+		AccessTimeline timeline = entitlements.timeline(userId);
+		Map<String, PaymentService.MaxUpgrade> upgrades = payments.maxUpgrades(userId,
+				offers.stream().map(PaymentService.PlanOffer::plan).toList());
+		return new Snapshot(status, offers, payments.today(), timeline, discounts, upgrades,
 				payments.current(userId).orElse(null), status.isPro() ? null : trials.usage(userId),
 				requests.latest(userId).orElse(null), payments.combo(userId).orElse(null), maxLaunch.visibleTo(userId),
 				payments.paymentsEnabled(), payments.autoConfirm());

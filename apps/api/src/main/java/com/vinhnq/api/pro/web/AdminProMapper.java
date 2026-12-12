@@ -72,6 +72,8 @@ interface AdminProMapper {
 	@Mapping(target = "tier", expression = "java(order.order().kind())")
 	@Mapping(target = "lifetimeDiscount", source = "order.lifetimeDiscount")
 	@Mapping(target = "notebook", source = "order.notebook")
+	@Mapping(target = "creditVnd", source = "order.creditVnd")
+	@Mapping(target = "creditDays", source = "order.creditDays")
 	AdminOrderBody order(AdminOrder order);
 
 	/** After confirm / cancel the screen already shows the member, so the body carries no user. */

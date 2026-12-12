@@ -1,7 +1,13 @@
-// Banner trên đầu trang (phần thuần): dạng dữ liệu của GET /api/banner, link an toàn, khi nào hiện, khoá nhớ đã đóng.
+// Banner trên đầu trang (phần thuần): dạng dữ liệu của GET /api/banners, chọn banner theo đối tượng người xem, link an toàn,
+// khi nào hiện, khoá nhớ đã đóng.
 import type { Locale } from "@/lib/i18n";
 
-export type SiteBanner = { id: number; textVi: string; textEn: string; link?: string | null; startsAt?: string | null; endsAt?: string | null };
+// Đối tượng của banner (chép từ BannerAudience.java): mỗi người xem thuộc đúng một nhóm. Pro trọn đời tính theo gói của nó,
+// Pro hết hạn là FREE. Mỗi lúc mỗi đối tượng có tối đa một banner đang hiện (API chặn khi lưu).
+export const BANNER_AUDIENCES = ["GUEST", "FREE", "PRO", "MAX"] as const;
+export type BannerAudience = (typeof BANNER_AUDIENCES)[number];
+
+export type SiteBanner = { id: number; textVi: string; textEn: string; link?: string | null; startsAt?: string | null; endsAt?: string | null; audiences?: BannerAudience[] };
 
 // Tag cache của bản đọc trên server; admin lưu banner thì làm mới tag này.
 export const BANNER_TAG = "site-banner";
@@ -34,13 +40,40 @@ export function isBannerVisible(banner: SiteBanner | null | undefined, dismissed
   return Boolean(banner.textVi?.trim() || banner.textEn?.trim());
 }
 
-// Đọc câu trả lời của API một cách phòng thủ: sai dạng thì coi như không có banner.
+export function isBannerAudience(value: unknown): value is BannerAudience {
+  return typeof value === "string" && (BANNER_AUDIENCES as readonly string[]).includes(value);
+}
+
+// Đọc câu trả lời của API một cách phòng thủ: sai dạng thì coi như không có banner. Không có audiences (API cũ): mọi người.
 export function parseBanner(value: unknown): SiteBanner | null {
   if (!value || typeof value !== "object") return null;
   const b = value as Record<string, unknown>;
   if (typeof b.id !== "number" || typeof b.textVi !== "string" || typeof b.textEn !== "string") return null;
   const str = (key: string) => (typeof b[key] === "string" ? (b[key] as string) : null);
-  return { id: b.id, textVi: b.textVi, textEn: b.textEn, link: str("link"), startsAt: str("startsAt"), endsAt: str("endsAt") };
+  const listed = Array.isArray(b.audiences) ? BANNER_AUDIENCES.filter((a) => (b.audiences as unknown[]).includes(a)) : [];
+  return { id: b.id, textVi: b.textVi, textEn: b.textEn, link: str("link"), startsAt: str("startsAt"), endsAt: str("endsAt"), audiences: listed.length > 0 ? listed : [...BANNER_AUDIENCES] };
+}
+
+// Thân của GET /api/banners: { banners: [...] }, bỏ mục sai dạng.
+export function parseBanners(value: unknown): SiteBanner[] {
+  const list = value && typeof value === "object" ? (value as { banners?: unknown }).banners : null;
+  return Array.isArray(list) ? list.map(parseBanner).filter((b): b is SiteBanner => b !== null) : [];
+}
+
+// Người xem → đối tượng, từ /api/me (tier + max) đã áp "xem với vai trò" (viewAsUser): chưa đăng nhập GUEST, Max MAX,
+// Pro còn hạn PRO, còn lại FREE. Quản trị không xem với vai trò: API trả max = true (thấy mọi thứ), nên là MAX.
+export function bannerAudienceOf(user: { tier?: string; max?: boolean } | null): BannerAudience {
+  if (!user) return "GUEST";
+  if (user.max) return "MAX";
+  return user.tier === "PRO" ? "PRO" : "FREE";
+}
+
+// Banner của đối tượng này. audience null (chưa biết người xem: lần vẽ trên server và lúc đang hỏi /api/me): chỉ banner dành cho
+// cả bốn đối tượng, để trang cache chung không bao giờ vẽ nhầm banner của nhóm khác (vd. mã RAMAT cho người đã có Pro).
+export function pickBanner(banners: readonly SiteBanner[], audience: BannerAudience | null): SiteBanner | null {
+  const targets = (b: SiteBanner) => b.audiences ?? BANNER_AUDIENCES;
+  if (audience === null) return banners.find((b) => BANNER_AUDIENCES.every((a) => targets(b).includes(a))) ?? null;
+  return banners.find((b) => targets(b).includes(audience)) ?? null;
 }
 
 // Mã ưu đãi của banner: lấy từ ?voucher= trong link (admin đã nhập sẵn), không đoán từ câu chữ. 4–16 ký tự A–Z, 0–9.
@@ -77,4 +110,22 @@ export function formatCountdown(endsAt: string | null | undefined, now: number, 
   const seconds = Math.floor(left / 1000);
   const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
   return locale === "en" ? `${clock} left` : `còn ${clock}`;
+}
+
+type TimeWindow = { startsAt?: string | null; endsAt?: string | null };
+// Hai khoảng [bắt đầu, kết thúc) có chồng nhau không; đầu mở là kéo dài mãi. Chạm nhau (một cái hết đúng lúc cái kia bắt đầu) không tính.
+export function windowsOverlap(a: TimeWindow, b: TimeWindow) {
+  const time = (iso?: string | null) => (iso ? Date.parse(iso) : null);
+  const [aStart, aEnd, bStart, bEnd] = [time(a.startsAt), time(a.endsAt), time(b.startsAt), time(b.endsAt)];
+  return (aEnd === null || bStart === null || bStart < aEnd) && (bEnd === null || aStart === null || aStart < bEnd);
+}
+
+// Kiểm trước khi lưu ở màn quản trị (API vẫn chặn lại): banner đang bật khác trùng đối tượng trong khoảng thời gian chồng nhau.
+export function findAudienceConflict<T extends TimeWindow & { id: number; active: boolean; audiences?: BannerAudience[] }>(banners: readonly T[], draft: TimeWindow & { id?: number; audiences: readonly BannerAudience[] }): { banner: T; audience: BannerAudience } | null {
+  for (const other of banners) {
+    if (!other.active || other.id === draft.id || !windowsOverlap(other, draft)) continue;
+    const audience = draft.audiences.find((a) => (other.audiences ?? BANNER_AUDIENCES).includes(a));
+    if (audience) return { banner: other, audience };
+  }
+  return null;
 }

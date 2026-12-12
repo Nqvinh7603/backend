@@ -242,7 +242,10 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
                         {item.order.promo && <span className="ml-1 text-primary">· {pro.promo}</span>}
                         {item.order.tier === "MAX" && <span className="ml-1 font-semibold text-primary">· {pro.maxTier}</span>}
                       </TableCell>
-                      <TableCell className="text-right text-ui font-semibold whitespace-nowrap tabular-nums">{formatVnd(item.order.amountVnd)}</TableCell>
+                      <TableCell className="text-right text-ui font-semibold whitespace-nowrap tabular-nums">
+                        {formatVnd(item.order.amountVnd)}
+                        {(item.order.creditVnd ?? 0) > 0 && <span className="block text-meta font-normal text-muted-foreground">{pro.creditOff(formatVnd(item.order.creditVnd!))}</span>}
+                      </TableCell>
                       <TableCell>
                         <div className="flex flex-col items-start gap-1">
                           <OrderStatusBadge order={item.order} locale={locale} isAction={item.pinned} />

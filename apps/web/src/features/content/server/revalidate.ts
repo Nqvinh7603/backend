@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { CONTENT_STATUS_TAG } from "../status";
 import { contentApi, pushCatalog } from "./api";
+import { syncReferences } from "./references";
 import { sourceItems, toCatalog } from "./source";
 
 // POST /internal/content-status/ (chỉ proxy của chính tiến trình này gọi, kèm X-Content-Token):
@@ -16,5 +17,7 @@ export async function handleRevalidate(request: Request): Promise<Response> {
   revalidateTag(CONTENT_STATUS_TAG, { expire: 0 });
   const { hash, entries } = toCatalog(await sourceItems());
   const pushed = body.catalogHash === hash ? false : await pushCatalog(hash, entries);
+  // Đáp án tham chiếu cho AI chấm: một lần mỗi tiến trình, không chặn phản hồi.
+  void syncReferences();
   return Response.json({ catalogHash: hash, pushed }, { headers: { "Cache-Control": "no-store" } });
 }

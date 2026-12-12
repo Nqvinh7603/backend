@@ -339,13 +339,14 @@ class AdminProController {
 	 * One order row; {@code providerRef} is the bank feed's transaction id, null until matched; {@code bonusMonths} the
 	 * launch bonus granted with it; {@code intentStage} how far the buyer got at checkout: OPENED (only opened the page,
 	 * which creates the order), QR (saw the VietQR), COPIED (copied memo / amount / account), CLAIMED (pressed "Tôi đã
-	 * chuyển"); null on the confirm / cancel answers.
+	 * chuyển"); null on the confirm / cancel answers. {@code creditVnd} / {@code creditDays}: paid Pro credited to a Max
+	 * order (đồng off the amount, days used up on payment; 0 = none).
 	 */
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 			Instant confirmedAt, Instant cancelledAt, String cancelReason, String voucherCode, String providerRef,
 			int bonusMonths, String tier, boolean lifetimeDiscount, String notebook, Instant nudgedAt,
-			String intentStage) {
+			String intentStage, int creditVnd, int creditDays) {
 	}
 
 	@GetMapping("/orders")

@@ -17,11 +17,14 @@ import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
 import { communityStrings } from "@/features/community/community";
+import { CompanionWidget } from "@/features/companion/companion-widget";
+import { FooterFeedbackLinks } from "@/features/companion/footer-links";
 import { CommunityLink } from "@/features/community/community-link";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
 import { LiveEvents } from "@/features/realtime/live-events";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
+import { policyPath } from "@/features/pro/policy";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
@@ -52,6 +55,7 @@ const COPYRIGHT: Record<Locale, string> = {
 };
 const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: "Footer links" };
 const PLANS_LABEL: Record<Locale, string> = { vi: "Gói Pro", en: "Pro plans" };
+const POLICY_LABEL: Record<Locale, string> = { vi: "Chính sách gói", en: "Plan policy" };
 const CONTRIBUTE_LABEL: Record<Locale, string> = { vi: "Đóng góp", en: "Contribute" };
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
@@ -160,7 +164,8 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
         <main id="main" className="flex-1">
           {children}
         </main>
-        <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border px-4 py-5 pb-24 text-meta text-muted-foreground sm:px-8 lg:pb-5">
+        {/* pr-20 / lg:pr-24: chừa cột nút nổi của Otto ở góc phải dưới để không đè link cuối. */}
+        <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border py-5 pr-20 pb-24 pl-4 text-meta text-muted-foreground sm:pl-8 lg:pr-24 lg:pb-5">
           <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
           <nav aria-label={FOOTER_NAV[locale]} className="flex flex-wrap gap-x-4 gap-y-1">
             <Link href={localePath(locale, "/about/")} aria-current={pathname.startsWith("/about") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
@@ -172,10 +177,14 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
             <Link href={localePath(locale, "/pro/")} aria-current={pathname.startsWith("/pro") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {PLANS_LABEL[locale]}
             </Link>
+            <Link href={policyPath(locale)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
+              {POLICY_LABEL[locale]}
+            </Link>
             <CommunityLink surface="footer" newTabLabel={communityStrings(locale).newTab} className="inline-flex min-h-6 items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline">
               <MessagesSquare className="size-3.5" aria-hidden="true" />
               {communityStrings(locale).footer}
             </CommunityLink>
+            <FooterFeedbackLinks locale={locale} className="inline-flex min-h-6 cursor-pointer items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline" />
             <Link href={localePath(locale, LEGAL_PATHS.terms)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {legalLabels(locale).terms}
             </Link>
@@ -188,6 +197,8 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
 
       <OnboardingCelebration locale={locale} />
       <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
+      {/* Otto + nút báo lỗi góc phải dưới, và hộp "Góp ý & báo lỗi" (features/companion). */}
+      <CompanionWidget locale={locale} pathname={pathname} />
     </div>
   );
 }

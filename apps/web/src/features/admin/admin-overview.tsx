@@ -2,7 +2,7 @@
 
 import { InlinePresenceDot } from "@/features/presence/presence-dot";
 import { presenceStrings } from "@/features/presence/presence-format";
-import { Activity, CheckCircle2, ChevronRight, Crown, FileQuestion, MessageSquareWarning, ReceiptText, ShieldAlert, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Bug, CheckCircle2, ChevronRight, Crown, FileQuestion, MessageSquareWarning, ReceiptText, ShieldAlert, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { MemberFallback } from "@/features/avatar/member-fallback";
@@ -11,6 +11,7 @@ import type { Contribution, CursorPage, InboxPage, Page } from "@/features/api/c
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { vnDay, type ActivityPage } from "./activity-format";
+import type { AiSpend } from "./ai-spend-panel";
 import { useAdminSummary } from "./admin-summary";
 import { areaStrings } from "./area-strings";
 import type { QueueItem } from "./comment-bans";
@@ -26,13 +27,14 @@ import { useResource } from "./use-resource";
 // /admin/activity/). Phễu đầy đủ, nguồn, thử thách, mời bạn bè ở /admin/sources/. Mỗi khối chỉ hiện khi người xem có quyền
 // của nó; số liệu từ GET /api/admin/summary (null = không có quyền), /api/admin/activity và /api/admin/funnel.
 
-const TODO_ICONS: Record<BadgeKey, LucideIcon> = { paymentsClaimed: ReceiptText, proRequestsPending: UserCheck, commentsReported: MessageSquareWarning, contributionsPending: FileQuestion, alertsOpen: ShieldAlert };
+const TODO_ICONS: Record<BadgeKey, LucideIcon> = { paymentsClaimed: ReceiptText, proRequestsPending: UserCheck, commentsReported: MessageSquareWarning, contributionsPending: FileQuestion, bugReportsNew: Bug, alertsOpen: ShieldAlert };
 // Nút của mỗi việc mở đúng bảng, lọc sẵn đúng loại (dòng cần xử lý đã ghim đầu bảng).
 const TODO_LINKS: Record<BadgeKey, { key: AdminPageKey; query?: Record<string, string> }> = {
   paymentsClaimed: { key: "orders", query: { kind: "order", status: "action" } },
   proRequestsPending: { key: "orders", query: { kind: "request", status: "action" } },
   commentsReported: { key: "moderation", query: { type: "comment", status: "action" } },
   contributionsPending: { key: "moderation", query: { type: "contribution", status: "action" } },
+  bugReportsNew: { key: "feedback", query: { status: "NEW" } },
   alertsOpen: { key: "alerts", query: { status: "OPEN" } },
 };
 // Bước phễu hiện ở Tổng quan (bản đầy đủ tám bước ở Nguồn & phễu).
@@ -62,6 +64,7 @@ export function AdminOverview({ locale, actor }: { locale: Locale; actor: Actor 
           <TodayCard locale={locale} page={today.data} error={today.error} onRetry={today.reload} />
         </div>
       )}
+      {has(actor, "analytics.read") && <AiSpendCard locale={locale} />}
     </div>
   );
 }
@@ -119,6 +122,8 @@ function todoContextPath(badge: BadgeKey): string | null {
     case "contributionsPending":
       return "/admin/contributions?status=PENDING&page=0";
     case "alertsOpen":
+      return null;
+    default:
       return null;
   }
 }
@@ -208,6 +213,23 @@ function CardTitle({ id, title, link }: { id: string; title: string; link?: { hr
         </Link>
       )}
     </div>
+  );
+}
+
+// Chi phí AI chấm tháng này (một dòng), dẫn sang /admin/ai-interview/. Ẩn khi chưa có lượt gọi nào.
+function AiSpendCard({ locale }: { locale: Locale }) {
+  const spend = useResource<AiSpend>("/admin/ai-interview/spend");
+  if (!spend.data || spend.data.calls === 0) return null;
+  const { costUsd, capUsd, paused } = spend.data;
+  const label = areaStrings(locale).pages.aiSpend.label;
+  return (
+    <section aria-labelledby="ai-spend-title" className="border border-border bg-card p-4">
+      <CardTitle id="ai-spend-title" title={label} link={{ href: pageHref(locale, "aiSpend"), label: areaStrings(locale).overview.funnelMore }} />
+      <p className="mt-2 text-ui tabular-nums text-foreground">
+        ${costUsd.toFixed(2)} / ${capUsd.toFixed(0)}
+        {paused ? (locale === "vi" ? " · đang tạm dừng" : " · paused") : ""}
+      </p>
+    </section>
   );
 }
 

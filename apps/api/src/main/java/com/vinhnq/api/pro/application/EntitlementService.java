@@ -155,6 +155,55 @@ public class EntitlementService {
 	}
 
 	/**
+	 * What a paid Max order did: Max from {@code start} until {@code end}; the credited Pro rows ended at the Max
+	 * start ({@code cut}) or dropped ({@code dropped}). Both lists are empty when the order was granted before.
+	 */
+	public record MaxGrant(Instant start, Instant end, List<Long> cut, List<Long> dropped) {
+	}
+
+	/**
+	 * {@link #grantMax} for a paid order that credited Pro ({@code MaxCredit}): the {@code credited} rows still live are
+	 * used up at the Max start (ended there, or revoked when they start later), the rest of the Pro is frozen and
+	 * resumes right after Max. Credited rows that are gone or changed are taken as they are now: the price paid stands
+	 * and no free time is ever added. Idempotent per order.
+	 */
+	@Transactional
+	public MaxGrant grantPaidMax(long userId, int months, int days, long orderId, Long grantedBy, String note,
+			Set<Long> credited) {
+		entitlements.lockUser(userId);
+		Optional<Entitlement> existing = entitlements.findByOrder(orderId);
+		if (existing.isPresent()) {
+			return new MaxGrant(existing.get().startsAt(), existing.get().expiresAt(), List.of(), List.of());
+		}
+		Instant now = clock.instant();
+		List<Entitlement> live = entitlements.liveFor(userId, now);
+		Instant start = AccessTimeline.of(live, now).maxStart();
+		Instant end = start.atOffset(ZoneOffset.UTC).plusMonths(months).plusDays(days).toInstant();
+		if (!end.isAfter(start)) {
+			throw new InvalidInputException("Max needs a positive length");
+		}
+		long maxId = entitlements.insert(userId, PlanTier.MAX, EntitlementSource.PAYMENT, start, end, grantedBy, note,
+				orderId);
+		AccessTimeline.Upgrade upgrade = AccessTimeline.upgrade(live, start, Duration.between(start, end), credited);
+		List<Long> cut = new java.util.ArrayList<>();
+		List<Long> dropped = new java.util.ArrayList<>();
+		for (Entitlement e : upgrade.cut()) {
+			if (entitlements.endAt(e.id(), start)) {
+				cut.add(e.id());
+			}
+		}
+		for (Entitlement e : upgrade.dropped()) {
+			if (entitlements.revokeOne(e.id(), now, grantedBy, "credited to Max (" + note + ")")) {
+				dropped.add(e.id());
+			}
+		}
+		for (AccessTimeline.Shift shift : upgrade.shifts()) {
+			entitlements.shift(shift.row(), shift.newStartsAt(), shift.newExpiresAt(), maxId);
+		}
+		return new MaxGrant(start, end, cut, dropped);
+	}
+
+	/**
 	 * Lifetime Pro for a paid order: one PAYMENT entitlement from now with no end. It replaces every live time-limited
 	 * Pro entitlement (revoked with a reason), so the member holds exactly one Pro grant afterwards; Max stays.
 	 * Idempotent per order.

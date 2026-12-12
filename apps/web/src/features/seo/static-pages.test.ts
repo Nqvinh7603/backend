@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isIndexable } from "@/features/access/gate";
 import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
+import { POLICY_SLUGS } from "@/features/pro/policy";
 import { VOCAB_PATHS } from "@/features/vocab/paths";
 import { STATIC_PAGE_PATHS } from "./static-pages";
 
@@ -21,7 +22,7 @@ function staticPages(dir: string, prefix = "/"): string[] {
 describe("trang tĩnh trong sitemap", () => {
   it("Given các trang không tham số trong app/[lang], When đối chiếu, Then trang công khai nào cũng có trong sitemap", () => {
     // Thử thách hôm nay có nguồn sitemap riêng (mỗi ngôn ngữ một slug).
-    const listed = new Set([...STATIC_PAGE_PATHS, ...Object.values(VOCAB_PATHS), ...Object.values(CHALLENGE_SLUGS)]);
+    const listed = new Set([...STATIC_PAGE_PATHS, ...Object.values(VOCAB_PATHS), ...Object.values(CHALLENGE_SLUGS), ...Object.values(POLICY_SLUGS)]);
     const missing = staticPages(APP).filter((page) => isIndexable(page) && !listed.has(page));
     expect(missing).toEqual([]);
   });

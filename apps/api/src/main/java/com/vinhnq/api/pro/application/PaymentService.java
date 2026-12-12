@@ -1,7 +1,10 @@
 package com.vinhnq.api.pro.application;
 
 import com.vinhnq.api.audit.application.AuditService;
+import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.AdminOrder;
+import com.vinhnq.api.pro.domain.Entitlement;
+import com.vinhnq.api.pro.domain.MaxCredit;
 import com.vinhnq.api.pro.domain.AlertKind;
 import com.vinhnq.api.pro.domain.BankTransfer;
 import com.vinhnq.api.pro.domain.KeysetPage;
@@ -247,6 +250,73 @@ public class PaymentService implements PaymentConfirmation {
 	public record MaxDiscount(String kind, int priceVnd, Integer percentOff, Instant endsAt) {
 	}
 
+	/**
+	 * The member's paid Pro credited to a Max bought now ({@link MaxCredit}): empty for lifetime Pro and for members
+	 * without paid Pro left.
+	 */
+	@Transactional(readOnly = true)
+	public MaxCredit maxCredit(long userId) {
+		Instant now = clock.instant();
+		return creditFor(userId, locks.liveFor(userId, now), now);
+	}
+
+	private MaxCredit creditFor(long userId, List<Entitlement> live, Instant now) {
+		AccessTimeline timeline = AccessTimeline.of(live, now);
+		if (timeline.proLifetime()) {
+			return MaxCredit.NONE;
+		}
+		List<Long> orderIds = live.stream()
+			.filter(e -> !e.isMax() && e.orderId() != null && e.source() == EntitlementSource.PAYMENT)
+			.map(Entitlement::orderId)
+			.distinct()
+			.toList();
+		if (orderIds.isEmpty()) {
+			return MaxCredit.NONE;
+		}
+		// Combo: Pro portion split by today's list prices of PRO_3M and NB_ALL (the order keeps neither).
+		int proList = payments.plan(ProCombo.PRO_PLAN, now).map(Plan::priceVnd).orElse(0);
+		int notebooksList = payments.plan(Notebook.ALL_PLAN, now).map(Plan::priceVnd).orElse(0);
+		return MaxCredit.of(live, timeline.maxStart(), payments.paidPro(userId, orderIds, proList, notebooksList),
+				false);
+	}
+
+	/**
+	 * What buying one Max plan now costs this member and does to their Pro: {@code priceVnd} after the best Max discount
+	 * (launch offer or lifetime, as {@link #createOrder} prices it), the credit ({@code usedVnd} of it lowers the price;
+	 * the rest is forfeited), {@code payVnd} the amount the order will carry, and the unpaid Pro kept for after Max
+	 * ({@code keep}, null when none).
+	 */
+	public record MaxUpgrade(Plan plan, int priceVnd, MaxCredit credit, int usedVnd, int payVnd,
+			AccessTimeline.Keep keep) {
+	}
+
+	/** {@link MaxUpgrade} for each Max plan in {@code plans} (others are skipped), by plan code. */
+	@Transactional(readOnly = true)
+	public Map<String, MaxUpgrade> maxUpgrades(long userId, List<Plan> plans) {
+		Map<String, MaxUpgrade> out = new HashMap<>();
+		if (plans.stream().noneMatch(Plan::isMax)) {
+			return out;
+		}
+		Instant now = clock.instant();
+		List<Entitlement> live = locks.liveFor(userId, now);
+		boolean lifetimeMember = AccessTimeline.of(live, now).proLifetime();
+		MaxCredit credit = creditFor(userId, live, now);
+		Voucher launch = launchVoucher(userId, now);
+		Promo promo = payments.promo();
+		for (Plan plan : plans) {
+			if (!plan.isMax()) {
+				continue;
+			}
+			int price = price(plan, promo, launch != null && launch.coversPlan(plan) ? launch : null, lifetimeMember)
+				.finalVnd();
+			int pay = credit.apply(price);
+			java.util.Set<Long> used = pay < price ? java.util.Set.copyOf(credit.entitlementIds()) : java.util.Set.of();
+			out.put(plan.code(), new MaxUpgrade(plan, price, credit, price - pay, pay,
+					AccessTimeline.keepAfterUpgrade(live, now, plan.months(), plan.days(), used)));
+		}
+		return out;
+	}
+
 	/** The launch-offer voucher when this member can use it now (launched, in its window, not used up), else null. */
 	private Voucher launchVoucher(long userId, Instant now) {
 		if (!maxLaunch.launched()) {
@@ -446,6 +516,12 @@ public class PaymentService implements PaymentConfirmation {
 		boolean isPromo = price.applied() == Price.Applied.PROMO;
 		String appliedVoucher = price.applied() == Price.Applied.VOUCHER ? priced.code() : null;
 		boolean lifetimeDiscount = price.applied() == Price.Applied.LIFETIME;
+		// Max cho người đang có Pro trả phí (12/12/2026): giá trị Pro còn lại trừ vào giá sau ưu đãi, sàn MIN_PRICE.
+		MaxCredit credit = plan.isMax() ? creditFor(user.id(), locks.liveFor(user.id(), now), now) : MaxCredit.NONE;
+		int amount = credit.apply(price.finalVnd());
+		int creditVnd = price.finalVnd() - amount;
+		List<Long> credited = creditVnd > 0 ? credit.entitlementIds() : List.of();
+		long creditDays = creditVnd > 0 ? credit.days() : 0;
 		Optional<PaymentOrder> open = payments.openFor(user.id());
 		if (open.isPresent()) {
 			PaymentOrder existing = open.get();
@@ -453,18 +529,21 @@ public class PaymentService implements PaymentConfirmation {
 				throw new ProException(409, "order_open", "Your last order is waiting for confirmation");
 			}
 			boolean samePlan = existing.planCode().equals(plan.code());
+			// Pro đổi (hết, bị thu hồi, thêm Pro trả phí) hay qua ngày: phần trừ Pro của đơn Max cũ không còn đúng, định giá lại.
+			boolean sameCredit = existing.creditVnd() == creditVnd
+					&& java.util.Set.copyOf(existing.creditEntitlements()).equals(java.util.Set.copyOf(credited));
 			// Không nhập mã: giữ đơn cũ, trừ khi giá bây giờ rẻ hơn (mã tự áp vừa có hiệu lực, đơn cũ còn giá thường).
-			if (samePlan && (voucherCode == null ? existing.amountVnd() <= price.finalVnd()
+			if (samePlan && sameCredit && (voucherCode == null ? existing.amountVnd() <= amount
 					: java.util.Objects.equals(existing.voucherCode(), appliedVoucher)
-						&& existing.amountVnd() == price.finalVnd())) {
+						&& existing.amountVnd() == amount)) {
 				return new Created(existing, false);
 			}
 			payments.cancel(existing.id(), user.id(), "replaced", now);
 		}
-		int amount = price.finalVnd();
 		// Checkout creates the order as soon as a plan is picked: switching back reuses that plan's code (one memo
 		// per member, plan and price for the order's validity) instead of minting a new one each click.
-		Optional<String> reopened = payments.reopenReplaced(user.id(), plan.code(), amount, appliedVoucher, now);
+		Optional<String> reopened = payments.reopenReplaced(user.id(), plan.code(), amount, appliedVoucher, creditVnd,
+				now);
 		if (reopened.isPresent()) {
 			return new Created(payments.findByCode(reopened.get()).orElseThrow(), false);
 		}
@@ -476,13 +555,49 @@ public class PaymentService implements PaymentConfirmation {
 			boolean timeless = plan.isNotebook() && !plan.isCombo();
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
 					timeless ? 0 : plan.months(), timeless ? 0 : plan.days(), isPromo, expiresAt,
-					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook());
+					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook(), creditVnd, creditDays, credited);
 			if (id.isPresent()) {
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
 			}
 		}
 		throw new IllegalStateException("Could not allocate an order code");
+	}
+
+	/**
+	 * Re-prices the member's open Max order when its Pro credit ({@link MaxCredit}) no longer matches their Pro (paid Pro
+	 * ended, was revoked or added, or a day went by): the order is replaced by one priced now, through
+	 * {@link #createOrder} (same plan, same voucher when it still applies). Only a PENDING order is touched (a claimed
+	 * one waits for the money; whatever arrives is honoured). Checkout reads the status after this, so it shows the new
+	 * amount and QR.
+	 * @return whether the order was replaced
+	 */
+	@Transactional
+	public boolean repriceMaxOrder(AppUser user) {
+		Optional<PaymentOrder> open = current(user.id()).filter(o -> o.isMax() && o.status() == OrderStatus.PENDING);
+		if (open.isEmpty() || !paymentsEnabled()) {
+			return false;
+		}
+		PaymentOrder order = open.get();
+		Instant now = clock.instant();
+		MaxCredit credit = creditFor(user.id(), locks.liveFor(user.id(), now), now);
+		int priced = order.amountVnd() + order.creditVnd();
+		int used = credit.usedOn(priced);
+		List<Long> ids = used > 0 ? credit.entitlementIds() : List.of();
+		if (used == order.creditVnd() && java.util.Set.copyOf(ids).equals(java.util.Set.copyOf(order.creditEntitlements()))) {
+			return false;
+		}
+		String voucher = MaxLaunch.VOUCHER.equals(order.voucherCode()) ? null : order.voucherCode();
+		try {
+			createOrder(user, order.planCode(), voucher);
+		}
+		catch (ProException ex) {
+			if (voucher == null) {
+				throw ex;
+			}
+			createOrder(user, order.planCode(), null);
+		}
+		return true;
 	}
 
 	/**
@@ -688,6 +803,7 @@ public class PaymentService implements PaymentConfirmation {
 		boolean lifetime = payments.plan(order.planCode(), now).map(Plan::lifetime).orElse(false);
 		Instant end;
 		int bonus = 0;
+		EntitlementService.MaxGrant maxGrant = null;
 		List<String> notebooksGranted = List.of();
 		if (order.isCombo()) {
 			// Combo: every notebook for good (as NB_ALL) and the order's months of Pro, granted like PRO_3M (extends the
@@ -704,9 +820,11 @@ public class PaymentService implements PaymentConfirmation {
 			end = null;
 		}
 		else if (order.isMax()) {
-			// Max chạy trên Pro: thời gian Pro còn lại được giữ (đóng băng) và chạy tiếp khi Max hết.
-			end = entitlements.grantMax(order.userId(), EntitlementSource.PAYMENT, order.months(), order.days(),
-					order.id(), by, "order " + order.code());
+			// Max chạy trên Pro. Pro trả phí đã quy ra tiền trừ vào đơn này (MaxCredit) thì dùng hết tại lúc Max bắt đầu;
+			// Pro không trả phí (tặng, quản trị cấp, thưởng) vẫn được giữ (đóng băng) và chạy tiếp khi Max hết.
+			maxGrant = entitlements.grantPaidMax(order.userId(), order.months(), order.days(), order.id(), by,
+					"order " + order.code(), java.util.Set.copyOf(order.creditEntitlements()));
+			end = maxGrant.end();
 		}
 		else if (lifetime) {
 			entitlements.grantLifetime(order.userId(), order.id(), by, "order " + order.code());
@@ -739,6 +857,11 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.lifetimeDiscount()) {
 			detail.put("lifetimeDiscount", true);
 		}
+		if (order.creditVnd() > 0) {
+			detail.put("creditVnd", order.creditVnd());
+			detail.put("creditDays", order.creditDays());
+			detail.put("creditEntitlements", order.creditEntitlements());
+		}
 		if (lifetime) {
 			detail.put("lifetime", true);
 		}
@@ -770,6 +893,13 @@ public class PaymentService implements PaymentConfirmation {
 					"orders " + order.code() + ", " + String.join(", ", twins));
 		}
 		audit.record(by, "pro.order.confirm", "payment_order:" + order.code(), detail);
+		if (maxGrant != null && (!maxGrant.cut().isEmpty() || !maxGrant.dropped().isEmpty())) {
+			// The credited Pro is used up: one audit row with what was ended at the Max start and what was dropped.
+			audit.record(by, "pro.max.credit_used", "payment_order:" + order.code(),
+					Map.of("user", order.userId(), "creditVnd", order.creditVnd(), "creditDays", order.creditDays(),
+							"maxStart", maxGrant.start().toString(), "ended", maxGrant.cut(), "dropped",
+							maxGrant.dropped()));
+		}
 		PaymentOrder confirmed = payments.findByCode(code).orElseThrow();
 		// The "payment received" mail goes out after the commit (ProEventHandlers).
 		events.publishEvent(new ProOrderPaid(order.userId(), order.code(), end));

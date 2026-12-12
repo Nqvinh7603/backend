@@ -8,6 +8,7 @@ import com.vinhnq.api.pro.persistence.OfferRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
 import com.vinhnq.api.pro.persistence.VoucherRepository;
 import com.vinhnq.api.settings.application.BannerService;
+import com.vinhnq.api.settings.domain.BannerAudience;
 import com.vinhnq.api.settings.domain.SiteBanner;
 import java.net.URI;
 import java.net.URLDecoder;
@@ -83,10 +84,8 @@ public class OfferService {
 
 	private Optional<LaunchOffer> running(long userId, Instant now) {
 		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now) && !p.isNotebook()).toList();
-		Optional<LaunchOffer> fromBanner = banners.activeBanner()
-			.stream()
-			.filter(b -> b.showsAt(now))
-			.findFirst()
+		// Offers are for members without Pro: the banner free members see.
+		Optional<LaunchOffer> fromBanner = BannerService.showingTo(banners.activeBanners(), BannerAudience.FREE, now)
 			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode).flatMap(v -> voucherOffer(v, b, plans,
 					userId, now)));
 		return fromBanner.or(() -> promoOffer(payments.promo(), plans, now));

@@ -187,7 +187,7 @@ app:
     timeout: 3s
   limits:
     max-body: ${MAX_REQUEST_BODY:64KB}
-    large-body-paths: /api/progress,/api/internal/content/catalog,/api/me/boards/import
+    large-body-paths: /api/progress,/api/internal/content/catalog,/api/internal/content/references,/api/me/boards/import,/api/bug-reports
   observability:
     metrics-token: ${METRICS_TOKEN:}
     docs-public: ${API_DOCS_PUBLIC:false}
@@ -249,6 +249,29 @@ app:
     public: ${NOTEBOOK_PUBLIC:false}
   incident-labs: # "Incident labs" (simulated production incidents): true = every signed-in member
     public: ${INCIDENT_LABS_PUBLIC:false}
+  ai: # "Phỏng vấn thử với AI chấm" (flag ai_interview): Claude grades answers against SteelReed's reference answer
+    api-key: ${ANTHROPIC_API_KEY:} # unset = grading reports "not configured"; never logged
+    model: ${AI_MODEL:claude-opus-5-5}
+    effort: ${AI_EFFORT:medium} # main answer: strict grading of coverage/mistakes (see PR #notes); low|medium|high
+    follow-up-effort: ${AI_FOLLOW_UP_EFFORT:low} # the one follow-up answer is graded briefly
+    max-tokens: 16000
+    timeout: 120s
+    monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD:95} # Vietnam calendar month; grading pauses when reached
+    daily-budget-usd: ${AI_DAILY_BUDGET_USD:8} # Vietnam day; grading pauses until tomorrow when reached
+    price: # USD per million tokens (Opus 5.5)
+      input: 4.00
+      output: 20.00
+      cache-write: 5.00 # 5-minute cache write = 1.25 x input
+      cache-read: 0.20
+    answers-per-day: # graded answers per Vietnam day (follow-ups count; refusals / API errors do not)
+      free: ${AI_ANSWERS_FREE:2}
+      pro: ${AI_ANSWERS_PRO:10}
+      max: ${AI_ANSWERS_MAX:30}
+    questions: # per session
+      free: 2 # follow-up answers need Pro
+      paid: 5
+    min-seconds-between-calls: 5
+    max-answer-chars: 1500
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
     daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day

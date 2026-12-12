@@ -11,6 +11,7 @@ import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { fromPerMonth } from "./plan-note";
+import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { discountLine, maxPlansOnly } from "./max";
 import { effectivePrice, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan } from "./types";
@@ -40,7 +41,7 @@ function strings(locale: Locale, free: number, pro: number) {
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
         perMonth: "/tháng",
-        onTop: "Chạy trên Pro: Pro còn lại được giữ, chạy tiếp khi Max hết.",
+        onTop: "Chạy trên Pro: Pro trả phí còn lại được trừ vào giá Max, Pro tặng được giữ và chạy tiếp khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
         // Nhóm quyền lợi riêng của Max (ma trận chủ dự án duyệt 09/12/2026). Dự án thực chiến đầy đủ chưa có: ghi thật "Sắp có".
@@ -54,7 +55,7 @@ function strings(locale: Locale, free: number, pro: number) {
           ],
         } satisfies Group,
         maxQ: "Đang có Pro mà mua Max thì sao?",
-        maxA: "Pro còn lại của bạn được giữ nguyên, tạm dừng trong lúc Max chạy và chạy tiếp khi Max hết. Có Pro trọn đời thì mua Max được giảm 20%. Không tự gia hạn, không hoàn tiền.",
+        maxA: "Đang có Pro trả phí: phần Pro còn lại được quy ra tiền và trừ vào giá Max (combo: chỉ phần Pro; Pro tặng không được quy đổi). Có Pro trọn đời: giảm 20%. Không tự gia hạn, không hoàn tiền.",
         current: "Gói hiện tại",
         using: "Đang dùng",
         loadingPrice: "Đang tải giá…",
@@ -93,6 +94,9 @@ function strings(locale: Locale, free: number, pro: number) {
         // Câu hỏi về gói trọn đời: nói thật, không hứa gì hơn việc site còn chạy.
         lifetimeQ: "Pro trọn đời kéo dài bao lâu?",
         lifetimeA: "Trả một lần, dùng suốt thời gian SteelReed còn hoạt động. Không gia hạn, không thu thêm.",
+        policyQ: "Gia hạn, nâng cấp, mã giảm giá, hoàn tiền thế nào?",
+        policyA: "Tóm gọn trong một trang, kèm ví dụ tính sẵn.",
+        policyLink: "Xem chính sách gói & nâng cấp",
         request: "Đang tìm việc, chưa tiện trả phí?",
         requestAction: "Xin mở Pro miễn phí",
         yes: "Có",
@@ -109,7 +113,7 @@ function strings(locale: Locale, free: number, pro: number) {
         tryGuest: "Try it without an account",
         from: "from",
         perMonth: "/month",
-        onTop: "Runs on top of Pro: remaining Pro is kept and resumes after Max.",
+        onTop: "Runs on top of Pro: remaining paid Pro comes off the Max price, gifted Pro is kept and resumes after Max.",
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
         maxGroup: {
@@ -122,7 +126,7 @@ function strings(locale: Locale, free: number, pro: number) {
           ],
         } satisfies Group,
         maxQ: "I already have Pro. What happens if I buy Max?",
-        maxA: "Your remaining Pro is kept: it pauses while Max runs and resumes when Max ends. Lifetime Pro members get 20% off Max. No auto-renewal, no refunds.",
+        maxA: "Paid Pro: whatever is left of it is turned into money and taken off the Max price (combo: its Pro part only; gifted Pro is not converted). Lifetime Pro: 20% off. No auto-renewal, no refunds.",
         current: "Your plan",
         using: "Current plan",
         loadingPrice: "Loading price…",
@@ -160,6 +164,9 @@ function strings(locale: Locale, free: number, pro: number) {
         ] satisfies Group[],
         lifetimeQ: "How long does Lifetime Pro last?",
         lifetimeA: "Pay once and use it for as long as SteelReed runs. No renewals, no extra charges.",
+        policyQ: "How do renewals, upgrades, discount codes and refunds work?",
+        policyA: "All on one short page, with worked examples.",
+        policyLink: "See the plan & upgrade policy",
         request: "Job hunting and can't pay right now?",
         requestAction: "Ask for free Pro",
         yes: "Yes",
@@ -393,22 +400,29 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
             ))}
           </table>
         </div>
-        {(hasLifetime || hasMax) && (
-          <dl className="mt-6 grid gap-4">
-            {hasLifetime && (
-              <div>
-                <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>
-                <dd className="mt-0.5 text-ui text-muted-foreground">{t.lifetimeA}</dd>
-              </div>
-            )}
-            {hasMax && (
-              <div>
-                <dt className="text-ui font-semibold text-foreground">{t.maxQ}</dt>
-                <dd className="mt-0.5 text-ui text-muted-foreground">{t.maxA}</dd>
-              </div>
-            )}
-          </dl>
-        )}
+        <dl className="mt-6 grid gap-4">
+          {hasLifetime && (
+            <div>
+              <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>
+              <dd className="mt-0.5 text-ui text-muted-foreground">{t.lifetimeA}</dd>
+            </div>
+          )}
+          {hasMax && (
+            <div>
+              <dt className="text-ui font-semibold text-foreground">{t.maxQ}</dt>
+              <dd className="mt-0.5 text-ui text-muted-foreground">{t.maxA}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-ui font-semibold text-foreground">{t.policyQ}</dt>
+            <dd className="mt-0.5 text-ui text-muted-foreground">
+              {t.policyA}{" "}
+              <Link href={policyPath(locale)} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
+                {t.policyLink}
+              </Link>
+            </dd>
+          </div>
+        </dl>
         <p className="mt-6 text-ui text-muted-foreground">
           {t.request}{" "}
           <Link href={`${localePath(locale, CHECKOUT)}#pro-request`} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
