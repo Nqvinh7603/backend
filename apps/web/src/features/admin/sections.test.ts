@@ -33,11 +33,12 @@ describe("areas and tabs (option A: at most two levels)", () => {
     expect(areaTabs("email")).toEqual(["email", "emailAutomations", "campaigns", "emailLog"]);
   });
 
-  it("Given analytics.read, Then Level test is its own sidebar page with four tabs (overview, attempts, board, prizes)", () => {
-    expect(areaTabs("levelTest")).toEqual(["levelTest", "levelTestAttempts", "levelTestBoard", "levelTestPrizes"]);
+  it("Given analytics.read, Then Level test is its own sidebar page with five tabs (overview, attempts, board, prizes, bank)", () => {
+    expect(areaTabs("levelTest")).toEqual(["levelTest", "levelTestAttempts", "levelTestBoard", "levelTestPrizes", "levelTestBank"]);
+    expect(pagePath("levelTestBank")).toBe("/admin/level-test/bank/");
     expect(areaPath("levelTest")).toBe("/admin/level-test/");
     expect(pagePath("levelTestAttempts")).toBe("/admin/level-test/attempts/");
-    expect(visibleTabs({ id: 7, permissions: ["analytics.read"] }, "levelTest")).toHaveLength(4);
+    expect(visibleTabs({ id: 7, permissions: ["analytics.read"] }, "levelTest")).toHaveLength(5);
     expect(visibleTabs(moderator, "levelTest")).toEqual([]);
     expect(areaPermissions("levelTest")).toEqual(["analytics.read"]);
   });

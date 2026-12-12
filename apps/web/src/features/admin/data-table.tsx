@@ -104,10 +104,10 @@ export function FilterSelect({ label, value, options, onChange, className }: { l
   );
 }
 
-export function SortSelect({ locale, value, options, onChange }: { locale: Locale; value: string; options: FilterOption[]; onChange: (value: string) => void }) {
+export function SortSelect({ locale, value, options, onChange, className }: { locale: Locale; value: string; options: FilterOption[]; onChange: (value: string) => void; className?: string }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={tableText(locale).sort} className="h-9 w-40 shrink-0 bg-card">
+      <SelectTrigger aria-label={tableText(locale).sort} className={cn("h-9 w-40 shrink-0 bg-card", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">

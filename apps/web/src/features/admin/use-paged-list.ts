@@ -11,7 +11,8 @@ type SetParams = (patch: ParamPatch, mode?: HistoryMode, defaults?: Record<strin
 // Một trang của bảng quản trị phân trang ở server (khuôn của bảng Người dùng): tải `path` mỗi khi nó đổi; câu trả lời về
 // trễ của bộ lọc / trang cũ không đè trang mới (số thứ tự lần tải). Giữ trang cũ, mờ đi, trong lúc tải trang mới. Trang
 // trong URL vượt số trang thì thay bằng trang cuối. reload() tải lại sau một thao tác. `path` null = không tải.
-export function usePagedList<R extends { items: unknown[]; total: number }>(path: string | null, paging: Paging, setParams: SetParams, defaults: Record<string, string>) {
+// `load` (hàm cấp module) thay GET của API, vd. route web thêm chữ từ nội dung (tab Đề thi).
+export function usePagedList<R extends { items: unknown[]; total: number }>(path: string | null, paging: Paging, setParams: SetParams, defaults: Record<string, string>, load: (path: string) => Promise<R> = api<R>) {
   const [data, setData] = useState<R | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -23,7 +24,7 @@ export function usePagedList<R extends { items: unknown[]; total: number }>(path
     if (!path) return;
     const id = ++latest.current;
     const key = `${path}#${version}`;
-    api<R>(path).then(
+    load(path).then(
       (result) => {
         if (id !== latest.current) return;
         setData(result);
@@ -38,7 +39,7 @@ export function usePagedList<R extends { items: unknown[]; total: number }>(path
         setLoadedKey(key);
       },
     );
-  }, [path, version, size, page, setParams, defaults]);
+  }, [path, version, size, page, setParams, defaults, load]);
 
   return { data, error, isLoading: loadedKey !== `${path}#${version}`, reload: () => setVersion((value) => value + 1), setData };
 }
