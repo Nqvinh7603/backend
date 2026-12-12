@@ -13,7 +13,8 @@ export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string |
 export type PlanTier = "PRO" | "MAX";
 export type MaxDiscount = { kind: "launch" | "lifetime"; priceVnd: number; percentOff?: number | null; endsAt?: string | null };
 export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
-export type MaxCredit = { days: number; valueVnd: number; priceVnd: number; usedVnd: number; payVnd: number; forfeitedVnd: number };
+// combo: có phần là Pro của combo Pro + sổ tay (chỉ phần Pro được quy đổi; API cũ không có trường này).
+export type MaxCredit = { days: number; valueVnd: number; priceVnd: number; usedVnd: number; payVnd: number; forfeitedVnd: number; combo?: boolean };
 export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; credit?: MaxCredit | null };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };

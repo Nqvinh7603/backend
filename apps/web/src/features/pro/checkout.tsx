@@ -19,6 +19,7 @@ import { PriceTag } from "./price-tag";
 import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
+import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { creditBreakdown, creditLine, defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
@@ -464,7 +465,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   )}
                   {isMaxOrder && (order.creditVnd ?? 0) > 0 && (
                     <p className="mt-0.5 text-meta text-muted-foreground">
-                      {m.credit(formatVnd(order.amountVnd + order.creditVnd!), order.creditDays ?? 0, formatVnd(order.creditVnd!), formatVnd(order.amountVnd))}
+                      {m.credit(formatVnd(order.amountVnd + order.creditVnd!), order.creditDays ?? 0, formatVnd(order.creditVnd!), formatVnd(order.amountVnd), orderPlan?.credit?.combo === true)}
                     </p>
                   )}
                   {afterPurchase && (
@@ -530,7 +531,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             </div>
           )}
 
-          <TrustList title={t.trustTitle} items={t.trust(Boolean(status.autoConfirm), profile.links.email)} terms={{ href: localePath(locale, "/terms/"), label: t.terms }} />
+          <TrustList title={t.trustTitle} items={t.trust(Boolean(status.autoConfirm), profile.links.email)} terms={{ href: localePath(locale, "/terms/"), label: t.terms }} policy={{ href: policyPath(locale), label: t.policy }} />
         </section>
       )}
       {state.error && (
@@ -667,7 +668,7 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
   );
 }
 
-function TrustList({ title, items, terms }: { title: string; items: string[]; terms: { href: string; label: string } }) {
+function TrustList({ title, items, terms, policy }: { title: string; items: string[]; terms: { href: string; label: string }; policy: { href: string; label: string } }) {
   return (
     <div className="border-t border-border bg-muted/40 px-5 py-4 sm:px-6">
       <h3 className="flex items-center gap-2 text-ui font-semibold text-foreground">
@@ -682,9 +683,14 @@ function TrustList({ title, items, terms }: { title: string; items: string[]; te
           </li>
         ))}
       </ul>
-      <Link href={terms.href} className="mt-3 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
-        {terms.label}
-      </Link>
+      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+        <Link href={policy.href} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+          {policy.label}
+        </Link>
+        <Link href={terms.href} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+          {terms.label}
+        </Link>
+      </p>
     </div>
   );
 }

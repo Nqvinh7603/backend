@@ -16,7 +16,11 @@ import java.util.Map;
  * <ul>
  * <li>Only Pro time that was paid counts: an entitlement with source PAYMENT that belongs to a CONFIRMED Pro order
  * ({@link PaidPro}). Gifted, manual, invite, referral and contribution Pro, launch bonus months (PAYMENT rows without
- * an order) and the Pro of the Pro + notebooks combo give no credit; that time stays frozen and resumes after Max.</li>
+ * an order) give no credit; that time stays frozen and resumes after Max.</li>
+ * <li>Pro + notebooks combo ({@link ProCombo}, owner decision 12/12/2026): only its Pro portion counts,
+ * {@link PaidPro#comboShare}: {@code paid × Pro list ÷ (Pro list + notebooks list)}, with the list prices of
+ * {@link ProCombo#PRO_PLAN} and {@link Notebook#ALL_PLAN} as configured now (orders do not store them). That portion
+ * then goes through the same remaining-days proration. The notebooks stay owned for good and are never touched.</li>
  * <li>Lifetime Pro: no credit at all (the {@link MaxLaunch#LIFETIME_PERCENT}% member discount applies instead).</li>
  * <li>Per paid order: {@code amountVnd × remaining days ÷ granted days}, rounded down to whole đồng. Remaining = the
  * row's time from where the new Max would start ({@link AccessTimeline#maxStart}); granted = the order's months / days
@@ -34,13 +38,51 @@ public record MaxCredit(int valueVnd, long days, List<Part> parts) {
 
 	public static final MaxCredit NONE = new MaxCredit(0, 0, List.of());
 
-	/** A confirmed Pro order that may be credited: what was paid and the length it bought. */
-	public record PaidPro(long orderId, String code, int amountVnd, int months, int days) {
+	/**
+	 * A confirmed Pro order that may be credited: what was paid for its Pro time and the length it bought.
+	 * {@code combo}: a Pro + notebooks combo order, {@code amountVnd} then being its Pro portion ({@link #comboShare}).
+	 */
+	public record PaidPro(long orderId, String code, int amountVnd, int months, int days, boolean combo) {
+
+		/** A Pro plan order. */
+		public PaidPro(long orderId, String code, int amountVnd, int months, int days) {
+			this(orderId, code, amountVnd, months, days, false);
+		}
+
+		/** A combo order: {@code paidVnd} for the whole combo, of which the Pro portion counts. */
+		public static PaidPro combo(long orderId, String code, int paidVnd, int months, int days, int proListVnd,
+				int notebooksListVnd) {
+			return new PaidPro(orderId, code, comboShare(paidVnd, proListVnd, notebooksListVnd), months, days, true);
+		}
+
+		/**
+		 * The Pro portion of a combo that cost {@code paidVnd}: {@code paid × proList ÷ (proList + notebooksList)},
+		 * rounded down to whole đồng; 0 when the Pro list price is unknown (≤ 0), all of it when the notebooks' is.
+		 */
+		public static int comboShare(int paidVnd, int proListVnd, int notebooksListVnd) {
+			if (paidVnd <= 0 || proListVnd <= 0) {
+				return 0;
+			}
+			if (notebooksListVnd <= 0) {
+				return paidVnd;
+			}
+			return (int) ((long) paidVnd * proListVnd / ((long) proListVnd + notebooksListVnd));
+		}
+
 	}
 
-	/** One credited entitlement: {@code remainingDays} of {@code totalDays} paid {@code amountVnd}, worth {@code creditVnd}. */
+	/**
+	 * One credited entitlement: {@code remainingDays} of {@code totalDays} paid {@code amountVnd} (a combo's Pro
+	 * portion when {@code combo}), worth {@code creditVnd}.
+	 */
 	public record Part(long entitlementId, long orderId, String orderCode, int amountVnd, long remainingDays,
-			long totalDays, int creditVnd) {
+			long totalDays, int creditVnd, boolean combo) {
+
+		public Part(long entitlementId, long orderId, String orderCode, int amountVnd, long remainingDays,
+				long totalDays, int creditVnd) {
+			this(entitlementId, orderId, orderCode, amountVnd, remainingDays, totalDays, creditVnd, false);
+		}
+
 	}
 
 	/**
@@ -76,7 +118,8 @@ public record MaxCredit(int valueVnd, long days, List<Part> parts) {
 				continue;
 			}
 			int credit = (int) ((long) order.amountVnd() * remaining / total);
-			parts.add(new Part(e.id(), order.orderId(), order.code(), order.amountVnd(), remaining, total, credit));
+			parts.add(new Part(e.id(), order.orderId(), order.code(), order.amountVnd(), remaining, total, credit,
+					order.combo()));
 			value += credit;
 			days += remaining;
 		}
@@ -94,6 +137,11 @@ public record MaxCredit(int valueVnd, long days, List<Part> parts) {
 	/** The part of the credit that lowers a price of {@code discountedVnd}; the rest is forfeited. */
 	public int usedOn(int discountedVnd) {
 		return discountedVnd - apply(discountedVnd);
+	}
+
+	/** Some of the credit is the Pro portion of a combo (checkout says "phần Pro trong combo"). */
+	public boolean fromCombo() {
+		return parts.stream().anyMatch(Part::combo);
 	}
 
 	public boolean isEmpty() {

@@ -270,7 +270,14 @@ public class PaymentService implements PaymentConfirmation {
 			.map(Entitlement::orderId)
 			.distinct()
 			.toList();
-		return MaxCredit.of(live, timeline.maxStart(), payments.paidPro(userId, orderIds), false);
+		if (orderIds.isEmpty()) {
+			return MaxCredit.NONE;
+		}
+		// Combo: Pro portion split by today's list prices of PRO_3M and NB_ALL (the order keeps neither).
+		int proList = payments.plan(ProCombo.PRO_PLAN, now).map(Plan::priceVnd).orElse(0);
+		int notebooksList = payments.plan(Notebook.ALL_PLAN, now).map(Plan::priceVnd).orElse(0);
+		return MaxCredit.of(live, timeline.maxStart(), payments.paidPro(userId, orderIds, proList, notebooksList),
+				false);
 	}
 
 	/**
