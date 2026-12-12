@@ -1,4 +1,4 @@
--- V68 (V64: Max credit, V65: banners, V66: bug reports, V67: AI interview). "Đấu nhanh 1v1": a real-time quiz duel.
+-- V70 (V68 skipped: it would sort before V69 ask_otto, already applied; Flyway runs in order). "Đấu nhanh 1v1": quiz duel.
 -- Live rooms live in Redis (or in memory without Redis); only finished duels land here.
 
 create table quiz_duel (
