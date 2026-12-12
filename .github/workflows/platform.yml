@@ -59,7 +59,7 @@ env:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 5
     permissions:
       contents: read
@@ -126,7 +126,7 @@ jobs:
   api-test:
     needs: changes
     if: needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 30
     defaults:
       run:
@@ -171,7 +171,7 @@ jobs:
   runner-test:
     needs: changes
     if: needs.changes.outputs.runner == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 25
     defaults:
       run:
@@ -188,7 +188,7 @@ jobs:
   web-lint:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 15
     defaults:
       run:
@@ -208,7 +208,7 @@ jobs:
   web-test:
     needs: changes
     if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 15
     defaults:
       run:
@@ -247,7 +247,7 @@ jobs:
   web-build:
     needs: changes
     if: needs.changes.outputs.web == 'true' && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 30
     defaults:
       run:
@@ -870,7 +870,7 @@ jobs:
   ci-ok:
     needs: [changes, api-test, runner-test, web-lint, web-test, web-build, api-image, runner-image, web-release, deploy, runner-host]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, fastbuild]
     timeout-minutes: 2
     steps:
       - name: All jobs green or legitimately skipped
