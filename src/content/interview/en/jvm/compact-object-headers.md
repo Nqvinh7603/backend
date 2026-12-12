@@ -3,7 +3,7 @@ status: hidden
 title: "What are compact object headers in Java 25, how much do they save, and should you turn them on?"
 level: senior
 access: pro
-order: 160
+order: 180
 subtopic: jvm-internals
 tags: [jvm, object-header, memory, java-25, jep-519]
 posts: [nang-java-21-len-25, jvm-vung-nho-va-classloader]
