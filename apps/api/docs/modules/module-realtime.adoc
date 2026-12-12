@@ -8,7 +8,7 @@
 |Events listened to
 |* `c.v.a.p.domain.ProOrderPaid` 
 * `c.v.a.p.domain.ProOrderCreated` 
-* `c.v.a.p.domain.ProGranted` 
 * `c.v.a.p.domain.ProGiftChanged` 
+* `c.v.a.p.domain.ProGranted` 
 * `c.v.a.i.domain.InviteAccepted` 
 |===

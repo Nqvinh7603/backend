@@ -229,6 +229,11 @@ function AiSpendCard({ locale }: { locale: Locale }) {
       <p className="mt-2 text-ui tabular-nums text-foreground">
         ${costUsd.toFixed(2)} / ${capUsd.toFixed(0)}
         {paused ? (locale === "vi" ? " · đang tạm dừng" : " · paused") : ""}
+      </p>
+    </section>
+  );
+}
+
 type DuelStats = { today: number; completedToday: number; forfeitToday: number; week: number };
 
 // Đấu nhanh 1v1: số trận xong hôm nay, tỉ lệ đấu hết 5 câu (còn lại là bỏ cuộc), tổng 7 ngày. Ẩn khi 7 ngày chưa có trận nào.
