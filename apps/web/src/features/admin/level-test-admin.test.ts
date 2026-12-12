@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attemptsPath, codeState, hasAttemptFilters, optionLetter, rangeDays, rangeQuery, readAttemptParam, readAttemptsView, readRange, shownIndex, topicLabel } from "./level-test-admin";
+import { attemptsPath, bankQuery, codeState, discriminationLabel, hasBankFilters, pickShare, readBankView, readQuestionParam, hasAttemptFilters, optionLetter, rangeDays, rangeQuery, readAttemptParam, readAttemptsView, readRange, shownIndex, topicLabel } from "./level-test-admin";
 
 const params = (query: string) => new URLSearchParams(query);
 
@@ -75,5 +75,42 @@ describe("topic labels", () => {
   it("Given a known topic, Then its name; an unknown one stays as is", () => {
     expect(topicLabel("jpa-hibernate")).toBe("JPA / Hibernate");
     expect(topicLabel("devops")).toBe("devops");
+  });
+});
+
+describe("question bank filters in the URL", () => {
+  it("Given no filters, Then every attempt counts, problems first, 50 a page", () => {
+    const view = readBankView(params(""));
+    expect(view.range).toBe("all");
+    expect(view.sort).toBe("problem");
+    expect(hasBankFilters(view)).toBe(false);
+    expect(bankQuery(view, "2026-12-12")).toBe("page=0&size=50");
+  });
+
+  it("Given filters, a range and a sort, Then the API gets each one; unknown values fall back to all", () => {
+    const view = readBankView(params("range=7d&q= hashmap &topic=jvm&level=mid&status=disabled&flag=problem&sort=correct&page=2"));
+    expect(hasBankFilters(view)).toBe(true);
+    expect(bankQuery(view, "2026-12-12")).toBe("page=1&size=50&from=2026-12-06&to=2026-12-12&q=hashmap&topic=jvm&level=mid&status=disabled&flag=problem&sort=correct");
+    const odd = readBankView(params("topic=devops&level=middle&flag=bad&sort=nope"));
+    expect([odd.topic, odd.level, odd.flag, odd.sort]).toEqual(["all", "all", "all", "problem"]);
+  });
+
+  it("Given ?question, Then only a slug-shaped value opens the sheet", () => {
+    expect(readQuestionParam(params("question=jvm-gc-roots"))).toBe("jvm-gc-roots");
+    expect(readQuestionParam(params("question=../x"))).toBeNull();
+    expect(readQuestionParam(params(""))).toBeNull();
+  });
+});
+
+describe("question bank numbers", () => {
+  it("Given picks per option, Then each share of all picks, 0 when nobody picked", () => {
+    expect(pickShare([1, 0, 0, 3], 3)).toBe(75);
+    expect(pickShare([0, 0, 0, 0], 2)).toBe(0);
+  });
+
+  it("Given a discrimination, Then two decimals in the page language, blank when unknown", () => {
+    expect(discriminationLabel(0.35, "vi")).toBe("0,35");
+    expect(discriminationLabel(-0.1, "en")).toBe("-0.10");
+    expect(discriminationLabel(null, "vi")).toBe("—");
   });
 });

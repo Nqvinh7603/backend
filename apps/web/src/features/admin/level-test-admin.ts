@@ -207,3 +207,121 @@ const TOPIC_LABELS: Record<string, string> = {
 export function topicLabel(topic: string): string {
   return TOPIC_LABELS[topic] ?? topic;
 }
+
+// --- Đề thi (12/12/2026): ngân hàng câu vòng 1 và bài code vòng 2, GET /api/admin/level-test/bank*, bật / tắt (content.manage).
+
+export type LtBankFlag = "too_hard" | "no_discrimination" | "too_easy" | "ok" | "no_data";
+// correctPercent / timeoutPercent null = chưa ai trả lời trong khoảng; discrimination null = chưa đủ câu ở nhóm điểm cao / thấp.
+// question: chữ câu trắc nghiệm, route web thêm từ nội dung (không có khi câu không còn trong nội dung).
+export type LtBankRow = {
+  slug: string;
+  topic: string;
+  area: string;
+  level: string;
+  titleVi: string;
+  titleEn: string;
+  free: boolean;
+  enabled: boolean;
+  note: string | null;
+  asked: number;
+  correct: number;
+  correctPercent: number | null;
+  averageMillis: number | null;
+  timeoutPercent: number | null;
+  discrimination: number | null;
+  flag: LtBankFlag;
+  lastAskedAt: string | null;
+  question?: string;
+};
+// Một ô (mảng × cấp) của kế hoạch đề: needed câu mỗi đề, total câu có, enabled câu đang dùng. short: thiếu, đề lấy câu cấp
+// gần nhất; low: ít hơn bucketLow, người làm lại sớm sẽ gặp câu cũ.
+export type LtBucket = { area: string; level: string; needed: number; total: number; enabled: number; state: "ok" | "low" | "short" };
+export type LtThresholds = { tooEasyPercent: number; tooHardPercent: number; lowDiscrimination: number; minAnswers: number; minGroupAnswers: number; bucketLow: number; questions: number };
+export type LtBankPage = { items: LtBankRow[]; total: number; counts: { questions: number; enabled: number; disabled: number; problems: number }; buckets: LtBucket[]; thresholds: LtThresholds };
+export type LtToggle = { enabled: boolean; note: string | null; updatedBy: number | null; updatedByName: string | null; updatedByEmail: string | null; updatedAt: string };
+// pick: vị trí gốc (0–3) của lựa chọn; millis null = hết giờ / chưa trả lời.
+export type LtRecent = { attemptId: number; publicId: string; userId: number; email: string; name: string | null; servedAt: string | null; pick: number | null; correct: boolean | null; timedOut: boolean; millis: number | null; mcqScore: number | null };
+// picks[i] = số lần chọn lựa chọn gốc i. Route web thêm title, text (câu hỏi), options (thứ tự gốc), why.
+export type LtBankDetail = { question: LtBankRow; answer: number; picks: number[]; skipped: number; timedOut: number; recent: LtRecent[]; toggle: LtToggle | null; title?: string; text?: string; options?: string[]; why?: string };
+export type LtProblem = { slug: string; titleVi: string; titleEn: string; difficulty: string; lab: boolean; enabled: boolean; note: string | null; attempts: number; submitted: number; allPassed: number; passRate: number | null; averagePassed: number | null; averageTotal: number | null; averageScore: number | null };
+export type LtProblems = { items: LtProblem[]; difficulties: { difficulty: string; total: number; enabled: number }[] };
+
+export const LT_BANK_STATUSES = ["all", "enabled", "disabled"] as const;
+export const LT_BANK_FLAGS = ["all", "problem", "too_hard", "no_discrimination", "too_easy", "ok", "no_data"] as const;
+export const LT_BANK_SORTS = ["problem", "asked", "correct", "discrimination", "timeout", "time"] as const;
+export const LT_BANK_LEVELS = ["all", "junior", "mid", "senior"] as const;
+export type LtBankStatus = (typeof LT_BANK_STATUSES)[number];
+export type LtBankFlagFilter = (typeof LT_BANK_FLAGS)[number];
+export type LtBankSort = (typeof LT_BANK_SORTS)[number];
+export type LtBankLevel = (typeof LT_BANK_LEVELS)[number];
+// Số liệu mặc định tính trên mọi bài (câu cần đủ lượt trả lời mới có nhãn).
+export const LT_BANK_DEFAULTS = { range: "all", topic: "all", level: "all", status: "all", flag: "all", sort: "problem", ...PAGE_DEFAULTS };
+
+// Mảng → các chủ đề (khớp LevelTestArea ở API).
+export const LT_AREA_TOPICS: Record<string, readonly string[]> = {
+  java: ["java-core", "collections-dsa"],
+  concurrency: ["concurrency"],
+  jvm: ["jvm"],
+  database: ["sql-queries", "transactions", "data-modeling"],
+  spring: ["spring-boot", "jpa-hibernate", "web-api"],
+  messaging: ["caching-redis", "messaging-kafka"],
+  "system-design": ["system-design", "microservices"],
+};
+const LT_TOPICS = Object.values(LT_AREA_TOPICS).flat();
+
+export type LtBankView = { range: LtRange; query: string; topic: string; level: LtBankLevel; status: LtBankStatus; flag: LtBankFlagFilter; sort: LtBankSort; paging: Paging };
+
+export function readBankView(params: Params): LtBankView {
+  const topic = params.get("topic") ?? "all";
+  return {
+    range: readEnum(params, "range", LT_RANGES, "all"),
+    query: params.get("q") ?? "",
+    topic: LT_TOPICS.includes(topic) ? topic : "all",
+    level: readEnum(params, "level", LT_BANK_LEVELS, "all"),
+    status: readEnum(params, "status", LT_BANK_STATUSES, "all"),
+    flag: readEnum(params, "flag", LT_BANK_FLAGS, "all"),
+    sort: readEnum(params, "sort", LT_BANK_SORTS, "problem"),
+    paging: readPaging(params),
+  };
+}
+
+// Khoảng ngày (from / to) của lựa chọn, để ghép vào mọi lời gọi của tab (rỗng = mọi bài).
+export function rangeParams(range: LtRange, today: string): URLSearchParams {
+  const days = rangeDays(range, today);
+  return new URLSearchParams(days ?? {});
+}
+
+// Tham số GET /api/admin/level-test/bank (route web /admin/level-test/questions/ chuyển nguyên) cho trang đang xem.
+export function bankQuery(view: LtBankView, today: string): string {
+  const request = new URLSearchParams(pagingQuery(view.paging));
+  for (const [key, value] of rangeParams(view.range, today)) request.set(key, value);
+  if (view.query.trim()) request.set("q", view.query.trim());
+  if (view.topic !== "all") request.set("topic", view.topic);
+  if (view.level !== "all") request.set("level", view.level);
+  if (view.status !== "all") request.set("status", view.status);
+  if (view.flag !== "all") request.set("flag", view.flag);
+  if (view.sort !== "problem") request.set("sort", view.sort);
+  return request.toString();
+}
+
+export function hasBankFilters(view: LtBankView): boolean {
+  return Boolean(view.query.trim()) || view.topic !== "all" || view.level !== "all" || view.status !== "all" || view.flag !== "all";
+}
+
+// ?question=<slug> → slug hợp lệ của câu phỏng vấn; lạ thì null.
+export function readQuestionParam(params: Params): string | null {
+  const raw = params.get("question");
+  return raw && /^[a-z0-9][a-z0-9-]{0,199}$/.test(raw) ? raw : null;
+}
+
+// Phần trăm của một lựa chọn trong mọi câu trả lời có chọn (0 khi chưa ai chọn).
+export function pickShare(picks: number[], index: number): number {
+  const total = picks.reduce((sum, value) => sum + value, 0);
+  return total === 0 ? 0 : Math.round((100 * (picks[index] ?? 0)) / total);
+}
+
+// Hệ số phân loại hai số lẻ theo locale (0,35 / 0.35); null = "—".
+export function discriminationLabel(value: number | null, locale: "vi" | "en"): string {
+  if (value === null) return "—";
+  return new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+}

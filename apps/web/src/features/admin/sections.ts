@@ -31,11 +31,14 @@ export const ADMIN_TABS = [
   // Email (07/12/2026): Tổng quan (hạn mức Resend, người nhận) · Tự động (bật/tắt, xem mẫu, gửi thử) · Chiến dịch (bản tin bài
   // mới, ưu đãi, thông báo; dời Bản tin từ Cài đặt vào đây) · Nhật ký gửi. Xem: users.read hoặc newsletter.send.
   // Kiểm tra trình độ (11/12/2026, mục riêng ở sidebar thay cho trang con của Tổng quan): Tổng quan (số liệu theo khoảng
-  // ngày, kết quả theo chủ đề) · Bài làm (ai làm, điểm, lọc, ngăn chi tiết) · Bảng xếp hạng tuần · Giải thưởng (thu hồi được).
+  // ngày, kết quả theo chủ đề) · Bài làm (ai làm, điểm, lọc, ngăn chi tiết) · Bảng xếp hạng tuần · Giải thưởng (thu hồi được) ·
+  // Đề thi.
   { key: "levelTest", area: "levelTest", path: "/admin/level-test/", permissions: ["analytics.read"] },
   { key: "levelTestAttempts", area: "levelTest", path: "/admin/level-test/attempts/", permissions: ["analytics.read"] },
   { key: "levelTestBoard", area: "levelTest", path: "/admin/level-test/board/", permissions: ["analytics.read"] },
   { key: "levelTestPrizes", area: "levelTest", path: "/admin/level-test/prizes/", permissions: ["analytics.read"] },
+  // Đề thi (12/12/2026): mọi câu vòng 1 / bài code vòng 2 mà đề có thể bốc, số liệu từng câu; bật / tắt cần content.manage.
+  { key: "levelTestBank", area: "levelTest", path: "/admin/level-test/bank/", permissions: ["analytics.read"] },
   { key: "email", area: "email", path: "/admin/email/", permissions: ["users.read", "newsletter.send"] },
   { key: "emailAutomations", area: "email", path: "/admin/email/automations/", permissions: ["users.read", "newsletter.send"] },
   { key: "campaigns", area: "email", path: "/admin/email/campaigns/", permissions: ["users.read", "newsletter.send"] },

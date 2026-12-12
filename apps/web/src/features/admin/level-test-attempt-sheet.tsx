@@ -215,7 +215,7 @@ export function LevelTestAttemptSheet({ locale, attemptId, canOpenPerson, onClos
 function Body({ locale, t, detail, canOpenPerson }: { locale: Locale; t: LtText; detail: LtDetail; canOpenPerson: boolean }) {
   const a = detail.attempt;
   const time = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh" });
-  const day = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric" });
+  const day = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });
   return (
     <>
       <Section title={t.person}>

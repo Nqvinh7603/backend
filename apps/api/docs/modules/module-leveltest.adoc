@@ -7,6 +7,7 @@
 
 * `c.v.a.l.application.LevelTestAdminService`
 * `c.v.a.l.application.LevelTestBadges`
+* `c.v.a.l.application.LevelTestBankService`
 * `c.v.a.l.application.LevelTestBoard`
 * `c.v.a.l.application.LevelTestReferrals`
 * `c.v.a.l.application.LevelTestService`
@@ -17,13 +18,13 @@ _Others_
 * `c.v.a.l.application.LevelTestTiers`
 |Bean references
 |* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.c.application.ContentStatusService` (in Content)
+* `c.v.a.c.application.CodeRunService` (in Coderun)
 * `c.v.a.p.application.EntitlementService` (in Pro)
 * `c.v.a.u.application.UserService` (in User)
 * `c.v.a.m.application.MailService` (in Mail)
 * `c.v.a.m.application.MailComposer` (in Mail)
 * `c.v.a.a.application.FunnelService` (in Activation)
-* `c.v.a.c.application.ContentStatusService` (in Content)
-* `c.v.a.c.application.CodeRunService` (in Coderun)
 * `c.v.a.p.application.MaxLaunchService` (in Pro)
 * `c.v.a.s.security.MemberAlias` (in Shared)
 * `c.v.a.a.application.FeatureFlags` (in Access)

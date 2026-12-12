@@ -26,9 +26,11 @@ import com.vinhnq.api.leveltest.domain.LevelTest.Status;
 import com.vinhnq.api.leveltest.domain.LevelTest.Suggestion;
 import com.vinhnq.api.leveltest.domain.LevelTest.Tier;
 import com.vinhnq.api.leveltest.domain.LevelTestArea;
+import com.vinhnq.api.leveltest.domain.LevelTestBank;
 import com.vinhnq.api.leveltest.domain.LevelTestLimitException;
 import com.vinhnq.api.leveltest.domain.LevelTestRules;
 import com.vinhnq.api.leveltest.domain.TestLevel;
+import com.vinhnq.api.leveltest.persistence.LevelTestBankRepository;
 import com.vinhnq.api.leveltest.persistence.LevelTestRepository;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
@@ -88,6 +90,8 @@ public class LevelTestService {
 
 	private final LevelTestBoard board;
 
+	private final LevelTestBankRepository bank;
+
 	// --- start ----------------------------------------------------------------------------------------------
 
 	@Transactional
@@ -115,8 +119,11 @@ public class LevelTestService {
 		if (next != null && next.isAfter(now)) {
 			throw new LevelTestLimitException(next);
 		}
+		// Questions the owner turned off in admin (Đề thi tab) are never drawn; a short (area, level) slot falls back in draw.
+		Set<String> off = bank.disabled(LevelTestBank.KIND_QUESTION);
 		List<Candidate> pool = content.quizQuestions(now)
 			.stream()
+			.filter(q -> !off.contains(q.slug()))
 			.map(q -> new Candidate(q.slug(), q.topic(), q.level(), q.answer()))
 			.toList();
 		List<Drawn> drawn = LevelTestRules.draw(pool, attempts.seenSlugs(userId), RANDOM);
@@ -310,12 +317,16 @@ public class LevelTestService {
 		return attempts.findById(attempt.id()).orElseThrow();
 	}
 
-	/** A writing exercise of the level's difficulty this member did not get before, else the nearest one. */
+	/**
+	 * A writing exercise of the level's difficulty this member did not get before, else the nearest one; problems turned
+	 * off in admin are never picked (none left: no round 2, the attempt ends after round 1).
+	 */
 	private String pickProblem(long userId, TestLevel level) {
 		Set<String> used = attempts.usedProblems(userId);
+		Set<String> off = bank.disabled(LevelTestBank.KIND_PROBLEM);
 		List<Exercise> writes = codeRuns.exercises()
 			.stream()
-			.filter(e -> e.meta().kind() == Exercise.Kind.WRITE)
+			.filter(e -> e.meta().kind() == Exercise.Kind.WRITE && !off.contains(e.slug()))
 			.collect(Collectors.toCollection(ArrayList::new));
 		if (writes.isEmpty()) {
 			return null;

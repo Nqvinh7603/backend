@@ -32,6 +32,7 @@ import { has } from "./rbac";
 import { ReferralsBlock } from "./referrals-block";
 import { ReferralsPanel } from "./referrals-panel";
 import { LevelTestAttempts } from "./level-test-attempts";
+import { LevelTestBank } from "./level-test-bank";
 import { LevelTestOverview } from "./level-test-overview";
 import { LevelTestBoardPanel, LevelTestPrizesPanel } from "./level-test-panel";
 import { RolesPanel } from "./roles-panel";
@@ -123,6 +124,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <LevelTestBoardPanel locale={locale} />;
     case "levelTestPrizes":
       return <LevelTestPrizesPanel locale={locale} actor={user} />;
+    case "levelTestBank":
+      return <LevelTestBank locale={locale} actor={user} />;
     case "people":
       return <PeopleBody locale={locale} user={user} />;
     case "orders":
