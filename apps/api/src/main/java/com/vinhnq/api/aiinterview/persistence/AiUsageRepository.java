@@ -74,9 +74,58 @@ public class AiUsageRepository {
 			.update();
 	}
 
-	/** The member's graded answers of the day (OK calls): the daily quota. */
+	/**
+	 * Locks the member's rate row like {@link #lockRate}. @return when the member's last chat message was sent
+	 * ({@link Instant#EPOCH} the first time)
+	 */
+	public Instant lockChatRate(long userId) {
+		jdbc.sql("insert into ai_rate (user_id, last_at) values (:u, 'epoch') on conflict do nothing")
+			.param("u", userId)
+			.update();
+		return jdbc.sql("select chat_last_at from ai_rate where user_id = :u for update")
+			.param("u", userId)
+			.query((rs, n) -> rs.getTimestamp(1).toInstant())
+			.single();
+	}
+
+	public void touchChatRate(long userId, Instant at) {
+		jdbc.sql("update ai_rate set chat_last_at = :at where user_id = :u")
+			.param("at", Timestamp.from(at))
+			.param("u", userId)
+			.update();
+	}
+
+	/** The member's answered chat messages of the day (OK CHAT calls): the "Hỏi Otto" quota. */
+	public int chatsOn(long userId, LocalDate day) {
+		return jdbc.sql("select count(*) from ai_call where user_id = :u and local_day = :d and outcome = 'OK' and kind = 'CHAT'")
+			.param("u", userId)
+			.param("d", day)
+			.query(Integer.class)
+			.single();
+	}
+
+	/** Today's cost of chat calls only (chat's sub-budget). */
+	public BigDecimal chatDayCost(LocalDate day) {
+		return jdbc.sql("select coalesce(sum(cost_usd), 0) from ai_call where local_day = :d and kind = 'CHAT'")
+			.param("d", day)
+			.query(BigDecimal.class)
+			.single();
+	}
+
+	/** This month's chat calls and their cost (the admin panel). */
+	public MonthTotals chatTotals(LocalDate month) {
+		return jdbc.sql("""
+				select coalesce(sum(cost_usd), 0), count(*), count(*) filter (where outcome = 'REFUSED')
+				from ai_call where local_month = :m and kind = 'CHAT'
+				""")
+			.param("m", month)
+			.query((rs, n) -> new MonthTotals(rs.getBigDecimal(1), rs.getInt(2), rs.getInt(3)))
+			.single();
+	}
+
+	/** The member's graded answers of the day (OK grading calls): the daily quota. Chat calls never count here. */
 	public int gradedOn(long userId, LocalDate day) {
-		return jdbc.sql("select count(*) from ai_call where user_id = :u and local_day = :d and outcome = 'OK'")
+		return jdbc.sql("select count(*) from ai_call where user_id = :u and local_day = :d and outcome = 'OK' and kind in ('ANSWER', 'FOLLOW')")
 			.param("u", userId)
 			.param("d", day)
 			.query(Integer.class)

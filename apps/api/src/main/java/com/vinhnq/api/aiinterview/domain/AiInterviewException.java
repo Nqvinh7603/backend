@@ -32,6 +32,11 @@ public class AiInterviewException extends RuntimeException {
 		return new AiInterviewException(429, "ai_quota", "Today's " + limit + " graded answers are used");
 	}
 
+	/** "Hỏi Otto": today's chat messages are used (429 {@code otto_quota}). */
+	public static AiInterviewException chatQuota(int limit) {
+		return new AiInterviewException(429, "otto_quota", "Today's " + limit + " questions to Otto are used");
+	}
+
 	public static AiInterviewException followUpNeedsPro() {
 		return new AiInterviewException(403, "pro_required", "Answering the follow-up question needs Pro");
 	}

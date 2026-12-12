@@ -272,6 +272,28 @@ app:
       paid: 5
     min-seconds-between-calls: 5
     max-answer-chars: 1500
+    otto: # "Hỏi Otto" (flag ask_otto): short answers grounded only in SteelReed's reference answers; same key, kill switch, budgets
+      model: ${AI_OTTO_MODEL:claude-haiku-5-5}
+      effort: low # chat: Haiku 5.5's cheapest level (adaptive thinking stays on, default medium)
+      max-tokens: 2000 # thinking counts toward it; answers are a few short paragraphs
+      timeout: 60s
+      daily-budget-usd: ${AI_OTTO_DAILY_BUDGET_USD:2} # chat's share of app.ai.daily-budget-usd
+      price: # USD per million tokens (Haiku 5.5, prompt <= 100K tokens; ours stay under 10K)
+        input: 0.10
+        output: 0.50
+        cache-write: 0.125 # 5-minute cache write = 1.25 x input
+        cache-read: 0.01 # 0.1 x input
+      messages-per-day: # Vietnam day; guests 0 (sign-in CTA)
+        free: ${AI_OTTO_FREE:5}
+        pro: ${AI_OTTO_PRO:30}
+        max: ${AI_OTTO_MAX:100}
+      min-seconds-between-calls: 3
+      max-question-chars: 500
+      history-turns: 6 # messages of earlier conversation the client may send back
+      sources: 5 # questions put in the prompt (readable ones with an excerpt, locked ones by title only)
+      excerpt-chars: 1800 # of each readable reference answer (key card first): <= ~6K tokens in all
+      retention-days: 30 # questions + answers kept for quality review, then purged
+      purge-cron: "0 25 3 * * *"
   pro:
     admin-notify-email: ${ADMIN_NOTIFY_EMAIL:contact@steelreed.com}
     daily-limit: ${PRO_DAILY_LIMIT:60} # distinct full Pro answers per member per local day
