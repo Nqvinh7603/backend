@@ -24,6 +24,8 @@ export const ADMIN_TABS = [
   { key: "activity", area: "overview", path: "/admin/activity/", permissions: ["analytics.read"], sub: true },
   { key: "sources", area: "overview", path: "/admin/sources/", permissions: ["analytics.read"], sub: true },
   { key: "referrals", area: "overview", path: "/admin/referrals/", permissions: ["analytics.read"], sub: true },
+  // Chi phí AI chấm phỏng vấn thử (12/12/2026): chi tiêu tháng / ngày so với trần, ai dùng nhiều, công tắc tạm dừng.
+  { key: "aiSpend", area: "overview", path: "/admin/ai-interview/", permissions: ["analytics.read"], sub: true },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["orders.view", "members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },

@@ -23,13 +23,14 @@ class CatalogSizeLimitFilter extends OncePerRequestFilter {
 
 	@Override
 	protected boolean shouldNotFilter(HttpServletRequest request) {
-		return !InternalContentController.CATALOG_PATH.equals(request.getRequestURI());
+		String uri = request.getRequestURI();
+		return !InternalContentController.CATALOG_PATH.equals(uri) && !InternalContentController.REFERENCES_PATH.equals(uri);
 	}
 
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		HttpServletRequest checked = BodySizeLimit.enforce(request, response, MAX_BODY_BYTES, problems, "Catalog exceeds 4 MB");
+		HttpServletRequest checked = BodySizeLimit.enforce(request, response, MAX_BODY_BYTES, problems, "Body exceeds 4 MB");
 		if (checked != null) {
 			chain.doFilter(checked, response);
 		}

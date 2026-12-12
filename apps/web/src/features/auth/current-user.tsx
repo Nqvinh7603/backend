@@ -29,7 +29,7 @@ export type CurrentUser = {
   // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.
   impersonation?: ImpersonationInfo | null;
   // Tính năng chưa ra mắt mà phiên này mở được (API quyết, cùng một công tắc với cổng ở proxy): chỉ để hiện mục menu.
-  features?: { reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean; notebook?: boolean; proMax?: boolean };
+  features?: { reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean; notebook?: boolean; proMax?: boolean; aiInterview?: boolean };
 } & MarketingFields;
 
 export function isProUser(user: CurrentUser | null) {

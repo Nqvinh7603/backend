@@ -11,6 +11,7 @@ import type { Contribution, CursorPage, InboxPage, Page } from "@/features/api/c
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { vnDay, type ActivityPage } from "./activity-format";
+import type { AiSpend } from "./ai-spend-panel";
 import { useAdminSummary } from "./admin-summary";
 import { areaStrings } from "./area-strings";
 import type { QueueItem } from "./comment-bans";
@@ -62,6 +63,7 @@ export function AdminOverview({ locale, actor }: { locale: Locale; actor: Actor 
           <TodayCard locale={locale} page={today.data} error={today.error} onRetry={today.reload} />
         </div>
       )}
+      {has(actor, "analytics.read") && <AiSpendCard locale={locale} />}
     </div>
   );
 }
@@ -208,6 +210,23 @@ function CardTitle({ id, title, link }: { id: string; title: string; link?: { hr
         </Link>
       )}
     </div>
+  );
+}
+
+// Chi phí AI chấm tháng này (một dòng), dẫn sang /admin/ai-interview/. Ẩn khi chưa có lượt gọi nào.
+function AiSpendCard({ locale }: { locale: Locale }) {
+  const spend = useResource<AiSpend>("/admin/ai-interview/spend");
+  if (!spend.data || spend.data.calls === 0) return null;
+  const { costUsd, capUsd, paused } = spend.data;
+  const label = areaStrings(locale).pages.aiSpend.label;
+  return (
+    <section aria-labelledby="ai-spend-title" className="border border-border bg-card p-4">
+      <CardTitle id="ai-spend-title" title={label} link={{ href: pageHref(locale, "aiSpend"), label: areaStrings(locale).overview.funnelMore }} />
+      <p className="mt-2 text-ui tabular-nums text-foreground">
+        ${costUsd.toFixed(2)} / ${capUsd.toFixed(0)}
+        {paused ? (locale === "vi" ? " · đang tạm dừng" : " · paused") : ""}
+      </p>
+    </section>
   );
 }
 

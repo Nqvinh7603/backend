@@ -85,6 +85,10 @@ include::module-readcount.adoc[]
 plantuml::module-account.puml[,,format=svg]
 include::module-account.adoc[]
 
+== Aiinterview
+plantuml::module-aiinterview.puml[,,format=svg]
+include::module-aiinterview.adoc[]
+
 == Coderun
 plantuml::module-coderun.puml[,,format=svg]
 include::module-coderun.adoc[]
