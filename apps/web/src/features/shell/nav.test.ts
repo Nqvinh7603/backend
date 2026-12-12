@@ -219,3 +219,20 @@ describe("menu from the API", () => {
     expect(asPro).toEqual(["interview", "today", "level-test", "boards"]);
   });
 });
+
+describe("flagged items from /api/menu", () => {
+  const api: MenuApiItem[] = [
+    { key: "notebook", group: "main", labelVi: "Sổ tay", labelEn: "Notebooks", path: "/notebooks/", icon: "notebook", audience: "EVERYONE", flag: "notebook" },
+    { key: "level-test", group: "main", labelVi: "Kiểm tra trình độ", labelEn: "Level test", path: "/level-test/", icon: "gauge", audience: "EVERYONE", flag: "levelTest" },
+  ];
+  it("Given a guest (no /api/me features) and the API listing launched flagged items, Then the sidebar shows them", () => {
+    const main = groupsFromMenu("vi", getStrings("vi").web.menu, api).find((group) => group.key === "main")!;
+    const visible = main.items.filter((item) => canSee(item, undefined, undefined)).map((item) => item.key);
+    expect(visible).toEqual(expect.arrayContaining(["notebook", "level-test"]));
+  });
+  it("Given an admin viewing as a role without the flag, Then flagged API items stay hidden as before", () => {
+    const main = groupsFromMenu("vi", getStrings("vi").web.menu, api).find((group) => group.key === "main")!;
+    const viewer = { signedIn: true, owner: false, staff: false, max: false, pro: false };
+    expect(main.items.filter((item) => canSee(item, [], {}, viewer)).map((item) => item.key)).not.toContain("notebook");
+  });
+});
