@@ -121,6 +121,8 @@ function todoContextPath(badge: BadgeKey): string | null {
       return "/admin/contributions?status=PENDING&page=0";
     case "alertsOpen":
       return null;
+    default:
+      return null;
   }
 }
 
