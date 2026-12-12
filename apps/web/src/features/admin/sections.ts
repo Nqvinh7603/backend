@@ -27,7 +27,7 @@ export const ADMIN_TABS = [
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["orders.view", "members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
-  // Góp ý & báo lỗi (12/12/2026): từ nút nổi, bảng của Reed và chân trang; ô số = báo cáo còn Mới.
+  // Góp ý & báo lỗi (12/12/2026): từ nút nổi, bảng của Otto và chân trang; ô số = báo cáo còn Mới.
   { key: "feedback", area: "content", path: "/admin/content/feedback/", permissions: ["contributions.review"], badges: ["bugReportsNew"] },
   { key: "contentStatus", area: "content", path: "/admin/content/status/", permissions: ["content.manage"] },
   // Email (07/12/2026): Tổng quan (hạn mức Resend, người nhận) · Tự động (bật/tắt, xem mẫu, gửi thử) · Chiến dịch (bản tin bài

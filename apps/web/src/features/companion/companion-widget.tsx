@@ -17,11 +17,11 @@ import { Mascot } from "./mascot";
 import { openFeedback, setCompanionHidden, useCompanionState } from "./store";
 import { companionStrings } from "./strings";
 
-// Reed ở góc phải dưới (12/12/2026, thay nút Discord nổi đã gỡ ở PR #307 vì ồn): một nút tròn nhỏ báo lỗi xếp trên nút Reed.
-// Đứng trên thanh tab đáy ở điện thoại, chừa vùng an toàn; ẩn khi in, ở trang ẩn (companion.ts), khi người xem bấm "Ẩn Reed",
-// và ở màn làm bài / trình đọc / kanban (CSS .companion). Bấm Reed mở bảng nhỏ: lời chào theo giờ, mẹo hoặc thử thách hôm nay,
-// lối tắt theo tính năng đã ra mắt, "Góp ý & báo lỗi", "Ẩn Reed". Bảng là popover modal: giữ focus bên trong, Esc đóng.
-// Hộp góp ý luôn được gắn (mở được từ chân trang cả ở trang ẩn Reed).
+// Otto ở góc phải dưới (12/12/2026, thay nút Discord nổi đã gỡ ở PR #307 vì ồn): một nút tròn nhỏ báo lỗi xếp trên nút Otto.
+// Đứng trên thanh tab đáy ở điện thoại, chừa vùng an toàn; ẩn khi in, ở trang ẩn (companion.ts), khi người xem bấm "Ẩn Otto",
+// và ở màn làm bài / trình đọc / kanban (CSS .companion). Bấm Otto mở bảng nhỏ: lời chào theo giờ, mẹo hoặc thử thách hôm nay,
+// lối tắt theo tính năng đã ra mắt, "Góp ý & báo lỗi", "Ẩn Otto". Bảng là popover modal: giữ focus bên trong, Esc đóng.
+// Hộp góp ý luôn được gắn (mở được từ chân trang cả ở trang ẩn Otto).
 export function CompanionWidget({ locale, pathname }: { locale: Locale; pathname: string }) {
   useEffect(installErrorRing, []);
   const { hidden } = useCompanionState();

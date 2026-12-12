@@ -4,8 +4,8 @@ import { useSyncExternalStore } from "react";
 import { readHidden, writeHidden } from "./companion";
 import type { FeedbackKind } from "./feedback";
 
-// Trạng thái chung của Reed và hộp góp ý, để chân trang (link "Góp ý & báo lỗi", "Hiện Reed") và bảng của Reed cùng điều
-// khiển: hộp đang mở với tab nào, Reed có đang bị ẩn bởi người xem không (localStorage, đọc sau khi hydrate).
+// Trạng thái chung của Otto và hộp góp ý, để chân trang (link "Góp ý & báo lỗi", "Hiện Otto") và bảng của Otto cùng điều
+// khiển: hộp đang mở với tab nào, Otto có đang bị ẩn bởi người xem không (localStorage, đọc sau khi hydrate).
 // ready: lựa chọn của trình duyệt đã đọc xong (máy chủ và lần vẽ hydrate: false).
 type State = { dialog: FeedbackKind | null; hidden: boolean; ready: boolean };
 

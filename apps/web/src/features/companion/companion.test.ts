@@ -18,7 +18,7 @@ const throwing = {
   },
 };
 
-describe("isHiddenRoute: Reed never covers checkout, admin, exams or the mock interview", () => {
+describe("isHiddenRoute: Otto never covers checkout, admin, exams or the mock interview", () => {
   it.each(["/admin", "/admin/content/feedback/", "/pro/", "/me/pro/", "/level-test/exam/", "/level-test/q/12/", "/interview/mock/", "/interview/ai/", "/login/"])("Given %s, Then hidden", (path) => {
     expect(isHiddenRoute(path)).toBe(true);
   });
@@ -28,8 +28,8 @@ describe("isHiddenRoute: Reed never covers checkout, admin, exams or the mock in
   });
 });
 
-describe("Ẩn Reed: remembered per browser", () => {
-  it("Given the viewer hid Reed, When reading the preference, Then hidden; showing it again clears the key", () => {
+describe("Ẩn Otto: remembered per browser", () => {
+  it("Given the viewer hid Otto, When reading the preference, Then hidden; showing it again clears the key", () => {
     const storage = memoryStorage();
     expect(readHidden(storage)).toBe(false);
     writeHidden(storage, true);

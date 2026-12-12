@@ -159,7 +159,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
         <main id="main" className="flex-1">
           {children}
         </main>
-        {/* pr-20 / lg:pr-24: chừa cột nút nổi của Reed ở góc phải dưới để không đè link cuối. */}
+        {/* pr-20 / lg:pr-24: chừa cột nút nổi của Otto ở góc phải dưới để không đè link cuối. */}
         <footer className="flex flex-wrap items-baseline gap-x-6 gap-y-2 border-t border-border py-5 pr-20 pb-24 pl-4 text-meta text-muted-foreground sm:pl-8 lg:pr-24 lg:pb-5">
           <p className="min-w-0 flex-1 basis-80">{COPYRIGHT[locale]}</p>
           <nav aria-label={FOOTER_NAV[locale]} className="flex flex-wrap gap-x-4 gap-y-1">
@@ -189,7 +189,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
 
       <OnboardingCelebration locale={locale} />
       <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
-      {/* Reed + nút báo lỗi góc phải dưới, và hộp "Góp ý & báo lỗi" (features/companion). */}
+      {/* Otto + nút báo lỗi góc phải dưới, và hộp "Góp ý & báo lỗi" (features/companion). */}
       <CompanionWidget locale={locale} pathname={pathname} />
     </div>
   );

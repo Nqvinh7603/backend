@@ -1,12 +1,12 @@
 import type { Locale } from "@/lib/i18n";
 import type { ActionKey, DayPart } from "./companion";
 
-// Chữ của Reed và hộp "Góp ý & báo lỗi". Giọng ngắn, thân, không sáo; không emoji.
+// Chữ của Otto và hộp "Góp ý & báo lỗi". Giọng ngắn, thân, không sáo; không emoji.
 const vi = {
-  name: "Reed",
-  open: "Mở Reed, bạn đồng hành ôn tập",
+  name: "Otto",
+  open: "Mở Otto, bạn đồng hành ôn tập",
   close: "Đóng",
-  panelLabel: "Reed, bạn đồng hành",
+  panelLabel: "Otto, bạn đồng hành",
   greeting: { morning: "Chào buổi sáng", noon: "Chào buổi trưa", afternoon: "Chào buổi chiều", evening: "Chào buổi tối", night: "Khuya rồi" } satisfies Record<DayPart, string>,
   nudge: { morning: "Ôn 5 phút trước khi vào việc nhé?", noon: "Nghỉ trưa, ôn 5 phút không?", afternoon: "Giải lao 5 phút với một câu phỏng vấn?", evening: "Ôn 5 phút không?", night: "Một câu nhẹ rồi đi ngủ nhé." } satisfies Record<DayPart, string>,
   tipLabel: "Mẹo hôm nay",
@@ -23,9 +23,9 @@ const vi = {
   actions: { levelTest: "Làm bài kiểm tra trình độ", plan: "Lộ trình ôn", aiInterview: "Phỏng vấn thử AI", notebook: "Sổ tay" } satisfies Record<ActionKey, string>,
   feedback: "Góp ý & báo lỗi",
   reportBug: "Báo lỗi",
-  hide: "Ẩn Reed",
+  hide: "Ẩn Otto",
   hideHint: "Hiện lại ở chân trang.",
-  show: "Hiện Reed",
+  show: "Hiện Otto",
   // Hộp góp ý
   dialogTitle: "Góp ý & báo lỗi",
   dialogLead: "Mỗi góp ý đều được đọc. Cảm ơn bạn giúp SteelReed tốt hơn.",
@@ -64,10 +64,10 @@ const vi = {
 type CompanionStrings = typeof vi;
 
 const en: CompanionStrings = {
-  name: "Reed",
-  open: "Open Reed, your study companion",
+  name: "Otto",
+  open: "Open Otto, your study companion",
   close: "Close",
-  panelLabel: "Reed, your study companion",
+  panelLabel: "Otto, your study companion",
   greeting: { morning: "Good morning", noon: "Good noon", afternoon: "Good afternoon", evening: "Good evening", night: "It's late" },
   nudge: { morning: "Five minutes of review before work?", noon: "Lunch break: five minutes of review?", afternoon: "A five-minute break with one interview question?", evening: "Five minutes of review?", night: "One light question, then bed." },
   tipLabel: "Today's tip",
@@ -84,9 +84,9 @@ const en: CompanionStrings = {
   actions: { levelTest: "Take the level test", plan: "Study plan", aiInterview: "AI mock interview", notebook: "Notebooks" },
   feedback: "Feedback & bugs",
   reportBug: "Report a bug",
-  hide: "Hide Reed",
+  hide: "Hide Otto",
   hideHint: "Bring it back from the footer.",
-  show: "Show Reed",
+  show: "Show Otto",
   dialogTitle: "Feedback & bugs",
   dialogLead: "Every message is read. Thanks for helping make SteelReed better.",
   tabs: { FEEDBACK: "Feedback", BUG: "Bug" },

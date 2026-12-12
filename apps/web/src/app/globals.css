@@ -336,7 +336,7 @@ body:has([data-board]) .shell-content { height: 100dvh; min-height: 0; }
 body:has([data-board]) .shell-content > main { display: flex; min-height: 0; flex-direction: column; }
 body:has([data-board]) .shell-content > footer { display: none; }
 
-/* Reed và nút báo lỗi (features/companion): góc phải dưới, trên thanh tab đáy ở điện thoại (chừa vùng an toàn), sát góc từ lg.
+/* Otto và nút báo lỗi (features/companion): góc phải dưới, trên thanh tab đáy ở điện thoại (chừa vùng an toàn), sát góc từ lg.
    Ẩn ở màn làm bài, trình đọc câu hỏi và bảng kanban (màn công cụ toàn khung, có thanh riêng). Hiện nhẹ một lần mỗi phiên. */
 .companion { bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem); }
 @media (min-width: 64rem) { .companion { bottom: 1.5rem; } }

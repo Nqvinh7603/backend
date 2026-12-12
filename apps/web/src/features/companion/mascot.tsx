@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-// Reed: rái cá của SteelReed (12/12/2026), vẽ tay bằng SVG phẳng trên lưới 64. Mặt rộng, tai tròn nhỏ, mõm sáng, ria mảnh;
+// Otto: rái cá của SteelReed (12/12/2026), vẽ tay bằng SVG phẳng trên lưới 64. Mặt rộng, tai tròn nhỏ, mõm sáng, ria mảnh;
 // màu thép (xám xanh) trên nền tròn navy của thương hiệu, không gradient, không bóng. Một nét riêng: chỏm lông dựng hình
 // cọng sậy trên đỉnh đầu (reed). Đọc rõ ở 40–64px; nền tối dùng navy sáng hơn một nấc như ô logo (.brand-mark).
 // Biểu cảm: idle (nút nổi), happy (vui, lời chào), thinking (suy nghĩ, mẹo trong ngày), cheer (chúc mừng, đã gửi góp ý).
