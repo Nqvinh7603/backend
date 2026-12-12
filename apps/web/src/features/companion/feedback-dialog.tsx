@@ -41,14 +41,18 @@ export function FeedbackDialog({ locale }: { locale: Locale }) {
   const isOpen = dialog !== null;
 
   // Mở hộp: tab theo lối vào, điền sẵn email tài khoản và trang đang xem (chỉ khi ô còn trống).
-  useEffect(() => {
-    if (!dialog) return;
-    setKind(dialog);
-    setSent(false);
-    setSubmitError(null);
-    setEmail((current) => current || user?.email || "");
-    setFields((current) => (current.steps ? current : { ...current, steps: safePagePath(location.pathname, location.search) }));
-  }, [dialog, user?.email]);
+  // Đặt lại state ngay trong render khi lối vào đổi (mẫu "adjust state when a prop changes"), không dùng effect.
+  const [openedFor, setOpenedFor] = useState<FeedbackKind | null>(null);
+  if (dialog !== openedFor) {
+    setOpenedFor(dialog);
+    if (dialog) {
+      setKind(dialog);
+      setSent(false);
+      setSubmitError(null);
+      setEmail((current) => current || user?.email || "");
+      setFields((current) => (current.steps || typeof window === "undefined" ? current : { ...current, steps: safePagePath(location.pathname, location.search) }));
+    }
+  }
 
   const form: FeedbackForm = { kind, email, ...fields };
   const isBug = kind === "BUG";
