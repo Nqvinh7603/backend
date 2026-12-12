@@ -169,7 +169,7 @@ app:
     timeout: 3s
   limits:
     max-body: ${MAX_REQUEST_BODY:64KB}
-    large-body-paths: /api/progress,/api/internal/content/catalog,/api/internal/content/references,/api/me/boards/import
+    large-body-paths: /api/progress,/api/internal/content/catalog,/api/internal/content/references,/api/me/boards/import,/api/bug-reports
   observability:
     metrics-token: ${METRICS_TOKEN:}
     docs-public: ${API_DOCS_PUBLIC:false}

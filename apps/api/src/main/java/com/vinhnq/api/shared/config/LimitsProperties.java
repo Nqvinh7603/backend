@@ -17,7 +17,7 @@ public record LimitsProperties(@NotNull DataSize maxBody, List<String> largeBody
 
 	public LimitsProperties {
 		maxBody = maxBody == null ? DataSize.ofKilobytes(64) : maxBody;
-		largeBodyPaths = largeBodyPaths == null ? List.of("/api/progress", "/api/internal/content/catalog") : List.copyOf(largeBodyPaths);
+		largeBodyPaths = largeBodyPaths == null ? List.of("/api/progress", "/api/internal/content/catalog", "/api/me/boards/import", "/api/bug-reports") : List.copyOf(largeBodyPaths);
 	}
 
 }

@@ -14,8 +14,9 @@ public interface ProTierLookup {
 	 * @param bypass staff who see everything (tier is PRO)
 	 * @param expiresAt end of the current Pro period, null when unlimited or not Pro
 	 * @param source MANUAL, INVITE, PAYMENT or REFERRAL; null when not Pro through an entitlement
+	 * @param max Pro Max is active (lifetime included; always true for staff bypass)
 	 */
-	record ProTier(String tier, boolean bypass, Instant expiresAt, String source) {
+	record ProTier(String tier, boolean bypass, Instant expiresAt, String source, boolean max) {
 	}
 
 }

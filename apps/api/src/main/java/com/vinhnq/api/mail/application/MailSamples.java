@@ -58,6 +58,12 @@ public class MailSamples {
 			case CONTRIBUTION_ACCEPTED -> composer.notice(MailKinds.CONTRIBUTION_ACCEPTED, "contributionAccepted",
 					locale, to, NAME, "/me/contributions/", List.of(), 7,
 					locale == MailLocale.EN ? "Cache stampede: add the lock-based fix" : "Cache stampede: thêm cách khoá");
+			case BUG_REPORT -> composer.notice(MailKinds.BUG_REPORT_ADMIN, "bugReport", locale, to, null,
+					"/admin/content/feedback/",
+					List.of(composer.text("bugReport.page", locale, "/interview/caching-redis/cache-aside-pattern/")),
+					composer.text("bugReport.kind.bug", locale),
+					locale == MailLocale.EN ? "The Run button does nothing on the SQL exercise." : "Bấm Chạy ở bài SQL không có phản hồi gì.",
+					3);
 			case CAMPAIGNS -> composer.newPost(locale, to,
 					new NewPostMail(locale == MailLocale.EN ? "Kafka consumer groups, explained with a simulation"
 							: "Kafka consumer group: hiểu bằng mô phỏng",

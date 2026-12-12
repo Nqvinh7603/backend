@@ -18,7 +18,7 @@ class ProTierAdapter implements ProTierLookup {
 	public ProTier lookup(long userId, Set<Permission> permissions) {
 		ProStatus status = entitlements.status(userId, permissions);
 		return new ProTier(status.tier().name(), status.bypass(), status.expiresAt(),
-				status.source() == null ? null : status.source().name());
+				status.source() == null ? null : status.source().name(), status.max());
 	}
 
 }

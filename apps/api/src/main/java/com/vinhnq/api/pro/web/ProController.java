@@ -90,7 +90,25 @@ class ProController {
 	 * (launch week), 0 = none.
 	 */
 	record PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep) {
+			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, CreditBody credit) {
+	}
+
+	/**
+	 * Paid Pro credited to this Max plan (owner decision 12/12/2026, {@code MaxCredit}): {@code days} of paid Pro worth
+	 * {@code valueVnd}; {@code usedVnd} of it comes off {@code priceVnd} (the Max price after its best discount), so the
+	 * member pays {@code payVnd}; {@code forfeitedVnd} is lost to the minimum price ("phần dư không hoàn"). The credited
+	 * Pro is used up when the order is paid. Null when there is nothing to credit (no paid Pro, lifetime Pro, Pro plans).
+	 */
+	record CreditBody(long days, int valueVnd, int priceVnd, int usedVnd, int payVnd, int forfeitedVnd) {
+
+		static CreditBody of(PaymentService.MaxUpgrade u) {
+			if (u == null || u.credit().isEmpty()) {
+				return null;
+			}
+			return new CreditBody(u.credit().days(), u.credit().valueVnd(), u.priceVnd(), u.usedVnd(), u.payVnd(),
+					u.credit().valueVnd() - u.usedVnd());
+		}
+
 	}
 
 	/**
@@ -172,7 +190,7 @@ class ProController {
 		List<PlanOffer> offers = principal != null && !maxLaunch.launched() && maxLaunch.visibleTo(principal.id())
 				? payments.offers() : payments.publicOffers();
 		return noStore(new PlansResponse(offers.stream()
-			.map(o -> planBody(o, lang, today, payments.launchDiscount(o.plan()).orElse(null), null))
+			.map(o -> planBody(o, lang, today, payments.launchDiscount(o.plan()).orElse(null), null, null))
 			.toList(), payments.paymentsEnabled(), trials.allowance(),
 				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null)));
 	}
@@ -183,13 +201,17 @@ class ProController {
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 		String lang = Views.locale(locale, acceptLanguage);
 		AppUser user = currentUser.of(principal);
+		// An open Max order priced with a Pro credit that no longer matches the member's Pro is replaced first.
+		payments.repriceMaxOrder(user);
 		ProStatus status = entitlements.status(user.id());
 		List<PlanOffer> offers = payments.offers(user.id());
 		LocalDate today = payments.today();
 		AccessTimeline timeline = entitlements.timeline(user.id());
+		java.util.Map<String, PaymentService.MaxUpgrade> upgrades = payments.maxUpgrades(user.id(),
+				offers.stream().map(PlanOffer::plan).toList());
 		List<PlanBody> plans = offers.stream()
 			.map(o -> planBody(o, lang, today, payments.maxDiscount(user.id(), o.plan()).orElse(null),
-					o.plan().isMax() ? keep(timeline, o.plan()) : null))
+					keep(upgrades.get(o.plan().code())), CreditBody.of(upgrades.get(o.plan().code()))))
 			.toList();
 		OrderBody order = payments.current(user.id()).map(o -> view(o, lang)).orElse(null);
 		EntitlementBody entitlement = status.source() == null ? null
@@ -215,15 +237,17 @@ class ProController {
 	}
 
 	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today,
-			PaymentService.MaxDiscount discount, KeepBody keep) {
+			PaymentService.MaxDiscount discount, KeepBody keep, CreditBody credit) {
 		Plan p = offer.plan();
 		PromoBody promo = offer.activePromo(today).map(PromoBody::of).orElse(null);
 		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
-				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep);
+				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep,
+				credit);
 	}
 
-	private static KeepBody keep(AccessTimeline timeline, Plan plan) {
-		AccessTimeline.Keep keep = timeline.keepFor(plan.months(), plan.days());
+	/** The unpaid Pro kept while this Max runs (credited paid Pro is used up, so it is not counted). */
+	private static KeepBody keep(PaymentService.MaxUpgrade upgrade) {
+		AccessTimeline.Keep keep = upgrade == null ? null : upgrade.keep();
 		return keep == null ? null : new KeepBody(keep.days(), keep.lifetime(), keep.resumesAt());
 	}
 
@@ -318,7 +342,9 @@ class ProController {
 	ResponseEntity<OrderBody> current(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String locale,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
-		PaymentOrder order = payments.current(currentUser.of(principal).id())
+		AppUser user = currentUser.of(principal);
+		payments.repriceMaxOrder(user);
+		PaymentOrder order = payments.current(user.id())
 			.orElseThrow(() -> new NotFoundException("No open order"));
 		return noStore(view(order, Views.locale(locale, acceptLanguage)));
 	}

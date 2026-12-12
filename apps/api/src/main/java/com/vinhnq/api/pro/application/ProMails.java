@@ -118,7 +118,11 @@ class ProMails {
 	void maxPaid(AppUser user, PaymentOrder order, Plan plan, AccessTimeline timeline) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
-		List<String> lines = new ArrayList<>(maxLines(locale, timeline));
+		List<String> lines = new ArrayList<>();
+		if (order.creditVnd() > 0) {
+			lines.add(composer.text("maxPaid.credit", locale, order.creditDays(), composer.vnd(locale, order.creditVnd())));
+		}
+		lines.addAll(maxLines(locale, timeline));
 		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "maxPaid", locale, user.email(), user.name(),
 				"/me/pro/", lines, planName, maxUntil(timeline), order.code()));
 	}

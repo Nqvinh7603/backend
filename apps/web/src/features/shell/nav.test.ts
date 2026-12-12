@@ -37,9 +37,9 @@ describe("admin group of the main sidebar", () => {
 
   it("Pending-count badges: Overview is every waiting job, the others their own", () => {
     expect(admin.items.filter((item) => item.badges?.length).map((item) => [item.key, item.badges])).toEqual([
-      ["admin", ["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"]],
+      ["admin", ["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "bugReportsNew", "alertsOpen"]],
       ["admin-orders", ["paymentsClaimed", "proRequestsPending"]],
-      ["admin-content", ["commentsReported", "contributionsPending"]],
+      ["admin-content", ["commentsReported", "contributionsPending", "bugReportsNew"]],
       ["admin-settings", ["alertsOpen"]],
     ]);
   });

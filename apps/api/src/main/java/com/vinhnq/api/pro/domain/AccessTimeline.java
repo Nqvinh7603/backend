@@ -14,6 +14,8 @@ import java.util.List;
  * <li>The current tier is the highest tier with an active row.</li>
  * <li>Max runs on top of Pro. Granting Max for a duration D from instant A freezes Pro: {@link #freeze} moves every
  * time-limited Pro row's time after A by D, so it resumes when Max ends. Lifetime Pro (no end) needs no move.</li>
+ * <li>Since 12/12/2026 paid Pro is credited instead ({@link MaxCredit}): the credited rows are used up at A
+ * ({@link #upgrade}) and only the unpaid Pro (gifted, manual, bonus…) is frozen and resumes after Max.</li>
  * <li>Max bought while Max is active starts where the current Max ends ({@link #maxStart}).</li>
  * <li>Pro bought while Max is active queues after Max and after any frozen Pro ({@link #proStart}).</li>
  * </ul>
@@ -142,15 +144,91 @@ public record AccessTimeline(Instant now, boolean active, boolean lifetime, Inst
 	 * {@code length} later. Rows that ended before, lifetime rows and Max rows do not move.
 	 */
 	public static List<Shift> freeze(List<Entitlement> live, Instant maxStart, Duration length) {
-		List<Shift> shifts = new ArrayList<>();
+		return upgrade(live, maxStart, length, java.util.Set.of()).shifts();
+	}
+
+	/**
+	 * A Max grant from {@code maxStart} for {@code length} that uses up the {@code credited} Pro rows ({@link MaxCredit}):
+	 * a credited row running at {@code maxStart} ends there ({@code cut}), one starting at or after it is dropped
+	 * ({@code dropped}). Every other time-limited Pro row still running at {@code maxStart} is frozen as in
+	 * {@link #freeze}; one that starts later moves by {@code length} minus the credited time used up before it, so the
+	 * unpaid Pro resumes right after Max with no gap.
+	 */
+	public static Upgrade upgrade(List<Entitlement> live, Instant maxStart, Duration length,
+			java.util.Set<Long> credited) {
+		List<Entitlement> cut = new ArrayList<>();
+		List<Entitlement> dropped = new ArrayList<>();
+		List<Entitlement> kept = new ArrayList<>();
 		for (Entitlement e : live) {
 			if (e.isMax() || e.revokedAt() != null || e.expiresAt() == null || !e.expiresAt().isAfter(maxStart)) {
 				continue;
 			}
-			Instant start = e.startsAt().isBefore(maxStart) ? e.startsAt() : e.startsAt().plus(length);
-			shifts.add(new Shift(e, start, e.expiresAt().plus(length)));
+			if (credited.contains(e.id())) {
+				(e.startsAt().isBefore(maxStart) ? cut : dropped).add(e);
+			}
+			else {
+				kept.add(e);
+			}
 		}
-		return shifts;
+		List<Shift> shifts = new ArrayList<>();
+		for (Entitlement e : kept) {
+			if (e.startsAt().isBefore(maxStart)) {
+				shifts.add(new Shift(e, e.startsAt(), e.expiresAt().plus(length)));
+				continue;
+			}
+			Duration move = length.minus(usedBefore(cut, dropped, maxStart, e.startsAt()));
+			if (!move.isZero()) {
+				shifts.add(new Shift(e, e.startsAt().plus(move), e.expiresAt().plus(move)));
+			}
+		}
+		return new Upgrade(shifts, cut, dropped);
+	}
+
+	/** Credited time between {@code maxStart} and {@code until}: it no longer comes before a row that started there. */
+	private static Duration usedBefore(List<Entitlement> cut, List<Entitlement> dropped, Instant maxStart,
+			Instant until) {
+		Duration used = Duration.ZERO;
+		for (List<Entitlement> rows : List.of(cut, dropped)) {
+			for (Entitlement c : rows) {
+				Instant from = c.startsAt().isAfter(maxStart) ? c.startsAt() : maxStart;
+				Instant to = c.expiresAt().isBefore(until) ? c.expiresAt() : until;
+				if (to.isAfter(from)) {
+					used = used.plus(Duration.between(from, to));
+				}
+			}
+		}
+		return used;
+	}
+
+	/** What a Max grant does to Pro: rows moved, credited rows ended at the Max start, credited rows dropped. */
+	public record Upgrade(List<Shift> shifts, List<Entitlement> cut, List<Entitlement> dropped) {
+	}
+
+	/**
+	 * Pro kept while a Max of {@code months} + {@code days} bought now runs, when the {@code credited} rows are used
+	 * up: the unpaid Pro time left after the Max start, resuming when that Max ends. Null when nothing is kept.
+	 */
+	public static Keep keepAfterUpgrade(List<Entitlement> live, Instant now, int months, int days,
+			java.util.Set<Long> credited) {
+		Instant start = of(live, now).maxStart();
+		Instant maxEnd = start.atOffset(java.time.ZoneOffset.UTC).plusMonths(months).plusDays(days).toInstant();
+		boolean lifetime = false;
+		Duration kept = Duration.ZERO;
+		for (Entitlement e : live) {
+			if (e.isMax() || e.revokedAt() != null || credited.contains(e.id())) {
+				continue;
+			}
+			if (e.expiresAt() == null) {
+				lifetime = true;
+				continue;
+			}
+			Instant from = e.startsAt().isAfter(start) ? e.startsAt() : start;
+			if (e.expiresAt().isAfter(from)) {
+				kept = kept.plus(Duration.between(from, e.expiresAt()));
+			}
+		}
+		long keptDays = days(kept);
+		return lifetime || keptDays > 0 ? new Keep(lifetime ? 0 : keptDays, lifetime, maxEnd) : null;
 	}
 
 }

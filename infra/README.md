@@ -25,7 +25,7 @@ RAM lúc đổi: chỉ một app có hai bản cùng lúc (api trước, web sau
 
 ## Web: chế độ rsync (`WEB_DEPLOY_MODE`)
 
-Mặc định (`image`) job web đóng image `sob-web:<sha>` (~1,2 GB) và prod kéo về: 10–15 phút. Chế độ `rsync` giao **cùng bản
+Mặc định (`image`) job web-release (máy tự host) đóng image `sob-web:<sha>` (~1,2 GB) và prod kéo về: 10–15 phút. Chế độ `rsync` giao **cùng bản
 build đó** dưới dạng thư mục: cùng `next build`, cùng cây `/app` của `apps/web/Dockerfile.ci`, cùng `node:26-alpine`, ENV, lệnh
 `node apps/web/server.js`, healthcheck và trần RAM. Chỉ khác cách chở tới prod.
 

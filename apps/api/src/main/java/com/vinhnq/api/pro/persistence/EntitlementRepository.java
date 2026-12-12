@@ -136,6 +136,20 @@ public class EntitlementRepository {
 			.update();
 	}
 
+	/**
+	 * Ends a Pro row early at {@code at} (its time after that was credited to a Max order, {@code MaxCredit}); marks it
+	 * notified so no "Pro is ending" mail goes out for it. @return whether the row was live and changed
+	 */
+	public boolean endAt(long id, Instant at) {
+		return jdbc.sql("""
+				update entitlement set expires_at = :at, expiry_notified_at = coalesce(expiry_notified_at, :at)
+				where id = :id and revoked_at is null and starts_at < :at and expires_at > :at
+				""")
+			.param("at", Rows.ts(at))
+			.param("id", id)
+			.update() == 1;
+	}
+
 	/** Every entitlement of the user (live or past), newest start first: the admin timeline. */
 	public List<Entitlement> allFor(long userId, int limit) {
 		return jdbc.sql("select " + COLUMNS + " from entitlement x where x.user_id = :userId"
