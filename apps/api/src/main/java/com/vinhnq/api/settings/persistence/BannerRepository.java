@@ -1,28 +1,40 @@
 package com.vinhnq.api.settings.persistence;
 
+import com.vinhnq.api.settings.domain.BannerAudience;
 import com.vinhnq.api.settings.domain.SiteBanner;
+import java.sql.Array;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** site_banner rows; the unique partial index keeps at most one active. */
+/** site_banner rows. One active banner per audience is the service's rule, checked under {@link #lockForEdit()}. */
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class BannerRepository {
 
-	private static final String SELECT = "select id, text_vi, text_en, link, starts_at, ends_at, active, updated_at from site_banner";
+	private static final String SELECT = "select id, text_vi, text_en, link, starts_at, ends_at, active, updated_at, audiences from site_banner";
 
 	private final JdbcClient jdbc;
 
-	public Optional<SiteBanner> active() {
-		return jdbc.sql(SELECT + " where active").query(BannerRepository::banner).optional();
+	/** Every active banner, oldest first (their windows are the caller's check). */
+	public List<SiteBanner> active() {
+		return jdbc.sql(SELECT + " where active order by id").query(BannerRepository::banner).list();
+	}
+
+	/** Serializes banner edits for the rest of the transaction, so two saves cannot both pass the audience check. */
+	public void lockForEdit() {
+		jdbc.sql("select 1 from (select pg_advisory_xact_lock(hashtext('site-banner-edit'))) l")
+			.query((rs, n) -> 1)
+			.list();
 	}
 
 	public Optional<SiteBanner> find(long id) {
@@ -36,18 +48,12 @@ public class BannerRepository {
 			.list();
 	}
 
-	/** Turns every other banner off (call before activating {@code keepId}; -1 = all). */
-	public void deactivateOthers(long keepId) {
-		jdbc.sql("update site_banner set active = false, updated_at = now() where active and id <> :id")
-			.param("id", keepId)
-			.update();
-	}
-
 	public long insert(String textVi, String textEn, String link, Instant startsAt, Instant endsAt, boolean active,
-			long by) {
+			List<BannerAudience> audiences, long by) {
 		return jdbc.sql("""
-				insert into site_banner (text_vi, text_en, link, starts_at, ends_at, active, updated_by)
-				values (:vi, :en, :link, :startsAt, :endsAt, :active, :by) returning id
+				insert into site_banner (text_vi, text_en, link, starts_at, ends_at, active, audiences, updated_by)
+				values (:vi, :en, :link, :startsAt, :endsAt, :active, cast(:audiences as varchar(8)[]), :by)
+				returning id
 				""")
 			.param("vi", textVi)
 			.param("en", textEn)
@@ -55,16 +61,18 @@ public class BannerRepository {
 			.param("startsAt", ts(startsAt))
 			.param("endsAt", ts(endsAt))
 			.param("active", active)
+			.param("audiences", pgArray(audiences))
 			.param("by", by)
 			.query(Long.class)
 			.single();
 	}
 
 	public boolean update(long id, String textVi, String textEn, String link, Instant startsAt, Instant endsAt,
-			boolean active, long by) {
+			boolean active, List<BannerAudience> audiences, long by) {
 		return jdbc.sql("""
 				update site_banner set text_vi = :vi, text_en = :en, link = :link, starts_at = :startsAt,
-				  ends_at = :endsAt, active = :active, updated_at = now(), updated_by = :by
+				  ends_at = :endsAt, active = :active, audiences = cast(:audiences as varchar(8)[]),
+				  updated_at = now(), updated_by = :by
 				where id = :id
 				""")
 			.param("vi", textVi)
@@ -73,6 +81,7 @@ public class BannerRepository {
 			.param("startsAt", ts(startsAt))
 			.param("endsAt", ts(endsAt))
 			.param("active", active)
+			.param("audiences", pgArray(audiences))
 			.param("by", by)
 			.param("id", id)
 			.update() == 1;
@@ -80,6 +89,20 @@ public class BannerRepository {
 
 	public boolean delete(long id) {
 		return jdbc.sql("delete from site_banner where id = :id").param("id", id).update() == 1;
+	}
+
+	/** A Postgres array literal such as {GUEST,FREE}: enum names need no quoting. */
+	private static String pgArray(List<BannerAudience> audiences) {
+		return audiences.stream().map(Enum::name).collect(Collectors.joining(",", "{", "}"));
+	}
+
+	private static List<BannerAudience> audiences(ResultSet rs) throws SQLException {
+		Array array = rs.getArray("audiences");
+		if (array == null) {
+			return BannerAudience.ALL;
+		}
+		Object[] names = (Object[]) array.getArray();
+		return BannerAudience.normalize(Arrays.stream(names).map(n -> BannerAudience.valueOf((String) n)).toList());
 	}
 
 	private static Timestamp ts(Instant instant) {
@@ -93,7 +116,8 @@ public class BannerRepository {
 
 	private static SiteBanner banner(ResultSet rs, int n) throws SQLException {
 		return new SiteBanner(rs.getLong("id"), rs.getString("text_vi"), rs.getString("text_en"), rs.getString("link"),
-				instant(rs, "starts_at"), instant(rs, "ends_at"), rs.getBoolean("active"), instant(rs, "updated_at"));
+				instant(rs, "starts_at"), instant(rs, "ends_at"), rs.getBoolean("active"), instant(rs, "updated_at"),
+				audiences(rs));
 	}
 
 }

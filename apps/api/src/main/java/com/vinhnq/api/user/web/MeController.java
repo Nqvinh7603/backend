@@ -109,7 +109,7 @@ class MeController {
 
 	record MeResponse(long id, String email, String name, String avatarUrl, RoleBody role, List<String> permissions,
 			UserStatus status, boolean hasPassword, boolean hasGoogle, boolean notifyNewPosts, String locale,
-			String tier, boolean bypass, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
+			String tier, boolean bypass, boolean max, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
 			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt,
 			ImpersonationBody impersonation, Map<String, Boolean> features) {
 
@@ -118,7 +118,7 @@ class MeController {
 			RoleSummary r = user.role();
 			return new MeResponse(user.id(), user.email(), user.name(), user.avatarUrl(),
 					new RoleBody(r.key(), r.name(), r.rank()), permissions, user.status(), user.hasPassword(),
-					user.hasGoogle(), user.notifyNewPosts(), user.locale(), tier.tier(), tier.bypass(),
+					user.hasGoogle(), user.notifyNewPosts(), user.locale(), tier.tier(), tier.bypass(), tier.max(),
 					tier.expiresAt(), tier.source(), user.marketingConsentAt(), user.marketingConsentSource(),
 					// The owner signed in as this member never answers the consent prompt for them.
 					user.marketingOptOutAt(), impersonation == null && user.shouldPromptMarketing(Instant.now()),

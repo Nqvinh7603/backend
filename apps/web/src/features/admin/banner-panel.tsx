@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AdminBanner } from "@/features/api/client";
 import { revalidateSiteBanner } from "@/features/banner/actions";
-import { isSafeLink, type SiteBanner } from "@/features/banner/banner";
+import { BANNER_AUDIENCES, findAudienceConflict, isSafeLink, type BannerAudience, type SiteBanner } from "@/features/banner/banner";
 import { BannerStrip } from "@/features/banner/site-banner";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -24,7 +24,15 @@ const strings = {
     create: "Tạo banner",
     empty: "Chưa có banner nào.",
     loading: "Đang tải banner…",
-    columns: { text: "Nội dung", link: "Link", window: "Thời gian", status: "Trạng thái" },
+    columns: { text: "Nội dung", audiences: "Đối tượng", link: "Link", window: "Thời gian", status: "Trạng thái" },
+    audiences: { GUEST: "Khách", FREE: "Thành viên", PRO: "Pro", MAX: "Max" } as Record<BannerAudience, string>,
+    audienceHints: { GUEST: "chưa đăng nhập", FREE: "chưa có Pro, hoặc Pro đã hết hạn", PRO: "Pro còn hạn, chưa có Max", MAX: "Pro Max" } as Record<BannerAudience, string>,
+    audienceLegend: "Đối tượng",
+    allAudiences: "Tất cả",
+    filterLabel: "Lọc theo đối tượng",
+    filteredEmpty: "Không có banner nào cho đối tượng này.",
+    noAudience: "Chọn ít nhất một đối tượng.",
+    conflict: (id: number, text: string, audience: string) => `Banner #${id} «${text}» đang bật cho ${audience} trong khoảng thời gian trùng. Tắt banner đó, bỏ đối tượng này, hoặc đổi ngày.`,
     on: "Đang bật",
     off: "Tắt",
     always: "Luôn hiện khi bật",
@@ -35,7 +43,7 @@ const strings = {
     confirmRemove: "Xoá banner này?",
     createTitle: "Tạo banner",
     editTitle: "Sửa banner",
-    dialogBody: "Hiện trên đầu mọi trang cho cả khách và thành viên; người xem đóng thì không thấy lại banner này. Bật banner này sẽ tắt banner đang bật khác. Thay đổi lên site trong vài giây.",
+    dialogBody: "Hiện trên đầu mọi trang cho các đối tượng đã chọn; người xem đóng thì không thấy lại banner này. Mỗi đối tượng chỉ một banner đang bật trong cùng khoảng thời gian. Thay đổi lên site trong vài giây.",
     textVi: "Nội dung tiếng Việt",
     textEn: "Nội dung tiếng Anh",
     link: "Link (tuỳ chọn, đường dẫn trong site, vd. /me/pro/?voucher=TET20)",
@@ -53,7 +61,15 @@ const strings = {
     create: "New banner",
     empty: "No banners yet.",
     loading: "Loading banners…",
-    columns: { text: "Text", link: "Link", window: "When", status: "Status" },
+    columns: { text: "Text", audiences: "Audience", link: "Link", window: "When", status: "Status" },
+    audiences: { GUEST: "Guests", FREE: "Members", PRO: "Pro", MAX: "Max" } as Record<BannerAudience, string>,
+    audienceHints: { GUEST: "not signed in", FREE: "no Pro, or Pro expired", PRO: "active Pro, no Max", MAX: "Pro Max" } as Record<BannerAudience, string>,
+    audienceLegend: "Audience",
+    allAudiences: "All",
+    filterLabel: "Filter by audience",
+    filteredEmpty: "No banners for this audience.",
+    noAudience: "Pick at least one audience.",
+    conflict: (id: number, text: string, audience: string) => `Banner #${id} "${text}" is already on for ${audience} in an overlapping period. Turn it off, drop this audience, or change the dates.`,
     on: "On",
     off: "Off",
     always: "Always while on",
@@ -64,7 +80,7 @@ const strings = {
     confirmRemove: "Delete this banner?",
     createTitle: "New banner",
     editTitle: "Edit banner",
-    dialogBody: "Shown at the top of every page for guests and members; once a viewer closes it, they do not see this banner again. Turning this one on turns the current one off. Changes reach the site within seconds.",
+    dialogBody: "Shown at the top of every page to the chosen audiences; once a viewer closes it, they do not see this banner again. Each audience has at most one banner on in any period. Changes reach the site within seconds.",
     textVi: "Vietnamese text",
     textEn: "English text",
     link: "Link (optional, a path on this site, e.g. /me/pro/?voucher=TET20)",
@@ -80,12 +96,15 @@ const strings = {
   },
 };
 
-// Tab Hệ thống › Banner: danh sách banner (một cái bật), tạo / sửa trong hộp thoại, xoá. Lưu xong thì làm mới bản cache.
+// Tab Hệ thống › Banner: danh sách banner (mỗi đối tượng một cái bật), lọc theo đối tượng, tạo / sửa trong hộp thoại, xoá.
+// Lưu xong thì làm mới bản cache.
 export function BannerSection({ locale }: { locale: Locale }) {
   const text = strings[locale];
   const list = useResource<AdminBanner[]>("/admin/banners");
   const [editing, setEditing] = useState<AdminBanner | "new" | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
+  const [audience, setAudience] = useState<BannerAudience | null>(null);
+  const rows = list.data?.filter((banner) => !audience || audienceList(banner).includes(audience));
   const changed = () => {
     list.reload();
     void revalidateSiteBanner().catch(() => false);
@@ -104,7 +123,14 @@ export function BannerSection({ locale }: { locale: Locale }) {
 
   return (
     <>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label={text.filterLabel} className="flex flex-wrap gap-1">
+          {[null, ...BANNER_AUDIENCES].map((option) => (
+            <Button key={option ?? "all"} type="button" size="sm" variant={option === audience ? "default" : "outline"} aria-pressed={option === audience} onClick={() => setAudience(option)}>
+              {option ? text.audiences[option] : text.allAudiences}
+            </Button>
+          ))}
+        </div>
         <Button onClick={() => setEditing("new")}>
           <Plus />
           {text.create}
@@ -116,12 +142,14 @@ export function BannerSection({ locale }: { locale: Locale }) {
         </p>
       )}
       <ListState locale={locale} onRetry={list.reload} error={list.error ?? null} isLoading={!list.data} isEmpty={list.data?.length === 0} empty={text.empty} loading={text.loading} />
-      {list.data && list.data.length > 0 && (
+      {list.data && list.data.length > 0 && rows?.length === 0 && <p className="text-ui text-muted-foreground">{text.filteredEmpty}</p>}
+      {rows && rows.length > 0 && (
         <div className="overflow-x-auto border border-border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="pl-5">{text.columns.text}</TableHead>
+                <TableHead>{text.columns.audiences}</TableHead>
                 <TableHead>{text.columns.link}</TableHead>
                 <TableHead>{text.columns.window}</TableHead>
                 <TableHead>{text.columns.status}</TableHead>
@@ -129,11 +157,14 @@ export function BannerSection({ locale }: { locale: Locale }) {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {list.data.map((banner) => (
+              {rows.map((banner) => (
                 <TableRow key={banner.id}>
                   <TableCell className="max-w-96 pl-5 whitespace-normal">
                     <span className="block text-ui text-foreground">{banner.textVi}</span>
                     <span className="block text-meta text-muted-foreground">{banner.textEn}</span>
+                  </TableCell>
+                  <TableCell>
+                    <AudienceChips locale={locale} audiences={audienceList(banner)} />
                   </TableCell>
                   <TableCell className="max-w-56 truncate font-mono text-meta">{banner.link ?? <span className="text-muted-foreground">—</span>}</TableCell>
                   <TableCell className="text-meta whitespace-normal tabular-nums">
@@ -156,12 +187,30 @@ export function BannerSection({ locale }: { locale: Locale }) {
           </Table>
         </div>
       )}
-      {editing && <BannerDialog locale={locale} banner={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={changed} />}
+      {editing && <BannerDialog locale={locale} banner={editing === "new" ? null : editing} others={list.data ?? []} onClose={() => setEditing(null)} onSaved={changed} />}
     </>
   );
 }
 
-function BannerDialog({ locale, banner, onClose, onSaved }: { locale: Locale; banner: AdminBanner | null; onClose: () => void; onSaved: () => void }) {
+// Banner lưu trước khi có đối tượng (API cũ) là cho mọi người.
+function audienceList(banner: AdminBanner): BannerAudience[] {
+  return banner.audiences && banner.audiences.length > 0 ? banner.audiences : [...BANNER_AUDIENCES];
+}
+
+function AudienceChips({ locale, audiences }: { locale: Locale; audiences: readonly BannerAudience[] }) {
+  const text = strings[locale];
+  return (
+    <span className="flex flex-wrap gap-1">
+      {audiences.map((audience) => (
+        <span key={audience} title={text.audienceHints[audience]} className="inline-flex h-6 items-center border border-border bg-muted px-1.5 text-meta font-medium whitespace-nowrap text-foreground">
+          {text.audiences[audience]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function BannerDialog({ locale, banner, others, onClose, onSaved }: { locale: Locale; banner: AdminBanner | null; others: AdminBanner[]; onClose: () => void; onSaved: () => void }) {
   const text = strings[locale];
   const [textVi, setTextVi] = useState(banner?.textVi ?? "");
   const [textEn, setTextEn] = useState(banner?.textEn ?? "");
@@ -169,6 +218,8 @@ function BannerDialog({ locale, banner, onClose, onSaved }: { locale: Locale; ba
   const [startsAt, setStartsAt] = useState(banner?.startsAt?.slice(0, 10) ?? "");
   const [endsAt, setEndsAt] = useState(banner?.endsAt?.slice(0, 10) ?? "");
   const [active, setActive] = useState(banner?.active ?? true);
+  const [audiences, setAudiences] = useState<BannerAudience[]>(banner ? audienceList(banner) : [...BANNER_AUDIENCES]);
+  const toggleAudience = (audience: BannerAudience, isOn: boolean) => setAudiences((current) => BANNER_AUDIENCES.filter((a) => (a === audience ? isOn : current.includes(a))));
 
   return (
     <FormDialog
@@ -181,7 +232,10 @@ function BannerDialog({ locale, banner, onClose, onSaved }: { locale: Locale; ba
         const trimmedLink = link.trim();
         if (trimmedLink && !isSafeLink(trimmedLink)) throw new Error(text.badLink);
         if (startsAt && endsAt && endsAt < startsAt) throw new Error(text.badWindow);
-        const body = { textVi: textVi.trim(), textEn: textEn.trim(), link: trimmedLink || null, startsAt: startsAt ? dayStart(startsAt) : null, endsAt: endsAt ? dayEnd(endsAt) : null, active };
+        if (audiences.length === 0) throw new Error(text.noAudience);
+        const body = { textVi: textVi.trim(), textEn: textEn.trim(), link: trimmedLink || null, startsAt: startsAt ? dayStart(startsAt) : null, endsAt: endsAt ? dayEnd(endsAt) : null, active, audiences };
+        const conflict = active ? findAudienceConflict(others.map((other) => ({ ...other, audiences: audienceList(other) })), { ...body, id: banner?.id }) : null;
+        if (conflict) throw new Error(text.conflict(conflict.banner.id, locale === "en" ? conflict.banner.textEn : conflict.banner.textVi, text.audiences[conflict.audience]));
         await api(banner ? `/admin/banners/${banner.id}` : "/admin/banners", { method: banner ? "PUT" : "POST", body });
         onSaved();
       }}
@@ -198,6 +252,20 @@ function BannerDialog({ locale, banner, onClose, onSaved }: { locale: Locale; ba
         </Field>
         <DateField id="banner-end" locale={locale} label={text.endsAt} value={endsAt} onChange={setEndsAt} />
       </div>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-ui font-medium text-foreground">{text.audienceLegend}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {BANNER_AUDIENCES.map((audience) => (
+            <label key={audience} className="flex items-start gap-2 text-ui text-foreground">
+              <Checkbox className="mt-0.5" checked={audiences.includes(audience)} onCheckedChange={(value) => toggleAudience(audience, value === true)} />
+              <span>
+                {text.audiences[audience]}
+                <span className="block text-meta text-muted-foreground">{text.audienceHints[audience]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <label className="flex items-center gap-2 text-ui text-foreground">
         <Checkbox checked={active} onCheckedChange={(value) => setActive(value === true)} />
         {text.active}

@@ -2,14 +2,17 @@ package com.vinhnq.api.settings.domain;
 
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
- * The site-wide top banner. {@code link} is a site-relative path ({@code /me/pro/?voucher=TET20}) or null; at most
- * one banner is active, and it shows between {@code startsAt} and {@code endsAt} (either may be open).
+ * The site-wide top banner. {@code link} is a site-relative path ({@code /me/pro/?voucher=TET20}) or null; it shows
+ * between {@code startsAt} and {@code endsAt} (either may be open) to its {@code audiences} (sorted, never empty). At
+ * any moment at most one active banner targets each audience.
  */
 public record SiteBanner(long id, String textVi, String textEn, String link, Instant startsAt, Instant endsAt,
-		boolean active, Instant updatedAt) {
+		boolean active, Instant updatedAt, List<BannerAudience> audiences) {
 
 	public static final int MAX_TEXT = 300;
 
@@ -18,6 +21,18 @@ public record SiteBanner(long id, String textVi, String textEn, String link, Ins
 
 	public boolean showsAt(Instant now) {
 		return active && (startsAt == null || !now.isBefore(startsAt)) && (endsAt == null || now.isBefore(endsAt));
+	}
+
+	public boolean targets(BannerAudience audience) {
+		return audiences.contains(audience);
+	}
+
+	/** The first audience both target when their windows overlap (open ends reach forever); empty = no clash. */
+	public Optional<BannerAudience> clashWith(List<BannerAudience> otherAudiences, Instant otherStart,
+			Instant otherEnd) {
+		boolean overlaps = (endsAt == null || otherStart == null || otherStart.isBefore(endsAt))
+				&& (otherEnd == null || startsAt == null || startsAt.isBefore(otherEnd));
+		return overlaps ? otherAudiences.stream().filter(audiences::contains).findFirst() : Optional.empty();
 	}
 
 	public static boolean isRelativeLink(String link) {
