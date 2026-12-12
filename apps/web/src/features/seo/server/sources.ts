@@ -1,5 +1,6 @@
 import "server-only";
 import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
+import { POLICY_SLUGS } from "@/features/pro/policy";
 import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
@@ -82,5 +83,10 @@ const challenge: SitemapSource = {
   entries: async (locale) => [{ path: CHALLENGE_SLUGS[locale] }],
 };
 
+const policy: SitemapSource = {
+  name: "policy",
+  entries: async (locale) => [{ path: POLICY_SLUGS[locale] }],
+};
+
 // Thứ tự = thứ tự trong /sitemap.xml; nguồn đứng trước giữ path trùng (Từ vựng ở menu thuộc file vocab, không thuộc pages).
-export const sitemapSources: SitemapSource[] = [posts, vocab, interview, learning, pages, challenge];
+export const sitemapSources: SitemapSource[] = [posts, vocab, interview, learning, pages, challenge, policy];
