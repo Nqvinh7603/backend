@@ -79,14 +79,14 @@ class ClusterCacheTest extends RedisIntegrationSupport {
 	void givenOtherInstanceInvalidates_thenLocalCacheCleared_andNextReadIsFresh() throws Exception {
 		jdbc.update("update pro_plan set price_vnd = 79000, active = true where code = 'PRO_3M'");
 		jdbc.update("update pro_promo set active = false");
-		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].priceVnd").value(79000));
+		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[?(@.code == 'PRO_3M')].priceVnd").value(org.hamcrest.Matchers.hasItem(79000)));
 		jdbc.update("update pro_plan set price_vnd = 59000 where code = 'PRO_3M'");
-		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[0].priceVnd").value(79000)); // L1 hit
+		mvc.perform(get("/api/pro/plans")).andExpect(jsonPath("$.plans[?(@.code == 'PRO_3M')].priceVnd").value(org.hamcrest.Matchers.hasItem(79000))); // L1 hit
 
 		redis.publish("sr:bus", "{\"id\":\"x\",\"origin\":\"other-instance\",\"kind\":\"cache\",\"target\":\"pro-plans\",\"type\":\"evict\",\"data\":{}}");
 
 		Awaitility.await().atMost(Duration.ofSeconds(5)).untilAsserted(() -> mvc.perform(get("/api/pro/plans"))
-			.andExpect(jsonPath("$.plans[0].priceVnd").value(59000)));
+			.andExpect(jsonPath("$.plans[?(@.code == 'PRO_3M')].priceVnd").value(org.hamcrest.Matchers.hasItem(59000))));
 		jdbc.update("update pro_plan set price_vnd = 79000 where code = 'PRO_3M'");
 		assertThat(caches.getCache("pro-plans")).isInstanceOf(org.springframework.cache.caffeine.CaffeineCache.class);
 	}

@@ -45,7 +45,7 @@ _Others_
 * `c.v.a.s.ratelimit.RateLimiter` (in Shared)
 |Events listened to
 |* `c.v.a.a.domain.FlagChanged` 
-* `c.v.a.p.domain.ProOrderClaimed` (async) 
 * `c.v.a.p.domain.ProOrderPaid` (async) 
+* `c.v.a.p.domain.ProOrderClaimed` (async) 
 * `c.v.a.i.domain.InviteAccepted` 
 |===

@@ -65,6 +65,7 @@ export function AdminOverview({ locale, actor }: { locale: Locale; actor: Actor 
         </div>
       )}
       {has(actor, "analytics.read") && <AiSpendCard locale={locale} />}
+      {has(actor, "analytics.read") && <DuelCard locale={locale} />}
     </div>
   );
 }
@@ -228,6 +229,27 @@ function AiSpendCard({ locale }: { locale: Locale }) {
       <p className="mt-2 text-ui tabular-nums text-foreground">
         ${costUsd.toFixed(2)} / ${capUsd.toFixed(0)}
         {paused ? (locale === "vi" ? " · đang tạm dừng" : " · paused") : ""}
+      </p>
+    </section>
+  );
+}
+
+type DuelStats = { today: number; completedToday: number; forfeitToday: number; week: number };
+
+// Đấu nhanh 1v1: số trận xong hôm nay, tỉ lệ đấu hết 5 câu (còn lại là bỏ cuộc), tổng 7 ngày. Ẩn khi 7 ngày chưa có trận nào.
+function DuelCard({ locale }: { locale: Locale }) {
+  const stats = useResource<DuelStats>("/admin/duels/stats");
+  if (!stats.data || stats.data.week === 0) return null;
+  const { today, completedToday, week } = stats.data;
+  const rate = today === 0 ? null : Math.round((100 * completedToday) / today);
+  const vi = locale === "vi";
+  return (
+    <section aria-labelledby="duel-stats-title" className="border border-border bg-card p-4">
+      <CardTitle id="duel-stats-title" title={vi ? "Đấu nhanh 1v1" : "Quiz duels"} />
+      <p className="mt-2 text-ui tabular-nums text-foreground">
+        {vi ? `Hôm nay ${today} trận` : `${today} today`}
+        {rate !== null ? (vi ? ` · ${rate}% đấu hết` : ` · ${rate}% completed`) : ""}
+        {vi ? ` · 7 ngày ${week}` : ` · ${week} in 7 days`}
       </p>
     </section>
   );

@@ -35,6 +35,9 @@ public enum Flag {
 	/** "Phỏng vấn thử với AI chấm": paid Claude grading; the owner launches it once ANTHROPIC_API_KEY is set. */
 	AI_INTERVIEW("ai_interview", "aiInterview", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
 
+	/** "Đấu nhanh 1v1": real-time quiz duel between two members (WebSocket); the owner tests it first. */
+	QUIZ_DUEL("quiz_duel", "quizDuel", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
+
 	/** "Hỏi Otto": chat in Otto's panel (Claude Haiku 5.5); guests see a sign-in prompt, quotas by tier inside. */
 	ASK_OTTO("ask_otto", "askOtto", Audience.EVERYONE, null, false, EnumSet.allOf(Audience.class)),
 
