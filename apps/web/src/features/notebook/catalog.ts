@@ -11,7 +11,7 @@ import type { Art, LocalArt, LocalBlock, LocalNotebook, LocalPage, Notebook, Not
 export const NOTEBOOKS: readonly Notebook[] = [javaCore, javaConcurrency, database, spring, systemDesign, dockerDevops];
 
 // Mua cả bộ (mọi cuốn, kể cả cuốn ra sau), mua một lần dùng trọn đời.
-export const NOTEBOOK_COMBO = { id: "all", priceVnd: 199_000 } as const;
+export const NOTEBOOK_COMBO = { id: "all", priceVnd: 99_000 } as const;
 
 // Bản xem trước (người chưa mua): trang đã viết đầu tiên mở FREE_BLOCKS khối đầu; còn lại chỉ số + tiêu đề.
 export const FREE_BLOCKS = 3;

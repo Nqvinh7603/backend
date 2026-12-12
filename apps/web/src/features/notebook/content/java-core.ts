@@ -8,7 +8,7 @@ export const javaCore: Notebook = {
     vi: "OOP, String và immutable, equals/hashCode, Collections, exception, generics.",
     en: "OOP, Strings and immutability, equals/hashCode, Collections, exceptions, generics.",
   },
-  priceVnd: 49_000,
+  priceVnd: 25_000,
   pages: [
     {
       id: "oop",

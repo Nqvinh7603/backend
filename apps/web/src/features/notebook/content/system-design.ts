@@ -9,7 +9,7 @@ export const systemDesign: Notebook = {
     vi: "Cache, hàng đợi, mở rộng hệ thống và nhất quán dữ liệu.",
     en: "Caching, queues, scaling and data consistency.",
   },
-  priceVnd: 79_000,
+  priceVnd: 19_000,
   pages: [
     {
       id: "caching",

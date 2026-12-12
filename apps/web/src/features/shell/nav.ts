@@ -37,6 +37,8 @@ export type MenuLabels = Strings["web"]["menu"];
 
 export type NavItem = {
   key: string;
+  // Mục lấy từ /api/menu: API đã lọc theo cờ cho đúng người xem (khách cũng thấy tính năng đã ra mắt), web không lọc lại.
+  fromApi?: boolean;
   label: string;
   href: string;
   icon: LucideIcon;
@@ -96,7 +98,9 @@ function adminItems(locale: Locale): NavItem[] {
 
 // viewer: chỉ truyền khi quản trị đang "xem với vai trò" (thu hẹp theo vai trò giả); bình thường API đã lọc theo audience.
 export function canSee(item: NavItem, permissions: readonly string[] | undefined, features?: Partial<Record<FeatureKey, boolean>>, viewer?: Viewer) {
-  if (item.feature && features?.[item.feature] !== true) return false;
+  // 12/12/2026: khách không có /api/me nên trước đây mọi mục gắn cờ (Sổ tay, Kiểm tra trình độ) bị ẩn dù đã ra mắt.
+  // Mục từ API thì tin API; chỉ lọc lại theo cờ khi quản trị "xem với vai trò" hoặc mục từ menu dự phòng.
+  if (item.feature && (!item.fromApi || viewer) && features?.[item.feature] !== true) return false;
   if (viewer && item.audience && !includes(item.audience, viewer)) return false;
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
@@ -200,6 +204,7 @@ export function groupsFromMenu(locale: Locale, menu: MenuLabels, items: readonly
           badge: item.badge ?? undefined,
           audience: item.audience,
           feature: item.flag && FEATURE_KEYS.includes(item.flag) ? (item.flag as FeatureKey) : base?.feature,
+          fromApi: true,
         };
       });
   return fallback.map((group) => (group.key === "admin" ? group : { ...group, items: build(group.key) }));

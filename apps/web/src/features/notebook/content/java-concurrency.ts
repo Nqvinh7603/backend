@@ -9,7 +9,7 @@ export const javaConcurrency: Notebook = {
     vi: "Thread, synchronized và volatile, executor, CompletableFuture, virtual thread.",
     en: "Threads, synchronized and volatile, executors, CompletableFuture, virtual threads.",
   },
-  priceVnd: 59_000,
+  priceVnd: 19_000,
   pages: [
     {
       id: "threads",

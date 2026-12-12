@@ -9,7 +9,7 @@ export const dockerDevops: Notebook = {
     vi: "Docker, Compose, CI/CD, Linux, Kubernetes, AWS, mạng và giám sát, Terraform.",
     en: "Docker, Compose, CI/CD, Linux, Kubernetes, AWS, networking and monitoring, Terraform.",
   },
-  priceVnd: 39_000,
+  priceVnd: 29_000,
   pages: [
     {
       id: "images-containers",

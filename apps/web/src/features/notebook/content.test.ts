@@ -36,14 +36,14 @@ describe("notebook catalog", () => {
   it("Given the owner's catalog, Then the six books exist in order with stable ids, prices in data and a combo", () => {
     expect(NOTEBOOKS.map((notebook) => notebook.id)).toEqual(IDS);
     expect(Object.fromEntries(NOTEBOOKS.map((notebook) => [notebook.id, notebook.priceVnd]))).toEqual({
-      "java-core": 49_000,
-      "java-concurrency": 59_000,
-      database: 49_000,
-      spring: 59_000,
-      "system-design": 79_000,
-      "docker-devops": 39_000,
+      "java-core": 25_000,
+      "java-concurrency": 19_000,
+      database: 25_000,
+      spring: 19_000,
+      "system-design": 19_000,
+      "docker-devops": 29_000,
     });
-    expect(NOTEBOOK_COMBO.priceVnd).toBe(199_000);
+    expect(NOTEBOOK_COMBO.priceVnd).toBe(99_000);
     expect(notebookProductCode("java-core")).toBe("NOTEBOOK_JAVA_CORE");
   });
 
