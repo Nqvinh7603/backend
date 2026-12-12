@@ -8,7 +8,7 @@ import { has, type Actor } from "./rbac";
 // ở đây chỉ để không bày mục vô dụng.
 
 // Số việc đang chờ, đọc từ GET /api/admin/summary (null = không có quyền xem).
-export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending";
+export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending" | "bugReportsNew";
 export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "usersOnline" | "proActive" | "revenueMonthVnd", number | null>>;
 
 export const ADMIN_AREAS = ["overview", "people", "orders", "content", "levelTest", "email", "access", "settings"] as const;
@@ -27,6 +27,8 @@ export const ADMIN_TABS = [
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["orders.view", "members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
+  // Góp ý & báo lỗi (12/12/2026): từ nút nổi, bảng của Otto và chân trang; ô số = báo cáo còn Mới.
+  { key: "feedback", area: "content", path: "/admin/content/feedback/", permissions: ["contributions.review"], badges: ["bugReportsNew"] },
   { key: "contentStatus", area: "content", path: "/admin/content/status/", permissions: ["content.manage"] },
   // Email (07/12/2026): Tổng quan (hạn mức Resend, người nhận) · Tự động (bật/tắt, xem mẫu, gửi thử) · Chiến dịch (bản tin bài
   // mới, ưu đãi, thông báo; dời Bản tin từ Cài đặt vào đây) · Nhật ký gửi. Xem: users.read hoặc newsletter.send.
@@ -67,7 +69,7 @@ export const ADMIN_PERMISSIONS: string[] = [...new Set(ADMIN_TABS.flatMap((tab) 
 // Quyền đọc được ít nhất một con số của /api/admin/summary (khớp @PreAuthorize ở AdminSummaryController).
 export const SUMMARY_PERMISSIONS = ["orders.view", "members.approve", "comments.moderate", "contributions.review", "users.read"];
 // Mọi loại việc đang chờ, theo thứ tự gấp: tiền của người đọc, người chờ mở Pro, kiểm duyệt, cảnh báo.
-export const ALL_BADGES: readonly BadgeKey[] = ["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "alertsOpen"];
+export const ALL_BADGES: readonly BadgeKey[] = ["paymentsClaimed", "proRequestsPending", "commentsReported", "contributionsPending", "bugReportsNew", "alertsOpen"];
 
 const TABS: readonly AdminTab[] = ADMIN_TABS;
 

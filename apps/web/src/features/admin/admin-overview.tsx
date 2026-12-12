@@ -2,7 +2,7 @@
 
 import { InlinePresenceDot } from "@/features/presence/presence-dot";
 import { presenceStrings } from "@/features/presence/presence-format";
-import { Activity, CheckCircle2, ChevronRight, Crown, FileQuestion, MessageSquareWarning, ReceiptText, ShieldAlert, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Bug, CheckCircle2, ChevronRight, Crown, FileQuestion, MessageSquareWarning, ReceiptText, ShieldAlert, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { MemberFallback } from "@/features/avatar/member-fallback";
@@ -26,13 +26,14 @@ import { useResource } from "./use-resource";
 // /admin/activity/). Phễu đầy đủ, nguồn, thử thách, mời bạn bè ở /admin/sources/. Mỗi khối chỉ hiện khi người xem có quyền
 // của nó; số liệu từ GET /api/admin/summary (null = không có quyền), /api/admin/activity và /api/admin/funnel.
 
-const TODO_ICONS: Record<BadgeKey, LucideIcon> = { paymentsClaimed: ReceiptText, proRequestsPending: UserCheck, commentsReported: MessageSquareWarning, contributionsPending: FileQuestion, alertsOpen: ShieldAlert };
+const TODO_ICONS: Record<BadgeKey, LucideIcon> = { paymentsClaimed: ReceiptText, proRequestsPending: UserCheck, commentsReported: MessageSquareWarning, contributionsPending: FileQuestion, bugReportsNew: Bug, alertsOpen: ShieldAlert };
 // Nút của mỗi việc mở đúng bảng, lọc sẵn đúng loại (dòng cần xử lý đã ghim đầu bảng).
 const TODO_LINKS: Record<BadgeKey, { key: AdminPageKey; query?: Record<string, string> }> = {
   paymentsClaimed: { key: "orders", query: { kind: "order", status: "action" } },
   proRequestsPending: { key: "orders", query: { kind: "request", status: "action" } },
   commentsReported: { key: "moderation", query: { type: "comment", status: "action" } },
   contributionsPending: { key: "moderation", query: { type: "contribution", status: "action" } },
+  bugReportsNew: { key: "feedback", query: { status: "NEW" } },
   alertsOpen: { key: "alerts", query: { status: "OPEN" } },
 };
 // Bước phễu hiện ở Tổng quan (bản đầy đủ tám bước ở Nguồn & phễu).
@@ -119,6 +120,8 @@ function todoContextPath(badge: BadgeKey): string | null {
     case "contributionsPending":
       return "/admin/contributions?status=PENDING&page=0";
     case "alertsOpen":
+      return null;
+    default:
       return null;
   }
 }

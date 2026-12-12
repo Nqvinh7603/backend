@@ -33,6 +33,7 @@ const strings = {
       people: { label: "Người dùng", description: "Mọi tài khoản, mới nhất ở trên. Bấm một dòng để xem chi tiết." },
       orders: { label: "Đơn hàng", description: "Mọi đơn thanh toán và yêu cầu Pro. Việc cần xử lý luôn ở đầu." },
       moderation: { label: "Bình luận & đóng góp", description: "Mọi bình luận và đóng góp. Bị báo cáo hay chờ duyệt luôn ở đầu." },
+      feedback: { label: "Góp ý & báo lỗi", description: "Góp ý và báo lỗi người đọc gửi từ nút nổi, Otto và chân trang. Mới nhất trước; đổi trạng thái và ghi chú (có ghi nhật ký)." },
       contentStatus: { label: "Trạng thái nội dung", description: "Trạng thái đăng, nổi bật, giờ đăng và quyền truy cập của bài viết và câu hỏi." },
       plans: { label: "Gói & mã giảm giá", description: "Giá và thời hạn từng gói, ưu đãi ra mắt, mã giảm giá cho trang thanh toán." },
       banner: { label: "Banner", description: "Dải thông báo trên đầu mọi trang. Mỗi đối tượng chỉ một banner đang bật." },
@@ -62,6 +63,7 @@ const strings = {
         proRequestsPending: { what: (n: number) => `${n} yêu cầu Pro chờ duyệt`, action: "Duyệt" },
         commentsReported: { what: (n: number) => `${n} bình luận bị báo cáo`, action: "Xem" },
         contributionsPending: { what: (n: number) => `${n} đóng góp chờ duyệt`, action: "Duyệt" },
+        bugReportsNew: { what: (n: number) => `${n} góp ý / báo lỗi mới`, action: "Xem" },
         alertsOpen: { what: (n: number) => `${n} cảnh báo chưa xem`, action: "Xem" },
       } satisfies Record<BadgeKey, TodoText>,
       todoContext: {
@@ -114,6 +116,7 @@ const strings = {
       people: { label: "People", description: "Every account, newest first. Click a row for details." },
       orders: { label: "Orders", description: "Every payment order and Pro request. Anything waiting on you stays on top." },
       moderation: { label: "Comments & contributions", description: "Every comment and contribution. Reported or waiting ones stay on top." },
+      feedback: { label: "Feedback & bugs", description: "Feedback and bug reports readers send from the floating button, Otto and the footer. Newest first; set a status and a note (audited)." },
       contentStatus: { label: "Content status", description: "Publishing status, featured flag, publish time and access of posts and questions." },
       plans: { label: "Plans & discounts", description: "Price and length of each plan, the launch promo and checkout discount codes." },
       banner: { label: "Banner", description: "The notice strip at the top of every page. One banner on per audience." },
@@ -143,6 +146,7 @@ const strings = {
         proRequestsPending: { what: (n: number) => `${n} Pro ${n === 1 ? "request" : "requests"} to review`, action: "Review" },
         commentsReported: { what: (n: number) => `${n} reported ${n === 1 ? "comment" : "comments"}`, action: "Open" },
         contributionsPending: { what: (n: number) => `${n} ${n === 1 ? "contribution" : "contributions"} to review`, action: "Review" },
+        bugReportsNew: { what: (n: number) => `${n} new feedback / bug ${n === 1 ? "report" : "reports"}`, action: "Open" },
         alertsOpen: { what: (n: number) => `${n} unseen ${n === 1 ? "alert" : "alerts"}`, action: "Open" },
       } satisfies Record<BadgeKey, TodoText>,
       todoContext: {

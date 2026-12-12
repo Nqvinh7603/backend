@@ -46,6 +46,9 @@ public final class MailKinds {
 	/** Transactional: a contributor-program item was accepted and Pro days were added. */
 	public static final String CONTRIBUTION_ACCEPTED = "contribution_accepted";
 
+	/** Transactional, to ADMIN_NOTIFY_EMAIL: a new "Góp ý & báo lỗi" report (first of a quiet hour only). */
+	public static final String BUG_REPORT_ADMIN = "bug_report_admin";
+
 	public static final String REENGAGE = "reengage";
 
 	/** The evening review reminder: only to members who consented to email, at most one a day. */
