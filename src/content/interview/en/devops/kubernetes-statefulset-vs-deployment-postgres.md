@@ -3,7 +3,7 @@ status: hidden
 title: "How does a StatefulSet differ from a Deployment? Should you run PostgreSQL in Kubernetes?"
 level: senior
 access: pro
-order: 620
+order: 600
 subtopic: kubernetes
 tags: [kubernetes, statefulset, postgresql, storage]
 posts: [kubernetes-cho-backend-dev-phan-2, kubernetes-cho-backend-dev]

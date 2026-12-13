@@ -3,7 +3,7 @@ status: hidden
 title: "Bucket S3 cho file tạm (upload chờ xử lý, file export): giữ private, cấu hình CORS và tự xoá sau 1 ngày thế nào?"
 level: mid
 access: pro
-order: 900
+order: 1300
 subtopic: aws
 tags: [aws, s3, lifecycle, cors]
 posts: []

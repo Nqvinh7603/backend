@@ -3,8 +3,8 @@ status: hidden
 title: "A small team with a few servers: what should you alert on, how do you set uptime checks, and how do you avoid alert floods?"
 level: senior
 access: pro_only
-order: 680
-subtopic: observability
+order: 860
+subtopic: sre
 tags: [monitoring, alerting, on-call, cloudwatch, uptime]
 posts: []
 related: [prometheus-grafana-slo-alerting, aws-cloudwatch-logs-metrics-alarms, tls-certificate-errors-chain-expiry]

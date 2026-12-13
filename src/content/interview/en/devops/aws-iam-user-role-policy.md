@@ -2,7 +2,7 @@
 title: "What is IAM? How do a user, a role and a policy differ, and what is least privilege?"
 level: junior
 access: free
-order: 810
+order: 1210
 subtopic: aws
 tags: [aws, iam, security]
 related: [secrets-management-ci-kubernetes]

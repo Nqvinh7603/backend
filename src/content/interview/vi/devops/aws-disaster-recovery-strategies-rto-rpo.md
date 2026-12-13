@@ -3,7 +3,7 @@ status: hidden
 title: "Disaster recovery trên AWS: backup & restore, pilot light, warm standby hay multi-site? Chọn theo RTO và RPO thế nào?"
 level: senior
 access: pro_only
-order: 1080
+order: 1480
 subtopic: aws-deep
 tags: [aws, disaster-recovery, rto, rpo, availability]
 posts: [thiet-ke-dr-tren-aws-rto-rpo]

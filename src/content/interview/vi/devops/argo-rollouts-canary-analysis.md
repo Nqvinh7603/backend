@@ -1,0 +1,78 @@
+---
+title: "Canary tự động với Argo Rollouts: chia traffic theo bước và tự rollback theo metric thế nào?"
+level: senior
+access: pro
+order: 1160
+subtopic: gitops-helm
+tags: [argo-rollouts, canary, kubernetes, prometheus, deployment]
+posts: [gitops-va-argo-cd]
+related: [blue-green-vs-canary-deployment, argocd-app-of-apps-sync-waves, promql-rate-irate-histogram-quantile]
+quiz:
+  question: "Rollout canary 10% → 50% → 100%, có phân tích tỉ lệ lỗi 5xx từ Prometheus, ngưỡng 1%. Ở bước 10%, lỗi lên 4%. Điều gì xảy ra?"
+  options:
+    - "Tiếp tục lên 50% vì chỉ 10% người dùng bị ảnh hưởng"
+    - "Dừng lại chờ người xem log"
+    - "Xoá toàn bộ pod cũ"
+    - "Phân tích thất bại, Rollout abort: traffic về bản stable, canary về 0"
+  answer: 3
+  why: "AnalysisRun chạy query theo chu kỳ; vượt ngưỡng đủ số lần thì thất bại. Rollout abort, đưa toàn bộ traffic về bản stable mà không cần người trực bấm."
+---
+
+## Trả lời ngắn
+
+**Argo Rollouts** thay Deployment bằng **Rollout**: chia traffic theo **bước** (10% → 50% → 100%), giữa các bước chạy **phân tích** bằng query Prometheus. Metric xấu thì **abort**, traffic về bản cũ.
+
+| Thành phần | Vai trò |
+|---|---|
+| Rollout | như Deployment, thêm các bước canary |
+| `setWeight`, `pause` | chia % traffic, chờ |
+| AnalysisTemplate | query và ngưỡng đạt |
+| Traffic router | NGINX, Gateway API, Istio chia % thật |
+| abort | quay về bản stable |
+
+**3 ý phải nói:**
+
+1. Mỗi bước canary có kiểm tra.
+2. Rollback theo metric, không theo mắt người.
+3. Cần traffic router để chia % chính xác.
+
+## 1. Ví dụ
+
+Như cho vài bàn khách nếm món mới trước; khách chê thì không đưa ra cả quán.
+
+```yaml
+strategy:
+  canary:
+    steps:
+      - setWeight: 10
+      - analysis: { templates: [{ templateName: error-rate }] }
+      - setWeight: 50
+      - pause: { duration: 10m }
+```
+
+```yaml
+kind: AnalysisTemplate
+spec:
+  metrics:
+    - name: error-rate
+      interval: 1m
+      failureLimit: 2
+      successCondition: result[0] < 0.01
+      provider:
+        prometheus:
+          query: |
+            sum(rate(http_server_requests_seconds_count{app="api",track="canary",status=~"5.."}[2m]))
+            / sum(rate(http_server_requests_seconds_count{app="api",track="canary"}[2m]))
+```
+
+## 2. Điều kiện để chạy được
+
+- Không có traffic router thì % tính theo số pod (1 trong 10 pod là 10%), kém chính xác.
+- Traffic phải đủ lớn: 5 request mỗi phút thì 1 lỗi đã là 20%.
+- Hai bản chạy cùng lúc nên migration database phải tương thích ngược.
+
+## Câu hỏi nối tiếp
+
+- **Blue-green khác canary?** Xem [Blue-green và canary](https://steelreed.com/interview/devops/blue-green-vs-canary-deployment/).
+- **Flagger là gì?** Cùng ý tưởng, hay đi cùng Flux.
+- **Bẫy:** query tính lỗi trên cả bản cũ lẫn canary: lỗi của 10% traffic bị pha loãng còn dưới 1%, canary vẫn qua. Lọc theo nhãn của canary.

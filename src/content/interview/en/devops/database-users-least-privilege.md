@@ -3,7 +3,7 @@ status: hidden
 title: "How do you create database users for an app with least privilege: separate app, migration and read-only users?"
 level: junior
 access: pro
-order: 1310
+order: 1710
 subtopic: db-ops
 tags: [postgresql, mysql, security, least-privilege, database]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

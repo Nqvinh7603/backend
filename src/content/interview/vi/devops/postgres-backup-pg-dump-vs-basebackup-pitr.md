@@ -3,7 +3,7 @@ status: hidden
 title: "Backup PostgreSQL: pg_dump khác pg_basebackup thế nào, và khôi phục về đúng 10:41 trước khi lỡ xoá dữ liệu (PITR) ra sao?"
 level: senior
 access: pro_only
-order: 1340
+order: 1740
 subtopic: db-ops
 tags: [postgresql, backup, pitr, wal, disaster-recovery]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

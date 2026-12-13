@@ -2,7 +2,7 @@
 title: "Two PRs are both green in CI, yet `main` turns red after merging them. What happened and how do you prevent it?"
 level: mid
 access: pro
-order: 770
+order: 960
 subtopic: delivery
 tags: [ci, github-actions, merge-queue, branch-protection, pull-request]
 posts: [ci-cd-pipeline-cho-backend]

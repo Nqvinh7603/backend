@@ -3,7 +3,7 @@ status: hidden
 title: "How is RDS different from running Postgres yourself on EC2? Multi-AZ vs read replica?"
 level: mid
 access: pro
-order: 870
+order: 1270
 subtopic: aws
 tags: [aws, rds, database, high-availability]
 related: [db-migration-during-rolling-deploy]

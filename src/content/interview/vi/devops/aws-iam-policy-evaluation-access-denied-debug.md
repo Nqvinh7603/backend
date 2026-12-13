@@ -3,7 +3,7 @@ status: hidden
 title: "AWS quyết định Allow hay Deny thế nào khi có explicit deny, SCP, permission boundary và resource policy? Gỡ AccessDenied theo thứ tự nào?"
 level: senior
 access: pro_only
-order: 1070
+order: 1470
 subtopic: aws-deep
 tags: [aws, iam, security, debugging]
 posts: []

@@ -3,7 +3,7 @@ status: hidden
 title: "Moving an app to a new server with near-zero downtime: what do you do with Route 53 records (A, CNAME, alias) and TTL?"
 level: senior
 access: pro_only
-order: 980
+order: 1380
 subtopic: aws-ops
 tags: [aws, route53, dns, migration]
 posts: []

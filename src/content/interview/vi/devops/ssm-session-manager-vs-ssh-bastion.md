@@ -3,7 +3,7 @@ status: hidden
 title: "Vào EC2 trong private subnet: dùng SSM Session Manager hay SSH qua bastion? Mở tunnel tới RDS thế nào mà không mở port 22?"
 level: mid
 access: pro
-order: 1010
+order: 1410
 subtopic: aws-deep
 tags: [aws, ssm, ssh, security]
 posts: []

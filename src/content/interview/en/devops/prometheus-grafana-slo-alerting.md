@@ -3,8 +3,8 @@ status: hidden
 title: "How do you monitor Spring Boot with Prometheus and Grafana? What are SLIs and SLOs, and what should you alert on?"
 level: mid
 access: pro
-order: 640
-subtopic: observability
+order: 840
+subtopic: sre
 tags: [observability, prometheus, grafana, micrometer, slo]
 posts: [spring-boot-actuator-va-giam-sat-production, logging-tap-trung-elk-va-structured-log]
 related: [logs-metrics-traces-incident-debug, kubernetes-hpa-autoscaling-spring-boot, aws-cloudwatch-logs-metrics-alarms]

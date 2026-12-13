@@ -3,7 +3,7 @@ status: hidden
 title: "Tạo user database cho app theo least privilege thế nào: tách user app, migration và chỉ đọc ra sao?"
 level: junior
 access: pro
-order: 1310
+order: 1710
 subtopic: db-ops
 tags: [postgresql, mysql, security, least-privilege, database]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

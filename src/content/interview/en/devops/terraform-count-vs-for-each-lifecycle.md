@@ -3,7 +3,7 @@ status: hidden
 title: "How does `count` differ from `for_each` in Terraform? What do `prevent_destroy` and `create_before_destroy` protect, and what don't they?"
 level: mid
 access: pro
-order: 1140
+order: 1540
 subtopic: iac
 tags: [terraform, iac]
 posts: [terraform-thuc-chien-state-module-moi-truong]

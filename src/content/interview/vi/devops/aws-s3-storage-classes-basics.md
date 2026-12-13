@@ -3,7 +3,7 @@ status: hidden
 title: "S3 là gì? Chọn storage class thế nào, S3 có strongly consistent không?"
 level: junior
 access: pro
-order: 830
+order: 1230
 subtopic: aws
 tags: [aws, s3, storage]
 related: [docker-volumes-bind-mounts]

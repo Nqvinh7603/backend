@@ -3,7 +3,7 @@ status: hidden
 title: "TLS certificate errors: expired, missing intermediate chain, wrong domain. How do you spot and fix them?"
 level: mid
 access: pro
-order: 1220
+order: 1620
 subtopic: net-debug
 tags: [tls, https, nginx, troubleshooting]
 posts: [go-loi-mang-dig-curl-ss-openssl]

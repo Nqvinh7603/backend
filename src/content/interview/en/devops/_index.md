@@ -1,6 +1,6 @@
 ---
 title: "DevOps & Cloud"
-description: "Git, Linux servers, Docker, Kubernetes, AWS, CI/CD, deployment strategies, twelve-factor, reverse proxies and centralized logging."
+description: "Git, Linux servers, Docker, Kubernetes, AWS, Terraform, CI/CD with GitHub Actions, GitLab CI and Jenkins, GitOps with Helm and Argo CD, Prometheus, SRE and deployment strategies."
 order: 160
 concise: true
 subtopics:
@@ -18,13 +18,25 @@ subtopics:
     description: "Reverse proxies, why Nginx sits in front of Spring Boot, HTTPS with Let's Encrypt or Caddy."
   - id: kubernetes
     title: "Kubernetes"
-    description: "Pods, Services, ConfigMaps and Secrets, Ingress, probes, DNS, rolling updates, requests/limits, HPA, RBAC, Helm, OOMKilled pods and StatefulSets."
+    description: "Pods, Services, ConfigMaps and Secrets, Ingress, probes, DNS, rolling updates, requests/limits, HPA, RBAC and StatefulSets."
+  - id: k8s-ops
+    title: "Running Kubernetes"
+    description: "Pods stuck in Pending or CrashLoopBackOff, taints and affinity, PodDisruptionBudgets when draining nodes, NetworkPolicy, OOMKilled Java pods."
   - id: observability
     title: "Logs, metrics and traces"
-    description: "Log levels, trace IDs, distributed tracing, Prometheus and SLOs, central logging, OpenTelemetry, slow APIs."
+    description: "Log levels, trace IDs, distributed tracing, central logging, OpenTelemetry, slow APIs."
+  - id: sre
+    title: "Prometheus, alerting and SRE"
+    description: "RED and USE, how Prometheus pulls and cardinality, PromQL rate and p99, Grafana and SLOs, Alertmanager, on-call, error budgets."
   - id: delivery
     title: "CI/CD and deployment"
-    description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, GitLab CI, GitHub Actions, Jenkins, canary, GitOps, blue-green on one VPS, zero-downtime deploys and migrations."
+    description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, GitHub Actions, merge queues, security scans in CI, canary, blue-green on one VPS, zero-downtime deploys and migrations."
+  - id: ci-servers
+    title: "Jenkins and GitLab CI"
+    description: "Cache vs artifacts, GitLab CI pipelines, needs and rules, runners and executors, Jenkinsfiles, agents on Kubernetes, shared libraries, comparing tools and leaving Jenkins."
+  - id: gitops-helm
+    title: "GitOps and Helm"
+    description: "Helm charts and values, Helm vs Kustomize, safe helm upgrades, Argo CD, App of Apps and sync waves, automated canary with Argo Rollouts."
   - id: aws
     title: "AWS basics"
     description: "IAM, VPC, the AWS CLI, EC2 with Auto Scaling and a load balancer, S3 (including a temp-file bucket), RDS."

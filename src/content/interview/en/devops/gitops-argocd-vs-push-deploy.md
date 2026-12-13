@@ -3,8 +3,8 @@ status: hidden
 title: "What is GitOps? How does Argo CD (pull) differ from a pipeline running `kubectl apply` (push)?"
 level: mid
 access: pro
-order: 820
-subtopic: delivery
+order: 1140
+subtopic: gitops-helm
 tags: [gitops, argo-cd, kubernetes, ci-cd]
 posts: [gitops-va-argo-cd, ci-cd-pipeline-cho-backend]
 related: [github-actions-spring-boot-pipeline, helm-charts-values-per-env, kubernetes-rolling-update-rollback]

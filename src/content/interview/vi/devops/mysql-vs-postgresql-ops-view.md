@@ -3,7 +3,7 @@ status: hidden
 title: "Nhìn từ người vận hành, MySQL và PostgreSQL khác nhau ở đâu: kết nối, dọn dữ liệu cũ, backup và nâng cấp?"
 level: mid
 access: pro
-order: 1320
+order: 1720
 subtopic: db-ops
 tags: [postgresql, mysql, operations, database]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

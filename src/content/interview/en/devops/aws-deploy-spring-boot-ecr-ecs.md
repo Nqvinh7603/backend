@@ -3,7 +3,7 @@ status: hidden
 title: "How do you build a deploy pipeline for Spring Boot on AWS (ECR then ECS)? Rolling vs blue/green?"
 level: mid
 access: pro
-order: 950
+order: 1350
 subtopic: aws-ops
 tags: [aws, ecr, ecs, ci-cd, deploy]
 posts: [ci-cd-pipeline-cho-backend, chien-luoc-deploy-rolling-blue-green-canary]
