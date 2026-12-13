@@ -8,6 +8,7 @@ import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { SlideIndicator } from "@/components/ui/slide-indicator";
 import { OnboardingCelebration, OnboardingChip } from "@/features/activation/onboarding-chip";
 import { AdminSummaryProvider, useAdminSummary } from "@/features/admin/admin-summary";
 import { areaStrings } from "@/features/admin/area-strings";
@@ -120,7 +121,9 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
     <div className="min-h-dvh">
       <aside className="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border bg-sidebar transition-[width] duration-200 lg:flex" aria-label={labels.nav.main}>
         <SidebarHeader locale={locale} labels={labels} />
-        <nav ref={sidebarNav} className="flex-1 overflow-y-auto px-3 py-3">
+        <nav ref={sidebarNav} className="relative flex-1 overflow-y-auto px-3 py-3">
+          {/* Nền mục đang xem trượt sang mục mới khi đổi trang (thay cho nền tĩnh của từng mục sau khi JS chạy). */}
+          <SlideIndicator axis="y" className="inset-x-3 w-auto bg-primary-light" />
           <OnboardingChip locale={locale} />
           <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
         </nav>
@@ -329,7 +332,7 @@ function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel
       aria-current={isActive ? "page" : undefined}
       className={cn(
         "relative flex h-9 items-center gap-3 px-3 text-nav transition-colors",
-        isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground" : "text-nav-foreground hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
+        isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground in-data-indicator:bg-transparent" : "text-nav-foreground hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
       )}
     >
       <Icon className="size-[17px] shrink-0" />
@@ -370,7 +373,7 @@ function SignInPrompt({ text, action, href }: { text: string; action: string; hr
 function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavGroup[]; current?: string; moreLabel: string; label: string; onMore: () => void }) {
   const items = groups.flatMap((group) => group.items).filter((item) => item.inBottomBar);
   const isMoreActive = Boolean(current) && !items.some((item) => item.key === current);
-  const cell = "flex flex-col items-center justify-center gap-0.5 text-meta font-medium";
+  const cell = "press flex flex-col items-center justify-center gap-0.5 text-meta font-medium";
   return (
     <nav className="shell-bottom-bar fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
       {items.map((item) => {
@@ -383,10 +386,12 @@ function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavG
           </MemberLink>
         );
       })}
-      <button type="button" onClick={onMore} className={cn(cell, "cursor-pointer", isMoreActive ? "font-semibold text-primary" : "text-foreground")}>
+      <button type="button" onClick={onMore} data-active={isMoreActive || undefined} className={cn(cell, "cursor-pointer", isMoreActive ? "font-semibold text-primary" : "text-foreground")}>
         <Ellipsis className="size-5" />
         {moreLabel}
       </button>
+      {/* Vạch nhấn trên mục đang xem, trượt sang mục mới. */}
+      <SlideIndicator selector='[aria-current="page"], [data-active]' className="top-0 bottom-auto bg-primary" />
     </nav>
   );
 }

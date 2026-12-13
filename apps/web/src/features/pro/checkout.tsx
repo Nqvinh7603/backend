@@ -1,9 +1,11 @@
 "use client";
 
-import { CheckCircle2, Download, ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CheckDraw } from "@/components/ui/check-draw";
+import { Mascot } from "@/features/companion/mascot";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
@@ -561,8 +563,16 @@ export function ProCheckout({ locale }: { locale: Locale }) {
 function PaidPanel({ locale, expiresAt, maxLines = [] }: { locale: Locale; expiresAt: string | null; maxLines?: string[] }) {
   const t = proStrings(locale).checkout;
   return (
-    <section role="status" aria-labelledby="pro-paid" className="border border-success bg-card p-6 sm:p-8">
-      <CheckCircle2 className="size-8 text-success" aria-hidden="true" />
+    // Vừa trả xong (SSE order.paid hoặc nhịp 5 giây): thẻ lộ ra, vòng tròn xanh với dấu tích tự vẽ, Otto chúc mừng bên cạnh.
+    <section role="status" aria-labelledby="pro-paid" className="reveal border border-success bg-card p-6 sm:p-8">
+      <div className="flex items-start justify-between gap-4">
+        <span className="flex size-10 items-center justify-center rounded-full border-2 border-success text-success" aria-hidden="true">
+          <CheckDraw className="size-5" delay={160} />
+        </span>
+        <span className="reveal shrink-0" style={{ animationDelay: "360ms" }}>
+          <Mascot mood="cheer" className="size-14 sm:size-16" />
+        </span>
+      </div>
       <h2 id="pro-paid" className="mt-3 text-subhead text-foreground">
         {t.paidTitle}
       </h2>

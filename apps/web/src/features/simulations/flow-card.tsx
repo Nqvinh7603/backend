@@ -14,7 +14,7 @@ import { simulationStrings } from "./strings";
 export function FlowCard({ flow, locale }: { flow: ArchFlow; locale: Locale }) {
   const text = simulationStrings(locale);
   return (
-    <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
+    <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="lift group flex h-full flex-col border border-border bg-card">
       <span className="block border-b border-border bg-background px-4 py-4">
         <FlowThumb flow={flow} />
       </span>

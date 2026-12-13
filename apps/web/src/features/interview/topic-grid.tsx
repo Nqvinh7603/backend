@@ -126,7 +126,7 @@ export function TopicGridView({ locale, topics, covers, labels, title, query = "
             const learned = isHydrated ? topic.slugs.filter((slug) => isLearned(store.cards, questionCardId(slug))).length : 0;
             return (
               <li key={topic.id} className={cn("min-w-0", wideOnTwo.has(position) && "sm:col-span-2", wideOnThree.has(position) ? "lg:col-span-2" : "lg:col-span-1")}>
-                <Link href={topic.href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
+                <Link href={topic.href} className="lift group flex h-full flex-col border border-border bg-card">
                   {covers[topic.id]}
                   <div className="flex flex-1 flex-col p-5">
                     <div className="flex items-start justify-between gap-3">

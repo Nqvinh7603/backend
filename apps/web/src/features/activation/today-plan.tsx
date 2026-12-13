@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Flame } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { TweenNumber } from "@/components/ui/tween-number";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { QuestionCard, QuestionLevel } from "@/features/interview/deck";
 import { streak } from "@/features/progress/store";
@@ -53,7 +54,7 @@ export function TodayPlan({ locale, decks }: { locale: Locale; decks: Record<Que
         </div>
         <p className="flex items-center gap-1.5 text-ui font-semibold text-brand-accent tabular-nums">
           <Flame className="size-5" aria-hidden="true" />
-          {days > 0 ? copy.streak(days) : copy.streakStart}
+          {days > 0 ? <TweenNumber value={days} format={(value) => copy.streak(Math.max(1, Math.round(value)))} /> : copy.streakStart}
         </p>
       </header>
       <ol className="mt-4 border-t border-border">

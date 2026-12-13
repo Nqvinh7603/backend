@@ -72,6 +72,11 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
   --color-t5: var(--t5); --color-t6: var(--t6); --color-t7: var(--t7); --color-t8: var(--t8);
+  /* Chuyển động (13/12/2026): MỘT đường cong cho mọi transition và hoạt ảnh vào, ba thời lượng 120 / 200 / 320 ms
+     (--dur-fast nhấn, --dur-base hover và lớp nổi, --dur-slow vào trang / lộ kết quả). Bản JS: src/lib/motion.ts. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --default-transition-duration: 200ms;
+  --default-transition-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
   --shadow-card: var(--elevation-card);
   --shadow-card-hover: var(--elevation-card-hover);
   --shadow-popover: var(--elevation-popover);
@@ -477,3 +482,81 @@ body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion,
 .diff-code .tok-className { color: var(--tok-type); }
 .diff-code .tok-propertyName { color: var(--tok-keyword); }
 .diff-code { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* ===== CHUYỂN ĐỘNG (13/12/2026, "premium mà vui"): chỉ transform / opacity / màu, không đổi bố cục (CLS giữ nguyên).
+   Một đường cong --ease-out, ba thời lượng --dur-*. Mọi hoạt ảnh nằm trong prefers-reduced-motion: no-preference; người dùng
+   giảm chuyển động thấy ngay trạng thái cuối (khối reduce ở cuối còn chặn cả hoạt ảnh của thư viện). Không phát sáng, không nảy. */
+:root {
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+}
+/* Viền ngả màu nhấn khi rê lên thẻ bấm được: giữ cả khi giảm chuyển động (chỉ đổi màu). */
+.lift { transition: border-color var(--dur-base) var(--ease-out); }
+.lift:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+@media (prefers-reduced-motion: no-preference) {
+  /* Nhấn: lún .98 trong 120 ms (nút, ô bấm tự vẽ). */
+  .press { transition-property: transform, color, background-color, border-color, box-shadow, opacity; transition-duration: var(--dur-fast); }
+  .press:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.98); }
+  /* Thẻ bấm được: nhích lên 2px, viền ngả màu nhấn. Không bóng to. */
+  .lift { transition-property: transform, border-color, background-color; transition-duration: var(--dur-base); }
+  .lift:hover { transform: translateY(-2px); }
+  .lift:active { transform: translateY(0); transition-duration: var(--dur-fast); }
+  /* Vào: mờ → rõ, nhích lên 8px. */
+  .fade-up { animation: fade-up var(--dur-slow) var(--ease-out) both; }
+  /* Danh sách so le: con thứ n trễ 40 ms × n, từ con thứ 8 đứng chung bậc cuối (bản JS: staggerDelay). */
+  .stagger > * { animation: fade-up var(--dur-slow) var(--ease-out) both; }
+  .stagger > :nth-child(2) { animation-delay: 40ms; }
+  .stagger > :nth-child(3) { animation-delay: 80ms; }
+  .stagger > :nth-child(4) { animation-delay: 120ms; }
+  .stagger > :nth-child(5) { animation-delay: 160ms; }
+  .stagger > :nth-child(6) { animation-delay: 200ms; }
+  .stagger > :nth-child(7) { animation-delay: 240ms; }
+  .stagger > :nth-child(n + 8) { animation-delay: 280ms; }
+  /* Lộ dần (huy hiệu cấp độ, thẻ kết quả): mờ + thu .96 → 1. */
+  .reveal { animation: reveal var(--dur-slow) var(--ease-out) both; }
+  /* Trượt lên (thẻ kết quả đấu nhanh): 16px, chậm hơn một nhịp để đọc như "kết quả tới". */
+  .slide-up { animation: slide-up calc(var(--dur-slow) + var(--dur-fast)) var(--ease-out) both; }
+  /* Nhắc một lần (nút chia sẻ sau khi lộ kết quả): phồng 4% rồi về, đúng một lần. */
+  .pulse-once { animation: pulse-once 480ms var(--ease-out) 1; }
+  /* Dấu tích vẽ nét (components/ui/check-draw.tsx). */
+  .check-draw path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: check-draw var(--dur-slow) var(--ease-out) forwards; animation-delay: inherit; }
+  /* Thanh tiến độ: chạy mượt tới giá trị mới. */
+  .bar-grow { transform-origin: left center; animation: bar-grow 640ms var(--ease-out) both; }
+  /* Gạch chân / nền đang chọn trượt giữa các mục (components/ui/slide-indicator.tsx): chỉ transform (dịch + giãn), không đổi bố cục. */
+  .slide-indicator[data-ready] { transition-property: transform, opacity; transition-duration: var(--dur-base); }
+  /* Giấy hoa khi thắng (components/ui/confetti.tsx): 16 ô vuông màu thương hiệu, một giây, một lần. */
+  .confetti-piece { animation: confetti-fall 1s var(--ease-out) forwards; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .check-draw path { stroke-dashoffset: 0; }
+  .confetti-piece { display: none; }
+  *, ::before, ::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+}
+@keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes reveal { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes pulse-once { 0%, 100% { transform: none; } 45% { transform: scale(1.04); } }
+@keyframes check-draw { to { stroke-dashoffset: 0; } }
+@keyframes bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes confetti-fall {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--cx), var(--cy)) rotate(var(--cr)); }
+}
+
+/* Chuyển trang (app/[lang]/template.tsx, <ViewTransition> của React): mờ chéo 120 ms, không trượt. Trình duyệt chưa có
+   View Transitions API thì đổi trang tức thì như cũ. Lớp phủ không ăn cú bấm. */
+::view-transition { pointer-events: none; }
+.slide-indicator { transform-origin: 0 0; pointer-events: none; }
+::view-transition-old(.page-fade) { animation: page-fade-out var(--dur-fast) var(--ease-out) both; }
+::view-transition-new(.page-fade) { animation: page-fade-in var(--dur-fast) var(--ease-out) both; }
+@keyframes page-fade-out { to { opacity: 0; } }
+@keyframes page-fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) { animation-duration: 0s !important; animation-delay: 0s !important; }
+}
+
+/* Toast (components/ui/sonner.tsx): sonner tự trượt vào từ mép; chỉ đổi sang đường cong và nhịp chung. */
+[data-sonner-toaster] [data-sonner-toast].cn-toast { transition-timing-function: var(--ease-out); transition-duration: var(--dur-slow), var(--dur-slow), var(--dur-slow), var(--dur-base); }

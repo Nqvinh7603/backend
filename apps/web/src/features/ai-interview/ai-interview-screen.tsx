@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { OptionSelect } from "@/components/ui/option-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
+import { TweenNumber } from "@/components/ui/tween-number";
 import { OptInCard } from "@/features/account/optin-prompt";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
@@ -49,7 +51,7 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
     if (enabled) refresh();
   }, [enabled, refresh]);
 
-  if (isLoading) return <p className="mt-8 text-ui text-muted-foreground">{t.loading}</p>;
+  if (isLoading) return <ScreenSkeleton label={t.loading} />;
   if (!user) {
     return (
       <div className="mt-8 flex flex-wrap items-center gap-3 border border-border bg-card p-5">
@@ -127,6 +129,7 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
       )}
       {session && showSummary && <Summary locale={locale} t={t} session={session} topics={topics} onNew={() => setSession(null)} />}
 
+      {!session && !status && !error && <ScreenSkeleton label={t.loading} bare />}
       {!session && status && (
         <section className="grid gap-4 border border-border bg-card p-5">
           <div className="flex flex-wrap gap-4">
@@ -281,10 +284,10 @@ function GradeView({ t, grade, compact }: { t: AiInterviewStrings; grade: Grade;
   return (
     <div className="grid gap-3">
       <p className="flex items-center gap-3">
-        <span className="text-2xl font-semibold tabular-nums text-foreground">{t.score(grade.score)}</span>
-        <span className={cn("px-2 py-0.5 text-meta font-semibold", grade.passed ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive")}>{grade.passed ? t.passed : t.failed}</span>
+        <TweenNumber value={grade.score} format={(value) => t.score(Number.isInteger(grade.score) ? Math.round(value) : Math.round(value * 10) / 10)} className="text-2xl font-semibold text-foreground" />
+        <span className={cn("reveal px-2 py-0.5 text-meta font-semibold", grade.passed ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive")} style={{ animationDelay: "480ms" }}>{grade.passed ? t.passed : t.failed}</span>
       </p>
-      <GradeDiff covered={grade.covered} missing={grade.missing} labels={{ covered: t.covered, missing: t.missing }} />
+      <GradeDiff covered={grade.covered} missing={grade.missing} labels={{ covered: t.covered, missing: t.missing }} animate={!compact} />
       <List title={t.mistakes} items={grade.mistakes} />
       {grade.betterAnswer && (
         <div className={cn("grid gap-1", !compact && "border border-border bg-card p-4")}>
@@ -353,5 +356,38 @@ function Summary({ locale, t, session, topics, onNew }: { locale: Locale; t: AiI
         </Button>
       </div>
     </section>
+  );
+}
+
+// Khung chờ: dòng hạn mức, thẻ chọn level / chủ đề và hai dòng lịch sử, cùng dáng với màn thật (không spinner, không nhảy).
+function ScreenSkeleton({ label, bare }: { label: string; bare?: boolean }) {
+  const body = (
+    <>
+      <Skeleton className="h-5 w-56" />
+      <div className="grid gap-4 border border-border bg-card p-5">
+        <div className="flex flex-wrap gap-4">
+          <Skeleton className="h-14 w-40" />
+          <Skeleton className="h-14 w-48" />
+        </div>
+        <Skeleton className="h-4 w-44" />
+        <Skeleton className="h-10 w-32" />
+      </div>
+      <div className="grid gap-2">
+        <Skeleton className="h-5 w-24" />
+        <div className="grid border border-border bg-card">
+          {[0, 1].map((row) => (
+            <div key={row} className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 last:border-b-0">
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-8 w-24" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+  return (
+    <div role="status" aria-label={label} className={cn("grid gap-8", !bare && "mt-6")}>
+      {body}
+    </div>
   );
 }

@@ -4,7 +4,9 @@ import { ArrowRight, Check, CloudCheck, CloudOff, HardDrive, Layers, LoaderCircl
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CheckDraw } from "@/components/ui/check-draw";
 import { Progress } from "@/components/ui/progress";
+import { TweenNumber } from "@/components/ui/tween-number";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { BOX_DAYS, buildQueue } from "@/features/progress/leitner";
 import { dayLog, gradeCard, logActivity, streak } from "@/features/progress/store";
@@ -188,10 +190,14 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
         </Button>
         <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1 rounded-none" aria-label={text.review.progress(session.index, total)} />
         <span className="w-12 text-right text-ui font-medium text-muted-foreground tabular-nums">{text.review.progress(Math.min(session.index, total), total)}</span>
+        {/* Bấm "Nhớ": dấu tích vẽ lại một lần (key theo số câu nhớ), ô cố định nên không đẩy gì. */}
+        <span className="flex size-4 shrink-0 items-center text-success" aria-hidden="true">
+          {session.known > 0 && <CheckDraw key={session.known} />}
+        </span>
       </div>
 
       {current ? (
-        <article className="mt-5 border border-border bg-card p-5 sm:p-7" aria-live="polite">
+        <article key={current.id} className="fade-up mt-5 border border-border bg-card p-5 sm:p-7" aria-live="polite">
           {current.level && <LevelMeter level={current.level} label={text.levels[current.level]} />}
           <h2 className="mt-2 text-subhead font-bold text-balance text-foreground sm:text-heading">{current.title}</h2>
           {session.isRevealed ? (
@@ -249,9 +255,15 @@ function Finished({ text, session, onRetry, onRestart, onExit }: { text: Intervi
       <h2 id="finished-title" className="text-heading text-foreground">
         {text.review.finished}
       </h2>
-      <p className="mt-2 text-title text-primary tabular-nums">{text.review.score(session.known, total)}</p>
+      <p className="mt-2 text-title text-primary">
+        <TweenNumber value={session.known} format={(value) => text.review.score(Math.round(value), total)} />
+      </p>
       <p className="mt-2 text-ui text-muted-foreground">{session.isPractice ? text.review.practiceDone : text.review.finishedBody(total)}</p>
-      {days > 0 && <p className="mt-2 text-ui font-medium text-foreground">{text.review.streak(days)}</p>}
+      {days > 0 && (
+        <p className="mt-2 text-ui font-medium text-foreground">
+          <TweenNumber value={days} format={(value) => text.review.streak(Math.max(1, Math.round(value)))} delay={320} />
+        </p>
+      )}
       {session.missed.length > 0 && (
         <div className="mt-5 border-t border-border pt-4">
           <h3 className="text-ui font-bold text-foreground">{text.review.missedTitle}</h3>

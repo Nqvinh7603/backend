@@ -31,7 +31,7 @@ export type PostCardLabels = { minutes: string; level?: string; locked: string }
 export function PostCardView({ post, labels, locale, priority, size, className }: { post: PostCardData; labels: PostCardLabels; locale: Locale; priority?: boolean; size?: "feature"; className?: string }) {
   const isFeature = size === "feature";
   return (
-    <Link href={localePath(locale, `/posts/${post.slug}/`)} className={cn("group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong", className)}>
+    <Link href={localePath(locale, `/posts/${post.slug}/`)} className={cn("lift group flex h-full flex-col border border-border bg-card", className)}>
       <PostCover src={postCoverSrc(locale, post.slug)} priority={priority} className="border-b border-border" />
       <span className={cn("flex flex-1 flex-col p-4", isFeature && "sm:p-5")}>
         <span className="flex items-center justify-between gap-3">
