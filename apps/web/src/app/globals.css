@@ -346,6 +346,44 @@ body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion,
 }
 @keyframes companion-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
+/* Otto "sống" (13/12/2026, mascot.tsx live + otto-life.ts): thở, nháy mắt (data-blink), giật tai / nghiêng đầu / rung ria
+   (data-twitch), mắt nhìn theo con trỏ (--otto-px/--otto-py), rê chuột nảy, bấm bẹp, lời nhắc và bảng bật ra từ gốc nút.
+   Chỉ transform/opacity (GPU, không đổi bố cục). Tab ẩn: data-paused dừng hoạt ảnh. prefers-reduced-motion: không chuyển động. */
+.otto-head, .otto-ear, .otto-lids, .otto-whiskers { transform-box: fill-box; }
+@media (prefers-reduced-motion: no-preference) {
+  .otto-live { transform-origin: 50% 62%; animation: otto-breathe 3.6s ease-in-out infinite; }
+  .otto-live[data-paused], .otto-live[data-paused] * { animation-play-state: paused; }
+  .otto-eyes { transform: translate(var(--otto-px, 0px), var(--otto-py, 0px)); transition: transform 0.12s ease-out; }
+  .otto-lids { transform-origin: center; transition: transform 0.07s ease-in; }
+  .otto-live[data-blink] .otto-lids { transform: scaleY(0.12); }
+  .otto-head { transform-origin: 50% 80%; }
+  .otto-ear-l { transform-origin: 70% 90%; }
+  .otto-ear-r { transform-origin: 30% 90%; }
+  .otto-whiskers { transform-origin: center; }
+  .otto-live[data-twitch="ear"] .otto-ear-r { animation: otto-ear-r 0.6s ease-in-out; }
+  .otto-live[data-twitch="ear"] .otto-ear-l { animation: otto-ear-l 0.6s ease-in-out 0.1s; }
+  .otto-live[data-twitch="tilt"] .otto-head { animation: otto-tilt 0.9s ease-in-out; }
+  .otto-live[data-twitch="whisker"] .otto-whiskers { animation: otto-whisker 0.5s ease-in-out; }
+  .otto-button { transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .otto-button:hover, .otto-button:focus-visible { animation: otto-bounce 0.55s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .otto-button:active { animation: none; transform: scale(1.06, 0.9); transition-duration: 0.08s; }
+  .otto-wiggle:hover { animation: otto-wiggle 0.45s ease-in-out; }
+  .otto-bubble { transform-origin: 100% 100%; animation: otto-pop-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+  .otto-dot { animation: otto-dot 2.4s ease-in-out infinite; }
+  .otto-panel[data-state="open"] { transform-origin: var(--radix-popover-content-transform-origin); animation: otto-pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  .otto-panel[data-state="closed"] { transform-origin: var(--radix-popover-content-transform-origin); animation: otto-pop-out 0.15s ease-in forwards; }
+}
+@keyframes otto-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+@keyframes otto-ear-r { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(14deg); } 70% { transform: rotate(-5deg); } }
+@keyframes otto-ear-l { 0%, 100% { transform: rotate(0); } 35% { transform: rotate(-12deg); } 70% { transform: rotate(4deg); } }
+@keyframes otto-tilt { 0%, 100% { transform: rotate(0); } 30%, 65% { transform: rotate(-7deg); } }
+@keyframes otto-whisker { 0%, 100% { transform: scaleX(1); } 30% { transform: scaleX(1.08); } 60% { transform: scaleX(0.96); } }
+@keyframes otto-bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-5px); } 70% { transform: translateY(1px); } }
+@keyframes otto-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 75% { transform: rotate(9deg); } }
+@keyframes otto-pop-in { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+@keyframes otto-pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.94); } }
+@keyframes otto-dot { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {
   position: relative;

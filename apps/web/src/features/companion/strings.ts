@@ -11,6 +11,10 @@ const vi = {
   nudge: { morning: "Ôn 5 phút trước khi vào việc nhé?", noon: "Nghỉ trưa, ôn 5 phút không?", afternoon: "Giải lao 5 phút với một câu phỏng vấn?", evening: "Ôn 5 phút không?", night: "Một câu nhẹ rồi đi ngủ nhé." } satisfies Record<DayPart, string>,
   tipLabel: "Mẹo hôm nay",
   challengeLabel: "Thử thách hôm nay",
+  nudges: ["Hỏi mình câu khó nhất bạn gặp?", "Ôn 5 phút không?"],
+  nudgeChallenge: (title: string) => `Thử thách hôm nay: ${title}`,
+  dismiss: "Ẩn lời nhắc",
+  newChallenge: "Có thử thách mới hôm nay",
   tips: [
     "Trả lời phỏng vấn theo khung: định nghĩa, ví dụ thật, đánh đổi.",
     "Nói to câu trả lời một lần: chỗ vấp là chỗ cần ôn lại.",
@@ -120,6 +124,10 @@ const en: CompanionStrings = {
   nudge: { morning: "Five minutes of review before work?", noon: "Lunch break: five minutes of review?", afternoon: "A five-minute break with one interview question?", evening: "Five minutes of review?", night: "One light question, then bed." },
   tipLabel: "Today's tip",
   challengeLabel: "Today's challenge",
+  nudges: ["Ask me the hardest question you've hit?", "Five minutes of review?"],
+  nudgeChallenge: (title: string) => `Today's challenge: ${title}`,
+  dismiss: "Dismiss",
+  newChallenge: "New challenge today",
   tips: [
     "Answer in three beats: definition, a real example, the trade-off.",
     "Say your answer out loud once: where you stumble is what to review.",

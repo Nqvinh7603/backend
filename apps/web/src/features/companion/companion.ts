@@ -35,6 +35,60 @@ export function writeHidden(storage: Storage | undefined, hidden: boolean) {
   }
 }
 
+// --- Otto "sống" (13/12/2026): lời nhắc một lần mỗi phiên, chấm báo thử thách mới -------------------------------------
+
+export const NUDGE_KEY = "companion-nudged";
+export const CHALLENGE_SEEN_KEY = "companion-challenge-seen";
+// Người xem đứng yên bao lâu trên một trang thì Otto lên tiếng (một lần mỗi phiên).
+export const NUDGE_IDLE_MS = 20_000;
+
+// Còn được nhắc trong phiên này không; lưu trữ bị chặn thì không nhắc (tránh nhắc lại mỗi trang).
+export function canNudge(storage: Storage | undefined): boolean {
+  try {
+    return storage !== undefined && storage.getItem(NUDGE_KEY) !== "1";
+  } catch {
+    return false;
+  }
+}
+
+export function markNudged(storage: Storage | undefined) {
+  try {
+    storage?.setItem(NUDGE_KEY, "1");
+  } catch {
+    // Trình duyệt chặn lưu trữ.
+  }
+}
+
+// Câu nhắc: hai câu cố định, thêm tên thử thách hôm nay khi có; pick ∈ [0, 1) (Math.random gọi trong effect, không trong render).
+export function nudgeLine(lines: readonly string[], challengeLine: string | undefined, pick: number): string {
+  const all = challengeLine ? [...lines, challengeLine] : [...lines];
+  return all[Math.min(all.length - 1, Math.floor(pick * all.length))];
+}
+
+// Chấm trên Otto: thử thách của ngày `day` chưa được xem (mở bảng của Otto là đã xem).
+export function hasNewChallenge(day: string | undefined, storage: Storage | undefined): boolean {
+  if (!day) return false;
+  try {
+    return storage?.getItem(CHALLENGE_SEEN_KEY) !== day;
+  } catch {
+    return false;
+  }
+}
+
+export function markChallengeSeen(day: string | undefined, storage: Storage | undefined) {
+  if (!day) return;
+  try {
+    storage?.setItem(CHALLENGE_SEEN_KEY, day);
+  } catch {
+    // Trình duyệt chặn lưu trữ.
+  }
+}
+
+// Khoảng ngẫu nhiên cho nháy mắt / giật tai (ms); rand ∈ [0, 1).
+export function between(min: number, max: number, rand: number) {
+  return Math.round(min + (max - min) * rand);
+}
+
 // Otto hiện ra nhẹ một lần mỗi phiên (sessionStorage); lần sau trong phiên đứng yên.
 export function shouldAnimateEntrance(storage: Storage | undefined): boolean {
   try {
