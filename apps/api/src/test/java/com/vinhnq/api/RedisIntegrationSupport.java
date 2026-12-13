@@ -59,7 +59,7 @@ public abstract class RedisIntegrationSupport extends IntegrationTestSupport {
 	/**
 	 * Waits for Redis to be fully usable: the client connects in the background at startup, and again each time a
 	 * cached (paused) Spring context is reused. The command connection comes up before the pub/sub one, so waiting for
-	 * {@code available()} alone lets a test start while a failing pub/sub connect can still open the breaker.
+	 * {@code available()} alone lets a test start before realtime fan-out is subscribed.
 	 */
 	protected static void awaitRedis(com.vinhnq.api.shared.redis.RedisGateway redis) {
 		Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> redis.available() && redis.subscribed());
