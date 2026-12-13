@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { consentCookie, consentStatus, offerOptInVisible, promptRequest, shouldShowPrompt, supportsConsent } from "./marketing";
+import { consentCookie, consentStatus, dailyBarDue, dayKey, offerOptInVisible, optInRequest, optInVisible, promptRequest, shouldShowPrompt, supportsConsent } from "./marketing";
 
 describe("marketing consent", () => {
-  it("Given the reminder prompt, When Bật is pressed, Then consent is stored with source prompt; When Không, Then only a 30-day snooze", () => {
+  it("Given the reminder prompt, When Bật is pressed, Then consent is stored with source prompt; When Không, Then only a 7-day snooze", () => {
     expect(promptRequest("accept")).toEqual({ path: "/me/marketing", method: "PUT", body: { consent: true, source: "prompt" } });
     expect(promptRequest("decline")).toEqual({ path: "/me/marketing/dismiss", method: "POST" });
   });
@@ -50,5 +50,52 @@ describe("offerOptInVisible", () => {
     expect(offerOptInVisible({ marketingConsentAt: null, marketingOptOutAt: "2026-12-05T00:00:00Z" })).toBe(false);
     expect(offerOptInVisible({})).toBe(false);
     expect(offerOptInVisible(null)).toBe(false);
+  });
+});
+
+describe("weekly-question opt-in", () => {
+  const member = { id: 7, marketingPrompt: true, marketingConsentAt: null, marketingOptOutAt: null };
+
+  it("Given each placement, When Đồng ý is pressed, Then consent is sent with that placement's source", () => {
+    for (const source of ["level_test", "ai_grade", "otto", "daily"] as const) {
+      expect(optInRequest("accept", source)).toEqual({ path: "/me/marketing", method: "PUT", body: { consent: true, source } });
+    }
+  });
+
+  it("Given Để sau, Then only the server-side snooze is called, never an opt-out or a consent", () => {
+    expect(optInRequest("decline", "otto")).toEqual({ path: "/me/marketing/dismiss", method: "POST" });
+  });
+
+  it("Given a signed-in member without consent, opt-out or snooze, Then the prompt shows", () => {
+    expect(optInVisible(member, member, false)).toBe(true);
+  });
+
+  it("Given a guest, Then the prompt never shows", () => {
+    expect(optInVisible(null, null, false)).toBe(false);
+  });
+
+  it("Given a member who opted out, consented or snoozed (server says no), Then it stays hidden", () => {
+    const answered = { ...member, marketingPrompt: false, marketingOptOutAt: "2026-12-10T00:00:00Z" };
+    expect(optInVisible(answered, answered, false)).toBe(false);
+  });
+
+  it("Given an answer in another placement during this visit, Then every placement hides", () => {
+    expect(optInVisible(member, member, true)).toBe(false);
+  });
+
+  it("Given the owner viewing as another member, Then the prompt never answers for them", () => {
+    expect(optInVisible({ id: 8 }, member, false)).toBe(false);
+  });
+
+  it("Given the daily bar, Then it shows once per day, never with a site banner and never on the home page", () => {
+    expect(dailyBarDue(null, "2026-12-13", false, false)).toBe(true);
+    expect(dailyBarDue("2026-12-12", "2026-12-13", false, false)).toBe(true);
+    expect(dailyBarDue("2026-12-13", "2026-12-13", false, false)).toBe(false);
+    expect(dailyBarDue(null, "2026-12-13", true, false)).toBe(false);
+    expect(dailyBarDue(null, "2026-12-13", false, true)).toBe(false);
+  });
+
+  it("Given a local date, Then the day key is YYYY-MM-DD", () => {
+    expect(dayKey(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
   });
 });

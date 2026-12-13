@@ -11,8 +11,8 @@ import { promptRequest, shouldShowPrompt, type PromptChoice } from "./marketing"
 import { accountStrings } from "./strings";
 
 // Một dòng hỏi ở Hôm nay: "Bật nhắc lịch ôn qua email?" cho thành viên chưa đồng ý, chưa từ chối và chưa bấm "Không" trong
-// 30 ngày (server quyết qua me.marketingPrompt). Cũng là lời hỏi lần đầu cho người đăng ký bằng Google ở màn đăng nhập
-// (không có ô tích). "Bật" ghi đồng ý (nguồn prompt); "Không" chỉ ẩn 30 ngày (marketing_prompt_dismissed_at).
+// 7 ngày (server quyết qua me.marketingPrompt). Cũng là lời hỏi lần đầu cho người đăng ký bằng Google ở màn đăng nhập
+// (không có ô tích). "Bật" ghi đồng ý (nguồn prompt); "Không" chỉ ẩn 7 ngày (marketing_prompt_dismissed_at).
 export function ConsentPrompt({ locale }: { locale: Locale }) {
   const text = accountStrings(locale).marketing.prompt;
   const { user, realUser } = useCurrentUser();
@@ -24,7 +24,7 @@ export function ConsentPrompt({ locale }: { locale: Locale }) {
   async function answer(choice: PromptChoice) {
     const request = promptRequest(choice);
     if (choice === "decline") {
-      // Ẩn ngay; server nhớ 30 ngày. Lỗi mạng thì lần mở sau dòng này hiện lại, không cần báo.
+      // Ẩn ngay; server nhớ 7 ngày. Lỗi mạng thì lần mở sau dòng này hiện lại, không cần báo.
       setHidden(true);
       api(request.path, { method: request.method }).catch(() => undefined);
       return;

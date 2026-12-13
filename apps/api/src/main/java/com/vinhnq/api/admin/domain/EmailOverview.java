@@ -40,9 +40,14 @@ public record EmailOverview(Quota quota, List<Automation> automations, Audience 
 	}
 
 	/**
+	 * @param active members whose account is active (the base of the consent rate)
+	 * @param consentRate consented active members / active members, 0 when there are none
+	 * @param sources7d current consents given in the last 7 days, by source
+	 * @param sources30d the same for the last 30 days
 	 * @param weekly new consents per Vietnam week (Monday start), oldest first, eight weeks ending this week
 	 */
-	public record Audience(long consented, long optedOut, long newThisWeek, List<SourceCount> sources,
+	public record Audience(long consented, long optedOut, long newThisWeek, long active, double consentRate,
+			List<SourceCount> sources, List<SourceCount> sources7d, List<SourceCount> sources30d,
 			List<WeekCount> weekly) {
 	}
 

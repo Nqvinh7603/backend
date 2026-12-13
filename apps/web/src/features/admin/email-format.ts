@@ -13,7 +13,24 @@ export type AutomationMode = "TOGGLEABLE" | "MANUAL" | "REQUIRED";
 export type MailUsage = { transactional: number; marketing: number };
 export type MailQuota = { today: MailUsage; month: MailUsage; dailyLimit: number; monthlyLimit: number; bulkUsed: number; bulkCap: number; pending: number };
 export type MailAutomation = { key: AutomationKey; mode: AutomationMode; enabled: boolean; marketing: boolean; kinds: string[]; sentToday: number; sent7d: number; failed7d: number; lastSentAt?: string | null };
-export type MailAudience = { consented: number; optedOut: number; newThisWeek: number; sources: { source: string; count: number }[]; weekly: { weekStart: string; count: number }[] };
+export type SourceCount = { source: string; count: number };
+// active, consentRate, sources7d, sources30d: từ 13/12/2026 (API cũ không có, nên tuỳ chọn).
+export type MailAudience = { consented: number; optedOut: number; newThisWeek: number; active?: number; consentRate?: number; sources: SourceCount[]; sources7d?: SourceCount[]; sources30d?: SourceCount[]; weekly: { weekStart: string; count: number }[] };
+
+// Nguồn đồng ý theo khoảng: 7 ngày, 30 ngày hay toàn bộ (người còn đang đồng ý).
+export const SOURCE_PERIODS = ["7d", "30d", "all"] as const;
+export type SourcePeriod = (typeof SOURCE_PERIODS)[number];
+export function audienceSources(audience: MailAudience, period: SourcePeriod): SourceCount[] {
+  if (period === "7d") return audience.sources7d ?? [];
+  if (period === "30d") return audience.sources30d ?? [];
+  return audience.sources;
+}
+
+// Tỉ lệ đồng ý (đồng ý / thành viên đang hoạt động) dạng "3,4%": một chữ số thập phân, null khi API cũ chưa trả.
+export function consentRateLabel(audience: MailAudience, locale: string): string | null {
+  if (audience.consentRate === undefined || audience.active === undefined) return null;
+  return new Intl.NumberFormat(locale, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(audience.consentRate);
+}
 export type EmailOverview = { quota: MailQuota; automations: MailAutomation[]; audience: MailAudience };
 export type MailStatus = "SENT" | "FAILED" | "PENDING";
 export type MailLogEntry = { id: number; kind: string; recipient: string; subject: string; status: MailStatus; attempts: number; createdAt: string; sentAt?: string | null; nextAttemptAt?: string | null; error?: string | null; campaignId?: number | null };

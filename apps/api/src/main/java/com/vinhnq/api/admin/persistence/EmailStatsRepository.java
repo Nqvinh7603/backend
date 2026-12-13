@@ -82,21 +82,23 @@ public class EmailStatsRepository {
 	}
 
 	/** Consent counts; {@code weekStarts} are Vietnam Mondays, oldest first. */
-	public EmailOverview.Audience audience(Instant weekAgo, List<LocalDate> weekStarts) {
+	public EmailOverview.Audience audience(Instant weekAgo, Instant monthAgo, List<LocalDate> weekStarts) {
 		long[] counts = jdbc.sql("""
 				select count(*) filter (where marketing_consent_at is not null) as consented,
 				       count(*) filter (where marketing_opt_out_at is not null) as opted_out,
-				       count(*) filter (where marketing_consent_at >= :weekAgo) as new_week
+				       count(*) filter (where marketing_consent_at >= :weekAgo) as new_week,
+				       count(*) filter (where status = 'ACTIVE') as active,
+				       count(*) filter (where status = 'ACTIVE' and marketing_consent_at is not null) as active_consented
 				from app_user
 				""")
 			.param("weekAgo", Timestamp.from(weekAgo))
-			.query((rs, n) -> new long[] { rs.getLong("consented"), rs.getLong("opted_out"), rs.getLong("new_week") })
+			.query((rs, n) -> new long[] { rs.getLong("consented"), rs.getLong("opted_out"), rs.getLong("new_week"),
+					rs.getLong("active"), rs.getLong("active_consented") })
 			.single();
-		List<EmailOverview.SourceCount> sources = jdbc.sql("""
-				select coalesce(marketing_consent_source, 'unknown') as source, count(*) as n
-				from app_user where marketing_consent_at is not null
-				group by 1 order by n desc, source
-				""").query((rs, n) -> new EmailOverview.SourceCount(rs.getString("source"), rs.getLong("n"))).list();
+		double rate = counts[3] == 0 ? 0 : (double) counts[4] / counts[3];
+		List<EmailOverview.SourceCount> sources = sources(null);
+		List<EmailOverview.SourceCount> sources7d = sources(weekAgo);
+		List<EmailOverview.SourceCount> sources30d = sources(monthAgo);
 		List<EmailOverview.WeekCount> weekly = jdbc.sql("""
 				select w.week_start, count(u.id) as n
 				from unnest(cast(:weeks as date[])) as w (week_start)
@@ -108,7 +110,20 @@ public class EmailStatsRepository {
 			.param("weeks", weekStarts.stream().map(LocalDate::toString).toArray(String[]::new))
 			.query((rs, n) -> new EmailOverview.WeekCount(rs.getObject("week_start", LocalDate.class), rs.getLong("n")))
 			.list();
-		return new EmailOverview.Audience(counts[0], counts[1], counts[2], sources, weekly);
+		return new EmailOverview.Audience(counts[0], counts[1], counts[2], counts[3], rate, sources, sources7d,
+				sources30d, weekly);
+	}
+
+	/** Current consents by source, all of them ({@code since} null) or given since {@code since}. */
+	private List<EmailOverview.SourceCount> sources(Instant since) {
+		return jdbc.sql("""
+				select coalesce(marketing_consent_source, 'unknown') as source, count(*) as n
+				from app_user where marketing_consent_at >= :since
+				group by 1 order by n desc, source
+				""")
+			.param("since", Timestamp.from(since == null ? Instant.EPOCH : since))
+			.query((rs, n) -> new EmailOverview.SourceCount(rs.getString("source"), rs.getLong("n")))
+			.list();
 	}
 
 	/** Newest first; {@code kinds} / {@code status} null = any. */
