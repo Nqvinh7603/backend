@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMenu } from "./menu-provider";
+import { parseMenu } from "./menu-parse";
 
 describe("parseMenu (GET /api/menu)", () => {
   it("Given a valid body, Then its items in order", () => {

@@ -32,7 +32,7 @@ import { localePath, type Locale, type Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
 import { viewerOf } from "@/features/access/audience";
 import { MenuProvider, useMenu } from "./menu-provider";
-import { activeKey, BADGE_LABELS, canSee, groupsFromMenu, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
+import { activeKey, BADGE_LABELS, canSee, groupsFromMenu, navGroups, stripLocale, type MenuApiItem, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SearchCommand } from "./search-command";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu, type UserMenuLabels } from "./user-menu";
@@ -41,7 +41,7 @@ export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLa
 
 // banner: dải thông báo do quản trị đặt (server đọc bản cache), đứng trên cùng vùng nội dung, không dính.
 // searchUrls: JSON tĩnh của bảng tìm, tải khi mở bảng lần đầu.
-type Props = { locale: Locale; labels: ShellLabels; searchUrls: string[]; questionTotal?: number; banner?: ReactNode; children: ReactNode };
+type Props = { locale: Locale; labels: ShellLabels; searchUrls: string[]; questionTotal?: number; menu?: MenuApiItem[] | null; banner?: ReactNode; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
 
@@ -65,7 +65,7 @@ const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password",
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
-      <MenuProvider>
+      <MenuProvider initialItems={props.menu}>
         {/* Nhịp "đang online": một lần cho cả app, chỉ khi đã đăng nhập và tab đang hiện. */}
         <PresenceHeartbeat />
         {/* Sự kiện trực tiếp (SSE): thanh toán xong, được mở Pro, đơn mới cho quản trị. */}

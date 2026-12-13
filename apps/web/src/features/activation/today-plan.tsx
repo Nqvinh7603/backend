@@ -2,7 +2,9 @@
 
 import { ArrowRight, Check, Flame } from "lucide-react";
 import Link from "next/link";
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TweenNumber } from "@/components/ui/tween-number";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { QuestionCard, QuestionLevel } from "@/features/interview/deck";
@@ -11,7 +13,7 @@ import { useHydrated, useNow, useProgress } from "@/features/progress/use-progre
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { sessionLevel } from "./session-plan";
-import { hasLittleProgress, PLAN_SIZE, todayPlan } from "./today-plan-model";
+import { hasLittleProgress, PLAN_SIZE, TODAY_PLAN_KEY, todayPlan } from "./today-plan-model";
 import { useWelcomeState } from "./use-welcome";
 import { welcomeStrings } from "./welcome-strings";
 
@@ -32,6 +34,15 @@ export function TodayPlan({ locale, decks }: { locale: Locale; decks: Record<Que
   const now = useNow();
   const little = isHydrated && hasLittleProgress(store.cards);
   const welcome = useWelcomeState(user && little ? user.id : undefined);
+  // Nhớ "lần này có thẻ" cho lần mở sau: head script đặt html[data-today-plan] trước khi vẽ, chỗ giữ sẵn của Hôm nay
+  // (HomeStart) vẽ thêm khung thẻ này, nên thẻ hiện ra không đẩy phần dưới xuống. Chỉ ghi khi đã biết chắc (đủ dữ liệu).
+  const isKnown = Boolean(user) && isHydrated && (!little || welcome !== undefined);
+  const isShown = Boolean(user) && little && welcome !== undefined;
+  useEffect(() => {
+    if (isKnown) rememberTodayPlan(isShown);
+  }, [isKnown, isShown]);
+  // Đang hỏi level đã chọn: giữ khung thẻ (chỉ hiện khi lần trước có thẻ), không để chỗ trống rồi chen vào.
+  if (user && little && welcome === undefined) return <TodayPlanSkeleton />;
   if (!user || !little || welcome === undefined) return null;
 
   const level = sessionLevel(welcome?.level);
@@ -85,6 +96,42 @@ export function TodayPlan({ locale, decks }: { locale: Locale; decks: Record<Que
             </Link>
           </Button>
         )}
+      </div>
+    </section>
+  );
+}
+
+
+function rememberTodayPlan(isShown: boolean) {
+  try {
+    if (isShown) localStorage.setItem(TODAY_PLAN_KEY, "1");
+    else localStorage.removeItem(TODAY_PLAN_KEY);
+  } catch {
+    // Không có localStorage (chế độ riêng tư): chỉ mất phần giữ chỗ, thẻ vẫn chạy.
+  }
+}
+
+// Khung thẻ lúc chưa biết dữ liệu, cùng chiều cao với thẻ thật (ba dòng chữ ở đầu, ba câu, một nút). CSS chỉ hiện nó khi
+// html[data-today-plan] (lần trước có thẻ), trong chỗ giữ sẵn của HomeStart.
+export function TodayPlanSkeleton() {
+  return (
+    <section aria-hidden="true" className="today-plan-reserve mb-8 border border-primary bg-card">
+      {/* flex-col: margin của các vạch không gộp nhau, nên cao đúng bằng ba dòng chữ của thẻ thật. */}
+      <div className="flex flex-col items-start px-5 pt-5 sm:px-6">
+        <Skeleton className="my-0.5 h-3 w-32" />
+        <Skeleton className="mt-2 mb-1 h-5 w-56 max-w-full" />
+        <Skeleton className="mt-[7px] mb-[3px] h-4 w-40" />
+      </div>
+      <ol className="mt-4 border-t border-border">
+        {[0, 1, 2].map((index) => (
+          <li key={index} className="flex items-center gap-4 border-b border-border px-5 py-3.5 last:border-b-0 sm:px-6">
+            <span className="size-7 shrink-0 bg-primary-light" />
+            <Skeleton className="my-0.5 h-4 flex-1" />
+          </li>
+        ))}
+      </ol>
+      <div className="border-t border-border px-5 py-4 sm:px-6">
+        <Skeleton className="h-10 w-44" />
       </div>
     </section>
   );

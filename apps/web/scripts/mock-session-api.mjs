@@ -11,6 +11,7 @@
 //   GET  /api/notebooks/entitlements  sổ tay đã mua: chủ site đủ cả bộ (trừ "valid-owner-nobooks-…": chưa mua gì); "valid-nb-<id>-…" có cuốn <id>; phiên khác rỗng
 //   POST /api/internal/pro/views  ghi lượt xem câu pro (cần X-Content-Token): 200 Pro, 429 daily_limit, 403 pro_required
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
+//   GET  /api/menu                menu sidebar của khách (như prod: Sổ tay, Kiểm tra trình độ đã ra mắt), layout đọc ở server
 //   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
 //   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
 //   POST /api/pro/trial/mock      buổi Phỏng vấn thử: 200 Pro, 403 pro_required (thành viên coi như hết lượt thử)
@@ -27,6 +28,22 @@ const landings = [];
 const MOCK_PLANS = [
   { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null } },
   { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
+];
+
+const menuItem = (key, group, labelVi, labelEn, path, icon) => ({ key, group, labelVi, labelEn, path, icon, badge: null, audience: "ALL", flag: null });
+export const GUEST_MENU = [
+  menuItem("today", "main", "Hôm nay", "Today", "/", "sun"),
+  menuItem("roadmap", "main", "Lộ trình", "Roadmap", "/roadmap/", "map"),
+  menuItem("posts", "main", "Bài viết", "Posts", "/posts/", "library-big"),
+  menuItem("interview", "main", "Phỏng vấn", "Interview", "/interview/", "messages-square"),
+  menuItem("notebook", "main", "Sổ tay", "Notebooks", "/notebooks/", "notebook-pen"),
+  menuItem("level-test", "main", "Kiểm tra trình độ", "Level test", "/level-test/", "gauge"),
+  menuItem("simulations", "main", "Mô phỏng", "Simulations", "/architecture/", "network"),
+  menuItem("exercises", "main", "Bài tập", "Exercises", "/project/", "code-2"),
+  menuItem("resources", "main", "Kho tài nguyên", "Resources", "/resources/", "book-marked"),
+  menuItem("progress", "mine", "Tiến độ", "Progress", "/me/", "trending-up"),
+  menuItem("saved", "mine", "Đã lưu", "Saved", "/me/saved/", "bookmark"),
+  menuItem("leaderboard", "mine", "Bảng xếp hạng", "Leaderboard", "/leaderboard/", "trophy"),
 ];
 
 const port = Number(process.argv[2] ?? process.env.MOCK_API_PORT ?? 4790);
@@ -172,6 +189,10 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   // Bảng giá công khai (/pro): không cần phiên.
+  if (url.pathname === "/api/menu") {
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ items: GUEST_MENU }));
+    return;
+  }
   if (url.pathname === "/api/pro/plans") {
     response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ paymentsEnabled: true, plans: MOCK_PLANS }));
     return;

@@ -7,8 +7,8 @@ import { HomeHeroActions, HomeStart } from "@/features/home/home-start";
 import { GradeSheet, HomeStrip, LearningWays, SectionHead, TopicTiles } from "@/features/home/home-sections";
 import { OnboardingChecklist } from "@/features/activation/onboarding-checklist";
 import { pickSessionCards } from "@/features/activation/session-plan";
-import { TodayPlan } from "@/features/activation/today-plan";
-import { DailyChallengeCard } from "@/features/challenge/daily-challenge-card";
+import { TodayPlan, TodayPlanSkeleton } from "@/features/activation/today-plan";
+import { DailyChallengeCard, DailyChallengeSkeleton } from "@/features/challenge/daily-challenge-card";
 import { TodayBoard } from "@/features/home/today";
 import { StudyingNow } from "@/features/presence/studying-now";
 import { getGroupSummaries, getQuestionDeck, interviewTotal, questionHref } from "@/features/interview/server/catalog";
@@ -45,6 +45,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   // "Hôm nay của bạn: 3 câu" (thành viên ít tiến độ): vài câu free mỗi level, chỉ tiêu đề; trình duyệt bỏ câu đã học.
   const planDecks = { junior: pickSessionCards(deck, "junior", 12), mid: pickSessionCards(deck, "mid", 12), senior: pickSessionCards(deck, "senior", 12) };
   const postTitles = Object.fromEntries(posts.map((post) => [post.slug, post.title]));
+  const todayLabs = labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }));
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
 
@@ -69,13 +70,21 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         </div>
         <HomeStrip locale={lang} notebookFrom={notebookFrom === null ? null : formatVnd(notebookFrom)} />
       </section>
-      <HomeStart>
+      <HomeStart
+        reserve={
+          <div className="mt-8">
+            <TodayPlanSkeleton />
+            <DailyChallengeSkeleton locale={lang} />
+            <TodayBoard locale={lang} postTitles={postTitles} labs={todayLabs} questionTotal={questionTotal} />
+          </div>
+        }
+      >
         <div className="mt-8">
           <TodayPlan locale={lang} decks={planDecks} />
           <ConsentPrompt locale={lang} />
           <OfferCard locale={lang} />
           <DailyChallengeCard locale={lang} />
-          <TodayBoard locale={lang} postTitles={postTitles} labs={labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }))} questionTotal={questionTotal} />
+          <TodayBoard locale={lang} postTitles={postTitles} labs={todayLabs} questionTotal={questionTotal} />
         </div>
       </HomeStart>
       <TopicTiles locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id) }))} />
