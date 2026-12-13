@@ -91,6 +91,32 @@ class ClaudeOttoModelTest {
 	}
 
 	@Test
+	void givenSiteFacts_whenSystemBuilt_thenRulesThenFactsWithTheCacheBreakpointOnTheLastBlock() {
+		OttoPrompt.Request plain = request(List.of());
+		OttoPrompt.Request withFacts = new OttoPrompt.Request("vi", List.of(), plain.sources(), plain.question(),
+				"- Pro 1 tháng: 39.000đ");
+
+		assertThat(ClaudeOttoModel.system(plain)).hasSize(1).allSatisfy(b -> assertThat(b.cacheControl()).isPresent());
+		List<com.anthropic.models.messages.TextBlockParam> blocks = ClaudeOttoModel.system(withFacts);
+		assertThat(blocks).hasSize(2);
+		assertThat(blocks.get(0).text()).isEqualTo(OttoPrompt.SYSTEM);
+		assertThat(blocks.get(0).cacheControl()).isEmpty();
+		assertThat(blocks.get(1).text()).startsWith("<site_facts>").contains("39.000đ").endsWith("</site_facts>");
+		assertThat(blocks.get(1).cacheControl()).isPresent();
+	}
+
+	@Test
+	void givenQuestions_whenCheckedForSiteTopics_thenPlansQuotasAndStudyQuestionsMatchButTechOnesDoNot() {
+		assertThat(com.vinhnq.api.aiinterview.domain.SiteQuestion.about("Pro khác bản miễn phí chỗ nào?")).isTrue();
+		assertThat(com.vinhnq.api.aiinterview.domain.SiteQuestion.about("gia goi pro bao nhieu")).isTrue();
+		assertThat(com.vinhnq.api.aiinterview.domain.SiteQuestion.about("Mình nên bắt đầu ôn từ đâu?")).isTrue();
+		assertThat(com.vinhnq.api.aiinterview.domain.SiteQuestion.about("What does Max include?")).isTrue();
+		assertThat(com.vinhnq.api.aiinterview.domain.SiteQuestion.about("Transactional gọi trong cùng class sao không chạy?"))
+			.isFalse();
+		assertThat(com.vinhnq.api.aiinterview.domain.SiteQuestion.about("Công thức nấu phở zzqqxxyy ngon nhất")).isFalse();
+	}
+
+	@Test
 	void givenAQuestion_whenTurnedIntoSearchWords_thenOperatorsAndQuestionWordsAreDropped() {
 		assertThat(SearchTerms.orQuery("ACID là gì? & | ! :* (index)")).isEqualTo("acid | index");
 		assertThat(SearchTerms.orQuery("là gì?")).isEmpty();

@@ -48,6 +48,9 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	@Autowired
 	OttoPurgeJob purge;
 
+	@Autowired
+	com.vinhnq.api.pro.application.PaymentService payments;
+
 	private String topic;
 
 	private String keyword;
@@ -175,6 +178,24 @@ class OttoChatApiTest extends IntegrationTestSupport {
 		verify(model, never()).stream(any(), any());
 		assertThat(jdbc.queryForObject("select outcome from otto_message order by id desc limit 1", String.class))
 			.isEqualTo("NO_SOURCE");
+	}
+
+	@Test
+	void givenASiteQuestionWithNoMatchingContent_whenAsking_thenTheModelGetsLiveSiteFacts() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		setFlag("level_test", "EVERYONE");
+		AppUser member = existingUser();
+
+		String body = stream(member, "Pro khác bản miễn phí chỗ nào?");
+
+		OttoPrompt.Request sent = sentRequest();
+		assertThat(sent.facts()).contains("Hỏi Otto", "Miễn phí 5, Pro 30, Max 100", "/pro/chinh-sach/", "/level-test/",
+				"/me/plan/");
+		payments.publicOffers()
+			.forEach(o -> assertThat(sent.facts()).contains(o.plan().nameVi(),
+					java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("vi-VN"))
+						.format(o.plan().priceVnd()) + "đ"));
+		assertThat(body).contains("event:delta", "\"noSource\":false");
 	}
 
 	@Test

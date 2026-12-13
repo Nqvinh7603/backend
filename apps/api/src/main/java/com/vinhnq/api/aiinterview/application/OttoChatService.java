@@ -4,6 +4,7 @@ import com.vinhnq.api.aiinterview.domain.AiInterviewException;
 import com.vinhnq.api.aiinterview.domain.AiTier;
 import com.vinhnq.api.aiinterview.domain.ModelReply;
 import com.vinhnq.api.aiinterview.domain.OttoPrompt;
+import com.vinhnq.api.aiinterview.domain.SiteQuestion;
 import com.vinhnq.api.aiinterview.persistence.AiUsageRepository;
 import com.vinhnq.api.aiinterview.persistence.OttoMessageRepository;
 import com.vinhnq.api.content.application.ContentReferences;
@@ -53,13 +54,15 @@ public class OttoChatService {
 
 	private final OttoProperties props;
 
+	private final OttoSiteFacts facts;
+
 	private final Clock clock;
 
 	private final TransactionTemplate tx;
 
 	OttoChatService(AiUsageRepository usage, OttoMessageRepository messages, ContentReferences references,
-			EntitlementService entitlements, OttoChatModel model, AiProperties ai, OttoProperties props, Clock clock,
-			PlatformTransactionManager transactions) {
+			EntitlementService entitlements, OttoChatModel model, AiProperties ai, OttoProperties props,
+			OttoSiteFacts facts, Clock clock, PlatformTransactionManager transactions) {
 		this.usage = usage;
 		this.messages = messages;
 		this.references = references;
@@ -67,6 +70,7 @@ public class OttoChatService {
 		this.model = model;
 		this.ai = ai;
 		this.props = props;
+		this.facts = facts;
 		this.clock = clock;
 		this.tx = new TransactionTemplate(transactions);
 	}
@@ -118,14 +122,16 @@ public class OttoChatService {
 			usage.touchChatRate(userId, now);
 		});
 		return new Prepared(userId, tier, new OttoPrompt.Request(language, turns, sources(tier, language, question, turns),
-				question));
+				question, facts.text(language)));
 	}
 
 	public Result answer(Prepared p, Consumer<String> onText) {
 		OttoPrompt.Request request = p.request();
 		int limit = props.messagesPerDay(p.tier());
 		String sourceList = request.sources().stream().map(OttoPrompt.Source::href).collect(Collectors.joining(" "));
-		if (request.sources().isEmpty()) {
+		// No matching question and nothing about SteelReed itself: the fixed reply, no API call. A site question
+		// ("what does Pro include?") goes to the model, which answers it from the site facts.
+		if (request.sources().isEmpty() && !SiteQuestion.about(request.question())) {
 			String reply = "en".equals(request.lang())
 					? "SteelReed has no article on this topic yet. Try a question about Java, Spring, databases or system design."
 					: "SteelReed chưa có bài về chủ đề này. Bạn thử hỏi về Java, Spring, cơ sở dữ liệu hay thiết kế hệ thống nhé.";

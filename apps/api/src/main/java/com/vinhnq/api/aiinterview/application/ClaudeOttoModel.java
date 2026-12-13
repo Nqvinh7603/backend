@@ -83,10 +83,7 @@ class ClaudeOttoModel implements OttoChatModel {
 		MessageCreateParams.Builder b = MessageCreateParams.builder()
 			.model(props.model())
 			.maxTokens(props.maxTokens())
-			.systemOfTextBlockParams(List.of(TextBlockParam.builder()
-				.text(OttoPrompt.SYSTEM)
-				.cacheControl(CacheControlEphemeral.builder().build())
-				.build()))
+			.systemOfTextBlockParams(system(request))
 			.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(props.effort())).build());
 		for (OttoPrompt.Turn turn : request.history()) {
 			if (turn.user()) {
@@ -97,6 +94,19 @@ class ClaudeOttoModel implements OttoChatModel {
 			}
 		}
 		return b.addUserMessage(OttoPrompt.user(request)).build();
+	}
+
+	/**
+	 * The fixed rules, then the site facts when there are any; the cache breakpoint sits on the last block, so both are
+	 * cached together (the facts only change with a price, a quota or a launch).
+	 */
+	static List<TextBlockParam> system(OttoPrompt.Request request) {
+		CacheControlEphemeral cache = CacheControlEphemeral.builder().build();
+		if (request.facts() == null || request.facts().isBlank()) {
+			return List.of(TextBlockParam.builder().text(OttoPrompt.SYSTEM).cacheControl(cache).build());
+		}
+		return List.of(TextBlockParam.builder().text(OttoPrompt.SYSTEM).build(),
+				TextBlockParam.builder().text(OttoPrompt.facts(request.facts())).cacheControl(cache).build());
 	}
 
 	/** Branch on stop_reason before reading content (a refusal can come with empty or partial text). */
