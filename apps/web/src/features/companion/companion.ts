@@ -59,6 +59,31 @@ export function markNudged(storage: Storage | undefined) {
   }
 }
 
+// Trang câu hỏi có khung "Thử AI chấm câu này" đang chờ (13/12/2026): Otto gợi ý thử AI chấm, một lần mỗi phiên, kể cả khi
+// lời nhắc chung đã dùng ở trang khác (khoá riêng). Gợi ý này đi trước lời nhắc chung.
+export const AI_NUDGE_KEY = "companion-ai-nudged";
+
+export type NudgeKind = "ai" | "generic";
+
+export function pickNudge(storage: Storage | undefined, aiCardReady: boolean): NudgeKind | null {
+  if (storage === undefined) return null;
+  try {
+    if (aiCardReady && storage.getItem(AI_NUDGE_KEY) !== "1") return "ai";
+  } catch {
+    return null;
+  }
+  return canNudge(storage) ? "generic" : null;
+}
+
+export function markAiNudged(storage: Storage | undefined) {
+  try {
+    storage?.setItem(AI_NUDGE_KEY, "1");
+    storage?.setItem(NUDGE_KEY, "1");
+  } catch {
+    // Trình duyệt chặn lưu trữ.
+  }
+}
+
 // Câu nhắc: hai câu cố định, thêm tên thử thách hôm nay khi có; pick ∈ [0, 1) (Math.random gọi trong effect, không trong render).
 export function nudgeLine(lines: readonly string[], challengeLine: string | undefined, pick: number): string {
   const all = challengeLine ? [...lines, challengeLine] : [...lines];

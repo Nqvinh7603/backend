@@ -300,6 +300,117 @@ class AiInterviewApiTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/ai-interview/sessions/" + id).with(signedInAs(member))).andExpect(status().isNotFound());
 	}
 
+	// --- "Thử AI chấm câu này" (question page) ------------------------------------------------------------------
+
+	@Test
+	void givenAFreeMember_whenGradingAFreeQuestionFromItsPage_thenGradedAsAFinishedOneQuestionSessionAndCounted()
+			throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		AppUser member = existingUser();
+
+		gradeQuestion(member, topic + "-free1", "Atomicity: tất cả hoặc không.").andExpect(status().isOk())
+			.andExpect(jsonPath("$.items.length()").value(1))
+			.andExpect(jsonPath("$.items[0].slug").value(topic + "-free1"))
+			.andExpect(jsonPath("$.items[0].grade.score").value(8))
+			.andExpect(jsonPath("$.items[0].grade.followUp").value("Tắt fsync lúc commit thì sao?"))
+			.andExpect(jsonPath("$.topic").value(topic))
+			.andExpect(jsonPath("$.level").value("junior"))
+			.andExpect(jsonPath("$.tier").value("FREE"))
+			.andExpect(jsonPath("$.finishedAt").exists());
+		ArgumentCaptor<GradingPrompt.Request> sent = ArgumentCaptor.forClass(GradingPrompt.Request.class);
+		verify(model).grade(sent.capture(), anyString());
+		assertThat(sent.getValue().reference()).isEqualTo("Reference of " + topic + "-free1");
+
+		mvc.perform(get("/api/ai-interview/status").with(signedInAs(member)))
+			.andExpect(jsonPath("$.answersUsed").value(1));
+		mvc.perform(get("/api/ai-interview/sessions").with(signedInAs(member)))
+			.andExpect(jsonPath("$.length()").value(1))
+			.andExpect(jsonPath("$[0].questions").value(1))
+			.andExpect(jsonPath("$[0].answered").value(1));
+		assertThat(jdbc.queryForObject("select count(*) from ai_call where user_id = ? and outcome = 'OK'",
+				Integer.class, member.id())).isEqualTo(1);
+	}
+
+	@Test
+	void givenAFreeMember_whenGradingAProOrProOnlyQuestion_then403ProRequiredNothingSentOrCreatedButAProMayGradeIt()
+			throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		AppUser member = existingUser();
+
+		gradeQuestion(member, topic + "-pro1", "Một câu trả lời.").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		gradeQuestion(member, topic + "-proonly", "Một câu trả lời.").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		verify(model, never()).grade(any(), anyString());
+		assertThat(sessionsOf(member)).isZero();
+
+		AppUser pro = proUser();
+		gradeQuestion(pro, topic + "-proonly", "Một câu trả lời.").andExpect(status().isOk())
+			.andExpect(jsonPath("$.tier").value("PRO"));
+	}
+
+	@Test
+	void givenHiddenUnknownOrUnreferencedQuestions_whenGraded_then404WithoutACallOrASession() throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		AppUser member = existingUser();
+
+		gradeQuestion(member, topic + "-hidden", "Một câu trả lời.").andExpect(status().isNotFound());
+		gradeQuestion(member, topic + "-nope", "Một câu trả lời.").andExpect(status().isNotFound());
+		gradeQuestion(member, topic + "-noref", "Một câu trả lời.").andExpect(status().isNotFound());
+		gradeQuestion(member, topic + "-free1", " ").andExpect(status().isBadRequest());
+		verify(model, never()).grade(any(), anyString());
+		assertThat(sessionsOf(member)).isZero();
+	}
+
+	@Test
+	void givenTheModelRefuses_whenGradingFromTheQuestionPage_then422NoQuotaUsedAndTheRetryReusesTheSameSession()
+			throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		AppUser member = existingUser();
+		when(model.grade(any(), anyString()))
+			.thenReturn(new ModelReply(ModelReply.Outcome.REFUSED, null, new TokenUsage(500, 0, 0, 0), "bio", "m"));
+
+		gradeQuestion(member, topic + "-free1", "Một câu trả lời.").andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.error").value("ai_refused"));
+		mvc.perform(get("/api/ai-interview/status").with(signedInAs(member)))
+			.andExpect(jsonPath("$.answersUsed").value(0));
+
+		freeRate(member);
+		when(model.grade(any(), anyString()))
+			.thenReturn(new ModelReply(ModelReply.Outcome.OK, GOOD, USAGE, null, "m"));
+		gradeQuestion(member, topic + "-free1", "Một câu trả lời.").andExpect(status().isOk());
+		assertThat(sessionsOf(member)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from ai_call where user_id = ?", Integer.class, member.id()))
+			.isEqualTo(2);
+	}
+
+	@Test
+	void givenQuotaUsedPausedFlagOffOrAGuest_whenGradingFromTheQuestionPage_thenRefusedWithoutACall()
+			throws Exception {
+		AppUser member = existingUser();
+		gradeQuestion(member, topic + "-free1", "Một câu trả lời.").andExpect(status().isNotFound());
+		mvc.perform(post("/api/ai-interview/questions/" + topic + "-free1/answer").with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"lang\":\"vi\",\"answer\":\"x y\"}")).andExpect(status().isUnauthorized());
+
+		setFlag("ai_interview", "MEMBER");
+		for (int i = 0; i < 2; i++) {
+			jdbc.update("""
+					insert into ai_call (user_id, model, kind, outcome, local_day, local_month)
+					values (?, 'm', 'ANSWER', 'OK', (now() at time zone 'Asia/Ho_Chi_Minh')::date,
+					        date_trunc('month', now() at time zone 'Asia/Ho_Chi_Minh')::date)""", member.id());
+		}
+		gradeQuestion(member, topic + "-free1", "Một câu trả lời.").andExpect(status().isTooManyRequests())
+			.andExpect(jsonPath("$.error").value("ai_quota"));
+
+		AppUser other = existingUser();
+		jdbc.update("update ai_control set paused = true");
+		gradeQuestion(other, topic + "-free1", "Một câu trả lời.").andExpect(status().isServiceUnavailable())
+			.andExpect(jsonPath("$.error").value("ai_paused"));
+		verify(model, never()).grade(any(), anyString());
+		assertThat(sessionsOf(member) + sessionsOf(other)).isZero();
+	}
+
 	@Test
 	void givenTheWebPushesReferences_whenHashesAsked_thenOnlyChangedOnesAreWritten() throws Exception {
 		String slug = topic + "-pushed";
@@ -362,6 +473,18 @@ class AiInterviewApiTest extends IntegrationTestSupport {
 			.with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"answer\":\"" + text + "\"}"));
+	}
+
+	private ResultActions gradeQuestion(AppUser user, String slug, String text) throws Exception {
+		return mvc.perform(post("/api/ai-interview/questions/" + slug + "/answer").with(signedInAs(user))
+			.with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"lang\":\"vi\",\"answer\":\"" + text + "\"}"));
+	}
+
+	private int sessionsOf(AppUser user) {
+		return jdbc.queryForObject("select count(*) from ai_interview_session where user_id = ?", Integer.class,
+				user.id());
 	}
 
 	/** Lets the next call through the 5 s spacing (as if 5 s had passed). */

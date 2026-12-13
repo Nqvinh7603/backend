@@ -373,7 +373,9 @@ body:has([data-board]) .shell-content > footer { display: none; }
    Ẩn ở màn làm bài, trình đọc câu hỏi và bảng kanban (màn công cụ toàn khung, có thanh riêng). Hiện nhẹ một lần mỗi phiên. */
 .companion { bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem); }
 @media (min-width: 64rem) { .companion { bottom: 1.5rem; } }
-body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion, body:has([data-board]) .companion { display: none; }
+body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion:not([data-ai-nudge]), body:has([data-board]) .companion { display: none; }
+/* Trình đọc câu hỏi: Otto chỉ hiện lúc gợi ý "Thử để AI chấm câu bạn vừa đọc?" (companion-widget.tsx), đứng trên thanh Câu trước / Câu sau (h-16). */
+body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem); }
 @media (prefers-reduced-motion: no-preference) {
   .companion-enter { animation: companion-enter 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) 0.8s both; }
 }

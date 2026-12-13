@@ -13,7 +13,8 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { AskOttoChat, OTTO_ICON_BUTTON } from "./ask-otto-chat";
 import { useTodayChallenge } from "./use-today-challenge";
-import { canNudge, companionActions, dayPart, hasNewChallenge, isHiddenRoute, markChallengeSeen, markNudged, NUDGE_IDLE_MS, nudgeLine, openTarget, pickDaily, shouldAnimateEntrance, type DayPart } from "./companion";
+import { focusAiCard, useAiCardReady } from "@/features/ai-interview/card-signal";
+import { companionActions, dayPart, hasNewChallenge, isHiddenRoute, markAiNudged, markChallengeSeen, markNudged, NUDGE_IDLE_MS, nudgeLine, openTarget, pickDaily, pickNudge, shouldAnimateEntrance, type DayPart, type NudgeKind } from "./companion";
 import { FeedbackDialog } from "./feedback-dialog";
 import { installErrorRing } from "./feedback";
 import { Mascot } from "./mascot";
@@ -87,23 +88,28 @@ function Companion({ locale }: { locale: Locale }) {
   }, [isOpen, challenge]);
 
   // Lời nhắc: đứng yên NUDGE_IDLE_MS trên trang thì Otto nói một câu, một lần mỗi phiên (sessionStorage), tự ẩn sau 12 s.
-  const [nudge, setNudge] = useState<string | null>(null);
+  // Trang câu hỏi có khung "Thử AI chấm câu này" đang chờ: câu nhắc là gợi ý thử AI chấm, bấm thì cuộn tới khung (Otto vốn ẩn
+  // trong trình đọc câu hỏi, chỉ hiện lúc nói câu này: globals.css [data-ai-nudge]).
+  const aiCardReady = useAiCardReady();
+  const [nudge, setNudge] = useState<{ text: string; kind: NudgeKind } | null>(null);
   const challengeLine = challenge ? t.nudgeChallenge(challengeTitle(challenge, locale)) : undefined;
-  const nudgeState = useRef({ isOpen, challengeLine });
+  const nudgeState = useRef({ isOpen, challengeLine, aiCardReady });
   useEffect(() => {
-    nudgeState.current = { isOpen, challengeLine };
-  }, [isOpen, challengeLine]);
+    nudgeState.current = { isOpen, challengeLine, aiCardReady };
+  }, [isOpen, challengeLine, aiCardReady]);
   useEffect(() => {
     const session = sessionStore();
-    if (!canNudge(session)) return;
+    if (!pickNudge(session, aiCardReady)) return;
     let idle = 0;
     let hide = 0;
     const arm = () => {
       window.clearTimeout(idle);
       idle = window.setTimeout(() => {
-        if (document.hidden || nudgeState.current.isOpen || !canNudge(session)) return arm();
-        markNudged(session);
-        setNudge(nudgeLine(t.nudges, nudgeState.current.challengeLine, Math.random()));
+        const kind = pickNudge(session, nudgeState.current.aiCardReady);
+        if (document.hidden || nudgeState.current.isOpen || !kind) return arm();
+        if (kind === "ai") markAiNudged(session);
+        else markNudged(session);
+        setNudge({ kind, text: kind === "ai" ? t.nudgeAiCard : nudgeLine(t.nudges, nudgeState.current.challengeLine, Math.random()) });
         hide = window.setTimeout(() => setNudge(null), 12_000);
         events.forEach((name) => window.removeEventListener(name, arm));
       }, NUDGE_IDLE_MS);
@@ -116,14 +122,22 @@ function Companion({ locale }: { locale: Locale }) {
       window.clearTimeout(hide);
       events.forEach((name) => window.removeEventListener(name, arm));
     };
-  }, [t.nudges]);
+  }, [t.nudges, t.nudgeAiCard, aiCardReady]);
+
+  // Otto hiện trong trình đọc câu hỏi chỉ từ lúc nói gợi ý AI cho tới khi bóng nói và bảng của Otto đều đóng.
+  const [isAiVisible, setAiVisible] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- theo bóng nói / bảng, không phải dữ liệu render.
+    if (nudge?.kind === "ai") setAiVisible(true);
+    else if (!nudge && !isOpen) setAiVisible(false);
+  }, [nudge, isOpen]);
 
   const close = () => setOpen(false);
   const menu = <OttoMenu locale={locale} onClose={close} />;
 
   return (
     <Popover open={isOpen && !isSheet} onOpenChange={setOpen} modal>
-      <div className={cn("companion fixed right-4 z-30 flex flex-col items-center gap-2 print:hidden lg:right-6", isEntering && "companion-enter")}>
+      <div data-ai-nudge={isAiVisible ? "" : undefined} className={cn("companion fixed right-4 z-30 flex flex-col items-center gap-2 print:hidden lg:right-6", isEntering && "companion-enter")}>
         <button
           type="button"
           onClick={() => openFeedback("BUG")}
@@ -140,11 +154,12 @@ function Companion({ locale }: { locale: Locale }) {
                 type="button"
                 onClick={() => {
                   setNudge(null);
-                  setOpen(true);
+                  if (nudge.kind === "ai") focusAiCard();
+                  else setOpen(true);
                 }}
                 className="min-w-0 cursor-pointer text-left wrap-anywhere hover:underline"
               >
-                {nudge}
+                {nudge.text}
               </button>
               <button type="button" onClick={() => setNudge(null)} aria-label={t.dismiss} title={t.dismiss} className="flex size-6 shrink-0 cursor-pointer items-center justify-center text-muted-foreground hover:bg-item-hover hover:text-foreground">
                 <X className="size-3.5" aria-hidden="true" />

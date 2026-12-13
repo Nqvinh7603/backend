@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { AiGradeCard } from "@/features/ai-interview/ai-grade-card";
 import { AnswerHtml } from "@/features/interview/answer-html";
 import { FocusReader } from "@/features/interview/focus-reader";
 import { QuestionHeader } from "@/features/interview/question-header";
@@ -88,6 +89,8 @@ export default async function QuestionPreviewPage({ params }: PageProps<"/[lang]
         <div className="mt-10">
           {answer.short ? <AnswerHtml variant="page" answer={{ short: answer.short, details: "", tips: "" }} labels={{ short: text.short }} /> : <p className="text-ui text-muted-foreground">{text.noAnswer}</p>}
         </div>
+        {/* "Thử AI chấm câu này": khách thấy lời mời đăng nhập, quay lại đúng câu (khi AI chấm đã mở cho thành viên). */}
+        <AiGradeCard locale={lang} slug={question.slug} access={question.access} variant="guest" backHref={href(question.slug)} className="mt-10" />
         <section aria-labelledby="guest-more" className="mt-10 border border-border bg-card p-5 sm:p-6">
           <h2 id="guest-more" className="text-subhead text-foreground">
             {text.guestTitle}

@@ -21,7 +21,7 @@ type Topic = { id: string; title: string };
 
 const SELECT = "sm:w-60";
 
-function errorText(t: AiInterviewStrings, cause: unknown) {
+export function errorText(t: AiInterviewStrings, cause: unknown) {
   if (cause instanceof ApiError && cause.code && t.errors[cause.code]) return t.errors[cause.code];
   if (cause instanceof ApiError && cause.status === 400) return cause.message;
   return t.errors.generic;
@@ -253,7 +253,7 @@ function SessionView({ locale, t, session, tier, maxChars, onItem, onError, onFi
   );
 }
 
-function AnswerBox({ t, maxChars, label, onSubmit, onError }: { t: AiInterviewStrings; maxChars: number; label?: string; onSubmit: (answer: string) => Promise<void>; onError: (message: string | null) => void }) {
+export function AnswerBox({ t, maxChars, label, rows = 7, onSubmit, onError }: { t: AiInterviewStrings; maxChars: number; label?: string; rows?: number; onSubmit: (answer: string) => Promise<void>; onError: (message: string | null) => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit() {
@@ -269,7 +269,7 @@ function AnswerBox({ t, maxChars, label, onSubmit, onError }: { t: AiInterviewSt
   }
   return (
     <div className="grid gap-2">
-      <Textarea aria-label={label ?? t.placeholder} placeholder={t.placeholder} value={text} maxLength={maxChars} rows={7} onChange={(event) => setText(event.target.value)} disabled={busy} />
+      <Textarea aria-label={label ?? t.placeholder} placeholder={t.placeholder} value={text} maxLength={maxChars} rows={rows} onChange={(event) => setText(event.target.value)} disabled={busy} />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-meta text-muted-foreground tabular-nums">{t.chars(text.length, maxChars)}</span>
         <Button type="button" onClick={() => void submit()} disabled={busy || text.trim().length < 2}>
@@ -280,7 +280,7 @@ function AnswerBox({ t, maxChars, label, onSubmit, onError }: { t: AiInterviewSt
   );
 }
 
-function GradeView({ t, grade, compact }: { t: AiInterviewStrings; grade: Grade; compact?: boolean }) {
+export function GradeView({ t, grade, compact }: { t: AiInterviewStrings; grade: Grade; compact?: boolean }) {
   return (
     <div className="grid gap-3">
       <p className="flex items-center gap-3">

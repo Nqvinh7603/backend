@@ -64,6 +64,15 @@ public enum FunnelEvent {
 	STARTER_MAIL_SENT,
 	/** From the browser: a member opened a link of that mail (detail = day1 | day3). */
 	STARTER_MAIL_CLICKED,
+	/**
+	 * Not a funnel step, from the browser (13/12/2026): the "Thử AI chấm câu này" card of a question page was shown to a
+	 * member (detail = free | pro | max).
+	 */
+	AI_CARD_VIEWED,
+	/** From the browser: an answer was sent from that card (detail = the member's AI tier, lower case). */
+	AI_CARD_SUBMITTED,
+	/** From the browser: the card's upsell was clicked (detail = quota | question | follow_up). */
+	AI_CARD_UPSELL_CLICKED,
 	/** A member was active again on the Vietnam day after the one they signed up on (recorded by an hourly job). */
 	RETURNED_DAY2;
 
@@ -77,7 +86,8 @@ public enum FunnelEvent {
 		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
 				|| this == CHECKOUT_PLAN_SELECTED || this == CHECKOUT_QR_SHOWN || this == CHECKOUT_COPIED
 				|| this == CHECKOUT_LEFT || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
-				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED;
+				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED
+				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

@@ -73,6 +73,18 @@ class AiInterviewController {
 		return noStore(ItemBody.of(service.answer(userId, uuid(id), position, body == null ? null : body.answer())));
 	}
 
+	@Operation(summary = "Grade one answer to a question page's question, recorded as a one-question session")
+	@PostMapping("/api/ai-interview/questions/{slug}/answer")
+	ResponseEntity<SessionBody> gradeQuestion(Authentication authentication, @PathVariable String slug,
+			@RequestBody QuestionAnswerBody body) {
+		long userId = allowed(authentication);
+		if (!slug.matches("[a-z0-9-]{1,200}")) {
+			throw new NotFoundException("No such question");
+		}
+		QuestionAnswerBody b = body == null ? new QuestionAnswerBody(null, null) : body;
+		return noStore(SessionBody.of(service.gradeQuestion(userId, b.lang(), slug, b.answer())));
+	}
+
 	@Operation(summary = "Answer the follow-up question (once), graded briefly")
 	@PostMapping("/api/ai-interview/sessions/{id}/items/{position}/follow-up")
 	ResponseEntity<ItemBody> followUp(Authentication authentication, @PathVariable String id,
@@ -127,6 +139,10 @@ class AiInterviewController {
 	}
 
 	record AnswerBody(String answer) {
+	}
+
+	/** @param lang vi | en (the page's locale) */
+	record QuestionAnswerBody(String lang, String answer) {
 	}
 
 	record GradeBody(int score, boolean passed, List<String> covered, List<String> missing, List<String> mistakes,
