@@ -13,16 +13,18 @@ name=aws-sbx-test-$$
 vol=aws-sbx-io-$$
 job=$(mktemp -d)
 cleanup() {
-	docker rm -f "$name" >/dev/null 2>&1 || true
+	docker rm -f "$name" "$name-io" >/dev/null 2>&1 || true
 	docker volume rm -f "$vol" >/dev/null 2>&1 || true
 	rm -rf "$job"
 }
 trap cleanup EXIT
-# The runner's view of the slot directory.
-io() { docker run --rm -i --network none --user 1501:1500 -v "$vol:/io" alpine:3.24 sh -c "umask 007; $1"; }
+# The runner's view of the slot directory: a long-lived holder keeps the tmpfs volume mounted (as the runner container
+# does in compose). Without it the volume is unmounted, and the result lost, as soon as the one-job sandbox exits.
+io() { docker exec -i --user 1501:1500 "$name-io" sh -c "umask 007; $1"; }
 elapsed() { echo $(( ($(date +%s%N) - $1) / 1000000 )); }
 
 docker volume create --driver local --opt type=tmpfs --opt device=tmpfs --opt o=size=8m,uid=0,gid=1500,mode=2770 "$vol" >/dev/null
+docker run -d --name "$name-io" --network none -v "$vol:/io" alpine:3.24 sleep 3600 >/dev/null
 docker run -d --name "$name" --network none --read-only --user 0:1500 --cap-drop ALL \
 	--cap-add SETUID --cap-add SETGID --cap-add KILL --security-opt no-new-privileges:true --ipc private \
 	--pids-limit 256 --memory 1152m --memory-swap 1152m --cpus 1 --cpu-shares 256 --ulimit core=0 \
@@ -64,5 +66,5 @@ for i in $(seq 1 "$n"); do
 	io "cat /io/result/p$i.out 2>/dev/null; if [ -s /io/result/p$i.err ]; then echo '-- p$i.err'; cat /io/result/p$i.err; fi" || true
 done
 echo "== container"
-docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' "$name" || true
+timeout 5 docker stats --no-stream --format '{{.MemUsage}} {{.CPUPerc}}' "$name" || true
 docker logs "$name" 2>&1 | tail -3
