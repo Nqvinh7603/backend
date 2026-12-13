@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { activationLines, communityLine, funnelLines, lastDays, levelTestLines, rate, type FunnelReport } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, lastDays, levelTestLines, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
+  it("Given exit-survey answers, Then one line per reason in a fixed order, zero when nobody chose it", () => {
+    const report = { steps: [], daily: [], details: [{ event: "checkout_exit_reason", detail: "no_trust", last7: 2, last30: 5 }, { event: "checkout_left", detail: "qr", last7: 9, last30: 9 }] };
+    expect(exitReasonLines(report)).toEqual([
+      { reason: "expensive", last7: 0, last30: 0 },
+      { reason: "not_now", last7: 0, last30: 0 },
+      { reason: "no_trust", last7: 2, last30: 5 },
+      { reason: "payment_error", last7: 0, last30: 0 },
+      { reason: "other", last7: 0, last30: 0 },
+    ]);
+  });
+
   it("Given counts, Then the step-to-step rate is rounded and empty steps have no rate", () => {
     expect(rate(3, 12)).toBe(25);
     expect(rate(1, 0)).toBeNull();

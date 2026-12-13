@@ -13,7 +13,7 @@
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
 //   GET  /api/shares/<mã>         thẻ kết quả: lvlfree… bản miễn phí (chỉ mảng yếu nhất), deleted… đã xoá (410), khác 404
 //   GET  /api/menu                menu sidebar của khách (như prod: Sổ tay, Kiểm tra trình độ đã ra mắt), layout đọc ở server
-//   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
+//   GET  /api/pro/plans           bảng giá công khai (không cần phiên), kèm số thật proof (một số dưới 20 để kiểm bị ẩn)
 //   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
 //   POST /api/pro/trial/mock      buổi Phỏng vấn thử: 200 Pro, 403 pro_required (thành viên coi như hết lượt thử)
 //   POST /api/internal/pro/trials lượt thử chạy code Pro (SQL / bài dự án): 200 Pro hoặc "valid-trial-…", 403 pro_required
@@ -211,7 +211,7 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   if (url.pathname === "/api/pro/plans") {
-    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ paymentsEnabled: true, plans: MOCK_PLANS }));
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ paymentsEnabled: true, plans: MOCK_PLANS, proof: { members: 1250, gradedThisWeek: 340, passedThisWeek: 12, paidMembers: 64 } }));
     return;
   }
   if (url.pathname === "/api/pro/status" && isValid(session)) {

@@ -25,7 +25,7 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class PaymentRepository {
 
-	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount, x.notebook, x.credit_vnd, x.credit_days, x.credit_entitlements";
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount, x.notebook, x.credit_vnd, x.credit_days, x.credit_entitlements, x.credit_order_id";
 
 	private final JdbcClient jdbc;
 
@@ -133,15 +133,25 @@ public class PaymentRepository {
 	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
 			int months, int days, boolean promo, Instant expiresAt, String voucherCode, PlanTier tier,
 			boolean lifetimeDiscount, String notebook, int creditVnd, long creditDays, List<Long> creditEntitlements) {
+		return insertOrder(code, userId, planCode, amountVnd, regularVnd, months, days, promo, expiresAt, voucherCode,
+				tier, lifetimeDiscount, notebook, creditVnd, creditDays, creditEntitlements, null);
+	}
+
+	/** {@code creditOrderId}: the PRO_7D order whose price came off this one ({@code WeekUpgrade}), null = none. */
+	public Optional<Long> insertOrder(String code, long userId, String planCode, int amountVnd, int regularVnd,
+			int months, int days, boolean promo, Instant expiresAt, String voucherCode, PlanTier tier,
+			boolean lifetimeDiscount, String notebook, int creditVnd, long creditDays, List<Long> creditEntitlements,
+			Long creditOrderId) {
 		return jdbc.sql("""
 				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, days, promo,
 				                           expires_at, voucher_code, tier, lifetime_discount, notebook, credit_vnd,
-				                           credit_days, credit_entitlements)
+				                           credit_days, credit_entitlements, credit_order_id)
 				values (:code, :userId, :plan, :amount, :regular, :months, :days, :promo, :expiresAt, :voucher,
 				        :tier, :lifetimeDiscount, :notebook, :creditVnd, :creditDays,
-				        cast(nullif(cast(:credited as varchar), '') as bigint[]))
+				        cast(nullif(cast(:credited as varchar), '') as bigint[]), :creditOrder)
 				on conflict (code) do nothing returning id
 				""")
+			.param("creditOrder", creditOrderId)
 			.param("creditVnd", creditVnd)
 			.param("creditDays", (int) creditDays)
 			.param("credited", creditEntitlements.isEmpty() ? ""
@@ -402,6 +412,36 @@ public class PaymentRepository {
 			.update() == 1;
 	}
 
+	/**
+	 * The member's PRO_7D order that may still be credited to an upgrade ({@code WeekUpgrade}): CONFIRMED after
+	 * {@code since}, paid something, and not used by a CONFIRMED or PAID_CLAIMED order yet. The latest one.
+	 */
+	public Optional<com.vinhnq.api.pro.domain.WeekUpgrade> weekUpgrade(long userId, Instant since) {
+		return jdbc.sql("""
+				select w.id, w.code, w.amount_vnd, w.confirmed_at from payment_order w
+				where w.user_id = :userId and w.plan_code = :plan and w.status = 'CONFIRMED' and w.amount_vnd > 0
+				  and w.confirmed_at > :since
+				  and not exists (select 1 from payment_order x where x.credit_order_id = w.id
+				                  and x.status in ('CONFIRMED', 'PAID_CLAIMED'))
+				order by w.confirmed_at desc limit 1
+				""")
+			.param("userId", userId)
+			.param("plan", com.vinhnq.api.pro.domain.WeekUpgrade.WEEK_PLAN)
+			.param("since", Rows.ts(since))
+			.query((rs, n) -> new com.vinhnq.api.pro.domain.WeekUpgrade(rs.getLong("id"), rs.getString("code"),
+					rs.getInt("amount_vnd"),
+					Rows.instant(rs, "confirmed_at").plus(com.vinhnq.api.pro.domain.WeekUpgrade.WINDOW)))
+			.optional();
+	}
+
+	/** Whether the member ever had an order confirmed (any plan). */
+	public boolean hasPaid(long userId) {
+		return jdbc.sql("select exists (select 1 from payment_order where user_id = :userId and status = 'CONFIRMED')")
+			.param("userId", userId)
+			.query(Boolean.class)
+			.single();
+	}
+
 	static PaymentOrder order(ResultSet rs, int n) throws SQLException {
 		return new PaymentOrder(rs.getLong("id"), rs.getString("code"), rs.getLong("user_id"), rs.getString("plan_code"),
 				rs.getInt("amount_vnd"), rs.getInt("regular_vnd"), rs.getInt("months"), rs.getBoolean("promo"),
@@ -410,7 +450,8 @@ public class PaymentRepository {
 				Rows.nullableLong(rs, "confirmed_by"), Rows.instant(rs, "cancelled_at"), rs.getString("cancel_reason"),
 				rs.getString("provider_ref"), rs.getString("voucher_code"), rs.getInt("bonus_months"), rs.getInt("days"),
 				PlanTier.of(rs.getString("tier")), rs.getBoolean("lifetime_discount"), rs.getString("notebook"),
-				rs.getInt("credit_vnd"), rs.getInt("credit_days"), longs(rs.getArray("credit_entitlements")));
+				rs.getInt("credit_vnd"), rs.getInt("credit_days"), longs(rs.getArray("credit_entitlements")),
+				Rows.nullableLong(rs, "credit_order_id"));
 	}
 
 	private static List<Long> longs(java.sql.Array array) throws SQLException {

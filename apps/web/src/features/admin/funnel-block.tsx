@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vietnamDate } from "@/features/pro/protected-answer";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { activationLines, communityLine, funnelLines, levelTestLines, shareLines, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep, type ShareLine, type ShareStep } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, levelTestLines, shareLines, type ExitReasonKey, type ExitReasonLine, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep, type ShareLine, type ShareStep } from "./funnel";
 import { LoadError } from "./list-states";
 import { pageHref } from "./sections";
 import { useResource } from "./use-resource";
@@ -35,6 +35,8 @@ const TEXT = {
     levelTest: "Kiểm tra trình độ",
     levelTestOpen: "Bài làm & giải",
     shares: "Thẻ kết quả (/s/)",
+    exitReasons: "Vì sao rời trang thanh toán (sau khi thấy QR)",
+    exitReasonLabels: { expensive: "Đắt", not_now: "Chưa cần ngay", no_trust: "Chưa tin", payment_error: "Lỗi thanh toán", other: "Khác" } satisfies Record<ExitReasonKey, string>,
     shareSteps: { share_created: "Tạo thẻ kết quả", share_viewed: "Lượt mở thẻ" } satisfies Record<ShareStep, string>,
     levelTestSteps: { level_test_started: "Bắt đầu làm bài", level_test_finished: "Nộp bài", level_test_shared: "Chia sẻ kết quả", level_test_signup: "Đăng ký từ link khoe" } satisfies Record<LevelTestStep, string>,
     activation: "Kích hoạt người mới",
@@ -74,6 +76,8 @@ const TEXT = {
     levelTest: "Level test",
     levelTestOpen: "Attempts & prizes",
     shares: "Result cards (/s/)",
+    exitReasons: "Why people left checkout (after seeing the QR)",
+    exitReasonLabels: { expensive: "Too expensive", not_now: "Not needed yet", no_trust: "Not sure I trust it", payment_error: "Payment problem", other: "Something else" } satisfies Record<ExitReasonKey, string>,
     shareSteps: { share_created: "Created a result card", share_viewed: "Card opened" } satisfies Record<ShareStep, string>,
     levelTestSteps: { level_test_started: "Started the test", level_test_finished: "Finished", level_test_shared: "Shared the result", level_test_signup: "Signed up from a shared link" } satisfies Record<LevelTestStep, string>,
     activation: "New-member activation",
@@ -102,6 +106,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   const levelTest = funnel.data ? levelTestLines(funnel.data, vietnamDate()) : null;
   const activation = funnel.data ? activationLines(funnel.data, vietnamDate()) : null;
   const shares = funnel.data ? shareLines(funnel.data, vietnamDate()) : null;
+  const exitReasons = funnel.data ? exitReasonLines(funnel.data) : null;
 
   return (
     <section aria-labelledby="funnel-title">
@@ -136,6 +141,19 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
                 </li>
               ))}
             </ol>
+            {/* Lý do rời trang thanh toán sau khi thấy QR (hỏi một chạm): số người mỗi lý do, 7 và 30 ngày. */}
+            {exitReasons && (
+              <div className="border-t border-border">
+                <p className="px-5 pt-3 text-caption font-semibold text-muted-foreground">{text.exitReasons}</p>
+                <ul className="divide-y divide-border">
+                  {exitReasons.map((line) => (
+                    <li key={line.reason}>
+                      <ExitReasonRow line={line} label={text.exitReasonLabels[line.reason]} text={text} number={number} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {/* Không phải bước phễu (không có %): thành viên và khách bấm link mời Discord, theo chỗ bấm. */}
             {community && (
               <div className="border-t border-border">
@@ -208,6 +226,17 @@ function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLi
       <Sparkline values={line.series} label={text.seriesLabel(label, line.series.reduce((sum, value) => sum + value, 0))} className="max-sm:hidden" />
       <Count value={number.format(line.last7)} rate={rate7} caption={text.days7} />
       <Count value={number.format(line.last30)} rate={rate30} caption={text.days30} className="max-sm:col-start-2" />
+    </div>
+  );
+}
+
+function ExitReasonRow({ line, label, text, number }: { line: ExitReasonLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-2.5 sm:grid-cols-[minmax(0,1fr)_6rem_7rem_7rem]">
+      <span className="min-w-0 truncate text-ui text-foreground">{label}</span>
+      <span className="max-sm:hidden" />
+      <Count value={number.format(line.last7)} rate={null} caption={text.days7} />
+      <Count value={number.format(line.last30)} rate={null} caption={text.days30} className="max-sm:col-start-2" />
     </div>
   );
 }

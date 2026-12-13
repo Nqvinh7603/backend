@@ -10,16 +10,33 @@ import java.time.Instant;
  * tier when ordered; {@code lifetimeDiscount}: a Max order priced with the lifetime-Pro member discount.
  * {@code creditVnd} / {@code creditDays} / {@code creditEntitlements}: the paid Pro credited to a Max order
  * ({@link MaxCredit}): đồng taken off the amount, paid Pro days, and the entitlement rows used up when it is paid (0 / 0
- * / empty = no credit).
+ * / empty = no credit). {@code creditOrderId}: the PRO_7D order whose price came off this one ({@link WeekUpgrade}; its
+ * {@code creditVnd} is that price, with no days and no entitlements), null = none.
  */
 public record PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd,
 		int months, boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 		Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
 		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook,
-		int creditVnd, int creditDays, java.util.List<Long> creditEntitlements) {
+		int creditVnd, int creditDays, java.util.List<Long> creditEntitlements, Long creditOrderId) {
 
 	public PaymentOrder {
 		creditEntitlements = creditEntitlements == null ? java.util.List.of() : java.util.List.copyOf(creditEntitlements);
+	}
+
+	/** An order without the 7-day upgrade credit. */
+	public PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd, int months,
+			boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
+			Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
+			String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook,
+			int creditVnd, int creditDays, java.util.List<Long> creditEntitlements) {
+		this(id, code, userId, planCode, amountVnd, regularVnd, months, promo, status, createdAt, expiresAt, claimedAt,
+				confirmedAt, confirmedBy, cancelledAt, cancelReason, providerRef, voucherCode, bonusMonths, days, tier,
+				lifetimeDiscount, notebook, creditVnd, creditDays, creditEntitlements, null);
+	}
+
+	/** What the member paid for a 7-day plan came off this order ({@link WeekUpgrade}). */
+	public boolean weekCredit() {
+		return creditOrderId != null && creditVnd > 0;
 	}
 
 	/** An order without upgrade credit. */

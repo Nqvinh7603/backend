@@ -11,13 +11,15 @@ import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { paidThisWeekLine } from "./checkout-hints";
+import { ProofLine } from "./checkout-trust";
 import { fromPerMonth } from "./plan-note";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
 import { discountLine, maxPlansOnly } from "./max";
-import { effectivePrice, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan } from "./types";
+import { trustStrings, WEEK_PLAN } from "./trust";
+import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan, type SiteProof } from "./types";
 
 // Trang /pro (01/12/2026, làm lại 09/12/2026 khi thêm Pro Max: chủ dự án thấy bốn thẻ chật, giá chồng ba dòng, nhãn tràn
 // khỏi thẻ, cột Khách gần như toàn "—"). Giờ là hai hoặc ba thẻ cao bằng nhau: Miễn phí (gộp Khách và Thành viên), Pro,
@@ -251,7 +253,7 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: Pr
 }
 
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải.
-function PlanRows({ locale, plans, label, lifetime }: { locale: Locale; plans: ProPlan[]; label: string; lifetime: string }) {
+function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: ProPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
   const text = proStrings(locale);
   return (
     <ul aria-label={label} className="divide-y divide-border border-y border-border">
@@ -262,6 +264,7 @@ function PlanRows({ locale, plans, label, lifetime }: { locale: Locale; plans: P
             <span className="min-w-0 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="ml-2 text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
+              {plan.code === tryCode && <span className="ml-2 border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
             </span>
             <span className="shrink-0 text-right tabular-nums">
               {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
@@ -274,7 +277,7 @@ function PlanRows({ locale, plans, label, lifetime }: { locale: Locale; plans: P
   );
 }
 
-export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null }) {
+export function PlansCompare({ locale, free, pro, initialPlans, proof: siteProof = null }: { locale: Locale; free: number; pro: number; initialPlans: ProPlan[] | null; proof?: SiteProof | null }) {
   const t = strings(locale, free, pro);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
@@ -291,6 +294,10 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
   const tiers: Tier[] = hasMax ? ["free", "pro", "max"] : ["free", "pro"];
   const groups = compareGroups(t.groups, t.maxGroup, hasMax);
   const hasLifetime = tierPlans.pro.some((plan) => plan.lifetime);
+  // Gói 7 ngày là lối vào ít rủi ro: nhãn "Thử trước" cho khách và người chưa có Pro (lúc chưa biết là ai cũng coi như khách),
+  // dòng "thích thì nâng cấp" (19k được trừ khi nâng cấp trong 7 ngày) luôn hiện vì đó là quy tắc chung.
+  const weekPlan = tierPlans.pro.find((plan) => plan.code === WEEK_PLAN);
+  const tryCode = weekPlan && current !== "pro" ? weekPlan.code : null;
   // Nút chính: khách thì "Tạo tài khoản"; thành viên thì Pro; người có Pro thì Max (nếu có).
   const primary: Tier = isGuest ? "free" : current === "pro" ? "max" : "pro";
   const href: Record<Tier, string> = {
@@ -328,7 +335,12 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
               </div>
               <div>
                 {isPaid ? (
-                  tierPlans[tier].length > 0 && <PlanRows locale={locale} plans={tierPlans[tier]} label={t.plansLabel(info.name)} lifetime={t.lifetimeShort} />
+                  tierPlans[tier].length > 0 && (
+                    <>
+                      <PlanRows locale={locale} plans={tierPlans[tier]} label={t.plansLabel(info.name)} lifetime={t.lifetimeShort} tryCode={tier === "pro" ? tryCode : null} />
+                      {tier === "pro" && weekPlan && <p className="mt-2 text-meta text-muted-foreground">{trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd))}</p>}
+                    </>
+                  )
                 ) : (
                   <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
                     {t.freePerks.map((line) => (
@@ -375,6 +387,9 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
           );
         })}
       </ul>
+
+      {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên). */}
+      <ProofLine locale={locale} proof={siteProof} className="-mt-8 sm:justify-center" />
 
       <section aria-labelledby="compare-title" className="min-w-0">
         <h2 id="compare-title" className="scroll-mt-20 text-subhead text-foreground">

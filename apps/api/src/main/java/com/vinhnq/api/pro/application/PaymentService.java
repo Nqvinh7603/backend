@@ -24,6 +24,7 @@ import com.vinhnq.api.pro.domain.ProOrderCreated;
 import com.vinhnq.api.pro.domain.ProOrderPaid;
 import com.vinhnq.api.pro.domain.ProRules;
 import com.vinhnq.api.pro.domain.Promo;
+import com.vinhnq.api.pro.domain.WeekUpgrade;
 import com.vinhnq.api.pro.domain.VietQrPayload;
 import com.vinhnq.api.pro.domain.Voucher;
 import com.vinhnq.api.pro.persistence.BankTransferRepository;
@@ -523,15 +524,22 @@ public class PaymentService implements PaymentConfirmation {
 		// Ưu đãi khi Pro miễn phí hết hạn (Pro 3 tháng 79k, 48 giờ): giá do server chốt ở đây, không cộng dồn.
 		Integer offerVnd = plan.isPro() ? expiryOffers.priceFor(user.id(), plan, now) : null;
 		Price price = price(plan, promo, priced, lifetimeMember, offerVnd);
-		boolean isPromo = price.applied() == Price.Applied.PROMO;
-		String appliedVoucher = price.applied() == Price.Applied.VOUCHER ? priced.code() : null;
-		boolean lifetimeDiscount = price.applied() == Price.Applied.LIFETIME;
+		// Đã mua gói 7 ngày trong 7 ngày qua (13/12/2026): số tiền gói tuần trừ vào giá thường của gói lớn hơn, một lần mỗi
+		// đơn 7 ngày. Là một loại giảm giá như mọi loại khác: giá cuối thấp nhất thắng, không cộng dồn (WeekUpgrade).
+		int regularVnd = plan.priceVnd();
+		WeekUpgrade week = weekUpgrade(user.id(), plan, now).filter(w -> w.beats(regularVnd, price.finalVnd()))
+			.orElse(null);
+		Price.Applied applied = week != null ? Price.Applied.NONE : price.applied();
+		boolean isPromo = applied == Price.Applied.PROMO;
+		String appliedVoucher = applied == Price.Applied.VOUCHER ? priced.code() : null;
+		boolean lifetimeDiscount = applied == Price.Applied.LIFETIME;
 		// Max cho người đang có Pro trả phí (12/12/2026): giá trị Pro còn lại trừ vào giá sau ưu đãi, sàn MIN_PRICE.
 		MaxCredit credit = plan.isMax() ? creditFor(user.id(), locks.liveFor(user.id(), now), now) : MaxCredit.NONE;
-		int amount = credit.apply(price.finalVnd());
-		int creditVnd = price.finalVnd() - amount;
-		List<Long> credited = creditVnd > 0 ? credit.entitlementIds() : List.of();
-		long creditDays = creditVnd > 0 ? credit.days() : 0;
+		int amount = week != null ? week.priceFor(plan.priceVnd()) : credit.apply(price.finalVnd());
+		int creditVnd = week != null ? plan.priceVnd() - amount : price.finalVnd() - amount;
+		List<Long> credited = week == null && creditVnd > 0 ? credit.entitlementIds() : List.of();
+		long creditDays = week == null && creditVnd > 0 ? credit.days() : 0;
+		Long creditOrderId = week == null ? null : week.orderId();
 		Optional<PaymentOrder> open = payments.openFor(user.id());
 		if (open.isPresent()) {
 			PaymentOrder existing = open.get();
@@ -541,7 +549,8 @@ public class PaymentService implements PaymentConfirmation {
 			boolean samePlan = existing.planCode().equals(plan.code());
 			// Pro đổi (hết, bị thu hồi, thêm Pro trả phí) hay qua ngày: phần trừ Pro của đơn Max cũ không còn đúng, định giá lại.
 			boolean sameCredit = existing.creditVnd() == creditVnd
-					&& java.util.Set.copyOf(existing.creditEntitlements()).equals(java.util.Set.copyOf(credited));
+					&& java.util.Set.copyOf(existing.creditEntitlements()).equals(java.util.Set.copyOf(credited))
+					&& java.util.Objects.equals(existing.creditOrderId(), creditOrderId);
 			// Không nhập mã: giữ đơn cũ, trừ khi giá bây giờ rẻ hơn (mã tự áp vừa có hiệu lực, đơn cũ còn giá thường).
 			if (samePlan && sameCredit && (voucherCode == null ? existing.amountVnd() <= amount
 					: java.util.Objects.equals(existing.voucherCode(), appliedVoucher)
@@ -552,8 +561,8 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		// Checkout creates the order as soon as a plan is picked: switching back reuses that plan's code (one memo
 		// per member, plan and price for the order's validity) instead of minting a new one each click.
-		Optional<String> reopened = payments.reopenReplaced(user.id(), plan.code(), amount, appliedVoucher, creditVnd,
-				now);
+		Optional<String> reopened = creditOrderId != null ? Optional.empty()
+				: payments.reopenReplaced(user.id(), plan.code(), amount, appliedVoucher, creditVnd, now);
 		if (reopened.isPresent()) {
 			return new Created(payments.findByCode(reopened.get()).orElseThrow(), false);
 		}
@@ -565,9 +574,10 @@ public class PaymentService implements PaymentConfirmation {
 			boolean timeless = plan.isNotebook() && !plan.isCombo();
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
 					timeless ? 0 : plan.months(), timeless ? 0 : plan.days(), isPromo, expiresAt,
-					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook(), creditVnd, creditDays, credited);
+					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook(), creditVnd, creditDays, credited,
+					creditOrderId);
 			if (id.isPresent()) {
-				if (price.applied() == Price.Applied.OFFER) {
+				if (applied == Price.Applied.OFFER) {
 					expiryOffers.used(user.id(), id.get(), now);
 				}
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
@@ -575,6 +585,24 @@ public class PaymentService implements PaymentConfirmation {
 			}
 		}
 		throw new IllegalStateException("Could not allocate an order code");
+	}
+
+	/**
+	 * The 7-day upgrade credit this member would get on {@code plan} now ({@link WeekUpgrade}): a PRO_7D order paid in
+	 * the last {@link WeekUpgrade#WINDOW} and not used yet. Whether it beats the other discounts is up to the caller.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<WeekUpgrade> weekUpgrade(long userId, Plan plan, Instant now) {
+		if (!WeekUpgrade.covers(plan)) {
+			return Optional.empty();
+		}
+		return payments.weekUpgrade(userId, now.minus(WeekUpgrade.WINDOW));
+	}
+
+	/** Whether the member ever paid for an order (checkout highlights the 7-day plan for those who never did). */
+	@Transactional(readOnly = true)
+	public boolean hasPaid(long userId) {
+		return payments.hasPaid(userId);
 	}
 
 	/**
