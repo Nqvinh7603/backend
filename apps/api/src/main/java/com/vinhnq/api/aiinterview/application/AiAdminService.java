@@ -1,7 +1,10 @@
 package com.vinhnq.api.aiinterview.application;
 
+import com.vinhnq.api.aiinterview.domain.AiAdminView;
 import com.vinhnq.api.aiinterview.domain.AiSpend;
+import com.vinhnq.api.aiinterview.persistence.AiAdminRepository;
 import com.vinhnq.api.aiinterview.persistence.AiUsageRepository;
+import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.aiinterview.domain.OttoSample;
 import com.vinhnq.api.aiinterview.persistence.OttoMessageRepository;
 import java.util.List;
@@ -39,6 +42,8 @@ public class AiAdminService {
 
 	private final AuditService audit;
 
+	private final AiAdminRepository adminReads;
+
 	private final Clock clock;
 
 	private LocalDate today() {
@@ -63,6 +68,50 @@ public class AiAdminService {
 	public List<OttoSample> ottoSamples(Actor actor, long before, int limit) {
 		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
 		return messages.samples(Math.max(0, before), Math.clamp(limit, 1, 100));
+	}
+
+	/** AI interview sessions newest first with their member, filtered, with the filtered total (analytics.read). */
+	@Transactional(readOnly = true)
+	public AiAdminView.SessionPage sessions(Actor actor, AiAdminView.Filter filter, int offset, int limit) {
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
+		return new AiAdminView.SessionPage(adminReads.sessions(filter, offset, limit), adminReads.countSessions(filter));
+	}
+
+	/**
+	 * One session in full: the member's answers, grading and per-call tokens and cost (analytics.read, audited as
+	 * {@code ai.session.view}). A session the member deleted comes back without any content, only what it cost.
+	 */
+	@Transactional
+	public AiAdminView.SessionDetail session(Actor actor, long id) {
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
+		AiAdminView.SessionRow row = adminReads.session(id).orElseThrow(() -> new NotFoundException("No such session"));
+		List<AiAdminView.PositionedCall> calls = adminReads.calls(id);
+		List<AiAdminView.Item> items = row.status() == AiAdminView.Status.DELETED ? List.of()
+				: adminReads.items(id)
+					.stream()
+					.map(i -> new AiAdminView.Item(i.position(), i.slug(), i.topic(), i.title(), i.answer(), i.grade(),
+							i.followAnswer(), i.followGrade(), i.answeredAt(),
+							calls.stream()
+								.filter(c -> c.position() != null && c.position() == i.position())
+								.map(AiAdminView.PositionedCall::call)
+								.toList()))
+					.toList();
+		audit.record(actor.userId(), "ai.session.view", "ai_session:" + id, Map.of("member", String.valueOf(row.userId())));
+		return new AiAdminView.SessionDetail(row, items, calls);
+	}
+
+	/**
+	 * Per-member usage (analytics.read): AI interview answers and "Hỏi Otto" questions today / 7 / 30 days and the cost
+	 * in the range. Otto shows as counts and cost only, never its message text.
+	 */
+	@Transactional(readOnly = true)
+	public AiAdminView.MemberPage members(Actor actor, AiAdminView.Filter filter, AiAdminView.MemberSort sort,
+			int offset, int limit) {
+		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
+		LocalDate today = today();
+		return new AiAdminView.MemberPage(adminReads.members(filter, today, sort, offset, limit),
+				adminReads.countMembers(filter, today), filter.from() == null ? today.minusDays(29) : filter.from(),
+				filter.to() == null ? today : filter.to());
 	}
 
 	@Transactional

@@ -189,7 +189,7 @@ public class AiInterviewService {
 	}
 
 	public void delete(long userId, UUID publicId) {
-		if (!Boolean.TRUE.equals(tx.execute(t -> sessions.delete(userId, publicId)))) {
+		if (!Boolean.TRUE.equals(tx.execute(t -> sessions.delete(userId, publicId, clock.instant())))) {
 			throw new NotFoundException("No such session");
 		}
 	}
@@ -198,14 +198,15 @@ public class AiInterviewService {
 
 	private Grade grade(long userId, AiSession session, AiSession.Item item, GradingPrompt.Mode mode, String answer) {
 		Instant now = clock.instant();
+		// The tier of today, not the session's: a member who just bought Pro gets Pro's quota at once.
+		AiTier tierNow = tier(userId);
 		tx.executeWithoutResult(t -> {
 			Instant last = usage.lockRate(userId);
 			guardAvailable();
 			if (last.plusSeconds(props.minSecondsBetweenCalls()).isAfter(now)) {
 				throw AiInterviewException.rateLimited();
 			}
-			// The tier of today, not the session's: a member who just bought Pro gets Pro's quota at once.
-			int limit = props.answersPerDay(tier(userId));
+			int limit = props.answersPerDay(tierNow);
 			if (usage.gradedOn(userId, today()) >= limit) {
 				throw AiInterviewException.quota(limit);
 			}
@@ -224,7 +225,8 @@ public class AiInterviewService {
 		boolean saved = Boolean.TRUE.equals(tx.execute(t -> {
 			usage.record(userId, reply.model() == null ? props.model() : reply.model(),
 					mode == GradingPrompt.Mode.ANSWER ? "ANSWER" : "FOLLOW", outcome.name(), reply.usage(), cost,
-					reply.refusalCategory(), today(), clock.instant());
+					reply.refusalCategory(), today(), clock.instant(),
+					new AiUsageRepository.CallRef(session.id(), item.position(), tierNow.name()));
 			if (outcome != ModelReply.Outcome.OK) {
 				return false;
 			}

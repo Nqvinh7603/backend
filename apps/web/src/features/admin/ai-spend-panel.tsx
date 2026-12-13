@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AiUsageTables } from "./ai-usage-tables";
 import { api } from "@/features/api/client";
 import { can, type CurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
@@ -33,7 +33,7 @@ const TEXT = {
     pause: "Tạm dừng chấm",
     resume: "Chấm lại",
     pauseNote: "Tạm dừng có hiệu lực ngay cho mọi người; lịch sử vẫn xem được. Cần quyền features.manage.",
-    top: "Ai dùng nhiều nhất",
+    top: "Ai đã dùng AI",
     user: "Thành viên",
     cost: "Chi phí",
     empty: "Chưa có lượt gọi nào tháng này.",
@@ -61,7 +61,7 @@ const TEXT = {
     pause: "Pause grading",
     resume: "Resume grading",
     pauseNote: "Pausing applies to everyone at once; history stays readable. Needs features.manage.",
-    top: "Heaviest users",
+    top: "Who used AI",
     user: "Member",
     cost: "Cost",
     empty: "No calls this month yet.",
@@ -100,7 +100,7 @@ export function AiSpendPanel({ locale, actor }: { locale: Locale; actor: Current
   if (!data) return <p className="text-ui text-muted-foreground">{error ? t.error : "…"}</p>;
   const share = data.capUsd > 0 ? Math.min(100, (data.costUsd / data.capUsd) * 100) : 0;
   return (
-    <div className="grid max-w-[60rem] gap-8">
+    <div className="grid min-w-0 gap-8 [&>*:not(:last-child)]:max-w-[60rem]">
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label={t.month} value={usd(data.costUsd)} note={`${t.of} ${usd(data.capUsd, 0)}`} />
         <Stat label={t.today} value={usd(data.todayUsd)} note={`${t.of} ${usd(data.dailyCapUsd, 0)}`} />
@@ -138,35 +138,9 @@ export function AiSpendPanel({ locale, actor }: { locale: Locale; actor: Current
           <OttoSamples locale={locale} />
         </section>
       )}
-      <section className="grid gap-3">
+      <section className="grid min-w-0 gap-3">
         <h2 className="text-ui font-semibold text-foreground">{t.top}</h2>
-        <div className="overflow-x-auto border border-border bg-card">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="pl-5">{t.user}</TableHead>
-                <TableHead className="text-right">{t.calls}</TableHead>
-                <TableHead className="pr-5 text-right">{t.cost}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.topUsers.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={3} className="py-8 text-center text-sm text-muted-foreground">
-                    {t.empty}
-                  </TableCell>
-                </TableRow>
-              )}
-              {data.topUsers.map((user) => (
-                <TableRow key={user.userId}>
-                  <TableCell className="pl-5">{user.name || user.email || `#${user.userId}`}</TableCell>
-                  <TableCell className="text-right tabular-nums">{user.calls}</TableCell>
-                  <TableCell className="pr-5 text-right tabular-nums">{usd(user.costUsd, 3)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <AiUsageTables locale={locale} actor={actor} />
       </section>
     </div>
   );

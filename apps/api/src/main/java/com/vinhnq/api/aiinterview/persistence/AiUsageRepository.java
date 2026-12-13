@@ -40,14 +40,27 @@ public class AiUsageRepository {
 			.update();
 	}
 
+	/**
+	 * What a call belongs to: the session question a grading call graded (null for chat) and the member's tier at the
+	 * call.
+	 */
+	public record CallRef(Long sessionId, Integer position, String tier) {
+
+		public static CallRef chat(String tier) {
+			return new CallRef(null, null, tier);
+		}
+
+	}
+
 	/** One call in the log and in the month's totals (same transaction). */
 	public void record(Long userId, String model, String kind, String outcome, TokenUsage usage, BigDecimal cost,
-			String refusalCategory, LocalDate day, Instant at) {
+			String refusalCategory, LocalDate day, Instant at, CallRef ref) {
 		LocalDate month = day.withDayOfMonth(1);
 		jdbc.sql("""
 				insert into ai_call (user_id, model, kind, outcome, input_tokens, output_tokens, cache_write_tokens,
-				                     cache_read_tokens, cost_usd, refusal_category, local_day, local_month, created_at)
-				values (:u, :m, :k, :o, :i, :out, :cw, :cr, :c, :rc, :day, :month, :at)
+				                     cache_read_tokens, cost_usd, refusal_category, local_day, local_month, created_at,
+				                     session_id, position, tier)
+				values (:u, :m, :k, :o, :i, :out, :cw, :cr, :c, :rc, :day, :month, :at, :sid, :pos, :tier)
 				""")
 			.param("u", userId)
 			.param("m", model)
@@ -62,6 +75,9 @@ public class AiUsageRepository {
 			.param("day", day)
 			.param("month", month)
 			.param("at", Timestamp.from(at))
+			.param("sid", ref == null ? null : ref.sessionId())
+			.param("pos", ref == null ? null : ref.position())
+			.param("tier", ref == null ? null : ref.tier())
 			.update();
 		jdbc.sql("""
 				insert into ai_spend_month (month, cost_usd, calls, refusals) values (:month, :c, 1, :r)
