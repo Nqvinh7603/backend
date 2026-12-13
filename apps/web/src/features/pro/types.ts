@@ -1,6 +1,9 @@
 // Dạng dữ liệu Pro mà Spring Boot trả (apps/api, gói pro). Chỉ kiểu, không gọi mạng: dùng được ở cả server lẫn client.
 export type Tier = "MEMBER" | "PRO";
-export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null };
+// endsAt: ngày cuối (ngày Việt Nam, gồm cả ngày đó); until: lúc hết thật (00:00 giờ Việt Nam hôm sau, ISO) cho đồng hồ đếm
+// ngược; startsOn: ngày đầu. limited = false: không giới hạn suất (ưu đãi cuối năm), hiện đếm ngược thay vì "còn N suất".
+// API trước 13/12/2026 không có startsOn / until / limited.
+export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null; startsOn?: string | null; until?: string | null; limited?: boolean };
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
 // bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
 // days > 0: gói tính theo ngày (Pro 7 ngày, từ 13/12/2026), months khi đó là 0. Thiếu (API cũ) = gói theo tháng.
@@ -97,10 +100,13 @@ export function formatVnd(amount: number) {
 }
 
 // Giá đang áp cho gói: giá ưu đãi khi còn suất và chưa hết hạn, ngược lại giá thường.
-// now chỉ đọc đồng hồ khi ưu đãi có ngày hết: Next (cacheComponents) báo lỗi nếu Client Component gọi Date.now() lúc dựng sẵn trang (/pro bị 500).
+// API chỉ gửi promo khi ưu đãi đang áp, nên không có now thì tin API, không đọc đồng hồ: Next (cacheComponents) báo lỗi nếu
+// Client Component gọi Date.now() lúc dựng sẵn trang (/pro bị 500). Có now thì so với until (lúc hết thật); endsAt chỉ là
+// ngày nên Date.parse ra 07:00 sáng ngày cuối giờ Việt Nam, chỉ dùng khi API cũ không gửi until.
 export function effectivePrice(plan: ProPlan, now?: number) {
   const promo = plan.promo;
-  const isActive = Boolean(promo && promo.remaining > 0 && (!promo.endsAt || Date.parse(promo.endsAt) > (now ?? Date.now())));
+  const end = promo?.until ?? promo?.endsAt;
+  const isActive = Boolean(promo && promo.remaining > 0 && (!end || now === undefined || Date.parse(end) > now));
   const price = isActive ? promo!.priceVnd : plan.priceVnd;
   // Giá Max không cần mã (ra mắt / Pro trọn đời): API đã chọn cái thấp hơn; không cộng dồn với ưu đãi khác.
   const max = plan.maxDiscount && plan.maxDiscount.priceVnd < price ? plan.maxDiscount.priceVnd : null;

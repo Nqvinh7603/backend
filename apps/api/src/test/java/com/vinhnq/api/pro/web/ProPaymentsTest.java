@@ -34,7 +34,7 @@ class ProPaymentsTest extends ProSupport {
 	/** The promo is global; these tests start with it off unless they turn it on. */
 	@BeforeEach
 	void promoOff() {
-		jdbc.update("update pro_promo set active = false, plan_code = 'PRO_3M', price_vnd = 49000, cap = 100, ends_on = null");
+		jdbc.update("update pro_promo set active = false, plan_code = 'PRO_3M', price_vnd = 49000, cap = 100, ends_on = null, starts_on = null");
 		jdbc.update("update pro_plan set price_vnd = 79000, months = 3, active = true where code = 'PRO_3M'");
 		jdbc.update("update pro_plan set price_vnd = 199000, months = 12, active = true where code = 'PRO_12M'");
 	}

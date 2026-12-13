@@ -108,7 +108,7 @@ public class OfferService {
 
 	private Optional<LaunchOffer> promoOffer(Promo promo, List<Plan> plans, Instant now) {
 		LocalDate today = LocalDate.ofInstant(now, zone);
-		Instant endsAt = promo.endsOn() == null ? null : promo.endsOn().plusDays(1).atStartOfDay(zone).toInstant();
+		Instant endsAt = promo.endsAt(zone);
 		return plans.stream()
 			.filter(p -> promo.appliesTo(p.code(), today) && promo.priceVnd() < p.priceVnd())
 			.findFirst()

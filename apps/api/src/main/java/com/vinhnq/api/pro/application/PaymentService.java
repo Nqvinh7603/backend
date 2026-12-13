@@ -349,6 +349,11 @@ public class PaymentService implements PaymentConfirmation {
 		return LocalDate.ofInstant(clock.instant(), properties.dayZone());
 	}
 
+	/** The zone of local promo days (Asia/Ho_Chi_Minh). */
+	public java.time.ZoneId zone() {
+		return properties.dayZone();
+	}
+
 	/** The time checkout prices with (the injected clock: tests move it across a price switch). */
 	public Instant now() {
 		return clock.instant();
@@ -1006,9 +1011,14 @@ public class PaymentService implements PaymentConfirmation {
 		return payments.promo();
 	}
 
+	/**
+	 * Sets the promo. {@code startsOn} / {@code endsOn}: first and last local day it applies (null = no start / no
+	 * end); {@code cap} {@link Promo#UNLIMITED} = no slot limit.
+	 */
 	@Transactional
 	@CacheEvict(cacheNames = PLANS_CACHE, allEntries = true)
-	public Promo updatePromo(Actor actor, String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active) {
+	public Promo updatePromo(Actor actor, String planCode, int priceVnd, int cap, LocalDate startsOn,
+			LocalDate endsOn, boolean active) {
 		RbacPolicy.require(actor, Permission.PLANS_MANAGE);
 		if (planCode == null || payments.plan(planCode, clock.instant()).isEmpty()) {
 			throw new InvalidInputException("Unknown plan " + planCode);
@@ -1016,15 +1026,21 @@ public class PaymentService implements PaymentConfirmation {
 		if (priceVnd < Plan.MIN_PRICE || priceVnd > Plan.MAX_PRICE) {
 			throw new InvalidInputException("priceVnd must be between " + Plan.MIN_PRICE + " and " + Plan.MAX_PRICE);
 		}
-		if (cap < 0 || cap > 1_000_000) {
-			throw new InvalidInputException("cap must be between 0 and 1000000");
+		if (cap < 0 || cap > Promo.UNLIMITED) {
+			throw new InvalidInputException("cap must be between 0 and " + Promo.UNLIMITED);
 		}
-		payments.updatePromo(planCode, priceVnd, cap, endsOn, active, actor.userId());
+		if (startsOn != null && endsOn != null && startsOn.isAfter(endsOn)) {
+			throw new InvalidInputException("startsOn must not be after endsOn");
+		}
+		payments.updatePromo(planCode, priceVnd, cap, startsOn, endsOn, active, actor.userId());
 		Map<String, Object> detail = new HashMap<>();
 		detail.put("plan", planCode);
 		detail.put("priceVnd", priceVnd);
 		detail.put("cap", cap);
 		detail.put("active", active);
+		if (startsOn != null) {
+			detail.put("startsOn", startsOn.toString());
+		}
 		if (endsOn != null) {
 			detail.put("endsOn", endsOn.toString());
 		}

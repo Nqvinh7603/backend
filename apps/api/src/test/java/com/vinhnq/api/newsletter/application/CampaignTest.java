@@ -54,15 +54,15 @@ class CampaignTest extends IntegrationTestSupport {
 	void isolate() {
 		deliverMail();
 		jdbc.update("update app_user set marketing_consent_at = null, marketing_opt_out_at = null");
-		promo = jdbc.queryForMap("select active, cap, ends_on from pro_promo where id = 1");
-		jdbc.update("update pro_promo set active = true, cap = 1000000, ends_on = current_date + 10 where id = 1");
+		promo = jdbc.queryForMap("select active, cap, starts_on, ends_on from pro_promo where id = 1");
+		jdbc.update("update pro_promo set active = true, cap = 1000000, starts_on = null, ends_on = current_date + 10 where id = 1");
 		owner = existingUser(SystemRole.OWNER);
 	}
 
 	@AfterEach
 	void restorePromo() {
-		jdbc.update("update pro_promo set active = ?, cap = ?, ends_on = ? where id = 1", promo.get("active"),
-				promo.get("cap"), promo.get("ends_on"));
+		jdbc.update("update pro_promo set active = ?, cap = ?, starts_on = ?, ends_on = ? where id = 1",
+				promo.get("active"), promo.get("cap"), promo.get("starts_on"), promo.get("ends_on"));
 	}
 
 	@Test

@@ -70,12 +70,12 @@ class VietQrPayloadTest {
 	@Test
 	void givenPromo_thenAppliesOnlyToItsPlanWhileActiveUnderCapAndBeforeEnd() {
 		LocalDate today = LocalDate.of(2026, 11, 26);
-		assertThat(new Promo("PRO_3M", 49000, 100, null, true, 99).appliesTo("PRO_3M", today)).isTrue();
-		assertThat(new Promo("PRO_3M", 49000, 100, null, true, 100).appliesTo("PRO_3M", today)).isFalse();
-		assertThat(new Promo("PRO_3M", 49000, 100, null, true, 0).appliesTo("PRO_12M", today)).isFalse();
-		assertThat(new Promo("PRO_3M", 49000, 100, null, false, 0).appliesTo("PRO_3M", today)).isFalse();
-		assertThat(new Promo("PRO_3M", 49000, 100, today, true, 0).appliesTo("PRO_3M", today)).isTrue();
-		assertThat(new Promo("PRO_3M", 49000, 100, today.minusDays(1), true, 0).appliesTo("PRO_3M", today)).isFalse();
+		assertThat(new Promo("PRO_3M", 49000, 100, null, null, true, 99).appliesTo("PRO_3M", today)).isTrue();
+		assertThat(new Promo("PRO_3M", 49000, 100, null, null, true, 100).appliesTo("PRO_3M", today)).isFalse();
+		assertThat(new Promo("PRO_3M", 49000, 100, null, null, true, 0).appliesTo("PRO_12M", today)).isFalse();
+		assertThat(new Promo("PRO_3M", 49000, 100, null, null, false, 0).appliesTo("PRO_3M", today)).isFalse();
+		assertThat(new Promo("PRO_3M", 49000, 100, null, today, true, 0).appliesTo("PRO_3M", today)).isTrue();
+		assertThat(new Promo("PRO_3M", 49000, 100, null, today.minusDays(1), true, 0).appliesTo("PRO_3M", today)).isFalse();
 	}
 
 	@Test
