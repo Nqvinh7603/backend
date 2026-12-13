@@ -16,6 +16,10 @@
   --font-heading: var(--font-app);
   --color-background: var(--background);
   --color-brand-accent: var(--brand-accent);
+  --color-cta: var(--cta);
+  --color-cta-hover: var(--cta-hover);
+  --color-cta-foreground: var(--cta-foreground);
+  --color-cta-text: var(--cta-text);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -145,6 +149,12 @@
   --primary-foreground: #ffffff;
   --primary-light: #eaf0fd;
   --brand-accent: #b45309; /* amber "thép nung": 5.0:1 trên card trắng */
+  /* Màu nhấn hổ phách (làm mới trang chủ bản A, 13/12/2026): CHỈ cho nút chính ở hero trang chủ và nút Đăng ký của khách.
+     Nơi khác vẫn dùng --primary. Chữ trên nút 6.1:1 (hover 5.1:1); --cta-text là bản sẫm khi cần chữ hổ phách trên nền sáng (5.5:1 trên trắng). */
+  --cta: #e8962e;
+  --cta-hover: #d9861f;
+  --cta-foreground: #3d2400;
+  --cta-text: #9a5a00;
   --secondary: #eff1f5;
   --secondary-foreground: #0f172a;
   --muted: #f1f3f6;
@@ -214,6 +224,10 @@
   --primary-foreground: #0b0f19;
   --primary-light: rgb(96 165 250 / 0.13);
   --brand-accent: #f59e0b;
+  --cta: #f0a54a;
+  --cta-hover: #f5b866;
+  --cta-foreground: #2a1700; /* 8.3:1 trên nút, 9.8:1 khi hover */
+  --cta-text: #f5b866;
   --secondary: rgb(255 255 255 / 0.07);
   --secondary-foreground: #e6eaf3;
   --muted: rgb(255 255 255 / 0.045);
@@ -302,6 +316,12 @@
 .scrollbar-clean { scrollbar-width: none; }
 .scrollbar-clean::-webkit-scrollbar { display: none; }
 /* ===================================================== */
+
+/* Phiếu chấm mẫu ở hero trang chủ: hiện dần một lần (opacity, không đẩy bố cục); tắt khi người dùng giảm chuyển động. */
+@keyframes sheet-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+  .sheet-in { animation: sheet-in 240ms ease-out both; }
+}
 
 /* Logo SteelReed: ô vuông navy phẳng (không gradient, không bóng, góc vuông như cả bộ); nền tối sáng hơn một nấc để ô không chìm. */
 .brand-mark { background: #1e40af; }

@@ -5,22 +5,22 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
+import { tryGradingHref } from "./hero";
 import { todayStrings } from "./strings";
 
-// Hai nút ở hero cho khách: "Tạo tài khoản miễn phí" + "Thử một câu" (mở câu của thẻ chốt mẫu). Thành viên không cần.
-// Lúc chưa biết là ai (server, đang hỏi /api/me) vẽ bản khách: đa số người mở trang chủ là khách và máy tìm kiếm cũng thấy bản này.
-export function HomeHeroActions({ locale, tryHref }: { locale: Locale; tryHref: string }) {
+// Hàng nút ở hero (khách lẫn thành viên): một nút hổ phách "Thử chấm một câu" và một link chữ tới bài kiểm tra trình độ.
+// Lúc chưa biết là ai (server, đang hỏi /api/me) vẽ bản khách; đổi sang thành viên chỉ đổi href, không đổi bố cục.
+export function HomeHeroActions({ locale }: { locale: Locale }) {
   const { user } = useCurrentUser();
-  if (user) return null;
-  const text = todayStrings(locale).guest;
+  const text = todayStrings(locale);
   return (
-    <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-      <Button asChild size="lg" className="h-12 px-6 text-lead font-semibold">
-        <Link href={localePath(locale, "/signup/")}>{text.signUp}</Link>
+    <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+      <Button asChild size="lg" variant="cta" className="h-11 px-5">
+        <Link href={tryGradingHref(locale, Boolean(user))}>{text.tryGrading}</Link>
       </Button>
-      <Button asChild size="lg" variant="outline" className="h-12 px-6 text-lead font-semibold">
-        <Link href={tryHref}>{text.tryIt}</Link>
-      </Button>
+      <Link href={localePath(locale, "/level-test/")} className="inline-flex min-h-11 items-center text-ui font-semibold text-foreground underline-offset-4 hover:underline">
+        {text.levelTest}
+      </Link>
     </div>
   );
 }

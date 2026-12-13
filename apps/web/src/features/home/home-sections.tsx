@@ -2,10 +2,12 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { GroupLogoTile } from "@/features/interview/topic-icon";
 import { localePath, type Locale } from "@/lib/i18n";
+import { GradeDiff } from "@/features/ai-interview/grade-diff";
+import { aiInterviewStrings } from "@/features/ai-interview/strings";
 import { todayStrings } from "./strings";
 import { TRY_PATH, tryStrings } from "@/features/projects/try-strings";
 
-// Các khối của trang Hôm nay theo phương án A "bớt chữ, thêm hình" (06/12/2026): thẻ chốt mẫu ở hero, hàng bảy ô chủ đề
+// Các khối của trang Hôm nay theo phương án A "bớt chữ, thêm hình" (06/12/2026; hero đổi sang phiếu chấm 13/12/2026), hàng bảy ô chủ đề
 // có logo, "Ba cách học" bằng ảnh bìa họ công nghệ. Vẽ trên server (trang được cache ở edge cho khách).
 
 export function SectionHead({ id, title, link }: { id: string; title: string; link?: { href: string; label: string } }) {
@@ -24,35 +26,53 @@ export function SectionHead({ id, title, link }: { id: string; title: string; li
   );
 }
 
-// Thẻ chốt mẫu (câu HashMap): đúng hình một thẻ ở Ôn lại, bấm cả thẻ là mở câu. Hai nút "Chưa / Nhớ rồi" chỉ là hình.
-export function SampleKeyCard({ locale, href }: { locale: Locale; href: string }) {
-  const text = todayStrings(locale).sample;
+// Phiếu chấm mẫu ở hero (bản A "phiếu chấm như review code", 13/12/2026): một lượt chấm thật của Phỏng vấn với AI chấm,
+// vẽ bằng đúng GradeDiff của màn kết quả. Toàn HTML/CSS tĩnh (không ảnh, không gọi API) nên không làm chậm LCP; chỉ hiện dần
+// một lần bằng opacity (.sheet-in), tắt khi giảm chuyển động.
+export function GradeSheet({ locale }: { locale: Locale }) {
+  const text = todayStrings(locale).sheet;
+  const labels = aiInterviewStrings(locale);
   return (
-    <Link href={href} aria-label={`${text.label}: ${text.question}`} className="group block min-w-0 border border-border bg-background p-5 transition-colors hover:border-border-strong">
-      <span className="flex items-center justify-between gap-3">
-        <span className="inline-flex items-center gap-2 text-tag text-foreground">
-          <GroupLogoTile group="java" flat logoSize={16} className="size-7" />
-          {text.topic}
-        </span>
-        <span className="text-meta text-muted-foreground">{text.kind}</span>
-      </span>
-      <span className="mt-4 block text-item text-foreground group-hover:text-primary">{text.question}</span>
-      <ul className="mt-3 space-y-2 text-desc text-pretty text-muted-foreground">
-        {text.points.map((point) => (
-          <li key={point} className="flex gap-2">
-            <span className="mt-2 size-1.5 shrink-0 bg-primary" aria-hidden="true" />
-            {point}
-          </li>
-        ))}
-      </ul>
-      <span className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-3 text-ui" aria-hidden="true">
-        <span className="text-muted-foreground">{text.ask}</span>
-        <span className="flex gap-2">
-          <span className="inline-flex h-8 items-center border border-border-strong bg-card px-3 font-semibold text-foreground">{text.again}</span>
-          <span className="inline-flex h-8 items-center bg-primary px-3 font-semibold text-primary-foreground">{text.got}</span>
-        </span>
-      </span>
-    </Link>
+    <figure aria-label={text.label} className="sheet-in m-0 min-w-0 border border-border bg-background">
+      <figcaption className="flex h-10 items-center justify-between gap-3 border-b border-border px-4 font-mono text-meta whitespace-nowrap text-muted-foreground">
+        <span className="truncate">{text.where}</span>
+        <span>{text.quota}</span>
+      </figcaption>
+      <div className="grid gap-4 p-4 sm:p-5">
+        <p className="text-item text-pretty text-foreground">{text.question}</p>
+        <p className="border-l-2 border-border-strong pl-3 text-desc text-pretty text-muted-foreground">{text.answer}</p>
+        <p className="flex items-baseline gap-2">
+          <span className="text-stat font-semibold text-foreground tabular-nums">{text.score}</span>
+          <span className="text-desc text-muted-foreground">{text.verdict}</span>
+        </p>
+        <GradeDiff covered={text.covered} missing={text.missing} labels={{ covered: labels.covered, missing: labels.missing }} />
+        <p className="text-desc text-pretty text-foreground">
+          <span className="mb-1 block font-mono text-meta text-muted-foreground">{text.followLabel}</span>
+          {text.follow}
+        </p>
+      </div>
+    </figure>
+  );
+}
+
+// Dòng yên dưới hero: ba việc khác của SteelReed, mỗi việc một link chữ. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
+export function HomeStrip({ locale, notebookFrom }: { locale: Locale; notebookFrom: string | null }) {
+  const strip = todayStrings(locale).strip;
+  const items = [
+    { href: "/interview/duel/", parts: strip.duel },
+    { href: "/notebooks/", parts: strip.notebook(notebookFrom) },
+    { href: "/me/plan/", parts: strip.plan },
+  ];
+  return (
+    <ul className="flex flex-wrap gap-x-6 gap-y-2 border-t border-border px-5 py-4 text-desc text-muted-foreground sm:px-8 xl:px-10">
+      {items.map((item) => (
+        <li key={item.href}>
+          <Link href={localePath(locale, item.href)} className="group hover:text-foreground">
+            <span className="font-medium text-foreground group-hover:underline group-hover:underline-offset-4">{item.parts[0]}</span> {item.parts[1]}
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

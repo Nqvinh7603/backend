@@ -66,7 +66,7 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
         <a href={withNextHref(labels.loginHref, pathname)} className="inline-flex h-9 items-center px-2.5 text-ui font-semibold text-foreground underline-offset-4 hover:underline max-sm:hidden">
           {labels.signIn}
         </a>
-        <Button asChild size="sm" className="px-3 sm:px-3.5">
+        <Button asChild size="sm" variant="cta" className="px-3 sm:px-3.5">
           <a href={withNextHref(labels.signupHref, pathname)}>
             <span className="sm:hidden">{labels.signUpShort}</span>
             <span className="max-sm:hidden">{labels.signUp}</span>
