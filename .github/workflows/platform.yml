@@ -767,7 +767,8 @@ jobs:
           WEB_BUILT: ${{ needs.web-release.result == 'success' }}
           # Chế độ rsync (infra/README.md "Web: chế độ rsync"): web-release đã rsync bản build vào ~/sob/web-releases/<tên>,
           # không có image web mới. Trống = chế độ image.
-          WEB_RELEASE: ${{ needs.web-release.outputs.release }}
+          # Tên khác WEB_RELEASE: biến môi trường rỗng (lần chạy không build web) sẽ đè giá trị trong ~/sob/.env khi compose đọc.
+          NEW_WEB_RELEASE: ${{ needs.web-release.outputs.release }}
           # Tag image API cho nội dung apps/api hiện tại (src-<khoá>); có thể là image của một lần chạy trước.
           API_IMAGE_TAG: ${{ needs.changes.outputs.api_image_tag }}
           API_BUILT: ${{ needs.api-image.result == 'success' }}
@@ -780,9 +781,9 @@ jobs:
           # Chế độ web trong ~/sob/.env đi theo loại bản build vừa giao (release thì rsync, image thì image), nên đổi biến
           # repo WEB_DEPLOY_MODE chỉ có hiệu lực từ lần build web kế tiếp; infra/deploy.sh đọc WEB_DEPLOY_MODE ở đây.
           if [ "$WEB_BUILT" = "true" ]; then
-            if [ -n "$WEB_RELEASE" ]; then
-              infra/web-release.sh check "$WEB_RELEASE"
-              set_kv WEB_RELEASE "$WEB_RELEASE"
+            if [ -n "$NEW_WEB_RELEASE" ]; then
+              infra/web-release.sh check "$NEW_WEB_RELEASE"
+              set_kv WEB_RELEASE "$NEW_WEB_RELEASE"
               # Container web chạy bằng uid của user deploy (file Next ghi vào release xoá được khi dọn).
               set_kv WEB_UID "$(id -u)"; set_kv WEB_GID "$(id -g)"
               set_kv WEB_DEPLOY_MODE rsync
