@@ -96,6 +96,12 @@ class ClaudeOttoModelTest {
 		assertThat(SearchTerms.orQuery("là gì?")).isEmpty();
 		assertThat(SearchTerms.words("What is the difference between HashMap and TreeMap"))
 			.containsExactly("hashmap", "treemap");
+		assertThat(SearchTerms.words("@Transactional gọi trong cùng class sao không chạy?"))
+			.containsExactly("transactional", "class", "self", "invocation");
+		assertThat(SearchTerms.words("transactional goi trong cung class sao khong chay"))
+			.containsExactly("transactional", "class", "self", "invocation");
+		assertThat(SearchTerms.words("đồng bộ dong bo SqlSessionTemplate")).containsExactly("đồng", "bộ", "dong", "bo",
+				"sqlsessiontemplate");
 	}
 
 }

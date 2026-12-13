@@ -131,7 +131,7 @@ export function AskOttoChat({ locale, onBack, onClose, className }: { locale: Lo
   const signInHref = `${localePath(locale, "/login/")}?next=${encodeURIComponent(typeof window === "undefined" ? localePath(locale, "/") : window.location.pathname)}`;
 
   return (
-    <div className={cn("flex min-h-0 flex-col", className)}>
+    <div className={cn("flex min-h-0 w-full min-w-0 flex-col", className)}>
       <div className="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
         {onBack && (
           <button type="button" onClick={onBack} aria-label={t.back} title={t.back} className="flex size-8 cursor-pointer items-center justify-center text-muted-foreground hover:bg-item-hover hover:text-foreground">
@@ -149,14 +149,14 @@ export function AskOttoChat({ locale, onBack, onClose, className }: { locale: Lo
         </button>
       </div>
 
-      <div ref={listRef} role="log" aria-live="polite" aria-busy={isBusy} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div ref={listRef} role="log" aria-live="polite" aria-busy={isBusy} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden overflow-y-auto p-3">
         {messages.length === 0 && (
           <div className="grid gap-2">
             <p className="text-desc text-muted-foreground">{t.lead}</p>
             {user && (
               <div className="flex flex-col items-start gap-1.5">
                 {t.examples.map((example) => (
-                  <button key={example} type="button" onClick={() => submit(example)} disabled={isOut} className="cursor-pointer border border-border px-2.5 py-1.5 text-left text-desc text-foreground hover:bg-item-hover disabled:cursor-not-allowed disabled:opacity-50">
+                  <button key={example} type="button" onClick={() => submit(example)} disabled={isOut} className="max-w-full cursor-pointer border border-border px-2.5 py-1.5 text-left text-desc wrap-anywhere text-foreground hover:bg-item-hover disabled:cursor-not-allowed disabled:opacity-50">
                     {example}
                   </button>
                 ))}
@@ -212,7 +212,7 @@ export function AskOttoChat({ locale, onBack, onClose, className }: { locale: Lo
                     submit(draft);
                   }
                 }}
-                className="min-h-14 flex-1 resize-none border border-input bg-background px-2.5 py-2 text-ui text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                className="min-h-14 min-w-0 flex-1 resize-none border border-input bg-background px-2.5 py-2 text-ui text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
               />
               <button type="submit" disabled={isBusy || !draft.trim()} aria-label={t.send} title={t.send} className="flex size-9 shrink-0 cursor-pointer items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50">
                 <ArrowUp className="size-4" aria-hidden="true" />
@@ -236,7 +236,7 @@ function Bubble({ message, locale }: { message: OttoMessage; locale: Locale }) {
   if (message.role === "user") {
     return (
       <div className="flex justify-end">
-        <p className="max-w-[85%] bg-primary px-3 py-2 text-desc whitespace-pre-wrap text-primary-foreground">
+        <p className="max-w-[85%] min-w-0 bg-primary px-3 py-2 text-desc whitespace-pre-wrap wrap-anywhere text-primary-foreground">
           <span className="sr-only">{t.you}: </span>
           {message.text}
         </p>
@@ -245,18 +245,18 @@ function Bubble({ message, locale }: { message: OttoMessage; locale: Locale }) {
   }
   const isWaiting = message.streaming && !message.text;
   return (
-    <div className="grid max-w-[92%] gap-2">
-      <div className="grid gap-2 bg-muted px-3 py-2 text-desc text-foreground">
+    <div className="grid max-w-[92%] min-w-0 gap-2">
+      <div className="grid min-w-0 gap-2 bg-muted px-3 py-2 text-desc wrap-anywhere text-foreground">
         <span className="sr-only">{t.otto}: </span>
         {isWaiting ? <p className="text-muted-foreground">{t.thinking}</p> : <Answer text={message.text} />}
         {message.error && <p className="text-destructive">{t.errors[message.error]}</p>}
       </div>
       {message.sources && message.sources.length > 0 && !message.streaming && (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label={t.sources}>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label={t.sources}>
           {message.sources.map((source) => (
-            <Link key={source.href} href={source.href} className="inline-flex max-w-full items-center gap-1 border border-border px-2 py-0.5 text-meta text-foreground hover:bg-item-hover">
+            <Link key={source.href} href={source.href} title={source.title} className="inline-flex max-w-full min-w-0 items-center gap-1 border border-border px-2 py-0.5 text-meta text-foreground hover:bg-item-hover">
               {source.locked && <Lock className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
-              <span className="truncate">{source.title}</span>
+              <span className="min-w-0 truncate">{source.title}</span>
               {source.locked && <span className="shrink-0 text-muted-foreground">({t.pro})</span>}
             </Link>
           ))}
@@ -281,7 +281,7 @@ function Answer({ text }: { text: string }) {
             <Inlines items={block.inline} />
           </p>
         ) : (
-          <ul key={index} className="grid list-disc gap-1 pl-4">
+          <ul key={index} className="grid min-w-0 list-disc gap-1 pl-4">
             {block.items.map((item, i) => (
               <li key={i}>
                 <Inlines items={item} />
@@ -304,7 +304,7 @@ function Inlines({ items }: { items: Inline[] }) {
               {item.text}
             </Link>
           ) : item.kind === "code" ? (
-            <code className="bg-background px-1 font-mono text-[0.9em]">{item.text}</code>
+            <code className="bg-background px-1 font-mono text-[0.9em] wrap-anywhere">{item.text}</code>
           ) : item.kind === "bold" ? (
             <strong className="font-semibold">{item.text}</strong>
           ) : (

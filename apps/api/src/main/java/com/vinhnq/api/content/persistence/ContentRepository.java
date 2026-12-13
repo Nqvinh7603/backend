@@ -49,6 +49,9 @@ public class ContentRepository {
 
 	private static final String EFF_PUBLISH = "coalesce(s.publish_at, i.fm_publish_at)";
 
+	/** Reference hits scoring under this share of the best hit are dropped (see {@link #searchReferences}). */
+	static final double RELATIVE_CUTOFF = 0.45;
+
 	private final JdbcClient jdbc;
 
 	private final NamedParameterJdbcTemplate batch;
@@ -407,20 +410,21 @@ public class ContentRepository {
 	}
 
 	/**
-	 * Published questions (same rules as {@link #studyQuestions}) whose reference answer in {@code lang} matches a word
-	 * of {@code tsquery} ({@code a | b | c}, plain words only) or whose title is close to {@code text}, best first:
-	 * full-text rank (0..1) plus twice the title similarity. Only the first {@code excerptChars} of each answer return.
+	 * Published questions (same rules as {@link #studyQuestions}) relevant to the words of {@code tsquery}
+	 * ({@code a | b | c}, plain words only) or whose title is close to {@code text}, best first. Accents are ignored on
+	 * both sides ({@code f_unaccent}, V71). Score = 3 × title coverage (share of the query words' weight found in the
+	 * title, each word weighted by how rare it is among titles, so "transactional" counts far more than "class") +
+	 * full-text rank of the answer body (0..1) + title trigram similarity (0..1). Hits under {@link #RELATIVE_CUTOFF}
+	 * of the best one are dropped: two good sources beat five noisy ones. Only the first {@code excerptChars} of each
+	 * answer return.
 	 */
 	public List<ReferenceHit> searchReferences(String lang, String tsquery, String text, int limit, int excerptChars,
 			Instant now) {
 		return jdbc.sql("""
-				select slug, group_key, title, access, score, excerpt from (
-				  select i.slug, i.group_key, t.title, coalesce(s.access, i.fm_access, 'pro') as access,
-				         left(r.body, :chars) as excerpt, r.tsv @@ q.query as hit,
-				         ts_rank_cd(r.tsv, q.query, 32)
-				           + 2 * greatest(word_similarity(lower(t.title), lower(:text)), similarity(lower(t.title), lower(:text))) as score
+				with d as materialized (
+				  select i.slug, i.group_key, t.title, coalesce(s.access, i.fm_access, 'pro') as access, r.body, r.tsv,
+				         to_tsvector('simple', f_unaccent(t.title)) as ttsv
 				  from content_reference r
-				  cross join (select to_tsquery('simple', :tsq) as query) q
 				  join content_item i on i.content_type = 'question' and i.slug = r.slug
 				  cross join lateral (select case when r.lang = 'en' then i.title_en else i.title_vi end as title) t
 				  left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
@@ -431,13 +435,40 @@ public class ContentRepository {
 				                    where x.content_type = 'question' and x.slug = i.slug and x.lang <> '*'
 				                      and ((x.status is not null and x.status = 'hidden')
 				                        or (x.publish_at is not null and x.publish_at > :now)))
-				) m
-				where hit or score >= 0.6
+				),
+				w as (
+				  select distinct to_tsquery('simple', f_unaccent(x)) as q
+				  from unnest(string_to_array(:words, ' ')) x where x <> ''
+				),
+				idf as (
+				  select w.q, ln(1 + (select count(*) from d)::float8 / (1 + (select count(*) from d where d.ttsv @@ w.q))) as weight
+				  from w
+				),
+				m as (
+				  select d.slug, d.group_key, d.title, d.access, left(d.body, :chars) as excerpt, d.tsv @@ q.query as hit,
+				         coalesce((select sum(idf.weight) from idf where d.ttsv @@ idf.q), 0)
+				           / nullif((select sum(weight) from idf), 0) as title_cover,
+				         ts_rank_cd(d.tsv, q.query, 32) as body_rank,
+				         greatest(word_similarity(lower(f_unaccent(d.title)), lower(f_unaccent(:text))),
+				                  similarity(lower(f_unaccent(d.title)), lower(f_unaccent(:text)))) as trig
+				  from d
+				  cross join (select to_tsquery('simple', f_unaccent(:tsq)) as query) q
+				),
+				scored as (
+				  select m.*, 3 * coalesce(title_cover, 0) + body_rank + trig as score
+				  from m
+				  where hit or title_cover > 0 or trig >= 0.3
+				)
+				select slug, group_key, title, access, score, excerpt
+				from (select scored.*, max(score) over () as top from scored) x
+				where score >= :cutoff * top
 				order by score desc, slug
 				limit :limit
 				""".formatted(EFF_STATUS, EFF_PUBLISH, EFF_PUBLISH))
 			.param("lang", lang)
 			.param("tsq", tsquery)
+			.param("words", tsquery.replace(" | ", " "))
+			.param("cutoff", RELATIVE_CUTOFF)
 			.param("text", text)
 			.param("chars", excerptChars)
 			.param("limit", limit)
