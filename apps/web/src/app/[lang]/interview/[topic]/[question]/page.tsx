@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { CommentSection } from "@/features/comments/comment-section";
 import { commentTarget } from "@/features/comments/types";
 import { ContributorCredit } from "@/features/contribute/contributor-credit";
+import { AiGradeCard } from "@/features/ai-interview/ai-grade-card";
 import { AnswerHtml } from "@/features/interview/answer-html";
 import { FocusReader } from "@/features/interview/focus-reader";
 import { QuestionHeader } from "@/features/interview/question-header";
@@ -15,8 +16,10 @@ import { getInterviewTopics, getQuestionPage, getTopic, questionHref } from "@/f
 import { interviewStrings } from "@/features/interview/strings";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import { TrialNote } from "@/features/pro/trial-note";
-import { getStrings, isLocale } from "@/lib/i18n";
+import type { ReactNode } from "react";
+import { getStrings, isLocale, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
+import { cn } from "@/lib/utils";
 
 // Hàng trăm trang câu hỏi (cần đăng nhập, noindex) không prerender lúc build: mỗi trang render lần đầu khi có người mở,
 // rồi cache theo câu (getQuestionPage). Cache Components bắt buộc trả ít nhất một tham số, nên dựng sẵn đúng một câu.
@@ -93,17 +96,23 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
         />
         <div className="mt-10">
           {hasAnswer ? (
-            question.access === "pro" ? (
-              <>
-                {/* Thành viên chưa Pro tới được đây bằng một lượt dùng thử (proxy đã ghi ở API): báo còn mấy lượt. */}
-                <TrialNote locale={lang} kind="answers" className="mb-6" />
-                <ProtectedAnswer locale={lang}>
-                  <AnswerHtml variant="page" answer={answer} labels={labels} />
-                </ProtectedAnswer>
-              </>
-            ) : (
-              <AnswerHtml variant="page" answer={answer} labels={labels} />
-            )
+            <>
+              {/* Thành viên chưa Pro tới được đây bằng một lượt dùng thử (proxy đã ghi ở API): báo còn mấy lượt. */}
+              {question.access === "pro" && <TrialNote locale={lang} kind="answers" className="mb-6" />}
+              {/* Thẻ chốt → "Thử AI chấm câu này" → giải thích sâu, mẹo. Khung AI nằm ngoài vùng bảo vệ của câu pro (vùng đó
+                  chặn bôi đen / chép, sẽ cản việc gõ). Câu chưa có thẻ chốt: khung đứng đầu. */}
+              <Protect access={question.access} locale={lang}>
+                <AnswerHtml variant="page" answer={{ short: answer.short, details: "", tips: "" }} labels={labels} />
+              </Protect>
+              <AiGradeCard locale={lang} slug={question.slug} access={question.access} variant="member" backHref={href(question.slug)} className={cn(answer.short && "mt-10")} />
+              {(answer.details || answer.tips) && (
+                <div className="mt-10">
+                  <Protect access={question.access} locale={lang}>
+                    <AnswerHtml variant="page" answer={{ short: "", details: answer.details, tips: answer.tips }} labels={labels} />
+                  </Protect>
+                </div>
+              )}
+            </>
           ) : (
             <p className="text-ui text-muted-foreground">{text.noAnswer}</p>
           )}
@@ -148,4 +157,9 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
       </article>
     </FocusReader>
   );
+}
+
+// Câu pro: đáp án bọc watermark + chặn chép; câu free để nguyên.
+function Protect({ access, locale, children }: { access: string; locale: Locale; children: ReactNode }) {
+  return access === "pro" ? <ProtectedAnswer locale={locale}>{children}</ProtectedAnswer> : <>{children}</>;
 }

@@ -49,6 +49,14 @@ const strings = {
     upsellFree: "Hết lượt chấm hôm nay. Pro có 10 lượt mỗi ngày, được trả lời câu hỏi nối tiếp và đọc mọi câu hỏi.",
     upsellPro: "Hết lượt chấm hôm nay. Pro Max có 30 lượt mỗi ngày.",
     upsellAction: "Xem gói",
+    card: {
+      title: "Thử AI chấm câu này",
+      lead: "Gõ câu trả lời như khi đi phỏng vấn, trước khi đọc phần giải thích. AI chấm theo đáp án của SteelReed và chỉ ra ý còn thiếu.",
+      guest: "Đăng nhập để AI chấm câu trả lời của bạn cho câu này. Thành viên miễn phí cũng có lượt chấm mỗi ngày.",
+      proQuestion: "Câu này dành cho Pro, nên AI chỉ chấm câu trả lời của thành viên Pro. Câu miễn phí thì bạn chấm được ngay.",
+      exhaustedMax: "Bạn đã dùng hết lượt chấm hôm nay. Mai quay lại nhé.",
+      fullInterview: "Phỏng vấn thử nhiều câu với AI",
+    },
     errors: {
       ai_quota: "Bạn đã dùng hết lượt chấm hôm nay. Mai quay lại nhé.",
       ai_rate_limited: "Chậm lại một chút: đợi vài giây rồi gửi lại.",
@@ -107,6 +115,14 @@ const strings = {
     upsellFree: "No gradings left today. Pro gets 10 a day, follow-up answers and every question.",
     upsellPro: "No gradings left today. Pro Max gets 30 a day.",
     upsellAction: "See plans",
+    card: {
+      title: "Let the AI grade this question",
+      lead: "Type your answer as you would in an interview, before reading the explanation. The AI grades it against SteelReed's answer and shows what is missing.",
+      guest: "Sign in to have the AI grade your answer to this question. Free members get daily gradings too.",
+      proQuestion: "This is a Pro question, so the AI grades answers to it for Pro members only. Free questions you can grade right away.",
+      exhaustedMax: "You have used today's gradings. Come back tomorrow.",
+      fullInterview: "Practise a full interview with the AI",
+    },
     errors: {
       ai_quota: "You have used today's gradings. Come back tomorrow.",
       ai_rate_limited: "Slow down a little: wait a few seconds and send again.",

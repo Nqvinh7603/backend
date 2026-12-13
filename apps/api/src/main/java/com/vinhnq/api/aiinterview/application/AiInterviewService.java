@@ -138,6 +138,52 @@ public class AiInterviewService {
 		return get(userId, publicId);
 	}
 
+	/**
+	 * "Thử AI chấm câu này" on a question page: grades one answer to {@code slug} outside a picked session, under the
+	 * same guards, quota and refusal rules, recorded as a one-question session (finished once graded) so history and
+	 * the admin tables read it like any other. A still-unanswered one-question session of the same question (a refused
+	 * or failed try) is reused instead of piling up empty sessions. Free members may only grade free questions (403
+	 * {@code pro_required}); hidden, scheduled or unknown questions and ones without a reference answer in {@code lang}
+	 * are 404, before anything is created or sent.
+	 */
+	public AiSession gradeQuestion(long userId, String lang, String slug, String text) {
+		String language = "en".equals(lang) ? "en" : "vi";
+		String answer = checkedAnswer(text);
+		StudyQuestion question = content.studyQuestions(clock.instant())
+			.stream()
+			.filter(q -> q.slug().equals(slug))
+			.findFirst()
+			.orElseThrow(() -> new NotFoundException("No such question"));
+		AiTier tier = tier(userId);
+		if (!tier.readsPaidQuestions() && question.access() != Access.FREE) {
+			throw AiInterviewException.questionNeedsPro();
+		}
+		if (references.reference(slug, language).isEmpty()) {
+			throw new NotFoundException("This question has no reference answer yet");
+		}
+		String level = question.level() != null && question.level().matches("junior|mid|senior") ? question.level()
+				: null;
+		UUID publicId = tx.execute(t -> {
+			guardAvailable();
+			int limit = props.answersPerDay(tier);
+			if (usage.gradedOn(userId, today()) >= limit) {
+				throw AiInterviewException.quota(limit);
+			}
+			return sessions.openSingle(userId, slug, language).orElseGet(() -> {
+				UUID created = UUID.randomUUID();
+				long id = sessions.createSession(created, userId, language, level, question.topic(), tier,
+						clock.instant());
+				sessions.addItem(id, 0, slug, question.topic(),
+						"en".equals(language) ? question.titleEn() : question.titleVi());
+				return created;
+			});
+		});
+		AiSession session = get(userId, publicId);
+		grade(userId, session, requireItem(session, 0), GradingPrompt.Mode.ANSWER, answer);
+		tx.executeWithoutResult(t -> sessions.finish(session.id(), clock.instant()));
+		return get(userId, publicId);
+	}
+
 	public AiSession get(long userId, UUID publicId) {
 		return tx.execute(t -> sessions.find(userId, publicId))
 			.orElseThrow(() -> new NotFoundException("No such session"));

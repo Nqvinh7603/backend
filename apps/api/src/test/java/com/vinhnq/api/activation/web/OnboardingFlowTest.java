@@ -106,6 +106,19 @@ class OnboardingFlowTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenTheAiCardOfAQuestionPage_whenViewedSubmittedOrUpsellClicked_thenTheThreeBrowserEventsAreRecorded()
+			throws Exception {
+		AppUser member = existingUser();
+		for (String body : new String[] { "{\"event\":\"ai_card_viewed\",\"detail\":\"free\"}",
+				"{\"event\":\"ai_card_submitted\",\"detail\":\"free\"}",
+				"{\"event\":\"ai_card_upsell_clicked\",\"detail\":\"quota\"}" }) {
+			postAs(member, "/api/funnel/events", body).andExpect(status().isNoContent());
+		}
+		assertThat(events(member, "ai_card%")).containsExactlyInAnyOrder("ai_card_viewed:free",
+				"ai_card_submitted:free", "ai_card_upsell_clicked:quota");
+	}
+
+	@Test
 	void givenMembersWhoSignedUpYesterday_whenTracked_thenOnlyTheActiveOnesCountAsReturned_once() {
 		AppUser back = existingUser();
 		AppUser quiet = existingUser();

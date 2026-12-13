@@ -52,6 +52,22 @@ public class AiInterviewRepository {
 			.update();
 	}
 
+	/** The member's newest one-question session of {@code slug} in {@code lang} still waiting for its answer. */
+	public Optional<UUID> openSingle(long userId, String slug, String lang) {
+		return jdbc.sql("""
+				select s.public_id from ai_interview_session s join ai_interview_item i on i.session_id = s.id
+				where s.user_id = :u and s.lang = :lang and s.deleted_at is null and s.finished_at is null
+				  and i.slug = :slug and i.answer is null
+				  and not exists (select 1 from ai_interview_item o where o.session_id = s.id and o.position <> i.position)
+				order by s.id desc limit 1
+				""")
+			.param("u", userId)
+			.param("lang", lang)
+			.param("slug", slug)
+			.query(UUID.class)
+			.optional();
+	}
+
 	public Optional<AiSession> find(long userId, UUID publicId) {
 		return jdbc
 			.sql("select * from ai_interview_session where public_id = :p and user_id = :u and deleted_at is null")

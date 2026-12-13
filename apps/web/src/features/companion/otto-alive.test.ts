@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { between, canNudge, CHALLENGE_SEEN_KEY, hasNewChallenge, markChallengeSeen, markNudged, nudgeLine } from "./companion";
+import { between, canNudge, CHALLENGE_SEEN_KEY, hasNewChallenge, markAiNudged, markChallengeSeen, markNudged, nudgeLine, pickNudge } from "./companion";
 
 function memory() {
   const data = new Map<string, string>();
@@ -27,6 +27,24 @@ describe("nudge once per session", () => {
     expect(canNudge(blocked)).toBe(false);
     expect(canNudge(undefined)).toBe(false);
     expect(() => markNudged(blocked)).not.toThrow();
+  });
+
+  it("given a question page with a ready AI card, when Otto speaks, then it suggests AI grading once per session, before the generic line", () => {
+    const session = memory();
+    expect(pickNudge(session, true)).toBe("ai");
+    markAiNudged(session);
+    expect(pickNudge(session, true)).toBeNull();
+    expect(pickNudge(session, false)).toBeNull();
+  });
+
+  it("given the generic nudge was used elsewhere, when a ready AI card appears, then the AI suggestion still comes once", () => {
+    const session = memory();
+    markNudged(session);
+    expect(pickNudge(session, false)).toBeNull();
+    expect(pickNudge(session, true)).toBe("ai");
+    expect(pickNudge(memory(), false)).toBe("generic");
+    expect(pickNudge(blocked, true)).toBeNull();
+    expect(pickNudge(undefined, true)).toBeNull();
   });
 
   it("given a pick in [0, 1), when choosing a line, then covers the fixed lines and today's challenge", () => {
