@@ -1,13 +1,14 @@
 import type { Notebook } from "../types";
 
 // Sổ tay DevOps (id giữ `docker-devops`, mã gói NB_DOCKER_DEVOPS): Docker, Compose, CI/CD, Linux, Kubernetes, AWS, mạng,
-// database, giám sát, Terraform. Thứ tự học trước học sau. Ví dụ đóng gói service Spring Boot + PostgreSQL. Luật độ dài ở types.ts.
+// database, giám sát, Terraform; từ 13/12/2026 thêm Jenkins, GitLab CI / GitHub Actions, Helm, Argo CD, observability, SRE,
+// DevSecOps (chủ dự án: "mỏng với người làm DevOps"). Giá không đổi. Thứ tự học trước học sau. Ví dụ đóng gói service Spring Boot + PostgreSQL. Luật độ dài ở types.ts.
 export const dockerDevops: Notebook = {
   id: "docker-devops",
   title: { vi: "DevOps", en: "DevOps" },
   summary: {
-    vi: "Docker, Compose, CI/CD, Linux, Kubernetes, AWS, mạng và giám sát, Terraform.",
-    en: "Docker, Compose, CI/CD, Linux, Kubernetes, AWS, networking and monitoring, Terraform.",
+    vi: "Docker, Linux, Kubernetes, AWS, Terraform; CI/CD với Jenkins, GitLab CI, GitHub Actions; Helm, GitOps Argo CD; observability, SRE, DevSecOps.",
+    en: "Docker, Linux, Kubernetes, AWS, Terraform; CI/CD with Jenkins, GitLab CI, GitHub Actions; Helm, GitOps with Argo CD; observability, SRE, DevSecOps.",
   },
   priceVnd: 29_000,
   pages: [
@@ -2042,6 +2043,1637 @@ export const dockerDevops: Notebook = {
         {
           vi: "DR: chọn rẻ nhất vẫn đạt RTO, RPO.",
           en: "DR: cheapest option meeting RTO and RPO.",
+        },
+      ],
+    },
+    {
+      id: "jenkins",
+      title: { vi: "Jenkins", en: "Jenkins" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "controller-agent",
+          title: { vi: "Controller và agent", en: "Controller and agents" },
+          key: {
+            vi: "Controller lên lịch và giữ cấu hình; agent chạy build, controller không chạy job.",
+            en: "The controller schedules and holds config; agents run builds, never the controller.",
+          },
+          hook: {
+            vi: "Controller là quản đốc, agent là thợ.",
+            en: "The controller is the foreman, agents are the workers.",
+          },
+          points: [
+            {
+              vi: "Đặt số executor của controller bằng 0.",
+              en: "Set the controller's executors to 0.",
+            },
+            {
+              vi: "Agent nối qua inbound (JNLP) hoặc SSH, chọn bằng label.",
+              en: "Agents connect via inbound (JNLP) or SSH, picked by label.",
+            },
+            {
+              vi: "Backup `JENKINS_HOME`; cấu hình bằng JCasC, không bấm tay.",
+              en: "Back up `JENKINS_HOME`; configure with JCasC, not clicks.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["git push", "webhook", "controller", { vi: "agent theo label", en: "agent by label" }, { vi: "kết quả", en: "result" }],
+          },
+        },
+        {
+          id: "declarative-pipeline",
+          title: { vi: "Jenkinsfile declarative", en: "Declarative Jenkinsfile" },
+          key: {
+            vi: "Pipeline nằm trong repo: `agent`, `stages`, `steps`, review như code.",
+            en: "The pipeline lives in the repo: `agent`, `stages`, `steps`, reviewed like code.",
+          },
+          points: [
+            {
+              vi: "`when { branch 'main' }` chỉ deploy từ main.",
+              en: "`when { branch 'main' }` deploys only from main.",
+            },
+            {
+              vi: "`options { timeout(time: 20) }` để job treo không giữ agent.",
+              en: "`options { timeout(time: 20) }` so a hung job frees its agent.",
+            },
+            {
+              vi: "Declarative trước; scripted chỉ khi cần logic Groovy phức tạp.",
+              en: "Declarative first; scripted only for complex Groovy logic.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "pipeline { agent { label 'linux' }", note: { vi: "chạy trên agent có label", en: "run on a labelled agent" } },
+              { code: "  stages { stage('Test') { steps { sh './mvnw verify' } } }", note: { vi: "mỗi stage một bước", en: "one step per stage" } },
+              { code: "  post { always { junit '**/surefire-reports/*.xml' } } }", note: { vi: "luôn gom kết quả test", en: "always publish test results" } },
+            ],
+          },
+        },
+        {
+          id: "parallel-post",
+          title: { vi: "parallel và post", en: "parallel and post" },
+          key: {
+            vi: "`parallel` chạy các nhánh cùng lúc; `post` dọn và báo bất kể kết quả.",
+            en: "`parallel` runs branches at once; `post` cleans up and notifies whatever the result.",
+          },
+          points: [
+            {
+              vi: "`failFast true`: một nhánh đỏ, dừng các nhánh khác.",
+              en: "`failFast true`: one red branch stops the others.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: [{ vi: "Khối post", en: "post block" }, { vi: "Khi chạy", en: "Runs when" }],
+            rows: [
+              ["always", { vi: "mọi kết quả", en: "every result" }],
+              ["failure", { vi: "build đỏ: báo Slack", en: "red build: notify Slack" }],
+              ["changed", { vi: "trạng thái khác lần trước", en: "status differs from last run" }],
+              ["cleanup", { vi: "sau cùng: `cleanWs()`", en: "last: `cleanWs()`" }],
+            ],
+          },
+        },
+        {
+          id: "shared-library",
+          title: { vi: "Shared library", en: "Shared library" },
+          key: {
+            vi: "Logic pipeline dùng chung để ở repo riêng, gọi bằng `@Library`, pin theo tag.",
+            en: "Shared pipeline logic lives in its own repo, loaded with `@Library`, pinned to a tag.",
+          },
+          hook: {
+            vi: "Shared library với pipeline như jar với code.",
+            en: "A shared library is to pipelines what a jar is to code.",
+          },
+          points: [
+            {
+              vi: "`vars/deployApp.groovy` thành bước `deployApp()` trong Jenkinsfile.",
+              en: "`vars/deployApp.groovy` becomes a `deployApp()` step.",
+            },
+            {
+              vi: "Pin `@Library('ci@v1.4')`, không dùng nhánh trôi.",
+              en: "Pin `@Library('ci@v1.4')`, not a moving branch.",
+            },
+            {
+              vi: "Trăm repo, Jenkinsfile mười dòng, sửa một chỗ.",
+              en: "A hundred repos, ten-line Jenkinsfiles, one place to fix.",
+            },
+          ],
+        },
+        {
+          id: "credentials",
+          title: { vi: "Credentials", en: "Credentials" },
+          key: {
+            vi: "Secret để trong Credentials store, lấy bằng `withCredentials`, Jenkins tự che trong log.",
+            en: "Secrets live in the credentials store, used via `withCredentials`, masked in logs.",
+          },
+          points: [
+            {
+              vi: "Phạm vi theo folder: team nào thấy secret team đó.",
+              en: "Scope by folder: each team sees only its secrets.",
+            },
+            {
+              vi: "Lên cloud: OIDC hoặc IAM role, bớt key tĩnh.",
+              en: "For cloud: OIDC or IAM roles, fewer static keys.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "withCredentials([string(credentialsId: 'sonar', variable: 'TOKEN')]) {", note: { vi: "lấy secret theo id", en: "fetch the secret by id" } },
+              { code: "  sh 'mvn sonar:sonar -Dsonar.token=$TOKEN'", note: { vi: "nháy đơn: shell đọc biến, Groovy không", en: "single quotes: the shell expands it, not Groovy" } },
+              { code: "}", note: { vi: "ra khỏi khối là hết", en: "gone outside the block" } },
+            ],
+          },
+        },
+        {
+          id: "kubernetes-agents",
+          title: { vi: "Agent trên Kubernetes", en: "Agents on Kubernetes" },
+          key: {
+            vi: "Plugin Kubernetes tạo một pod cho mỗi build, xong là xoá: sạch và co giãn.",
+            en: "The Kubernetes plugin starts one pod per build and deletes it after: clean and elastic.",
+          },
+          points: [
+            {
+              vi: "Pod template: container `jnlp` cộng container `maven`, `docker`.",
+              en: "Pod template: the `jnlp` container plus `maven`, `docker` containers.",
+            },
+            {
+              vi: "Cache Maven bằng PVC, nếu không mỗi build tải lại.",
+              en: "Cache Maven on a PVC, or every build downloads again.",
+            },
+            {
+              vi: "Build image không cần Docker socket: Kaniko hoặc Buildah.",
+              en: "Build images without the Docker socket: Kaniko or Buildah.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "build vào hàng", en: "build queued" },
+              { vi: "tạo pod agent", en: "agent pod created" },
+              { vi: "chạy stage", en: "stages run" },
+              { vi: "xoá pod", en: "pod deleted" },
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Jenkinsfile declarative gồm những phần chính nào?",
+            en: "What are the main parts of a declarative Jenkinsfile?",
+          },
+          a: {
+            vi: "`agent`, `stages`/`steps`, `when`, `post`, `options`; để trong repo.",
+            en: "`agent`, `stages`/`steps`, `when`, `post`, `options`; kept in the repo.",
+          },
+          question: { topic: "devops", slug: "jenkins-declarative-pipeline-basics" },
+        },
+        {
+          q: {
+            vi: "Chạy agent Jenkins trên Kubernetes có lợi gì?",
+            en: "Why run Jenkins agents on Kubernetes?",
+          },
+          a: {
+            vi: "Mỗi build một pod sạch, xong xoá, co giãn theo hàng đợi.",
+            en: "One clean pod per build, deleted after, scaling with the queue.",
+          },
+          question: { topic: "devops", slug: "jenkins-agents-kubernetes-pods" },
+        },
+        {
+          q: {
+            vi: "Khi nào dùng shared library?",
+            en: "When do you use a shared library?",
+          },
+          a: {
+            vi: "Nhiều repo lặp pipeline: gom vào library, pin theo tag.",
+            en: "Many repos repeat the pipeline: move it into a library pinned to a tag.",
+          },
+          question: { topic: "devops", slug: "jenkins-shared-library-parallel-post" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Controller 0 executor, build chạy ở agent.",
+          en: "Controller has 0 executors; agents build.",
+        },
+        {
+          vi: "Jenkinsfile declarative nằm trong repo.",
+          en: "The declarative Jenkinsfile lives in the repo.",
+        },
+        {
+          vi: "`parallel` cho nhánh độc lập, `post` để dọn.",
+          en: "`parallel` for independent branches, `post` to clean up.",
+        },
+        {
+          vi: "Shared library pin theo tag.",
+          en: "Pin shared libraries to a tag.",
+        },
+        {
+          vi: "Secret qua `withCredentials`, sh nháy đơn.",
+          en: "Secrets via `withCredentials`, single-quoted sh.",
+        },
+        {
+          vi: "Mỗi build một pod, xong xoá.",
+          en: "One pod per build, then deleted.",
+        },
+      ],
+    },
+    {
+      id: "ci-platforms",
+      title: { vi: "GitLab CI và GitHub Actions", en: "GitLab CI and GitHub Actions" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "stages-needs-rules",
+          title: "Stages, needs, rules",
+          key: {
+            vi: "Stage chạy tuần tự; `needs` tạo DAG để job chạy ngay khi phụ thuộc xong.",
+            en: "Stages run in order; `needs` builds a DAG so a job starts once its deps finish.",
+          },
+          points: [
+            {
+              vi: "`rules: if` chọn job theo nhánh, MR, tag.",
+              en: "`rules: if` picks jobs by branch, MR or tag.",
+            },
+            {
+              vi: "`rules: changes` bỏ qua job khi thư mục không đổi.",
+              en: "`rules: changes` skips a job when its folder is untouched.",
+            },
+            {
+              vi: "GitHub: `needs` giữa job, `on` + `if` thay rules.",
+              en: "GitHub: `needs` between jobs; `on` + `if` replace rules.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "deploy:", note: { vi: "job deploy", en: "deploy job" } },
+              { code: "  needs: [test, build-image]", note: { vi: "chạy ngay khi hai job xong", en: "starts when both finish" } },
+              { code: "  rules: [{ if: '$CI_COMMIT_BRANCH == \"main\"' }]", note: { vi: "chỉ trên main", en: "main only" } },
+            ],
+          },
+        },
+        {
+          id: "runners",
+          title: { vi: "Runner", en: "Runners" },
+          key: {
+            vi: "Runner là máy chạy job; hosted tiện, self-hosted khi cần mạng riêng hoặc máy lớn.",
+            en: "Runners execute jobs; hosted is easy, self-hosted for private networks or big machines.",
+          },
+          hook: {
+            vi: "Không build trên server production.",
+            en: "Never build on production servers.",
+          },
+          points: [
+            {
+              vi: "GitLab chọn runner bằng `tags`, GitHub bằng `runs-on`.",
+              en: "GitLab picks runners by `tags`, GitHub by `runs-on`.",
+            },
+            {
+              vi: "Executor docker hoặc kubernetes: mỗi job một môi trường sạch.",
+              en: "Docker or Kubernetes executor: a clean environment per job.",
+            },
+            {
+              vi: "Self-hosted không nhận PR từ fork công khai.",
+              en: "Self-hosted runners never run PRs from public forks.",
+            },
+          ],
+        },
+        {
+          id: "cache-vs-artifacts",
+          title: { vi: "Cache và artifacts", en: "Cache vs artifacts" },
+          key: {
+            vi: "Cache để tăng tốc, mất cũng được; artifact là đầu ra job sau cần.",
+            en: "Cache speeds things up and may vanish; artifacts are outputs later jobs need.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: ["", "Cache", "Artifact"],
+            rows: [
+              [{ vi: "Dùng cho", en: "For" }, "`~/.m2`, `node_modules`", { vi: "jar, báo cáo test", en: "jar, test reports" }],
+              ["Key", { vi: "hash `pom.xml`, lockfile", en: "hash of `pom.xml`, lockfile" }, { vi: "theo pipeline", en: "per pipeline" }],
+              [{ vi: "Mất thì", en: "If missing" }, { vi: "build chậm hơn", en: "slower build" }, { vi: "job sau hỏng", en: "later job fails" }],
+            ],
+          },
+        },
+        {
+          id: "environments-approvals",
+          title: { vi: "Environment và duyệt", en: "Environments and approvals" },
+          key: {
+            vi: "Job deploy gắn environment để có lịch sử, khoá secret và người duyệt.",
+            en: "Deploy jobs target an environment for history, scoped secrets and approvers.",
+          },
+          points: [
+            {
+              vi: "GitHub: required reviewers, wait timer, chỉ nhánh `main`.",
+              en: "GitHub: required reviewers, wait timer, `main` branch only.",
+            },
+            {
+              vi: "GitLab: protected environment, `when: manual` cho production.",
+              en: "GitLab: protected environments, `when: manual` for production.",
+            },
+            {
+              vi: "Secret production chỉ job của environment đó đọc được.",
+              en: "Only that environment's jobs can read production secrets.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["build", "staging", { vi: "duyệt", en: "approve" }, "production"],
+          },
+        },
+        {
+          id: "reusable-workflows",
+          title: { vi: "Workflow dùng lại", en: "Reusable workflows" },
+          key: {
+            vi: "Viết pipeline một lần, các repo gọi lại; pin theo tag hoặc SHA.",
+            en: "Write the pipeline once and call it from every repo; pin to a tag or SHA.",
+          },
+          points: [
+            {
+              vi: "GitHub: `workflow_call` hoặc composite action.",
+              en: "GitHub: `workflow_call` or a composite action.",
+            },
+            {
+              vi: "GitLab: `include: project` hoặc CI/CD component.",
+              en: "GitLab: `include: project` or a CI/CD component.",
+            },
+            {
+              vi: "Action bên thứ ba: pin commit SHA, không tag.",
+              en: "Third-party actions: pin a commit SHA, not a tag.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "jobs: { ci: {", note: { vi: "job gọi workflow chung", en: "job calling the shared workflow" } },
+              { code: "  uses: org/ci/.github/workflows/java.yml@v2", note: { vi: "pin tag", en: "pinned tag" } },
+              { code: "  secrets: inherit } }", note: { vi: "truyền secret xuống", en: "pass secrets down" } },
+            ],
+          },
+        },
+        {
+          id: "oidc-to-aws",
+          title: { vi: "OIDC tới AWS", en: "OIDC to AWS" },
+          key: {
+            vi: "CI xin token OIDC, AWS đổi lấy credentials tạm: không lưu access key.",
+            en: "CI requests an OIDC token and AWS swaps it for temporary credentials: no stored keys.",
+          },
+          points: [
+            {
+              vi: "Trust policy khoá `sub` theo repo và nhánh.",
+              en: "The trust policy pins `sub` to repo and branch.",
+            },
+            {
+              vi: "GitHub cần `permissions: id-token: write`.",
+              en: "GitHub needs `permissions: id-token: write`.",
+            },
+            {
+              vi: "Role deploy chỉ quyền deploy, không admin.",
+              en: "The deploy role gets deploy rights only, never admin.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [{ vi: "job CI", en: "CI job" }, { vi: "token OIDC", en: "OIDC token" }, "STS AssumeRoleWithWebIdentity", { vi: "credentials 1 giờ", en: "1-hour credentials" }],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "`needs` trong GitLab CI giải quyết gì?",
+            en: "What does `needs` solve in GitLab CI?",
+          },
+          a: {
+            vi: "Job chạy ngay khi phụ thuộc xong, không đợi cả stage.",
+            en: "A job starts when its deps finish, not the whole stage.",
+          },
+          question: { topic: "devops", slug: "gitlab-ci-needs-dag-rules" },
+        },
+        {
+          q: {
+            vi: "Cache khác artifacts thế nào?",
+            en: "Cache vs artifacts?",
+          },
+          a: {
+            vi: "Cache tăng tốc, mất được; artifact là đầu ra bắt buộc.",
+            en: "Cache speeds up and may vanish; artifacts are required outputs.",
+          },
+          question: { topic: "devops", slug: "gitlab-ci-cache-vs-artifacts" },
+        },
+        {
+          q: {
+            vi: "CI vào AWS không cần access key thế nào?",
+            en: "How does CI reach AWS without access keys?",
+          },
+          a: {
+            vi: "OIDC: token của CI đổi lấy role tạm qua STS.",
+            en: "OIDC: the CI token is exchanged for a temporary role via STS.",
+          },
+          question: { topic: "devops", slug: "aws-sts-assume-role-cross-account-oidc" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Stage tuần tự, `needs` tạo DAG.",
+          en: "Stages in order; `needs` makes a DAG.",
+        },
+        {
+          vi: "`rules` chọn job theo nhánh, thay đổi.",
+          en: "`rules` pick jobs by branch and changes.",
+        },
+        {
+          vi: "Cache tăng tốc, artifact chuyển đầu ra.",
+          en: "Cache speeds up; artifacts carry outputs.",
+        },
+        {
+          vi: "Production cần environment và người duyệt.",
+          en: "Production needs an environment and approvers.",
+        },
+        {
+          vi: "Workflow dùng lại pin tag, action pin SHA.",
+          en: "Reusable workflows pin tags; actions pin SHAs.",
+        },
+        {
+          vi: "OIDC tới AWS, không access key.",
+          en: "OIDC to AWS, no access keys.",
+        },
+      ],
+    },
+    {
+      id: "helm",
+      title: { vi: "Helm", en: "Helm" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "chart-structure",
+          title: { vi: "Cấu trúc chart", en: "Chart structure" },
+          key: {
+            vi: "Chart là gói template Kubernetes; values điền vào, release là một lần cài.",
+            en: "A chart packages Kubernetes templates; values fill them in; a release is one install.",
+          },
+          hook: {
+            vi: "Chart là class, values là tham số, release là object.",
+            en: "Chart is the class, values the arguments, release the object.",
+          },
+          points: [
+            {
+              vi: "`Chart.yaml`: tên, `version` của chart, `appVersion` của app.",
+              en: "`Chart.yaml`: name, chart `version`, app `appVersion`.",
+            },
+          ],
+          art: {
+            kind: "layers",
+            items: [
+              { label: "Chart.yaml", note: { vi: "tên, version", en: "name, version" } },
+              { label: "values.yaml", note: { vi: "giá trị mặc định", en: "defaults" } },
+              { label: "templates/", note: "deployment, service, ingress" },
+              { label: "templates/_helpers.tpl", note: { vi: "tên, label dùng chung", en: "shared names, labels" } },
+            ],
+          },
+        },
+        {
+          id: "values-per-env",
+          title: { vi: "Values theo môi trường", en: "Values per environment" },
+          key: {
+            vi: "Một chart, nhiều file values: `values.yaml` mặc định, `values-prod.yaml` chỉ ghi phần khác.",
+            en: "One chart, many values files: defaults in `values.yaml`, only differences in `values-prod.yaml`.",
+          },
+          points: [
+            {
+              vi: "File sau ghi đè file trước; `--set` ghi đè tất cả.",
+              en: "Later files override earlier ones; `--set` overrides all.",
+            },
+            {
+              vi: "Không để secret trong values commit lên Git.",
+              en: "Never commit secrets in values files.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "helm template api ./chart -f values-prod.yaml", note: { vi: "xem manifest sẽ ra", en: "render the manifests" } },
+              { code: "helm diff upgrade api ./chart -f values-prod.yaml", note: { vi: "khác gì bản đang chạy", en: "diff against what runs" } },
+            ],
+          },
+        },
+        {
+          id: "templates-helpers",
+          title: { vi: "Template và helper", en: "Templates and helpers" },
+          key: {
+            vi: "Template dùng Go template; helper `define` một lần, `include` mọi nơi cho label và tên.",
+            en: "Templates use Go templating; define a helper once and `include` it for names and labels.",
+          },
+          points: [
+            {
+              vi: "`required` báo lỗi sớm khi thiếu value.",
+              en: "`required` fails early when a value is missing.",
+            },
+            {
+              vi: "Annotation checksum của ConfigMap: đổi config là pod restart.",
+              en: "A ConfigMap checksum annotation restarts pods on config change.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "image: {{ required \"image.tag\" .Values.image.tag }}", note: { vi: "thiếu tag là dừng", en: "stops without a tag" } },
+              { code: "labels: {{- include \"api.labels\" . | nindent 4 }}", note: { vi: "label dùng chung, giữ thụt lề", en: "shared labels, indentation kept" } },
+            ],
+          },
+        },
+        {
+          id: "upgrade-atomic",
+          title: { vi: "Deploy an toàn với --atomic", en: "Safe deploys with --atomic" },
+          key: {
+            vi: "`helm upgrade --install --atomic --wait`: đợi pod ready, lỗi thì tự rollback.",
+            en: "`helm upgrade --install --atomic --wait`: wait for ready pods, roll back on failure.",
+          },
+          points: [
+            {
+              vi: "`--install`: chưa có release thì cài, có thì nâng.",
+              en: "`--install`: installs if missing, upgrades if present.",
+            },
+            {
+              vi: "Đặt `--timeout 5m`, khớp với readiness probe.",
+              en: "Set `--timeout 5m` to match readiness probes.",
+            },
+            {
+              vi: "Helm 4: `--atomic` đổi tên thành `--rollback-on-failure`.",
+              en: "Helm 4: `--atomic` is renamed `--rollback-on-failure`.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "helm upgrade --install api ./chart -n prod \\", note: { vi: "cài hoặc nâng", en: "install or upgrade" } },
+              { code: "  -f values-prod.yaml --set image.tag=$SHA \\", note: { vi: "tag theo commit", en: "tag per commit" } },
+              { code: "  --atomic --wait --timeout 5m", note: { vi: "lỗi là rollback", en: "roll back on failure" } },
+            ],
+          },
+        },
+        {
+          id: "hooks-rollback",
+          title: { vi: "Hook và rollback", en: "Hooks and rollback" },
+          key: {
+            vi: "Hook chạy job ở thời điểm định trước; `helm rollback` quay về revision cũ.",
+            en: "Hooks run jobs at set points; `helm rollback` returns to an earlier revision.",
+          },
+          points: [
+            {
+              vi: "`pre-upgrade` cho migration DB, `hook-weight` để xếp thứ tự.",
+              en: "`pre-upgrade` for DB migrations; `hook-weight` for ordering.",
+            },
+            {
+              vi: "`hook-delete-policy` để job cũ không chặn lần sau.",
+              en: "`hook-delete-policy` so old jobs don't block the next run.",
+            },
+            {
+              vi: "Rollback không lùi migration DB: migration phải tương thích ngược.",
+              en: "Rollback does not undo DB migrations: keep them backward compatible.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "helm history api -n prod", note: { vi: "xem các revision", en: "list revisions" } },
+              { code: "helm rollback api 41 -n prod --wait", note: { vi: "về revision 41", en: "back to revision 41" } },
+            ],
+          },
+        },
+        {
+          id: "helm-vs-kustomize",
+          title: { vi: "Helm và Kustomize", en: "Helm vs Kustomize" },
+          key: {
+            vi: "Helm: template có tham số, đóng gói, phân phối; Kustomize: YAML thuần, vá bằng overlay.",
+            en: "Helm: parameterised templates, packaged and shared; Kustomize: plain YAML patched by overlays.",
+          },
+          hook: {
+            vi: "Hay dùng cả hai: Helm cài chart, Kustomize vá thêm.",
+            en: "Often both: Helm installs the chart, Kustomize patches it.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: ["", "Helm", "Kustomize"],
+            rows: [
+              [{ vi: "Cách làm", en: "Approach" }, { vi: "template + values", en: "templates + values" }, { vi: "base + overlay vá", en: "base + patched overlays" }],
+              [{ vi: "Hợp với", en: "Best for" }, { vi: "chart bên thứ ba, nhiều tham số", en: "third-party charts, many knobs" }, { vi: "app nội bộ, ít biến thể", en: "in-house apps, few variants" }],
+              ["Rollback", { vi: "có revision sẵn", en: "built-in revisions" }, { vi: "nhờ Git hoặc Argo CD", en: "via Git or Argo CD" }],
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Quản lý values cho dev, staging, prod thế nào?",
+            en: "How do you manage values for dev, staging and prod?",
+          },
+          a: {
+            vi: "Một chart, `values.yaml` mặc định, file theo môi trường chỉ ghi phần khác.",
+            en: "One chart, defaults in `values.yaml`, per-env files with only the differences.",
+          },
+          question: { topic: "devops", slug: "helm-charts-values-per-env" },
+        },
+        {
+          q: {
+            vi: "`--atomic` làm gì khi deploy?",
+            en: "What does `--atomic` do on deploy?",
+          },
+          a: {
+            vi: "Đợi release khoẻ; lỗi hoặc quá giờ thì tự rollback.",
+            en: "Waits for a healthy release; on failure or timeout it rolls back.",
+          },
+          question: { topic: "devops", slug: "helm-upgrade-atomic-hooks" },
+        },
+        {
+          q: {
+            vi: "Chọn Helm hay Kustomize?",
+            en: "Helm or Kustomize?",
+          },
+          a: {
+            vi: "Helm khi cần đóng gói, tham số; Kustomize khi YAML thuần, ít biến thể.",
+            en: "Helm to package and parameterise; Kustomize for plain YAML with few variants.",
+          },
+          question: { topic: "devops", slug: "helm-vs-kustomize" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Chart là template, values điền vào.",
+          en: "Charts are templates; values fill them.",
+        },
+        {
+          vi: "Values theo môi trường chỉ ghi phần khác.",
+          en: "Per-env values hold only differences.",
+        },
+        {
+          vi: "`helm diff` trước, deploy sau.",
+          en: "`helm diff` first, deploy second.",
+        },
+        {
+          vi: "Deploy bằng `--atomic --wait`, lỗi tự rollback.",
+          en: "Deploy with `--atomic --wait`; failures roll back.",
+        },
+        {
+          vi: "Migration ở hook, phải tương thích ngược.",
+          en: "Migrations in hooks, backward compatible.",
+        },
+        {
+          vi: "Helm đóng gói, Kustomize vá YAML.",
+          en: "Helm packages, Kustomize patches YAML.",
+        },
+      ],
+    },
+    {
+      id: "gitops-argocd",
+      title: { vi: "GitOps với Argo CD", en: "GitOps with Argo CD" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "gitops-pull",
+          title: { vi: "GitOps là gì", en: "What GitOps is" },
+          key: {
+            vi: "Git là trạng thái mong muốn; agent trong cluster kéo về và làm cluster khớp Git.",
+            en: "Git holds the desired state; an in-cluster agent pulls it and makes the cluster match.",
+          },
+          hook: {
+            vi: "Git là nguồn sự thật, cluster là bản sao.",
+            en: "Git is the source of truth; the cluster is a copy.",
+          },
+          points: [
+            {
+              vi: "CI build image, CD chỉ đổi tag trong repo config.",
+              en: "CI builds the image; CD only bumps the tag in the config repo.",
+            },
+            {
+              vi: "Cluster không mở quyền cho CI: pull, không push.",
+              en: "CI gets no cluster credentials: pull, not push.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "commit tag mới", en: "commit new tag" },
+              { vi: "repo config", en: "config repo" },
+              { vi: "Argo CD so sánh", en: "Argo CD diffs" },
+              { vi: "sync vào cluster", en: "sync to cluster" },
+            ],
+          },
+        },
+        {
+          id: "sync-self-heal",
+          title: "Sync, prune, self-heal",
+          key: {
+            vi: "Auto-sync áp Git vào cluster; self-heal sửa drift tay; prune xoá thứ Git đã bỏ.",
+            en: "Auto-sync applies Git; self-heal reverts manual drift; prune deletes what Git removed.",
+          },
+          points: [
+            {
+              vi: "Synced/OutOfSync và Healthy/Degraded là hai trục riêng.",
+              en: "Synced/OutOfSync and Healthy/Degraded are separate axes.",
+            },
+            {
+              vi: "`kubectl edit` trên prod sẽ bị self-heal ghi đè.",
+              en: "`kubectl edit` on prod gets overwritten by self-heal.",
+            },
+            {
+              vi: "`ignoreDifferences` cho field do HPA hoặc controller đổi.",
+              en: "`ignoreDifferences` for fields that HPA or controllers change.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "syncPolicy:", note: { vi: "trong Application", en: "in the Application" } },
+              { code: "  automated: { prune: true, selfHeal: true }", note: { vi: "tự khớp Git", en: "keep matching Git" } },
+              { code: "  syncOptions: [CreateNamespace=true]", note: { vi: "tạo namespace nếu thiếu", en: "create the namespace if missing" } },
+            ],
+          },
+        },
+        {
+          id: "app-of-apps",
+          title: { vi: "App-of-apps và ApplicationSet", en: "App-of-apps and ApplicationSet" },
+          key: {
+            vi: "App-of-apps: một Application quản các Application con; ApplicationSet sinh app từ generator.",
+            en: "App-of-apps: one Application manages child Applications; ApplicationSet generates apps from a generator.",
+          },
+          points: [
+            {
+              vi: "Generator: list, cluster, thư mục Git, pull request.",
+              en: "Generators: list, cluster, Git directory, pull request.",
+            },
+            {
+              vi: "AppProject giới hạn repo, namespace, cluster được deploy.",
+              en: "AppProject limits which repos, namespaces and clusters apps may use.",
+            },
+          ],
+          art: {
+            kind: "layers",
+            items: [
+              { label: "root app", note: { vi: "trỏ tới thư mục apps/", en: "points at apps/" } },
+              { label: "ApplicationSet", note: { vi: "sinh app theo thư mục, cluster", en: "generates apps per folder or cluster" } },
+              { label: "Application", note: { vi: "một service ở một môi trường", en: "one service in one environment" } },
+            ],
+          },
+        },
+        {
+          id: "sync-waves",
+          title: { vi: "Sync wave và hook", en: "Sync waves and hooks" },
+          key: {
+            vi: "Sync wave xếp thứ tự áp: số nhỏ trước, wave sau đợi wave trước khoẻ.",
+            en: "Sync waves order the apply: lower numbers first, each wave waits for the previous one to be healthy.",
+          },
+          points: [
+            {
+              vi: "Annotation `argocd.argoproj.io/sync-wave: \"-1\"` cho CRD, namespace.",
+              en: "Annotation `argocd.argoproj.io/sync-wave: \"-1\"` for CRDs, namespaces.",
+            },
+            {
+              vi: "Hook `PreSync` chạy migration trước khi app mới lên.",
+              en: "A `PreSync` hook runs migrations before the new app starts.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["wave -1: CRD, namespace", "PreSync: migration", "wave 0: app", "wave 1: ingress"],
+          },
+        },
+        {
+          id: "gitops-rollback",
+          title: "Rollback",
+          key: {
+            vi: "Rollback chuẩn GitOps là `git revert`; rollback trên UI chỉ tạm, auto-sync sẽ áp lại Git.",
+            en: "The GitOps rollback is `git revert`; a UI rollback is temporary, auto-sync reapplies Git.",
+          },
+          hook: {
+            vi: "Muốn đổi cluster, đổi Git.",
+            en: "To change the cluster, change Git.",
+          },
+          points: [
+            {
+              vi: "Rollback trên UI cần tắt auto-sync trước.",
+              en: "A UI rollback needs auto-sync off first.",
+            },
+            {
+              vi: "Image tag bất biến theo SHA, không dùng `latest`.",
+              en: "Immutable image tags by SHA, never `latest`.",
+            },
+          ],
+        },
+        {
+          id: "argo-rollouts",
+          title: "Argo Rollouts canary",
+          key: {
+            vi: "Rollout thay Deployment: chuyển dần traffic, đo metric, xấu thì tự quay về.",
+            en: "A Rollout replaces the Deployment: shift traffic gradually, check metrics, abort if bad.",
+          },
+          points: [
+            {
+              vi: "Bước: `setWeight` 10, pause, AnalysisRun đọc Prometheus.",
+              en: "Steps: `setWeight` 10, pause, an AnalysisRun reads Prometheus.",
+            },
+            {
+              vi: "Chia traffic chính xác cần ingress hoặc service mesh.",
+              en: "Exact traffic split needs an ingress controller or service mesh.",
+            },
+            {
+              vi: "Blue-green cũng có: `activeService`, `previewService`.",
+              en: "Blue-green too: `activeService`, `previewService`.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["10%", { vi: "phân tích", en: "analysis" }, "50%", { vi: "phân tích", en: "analysis" }, "100%"],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "GitOps khác deploy kiểu push từ CI thế nào?",
+            en: "GitOps vs push-based deploys from CI?",
+          },
+          a: {
+            vi: "Agent trong cluster kéo từ Git, tự sửa drift; CI không giữ quyền cluster.",
+            en: "An in-cluster agent pulls from Git and fixes drift; CI holds no cluster credentials.",
+          },
+          question: { topic: "devops", slug: "gitops-argocd-vs-push-deploy" },
+        },
+        {
+          q: {
+            vi: "Sync wave dùng để làm gì?",
+            en: "What are sync waves for?",
+          },
+          a: {
+            vi: "Xếp thứ tự áp: CRD, migration trước, app sau.",
+            en: "Ordering the apply: CRDs and migrations first, apps after.",
+          },
+          question: { topic: "devops", slug: "argocd-app-of-apps-sync-waves" },
+        },
+        {
+          q: {
+            vi: "Canary với Argo Rollouts chạy thế nào?",
+            en: "How does a canary with Argo Rollouts work?",
+          },
+          a: {
+            vi: "Tăng dần % traffic, mỗi bước đo metric, xấu thì abort.",
+            en: "Raise traffic step by step, check metrics each step, abort if bad.",
+          },
+          question: { topic: "devops", slug: "argo-rollouts-canary-analysis" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Git là trạng thái mong muốn.",
+          en: "Git is the desired state.",
+        },
+        {
+          vi: "CI đổi tag, Argo CD kéo về.",
+          en: "CI bumps the tag; Argo CD pulls.",
+        },
+        {
+          vi: "Self-heal ghi đè sửa tay.",
+          en: "Self-heal overwrites manual edits.",
+        },
+        {
+          vi: "ApplicationSet sinh app cho nhiều service, cluster.",
+          en: "ApplicationSet generates apps across services and clusters.",
+        },
+        {
+          vi: "Sync wave: số nhỏ áp trước.",
+          en: "Sync waves: lower numbers first.",
+        },
+        {
+          vi: "Rollback bằng `git revert`, canary bằng Rollouts.",
+          en: "Roll back with `git revert`; canary with Rollouts.",
+        },
+      ],
+    },
+    {
+      id: "observability",
+      title: { vi: "Observability: metric, log, trace", en: "Observability: metrics, logs, traces" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "prometheus-pull",
+          title: { vi: "Prometheus kéo metric", en: "Prometheus pulls metrics" },
+          key: {
+            vi: "Prometheus định kỳ scrape `/metrics` của từng target, lưu chuỗi thời gian theo label.",
+            en: "Prometheus scrapes each target's `/metrics` on an interval and stores time series by label.",
+          },
+          hook: {
+            vi: "Pull: Prometheus biết ngay ai im lặng.",
+            en: "Pull: Prometheus notices who goes silent.",
+          },
+          points: [
+            "Spring Boot: Actuator + Micrometer, `/actuator/prometheus`.",
+            {
+              vi: "Job ngắn hạn mới cần Pushgateway.",
+              en: "Only short-lived jobs need the Pushgateway.",
+            },
+            {
+              vi: "`up == 0` là target scrape lỗi.",
+              en: "`up == 0` means a failed scrape.",
+            },
+          ],
+        },
+        {
+          id: "cardinality",
+          title: "Cardinality",
+          key: {
+            vi: "Mỗi tổ hợp label là một chuỗi; label như userId làm nổ bộ nhớ.",
+            en: "Every label combination is a series; labels like userId blow up memory.",
+          },
+          points: [
+            {
+              vi: "Label tốt: method, status, route mẫu như `/orders/{id}`.",
+              en: "Good labels: method, status, templated route like `/orders/{id}`.",
+            },
+            {
+              vi: "Chi tiết từng request để ở log và trace.",
+              en: "Per-request detail belongs in logs and traces.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["Labels", { vi: "Số chuỗi", en: "Series" }],
+            rows: [
+              ["method x status", "5 x 6 = 30"],
+              ["+ route (50)", { vi: "1.500", en: "1,500" }],
+              ["+ userId (1M)", { vi: "1,5 tỷ: sập", en: "1.5 billion: down" }],
+            ],
+          },
+        },
+        {
+          id: "promql",
+          title: { vi: "PromQL: rate và histogram_quantile", en: "PromQL: rate and histogram_quantile" },
+          key: {
+            vi: "Counter chỉ tăng, luôn bọc `rate()`; p99 tính từ bucket bằng `histogram_quantile`.",
+            en: "Counters only go up, so wrap them in `rate()`; compute p99 from buckets with `histogram_quantile`.",
+          },
+          points: [
+            {
+              vi: "Cửa sổ `rate` ít nhất 4 lần scrape interval.",
+              en: "A `rate` window of at least 4 scrape intervals.",
+            },
+            {
+              vi: "Không lấy trung bình của p99 giữa các pod.",
+              en: "Never average p99s across pods.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m]))", note: { vi: "lỗi 5xx mỗi giây", en: "5xx per second" } },
+              { code: "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))", note: { vi: "độ trễ p99, `sum by (le)` trước", en: "p99 latency, `sum by (le)` first" } },
+            ],
+          },
+        },
+        {
+          id: "alertmanager-grafana",
+          title: { vi: "Alertmanager và Grafana", en: "Alertmanager and Grafana" },
+          key: {
+            vi: "Prometheus đánh giá rule; Alertmanager gom nhóm, chặn trùng, định tuyến; Grafana để xem.",
+            en: "Prometheus evaluates rules; Alertmanager groups, dedupes and routes; Grafana is for viewing.",
+          },
+          points: [
+            {
+              vi: "`for: 5m` để bỏ nhiễu chớp nhoáng.",
+              en: "`for: 5m` filters out brief blips.",
+            },
+            {
+              vi: "Inhibition: node sập thì tắt cảnh báo pod trên node.",
+              en: "Inhibition: a down node silences its pods' alerts.",
+            },
+            {
+              vi: "Cảnh báo theo triệu chứng người dùng, không theo CPU.",
+              en: "Alert on user symptoms, not CPU.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["rule", "Prometheus", "Alertmanager", "Slack / PagerDuty"],
+          },
+        },
+        {
+          id: "loki-vs-elk",
+          title: { vi: "Log: Loki và ELK", en: "Logs: Loki vs ELK" },
+          key: {
+            vi: "Loki chỉ đánh index label, rẻ; ELK đánh index toàn văn, tìm mạnh nhưng tốn.",
+            en: "Loki indexes only labels and is cheap; ELK indexes full text, powerful but costly.",
+          },
+          hook: {
+            vi: "Log ra stdout dạng JSON, kèm traceId.",
+            en: "Log JSON to stdout with a traceId.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: ["", "Loki", "ELK"],
+            rows: [
+              ["Index", "label", { vi: "toàn văn", en: "full text" }],
+              [{ vi: "Chi phí", en: "Cost" }, { vi: "thấp, lưu object storage", en: "low, object storage" }, { vi: "cao, cần RAM và đĩa", en: "high, needs RAM and disk" }],
+              [{ vi: "Hợp với", en: "Best for" }, { vi: "log app có traceId", en: "app logs with a traceId" }, { vi: "tìm kiếm, phân tích sâu", en: "search and deep analysis" }],
+            ],
+          },
+        },
+        {
+          id: "otel-collector",
+          title: "OpenTelemetry Collector",
+          key: {
+            vi: "App gửi OTLP về Collector; Collector lọc, lấy mẫu, đẩy tới nhiều backend.",
+            en: "Apps send OTLP to the Collector; it filters, samples and exports to many backends.",
+          },
+          points: [
+            "Pipeline: receivers → processors → exporters.",
+            {
+              vi: "Đổi backend không phải sửa code app.",
+              en: "Switching backends needs no app code change.",
+            },
+            {
+              vi: "Java agent tự gắn trace cho HTTP, JDBC, Kafka.",
+              en: "The Java agent auto-traces HTTP, JDBC and Kafka.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["app (OTLP)", "Collector", "Prometheus / Tempo / Loki"],
+          },
+        },
+        {
+          id: "golden-signals",
+          title: "Golden signals",
+          key: {
+            vi: "Bốn tín hiệu vàng: latency, traffic, errors, saturation; đủ để biết dịch vụ có ổn.",
+            en: "Four golden signals: latency, traffic, errors, saturation; enough to tell if a service is OK.",
+          },
+          points: [
+            {
+              vi: "RED cho service, USE cho tài nguyên máy.",
+              en: "RED for services, USE for machine resources.",
+            },
+            {
+              vi: "Latency tách request thành công và request lỗi.",
+              en: "Split latency of successful and failed requests.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: [{ vi: "Tín hiệu", en: "Signal" }, { vi: "Đo bằng", en: "Measured by" }],
+            rows: [
+              ["Latency", "p50 / p99"],
+              ["Traffic", "req/s"],
+              ["Errors", { vi: "tỉ lệ 5xx", en: "5xx ratio" }],
+              ["Saturation", { vi: "CPU, pool kết nối, hàng đợi", en: "CPU, connection pool, queue" }],
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Cardinality cao là gì, vì sao nguy hiểm?",
+            en: "What is high cardinality and why is it dangerous?",
+          },
+          a: {
+            vi: "Quá nhiều tổ hợp label, mỗi tổ hợp một chuỗi: Prometheus hết RAM.",
+            en: "Too many label combinations, each a series: Prometheus runs out of memory.",
+          },
+          question: { topic: "devops", slug: "prometheus-pull-model-cardinality" },
+        },
+        {
+          q: {
+            vi: "Tính p99 latency bằng PromQL thế nào?",
+            en: "How do you compute p99 latency in PromQL?",
+          },
+          a: {
+            vi: "`histogram_quantile` trên `sum by (le)` của `rate` các bucket.",
+            en: "`histogram_quantile` over `sum by (le)` of the bucket `rate`.",
+          },
+          question: { topic: "devops", slug: "promql-rate-irate-histogram-quantile" },
+        },
+        {
+          q: {
+            vi: "Golden signals gồm những gì?",
+            en: "What are the golden signals?",
+          },
+          a: {
+            vi: "Latency, traffic, errors, saturation: bốn chỉ số phải có đầu tiên.",
+            en: "Latency, traffic, errors, saturation: the first four to have.",
+          },
+          question: { topic: "devops", slug: "golden-signals-red-use" },
+        },
+      ],
+      recall: [
+        {
+          vi: "Prometheus kéo `/metrics` theo chu kỳ.",
+          en: "Prometheus pulls `/metrics` on an interval.",
+        },
+        {
+          vi: "Không đưa userId vào label.",
+          en: "No userId in labels.",
+        },
+        {
+          vi: "Counter luôn bọc `rate()`.",
+          en: "Always wrap counters in `rate()`.",
+        },
+        {
+          vi: "Cảnh báo theo triệu chứng, gom ở Alertmanager.",
+          en: "Alert on symptoms, route via Alertmanager.",
+        },
+        {
+          vi: "Loki index label, ELK index toàn văn.",
+          en: "Loki indexes labels, ELK full text.",
+        },
+        {
+          vi: "Collector OTel tách app khỏi backend.",
+          en: "The OTel Collector decouples apps from backends.",
+        },
+      ],
+    },
+    {
+      id: "sre-incidents",
+      title: { vi: "SRE và xử lý sự cố", en: "SRE and incident response" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "sli-slo-sla",
+          title: "SLI, SLO, SLA",
+          key: {
+            vi: "SLI là số đo, SLO là mục tiêu nội bộ, SLA là cam kết có phạt.",
+            en: "An SLI is a measurement, an SLO an internal target, an SLA a contract with penalties.",
+          },
+          points: [
+            {
+              vi: "SLI: tỉ lệ request tốt trên tổng request.",
+              en: "SLI: good requests over total requests.",
+            },
+            {
+              vi: "SLO chặt hơn SLA để còn chỗ phản ứng.",
+              en: "Set the SLO tighter than the SLA to leave room.",
+            },
+            {
+              vi: "100% là mục tiêu sai: đắt và chậm ra tính năng.",
+              en: "100% is the wrong target: costly and slows features.",
+            },
+          ],
+          art: {
+            kind: "table",
+            head: ["SLO", { vi: "Được phép hỏng mỗi 30 ngày", en: "Allowed downtime per 30 days" }],
+            rows: [
+              ["99%", { vi: "7,2 giờ", en: "7.2 hours" }],
+              [{ vi: "99,9%", en: "99.9%" }, { vi: "43 phút", en: "43 minutes" }],
+              [{ vi: "99,99%", en: "99.99%" }, { vi: "4,3 phút", en: "4.3 minutes" }],
+            ],
+          },
+        },
+        {
+          id: "error-budget",
+          title: "Error budget",
+          key: {
+            vi: "Error budget = 100% - SLO; còn budget thì ship nhanh, hết thì ưu tiên ổn định.",
+            en: "Error budget = 100% - SLO; budget left means ship fast, none left means stabilise.",
+          },
+          hook: {
+            vi: "Budget là tiền được tiêu cho rủi ro.",
+            en: "The budget is money you may spend on risk.",
+          },
+          points: [
+            {
+              vi: "Cảnh báo theo burn rate, không theo từng lỗi.",
+              en: "Alert on burn rate, not individual errors.",
+            },
+            {
+              vi: "Burn rate 14,4 trong 1 giờ: gọi người ngay.",
+              en: "Burn rate 14.4 over 1 hour: page someone now.",
+            },
+            {
+              vi: "Policy viết sẵn: hết budget thì đóng băng release.",
+              en: "Agree the policy upfront: no budget, release freeze.",
+            },
+          ],
+        },
+        {
+          id: "on-call-runbook",
+          title: { vi: "On-call và runbook", en: "On-call and runbooks" },
+          key: {
+            vi: "Mỗi cảnh báo gọi người phải hành động được và có runbook đi kèm.",
+            en: "Every paging alert must be actionable and come with a runbook.",
+          },
+          points: [
+            {
+              vi: "Runbook: dấu hiệu, kiểm gì, lệnh gì, khi nào escalate.",
+              en: "Runbook: symptoms, checks, commands, when to escalate.",
+            },
+            {
+              vi: "Vai trò: incident commander, người sửa, người thông báo.",
+              en: "Roles: incident commander, fixer, communicator.",
+            },
+            {
+              vi: "Giảm thiệt hại trước: rollback ngay, tìm gốc sau.",
+              en: "Mitigate first: roll back now, root cause later.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "phát hiện", en: "detect" },
+              { vi: "phân loại", en: "triage" },
+              { vi: "giảm thiệt hại", en: "mitigate" },
+              { vi: "khắc phục", en: "resolve" },
+              "postmortem",
+            ],
+          },
+        },
+        {
+          id: "postmortem",
+          title: { vi: "Postmortem không đổ lỗi", en: "Blameless postmortem" },
+          key: {
+            vi: "Postmortem tìm lỗ hổng hệ thống, không tìm người; chốt bằng việc có chủ và hạn.",
+            en: "A postmortem looks for system gaps, not people, and ends with owned, dated actions.",
+          },
+          hook: {
+            vi: "Người sai là triệu chứng, hệ thống cho phép sai là bệnh.",
+            en: "The mistake is a symptom; the system that allowed it is the disease.",
+          },
+          points: [
+            {
+              vi: "Gồm: timeline, ảnh hưởng, nguyên nhân gốc, action items.",
+              en: "Contents: timeline, impact, root cause, action items.",
+            },
+            {
+              vi: "Hỏi \"5 why\" tới khi gặp quy trình, công cụ.",
+              en: "Ask \"5 whys\" until you reach process or tooling.",
+            },
+          ],
+        },
+        {
+          id: "crashloop-oomkilled",
+          title: "CrashLoopBackOff, OOMKilled",
+          key: {
+            vi: "Đọc log lần chạy trước; exit 137 kèm OOMKilled là vượt memory limit.",
+            en: "Read the previous run's logs; exit 137 with OOMKilled means the memory limit was hit.",
+          },
+          points: [
+            {
+              vi: "JVM: `-XX:MaxRAMPercentage=75`, chừa chỗ cho off-heap.",
+              en: "JVM: `-XX:MaxRAMPercentage=75`, leaving room for off-heap.",
+            },
+            {
+              vi: "Probe liveness quá gắt cũng gây restart vòng.",
+              en: "An over-strict liveness probe also causes restart loops.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "kubectl logs api-7d9f --previous", note: { vi: "log lần chết trước", en: "logs of the last crash" } },
+              { code: "kubectl describe pod api-7d9f", note: "Last State, Reason, Events" },
+              { code: "kubectl top pod api-7d9f", note: { vi: "memory đang dùng thật", en: "actual memory use" } },
+            ],
+          },
+        },
+        {
+          id: "disk-full",
+          title: { vi: "Đầy đĩa", en: "Disk full" },
+          key: {
+            vi: "Tìm thư mục lớn, rồi file đã xoá mà tiến trình còn giữ.",
+            en: "Find the big directories, then deleted files still held open by a process.",
+          },
+          points: [
+            {
+              vi: "Hết inode cũng báo đầy: `df -i`.",
+              en: "Running out of inodes also looks full: `df -i`.",
+            },
+            {
+              vi: "Chặn tái diễn: logrotate, giới hạn log Docker, journald.",
+              en: "Prevent repeats: logrotate, Docker log limits, journald caps.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "df -h && df -i", note: { vi: "phân vùng nào đầy, block hay inode", en: "which mount is full, blocks or inodes" } },
+              { code: "du -xh / --max-depth=2 | sort -h | tail", note: { vi: "thư mục lớn nhất", en: "largest directories" } },
+              { code: "lsof +L1", note: { vi: "file đã xoá còn bị giữ", en: "deleted files still open" } },
+            ],
+          },
+        },
+        {
+          id: "dns-debug",
+          title: { vi: "Lỗi DNS", en: "DNS failures" },
+          key: {
+            vi: "Kiểm từ trong pod: resolv.conf, CoreDNS, rồi `nslookup` tên đầy đủ.",
+            en: "Check from inside the pod: resolv.conf, CoreDNS, then `nslookup` the full name.",
+          },
+          points: [
+            {
+              vi: "`ndots:5` làm tên ngoài thử nhiều lần, chậm.",
+              en: "`ndots:5` makes external names try many suffixes, slowly.",
+            },
+            {
+              vi: "Ngoài cluster: `dig +trace`, kiểm TTL khi đổi record.",
+              en: "Outside the cluster: `dig +trace`, mind TTL when changing records.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "kubectl exec -it api-7d9f -- cat /etc/resolv.conf", note: "nameserver, search, ndots" },
+              { code: "kubectl exec -it api-7d9f -- nslookup db.prod.svc.cluster.local", note: { vi: "phân giải tên service", en: "resolve the service name" } },
+              { code: "kubectl -n kube-system logs -l k8s-app=kube-dns", note: { vi: "log CoreDNS", en: "CoreDNS logs" } },
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Error budget là gì, dùng để quyết định gì?",
+            en: "What is an error budget and what does it decide?",
+          },
+          a: {
+            vi: "100% trừ SLO; còn thì ship, hết thì dừng tính năng, sửa ổn định.",
+            en: "100% minus the SLO; budget left means ship, none left means freeze features and fix reliability.",
+          },
+          question: { topic: "devops", slug: "slo-error-budget-policy" },
+        },
+        {
+          q: {
+            vi: "Pod Spring Boot bị OOMKilled liên tục, xử lý thế nào?",
+            en: "A Spring Boot pod keeps getting OOMKilled. What do you do?",
+          },
+          a: {
+            vi: "Xem `--previous`, so heap với limit, đặt `MaxRAMPercentage`, chỉnh limit.",
+            en: "Check `--previous`, compare heap with the limit, set `MaxRAMPercentage`, adjust the limit.",
+          },
+          question: { topic: "devops", slug: "jvm-container-crashloop-oomkilled-debug" },
+        },
+        {
+          q: {
+            vi: "Server báo đầy đĩa, làm gì trước?",
+            en: "The server's disk is full. What first?",
+          },
+          a: {
+            vi: "`df`, `du` tìm thủ phạm, `lsof +L1`, rồi bật logrotate.",
+            en: "`df`, `du` to find the culprit, `lsof +L1`, then set up logrotate.",
+          },
+          question: { topic: "devops", slug: "log-disk-full-journald-logrotate-docker" },
+        },
+      ],
+      recall: [
+        {
+          vi: "SLI đo, SLO mục tiêu, SLA hợp đồng.",
+          en: "SLI measures, SLO targets, SLA contracts.",
+        },
+        {
+          vi: "Hết error budget thì ưu tiên ổn định.",
+          en: "No error budget left: reliability first.",
+        },
+        {
+          vi: "Cảnh báo phải hành động được, có runbook.",
+          en: "Alerts must be actionable, with a runbook.",
+        },
+        {
+          vi: "Rollback trước, tìm nguyên nhân sau.",
+          en: "Roll back first, root cause later.",
+        },
+        {
+          vi: "Exit 137 kèm OOMKilled: vượt memory limit.",
+          en: "Exit 137 with OOMKilled: memory limit hit.",
+        },
+        {
+          vi: "Đầy đĩa: `df`, `du`, `lsof +L1`.",
+          en: "Disk full: `df`, `du`, `lsof +L1`.",
+        },
+      ],
+    },
+    {
+      id: "devsecops",
+      title: { vi: "DevSecOps và secrets", en: "DevSecOps and secrets" },
+      topics: ["devops"],
+      blocks: [
+        {
+          id: "pipeline-scans",
+          title: { vi: "Quét trong pipeline", en: "Scanning in the pipeline" },
+          key: {
+            vi: "Mỗi PR chạy SAST, quét dependency và image; lỗi nghiêm trọng thì chặn merge.",
+            en: "Every PR runs SAST, dependency and image scans; critical findings block the merge.",
+          },
+          points: [
+            "SAST: Semgrep, CodeQL; SCA: Dependabot, Trivy.",
+            {
+              vi: "Quét secret: gitleaks ở pre-commit và CI.",
+              en: "Secret scanning: gitleaks in pre-commit and CI.",
+            },
+            {
+              vi: "Chặn CRITICAL có bản vá, không chặn mọi thứ.",
+              en: "Block fixable CRITICALs, not everything.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: ["commit", "gitleaks", "SAST", "build", "Trivy", "push"],
+          },
+        },
+        {
+          id: "trivy-sbom",
+          title: { vi: "Trivy và SBOM", en: "Trivy and SBOM" },
+          key: {
+            vi: "SBOM liệt kê mọi thành phần trong image; có nó, CVE mới tra trong phút.",
+            en: "An SBOM lists every component in the image; with it, a new CVE is checked in minutes.",
+          },
+          points: [
+            {
+              vi: "Định dạng: CycloneDX hoặc SPDX, lưu cùng image.",
+              en: "Formats: CycloneDX or SPDX, stored with the image.",
+            },
+            {
+              vi: "Base image nhỏ (distroless) thì ít CVE.",
+              en: "A small base image (distroless) means fewer CVEs.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 app:$SHA", note: { vi: "CRITICAL có bản vá: đỏ", en: "fixable CRITICAL: fail" } },
+              { code: "trivy image --format cyclonedx -o sbom.json app:$SHA", note: { vi: "xuất SBOM", en: "export the SBOM" } },
+            ],
+          },
+        },
+        {
+          id: "least-privilege",
+          title: { vi: "Quyền tối thiểu", en: "Least privilege" },
+          key: {
+            vi: "Mỗi máy, pipeline, pod chỉ có đúng quyền cần, credentials tạm, có hạn.",
+            en: "Each machine, pipeline and pod gets only what it needs, with short-lived credentials.",
+          },
+          hook: {
+            vi: "Hỏi: token này lộ thì mất gì?",
+            en: "Ask: if this token leaks, what do we lose?",
+          },
+          points: [
+            {
+              vi: "IAM: role riêng cho từng service, không dùng `*`.",
+              en: "IAM: one role per service, no `*`.",
+            },
+            {
+              vi: "Pod lấy quyền AWS qua IRSA hoặc Pod Identity.",
+              en: "Pods get AWS access via IRSA or Pod Identity.",
+            },
+            {
+              vi: "Kubernetes: ServiceAccount riêng, RBAC theo namespace.",
+              en: "Kubernetes: own ServiceAccount, namespace-scoped RBAC.",
+            },
+          ],
+        },
+        {
+          id: "secrets-kubernetes",
+          title: { vi: "Secret trên Kubernetes", en: "Secrets on Kubernetes" },
+          key: {
+            vi: "Secret Kubernetes chỉ là base64; secret thật để ở kho ngoài, đồng bộ vào cluster.",
+            en: "A Kubernetes Secret is only base64; keep real secrets in an external store, synced in.",
+          },
+          hook: {
+            vi: "Bật mã hoá etcd, giới hạn ai được `get secret`.",
+            en: "Enable etcd encryption and limit who can `get secret`.",
+          },
+          points: [],
+          art: {
+            kind: "table",
+            head: [{ vi: "Cách", en: "Option" }, { vi: "Hoạt động", en: "How it works" }, { vi: "Hợp với", en: "Best for" }],
+            rows: [
+              ["Vault", { vi: "kho riêng, secret động, có hạn", en: "own store, dynamic expiring secrets" }, { vi: "nhiều team, nhiều cloud", en: "many teams, many clouds" }],
+              ["External Secrets", { vi: "đồng bộ từ Secrets Manager, Vault", en: "syncs from Secrets Manager, Vault" }, { vi: "đã có kho của cloud", en: "an existing cloud store" }],
+              ["Sealed Secrets", { vi: "mã hoá, commit được lên Git", en: "encrypted, safe to commit" }, { vi: "GitOps nhỏ, không kho ngoài", en: "small GitOps, no external store" }],
+            ],
+          },
+        },
+        {
+          id: "image-signing",
+          title: { vi: "Ký image với cosign", en: "Signing images with cosign" },
+          key: {
+            vi: "CI ký image theo digest; cluster chỉ chạy image có chữ ký hợp lệ.",
+            en: "CI signs the image by digest; the cluster runs only images with a valid signature.",
+          },
+          points: [
+            {
+              vi: "Keyless: ký bằng OIDC của CI, ghi vào Rekor.",
+              en: "Keyless: sign with the CI's OIDC identity, logged in Rekor.",
+            },
+            {
+              vi: "Kiểm ở admission: Kyverno hoặc Sigstore policy-controller.",
+              en: "Verify at admission: Kyverno or the Sigstore policy-controller.",
+            },
+            {
+              vi: "Deploy theo digest `@sha256:`, không theo tag.",
+              en: "Deploy by digest `@sha256:`, not by tag.",
+            },
+          ],
+          art: {
+            kind: "code",
+            lines: [
+              { code: "cosign sign registry/app@sha256:ab12...", note: { vi: "ký theo digest", en: "sign by digest" } },
+              { code: "cosign verify registry/app@sha256:ab12... \\", note: { vi: "kiểm chữ ký", en: "verify the signature" } },
+              { code: "  --certificate-identity-regexp=org/app --certificate-oidc-issuer=$ISSUER", note: { vi: "đúng repo, đúng CI", en: "right repo, right CI" } },
+            ],
+          },
+        },
+        {
+          id: "secret-leak",
+          title: { vi: "Lộ secret thì làm gì", en: "When a secret leaks" },
+          key: {
+            vi: "Thu hồi, xoay secret ngay; dọn lịch sử Git là bước sau, không thay được.",
+            en: "Revoke and rotate immediately; scrubbing Git history comes after and is no substitute.",
+          },
+          points: [
+            {
+              vi: "Coi như đã lộ khi lên repo, kể cả private.",
+              en: "Assume it's compromised once pushed, even to a private repo.",
+            },
+            {
+              vi: "Đọc audit log: CloudTrail xem key bị dùng chưa.",
+              en: "Check audit logs: CloudTrail shows whether the key was used.",
+            },
+          ],
+          art: {
+            kind: "flow",
+            steps: [
+              { vi: "thu hồi", en: "revoke" },
+              { vi: "xoay", en: "rotate" },
+              { vi: "kiểm audit log", en: "check audit logs" },
+              { vi: "dọn lịch sử", en: "clean history" },
+              { vi: "chặn bằng gitleaks", en: "block with gitleaks" },
+            ],
+          },
+        },
+      ],
+      questions: [
+        {
+          q: {
+            vi: "Pipeline DevSecOps gồm những bước quét nào?",
+            en: "Which scans belong in a DevSecOps pipeline?",
+          },
+          a: {
+            vi: "Secret scan, SAST, SCA, quét image, SBOM; CRITICAL có bản vá thì chặn.",
+            en: "Secret scan, SAST, SCA, image scan, SBOM; block fixable CRITICALs.",
+          },
+          question: { topic: "devops", slug: "devsecops-pipeline-sast-sca-trivy-sbom" },
+        },
+        {
+          q: {
+            vi: "Quản lý secret cho CI và Kubernetes thế nào?",
+            en: "How do you manage secrets for CI and Kubernetes?",
+          },
+          a: {
+            vi: "Kho ngoài (Vault, Secrets Manager), OIDC cho CI, External Secrets vào cluster.",
+            en: "An external store (Vault, Secrets Manager), OIDC for CI, External Secrets into the cluster.",
+          },
+          question: { topic: "devops", slug: "secrets-management-ci-kubernetes" },
+        },
+        {
+          q: {
+            vi: "Lỡ commit secret lên repo, làm gì?",
+            en: "A secret got committed to the repo. What now?",
+          },
+          a: {
+            vi: "Thu hồi, xoay ngay, kiểm audit log, rồi mới dọn lịch sử.",
+            en: "Revoke and rotate now, check audit logs, then clean history.",
+          },
+          question: { topic: "devops", slug: "secret-committed-to-repo" },
+        },
+      ],
+      recall: [
+        {
+          vi: "PR chạy SAST, SCA, quét image.",
+          en: "PRs run SAST, SCA and image scans.",
+        },
+        {
+          vi: "SBOM giúp tra CVE mới trong phút.",
+          en: "An SBOM answers a new CVE in minutes.",
+        },
+        {
+          vi: "Mỗi service một role, không `*`.",
+          en: "One role per service, no `*`.",
+        },
+        {
+          vi: "Secret Kubernetes chỉ là base64.",
+          en: "Kubernetes Secrets are just base64.",
+        },
+        {
+          vi: "Ký theo digest, kiểm ở admission.",
+          en: "Sign by digest, verify at admission.",
+        },
+        {
+          vi: "Lộ secret: thu hồi, xoay trước.",
+          en: "Leaked secret: revoke and rotate first.",
         },
       ],
     },
