@@ -30,6 +30,7 @@ const strings = {
     promo: (left: number) => `Ưu đãi ra mắt — còn ${left} suất`,
     // Ưu đãi không giới hạn suất, có giờ kết thúc (ưu đãi cuối năm): theo sau là đồng hồ đếm ngược.
     dealEndsIn: "Giá ưu đãi, còn",
+    personalEndsIn: "Ưu đãi riêng cho bạn, còn",
     perMonths: (months: number) => `${months} tháng`,
     perDays: (days: number) => `${days} ngày`,
     // Dòng dưới giá từng gói ở /pro và trang thanh toán (chủ dự án 08/12/2026, từ 13/12).
@@ -191,6 +192,7 @@ const strings = {
     },
     promo: (left: number) => `Launch offer — ${left} spots left`,
     dealEndsIn: "Deal price, ends in",
+    personalEndsIn: "Your own offer, ends in",
     perMonths: (months: number) => `${months} ${months === 1 ? "month" : "months"}`,
     perDays: (days: number) => `${days} ${days === 1 ? "day" : "days"}`,
     popular: "Most popular",

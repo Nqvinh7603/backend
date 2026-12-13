@@ -18,6 +18,8 @@ import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
 import { PlanNoteLines, PopularBadge } from "./plan-note-view";
+import { expiryCopy, expiryStrings } from "./expiry-offer";
+import { ExpiryOfferNote } from "./expiry-offer-note";
 import { PriceTag } from "./price-tag";
 import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
@@ -329,9 +331,25 @@ export function ProCheckout({ locale }: { locale: Locale }) {
     }
   };
 
+  // Ưu đãi riêng khi Pro dùng thử hết hạn: nhắc 2 ngày trước, rồi 48 giờ giá 79k (API chốt giá khi tạo đơn).
+  const expiry = status.expiryOffer && !hasLifetime ? status.expiryOffer : null;
+  const expiryPlan = expiry ? plans.find((item) => item.code === expiry.planCode) : undefined;
   return (
     <div className="grid gap-6">
       {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
+      {expiry && (
+        <ExpiryOfferNote
+          locale={locale}
+          note={{ ...expiry, months: expiryPlan?.months ?? 3 }}
+          action={
+            expiry.stage === "OFFER" && expiryPlan && status.paymentsEnabled && !isClaimed && plan !== expiry.planCode ? (
+              <Button size="sm" disabled={state.isBusy} onClick={() => pick(expiry.planCode)}>
+                {expiryStrings(locale).pick(expiryCopy(locale, { ...expiry, months: expiryPlan.months }).plan)}
+              </Button>
+            ) : null
+          }
+        />
+      )}
       {hasLifetime && !hasOpenOrder && maxPlans.length === 0 ? (
         <section role="status" className="border border-primary bg-primary/5 p-5">
           <h2 className="text-item text-foreground">{t.lifetimeOwned}</h2>

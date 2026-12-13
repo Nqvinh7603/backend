@@ -26,6 +26,9 @@ public enum MailAutomation {
 
 	PRO_EXPIRING("pro_expiring", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_EXPIRING)),
 
+	/** Free Pro just ended: the 48-hour Pro 3 months 79k offer, once, to members who consented. */
+	PRO_EXPIRY_OFFER("pro_expiry_offer", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_EXPIRY_OFFER)),
+
 	/** Unpaid Pro order about to expire: transactional (no consent needed), but the owner may pause it. */
 	ORDER_REMINDER("order_reminder", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_ORDER_REMINDER)),
 

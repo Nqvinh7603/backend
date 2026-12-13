@@ -31,6 +31,8 @@ app:
     cron: "-" # tests start scheduled campaigns explicitly
   weekly-digest:
     cron: "-" # tests run the weekly digest explicitly
+  expiry-offer-mail:
+    cron: "-" # tests run the trial-expiry offer mail explicitly
   cdn:
     poll-interval: 1h # tests drive the purge outbox and the schedule check explicitly
     schedule-interval: 1h

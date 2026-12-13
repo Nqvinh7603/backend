@@ -10,9 +10,16 @@ import java.time.temporal.ChronoUnit;
  * promo. {@code key} identifies the offer for "dismissed" ({@code voucher:<code>} or {@code promo:<plan>:<last day>});
  * {@code code} is null for the promo (no code to type). {@code endsAt} null = no end date, then {@code daysLeft} is
  * null too. {@code days} > 0: a day-based plan ({@code months} is then 0). {@code card}: the Today card may show (the member tried Pro or hit a Pro lock, and has not closed it).
+ * {@code stage}: null for the site offer; REMINDER / OFFER for the member's own trial-expiry offer ({@link ExpiryOffer},
+ * key {@code expiry:...}), with {@code proEndsAt} the end of their free Pro.
  */
 public record LaunchOffer(String key, String code, String planCode, int months, int days, boolean lifetime, int priceVnd,
-		int regularVnd, Instant endsAt, Integer daysLeft, boolean card) {
+		int regularVnd, Instant endsAt, Integer daysLeft, boolean card, String stage, Instant proEndsAt) {
+
+	public LaunchOffer(String key, String code, String planCode, int months, int days, boolean lifetime, int priceVnd,
+			int regularVnd, Instant endsAt, Integer daysLeft, boolean card) {
+		this(key, code, planCode, months, days, lifetime, priceVnd, regularVnd, endsAt, daysLeft, card, null, null);
+	}
 
 	/**
 	 * Calendar days left counting today, in {@code zone}: 1 on the last day. {@code endsAt} is exclusive (a voucher
@@ -27,7 +34,8 @@ public record LaunchOffer(String key, String code, String planCode, int months, 
 	}
 
 	public LaunchOffer withCard(boolean show) {
-		return new LaunchOffer(key, code, planCode, months, days, lifetime, priceVnd, regularVnd, endsAt, daysLeft, show);
+		return new LaunchOffer(key, code, planCode, months, days, lifetime, priceVnd, regularVnd, endsAt, daysLeft, show,
+				stage, proEndsAt);
 	}
 
 }

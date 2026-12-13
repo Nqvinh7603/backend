@@ -40,7 +40,7 @@ class OfferController {
 			.orElseGet(() -> ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build());
 	}
 
-	record DismissBody(@NotNull @Pattern(regexp = "(voucher|promo):[A-Za-z0-9_:-]{1,40}") String key) {
+	record DismissBody(@NotNull @Pattern(regexp = "(voucher|promo|expiry):[A-Za-z0-9_:-]{1,40}") String key) {
 	}
 
 	/** The X on the Today card: that offer stays hidden for this member, on every device. */

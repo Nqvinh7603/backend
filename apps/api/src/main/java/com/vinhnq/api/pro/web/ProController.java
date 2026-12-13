@@ -19,6 +19,7 @@ import com.vinhnq.api.pro.application.ProStatusQuery;
 import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProStatus;
+import com.vinhnq.api.pro.domain.ExpiryOffer;
 import com.vinhnq.api.pro.domain.Promo;
 import com.vinhnq.api.pro.web.Views.ComboBody;
 import com.vinhnq.api.pro.web.Views.OrderBody;
@@ -93,13 +94,27 @@ class ProController {
 	 * pages show the countdown instead of "còn N suất".
 	 */
 	record PromoBody(int priceVnd, int remaining, LocalDate endsAt, LocalDate startsOn, Instant until,
-			boolean limited) {
+			boolean limited, boolean personal) {
 
 		static PromoBody of(Promo promo, java.time.ZoneId zone) {
 			return new PromoBody(promo.priceVnd(), promo.remaining(), promo.endsOn(), promo.startsOn(),
-					promo.endsAt(zone), promo.limited());
+					promo.endsAt(zone), promo.limited(), false);
 		}
 
+		/** The trial-expiry offer shown as this member's promo on its plan ({@code personal}: only for them). */
+		static PromoBody of(ExpiryOffer offer, java.time.ZoneId zone) {
+			return new PromoBody(ExpiryOffer.PRICE_VND, 1, LocalDate.ofInstant(offer.offerEndsAt().minusMillis(1), zone),
+					null, offer.offerEndsAt(), false, true);
+		}
+
+	}
+
+	/**
+	 * The trial-expiry offer ({@link ExpiryOffer}): {@code stage} REMINDER (free Pro ends at {@code proEndsAt}, within 2
+	 * days) or OFFER ({@code planCode} at {@code priceVnd} instead of {@code regularVnd} until {@code offerEndsAt}).
+	 */
+	record ExpiryOfferBody(String stage, Instant proEndsAt, Instant offerEndsAt, String planCode, int priceVnd,
+			Integer regularVnd) {
 	}
 
 	/**
@@ -167,7 +182,7 @@ class ProController {
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
 			boolean lifetime, MaxBody max, boolean maxVisible, ComboBody combo, Integer paidThisWeek,
-			boolean interviewSoon) {
+			boolean interviewSoon, ExpiryOfferBody expiryOffer) {
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -233,11 +248,17 @@ class ProController {
 		ProStatus status = s.status();
 		AccessTimeline timeline = s.timeline();
 		java.util.Map<String, PaymentService.MaxUpgrade> upgrades = s.upgrades();
+		ExpiryOffer expiry = s.expiryOffer();
 		List<PlanBody> plans = s.offers()
 			.stream()
 			.map(o -> planBody(o, lang, s.today(), payments.zone(), s.discounts().get(o.plan().code()),
 					keep(upgrades.get(o.plan().code())), CreditBody.of(upgrades.get(o.plan().code()))))
+			.map(p -> withExpiryOffer(p, expiry))
 			.toList();
+		Integer offerRegular = plans.stream().filter(p -> p.code().equals(ExpiryOffer.PLAN)).findFirst()
+			.map(PlanBody::priceVnd).orElse(null);
+		ExpiryOfferBody expiryBody = expiry == null ? null : new ExpiryOfferBody(expiry.stage().name(),
+				expiry.proEndsAt(), expiry.offerEndsAt(), ExpiryOffer.PLAN, ExpiryOffer.PRICE_VND, offerRegular);
 		OrderBody order = s.current() == null ? null : view(s.current(), lang);
 		EntitlementBody entitlement = status.source() == null ? null
 				: new EntitlementBody(status.source().name(), status.expiresAt());
@@ -248,7 +269,7 @@ class ProController {
 				s.latestRequest() == null ? null : RequestBody.of(s.latestRequest()), plans, s.paymentsEnabled(),
 				s.autoConfirm(), order, trial, timeline.proLifetime(), max, s.maxLaunchVisible(),
 				s.combo() == null ? null : ComboBody.of(s.combo(), lang), signals.paidThisWeek(),
-				signals.interviewSoon(user.id())));
+				signals.interviewSoon(user.id()), expiryBody));
 	}
 
 	/**
@@ -269,6 +290,21 @@ class ProController {
 		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
 				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep,
 				credit);
+	}
+
+	/**
+	 * The plan of the trial-expiry offer while it runs shows the offer as its promo, when it is lower than the site
+	 * promo on that plan (the server prices the order the same way: one discount, the lowest).
+	 */
+	private PlanBody withExpiryOffer(PlanBody plan, ExpiryOffer offer) {
+		if (offer == null || !offer.isOffer() || !plan.code().equals(ExpiryOffer.PLAN)
+				|| ExpiryOffer.PRICE_VND >= plan.priceVnd()
+				|| (plan.promo() != null && plan.promo().priceVnd() <= ExpiryOffer.PRICE_VND)) {
+			return plan;
+		}
+		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(),
+				PromoBody.of(offer, payments.zone()), plan.lifetime(), plan.bonusMonths(), plan.tier(),
+				plan.maxDiscount(), plan.keep(), plan.credit());
 	}
 
 	/** The unpaid Pro kept while this Max runs (credited paid Pro is used up, so it is not counted). */

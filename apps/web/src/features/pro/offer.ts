@@ -17,6 +17,10 @@ export type LaunchOffer = {
   daysLeft?: number | null;
   // Server đã xét: người này từng dùng thử Pro hoặc gặp khung khoá, chưa có Pro, chưa đóng thẻ của ưu đãi này.
   card: boolean;
+  // Ưu đãi riêng khi Pro dùng thử hết hạn (khoá expiry:...): REMINDER khi Pro còn chạy tới proEndsAt, OFFER trong 48 giờ sau.
+  // null = ưu đãi chung của site (API cũ cũng vậy).
+  stage?: "REMINDER" | "OFFER" | null;
+  proEndsAt?: string | null;
 };
 
 // Đọc câu trả lời của API một cách phòng thủ: sai dạng (hoặc 204, không thân) thì coi như không có ưu đãi.
@@ -36,6 +40,8 @@ export function parseOffer(value: unknown): LaunchOffer | null {
     endsAt: typeof o.endsAt === "string" ? o.endsAt : null,
     daysLeft: typeof o.daysLeft === "number" ? o.daysLeft : null,
     card: o.card === true,
+    stage: o.stage === "REMINDER" || o.stage === "OFFER" ? o.stage : null,
+    proEndsAt: typeof o.proEndsAt === "string" ? o.proEndsAt : null,
   };
 }
 
@@ -88,6 +94,6 @@ export function offerCopy(locale: Locale, offer: LaunchOffer) {
 
 // Dòng dưới giá ở khung khoá Pro: chỉ khi ưu đãi có hạn (biết số ngày còn lại).
 export function offerLockLine(locale: Locale, offer: LaunchOffer | null): string | null {
-  if (!offer || offer.daysLeft == null || offer.daysLeft <= 0 || offer.priceVnd >= offer.regularVnd) return null;
+  if (!offer || offer.stage === "REMINDER" || offer.daysLeft == null || offer.daysLeft <= 0 || offer.priceVnd >= offer.regularVnd) return null;
   return copy[locale].lockLine(formatVnd(offer.priceVnd), copy[locale].plan(offer), offer.daysLeft);
 }

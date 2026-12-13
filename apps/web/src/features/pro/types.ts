@@ -3,7 +3,11 @@ export type Tier = "MEMBER" | "PRO";
 // endsAt: ngày cuối (ngày Việt Nam, gồm cả ngày đó); until: lúc hết thật (00:00 giờ Việt Nam hôm sau, ISO) cho đồng hồ đếm
 // ngược; startsOn: ngày đầu. limited = false: không giới hạn suất (ưu đãi cuối năm), hiện đếm ngược thay vì "còn N suất".
 // API trước 13/12/2026 không có startsOn / until / limited.
-export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null; startsOn?: string | null; until?: string | null; limited?: boolean };
+// personal: ưu đãi riêng của người này (Pro dùng thử vừa hết hạn, xem ExpiryOffer), không phải ưu đãi chung của site.
+export type PlanPromo = { priceVnd: number; remaining: number; endsAt?: string | null; startsOn?: string | null; until?: string | null; limited?: boolean; personal?: boolean };
+// Ưu đãi khi Pro dùng thử hết hạn (API 13/12/2026): REMINDER = Pro còn chạy, hết lúc proEndsAt (trong 2 ngày tới);
+// OFFER = planCode giá priceVnd thay vì regularVnd tới offerEndsAt (48 giờ sau lúc hết). Thiếu / null = không có.
+export type ExpiryOffer = { stage: "REMINDER" | "OFFER"; proEndsAt: string; offerEndsAt: string; planCode: string; priceVnd: number; regularVnd?: number | null };
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
 // bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
 // days > 0: gói tính theo ngày (Pro 7 ngày, từ 13/12/2026), months khi đó là 0. Thiếu (API cũ) = gói theo tháng.
@@ -82,6 +86,7 @@ export type ProStatus = {
   paidThisWeek?: number | null;
   // Lộ trình ôn của mình có buổi phỏng vấn trong 10 ngày tới: gắn nhãn gói 7 ngày (không chọn sẵn, không tạo đơn).
   interviewSoon?: boolean;
+  expiryOffer?: ExpiryOffer | null;
 };
 
 // Combo Pro + sổ tay (API ProCombo): một giá cho mọi người, không áp mã giảm giá / ưu đãi. separateVnd: PRO_3M + NB_ALL mua

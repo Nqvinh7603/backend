@@ -75,6 +75,14 @@ public class MailSamples {
 					unsubscribe, null);
 			case PRO_EXPIRING -> composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, to, NAME, "/pro/",
 					List.of(), "31/12/2026");
+			case PRO_EXPIRY_OFFER -> composer.campaign(MailKinds.PRO_EXPIRY_OFFER, locale, to,
+					new com.vinhnq.api.mail.domain.CampaignMail(composer.text("expiryOffer.subject", locale),
+							composer.text("expiryOffer.heading", locale), composer.text("expiryOffer.body", locale),
+							url(locale, "/me/pro/?plan=PRO_3M"), composer.text("expiryOffer.cta", locale),
+							new com.vinhnq.api.mail.domain.CampaignMail.Offer(null,
+									locale == MailLocale.EN ? "Pro 3 months" : "Pro 3 tháng", 79000, 109000,
+									java.time.Instant.parse("2026-12-15T10:00:00Z"), 2)),
+					unsubscribe, null);
 			case ORDER_REMINDER -> composer.notice(MailKinds.PRO_ORDER_REMINDER, "orderReminder", locale, to, NAME,
 					"/me/pro/",
 					List.of(composer.text("orderReminder.plan", locale, locale == MailLocale.EN ? "Pro 1 month" : "Pro 1 tháng"),
