@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Copy, X } from "lucide-react";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
+import { DailyOptInBar } from "@/features/account/optin-prompt";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { useCopy } from "@/lib/use-copy";
@@ -48,13 +49,14 @@ const loadedAt = typeof window === "undefined" ? null : Date.now();
 
 // Dải thông báo trên đầu mọi trang, nội dung do quản trị đặt, mỗi đối tượng một banner (khách, thành viên chưa Pro, Pro, Max).
 // Chọn ở trình duyệt theo người xem (đã áp "xem với vai trò"), nên trang vẫn cache chung được; lúc chưa biết người xem chỉ hiện
-// banner dành cho cả bốn đối tượng. Đóng thì nhớ theo id banner ở trình duyệt.
+// banner dành cho cả bốn đối tượng. Đóng thì nhớ theo id banner ở trình duyệt. Không có banner: chỗ này nhường cho dải mời nhận
+// email (lần ghé đầu tiên trong ngày, optin-prompt.tsx), nên hai dải không bao giờ chồng nhau.
 export function SiteBannerBar({ banners, locale }: { banners: readonly SiteBanner[]; locale: Locale }) {
   const { user, isLoading } = useCurrentUser();
   const banner = pickBanner(banners, isLoading ? null : bannerAudienceOf(user));
   const dismissed = useSyncExternalStore(subscribe, readDismissed, () => null);
   const now = useSyncExternalStore(noop, () => loadedAt, () => null);
-  if (!isBannerVisible(banner, dismissed, now)) return null;
+  if (!isBannerVisible(banner, dismissed, now)) return <DailyOptInBar locale={locale} />;
   return <BannerStrip banner={banner} locale={locale} onDismiss={() => dismiss(banner.id)} />;
 }
 

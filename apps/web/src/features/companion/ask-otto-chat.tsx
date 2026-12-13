@@ -4,6 +4,7 @@ import { ArrowUp, Check, Copy, History, Lock, Maximize2, MessageSquare, Minimize
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@/features/api/client";
+import { OptInLine } from "@/features/account/optin-prompt";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { challengePath, challengeTitle } from "@/features/challenge/challenge";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -273,6 +274,7 @@ export function AskOttoChat({ locale, onClose, isExpanded, onToggleExpand, class
             </div>
           </form>
         )}
+        {user && <OptInLine locale={locale} />}
         <p className="mt-1 text-meta text-muted-foreground">{t.disclaimer}</p>
       </div>
     </div>

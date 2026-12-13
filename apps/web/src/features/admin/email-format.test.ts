@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { audienceForType, barHeights, campaignsRequest, isoToVnLocal, logRequest, progressOf, readCampaignsView, readLogView, share, typeOfKind, usageLevel, vnLocalToIso } from "./email-format";
+import { audienceForType, audienceSources, barHeights, consentRateLabel, campaignsRequest, isoToVnLocal, logRequest, progressOf, readCampaignsView, readLogView, share, typeOfKind, usageLevel, vnLocalToIso } from "./email-format";
 
 describe("usageLevel", () => {
   it("Given usage under 80%, Then ok; from 80% warn; at or over the limit full", () => {
@@ -75,5 +75,25 @@ describe("campaigns", () => {
   it("Progress counts sent and failed over recipients", () => {
     expect(progressOf({ recipients: 200, sent: 60, failed: 2 })).toBe(31);
     expect(progressOf({ recipients: 0, sent: 0, failed: 0 })).toBe(0);
+  });
+});
+
+describe("consent audience", () => {
+  const audience = { consented: 6, optedOut: 1, newThisWeek: 2, active: 175, consentRate: 6 / 175, sources: [{ source: "signup_reminder", count: 4 }, { source: "otto", count: 2 }], sources7d: [{ source: "otto", count: 2 }], sources30d: [{ source: "otto", count: 2 }, { source: "signup_reminder", count: 1 }], weekly: [] };
+
+  it("Given consented / active members, Then the rate shows with one decimal", () => {
+    expect(consentRateLabel(audience, "en-US")).toBe("3.4%");
+    expect(consentRateLabel({ ...audience, active: 0, consentRate: 0 }, "en-US")).toBe("0.0%");
+  });
+
+  it("Given an old API without the rate, Then no rate is shown", () => {
+    expect(consentRateLabel({ consented: 1, optedOut: 0, newThisWeek: 0, sources: [], weekly: [] }, "en-US")).toBeNull();
+  });
+
+  it("Given a period, Then the sources of that period are listed", () => {
+    expect(audienceSources(audience, "7d")).toEqual([{ source: "otto", count: 2 }]);
+    expect(audienceSources(audience, "30d")).toHaveLength(2);
+    expect(audienceSources(audience, "all")).toBe(audience.sources);
+    expect(audienceSources({ ...audience, sources7d: undefined }, "7d")).toEqual([]);
   });
 });

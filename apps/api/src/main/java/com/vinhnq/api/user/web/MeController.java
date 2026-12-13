@@ -66,7 +66,7 @@ class MeController {
 	}
 
 	/** {@code source}: prompt (the home card), checkout (/me/pro), paywall (a Pro lock) or settings (/me); defaults to settings. */
-	record MarketingBody(@NotNull Boolean consent, @Pattern(regexp = "prompt|checkout|paywall|settings") String source) {
+	record MarketingBody(@NotNull Boolean consent, @Pattern(regexp = "prompt|checkout|paywall|settings|level_test|ai_grade|otto|daily") String source) {
 	}
 
 	record MarketingResponse(Instant marketingConsentAt, String marketingConsentSource, Instant marketingOptOutAt,
@@ -88,7 +88,7 @@ class MeController {
 		return MarketingResponse.of(users.setMarketingConsent(currentUser.of(principal), body.consent(), source));
 	}
 
-	/** The X on the home consent card: not shown again for 30 days. */
+	/** "Later" on any consent prompt: none of them is shown again for {@link AppUser#PROMPT_SNOOZE} (7 days). */
 	@PostMapping("/api/me/marketing/dismiss")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void dismissMarketingPrompt(@AuthenticationPrincipal SessionUser principal) {

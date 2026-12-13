@@ -1,6 +1,7 @@
 "use client";
 
 import { IMPERSONATION_BLOCKED, IMPERSONATION_BLOCKED_EVENT, impersonationBlockedMessage } from "@/features/access/impersonation";
+import type { ConsentSource } from "@/features/account/marketing";
 
 // Gọi Spring Boot qua /api (cùng origin, cookie phiên httpOnly). Lệnh ghi gửi kèm CSRF token đọc từ cookie XSRF-TOKEN.
 // Vai trò hệ thống; vai trò tuỳ chỉnh có khoá riêng (A-Z, 0-9, _), nên ở mọi chỗ khoá vai trò là string.
@@ -10,7 +11,7 @@ export type UserStatus = "ACTIVE" | "DISABLED";
 // source: kỳ đang chạy hôm nay (REQUEST = cấp khi duyệt yêu cầu); primarySource: nguồn xếp hạng cao nhất trong các kỳ còn hạn
 // (trả phí > tặng > mời bạn/đóng góp); paid: còn ít nhất một kỳ PAYMENT. expiresAt là mốc kết thúc (không tính).
 export type PersonPro = { source: EntitlementSource | "REQUEST"; expiresAt?: string | null; primarySource?: EntitlementSource | null; paid?: boolean };
-export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: "signup" | "signup_reminder" | "prompt" | "checkout" | "paywall" | "settings" | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number; presenceAt?: string | null; online?: boolean };
+export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: ConsentSource | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number; presenceAt?: string | null; online?: boolean };
 // consented: số người đồng ý nhận email ưu đãi (API mới); API cũ chỉ có newsletter.
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number; consented?: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };

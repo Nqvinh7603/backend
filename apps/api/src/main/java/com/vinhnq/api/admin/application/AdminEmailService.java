@@ -111,7 +111,7 @@ public class AdminEmailService {
 		for (int i = TREND_WEEKS - 1; i >= 0; i--) {
 			weeks.add(monday.minusWeeks(i));
 		}
-		return stats.audience(now.minus(Duration.ofDays(7)), weeks);
+		return stats.audience(now.minus(Duration.ofDays(7)), now.minus(Duration.ofDays(30)), weeks);
 	}
 
 	/**

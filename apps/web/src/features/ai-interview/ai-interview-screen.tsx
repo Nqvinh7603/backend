@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { OptInCard } from "@/features/account/optin-prompt";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -250,6 +251,7 @@ function SessionView({ locale, t, session, tier, maxChars, onItem, onError, onFi
               {t.finish}
             </Button>
           </div>
+          <OptInCard locale={locale} source="ai_grade" />
         </>
       )}
     </section>
