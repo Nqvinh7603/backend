@@ -12,7 +12,7 @@ import { api, ApiError } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { barHeights, share, usageLevel, usageTotal, type EmailOverview, type MailAudience, type MailAutomation, type MailPreview, type MailQuota, type MailUsage, type UsageLevel } from "./email-format";
+import { audienceSources, barHeights, consentRateLabel, share, SOURCE_PERIODS, usageLevel, usageTotal, type EmailOverview, type MailAudience, type MailAutomation, type MailPreview, type MailQuota, type MailUsage, type SourcePeriod, type UsageLevel } from "./email-format";
 import { emailStrings, type EmailStrings } from "./email-strings";
 import { LoadError } from "./list-states";
 import { has, type Actor } from "./rbac";
@@ -382,7 +382,7 @@ function AudienceBlock({ locale, text, audience }: { locale: Locale; text: Email
     <section aria-labelledby="email-audience" className="flex flex-col gap-3">
       <h2 id="email-audience" className="text-subhead text-foreground">{text.audience.title}</h2>
       <div className="border border-border bg-card">
-        <dl className={cn("grid border-b border-border sm:divide-x sm:divide-border max-sm:divide-y max-sm:divide-border", rate ? "sm:grid-cols-2 xl:grid-cols-4 sm:max-xl:[&>*:nth-child(-n+2)]:border-b sm:max-xl:[&>*:nth-child(-n+2)]:border-border" : "sm:grid-cols-3")}>
+        <dl className={cn("grid border-b border-border", rate ? "gap-px bg-border sm:grid-cols-2 xl:grid-cols-4 [&>div]:bg-card" : "sm:grid-cols-3 sm:divide-x sm:divide-border max-sm:divide-y max-sm:divide-border")}>
           <Figure label={text.audience.consented} value={number.format(audience.consented)} />
           {rate && <Figure label={text.audience.rate} value={rate} hint={text.audience.rateHint(number.format(audience.active ?? 0))} />}
           <Figure label={text.audience.optedOut} value={number.format(audience.optedOut)} />
