@@ -11,6 +11,7 @@ import { OptInCard } from "@/features/account/optin-prompt";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { groupTopicOptions } from "@/features/interview/groups";
+import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { GradeDiff } from "./grade-diff";
@@ -245,6 +246,7 @@ function SessionView({ locale, t, session, tier, maxChars, onItem, onError, onFi
             <Button type="button" variant={isLast ? "default" : "outline"} onClick={() => void api(`/ai-interview/sessions/${session.id}/finish`, { method: "POST" }).finally(onFinish)}>
               {t.finish}
             </Button>
+            <ResultShareDialog key={`s-${item.position}`} locale={locale} source={{ kind: "ai_grade", session: session.id, position: item.position }} className="h-9" />
           </div>
           <OptInCard locale={locale} source="ai_grade" />
         </>

@@ -73,6 +73,13 @@ public enum FunnelEvent {
 	AI_CARD_SUBMITTED,
 	/** From the browser: the card's upsell was clicked (detail = quota | question | follow_up). */
 	AI_CARD_UPSELL_CLICKED,
+	/**
+	 * Not a funnel step (13/12/2026): a member made a public result card /s/&lt;id&gt; (detail = ai_grade | level_test),
+	 * by the API; sharing the same result again does not count.
+	 */
+	SHARE_CREATED,
+	/** A visitor opened a result card (detail = ai_grade | level_test), reported by the web proxy for guests. */
+	SHARE_VIEWED,
 	/** A member was active again on the Vietnam day after the one they signed up on (recorded by an hourly job). */
 	RETURNED_DAY2;
 

@@ -10,6 +10,7 @@ import { TweenNumber } from "@/components/ui/tween-number";
 import { Mascot } from "@/features/companion/mascot";
 import { OptInCard } from "@/features/account/optin-prompt";
 import { LevelMeter } from "@/features/posts/components/level-meter";
+import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { ShareButton } from "@/features/share/share-button";
 import { SimulationLinks } from "@/features/simulations/simulation-links";
 import { QuizText } from "@/features/interview/quiz-screen";
@@ -312,6 +313,7 @@ function ShareCard({ locale, id, level, score }: { locale: Locale; id: string; l
         <div onClickCapture={mark}>
           <ShareButton locale={locale} url={url} title={t.shareText(level, score)} />
         </div>
+        <ResultShareDialog locale={locale} source={{ kind: "level_test", attempt: id }} trigger="image" />
       </div>
       <button type="button" className="mt-3 text-meta text-muted-foreground hover:text-primary" onClick={() => (mark(), void copy(url))}>
         {t.copyLink}
