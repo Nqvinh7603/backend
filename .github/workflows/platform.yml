@@ -466,7 +466,7 @@ jobs:
         run: |
           printf 'aws sts get-caller-identity --query Account --output text\n' > "$RUNNER_TEMP"/aws-smoke.sh
           printf 'aws s3api list-buckets --query "Buckets[].Name" --output json\n' > "$RUNNER_TEMP"/aws-smoke-p1.sh
-          bash apps/aws-sandbox/test/run-job.sh "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}" cli "$RUNNER_TEMP"/aws-smoke.sh "$RUNNER_TEMP"/aws-smoke-p1.sh | tee "$RUNNER_TEMP"/aws-smoke.out
+          timeout 300 bash apps/aws-sandbox/test/run-job.sh "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}" cli "$RUNNER_TEMP"/aws-smoke.sh "$RUNNER_TEMP"/aws-smoke-p1.sh | tee "$RUNNER_TEMP"/aws-smoke.out
           grep -q '^000000000000$' "$RUNNER_TEMP"/aws-smoke.out
           grep -q '^script.exit=0$' "$RUNNER_TEMP"/aws-smoke.out
       - name: Push image
