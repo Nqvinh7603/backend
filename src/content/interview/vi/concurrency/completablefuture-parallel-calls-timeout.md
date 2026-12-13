@@ -2,7 +2,7 @@
 title: "API gọi song song ba service, một cái thỉnh thoảng treo. Bạn thiết kế thế nào?"
 level: senior
 access: pro_only
-order: 430
+order: 440
 subtopic: async-virtual-threads
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]

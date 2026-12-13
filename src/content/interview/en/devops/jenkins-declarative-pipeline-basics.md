@@ -3,7 +3,7 @@ status: hidden
 title: "What goes into a declarative Jenkinsfile: agent, stages, credentials and a manual approval step?"
 level: mid
 access: pro
-order: 770
+order: 790
 subtopic: delivery
 tags: [jenkins, ci-cd, pipeline]
 posts: [ci-cd-pipeline-cho-backend]

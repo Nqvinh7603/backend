@@ -2,7 +2,7 @@
 title: "How do read-through, write-through, write-back and write-around differ?"
 level: mid
 access: pro
-order: 150
+order: 160
 subtopic: cache-basics
 tags: [write-through, write-back, cache-patterns]
 posts: [cache-aside-va-invalidation]

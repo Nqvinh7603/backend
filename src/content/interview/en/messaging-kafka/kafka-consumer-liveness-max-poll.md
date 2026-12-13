@@ -2,7 +2,7 @@
 title: "How do heartbeats, session.timeout.ms and max.poll.interval.ms differ, and how do you handle records that take minutes?"
 level: mid
 access: pro
-order: 420
+order: 430
 subtopic: consumer
 tags: [kafka, consumer, liveness]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
