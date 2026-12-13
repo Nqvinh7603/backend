@@ -368,13 +368,11 @@ jobs:
       - name: Clean up local images
         if: always()
         run: |
-          # Bỏ qua image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
-          used=$(docker ps -a --format '{{.Image}}')
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
-            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
-          done
-          docker image prune -f >/dev/null 2>&1 || true
-          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          # Chỉ xoá image/cache cũ hơn 3 giờ, không xoá theo tên: 2 runner (build-2, build-2b) dùng chung 1 Docker,
+          # xoá theo tên từng xoá mất image job khác vừa build mà chưa push ("found but does not provide any platform", 13/12).
+          # prune -a giữ image còn container dùng (kể cả đã dừng): máy chấm runner-host chạy trên chính máy này.
+          docker image prune -af --filter until=3h >/dev/null 2>&1 || true
+          docker builder prune -f --filter until=3h --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
 
   runner-image:
@@ -422,12 +420,9 @@ jobs:
       - name: Clean up local images
         if: always()
         run: |
-          used=$(docker ps -a --format '{{.Image}}')
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
-            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
-          done
-          docker image prune -f >/dev/null 2>&1 || true
-          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          # Theo tuổi, không theo tên (2 runner chung 1 Docker; xem bước dọn của api-image).
+          docker image prune -af --filter until=3h >/dev/null 2>&1 || true
+          docker builder prune -f --filter until=3h --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
 
   # Sandbox của AWS lab (apps/aws-sandbox: aws-emulator ghim version + AWS CLI + Terraform, ~2.7 GB). Tag theo khoá nội dung
@@ -714,12 +709,9 @@ jobs:
       - name: Clean up local images
         if: always()
         run: |
-          used=$(docker ps -a --format '{{.Image}}')
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-(web|api|runner|sandbox):' | while read -r img; do
-            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
-          done
-          docker image prune -f >/dev/null 2>&1 || true
-          docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
+          # Theo tuổi, không theo tên (2 runner chung 1 Docker; xem bước dọn của api-image).
+          docker image prune -af --filter until=3h >/dev/null 2>&1 || true
+          docker builder prune -f --filter until=3h --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
 
   # ───────────────────────────── Deploy (máy tự host trên prod, chỉ main) ─────────────────────────────
