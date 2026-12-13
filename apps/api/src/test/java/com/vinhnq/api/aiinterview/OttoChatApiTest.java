@@ -199,6 +199,45 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenASiteQuestionThatAlsoMatchesQuestions_whenAsking_thenTheModelGetsThemButTheChatListsNoSources()
+			throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+
+		String body = stream(member, "Gói Pro có giải thích " + keyword + " không?");
+
+		assertThat(sentRequest().sources()).isNotEmpty();
+		assertThat(body).containsPattern("event:sources\\ndata: ?\\[\\]\\n").contains("event:delta");
+	}
+
+	@Test
+	void givenOnlyWeakMatches_whenAsking_thenTheModelGetsThemButTheChatListsNoSources() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+		String weak = "weak" + keyword;
+		bodyOnlyQuestion(topic + "-weak", "Một đoạn dài về chủ đề khác, chỉ nhắc " + weak + " một lần ở cuối.");
+
+		String body = stream(member, "Giải thích " + weak);
+
+		assertThat(sentRequest().sources()).extracting(OttoPrompt.Source::href)
+			.contains("/interview/" + topic + "/" + topic + "-weak/");
+		assertThat(body).containsPattern("event:sources\\ndata: ?\\[\\]\\n").contains("event:delta");
+	}
+
+	@Test
+	void givenStrongMatches_whenAsking_thenTheChatListsAtMostThree() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+		question(topic + "-extra1", "free", null, "Thẻ chốt: " + keyword + " một.");
+		question(topic + "-extra2", "free", null, "Thẻ chốt: " + keyword + " hai.");
+
+		String body = stream(member, "Giải thích " + keyword);
+
+		String sources = body.substring(body.indexOf("event:sources"), body.indexOf("event:delta"));
+		assertThat(sources.split("\"href\"", -1)).hasSize(4);
+	}
+
+	@Test
 	void givenInjectionText_whenAsking_thenItStaysWrappedAndEscapedAsData() throws Exception {
 		setFlag("ask_otto", "MEMBER");
 		AppUser member = existingUser();
@@ -316,8 +355,23 @@ class OttoChatApiTest extends IntegrationTestSupport {
 		jdbc.update("""
 				insert into content_item (content_type, slug, title_vi, title_en, group_key, group_label, sort_date,
 				    sort_title, fm_status, fm_access, level)
-				values ('question', ?, ?, ?, ?, ?, 'epoch', ?, ?, ?, 'junior')""", slug, "Câu " + slug, "Question " + slug,
+				values ('question', ?, ?, ?, ?, ?, 'epoch', ?, ?, ?, 'junior')""", slug, "Câu " + keyword + " " + slug,
+				"Question " + keyword + " " + slug,
 				topic, topic, slug, status, access);
+		reference(slug, body);
+	}
+
+	/** A question whose title never matches: found only through a word of its answer, so it scores low. */
+	private void bodyOnlyQuestion(String slug, String body) {
+		jdbc.update("""
+				insert into content_item (content_type, slug, title_vi, title_en, group_key, group_label, sort_date,
+				    sort_title, fm_status, fm_access, level)
+				values ('question', ?, ?, ?, ?, ?, 'epoch', ?, null, 'free', 'junior')""", slug, "Câu " + slug,
+				"Question " + slug, topic, topic, slug);
+		reference(slug, body);
+	}
+
+	private void reference(String slug, String body) {
 		jdbc.update("insert into content_reference (slug, lang, hash, body) values (?, 'vi', 'h', ?)", slug, body);
 	}
 

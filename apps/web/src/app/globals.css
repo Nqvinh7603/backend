@@ -383,6 +383,16 @@ body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion,
 @keyframes otto-pop-in { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
 @keyframes otto-pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.94); } }
 @keyframes otto-dot { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+/* Tên "Otto" ở đầu khung chat: 15/500, nằm giữa text-ui và text-item (chỉ dùng ở đây). */
+.otto-title { font-size: 15px; line-height: 20px; font-weight: 500; }
+/* Ba chấm "Otto đang gõ" (ask-otto-chat.tsx, chờ chữ đầu tiên); giảm chuyển động: ba chấm đứng yên. */
+.otto-typing > span { width: 6px; height: 6px; border-radius: 9999px; background: var(--muted-foreground); opacity: 0.5; }
+@media (prefers-reduced-motion: no-preference) {
+  .otto-typing > span { animation: otto-typing 1.2s ease-in-out infinite; }
+  .otto-typing > span:nth-child(2) { animation-delay: 0.15s; }
+  .otto-typing > span:nth-child(3) { animation-delay: 0.3s; }
+}
+@keyframes otto-typing { 0%, 60%, 100% { opacity: 0.35; transform: translateY(0); } 30% { opacity: 0.9; transform: translateY(-3px); } }
 
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {

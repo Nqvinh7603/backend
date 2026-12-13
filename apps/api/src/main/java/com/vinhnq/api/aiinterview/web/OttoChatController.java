@@ -29,7 +29,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * "Hỏi Otto". Behind {@link Flag#ASK_OTTO}: outside its audience 404 (guests 401: the chat shows a sign-in prompt).
  * {@code POST /api/otto/ask} checks everything first (errors are plain ProblemDetails: 429 {@code otto_quota} /
  * {@code ai_rate_limited}, 503 {@code ai_paused} / {@code ai_not_configured}, 400), then streams Server-Sent Events:
- * {@code sources} (title, href, locked), {@code delta} ({@code {"t": "..."}}) as text arrives, then {@code done}
+ * {@code sources} (title, href, locked: at most 3 strong matches, none for a question about the site itself), {@code delta} ({@code {"t": "..."}}) as text arrives, then {@code done}
  * (outcome, noSource, used, limit). A refused or failed reply ends with {@code done} too, and is not counted.
  */
 @RestController
@@ -73,8 +73,7 @@ class OttoChatController {
 		SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
 		streams.execute(() -> {
 			try {
-				send(emitter, "sources", prepared.request()
-					.sources()
+				send(emitter, "sources", prepared.shown()
 					.stream()
 					.map(s -> new SourceBody(s.title(), s.href(), s.locked()))
 					.toList());

@@ -144,3 +144,11 @@ export function companionActions(locale: Locale, launch: Launch, isMember: boole
   if (isLaunched(launch, "notebook", "notebook")) actions.push({ key: "notebook", href: localePath(locale, "/notebooks/") });
   return actions.slice(0, 4);
 }
+
+// Bấm Otto (13/12/2026): có "Hỏi Otto" thì mở thẳng khung chat (điện thoại: tấm che toàn màn hình), chưa có thì bảng lối tắt cũ.
+export type OpenTarget = "chat" | "sheet" | "panel";
+
+export function openTarget(canChat: boolean, isSmall: boolean): OpenTarget {
+  if (!canChat) return "panel";
+  return isSmall ? "sheet" : "chat";
+}
