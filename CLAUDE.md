@@ -8,6 +8,7 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 - PRs merge only through the required check `ci-ok`. Enable `gh pr merge <N> --auto --merge`; if GitHub says the PR is already clean, merge it directly once CI is green. Never merge red.
 - Every `pull_request` job runs on GitHub-hosted runners. Never add a self-hosted runner to a PR job (the repo is public; self-hosted runners hold the prod deploy key).
 - In deploy steps, never give a workflow `env:` variable the same name as a compose variable from `~/sob/.env` (e.g. `WEB_RELEASE`): an empty process env value overrides the env file and breaks `docker compose`.
+- Self-hosted build runners share one Docker daemon: CI cleanup steps must prune by age (`--filter until=…`), never `docker rmi` by name, or one job deletes another job's just-built image before its push ("found but does not provide any platform").
 - Never commit `node_modules` (or a symlink to it), `.env*`, generated screenshots or scratch configs.
 
 ## Database migrations (Flyway, strictly in order)
