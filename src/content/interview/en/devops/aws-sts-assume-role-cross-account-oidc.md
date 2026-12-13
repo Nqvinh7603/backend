@@ -3,7 +3,7 @@ status: hidden
 title: "How does STS AssumeRole work? How do you let another account, or a GitHub/GitLab pipeline, into AWS with roles and OIDC?"
 level: senior
 access: pro
-order: 1460
+order: 1470
 subtopic: aws-deep
 tags: [aws, iam, sts, oidc, security]
 posts: []

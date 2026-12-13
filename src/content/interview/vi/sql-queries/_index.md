@@ -21,5 +21,5 @@ subtopics:
     description: "EXPLAIN, ước lượng dòng, thuật toán join, phân trang, query chậm và tìm kiếm trên bảng lớn."
   - id: connection-pool
     title: "Connection pool"
-    description: "HikariCP, cạn pool và chọn kích thước pool."
+    description: "HikariCP, cạn pool, tìm connection leak và chọn kích thước pool."
 ---

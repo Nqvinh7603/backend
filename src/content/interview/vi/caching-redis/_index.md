@@ -12,7 +12,7 @@ subtopics:
     description: "Kiểu dữ liệu, đơn luồng, TTL và eviction, persistence, pipeline và Lua."
   - id: cache-failures
     title: "Nhất quán và sự cố cache"
-    description: "Xoá hay update cache, race với DB, avalanche, breakdown, penetration."
+    description: "Xoá hay update cache, race với DB, avalanche, breakdown, penetration, làm mới trước khi hết hạn."
   - id: redis-patterns
     title: "Lock, đếm, rate limit và hàng đợi"
     description: "Distributed lock, fencing token, rate limiter, bộ đếm và Redis làm queue."

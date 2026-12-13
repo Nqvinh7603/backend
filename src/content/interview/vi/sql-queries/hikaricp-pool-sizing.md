@@ -2,7 +2,7 @@
 title: "Bạn chọn kích thước connection pool thế nào, và khi nào cần PgBouncer?"
 level: senior
 access: pro_only
-order: 630
+order: 640
 subtopic: connection-pool
 tags: [connection-pool, hikaricp, pgbouncer, capacity]
 posts: [connection-pool-hikaricp]

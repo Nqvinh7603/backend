@@ -15,5 +15,5 @@ subtopics:
     description: "Check-then-act, optimistic vs pessimistic locks, versions and no double-selling."
   - id: spring-transactional
     title: "@Transactional and long transactions"
-    description: "Self-invocation, propagation and long transactions that stall the DB."
+    description: "Self-invocation and its fixes, propagation, long transactions that stall the DB."
 ---

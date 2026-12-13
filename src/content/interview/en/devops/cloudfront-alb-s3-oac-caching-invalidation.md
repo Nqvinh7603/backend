@@ -3,7 +3,7 @@ status: hidden
 title: "How do you put CloudFront in front of S3 and an ALB? What is OAC, how do you choose the cache key, and why isn't invalidation a deploy strategy?"
 level: mid
 access: pro
-order: 1440
+order: 1450
 subtopic: aws-deep
 tags: [aws, cloudfront, cdn, s3, caching]
 posts: []
