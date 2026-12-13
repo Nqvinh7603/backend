@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { OptInCard } from "@/features/account/optin-prompt";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { GradeDiff } from "./grade-diff";
 import { aiInterviewStrings, type AiInterviewStrings } from "./strings";
 import { weakestTopics, type Grade, type HistoryRow, type Item, type Session, type Status } from "./model";
 
@@ -249,6 +251,7 @@ function SessionView({ locale, t, session, tier, maxChars, onItem, onError, onFi
               {t.finish}
             </Button>
           </div>
+          <OptInCard locale={locale} source="ai_grade" />
         </>
       )}
     </section>
@@ -289,8 +292,7 @@ function GradeView({ t, grade, compact }: { t: AiInterviewStrings; grade: Grade;
         <span className="text-2xl font-semibold tabular-nums text-foreground">{t.score(grade.score)}</span>
         <span className={cn("px-2 py-0.5 text-meta font-semibold", grade.passed ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive")}>{grade.passed ? t.passed : t.failed}</span>
       </p>
-      <List title={t.covered} items={grade.covered} />
-      <List title={t.missing} items={grade.missing} />
+      <GradeDiff covered={grade.covered} missing={grade.missing} labels={{ covered: t.covered, missing: t.missing }} />
       <List title={t.mistakes} items={grade.mistakes} />
       {grade.betterAnswer && (
         <div className={cn("grid gap-1", !compact && "border border-border bg-card p-4")}>

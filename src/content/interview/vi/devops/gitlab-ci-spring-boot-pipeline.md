@@ -3,8 +3,8 @@ status: hidden
 title: "GitLab CI cho Spring Boot: .gitlab-ci.yml, Runner, biến protected/masked và duyệt tay trước khi lên production hoạt động thế nào?"
 level: mid
 access: pro
-order: 750
-subtopic: delivery
+order: 1020
+subtopic: ci-servers
 tags: [gitlab-ci, ci-cd, spring-boot, deployment]
 posts: [gitlab-ci-cho-spring-boot, ci-cd-pipeline-cho-backend]
 related: [ci-cd-pipeline-stages-spring-boot, github-actions-spring-boot-pipeline, gitlab-ci-vs-github-actions-vs-jenkins]

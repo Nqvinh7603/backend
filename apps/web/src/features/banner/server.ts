@@ -3,7 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { BANNER_TAG, parseBanner, parseBanners, type SiteBanner } from "./banner";
 
 // Các banner đang hiện (mỗi đối tượng tối đa một), đọc trên server và cache (một mục cho cả site, gắn tag "site-banner"): mỗi
-// lượt mở trang không gọi API, và bản cache giống nhau cho mọi người xem; trình duyệt mới chọn banner theo người xem (pickBanner).
+// lượt mở trang không gọi API, và bản cache giống nhau cho mọi người xem; HTML chứa mọi banner, CSS hiện cái của người xem (site-banner.tsx).
 // Admin lưu banner thì revalidateSiteBanner() làm mới tag ở instance đang phục vụ; instance còn lại (blue-green) tự làm mới
 // sau tối đa 5 phút. API chậm, lỗi, hay lúc build (máy CI không thấy API): không banner, tuổi thọ ngắn để tự sửa.
 export async function getSiteBanners(): Promise<SiteBanner[]> {

@@ -3,7 +3,7 @@ status: hidden
 title: "ALB, NLB hay API Gateway: đặt cái nào trước service trên AWS? Timeout, IP tĩnh và chi phí khác nhau ra sao?"
 level: mid
 access: pro
-order: 1020
+order: 1420
 subtopic: aws-deep
 tags: [aws, alb, nlb, api-gateway, networking]
 posts: []

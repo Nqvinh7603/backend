@@ -3,7 +3,7 @@ status: hidden
 title: "Quy tắc backup 3-2-1 là gì, và làm sao chắc backup thật sự khôi phục được?"
 level: mid
 access: pro
-order: 1330
+order: 1730
 subtopic: db-ops
 tags: [backup, restore, operations, disaster-recovery]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

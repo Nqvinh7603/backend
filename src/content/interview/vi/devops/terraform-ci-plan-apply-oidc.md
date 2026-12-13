@@ -3,7 +3,7 @@ status: hidden
 title: "Chạy Terraform trong CI thế nào: plan trên PR, apply khi merge, đăng nhập AWS bằng OIDC thay access key, và bảo vệ prod ra sao?"
 level: senior
 access: pro_only
-order: 1180
+order: 1580
 subtopic: iac
 tags: [terraform, ci-cd, aws, oidc, security]
 posts: [terraform-thuc-chien-state-module-moi-truong]

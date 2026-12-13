@@ -12,7 +12,7 @@ import { api, ApiError } from "@/features/api/client";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { barHeights, share, usageLevel, usageTotal, type EmailOverview, type MailAudience, type MailAutomation, type MailPreview, type MailQuota, type MailUsage, type UsageLevel } from "./email-format";
+import { audienceSources, barHeights, consentRateLabel, share, SOURCE_PERIODS, usageLevel, usageTotal, type EmailOverview, type MailAudience, type MailAutomation, type MailPreview, type MailQuota, type MailUsage, type SourcePeriod, type UsageLevel } from "./email-format";
 import { emailStrings, type EmailStrings } from "./email-strings";
 import { LoadError } from "./list-states";
 import { has, type Actor } from "./rbac";
@@ -371,25 +371,42 @@ function usePreview(key: string, mailLocale: MailLocale) {
 function AudienceBlock({ locale, text, audience }: { locale: Locale; text: EmailStrings; audience: MailAudience }) {
   const number = new Intl.NumberFormat(intlLocale(locale));
   const day = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit" });
-  const top = Math.max(1, ...audience.sources.map((source) => source.count));
+  // API cũ chỉ có nguồn toàn bộ: không hiện nút chọn khoảng.
+  const hasPeriods = audience.sources30d !== undefined;
+  const [period, setPeriod] = useState<SourcePeriod>(hasPeriods ? "30d" : "all");
+  const sources = audienceSources(audience, period);
+  const top = Math.max(1, ...sources.map((source) => source.count));
+  const rate = consentRateLabel(audience, intlLocale(locale));
   const heights = barHeights(audience.weekly.map((week) => week.count));
   return (
     <section aria-labelledby="email-audience" className="flex flex-col gap-3">
       <h2 id="email-audience" className="text-subhead text-foreground">{text.audience.title}</h2>
       <div className="border border-border bg-card">
-        <dl className="grid border-b border-border sm:grid-cols-3 sm:divide-x sm:divide-border max-sm:divide-y max-sm:divide-border">
+        <dl className={cn("grid border-b border-border", rate ? "gap-px bg-border sm:grid-cols-2 xl:grid-cols-4 [&>div]:bg-card" : "sm:grid-cols-3 sm:divide-x sm:divide-border max-sm:divide-y max-sm:divide-border")}>
           <Figure label={text.audience.consented} value={number.format(audience.consented)} />
+          {rate && <Figure label={text.audience.rate} value={rate} hint={text.audience.rateHint(number.format(audience.active ?? 0))} />}
           <Figure label={text.audience.optedOut} value={number.format(audience.optedOut)} />
           <Figure label={text.audience.newWeek} value={`+${number.format(audience.newThisWeek)}`} />
         </dl>
         <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-border max-lg:divide-y max-lg:divide-border">
           <div className="flex flex-col gap-3 p-5">
-            <h3 className="text-ui font-semibold text-foreground">{text.audience.sources}</h3>
-            {audience.sources.length === 0 ? (
-              <p className="text-ui text-muted-foreground">{text.audience.noSources}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-ui font-semibold text-foreground">{text.audience.sources}</h3>
+              {hasPeriods && (
+                <div role="group" aria-label={text.audience.sources} className="flex gap-1">
+                  {SOURCE_PERIODS.map((each) => (
+                    <Button key={each} type="button" size="sm" variant={each === period ? "default" : "outline"} aria-pressed={each === period} onClick={() => setPeriod(each)}>
+                      {text.audience.periods[each]}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {sources.length === 0 ? (
+              <p className="text-ui text-muted-foreground">{period === "all" ? text.audience.noSources : text.audience.noSourcesPeriod}</p>
             ) : (
               <ul className="flex flex-col gap-2.5">
-                {audience.sources.map((source) => (
+                {sources.map((source) => (
                   <li key={source.source} className="grid grid-cols-[minmax(0,11rem)_minmax(0,1fr)_3rem] items-center gap-3 text-ui">
                     <span className="truncate text-nav-foreground" title={source.source}>{text.audience.sourceNames[source.source] ?? source.source}</span>
                     <span className="h-2 bg-muted">
@@ -429,11 +446,12 @@ function AudienceBlock({ locale, text, audience }: { locale: Locale; text: Email
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function Figure({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="min-w-0 p-5">
       <dt className="truncate text-ui text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-stat text-foreground tabular-nums">{value}</dd>
+      {hint && <dd className="mt-0.5 truncate text-meta text-muted-foreground">{hint}</dd>}
     </div>
   );
 }

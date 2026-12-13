@@ -3,7 +3,7 @@ status: hidden
 title: "Lỗi chứng chỉ TLS: hết hạn, thiếu chain trung gian, sai tên miền. Nhận ra và sửa thế nào?"
 level: mid
 access: pro
-order: 1220
+order: 1620
 subtopic: net-debug
 tags: [tls, https, nginx, troubleshooting]
 posts: [go-loi-mang-dig-curl-ss-openssl]

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { OptInCard } from "@/features/account/optin-prompt";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ShareButton } from "@/features/share/share-button";
 import { SimulationLinks } from "@/features/simulations/simulation-links";
@@ -87,6 +88,8 @@ export function ResultScreen({ locale }: { locale: Locale }) {
         </section>
 
         <PlanCta locale={locale} />
+
+        <OptInCard locale={locale} source="level_test" />
 
         {review.full ? <FullReport locale={locale} review={review} /> : <ProUpsell locale={locale} />}
       </div>

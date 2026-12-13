@@ -3,7 +3,7 @@ status: hidden
 title: "Remote state and state locking in Terraform: how do you set up the S3 backend, how does `use_lockfile` differ from DynamoDB, and what breaks without a lock?"
 level: mid
 access: pro
-order: 1130
+order: 1530
 subtopic: iac
 tags: [terraform, iac, aws, s3]
 posts: [terraform-thuc-chien-state-module-moi-truong]

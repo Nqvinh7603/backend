@@ -3,8 +3,8 @@ status: hidden
 title: "GitOps là gì? Argo CD (kéo về) khác pipeline tự `kubectl apply` (đẩy lên) thế nào?"
 level: mid
 access: pro
-order: 820
-subtopic: delivery
+order: 1140
+subtopic: gitops-helm
 tags: [gitops, argo-cd, kubernetes, ci-cd]
 posts: [gitops-va-argo-cd, ci-cd-pipeline-cho-backend]
 related: [github-actions-spring-boot-pipeline, helm-charts-values-per-env, kubernetes-rolling-update-rollback]

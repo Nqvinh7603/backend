@@ -3,7 +3,7 @@ status: hidden
 title: "Getting into EC2 in a private subnet: SSM Session Manager or SSH through a bastion? How do you tunnel to RDS without opening port 22?"
 level: mid
 access: pro
-order: 1010
+order: 1410
 subtopic: aws-deep
 tags: [aws, ssm, ssh, security]
 posts: []

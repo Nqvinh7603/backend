@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { PageBody } from "@/components/page-header";
 import { HubStatus } from "@/features/interview/hub-parts";
 import { InterviewHeader } from "@/features/interview/interview-header";
+import { questionTotal } from "@/features/interview/deck";
 import { getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
@@ -24,7 +25,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   const strings = interviewStrings(lang);
   const text = strings.hub;
   const [groups, deck] = await Promise.all([getGroupSummaries(lang), getQuestionDeck(lang)]);
-  const total = deck.length;
+  const total = questionTotal(deck);
   const free = deck.filter((card) => card.access === "free").length;
   const topics = groups.map(({ topics: members, ...group }) => ({ ...group, keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
   const covers = Object.fromEntries(groups.map((group) => [group.id, <GroupCover key={group.id} group={group.id} label={text.topicCount(group.topics.length)} />]));

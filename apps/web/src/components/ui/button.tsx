@@ -9,6 +9,8 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        // Hổ phách: chỉ nút chính ở hero trang chủ và Đăng ký của khách (globals.css --cta).
+        cta: "bg-cta text-cta-foreground hover:bg-cta-hover",
         outline:
           "border-border-strong bg-card hover:bg-item-hover hover:text-foreground aria-expanded:bg-item-hover aria-expanded:text-foreground",
         secondary:

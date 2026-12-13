@@ -79,7 +79,7 @@ class MarketingConsentTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenNewMember_whenAnsweringTheHomePrompt_thenYesConsentsNoOptsOutAndXSnoozes30Days() throws Exception {
+	void givenNewMember_whenAnsweringTheHomePrompt_thenYesConsentsNoOptsOutAndLaterSnoozes7Days() throws Exception {
 		AppUser yes = existingUser();
 		AppUser no = existingUser();
 		AppUser later = existingUser();
@@ -112,11 +112,40 @@ class MarketingConsentTest extends IntegrationTestSupport {
 			.andExpect(status().isNoContent());
 		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(false));
 		assertThat(consent(later.email())).containsEntry("marketing_consent_at", null).containsEntry("marketing_opt_out_at", null);
-		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '31 days' where id = ?", later.id());
+		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '6 days' where id = ?", later.id());
+		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(false));
+		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '8 days' where id = ?", later.id());
 		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(true));
 
 		marketing(yes, "{\"consent\":true,\"source\":\"email\"}").andExpect(status().isBadRequest());
 		marketing(yes, "{}").andExpect(status().isBadRequest());
+	}
+
+	@Test
+	void givenWeeklyQuestionLine_whenAgreedFromEachPlacement_thenConsentStoredWithThatSourceAndPromptGone()
+			throws Exception {
+		for (String source : new String[] { "level_test", "ai_grade", "otto", "daily" }) {
+			AppUser member = existingUser();
+			marketing(member, "{\"consent\":true,\"source\":\"" + source + "\"}").andExpect(status().isOk())
+				.andExpect(jsonPath("$.marketingConsentSource").value(source))
+				.andExpect(jsonPath("$.marketingPrompt").value(false));
+			assertThat(consent(member.email())).containsEntry("marketing_consent_source", source)
+				.containsEntry("marketing_opt_out_at", null);
+		}
+	}
+
+	@Test
+	void givenOptedOutOrConsentedMember_thenNoPlacementAsksAgain() throws Exception {
+		AppUser optedOut = existingUser();
+		marketing(optedOut, "{\"consent\":false,\"source\":\"settings\"}").andExpect(status().isOk());
+		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '60 days' where id = ?",
+				optedOut.id());
+		mvc.perform(get("/api/me").with(signedInAs(optedOut))).andExpect(jsonPath("$.marketingPrompt").value(false));
+		assertThat(consent(optedOut.email())).containsEntry("marketing_consent_at", null);
+
+		AppUser consented = existingUser();
+		marketing(consented, "{\"consent\":true,\"source\":\"otto\"}").andExpect(status().isOk());
+		mvc.perform(get("/api/me").with(signedInAs(consented))).andExpect(jsonPath("$.marketingPrompt").value(false));
 	}
 
 	@Test

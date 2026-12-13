@@ -3,7 +3,7 @@ status: hidden
 title: "STS AssumeRole hoạt động thế nào? Cho account khác hay pipeline GitHub/GitLab vào AWS bằng role và OIDC ra sao?"
 level: senior
 access: pro
-order: 1060
+order: 1460
 subtopic: aws-deep
 tags: [aws, iam, sts, oidc, security]
 posts: []

@@ -3,7 +3,7 @@ status: hidden
 title: "Auto Scaling on AWS: target tracking, step or scheduled? When do you use warm-up, scale-in protection and lifecycle hooks?"
 level: mid
 access: pro
-order: 1030
+order: 1430
 subtopic: aws-deep
 tags: [aws, auto-scaling, ec2, capacity]
 posts: []

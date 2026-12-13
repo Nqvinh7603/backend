@@ -20,7 +20,21 @@ public enum ConsentSource {
 	/** The same line under a Pro lock (post paywall, Pro question). */
 	PAYWALL("paywall"),
 	/** The toggle on /me (also: switching the newsletter on, or undoing an unsubscribe). */
-	SETTINGS("settings");
+	SETTINGS("settings"),
+
+	/*
+	 * The weekly-question opt-in line (13/12/2026), one source per placement so the admin Email screen shows which
+	 * placement works: after the level test result, after an AI-graded interview answer, in the Otto panel footer, and
+	 * the slim once-a-day bar on top of the page.
+	 */
+	/** Level test result page. */
+	LEVEL_TEST("level_test"),
+	/** AI interview result (an AI-graded answer). */
+	AI_GRADE("ai_grade"),
+	/** Footer line of the Otto panel. */
+	OTTO("otto"),
+	/** The slim top-of-page bar shown on the first visit of the day. */
+	DAILY("daily");
 
 	private final String key;
 

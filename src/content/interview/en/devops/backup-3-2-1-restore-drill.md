@@ -3,7 +3,7 @@ status: hidden
 title: "What is the 3-2-1 backup rule, and how do you make sure a backup really restores?"
 level: mid
 access: pro
-order: 1330
+order: 1730
 subtopic: db-ops
 tags: [backup, restore, operations, disaster-recovery]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

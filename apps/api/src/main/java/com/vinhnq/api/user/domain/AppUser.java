@@ -15,8 +15,8 @@ public record AppUser(long id, String googleSub, String email, String name, Stri
 		String locale, Instant marketingConsentAt, String marketingConsentSource, Instant marketingOptOutAt,
 		Instant marketingPromptDismissedAt) {
 
-	/** How long the X on the home consent card hides it. */
-	public static final java.time.Duration PROMPT_SNOOZE = java.time.Duration.ofDays(30);
+	/** How long "Later" on a consent prompt (home card, weekly-question line) hides every prompt. */
+	public static final java.time.Duration PROMPT_SNOOZE = java.time.Duration.ofDays(7);
 
 	public boolean hasMarketingConsent() {
 		return marketingConsentAt != null;

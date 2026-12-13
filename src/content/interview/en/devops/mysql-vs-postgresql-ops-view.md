@@ -3,7 +3,7 @@ status: hidden
 title: "From an operator's view, how do MySQL and PostgreSQL differ: connections, cleanup, backups and upgrades?"
 level: mid
 access: pro
-order: 1320
+order: 1720
 subtopic: db-ops
 tags: [postgresql, mysql, operations, database]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

@@ -3,7 +3,7 @@ status: hidden
 title: "AWS CLI: which commands do you actually use day to day, and how do you sign in safely?"
 level: junior
 access: pro
-order: 850
+order: 1250
 subtopic: aws
 tags: [aws, aws-cli, s3, ec2]
 posts: []

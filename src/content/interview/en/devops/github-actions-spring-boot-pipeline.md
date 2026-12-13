@@ -3,7 +3,7 @@ status: hidden
 title: "How do you write a GitHub Actions pipeline for Spring Boot: Maven cache, image tagged by git SHA, promoting the same image to production?"
 level: mid
 access: pro
-order: 760
+order: 950
 subtopic: delivery
 tags: [ci-cd, github-actions, docker, spring-boot]
 posts: [ci-cd-pipeline-cho-backend, gitops-va-argo-cd]

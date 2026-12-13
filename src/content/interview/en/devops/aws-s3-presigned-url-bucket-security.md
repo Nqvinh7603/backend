@@ -3,7 +3,7 @@ status: hidden
 title: "How do you let users upload images to S3 safely? What is a presigned URL, and how do you avoid leaking the bucket?"
 level: senior
 access: pro
-order: 920
+order: 1320
 subtopic: aws
 tags: [aws, s3, security, presigned-url]
 related: [aws-iam-role-for-ec2-no-access-keys]

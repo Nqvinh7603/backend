@@ -1,6 +1,6 @@
 ---
 title: "DevOps & Cloud"
-description: "Git, server Linux, Docker, Kubernetes, AWS, CI/CD, chiến lược deploy, twelve-factor, reverse proxy và logging tập trung."
+description: "Git, server Linux, Docker, Kubernetes, AWS, Terraform, CI/CD với GitHub Actions, GitLab CI, Jenkins, GitOps với Helm và Argo CD, Prometheus, SRE và chiến lược deploy."
 order: 160
 concise: true
 subtopics:
@@ -18,13 +18,25 @@ subtopics:
     description: "Reverse proxy, vì sao đặt Nginx trước Spring Boot, HTTPS với Let's Encrypt hoặc Caddy."
   - id: kubernetes
     title: "Kubernetes"
-    description: "Pod, Service, ConfigMap và Secret, Ingress, probe, DNS, rolling update, requests/limits, HPA, RBAC, Helm, pod bị OOMKilled và StatefulSet."
+    description: "Pod, Service, ConfigMap và Secret, Ingress, probe, DNS, rolling update, requests/limits, HPA, RBAC và StatefulSet."
+  - id: k8s-ops
+    title: "Vận hành Kubernetes"
+    description: "Pod kẹt Pending hay CrashLoopBackOff, taint và affinity, PodDisruptionBudget khi drain node, NetworkPolicy, pod Java bị OOMKilled."
   - id: observability
     title: "Log, metric và trace"
-    description: "Log level, traceId, distributed tracing, Prometheus và SLO, log tập trung, OpenTelemetry và gỡ API chậm."
+    description: "Log level, traceId, distributed tracing, log tập trung, OpenTelemetry và gỡ API chậm."
+  - id: sre
+    title: "Prometheus, cảnh báo và SRE"
+    description: "RED và USE, Prometheus kéo metric và cardinality, PromQL rate và p99, Grafana và SLO, Alertmanager, trực on-call, error budget."
   - id: delivery
     title: "CI/CD và deploy"
-    description: "Pipeline, chặn PR làm hỏng build, secret lọt vào repo, 12-factor, GitLab CI, GitHub Actions, Jenkins, canary, GitOps, blue-green trên một VPS, deploy không downtime và migration."
+    description: "Pipeline, chặn PR làm hỏng build, secret lọt vào repo, 12-factor, GitHub Actions, merge queue, quét bảo mật trong CI, canary, blue-green trên một VPS, deploy không downtime và migration."
+  - id: ci-servers
+    title: "Jenkins và GitLab CI"
+    description: "Cache và artifacts, pipeline GitLab CI, needs và rules, runner và executor, Jenkinsfile, agent trên Kubernetes, shared library, so sánh công cụ và chuyển khỏi Jenkins."
+  - id: gitops-helm
+    title: "GitOps và Helm"
+    description: "Helm chart và values, Helm hay Kustomize, helm upgrade an toàn, Argo CD, App of Apps và sync wave, canary tự động với Argo Rollouts."
   - id: aws
     title: "AWS cơ bản"
     description: "IAM, VPC, AWS CLI, EC2 với Auto Scaling và Load Balancer, S3 (cả bucket file tạm), RDS."

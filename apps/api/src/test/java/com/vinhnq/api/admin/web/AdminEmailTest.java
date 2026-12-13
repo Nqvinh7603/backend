@@ -55,6 +55,52 @@ class AdminEmailTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenConsentsFromSeveralPlacements_whenOverview_thenRateAndSourcesFor7And30DaysAndAllTime() {
+		java.time.Instant now = java.time.Instant.now();
+		EmailOverview.Audience before = email.overview(now).audience();
+		AppUser week = existingUser();
+		AppUser month = existingUser();
+		AppUser old = existingUser();
+		AppUser disabled = existingUser();
+		existingUser(); // never answered: active, not consented
+		consentAt(week, "level_test", now.minus(java.time.Duration.ofDays(2)));
+		consentAt(month, "otto", now.minus(java.time.Duration.ofDays(20)));
+		consentAt(old, "daily", now.minus(java.time.Duration.ofDays(40)));
+		consentAt(disabled, "ai_grade", now.minus(java.time.Duration.ofDays(1)));
+		jdbc.update("update app_user set status = 'DISABLED' where id = ?", disabled.id());
+
+		EmailOverview.Audience after = email.overview(now).audience();
+
+		// Given four consents (one by a disabled account) and one member who never answered,
+		// Then all four count as consented, the active base grows by four, the rate counts only active members.
+		assertThat(after.consented() - before.consented()).isEqualTo(4);
+		assertThat(after.active() - before.active()).isEqualTo(4);
+		long activeConsented = jdbc.queryForObject(
+				"select count(*) from app_user where status = 'ACTIVE' and marketing_consent_at is not null", Long.class);
+		assertThat(after.consentRate()).isEqualTo((double) activeConsented / after.active());
+		assertThat(delta(before.sources7d(), after.sources7d(), "level_test")).isEqualTo(1);
+		assertThat(delta(before.sources7d(), after.sources7d(), "ai_grade")).isEqualTo(1);
+		assertThat(delta(before.sources7d(), after.sources7d(), "otto")).isZero();
+		assertThat(delta(before.sources30d(), after.sources30d(), "otto")).isEqualTo(1);
+		assertThat(delta(before.sources30d(), after.sources30d(), "daily")).isZero();
+		assertThat(delta(before.sources(), after.sources(), "daily")).isEqualTo(1);
+	}
+
+	private void consentAt(AppUser user, String source, java.time.Instant at) {
+		jdbc.update("update app_user set marketing_consent_at = ?, marketing_consent_source = ? where id = ?",
+				Timestamp.from(at), source, user.id());
+	}
+
+	private static long delta(java.util.List<EmailOverview.SourceCount> before,
+			java.util.List<EmailOverview.SourceCount> after, String source) {
+		return count(after, source) - count(before, source);
+	}
+
+	private static long count(java.util.List<EmailOverview.SourceCount> sources, String source) {
+		return sources.stream().filter(s -> s.source().equals(source)).mapToLong(EmailOverview.SourceCount::count).sum();
+	}
+
+	@Test
 	void givenSignInMail_whenSwitchedOff_then409_andAToggleableOneIsSavedAndAuditedOnlyWhenItChanges()
 			throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);

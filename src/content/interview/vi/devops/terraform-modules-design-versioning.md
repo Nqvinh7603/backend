@@ -3,7 +3,7 @@ status: hidden
 title: "Thiết kế module Terraform thế nào cho dùng lại được? Pin version ra sao, và khi nào không nên tách module?"
 level: mid
 access: pro
-order: 1150
+order: 1550
 subtopic: iac
 tags: [terraform, iac, modules]
 posts: [terraform-thuc-chien-state-module-moi-truong]

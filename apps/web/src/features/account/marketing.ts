@@ -2,7 +2,10 @@
 // Phần thuần: dạng dữ liệu của API, cookie mang lựa chọn qua vòng Google, khi nào hiện thẻ hỏi ở Hôm nay.
 
 // signup_reminder: ô đăng ký "Nhắc tôi lịch ôn và gửi ưu đãi qua email" (từ 07/12/2026); signup: câu chữ cũ.
-export type ConsentSource = "signup" | "signup_reminder" | "prompt" | "checkout" | "paywall" | "settings";
+// level_test, ai_grade, otto, daily: lời mời "1 câu phỏng vấn mỗi tuần" (13/12/2026), mỗi chỗ đặt một nguồn (optin-prompt.tsx).
+export type ConsentSource = "signup" | "signup_reminder" | "prompt" | "checkout" | "paywall" | "settings" | OptInSource;
+
+export type OptInSource = "level_test" | "ai_grade" | "otto" | "daily";
 
 // Các trường mới của GET /api/me và PUT /api/me/marketing. API cũ không có: mọi trường đều tuỳ chọn.
 export type MarketingFields = {
@@ -29,11 +32,35 @@ export function shouldShowPrompt(me: MarketingFields | null | undefined) {
 
 export type PromptChoice = "accept" | "decline";
 
-// Lời gọi API của dòng "Bật nhắc lịch ôn qua email?": "Bật" là đồng ý rõ ràng (nguồn prompt); "Không" chỉ ẩn dòng 30 ngày,
-// không ghi từ chối (người dùng vẫn bật được ở /me, và được hỏi lại sau 30 ngày).
+// Lời gọi API của dòng "Bật nhắc lịch ôn qua email?": "Bật" là đồng ý rõ ràng (nguồn prompt); "Không" chỉ ẩn dòng 7 ngày,
+// không ghi từ chối (người dùng vẫn bật được ở /me, và được hỏi lại sau 7 ngày).
 export function promptRequest(choice: PromptChoice): { path: string; method: "PUT" | "POST"; body?: { consent: true; source: "prompt" } } {
   return choice === "accept" ? { path: "/me/marketing", method: "PUT", body: { consent: true, source: "prompt" } } : { path: "/me/marketing/dismiss", method: "POST" };
 }
+
+// Lời mời "1 câu phỏng vấn mỗi tuần": "Đồng ý" ghi đồng ý với nguồn của chỗ đặt; "Để sau" dùng chung lệnh hoãn của thẻ ở Hôm nay
+// (server ẩn mọi lời hỏi 7 ngày, không ghi từ chối).
+export function optInRequest(choice: PromptChoice, source: OptInSource): { path: string; method: "PUT" | "POST"; body?: { consent: true; source: OptInSource } } {
+  return choice === "accept" ? { path: "/me/marketing", method: "PUT", body: { consent: true, source } } : { path: "/me/marketing/dismiss", method: "POST" };
+}
+
+// Có hiện lời mời không: chỉ tài khoản thật (không "xem với vai trò" / đăng nhập hộ), server bảo hiện (chưa đồng ý, chưa tắt,
+// không đang hoãn), và chưa trả lời ở chỗ khác trong lần xem này. Khách: không bao giờ.
+export function optInVisible(viewer: { id: number } | null | undefined, real: (MarketingFields & { id: number }) | null | undefined, answeredThisVisit: boolean) {
+  return Boolean(viewer && real && viewer.id === real.id && !answeredThisVisit && shouldShowPrompt(real));
+}
+
+// Dải mỏng trên đầu trang: tối đa một lần mỗi ngày (ngày theo giờ máy), không chen với banner của site, không ở Hôm nay
+// (đã có thẻ hỏi riêng). lastShownDay là ngày đã hiện gần nhất, đọc từ localStorage lúc tải trang (null nếu chưa / không đọc được).
+export function dailyBarDue(lastShownDay: string | null, today: string, isBannerVisible: boolean, isHomePage: boolean) {
+  return !isBannerVisible && !isHomePage && lastShownDay !== today;
+}
+
+export function dayKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+export const DAILY_BAR_KEY = "sr_optin_day";
 
 // Dòng "Nhận mã giảm giá" ở trang thanh toán / khung khoá Pro: API mới, chưa đồng ý và chưa từ chối.
 export function offerOptInVisible(me: MarketingFields | null | undefined) {

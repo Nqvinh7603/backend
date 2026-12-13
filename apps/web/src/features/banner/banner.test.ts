@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewAsUser, type CurrentUser } from "@/features/auth/current-user";
-import { bannerAudienceOf, bannerText, findAudienceConflict, formatCountdown, isBannerVisible, isSafeLink, localizedLink, parseBanner, parseBanners, pickBanner, splitOnCode, voucherCode, windowsOverlap, type SiteBanner } from "./banner";
+import { BANNER_AUDIENCE_KEY, BANNER_DISMISS_KEY, BANNER_HEAD_SCRIPT, bannerAudienceOf, bannerDismissCss, bannerText, findAudienceConflict, formatCountdown, isBannerVisible, isSafeLink, localizedLink, parseBanner, parseBanners, splitOnCode, voucherCode, windowsOverlap, type SiteBanner } from "./banner";
 
 const banner: SiteBanner = { id: 7, textVi: "Tết: giảm 20% Pro", textEn: "Tet: 20% off Pro", link: "/me/pro/?voucher=TET20", startsAt: "2026-12-01T00:00:00Z", endsAt: "2026-12-31T00:00:00Z" };
 const now = Date.parse("2026-12-05T00:00:00Z");
@@ -102,26 +102,34 @@ describe("countdown", () => {
 });
 
 describe("banner per audience", () => {
-  const all: SiteBanner = { id: 1, textVi: "Chào", textEn: "Hi", audiences: ["GUEST", "FREE", "PRO", "MAX"] };
   const guest: SiteBanner = { id: 2, textVi: "Đăng ký", textEn: "Sign up", audiences: ["GUEST"] };
   const free: SiteBanner = { id: 3, textVi: "Pro 39k mã RAMAT", textEn: "Pro 39k code RAMAT", audiences: ["FREE"] };
-  const pro: SiteBanner = { id: 4, textVi: "Lên Max", textEn: "Upgrade to Max", audiences: ["PRO"] };
-  const max: SiteBanner = { id: 5, textVi: "Cảm ơn", textEn: "Thanks", audiences: ["MAX"] };
   const user = (patch: Partial<CurrentUser>): CurrentUser => ({ id: 9, email: "a@b.c", permissions: [], tier: "MEMBER", ...patch });
 
-  it("Given one banner per audience, When each viewer looks, Then each sees their own (Pro never sees the RAMAT offer)", () => {
-    const banners = [guest, free, pro, max];
-    expect(pickBanner(banners, "GUEST")).toBe(guest);
-    expect(pickBanner(banners, "FREE")).toBe(free);
-    expect(pickBanner(banners, "PRO")).toBe(pro);
-    expect(pickBanner(banners, "MAX")).toBe(max);
-    expect(pickBanner([guest, free], "PRO")).toBeNull();
+  // Lần vẽ đầu: script trong <head> đặt thuộc tính trên <html> theo localStorage, CSS chỉ hiện banner khớp (không xô trang).
+  const runHeadScript = (stored: Record<string, string>, throws = false) => {
+    const dataset: Record<string, string> = {};
+    const localStorage = { getItem: (key: string) => { if (throws) throw new Error("blocked"); return stored[key] ?? null; } };
+    new Function("document", "localStorage", BANNER_HEAD_SCRIPT)({ documentElement: { dataset } }, localStorage);
+    return dataset;
+  };
+
+  it("Given a first visit, When the head script runs, Then the guest banner is assumed and nothing is dismissed", () => {
+    expect(runHeadScript({})).toEqual({ bannerAudience: "GUEST" });
   });
 
-  it("Given the viewer is not known yet (server render, /api/me loading), Then only a banner for all four audiences shows", () => {
-    expect(pickBanner([guest, free, pro, max], null)).toBeNull();
-    expect(pickBanner([all], null)).toBe(all);
-    expect(pickBanner([{ ...all, audiences: undefined }], null)?.id).toBe(1);
+  it("Given the last /api/me said PRO and banner 4 was dismissed, When the head script runs, Then <html> carries both before first paint", () => {
+    expect(runHeadScript({ [BANNER_AUDIENCE_KEY]: "PRO", [BANNER_DISMISS_KEY]: "4" })).toEqual({ bannerAudience: "PRO", bannerDismissed: "4" });
+  });
+
+  it("Given a junk audience or blocked localStorage, When the head script runs, Then it falls back to guest or leaves <html> alone without throwing", () => {
+    expect(runHeadScript({ [BANNER_AUDIENCE_KEY]: "ADMIN" }).bannerAudience).toBe("GUEST");
+    expect(runHeadScript({}, true)).toEqual({});
+  });
+
+  it("Given banners, Then one dismiss rule per id hides exactly that banner", () => {
+    expect(bannerDismissCss([guest, free])).toBe('html[data-banner-dismissed="2"] [data-banner-id="2"]{display:none!important}html[data-banner-dismissed="3"] [data-banner-id="3"]{display:none!important}');
+    expect(bannerDismissCss([])).toBe("");
   });
 
   it("Given /api/me, Then guest → GUEST, member or expired Pro → FREE, Pro → PRO, Max (incl. lifetime) → MAX", () => {
@@ -132,14 +140,13 @@ describe("banner per audience", () => {
     expect(bannerAudienceOf(user({ tier: "PRO", max: true, proExpiresAt: null }))).toBe("MAX");
   });
 
-  it("Given the owner views as each role, Then the banner switches to that audience; without view-as staff count as MAX", () => {
+  it("Given the owner views as each role, Then the audience follows that role; without view-as staff count as MAX", () => {
     const owner = user({ tier: "PRO", bypass: true, max: true, role: "OWNER", permissions: ["settings.manage"] });
-    const banners = [guest, free, pro, max];
-    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "guest")))).toBe(guest);
-    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "member")))).toBe(free);
-    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "pro")))).toBe(pro);
-    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, "max")))).toBe(max);
-    expect(pickBanner(banners, bannerAudienceOf(viewAsUser(owner, null)))).toBe(max);
+    expect(bannerAudienceOf(viewAsUser(owner, "guest"))).toBe("GUEST");
+    expect(bannerAudienceOf(viewAsUser(owner, "member"))).toBe("FREE");
+    expect(bannerAudienceOf(viewAsUser(owner, "pro"))).toBe("PRO");
+    expect(bannerAudienceOf(viewAsUser(owner, "max"))).toBe("MAX");
+    expect(bannerAudienceOf(viewAsUser(owner, null))).toBe("MAX");
   });
 
   it("Given an API body with banners, Then each is parsed, unknown audiences dropped, malformed items skipped", () => {

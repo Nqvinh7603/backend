@@ -1,0 +1,49 @@
+# SteelReed: rules for agents
+
+These rules come from real bugs that reached CI or prod. Follow every one. If a rule blocks you, say so in the PR instead of working around it.
+
+## Before you push
+
+- Run what CI runs for the parts you touched: `npx tsc --noEmit -p apps/web`, `npx eslint <changed paths>`, `npm run check:arch` (apps/web); targeted `./mvnw test -Dtest=...` plus `ModularityTest` for the API. A red PR is not "done".
+- PRs merge only through the required check `ci-ok`. Enable `gh pr merge <N> --auto --merge`; if GitHub says the PR is already clean, merge it directly once CI is green. Never merge red.
+- Every `pull_request` job runs on GitHub-hosted runners. Never add a self-hosted runner to a PR job (the repo is public; self-hosted runners hold the prod deploy key).
+- Never commit `node_modules` (or a symlink to it), `.env*`, generated screenshots or scratch configs.
+
+## Database migrations (Flyway, strictly in order)
+
+- Pick the next version after the highest on `origin/main` AND every open PR (`gh pr list` + their diffs). Two PRs with the same number, or a lower number merged after a higher one, breaks the API deploy.
+- If main moves past your number before you merge, rename your migration to the next free one and re-run the tests.
+- `CREATE EXTENSION` and other privileged statements: check they work for the app's DB owner (as `pg_trgm`/`unaccent` did).
+
+## UI (apps/web)
+
+- Use the project's components in `apps/web/src/components/ui` (Button, Select, DropdownMenu, Dialog, Tabs, Input…). Never ship a native `<select>`, unstyled checkbox/radio, number spinner or date input on a member-facing page.
+- Style: navy brand, Inter, flat, hairline borders, weights 400–600, sentence case. No glows, gradient text, sparkles, emoji as icons, uppercase tracked labels or exclamation marks. Read the `unslop` skill (`.claude/skills/unslop`) before any visual work.
+- Check every UI change at 390, 1243 (dpr 1.8), 1440 and 1920 wide, light and dark, and with reduced motion. No horizontal scroll; long text and code wrap inside their container (`min-w-0`, `wrap-anywhere`).
+- No layout shift: anything that appears after `/api/me` or a fetch must have its space reserved or not push content (CLS < 0.05). No `Date.now()`/`Math.random()` in render (prerender breaks).
+- Motion: one easing, 120/200/320 ms, transform/opacity only, paused when the tab is hidden, off under `prefers-reduced-motion`.
+- Fixed/floating UI (Otto, bug button, toasts) must stay inside the viewport and off checkout, exams and admin.
+
+## Content (src/content)
+
+- Short and plain. Every question: key card, "3 ý phải nói", quiz if the topic has quizzes, follow-ups. vi and en with the same slug.
+- Free questions are capped (see `access-counts.test.ts`); new ones are `pro` unless the owner says otherwise.
+- Links inside content are absolute `https://steelreed.com/...` (the legacy Astro site's link checker fails on relative links to pages it doesn't build).
+- Never invent personal stories in marketing copy or posts.
+
+## Tests
+
+- Tests must not depend on today's date, list order or live prices: find items by code/slug, not by index (a `plans[0]` assertion broke when a new plan was added).
+- Stub the Claude client in tests; never call the real API in CI.
+
+## Prod and secrets
+
+- Never print secrets or whole env files. Move them server-to-server with pipes; check presence with `grep -c`, never `cat`.
+- Never run CI or builds on the straffico servers. Don't touch `vinh-vps` without the owner's OK.
+- Redis lives on vinh-steelreed and is reached through the `redis-tunnel` compose service (profile `redis`, `COMPOSE_PROFILES=redis` in prod `.env`). If duels or realtime break, check that container first.
+- After a merge that changes something users see, open steelreed.com and check it on prod.
+
+## Claude API features
+
+- Grading uses Claude Opus 5.5; Otto chat uses Claude Haiku 5.5. Every call is logged with its cost and counted against the daily/monthly caps; refusals and errors don't use the member's quota.
+- Paid content never reaches the model for a member who can't read it.
