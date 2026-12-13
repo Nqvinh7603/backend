@@ -21,5 +21,5 @@ subtopics:
     description: "EXPLAIN, row estimates, join algorithms, paging, slow queries and search on big tables."
   - id: connection-pool
     title: "Connection pools"
-    description: "HikariCP, pool exhaustion and pool sizing."
+    description: "HikariCP, pool exhaustion, finding connection leaks and pool sizing."
 ---

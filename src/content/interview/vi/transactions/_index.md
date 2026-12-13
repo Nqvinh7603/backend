@@ -15,5 +15,5 @@ subtopics:
     description: "Check-then-act, optimistic/pessimistic lock, version và chống bán trùng ghế."
   - id: spring-transactional
     title: "@Transactional và transaction dài"
-    description: "Self-invocation, propagation và transaction dài làm chậm cả DB."
+    description: "Self-invocation và cách sửa, propagation, transaction dài làm chậm cả DB."
 ---

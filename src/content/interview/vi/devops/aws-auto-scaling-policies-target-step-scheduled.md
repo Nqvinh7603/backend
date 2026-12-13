@@ -3,7 +3,7 @@ status: hidden
 title: "Auto Scaling trên AWS: target tracking, step hay scheduled? Warm-up, scale-in protection và lifecycle hook dùng khi nào?"
 level: mid
 access: pro
-order: 1430
+order: 1440
 subtopic: aws-deep
 tags: [aws, auto-scaling, ec2, capacity]
 posts: []

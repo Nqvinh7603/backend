@@ -12,7 +12,7 @@ subtopics:
     description: "Data types, single thread, TTL and eviction, persistence, pipelines, Lua."
   - id: cache-failures
     title: "Consistency and cache failures"
-    description: "Delete or update, races with the DB, avalanche, breakdown, penetration."
+    description: "Delete or update, races with the DB, avalanche, breakdown, penetration, refreshing before expiry."
   - id: redis-patterns
     title: "Locks, counters, rate limits and queues"
     description: "Distributed locks, fencing tokens, rate limiters, counters, Redis as a queue."

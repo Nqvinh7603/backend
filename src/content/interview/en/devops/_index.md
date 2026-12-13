@@ -42,10 +42,10 @@ subtopics:
     description: "IAM, VPC, the AWS CLI, EC2 with Auto Scaling and a load balancer, S3 (including a temp-file bucket), RDS."
   - id: aws-ops
     title: "Running apps on AWS"
-    description: "ECS vs EKS vs Lambda, SQS and SNS, CloudWatch, high availability, cost, deploying Spring Boot, resizing EC2, moving servers with Route 53, load testing with k6."
+    description: "ECS vs EKS vs Lambda, SQS and SNS, CloudWatch, high availability, cost, deploying Spring Boot, resizing EC2 and instance refresh, moving servers with Route 53, load testing with k6."
   - id: aws-deep
     title: "AWS in depth"
-    description: "Session Manager instead of a bastion, ALB vs NLB vs API Gateway, Auto Scaling policies, CloudFront, KMS, STS and OIDC, how IAM evaluates access, disaster recovery."
+    description: "Session Manager instead of a bastion, ALB vs NLB vs API Gateway, client IPs behind a load balancer, Auto Scaling policies, CloudFront, KMS, STS and OIDC, how IAM evaluates access, disaster recovery."
   - id: iac
     title: "Terraform and IaC"
     description: "State and plan, Ansible, remote state and locking, count vs for_each, modules, environments, drift and refactoring, Terraform in CI, choosing an IaC tool."

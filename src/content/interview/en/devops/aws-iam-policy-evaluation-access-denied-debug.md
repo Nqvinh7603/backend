@@ -3,7 +3,7 @@ status: hidden
 title: "How does AWS decide Allow or Deny with explicit denies, SCPs, permission boundaries and resource policies? In what order do you debug AccessDenied?"
 level: senior
 access: pro_only
-order: 1470
+order: 1480
 subtopic: aws-deep
 tags: [aws, iam, security, debugging]
 posts: []
