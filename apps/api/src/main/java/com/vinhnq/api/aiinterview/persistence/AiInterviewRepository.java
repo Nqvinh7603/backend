@@ -53,7 +53,8 @@ public class AiInterviewRepository {
 	}
 
 	public Optional<AiSession> find(long userId, UUID publicId) {
-		return jdbc.sql("select * from ai_interview_session where public_id = :p and user_id = :u")
+		return jdbc
+			.sql("select * from ai_interview_session where public_id = :p and user_id = :u and deleted_at is null")
 			.param("p", publicId)
 			.param("u", userId)
 			.query((rs, n) -> session(rs, List.of()))
@@ -64,7 +65,8 @@ public class AiInterviewRepository {
 
 	/** The member's sessions, newest first (without items). */
 	public List<AiSession> history(long userId, int limit) {
-		return jdbc.sql("select * from ai_interview_session where user_id = :u order by id desc limit :l")
+		return jdbc
+			.sql("select * from ai_interview_session where user_id = :u and deleted_at is null order by id desc limit :l")
 			.param("u", userId)
 			.param("l", limit)
 			.query((rs, n) -> session(rs, List.of()))
@@ -134,12 +136,23 @@ public class AiInterviewRepository {
 			.update();
 	}
 
-	/** Deletes the session with its answers and grading (the call log keeps only token counts and cost). */
-	public boolean delete(long userId, UUID publicId) {
-		return jdbc.sql("delete from ai_interview_session where public_id = :p and user_id = :u")
+	/**
+	 * Deletes the session's questions, answers and grading and marks the session deleted: the content-free row (time,
+	 * tier, level, topic) stays so the admin list shows "deleted by the member" beside the cost; the call log keeps
+	 * only token counts and cost. The member never sees it again.
+	 */
+	public boolean delete(long userId, UUID publicId, Instant now) {
+		Optional<Long> id = jdbc.sql("""
+				update ai_interview_session set deleted_at = :now
+				where public_id = :p and user_id = :u and deleted_at is null returning id
+				""")
+			.param("now", Timestamp.from(now))
 			.param("p", publicId)
 			.param("u", userId)
-			.update() == 1;
+			.query(Long.class)
+			.optional();
+		id.ifPresent(s -> jdbc.sql("delete from ai_interview_item where session_id = :s").param("s", s).update());
+		return id.isPresent();
 	}
 
 	private static AiSession session(ResultSet rs, List<AiSession.Item> items) throws SQLException {

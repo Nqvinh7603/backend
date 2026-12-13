@@ -170,7 +170,8 @@ public class OttoChatService {
 		BigDecimal cost = reply.usage().cost(props.prices());
 		tx.executeWithoutResult(t -> {
 			usage.record(p.userId(), reply.model() == null ? props.model() : reply.model(), "CHAT",
-					reply.outcome().name(), reply.usage(), cost, reply.refusalCategory(), today(), clock.instant());
+					reply.outcome().name(), reply.usage(), cost, reply.refusalCategory(), today(), clock.instant(),
+					AiUsageRepository.CallRef.chat(p.tier().name()));
 			messages.save(p.userId(), request.lang(), p.tier().name(), request.question(), reply.json(), sourceList,
 					reply.outcome().name(), clock.instant());
 		});

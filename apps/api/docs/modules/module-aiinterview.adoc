@@ -7,6 +7,7 @@
 * `c.v.a.c.application.ContentStatusService` (in Content)
 * `c.v.a.c.application.ContentReferences` (in Content)
 * `c.v.a.p.application.EntitlementService` (in Pro)
-* `c.v.a.u.application.CurrentUser` (in User)
+* `c.v.a.p.application.PaymentService` (in Pro)
 * `c.v.a.a.application.FeatureFlags` (in Access)
+* `c.v.a.u.application.CurrentUser` (in User)
 |===
