@@ -92,7 +92,7 @@ Sửa: ghi trạng thái và một bản ghi **outbox** trong transaction ngắn
 AI sửa consumer Kafka: listener chỉ `executor.submit(...)` rồi trả về, lag giảm từ 50.000 xuống 0. Bạn duyệt PR, câu nào trong ba câu bắt được lỗi?
 
 ::::deep[Lời giải Bài 1]
-Câu 3: pod chết khi pool còn việc thì offset đã commit, việc mất hẳn. Lag giảm vì commit sớm, không phải vì xử lý xong. Chi tiết: [Kafka consumer đẩy record sang thread pool](/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
+Câu 3: pod chết khi pool còn việc thì offset đã commit, việc mất hẳn. Lag giảm vì commit sớm, không phải vì xử lý xong. Chi tiết: [Kafka consumer đẩy record sang thread pool](https://steelreed.com/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
 ::::
 
 ## Tóm tắt
@@ -102,7 +102,7 @@ Câu 3: pod chết khi pool còn việc thì offset đã commit, việc mất h�
 - Bị gọi lại: mọi tác dụng phụ cần idempotency key.
 - Lỗi giữa chừng: rollback không hoàn tác lời gọi ra ngoài; gọi sau commit hoặc dùng outbox.
 
-Câu phỏng vấn liên quan: [synchronized trên method @Transactional](/interview/transactions/synchronized-transactional-lock-before-commit/) · [@Cacheable làm lộ hồ sơ người khác](/interview/caching-redis/cacheable-key-leaks-user-data/) · [parallelStream trong @Transactional](/interview/concurrency/parallel-stream-inside-transactional/). Đọc thêm: [Duyệt code AI viết: checklist theo rủi ro](/posts/duyet-code-ai-viet).
+Câu phỏng vấn liên quan: [synchronized trên method @Transactional](https://steelreed.com/interview/transactions/synchronized-transactional-lock-before-commit/) · [@Cacheable làm lộ hồ sơ người khác](https://steelreed.com/interview/caching-redis/cacheable-key-leaks-user-data/) · [parallelStream trong @Transactional](https://steelreed.com/interview/concurrency/parallel-stream-inside-transactional/). Đọc thêm: [Duyệt code AI viết: checklist theo rủi ro](/posts/duyet-code-ai-viet).
 
 ## Từ vựng tiếng Anh
 
