@@ -2,7 +2,6 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
-import { LinkTabs } from "@/components/link-tabs";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { AwsLabRows } from "@/features/aws-labs/aws-lab-rows";
 import { awsStrings } from "@/features/aws-labs/strings";
@@ -12,24 +11,26 @@ import { EXERCISE_TAB_PARAM } from "@/features/review-pr/gate";
 import { ReviewRows } from "@/features/review-pr/review-rows";
 import { reviewStrings } from "@/features/review-pr/strings";
 import { type Locale } from "@/lib/i18n";
-import { exerciseTabHref, readExerciseTab, visibleExerciseTabs, type ExerciseTab, type ExerciseTabAccess } from "./exercise-tabs";
+import { HubHero, KindCards, useHubModel, type HubData } from "./exercise-hub";
+import { readExerciseTab, visibleExerciseTabs, type ExerciseTab, type ExerciseTabAccess } from "./exercise-tabs";
 import { practiceStrings } from "./strings";
 
 type Slots = {
   locale: Locale;
-  // Tên trang + câu dẫn; link neo "Dự án MiniWallet ↓" chỉ có khi không có tab.
+  // Tên trang + câu dẫn.
   header: ReactNode;
-  projectLink: ReactNode;
-  // Luyện code (Java | SQL), cột phải (tiến độ, cách chấm), các chặng MiniWallet: dựng sẵn trên server.
+  // Dữ liệu của khối "bài tiếp theo" và thẻ loại bài (dựng sẵn trên server: bài Java / SQL, chặng MiniWallet, code mẫu).
+  hub: HubData;
+  // Luyện code (Java | SQL), các chặng MiniWallet, cách chấm bài: dựng sẵn trên server.
   code: ReactNode;
-  rail: ReactNode;
   project: ReactNode;
+  grading: ReactNode;
 };
 
-// Các ô con nằm thẳng trong lưới của /project/ (cột trái nội dung, cột phải dính từ 64rem). Người không mở được Review PR
-// hay Sự cố production (khách, thành viên chưa có cờ, quản trị đang "xem với vai trò") luôn thấy trang như cũ: HTML tĩnh
-// cũng là bản này. Người qua ít nhất một cổng: hàng tab LinkTabs dưới tên trang, mỗi tab một URL (exercise-tabs.ts),
-// chỉ tab mình mở được.
+// Bài tập (/project/): tên trang, khối "bài tiếp theo", một thẻ cho mỗi loại bài, rồi danh sách. Người qua ít nhất một
+// cổng (Review PR, Sự cố production, AWS lab) thì thẻ là tab, mỗi tab một URL (exercise-tabs.ts), chỉ thẻ mình mở được.
+// Không qua cổng nào (khách, thành viên chưa có cờ, quản trị đang "xem với vai trò"): thẻ Viết code + Dự án dẫn tới mục
+// trên cùng trang, danh sách như cũ (Luyện code rồi MiniWallet). HTML tĩnh cũng là bản này.
 export function ExerciseKinds(props: Slots) {
   const { user } = useCurrentUser();
   const access = { reviewPr: user?.features?.reviewPr === true, incidentLabs: user?.features?.incidentLabs === true, awsLabs: user?.features?.awsLabs === true };
@@ -46,50 +47,48 @@ function TabFromUrl(props: Slots & { access: ExerciseTabAccess }) {
   return <ExerciseKindsView {...props} tab={readExerciseTab(params.get(EXERCISE_TAB_PARAM), props.access)} />;
 }
 
-const COLUMN = "max-w-[60rem] min-w-0 @min-[64rem]:col-start-1 @min-[64rem]:max-w-none";
+// Danh sách: một cột đọc được (tối đa 68rem), neo trái như các trang làm việc khác.
+const COLUMN = "max-w-[68rem] min-w-0";
 
-export function ExerciseKindsView({ locale, header, projectLink, code, rail, project, access, tab }: Slots & { access: ExerciseTabAccess; tab: ExerciseTab | null }) {
+export function ExerciseKindsView({ locale, header, hub, code, project, grading, access, tab }: Slots & { access: ExerciseTabAccess; tab: ExerciseTab | null }) {
   const text = practiceStrings(locale);
-  const tabs = visibleExerciseTabs(access) ?? [];
+  const model = useHubModel(locale, hub, access);
   const showCode = tab === null || tab === "code";
   const showProject = tab === null || tab === "project";
   return (
     <>
-      {/* self-start: tên trang và hàng tab không bao giờ giãn theo hàng lưới (gạch chân tab nằm ở đáy khung nav). */}
-      <div className="flex max-w-[60rem] flex-wrap items-end justify-between gap-x-6 gap-y-2 self-start @min-[64rem]:col-start-1 @min-[64rem]:max-w-none" data-exercise-header="">
-        {header}
-        {tab === null && projectLink}
-      </div>
-      {tab && <LinkTabs label={text.tabs.label} scroll={false} className={`mt-6 self-start ${COLUMN}`} tabs={tabs.map((key) => ({ href: exerciseTabHref(locale, key), label: text.tabs[key], isActive: key === tab }))} />}
+      {header}
+      <HubHero locale={locale} model={model} />
+      <KindCards locale={locale} model={model} tab={tab} />
       {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
       {showCode && (
-        <section id="practice" className={`mt-6 scroll-mt-20 ${COLUMN}`} aria-labelledby="practice-title">
-          <h2 id="practice-title" className="sr-only">
+        <section id="practice" className={`mt-10 scroll-mt-20 ${COLUMN}`} aria-labelledby="practice-title">
+          <h2 id="practice-title" className="text-subhead text-foreground">
             {text.sectionTitle}
           </h2>
-          {code}
+          <div className="mt-4">{code}</div>
         </section>
       )}
       {tab === "review-pr" && (
-        <section className={`mt-4 ${COLUMN}`} aria-label={text.tabs["review-pr"]}>
+        <section className={`mt-10 ${COLUMN}`} aria-label={text.tabs["review-pr"]}>
           <p className="max-w-prose text-desc text-muted-foreground">{reviewStrings(locale).lead}</p>
           <ReviewRows locale={locale} />
         </section>
       )}
       {tab === "incident-labs" && (
-        <section className={`mt-4 ${COLUMN}`} aria-label={text.tabs["incident-labs"]}>
+        <section className={`mt-10 ${COLUMN}`} aria-label={text.tabs["incident-labs"]}>
           <p className="max-w-prose text-desc text-muted-foreground">{incidentStrings(locale).lead}</p>
           <LabRows locale={locale} />
         </section>
       )}
       {tab === "aws-labs" && (
-        <section className={`mt-4 ${COLUMN}`} aria-label={text.tabs["aws-labs"]}>
+        <section className={`mt-10 ${COLUMN}`} aria-label={text.tabs["aws-labs"]}>
           <p className="max-w-prose text-desc text-muted-foreground">{awsStrings(locale).lead}</p>
           <AwsLabRows locale={locale} />
         </section>
       )}
-      {rail}
-      {showProject && <div className={`${COLUMN} ${tab ? "[&>section:first-child]:mt-6" : ""}`}>{project}</div>}
+      {showProject && <div className={`${COLUMN} ${tab ? "[&>section:first-child]:mt-10" : ""}`}>{project}</div>}
+      {(showCode || showProject) && <div className={COLUMN}>{grading}</div>}
     </>
   );
 }

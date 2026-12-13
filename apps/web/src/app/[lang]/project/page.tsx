@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { ArrowDown, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { labAccess } from "@/features/labs/access";
 import { LabCount } from "@/features/labs/lab-progress";
 import { PhaseKitLink } from "@/features/labs/phase-kit";
@@ -12,14 +12,17 @@ import { labStrings } from "@/features/labs/strings";
 import { PracticeCatalog, PracticeView } from "@/features/practice/practice-catalog";
 import { PracticeStatusProvider } from "@/features/practice/practice-status";
 import { ExerciseKinds } from "@/features/practice/exercise-kinds";
-import { GradingNote, ProjectRail } from "@/features/practice/project-rail";
+import type { HubData } from "@/features/practice/exercise-hub";
+import { GradingNote } from "@/features/practice/project-rail";
 import { PracticeTracks, TracksView } from "@/features/practice/practice-tracks";
-import { getPracticeSummaries } from "@/features/practice/server/catalog";
+import { getPracticeStarter, getPracticeSummaries } from "@/features/practice/server/catalog";
+import type { PracticeSummary } from "@/features/practice/types";
 import { practiceStrings } from "@/features/practice/strings";
-import { getSqlExercises } from "@/features/sql-practice/server/catalog";
+import { getSqlExercise, getSqlExercises } from "@/features/sql-practice/server/catalog";
+import type { SqlExerciseSummary } from "@/features/sql-practice/types";
 import { SqlExerciseList } from "@/features/sql-practice/sql-exercise-list";
 import { oneLine } from "@/features/previews/summary";
-import { isLocale, localePath } from "@/lib/i18n";
+import { isLocale, localePath, type Locale } from "@/lib/i18n";
 import { areaNames, type Area } from "@shared/lib/taxonomy";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/project">): Promise<Metadata> {
@@ -27,12 +30,10 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/project">)
   return isLocale(lang) ? { title: labStrings(lang).title, description: practiceStrings(lang).pageLead } : {};
 }
 
-// Bài tập: một tên trang + một câu (người mở được Review PR thấy thêm hàng tab Viết code · Review PR · Dự án,
-// features/practice/exercise-kinds.tsx), rồi thẳng vào danh sách Luyện code (thanh công cụ Java | SQL, tìm, Bộ lọc; dòng tiến
-// độ; nhóm theo chủ đề), sau đó Dự án MiniWallet (các bài "Tự tay làm" theo chặng; link neo #miniwallet ở đầu trang).
-// Neo trái như các trang làm việc khác. Vùng nội dung từ 64rem (1440 cả khi sidebar mở): cột phải dính (tiến độ,
-// "Tiếp tục", cách chấm bài). Hẹp hơn: tiến độ + "Tiếp tục" nằm SAU danh sách (bài đầu tiên phải thấy ngay khi mở
-// trang), cách chấm bài ở cuối trang. Container query nên theo bề ngang thật của vùng nội dung.
+// Bài tập (13/12/2026, chủ dự án: "bài tập là phần ăn tiền"): tên trang + một câu, khối "bài tiếp theo" (nút chính và
+// code mẫu thật của bài), một thẻ cho mỗi loại bài (thẻ cũng là tab khi người xem mở được loại bài có cổng), rồi danh sách
+// Luyện code (Java | SQL), Dự án MiniWallet theo chặng, cách chấm bài thu gọn ở cuối (features/practice/exercise-kinds.tsx).
+// Một cột neo trái, không cột phải: tiến độ và "Tiếp tục" đã nằm trong khối đầu và các thẻ.
 export default async function LabsPage({ params }: PageProps<"/[lang]/project">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -41,25 +42,16 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
   const [phases, exercises] = await Promise.all([getLabPhases(lang), getPracticeSummaries(lang)]);
   const sqlExercises = getSqlExercises(lang);
   const topics = [...new Set(exercises.map((item) => item.topic))].map((value) => ({ value, label: areaNames[value as Area]?.[lang] ?? value }));
-
-  const railPhases = phases.map((phase) => ({ id: phase.id, number: phase.number, title: phase.title, labs: phase.labs.map((lab) => ({ slug: lab.slug, title: lab.title, total: lab.steps.length })) }));
+  const hub = await hubData(lang, exercises, sqlExercises, phases);
 
   return (
     <PageBody className="@container mx-0 max-w-[104rem]">
       <PracticeStatusProvider locale={lang}>
-        {/* Ba hàng đầu: tên trang, hàng tab, danh sách. Cột phải trải qua cả ba; khi danh sách còn ngắn (đang tải) phần
-            cột phải dư ra phải dồn vào hàng danh sách (1fr), không chia đều cho hàng tên trang và hàng tab (lỗi 13/12/2026:
-            tên trang và hàng tab tụt xuống ~50px, gạch chân tab rời khỏi chữ mỗi lần đổi tab). */}
-        <div className="grid grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_18rem] @min-[64rem]:grid-rows-[auto_auto_1fr] @min-[64rem]:gap-x-10 @min-[96rem]:grid-cols-[minmax(0,68rem)_22rem] @min-[96rem]:gap-x-16">
+        <div className="flex flex-col">
           <ExerciseKinds
             locale={lang}
             header={<PageHeader title={text.title} lead={practice.pageLead} />}
-            projectLink={
-              <a href="#miniwallet" className="inline-flex min-h-6 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
-                {practice.projectTitle}
-                <ArrowDown className="size-4" aria-hidden="true" />
-              </a>
-            }
+            hub={hub}
             code={
               <>
                 {/* Java: bài chạy trên máy chủ (features/practice); SQL: PostgreSQL trong trình duyệt (features/sql-practice). */}
@@ -73,14 +65,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                 </Suspense>
               </>
             }
-            rail={
-              <aside aria-label={practice.rail.label} className="mt-12 max-w-[60rem] @min-[64rem]:col-start-2 @min-[64rem]:row-span-3 @min-[64rem]:row-start-1 @min-[64rem]:mt-0 @min-[64rem]:max-w-none">
-                <div className="grid gap-3 @min-[40rem]:grid-cols-2 scrollbar-clean @min-[64rem]:sticky @min-[64rem]:top-20 @min-[64rem]:max-h-[calc(100dvh-6rem)] @min-[64rem]:grid-cols-1 @min-[64rem]:content-start @min-[64rem]:gap-4 @min-[64rem]:overflow-y-auto @min-[64rem]:pb-6">
-                  <ProjectRail locale={lang} java={exercises.map(({ slug, title }) => ({ slug, title }))} sql={sqlExercises.map(({ slug, title }) => ({ slug, title }))} phases={railPhases} />
-                  <GradingNote locale={lang} className="hidden @min-[64rem]:block" />
-                </div>
-              </aside>
-            }
+            grading={<GradingNote locale={lang} collapsible className="mt-14 max-w-prose" />}
             project={
               <>
                 <section className="mt-14" aria-labelledby="miniwallet">
@@ -130,7 +115,6 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                     )}
                   </section>
                 ))}
-                <GradingNote locale={lang} className="mt-14 max-w-prose @min-[64rem]:hidden" />
               </>
             }
           />
@@ -138,4 +122,27 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
       </PracticeStatusProvider>
     </PageBody>
   );
+}
+
+// Khối "bài tiếp theo" xem trước code mẫu thật của bài (Main.java, câu SQL mẫu): vài dòng đầu, bỏ package / import.
+// Bài pro_only không bao giờ có code mẫu trong HTML (khách và thành viên chỉ thấy tên và một dòng tóm tắt).
+const PREVIEW_LINES = 14;
+
+function previewLines(code: string) {
+  const lines = code.replace(/\r/g, "").split("\n");
+  const start = lines.findIndex((line) => line.trim() && !/^(package|import)\s/.test(line.trim()));
+  return lines.slice(Math.max(start, 0), Math.max(start, 0) + PREVIEW_LINES);
+}
+
+async function hubData(lang: Locale, exercises: PracticeSummary[], sql: SqlExerciseSummary[], phases: Awaited<ReturnType<typeof getLabPhases>>): Promise<HubData> {
+  const java = await Promise.all(exercises.filter((item) => item.access !== "pro_only").map(async (item) => [`java:${item.slug}`, await getPracticeStarter(item.slug)] as const));
+  const queries = sql.filter((item) => item.access !== "pro_only").map((item) => [`sql:${item.slug}`, getSqlExercise(lang, item.slug)?.starter ?? null] as const);
+  const previews = Object.fromEntries([...java, ...queries].flatMap(([key, code]) => (code ? [[key, previewLines(code)]] : [])));
+  return {
+    java: exercises.map(({ slug, title, access, difficulty, minutes }) => ({ slug, title, access, difficulty, minutes })),
+    sql: sql.map(({ slug, title, access, difficulty, minutes }) => ({ slug, title, access, difficulty, minutes })),
+    labs: phases.flatMap((phase) => phase.labs.map((lab) => ({ slug: lab.slug, title: lab.title, access: labAccess(lab.slug), total: lab.steps.length, phase: phase.number, task: labAccess(lab.slug) === "pro_only" ? oneLine(lab.task) : lab.task }))),
+    phases: phases.map(({ id, number, title }) => ({ id, number, title })),
+    previews,
+  };
 }

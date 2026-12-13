@@ -1,0 +1,86 @@
+import type { Locale } from "@/lib/i18n";
+import type { KindAction, KindKey } from "./hub-model";
+
+// Chữ của đầu trang Bài tập: khối "bài tiếp theo" và các thẻ loại bài (features/practice/exercise-hub.tsx).
+const strings = {
+  vi: {
+    kindsLabel: "Loại bài tập",
+    kinds: {
+      code: { title: "Viết code", lead: "Bài Java và SQL ngắn, chạy và chấm ngay" },
+      "review-pr": { title: "Review PR", lead: "Đọc PR do AI viết, tìm lỗi trước khi merge" },
+      "incident-labs": { title: "Sự cố production", lead: "Đọc log, metric, sửa lỗi rồi đóng sự cố" },
+      "aws-labs": { title: "AWS lab", lead: "AWS CLI và Terraform, chấm trên AWS giả lập" },
+      project: { title: "Dự án MiniWallet", lead: "Tự dựng ví điện tử qua từng chặng" },
+    } satisfies Record<KindKey, { title: string; lead: string }>,
+    count: (n: number) => `${n} bài`,
+    progress: (done: number, total: number) => `${done}/${total}`,
+    progressLabel: (done: number, total: number) => `Đã xong ${done} trên ${total} bài`,
+    allDone: "Đã xong hết",
+    action: { start: "Bắt đầu", continue: "Làm tiếp", review: "Xem lại", unlock: "Mở bằng Pro" } satisfies Record<KindAction, string>,
+    tier: { free: "Miễn phí", pro: "Pro", mixed: (n: number) => `${n} bài miễn phí` },
+    loadError: "Chưa tải được",
+    hero: {
+      label: "Bài tiếp theo",
+      started: "Đang làm",
+      first: "Bắt đầu từ đây",
+      allDone: "Bạn đã làm hết bài hiện có",
+      allDoneLead: "Bài mới sẽ hiện ở đây. Trong lúc chờ, thử làm lại một bài khó.",
+      overall: (done: number, total: number) => `Đã xong ${done}/${total} bài`,
+      guestSave: "Đăng nhập để lưu tiến độ",
+      locked: (n: number) => `${n} bài Pro`,
+      unlock: "Mở bằng Pro",
+      preview: "Xem trước bài",
+    },
+    tracks: { java: "Java", sql: "SQL", lab: "MiniWallet", "review-pr": "Review PR", "incident-labs": "Sự cố", "aws-labs": "AWS" } as Record<string, string>,
+    minutes: (n: number) => `${n} phút`,
+    grading: "Cách chấm bài",
+    visual: {
+      run: "$ java Main.java",
+      tests: "Test ẩn  8/8 qua",
+      alert: "p99 2.4s > 800ms trong 5 phút",
+    },
+  },
+  en: {
+    kindsLabel: "Exercise type",
+    kinds: {
+      code: { title: "Write code", lead: "Short Java and SQL exercises, run and graded on the spot" },
+      "review-pr": { title: "Review PR", lead: "Read a PR an AI wrote, find the bugs before merge" },
+      "incident-labs": { title: "Incident labs", lead: "Read logs and metrics, fix it, close the incident" },
+      "aws-labs": { title: "AWS lab", lead: "AWS CLI and Terraform, graded on an AWS emulator" },
+      project: { title: "MiniWallet project", lead: "Build an e-wallet yourself, stage by stage" },
+    } satisfies Record<KindKey, { title: string; lead: string }>,
+    count: (n: number) => `${n} exercises`,
+    progress: (done: number, total: number) => `${done}/${total}`,
+    progressLabel: (done: number, total: number) => `${done} of ${total} done`,
+    allDone: "All done",
+    action: { start: "Start", continue: "Continue", review: "Review", unlock: "Unlock with Pro" } satisfies Record<KindAction, string>,
+    tier: { free: "Free", pro: "Pro", mixed: (n: number) => `${n} free` },
+    loadError: "Could not load",
+    hero: {
+      label: "Up next",
+      started: "In progress",
+      first: "Start here",
+      allDone: "You've done every exercise there is",
+      allDoneLead: "New ones will show up here. Meanwhile, try a hard one again.",
+      overall: (done: number, total: number) => `${done}/${total} done`,
+      guestSave: "Log in to save your progress",
+      locked: (n: number) => `${n} Pro exercises`,
+      unlock: "Unlock with Pro",
+      preview: "Exercise preview",
+    },
+    tracks: { java: "Java", sql: "SQL", lab: "MiniWallet", "review-pr": "Review PR", "incident-labs": "Incident", "aws-labs": "AWS" } as Record<string, string>,
+    minutes: (n: number) => `${n} min`,
+    grading: "How grading works",
+    visual: {
+      run: "$ java Main.java",
+      tests: "Hidden tests  8/8 passed",
+      alert: "p99 2.4s > 800ms for 5 min",
+    },
+  },
+};
+
+export type HubStrings = (typeof strings)["vi"];
+
+export function hubStrings(locale: Locale): HubStrings {
+  return strings[locale];
+}

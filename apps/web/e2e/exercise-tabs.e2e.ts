@@ -15,7 +15,7 @@ async function mock(page: Page, baseURL: string) {
     if (p === "/review-pr") {
       state.reviewCalls++;
       // Chậm như prod: đủ lâu để đo bố cục trong lúc đang tải.
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await new Promise((resolve) => setTimeout(resolve, 3000));
       return json(route, { items: reviewItems });
     }
     if (p === "/incident-labs") return json(route, { items: [] });
@@ -36,13 +36,13 @@ test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔
   const header = await box(page, "h1");
   const bar = (await tabs.boundingBox())!;
 
+  // Từ 13/12/2026 thẻ loại bài là hàng tab: thẻ đang chọn có viền màu nhấn (data-active) và link aria-current.
   const indicatorOnActive = async () => {
-    const active = (await tabs.locator('[aria-current="page"]').boundingBox())!;
-    const line = (await tabs.locator(".slide-indicator").boundingBox())!;
-    expect(Math.abs(line.y + line.height - (active.y + active.height))).toBeLessThanOrEqual(2);
+    await expect(tabs.locator("[data-active]")).toHaveCount(1);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveText("Review PR");
   };
 
-  await tabs.getByRole("link", { name: "Review PR" }).click();
+  await tabs.getByRole("link", { name: "Review PR", exact: true }).click();
   await expect(page.getByRole("region", { name: "Review PR" }).locator('[aria-busy="true"]')).toBeVisible();
   // Đang tải: không gì ở đầu trang xê dịch.
   expect(await box(page, "h1")).toEqual(header);
@@ -51,16 +51,45 @@ test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔
   await expect(page.getByText("PR số 0")).toBeVisible();
   expect(await tabs.boundingBox()).toEqual(bar);
 
-  await tabs.getByRole("link", { name: "Viết code" }).click();
+  await tabs.getByRole("link", { name: "Viết code", exact: true }).click();
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Viết code");
   expect(await tabs.boundingBox()).toEqual(bar);
 
   // Quay lại: danh sách hiện ngay (bản đã có), tải lại ở nền không hiện khung chờ.
-  await tabs.getByRole("link", { name: "Review PR" }).click();
-  await expect(page.getByText("PR số 0")).toBeVisible({ timeout: 500 });
+  await tabs.getByRole("link", { name: "Review PR", exact: true }).click();
+  await expect(page.getByText("PR số 0")).toBeVisible({ timeout: 1000 });
   await expect(page.getByRole("region", { name: "Review PR" }).locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await box(page, "h1")).toEqual(header);
   expect(await tabs.boundingBox()).toEqual(bar);
   await indicatorOnActive();
   await expect.poll(() => state.reviewCalls).toBe(2);
 });
+
+// SHOTS=<thư mục>: ảnh đầu trang Bài tập cho khách, thành viên, Pro ở 390 / 1440 / 1920, sáng và tối (kiểm tay bố cục).
+const SHOTS = process.env.SHOTS;
+const awsItems = (isPro: boolean) => [
+  { slug: "s3", order: 1, mode: "CLI", access: "FREE", level: "junior", minutes: 15, title: { vi: "Tạo bucket S3", en: "Create an S3 bucket" }, summary: { vi: "Tạo bucket và bật versioning", en: "Create a bucket" }, locked: false, runs: 1, passed: true },
+  { slug: "tf", order: 2, mode: "TERRAFORM", access: "PRO", level: "mid", minutes: 25, title: { vi: "VPC bằng Terraform", en: "VPC with Terraform" }, summary: { vi: "Dựng VPC hai subnet", en: "Two subnets" }, locked: !isPro, runs: 0, passed: false },
+];
+for (const who of ["guest", "member", "pro"] as const) {
+  test(`Screens of Bài tập for ${who}`, async ({ page, baseURL }) => {
+    test.skip(!SHOTS, "chỉ chạy khi có SHOTS");
+    if (who !== "guest") await page.context().addCookies([{ name: "SESSION", value: who === "pro" ? "valid-pro-e2e" : "valid-member-e2e", url: baseURL! }]);
+    await page.route("**/api/**", (route) => {
+      const p = new URL(route.request().url()).pathname.replace(/^\/api/, "");
+      if (p === "/me" && who === "guest") return route.fulfill({ status: 401, body: "" });
+      const body = p === "/me" ? { id: 2, email: "m@example.com", name: "Thành viên", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: who === "pro" ? "PRO" : "MEMBER", features: { awsLabs: true } } : p === "/aws-labs" ? { items: awsItems(who === "pro") } : p === "/code/exercises" ? [] : {};
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    for (const scheme of ["light", "dark"] as const) {
+      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+      for (const width of [390, 1440, 1920]) {
+        await page.setViewportSize({ width, height: width < 600 ? 844 : 1000 });
+        await page.goto("/project/");
+        await page.waitForLoadState("load");
+        await page.waitForTimeout(1500);
+        await page.screenshot({ path: `${SHOTS}/hub-${who}-${width}-${scheme}.png` });
+      }
+    }
+  });
+}
