@@ -92,7 +92,7 @@ Fix: write the state and an **outbox** row in a short transaction, call the gate
 AI changed a Kafka consumer: the listener just calls `executor.submit(...)` and returns, and lag drops from 50,000 to 0. Reviewing the PR, which of the three questions catches the bug?
 
 ::::deep[Solution to Exercise 1]
-Question 3: if the pod dies with work still in the pool, the offset is already committed and the work is gone. Lag dropped because of the early commit, not because work finished. Details: [Kafka consumer handing records to a thread pool](/en/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
+Question 3: if the pod dies with work still in the pool, the offset is already committed and the work is gone. Lag dropped because of the early commit, not because work finished. Details: [Kafka consumer handing records to a thread pool](https://steelreed.com/en/interview/messaging-kafka/kafka-consumer-thread-pool-offset-loss/).
 ::::
 
 ## Summary
@@ -102,7 +102,7 @@ Question 3: if the pod dies with work still in the pool, the offset is already c
 - Called again: every side effect needs an idempotency key.
 - Fails halfway: rollback does not undo outside calls; call after commit or use an outbox.
 
-Related interview questions: [synchronized on a @Transactional method](/en/interview/transactions/synchronized-transactional-lock-before-commit/) · [@Cacheable leaking another user's profile](/en/interview/caching-redis/cacheable-key-leaks-user-data/) · [parallelStream inside @Transactional](/en/interview/concurrency/parallel-stream-inside-transactional/). Further reading: [Reviewing AI-written code: a risk-based checklist](/en/posts/duyet-code-ai-viet).
+Related interview questions: [synchronized on a @Transactional method](https://steelreed.com/en/interview/transactions/synchronized-transactional-lock-before-commit/) · [@Cacheable leaking another user's profile](https://steelreed.com/en/interview/caching-redis/cacheable-key-leaks-user-data/) · [parallelStream inside @Transactional](https://steelreed.com/en/interview/concurrency/parallel-stream-inside-transactional/). Further reading: [Reviewing AI-written code: a risk-based checklist](/en/posts/duyet-code-ai-viet).
 
 ## Useful phrases for interviews
 
