@@ -33,6 +33,10 @@ const strings = {
     // Dòng dưới giá từng gói ở /pro và trang thanh toán (chủ dự án 08/12/2026, từ 13/12).
     popular: "Phổ biến nhất",
     cram: "Ôn cấp tốc trước buổi phỏng vấn",
+    // Số thật từ API (đơn đã xác nhận 7 ngày qua, đếm người); API không gửi khi dưới 3 (13/12/2026).
+    paidThisWeek: (count: string) => `${count} người đã mở Pro tuần này`,
+    // Nhãn trên gói 7 ngày khi lộ trình ôn có buổi phỏng vấn trong 10 ngày tới. Chỉ là nhãn, không tự chọn gói.
+    interviewSoon: "Hợp cho buổi phỏng vấn sắp tới",
     cheaperThan: "rẻ hơn 1 ly trà sữa mỗi tháng",
     // Tuần ra mắt (đến hết 12/12/2026): API chỉ gửi bonusMonths > 0 trong tuần đó, nên câu tự tắt khi hết hạn.
     bonus: (months: number) => `Mua gói 3 tháng trước 12/12: tặng thêm ${months} tháng`,
@@ -188,6 +192,8 @@ const strings = {
     perDays: (days: number) => `${days} ${days === 1 ? "day" : "days"}`,
     popular: "Most popular",
     cram: "Cram before an interview",
+    paidThisWeek: (count: string) => `${count} people opened Pro this week`,
+    interviewSoon: "Fits your upcoming interview",
     cheaperThan: "less than a coffee a month",
     bonus: (months: number) => `Buy the 3-month plan by 12/12: get ${months} extra month free`,
     bonusShort: (months: number) => `+${months} ${months === 1 ? "month" : "months"} free`,

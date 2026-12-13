@@ -70,6 +70,13 @@ interface MailOutboxJpaRepository extends Repository<MailOutboxEntity, Long> {
 			""")
 	int markFailed(long id, String error);
 
+	/** Mails that count against the provider's daily allowance: sent since {@code since}, or transactional still queued. */
+	@Query(nativeQuery = true, value = """
+			select count(*) from mail_outbox
+			where (status = 'SENT' and sent_at > :since) or (status = 'PENDING' and campaign_id is null)
+			""")
+	long countProviderUseSince(Instant since);
+
 	@Query(nativeQuery = true, value = """
 			select count(*) from mail_outbox where recipient = :recipient and kind = :kind and created_at > :since
 			""")

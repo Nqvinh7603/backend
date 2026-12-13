@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountGap, browsingNote, intentStageLabel, isReplaced, nudgeState, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, shortVnTime, showsIntent, timelineLabel, transferReason } from "./order-status";
+import { amountGap, browsingNote, intentStageLabel, isReplaced, nudgeState, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, reminderNote, shortVnTime, showsIntent, timelineLabel, transferReason } from "./order-status";
 
 const now = Date.parse("2026-12-08T05:00:00Z"); // 12:00 giờ VN
 type Status = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -109,5 +109,17 @@ describe("intent stage (checkout creates the order on open)", () => {
     expect(browsingNote({ pendingBrowsing: 0 }, "vi")).toBe("");
     expect(browsingNote({}, "vi")).toBe("");
     expect(orderTabCounts({ paid: 0, pending: 2, claimed: 0, pendingBrowsing: 9 }).PENDING).toBe(2);
+  });
+});
+
+describe("automatic reminder note", () => {
+  it("Given reminders sent and orders paid after them, Then one line with both numbers", () => {
+    expect(reminderNote({ remindersSent: 12, paidAfterReminder: 3 }, "vi")).toBe("Nhắc tự động: 12 email · 3 đơn trả trong 24 giờ sau nhắc");
+    expect(reminderNote({ remindersSent: 1, paidAfterReminder: 0 }, "en")).toBe("Automatic reminders: 1 email · 0 orders paid within 24 hours after one");
+  });
+
+  it("Given no reminder yet or an old API, Then nothing", () => {
+    expect(reminderNote({ remindersSent: 0, paidAfterReminder: 0 }, "vi")).toBe("");
+    expect(reminderNote({}, "vi")).toBe("");
   });
 });

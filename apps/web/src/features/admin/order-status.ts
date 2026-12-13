@@ -66,6 +66,14 @@ export function browsingNote(summary: Pick<InboxSummary, "pendingBrowsing">, loc
   return locale === "vi" ? `(+${format(count)} đơn chỉ mở trang / xem QR)` : `(+${format(count)} order${count === 1 ? "" : "s"} only opened / saw the QR)`;
 }
 
+// "Nhắc tự động: 12 email · 3 đơn trả trong 24 giờ sau nhắc" (13/12/2026). API cũ hoặc chưa gửi lần nào: chuỗi rỗng.
+export function reminderNote(summary: Pick<InboxSummary, "remindersSent" | "paidAfterReminder">, locale: Locale, format: (value: number) => string = String): string {
+  const sent = summary.remindersSent ?? 0;
+  if (sent <= 0) return "";
+  const paid = summary.paidAfterReminder ?? 0;
+  return locale === "vi" ? `Nhắc tự động: ${format(sent)} email · ${format(paid)} đơn trả trong 24 giờ sau nhắc` : `Automatic reminders: ${format(sent)} email${sent === 1 ? "" : "s"} · ${format(paid)} order${paid === 1 ? "" : "s"} paid within 24 hours after one`;
+}
+
 const STAGES = {
   vi: {
     label: { OPENED: "Chỉ mở trang", QR: "Đã xem QR", COPIED: "Đã sao chép nội dung CK", CLAIMED: "Báo đã chuyển" },

@@ -98,7 +98,7 @@ public class InboxRepository {
 				""" + IntentSql.JOIN)
 			.params(params(query, now))
 			.query((rs, n) -> new InboxPage.Summary(rs.getLong("paid"), rs.getLong("revenue"), rs.getLong("pending"),
-					rs.getLong("claimed"), rs.getLong("requests"), 0, rs.getLong("browsing")))
+					rs.getLong("claimed"), rs.getLong("requests"), 0, rs.getLong("browsing"), 0, 0))
 			.single();
 	}
 

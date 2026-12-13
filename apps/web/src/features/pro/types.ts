@@ -75,6 +75,10 @@ export type ProStatus = {
   maxVisible?: boolean;
   // Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026) khi mình mua được (sổ tay mở cho mình, chưa có đủ 6 cuốn, không Pro trọn đời).
   combo?: ProCombo | null;
+  // Số người (không tính nhân sự) đã trả đơn Pro / Max trong 7 ngày qua; null khi dưới 3 hoặc API cũ (13/12/2026).
+  paidThisWeek?: number | null;
+  // Lộ trình ôn của mình có buổi phỏng vấn trong 10 ngày tới: gắn nhãn gói 7 ngày (không chọn sẵn, không tạo đơn).
+  interviewSoon?: boolean;
 };
 
 // Combo Pro + sổ tay (API ProCombo): một giá cho mọi người, không áp mã giảm giá / ưu đãi. separateVnd: PRO_3M + NB_ALL mua
