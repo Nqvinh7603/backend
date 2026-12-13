@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CheckDraw } from "@/components/ui/check-draw";
+import { DURATION, prefersReducedMotion } from "@/lib/motion";
 import { shouldShowPrompt } from "@/features/account/marketing";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
@@ -131,9 +133,14 @@ export function KeyCard({ locale, card, label, onGraded, labels }: { locale: Loc
   const full = useAnswer(locale, card, false);
   // Chỉ thẻ chốt (phần ngắn): buổi đầu 3 phút, phần giải thích dài để dành cho trang câu hỏi.
   const answer = full && typeof full === "object" ? { ...full, details: "", tips: "" } : full;
+  // "Nhớ rồi": dấu tích vẽ nét trong nút (320 ms) rồi mới sang thẻ kế; giảm chuyển động thì sang ngay.
+  const [isGraded, setGraded] = useState(false);
   const grade = (remembered: boolean) => {
+    if (isGraded) return;
     gradeCard(card.id, remembered);
-    onGraded(remembered);
+    if (!remembered || prefersReducedMotion()) return onGraded(remembered);
+    setGraded(true);
+    window.setTimeout(() => onGraded(true), DURATION.slow);
   };
   return (
     <section aria-labelledby={`card-${card.id}`} className="mt-5 border border-border bg-card">
@@ -150,11 +157,11 @@ export function KeyCard({ locale, card, label, onGraded, labels }: { locale: Loc
             <AnswerBody locale={locale} answer={answer} loadingLabel={text.loading} emptyLabel={text.empty} limitLabel={text.limit} shortLabel={text.short} />
           </div>
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
-            <Button onClick={() => grade(true)}>
-              <Check />
+            <Button onClick={() => grade(true)} aria-disabled={isGraded || undefined}>
+              {isGraded ? <CheckDraw /> : <Check />}
               {labels?.remembered ?? text.remembered}
             </Button>
-            <Button variant="outline" onClick={() => grade(false)}>
+            <Button variant="outline" onClick={() => grade(false)} aria-disabled={isGraded || undefined}>
               {labels?.forgot ?? text.forgot}
             </Button>
             <span className="text-meta text-muted-foreground">{labels?.hint ?? text.gradeHint}</span>
@@ -206,7 +213,7 @@ function QuizCard({ locale, card, quiz, onDone }: { locale: Locale; card: Questi
                   isAnswered && !isPicked && !isRight && "border-border opacity-70",
                 )}
               >
-                {isAnswered && isRight ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : isAnswered && isPicked ? <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" /> : <span className="mt-1 size-3 shrink-0 border border-border-strong" aria-hidden="true" />}
+                {isAnswered && isRight ? <CheckDraw className="mt-0.5 size-4 text-success" /> : isAnswered && isPicked ? <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" /> : <span className="mt-1 size-3 shrink-0 border border-border-strong" aria-hidden="true" />}
                 <span>{quiz.options[option]}</span>
               </button>
             );

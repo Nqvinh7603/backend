@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TweenNumber } from "@/components/ui/tween-number";
+import { Mascot } from "@/features/companion/mascot";
 import { OptInCard } from "@/features/account/optin-prompt";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ShareButton } from "@/features/share/share-button";
@@ -41,7 +44,7 @@ export function ResultScreen({ locale }: { locale: Locale }) {
   }, [id, locale]);
 
   if (!isResultId(id) || failed) return <p className="mt-8 text-ui text-muted-foreground">{t.error}</p>;
-  if (!review?.attempt.result) return <p className="mt-8 text-ui text-muted-foreground">{t.loading}</p>;
+  if (!review?.attempt.result) return <ResultSkeleton label={t.loading} />;
   const result = review.attempt.result;
   const level = levelLabel(result.level);
   const next = pointsToNext(result.score);
@@ -69,10 +72,20 @@ export function ResultScreen({ locale }: { locale: Locale }) {
               </span>
             )}
           </div>
-          <h1 id="lt-result" className="mt-3 text-title-sm text-foreground sm:text-display">
-            {level}
-          </h1>
-          <p className="mt-1 text-lead tabular-nums text-foreground">{t.scoreLine(result.score)}</p>
+          {/* Khoảnh khắc thưởng: điểm đếm lên, cấp độ lộ ra, Otto chúc mừng bên cạnh (chỉ transform/opacity, chỗ đứng có sẵn). */}
+          <div className="mt-3 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h1 id="lt-result" className="reveal text-title-sm text-foreground sm:text-display" style={{ animationDelay: "480ms" }}>
+                {level}
+              </h1>
+              <p className="mt-1 text-lead text-foreground">
+                <TweenNumber value={result.score} format={(value) => t.scoreLine(Math.round(value))} duration={720} />
+              </p>
+            </div>
+            <span className="reveal shrink-0" style={{ animationDelay: "640ms" }}>
+              <Mascot mood="cheer" className="size-14 sm:size-16" />
+            </span>
+          </div>
           <ScoreScale score={result.score} />
           <div className="mt-4 space-y-1 text-body tabular-nums text-muted-foreground">
             <p>{t.mcqLine(result.mcqCorrect, review.attempt.total, result.mcqScore)}</p>
@@ -285,6 +298,9 @@ function ShareCard({ locale, id, level, score }: { locale: Locale; id: string; l
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <Button
           size="sm"
+          // Nhắc một lần sau khi kết quả lộ xong: phồng nhẹ rồi về, không lặp.
+          className="pulse-once"
+          style={{ animationDelay: "1200ms" }}
           onClick={() => {
             mark();
             void copy(`${t.shareText(level, score)} ${url}`);
@@ -309,7 +325,7 @@ function ScoreScale({ score }: { score: number }) {
   return (
     <div className="mt-5 max-w-md" aria-hidden>
       <div className="relative h-2 bg-muted">
-        <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${barWidth(score)}%` }} />
+        <div className="bar-grow absolute inset-y-0 left-0 bg-primary" style={{ width: `${barWidth(score)}%` }} />
         <span className="absolute inset-y-[-3px] w-px bg-foreground/40" style={{ left: "45%" }} />
         <span className="absolute inset-y-[-3px] w-px bg-foreground/40" style={{ left: "75%" }} />
       </div>
@@ -337,7 +353,29 @@ function AreaBar({ locale, area }: { locale: Locale; area: AreaScore }) {
         </span>
       </div>
       <div className="mt-1.5 h-2 bg-muted" role="img" aria-label={`${t.areas[area.area]}: ${area.percent}%`}>
-        <div className={cn("h-full", area.percent >= 75 ? "bg-success" : area.percent >= 45 ? "bg-primary" : "bg-destructive")} style={{ width: `${barWidth(area.percent)}%` }} />
+        <div className={cn("bar-grow h-full", area.percent >= 75 ? "bg-success" : area.percent >= 45 ? "bg-primary" : "bg-destructive")} style={{ width: `${barWidth(area.percent)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+// Khung chờ kết quả: cùng dáng thẻ kết quả (cấp độ, điểm, thang) và cột chia sẻ; cao ít nhất một màn hình để chân trang
+// không lọt vào khung nhìn rồi bị đẩy đi khi báo cáo (dài hơn) tới (CLS).
+function ResultSkeleton({ label }: { label: string }) {
+  return (
+    <div className="mt-8 grid min-h-dvh grid-cols-1 content-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" role="status" aria-label={label}>
+      <div className="border border-border bg-card p-6 sm:p-8">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="mt-4 h-10 w-48" />
+        <Skeleton className="mt-3 h-5 w-32" />
+        <Skeleton className="mt-6 h-2 max-w-md" />
+        <Skeleton className="mt-6 h-4 w-3/4" />
+        <Skeleton className="mt-2 h-4 w-1/2" />
+      </div>
+      <div className="h-40 border border-border bg-card p-5">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="mt-3 h-3 w-48" />
+        <Skeleton className="mt-6 h-9 w-40" />
       </div>
     </div>
   );

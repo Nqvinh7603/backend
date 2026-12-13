@@ -4,6 +4,7 @@ import { ArrowRight, BookOpen, Check, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { CheckDraw } from "@/components/ui/check-draw";
 import { Progress } from "@/components/ui/progress";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { gradeCard } from "@/features/progress/store";
@@ -296,7 +297,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                               )}
                               aria-hidden
                             >
-                              {picked && isAnswer ? <Check className="size-3.5" /> : picked && isPick ? <X className="size-3.5" /> : LETTERS[slot]}
+                              {picked && isAnswer ? <CheckDraw className="size-3.5" /> : picked && isPick ? <X className="size-3.5" /> : LETTERS[slot]}
                             </span>
                             <span className="min-w-0 pt-0.5">
                               <QuizText text={quiz.options[option]} />

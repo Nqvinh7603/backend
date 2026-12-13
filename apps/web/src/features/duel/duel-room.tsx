@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Confetti } from "@/components/ui/confetti";
+import { TweenNumber } from "@/components/ui/tween-number";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { threadsShareUrl } from "@/features/referral/share";
@@ -194,13 +196,17 @@ function Scoreboard({ t, room, mine, theirs }: { t: DuelStrings; room: DuelView;
   };
   return (
     <div className="grid grid-cols-2 border border-border bg-card">
-      {[mine, theirs].map((player, i) => (
-        <div key={i} className={cn("grid gap-0.5 p-3 sm:p-4", i === 1 && "border-l border-border text-right")}>
+      {[mine, theirs].map((player, i) => {
+        // Hết trận: bên thắng sáng lên (nền nhấn nhạt, số màu nhấn), chuyển màu 320 ms.
+        const isWinner = room.phase === "FINISHED" && room.winner !== null && room.you !== null && (i === 0 ? room.winner === room.you : room.winner !== room.you);
+        return (
+        <div key={i} className={cn("grid gap-0.5 p-3 transition-colors duration-320 sm:p-4", i === 1 && "border-l border-border text-right", isWinner && "bg-primary-light")}>
           <span className="truncate text-meta text-muted-foreground">{i === 0 ? t.you : playerName(player, t.opponentFallback)}</span>
-          <span className="text-subhead font-bold tabular-nums text-foreground">{player?.score ?? 0}</span>
+          <span className={cn("text-subhead font-bold tabular-nums transition-colors duration-320", isWinner ? "text-primary" : "text-foreground")}>{player?.score ?? 0}</span>
           <span className={cn("min-h-5 text-meta", player && !player.connected ? "text-destructive" : player?.answered ? "text-success" : "text-muted-foreground")}>{status(player)}</span>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -353,11 +359,13 @@ function LiveResult({ locale, t, room, texts }: { locale: Locale; t: DuelStrings
 
   const shareLink = duelShareUrl(locale, room.code);
   return (
-    <section className="grid gap-5 border border-border bg-card p-5 sm:p-6">
+    // Thẻ kết quả trượt lên; thắng thì thêm giấy hoa một giây, một lần (Confetti chỉ gắn khi thắng).
+    <section className="slide-up relative grid gap-5 overflow-hidden border border-border bg-card p-5 sm:p-6">
+      {finished && outcome(room) === "win" && <Confetti />}
       <h2 className={cn("text-title font-bold text-balance", outcome(room) === "win" ? "text-primary" : "text-foreground")}>{headline(t, room)}</h2>
       {finished && (
         <p className="text-lead tabular-nums text-foreground">
-          {mine?.score ?? 0} - {theirs?.score ?? 0}
+          <TweenNumber value={mine?.score ?? 0} delay={200} /> - <TweenNumber value={theirs?.score ?? 0} delay={200} />
           <span className="ml-2 text-ui text-muted-foreground">({t.correctCount(mine?.correct ?? 0, room.total)})</span>
         </p>
       )}
@@ -422,7 +430,7 @@ function StoredResult({ locale, t, result }: { locale: Locale; t: DuelStrings; r
   const names = [playerName(host, t.opponentFallback), playerName(guest, t.opponentFallback)];
   const line = result.winnerSeat === null ? t.draw : t.winnerLine(names[result.winnerSeat]);
   return (
-    <section className="mt-8 grid gap-4 border border-border bg-card p-5 text-center sm:p-8">
+    <section className="slide-up mt-8 grid gap-4 border border-border bg-card p-5 text-center sm:p-8">
       <p className="text-meta font-semibold text-primary">{t.cardEyebrow}</p>
       <p className="text-display font-bold tabular-nums text-primary">
         {host?.score ?? 0} - {guest?.score ?? 0}

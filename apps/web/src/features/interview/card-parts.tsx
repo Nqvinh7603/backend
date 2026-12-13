@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { AnswerHtml } from "./answer-html";
 import type { Locale } from "@/lib/i18n";
@@ -58,7 +59,7 @@ export function usePrefetchAnswer(locale: Locale, card: QuestionCard | undefined
 }
 
 export function AnswerBody({ locale, answer, isPro, loadingLabel, emptyLabel, limitLabel, shortLabel, tipsLabel, followUpsLabel, lockVariant = "review" }: { locale: Locale; answer: CardAnswer; isPro?: boolean; loadingLabel: string; emptyLabel: string; limitLabel: string; shortLabel: string; tipsLabel?: string; followUpsLabel?: string; lockVariant?: "review" | "mock" }) {
-  if (answer === undefined) return <p className="text-ui text-muted-foreground">{loadingLabel}</p>;
+  if (answer === undefined) return <AnswerSkeleton label={loadingLabel} />;
   // Thẻ Pro giữa một bộ thẻ: người dùng không tự mở câu Pro này, nên bảng mời đi qua trần (proactive).
   if (answer === "locked") return <ProLockPanel locale={locale} variant={lockVariant} proactive />;
   if (answer === "limit") return <p className="text-ui text-muted-foreground">{limitLabel}</p>;
@@ -114,4 +115,15 @@ export function FilterSelect({ label, prefix, value, options, onChange, classNam
 // Bỏ qua phím tắt khi người dùng đang gõ trong ô nhập hoặc đang mở menu.
 export function isTypingTarget(target: EventTarget | null) {
   return target instanceof Element && Boolean(target.closest("input, textarea, select, [contenteditable=true], [role=listbox], [role=menu]"));
+}
+
+// Đáp án đang tải: ba dòng khung chờ thay cho chữ "Đang tải…" (cùng nhịp dòng đoạn văn, không spinner).
+function AnswerSkeleton({ label }: { label: string }) {
+  return (
+    <div role="status" aria-label={label} className="grid gap-2.5 py-1">
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-3/4" />
+    </div>
+  );
 }

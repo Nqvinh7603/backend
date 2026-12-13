@@ -127,7 +127,7 @@ function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; hre
   const isComplete = done === rows.length;
   return (
     <li className="min-w-0">
-      <Link href={href} className="group flex h-full flex-col border border-border bg-card transition-colors hover:border-border-strong">
+      <Link href={href} className="lift group flex h-full flex-col border border-border bg-card">
         <div className="flex flex-1 flex-col p-5">
           <div className="flex items-center gap-4">
             <SetIcon plain topic={topic} set={sub.id} className="size-10 [&_svg]:size-5" />
