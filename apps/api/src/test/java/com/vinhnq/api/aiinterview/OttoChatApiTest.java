@@ -214,7 +214,7 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	void givenOnlyWeakMatches_whenAsking_thenTheModelGetsThemButTheChatListsNoSources() throws Exception {
 		setFlag("ask_otto", "MEMBER");
 		AppUser member = existingUser();
-		String weak = "weak" + keyword;
+		String weak = lettersOnly(keyword);
 		bodyOnlyQuestion(topic + "-weak", "Một đoạn dài về chủ đề khác, chỉ nhắc " + weak + " một lần ở cuối.");
 
 		String body = stream(member, "Giải thích " + weak);
@@ -361,13 +361,34 @@ class OttoChatApiTest extends IntegrationTestSupport {
 		reference(slug, body);
 	}
 
-	/** A question whose title never matches: found only through a word of its answer, so it scores low. */
+	/**
+	 * A unique word sharing no trigram with any seeded title ("Câu kw1a2b… otto-1a2b…-free"): only letters absent from
+	 * those titles. "weak" + keyword shared most trigrams with the keyword in the other titles, so their title
+	 * similarity (which varies with the random id) decided whether the weak hit was listed or even kept.
+	 */
+	private static String lettersOnly(String seed) {
+		String alphabet = "gjmvxz";
+		StringBuilder out = new StringBuilder("zx");
+		for (char c : seed.toCharArray()) {
+			int d = Character.digit(c, 16);
+			if (d >= 0) {
+				out.append(alphabet.charAt(d / 6)).append(alphabet.charAt(d % 6));
+			}
+		}
+		return out.toString();
+	}
+
+	/**
+	 * A question matching only through its body. The title is fixed and shares nothing with the random keyword: a title
+	 * built from the slug (which carries the random id) adds a trigram similarity that varies with the id and pushed some
+	 * ids over {@code MIN_SHOWN_SCORE}.
+	 */
 	private void bodyOnlyQuestion(String slug, String body) {
 		jdbc.update("""
 				insert into content_item (content_type, slug, title_vi, title_en, group_key, group_label, sort_date,
 				    sort_title, fm_status, fm_access, level)
-				values ('question', ?, ?, ?, ?, ?, 'epoch', ?, null, 'free', 'junior')""", slug, "Câu " + slug,
-				"Question " + slug, topic, topic, slug);
+				values ('question', ?, ?, ?, ?, ?, 'epoch', ?, null, 'free', 'junior')""", slug, "Đề mục ngoài lề",
+				"Unrelated heading", topic, topic, slug);
 		reference(slug, body);
 	}
 

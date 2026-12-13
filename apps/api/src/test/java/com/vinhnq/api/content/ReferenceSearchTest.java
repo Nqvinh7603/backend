@@ -26,6 +26,9 @@ class ReferenceSearchTest extends IntegrationTestSupport {
 
 	@BeforeEach
 	void seed() {
+		// Ranking is relative (title-word rarity across all references, hits under a share of the best one dropped,
+		// top 5 only), so rows other test classes left in this shared database would move it: rank over our own rows.
+		jdbc.update("delete from content_reference");
 		id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
 		question("self", "Những cạm bẫy của @Transactional: self-invocation, checked exception, readOnly và timeout?",
 				"Spring bọc bean bằng proxy. Method khác trong cùng class gọi method @Transactional qua this, không qua"
