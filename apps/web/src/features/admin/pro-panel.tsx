@@ -344,6 +344,7 @@ function PromoForm({ locale, promo, plans, onSaved }: { locale: Locale; promo: P
   const [planCode, setPlanCode] = useState(promo.planCode);
   const [price, setPrice] = useState(String(promo.priceVnd));
   const [cap, setCap] = useState(String(promo.cap));
+  const [startsOn, setStartsOn] = useState(promo.startsOn ?? "");
   const [endsAt, setEndsAt] = useState(promo.endsAt ?? "");
   const [active, setActive] = useState(promo.active);
   const save = useSave(text);
@@ -358,7 +359,7 @@ function PromoForm({ locale, promo, plans, onSaved }: { locale: Locale; promo: P
         const capCount = toInt(cap);
         if (!(priceVnd > 0) || !(capCount >= 0)) return save.fail(text.invalidNumber);
         void save.run(async () => {
-          await api("/admin/pro/promo", { method: "PUT", body: { planCode, priceVnd, cap: capCount, endsAt: dateParam(endsAt) ?? null, active } });
+          await api("/admin/pro/promo", { method: "PUT", body: { planCode, priceVnd, cap: capCount, startsOn: dateParam(startsOn) ?? null, endsAt: dateParam(endsAt) ?? null, active } });
           onSaved();
         });
       }}
@@ -382,6 +383,7 @@ function PromoForm({ locale, promo, plans, onSaved }: { locale: Locale; promo: P
         </div>
         <NumberField id="promo-price" label={text.promoPrice} value={price} onChange={setPrice} min={1000} />
         <NumberField id="promo-cap" label={text.cap} value={cap} onChange={setCap} min={0} />
+        <DateField locale={locale} id="promo-starts" label={text.startsOn} value={startsOn} onChange={setStartsOn} />
         <DateField locale={locale} id="promo-ends" label={text.endsAt} value={endsAt} onChange={setEndsAt} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">

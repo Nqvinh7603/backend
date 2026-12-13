@@ -87,10 +87,17 @@ class ProController {
 	record EntitlementBody(String source, Instant expiresAt) {
 	}
 
-	record PromoBody(int priceVnd, int remaining, LocalDate endsAt) {
+	/**
+	 * The promo on a plan while it applies. {@code endsAt}: its last day (local date, inclusive); {@code until}: the
+	 * moment it ends (00:00 VN the day after), for countdowns; null = no end. {@code limited} false: no slot limit, so
+	 * pages show the countdown instead of "còn N suất".
+	 */
+	record PromoBody(int priceVnd, int remaining, LocalDate endsAt, LocalDate startsOn, Instant until,
+			boolean limited) {
 
-		static PromoBody of(Promo promo) {
-			return new PromoBody(promo.priceVnd(), promo.remaining(), promo.endsOn());
+		static PromoBody of(Promo promo, java.time.ZoneId zone) {
+			return new PromoBody(promo.priceVnd(), promo.remaining(), promo.endsOn(), promo.startsOn(),
+					promo.endsAt(zone), promo.limited());
 		}
 
 	}
@@ -208,7 +215,7 @@ class ProController {
 		List<PlanOffer> offers = principal != null && !maxLaunch.launched() && maxLaunch.visibleTo(principal.id())
 				? payments.offers() : payments.publicOffers();
 		return noStore(new PlansResponse(offers.stream()
-			.map(o -> planBody(o, lang, today, payments.launchDiscount(o.plan()).orElse(null), null, null))
+			.map(o -> planBody(o, lang, today, payments.zone(), payments.launchDiscount(o.plan()).orElse(null), null, null))
 			.toList(), payments.paymentsEnabled(), trials.allowance(),
 				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null), signals.paidThisWeek()));
 	}
@@ -228,7 +235,7 @@ class ProController {
 		java.util.Map<String, PaymentService.MaxUpgrade> upgrades = s.upgrades();
 		List<PlanBody> plans = s.offers()
 			.stream()
-			.map(o -> planBody(o, lang, s.today(), s.discounts().get(o.plan().code()),
+			.map(o -> planBody(o, lang, s.today(), payments.zone(), s.discounts().get(o.plan().code()),
 					keep(upgrades.get(o.plan().code())), CreditBody.of(upgrades.get(o.plan().code()))))
 			.toList();
 		OrderBody order = s.current() == null ? null : view(s.current(), lang);
@@ -255,10 +262,10 @@ class ProController {
 				outcome.resetAt()));
 	}
 
-	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today,
+	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today, java.time.ZoneId zone,
 			PaymentService.MaxDiscount discount, KeepBody keep, CreditBody credit) {
 		Plan p = offer.plan();
-		PromoBody promo = offer.activePromo(today).map(PromoBody::of).orElse(null);
+		PromoBody promo = offer.activePromo(today).map(pr -> PromoBody.of(pr, zone)).orElse(null);
 		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
 				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep,
 				credit);

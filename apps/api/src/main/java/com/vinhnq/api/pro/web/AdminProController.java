@@ -481,8 +481,13 @@ class AdminProController {
 				body.months(), body.active()));
 	}
 
-	record PromoBody(@NotBlank String planCode, @NotNull Integer priceVnd, @NotNull Integer cap, LocalDate endsAt,
-			@NotNull Boolean active, Integer confirmedCount, Integer remaining) {
+	/**
+	 * {@code startsOn} / {@code endsAt}: first and last day (Asia/Ho_Chi_Minh) the promo applies, both inclusive; null
+	 * = no start (applies at once) / no end. {@code cap} {@value com.vinhnq.api.pro.domain.Promo#UNLIMITED} = no slot
+	 * limit.
+	 */
+	record PromoBody(@NotBlank String planCode, @NotNull Integer priceVnd, @NotNull Integer cap, LocalDate startsOn,
+			LocalDate endsAt, @NotNull Boolean active, Integer confirmedCount, Integer remaining) {
 	}
 
 	@GetMapping("/promo")
@@ -495,7 +500,7 @@ class AdminProController {
 	@PreAuthorize("hasAuthority('PERM_plans.manage')")
 	PromoBody updatePromo(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody PromoBody body) {
 		return mapper.promo(payments.updatePromo(actor(principal), body.planCode(), body.priceVnd(), body.cap(),
-				body.endsAt(), body.active()));
+				body.startsOn(), body.endsAt(), body.active()));
 	}
 
 	// --- vouchers -------------------------------------------------------------------------------------------

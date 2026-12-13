@@ -14,6 +14,8 @@ import { paidThisWeekLine } from "./checkout-hints";
 import { fromPerMonth } from "./plan-note";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
+import { timedPromoUntil } from "./deal";
+import { DealCountdown } from "./deal-countdown";
 import { discountLine, maxPlansOnly } from "./max";
 import { effectivePrice, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan } from "./types";
 
@@ -232,7 +234,15 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: Pr
         {monthly !== null && <span className="text-ui text-muted-foreground">{perMonth}</span>}
       </p>
       {promo ? (
-        <p className="mt-1 text-meta font-semibold text-primary">{text.promo(promo.price.remaining)}</p>
+        <p className="mt-1 text-meta font-semibold text-primary">
+          {timedPromoUntil(promo.plan) ? (
+            <>
+              {text.dealEndsIn} <DealCountdown until={timedPromoUntil(promo.plan)!} locale={locale} />
+            </>
+          ) : (
+            text.promo(promo.price.remaining)
+          )}
+        </p>
       ) : maxDeal ? (
         <p className="mt-1 text-meta font-semibold text-primary">{discountLine(locale, maxDeal.maxDiscount)}</p>
       ) : null}

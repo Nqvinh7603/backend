@@ -79,12 +79,12 @@ public class PaymentRepository {
 	/** The promo with the number of confirmed promo orders on its plan. */
 	public Promo promo() {
 		return jdbc.sql("""
-				select p.plan_code, p.price_vnd, p.cap, p.ends_on, p.active,
+				select p.plan_code, p.price_vnd, p.cap, p.starts_on, p.ends_on, p.active,
 				  (select count(*) from payment_order o where o.promo and o.status = 'CONFIRMED' and o.plan_code = p.plan_code) as confirmed
 				from pro_promo p where p.id = 1
 				""")
 			.query((rs, n) -> new Promo(rs.getString("plan_code"), rs.getInt("price_vnd"), rs.getInt("cap"),
-					Rows.date(rs, "ends_on"), rs.getBoolean("active"), rs.getInt("confirmed")))
+					Rows.date(rs, "starts_on"), Rows.date(rs, "ends_on"), rs.getBoolean("active"), rs.getInt("confirmed")))
 			.single();
 	}
 
@@ -93,15 +93,18 @@ public class PaymentRepository {
 		jdbc.sql("select 1 from pro_promo where id = 1 for update").query((rs, n) -> 1).list();
 	}
 
-	public void updatePromo(String planCode, int priceVnd, int cap, LocalDate endsOn, boolean active, long by) {
+	public void updatePromo(String planCode, int priceVnd, int cap, LocalDate startsOn, LocalDate endsOn, boolean active,
+			long by) {
 		jdbc.sql("""
-				update pro_promo set plan_code = :plan, price_vnd = :price, cap = :cap, ends_on = cast(:endsOn as date),
+				update pro_promo set plan_code = :plan, price_vnd = :price, cap = :cap, starts_on = cast(:startsOn as date),
+				  ends_on = cast(:endsOn as date),
 				  active = :active, updated_at = now(), updated_by = :by
 				where id = 1
 				""")
 			.param("plan", planCode)
 			.param("price", priceVnd)
 			.param("cap", cap)
+			.param("startsOn", startsOn)
 			.param("endsOn", endsOn)
 			.param("active", active)
 			.param("by", by)

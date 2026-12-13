@@ -25,7 +25,7 @@ class OfferTest extends ProSupport {
 
 	@BeforeEach
 	void launchVoucherInTheBanner() {
-		jdbc.update("update pro_promo set active = false, plan_code = 'PRO_3M', price_vnd = 49000, cap = 100, ends_on = null");
+		jdbc.update("update pro_promo set active = false, plan_code = 'PRO_3M', price_vnd = 49000, cap = 100, ends_on = null, starts_on = null");
 		jdbc.update("update pro_plan set price_vnd = 79000, months = 3, active = true where code = 'PRO_3M'");
 		jdbc.update("delete from site_banner");
 		code = ("R" + UUID.randomUUID().toString().replace("-", "")).substring(0, 10).toUpperCase();
@@ -114,7 +114,7 @@ class OfferTest extends ProSupport {
 
 		// A new offer has a new key, so the card shows again.
 		jdbc.update("update site_banner set link = '/me/pro/'");
-		jdbc.update("update pro_promo set active = true, price_vnd = 39000, ends_on = null");
+		jdbc.update("update pro_promo set active = true, price_vnd = 39000, ends_on = null, starts_on = null");
 		clearCaches(); // the banner read is cached; the admin editor evicts it, a raw update does not
 		getAs(member, "/api/pro/offer").andExpect(jsonPath("$.key").value("promo:PRO_3M:open"))
 			.andExpect(jsonPath("$.daysLeft").doesNotExist())
