@@ -11,7 +11,7 @@ begin
 end
 $$;
 grant usage on schema public to sob_runner;
-grant select (id, status, created_at, source, inputs, time_ms, memory_mb, output_bytes, runner_id)
+grant select (id, kind, status, created_at, source, inputs, time_ms, memory_mb, output_bytes, runner_id)
     on code_job to sob_runner;
 grant update (status, runner_id, claimed_at, lease_until, result, error, finished_at) on code_job to sob_runner;
 grant select, insert, update, delete on code_runner to sob_runner;

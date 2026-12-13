@@ -54,6 +54,16 @@ public final class Slot {
 		return boot != null && !boot.equals(lastBoot) ? boot : null;
 	}
 
+	/** A boot id serves one job: the next job waits for a restarted container (used by {@link AwsSlot} too). */
+	void burn(String boot) {
+		lastBoot = boot;
+	}
+
+	/** The boot id the sandbox advertises now (null when none). */
+	String currentBoot() {
+		return readBoot();
+	}
+
 	private String readBoot() {
 		try {
 			Path ready = dir.resolve("ready");

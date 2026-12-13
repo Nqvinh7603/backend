@@ -1,0 +1,16 @@
+{
+    "Role": {
+        "Path": "/",
+        "RoleName": "app-ec2-role",
+        "RoleId": "AROABGXEQES5NRCCJJWAN",
+        "Arn": "arn:aws:iam::000000000000:role/app-ec2-role",
+        "CreateDate": "2026-12-13T10:45:27.072000+00:00",
+        "AssumeRolePolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": []
+        },
+        "MaxSessionDuration": 3600,
+        "Tags": [],
+        "RoleLastUsed": {}
+    }
+}

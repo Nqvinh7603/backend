@@ -1,0 +1,7 @@
+{
+    "Location": "/sr-lab-logs",
+    "BucketArn": "arn:aws:s3:::sr-lab-logs"
+}
+{
+    "TransitionDefaultMinimumObjectSize": "all_storage_classes_128K"
+}

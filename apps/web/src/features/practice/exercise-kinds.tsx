@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { LinkTabs } from "@/components/link-tabs";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { AwsLabRows } from "@/features/aws-labs/aws-lab-rows";
+import { awsStrings } from "@/features/aws-labs/strings";
 import { LabRows } from "@/features/incident-labs/lab-list";
 import { incidentStrings } from "@/features/incident-labs/strings";
 import { EXERCISE_TAB_PARAM } from "@/features/review-pr/gate";
@@ -30,7 +32,7 @@ type Slots = {
 // chỉ tab mình mở được.
 export function ExerciseKinds(props: Slots) {
   const { user } = useCurrentUser();
-  const access = { reviewPr: user?.features?.reviewPr === true, incidentLabs: user?.features?.incidentLabs === true };
+  const access = { reviewPr: user?.features?.reviewPr === true, incidentLabs: user?.features?.incidentLabs === true, awsLabs: user?.features?.awsLabs === true };
   if (!visibleExerciseTabs(access)) return <ExerciseKindsView {...props} access={access} tab={null} />;
   return (
     <Suspense fallback={<ExerciseKindsView {...props} access={access} tab="code" />}>
@@ -77,6 +79,12 @@ export function ExerciseKindsView({ locale, header, projectLink, code, rail, pro
         <section className={`mt-4 ${COLUMN}`} aria-label={text.tabs["incident-labs"]}>
           <p className="max-w-prose text-desc text-muted-foreground">{incidentStrings(locale).lead}</p>
           <LabRows locale={locale} />
+        </section>
+      )}
+      {tab === "aws-labs" && (
+        <section className={`mt-4 ${COLUMN}`} aria-label={text.tabs["aws-labs"]}>
+          <p className="max-w-prose text-desc text-muted-foreground">{awsStrings(locale).lead}</p>
+          <AwsLabRows locale={locale} />
         </section>
       )}
       {rail}

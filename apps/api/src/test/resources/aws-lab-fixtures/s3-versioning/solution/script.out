@@ -1,0 +1,4 @@
+{
+    "Location": "/sr-lab-assets",
+    "BucketArn": "arn:aws:s3:::sr-lab-assets"
+}

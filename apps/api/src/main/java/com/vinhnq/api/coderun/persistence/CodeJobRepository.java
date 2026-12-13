@@ -58,8 +58,35 @@ public class CodeJobRepository {
 				instant(rs.getTimestamp(4)), instant(rs.getTimestamp(5)))).single();
 	}
 
+	/** Queued Java jobs (exercises, incident labs). */
 	public long queued() {
-		return jdbc.sql("select count(*) from code_job where status = 'QUEUED'").query(Long.class).single();
+		return jdbc.sql("select count(*) from code_job where status = 'QUEUED' and kind = 'JAVA'")
+			.query(Long.class)
+			.single();
+	}
+
+	/** Queued AWS lab jobs. */
+	public long queuedAws() {
+		return jdbc.sql("select count(*) from code_job where status = 'QUEUED' and kind <> 'JAVA'")
+			.query(Long.class)
+			.single();
+	}
+
+	/** AWS lab sandbox slots of runners seen within {@code within}. */
+	public long onlineAwsSlots(Duration within) {
+		return jdbc
+			.sql("select coalesce(sum(aws_slots), 0) from code_runner where seen_at > now() - make_interval(secs => :secs)")
+			.param("secs", within.toSeconds())
+			.query(Long.class)
+			.single();
+	}
+
+	/** Mean claim-to-finish time of AWS lab jobs of this kind over the last day (null when none ran). */
+	public Long averageRunMs(String kind) {
+		return jdbc.sql("""
+				select (avg(extract(epoch from finished_at - claimed_at)) * 1000)::bigint from code_job
+				where kind = :kind and status = 'DONE' and finished_at > now() - interval '1 day'
+				""").param("kind", kind).query(Long.class).optional().orElse(null);
 	}
 
 	/** Sum of sandbox slots of runners seen within {@code within}: 0 means nobody would run a new job. */
@@ -73,9 +100,10 @@ public class CodeJobRepository {
 	/** Insert and wake the runners (NOTIFY is delivered when the transaction commits). */
 	public void insert(NewJob job) {
 		jdbc.sql("""
-				insert into code_job (id, user_id, exercise, mode, source, inputs, time_ms, memory_mb, output_bytes)
-				values (:id, :userId, :exercise, :mode, :source, :inputs, :timeMs, :memoryMb, :outputBytes)
+				insert into code_job (id, user_id, exercise, mode, source, inputs, time_ms, memory_mb, output_bytes, kind)
+				values (:id, :userId, :exercise, :mode, :source, :inputs, :timeMs, :memoryMb, :outputBytes, :kind)
 				""")
+			.param("kind", job.kind())
 			.param("id", job.id())
 			.param("userId", job.userId())
 			.param("exercise", job.exercise())
@@ -96,11 +124,12 @@ public class CodeJobRepository {
 				""").param("id", id).param("userId", userId).query(this::job).optional();
 	}
 
-	/** Jobs ahead of this one in the queue (0 = next). */
+	/** Jobs ahead of this one in its pool's queue (0 = next): Java and AWS lab jobs queue apart. */
 	public long position(UUID id) {
 		return jdbc.sql("""
 				select count(*) from code_job q, code_job me
 				where me.id = :id and q.status = 'QUEUED' and q.created_at < me.created_at
+				  and (q.kind = 'JAVA') = (me.kind = 'JAVA')
 				""").param("id", id).query(Long.class).single();
 	}
 
@@ -162,14 +191,20 @@ public class CodeJobRepository {
 
 	/** Runner died mid-job (lease ran out) or nobody claimed the job in time. */
 	public int failAbandoned(Duration queueTimeout) {
+		return failAbandoned(queueTimeout, queueTimeout);
+	}
+
+	/** AWS lab jobs get their own (longer) queue timeout: few slots, slow jobs. */
+	public int failAbandoned(Duration queueTimeout, Duration awsQueueTimeout) {
 		int lost = jdbc.sql("""
 				update code_job set status = 'FAILED', error = 'runner lost', finished_at = now(), lease_until = null
 				where status = 'RUNNING' and lease_until < now()
 				""").update();
 		int stale = jdbc.sql("""
 				update code_job set status = 'FAILED', error = 'no runner picked the job up', finished_at = now()
-				where status = 'QUEUED' and created_at < now() - make_interval(secs => :secs)
-				""").param("secs", queueTimeout.toSeconds()).update();
+				where status = 'QUEUED' and created_at < now() - make_interval(secs =>
+				    case when kind = 'JAVA' then :secs else :awsSecs end)
+				""").param("secs", queueTimeout.toSeconds()).param("awsSecs", awsQueueTimeout.toSeconds()).update();
 		return lost + stale;
 	}
 

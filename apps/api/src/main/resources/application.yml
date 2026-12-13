@@ -212,6 +212,12 @@ app:
     max-source: 32KB
     output-bytes: 64KB
     retention: 30d
+    aws-max-queued: ${CODE_AWS_MAX_QUEUED:8} # AWS lab jobs waiting for one of the (at most 2) AWS slots
+    aws-queue-timeout: 10m
+  aws-labs: # AWS labs on aws-emulator (flag aws_labs); limits on top of the code runner's per-user limits
+    per-day: ${AWS_LABS_PER_DAY:40} # runs per member per rolling 24 h
+    cli-timeout: 120s # the learner's AWS CLI script
+    terraform-timeout: 240s # terraform init + plan + apply
   newsletter:
     secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET
   read-count: # anonymous per-post reads (V31): beacon from the post page, totals rolled up by a job

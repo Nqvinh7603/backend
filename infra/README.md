@@ -111,3 +111,7 @@ DOCKER_HOST=unix:///path/to/docker.sock infra/test-bluegreen.sh
 ```
 
 Stub busybox thay api/web (khởi động chậm, health thật), Traefik và `deploy.sh` thật, một client gọi liên tục qua `web:3000` / `api:8080`. Kiểm: cutover từ service cũ, switch, rollback, bản lỗi không bao giờ healthy, `--remove-orphans` giữ màu nghỉ, không request nào lỗi.
+
+## AWS lab (máy chấm)
+
+`infra/compose.runner-host.yml` có thêm `aws-1` (profile `aws-labs`) và `aws-2` (profile `aws-labs-2`): sandbox AWS lab, mỗi container một aws-emulator, chạy một bài rồi thoát. Job `aws-sandbox-image` build image (chỉ khi nội dung `apps/aws-sandbox` đổi), job `runner-host` ghi `AWS_SANDBOX_TAG` và lần đầu bật một slot (`RUNNER_AWS_SLOTS=/aws/1`). Tắt: để trống `RUNNER_AWS_SLOTS=` và bỏ `aws-labs` khỏi `COMPOSE_PROFILES` trong `~/sob-runner/runner.env`, rồi chạy lại job. Chi tiết: `apps/aws-sandbox/README.md`.

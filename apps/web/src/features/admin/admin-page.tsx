@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { AdminRole, PermissionInfo } from "@/features/api/client";
-import { useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
+import { can, useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { ActivityPanel } from "./activity-panel";
 import { AdminOverview } from "./admin-overview";
@@ -33,6 +33,7 @@ import { has } from "./rbac";
 import { ReferralsBlock } from "./referrals-block";
 import { ReferralsPanel } from "./referrals-panel";
 import { AiSpendPanel } from "./ai-spend-panel";
+import { AwsLabsBlock } from "./aws-labs-block";
 import { LevelTestAttempts } from "./level-test-attempts";
 import { LevelTestBank } from "./level-test-bank";
 import { LevelTestOverview } from "./level-test-overview";
@@ -106,7 +107,12 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
     case "overview":
       return <AdminOverview locale={locale} actor={user} />;
     case "activity":
-      return <ActivityPanel locale={locale} actor={user} />;
+      return (
+        <div className="flex flex-col gap-10">
+          <ActivityPanel locale={locale} actor={user} />
+          {can(user, "analytics.read") && <AwsLabsBlock locale={locale} />}
+        </div>
+      );
     case "sources":
       return (
         <div className="flex flex-col gap-10">

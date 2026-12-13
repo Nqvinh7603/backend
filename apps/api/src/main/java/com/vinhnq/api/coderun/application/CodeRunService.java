@@ -119,6 +119,59 @@ public class CodeRunService {
 		return job.id();
 	}
 
+	/**
+	 * Queues an AWS lab job ({@code kind} {@code AWS_CLI} or {@code AWS_TF}) for the AWS sandbox pool: {@code source}
+	 * is the learner's script / Terraform file, {@code probes} the read-only commands the sandbox runs afterwards (graded
+	 * by the caller from {@link #externalRun}), {@code timeMs} the learner's wall-clock limit. Same per-user limits as
+	 * code runs (one run in flight, per minute, per day), but its own capacity check and queue cap: 503 when no runner
+	 * has an AWS slot, 429 {@code queue_full} when too many AWS jobs wait.
+	 */
+	@Transactional
+	public UUID enqueueAws(long userId, String exercise, String kind, String source, List<String> probes, int timeMs,
+			int memoryMb) {
+		if (!"AWS_CLI".equals(kind) && !"AWS_TF".equals(kind)) {
+			throw new IllegalArgumentException("not an AWS job kind: " + kind);
+		}
+		if (exercise == null || !exercise.contains(":") || catalog.find(exercise).isPresent()) {
+			throw new IllegalArgumentException("exercise must be namespaced, got " + exercise);
+		}
+		if (source == null || source.getBytes(StandardCharsets.UTF_8).length > MAX_EXTERNAL_SOURCE) {
+			throw new InvalidInputException("source is larger than " + MAX_EXTERNAL_SOURCE / 1024 + " KB");
+		}
+		checkUserLimits(userId);
+		long slots = jobs.onlineAwsSlots(limits.runnerTimeout());
+		if (slots == 0) {
+			throw new CodeRunException.RunnerUnavailable();
+		}
+		long queued = jobs.queuedAws();
+		if (queued >= limits.awsMaxQueued()) {
+			throw new CodeRunException.RateLimited("queue_full", "Too many AWS labs are waiting, try again shortly",
+					Math.max(15, 45 * queued / slots));
+		}
+		NewJob job = new NewJob(UUID.randomUUID(), userId, exercise, RunMode.SUBMIT, source, probes, timeMs, memoryMb,
+				(int) limits.outputBytes().toBytes(), kind);
+		jobs.insert(job);
+		return job.id();
+	}
+
+	/**
+	 * Where a queued AWS job stands: jobs ahead of it, online AWS slots, and an estimate of the wait from the mean run
+	 * time of the last day ({@code defaultRunMs} when nothing ran yet).
+	 */
+	public record AwsQueue(long position, long slots, long etaSeconds) {
+	}
+
+	@Transactional(readOnly = true)
+	public AwsQueue awsQueue(UUID id, String kind, long defaultRunMs) {
+		long position = jobs.position(id);
+		long slots = Math.max(1, jobs.onlineAwsSlots(limits.runnerTimeout()));
+		Long mean = jobs.averageRunMs(kind);
+		long runMs = mean == null || mean <= 0 ? defaultRunMs : mean;
+		// Rounds of the pool before this job starts, plus its own run.
+		long rounds = position / slots + 1;
+		return new AwsQueue(position, slots, Math.max(1, rounds * runMs / 1000));
+	}
+
 	/** A job queued by {@link #enqueue}: raw facts only. {@code position} is set while queued. */
 	public record ExternalRun(RunStatus status, long position, RawRun raw, String error) {
 	}
@@ -132,6 +185,21 @@ public class CodeRunService {
 
 	/** Per-user and global limits, under the per-user advisory lock (held until the transaction ends). */
 	private void checkLimits(long userId) {
+		checkUserLimits(userId);
+		long slots = jobs.onlineSlots(limits.runnerTimeout());
+		if (slots == 0) {
+			throw new CodeRunException.RunnerUnavailable();
+		}
+		long queued = jobs.queued();
+		if (queued >= limits.maxQueued()) {
+			// Roughly: the queue drains at one job per slot every ~10 s.
+			throw new CodeRunException.RateLimited("queue_full", "Too many runs are waiting, try again shortly",
+					Math.max(5, 10 * queued / slots));
+		}
+	}
+
+	/** One run in flight, per minute, per day: shared by code runs, incident labs and AWS labs. */
+	private void checkUserLimits(long userId) {
 		jobs.lockUser(userId);
 		CodeJobRepository.Usage usage = jobs.usage(userId);
 		if (usage.active() > 0) {
@@ -144,16 +212,6 @@ public class CodeRunService {
 		if (usage.lastDay() >= limits.perDay()) {
 			throw new CodeRunException.RateLimited("per_day", "At most " + limits.perDay() + " runs per 24 hours",
 					secondsUntil(usage.oldestInDay(), Duration.ofDays(1)));
-		}
-		long slots = jobs.onlineSlots(limits.runnerTimeout());
-		if (slots == 0) {
-			throw new CodeRunException.RunnerUnavailable();
-		}
-		long queued = jobs.queued();
-		if (queued >= limits.maxQueued()) {
-			// Roughly: the queue drains at one job per slot every ~10 s.
-			throw new CodeRunException.RateLimited("queue_full", "Too many runs are waiting, try again shortly",
-					Math.max(5, 10 * queued / slots));
 		}
 	}
 
@@ -197,7 +255,7 @@ public class CodeRunService {
 
 	@Transactional
 	public void housekeeping() {
-		jobs.failAbandoned(limits.queueTimeout());
+		jobs.failAbandoned(limits.queueTimeout(), limits.awsQueueTimeout());
 		jobs.purge(limits.retention());
 	}
 

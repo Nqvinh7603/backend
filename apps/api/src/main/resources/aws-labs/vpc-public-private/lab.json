@@ -1,0 +1,130 @@
+{
+  "order": 8,
+  "mode": "CLI",
+  "access": "PRO",
+  "level": "mid",
+  "minutes": 20,
+  "title": {
+    "vi": "VPC: subnet public/private và security group chỉ mở 443",
+    "en": "VPC: public/private subnets and a security group open on 443 only"
+  },
+  "summary": {
+    "vi": "Mạng tối thiểu cho một web app: public subnet ra Internet, private subnet không.",
+    "en": "The minimal network for a web app: the public subnet reaches the Internet, the private one does not."
+  },
+  "task": {
+    "vi": "Viết lệnh AWS CLI để:\n\n- Tạo VPC `10.0.0.0/16`, tag `Name` = `lab-vpc`.\n- Tạo subnet public `10.0.1.0/24` và subnet private `10.0.2.0/24` trong VPC đó.\n- Tạo internet gateway và gắn vào VPC.\n- Tạo route table có route `0.0.0.0/0` → internet gateway, gắn với subnet public (subnet private không có route này).\n- Tạo security group `web-sg` trong VPC, chỉ cho vào TCP `443` từ `0.0.0.0/0`.",
+    "en": "Write AWS CLI commands to:\n\n- Create the VPC `10.0.0.0/16`, tag `Name` = `lab-vpc`.\n- Create the public subnet `10.0.1.0/24` and the private subnet `10.0.2.0/24` in it.\n- Create an internet gateway and attach it to the VPC.\n- Create a route table with the route `0.0.0.0/0` → the internet gateway, associated with the public subnet (the private subnet has no such route).\n- Create the security group `web-sg` in the VPC that only allows inbound TCP `443` from `0.0.0.0/0`."
+  },
+  "hints": [
+    {
+      "vi": "Giữ ID trong biến: `vpc=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=lab-vpc}]' --query Vpc.VpcId --output text)`.",
+      "en": "Keep ids in variables: `vpc=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 --tag-specifications 'ResourceType=vpc,Tags=[{Key=Name,Value=lab-vpc}]' --query Vpc.VpcId --output text)`."
+    },
+    {
+      "vi": "`create-route-table`, `create-route --destination-cidr-block 0.0.0.0/0 --gateway-id $igw`, `associate-route-table --subnet-id $public`.",
+      "en": "`create-route-table`, `create-route --destination-cidr-block 0.0.0.0/0 --gateway-id $igw`, `associate-route-table --subnet-id $public`."
+    },
+    {
+      "vi": "Tên security group không được bắt đầu bằng `sg-`. Mở cổng: `authorize-security-group-ingress --protocol tcp --port 443 --cidr 0.0.0.0/0`.",
+      "en": "A security group name must not start with `sg-`. Open the port: `authorize-security-group-ingress --protocol tcp --port 443 --cidr 0.0.0.0/0`."
+    }
+  ],
+  "takeaway": {
+    "vi": "\"Public\" hay \"private\" không phải thuộc tính của subnet mà do route table: có route `0.0.0.0/0` ra internet gateway là public. Database và service nội bộ nằm ở private subnet; chúng ra Internet (nếu cần) qua NAT gateway. Security group là firewall có trạng thái ở cấp ENI: chỉ mở đúng cổng cần.",
+    "en": "\"Public\" or \"private\" is not a subnet property, it comes from the route table: a `0.0.0.0/0` route to an internet gateway makes it public. Databases and internal services live in private subnets and reach the Internet (when needed) through a NAT gateway. A security group is a stateful firewall on each ENI: open only the ports you need."
+  },
+  "probes": [
+    "aws ec2 describe-vpcs --filters Name=tag:Name,Values=lab-vpc --query 'Vpcs[].CidrBlock' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=lab-vpc --query 'Vpcs[0].VpcId' --output text)\naws ec2 describe-subnets --filters Name=vpc-id,Values=\"$vpc\" --query 'Subnets[].CidrBlock' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=lab-vpc --query 'Vpcs[0].VpcId' --output text)\naws ec2 describe-internet-gateways --filters Name=attachment.vpc-id,Values=\"$vpc\" --query 'InternetGateways[].InternetGatewayId' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=lab-vpc --query 'Vpcs[0].VpcId' --output text)\nsub=$(aws ec2 describe-subnets --filters Name=vpc-id,Values=\"$vpc\" Name=cidr-block,Values=10.0.1.0/24 --query 'Subnets[0].SubnetId' --output text)\naws ec2 describe-route-tables --filters Name=association.subnet-id,Values=\"$sub\" --query 'RouteTables[].Routes[]' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=lab-vpc --query 'Vpcs[0].VpcId' --output text)\nsub=$(aws ec2 describe-subnets --filters Name=vpc-id,Values=\"$vpc\" Name=cidr-block,Values=10.0.2.0/24 --query 'Subnets[0].SubnetId' --output text)\naws ec2 describe-route-tables --filters Name=association.subnet-id,Values=\"$sub\" --query 'RouteTables[].Routes[]' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=lab-vpc --query 'Vpcs[0].VpcId' --output text)\naws ec2 describe-security-groups --filters Name=vpc-id,Values=\"$vpc\" Name=group-name,Values=web-sg --query 'SecurityGroups[0].IpPermissions' --output json"
+  ],
+  "checks": [
+    {
+      "id": "vpc",
+      "probe": 1,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "10.0.0.0/16",
+      "title": { "vi": "VPC lab-vpc là 10.0.0.0/16", "en": "VPC lab-vpc is 10.0.0.0/16" },
+      "explain": { "vi": "Không thấy VPC có tag `Name` = `lab-vpc` với CIDR `10.0.0.0/16`.", "en": "No VPC tagged `Name` = `lab-vpc` with CIDR `10.0.0.0/16`." }
+    },
+    {
+      "id": "public-subnet",
+      "probe": 2,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "10.0.1.0/24",
+      "title": { "vi": "Có subnet 10.0.1.0/24", "en": "Subnet 10.0.1.0/24 exists" },
+      "explain": { "vi": "Thiếu subnet public `10.0.1.0/24` trong `lab-vpc`.", "en": "No public subnet `10.0.1.0/24` in `lab-vpc`." }
+    },
+    {
+      "id": "private-subnet",
+      "probe": 2,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "10.0.2.0/24",
+      "title": { "vi": "Có subnet 10.0.2.0/24", "en": "Subnet 10.0.2.0/24 exists" },
+      "explain": { "vi": "Thiếu subnet private `10.0.2.0/24` trong `lab-vpc`.", "en": "No private subnet `10.0.2.0/24` in `lab-vpc`." }
+    },
+    {
+      "id": "igw",
+      "probe": 3,
+      "path": "",
+      "op": "EXISTS",
+      "title": { "vi": "Internet gateway gắn vào VPC", "en": "An internet gateway is attached" },
+      "explain": { "vi": "Chưa có internet gateway gắn vào `lab-vpc`.", "en": "No internet gateway is attached to `lab-vpc`." }
+    },
+    {
+      "id": "public-route",
+      "probe": 4,
+      "path": "GatewayId",
+      "op": "MATCHES",
+      "value": "^igw-",
+      "title": { "vi": "Subnet public có route ra internet gateway", "en": "The public subnet routes to the internet gateway" },
+      "explain": {
+        "vi": "Subnet `10.0.1.0/24` chưa gắn route table có route `0.0.0.0/0` → `igw-…`: nó chưa thật sự là public.",
+        "en": "Subnet `10.0.1.0/24` has no route table with `0.0.0.0/0` → `igw-…`: it is not really public."
+      }
+    },
+    {
+      "id": "private-no-igw",
+      "probe": 5,
+      "path": "GatewayId",
+      "op": "NONE_MATCH",
+      "value": "^igw-",
+      "title": { "vi": "Subnet private không ra thẳng Internet", "en": "The private subnet has no direct Internet route" },
+      "explain": {
+        "vi": "Subnet `10.0.2.0/24` đang có route ra internet gateway, tức là public.",
+        "en": "Subnet `10.0.2.0/24` routes to the internet gateway, which makes it public."
+      }
+    },
+    {
+      "id": "sg-443",
+      "probe": 6,
+      "path": "FromPort",
+      "op": "EQUALS",
+      "value": "443",
+      "title": { "vi": "web-sg chỉ mở cổng 443", "en": "web-sg opens port 443 only" },
+      "explain": {
+        "vi": "Không thấy `web-sg` trong `lab-vpc`, hoặc có rule mở cổng khác 443.",
+        "en": "No `web-sg` in `lab-vpc`, or a rule opens a port other than 443."
+      }
+    },
+    {
+      "id": "sg-443-to",
+      "probe": 6,
+      "path": "ToPort",
+      "op": "EQUALS",
+      "value": "443",
+      "title": { "vi": "Không mở dải cổng", "en": "No port range" },
+      "explain": {
+        "vi": "`ToPort` phải là 443: một rule `FromPort` 443 – `ToPort` 8443 mở cả dải.",
+        "en": "`ToPort` must be 443: a rule from 443 to 8443 opens a whole range."
+      }
+    }
+  ]
+}

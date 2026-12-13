@@ -1,0 +1,76 @@
+{
+  "order": 1,
+  "mode": "CLI",
+  "access": "FREE",
+  "level": "junior",
+  "minutes": 10,
+  "title": {
+    "vi": "S3: bật versioning và chặn truy cập public",
+    "en": "S3: turn on versioning and block public access"
+  },
+  "summary": {
+    "vi": "Tạo bucket cho file tĩnh, giữ mọi phiên bản object, không cho ai mở public.",
+    "en": "Create a bucket for static files, keep every object version, and let nobody make it public."
+  },
+  "task": {
+    "vi": "Viết lệnh AWS CLI để:\n\n- Tạo bucket `sr-lab-assets`.\n- Bật versioning cho bucket.\n- Bật đủ 4 cờ của Block Public Access: `BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, `RestrictPublicBuckets`.\n\nSandbox đã trỏ sẵn AWS CLI vào AWS giả lập (region `us-east-1`), không cần khoá hay `--endpoint-url`.",
+    "en": "Write AWS CLI commands to:\n\n- Create the bucket `sr-lab-assets`.\n- Turn on versioning for it.\n- Turn on all 4 Block Public Access flags: `BlockPublicAcls`, `IgnorePublicAcls`, `BlockPublicPolicy`, `RestrictPublicBuckets`.\n\nThe sandbox already points the AWS CLI at the emulator (region `us-east-1`): no keys, no `--endpoint-url`."
+  },
+  "hints": [
+    {
+      "vi": "Versioning: `aws s3api put-bucket-versioning --versioning-configuration Status=Enabled`.",
+      "en": "Versioning: `aws s3api put-bucket-versioning --versioning-configuration Status=Enabled`."
+    },
+    {
+      "vi": "Block Public Access: `aws s3api put-public-access-block --public-access-block-configuration BlockPublicAcls=true,...` (đủ 4 cờ).",
+      "en": "Block Public Access: `aws s3api put-public-access-block --public-access-block-configuration BlockPublicAcls=true,...` (all 4 flags)."
+    }
+  ],
+  "takeaway": {
+    "vi": "Vì sao bật versioning: xoá nhầm hay ghi đè vẫn lấy lại được bản cũ; đi kèm lifecycle để xoá bản cũ sau N ngày, kẻo tốn tiền. Block Public Access là chốt chặn cuối: dù ai đó gắn policy public, S3 vẫn chặn.",
+    "en": "Why versioning: an accidental delete or overwrite can be undone; pair it with a lifecycle rule that expires old versions, or storage keeps growing. Block Public Access is the last guard: even if someone attaches a public policy, S3 still blocks it."
+  },
+  "probes": [
+    "aws s3api list-buckets --query 'Buckets[].Name' --output json",
+    "aws s3api get-bucket-versioning --bucket sr-lab-assets --output json",
+    "aws s3api get-public-access-block --bucket sr-lab-assets --output json"
+  ],
+  "checks": [
+    {
+      "id": "bucket",
+      "probe": 1,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "sr-lab-assets",
+      "title": { "vi": "Có bucket sr-lab-assets", "en": "Bucket sr-lab-assets exists" },
+      "explain": {
+        "vi": "Không thấy bucket. Kiểm tra lệnh `create-bucket` và đúng tên `sr-lab-assets`.",
+        "en": "No such bucket. Check `create-bucket` and the exact name `sr-lab-assets`."
+      }
+    },
+    {
+      "id": "versioning",
+      "probe": 2,
+      "path": "Status",
+      "op": "EQUALS",
+      "value": "Enabled",
+      "title": { "vi": "Versioning đang bật", "en": "Versioning is enabled" },
+      "explain": {
+        "vi": "Versioning chưa ở trạng thái `Enabled`. Bucket mới mặc định không có versioning.",
+        "en": "Versioning is not `Enabled`. A new bucket has no versioning by default."
+      }
+    },
+    {
+      "id": "public-block",
+      "probe": 3,
+      "path": "PublicAccessBlockConfiguration.*",
+      "op": "EQUALS",
+      "value": "true",
+      "title": { "vi": "Đủ 4 cờ Block Public Access", "en": "All 4 Block Public Access flags" },
+      "explain": {
+        "vi": "Cả 4 cờ phải là `true`. Thiếu một cờ là còn đường để object bị mở public (qua ACL hoặc bucket policy).",
+        "en": "All 4 flags must be `true`. One missing flag leaves a way to make objects public (through an ACL or a bucket policy)."
+      }
+    }
+  ]
+}

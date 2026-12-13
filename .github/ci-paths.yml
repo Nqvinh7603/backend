@@ -25,3 +25,11 @@ runner:
   - ".github/workflows/platform.yml"
   - ".github/ci-paths.yml"
   - ".github/scripts/**"
+# Image sandbox của AWS lab (aws-emulator + AWS CLI + Terraform, ~2.7 GB): tag theo khoá nội dung các file này, chỉ build lại
+# khi chúng đổi (job aws-sandbox-image). Script thử ở apps/aws-sandbox/test không làm build lại.
+aws-sandbox:
+  - "apps/aws-sandbox/Dockerfile"
+  - "apps/aws-sandbox/.dockerignore"
+  - "apps/aws-sandbox/worker.sh"
+  - "apps/aws-sandbox/config.toml"
+  - "apps/aws-sandbox/tf/**"

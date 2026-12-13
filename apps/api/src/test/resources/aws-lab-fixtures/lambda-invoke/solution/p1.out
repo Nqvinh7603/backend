@@ -1,0 +1,38 @@
+{
+    "FunctionName": "add-one",
+    "FunctionArn": "arn:aws:lambda:us-east-1:000000000000:function:add-one",
+    "Runtime": "python3.12",
+    "Role": "arn:aws:iam::000000000000:role/lambda-basic",
+    "Handler": "app.handler",
+    "CodeSize": 220,
+    "Description": "",
+    "Timeout": 3,
+    "MemorySize": 128,
+    "LastModified": "2026-12-13T10:45:51.260+0000",
+    "CodeSha256": "3PPLohsDtE+PzvUQ6Ee0PQ2pG8VXdKGmh4bF9YKqV5Y=",
+    "Version": "$LATEST",
+    "TracingConfig": {
+        "Mode": "PassThrough"
+    },
+    "RevisionId": "74ca75a0-e7d4-4e4b-a3d7-6024bc29bbf0",
+    "State": "Active",
+    "LastUpdateStatus": "Successful",
+    "PackageType": "Zip",
+    "Architectures": [
+        "x86_64"
+    ],
+    "EphemeralStorage": {
+        "Size": 512
+    },
+    "SnapStart": {
+        "ApplyOn": "None",
+        "OptimizationStatus": "Off"
+    },
+    "RuntimeVersionConfig": {
+        "RuntimeVersionArn": "arn:aws:lambda:us-east-1::runtime:42f2b28d8258c41a63374ac4365007738900f66a9b62a7eb1a2041a2e091d41b"
+    },
+    "LoggingConfig": {
+        "LogFormat": "Text",
+        "LogGroup": "/aws/lambda/add-one"
+    }
+}

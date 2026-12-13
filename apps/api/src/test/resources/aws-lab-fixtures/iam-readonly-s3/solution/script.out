@@ -1,0 +1,25 @@
+{
+    "User": {
+        "Path": "/",
+        "UserName": "report-bot",
+        "UserId": "AIDABGXEQES5NRCCJJWAN",
+        "Arn": "arn:aws:iam::000000000000:user/report-bot",
+        "CreateDate": "2026-12-13T10:45:33.325000+00:00",
+        "Tags": []
+    }
+}
+{
+    "Policy": {
+        "PolicyName": "ReportsReadOnly",
+        "PolicyId": "ANPABGXEQES5NRCCJJWAN",
+        "Arn": "arn:aws:iam::000000000000:policy/ReportsReadOnly",
+        "Path": "/",
+        "DefaultVersionId": "v1",
+        "AttachmentCount": 0,
+        "PermissionsBoundaryUsageCount": 0,
+        "IsAttachable": true,
+        "CreateDate": "2026-12-13T10:45:34.380000+00:00",
+        "UpdateDate": "2026-12-13T10:45:34.380000+00:00",
+        "Tags": []
+    }
+}

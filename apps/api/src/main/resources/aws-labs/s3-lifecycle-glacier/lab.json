@@ -1,0 +1,98 @@
+{
+  "order": 2,
+  "mode": "CLI",
+  "access": "PRO",
+  "level": "junior",
+  "minutes": 10,
+  "title": {
+    "vi": "S3 lifecycle: log cũ sang Glacier sau 30 ngày",
+    "en": "S3 lifecycle: old logs to Glacier after 30 days"
+  },
+  "summary": {
+    "vi": "Giảm tiền lưu log: chuyển sang lớp lưu trữ rẻ, rồi tự xoá sau một năm.",
+    "en": "Cut log storage cost: move to a cheap storage class, then delete after a year."
+  },
+  "task": {
+    "vi": "Viết lệnh AWS CLI để:\n\n- Tạo bucket `sr-lab-logs`.\n- Thêm một lifecycle rule (đang bật) cho các object có prefix `logs/`:\n  - chuyển sang `GLACIER` sau 30 ngày,\n  - xoá sau 365 ngày.",
+    "en": "Write AWS CLI commands to:\n\n- Create the bucket `sr-lab-logs`.\n- Add one enabled lifecycle rule for objects under the prefix `logs/`:\n  - move them to `GLACIER` after 30 days,\n  - delete them after 365 days."
+  },
+  "hints": [
+    {
+      "vi": "Lệnh: `aws s3api put-bucket-lifecycle-configuration --bucket sr-lab-logs --lifecycle-configuration '<JSON>'`.",
+      "en": "Command: `aws s3api put-bucket-lifecycle-configuration --bucket sr-lab-logs --lifecycle-configuration '<JSON>'`."
+    },
+    {
+      "vi": "Một rule gồm `ID`, `Status`, `Filter` (`{\"Prefix\": \"logs/\"}`), `Transitions` (`Days`, `StorageClass`) và `Expiration` (`Days`).",
+      "en": "A rule has `ID`, `Status`, `Filter` (`{\"Prefix\": \"logs/\"}`), `Transitions` (`Days`, `StorageClass`) and `Expiration` (`Days`)."
+    }
+  ],
+  "takeaway": {
+    "vi": "Lifecycle là cách rẻ nhất để không trả tiền S3 Standard cho dữ liệu ít đọc. Glacier rẻ hơn nhiều nhưng lấy ra mất phút tới giờ và tính phí truy xuất, nên chỉ hợp với log và bản lưu trữ, không hợp với file người dùng mở hằng ngày.",
+    "en": "Lifecycle rules are the cheapest way to stop paying S3 Standard prices for data nobody reads. Glacier costs far less but takes minutes to hours to restore and charges for retrieval: fine for logs and archives, not for files users open every day."
+  },
+  "probes": [
+    "aws s3api get-bucket-lifecycle-configuration --bucket sr-lab-logs --output json"
+  ],
+  "checks": [
+    {
+      "id": "enabled",
+      "probe": 1,
+      "path": "Rules.*.Status",
+      "op": "CONTAINS",
+      "value": "Enabled",
+      "title": { "vi": "Có lifecycle rule đang bật", "en": "An enabled lifecycle rule exists" },
+      "explain": {
+        "vi": "Không có rule nào ở trạng thái `Enabled` (hoặc bucket chưa có lifecycle).",
+        "en": "No rule is `Enabled` (or the bucket has no lifecycle configuration)."
+      }
+    },
+    {
+      "id": "prefix",
+      "probe": 1,
+      "path": "Rules.*.Filter.Prefix",
+      "op": "CONTAINS",
+      "value": "logs/",
+      "title": { "vi": "Rule chỉ áp cho prefix logs/", "en": "The rule applies to the logs/ prefix" },
+      "explain": {
+        "vi": "Rule cần `Filter` với `Prefix` là `logs/`. Không có filter thì rule áp cho mọi object trong bucket.",
+        "en": "The rule needs a `Filter` with `Prefix` `logs/`. Without a filter it applies to every object in the bucket."
+      }
+    },
+    {
+      "id": "glacier",
+      "probe": 1,
+      "path": "Rules.*.Transitions.*.StorageClass",
+      "op": "CONTAINS",
+      "value": "GLACIER",
+      "title": { "vi": "Chuyển sang GLACIER", "en": "Transition to GLACIER" },
+      "explain": {
+        "vi": "Thiếu transition sang `GLACIER`.",
+        "en": "No transition to `GLACIER`."
+      }
+    },
+    {
+      "id": "after-30",
+      "probe": 1,
+      "path": "Rules.*.Transitions.*.Days",
+      "op": "CONTAINS",
+      "value": "30",
+      "title": { "vi": "Sau 30 ngày", "en": "After 30 days" },
+      "explain": {
+        "vi": "Transition phải ở mốc 30 ngày.",
+        "en": "The transition must happen at 30 days."
+      }
+    },
+    {
+      "id": "expire-365",
+      "probe": 1,
+      "path": "Rules.*.Expiration.Days",
+      "op": "CONTAINS",
+      "value": "365",
+      "title": { "vi": "Xoá sau 365 ngày", "en": "Expire after 365 days" },
+      "explain": {
+        "vi": "Thiếu `Expiration` 365 ngày: log sẽ nằm trong Glacier mãi.",
+        "en": "No 365-day `Expiration`: the logs would stay in Glacier forever."
+      }
+    }
+  ]
+}
