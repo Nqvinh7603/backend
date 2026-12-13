@@ -32,6 +32,10 @@ public abstract class RedisIntegrationSupport extends IntegrationTestSupport {
 		registry.add("app.redis.url", () -> "redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
 		registry.add("app.redis.password", () -> REDIS_PASSWORD);
 		registry.add("app.redis.open-for", () -> "1s");
+		// Generous budgets: a busy CI runner can take over the production 500 ms / 200 ms, and one slow connect or
+		// command opens the breaker and silently moves a test onto the in-memory fallbacks.
+		registry.add("app.redis.connect-timeout", () -> "5s");
+		registry.add("app.redis.command-timeout", () -> "2s");
 	}
 
 	/** Opens the user's live stream (async request kept open); its body grows as events arrive. */
@@ -52,9 +56,13 @@ public abstract class RedisIntegrationSupport extends IntegrationTestSupport {
 		Awaitility.await().atMost(Duration.ofSeconds(5)).until(() -> body(stream).contains("event:" + type + "\n"));
 	}
 
-	/** Waits for Redis to be usable (the client connects in the background at startup). */
+	/**
+	 * Waits for Redis to be fully usable: the client connects in the background at startup, and again each time a
+	 * cached (paused) Spring context is reused. The command connection comes up before the pub/sub one, so waiting for
+	 * {@code available()} alone lets a test start while a failing pub/sub connect can still open the breaker.
+	 */
 	protected static void awaitRedis(com.vinhnq.api.shared.redis.RedisGateway redis) {
-		Awaitility.await().atMost(Duration.ofSeconds(10)).until(redis::available);
+		Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> redis.available() && redis.subscribed());
 	}
 
 }
