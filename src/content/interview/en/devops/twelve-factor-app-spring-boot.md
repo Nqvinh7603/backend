@@ -3,7 +3,7 @@ status: hidden
 title: "What is the Twelve-Factor App? How do config and stateless processes apply to Spring Boot?"
 level: mid
 access: pro
-order: 740
+order: 940
 subtopic: delivery
 tags: [twelve-factor, cloud-native, config]
 posts: [twelve-factor-app, kubernetes-cho-backend-dev]

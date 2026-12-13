@@ -3,7 +3,7 @@ status: hidden
 title: "Khách báo website không vào được: bạn gỡ từng lớp bằng curl -v, ss, traceroute và openssl thế nào?"
 level: senior
 access: pro
-order: 1230
+order: 1630
 subtopic: net-debug
 tags: [networking, troubleshooting, linux, nginx, incident]
 posts: [go-loi-mang-dig-curl-ss-openssl]

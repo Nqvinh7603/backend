@@ -3,7 +3,7 @@ status: hidden
 title: "Ansible là gì: inventory, playbook, idempotent, và khác gì script Bash hay Terraform?"
 level: mid
 access: pro
-order: 1120
+order: 1520
 subtopic: iac
 tags: [ansible, configuration-management, terraform, automation]
 posts: []

@@ -3,7 +3,7 @@ status: hidden
 title: "Terraform và IaC để làm gì? State file là gì, plan và apply làm gì?"
 level: mid
 access: pro
-order: 1110
+order: 1510
 subtopic: iac
 tags: [aws, terraform, iac]
 related: [ci-cd-pipeline-stages-spring-boot]

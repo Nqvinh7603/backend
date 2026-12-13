@@ -3,7 +3,7 @@ status: hidden
 title: "Đã đổi bản ghi DNS mà server vẫn gọi tới IP cũ: kiểm tra bằng dig, /etc/hosts và TTL thế nào?"
 level: mid
 access: pro
-order: 1210
+order: 1610
 subtopic: net-debug
 tags: [dns, linux, networking, troubleshooting]
 posts: [go-loi-mang-dig-curl-ss-openssl]

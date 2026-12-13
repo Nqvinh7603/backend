@@ -3,7 +3,7 @@ status: hidden
 title: "Distributed tracing hoạt động thế nào: trace, span và context được truyền giữa các service ra sao?"
 level: mid
 access: pro
-order: 630
+order: 730
 subtopic: observability
 tags: [observability, tracing, opentelemetry]
 posts: [distributed-tracing-opentelemetry]

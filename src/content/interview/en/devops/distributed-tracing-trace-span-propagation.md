@@ -3,7 +3,7 @@ status: hidden
 title: "How does distributed tracing work: traces, spans, and how context propagates between services?"
 level: mid
 access: pro
-order: 630
+order: 730
 subtopic: observability
 tags: [observability, tracing, opentelemetry]
 posts: [distributed-tracing-opentelemetry]

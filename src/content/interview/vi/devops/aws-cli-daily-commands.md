@@ -3,7 +3,7 @@ status: hidden
 title: "AWS CLI: những lệnh nào bạn thực sự dùng hằng ngày, và đăng nhập thế nào cho an toàn?"
 level: junior
 access: pro
-order: 850
+order: 1250
 subtopic: aws
 tags: [aws, aws-cli, s3, ec2]
 posts: []

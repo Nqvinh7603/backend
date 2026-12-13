@@ -3,7 +3,7 @@ status: hidden
 title: "You changed a DNS record but the server still calls the old IP: how do you check with dig, /etc/hosts and TTL?"
 level: mid
 access: pro
-order: 1210
+order: 1610
 subtopic: net-debug
 tags: [dns, linux, networking, troubleshooting]
 posts: [go-loi-mang-dig-curl-ss-openssl]

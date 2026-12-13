@@ -2,7 +2,7 @@
 title: "Vì sao nên ghim GitHub Action bên thứ ba theo commit SHA thay vì `@v4`?"
 level: mid
 access: pro
-order: 780
+order: 970
 subtopic: delivery
 tags: [github-actions, supply-chain, ci, security]
 posts: [ci-cd-pipeline-cho-backend]

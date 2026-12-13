@@ -3,8 +3,8 @@ status: hidden
 title: "Pod Spring Boot bị CrashLoopBackOff hoặc restart với exit code 137. Bạn điều tra thế nào?"
 level: senior
 access: pro
-order: 610
-subtopic: kubernetes
+order: 650
+subtopic: k8s-ops
 tags: [kubernetes, debugging, jvm, oom]
 posts: [kubernetes-cho-backend-dev, docker-cho-spring-boot]
 related: [kubernetes-requests-limits-jvm-hpa, kubernetes-readiness-liveness-probes, dockerfile-spring-boot-best-practices, jvm-rss-vs-xmx-kubernetes-memory]

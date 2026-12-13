@@ -3,7 +3,7 @@ status: hidden
 title: "Đặt CloudFront trước S3 và ALB thế nào? OAC là gì, cache key chọn ra sao, và vì sao invalidation không phải cách deploy?"
 level: mid
 access: pro
-order: 1040
+order: 1440
 subtopic: aws-deep
 tags: [aws, cloudfront, cdn, s3, caching]
 posts: []

@@ -3,7 +3,7 @@ status: hidden
 title: "PostgreSQL backups: how does pg_dump differ from pg_basebackup, and how do you restore to exactly 10:41, just before an accidental delete (PITR)?"
 level: senior
 access: pro_only
-order: 1340
+order: 1740
 subtopic: db-ops
 tags: [postgresql, backup, pitr, wal, disaster-recovery]
 posts: [backup-restore-postgresql-khoi-phuc-duoc]

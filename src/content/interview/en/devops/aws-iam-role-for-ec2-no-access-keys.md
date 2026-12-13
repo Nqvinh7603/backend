@@ -3,7 +3,7 @@ status: hidden
 title: "How does an app on EC2 get permission to read S3 without access keys in the code?"
 level: mid
 access: pro
-order: 880
+order: 1280
 subtopic: aws
 tags: [aws, iam, security, ec2]
 related: [secrets-management-ci-kubernetes, aws-iam-user-role-policy]

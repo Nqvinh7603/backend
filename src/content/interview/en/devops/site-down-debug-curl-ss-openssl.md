@@ -3,7 +3,7 @@ status: hidden
 title: "A client says the website is down: how do you work through the layers with curl -v, ss, traceroute and openssl?"
 level: senior
 access: pro
-order: 1230
+order: 1630
 subtopic: net-debug
 tags: [networking, troubleshooting, linux, nginx, incident]
 posts: [go-loi-mang-dig-curl-ss-openssl]

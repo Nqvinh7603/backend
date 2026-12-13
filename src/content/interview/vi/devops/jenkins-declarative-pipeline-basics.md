@@ -3,8 +3,8 @@ status: hidden
 title: "Jenkinsfile kiểu declarative gồm những gì: agent, stages, credentials và bước duyệt tay?"
 level: mid
 access: pro
-order: 790
-subtopic: delivery
+order: 1050
+subtopic: ci-servers
 tags: [jenkins, ci-cd, pipeline]
 posts: [ci-cd-pipeline-cho-backend]
 related: [gitlab-ci-spring-boot-pipeline, gitlab-ci-vs-github-actions-vs-jenkins, secret-committed-to-repo]
