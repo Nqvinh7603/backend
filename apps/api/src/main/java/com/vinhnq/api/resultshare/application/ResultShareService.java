@@ -94,6 +94,25 @@ public class ResultShareService {
 		return ResultShare.isId(id) ? shares.find(id) : Optional.empty();
 	}
 
+	/** The card existed and its owner deleted it (the page says so instead of 404). */
+	@Transactional(readOnly = true)
+	public boolean isDeleted(String id) {
+		return ResultShare.isId(id) && shares.isDeleted(id);
+	}
+
+	@Transactional(readOnly = true)
+	public boolean isOwner(String id, long userId) {
+		return ResultShare.isId(id) && shares.isOwner(id, userId);
+	}
+
+	/** The owner deletes their card; anyone else (or an unknown / already deleted card) gets 404. */
+	@Transactional
+	public void delete(String id, long userId) {
+		if (!ResultShare.isId(id) || !shares.delete(id, userId, clock.instant())) {
+			throw new NotFoundException("No such shared result");
+		}
+	}
+
 	/** A visitor opened the page (the web proxy reports it with its guest key): share_viewed, detail = kind. */
 	public boolean viewed(String id, String guestKey) {
 		return find(id).map(s -> funnel.recordGuest(guestKey, FunnelEvent.SHARE_VIEWED, s.kind().key()))

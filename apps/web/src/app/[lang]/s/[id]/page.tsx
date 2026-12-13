@@ -6,9 +6,10 @@ import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import type { LevelTestArea } from "@/features/level-test/scoring";
 import { levelTestStrings } from "@/features/level-test/strings";
-import { resultCardStrings, shareCtaPath, shareHeadline, shareImagePath, shareLevelLabel, shareLinkPath, sharePagePath, type ResultShare, type ShareArea } from "@/features/share/result-card";
-import { getResultShare } from "@/features/share/server/result-api";
+import { isFreeLevelCard, resultCardStrings, shareCtaPath, shareDeletedCtaPath, shareHeadline, shareImagePath, shareLevelLabel, shareLevelTestPath, shareLinkPath, sharePagePath, type ResultShare, type ShareArea } from "@/features/share/result-card";
+import { getResultShare, SHARE_DELETED } from "@/features/share/server/result-api";
 import { ShareActions } from "@/features/share/share-actions";
+import { ShareOwnerDelete } from "@/features/share/share-owner-delete";
 import { isLocale, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 
@@ -16,6 +17,8 @@ import { absoluteUrl } from "@/lib/seo";
 // trình độ (cấp độ, điểm, điểm từng mảng nếu là bài Pro). Không có bài làm, email hay tên thật (trừ khi người chia sẻ đồng
 // ý, dạng "Duy N."). og:image là /card/s/<mã> (1200×630). Không lập chỉ mục. Không dựng sẵn thẻ nào: dựng một mã không hợp
 // lệ (luôn 404) cho Cache Components; thẻ thật render lần đầu khi có người mở rồi cache 5 phút (getResultShare).
+// Chủ nhân xoá thẻ thì trang ghi "Thẻ này đã được chủ nhân xoá" kèm lời mời thử AI chấm. Thẻ Kiểm tra trình độ bản miễn
+// phí chỉ có mảng yếu nhất (giữ bảng điểm từng mảng cho Pro) và có thêm lời mời "Bạn yếu nhất phần nào?" ngay dưới thẻ.
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams() {
@@ -28,6 +31,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/s/[id]">):
   const share = await getResultShare(id);
   if (!share) return { robots: { index: false } };
   const t = resultCardStrings(lang);
+  if (share === SHARE_DELETED) return { title: t.deletedTitle, robots: { index: false, follow: true } };
   const title = shareHeadline(lang, share);
   const description = share.aiGrade ? `${share.aiGrade.title} · ${t.aiLead}` : t.levelLead;
   const image = absoluteUrl(shareImagePath(id));
@@ -47,6 +51,7 @@ export default async function ResultSharePage({ params }: PageProps<"/[lang]/s/[
   const share = await getResultShare(id);
   if (!share) notFound();
   const t = resultCardStrings(lang);
+  if (share === SHARE_DELETED) return <DeletedCard locale={lang} />;
   return (
     <PageBody className="max-w-[40rem]">
       <article className="mt-6 border border-border bg-card p-6 sm:mt-10 sm:p-8">
@@ -61,7 +66,36 @@ export default async function ResultSharePage({ params }: PageProps<"/[lang]/s/[
           </Link>
         </Button>
       </article>
-      <ShareActions locale={lang} url={absoluteUrl(shareLinkPath(lang, id))} image={shareImagePath(id)} fileName={`steelreed-${id}.png`} className="mt-4" />
+      {isFreeLevelCard(share) && (
+        <Link href={shareLevelTestPath(lang)} className="group mt-3 flex min-w-0 items-center justify-between gap-3 border border-border bg-card px-5 py-4 transition-colors duration-200 hover:border-primary/50">
+          <span className="min-w-0 text-ui text-foreground">
+            <span className="font-semibold">{t.weakQuestion}</span> <span className="text-muted-foreground">{t.weakCta}</span>
+          </span>
+          <ArrowRight className="size-4 shrink-0 text-primary" aria-hidden />
+        </Link>
+      )}
+      <ShareActions locale={lang} url={absoluteUrl(shareLinkPath(lang, id))} image={shareImagePath(id)} fileName={`steelreed-${id}.png`} className="mt-4">
+        <ShareOwnerDelete locale={lang} id={id} />
+      </ShareActions>
+    </PageBody>
+  );
+}
+
+// Chủ nhân đã xoá thẻ: không còn kết quả, chỉ một lời mời thử AI chấm.
+function DeletedCard({ locale }: { locale: Locale }) {
+  const t = resultCardStrings(locale);
+  return (
+    <PageBody className="max-w-[40rem]">
+      <article className="mt-6 border border-border bg-card p-6 sm:mt-10 sm:p-8">
+        <h1 className="text-subhead text-balance text-foreground">{t.deletedTitle}</h1>
+        <p className="mt-3 max-w-prose text-body text-muted-foreground">{t.deletedBody}</p>
+        <Button asChild size="lg" className="mt-5 max-sm:w-full">
+          <Link href={shareDeletedCtaPath(locale)}>
+            {t.deletedCta}
+            <ArrowRight />
+          </Link>
+        </Button>
+      </article>
     </PageBody>
   );
 }

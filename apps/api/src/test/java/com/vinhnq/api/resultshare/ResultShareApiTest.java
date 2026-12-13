@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -172,6 +173,56 @@ class ResultShareApiTest extends IntegrationTestSupport {
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(guest)).andExpect(status().isNoContent());
 		assertThat(guestRows("share_viewed")).isEqualTo(before + 1);
+	}
+
+	// --- delete ---------------------------------------------------------------------------------------------
+
+	@Test
+	void givenMyCard_whenIDeleteIt_thenTheCardIsGoneWithNothingLeftAndICanShareAgain() throws Exception {
+		AppUser member = gradedMember();
+		jdbc.update("update app_user set name = 'Nguyễn Phương Duy' where id = ?", member.id());
+		String session = gradeQuestion(member);
+		String id = JsonPath.read(share(member, aiBody(session, 0, true)).andReturn().getResponse().getContentAsString(),
+				"$.id");
+		mvc.perform(get("/api/shares/{id}/mine", id).with(signedInAs(member)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.mine").value(true));
+
+		mvc.perform(delete("/api/shares/{id}", id).with(signedInAs(member)).with(xsrf()))
+			.andExpect(status().isNoContent());
+
+		String gone = mvc.perform(get("/api/shares/{id}", id))
+			.andExpect(status().isGone())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		assertThat(gone).doesNotContain("Duy", prefix);
+		assertThat(jdbc.queryForObject("select payload::text from result_share where id = ?", String.class, id))
+			.isEqualTo("{}");
+		mvc.perform(get("/api/shares/{id}/mine", id).with(signedInAs(member))).andExpect(jsonPath("$.mine").value(false));
+		mvc.perform(delete("/api/shares/{id}", id).with(signedInAs(member)).with(xsrf()))
+			.andExpect(status().isNotFound());
+		String again = JsonPath.read(share(member, aiBody(session, 0, true)).andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getContentAsString(), "$.id");
+		assertThat(again).isNotEqualTo(id);
+	}
+
+	@Test
+	void givenSomeoneElsesCard_whenDeletedByAnotherMemberOrAGuest_then404Or401AndTheCardStays() throws Exception {
+		AppUser owner = gradedMember();
+		AppUser other = existingUser();
+		String id = JsonPath.read(share(owner, aiBody(gradeQuestion(owner), 0, false)).andReturn()
+			.getResponse()
+			.getContentAsString(), "$.id");
+		mvc.perform(get("/api/shares/{id}/mine", id).with(signedInAs(other))).andExpect(jsonPath("$.mine").value(false));
+		mvc.perform(delete("/api/shares/{id}", id).with(signedInAs(other)).with(xsrf()))
+			.andExpect(status().isNotFound());
+		mvc.perform(delete("/api/shares/{id}", id).with(xsrf())).andExpect(status().isUnauthorized());
+		mvc.perform(delete("/api/shares/{id}", "aaaaaaaaaaaaaaaa").with(signedInAs(other)).with(xsrf()))
+			.andExpect(status().isNotFound());
+		mvc.perform(get("/api/shares/{id}", id)).andExpect(status().isOk());
 	}
 
 	// --- level test -----------------------------------------------------------------------------------------

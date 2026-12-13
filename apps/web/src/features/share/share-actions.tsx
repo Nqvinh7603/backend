@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Download, Link2 } from "lucide-react";
+import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { Locale } from "@/lib/i18n";
@@ -14,7 +15,7 @@ const strings = {
 
 // Hai nút của thẻ kết quả: chép link (kèm ?ref=share) và tải ảnh 1200×630 (Threads cần ảnh để đăng). `url` tuyệt đối,
 // `image` cùng origin nên thuộc tính download tải thẳng về máy.
-export function ShareActions({ locale, url, image, fileName, className }: { locale: Locale; url: string; image: string; fileName: string; className?: string }) {
+export function ShareActions({ locale, url, image, fileName, className, children }: { locale: Locale; url: string; image: string; fileName: string; className?: string; children?: ReactNode }) {
   const t = strings[locale];
   const { isCopied, copy } = useCopy();
   return (
@@ -29,6 +30,7 @@ export function ShareActions({ locale, url, image, fileName, className }: { loca
           {t.download}
         </a>
       </Button>
+      {children}
     </div>
   );
 }
