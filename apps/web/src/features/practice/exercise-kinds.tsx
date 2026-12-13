@@ -55,11 +55,12 @@ export function ExerciseKindsView({ locale, header, projectLink, code, rail, pro
   const showProject = tab === null || tab === "project";
   return (
     <>
-      <div className="flex max-w-[60rem] flex-wrap items-end justify-between gap-x-6 gap-y-2 @min-[64rem]:col-start-1 @min-[64rem]:max-w-none">
+      {/* self-start: tên trang và hàng tab không bao giờ giãn theo hàng lưới (gạch chân tab nằm ở đáy khung nav). */}
+      <div className="flex max-w-[60rem] flex-wrap items-end justify-between gap-x-6 gap-y-2 self-start @min-[64rem]:col-start-1 @min-[64rem]:max-w-none" data-exercise-header="">
         {header}
         {tab === null && projectLink}
       </div>
-      {tab && <LinkTabs label={text.tabs.label} scroll={false} className={`mt-6 ${COLUMN}`} tabs={tabs.map((key) => ({ href: exerciseTabHref(locale, key), label: text.tabs[key], isActive: key === tab }))} />}
+      {tab && <LinkTabs label={text.tabs.label} scroll={false} className={`mt-6 self-start ${COLUMN}`} tabs={tabs.map((key) => ({ href: exerciseTabHref(locale, key), label: text.tabs[key], isActive: key === tab }))} />}
       {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
       {showCode && (
         <section id="practice" className={`mt-6 scroll-mt-20 ${COLUMN}`} aria-labelledby="practice-title">

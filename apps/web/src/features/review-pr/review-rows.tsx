@@ -1,12 +1,12 @@
 "use client";
 
 import { FileDiff } from "lucide-react";
-import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/features/api/client";
 import { ExerciseRow, GroupHeader } from "@/features/practice/list-ui";
 import { groupItems } from "@/features/practice/progress-groups";
+import { useCachedResource } from "@/lib/cached-resource";
 import { localePath, type Locale } from "@/lib/i18n";
 import { reviewStatus, REVIEW_DIFFICULTY } from "./review-status";
 import { reviewStrings } from "./strings";
@@ -14,27 +14,21 @@ import type { ReviewListItem } from "./types";
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; items: ReviewListItem[] };
 
+// Giữ lại giữa các lần mở tab (lib/cached-resource.ts): quay lại tab là thấy ngay, tải lại ở nền.
+export const REVIEW_LIST_KEY = "review-pr";
+export const fetchReviewList = () => api<{ items: ReviewListItem[] }>("/review-pr");
+
 // Tab Review PR của Bài tập (chỉ người qua cổng mới dựng component này; API tự 404 /api/review-pr cho người khác).
 // Cùng dòng với bài Java (ExerciseRow): trạng thái, tên, cột thứ ba là số file của PR, cấp độ, phút; nhóm theo chủ đề
 // như Luyện code, trong nhóm theo thứ tự bài (dễ → khó). Điểm tốt nhất đi sau tên như nhãn nhỏ.
 export function ReviewRows({ locale }: { locale: Locale }) {
   const t = reviewStrings(locale);
-  const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let isCurrent = true;
-    api<{ items: ReviewListItem[] }>("/review-pr")
-      .then((data) => isCurrent && setLoad({ status: "ready", items: data.items }))
-      .catch(() => isCurrent && setLoad({ status: "error" }));
-    return () => {
-      isCurrent = false;
-    };
-  }, [attempt]);
+  const { resource, retry } = useCachedResource(REVIEW_LIST_KEY, fetchReviewList);
+  const load: Load = resource.status === "ready" ? { status: "ready", items: resource.data.items } : resource;
 
   if (load.status === "loading") {
     return (
-      <div aria-busy="true" className="mt-4">
+      <div aria-busy="true" className="mt-4 min-h-[24rem]">
         <p className="sr-only" role="status">
           {t.loading}
         </p>
@@ -56,10 +50,7 @@ export function ReviewRows({ locale }: { locale: Locale }) {
         <Button
           variant="outline"
           className="mt-3"
-          onClick={() => {
-            setLoad({ status: "loading" });
-            setAttempt((n) => n + 1);
-          }}
+          onClick={retry}
         >
           {t.retryLoad}
         </Button>
