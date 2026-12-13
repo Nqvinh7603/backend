@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, ChevronRight } from "lucide-react";
+import { BellRing, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -67,7 +67,14 @@ export function LabRows({ locale }: { locale: Locale }) {
           </ol>
         )}
       </div>
-      <ScoringRules t={t} className="mt-8 max-w-prose border border-border bg-card p-4" />
+      {/* Cách tính điểm: thu gọn dưới danh sách (thông tin phụ, bấm để mở). */}
+      <details className="group mt-8 max-w-prose border-y border-border">
+        <summary className="flex h-11 cursor-pointer list-none items-center justify-between gap-3 text-ui font-semibold text-foreground outline-none hover:text-primary focus-visible:inset-ring-2 focus-visible:inset-ring-ring [&::-webkit-details-marker]:hidden">
+          {t.scoringTitle}
+          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        </summary>
+        <ScoringRules t={t} className="mb-4 [&>h2]:sr-only" />
+      </details>
     </div>
   );
 }

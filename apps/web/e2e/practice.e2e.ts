@@ -66,13 +66,14 @@ test("Given the catalog, When filtering by kind and status from the Filters popo
   await page.goto("/project/");
   const practice = page.getByRole("region", { name: "Luyện code" });
   await expect(page.getByRole("heading", { level: 1, name: "Bài tập" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Dự án MiniWallet" })).toBeAttached();
-  await expect(page.getByRole("link", { name: "Dự án MiniWallet" })).toHaveAttribute("href", "#miniwallet");
+  await expect(page.getByRole("heading", { level: 2, name: "Dự án MiniWallet" })).toBeAttached();
+  // Không qua cổng nào: thẻ loại bài dẫn tới mục trên cùng trang.
+  await expect(page.getByRole("navigation", { name: "Loại bài tập" }).getByRole("link", { name: "Dự án MiniWallet", exact: true })).toHaveAttribute("href", "#miniwallet");
   await expect(practice.getByText(`Đã xong 1/${slugs.length}`)).toBeVisible();
-  // Bài đầu tiên thấy ngay khi mở trang (1440×900, sidebar mở).
+  // Từ 13/12/2026 khối "bài tiếp theo" đứng đầu: nút vào bài thấy ngay khi mở trang (1440×900, sidebar mở).
   await page.setViewportSize({ width: 1440, height: 900 });
-  const firstRow = practice.getByRole("listitem").first();
-  expect((await firstRow.boundingBox())!.y + 40).toBeLessThanOrEqual(900);
+  const action = page.locator('section[aria-labelledby="hub-next-title"]:visible').getByRole("link", { name: /Làm tiếp|Bắt đầu/ });
+  expect((await action.boundingBox())!.y + 40).toBeLessThanOrEqual(900);
 
   const pick = async (...options: string[]) => {
     await practice.getByRole("button", { name: /^Bộ lọc/ }).click();
@@ -109,26 +110,24 @@ test("Given the catalog, When filtering by kind and status from the Filters popo
   await shoot(page, "project", 390);
 });
 
-test("Given a member with one exercise in progress, When the content area is wide or narrow, Then the progress rail sits right of the list or below it and Continue points to that exercise", async ({ page, baseURL }) => {
+test("Given a member with one exercise in progress, When opening Bài tập wide or narrow, Then the hero continues that exercise, the code card shows progress and grading is collapsed", async ({ page, baseURL }) => {
   await mock(page, baseURL!);
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto("/project/");
-  const rail = page.getByRole("complementary", { name: "Tiến độ và việc tiếp theo" });
-  const list = page.getByRole("region", { name: "Luyện code" });
-  await expect(rail.getByText(`1/${slugs.length}`)).toBeVisible();
-  const continueCard = rail.getByRole("region", { name: "Tiếp tục" });
-  await expect(continueCard).toContainText("Đang làm · Java");
-  await expect(continueCard.getByRole("link")).toHaveAttribute("href", "/practice/sua-ai-bigdecimal-equals/");
-  const [wideRail, wideList] = [await rail.boundingBox(), await list.boundingBox()];
-  expect(wideRail!.x).toBeGreaterThan(wideList!.x + wideList!.width);
-  await expect(rail.getByRole("region", { name: "Cách chấm bài" })).toBeVisible();
+  const hero = page.locator('section[aria-labelledby="hub-next-title"]:visible');
+  await expect(hero).toContainText("Đang làm · Java");
+  await expect(hero.getByRole("link", { name: /Làm tiếp/ })).toHaveAttribute("href", "/practice/sua-ai-bigdecimal-equals/");
+  const codeCard = page.locator('[data-kind="code"]');
+  await expect(codeCard).toContainText(/1\/\d+/);
+  const grading = page.locator("details").filter({ hasText: "Cách chấm bài" });
+  await expect(grading).toBeVisible();
+  await expect(grading.getByRole("listitem").first()).toBeHidden();
+  await grading.getByText("Cách chấm bài").click();
+  await expect(grading.getByRole("listitem").first()).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(rail.getByText(`1/${slugs.length}`)).toBeVisible();
-  const [narrowRail, narrowList] = [await rail.boundingBox(), await list.boundingBox()];
-  expect(narrowRail!.y).toBeGreaterThanOrEqual(narrowList!.y + narrowList!.height);
-  await expect(rail.getByRole("region", { name: "Cách chấm bài" })).toBeHidden();
+  await expect(hero).toContainText("Đang làm · Java");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

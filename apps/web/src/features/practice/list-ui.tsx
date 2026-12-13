@@ -222,13 +222,13 @@ export function ExerciseRow({ href, title, status, statusLabel, loading, badge, 
       <Link
         href={href}
         prefetch={false}
-        className="group grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 py-2.5 transition-colors outline-none hover:bg-item-hover focus-visible:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring @min-[36rem]:grid-cols-[1.25rem_minmax(0,1fr)_1rem_4.5rem_3.5rem] @min-[36rem]:items-center @min-[36rem]:px-2 @min-[48rem]:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_4.5rem_3.5rem]"
+        className="group grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 py-2.5 transition-colors outline-none hover:bg-item-hover focus-visible:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring @min-[36rem]:grid-cols-[1.25rem_minmax(0,1fr)_1rem_5.5rem_3.5rem] @min-[36rem]:items-center @min-[36rem]:px-2 @min-[48rem]:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_5.5rem_3.5rem]"
       >
         <StatusIcon status={status} label={statusLabel} loading={loading} />
         <span className="min-w-0">
           <span className="text-ui font-medium text-foreground group-hover:text-primary">{title}</span>
           {badge && (
-            <span className="ml-2 inline-flex items-center gap-1 align-[-1px] text-meta whitespace-nowrap text-muted-foreground">
+            <span className="ml-2 inline-flex h-5 items-center gap-1 bg-primary/8 px-1.5 align-[1px] text-meta font-medium whitespace-nowrap text-primary">
               <LockKeyhole className="size-3" aria-hidden="true" />
               {badge}
             </span>
@@ -236,15 +236,26 @@ export function ExerciseRow({ href, title, status, statusLabel, loading, badge, 
           {tag && <span className="ml-2 text-meta whitespace-nowrap text-muted-foreground">{tag}</span>}
           <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground @min-[36rem]:hidden">
             {kindCell}
-            <DifficultyMeter difficulty={difficulty} label={difficultyLabel} quiet />
+            <DifficultyChip difficulty={difficulty} label={difficultyLabel} />
             <span className="tabular-nums">{minutes}</span>
           </span>
         </span>
         <span className="hidden text-meta text-muted-foreground @min-[36rem]:block">{kindCell}</span>
-        <DifficultyMeter difficulty={difficulty} label={difficultyLabel} quiet className="hidden @min-[36rem]:inline-flex" />
+        <span className="hidden @min-[36rem]:block">
+          <DifficultyChip difficulty={difficulty} label={difficultyLabel} />
+        </span>
         <span className="hidden text-right text-meta text-muted-foreground tabular-nums @min-[36rem]:block">{minutes}</span>
       </Link>
     </li>
+  );
+}
+
+// Độ khó thành nhãn nhỏ (nền xám, ba vạch + chữ): đọc nhanh khi lướt danh sách dài.
+export function DifficultyChip({ difficulty, label }: { difficulty: Difficulty; label: string }) {
+  return (
+    <span className="inline-flex h-6 items-center bg-muted px-1.5">
+      <DifficultyMeter difficulty={difficulty} label={label} quiet className="text-foreground/80" />
+    </span>
   );
 }
 
