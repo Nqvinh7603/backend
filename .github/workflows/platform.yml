@@ -138,6 +138,9 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
+      # Maven Central đôi khi lỗi mạng tạm thời (12–13/12 đỏ 2 lần vì không tải được BOM): tải trước, thử lại tối đa 4 lần.
+      - name: Resolve Maven dependencies (retry)
+        run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
       # PR: ./mvnw test = bộ nhanh (không Docker). Đầy đủ: verify -Pintegration = mọi test (cả @Tag("integration"): app thật +
       # Postgres Testcontainers). Jar của image đóng lại ở job api-image (máy tự host), không chuyển file giữa hai máy.
       - name: Test
@@ -183,6 +186,9 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
+      # Maven Central đôi khi lỗi mạng tạm thời (12–13/12 đỏ 2 lần vì không tải được BOM): tải trước, thử lại tối đa 4 lần.
+      - name: Resolve Maven dependencies (retry)
+        run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
       - run: ./mvnw -B -q ${{ env.FULL == 'true' && 'verify' || 'test' }}
 
   web-lint:
