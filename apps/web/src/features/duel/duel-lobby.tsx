@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { OptionSelect } from "@/components/ui/option-select";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { groupTopicOptions } from "@/features/interview/groups";
 import { localePath, type Locale } from "@/lib/i18n";
 import { DUEL_LEVELS, duelLobbyPath, duelRoomPath, type DuelView } from "./model";
 import { duelStrings, type DuelStrings } from "./strings";
@@ -14,7 +16,7 @@ type Topic = { id: string; title: string };
 type Quick = { status: "WAITING" | "MATCHED" | "TIMEOUT"; code: string | null; waitedMillis: number };
 type Stats = { played: number; wins: number; losses: number; draws: number };
 
-const SELECT = "h-10 w-full border border-input bg-background px-2 text-ui text-foreground sm:w-52";
+const SELECT = "sm:w-60";
 
 export function duelErrorText(t: DuelStrings, cause: unknown) {
   if (cause instanceof ApiError && cause.code && t.errors[cause.code]) return t.errors[cause.code];
@@ -105,28 +107,18 @@ export function DuelLobby({ locale, topics }: { locale: Locale; topics: Topic[] 
     <div className="mt-6 grid gap-6">
       <section className="grid gap-5 border border-border bg-card p-5">
         <div className="flex flex-col gap-4 sm:flex-row">
-          <label className="grid gap-1 text-meta text-muted-foreground">
-            {t.topic}
-            <select className={SELECT} value={topic} onChange={(event) => setTopic(event.target.value)} disabled={searching !== null}>
-              <option value="">{t.anyTopic}</option>
-              {topics.map((each) => (
-                <option key={each.id} value={each.id}>
-                  {each.title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="grid gap-1 text-meta text-muted-foreground">
-            {t.level}
-            <select className={SELECT} value={level} onChange={(event) => setLevel(event.target.value)} disabled={searching !== null}>
-              <option value="">{t.anyLevel}</option>
-              {DUEL_LEVELS.map((key) => (
-                <option key={key} value={key}>
-                  {t.levels[key]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="grid gap-1">
+            <label htmlFor="duel-topic" className="text-meta text-muted-foreground">
+              {t.topic}
+            </label>
+            <OptionSelect id="duel-topic" className={SELECT} value={topic} onValueChange={setTopic} disabled={searching !== null} options={[{ value: "", label: t.anyTopic }]} groups={groupTopicOptions(topics, locale)} />
+          </div>
+          <div className="grid gap-1">
+            <label htmlFor="duel-level" className="text-meta text-muted-foreground">
+              {t.level}
+            </label>
+            <OptionSelect id="duel-level" className={SELECT} value={level} onValueChange={setLevel} disabled={searching !== null} options={[{ value: "", label: t.anyLevel }, ...DUEL_LEVELS.map((key) => ({ value: key, label: t.levels[key] }))]} />
+          </div>
         </div>
         <div className="flex flex-col gap-3 sm:flex-row">
           <Button size="lg" onClick={create} disabled={busy || searching !== null}>

@@ -78,3 +78,18 @@ export function groupOfTopic(topic: string): InterviewGroup | undefined {
 export function topicRank(topic: string) {
   return TOPIC_RANK.get(topic) ?? Number.MAX_SAFE_INTEGER;
 }
+
+// Chủ đề xếp theo nhóm Phỏng vấn cho ô chọn (Đấu nhanh, Phỏng vấn AI): nhóm rỗng bỏ, chủ đề chưa xếp nhóm vào "Khác" cuối.
+export function groupTopicOptions(topics: readonly { id: string; title: string }[], locale: Locale) {
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
+  const groups = INTERVIEW_GROUPS.map((group) => ({
+    label: group.title[locale],
+    options: group.topics.flatMap((id) => {
+      const topic = byId.get(id);
+      return topic ? [{ value: topic.id, label: topic.title }] : [];
+    }),
+  }));
+  const rest = topics.filter((topic) => !GROUP_BY_TOPIC.has(topic.id)).map((topic) => ({ value: topic.id, label: topic.title }));
+  if (rest.length) groups.push({ label: locale === "vi" ? "Khác" : "Other", options: rest });
+  return groups.filter((group) => group.options.length > 0);
+}

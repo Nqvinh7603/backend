@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, type AdminGiftCode, type Page } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
@@ -257,10 +258,7 @@ function CreateGiftDialog({ locale, onClose, onCreated }: { locale: Locale; onCl
         <Input id="gift-campaign" maxLength={80} value={draft.campaign} onChange={(event) => set({ campaign: event.target.value })} className="h-11 md:h-10" />
       </Field>
       <Field id="gift-tier" label={text.tierField}>
-        <select id="gift-tier" value={draft.tier ?? "PRO"} onChange={(event) => set({ tier: event.target.value as "PRO" | "MAX" })} className="h-11 w-full border border-input bg-background px-3 text-ui md:h-10">
-          <option value="PRO">{text.tierPro}</option>
-          <option value="MAX">{text.tierMax}</option>
-        </select>
+        <OptionSelect id="gift-tier" value={draft.tier ?? "PRO"} onValueChange={(value) => set({ tier: value as "PRO" | "MAX" })} options={[{ value: "PRO", label: text.tierPro }, { value: "MAX", label: text.tierMax }]} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field id="gift-days" label={text.daysField}>

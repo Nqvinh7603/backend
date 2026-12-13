@@ -4,6 +4,7 @@ import { ChevronRight, FileCode2, Folder, Lock, RotateCcw } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useMemo, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
+import { OptionSelect } from "@/components/ui/option-select";
 import type { Diagnostic } from "@/features/coderun/api";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { cn } from "@/lib/utils";
@@ -106,17 +107,9 @@ export function CodeView({ files, edits, selected, onSelect, onEdit, onReset, di
         <ul>{renderNodes(tree, 0)}</ul>
       </nav>
       {/* Điện thoại: chọn file bằng một ô chọn thay cho cây. */}
-      <label className="block border-b border-border p-2 md:hidden">
-        <span className="sr-only">{t.files}</span>
-        <select value={file.path} onChange={(event) => onSelect(event.target.value)} className="h-10 w-full cursor-pointer border border-border-strong bg-background px-2 font-mono text-meta text-foreground">
-          {files.map((f) => (
-            <option key={f.path} value={f.path}>
-              {f.path.split("/").pop()}
-              {f.editable ? "" : ` (${t.readOnly.toLowerCase()})`}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="block border-b border-border p-2 md:hidden">
+        <OptionSelect aria-label={t.files} value={file.path} onValueChange={onSelect} className="font-mono text-meta" options={files.map((f) => ({ value: f.path, label: `${f.path.split("/").pop()}${f.editable ? "" : ` (${t.readOnly.toLowerCase()})`}` }))} />
+      </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5">
           <span className="min-w-0 truncate font-mono text-meta text-foreground" title={file.path}>

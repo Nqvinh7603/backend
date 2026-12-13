@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { groupOfTopic, INTERVIEW_GROUPS, isInterviewGroupId, topicRank } from "./groups";
+import { groupOfTopic, groupTopicOptions, INTERVIEW_GROUPS, isInterviewGroupId, topicRank } from "./groups";
 import legacy from "./legacy-redirects.json";
 
 const ROOT = path.join(__dirname, "../../../../../src/content/interview");
@@ -47,5 +47,20 @@ describe("interview topic groups", () => {
     expect(topicRank("java-core")).toBeLessThan(topicRank("oop-design"));
     expect(topicRank("concurrency")).toBeLessThan(topicRank("spring-boot"));
     expect(topicRank("behavioral")).toBeLessThan(topicRank("nope"));
+  });
+});
+
+describe("groupTopicOptions", () => {
+  it("Given topics in and out of groups, When grouped, Then group order is kept, empty groups dropped, strays go to Other", () => {
+    const topics = [{ id: "jvm", title: "JVM" }, { id: "devops", title: "DevOps" }, { id: "java-core", title: "Java core" }, { id: "new-topic", title: "New" }];
+    expect(groupTopicOptions(topics, "en")).toEqual([
+      { label: "Java & JVM", options: [{ value: "java-core", label: "Java core" }, { value: "jvm", label: "JVM" }] },
+      { label: "DevOps & security", options: [{ value: "devops", label: "DevOps" }] },
+      { label: "Other", options: [{ value: "new-topic", label: "New" }] },
+    ]);
+  });
+
+  it("Given no topics, Then no groups", () => {
+    expect(groupTopicOptions([], "vi")).toEqual([]);
   });
 });

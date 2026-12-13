@@ -1,10 +1,12 @@
 "use client";
 
 import { ArrowLeft, Check, Pencil } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
 import { boardsApi } from "./api";
 import { failToast, InlineConfirm, Swatches } from "./bits";
 import { LABEL_COLORS, softLabel } from "./colors";
@@ -85,7 +87,7 @@ export function LabelPicker({ boardId, labels, selected, onToggle, onLabel, onLa
           return (
             <li key={label.id} className="flex items-center gap-2">
               {onToggle && (
-                <input type="checkbox" className="size-4 accent-primary" checked={checked} aria-label={label.name || label.color} onChange={() => onToggle(label.id)} />
+                <Checkbox checked={checked} aria-label={label.name || label.color} onCheckedChange={() => onToggle(label.id)} />
               )}
               <button type="button" className="flex h-8 min-w-0 flex-1 items-center rounded-full px-3 text-left text-ui font-medium" style={softLabel(label.color)} onClick={() => (onToggle ? onToggle(label.id) : open(label))}>
                 <span className="truncate">{label.name || " "}</span>
@@ -131,7 +133,7 @@ export function DatesEditor({ start, due, done, onSave, t }: { start: string | n
         <DatePicker id="board-card-due" locale={t.locale} value={dueDate} min={startDate || undefined} onChange={setDueDate} autoFocus />
       </div>
       <label className="flex items-center gap-2 text-ui">
-        <input type="checkbox" className="size-4 accent-primary" checked={isDone} onChange={(event) => setDone(event.target.checked)} />
+        <Checkbox checked={isDone} onCheckedChange={(checked) => setDone(checked === true)} />
         {t.markDone}
       </label>
       <div className="flex gap-2">
@@ -185,45 +187,35 @@ export function DestinationPicker({ currentBoardId, currentLists, countIn, initi
     };
   }, [value.boardId, currentBoardId, remote?.boardId, onChange]);
 
+  const uid = useId();
   const isCurrent = value.boardId === currentBoardId;
   const lists = isCurrent ? currentLists.filter((list) => !list.archived) : remote?.boardId === value.boardId ? remote.lists : [];
   const count = isCurrent ? countIn(value.listId) - (value.listId === initial.listId && value.boardId === initial.boardId ? 1 : 0) : (remote?.counts[value.listId] ?? 0);
   const positions = Array.from({ length: Math.max(0, count) + 1 }, (_, index) => index);
-  const select = "h-9 w-full border border-input bg-background px-2 text-ui text-foreground";
+  const select = "h-9 md:h-9";
+  const label = "text-label text-muted-foreground";
+  const boardOptions = boards ? boards.map((board) => ({ value: String(board.id), label: board.title })) : [{ value: String(currentBoardId), label: "…" }];
   return (
     <div className="grid gap-2">
-      <label className="grid gap-1 text-label text-muted-foreground">
-        {t.board}
-        <select className={select} value={value.boardId} onChange={(event) => onChange({ boardId: Number(event.target.value), listId: Number(event.target.value) === currentBoardId ? (currentLists.find((list) => !list.archived)?.id ?? 0) : 0, index: 0 })}>
-          {(boards ?? []).map((board) => (
-            <option key={board.id} value={board.id}>
-              {board.title}
-            </option>
-          ))}
-          {!boards && <option value={currentBoardId}>…</option>}
-        </select>
-      </label>
+      <div className="grid gap-1">
+        <label htmlFor={`${uid}-board`} className={label}>
+          {t.board}
+        </label>
+        <OptionSelect id={`${uid}-board`} className={select} value={String(value.boardId)} options={boardOptions} onValueChange={(next) => onChange({ boardId: Number(next), listId: Number(next) === currentBoardId ? (currentLists.find((list) => !list.archived)?.id ?? 0) : 0, index: 0 })} />
+      </div>
       <div className="grid grid-cols-[1fr_6rem] gap-2">
-        <label className="grid gap-1 text-label text-muted-foreground">
-          {t.list}
-          <select className={select} value={value.listId} onChange={(event) => onChange({ ...value, listId: Number(event.target.value), index: 0 })}>
-            {lists.map((list) => (
-              <option key={list.id} value={list.id}>
-                {list.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1 text-label text-muted-foreground">
-          {t.position}
-          <select className={select} value={value.index} onChange={(event) => onChange({ ...value, index: Number(event.target.value) })}>
-            {positions.map((index) => (
-              <option key={index} value={index}>
-                {index + 1}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="grid min-w-0 gap-1">
+          <label htmlFor={`${uid}-list`} className={label}>
+            {t.list}
+          </label>
+          <OptionSelect id={`${uid}-list`} className={select} value={String(value.listId)} options={lists.map((list) => ({ value: String(list.id), label: list.title }))} onValueChange={(next) => onChange({ ...value, listId: Number(next), index: 0 })} />
+        </div>
+        <div className="grid gap-1">
+          <label htmlFor={`${uid}-position`} className={label}>
+            {t.position}
+          </label>
+          <OptionSelect id={`${uid}-position`} className={select} value={String(value.index)} options={positions.map((index) => ({ value: String(index), label: index + 1 }))} onValueChange={(next) => onChange({ ...value, index: Number(next) })} />
+        </div>
       </div>
     </div>
   );

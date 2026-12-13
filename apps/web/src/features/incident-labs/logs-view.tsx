@@ -3,6 +3,7 @@
 import { ChevronRight, LocateFixed } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { OptionSelect } from "@/components/ui/option-select";
 import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
 import type { IncidentStrings } from "./strings";
@@ -121,17 +122,7 @@ export function LogsView({ entries, metrics, t }: { entries: LogEntry[]; metrics
             );
           })}
         </div>
-        <label className="flex items-center gap-2">
-          <span className="sr-only">{t.loggerLabel}</span>
-          <select value={logger} onChange={(event) => setLogger(event.target.value)} className={cn(control, "max-w-[15rem] cursor-pointer font-mono text-meta")}>
-            <option value="">{t.allLoggers}</option>
-            {loggers.map((item) => (
-              <option key={item.logger} value={item.logger}>
-                {item.logger} ({item.count})
-              </option>
-            ))}
-          </select>
-        </label>
+        <OptionSelect aria-label={t.loggerLabel} value={logger} onValueChange={setLogger} className="h-9 w-auto max-w-[15rem] font-mono text-meta md:h-9" options={[{ value: "", label: t.allLoggers }, ...loggers.map((item) => ({ value: item.logger, label: `${item.logger} (${item.count})` }))]} />
         <SearchInput value={query} onValueChange={setQuery} onClear={() => setQuery("")} clearLabel={t.clearSearch} placeholder={t.searchPlaceholder} aria-label={t.search} className="w-full min-w-[12rem] flex-1 sm:w-auto" inputClassName="h-9" />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
