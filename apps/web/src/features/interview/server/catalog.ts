@@ -9,7 +9,7 @@ import { getPosts } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { questionCardId } from "@/features/progress/question-ids";
 import { localePath, type Locale } from "@/lib/i18n";
-import type { QuestionCard } from "../deck";
+import { questionTotal, type QuestionCard } from "../deck";
 import { INTERVIEW_GROUPS, topicRank } from "../groups";
 import { topPosts } from "../study-path";
 import { compareQuestions, isLevel, parseQuiz, splitSections, type QuestionLevel, type Quiz } from "./parse";
@@ -210,10 +210,9 @@ export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
 }
 
+// Đếm trên chính bộ câu của trang Phỏng vấn (cùng mục cache), không mục cache riêng: đầu trang Phỏng vấn và mọi chỗ khác luôn ra một số.
 export async function interviewTotal(locale: Locale): Promise<number> {
-  "use cache";
-  cacheLife("max");
-  return (await visibleTopics(locale)).reduce((sum, topic) => sum + topic.questions.length, 0);
+  return questionTotal(await getQuestionDeck(locale));
 }
 
 // quiz: câu trắc nghiệm (tab Trắc nghiệm) đi cùng đáp án, nên câu pro vẫn chỉ tới được tay Pro qua cùng cổng.

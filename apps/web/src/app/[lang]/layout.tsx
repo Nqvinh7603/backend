@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BANNER_HEAD_SCRIPT } from "@/features/banner/banner";
 import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
 import { OnboardingGate } from "@/features/activation/onboarding-gate";
 import { CodeCopy } from "@/features/posts/components/code-copy";
@@ -46,8 +47,9 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
 
 export const viewport: Viewport = { themeColor: "#1e40af" };
 
-// Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy (màn làm bài mặc định thu gọn, nhớ riêng: workspace-state.ts).
-const sidebarScript = SIDEBAR_HEAD_SCRIPT;
+// Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy (màn làm bài mặc định thu gọn, nhớ riêng: workspace-state.ts), và banner nào
+// hiện cho người xem này (đối tượng lần trước, id đã đóng: features/banner) để dải không chen vào sau khi trang chạy.
+const headScript = `${SIDEBAR_HEAD_SCRIPT};${BANNER_HEAD_SCRIPT}`;
 
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
@@ -64,7 +66,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   return (
     <html lang={lang} className={`${appFont.variable} ${codeFont.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: sidebarScript }} />
+        <script dangerouslySetInnerHTML={{ __html: headScript }} />
       </head>
       <body className="font-sans">
         <ThemeProvider>
