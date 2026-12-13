@@ -47,7 +47,10 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
   return (
     <PageBody className="@container mx-0 max-w-[104rem]">
       <PracticeStatusProvider locale={lang}>
-        <div className="grid grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_18rem] @min-[64rem]:gap-x-10 @min-[96rem]:grid-cols-[minmax(0,68rem)_22rem] @min-[96rem]:gap-x-16">
+        {/* Ba hàng đầu: tên trang, hàng tab, danh sách. Cột phải trải qua cả ba; khi danh sách còn ngắn (đang tải) phần
+            cột phải dư ra phải dồn vào hàng danh sách (1fr), không chia đều cho hàng tên trang và hàng tab (lỗi 13/12/2026:
+            tên trang và hàng tab tụt xuống ~50px, gạch chân tab rời khỏi chữ mỗi lần đổi tab). */}
+        <div className="grid grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_18rem] @min-[64rem]:grid-rows-[auto_auto_1fr] @min-[64rem]:gap-x-10 @min-[96rem]:grid-cols-[minmax(0,68rem)_22rem] @min-[96rem]:gap-x-16">
           <ExerciseKinds
             locale={lang}
             header={<PageHeader title={text.title} lead={practice.pageLead} />}

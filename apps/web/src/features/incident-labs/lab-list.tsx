@@ -2,10 +2,10 @@
 
 import { BellRing, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LevelMeter } from "@/features/posts/components/level-meter";
+import { useCachedResource } from "@/lib/cached-resource";
 import { localePath, type Locale } from "@/lib/i18n";
 import { fetchLabs } from "./api";
 import { levelKey, SeverityTag } from "./parts";
@@ -20,24 +20,15 @@ type Load = { status: "loading" } | { status: "error" } | { status: "ready"; ite
 // Cột phải của Bài tập là tiến độ Luyện code, nên cách tính điểm nằm dưới danh sách.
 export function LabRows({ locale }: { locale: Locale }) {
   const t = incidentStrings(locale);
-  const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let isCurrent = true;
-    fetchLabs()
-      .then((data) => isCurrent && setLoad({ status: "ready", items: [...data.items].sort((a, b) => a.order - b.order) }))
-      .catch(() => isCurrent && setLoad({ status: "error" }));
-    return () => {
-      isCurrent = false;
-    };
-  }, [attempt]);
+  // Giữ lại giữa các lần mở tab (lib/cached-resource.ts): quay lại tab là thấy ngay, tải lại ở nền.
+  const { resource, retry } = useCachedResource("incident-labs", fetchLabs);
+  const load: Load = resource.status === "ready" ? { status: "ready", items: [...resource.data.items].sort((a, b) => a.order - b.order) } : resource;
 
   return (
     <div className="mt-4">
       <div className="min-w-0">
         {load.status === "loading" && (
-          <div className="divide-y divide-border border-y border-border" aria-busy="true">
+          <div className="min-h-[24rem] divide-y divide-border border-y border-border" aria-busy="true">
             <p className="sr-only" role="status">
               {t.loading}
             </p>
@@ -57,10 +48,7 @@ export function LabRows({ locale }: { locale: Locale }) {
           <div className="border-y border-border py-8">
             <p className="text-lead text-foreground">{t.loadError}</p>
             <Button
-              onClick={() => {
-                setLoad({ status: "loading" });
-                setAttempt((n) => n + 1);
-              }}
+              onClick={retry}
               variant="outline"
               className="mt-4"
             >

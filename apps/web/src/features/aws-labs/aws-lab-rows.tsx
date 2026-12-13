@@ -2,10 +2,10 @@
 
 import { Check, ChevronRight, Lock } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LevelMeter } from "@/features/posts/components/level-meter";
+import { useCachedResource } from "@/lib/cached-resource";
 import type { Locale } from "@/lib/i18n";
 import { fetchAwsLabs } from "./api";
 import { awsLabHref } from "./gate";
@@ -18,22 +18,13 @@ type Load = { status: "loading" } | { status: "error" } | { status: "ready"; ite
 // tên, một câu tóm tắt, cấp, phút, AWS CLI / Terraform; bên phải đã qua / cần Pro / số lượt chạy.
 export function AwsLabRows({ locale }: { locale: Locale }) {
   const t = awsStrings(locale);
-  const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let isCurrent = true;
-    fetchAwsLabs()
-      .then((data) => isCurrent && setLoad({ status: "ready", items: [...data.items].sort((a, b) => a.order - b.order) }))
-      .catch(() => isCurrent && setLoad({ status: "error" }));
-    return () => {
-      isCurrent = false;
-    };
-  }, [attempt]);
+  // Giữ lại giữa các lần mở tab (lib/cached-resource.ts): quay lại tab là thấy ngay, tải lại ở nền.
+  const { resource, retry } = useCachedResource("aws-labs", fetchAwsLabs);
+  const load: Load = resource.status === "ready" ? { status: "ready", items: [...resource.data.items].sort((a, b) => a.order - b.order) } : resource;
 
   if (load.status === "loading")
     return (
-      <div className="mt-4 divide-y divide-border border-y border-border" aria-busy="true">
+      <div className="mt-4 min-h-[24rem] divide-y divide-border border-y border-border" aria-busy="true">
         <p className="sr-only" role="status">
           {t.loading}
         </p>
@@ -52,7 +43,7 @@ export function AwsLabRows({ locale }: { locale: Locale }) {
     return (
       <div className="mt-4 border-y border-border py-8">
         <p className="text-lead text-foreground">{t.loadError}</p>
-        <Button variant="outline" className="mt-4" onClick={() => (setLoad({ status: "loading" }), setAttempt((n) => n + 1))}>
+        <Button variant="outline" className="mt-4" onClick={retry}>
           {t.retry}
         </Button>
       </div>
