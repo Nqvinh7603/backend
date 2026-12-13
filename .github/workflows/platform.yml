@@ -279,8 +279,9 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: apps/web/.next/cache
-          key: next-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'src/content/**', 'src/data/**', 'apps/api/src/main/resources/exercises/**') }}
-          restore-keys: next-${{ hashFiles('apps/web/package-lock.json') }}-
+          # Như web-release: đổi package-lock, next.config hay file .css nào thì không khôi phục cache cũ (CSS cũ lọt bản build).
+          key: next-${{ hashFiles('apps/web/package-lock.json', 'apps/web/next.config.ts', 'apps/web/src/**/*.css') }}-${{ hashFiles('apps/web/src/**', 'src/content/**', 'src/data/**', 'apps/api/src/main/resources/exercises/**') }}
+          restore-keys: next-${{ hashFiles('apps/web/package-lock.json', 'apps/web/next.config.ts', 'apps/web/src/**/*.css') }}-
       - name: next build
         env:
           API_ORIGIN: http://api:8080
@@ -293,6 +294,8 @@ jobs:
           heap=$([ "$mem_mb" -ge 14000 ] && echo 6144 || echo 4096)
           echo "vCPU $(nproc), RAM ${mem_mb} MB, heap ${heap} MB"
           NODE_OPTIONS="--max-old-space-size=$heap" npx next build
+      - name: Built CSS guard
+        run: ../../.github/scripts/check-next-css.sh
 
   # ─────────────────────── Build + giao bản (máy tự host, chỉ main) ───────────────────────
 
@@ -441,11 +444,23 @@ jobs:
           node-version: 26
       - run: npm ci --prefer-offline --no-audit --no-fund
       # Cache build của Next (.next/cache, gồm cache Turbopack): chuyển (mv) thư mục giữ trên ổ vào/ra, mỗi runner một thư mục.
+      # Khoá theo package-lock + next.config + mọi file .css: một bản build dùng cache cũ từng giao JS mới với CSS cũ (13/12/2026),
+      # nên đổi một trong số đó là bỏ cache, dựng lại từ đầu. Bước "Built CSS guard" chặn nếu vẫn lọt.
       - name: Restore Next build cache
+        id: next-cache
         run: |
           dir="$CI_CACHE/next/$RUNNER_NAME"
+          mapfile -t css < <(git ls-files --full-name -- 'src/*.css')
+          key=$(../../.github/scripts/tree-key.sh apps/web/package-lock.json apps/web/next.config.ts "${css[@]}")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
           mkdir -p .next
-          if [ -d "$dir" ]; then rm -rf .next/cache && mv "$dir" .next/cache && du -sh .next/cache; else echo "no local Next cache yet"; fi
+          if [ -d "$dir" ] && [ "$(cat "$dir.key" 2>/dev/null)" = "$key" ]; then
+            rm -rf .next/cache && mv "$dir" .next/cache && du -sh .next/cache
+          elif [ -d "$dir" ]; then
+            echo "Next cache key changed ($(cat "$dir.key" 2>/dev/null || echo none) -> $key): dropped"; rm -rf "$dir" "$dir.key"
+          else
+            echo "no local Next cache yet"
+          fi
       - name: Post covers
         run: |
           key=$(../../.github/scripts/tree-key.sh apps/web/scripts/build-post-covers.mjs apps/web/src/features/posts \
@@ -480,15 +495,27 @@ jobs:
           NEXT_SKIP_TYPECHECK: "1"
           # 2 worker dựng trang tĩnh (mặc định CPU - 1 = 1); biến repo NEXT_BUILD_CPUS để chỉnh.
           NEXT_BUILD_CPUS: ${{ vars.NEXT_BUILD_CPUS || '2' }}
+      - name: Built CSS guard
+        id: css-guard
+        run: ../../.github/scripts/check-next-css.sh
+      # Chỉ giữ cache của bản build qua được guard CSS (build hỏng hay CSS thiếu thì bỏ, lần sau dựng từ đầu).
       - name: Keep Next build cache
         if: always()
+        env:
+          KEY: ${{ steps.next-cache.outputs.key }}
+          GUARD: ${{ steps.css-guard.outcome }}
         run: |
           dir="$CI_CACHE/next/$RUNNER_NAME"
           [ -d .next/cache ] || exit 0
-          rm -rf "$dir" && mkdir -p "$(dirname "$dir")"
+          rm -rf "$dir" "$dir.key" && mkdir -p "$(dirname "$dir")"
+          if [ "$GUARD" != "success" ] || [ -z "$KEY" ]; then echo "build or CSS guard did not pass: Next cache dropped"; exit 0; fi
           # Ổ 20 GB: cache quá 2 GB thì bỏ, lần sau dựng lại từ đầu.
           size=$(du -sm .next/cache | cut -f1)
-          if [ "$size" -le 2048 ]; then mv .next/cache "$dir" && echo "kept Next cache (${size} MB)"; else echo "Next cache ${size} MB > 2048 MB: dropped"; fi
+          if [ "$size" -le 2048 ]; then
+            mv .next/cache "$dir" && printf '%s' "$KEY" > "$dir.key" && echo "kept Next cache (${size} MB, key $KEY)"
+          else
+            echo "Next cache ${size} MB > 2048 MB: dropped"
+          fi
       # Context chia 4 thư mục = 4 layer (apps/web/Dockerfile.ci), từ ít đổi tới đổi mỗi lần: deps (node_modules, đổi theo
       # package-lock) → public (bìa, sơ đồ, ảnh) → content (bài viết, câu hỏi, đề Luyện code) → app (server + trang dựng sẵn).
       # mtime lấy theo nội dung file (.github/scripts/stable-mtimes.mjs): layer không đổi nội dung thì giữ nguyên digest.

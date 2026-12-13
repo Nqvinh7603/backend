@@ -94,7 +94,7 @@ function Companion({ locale }: { locale: Locale }) {
           </button>
         </PopoverAnchor>
       </div>
-      <PopoverContent side="top" align="end" sideOffset={10} aria-label={view === "chat" ? t.ask.title : t.panelLabel} className={cn("p-0", view === "chat" && !isSmall ? "flex h-[min(36rem,calc(100dvh-8rem))] w-[24rem] flex-col" : "w-80")}>
+      <PopoverContent side="top" align="end" sideOffset={10} aria-label={view === "chat" ? t.ask.title : t.panelLabel} className={cn("p-0", view === "chat" && !isSmall ? "flex h-[min(36rem,calc(100dvh-8rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden" : "w-80")}>
         {isOpen && (view === "chat" && !isSmall ? <AskOttoChat locale={locale} onBack={() => setView("home")} onClose={() => setOpen(false)} className="h-full" /> : <Panel locale={locale} moment={moment} onClose={() => setOpen(false)} onAsk={openChat} />)}
       </PopoverContent>
       <Sheet open={isSheet} onOpenChange={(open) => !open && setView("home")}>
