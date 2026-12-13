@@ -78,9 +78,22 @@ public class OttoChatService {
 	public record Status(boolean configured, boolean paused, AiTier tier, int used, int limit, int maxChars) {
 	}
 
-	/** A checked question, ready to stream. */
-	public record Prepared(long userId, AiTier tier, OttoPrompt.Request request) {
+	/**
+	 * A checked question, ready to stream. {@code shown}: the sources the chat lists under the answer (at most
+	 * {@link #MAX_SHOWN}, each scoring at least {@link #MIN_SHOWN_SCORE}; none for a question about SteelReed itself,
+	 * where matching interview questions are noise). The model still gets every source in {@code request}.
+	 */
+	public record Prepared(long userId, AiTier tier, OttoPrompt.Request request, List<OttoPrompt.Source> shown) {
 	}
+
+	/** At most this many sources are listed under an answer. */
+	static final int MAX_SHOWN = 3;
+
+	/**
+	 * A source is listed only when its search score (3 × title coverage + body rank + title similarity, see
+	 * ContentRepository#searchReferences) reaches this: a body-only match on a common word is not worth a link.
+	 */
+	static final double MIN_SHOWN_SCORE = 0.5;
 
 	/** What the chat shows after the answer: the outcome and today's quota. */
 	public record Result(ModelReply.Outcome outcome, boolean noSource, int used, int limit) {
@@ -121,8 +134,21 @@ public class OttoChatService {
 			}
 			usage.touchChatRate(userId, now);
 		});
-		return new Prepared(userId, tier, new OttoPrompt.Request(language, turns, sources(tier, language, question, turns),
-				question, facts.text(language)));
+		List<Scored> found = sources(tier, language, question, turns);
+		List<OttoPrompt.Source> sources = found.stream().map(Scored::source).toList();
+		return new Prepared(userId, tier, new OttoPrompt.Request(language, turns, sources, question, facts.text(language)),
+				shown(question, found));
+	}
+
+	record Scored(OttoPrompt.Source source, double score) {
+	}
+
+	/** The sources worth listing to the reader: none for a site question, else the strong ones, best first. */
+	static List<OttoPrompt.Source> shown(String question, List<Scored> found) {
+		if (SiteQuestion.about(question)) {
+			return List.of();
+		}
+		return found.stream().filter(s -> s.score() >= MIN_SHOWN_SCORE).limit(MAX_SHOWN).map(Scored::source).toList();
 	}
 
 	public Result answer(Prepared p, Consumer<String> onText) {
@@ -161,7 +187,7 @@ public class OttoChatService {
 	 * The best matches for the question (or, when it finds nothing, for it together with the member's previous
 	 * question: "and in Spring?"). Readable ones carry an excerpt; ones the tier may not read are locked.
 	 */
-	List<OttoPrompt.Source> sources(AiTier tier, String lang, String question, List<OttoPrompt.Turn> turns) {
+	List<Scored> sources(AiTier tier, String lang, String question, List<OttoPrompt.Turn> turns) {
 		Instant now = clock.instant();
 		List<ReferenceHit> hits = references.search(question, lang, props.sources(), props.excerptChars(), now);
 		if (hits.isEmpty()) {
@@ -171,11 +197,11 @@ public class OttoChatService {
 				hits = references.search(previous + " " + question, lang, props.sources(), props.excerptChars(), now);
 			}
 		}
-		List<OttoPrompt.Source> out = new ArrayList<>();
+		List<Scored> out = new ArrayList<>();
 		for (ReferenceHit h : hits) {
 			boolean readable = h.access() == Access.FREE || tier.readsPaidQuestions();
-			out.add(new OttoPrompt.Source(out.size() + 1, h.title(), href(lang, h.topic(), h.slug()), !readable,
-					readable ? excerpt(h.excerpt()) : null));
+			out.add(new Scored(new OttoPrompt.Source(out.size() + 1, h.title(), href(lang, h.topic(), h.slug()), !readable,
+					readable ? excerpt(h.excerpt()) : null), h.score()));
 		}
 		return out;
 	}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AI_INTERVIEW_PATH, companionActions, dayPart, isHiddenRoute, pickDaily, readHidden, shouldAnimateEntrance, writeHidden } from "./companion";
+import { AI_INTERVIEW_PATH, companionActions, dayPart, isHiddenRoute, openTarget, pickDaily, readHidden, shouldAnimateEntrance, writeHidden } from "./companion";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -69,6 +69,21 @@ describe("greeting and daily tip", () => {
     const tomorrow = new Date(2026, 11, 13, 8);
     expect(pickDaily(tips, morning)).toBe(pickDaily(tips, night));
     expect(tips.indexOf(pickDaily(tips, tomorrow))).toBe((tips.indexOf(pickDaily(tips, morning)) + 1) % 3);
+  });
+});
+
+describe("openTarget: clicking Otto opens the chat directly when Ask Otto is on", () => {
+  it("Given Ask Otto is on, When clicked on a desktop, Then the chat panel (not the old menu)", () => {
+    expect(openTarget(true, false)).toBe("chat");
+  });
+
+  it("Given Ask Otto is on, When clicked on a phone, Then the full-height chat sheet", () => {
+    expect(openTarget(true, true)).toBe("sheet");
+  });
+
+  it("Given Ask Otto is off for the viewer, Then the old shortcut panel at any width", () => {
+    expect(openTarget(false, false)).toBe("panel");
+    expect(openTarget(false, true)).toBe("panel");
   });
 });
 

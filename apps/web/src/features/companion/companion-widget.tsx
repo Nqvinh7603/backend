@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, ArrowUp, Bug, EyeOff, Lightbulb, MessageSquareWarning, Swords, X } from "lucide-react";
+import { ArrowRight, Bug, EyeOff, Lightbulb, MessageSquareWarning, MoreHorizontal, Swords, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useCurrentUser, useFeatures } from "@/features/auth/current-user";
@@ -10,10 +11,9 @@ import { challengeTitle, type ChallengeToday } from "@/features/challenge/challe
 import { useMenu } from "@/features/shell/menu-provider";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { AskOttoChat, askOtto } from "./ask-otto-chat";
+import { AskOttoChat, OTTO_ICON_BUTTON } from "./ask-otto-chat";
 import { useTodayChallenge } from "./use-today-challenge";
-import { MAX_QUESTION } from "./ask-otto";
-import { canNudge, companionActions, dayPart, hasNewChallenge, isHiddenRoute, markChallengeSeen, markNudged, NUDGE_IDLE_MS, nudgeLine, pickDaily, shouldAnimateEntrance, type DayPart } from "./companion";
+import { canNudge, companionActions, dayPart, hasNewChallenge, isHiddenRoute, markChallengeSeen, markNudged, NUDGE_IDLE_MS, nudgeLine, openTarget, pickDaily, shouldAnimateEntrance, type DayPart } from "./companion";
 import { FeedbackDialog } from "./feedback-dialog";
 import { installErrorRing } from "./feedback";
 import { Mascot } from "./mascot";
@@ -23,9 +23,10 @@ import { companionStrings } from "./strings";
 
 // Otto ở góc phải dưới (12/12/2026, thay nút Discord nổi đã gỡ ở PR #307 vì ồn): một nút tròn nhỏ báo lỗi xếp trên nút Otto.
 // Đứng trên thanh tab đáy ở điện thoại, chừa vùng an toàn; ẩn khi in, ở trang ẩn (companion.ts), khi người xem bấm "Ẩn Otto",
-// và ở màn làm bài / trình đọc / kanban (CSS .companion). Bấm Otto mở bảng nhỏ: lời chào theo giờ, mẹo hoặc thử thách hôm nay,
-// lối tắt theo tính năng đã ra mắt, "Góp ý & báo lỗi", "Ẩn Otto". Bảng là popover modal: giữ focus bên trong, Esc đóng.
-// Hộp góp ý luôn được gắn (mở được từ chân trang cả ở trang ẩn Otto).
+// và ở màn làm bài / trình đọc / kanban (CSS .companion). Bấm Otto (13/12/2026): có "Hỏi Otto" thì mở thẳng khung chat
+// (máy tính: popover 440×680; điện thoại: tấm che toàn màn hình), lối tắt cũ + "Góp ý & báo lỗi" + "Ẩn Otto" nằm trong menu
+// "⋯" ở đầu khung; chưa có "Hỏi Otto" thì vẫn là bảng nhỏ cũ (lời chào, mẹo / thử thách, lối tắt). Popover modal: giữ focus,
+// Esc đóng. Hộp góp ý luôn được gắn (mở được từ chân trang cả ở trang ẩn Otto).
 export function CompanionWidget({ locale, pathname }: { locale: Locale; pathname: string }) {
   useEffect(installErrorRing, []);
   const { hidden } = useCompanionState();
@@ -43,18 +44,12 @@ type Moment = { part: DayPart; tip: string };
 function Companion({ locale }: { locale: Locale }) {
   const t = companionStrings(locale);
   const [isOpen, setOpen] = useState(false);
-  // "Hỏi Otto": khung chat thay nội dung bảng (máy tính) hoặc mở tấm che toàn màn hình (điện thoại, < 640px).
-  const [view, setView] = useState<"home" | "chat">("home");
-  // Khung chat máy tính: 420×640, nút mở rộng thành ~720px.
+  // Khung chat máy tính: 440×680, nút mở rộng thành 760px.
   const [isExpanded, setExpanded] = useState(false);
   const isSmall = useIsSmall();
-  const { user } = useCurrentUser();
-  const isSheet = view === "chat" && isSmall;
-  function openChat(question?: string) {
-    setView("chat");
-    if (isSmall) setOpen(false);
-    if (question && user) void askOtto(question, locale);
-  }
+  const features = useFeatures();
+  const target = openTarget(features?.askOtto === true, isSmall);
+  const isSheet = isOpen && target === "sheet";
   // Hiện nhẹ một lần mỗi phiên; giờ và mẹo trong ngày đọc sau khi gắn (không đọc đồng hồ lúc render ở server).
   const [isEntering, setEntering] = useState(false);
   const [moment, setMoment] = useState<Moment | null>(null);
@@ -77,7 +72,7 @@ function Companion({ locale }: { locale: Locale }) {
   useOttoLife(ottoRef);
   const [isHovered, setHovered] = useState(false);
 
-  // Chấm báo: thử thách hôm nay chưa xem (mở bảng của Otto là đã xem, localStorage).
+  // Chấm báo: thử thách hôm nay chưa xem (mở Otto là đã xem, localStorage).
   const challenge = useTodayChallenge();
   const [isNewChallenge, setNewChallenge] = useState(false);
   useEffect(() => {
@@ -123,15 +118,11 @@ function Companion({ locale }: { locale: Locale }) {
     };
   }, [t.nudges]);
 
+  const close = () => setOpen(false);
+  const menu = <OttoMenu locale={locale} onClose={close} />;
+
   return (
-    <Popover
-      open={isOpen}
-      onOpenChange={(open) => {
-        setOpen(open);
-        if (!open) setView("home");
-      }}
-      modal
-    >
+    <Popover open={isOpen && !isSheet} onOpenChange={setOpen} modal>
       <div className={cn("companion fixed right-4 z-30 flex flex-col items-center gap-2 print:hidden lg:right-6", isEntering && "companion-enter")}>
         <button
           type="button"
@@ -182,46 +173,94 @@ function Companion({ locale }: { locale: Locale }) {
           </PopoverAnchor>
         </div>
       </div>
-      <PopoverContent side="top" align="end" sideOffset={10} aria-label={view === "chat" ? t.ask.title : t.panelLabel} className={cn(
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={12}
+        aria-label={target === "chat" ? t.ask.title : t.panelLabel}
+        className={cn(
           "otto-panel p-0",
-          view === "chat" && !isSmall
-            ? cn("flex flex-col overflow-hidden", isExpanded ? "h-[min(46rem,calc(100dvh-7rem))] w-[min(45rem,calc(100vw-2rem))]" : "h-[min(40rem,calc(100dvh-7rem))] w-[min(26.25rem,calc(100vw-2rem))]")
+          target === "chat"
+            ? cn("flex flex-col overflow-hidden rounded-[16px]", isExpanded ? "h-[min(48rem,calc(100dvh-7rem))] w-[min(47.5rem,calc(100vw-2rem))]" : "h-[min(42.5rem,calc(100dvh-7rem))] w-[min(27.5rem,calc(100vw-2rem))]")
             : "w-80",
         )}
       >
         {isOpen &&
-          (view === "chat" && !isSmall ? (
-            <AskOttoChat
-              locale={locale}
-              isExpanded={isExpanded}
-              onToggleExpand={() => setExpanded(!isExpanded)}
-              onClose={() => {
-                setOpen(false);
-                setView("home");
-              }}
-              className="h-full"
-            />
+          (target === "chat" ? (
+            <AskOttoChat locale={locale} isExpanded={isExpanded} onToggleExpand={() => setExpanded(!isExpanded)} onClose={close} menu={menu} className="h-full" />
           ) : (
-            <Panel locale={locale} moment={moment} challenge={challenge} onClose={() => setOpen(false)} onAsk={openChat} />
+            <Panel locale={locale} moment={moment} challenge={challenge} onClose={close} />
           ))}
       </PopoverContent>
-      <Sheet open={isSheet} onOpenChange={(open) => !open && setView("home")}>
+      <Sheet open={isSheet} onOpenChange={setOpen}>
         <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} className="h-[100dvh] gap-0 p-0 data-[side=bottom]:h-[100dvh]">
           <SheetTitle className="sr-only">{t.ask.title}</SheetTitle>
-          {isSheet && <AskOttoChat locale={locale} onClose={() => setView("home")} className="h-full" />}
+          {isSheet && <AskOttoChat locale={locale} onClose={close} menu={menu} className="h-full" />}
         </SheetContent>
       </Sheet>
     </Popover>
   );
 }
 
-function Panel({ locale, moment, challenge, onClose, onAsk }: { locale: Locale; moment: Moment | null; challenge: ChallengeToday | null; onClose: () => void; onAsk: (question?: string) => void }) {
-  const t = companionStrings(locale);
+function useShortcuts(locale: Locale) {
   const { user } = useCurrentUser();
   const features = useFeatures();
   const { items } = useMenu();
   const menuKeys = useMemo(() => (items ? new Set(items.map((item) => item.key)) : null), [items]);
-  const actions = companionActions(locale, { menuKeys, features: features as Record<string, boolean> | undefined }, Boolean(user));
+  return companionActions(locale, { menuKeys, features: features as Record<string, boolean> | undefined }, Boolean(user));
+}
+
+// Menu "⋯" ở đầu khung chat: lối tắt theo tính năng đã ra mắt, "Góp ý & báo lỗi", "Ẩn Otto".
+function OttoMenu({ locale, onClose }: { locale: Locale; onClose: () => void }) {
+  const t = companionStrings(locale);
+  const actions = useShortcuts(locale);
+  const item = "h-9 cursor-pointer gap-3 rounded-[6px] px-2.5 text-ui";
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger aria-label={t.ask.more} title={t.ask.more} className={cn(OTTO_ICON_BUTTON, "data-[state=open]:bg-item-hover data-[state=open]:text-foreground")}>
+        <MoreHorizontal className="size-4" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={6} className="w-60 rounded-[12px] border border-border p-1.5">
+        <DropdownMenuLabel className="px-2.5 py-1.5 text-label font-normal text-muted-foreground">{t.ask.shortcuts}</DropdownMenuLabel>
+        {actions.map((action) => (
+          <DropdownMenuItem key={action.key} asChild className={item}>
+            <Link href={action.href} onClick={onClose}>
+              <span className="flex-1">{t.actions[action.key]}</span>
+              <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator className="my-1.5" />
+        <DropdownMenuItem
+          className={item}
+          onSelect={() => {
+            onClose();
+            openFeedback("BUG");
+          }}
+        >
+          <MessageSquareWarning className="size-4 text-muted-foreground" aria-hidden="true" />
+          {t.feedback}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className={item}
+          onSelect={() => {
+            onClose();
+            setCompanionHidden(true);
+          }}
+        >
+          <EyeOff className="size-4 text-muted-foreground" aria-hidden="true" />
+          <span className="flex-1">{t.hide}</span>
+        </DropdownMenuItem>
+        <p className="px-2.5 pt-0.5 pb-1.5 text-meta text-muted-foreground">{t.hideHint}</p>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+// Bảng nhỏ cũ, cho người xem chưa có "Hỏi Otto": lời chào, thử thách hôm nay hoặc mẹo, lối tắt, góp ý, ẩn Otto.
+function Panel({ locale, moment, challenge, onClose }: { locale: Locale; moment: Moment | null; challenge: ChallengeToday | null; onClose: () => void }) {
+  const t = companionStrings(locale);
+  const actions = useShortcuts(locale);
   const part = moment?.part ?? "evening";
 
   return (
@@ -238,8 +277,6 @@ function Panel({ locale, moment, challenge, onClose, onAsk }: { locale: Locale; 
           <X className="size-4" />
         </button>
       </div>
-
-      {features?.askOtto === true && <AskEntry locale={locale} onAsk={onAsk} />}
 
       {challenge ? (
         <Link href={localePath(locale, "/thu-thach/")} onClick={onClose} className="group flex items-start gap-3 border-b border-border px-4 py-3 hover:bg-item-hover">
@@ -296,36 +333,6 @@ function Panel({ locale, moment, challenge, onClose, onAsk }: { locale: Locale; 
         </button>
       </div>
     </div>
-  );
-}
-
-// Ô "Hỏi Otto" ở đầu bảng: gõ rồi Enter mở khung chat và gửi luôn (khách: mở khung chat với lời mời đăng nhập).
-function AskEntry({ locale, onAsk }: { locale: Locale; onAsk: (question?: string) => void }) {
-  const t = companionStrings(locale).ask;
-  const [draft, setDraft] = useState("");
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onAsk(draft.trim() || undefined);
-      }}
-      className="flex items-center gap-2 border-b border-border px-4 py-3"
-    >
-      <label htmlFor="ask-otto-entry" className="sr-only">
-        {t.title}
-      </label>
-      <input
-        id="ask-otto-entry"
-        value={draft}
-        maxLength={MAX_QUESTION}
-        placeholder={`${t.title}: ${t.placeholder}`}
-        onChange={(event) => setDraft(event.target.value)}
-        className="h-9 min-w-0 flex-1 border border-input bg-background px-2.5 text-ui text-foreground placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      />
-      <button type="submit" aria-label={t.send} title={t.send} className="flex size-9 shrink-0 cursor-pointer items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-        <ArrowUp className="size-4" aria-hidden="true" />
-      </button>
-    </form>
   );
 }
 

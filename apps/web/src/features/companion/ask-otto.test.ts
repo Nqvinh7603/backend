@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blocks, createSseParser, errorKey, historyFor, inlineTokens, type OttoMessage, outcomeError, plainText, remaining, type SseEvent } from "./ask-otto";
+import { blocks, createSseParser, errorKey, historyFor, inlineTokens, type OttoMessage, outcomeError, plainText, remaining, type SseEvent, shownSources, sourceTopic } from "./ask-otto";
 
 describe("createSseParser", () => {
   it("given events split across chunks, when fed, then emits each whole event once", () => {
@@ -58,5 +58,24 @@ describe("errors and quota", () => {
 
   it("given an answer with links, when copied, then Markdown becomes plain text with full URLs", () => {
     expect(plainText("Xem **[ACID](/interview/db/acid/)** và `x`", "https://steelreed.com")).toBe("Xem ACID (https://steelreed.com/interview/db/acid/) và x");
+  });
+});
+
+describe("sources under an answer", () => {
+  const source = (n: number) => ({ title: `Q${n}`, href: `/interview/java-core/q${n}/`, locked: false });
+
+  it("given five sources with a duplicate, when shown, then at most three distinct ones in order", () => {
+    expect(shownSources([source(1), source(1), source(2), source(3), source(4)]).map((s) => s.title)).toEqual(["Q1", "Q2", "Q3"]);
+  });
+
+  it("given no sources (site question or weak matches), when shown, then nothing renders", () => {
+    expect(shownSources(undefined)).toEqual([]);
+    expect(shownSources([])).toEqual([]);
+  });
+
+  it("given an interview link in vi or en, when read, then its topic; other links give empty", () => {
+    expect(sourceTopic("/interview/spring-core/tx/")).toBe("spring-core");
+    expect(sourceTopic("/en/interview/sql/joins/")).toBe("sql");
+    expect(sourceTopic("/pro/")).toBe("");
   });
 });

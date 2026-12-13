@@ -62,6 +62,21 @@ export function historyFor(messages: readonly OttoMessage[]) {
     .map((m) => ({ role: m.role, text: m.text.slice(0, m.role === "user" ? MAX_QUESTION : 1500) }));
 }
 
+// --- nguồn dưới câu trả lời (13/12/2026: gọn, gập sẵn; máy chủ đã lọc, đây chặn thêm lần nữa) ---------------------------
+
+export const MAX_SOURCES = 3;
+
+// Tối đa MAX_SOURCES nguồn, bỏ trùng link.
+export function shownSources(sources: readonly OttoSource[] | undefined): OttoSource[] {
+  const seen = new Set<string>();
+  return (sources ?? []).filter((s) => !seen.has(s.href) && seen.add(s.href)).slice(0, MAX_SOURCES);
+}
+
+// Chủ đề của câu hỏi lấy từ link "/interview/{chủ đề}/{slug}/" (cả bản /en); link khác → "".
+export function sourceTopic(href: string) {
+  return href.match(/^(?:\/en)?\/interview\/([^/]+)\//)?.[1] ?? "";
+}
+
 export function remaining(used: number, limit: number) {
   return Math.max(0, limit - used);
 }
