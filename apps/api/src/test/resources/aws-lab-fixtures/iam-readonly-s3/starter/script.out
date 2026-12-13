@@ -1,0 +1,10 @@
+{
+    "User": {
+        "Path": "/",
+        "UserName": "report-bot",
+        "UserId": "AIDABGXEQES5NRCCJJWAN",
+        "Arn": "arn:aws:iam::000000000000:user/report-bot",
+        "CreateDate": "2026-12-13T10:45:43.273000+00:00",
+        "Tags": []
+    }
+}

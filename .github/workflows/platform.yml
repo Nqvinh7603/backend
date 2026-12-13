@@ -430,6 +430,60 @@ jobs:
           docker builder prune -f --keep-storage 1500mb >/dev/null 2>&1 || true
           df -h / | tail -1
 
+  # Sandbox của AWS lab (apps/aws-sandbox: aws-emulator ghim version + AWS CLI + Terraform, ~2.7 GB). Tag theo khoá nội dung
+  # (src-<khoá>, .github/ci-paths.yml "aws-sandbox"): chỉ build khi tag đó chưa có trên GHCR, nên đa số lần chạy chỉ kiểm
+  # tra rồi xong. Build trên máy build tự host (vars.BUILD_RUNS_ON, không bao giờ trên máy straffico), không có job PR.
+  aws-sandbox-image:
+    needs: changes
+    if: github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
+    runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '["self-hosted","build"]') }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.key.outputs.tag }}
+      built: ${{ steps.key.outputs.exists != 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Content key
+        id: key
+        run: |
+          tag="src-$(.github/scripts/tree-key.sh --app aws-sandbox)"
+          if docker manifest inspect "ghcr.io/nqvinh7603/sob-aws-sandbox:$tag" >/dev/null 2>&1; then exists=true; else exists=false; fi
+          echo "sob-aws-sandbox:$tag on GHCR: $exists"
+          { echo "tag=$tag"; echo "exists=$exists"; } >> "$GITHUB_OUTPUT"
+      - name: Build (low CPU priority, the box also runs the code runner and Redis)
+        if: steps.key.outputs.exists != 'true'
+        run: nice -n 10 docker build -q -t "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}" apps/aws-sandbox
+      - name: Smoke test (emulator boots, telemetry off, one CLI call)
+        if: steps.key.outputs.exists != 'true'
+        run: |
+          printf 'aws sts get-caller-identity --query Account --output text\n' > /tmp/aws-smoke.sh
+          printf 'aws s3api list-buckets --query "Buckets[].Name" --output json\n' > /tmp/aws-smoke-p1.sh
+          bash apps/aws-sandbox/test/run-job.sh "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}" cli /tmp/aws-smoke.sh /tmp/aws-smoke-p1.sh | tee /tmp/aws-smoke.out
+          grep -q '^000000000000$' /tmp/aws-smoke.out
+          grep -q '^script.exit=0$' /tmp/aws-smoke.out
+      - name: Push image
+        if: steps.key.outputs.exists != 'true'
+        run: docker push -q "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}"
+      - name: Clean up old AWS sandbox images
+        if: always()
+        run: |
+          used=$(docker ps -a --format '{{.Image}}')
+          keep="ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}"
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^ghcr.io/nqvinh7603/sob-aws-sandbox:' | while read -r img; do
+            [ "$img" = "$keep" ] && continue
+            echo "$used" | grep -qxF "$img" || docker rmi -f "$img" >/dev/null 2>&1 || true
+          done
+          docker logout ghcr.io >/dev/null 2>&1 || true
+          df -h / | tail -1
+
   # next build + smoke test + giao bản web. Chạy song song với web-lint / web-test (đường găng của main): bản build chỉ được
   # đẩy vào GHCR (image) hoặc ~/sob/web-releases/<tên> (rsync), CHƯA chạy; job deploy (cần mọi test xanh) mới bật nó.
   web-release:
@@ -860,12 +914,13 @@ jobs:
   # infra/compose.runner-host.yml, cấu hình + mật khẩu ở ~/sob-runner/runner.env (chmod 600, không nằm trong repo).
   # Chạy sau deploy để API đã chạy Flyway và runner-role.sql trước khi runner mới lấy job.
   runner-host:
-    needs: [changes, runner-image, deploy]
+    needs: [changes, runner-image, aws-sandbox-image, deploy]
     if: >-
       always() && github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
       && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
       && (needs.runner-image.result == 'success'
+          || needs.aws-sandbox-image.outputs.built == 'true'
           || github.event_name == 'workflow_dispatch')
     runs-on: [self-hosted, build]
     timeout-minutes: 10
@@ -880,12 +935,25 @@ jobs:
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUNNER_BUILT: ${{ needs.runner-image.result == 'success' }}
+          AWS_TAG: ${{ needs.aws-sandbox-image.outputs.tag }}
         run: |
           envf=~/sob-runner/runner.env
           [ -f "$envf" ] || { echo "::error::$envf missing"; exit 1; }
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          set_tag() { grep -q "^$1=" "$envf" && sed -i "s/^$1=.*/$1=$TAG/" "$envf" || echo "$1=$TAG" >> "$envf"; }
+          set_var() { grep -q "^$1=" "$envf" && sed -i "s|^$1=.*|$1=$2|" "$envf" || echo "$1=$2" >> "$envf"; }
+          set_tag() { set_var "$1" "$TAG"; }
           if [ "$RUNNER_BUILT" = "true" ]; then set_tag RUNNER_TAG; set_tag SANDBOX_TAG; fi
+          # AWS lab sandbox: pinned content tag (src-<key>). The first time it exists, turn on ONE AWS slot (profile aws-labs
+          # + RUNNER_AWS_SLOTS=/aws/1); later deploys never touch the slot settings (the owner may change or empty them).
+          if [ -n "$AWS_TAG" ]; then
+            set_var AWS_SANDBOX_TAG "$AWS_TAG"
+            if ! grep -q '^RUNNER_AWS_SLOTS=' "$envf"; then
+              echo 'RUNNER_AWS_SLOTS=/aws/1' >> "$envf"
+              profiles=$(grep '^COMPOSE_PROFILES=' "$envf" | tail -1 | cut -d= -f2-)
+              case ",$profiles," in *,aws-labs,*) ;; *) set_var COMPOSE_PROFILES "${profiles:+$profiles,}aws-labs" ;; esac
+              echo "AWS lab slot 1 enabled"
+            fi
+          fi
           compose() { docker compose -p sob-runner --env-file "$envf" -f infra/compose.runner-host.yml "$@"; }
           compose pull --quiet
           compose up -d --remove-orphans
@@ -917,7 +985,7 @@ jobs:
   # Một check gom kết quả cho PR và main: xanh khi mọi job xanh hoặc được bỏ qua hợp lệ (app không đổi, job chỉ của main).
   # Dùng làm required status check khi bật branch protection (thay vì từng job, vì job bị bỏ qua đổi theo đường dẫn).
   ci-ok:
-    needs: [changes, api-test, runner-test, web-lint, web-test, web-build, api-image, runner-image, web-release, deploy, runner-host]
+    needs: [changes, api-test, runner-test, web-lint, web-test, web-build, api-image, runner-image, aws-sandbox-image, web-release, deploy, runner-host]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2

@@ -1,0 +1,93 @@
+{
+  "order": 5,
+  "mode": "CLI",
+  "access": "PRO",
+  "level": "mid",
+  "minutes": 12,
+  "title": {
+    "vi": "SQS: hàng đợi có dead-letter queue",
+    "en": "SQS: a queue with a dead-letter queue"
+  },
+  "summary": {
+    "vi": "Message lỗi mãi không làm nghẽn hàng đợi: sau 3 lần nhận thất bại, nó sang DLQ.",
+    "en": "A message that keeps failing stops clogging the queue: after 3 failed receives it moves to the DLQ."
+  },
+  "task": {
+    "vi": "Viết lệnh AWS CLI để:\n\n- Tạo queue `orders-dlq`, giữ message 14 ngày (`MessageRetentionPeriod` = `1209600`).\n- Tạo queue `orders` với `VisibilityTimeout` = `60` và redrive policy: sau `3` lần nhận (`maxReceiveCount`) thì chuyển message sang `orders-dlq`.",
+    "en": "Write AWS CLI commands to:\n\n- Create the queue `orders-dlq` that keeps messages for 14 days (`MessageRetentionPeriod` = `1209600`).\n- Create the queue `orders` with `VisibilityTimeout` = `60` and a redrive policy: after `3` receives (`maxReceiveCount`) a message moves to `orders-dlq`."
+  },
+  "hints": [
+    {
+      "vi": "Lấy ARN của DLQ: `aws sqs get-queue-attributes --queue-url <url> --attribute-names QueueArn`.",
+      "en": "Get the DLQ's ARN: `aws sqs get-queue-attributes --queue-url <url> --attribute-names QueueArn`."
+    },
+    {
+      "vi": "`RedrivePolicy` là một chuỗi JSON: `{\"deadLetterTargetArn\":\"<arn>\",\"maxReceiveCount\":\"3\"}`. Dễ nhất là truyền `--attributes file://attrs.json`.",
+      "en": "`RedrivePolicy` is a JSON string: `{\"deadLetterTargetArn\":\"<arn>\",\"maxReceiveCount\":\"3\"}`. The easiest way is `--attributes file://attrs.json`."
+    }
+  ],
+  "takeaway": {
+    "vi": "DLQ để làm gì: một message hỏng (poison message) sẽ bị nhận lại mãi, chiếm worker và che các message tốt. DLQ cách ly nó để xem sau. DLQ giữ lâu hơn queue gốc, đặt alarm khi DLQ có message, và sửa lỗi xong thì redrive về queue gốc.",
+    "en": "Why a DLQ: a broken (poison) message is received again and again, holding workers and hiding good messages. The DLQ isolates it for later. Keep DLQ messages longer than the source queue, alarm when the DLQ is not empty, and redrive to the source once the bug is fixed."
+  },
+  "probes": [
+    "url=$(aws sqs get-queue-url --queue-name orders --query QueueUrl --output text) && aws sqs get-queue-attributes --queue-url \"$url\" --attribute-names All --query Attributes --output json",
+    "url=$(aws sqs get-queue-url --queue-name orders-dlq --query QueueUrl --output text) && aws sqs get-queue-attributes --queue-url \"$url\" --attribute-names All --query Attributes --output json"
+  ],
+  "checks": [
+    {
+      "id": "dlq",
+      "probe": 2,
+      "path": "QueueArn",
+      "op": "MATCHES",
+      "value": ":orders-dlq$",
+      "title": { "vi": "Có queue orders-dlq", "en": "Queue orders-dlq exists" },
+      "explain": { "vi": "Không thấy queue `orders-dlq`.", "en": "No queue `orders-dlq`." }
+    },
+    {
+      "id": "dlq-retention",
+      "probe": 2,
+      "path": "MessageRetentionPeriod",
+      "op": "EQUALS",
+      "value": "1209600",
+      "title": { "vi": "DLQ giữ message 14 ngày", "en": "The DLQ keeps messages 14 days" },
+      "explain": {
+        "vi": "Mặc định chỉ 4 ngày: message hỏng có thể bị xoá trước khi ai kịp xem.",
+        "en": "The default is 4 days: a broken message may be gone before anyone looks at it."
+      }
+    },
+    {
+      "id": "redrive-target",
+      "probe": 1,
+      "path": "RedrivePolicy.@json.deadLetterTargetArn",
+      "op": "MATCHES",
+      "value": ":orders-dlq$",
+      "title": { "vi": "orders chuyển message lỗi sang orders-dlq", "en": "orders sends failed messages to orders-dlq" },
+      "explain": {
+        "vi": "Queue `orders` chưa có `RedrivePolicy` trỏ tới ARN của `orders-dlq` (hoặc chưa có queue `orders`).",
+        "en": "Queue `orders` has no `RedrivePolicy` pointing at the ARN of `orders-dlq` (or there is no queue `orders`)."
+      }
+    },
+    {
+      "id": "max-receive",
+      "probe": 1,
+      "path": "RedrivePolicy.@json.maxReceiveCount",
+      "op": "EQUALS",
+      "value": "3",
+      "title": { "vi": "Sau 3 lần nhận", "en": "After 3 receives" },
+      "explain": { "vi": "`maxReceiveCount` phải là 3.", "en": "`maxReceiveCount` must be 3." }
+    },
+    {
+      "id": "visibility",
+      "probe": 1,
+      "path": "VisibilityTimeout",
+      "op": "EQUALS",
+      "value": "60",
+      "title": { "vi": "Visibility timeout 60 giây", "en": "Visibility timeout of 60 seconds" },
+      "explain": {
+        "vi": "`VisibilityTimeout` phải là 60: dài hơn thời gian xử lý một message, kẻo message hiện lại khi worker còn đang làm.",
+        "en": "`VisibilityTimeout` must be 60: longer than processing one message, or it reappears while a worker is still on it."
+      }
+    }
+  ]
+}

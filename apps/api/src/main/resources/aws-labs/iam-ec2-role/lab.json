@@ -1,0 +1,87 @@
+{
+  "order": 4,
+  "mode": "CLI",
+  "access": "PRO",
+  "level": "mid",
+  "minutes": 12,
+  "title": {
+    "vi": "IAM role cho EC2 (trust policy + instance profile)",
+    "en": "An IAM role for EC2 (trust policy + instance profile)"
+  },
+  "summary": {
+    "vi": "App trên EC2 gọi AWS bằng role tạm thời, không để access key trong server.",
+    "en": "An app on EC2 calls AWS with a temporary role, no access key on the server."
+  },
+  "task": {
+    "vi": "Viết lệnh AWS CLI để:\n\n- Tạo role `app-ec2-role` với trust policy chỉ cho dịch vụ `ec2.amazonaws.com` được `sts:AssumeRole`.\n- Tạo instance profile `app-ec2-profile` và thêm role vào đó (EC2 gắn role qua instance profile).",
+    "en": "Write AWS CLI commands to:\n\n- Create the role `app-ec2-role` with a trust policy that lets only the service `ec2.amazonaws.com` call `sts:AssumeRole`.\n- Create the instance profile `app-ec2-profile` and add the role to it (EC2 gets a role through an instance profile)."
+  },
+  "hints": [
+    {
+      "vi": "Trust policy: `{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ec2.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}` trong `Statement`.",
+      "en": "Trust policy: `{\"Effect\":\"Allow\",\"Principal\":{\"Service\":\"ec2.amazonaws.com\"},\"Action\":\"sts:AssumeRole\"}` inside `Statement`."
+    },
+    {
+      "vi": "`aws iam create-instance-profile`, rồi `aws iam add-role-to-instance-profile`.",
+      "en": "`aws iam create-instance-profile`, then `aws iam add-role-to-instance-profile`."
+    }
+  ],
+  "takeaway": {
+    "vi": "Trust policy trả lời \"ai được đeo role này\", permission policy trả lời \"đeo rồi làm được gì\". Role cho khoá tạm thời, tự xoay vòng qua metadata của instance (bật IMDSv2), nên không còn access key dài hạn nằm trong file cấu hình để lộ.",
+    "en": "The trust policy answers \"who may assume this role\", the permission policy \"what they can do once they have it\". A role hands out temporary keys that rotate through the instance metadata (use IMDSv2), so no long-lived access key sits in a config file waiting to leak."
+  },
+  "probes": [
+    "aws iam get-role --role-name app-ec2-role --query Role.AssumeRolePolicyDocument --output json",
+    "aws iam get-instance-profile --instance-profile-name app-ec2-profile --query 'InstanceProfile.Roles[].RoleName' --output json"
+  ],
+  "checks": [
+    {
+      "id": "trust-ec2",
+      "probe": 1,
+      "path": "Statement.Principal.Service",
+      "op": "CONTAINS",
+      "value": "ec2.amazonaws.com",
+      "title": { "vi": "EC2 được assume role", "en": "EC2 may assume the role" },
+      "explain": {
+        "vi": "Không thấy role, hoặc trust policy không có `Principal.Service` là `ec2.amazonaws.com`.",
+        "en": "No such role, or its trust policy has no `Principal.Service` `ec2.amazonaws.com`."
+      }
+    },
+    {
+      "id": "only-ec2",
+      "probe": 1,
+      "path": "Statement.Principal.*",
+      "op": "ALL_MATCH",
+      "value": "^ec2\\.amazonaws\\.com$",
+      "title": { "vi": "Chỉ EC2, không ai khác", "en": "Only EC2, nobody else" },
+      "explain": {
+        "vi": "Trust policy còn principal khác (ví dụ `\"AWS\": \"*\"`): ai cũng có thể đeo role này.",
+        "en": "The trust policy has another principal (for example `\"AWS\": \"*\"`): anyone could assume this role."
+      }
+    },
+    {
+      "id": "assume-action",
+      "probe": 1,
+      "path": "Statement.Action",
+      "op": "CONTAINS",
+      "value": "sts:AssumeRole",
+      "title": { "vi": "Action là sts:AssumeRole", "en": "The action is sts:AssumeRole" },
+      "explain": {
+        "vi": "Trust policy phải cho `sts:AssumeRole`.",
+        "en": "The trust policy must allow `sts:AssumeRole`."
+      }
+    },
+    {
+      "id": "profile",
+      "probe": 2,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "app-ec2-role",
+      "title": { "vi": "Instance profile chứa role", "en": "The instance profile holds the role" },
+      "explain": {
+        "vi": "Không thấy instance profile `app-ec2-profile`, hoặc role chưa được thêm vào.",
+        "en": "No instance profile `app-ec2-profile`, or the role was not added to it."
+      }
+    }
+  ]
+}

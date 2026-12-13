@@ -41,6 +41,9 @@ public enum Flag {
 	/** "Hỏi Otto": chat in Otto's panel (Claude Haiku 5.5); guests see a sign-in prompt, quotas by tier inside. */
 	ASK_OTTO("ask_otto", "askOtto", Audience.EVERYONE, null, false, EnumSet.allOf(Audience.class)),
 
+	/** "AWS lab": AWS CLI / Terraform tasks graded on aws-emulator; lab 1 free, the rest Pro (checked inside). */
+	AWS_LABS("aws_labs", "awsLabs", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
+
 	/**
 	 * Pro Max plans. Two states only: STAFF (staff with the Pro bypass preview it, nobody can buy it) and EVERYONE (on
 	 * sale; the first launch opens the launch offer).

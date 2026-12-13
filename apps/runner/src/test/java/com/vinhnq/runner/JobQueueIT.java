@@ -176,6 +176,68 @@ class JobQueueIT {
 		}
 	}
 
+	UUID enqueueAws(String kind, int probes) throws Exception {
+		UUID id = UUID.randomUUID();
+		try (Connection c = db.connect(); PreparedStatement insert = c.prepareStatement("""
+				insert into code_job (id, user_id, exercise, mode, source, inputs, time_ms, memory_mb, output_bytes, kind)
+				values (?, ?, 'aws:s3-versioning', 'SUBMIT', 'aws s3api list-buckets', ?, 120000, 384, 65536, ?)
+				""")) {
+			insert.setObject(1, id);
+			insert.setLong(2, userId);
+			insert.setArray(3, c.createArrayOf("text", java.util.Collections.nCopies(probes, "aws sts get-caller-identity").toArray()));
+			insert.setString(4, kind);
+			insert.executeUpdate();
+		}
+		return id;
+	}
+
+	/** Two pools on one queue: a Java slot never takes an AWS lab job, an AWS slot never takes a Java one. */
+	@Test
+	void java_and_aws_slots_only_claim_their_own_kind_and_the_aws_lease_covers_script_and_probes() throws Exception {
+		try (JobQueue drain = new JobQueue(config("drain3"))) {
+			while (drain.claim().isPresent()) {
+			}
+			while (drain.claim(JobQueue.AWS_KINDS).isPresent()) {
+			}
+		}
+		UUID aws = enqueueAws(Job.AWS_CLI, 3);
+		UUID java = enqueue(1);
+		UUID tf = enqueueAws(Job.AWS_TF, 2);
+		try (JobQueue queue = new JobQueue(config("pools"))) {
+			Job first = queue.claim().orElseThrow();
+			assertThat(first.id()).isEqualTo(java);
+			assertThat(first.kind()).isEqualTo(Job.JAVA);
+			assertThat(queue.claim()).isEmpty();
+			Job cli = queue.claim(JobQueue.AWS_KINDS).orElseThrow();
+			assertThat(cli.id()).isEqualTo(aws);
+			assertThat(cli.kind()).isEqualTo(Job.AWS_CLI);
+			assertThat(cli.inputs()).hasSize(3);
+			assertThat(queue.claim(JobQueue.AWS_KINDS).orElseThrow().kind()).isEqualTo(Job.AWS_TF);
+			assertThat(queue.claim(JobQueue.AWS_KINDS)).isEmpty();
+		}
+		try (Connection c = db.connect(); PreparedStatement q = c.prepareStatement(
+				"select extract(epoch from lease_until - claimed_at) from code_job where id = ?")) {
+			q.setObject(1, aws);
+			try (ResultSet r = q.executeQuery()) {
+				r.next();
+				// 120 s script + 3 probes × 28 s + 60 s slack
+				assertThat(r.getDouble(1)).isEqualTo(264.0);
+			}
+		}
+		assertThat(tf).isNotNull();
+		try (JobQueue q = new JobQueue(config("hb-aws"))) {
+			q.heartbeat(1, 0, 2, 1, "2");
+			try (Connection c = db.connect(); Statement s = c.createStatement();
+					ResultSet r = s.executeQuery("select slots, aws_slots, aws_busy from code_runner where id = 'hb-aws'")) {
+				assertThat(r.next()).isTrue();
+				assertThat(r.getInt(1)).isEqualTo(1);
+				assertThat(r.getInt(2)).isEqualTo(2);
+				assertThat(r.getInt(3)).isEqualTo(1);
+			}
+			q.deregister();
+		}
+	}
+
 	@Test
 	void heartbeat_registers_and_deregisters_a_runner() throws Exception {
 		try (JobQueue q = new JobQueue(config("hb"))) {

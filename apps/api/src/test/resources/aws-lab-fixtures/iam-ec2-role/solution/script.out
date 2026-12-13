@@ -1,0 +1,35 @@
+{
+    "Role": {
+        "Path": "/",
+        "RoleName": "app-ec2-role",
+        "RoleId": "AROABGXEQES5NRCCJJWAN",
+        "Arn": "arn:aws:iam::000000000000:role/app-ec2-role",
+        "CreateDate": "2026-12-13T10:45:19.134000+00:00",
+        "AssumeRolePolicyDocument": {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {
+                        "Service": "ec2.amazonaws.com"
+                    },
+                    "Action": "sts:AssumeRole"
+                }
+            ]
+        },
+        "MaxSessionDuration": 3600,
+        "Tags": [],
+        "RoleLastUsed": {}
+    }
+}
+{
+    "InstanceProfile": {
+        "Path": "/",
+        "InstanceProfileName": "app-ec2-profile",
+        "InstanceProfileId": "AIPABGXEQES5NRCCJJWAN",
+        "Arn": "arn:aws:iam::000000000000:instance-profile/app-ec2-profile",
+        "CreateDate": "2026-12-13T10:45:20.164000+00:00",
+        "Roles": [],
+        "Tags": []
+    }
+}

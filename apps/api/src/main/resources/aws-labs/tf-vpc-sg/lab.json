@@ -1,0 +1,85 @@
+{
+  "order": 10,
+  "mode": "TERRAFORM",
+  "access": "PRO",
+  "level": "mid",
+  "minutes": 20,
+  "title": {
+    "vi": "Terraform: VPC, subnet và security group dùng biến",
+    "en": "Terraform: VPC, subnet and security group with variables"
+  },
+  "summary": {
+    "vi": "Một mạng nhỏ viết lại được cho nhiều môi trường: CIDR là biến, subnet tính từ VPC.",
+    "en": "A small network you can reuse across environments: the CIDR is a variable, the subnet is derived from it."
+  },
+  "task": {
+    "vi": "Viết `main.tf` để:\n\n- Khai báo `variable \"vpc_cidr\"` mặc định `10.10.0.0/16`.\n- Tạo VPC từ biến đó, tag `Name` = `tf-vpc`.\n- Tạo subnet `10.10.1.0/24` bằng `cidrsubnet(var.vpc_cidr, 8, 1)`.\n- Tạo security group `tf-web-sg` trong VPC, chỉ cho vào TCP `443` từ `0.0.0.0/0`.\n- Xuất `output \"vpc_id\"`.\n\nProvider `aws` đã cấu hình sẵn trong `provider.tf`, đừng khai báo lại.",
+    "en": "Write `main.tf` to:\n\n- Declare `variable \"vpc_cidr\"` with default `10.10.0.0/16`.\n- Create the VPC from it, tag `Name` = `tf-vpc`.\n- Create the subnet `10.10.1.0/24` with `cidrsubnet(var.vpc_cidr, 8, 1)`.\n- Create the security group `tf-web-sg` in the VPC that only allows inbound TCP `443` from `0.0.0.0/0`.\n- Export `output \"vpc_id\"`.\n\nThe `aws` provider is already configured in `provider.tf`: do not declare it again."
+  },
+  "hints": [
+    {
+      "vi": "`cidrsubnet(\"10.10.0.0/16\", 8, 1)` = `10.10.1.0/24`: thêm 8 bit vào prefix, lấy subnet thứ 1.",
+      "en": "`cidrsubnet(\"10.10.0.0/16\", 8, 1)` = `10.10.1.0/24`: add 8 bits to the prefix, take subnet number 1."
+    },
+    {
+      "vi": "Trong `aws_security_group`, một khối `ingress { from_port = 443, to_port = 443, protocol = \"tcp\", cidr_blocks = [\"0.0.0.0/0\"] }`.",
+      "en": "Inside `aws_security_group`, one `ingress { from_port = 443, to_port = 443, protocol = \"tcp\", cidr_blocks = [\"0.0.0.0/0\"] }` block."
+    }
+  ],
+  "takeaway": {
+    "vi": "Biến và hàm như `cidrsubnet` giúp một cấu hình dùng cho dev, staging, prod mà chỉ đổi giá trị; output để module khác hay CI đọc lại ID. Đây là bước đầu để tách thành module dùng chung.",
+    "en": "Variables and functions like `cidrsubnet` let one configuration serve dev, staging and prod with different values; outputs let other modules or CI read the ids back. This is the first step towards a shared module."
+  },
+  "probes": [
+    "aws ec2 describe-vpcs --filters Name=tag:Name,Values=tf-vpc --query 'Vpcs[].CidrBlock' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=tf-vpc --query 'Vpcs[0].VpcId' --output text)\naws ec2 describe-subnets --filters Name=vpc-id,Values=\"$vpc\" --query 'Subnets[].CidrBlock' --output json",
+    "vpc=$(aws ec2 describe-vpcs --filters Name=tag:Name,Values=tf-vpc --query 'Vpcs[0].VpcId' --output text)\naws ec2 describe-security-groups --filters Name=vpc-id,Values=\"$vpc\" Name=group-name,Values=tf-web-sg --query 'SecurityGroups[0].IpPermissions' --output json"
+  ],
+  "checks": [
+    {
+      "id": "vpc",
+      "probe": 1,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "10.10.0.0/16",
+      "title": { "vi": "VPC tf-vpc là 10.10.0.0/16", "en": "VPC tf-vpc is 10.10.0.0/16" },
+      "explain": { "vi": "Không thấy VPC tag `Name` = `tf-vpc` với CIDR `10.10.0.0/16`: xem lỗi của `terraform apply`.", "en": "No VPC tagged `Name` = `tf-vpc` with CIDR `10.10.0.0/16`: see the `terraform apply` error." }
+    },
+    {
+      "id": "subnet",
+      "probe": 2,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "10.10.1.0/24",
+      "title": { "vi": "Có subnet 10.10.1.0/24", "en": "Subnet 10.10.1.0/24 exists" },
+      "explain": { "vi": "Thiếu subnet `10.10.1.0/24` trong `tf-vpc`.", "en": "No subnet `10.10.1.0/24` in `tf-vpc`." }
+    },
+    {
+      "id": "sg-443",
+      "probe": 3,
+      "path": "FromPort",
+      "op": "EQUALS",
+      "value": "443",
+      "title": { "vi": "tf-web-sg chỉ mở cổng 443", "en": "tf-web-sg opens port 443 only" },
+      "explain": { "vi": "Không thấy `tf-web-sg`, hoặc có rule mở cổng khác 443.", "en": "No `tf-web-sg`, or a rule opens a port other than 443." }
+    },
+    {
+      "id": "sg-443-to",
+      "probe": 3,
+      "path": "ToPort",
+      "op": "EQUALS",
+      "value": "443",
+      "title": { "vi": "Không mở dải cổng", "en": "No port range" },
+      "explain": { "vi": "`to_port` phải là 443.", "en": "`to_port` must be 443." }
+    },
+    {
+      "id": "sg-cidr",
+      "probe": 3,
+      "path": "IpRanges.CidrIp",
+      "op": "CONTAINS",
+      "value": "0.0.0.0/0",
+      "title": { "vi": "Mở cho 0.0.0.0/0", "en": "Open to 0.0.0.0/0" },
+      "explain": { "vi": "Rule 443 cần `cidr_blocks = [\"0.0.0.0/0\"]`.", "en": "The 443 rule needs `cidr_blocks = [\"0.0.0.0/0\"]`." }
+    }
+  ]
+}

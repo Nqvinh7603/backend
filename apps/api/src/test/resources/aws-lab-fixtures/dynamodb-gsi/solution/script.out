@@ -1,0 +1,83 @@
+{
+    "TableDescription": {
+        "AttributeDefinitions": [
+            {
+                "AttributeName": "customerId",
+                "AttributeType": "S"
+            },
+            {
+                "AttributeName": "orderId",
+                "AttributeType": "S"
+            }
+        ],
+        "TableName": "Orders",
+        "KeySchema": [
+            {
+                "AttributeName": "orderId",
+                "KeyType": "HASH"
+            }
+        ],
+        "TableStatus": "CREATING",
+        "CreationDateTime": "2026-12-13T10:45:03.263000+00:00",
+        "ProvisionedThroughput": {
+            "NumberOfDecreasesToday": 0,
+            "ReadCapacityUnits": 0,
+            "WriteCapacityUnits": 0
+        },
+        "TableSizeBytes": 0,
+        "ItemCount": 0,
+        "TableArn": "arn:aws:dynamodb:us-east-1:000000000000:table/Orders",
+        "TableId": "8f72cf98-6727-43f6-9c6e-ac2ead598f30",
+        "BillingModeSummary": {
+            "BillingMode": "PAY_PER_REQUEST",
+            "LastUpdateToPayPerRequestDateTime": "2026-12-13T10:45:03.263000+00:00"
+        },
+        "GlobalSecondaryIndexes": [
+            {
+                "IndexName": "byCustomer",
+                "KeySchema": [
+                    {
+                        "AttributeName": "customerId",
+                        "KeyType": "HASH"
+                    }
+                ],
+                "Projection": {
+                    "ProjectionType": "ALL"
+                },
+                "IndexStatus": "CREATING",
+                "ProvisionedThroughput": {
+                    "NumberOfDecreasesToday": 0,
+                    "ReadCapacityUnits": 0,
+                    "WriteCapacityUnits": 0
+                },
+                "IndexSizeBytes": 0,
+                "ItemCount": 0,
+                "IndexArn": "arn:aws:dynamodb:us-east-1:000000000000:table/Orders/index/byCustomer",
+                "WarmThroughput": {
+                    "ReadUnitsPerSecond": 12000,
+                    "WriteUnitsPerSecond": 4000,
+                    "Status": "ACTIVE"
+                }
+            }
+        ],
+        "DeletionProtectionEnabled": false,
+        "WarmThroughput": {
+            "ReadUnitsPerSecond": 12000,
+            "WriteUnitsPerSecond": 4000,
+            "Status": "ACTIVE"
+        }
+    }
+}
+{
+    "Item": {
+        "customerId": {
+            "S": "c-42"
+        },
+        "total": {
+            "N": "120"
+        },
+        "orderId": {
+            "S": "o-1"
+        }
+    }
+}

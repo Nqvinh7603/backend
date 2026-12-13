@@ -117,6 +117,10 @@ One tmpfs directory per slot (`/sandbox/N` in the runner, `/io` in the sandbox),
 
 The API's `incidentlab` module (simulated production incidents, owner-only until launch) queues its verifications through `CodeRunService.enqueue` (`code_job.exercise = incident:<slug>`): same runners, sandboxes, per-user and global limits, nothing changes here. A lab's multi-file service is assembled into the one `Main.java` the sandbox compiles, with a hidden harness that runs one check per test and prints a verdict authenticated by a per-run nonce (`incidentlab/domain/SourceAssembler`, `VerifyGrader`). Lab content and its local check script: `apps/api/src/main/resources/incident-labs/`, `apps/api/scripts/incident-lab-check.sh`.
 
+## AWS labs: a second slot pool
+
+AWS lab jobs (`code_job.kind` = `AWS_CLI` / `AWS_TF`, V75) go through the same queue but only AWS slots claim them (`AWS_SLOT_DIRS`, at most `AWS_MAX_SLOTS` = 2), and Java slots only claim `JAVA`. An AWS slot is an `apps/aws-sandbox` container (aws-emulator + AWS CLI + Terraform) behind `/aws/N`, same ready/job/result protocol (`AwsSlot`); the lease covers the learner's limit plus 28 s per probe plus 60 s. The heartbeat reports both pools (`code_runner.aws_slots`, `aws_busy`); the API checks AWS capacity with `aws_slots`. Details, limits and how to check it on prod: `apps/aws-sandbox/README.md`.
+
 ## Running the tests
 
 `./mvnw -B verify` (needs Docker). `SandboxSecurityIT` builds `apps/sandbox` and the runner image from `target/`, then submits the malicious samples; `JobQueueIT` runs four concurrent runners against one queue and checks the least-privilege role. On a non-default Docker socket set `DOCKER_HOST` and `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock`.

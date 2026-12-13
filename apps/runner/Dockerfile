@@ -9,7 +9,7 @@ RUN --mount=type=cache,target=/root/.m2 mvn -q -B -DskipTests package
 
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -g 1500 sbxio && adduser -D -H -u 1501 -G sbxio -s /sbin/nologin runner \
- && install -d -m 2770 -o 0 -g 1500 /sandbox /sandbox/1 /sandbox/2 /sandbox/3 /sandbox/4
+ && install -d -m 2770 -o 0 -g 1500 /sandbox /sandbox/1 /sandbox/2 /sandbox/3 /sandbox/4 /aws /aws/1 /aws/2
 WORKDIR /app
 COPY --from=build /src/target/lib/ lib/
 COPY --from=build /src/target/runner.jar runner.jar

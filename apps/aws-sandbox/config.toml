@@ -1,0 +1,3 @@
+# Settings file of aws-emulator in the AWS lab sandbox (EMULATOR_CONFIG). Telemetry is off here, by env and by flag.
+[telemetry]
+enabled = false

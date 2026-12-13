@@ -1,0 +1,9 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.awslab`
+|Bean references
+|* `c.v.a.c.application.CodeRunService` (in Coderun)
+* `c.v.a.p.application.ProAccess` (in Pro)
+* `c.v.a.a.application.FeatureFlags` (in Access)
+|===

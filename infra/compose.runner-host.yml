@@ -42,6 +42,8 @@ services:
       DB_PASSWORD: ${RUNNER_DB_PASSWORD:?missing}
       RUNNER_ID: ${RUNNER_ID:?missing}
       SLOT_DIRS: ${RUNNER_SLOTS:-/sandbox/1}
+      # AWS lab: pool riêng (tối đa 2, AWS_MAX_SLOTS), rỗng = tắt. Bật: COMPOSE_PROFILES có aws-labs + RUNNER_AWS_SLOTS=/aws/1.
+      AWS_SLOT_DIRS: ${RUNNER_AWS_SLOTS:-}
     user: "1501:1500"
     read_only: true
     cap_drop: [ALL]
@@ -54,6 +56,8 @@ services:
     volumes:
       - { type: volume, source: sandbox-1-io, target: /sandbox/1, volume: { nocopy: true } }
       - { type: volume, source: sandbox-2-io, target: /sandbox/2, volume: { nocopy: true } }
+      - { type: volume, source: aws-1-io, target: /aws/1, volume: { nocopy: true } }
+      - { type: volume, source: aws-2-io, target: /aws/2, volume: { nocopy: true } }
 
   sandbox-1:
     <<: *sandbox
@@ -79,7 +83,57 @@ services:
     volumes:
       - { type: volume, source: sandbox-2-io, target: /io, volume: { nocopy: true } }
 
+  # AWS lab (apps/aws-sandbox/README.md): mỗi container dựng một aws-emulator (uid riêng), chạy MỘT bài rồi thoát; Docker
+  # dựng lại = emulator mới, state trống. Không mạng (loopback only), không Docker socket. RAM: emulator ~290 MB + phần học
+  # viên (CLI ~80 MB, Terraform ~250 MB) trong trần 1152 MB (512 + 640); bỏ trống ~290 MB. Tối đa 2 slot trên máy 3.4 GB
+  # dùng chung với CI và Redis. Bật slot 1: COMPOSE_PROFILES có aws-labs + RUNNER_AWS_SLOTS=/aws/1 (job runner-host tự thêm
+  # lần đầu); slot 2: thêm aws-labs-2 và RUNNER_AWS_SLOTS=/aws/1,/aws/2.
+  aws-1: &aws-sandbox
+    image: ghcr.io/nqvinh7603/sob-aws-sandbox:${AWS_SANDBOX_TAG:-unset}
+    profiles: ["aws-labs"]
+    restart: always
+    network_mode: none
+    read_only: true
+    user: "0:1500"
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, KILL]
+    security_opt: ["no-new-privileges:true"]
+    ipc: private
+    shm_size: 1m
+    pids_limit: 256
+    mem_limit: 1152m
+    memswap_limit: 1152m
+    cpus: 1.0
+    cpu_shares: 256
+    ulimits:
+      core: 0
+      nofile: { soft: 1024, hard: 1024 }
+    stop_grace_period: 3s
+    tmpfs:
+      - /work:size=64m,uid=62001,gid=62001,mode=0700
+      - /run/emu:size=32m,uid=62000,gid=62000,mode=0700
+      - /run/aws:size=1m,uid=62000,gid=62000,mode=0755
+      - /run/probe:size=8m,uid=62002,gid=62002,mode=0700
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - { type: volume, source: aws-1-io, target: /io, volume: { nocopy: true } }
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "2" }
+
+  aws-2:
+    <<: *aws-sandbox
+    profiles: ["aws-labs-2"]
+    volumes:
+      - { type: volume, source: aws-2-io, target: /io, volume: { nocopy: true } }
+
 volumes:
+  aws-1-io:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }
+  aws-2-io:
+    driver: local
+    driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }
   sandbox-1-io:
     driver: local
     driver_opts: { type: tmpfs, device: tmpfs, o: "size=8m,uid=0,gid=1500,mode=2770" }

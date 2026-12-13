@@ -10,7 +10,7 @@ const strings = {
     sectionLead: "Bài ngắn, chạy và chấm ngay: tự viết, hoặc sửa đoạn code AI viết mà khẳng định là đúng. Java chạy trên máy chủ, SQL chạy PostgreSQL ngay trong trình duyệt.",
     tracks: { label: "Ngôn ngữ", java: "Java", sql: "SQL" },
     // Tab của Bài tập, chỉ người mở được Review PR hay Sự cố production mới thấy (features/practice/exercise-tabs.ts).
-    tabs: { label: "Loại bài tập", code: "Viết code", "review-pr": "Review PR", "incident-labs": "Sự cố production", project: "Dự án" },
+    tabs: { label: "Loại bài tập", code: "Viết code", "review-pr": "Review PR", "incident-labs": "Sự cố production", "aws-labs": "AWS lab", project: "Dự án" },
     projectTitle: "Dự án MiniWallet",
     projectLead: "Mỗi bài có nhiệm vụ, các bước để tick, kết quả phải thấy và một cách phá thử.",
     progress: (done: number, total: number) => `Đã xong ${done}/${total}`,
@@ -85,7 +85,7 @@ const strings = {
     sectionTitle: "Code practice",
     sectionLead: "Short exercises, run and graded on the spot: write the code yourself, or fix code an AI wrote and swore was correct. Java runs on the server, SQL runs PostgreSQL right in your browser.",
     tracks: { label: "Language", java: "Java", sql: "SQL" },
-    tabs: { label: "Exercise type", code: "Write code", "review-pr": "Review PR", "incident-labs": "Incident labs", project: "Project" },
+    tabs: { label: "Exercise type", code: "Write code", "review-pr": "Review PR", "incident-labs": "Incident labs", "aws-labs": "AWS lab", project: "Project" },
     projectTitle: "MiniWallet project",
     projectLead: "Each exercise has a task, steps to tick, what you should see and one way to break it.",
     progress: (done: number, total: number) => `${done}/${total} done`,

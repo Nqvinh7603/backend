@@ -1,0 +1,91 @@
+{
+  "order": 7,
+  "mode": "CLI",
+  "access": "PRO",
+  "level": "mid",
+  "minutes": 15,
+  "title": {
+    "vi": "Lambda Python: tạo hàm, gọi thử, trả đúng kết quả",
+    "en": "Python Lambda: create a function, invoke it, get the right result"
+  },
+  "summary": {
+    "vi": "Execution role, đóng gói zip, handler, invoke: đủ vòng đời một hàm Lambda.",
+    "en": "Execution role, zip packaging, handler, invoke: a Lambda function's whole life."
+  },
+  "task": {
+    "vi": "Viết lệnh AWS CLI để:\n\n- Tạo role `lambda-basic` mà dịch vụ `lambda.amazonaws.com` được assume.\n- Viết `app.py` có hàm `handler(event, context)` trả về `{\"n\": event[\"n\"] + 1}`, đóng gói thành zip.\n- Tạo hàm `add-one`, runtime `python3.12`, handler `app.handler`, role `lambda-basic`.\n- Đợi hàm `Active` rồi gọi thử.\n\nSau khi bạn chạy xong, máy chấm gọi `add-one` với `{\"n\": 41}` và chờ `{\"n\": 42}`.",
+    "en": "Write AWS CLI commands to:\n\n- Create the role `lambda-basic` that the service `lambda.amazonaws.com` may assume.\n- Write `app.py` with `handler(event, context)` returning `{\"n\": event[\"n\"] + 1}`, and zip it.\n- Create the function `add-one`, runtime `python3.12`, handler `app.handler`, role `lambda-basic`.\n- Wait until it is `Active`, then invoke it.\n\nAfter your script, the grader invokes `add-one` with `{\"n\": 41}` and expects `{\"n\": 42}`."
+  },
+  "hints": [
+    {
+      "vi": "Tạo file trong script: `cat > app.py <<'PY' ... PY`, rồi `zip fn.zip app.py`. Truyền zip bằng `--zip-file fileb://fn.zip`.",
+      "en": "Write the file inside the script: `cat > app.py <<'PY' ... PY`, then `zip fn.zip app.py`. Pass it with `--zip-file fileb://fn.zip`."
+    },
+    {
+      "vi": "Đợi: `aws lambda wait function-active-v2 --function-name add-one`. Gọi: `aws lambda invoke --cli-binary-format raw-in-base64-out --payload '{\"n\": 1}' out.json`.",
+      "en": "Wait: `aws lambda wait function-active-v2 --function-name add-one`. Invoke: `aws lambda invoke --cli-binary-format raw-in-base64-out --payload '{\"n\": 1}' out.json`."
+    }
+  ],
+  "takeaway": {
+    "vi": "Execution role là danh tính của hàm khi gọi dịch vụ khác (đọc S3, ghi log): trust cho `lambda.amazonaws.com`, quyền cấp vừa đủ. Hàm mới ở `Pending` một lúc; lần gọi đầu sau một thời gian rảnh bị cold start, nên giữ package nhỏ và khởi tạo client ngoài handler.",
+    "en": "The execution role is the function's identity when it calls other services (read S3, write logs): trusted by `lambda.amazonaws.com`, with just enough permissions. A new function is `Pending` for a while; the first call after idle time pays a cold start, so keep the package small and create clients outside the handler."
+  },
+  "probes": [
+    "aws lambda get-function-configuration --function-name add-one --output json",
+    "aws lambda invoke --function-name add-one --cli-binary-format raw-in-base64-out --payload '{\"n\": 41}' /run/probe/out.json >/dev/null && cat /run/probe/out.json",
+    "aws iam get-role --role-name lambda-basic --query Role.AssumeRolePolicyDocument --output json"
+  ],
+  "checks": [
+    {
+      "id": "trust-lambda",
+      "probe": 3,
+      "path": "Statement.Principal.Service",
+      "op": "CONTAINS",
+      "value": "lambda.amazonaws.com",
+      "title": { "vi": "Role lambda-basic tin dịch vụ Lambda", "en": "Role lambda-basic trusts the Lambda service" },
+      "explain": {
+        "vi": "Không thấy role `lambda-basic`, hoặc trust policy không cho `lambda.amazonaws.com`.",
+        "en": "No role `lambda-basic`, or its trust policy does not allow `lambda.amazonaws.com`."
+      }
+    },
+    {
+      "id": "runtime",
+      "probe": 1,
+      "path": "Runtime",
+      "op": "EQUALS",
+      "value": "python3.12",
+      "title": { "vi": "Hàm add-one chạy python3.12", "en": "Function add-one runs python3.12" },
+      "explain": { "vi": "Không thấy hàm `add-one`, hoặc runtime khác `python3.12`.", "en": "No function `add-one`, or its runtime is not `python3.12`." }
+    },
+    {
+      "id": "role",
+      "probe": 1,
+      "path": "Role",
+      "op": "MATCHES",
+      "value": ":role/lambda-basic$",
+      "title": { "vi": "Dùng role lambda-basic", "en": "It uses the role lambda-basic" },
+      "explain": { "vi": "`--role` phải là ARN của `lambda-basic`.", "en": "`--role` must be the ARN of `lambda-basic`." }
+    },
+    {
+      "id": "active",
+      "probe": 1,
+      "path": "State",
+      "op": "EQUALS",
+      "value": "Active",
+      "title": { "vi": "Hàm ở trạng thái Active", "en": "The function is Active" },
+      "explain": { "vi": "Hàm chưa `Active`.", "en": "The function is not `Active`." }
+    },
+    {
+      "id": "invoke",
+      "probe": 2,
+      "path": "n",
+      "op": "EQUALS",
+      "value": "42",
+      "title": { "vi": "Gọi với n = 41 trả về n = 42", "en": "Invoking with n = 41 returns n = 42" },
+      "explain": {
+        "vi": "Kết quả gọi hàm không phải `{\"n\": 42}`. Kiểm tra tên file `app.py`, tên hàm `handler` và giá trị trả về.",
+        "en": "The invocation did not return `{\"n\": 42}`. Check the file name `app.py`, the function name `handler` and what it returns."
+      }
+    }
+  ]
+}

@@ -17,13 +17,19 @@ import org.springframework.validation.annotation.Validated;
  * @param maxSource largest accepted source file
  * @param outputBytes stdout cap per test, enforced in the sandbox
  * @param retention finished jobs (with their source) are deleted after this
+ * @param awsMaxQueued global cap on queued AWS lab jobs (CODE_AWS_MAX_QUEUED): they take 10 s to 4 min each on at most
+ *     2 slots, so the queue stays short
+ * @param awsQueueTimeout an AWS lab job still queued after this fails (longer than code runs: jobs are slower)
  */
 @Validated
 @ConfigurationProperties("app.code-runner")
 public record CodeRunProperties(@Min(1) int perMinute, @Min(1) int perDay, @Min(1) int maxQueued,
-		Duration runnerTimeout, Duration queueTimeout, DataSize maxSource, DataSize outputBytes, Duration retention) {
+		Duration runnerTimeout, Duration queueTimeout, DataSize maxSource, DataSize outputBytes, Duration retention,
+		Integer awsMaxQueued, Duration awsQueueTimeout) {
 
 	public CodeRunProperties {
+		awsMaxQueued = awsMaxQueued == null || awsMaxQueued < 1 ? 8 : awsMaxQueued;
+		awsQueueTimeout = awsQueueTimeout == null ? Duration.ofMinutes(10) : awsQueueTimeout;
 		runnerTimeout = runnerTimeout == null ? Duration.ofSeconds(30) : runnerTimeout;
 		queueTimeout = queueTimeout == null ? Duration.ofMinutes(3) : queueTimeout;
 		maxSource = maxSource == null ? DataSize.ofKilobytes(32) : maxSource;

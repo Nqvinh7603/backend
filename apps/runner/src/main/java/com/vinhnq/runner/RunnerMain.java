@@ -1,5 +1,6 @@
 package com.vinhnq.runner;
 
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -14,17 +15,31 @@ import org.postgresql.PGConnection;
 /**
  * Runner process: one thread per sandbox slot. A slot claims a job only when its sandbox is freshly booted, so
  * capacity is exactly the number of sandbox containers and the queue (Postgres) is shared by every runner host.
- * The runner itself never executes submitted code; it moves files between Postgres and the sandbox slots.
+ * Two pools: Java sandboxes ({@code SLOT_DIRS}) claim Java jobs, AWS lab sandboxes ({@code AWS_SLOT_DIRS}, at most 2)
+ * claim AWS lab jobs. The runner itself never executes submitted code; it moves files between Postgres and the slots.
  */
 public final class RunnerMain {
 
-	static final String VERSION = "1";
+	static final String VERSION = "2";
+
+	/** One sandbox slot of either pool, as the claim loop sees it. */
+	interface Worker {
+
+		Path dir();
+
+		String freshBoot();
+
+		RawResult run(Job job, String boot) throws Slot.SandboxException;
+
+	}
 
 	private final RunnerConfig config;
 
 	private final AtomicBoolean running = new AtomicBoolean(true);
 
 	private final AtomicInteger busy = new AtomicInteger();
+
+	private final AtomicInteger awsBusy = new AtomicInteger();
 
 	private final Object wakeup = new Object();
 
@@ -38,11 +53,19 @@ public final class RunnerMain {
 	}
 
 	void start() throws InterruptedException {
-		Log.info("runner " + config.runnerId() + " slots=" + config.slots());
+		Log.info("runner " + config.runnerId() + " slots=" + config.slots() + " awsSlots=" + config.awsSlots());
 		List<Thread> threads = new ArrayList<>();
 		for (int i = 0; i < config.slots().size(); i++) {
-			Slot slot = new Slot(config.slots().get(i));
-			threads.add(Thread.ofPlatform().name("slot-" + (i + 1)).start(() -> slotLoop(slot)));
+			Worker worker = javaWorker(new Slot(config.slots().get(i)));
+			threads.add(Thread.ofPlatform()
+				.name("slot-" + (i + 1))
+				.start(() -> slotLoop(worker, JobQueue.JAVA_KINDS, busy)));
+		}
+		for (int i = 0; i < config.awsSlots().size(); i++) {
+			Worker worker = awsWorker(new AwsSlot(config.awsSlots().get(i)));
+			threads.add(Thread.ofPlatform()
+				.name("aws-" + (i + 1))
+				.start(() -> slotLoop(worker, JobQueue.AWS_KINDS, awsBusy)));
 		}
 		Thread listener = Thread.ofPlatform().name("listen").daemon().start(this::listen);
 		Thread heartbeat = Thread.ofPlatform().name("heartbeat").daemon().start(this::heartbeat);
@@ -72,7 +95,40 @@ public final class RunnerMain {
 		heartbeat.interrupt();
 	}
 
-	void slotLoop(Slot slot) {
+	Worker javaWorker(Slot slot) {
+		return new Worker() {
+			public Path dir() {
+				return slot.dir();
+			}
+
+			public String freshBoot() {
+				return slot.freshBoot();
+			}
+
+			public RawResult run(Job job, String boot) throws Slot.SandboxException {
+				return slot.run(job, boot, config.compileTimeout());
+			}
+		};
+	}
+
+	static Worker awsWorker(AwsSlot slot) {
+		return new Worker() {
+			public Path dir() {
+				return slot.dir();
+			}
+
+			public String freshBoot() {
+				return slot.freshBoot();
+			}
+
+			public RawResult run(Job job, String boot) throws Slot.SandboxException {
+				return slot.run(job, boot);
+			}
+		};
+	}
+
+	/** Claims only {@code kinds}, one job per fresh sandbox boot; {@code busy} is this pool's in-flight counter. */
+	void slotLoop(Worker slot, List<String> kinds, AtomicInteger busy) {
 		try (JobQueue queue = new JobQueue(config)) {
 			long waitingSince = System.nanoTime();
 			while (running.get()) {
@@ -88,7 +144,7 @@ public final class RunnerMain {
 				waitingSince = System.nanoTime();
 				Optional<Job> claimed;
 				try {
-					claimed = queue.claim();
+					claimed = queue.claim(kinds);
 				}
 				catch (SQLException e) {
 					Log.warn("claim failed: " + e.getMessage());
@@ -107,7 +163,7 @@ public final class RunnerMain {
 				busy.incrementAndGet();
 				long start = System.nanoTime();
 				try {
-					RawResult result = slot.run(job, boot, config.compileTimeout());
+					RawResult result = slot.run(job, boot);
 					boolean saved = queue.complete(job.id(), result.toJson());
 					Log.info("job " + job.id() + " done in " + Duration.ofNanos(System.nanoTime() - start).toMillis()
 							+ " ms on " + slot.dir() + (saved ? "" : " (lease lost, result dropped)"));
@@ -177,7 +233,8 @@ public final class RunnerMain {
 		try (JobQueue queue = new JobQueue(config)) {
 			while (running.get()) {
 				try {
-					queue.heartbeat(config.slots().size(), busy.get(), VERSION);
+					queue.heartbeat(config.slots().size(), busy.get(), config.awsSlots().size(), awsBusy.get(),
+							VERSION);
 				}
 				catch (SQLException e) {
 					Log.warn("heartbeat: " + e.getMessage());

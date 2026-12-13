@@ -1,0 +1,109 @@
+{
+  "order": 3,
+  "mode": "CLI",
+  "access": "PRO",
+  "level": "mid",
+  "minutes": 15,
+  "title": {
+    "vi": "IAM: user chỉ đọc một bucket S3",
+    "en": "IAM: a user that can only read one S3 bucket"
+  },
+  "summary": {
+    "vi": "Least privilege: một policy chỉ cho đọc đúng bucket báo cáo, gắn vào user của job.",
+    "en": "Least privilege: a policy that only reads the reports bucket, attached to the job's user."
+  },
+  "task": {
+    "vi": "Job xuất báo cáo cần đọc bucket `sr-reports`, không hơn. Viết lệnh AWS CLI để:\n\n- Tạo user `report-bot`.\n- Tạo managed policy `ReportsReadOnly` chỉ có `Allow` cho action đọc (`s3:Get*` / `s3:List*`, ví dụ `s3:GetObject`, `s3:ListBucket`) trên `arn:aws:s3:::sr-reports` và `arn:aws:s3:::sr-reports/*`.\n- Gắn policy vào user.\n\nLưu ý: AWS giả lập lưu policy nhưng không thực thi quyền, nên bài chấm nội dung policy (giống review khi duyệt PR), không thử gọi API bằng user này.",
+    "en": "The report job needs to read the bucket `sr-reports`, nothing more. Write AWS CLI commands to:\n\n- Create the user `report-bot`.\n- Create the managed policy `ReportsReadOnly` with only `Allow` statements for read actions (`s3:Get*` / `s3:List*`, for example `s3:GetObject`, `s3:ListBucket`) on `arn:aws:s3:::sr-reports` and `arn:aws:s3:::sr-reports/*`.\n- Attach the policy to the user.\n\nNote: the emulator stores policies but does not enforce them, so the lab grades the policy document (as a reviewer would in a PR), not calls made as this user."
+  },
+  "hints": [
+    {
+      "vi": "`aws iam create-policy --policy-name ReportsReadOnly --policy-document '<JSON>'`, rồi `aws iam attach-user-policy --policy-arn arn:aws:iam::000000000000:policy/ReportsReadOnly`.",
+      "en": "`aws iam create-policy --policy-name ReportsReadOnly --policy-document '<JSON>'`, then `aws iam attach-user-policy --policy-arn arn:aws:iam::000000000000:policy/ReportsReadOnly`."
+    },
+    {
+      "vi": "`s3:ListBucket` áp lên ARN của bucket, `s3:GetObject` áp lên `bucket/*`. Không dùng `s3:*` hay `Resource: \"*\"`.",
+      "en": "`s3:ListBucket` applies to the bucket ARN, `s3:GetObject` to `bucket/*`. No `s3:*` and no `Resource: \"*\"`."
+    }
+  ],
+  "takeaway": {
+    "vi": "Least privilege: cấp đúng action trên đúng resource. Khoá của job bị lộ thì kẻ xấu chỉ đọc được một bucket, không xoá hay đọc được gì khác. Trên AWS thật, kiểm lại bằng IAM Access Analyzer hoặc policy simulator.",
+    "en": "Least privilege: grant exactly the actions on exactly the resources. If the job's key leaks, the attacker can read one bucket and nothing else. On real AWS, double-check with IAM Access Analyzer or the policy simulator."
+  },
+  "probes": [
+    "aws iam get-user --user-name report-bot --query User.UserName --output json",
+    "aws iam list-attached-user-policies --user-name report-bot --query 'AttachedPolicies[].PolicyName' --output json",
+    "arn=arn:aws:iam::000000000000:policy/ReportsReadOnly\nv=$(aws iam get-policy --policy-arn \"$arn\" --query Policy.DefaultVersionId --output text) && aws iam get-policy-version --policy-arn \"$arn\" --version-id \"$v\" --query PolicyVersion.Document --output json"
+  ],
+  "checks": [
+    {
+      "id": "user",
+      "probe": 1,
+      "path": "",
+      "op": "EQUALS",
+      "value": "report-bot",
+      "title": { "vi": "Có user report-bot", "en": "User report-bot exists" },
+      "explain": { "vi": "Không thấy user `report-bot`.", "en": "No user `report-bot`." }
+    },
+    {
+      "id": "attached",
+      "probe": 2,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "ReportsReadOnly",
+      "title": { "vi": "Policy đã gắn vào user", "en": "The policy is attached to the user" },
+      "explain": {
+        "vi": "Policy tồn tại chưa đủ: phải `attach-user-policy` thì user mới có quyền.",
+        "en": "A policy on its own grants nothing: `attach-user-policy` gives it to the user."
+      }
+    },
+    {
+      "id": "allow-only",
+      "probe": 3,
+      "path": "Statement.Effect",
+      "op": "EQUALS",
+      "value": "Allow",
+      "title": { "vi": "Mọi statement đều là Allow", "en": "Every statement is Allow" },
+      "explain": {
+        "vi": "Không đọc được policy, hoặc có statement khác `Allow`. Bài này chỉ cần cấp quyền đọc.",
+        "en": "The policy could not be read, or a statement is not `Allow`. This lab only grants read access."
+      }
+    },
+    {
+      "id": "read-actions",
+      "probe": 3,
+      "path": "Statement.Action",
+      "op": "ALL_MATCH",
+      "value": "^s3:(Get|List)[A-Za-z*]*$",
+      "title": { "vi": "Chỉ có action đọc (s3:Get*, s3:List*)", "en": "Read actions only (s3:Get*, s3:List*)" },
+      "explain": {
+        "vi": "Có action không phải đọc (ví dụ `s3:*`, `s3:PutObject`, `s3:DeleteObject`). Job chỉ cần đọc.",
+        "en": "There is a non-read action (for example `s3:*`, `s3:PutObject`, `s3:DeleteObject`). The job only reads."
+      }
+    },
+    {
+      "id": "no-wildcard",
+      "probe": 3,
+      "path": "Statement.Resource",
+      "op": "NONE_MATCH",
+      "value": "^\\*$|^arn:aws:s3:::\\*",
+      "title": { "vi": "Không cấp trên mọi bucket", "en": "No grant on every bucket" },
+      "explain": {
+        "vi": "`Resource: \"*\"` (hoặc `arn:aws:s3:::*`) cho đọc mọi bucket trong account.",
+        "en": "`Resource: \"*\"` (or `arn:aws:s3:::*`) reads every bucket in the account."
+      }
+    },
+    {
+      "id": "reports-bucket",
+      "probe": 3,
+      "path": "Statement.Resource",
+      "op": "MATCHES",
+      "value": "^arn:aws:s3:::sr-reports(/\\*)?$",
+      "title": { "vi": "Resource là bucket sr-reports", "en": "The resource is the sr-reports bucket" },
+      "explain": {
+        "vi": "Policy cần nhắm `arn:aws:s3:::sr-reports` (và `/*` cho object).",
+        "en": "The policy must target `arn:aws:s3:::sr-reports` (and `/*` for its objects)."
+      }
+    }
+  ]
+}

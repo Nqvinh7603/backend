@@ -1,0 +1,67 @@
+{
+  "order": 9,
+  "mode": "TERRAFORM",
+  "access": "PRO",
+  "level": "junior",
+  "minutes": 15,
+  "title": {
+    "vi": "Terraform: bucket S3 có versioning, viết bằng code",
+    "en": "Terraform: an S3 bucket with versioning, as code"
+  },
+  "summary": {
+    "vi": "Cùng bucket như bài 1 nhưng bằng Terraform: plan rồi apply, review được trong PR.",
+    "en": "The bucket from lab 1, now in Terraform: plan then apply, reviewable in a PR."
+  },
+  "task": {
+    "vi": "Viết `main.tf` để:\n\n- Tạo bucket `sr-tf-state` (`aws_s3_bucket`).\n- Bật versioning (`aws_s3_bucket_versioning`, `status = \"Enabled\"`).\n- Chặn public access (`aws_s3_bucket_public_access_block`, đủ 4 cờ `true`).\n\nProvider `aws` đã cấu hình sẵn trong `provider.tf` (trỏ vào AWS giả lập), đừng khai báo lại. Máy chạy `terraform init`, `plan` rồi `apply`.",
+    "en": "Write `main.tf` to:\n\n- Create the bucket `sr-tf-state` (`aws_s3_bucket`).\n- Turn on versioning (`aws_s3_bucket_versioning`, `status = \"Enabled\"`).\n- Block public access (`aws_s3_bucket_public_access_block`, all 4 flags `true`).\n\nThe `aws` provider is already configured in `provider.tf` (pointing at the emulator): do not declare it again. The runner does `terraform init`, `plan`, then `apply`."
+  },
+  "hints": [
+    {
+      "vi": "Từ provider 4.x, versioning là resource riêng: `resource \"aws_s3_bucket_versioning\" \"x\" { bucket = aws_s3_bucket.state.id ... }`.",
+      "en": "Since provider 4.x, versioning is its own resource: `resource \"aws_s3_bucket_versioning\" \"x\" { bucket = aws_s3_bucket.state.id ... }`."
+    },
+    {
+      "vi": "Tham chiếu `aws_s3_bucket.state.id` thay vì gõ lại tên bucket: Terraform tự biết thứ tự tạo.",
+      "en": "Reference `aws_s3_bucket.state.id` instead of retyping the name: Terraform works out the order."
+    }
+  ],
+  "takeaway": {
+    "vi": "Hạ tầng bằng code: thay đổi đi qua PR, `terraform plan` cho thấy trước sẽ tạo / sửa / xoá gì, và môi trường dựng lại được. Bucket kiểu này thường giữ state Terraform: luôn bật versioning để lấy lại state khi bị ghi hỏng.",
+    "en": "Infrastructure as code: changes go through a PR, `terraform plan` shows what will be created, changed or destroyed, and environments can be rebuilt. A bucket like this often holds Terraform state: always version it so a corrupted state can be restored."
+  },
+  "probes": [
+    "aws s3api list-buckets --query 'Buckets[].Name' --output json",
+    "aws s3api get-bucket-versioning --bucket sr-tf-state --output json",
+    "aws s3api get-public-access-block --bucket sr-tf-state --output json"
+  ],
+  "checks": [
+    {
+      "id": "bucket",
+      "probe": 1,
+      "path": "",
+      "op": "CONTAINS",
+      "value": "sr-tf-state",
+      "title": { "vi": "Có bucket sr-tf-state", "en": "Bucket sr-tf-state exists" },
+      "explain": { "vi": "Không thấy bucket `sr-tf-state`: xem lỗi của `terraform apply` ở phần output.", "en": "No bucket `sr-tf-state`: see the `terraform apply` error in the output." }
+    },
+    {
+      "id": "versioning",
+      "probe": 2,
+      "path": "Status",
+      "op": "EQUALS",
+      "value": "Enabled",
+      "title": { "vi": "Versioning đang bật", "en": "Versioning is enabled" },
+      "explain": { "vi": "Thiếu `aws_s3_bucket_versioning` với `status = \"Enabled\"`.", "en": "No `aws_s3_bucket_versioning` with `status = \"Enabled\"`." }
+    },
+    {
+      "id": "public-block",
+      "probe": 3,
+      "path": "PublicAccessBlockConfiguration.*",
+      "op": "EQUALS",
+      "value": "true",
+      "title": { "vi": "Đủ 4 cờ Block Public Access", "en": "All 4 Block Public Access flags" },
+      "explain": { "vi": "Thiếu `aws_s3_bucket_public_access_block` hoặc có cờ chưa `true`.", "en": "No `aws_s3_bucket_public_access_block`, or a flag is not `true`." }
+    }
+  ]
+}
