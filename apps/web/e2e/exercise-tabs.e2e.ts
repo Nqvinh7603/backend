@@ -93,3 +93,30 @@ for (const who of ["guest", "member", "pro"] as const) {
     }
   });
 }
+
+// Lỗi 13/12/2026 trên Safari: trang vẽ 2 thẻ (Viết code, Dự án) rồi /api/me về mới chèn Review PR / Sự cố, hàng thẻ cao
+// thêm ~300px và cả trang nhảy. Máy đã từng vào (quyền nhớ trong localStorage): thẻ có đủ ngay, hàng thẻ không đổi cỡ.
+test("Given a member who opened Bài tập before, When the page loads and /api/me is slow, Then the kind cards are all there from the first frame and the row never grows", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("sr_exercise_access", JSON.stringify({ reviewPr: true, incidentLabs: true, awsLabs: false })));
+  await page.context().addCookies([{ name: "SESSION", value: "valid-owner-e2e", url: baseURL! }]);
+  await page.route("**/api/**", async (route) => {
+    const p = new URL(route.request().url()).pathname.replace(/^\/api/, "");
+    const json = (body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    if (p === "/me") {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return json({ id: 1, email: "owner@example.com", name: "Chủ site", role: { key: "OWNER", name: "Owner", rank: 100 }, permissions: [], tier: "PRO", features: { reviewPr: true, incidentLabs: true } });
+    }
+    if (p === "/review-pr") return json({ items: reviewItems });
+    if (p === "/incident-labs") return json({ items: [] });
+    if (p === "/code/exercises") return json([]);
+    return json({});
+  });
+  await page.goto("/project/");
+  const tabs = page.getByRole("navigation", { name: "Loại bài tập" });
+  await expect(tabs.locator("li")).toHaveCount(4);
+  const before = (await tabs.boundingBox())!;
+  await page.waitForTimeout(2500);
+  await expect(tabs.locator("li")).toHaveCount(4);
+  expect(await tabs.boundingBox()).toEqual(before);
+});

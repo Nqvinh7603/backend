@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, type ReactNode } from "react";
+import { Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { AwsLabRows } from "@/features/aws-labs/aws-lab-rows";
 import { awsStrings } from "@/features/aws-labs/strings";
@@ -31,9 +31,48 @@ type Slots = {
 // cổng (Review PR, Sự cố production, AWS lab) thì thẻ là tab, mỗi tab một URL (exercise-tabs.ts), chỉ thẻ mình mở được.
 // Không qua cổng nào (khách, thành viên chưa có cờ, quản trị đang "xem với vai trò"): thẻ Viết code + Dự án dẫn tới mục
 // trên cùng trang, danh sách như cũ (Luyện code rồi MiniWallet). HTML tĩnh cũng là bản này.
+// Quyền mở tab lần trước (máy này): trong lúc chờ /api/me dùng bản nhớ để thẻ Review PR / Sự cố / AWS lab có sẵn chỗ ngay
+// từ khung hình đầu. Trước đây trang vẽ 2 thẻ rồi /api/me về mới chèn thêm, cả trang nhảy ~300px (Safari thấy rõ, 13/12).
+const ACCESS_KEY = "sr_exercise_access";
+const NO_ACCESS: ExerciseTabAccess = { reviewPr: false, incidentLabs: false, awsLabs: false };
+
+// Chuỗi JSON lưu lần trước ("" = chưa có). Server và lúc hydrate: "" (HTML tĩnh là bản không cổng); ngay sau hydrate
+// React đọc lại bản client và vẽ lại đồng bộ, trước khi trình duyệt vẽ.
+const noop = () => () => {};
+function readRemembered() {
+  try {
+    return localStorage.getItem(ACCESS_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function useTabAccess(): ExerciseTabAccess {
+  const { user, isLoading } = useCurrentUser();
+  const rememberedRaw = useSyncExternalStore(noop, readRemembered, () => "");
+  let remembered: ExerciseTabAccess | null = null;
+  try {
+    remembered = rememberedRaw ? { ...NO_ACCESS, ...(JSON.parse(rememberedRaw) as Partial<ExerciseTabAccess>) } : null;
+  } catch {
+    remembered = null;
+  }
+  const live: ExerciseTabAccess | null = user ? { reviewPr: user.features?.reviewPr === true, incidentLabs: user.features?.incidentLabs === true, awsLabs: user.features?.awsLabs === true } : null;
+  const liveKey = live ? JSON.stringify(live) : "";
+  useEffect(() => {
+    if (isLoading) return;
+    try {
+      if (liveKey) localStorage.setItem(ACCESS_KEY, liveKey);
+      else localStorage.removeItem(ACCESS_KEY);
+    } catch {
+      // Không lưu được thì lần sau chờ /api/me.
+    }
+  }, [isLoading, liveKey]);
+  if (isLoading) return remembered ?? NO_ACCESS;
+  return live ?? NO_ACCESS;
+}
+
 export function ExerciseKinds(props: Slots) {
-  const { user } = useCurrentUser();
-  const access = { reviewPr: user?.features?.reviewPr === true, incidentLabs: user?.features?.incidentLabs === true, awsLabs: user?.features?.awsLabs === true };
+  const access = useTabAccess();
   if (!visibleExerciseTabs(access)) return <ExerciseKindsView {...props} access={access} tab={null} />;
   return (
     <Suspense fallback={<ExerciseKindsView {...props} access={access} tab="code" />}>
