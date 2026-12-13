@@ -1,0 +1,200 @@
+package com.vinhnq.api.aiinterview.application;
+
+import com.vinhnq.api.access.application.FeatureFlags;
+import com.vinhnq.api.access.domain.Audience;
+import com.vinhnq.api.access.domain.Flag;
+import com.vinhnq.api.aiinterview.domain.AiTier;
+import com.vinhnq.api.pro.application.PaymentService;
+import com.vinhnq.api.pro.domain.Plan;
+import java.text.NumberFormat;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import org.springframework.stereotype.Component;
+
+/**
+ * What Otto knows about SteelReed itself (plans, prices, quotas, features), put in the system prompt after the fixed
+ * rules. Prices come from the public price list ({@link PaymentService#publicOffers()}, cached), quotas from
+ * {@link AiProperties} / {@link OttoProperties}, and only features launched to members appear
+ * ({@link FeatureFlags}). Nothing here is typed by hand that the API already knows: Otto never invents a price.
+ * Links are site paths in the reader's language (Vietnamese: no prefix, English: {@code /en}).
+ */
+@Component
+public class OttoSiteFacts {
+
+	private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+
+	/** Audiences that mean "members can use it" (a Pro- or Max-only launch counts: members can buy it). */
+	private static final Set<Audience> LAUNCHED = Set.of(Audience.MEMBER, Audience.PRO, Audience.MAX,
+			Audience.EVERYONE);
+
+	private final PaymentService payments;
+
+	private final FeatureFlags flags;
+
+	private final AiProperties ai;
+
+	private final OttoProperties otto;
+
+	private final Clock clock;
+
+	OttoSiteFacts(PaymentService payments, FeatureFlags flags, AiProperties ai, OttoProperties otto, Clock clock) {
+		this.payments = payments;
+		this.flags = flags;
+		this.ai = ai;
+		this.otto = otto;
+		this.clock = clock;
+	}
+
+	/** The facts in {@code lang} ("en" or anything else = Vietnamese). */
+	public String text(String lang) {
+		boolean en = "en".equals(lang);
+		String p = en ? "/en" : "";
+		LocalDate today = LocalDate.now(clock.withZone(VN));
+		StringBuilder b = new StringBuilder();
+		b.append(en ? "SteelReed site facts (current, from the live configuration):\n"
+				: "Thông tin về SteelReed (lấy từ cấu hình đang chạy):\n");
+
+		b.append(en ? "\nPlans and prices (one-off payment by bank transfer, no auto-renewal; see " + p + "/pro/ and the "
+				+ "policy page " + p + "/pro/policy/):\n"
+				: "\nGói và giá (trả một lần qua chuyển khoản, không tự gia hạn; xem /pro/ và trang chính sách "
+						+ "/pro/chinh-sach/):\n");
+		List<PaymentService.PlanOffer> offers = payments.publicOffers();
+		for (PaymentService.PlanOffer offer : offers) {
+			Plan plan = offer.plan();
+			b.append("- ").append(plan.name(lang)).append(" (").append(plan.isMax() ? "Pro Max" : "Pro").append("): ")
+				.append(vnd(plan.priceVnd(), en)).append(", ").append(length(plan, en));
+			offer.activePromo(today)
+				.ifPresent(promo -> b.append(en ? "; launch price " : "; giá ưu đãi ")
+					.append(vnd(promo.priceVnd(), en))
+					.append(en ? " for the next " : " cho ")
+					.append(promo.remaining())
+					.append(en ? " orders" : " đơn tới")
+					.append(promo.endsOn() == null ? "" : (en ? ", until " : ", đến hết ") + day(promo.endsOn())));
+			if (plan.nextPriceVnd() != null && plan.nextPriceFrom() != null) {
+				b.append(en ? "; becomes " : "; từ ").append(en ? vnd(plan.nextPriceVnd(), true) + " from "
+						+ day(LocalDate.ofInstant(plan.nextPriceFrom(), VN))
+						: day(LocalDate.ofInstant(plan.nextPriceFrom(), VN)) + " giá " + vnd(plan.nextPriceVnd(), false));
+			}
+			b.append('\n');
+		}
+		if (offers.isEmpty()) {
+			b.append(en ? "- (no plan on sale right now)\n" : "- (hiện chưa mở bán gói nào)\n");
+		}
+		if (launched(Flag.NOTEBOOK)) {
+			for (Plan nb : payments.publicNotebookPlans()) {
+				b.append("- ").append(en ? "Notebook \"" : "Sổ tay \"").append(nb.name(lang)).append("\": ")
+					.append(vnd(nb.priceVnd(), en)).append(en ? ", yours for good (not part of Pro or Max)\n"
+							: ", mua một lần dùng mãi (không nằm trong Pro hay Max)\n");
+			}
+			payments.publicCombo()
+				.ifPresent(c -> b.append("- ").append(c.plan().name(lang)).append(": ").append(vnd(c.plan().priceVnd(), en))
+					.append(c.savingVnd() > 0 ? (en ? ", saves " : ", rẻ hơn mua lẻ ") + vnd(c.savingVnd(), en) : "")
+					.append('\n'));
+		}
+
+		b.append(en ? "\nWhat each tier includes:\n" : "\nMỗi hạng có gì:\n");
+		b.append(en ? "- Free (sign up with Google or email): full answers of the free questions, progress saved, spaced "
+				+ "review, quizzes on free questions, roadmap, simulations, posts, SQL exercises.\n"
+				: "- Miễn phí (đăng ký bằng Google hoặc email): đáp án đầy đủ câu miễn phí, lưu tiến độ, ôn lại theo lịch, "
+						+ "trắc nghiệm câu miễn phí, lộ trình, mô phỏng, bài viết, bài tập SQL.\n");
+		b.append(en ? "- Pro: every in-depth question with answers and sample code, quizzes and review on every "
+				+ "question, timed mock interview, run code with auto-grading.\n"
+				: "- Pro: mọi câu chuyên sâu kèm đáp án và code mẫu, trắc nghiệm và ôn lại mọi câu, phỏng vấn thử bấm "
+						+ "giờ, chạy code chấm tự động.\n");
+		if (launched(Flag.PRO_MAX)) {
+			b.append(en ? "- Pro Max: everything in Pro plus every Review PR exercise, every incident lab and skill "
+					+ "badges on the public profile. Buying Max with paid Pro left: the remaining Pro value comes off "
+					+ "the Max price.\n"
+					: "- Pro Max: mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên "
+							+ "hồ sơ. Đang có Pro trả phí mà mua Max: phần Pro còn lại được trừ vào giá Max.\n");
+		}
+
+		b.append(en ? "\nDaily AI quotas (Vietnam day, reset at midnight):\n" : "\nHạn mức AI mỗi ngày (theo giờ Việt Nam):\n");
+		b.append(en ? "- Ask Otto (this chat): " : "- Hỏi Otto (khung chat này): ").append(perTier(otto::messagesPerDay, en))
+			.append(en ? " messages; guests must sign in. Replies with no SteelReed source do not count.\n"
+					: " tin; khách cần đăng nhập. Câu trả lời không có nguồn không bị tính.\n");
+		if (launched(Flag.AI_INTERVIEW)) {
+			b.append(en ? "- AI mock interview with grading (" + p + "/interview/ai/): " : "- Phỏng vấn thử chấm bằng AI (/interview/ai/): ")
+				.append(perTier(ai::answersPerDay, en))
+				.append(en ? " graded answers; " : " câu trả lời được chấm; ")
+				.append(ai.questions(AiTier.FREE))
+				.append(en ? " questions per session on Free, " : " câu mỗi buổi với Miễn phí, ")
+				.append(ai.questions(AiTier.PRO))
+				.append(en ? " on Pro and Max (follow-ups need Pro).\n" : " với Pro và Max (câu hỏi nối tiếp cần Pro).\n");
+		}
+
+		b.append(en ? "\nFeatures and where to find them:\n" : "\nTính năng và đường dẫn:\n");
+		feature(b, en ? "Interview questions by topic, Junior to Senior" : "Câu hỏi phỏng vấn theo chủ đề, Junior đến Senior",
+				p + "/interview/");
+		feature(b, en ? "Skim the key cards fast" : "Lướt nhanh thẻ chốt", p + "/interview/skim/");
+		feature(b, en ? "Spaced review of what you studied" : "Ôn lại theo lịch (lặp lại ngắt quãng)", p + "/interview/review/");
+		feature(b, en ? "Quizzes" : "Trắc nghiệm", p + "/interview/quiz/");
+		feature(b, en ? "Timed mock interview (Pro)" : "Phỏng vấn thử bấm giờ (Pro)", p + "/interview/mock/");
+		feature(b, en ? "Interview prep plan: enter your interview date, get questions and notebook pages for each day, "
+				+ "weakest areas first, 30-45 minutes a day" : "Lộ trình ôn cấp tốc: nhập ngày phỏng vấn, site xếp câu hỏi "
+						+ "và trang sổ tay cho từng ngày, mảng yếu trước, 30-45 phút mỗi ngày", p + "/me/plan/");
+		feature(b, en ? "Learning roadmap" : "Lộ trình học", p + "/roadmap/");
+		feature(b, en ? "Daily challenge" : "Thử thách hằng ngày", en ? "/en/challenge/" : "/thu-thach/");
+		feature(b, en ? "Invite friends: friends who sign up through your link and study earn Pro days, and so do you"
+				: "Mời bạn bè: bạn bè đăng ký qua link của bạn và học đủ thì cả hai được thêm ngày Pro", p + "/me/invite/");
+		if (launched(Flag.LEVEL_TEST)) {
+			feature(b, en ? "Level test: 20 timed multiple-choice questions, then a coding round (Pro); tells Junior, "
+					+ "Middle or Senior and your gaps" : "Kiểm tra trình độ: 20 câu trắc nghiệm bấm giờ rồi một bài code "
+							+ "(Pro); biết bạn ở Junior, Middle hay Senior và còn hổng ở đâu", p + "/level-test/");
+		}
+		if (launched(Flag.NOTEBOOK)) {
+			feature(b, en ? "Notebooks: the core theory of each topic, a 5-minute read, sold one by one"
+					: "Sổ tay: lý thuyết cốt lõi từng chủ đề, đọc 5 phút, bán riêng từng cuốn", p + "/notebooks/");
+		}
+		if (launched(Flag.QUIZ_DUEL)) {
+			feature(b, en ? "Quiz duel with a friend" : "Đấu nhanh trắc nghiệm với bạn bè", p + "/interview/duel/");
+		}
+		if (launched(Flag.REVIEW_PR)) {
+			feature(b, en ? "Review PR: find the bugs in an AI-written pull request" : "Review PR: tìm lỗi trong PR do AI viết",
+					p + "/review-pr/");
+		}
+		if (launched(Flag.INCIDENT_LABS)) {
+			feature(b, en ? "Incident labs" : "Lab xử lý sự cố", p + "/incident-labs/");
+		}
+		feature(b, en ? "Your plan and orders" : "Gói của bạn và đơn hàng", p + "/me/pro/");
+		return b.toString();
+	}
+
+	private boolean launched(Flag flag) {
+		return LAUNCHED.contains(flags.audienceOf(flag));
+	}
+
+	private static void feature(StringBuilder b, String what, String path) {
+		b.append("- ").append(what).append(": ").append(path).append('\n');
+	}
+
+	private static String perTier(java.util.function.ToIntFunction<AiTier> perDay, boolean en) {
+		return (en ? "Free " : "Miễn phí ") + perDay.applyAsInt(AiTier.FREE) + ", Pro " + perDay.applyAsInt(AiTier.PRO)
+				+ ", Max " + perDay.applyAsInt(AiTier.MAX);
+	}
+
+	private static String length(Plan plan, boolean en) {
+		if (plan.lifetime()) {
+			return en ? "lifetime (as long as SteelReed runs)" : "trọn đời (suốt thời gian SteelReed hoạt động)";
+		}
+		if (plan.dayBased()) {
+			return plan.days() + (en ? " days" : " ngày");
+		}
+		return plan.months() + (en ? (plan.months() == 1 ? " month" : " months") : " tháng");
+	}
+
+	static String vnd(int amount, boolean en) {
+		NumberFormat f = NumberFormat.getIntegerInstance(en ? Locale.US : Locale.forLanguageTag("vi-VN"));
+		return en ? f.format(amount) + " VND" : f.format(amount) + "đ";
+	}
+
+	private static String day(LocalDate date) {
+		return date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+	}
+
+}

@@ -5,13 +5,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { api } from "@/features/api/client";
 import { useCurrentUser, useFeatures } from "@/features/auth/current-user";
-import { challengeTitle, type ChallengeToday } from "@/features/challenge/challenge";
+import { challengeTitle } from "@/features/challenge/challenge";
 import { useMenu } from "@/features/shell/menu-provider";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { AskOttoChat, askOtto } from "./ask-otto-chat";
+import { useTodayChallenge } from "./use-today-challenge";
 import { MAX_QUESTION } from "./ask-otto";
 import { companionActions, dayPart, isHiddenRoute, pickDaily, shouldAnimateEntrance, type DayPart } from "./companion";
 import { FeedbackDialog } from "./feedback-dialog";
@@ -44,6 +44,8 @@ function Companion({ locale }: { locale: Locale }) {
   const [isOpen, setOpen] = useState(false);
   // "Hỏi Otto": khung chat thay nội dung bảng (máy tính) hoặc mở tấm che toàn màn hình (điện thoại, < 640px).
   const [view, setView] = useState<"home" | "chat">("home");
+  // Khung chat máy tính: 420×640, nút mở rộng thành ~720px.
+  const [isExpanded, setExpanded] = useState(false);
   const isSmall = useIsSmall();
   const { user } = useCurrentUser();
   const isSheet = view === "chat" && isSmall;
@@ -70,7 +72,14 @@ function Companion({ locale }: { locale: Locale }) {
   }, [t.tips]);
 
   return (
-    <Popover open={isOpen} onOpenChange={setOpen} modal>
+    <Popover
+      open={isOpen}
+      onOpenChange={(open) => {
+        setOpen(open);
+        if (!open) setView("home");
+      }}
+      modal
+    >
       <div className={cn("companion fixed right-4 z-30 flex flex-col items-center gap-2 print:hidden lg:right-6", isEntering && "companion-enter")}>
         <button
           type="button"
@@ -94,11 +103,31 @@ function Companion({ locale }: { locale: Locale }) {
           </button>
         </PopoverAnchor>
       </div>
-      <PopoverContent side="top" align="end" sideOffset={10} aria-label={view === "chat" ? t.ask.title : t.panelLabel} className={cn("p-0", view === "chat" && !isSmall ? "flex h-[min(36rem,calc(100dvh-8rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden" : "w-80")}>
-        {isOpen && (view === "chat" && !isSmall ? <AskOttoChat locale={locale} onBack={() => setView("home")} onClose={() => setOpen(false)} className="h-full" /> : <Panel locale={locale} moment={moment} onClose={() => setOpen(false)} onAsk={openChat} />)}
+      <PopoverContent side="top" align="end" sideOffset={10} aria-label={view === "chat" ? t.ask.title : t.panelLabel} className={cn(
+          "p-0",
+          view === "chat" && !isSmall
+            ? cn("flex flex-col overflow-hidden", isExpanded ? "h-[min(46rem,calc(100dvh-7rem))] w-[min(45rem,calc(100vw-2rem))]" : "h-[min(40rem,calc(100dvh-7rem))] w-[min(26.25rem,calc(100vw-2rem))]")
+            : "w-80",
+        )}
+      >
+        {isOpen &&
+          (view === "chat" && !isSmall ? (
+            <AskOttoChat
+              locale={locale}
+              isExpanded={isExpanded}
+              onToggleExpand={() => setExpanded(!isExpanded)}
+              onClose={() => {
+                setOpen(false);
+                setView("home");
+              }}
+              className="h-full"
+            />
+          ) : (
+            <Panel locale={locale} moment={moment} onClose={() => setOpen(false)} onAsk={openChat} />
+          ))}
       </PopoverContent>
       <Sheet open={isSheet} onOpenChange={(open) => !open && setView("home")}>
-        <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} className="h-[100dvh] gap-0 p-0">
+        <SheetContent side="bottom" showCloseButton={false} aria-describedby={undefined} className="h-[100dvh] gap-0 p-0 data-[side=bottom]:h-[100dvh]">
           <SheetTitle className="sr-only">{t.ask.title}</SheetTitle>
           {isSheet && <AskOttoChat locale={locale} onClose={() => setView("home")} className="h-full" />}
         </SheetContent>
@@ -232,19 +261,4 @@ function subscribeSmall(listener: () => void) {
 
 function useIsSmall() {
   return useSyncExternalStore(subscribeSmall, () => window.matchMedia(SMALL).matches, () => false);
-}
-
-// Thử thách hôm nay (GET /api/challenge/today, công khai, có cache): chỉ hỏi khi mở bảng. Lỗi hay không có thì dùng mẹo.
-function useTodayChallenge() {
-  const [today, setToday] = useState<ChallengeToday | null>(null);
-  useEffect(() => {
-    let isCancelled = false;
-    api<ChallengeToday>("/challenge/today")
-      .then((value) => !isCancelled && setToday(value ?? null))
-      .catch(() => undefined);
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
-  return today;
 }
