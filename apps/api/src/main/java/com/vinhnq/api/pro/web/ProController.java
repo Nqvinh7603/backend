@@ -20,6 +20,7 @@ import com.vinhnq.api.pro.domain.PaymentOrder;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.pro.domain.ExpiryOffer;
+import com.vinhnq.api.pro.domain.WeekUpgrade;
 import com.vinhnq.api.pro.domain.Promo;
 import com.vinhnq.api.pro.web.Views.ComboBody;
 import com.vinhnq.api.pro.web.Views.OrderBody;
@@ -85,6 +86,8 @@ class ProController {
 
 	private final com.vinhnq.api.pro.application.CheckoutSignals signals;
 
+	private final com.vinhnq.api.pro.application.SiteProof proof;
+
 	record EntitlementBody(String source, Instant expiresAt) {
 	}
 
@@ -123,7 +126,26 @@ class ProController {
 	 * (launch week), 0 = none.
 	 */
 	record PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, CreditBody credit) {
+			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, CreditBody credit,
+			Integer weekCreditVnd) {
+
+		PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
+				int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, CreditBody credit) {
+			this(code, name, priceVnd, months, days, promo, lifetime, bonusMonths, tier, maxDiscount, keep, credit, null);
+		}
+
+	}
+
+	/**
+	 * Real numbers (SiteProof, cached 10 minutes), each null below 20: active members, answers the AI graded and
+	 * exercises / labs passed in the last 7 days, members who ever paid.
+	 */
+	record ProofBody(Integer members, Integer gradedThisWeek, Integer passedThisWeek, Integer paidMembers) {
+
+		static ProofBody of(com.vinhnq.api.pro.application.SiteProof.Stats s) {
+			return new ProofBody(s.members(), s.gradedThisWeek(), s.passedThisWeek(), s.paidMembers());
+		}
+
 	}
 
 	/**
@@ -182,7 +204,7 @@ class ProController {
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
 			boolean lifetime, MaxBody max, boolean maxVisible, ComboBody combo, Integer paidThisWeek,
-			boolean interviewSoon, ExpiryOfferBody expiryOffer) {
+			boolean interviewSoon, ExpiryOfferBody expiryOffer, boolean neverPaid, ProofBody proof) {
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -212,7 +234,7 @@ class ProController {
 	 * notebooks combo once notebooks are open to everyone (null otherwise).
 	 */
 	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled, TrialAllowance trial, ComboBody combo,
-			Integer paidThisWeek) {
+			Integer paidThisWeek, ProofBody proof) {
 	}
 
 	/**
@@ -232,7 +254,8 @@ class ProController {
 		return noStore(new PlansResponse(offers.stream()
 			.map(o -> planBody(o, lang, today, payments.zone(), payments.launchDiscount(o.plan()).orElse(null), null, null))
 			.toList(), payments.paymentsEnabled(), trials.allowance(),
-				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null), signals.paidThisWeek()));
+				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null), signals.paidThisWeek(),
+				ProofBody.of(proof.stats())));
 	}
 
 	@GetMapping("/status")
@@ -254,6 +277,7 @@ class ProController {
 			.map(o -> planBody(o, lang, s.today(), payments.zone(), s.discounts().get(o.plan().code()),
 					keep(upgrades.get(o.plan().code())), CreditBody.of(upgrades.get(o.plan().code()))))
 			.map(p -> withExpiryOffer(p, expiry))
+			.map(p -> withWeekCredit(p, s.weekUpgrades().get(p.code())))
 			.toList();
 		Integer offerRegular = plans.stream().filter(p -> p.code().equals(ExpiryOffer.PLAN)).findFirst()
 			.map(PlanBody::priceVnd).orElse(null);
@@ -269,7 +293,7 @@ class ProController {
 				s.latestRequest() == null ? null : RequestBody.of(s.latestRequest()), plans, s.paymentsEnabled(),
 				s.autoConfirm(), order, trial, timeline.proLifetime(), max, s.maxLaunchVisible(),
 				s.combo() == null ? null : ComboBody.of(s.combo(), lang), signals.paidThisWeek(),
-				signals.interviewSoon(user.id()), expiryBody));
+				signals.interviewSoon(user.id()), expiryBody, s.neverPaid(), ProofBody.of(proof.stats())));
 	}
 
 	/**
@@ -305,6 +329,27 @@ class ProController {
 		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(),
 				PromoBody.of(offer, payments.zone()), plan.lifetime(), plan.bonusMonths(), plan.tier(),
 				plan.maxDiscount(), plan.keep(), plan.credit());
+	}
+
+	/**
+	 * A plan the member's 7-day credit lowers ({@link WeekUpgrade}): shown as their own promo (the credited price, until
+	 * the window ends) plus {@code weekCreditVnd}, when it beats every other discount on that plan, as the server prices
+	 * the order (one discount, the lowest).
+	 */
+	private PlanBody withWeekCredit(PlanBody plan, WeekUpgrade week) {
+		if (week == null) {
+			return plan;
+		}
+		int price = week.priceFor(plan.priceVnd());
+		int best = plan.promo() != null ? Math.min(plan.promo().priceVnd(), plan.priceVnd()) : plan.priceVnd();
+		if (price >= best) {
+			return plan;
+		}
+		PromoBody promo = new PromoBody(price, 1, LocalDate.ofInstant(week.until().minusMillis(1), payments.zone()), null,
+				week.until(), false, true);
+		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(), promo,
+				plan.lifetime(), plan.bonusMonths(), plan.tier(), plan.maxDiscount(), plan.keep(), plan.credit(),
+				plan.priceVnd() - price);
 	}
 
 	/** The unpaid Pro kept while this Max runs (credited paid Pro is used up, so it is not counted). */

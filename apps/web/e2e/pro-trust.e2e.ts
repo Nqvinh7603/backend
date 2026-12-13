@@ -1,0 +1,114 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+// Niềm tin ở trang thanh toán /me/pro/ và /pro/ với API giả: số thật (số dưới 20 bị ẩn), gói 7 ngày "Thử trước" cho người
+// chưa từng trả tiền, "Đã trừ 19k từ gói 7 ngày" khi nâng cấp trong 7 ngày, khối "Thanh toán thế nào" cạnh QR, câu hỏi
+// thường gặp, và câu hỏi một chạm khi rời trang sau khi thấy QR (gửi checkout_exit_reason rồi đi tiếp).
+// Khổ 375/1440/1920, sáng và tối, không cuộn ngang. SHOTS=<thư mục> thì chụp ảnh.
+const SHOTS = process.env.SHOTS;
+const WIDTHS = [375, 1440, 1920];
+
+const plans = (weekCredit: boolean) => [
+  { code: "PRO_7D", name: "Pro 7 ngày", priceVnd: 19000, months: 0, days: 7, tier: "PRO" },
+  { code: "PRO_1M", name: "Pro 1 tháng", priceVnd: 49000, months: 1, tier: "PRO" },
+  { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 109000, months: 3, tier: "PRO", ...(weekCredit ? { weekCreditVnd: 19000, promo: { priceVnd: 90000, remaining: 1, until: "2026-12-20T00:00:00Z", limited: false, personal: true } } : {}) },
+  { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, tier: "PRO" },
+];
+
+function order(weekCredit: boolean) {
+  return {
+    code: "SRABCDE",
+    plan: "PRO_3M",
+    planName: "Pro 3 tháng",
+    amountVnd: weekCredit ? 90000 : 109000,
+    regularPriceVnd: 109000,
+    promo: false,
+    months: 3,
+    days: 0,
+    status: "PENDING",
+    createdAt: "2026-12-13T08:00:00Z",
+    expiresAt: "2099-01-01T00:00:00Z",
+    qrPayload: "00020101021238570010A000000727012700069704220113VQRQAABBCCDD0208QRIBFTTA53037045405900005802VN62110807SRABCDE6304ABCD",
+    accountName: "STEELREED",
+    memo: "SRABCDE",
+    creditVnd: weekCredit ? 19000 : 0,
+    weekCredit,
+  };
+}
+
+async function open(page: Page, baseURL: string, { theme, width, weekCredit }: { theme: "light" | "dark"; width: number; weekCredit: boolean }) {
+  const events: { event: string; detail: string }[] = [];
+  await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL }]);
+  await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
+  await page.route("**/api/**", async (route: Route) => {
+    const request = route.request();
+    const p = new URL(request.url()).pathname;
+    if (p === "/api/pro/status")
+      return route.fulfill({
+        json: { tier: "MEMBER", bypass: false, entitlement: null, request: null, paymentsEnabled: true, autoConfirm: true, plans: plans(weekCredit), order: order(weekCredit), neverPaid: !weekCredit, proof: { members: 1250, gradedThisWeek: 340, passedThisWeek: 12, paidMembers: 64 } },
+      });
+    if (p === "/api/pro/orders") return route.fulfill({ json: request.method() === "GET" ? [] : order(weekCredit) });
+    if (p === "/api/funnel/events") {
+      events.push(JSON.parse(request.postData() ?? "{}"));
+      return route.fulfill({ status: 204, body: "" });
+    }
+    if (p === "/api/me") return route.fulfill({ json: { id: 9, email: "member@example.com", name: "Phạm Đọc", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: "MEMBER", features: {} } });
+    return route.fulfill({ json: {} });
+  });
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/me/pro/");
+  await expect(page.getByText("Thanh toán thế nào")).toBeVisible();
+  return events;
+}
+
+async function noHorizontalScroll(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+}
+
+for (const theme of ["light", "dark"] as const) {
+  for (const width of WIDTHS) {
+    test(`thanh toán ${width}px ${theme}: số thật, gói 7 ngày, khối thanh toán, câu hỏi thường gặp`, async ({ page, baseURL }) => {
+      await open(page, baseURL!, { theme, width, weekCredit: false });
+      await expect(page.getByText("1.250 thành viên")).toBeVisible();
+      await expect(page.getByText("340 câu trả lời được AI chấm tuần này")).toBeVisible();
+      await expect(page.getByText(/bài tập và lab/)).toHaveCount(0);
+      await expect(page.getByRole("radio", { name: /Pro 7 ngày/ })).toContainText("Thử trước");
+      await expect(page.getByText(/Thử 7 ngày trước, thích thì nâng cấp/)).toBeVisible();
+      await expect(page.getByText("Pro tự mở sau khoảng 10 giây khi tiền về.")).toBeVisible();
+      await expect(page.locator("li", { hasText: "Lỗi thanh toán?" }).getByRole("button", { name: "Báo lỗi" })).toBeVisible();
+      await expect(page.getByText("Có tự gia hạn không?")).toBeVisible();
+      await noHorizontalScroll(page);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/checkout-${width}-${theme}.png`, fullPage: true });
+    });
+  }
+}
+
+test("nâng cấp trong 7 ngày: gói và đơn ghi đã trừ 19k", async ({ page, baseURL }) => {
+  await open(page, baseURL!, { theme: "light", width: 1440, weekCredit: true });
+  await expect(page.getByRole("radio", { name: /Pro 3 tháng/ })).toContainText("Đã trừ 19k từ gói 7 ngày");
+  await expect(page.getByText("Đã trừ 19k từ gói 7 ngày").nth(1)).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Pro 7 ngày/ })).not.toContainText("Thử trước");
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/checkout-week-credit.png`, fullPage: true });
+});
+
+test("rời trang sau khi thấy QR: hỏi một chạm, gửi lý do rồi đi tiếp", async ({ page, baseURL }) => {
+  const events = await open(page, baseURL!, { theme: "light", width: 1440, weekCredit: false });
+  await page.getByRole("link", { name: "Câu hỏi miễn phí" }).click();
+  const dialog = page.getByRole("dialog", { name: "Bạn chưa thanh toán vì sao?" });
+  await expect(dialog).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/checkout-exit-survey.png` });
+  await dialog.getByRole("button", { name: "Chưa tin" }).click();
+  await expect(page).toHaveURL(/\/interview\/$/);
+  expect(events).toContainEqual({ event: "checkout_exit_reason", detail: "no_trust" });
+});
+
+test("/pro: gói 7 ngày Thử trước và số thật có sẵn trong trang", async ({ page }) => {
+  await page.route("**/api/pro/plans**", (route) => route.fulfill({ json: { paymentsEnabled: true, plans: plans(false) } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/pro/");
+  await expect(page.getByText("1.250 thành viên")).toBeVisible();
+  await expect(page.getByText(/bài tập và lab/)).toHaveCount(0);
+  await expect(page.getByText(/Thử 7 ngày trước, thích thì nâng cấp/)).toBeVisible();
+  await expect(page.getByText("Thử trước", { exact: true })).toBeVisible();
+  await noHorizontalScroll(page);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/pro-page.png`, fullPage: true });
+});

@@ -93,6 +93,19 @@ export function shareLines(report: FunnelReport, today: string): ShareLine[] {
   });
 }
 
+// Lý do rời trang thanh toán sau khi thấy QR (13/12/2026, hỏi một chạm, sự kiện checkout_exit_reason, chi tiết là lý do):
+// mỗi lý do một dòng, số người 7 và 30 ngày. Lý do chưa ai chọn vẫn có dòng 0 để so được.
+export const EXIT_REASONS = ["expensive", "not_now", "no_trust", "payment_error", "other"] as const;
+export type ExitReasonKey = (typeof EXIT_REASONS)[number];
+export type ExitReasonLine = { reason: ExitReasonKey; last7: number; last30: number };
+
+export function exitReasonLines(report: FunnelReport): ExitReasonLine[] {
+  return EXIT_REASONS.map((reason) => {
+    const row = report.details.find((item) => item.event === "checkout_exit_reason" && item.detail === reason);
+    return { reason, last7: row?.last7 ?? 0, last30: row?.last30 ?? 0 };
+  });
+}
+
 // Kích hoạt người mới (09/12/2026): mỗi bước của bước làm quen bắt buộc rồi ngày 2, % so với bước ngay trên; hai dòng email
 // Ngày 1 / Ngày 3 (đã gửi, đã bấm; % bấm so với gửi; chi tiết day1 | day3).
 export const ACTIVATION_STEPS = ["signup", "welcome_shown", "onboarding_done", "first_card_learned", "returned_day2"] as const;

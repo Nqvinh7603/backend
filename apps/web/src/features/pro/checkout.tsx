@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ShieldCheck } from "lucide-react";
+import { Download } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ import { PriceTag } from "./price-tag";
 import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
+import { CheckoutFaq, ExitSurvey, PaymentFacts, ProofLine } from "./checkout-trust";
+import { weekCreditLine, weekHighlight } from "./trust";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { creditBreakdown, creditLine, defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
@@ -334,8 +336,14 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   // Ưu đãi riêng khi Pro dùng thử hết hạn: nhắc 2 ngày trước, rồi 48 giờ giá 79k (API chốt giá khi tạo đơn).
   const expiry = status.expiryOffer && !hasLifetime ? status.expiryOffer : null;
   const expiryPlan = expiry ? plans.find((item) => item.code === expiry.planCode) : undefined;
+  // Chưa từng trả tiền: gói 7 ngày có nhãn "Thử trước" và một dòng "thích thì nâng cấp" (19k được trừ khi nâng cấp).
+  const week = hasLifetime ? null : weekHighlight(plans, status.neverPaid, locale);
+  const badgeOf = (code: string) => interviewBadge(code, status.interviewSoon, locale) ?? (week?.code === code ? week.badge : null);
+  // Đã thấy QR mà rời trang (bấm link khác, chuột ra mép trên): hỏi một chạm vì sao chưa trả.
+  const isSurveyActive = hasOpenOrder && !isExpired && order.status === "PENDING" && Boolean(order.qrPayload);
   return (
     <div className="grid gap-6">
+      <ExitSurvey locale={locale} isActive={isSurveyActive} />
       {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
       {expiry && (
         <ExpiryOfferNote
@@ -366,10 +374,11 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             <h2 id="pro-plans" className="text-item text-foreground">
               {t.stepPlan}
             </h2>
+            <ProofLine locale={locale} proof={status.proof} className="mt-1" />
             {tiers.length === 1 ? (
               <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
                 {plans.map((item) => (
-                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={interviewBadge(item.code, status.interviewSoon, locale)} />
+                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={weekCreditLine(item.weekCreditVnd, locale)} />
                 ))}
                 {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
               </div>
@@ -404,7 +413,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   ) : (
                     <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {plansOfTier(plans, activeTier).map((item) => (
-                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={interviewBadge(item.code, status.interviewSoon, locale)} extra={activeTier === "MAX" ? [creditLine(locale, creditBreakdown(item.credit, planPrice(item, voucher.quote).price)), keepLine(locale, item.keep)].filter(Boolean).join(" ") || null : null} />
+                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={activeTier === "MAX" ? [creditLine(locale, creditBreakdown(item.credit, planPrice(item, voucher.quote).price)), keepLine(locale, item.keep)].filter(Boolean).join(" ") || null : weekCreditLine(item.weekCreditVnd, locale)} />
                       ))}
                       {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
                     </div>
@@ -418,6 +427,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                 </div>
               </>
             )}
+            {week && activeTier === "PRO" && <p className="mt-2 text-meta text-muted-foreground">{week.line}</p>}
             {isClaimed ? (
               <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
             ) : isVoucherOpen ? (
@@ -493,6 +503,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                       {m.credit(formatVnd(order.amountVnd + order.creditVnd!), order.creditDays ?? 0, formatVnd(order.creditVnd!), formatVnd(order.amountVnd), orderPlan?.credit?.combo === true)}
                     </p>
                   )}
+                  {order.weekCredit && weekCreditLine(order.creditVnd, locale) && <p className="mt-0.5 text-meta font-medium text-primary">{weekCreditLine(order.creditVnd, locale)}</p>}
                   {afterPurchase && (
                     <p className="mt-0.5 text-meta font-medium text-foreground">
                       {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
@@ -504,6 +515,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                     <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize onCopy={() => copied("memo")} />
                     {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("account")} />}
                   </div>
+                  <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} />
                 </div>
               </div>
             ) : hasOpenOrder && isExpired ? (
@@ -556,7 +568,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             </div>
           )}
 
-          <TrustList title={t.trustTitle} items={t.trust(Boolean(status.autoConfirm), profile.links.email)} terms={{ href: localePath(locale, "/terms/"), label: t.terms }} policy={{ href: policyPath(locale), label: t.policy }} />
+          <TrustList locale={locale} email={profile.links.email} terms={{ href: localePath(locale, "/terms/"), label: t.terms }} policy={{ href: policyPath(locale), label: t.policy }} />
         </section>
       )}
       {state.error && (
@@ -703,22 +715,12 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
   );
 }
 
-function TrustList({ title, items, terms, policy }: { title: string; items: string[]; terms: { href: string; label: string }; policy: { href: string; label: string } }) {
+// Cuối khung thanh toán: câu hỏi thường gặp, rồi chính sách gói và điều khoản (chính sách đã nói hoàn tiền xét từng trường hợp).
+function TrustList({ locale, email, terms, policy }: { locale: Locale; email: string; terms: { href: string; label: string }; policy: { href: string; label: string } }) {
   return (
     <div className="border-t border-border bg-muted/40 px-5 py-4 sm:px-6">
-      <h3 className="flex items-center gap-2 text-ui font-semibold text-foreground">
-        <ShieldCheck className="size-4 text-success" aria-hidden="true" />
-        {title}
-      </h3>
-      <ul className="mt-2 grid gap-1.5 text-ui text-muted-foreground">
-        {items.map((item) => (
-          <li key={item} className="flex gap-2">
-            <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-success" />
-            <span>{item}</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+      <CheckoutFaq locale={locale} email={email} />
+      <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
         <Link href={policy.href} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {policy.label}
         </Link>

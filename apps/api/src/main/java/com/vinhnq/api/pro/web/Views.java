@@ -34,14 +34,14 @@ final class Views {
 	record OrderBody(String code, String plan, String planName, int amountVnd, int regularPriceVnd, boolean promo,
 			int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt, Instant confirmedAt,
 			String qrPayload, String accountName, String memo, String voucherCode, String discount, boolean lifetime,
-			String tier, String notebook, int creditVnd, int creditDays) {
+			String tier, String notebook, int creditVnd, int creditDays, boolean weekCredit) {
 
 		static OrderBody of(PaymentOrder o, Plan plan, String locale, PaymentService payments) {
 			return new OrderBody(o.code(), o.planCode(), plan == null ? o.planCode() : plan.name(locale), o.amountVnd(),
 					o.regularVnd(), o.promo(), o.months(), o.days(), o.status().name(), o.createdAt(), o.expiresAt(),
 					o.claimedAt(), o.confirmedAt(), payments.qrPayload(o), payments.accountName(), o.code(),
 					o.voucherCode(), o.discount(), plan != null && plan.lifetime(), o.kind(), o.notebook(), o.creditVnd(),
-					o.creditDays());
+					o.creditDays(), o.weekCredit());
 		}
 
 	}

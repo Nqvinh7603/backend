@@ -22,7 +22,9 @@ export type MaxDiscount = { kind: "launch" | "lifetime"; priceVnd: number; perce
 export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
 // combo: có phần là Pro của combo Pro + sổ tay (chỉ phần Pro được quy đổi; API cũ không có trường này).
 export type MaxCredit = { days: number; valueVnd: number; priceVnd: number; usedVnd: number; payVnd: number; forfeitedVnd: number; combo?: boolean };
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; credit?: MaxCredit | null };
+// weekCreditVnd: đã mua gói 7 ngày trong 7 ngày qua nên số tiền đó trừ vào gói này (promo khi ấy là giá đã trừ, personal);
+// null / thiếu = không có (API trước 13/12/2026 cũng vậy).
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; credit?: MaxCredit | null; weekCreditVnd?: number | null };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -54,6 +56,8 @@ export type ProOrder = {
   // Đơn Max của người đang có Pro trả phí: creditVnd đồng đã trừ (Pro còn lại creditDays ngày), amountVnd là số sau khi trừ.
   creditVnd?: number;
   creditDays?: number;
+  // creditVnd là tiền gói 7 ngày đã trả, trừ vào đơn này (nâng cấp trong 7 ngày, 13/12/2026).
+  weekCredit?: boolean;
 };
 // Lượt dùng thử Pro hôm nay của thành viên chưa Pro (API đếm theo ngày giờ Việt Nam, mỗi câu / bài chỉ tính một lần).
 export type TrialCount = { used: number; limit: number; remaining: number };
@@ -87,7 +91,13 @@ export type ProStatus = {
   // Lộ trình ôn của mình có buổi phỏng vấn trong 10 ngày tới: gắn nhãn gói 7 ngày (không chọn sẵn, không tạo đơn).
   interviewSoon?: boolean;
   expiryOffer?: ExpiryOffer | null;
+  // Chưa từng có đơn nào được xác nhận: gói 7 ngày được làm nổi ("Thử 7 ngày trước"). Thiếu (API cũ) = không biết.
+  neverPaid?: boolean;
+  proof?: SiteProof | null;
 };
+
+// Số thật từ cơ sở dữ liệu (API SiteProof, cache 10 phút); mỗi số null khi dưới 20 để không trông yếu.
+export type SiteProof = { members?: number | null; gradedThisWeek?: number | null; passedThisWeek?: number | null; paidMembers?: number | null };
 
 // Combo Pro + sổ tay (API ProCombo): một giá cho mọi người, không áp mã giảm giá / ưu đãi. separateVnd: PRO_3M + NB_ALL mua
 // lẻ (null = không biết); savingVnd: phần tiết kiệm (0 = không rẻ hơn).

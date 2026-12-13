@@ -176,7 +176,7 @@ class ActivationController {
 	record EventBody(String event, String detail) {
 	}
 
-	@Operation(summary = "Funnel event from the browser: upsell_shown (older web; now POST /api/upsell), checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, challenge_viewed, ranking_viewed, activation_started, activation_completed, community_clicked, first_card_learned, starter_mail_clicked, ai_card_viewed, ai_card_submitted or ai_card_upsell_clicked (once per member, detail and day)")
+	@Operation(summary = "Funnel event from the browser: upsell_shown (older web; now POST /api/upsell), checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, checkout_exit_reason, challenge_viewed, ranking_viewed, activation_started, activation_completed, community_clicked, first_card_learned, starter_mail_clicked, ai_card_viewed, ai_card_submitted or ai_card_upsell_clicked (once per member, detail and day)")
 	@PostMapping("/api/funnel/events")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void event(@AuthenticationPrincipal SessionUser principal, @RequestBody EventBody body) {

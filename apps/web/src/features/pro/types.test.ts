@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { proStrings } from "./strings";
+import { trustStrings } from "./trust";
 import { cheapestPlan, comboAsPlan, effectivePrice, formatThousands, formatVnd, validateRequest, type ProPlan } from "./types";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 12 } };
@@ -51,7 +52,9 @@ describe("pricing from 13/12/2026 (copy)", () => {
     for (const locale of ["vi", "en"] as const) {
       const text = proStrings(locale);
       expect(text.noRenewal).toMatch(/renewal|gia hạn/);
-      expect(JSON.stringify(text.checkout.trust(true, "a@b.c"))).not.toMatch(/không cần lý do|no questions asked|Hoàn tiền trong 7|Full refund/);
+      const trust = trustStrings(locale);
+      // Không hứa hoàn tiền vô điều kiện, không hứa thời gian trả lời (chủ dự án).
+      expect(JSON.stringify({ facts: trust.facts, faq: trust.faq("a@b.c") })).not.toMatch(/không cần lý do|no questions asked|Hoàn tiền trong 7|Full refund|trong ngày|same day|trong 24|within 24/);
     }
   });
 });
