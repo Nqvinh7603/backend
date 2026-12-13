@@ -133,6 +133,10 @@ include::module-reviewpr.adoc[]
 plantuml::module-activation.puml[,,format=svg]
 include::module-activation.adoc[]
 
+== Awslab
+plantuml::module-awslab.puml[,,format=svg]
+include::module-awslab.adoc[]
+
 == Incidentlab
 plantuml::module-incidentlab.puml[,,format=svg]
 include::module-incidentlab.adoc[]
