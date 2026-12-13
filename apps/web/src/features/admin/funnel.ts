@@ -78,6 +78,21 @@ export function levelTestLines(report: FunnelReport, today: string): LevelTestLi
   });
 }
 
+// Thẻ kết quả /s/<mã> (13/12/2026): tạo thẻ (thành viên, detail ai_grade | level_test) → lượt mở thẻ (khách lẫn thành viên,
+// mỗi người một lần mỗi loại mỗi ngày). % lượt mở so với số người tạo. Lượt vào kèm ?ref=share xem ở trang Nguồn.
+export const SHARE_STEPS = ["share_created", "share_viewed"] as const;
+export type ShareStep = (typeof SHARE_STEPS)[number];
+export type ShareLine = Omit<FunnelLine, "event"> & { event: ShareStep };
+
+export function shareLines(report: FunnelReport, today: string): ShareLine[] {
+  const days = lastDays(today);
+  return SHARE_STEPS.map((event, index) => {
+    const line = counts(report, event, days);
+    const previous = index > 0 ? report.steps.find((item) => item.event === SHARE_STEPS[index - 1]) : undefined;
+    return { event, ...line, rate7: index > 0 ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: index > 0 ? rate(line.last30, previous?.last30 ?? 0) : null };
+  });
+}
+
 // Kích hoạt người mới (09/12/2026): mỗi bước của bước làm quen bắt buộc rồi ngày 2, % so với bước ngay trên; hai dòng email
 // Ngày 1 / Ngày 3 (đã gửi, đã bấm; % bấm so với gửi; chi tiết day1 | day3).
 export const ACTIVATION_STEPS = ["signup", "welcome_shown", "onboarding_done", "first_card_learned", "returned_day2"] as const;

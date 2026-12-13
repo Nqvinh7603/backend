@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vietnamDate } from "@/features/pro/protected-answer";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { activationLines, communityLine, funnelLines, levelTestLines, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep } from "./funnel";
+import { activationLines, communityLine, funnelLines, levelTestLines, shareLines, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep, type ShareLine, type ShareStep } from "./funnel";
 import { LoadError } from "./list-states";
 import { pageHref } from "./sections";
 import { useResource } from "./use-resource";
@@ -34,6 +34,8 @@ const TEXT = {
     community: "Bấm vào Discord",
     levelTest: "Kiểm tra trình độ",
     levelTestOpen: "Bài làm & giải",
+    shares: "Thẻ kết quả (/s/)",
+    shareSteps: { share_created: "Tạo thẻ kết quả", share_viewed: "Lượt mở thẻ" } satisfies Record<ShareStep, string>,
     levelTestSteps: { level_test_started: "Bắt đầu làm bài", level_test_finished: "Nộp bài", level_test_shared: "Chia sẻ kết quả", level_test_signup: "Đăng ký từ link khoe" } satisfies Record<LevelTestStep, string>,
     activation: "Kích hoạt người mới",
     activationHint: "Bước làm quen 60 giây rồi ngày 2; email Ngày 1 / Ngày 3.",
@@ -71,6 +73,8 @@ const TEXT = {
     community: "Clicked Discord",
     levelTest: "Level test",
     levelTestOpen: "Attempts & prizes",
+    shares: "Result cards (/s/)",
+    shareSteps: { share_created: "Created a result card", share_viewed: "Card opened" } satisfies Record<ShareStep, string>,
     levelTestSteps: { level_test_started: "Started the test", level_test_finished: "Finished", level_test_shared: "Shared the result", level_test_signup: "Signed up from a shared link" } satisfies Record<LevelTestStep, string>,
     activation: "New-member activation",
     activationHint: "The 60-second onboarding, then day 2; the Day-1 / Day-3 emails.",
@@ -97,6 +101,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   const community = funnel.data ? communityLine(funnel.data, vietnamDate()) : null;
   const levelTest = funnel.data ? levelTestLines(funnel.data, vietnamDate()) : null;
   const activation = funnel.data ? activationLines(funnel.data, vietnamDate()) : null;
+  const shares = funnel.data ? shareLines(funnel.data, vietnamDate()) : null;
 
   return (
     <section aria-labelledby="funnel-title">
@@ -155,6 +160,19 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
                 </ol>
               </div>
             )}
+            {/* Thẻ kết quả /s/: tạo thẻ → lượt mở, % lượt mở so với số người tạo. */}
+            {shares && (
+              <div className="border-t border-border">
+                <p className="px-5 pt-3 text-caption font-semibold text-muted-foreground">{text.shares}</p>
+                <ol className="divide-y divide-border">
+                  {shares.map((line) => (
+                    <li key={line.event}>
+                      <LineRow line={line} label={text.shareSteps[line.event]} text={text} number={number} />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             {/* Kích hoạt người mới: các bước của bước làm quen bắt buộc, ngày 2 và email Ngày 1 / 3 (% so với dòng trên). */}
             {activation && (
               <div className="border-t-2 border-border">
@@ -178,7 +196,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   );
 }
 
-function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine | ActivationLine | LevelTestLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
+function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine | ActivationLine | LevelTestLine | ShareLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
   const rate7 = "rate7" in line ? line.rate7 : null;
   const rate30 = "rate30" in line ? line.rate30 : null;
   return (

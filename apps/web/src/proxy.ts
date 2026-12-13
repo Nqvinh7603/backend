@@ -14,6 +14,7 @@ import { labAccess } from "@/features/labs/access";
 import { practiceExerciseAccess } from "@/features/practice/server/access";
 import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
+import { shareIdOf } from "@/features/share/result-card";
 import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
 import { contentTarget, createPreviewAccess, postTeaserTarget } from "@/features/content/server/preview-access";
 import { createPostReader, isDocumentRequest } from "@/features/access/server/post-read";
@@ -135,6 +136,20 @@ async function countLanding(source: string) {
     });
   } catch {
     // Đếm là phụ: API chậm hay lỗi thì mất một lượt đếm, trang vẫn trả bình thường.
+  }
+}
+
+async function countShareView(request: NextRequest, id: string) {
+  try {
+    await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/shares/${id}/view`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
+      body: JSON.stringify({ guest: `${clientIp(request.headers)}\n${request.headers.get("user-agent") ?? ""}`.slice(0, 600) }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(1_500),
+    });
+  } catch {
+    // Đếm là phụ: API chậm hay lỗi thì mất một lượt đếm.
   }
 }
 
@@ -410,6 +425,9 @@ async function route(request: NextRequest): Promise<Response> {
   }
   // Thử thách hôm nay mở cho khách (trang đích để chia sẻ): đếm lượt khách xem, một lần mỗi khách mỗi ngày (API khử trùng).
   if (!sessionId && (pathname === "/thu-thach/" || pathname === "/en/challenge/") && isHumanNavigation(request.headers) && !isPrefetch(request.headers)) void countGuestUpsell(request, "guest", "challenge_viewed");
+  // Thẻ kết quả /s/<mã>/ (features/share/result-card.ts): đếm share_viewed, một lần mỗi người xem, mỗi thẻ loại và ngày (API khử trùng).
+  const shareId = shareIdOf(pathname);
+  if (shareId && !request.cookies.has(IMPERSONATION_COOKIE) && isHumanNavigation(request.headers) && !isPrefetch(request.headers)) void countShareView(request, shareId);
   const url = request.nextUrl.clone();
   url.pathname = rewriteTo ?? `/vi${pathname}`;
   const response = rewriteTo || !isEnglish ? NextResponse.rewrite(url) : NextResponse.next();

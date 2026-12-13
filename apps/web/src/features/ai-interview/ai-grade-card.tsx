@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reportFunnel } from "@/features/activation/funnel";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { AnswerBox, GradeView } from "./ai-interview-screen";
@@ -176,9 +177,12 @@ function Result({ locale, t, session, item, tier, maxChars, upsellHref, onItem, 
           )}
         </div>
       )}
-      <Link href={localePath(locale, "/interview/ai/")} className="text-ui font-semibold text-primary hover:underline">
-        {t.card.fullInterview}
-      </Link>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <ResultShareDialog locale={locale} source={{ kind: "ai_grade", session: session.id, position: item.position }} />
+        <Link href={localePath(locale, "/interview/ai/")} className="text-ui font-semibold text-primary hover:underline">
+          {t.card.fullInterview}
+        </Link>
+      </div>
     </div>
   );
 }

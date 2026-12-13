@@ -2,6 +2,24 @@
 |===
 |Base package
 |`com.vinhnq.api.aiinterview`
+|Spring components
+|_Services_
+
+* `c.v.a.a.application.AiAdminService`
+* `c.v.a.a.application.AiInterviewService`
+* `c.v.a.a.application.OttoChatService`
+
+_Configuration properties_
+
+* `c.v.a.a.application.AiProperties`
+* `c.v.a.a.application.OttoProperties`
+
+_Others_
+
+* `c.v.a.a.application.GradingModel` (via `c.v.a.a.application.ClaudeGradingModel`)
+* `c.v.a.a.application.OttoChatModel` (via `c.v.a.a.application.ClaudeOttoModel`)
+* `c.v.a.a.application.OttoPurgeJob`
+* `c.v.a.a.application.OttoSiteFacts`
 |Bean references
 |* `c.v.a.a.application.AuditService` (in Audit)
 * `c.v.a.c.application.ContentStatusService` (in Content)

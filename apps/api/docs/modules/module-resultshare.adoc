@@ -1,0 +1,10 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.resultshare`
+|Bean references
+|* `c.v.a.a.application.AiInterviewService` (in Aiinterview)
+* `c.v.a.l.application.LevelTestService` (in Leveltest)
+* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.a.application.FunnelService` (in Activation)
+|===
