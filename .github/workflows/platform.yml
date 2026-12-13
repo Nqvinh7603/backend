@@ -17,8 +17,8 @@ name: Platform
 #   lần này không đổi apps/api. Deploy đặt API_TAG = src-<khoá> và chuyển API khi tag trên prod khác.
 # - ci-ok: một job gom kết quả (xanh khi mọi job xanh hoặc được bỏ qua hợp lệ); dùng làm required check nếu bật branch protection.
 on:
+  # PR nào cũng chạy (không lọc paths) để ci-ok (required check của main) luôn có kết quả; job changes tự bỏ qua phần không đổi.
   pull_request:
-    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   push:
     branches: [main]
     paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
