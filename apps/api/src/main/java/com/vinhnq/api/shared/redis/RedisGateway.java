@@ -17,6 +17,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Component;
  * Redis outage at deploy time only means "degraded", never "down".
  * <p>
  * Commands use one shared connection (Lettuce multiplexes it; commands are tiny); pub/sub has its own connection, which
- * Lettuce re-subscribes after a reconnect. Listeners are called on a Lettuce I/O thread and must hand work off.
+ * Lettuce re-subscribes after a reconnect. The breaker guards commands only: pub/sub failures never open it. Listeners are called on a Lettuce I/O thread and must hand work off.
  */
 @Component
 @ConditionalOnRedis
@@ -63,6 +64,10 @@ public class RedisGateway implements SmartLifecycle {
 	private volatile String lastError = "not connected yet";
 
 	private volatile boolean running;
+
+	private final Set<String> pendingChannels = ConcurrentHashMap.newKeySet();
+
+	private volatile boolean pubSubDegraded;
 
 	RedisGateway(RedisProperties props) {
 		this.props = props;
@@ -99,6 +104,23 @@ public class RedisGateway implements SmartLifecycle {
 			if (connection == null) {
 				connection = client.connect();
 			}
+			if (degraded || openUntil == 0) {
+				ping();
+			}
+		}
+		catch (RuntimeException e) {
+			markDown(e);
+		}
+		ensureSubscribed();
+	}
+
+	/**
+	 * The pub/sub connection only carries realtime fan-out, which has its own fallback. Its failures (connect, NOPERM,
+	 * a subscribe sent while Lettuce reconnects it) are tracked apart and never open the command breaker, so rate
+	 * limits and caches keep using Redis while only the subscriber hiccups.
+	 */
+	private void ensureSubscribed() {
+		try {
 			if (pubSub == null) {
 				StatefulRedisPubSubConnection<String, String> ps = client.connectPubSub();
 				ps.addListener(new RedisPubSubAdapter<>() {
@@ -116,17 +138,27 @@ public class RedisGateway implements SmartLifecycle {
 					}
 
 				});
-				if (!listeners.isEmpty()) {
-					ps.sync().subscribe(listeners.keySet().toArray(String[]::new));
+				try {
+					if (!listeners.isEmpty()) {
+						ps.sync().subscribe(listeners.keySet().toArray(String[]::new));
+					}
 				}
+				catch (RuntimeException e) {
+					ps.closeAsync();
+					throw e;
+				}
+				pendingChannels.clear();
 				pubSub = ps;
 			}
-			if (degraded || openUntil == 0) {
-				ping();
+			else if (!pendingChannels.isEmpty()) {
+				String[] channels = pendingChannels.toArray(String[]::new);
+				pubSub.sync().subscribe(channels);
+				pendingChannels.removeAll(List.of(channels));
 			}
+			markPubSubUp();
 		}
 		catch (RuntimeException e) {
-			markDown(e);
+			markPubSubDown(e);
 		}
 	}
 
@@ -171,7 +203,8 @@ public class RedisGateway implements SmartLifecycle {
 				ps.sync().subscribe(channel);
 			}
 			catch (RuntimeException e) {
-				markDown(e);
+				pendingChannels.add(channel); // retried by the connector; the command breaker stays as it is
+				markPubSubDown(e);
 			}
 		}
 	}
@@ -205,6 +238,21 @@ public class RedisGateway implements SmartLifecycle {
 			log.warn("Redis unavailable ({}); using Postgres / in-memory fallbacks for {}", lastError, props.openFor());
 		}
 		degraded = true;
+	}
+
+	private void markPubSubUp() {
+		if (pubSubDegraded) {
+			log.info("Redis pub/sub is back; realtime fan-out resumes");
+		}
+		pubSubDegraded = false;
+	}
+
+	private void markPubSubDown(RuntimeException e) {
+		if (!pubSubDegraded) {
+			log.warn("Redis pub/sub unavailable ({}); realtime uses the local fallback, commands unaffected",
+					e.getClass().getSimpleName());
+		}
+		pubSubDegraded = true;
 	}
 
 	@Override
