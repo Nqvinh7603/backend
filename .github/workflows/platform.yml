@@ -4,9 +4,9 @@ name: Platform
 # - Chỉ chạy app có thay đổi (paths-filter, đường dẫn ở .github/ci-paths.yml); app còn lại giữ image / release đang chạy.
 # - Test / lint LUÔN chạy trên máy GitHub (ubuntu-latest), song song từng job, kể cả trên main. Không job nào của
 #   pull_request chạy trên máy tự host: repo công khai thì PR từ fork chạy được code tuỳ ý, mà máy build giữ khoá deploy prod.
-#   · PR: api/runner `./mvnw test` (unit, ArchUnit, Modulith), web typecheck + eslint + check:arch | vitest | next build.
-#   · main / workflow_dispatch: api `verify -Pintegration` (cả Testcontainers), runner `verify` (cả *IT với image sandbox),
-#     web typecheck + eslint + check:arch | vitest.
+#   · PR và main giống nhau (từ 13/12): api `verify -Pintegration` (cả Testcontainers), runner `verify` (cả *IT với image
+#     sandbox), web typecheck + eslint + check:arch | vitest (PR thêm next build). Trước đây PR chỉ chạy unit nên lỗi
+#     integration chỉ lộ ra sau khi merge, main đỏ (VoucherTest 13/12). Máy GitHub của repo công khai: không tốn tiền.
 # - Build + giao bản (image GHCR, release web rsync) chạy trên máy tự host (biến repo BUILD_RUNS_ON, mặc định
 #   ["self-hosted","build"]), chỉ khi push main / workflow_dispatch của chính repo này:
 #   · api-image / runner-image: sau khi test của app đó xanh, đóng jar (bỏ test) rồi build + đẩy image.
@@ -149,8 +149,8 @@ jobs:
       # Mạng chập chờn: tải trước, thử lại tối đa 4 lần.
       - name: Resolve Maven dependencies (retry)
         run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
-      # PR: ./mvnw test = bộ nhanh (không Docker). Đầy đủ: verify -Pintegration = mọi test (cả @Tag("integration"): app thật +
-      # Postgres Testcontainers). Jar của image đóng lại ở job api-image (máy tự host), không chuyển file giữa hai máy.
+      # PR và main: verify -Pintegration = mọi test (cả @Tag("integration"): app thật + Postgres Testcontainers). Jar của
+      # image đóng lại ở job api-image (máy tự host), không chuyển file giữa hai máy.
       - name: Test
         env:
           TEST_FORKS: ${{ inputs.api_test_forks }}
@@ -164,7 +164,7 @@ jobs:
           set +e
           args=(-B -q "-Dtest.forks=$forks")
           if [ -n "$TEST_JVM_ARGS" ]; then args+=("-DargLine=$TEST_JVM_ARGS"); fi
-          if [ "$FULL" = true ]; then ./mvnw "${args[@]}" verify -Pintegration; else ./mvnw "${args[@]}" test; fi
+          ./mvnw "${args[@]}" verify -Pintegration
           rc=$?
           echo $(( $(date +%s) - start )) > target/build-seconds 2>/dev/null || true
           exit $rc
@@ -176,8 +176,7 @@ jobs:
           java ../../.github/scripts/SurefireSummary.java target/surefire-reports target/test-contexts \
             "$(cat target/build-seconds 2>/dev/null)" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Runner (lấy job từ Postgres) + sandbox (container dùng một lần chạy bài nộp). PR: ./mvnw test (unit). Đầy đủ: verify chạy
-  # cả *IT: dựng image sandbox với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB,
+  # Runner (lấy job từ Postgres) + sandbox (container dùng một lần chạy bài nộp). PR và main: verify, chạy cả *IT: dựng image sandbox với đúng cờ hardening của compose và nộp các bài độc hại (vòng lặp vô hạn, fork bomb, 2 GB,
   # mạng, ghi 1 GB, đọc file máy).
   runner-test:
     needs: changes
@@ -205,7 +204,7 @@ jobs:
       # Mạng chập chờn: tải trước, thử lại tối đa 4 lần.
       - name: Resolve Maven dependencies (retry)
         run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
-      - run: ./mvnw -B -q ${{ env.FULL == 'true' && 'verify' || 'test' }}
+      - run: ./mvnw -B -q verify
 
   web-lint:
     needs: changes
