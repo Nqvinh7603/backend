@@ -3,7 +3,7 @@ status: hidden
 title: "Chỉ có một VPS, không Kubernetes: deploy blue-green bằng Docker Compose sau Nginx và rollback trong vài giây thế nào?"
 level: senior
 access: pro_only
-order: 810
+order: 830
 subtopic: delivery
 tags: [deployment, blue-green, docker-compose, nginx]
 posts: [deploy-spring-boot-vps-systemd-nginx]

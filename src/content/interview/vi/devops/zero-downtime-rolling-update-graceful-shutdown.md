@@ -2,7 +2,7 @@
 title: "Làm sao deploy Spring Boot trên Kubernetes không rơi request nào? Mỗi lần deploy thấy lỗi 502 thì điều tra gì?"
 level: senior
 access: pro_only
-order: 820
+order: 840
 subtopic: delivery
 tags: [kubernetes, rolling-update, graceful-shutdown]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, twelve-factor-app, spring-boot-auto-configuration-va-vong-doi]

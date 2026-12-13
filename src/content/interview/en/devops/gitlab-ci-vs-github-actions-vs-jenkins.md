@@ -3,7 +3,7 @@ status: hidden
 title: "GitLab CI, GitHub Actions or Jenkins: when do you pick which?"
 level: mid
 access: pro
-order: 780
+order: 800
 subtopic: delivery
 tags: [ci-cd, gitlab-ci, github-actions, jenkins]
 posts: [gitlab-ci-cho-spring-boot, ci-cd-pipeline-cho-backend]

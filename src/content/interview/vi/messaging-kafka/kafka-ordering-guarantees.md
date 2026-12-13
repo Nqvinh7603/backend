@@ -2,7 +2,7 @@
 title: "Kafka đảm bảo thứ tự message ở mức nào, và làm sao để event của một đơn hàng được xử lý đúng thứ tự từ đầu tới cuối?"
 level: mid
 access: pro
-order: 430
+order: 440
 subtopic: consumer
 tags: [kafka, ordering]
 posts: [kafka-dual-write-exactly-once-va-thu-tu, kafka-vi-sao-nhanh-va-ben]
