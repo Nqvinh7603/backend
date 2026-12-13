@@ -75,24 +75,34 @@ function AwsLabRow({ item, t, locale }: { item: AwsLabListItem; t: AwsStrings; l
           <span>{t.minutes(item.minutes)}</span>
           <span className="font-mono">{t.mode[item.mode]}</span>
           {item.access === "FREE" && <span className="text-primary">{t.free}</span>}
+          {/* Màn hẹp: trạng thái vào dòng này, để tên bài có đủ chiều ngang (cột phải 6rem làm tên gãy 3 dòng ở 375px). */}
+          <span className="sm:hidden">
+            <RowStatus item={item} t={t} />
+          </span>
         </span>
       </span>
-      <span className="w-24 shrink-0 text-right text-meta">
-        {item.passed ? (
-          <span className="inline-flex items-center gap-1 font-medium text-primary">
-            <Check className="size-3.5" aria-hidden="true" />
-            {t.passed}
-          </span>
-        ) : item.locked ? (
-          <span className="inline-flex items-center gap-1 text-muted-foreground">
-            <Lock className="size-3.5" aria-hidden="true" />
-            {t.locked}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{item.runs > 0 ? t.runs(item.runs) : t.notStarted}</span>
-        )}
+      <span className="hidden w-24 shrink-0 text-right text-meta sm:block">
+        <RowStatus item={item} t={t} />
       </span>
       <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
     </Link>
   );
+}
+
+function RowStatus({ item, t }: { item: AwsLabListItem; t: AwsStrings }) {
+  if (item.passed)
+    return (
+      <span className="inline-flex items-center gap-1 font-medium text-primary">
+        <Check className="size-3.5" aria-hidden="true" />
+        {t.passed}
+      </span>
+    );
+  if (item.locked)
+    return (
+      <span className="inline-flex items-center gap-1 text-muted-foreground">
+        <Lock className="size-3.5" aria-hidden="true" />
+        {t.locked}
+      </span>
+    );
+  return <span className="text-muted-foreground">{item.runs > 0 ? t.runs(item.runs) : t.notStarted}</span>;
 }
