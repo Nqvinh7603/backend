@@ -22,7 +22,7 @@ const strings = {
     eyebrow: (questions: number) => `${questions} câu Java backend · Junior tới Senior`,
     heroLead: "Mỗi câu có đáp án chuẩn. AI chấm theo đáp án đó, chỉ ra ý còn thiếu và hỏi xoáy thêm một câu như người phỏng vấn.",
     tryGrading: "Thử chấm một câu",
-    levelTest: "Làm bài test 10 phút",
+    levelTest: "Làm bài test 20 phút",
     // Phiếu chấm ở hero: lấy nguyên từ một lượt Phỏng vấn với AI chấm thật (câu ci-cd, 12/12/2026).
     sheet: {
       label: "Phiếu chấm mẫu của Phỏng vấn với AI chấm",
@@ -71,7 +71,7 @@ const strings = {
     eyebrow: (questions: number) => `${questions} Java backend questions · Junior to Senior`,
     heroLead: "Every question has a reference answer. The AI grades against it, points out what you missed and asks one follow-up, like an interviewer would.",
     tryGrading: "Try grading one answer",
-    levelTest: "Take the 10-minute test",
+    levelTest: "Take the 20-minute test",
     sheet: {
       label: "Sample grading from the AI-graded mock interview",
       where: "ci-cd · question 1/5",

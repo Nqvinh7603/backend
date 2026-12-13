@@ -13,6 +13,18 @@ export type SiteBanner = { id: number; textVi: string; textEn: string; link?: st
 export const BANNER_TAG = "site-banner";
 // localStorage: id banner người xem đã đóng (mỗi trình duyệt). Banner mới (id khác) hiện lại.
 export const BANNER_DISMISS_KEY = "sr-banner-dismissed";
+// localStorage: đối tượng người xem ở lần /api/me gần nhất, để lần vẽ đầu đã đúng banner (không xô trang khi /api/me trả về).
+export const BANNER_AUDIENCE_KEY = "sr-banner-audience";
+
+// Chạy trong <head> trước khi vẽ: đặt html[data-banner-audience] (theo lần trước, chưa có thì GUEST) và
+// html[data-banner-dismissed] (id đã đóng). CSS (globals.css + bannerDismissCss) chỉ hiện banner khớp, nên trang cache chung
+// vẫn chứa sẵn mọi banner trong HTML mà không có dải nào chen vào sau khi trang chạy (CLS).
+export const BANNER_HEAD_SCRIPT = `try{var d=document.documentElement.dataset,a=localStorage.getItem("${BANNER_AUDIENCE_KEY}"),x=localStorage.getItem("${BANNER_DISMISS_KEY}");d.bannerAudience=/^(GUEST|FREE|PRO|MAX)$/.test(a)?a:"GUEST";if(x)d.bannerDismissed=x}catch(e){}`;
+
+// Luật ẩn banner đã đóng ngay lần vẽ đầu (CSS không so được giá trị thuộc tính, nên mỗi id một luật). id là số: không cần thoát.
+export function bannerDismissCss(banners: readonly SiteBanner[]) {
+  return banners.map((b) => `html[data-banner-dismissed="${Math.trunc(b.id)}"] [data-banner-id="${Math.trunc(b.id)}"]{display:none!important}`).join("");
+}
 
 // Chỉ đường dẫn tương đối trong site: "/me/pro/?voucher=TET20". Không "//host", không "\", không "javascript:".
 export function isSafeLink(link: string | null | undefined): link is string {
@@ -66,14 +78,6 @@ export function bannerAudienceOf(user: { tier?: string; max?: boolean } | null):
   if (!user) return "GUEST";
   if (user.max) return "MAX";
   return user.tier === "PRO" ? "PRO" : "FREE";
-}
-
-// Banner của đối tượng này. audience null (chưa biết người xem: lần vẽ trên server và lúc đang hỏi /api/me): chỉ banner dành cho
-// cả bốn đối tượng, để trang cache chung không bao giờ vẽ nhầm banner của nhóm khác (vd. mã RAMAT cho người đã có Pro).
-export function pickBanner(banners: readonly SiteBanner[], audience: BannerAudience | null): SiteBanner | null {
-  const targets = (b: SiteBanner) => b.audiences ?? BANNER_AUDIENCES;
-  if (audience === null) return banners.find((b) => BANNER_AUDIENCES.every((a) => targets(b).includes(a))) ?? null;
-  return banners.find((b) => targets(b).includes(audience)) ?? null;
 }
 
 // Mã ưu đãi của banner: lấy từ ?voucher= trong link (admin đã nhập sẵn), không đoán từ câu chữ. 4–16 ký tự A–Z, 0–9.

@@ -337,6 +337,14 @@ html[data-sidebar="collapsed"] .shell-sidebar .shell-text { display: none; }
 html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; }
 html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
+/* Banner trên đầu (features/banner): HTML chứa sẵn banner của mọi đối tượng, chỉ hiện cái khớp html[data-banner-audience] (script trong
+   <head> đặt trước khi vẽ; không có JS thì coi như khách). Đã đóng: luật theo id ở bannerDismissCss. */
+[data-site-banner] { display: none; }
+html:not([data-banner-audience]) [data-site-banner][data-for~="GUEST"],
+html[data-banner-audience="GUEST"] [data-site-banner][data-for~="GUEST"],
+html[data-banner-audience="FREE"] [data-site-banner][data-for~="FREE"],
+html[data-banner-audience="PRO"] [data-site-banner][data-for~="PRO"],
+html[data-banner-audience="MAX"] [data-site-banner][data-for~="MAX"] { display: block; }
 /* Nhóm Quản trị: mở thì đủ các mục, thu gọn thì chỉ một icon Quản trị (menu trượt không bao giờ thu gọn nên luôn đủ mục). */
 .shell-collapsed-only { display: none; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-collapsed-only { display: block; }

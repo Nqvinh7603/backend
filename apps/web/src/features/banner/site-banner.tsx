@@ -2,62 +2,74 @@
 
 import { ArrowRight, Check, Copy, X } from "lucide-react";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { DailyOptInBar } from "@/features/account/optin-prompt";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
-import { BANNER_DISMISS_KEY, bannerAudienceOf, bannerText, formatCountdown, isBannerVisible, isSafeLink, localizedLink, pickBanner, splitOnCode, voucherCode, type SiteBanner } from "./banner";
+import { BANNER_AUDIENCE_KEY, BANNER_AUDIENCES, BANNER_DISMISS_KEY, bannerAudienceOf, bannerText, formatCountdown, isBannerVisible, isSafeLink, localizedLink, splitOnCode, voucherCode, type BannerAudience, type SiteBanner } from "./banner";
 
 const LABELS = {
   vi: { close: "Đóng thông báo", offer: "Ưu đãi", notice: "Thông báo", openPro: "Mở Pro", open: "Xem", copy: (code: string) => `Chép mã ${code}`, copied: "Đã chép", copiedCode: (code: string) => `Đã chép mã ${code}` },
   en: { close: "Dismiss notice", offer: "Offer", notice: "Notice", openPro: "Open Pro", open: "See more", copy: (code: string) => `Copy code ${code}`, copied: "Copied", copiedCode: (code: string) => `Copied code ${code}` },
 } as const;
 
-const listeners = new Set<() => void>();
-function subscribe(onChange: () => void) {
-  listeners.add(onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-// Không ghi được localStorage (chế độ riêng tư): vẫn ẩn trong lần xem này nhờ biến này.
-let dismissedThisVisit: string | null = null;
-function readDismissed() {
-  if (dismissedThisVisit) return dismissedThisVisit;
-  try {
-    return localStorage.getItem(BANNER_DISMISS_KEY);
-  } catch {
-    return null;
-  }
-}
+// Đóng: ẩn ngay bằng thuộc tính trên <html> (luật CSS theo id, cùng luật lần vẽ đầu đọc từ localStorage) rồi nhớ ở trình duyệt.
+// Không ghi được localStorage (chế độ riêng tư): vẫn ẩn trong lần xem này nhờ thuộc tính.
 function dismiss(id: number) {
-  dismissedThisVisit = String(id);
+  document.documentElement.dataset.bannerDismissed = String(id);
   try {
     localStorage.setItem(BANNER_DISMISS_KEY, String(id));
   } catch {
-    // Bỏ qua: dismissedThisVisit vẫn giữ trạng thái đã đóng.
+    // Bỏ qua: thuộc tính trên <html> vẫn giữ trạng thái đã đóng.
   }
-  listeners.forEach((notify) => notify());
+  dismissListeners.forEach((notify) => notify());
+}
+const dismissListeners = new Set<() => void>();
+function subscribeDismissed(onChange: () => void) {
+  dismissListeners.add(onChange);
+  return () => void dismissListeners.delete(onChange);
+}
+const readDismissed = () => document.documentElement.dataset.bannerDismissed ?? null;
+// Đối tượng thật sau /api/me: đổi thuộc tính (CSS đổi banner nếu lần trước đoán sai) và nhớ cho lần vẽ đầu sau.
+function rememberAudience(audience: BannerAudience) {
+  document.documentElement.dataset.bannerAudience = audience;
+  try {
+    localStorage.setItem(BANNER_AUDIENCE_KEY, audience);
+  } catch {
+    // Bỏ qua: lần sau đoán là khách như mặc định.
+  }
 }
 const noop = () => () => undefined;
 // Giờ lúc tải trang ở trình duyệt (đủ để bỏ banner đã quá hạn trong bản cache); trên server là null.
 const loadedAt = typeof window === "undefined" ? null : Date.now();
 
 // Dải thông báo trên đầu mọi trang, nội dung do quản trị đặt, mỗi đối tượng một banner (khách, thành viên chưa Pro, Pro, Max).
-// Chọn ở trình duyệt theo người xem (đã áp "xem với vai trò"), nên trang vẫn cache chung được; lúc chưa biết người xem chỉ hiện
-// banner dành cho cả bốn đối tượng. Đóng thì nhớ theo id banner ở trình duyệt. Không có banner: chỗ này nhường cho dải mời nhận
-// email (lần ghé đầu tiên trong ngày, optin-prompt.tsx), nên hai dải không bao giờ chồng nhau.
+// HTML (cache chung) chứa sẵn mọi banner; CSS chỉ hiện banner của html[data-banner-audience] trừ cái đã đóng
+// (BANNER_HEAD_SCRIPT đặt trước khi vẽ), nên không dải nào chen vào sau khi trang chạy và đẩy cả trang xuống (CLS).
+// Sau /api/me (đã áp "xem với vai trò") mới đặt đối tượng thật. Người xem không có banner nào đang hiện (không có, hay đã đóng):
+// chỗ này nhường cho dải mời nhận email (lần ghé đầu tiên trong ngày, optin-prompt.tsx), nên hai dải không bao giờ chồng nhau.
 export function SiteBannerBar({ banners, locale }: { banners: readonly SiteBanner[]; locale: Locale }) {
   const { user, isLoading } = useCurrentUser();
-  const banner = pickBanner(banners, isLoading ? null : bannerAudienceOf(user));
-  const dismissed = useSyncExternalStore(subscribe, readDismissed, () => null);
   const now = useSyncExternalStore(noop, () => loadedAt, () => null);
-  if (!isBannerVisible(banner, dismissed, now)) return <DailyOptInBar locale={locale} />;
-  return <BannerStrip banner={banner} locale={locale} onDismiss={() => dismiss(banner.id)} />;
+  const dismissed = useSyncExternalStore(subscribeDismissed, readDismissed, () => null);
+  const audience = isLoading ? null : bannerAudienceOf(user);
+  useEffect(() => {
+    if (audience) rememberAudience(audience);
+  }, [audience]);
+  const live = banners.filter((banner) => isBannerVisible(banner, null, now));
+  const hasOwn = live.some((banner) => isBannerVisible(banner, dismissed, now) && (banner.audiences ?? BANNER_AUDIENCES).includes(audience ?? "GUEST"));
+  return (
+    <>
+      {live.map((banner) => (
+        <div key={banner.id} data-site-banner="" data-banner-id={banner.id} data-for={(banner.audiences ?? BANNER_AUDIENCES).join(" ")}>
+          <BannerStrip banner={banner} locale={locale} onDismiss={() => dismiss(banner.id)} />
+        </div>
+      ))}
+      {audience && !hasOwn && <DailyOptInBar locale={locale} />}
+    </>
+  );
 }
 
 // Hình của dải, dùng chung cho site và ô xem trước ở Hệ thống › Banner. Bám bề rộng khung chứa (container query), không bề rộng

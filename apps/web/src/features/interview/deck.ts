@@ -5,6 +5,11 @@ export type QuestionLevel = "junior" | "mid" | "senior";
 // access: free (đáp án trong JSON chủ đề, ai cũng tải được) | pro (đáp án tải từng câu, chỉ Pro).
 export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; topic: string; href: string };
 // Một mục của ô lọc chủ đề ở Ôn lại / Phỏng vấn thử: một nhóm (groups.ts), `topics` là các chủ đề con của nó.
+// Số câu hỏi hiện trên site: MỘT cách đếm cho mọi chỗ (đầu trang Phỏng vấn, hero và mô tả trang chủ, khung app, hồ sơ, Giới thiệu),
+// từ cùng bộ câu đã lọc ẩn (getQuestionDeck), để không chỗ nào lệch số. Câu trùng id chỉ tính một lần.
+export function questionTotal(deck: readonly Pick<QuestionCard, "id">[]) {
+  return new Set(deck.map((card) => card.id)).size;
+}
 export type TopicOption = { id: string; label: string; topics: string[] };
 
 export function matchesArea(options: TopicOption[], area: string, topic: string) {
