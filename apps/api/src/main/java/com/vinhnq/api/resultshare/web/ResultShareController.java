@@ -3,6 +3,7 @@ package com.vinhnq.api.resultshare.web;
 import com.vinhnq.api.resultshare.application.ResultShareService;
 import com.vinhnq.api.resultshare.domain.ResultShare;
 import com.vinhnq.api.resultshare.domain.ResultShare.Kind;
+import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.shared.security.SessionUser;
@@ -18,6 +19,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -85,9 +87,32 @@ class ResultShareController {
 	@Operation(summary = "Public: a result card (no account data beyond the opted-in short name)")
 	@GetMapping("/api/shares/{id}")
 	ShareBody get(@PathVariable String id, HttpServletResponse response) {
-		ResultShare share = service.find(id).orElseThrow(() -> new NotFoundException("No such shared result"));
+		ResultShare share = service.find(id)
+			.orElseThrow(() -> service.isDeleted(id) ? new GoneException("This card was deleted by its owner")
+					: new NotFoundException("No such shared result"));
 		HttpCaching.publicFor(response, PUBLIC_CACHE);
 		return ShareBody.of(share);
+	}
+
+	/** {@code mine}: the signed-in member made this card (the page then offers Delete). */
+	record MineBody(boolean mine) {
+	}
+
+	@Operation(summary = "Whether I made this card (false for other members, unknown or deleted cards)")
+	@GetMapping("/api/shares/{id}/mine")
+	ResponseEntity<MineBody> mine(@AuthenticationPrincipal SessionUser principal, @PathVariable String id) {
+		boolean mine = principal != null && service.isOwner(id, principal.id());
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new MineBody(mine));
+	}
+
+	@Operation(summary = "Delete my card (204; 404 when it is not mine, unknown or already deleted). The page then says it was deleted (410)")
+	@DeleteMapping("/api/shares/{id}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void delete(@AuthenticationPrincipal SessionUser principal, @PathVariable String id) {
+		if (principal == null) {
+			throw new NotFoundException("No such shared result");
+		}
+		service.delete(id, principal.id());
 	}
 
 	@Operation(summary = "Web proxy only: a visitor opened a result card (funnel event share_viewed, detail = kind)")

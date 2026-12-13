@@ -43,6 +43,21 @@ export function shareCtaPath(lang: Locale, share: ResultShare) {
   return `${localePath(lang, path)}?ref=${SHARE_REF}`;
 }
 
+/** Trang "thẻ đã xoá": mời thử AI chấm. */
+export function shareDeletedCtaPath(lang: Locale) {
+  return `${localePath(lang, "/interview/ai/")}?ref=${SHARE_REF}`;
+}
+
+/** Lời mời dưới thẻ Kiểm tra trình độ bản miễn phí (chỉ hiện mảng yếu nhất): làm bài 20 câu. */
+export function shareLevelTestPath(lang: Locale) {
+  return `${localePath(lang, "/level-test/")}?ref=${SHARE_REF}`;
+}
+
+/** Thẻ Kiểm tra trình độ bản miễn phí: chỉ có mảng yếu nhất (bản Pro có điểm mọi mảng). */
+export function isFreeLevelCard(share: ResultShare) {
+  return !!share.levelTest && share.levelTest.areas.length === 0 && !!share.levelTest.weakArea;
+}
+
 const strings = {
   vi: {
     anonymous: "Một bạn dev",
@@ -62,6 +77,11 @@ const strings = {
     aiLead: "AI chấm theo đáp án của SteelReed: điểm, ý đã nói, ý còn thiếu. Bạn trả lời câu này được mấy điểm?",
     levelLead: "20 câu trắc nghiệm có giờ, chấm theo cấp Junior, Middle, Senior. Bạn đang ở cấp nào?",
     footer: "steelreed.com",
+    deletedTitle: "Thẻ này đã được chủ nhân xoá",
+    deletedBody: "Kết quả không còn hiển thị. Muốn biết câu trả lời phỏng vấn của chính bạn được mấy điểm? AI chấm theo đáp án, chỉ ra ý đã nói và ý còn thiếu.",
+    deletedCta: "Thử AI chấm",
+    weakQuestion: "Bạn yếu nhất phần nào?",
+    weakCta: "Làm bài 20 câu miễn phí",
   },
   en: {
     anonymous: "A developer",
@@ -81,6 +101,11 @@ const strings = {
     aiLead: "The AI grades against SteelReed's reference answer: score, what you covered, what you missed. How would you score?",
     levelLead: "20 timed questions, graded Junior, Middle or Senior. Where do you stand?",
     footer: "steelreed.com",
+    deletedTitle: "The owner deleted this card",
+    deletedBody: "The result is no longer shown. Curious how your own interview answer would score? The AI grades it against a reference answer and lists what you covered and missed.",
+    deletedCta: "Try the AI grader",
+    weakQuestion: "Which area is your weakest?",
+    weakCta: "Take the free 20-question test",
   },
 };
 

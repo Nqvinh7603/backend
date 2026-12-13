@@ -11,6 +11,7 @@ import type { Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { shareImagePath, shareLinkPath, sharePagePath, type ResultShare } from "./result-card";
 import { ShareActions } from "./share-actions";
+import { ShareDeleteButton } from "./share-delete-button";
 
 const strings = {
   vi: {
@@ -27,6 +28,7 @@ const strings = {
     imageAlt: "Ảnh thẻ kết quả",
     rateLimited: "Bạn đã tạo nhiều thẻ trong giờ qua. Thử lại sau nhé.",
     failed: "Chưa tạo được link. Thử lại sau.",
+    deleted: "Đã xoá thẻ. Link cũ giờ chỉ ghi “Thẻ này đã được chủ nhân xoá”.",
   },
   en: {
     open: "Share result",
@@ -42,6 +44,7 @@ const strings = {
     imageAlt: "Result card image",
     rateLimited: "You created many cards in the last hour. Try again later.",
     failed: "Couldn't create the link. Try again later.",
+    deleted: "Card deleted. The old link now says the owner deleted it.",
   },
 };
 
@@ -50,6 +53,7 @@ export type ShareSource = { kind: "ai_grade"; session: string; position: number 
 // Nút "Chia sẻ kết quả" + hộp thoại (13/12/2026): chọn có hiện tên rút gọn không (mặc định ẩn), tạo thẻ (POST /api/shares,
 // API dựng thẻ từ chính kết quả của bạn), rồi chép link (?ref=share) hoặc tải ảnh 1200×630. Khung ảnh giữ sẵn tỉ lệ nên
 // hộp thoại không đổi cao khi ảnh về. Đổi lựa chọn tên sau khi tạo thì tạo lại (cùng lựa chọn thì API trả lại thẻ cũ).
+// Thẻ đã tạo có nút "Xoá thẻ" (bấm hai lần): xoá xong hộp thoại về bước tạo, link cũ thành trang "đã xoá".
 // `trigger="image"`: nơi đã có nút Chia sẻ link riêng (Kiểm tra trình độ), nút này ghi "Tạo ảnh để đăng" cho khỏi trùng.
 export function ResultShareDialog({ locale, source, trigger = "share", className }: { locale: Locale; source: ShareSource; trigger?: "share" | "image"; className?: string }) {
   const t = strings[locale];
@@ -58,10 +62,12 @@ export function ResultShareDialog({ locale, source, trigger = "share", className
   const [share, setShare] = useState<ResultShare | null>(null);
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isDeleted, setDeleted] = useState(false);
 
   async function create() {
     setBusy(true);
     setError(null);
+    setDeleted(false);
     try {
       setShare(await api<ResultShare>("/shares", { method: "POST", body: { ...source, showName } }));
     } catch (cause) {
@@ -119,6 +125,14 @@ export function ResultShareDialog({ locale, source, trigger = "share", className
                   {t.openPage}
                 </a>
               </Button>
+              <ShareDeleteButton
+                locale={locale}
+                id={share.id}
+                onDeleted={() => {
+                  setShare(null);
+                  setDeleted(true);
+                }}
+              />
             </>
           ) : (
             <Button type="button" size="sm" disabled={isBusy} onClick={() => void create()}>
@@ -126,6 +140,7 @@ export function ResultShareDialog({ locale, source, trigger = "share", className
             </Button>
           )}
         </div>
+        {isDeleted && <p role="status" className="text-ui text-muted-foreground">{t.deleted}</p>}
         {error && (
           <p role="alert" className="text-ui text-destructive">
             {error}

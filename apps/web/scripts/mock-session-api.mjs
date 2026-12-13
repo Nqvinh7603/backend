@@ -11,6 +11,7 @@
 //   GET  /api/notebooks/entitlements  sổ tay đã mua: chủ site đủ cả bộ (trừ "valid-owner-nobooks-…": chưa mua gì); "valid-nb-<id>-…" có cuốn <id>; phiên khác rỗng
 //   POST /api/internal/pro/views  ghi lượt xem câu pro (cần X-Content-Token): 200 Pro, 429 daily_limit, 403 pro_required
 //   GET  /__mock/views            các lượt đã ghi (check-gate kiểm proxy có ghi trước khi trả trang)
+//   GET  /api/shares/<mã>         thẻ kết quả: lvlfree… bản miễn phí (chỉ mảng yếu nhất), deleted… đã xoá (410), khác 404
 //   GET  /api/menu                menu sidebar của khách (như prod: Sổ tay, Kiểm tra trình độ đã ra mắt), layout đọc ở server
 //   GET  /api/pro/plans           bảng giá công khai (không cần phiên)
 //   GET  /api/pro/status          gói, giá (kèm ưu đãi), thanh toán đang mở
@@ -186,6 +187,22 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/__mock/landings") {
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(landings));
+    return;
+  }
+  // Thẻ kết quả /s/<mã>/ (e2e share-card): "lvlfree…" là thẻ Kiểm tra trình độ bản miễn phí, "deleted…" chủ nhân đã xoá (410).
+  const shareMatch = /^\/api\/shares\/([a-z0-9]{16})$/.exec(url.pathname);
+  if (shareMatch && request.method === "GET") {
+    const id = shareMatch[1];
+    if (id.startsWith("deleted")) {
+      response.writeHead(410, { "Content-Type": "application/problem+json" }).end(JSON.stringify({ status: 410, detail: "This card was deleted by its owner" }));
+      return;
+    }
+    if (id.startsWith("lvlfree")) {
+      const weakArea = { area: "concurrency", correct: 1, total: 4, percent: 25 };
+      response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ id, kind: "level_test", lang: "vi", displayName: "Duy N.", createdAt: "2026-12-13T08:00:00Z", aiGrade: null, levelTest: { level: "middle", score: 62, verified: true, areas: [], weakArea } }));
+      return;
+    }
+    response.writeHead(404).end();
     return;
   }
   // Bảng giá công khai (/pro): không cần phiên.
