@@ -464,11 +464,11 @@ jobs:
       - name: Smoke test (emulator boots, telemetry off, one CLI call)
         if: steps.key.outputs.exists != 'true'
         run: |
-          printf 'aws sts get-caller-identity --query Account --output text\n' > /tmp/aws-smoke.sh
-          printf 'aws s3api list-buckets --query "Buckets[].Name" --output json\n' > /tmp/aws-smoke-p1.sh
-          bash apps/aws-sandbox/test/run-job.sh "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}" cli /tmp/aws-smoke.sh /tmp/aws-smoke-p1.sh | tee /tmp/aws-smoke.out
-          grep -q '^000000000000$' /tmp/aws-smoke.out
-          grep -q '^script.exit=0$' /tmp/aws-smoke.out
+          printf 'aws sts get-caller-identity --query Account --output text\n' > "$RUNNER_TEMP"/aws-smoke.sh
+          printf 'aws s3api list-buckets --query "Buckets[].Name" --output json\n' > "$RUNNER_TEMP"/aws-smoke-p1.sh
+          bash apps/aws-sandbox/test/run-job.sh "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}" cli "$RUNNER_TEMP"/aws-smoke.sh "$RUNNER_TEMP"/aws-smoke-p1.sh | tee "$RUNNER_TEMP"/aws-smoke.out
+          grep -q '^000000000000$' "$RUNNER_TEMP"/aws-smoke.out
+          grep -q '^script.exit=0$' "$RUNNER_TEMP"/aws-smoke.out
       - name: Push image
         if: steps.key.outputs.exists != 'true'
         run: docker push -q "ghcr.io/nqvinh7603/sob-aws-sandbox:${{ steps.key.outputs.tag }}"
