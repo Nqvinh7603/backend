@@ -98,6 +98,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final NotebookAccess notebookAccess;
 
+	private final ExpiryOfferService expiryOffers;
+
 	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
 	private final boolean launchBonus;
 
@@ -109,11 +111,12 @@ public class PaymentService implements PaymentConfirmation {
 			EntitlementService entitlements, UserService users, AuditService audit, ProProperties properties,
 			ApplicationEventPublisher events, java.time.Clock clock, BankTransferRepository transfers,
 			ViewRepository alerts, OrderTimelineRepository timelines, MaxLaunchService maxLaunch,
-			NotebookRepository notebooks, NotebookAccess notebookAccess,
+			NotebookRepository notebooks, NotebookAccess notebookAccess, ExpiryOfferService expiryOffers,
 			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
 		this.clock = clock;
 		this.notebooks = notebooks;
 		this.notebookAccess = notebookAccess;
+		this.expiryOffers = expiryOffers;
 		this.maxLaunch = maxLaunch;
 		this.transfers = transfers;
 		this.alerts = alerts;
@@ -517,7 +520,9 @@ public class PaymentService implements PaymentConfirmation {
 		payments.lockPromo();
 		Promo promo = payments.promo();
 		Voucher priced = lower(plan, voucher.orElse(null), launch);
-		Price price = price(plan, promo, priced, lifetimeMember);
+		// Ưu đãi khi Pro miễn phí hết hạn (Pro 3 tháng 79k, 48 giờ): giá do server chốt ở đây, không cộng dồn.
+		Integer offerVnd = plan.isPro() ? expiryOffers.priceFor(user.id(), plan, now) : null;
+		Price price = price(plan, promo, priced, lifetimeMember, offerVnd);
 		boolean isPromo = price.applied() == Price.Applied.PROMO;
 		String appliedVoucher = price.applied() == Price.Applied.VOUCHER ? priced.code() : null;
 		boolean lifetimeDiscount = price.applied() == Price.Applied.LIFETIME;
@@ -562,6 +567,9 @@ public class PaymentService implements PaymentConfirmation {
 					timeless ? 0 : plan.months(), timeless ? 0 : plan.days(), isPromo, expiresAt,
 					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook(), creditVnd, creditDays, credited);
 			if (id.isPresent()) {
+				if (price.applied() == Price.Applied.OFFER) {
+					expiryOffers.used(user.id(), id.get(), now);
+				}
 				events.publishEvent(new ProOrderCreated(user.id(), code, plan.code(), isPromo));
 				return new Created(payments.findByCode(code).orElseThrow(), true);
 			}
@@ -665,8 +673,12 @@ public class PaymentService implements PaymentConfirmation {
 		List<Quote> quotes = payments.plans(at)
 			.stream()
 			.filter(p -> p.onSale(at) && !p.isNotebook() && (withMax || !p.isMax()))
-			.map(plan -> voucher.coversPlan(plan) ? new Quote(plan, price(plan, promo, voucher, lifetimeMember), null)
-					: new Quote(plan, price(plan, promo, null, lifetimeMember), Voucher.WRONG_PLAN))
+			.map(plan -> {
+				Integer offerVnd = plan.isPro() ? expiryOffers.priceFor(user.id(), plan, at) : null;
+				return voucher.coversPlan(plan)
+						? new Quote(plan, price(plan, promo, voucher, lifetimeMember, offerVnd), null)
+						: new Quote(plan, price(plan, promo, null, lifetimeMember, offerVnd), Voucher.WRONG_PLAN);
+			})
 			.toList();
 		if (quotes.stream().allMatch(q -> q.error() != null)) {
 			throw Voucher.exception(Voucher.WRONG_PLAN);
@@ -680,11 +692,16 @@ public class PaymentService implements PaymentConfirmation {
 
 	/** {@code lifetimeMember}: the buyer has lifetime Pro, so a Max plan may get the member discount. */
 	private Price price(Plan plan, Promo promo, Voucher voucher, boolean lifetimeMember) {
+		return price(plan, promo, voucher, lifetimeMember, null);
+	}
+
+	/** {@code offerVnd}: the trial-expiry offer price of this plan for the buyer ({@link ExpiryOfferService}), or null. */
+	private Price price(Plan plan, Promo promo, Voucher voucher, boolean lifetimeMember, Integer offerVnd) {
 		// The combo is never discounted (ProCombo): no promo either, even one an admin pointed at it.
 		Integer promoPrice = !plan.isCombo() && promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
 		Integer lifetimePrice = lifetimeMember && plan.isMax() ? MaxLaunch.lifetimePrice(plan.priceVnd()) : null;
 		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()),
-				lifetimePrice);
+				lifetimePrice, plan.isCombo() ? null : offerVnd);
 	}
 
 	/** The voucher that makes {@code plan} cheaper (either may be null; on a tie the first). */

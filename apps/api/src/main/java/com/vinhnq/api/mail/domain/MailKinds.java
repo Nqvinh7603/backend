@@ -34,6 +34,12 @@ public final class MailKinds {
 	public static final String PRO_EXPIRING = "pro_expiring";
 
 	/**
+	 * Marketing (consent only): a never-paying member's free Pro just ended, Pro 3 months at 79k for 48 hours (one per
+	 * member, 13/12/2026).
+	 */
+	public static final String PRO_EXPIRY_OFFER = "pro_expiry_offer";
+
+	/**
 	 * Transactional: an unpaid order whose QR the member saw, about 1 hour after the QR and about 4 hours before it
 	 * expires (at most two per order, 13/12/2026).
 	 */
@@ -80,7 +86,7 @@ public final class MailKinds {
 
 	/** Consent-based mail (campaigns, re-engagement, review reminder, weekly digest); every other kind is transactional. */
 	public static final Set<String> MARKETING = Set.of(NEW_POST, OFFER, ANNOUNCEMENT, REENGAGE, REVIEW_REMINDER,
-			WEEKLY_DIGEST, STARTER_PLAN);
+			WEEKLY_DIGEST, STARTER_PLAN, PRO_EXPIRY_OFFER);
 
 	private MailKinds() {
 	}

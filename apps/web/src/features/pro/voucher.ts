@@ -7,7 +7,7 @@ export const VOUCHER_ERRORS = ["voucher_invalid", "voucher_expired", "voucher_us
 export type VoucherError = (typeof VOUCHER_ERRORS)[number];
 
 // lifetime: gói Max với giá -20% cho người có Pro trọn đời (API chọn cái thấp nhất, không cộng dồn).
-export type Applied = "voucher" | "promo" | "lifetime" | "none";
+export type Applied = "voucher" | "promo" | "lifetime" | "offer" | "none";
 export type VoucherPlanQuote = { plan: string; regularVnd: number; promoVnd: number | null; voucherVnd: number | null; finalVnd: number; applied: Applied; error: VoucherError | null };
 export type VoucherQuote = { code: string; plans: VoucherPlanQuote[] };
 

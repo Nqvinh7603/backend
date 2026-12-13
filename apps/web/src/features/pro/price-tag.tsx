@@ -23,7 +23,7 @@ export function PriceTag({ locale, plan, className, quote }: { locale: Locale; p
       {price.applied === "promo" && line?.voucherVnd != null && <span className="mt-0.5 block text-meta font-semibold text-primary">{v.promoBetterPlan}</span>}
       {price.applied === "promo" && line?.voucherVnd == null && price.remaining > 0 && (until ? (
         <span className="mt-0.5 block text-meta font-semibold text-primary">
-          {text.dealEndsIn} <DealCountdown until={until} locale={locale} />
+          {plan.promo?.personal ? text.personalEndsIn : text.dealEndsIn} <DealCountdown until={until} locale={locale} format={plan.promo?.personal ? "hm" : undefined} />
         </span>
       ) : (
         <span className="mt-0.5 block text-meta font-semibold text-primary">{text.promo(price.remaining)}</span>

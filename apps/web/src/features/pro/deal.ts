@@ -12,6 +12,12 @@ export function dealLeft(ms: number, locale: Locale) {
   return locale === "vi" ? `${days} ngày ${clock}` : `${days}d ${clock}`;
 }
 
+// Ưu đãi riêng sau khi Pro dùng thử hết hạn (tối đa 48 giờ): "còn hh:mm" theo lời chủ dự án, giờ là tổng số giờ ("47:05").
+export function hoursLeft(ms: number) {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
 // Ưu đãi không giới hạn suất của gói (API gửi limited = false, kèm until): hiện đồng hồ đếm ngược thay vì "còn N suất".
 // API cũ không có limited: coi như có suất như trước.
 export function timedPromoUntil(plan: Pick<ProPlan, "promo">): string | null {

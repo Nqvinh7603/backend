@@ -1,5 +1,6 @@
 package com.vinhnq.api.pro.application;
 
+import com.vinhnq.api.pro.domain.ExpiryOffer;
 import com.vinhnq.api.pro.domain.LaunchOffer;
 import com.vinhnq.api.pro.domain.Plan;
 import com.vinhnq.api.pro.domain.Promo;
@@ -41,12 +42,15 @@ public class OfferService {
 
 	private final EntitlementService entitlements;
 
+	private final ExpiryOfferService expiryOffers;
+
 	private final ZoneId zone;
 
 	private final Clock clock;
 
 	OfferService(OfferRepository offers, VoucherRepository vouchers, PaymentRepository payments, BannerService banners,
-			EntitlementService entitlements, ProProperties properties, Clock clock) {
+			EntitlementService entitlements, ExpiryOfferService expiryOffers, ProProperties properties, Clock clock) {
+		this.expiryOffers = expiryOffers;
 		this.offers = offers;
 		this.vouchers = vouchers;
 		this.payments = payments;
@@ -56,13 +60,21 @@ public class OfferService {
 		this.clock = clock;
 	}
 
-	/** The offer running now for this member, with {@link LaunchOffer#card()} set; empty for Pro or no offer. */
+	/**
+	 * The offer running now for this member, with {@link LaunchOffer#card()} set; empty for Pro or no offer. The
+	 * member's own trial-expiry reminder / offer comes first (the reminder while their free Pro still runs).
+	 */
 	@Transactional(readOnly = true)
 	public Optional<LaunchOffer> current(long userId) {
+		Instant now = clock.instant();
+		Optional<LaunchOffer> personal = expiryOffers.current(userId).flatMap(o -> expiryOffer(o, now))
+			.map(offer -> offer.withCard(!offers.isDismissed(userId, offer.key())));
+		if (personal.isPresent()) {
+			return personal;
+		}
 		if (entitlements.status(userId).isPro()) {
 			return Optional.empty();
 		}
-		Instant now = clock.instant();
 		return running(userId, now).map(offer -> offer.withCard(
 				offers.triedPro(userId) && !offers.isDismissed(userId, offer.key())));
 	}
@@ -89,6 +101,17 @@ public class OfferService {
 			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode).flatMap(v -> voucherOffer(v, b, plans,
 					userId, now)));
 		return fromBanner.or(() -> promoOffer(payments.promo(), plans, now));
+	}
+
+	private Optional<LaunchOffer> expiryOffer(ExpiryOffer offer, Instant now) {
+		return payments.plans(now)
+			.stream()
+			.filter(p -> p.code().equals(ExpiryOffer.PLAN) && p.onSale(now) && ExpiryOffer.PRICE_VND < p.priceVnd())
+			.findFirst()
+			.map(p -> new LaunchOffer(offer.key(), null, p.code(), p.months(), p.days(), p.lifetime(),
+					ExpiryOffer.PRICE_VND, p.priceVnd(), offer.offerEndsAt(),
+					LaunchOffer.daysLeft(offer.offerEndsAt(), now, zone), false, offer.stage().name(),
+					offer.proEndsAt()));
 	}
 
 	private Optional<LaunchOffer> voucherOffer(Voucher voucher, SiteBanner banner, List<Plan> plans, long userId,

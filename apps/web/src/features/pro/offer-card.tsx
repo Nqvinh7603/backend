@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
+import { expiryStrings } from "./expiry-offer";
+import { ExpiryOfferNote } from "./expiry-offer-note";
 import { isOfferCardVisible, offerCopy, offerStrings } from "./offer";
 import { useUpsellSlot } from "./upsell-slot";
 import { useLaunchOffer } from "./use-launch-offer";
@@ -22,11 +24,13 @@ export function OfferCard({ locale }: { locale: Locale }) {
   const offer = useLaunchOffer(isOwnAccount);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const isVisible = isOwnAccount && isOfferCardVisible(offer, dismissedKey);
-  const slot = useUpsellSlot("offer_card", { proactive: true, enabled: isVisible });
-  if (!isVisible || slot !== true || !offer) return null;
+  // Ưu đãi riêng khi Pro dùng thử hết hạn là tin về chính tài khoản (hạn Pro, giá giữ Pro), không phải bảng mời chung:
+  // không qua trần bảng mời (upsell-slot), hiện cả khi Pro còn chạy (nhắc 2 ngày trước).
+  const isPersonal = Boolean(offer?.stage && offer.proEndsAt && offer.endsAt);
+  const slot = useUpsellSlot("offer_card", { proactive: true, enabled: isVisible && !isPersonal });
+  if (!isVisible || !offer || (!isPersonal && slot !== true)) return null;
 
   const text = offerStrings(locale);
-  const copy = offerCopy(locale, offer);
 
   function dismiss() {
     if (!offer) return;
@@ -35,6 +39,32 @@ export function OfferCard({ locale }: { locale: Locale }) {
     api("/pro/offer/dismiss", { method: "POST", body: { key: offer.key } }).catch(() => undefined);
   }
 
+  const close = (
+    <Button variant="ghost" size="icon" className="-mt-1 -mr-2 shrink-0 text-muted-foreground" aria-label={text.dismiss} title={text.dismiss} onClick={dismiss}>
+      <X />
+    </Button>
+  );
+
+  if (isPersonal) {
+    return (
+      <div className="mb-6">
+        <ExpiryOfferNote
+          locale={locale}
+          note={{ stage: offer.stage!, proEndsAt: offer.proEndsAt!, offerEndsAt: offer.endsAt!, priceVnd: offer.priceVnd, regularVnd: offer.regularVnd, months: offer.months }}
+          action={
+            <Button asChild size="sm">
+              <Link href={localePath(locale, `/me/pro/?plan=${encodeURIComponent(offer.planCode)}`)} prefetch={false}>
+                {expiryStrings(locale).see}
+              </Link>
+            </Button>
+          }
+          trailing={close}
+        />
+      </div>
+    );
+  }
+
+  const copy = offerCopy(locale, offer);
   return (
     <section aria-labelledby="offer-title" className="mb-6 flex items-start gap-4 border border-border bg-card px-4 py-4 sm:px-5">
       <div className="min-w-0 flex-1">
@@ -50,9 +80,7 @@ export function OfferCard({ locale }: { locale: Locale }) {
           </Link>
         </Button>
       </div>
-      <Button variant="ghost" size="icon" className="-mt-1 -mr-2 shrink-0 text-muted-foreground" aria-label={text.dismiss} title={text.dismiss} onClick={dismiss}>
-        <X />
-      </Button>
+      {close}
     </section>
   );
 }
