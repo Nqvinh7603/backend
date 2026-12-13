@@ -20,6 +20,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -620,7 +621,7 @@ function FilterButton({ open, onOpenChange, filter, onChange, count, state, t }:
             <legend className="mb-1 text-label text-muted-foreground">{t.filterLabels}</legend>
             {state.labels.map((label) => (
               <label key={label.id} className="flex items-center gap-2">
-                <input type="checkbox" className="size-4 accent-primary" checked={filter.labels.includes(label.id)} onChange={() => toggle("labels", label.id)} />
+                <Checkbox checked={filter.labels.includes(label.id)} onCheckedChange={() => toggle("labels", label.id)} />
                 <LabelChip name={label.name || t.noLabelName} color={label.color} expanded className="h-7 flex-1 px-2 text-ui" />
               </label>
             ))}
@@ -630,7 +631,7 @@ function FilterButton({ open, onOpenChange, filter, onChange, count, state, t }:
           <legend className="mb-1 text-label text-muted-foreground">{t.filterDue}</legend>
           {(["overdue", "week", "none", "done"] as const).map((due) => (
             <label key={due} className="flex items-center gap-2 text-ui">
-              <input type="checkbox" className="size-4 accent-primary" checked={filter.due.includes(due)} onChange={() => toggle("due", due)} />
+              <Checkbox checked={filter.due.includes(due)} onCheckedChange={() => toggle("due", due)} />
               {t.dueFilters[due]}
             </label>
           ))}

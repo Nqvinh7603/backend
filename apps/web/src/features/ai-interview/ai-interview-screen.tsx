@@ -3,10 +3,12 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OptInCard } from "@/features/account/optin-prompt";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { groupTopicOptions } from "@/features/interview/groups";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { GradeDiff } from "./grade-diff";
@@ -15,7 +17,7 @@ import { weakestTopics, type Grade, type HistoryRow, type Item, type Session, ty
 
 type Topic = { id: string; title: string };
 
-const SELECT = "h-9 min-w-40 border border-input bg-background px-2 text-ui text-foreground";
+const SELECT = "sm:w-60";
 
 function errorText(t: AiInterviewStrings, cause: unknown) {
   if (cause instanceof ApiError && cause.code && t.errors[cause.code]) return t.errors[cause.code];
@@ -128,28 +130,18 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
       {!session && status && (
         <section className="grid gap-4 border border-border bg-card p-5">
           <div className="flex flex-wrap gap-4">
-            <label className="grid gap-1 text-meta text-muted-foreground">
-              {t.level}
-              <select className={SELECT} value={level} onChange={(event) => setLevel(event.target.value)}>
-                <option value="">{t.anyLevel}</option>
-                {["junior", "mid", "senior"].map((key) => (
-                  <option key={key} value={key}>
-                    {t.levels[key]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-meta text-muted-foreground">
-              {t.topic}
-              <select className={SELECT} value={topic} onChange={(event) => setTopic(event.target.value)}>
-                <option value="">{t.anyTopic}</option>
-                {topics.map((each) => (
-                  <option key={each.id} value={each.id}>
-                    {each.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="grid w-full gap-1 sm:w-auto">
+              <label htmlFor="ai-interview-level" className="text-meta text-muted-foreground">
+                {t.level}
+              </label>
+              <OptionSelect id="ai-interview-level" className={SELECT} value={level} onValueChange={setLevel} options={[{ value: "", label: t.anyLevel }, ...["junior", "mid", "senior"].map((key) => ({ value: key, label: t.levels[key] }))]} />
+            </div>
+            <div className="grid w-full gap-1 sm:w-auto">
+              <label htmlFor="ai-interview-topic" className="text-meta text-muted-foreground">
+                {t.topic}
+              </label>
+              <OptionSelect id="ai-interview-topic" className={SELECT} value={topic} onValueChange={setTopic} options={[{ value: "", label: t.anyTopic }]} groups={groupTopicOptions(topics, locale)} />
+            </div>
           </div>
           <p className="text-meta text-muted-foreground">{t.questionsPerSession(status.questions)}</p>
           <div>

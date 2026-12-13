@@ -3,6 +3,7 @@
 import { Archive, ArrowDown, ArrowRight, ArrowUp, CheckSquare, Clock, Copy, CreditCard, List, MessageSquare, PaintBucket, RotateCcw, Tag, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -146,7 +147,7 @@ function CardBody({ boardId, cardId, lists, labels, countIn, indexOf, today, loc
                 <div className="grid gap-1.5">
                   <p className="text-label text-muted-foreground">{t.dates}</p>
                   <div className="flex items-center gap-2">
-                    <input type="checkbox" className="size-4 accent-primary" checked={detail.done} aria-label={t.markDone} onChange={(event) => patch({ done: event.target.checked })} />
+                    <Checkbox checked={detail.done} aria-label={t.markDone} onCheckedChange={(checked) => patch({ done: checked === true })} />
                     <span className="inline-flex h-7 items-center gap-2 rounded-full bg-secondary px-3 text-meta">
                       {detail.startDate ? `${shortDate(detail.startDate, locale)} – ` : ""}
                       {detail.dueDate ? shortDate(detail.dueDate, locale) : ""}
@@ -331,7 +332,7 @@ function CopyForm({ detail, boardId, lists, countIn, onCopied, t }: { detail: Ca
         <legend className="mb-1 text-label text-muted-foreground">{t.keep}</legend>
         {(["keepLabels", "keepChecklists", "keepComments"] as const).map((key) => (
           <label key={key} className="flex items-center gap-2 text-ui">
-            <input type="checkbox" className="size-4 accent-primary" checked={keep[key]} onChange={(event) => setKeep({ ...keep, [key]: event.target.checked })} />
+            <Checkbox checked={keep[key]} onCheckedChange={(checked) => setKeep({ ...keep, [key]: checked === true })} />
             {t[key]}
           </label>
         ))}
@@ -470,7 +471,7 @@ function ChecklistBlock({ checklist, boardId, cardId, apply, t }: { checklist: C
           const index = checklist.items.findIndex((other) => other.id === item.id);
           return (
             <li key={item.id} className="group/item flex items-start gap-3 py-1 hover:bg-item-hover">
-              <input type="checkbox" className="mt-1 ml-1 size-4 shrink-0 accent-primary" checked={item.done} aria-label={item.text} onChange={(event) => apply(boardsApi.updateItem(boardId, cardId, item.id, { done: event.target.checked }))} />
+              <Checkbox className="mt-1 ml-1" checked={item.done} aria-label={item.text} onCheckedChange={(checked) => apply(boardsApi.updateItem(boardId, cardId, item.id, { done: checked === true }))} />
               <InlineText value={item.text} max={LIMITS.item} label={t.rename} multiline onSave={(value) => apply(boardsApi.updateItem(boardId, cardId, item.id, { text: value }))} className={cn("flex-1 text-desc", item.done && "text-muted-foreground line-through")} />
               <span className="flex shrink-0 opacity-0 group-hover/item:opacity-100 focus-within:opacity-100 max-lg:opacity-100">
                 <Button type="button" variant="ghost" size="icon-xs" aria-label={t.moveUp} disabled={index === 0} onClick={() => apply(boardsApi.moveItem(boardId, cardId, item.id, index - 1))}>

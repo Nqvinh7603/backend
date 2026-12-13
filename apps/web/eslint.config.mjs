@@ -26,7 +26,11 @@ const eslintConfig = defineConfig([
   {
     files: ["src/**/*.{ts,tsx,js,jsx,mjs}"],
     plugins: { steelreed: { rules: { "no-arbitrary-text-size": noArbitraryTextSize } } },
-    rules: { "steelreed/no-arbitrary-text-size": "error" },
+    rules: {
+      "steelreed/no-arbitrary-text-size": "error",
+      // Ô chọn gốc của trình duyệt (menu xám macOS) lệch giao diện: dùng OptionSelect / Select của components/ui.
+      "no-restricted-syntax": ["error", { selector: "JSXOpeningElement[name.name='select']", message: "Dùng components/ui/select (hoặc components/ui/option-select), không dùng <select> gốc." }],
+    },
   },
   // Override default ignores of eslint-config-next.
   globalIgnores([

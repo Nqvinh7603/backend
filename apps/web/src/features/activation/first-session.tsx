@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { shouldShowPrompt } from "@/features/account/marketing";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
@@ -271,7 +272,7 @@ function SessionDone({ locale, count }: { locale: Locale; count: number }) {
       {canAsk && (
         <div className="border-t border-border px-6 py-4 sm:px-8">
           <label className="flex cursor-pointer items-start gap-3 text-ui text-foreground">
-            <input type="checkbox" checked={wantsReminder} onChange={(event) => setWantsReminder(event.target.checked)} className="mt-1 size-4 shrink-0 accent-primary" />
+            <Checkbox checked={wantsReminder} onCheckedChange={(checked) => setWantsReminder(checked === true)} className="mt-0.5" />
             <span>
               {text.reminder}
               <span className="mt-0.5 block text-meta text-muted-foreground">{text.reminderHint}</span>
