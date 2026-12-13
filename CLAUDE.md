@@ -7,6 +7,7 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 - Run what CI runs for the parts you touched: `npx tsc --noEmit -p apps/web`, `npx eslint <changed paths>`, `npm run check:arch` (apps/web); targeted `./mvnw test -Dtest=...` plus `ModularityTest` for the API. A red PR is not "done".
 - PRs merge only through the required check `ci-ok`. Enable `gh pr merge <N> --auto --merge`; if GitHub says the PR is already clean, merge it directly once CI is green. Never merge red.
 - Every `pull_request` job runs on GitHub-hosted runners. Never add a self-hosted runner to a PR job (the repo is public; self-hosted runners hold the prod deploy key).
+- In deploy steps, never give a workflow `env:` variable the same name as a compose variable from `~/sob/.env` (e.g. `WEB_RELEASE`): an empty process env value overrides the env file and breaks `docker compose`.
 - Never commit `node_modules` (or a symlink to it), `.env*`, generated screenshots or scratch configs.
 
 ## Database migrations (Flyway, strictly in order)
