@@ -8,6 +8,7 @@ import com.vinhnq.api.pro.domain.InboxQuery;
 import com.vinhnq.api.pro.persistence.BankTransferRepository;
 import com.vinhnq.api.pro.persistence.InboxRepository;
 import com.vinhnq.api.pro.persistence.InboxRepository.Key;
+import com.vinhnq.api.pro.persistence.OrderReminderRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
 import com.vinhnq.api.pro.persistence.RequestRepository;
 import com.vinhnq.api.rbac.domain.Actor;
@@ -43,6 +44,8 @@ public class ProInboxService {
 
 	private final BankTransferRepository transfers;
 
+	private final OrderReminderRepository reminders;
+
 	@Transactional(readOnly = true)
 	public InboxPage page(Actor actor, InboxQuery query) {
 		RbacPolicy.require(actor, Permission.ORDERS_VIEW);
@@ -65,8 +68,10 @@ public class ProInboxService {
 
 	private InboxPage.Summary summary(InboxQuery query, Instant now) {
 		InboxPage.Summary orders = inbox.summary(query, now);
+		OrderReminderRepository.Stats reminded = reminders.stats(query.from(), query.to());
 		return new InboxPage.Summary(orders.paid(), orders.revenueVnd(), orders.pending(), orders.claimed(),
-				orders.requests(), transfers.countOpen(), orders.pendingBrowsing());
+				orders.requests(), transfers.countOpen(), orders.pendingBrowsing(), reminded.sent(),
+				reminded.paidAfter());
 	}
 
 	private static List<Long> ids(List<Key> keys, String kind) {

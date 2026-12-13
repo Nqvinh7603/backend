@@ -1,6 +1,7 @@
 package com.vinhnq.api.pro.application;
 
 import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.pro.domain.OrderStatus;
 import com.vinhnq.api.pro.domain.PaymentOrder;
@@ -21,33 +22,47 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * One reminder for an unpaid Pro order before it expires (08/12/2026). Opening /me/pro/ already creates an order, so
- * only buyers who showed intent get it: they claimed the transfer, copied a payment field (or left checkout at
- * "copied" / "claimed"), or kept the QR on screen at least {@link #MIN_STAY}.
+ * Up to two reminders for an unpaid order whose VietQR was shown (owner decision 13/12/2026; before: one reminder 3
+ * hours before expiry, only after a copy). Checkout data: of 47 members who saw the QR in a week, 2 copied a field.
  *
- * <p>Timing: {@link #LEAD} before the order expires, never in the first {@link #MIN_AGE} after it was created; a send
- * time in quiet hours ({@link #QUIET_FROM}–{@link #QUIET_UNTIL}, Vietnam time) moves to {@link #QUIET_UNTIL} if the
- * order is still valid then. A run late by more than {@link #GRACE} of waking hours skips the order. At most one per
- * order and one per member every {@link #PER_USER}. Transactional (the member's own order): no consent, no marketing
- * cap, like the payment-confirmed mail; the admin Email screen can switch it off.
+ * <ul>
+ * <li>Reminder 1: {@link #FIRST_AFTER} after the QR was first shown ({@link #firstAt}).</li>
+ * <li>Reminder 2: {@link #SECOND_LEAD} before the order expires, about hour 20 of a 24-hour order
+ * ({@link #secondAt}), at least {@link #MIN_GAP} after reminder 1.</li>
+ * </ul>
+ * Never in the first {@link #FIRST_AFTER} after the QR, never in quiet hours ({@link #QUIET_FROM}–{@link #QUIET_UNTIL},
+ * Vietnam time), a run late by more than {@link #GRACE} of waking hours skips that slot. At most two per order, one
+ * order per member every {@link #PER_USER}; none when the member paid another order meanwhile or has live paid Pro,
+ * none for staff / owner accounts. Transactional mail about the member's own order (no consent, no marketing cap,
+ * like the payment-confirmed mail; the admin Email screen can switch it off), but it stays quiet when the provider's
+ * daily allowance is down to {@link #PROVIDER_RESERVE} so sign-in and payment mail keep going out.
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class OrderReminders {
 
-	static final Duration LEAD = Duration.ofHours(3);
+	static final Duration FIRST_AFTER = Duration.ofHours(1);
 
-	static final Duration MIN_AGE = Duration.ofHours(1);
+	static final Duration SECOND_LEAD = Duration.ofHours(4);
+
+	/** Reminder 2 needs this much time before expiry once moved out of quiet hours; otherwise the evening before. */
+	static final Duration LAST_CALL = Duration.ofMinutes(30);
+
+	static final Duration MIN_GAP = Duration.ofHours(4);
 
 	static final Duration GRACE = Duration.ofHours(1);
 
 	static final Duration PER_USER = Duration.ofDays(7);
 
-	static final Duration MIN_STAY = Duration.ofSeconds(30);
-
 	static final LocalTime QUIET_FROM = LocalTime.of(22, 0);
 
 	static final LocalTime QUIET_UNTIL = LocalTime.of(7, 30);
+
+	/** A reminder 2 that would land in the night goes out the evening before at this time instead. */
+	static final LocalTime EVENING = LocalTime.of(21, 0);
+
+	/** Provider mails kept free for sign-in, password and payment mail. */
+	static final long PROVIDER_RESERVE = 20;
 
 	private static final int BATCH = 200;
 
@@ -58,6 +73,8 @@ class OrderReminders {
 	private final UserService users;
 
 	private final ProMails mails;
+
+	private final MailService mail;
 
 	private final ProProperties properties;
 
@@ -77,24 +94,31 @@ class OrderReminders {
 	/** @return reminders queued */
 	@Transactional
 	public int run(Instant now) {
+		return run(now, mail.providerRoom());
+	}
+
+	/** @param room mails the provider still accepts today ({@link MailService#providerRoom()}) */
+	@Transactional
+	public int run(Instant now, long room) {
 		ZoneId zone = properties.dayZone();
 		// Off on the admin Email screen: nothing is recorded, so switching it back on still reaches orders now due.
 		if (!automations.isEnabled(MailAutomation.ORDER_REMINDER) || quiet(now, zone)) {
 			return 0;
 		}
 		int sent = 0;
-		for (OrderReminderRepository.Candidate candidate : reminders.candidates(now, LEAD, MIN_AGE, PER_USER, MIN_STAY,
-				BATCH)) {
+		for (OrderReminderRepository.Candidate candidate : reminders.candidates(now, FIRST_AFTER, PER_USER, BATCH)) {
+			if (room - sent <= PROVIDER_RESERVE) {
+				break;
+			}
 			PaymentOrder order = candidate.order();
-			// The intent itself is at least MIN_AGE old: no "still waiting" right after a copy or a claim.
-			if (!due(order, now, zone) || candidate.intentAt().isAfter(now.minus(MIN_AGE))) {
+			int seq = slot(candidate, now, zone);
+			if (seq == 0) {
 				continue;
 			}
 			Optional<AppUser> user = users.findById(order.userId()).filter(AppUser::isActive);
 			boolean claimed = order.status() == OrderStatus.PAID_CLAIMED;
-			if (user.isEmpty()
-					|| !reminders.record(order.id(), order.userId(), claimed ? "CLAIMED" : "PENDING", now,
-							now.minus(PER_USER))) {
+			if (user.isEmpty() || !reminders.record(order.id(), order.userId(), seq, claimed ? "CLAIMED" : "PENDING",
+					now, now.minus(PER_USER))) {
 				continue;
 			}
 			mails.orderReminder(user.get(), order, payments.plan(order.planCode(), now).orElse(null), claimed);
@@ -103,25 +127,66 @@ class OrderReminders {
 		return sent;
 	}
 
-	/** Whether the reminder of this order goes out at {@code now} (outside quiet hours, checked by the caller). */
-	static boolean due(PaymentOrder order, Instant now, ZoneId zone) {
-		return sendAt(order.createdAt(), order.expiresAt(), zone)
-			.filter(at -> !now.isBefore(at) && now.isBefore(order.expiresAt()) && now.isBefore(deadline(at, zone)))
-			.isPresent();
+	/**
+	 * Which reminder of this order is due at {@code now} (outside quiet hours, checked by the caller): 2, 1, or 0 for
+	 * none. Reminder 2 wins when both are due (only one mail per run and order).
+	 */
+	static int slot(OrderReminderRepository.Candidate candidate, Instant now, ZoneId zone) {
+		PaymentOrder order = candidate.order();
+		if (!now.isBefore(order.expiresAt()) || now.isBefore(candidate.qrAt().plus(FIRST_AFTER))) {
+			return 0;
+		}
+		Optional<Instant> second = secondAt(order.createdAt(), order.expiresAt(), zone);
+		boolean gapOk = candidate.lastSentAt() == null || !candidate.lastSentAt().isAfter(now.minus(MIN_GAP));
+		if (second.isPresent() && inWindow(second.get(), now, zone) && gapOk) {
+			return 2;
+		}
+		Instant first = firstAt(candidate.qrAt(), zone);
+		if (!candidate.firstSent() && candidate.lastSentAt() == null && inWindow(first, now, zone)
+				&& now.isBefore(order.expiresAt().minus(LAST_CALL))) {
+			return 1;
+		}
+		return 0;
+	}
+
+	private static boolean inWindow(Instant at, Instant now, ZoneId zone) {
+		return !now.isBefore(at) && now.isBefore(deadline(at, zone));
+	}
+
+	/** {@link #FIRST_AFTER} after the QR, moved out of quiet hours to the next {@link #QUIET_UNTIL}. */
+	static Instant firstAt(Instant qrAt, ZoneId zone) {
+		return outOfNight(qrAt.plus(FIRST_AFTER), zone);
 	}
 
 	/**
-	 * {@link #LEAD} before expiry but not before {@link #MIN_AGE} after creation, moved out of quiet hours to the next
-	 * {@link #QUIET_UNTIL}; empty when the order is no longer valid by then.
+	 * {@link #SECOND_LEAD} before expiry; in quiet hours it moves to the next {@link #QUIET_UNTIL} if that is still
+	 * {@link #LAST_CALL} before expiry, else to {@link #EVENING} the evening before. Empty when that is not at least
+	 * {@link #FIRST_AFTER} after the order was created.
 	 */
-	static Optional<Instant> sendAt(Instant createdAt, Instant expiresAt, ZoneId zone) {
-		Instant at = latest(expiresAt.minus(LEAD), createdAt.plus(MIN_AGE));
-		ZonedDateTime local = at.atZone(zone);
+	static Optional<Instant> secondAt(Instant createdAt, Instant expiresAt, ZoneId zone) {
+		Instant at = expiresAt.minus(SECOND_LEAD);
 		if (quiet(at, zone)) {
-			ZonedDateTime morning = local.toLocalDate().atTime(QUIET_UNTIL).atZone(zone);
-			at = (local.toLocalTime().isBefore(QUIET_UNTIL) ? morning : morning.plusDays(1)).toInstant();
+			Instant morning = outOfNight(at, zone);
+			if (!morning.isAfter(expiresAt.minus(LAST_CALL))) {
+				at = morning;
+			}
+			else {
+				ZonedDateTime local = at.atZone(zone);
+				java.time.LocalDate day = local.toLocalTime().isBefore(QUIET_UNTIL) ? local.toLocalDate().minusDays(1)
+						: local.toLocalDate();
+				at = day.atTime(EVENING).atZone(zone).toInstant();
+			}
 		}
-		return at.isBefore(expiresAt) ? Optional.of(at) : Optional.empty();
+		return at.isBefore(createdAt.plus(FIRST_AFTER)) ? Optional.empty() : Optional.of(at);
+	}
+
+	private static Instant outOfNight(Instant at, ZoneId zone) {
+		if (!quiet(at, zone)) {
+			return at;
+		}
+		ZonedDateTime local = at.atZone(zone);
+		ZonedDateTime morning = local.toLocalDate().atTime(QUIET_UNTIL).atZone(zone);
+		return (local.toLocalTime().isBefore(QUIET_UNTIL) ? morning : morning.plusDays(1)).toInstant();
 	}
 
 	/**
@@ -142,10 +207,6 @@ class OrderReminders {
 	static boolean quiet(Instant at, ZoneId zone) {
 		LocalTime time = at.atZone(zone).toLocalTime();
 		return !time.isBefore(QUIET_FROM) || time.isBefore(QUIET_UNTIL);
-	}
-
-	private static Instant latest(Instant a, Instant b) {
-		return a.isAfter(b) ? a : b;
 	}
 
 }

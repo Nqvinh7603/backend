@@ -83,6 +83,17 @@ public class MailService {
 	}
 
 	/**
+	 * Mails the provider still accepts in the rolling 24 hours ({@code app.mail.provider-daily-limit}, Resend free: 100):
+	 * the limit minus mails sent in that window and transactional mails still queued. Optional automated mail (order
+	 * reminders) checks this and stays quiet near the limit, so sign-in and payment mail keep going out.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public long providerRoom() {
+		return properties.providerDailyLimit()
+				- outbox.countProviderUseSince(Instant.now().minus(OutboxDispatcher.BULK_WINDOW));
+	}
+
+	/**
 	 * Whether {@code max} messages of this kind already went to the recipient within {@code window}; callers skip
 	 * sending (and issuing a new token) so "resend" / "forgot password" cannot flood an inbox.
 	 */

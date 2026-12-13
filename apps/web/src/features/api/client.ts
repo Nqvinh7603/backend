@@ -141,8 +141,10 @@ export type ProPromo = { planCode: string; priceVnd: number; cap: number; endsAt
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };
 // Bảng Đơn hàng (GET /api/admin/pro/inbox): đơn thanh toán và yêu cầu Pro chung một bảng, dòng cần xử lý (pinned) ở đầu.
 export type InboxItem = { kind: "ORDER"; pinned: boolean; order: PaymentOrder; request?: null } | { kind: "REQUEST"; pinned: boolean; request: ProRequest; order?: null };
+// remindersSent / paidAfterReminder: email nhắc đơn tự động trong khoảng ngày (cả lịch sử khi không chọn ngày) và số đơn trả
+// trong 24 giờ sau một lần nhắc (13/12/2026).
 // summary: đơn thật của ô tìm kiếm (đã trả, đang chờ còn hạn, báo đã chuyển), không theo bộ lọc loại / trạng thái. API cũ không có.
-export type InboxSummary = { paid: number; revenueVnd?: number; pending: number; claimed: number; requests?: number; unmatched?: number; pendingBrowsing?: number };
+export type InboxSummary = { paid: number; revenueVnd?: number; pending: number; claimed: number; requests?: number; unmatched?: number; pendingBrowsing?: number; remindersSent?: number; paidAfterReminder?: number };
 export type InboxPage = Page<InboxItem> & { pinned: number; summary?: InboxSummary };
 // Giao dịch ngân hàng chưa khớp đơn nào (GET /api/admin/pro/transfers): lý do và trạng thái xử lý.
 export type BankTransferReason = "NO_CODE" | "UNKNOWN_CODE" | "AMOUNT" | "ALREADY_PAID";

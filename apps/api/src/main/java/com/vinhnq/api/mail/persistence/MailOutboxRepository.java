@@ -78,6 +78,10 @@ public class MailOutboxRepository {
 		jpa.markFailed(id, truncate(error));
 	}
 
+	public long countProviderUseSince(Instant since) {
+		return jpa.countProviderUseSince(since);
+	}
+
 	public long countSince(String recipient, String kind, Instant since) {
 		return jpa.countSince(recipient, kind, since);
 	}

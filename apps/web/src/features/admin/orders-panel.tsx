@@ -22,7 +22,7 @@ import { LoadError } from "./list-states";
 import { formatVnd } from "./pro-format";
 import { findRow, readRowParam, rowParam } from "./order-detail-format";
 import { OrderDetailSheet, StatusBadge } from "./order-detail-sheet";
-import { browsingNote, intentStageLabel, nudgeState, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, showsIntent } from "./order-status";
+import { browsingNote, intentStageLabel, nudgeState, orderStatusView, ordersCsv, ordersSummary, orderTabCounts, reminderNote, showsIntent } from "./order-status";
 import { isRowOpenClick } from "./person-detail-format";
 import { ApproveDialog, CancelOrderDialog, ConfirmOrderDialog, RejectDialog } from "./pro-panel";
 import { proStrings } from "./pro-strings";
@@ -185,6 +185,7 @@ export function OrdersPanel({ locale, actor }: { locale: Locale; actor: Actor })
           {browsingNote(shown.summary, locale, (value) => number.format(value)) && <span className="ml-1.5 font-normal text-muted-foreground">{browsingNote(shown.summary, locale, (value) => number.format(value))}</span>}
         </p>
       )}
+      {shown?.summary && view.kind !== "request" && reminderNote(shown.summary, locale) && <p className="text-meta text-muted-foreground tabular-nums">{reminderNote(shown.summary, locale, (value) => number.format(value))}</p>}
 
       {view.status === "action" ? <UnmatchedTransfers locale={locale} onChanged={reload} /> : (shown?.summary?.unmatched ?? 0) > 0 && (
         <button type="button" onClick={() => setFilter({ status: "action" })} className="w-fit cursor-pointer text-left text-ui font-medium text-warning underline-offset-4 hover:underline">

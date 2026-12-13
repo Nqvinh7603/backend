@@ -11,6 +11,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
 import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, isPaidNow, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
+import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -348,7 +349,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
             {tiers.length === 1 ? (
               <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
                 {plans.map((item) => (
-                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} />
+                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={interviewBadge(item.code, status.interviewSoon, locale)} />
                 ))}
                 {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
               </div>
@@ -383,7 +384,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   ) : (
                     <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                       {plansOfTier(plans, activeTier).map((item) => (
-                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} extra={activeTier === "MAX" ? [creditLine(locale, creditBreakdown(item.credit, planPrice(item, voucher.quote).price)), keepLine(locale, item.keep)].filter(Boolean).join(" ") || null : null} />
+                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={interviewBadge(item.code, status.interviewSoon, locale)} extra={activeTier === "MAX" ? [creditLine(locale, creditBreakdown(item.credit, planPrice(item, voucher.quote).price)), keepLine(locale, item.keep)].filter(Boolean).join(" ") || null : null} />
                       ))}
                       {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
                     </div>
@@ -461,6 +462,7 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   <p className="text-ui text-muted-foreground">
                     {order.planName ?? order.plan}
                   </p>
+                  {paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
                   {maxEndAfter && (
                     <p className="mt-0.5 text-meta font-medium text-foreground">
                       {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
@@ -622,7 +624,8 @@ function OrderNoteLine({ note, text }: { note: ReturnType<typeof orderNote>; tex
 }
 
 // Một gói trong ô chọn: tên, giá (kèm ưu đãi / mã), giá mỗi tháng; extra là dòng riêng của gói Max (Pro được giữ).
-function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string | null }) {
+// badge: nhãn "Hợp cho buổi phỏng vấn sắp tới" (gói 7 ngày, lộ trình ôn có buổi phỏng vấn trong 10 ngày); chỉ để thấy.
+function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, badge }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string | null; badge?: string | null }) {
   const note = planNote(plan, planPrice(plan, quote).price, locale);
   return (
     <button
@@ -636,6 +639,7 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra }: 
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {plan.name}
         {note.popular && <PopularBadge locale={locale} />}
+        {badge && <span className="inline-block border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-meta font-semibold whitespace-nowrap text-primary">{badge}</span>}
       </span>
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />

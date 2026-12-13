@@ -10,6 +10,7 @@ import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { paidThisWeekLine } from "./checkout-hints";
 import { fromPerMonth } from "./plan-note";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
@@ -178,18 +179,24 @@ const CHECKOUT = "/me/pro/";
 
 // Giá đã có sẵn trong HTML (initial, server lấy từ API, làm mới 5 phút một lần); trình duyệt chỉ hỏi lại để số suất ưu đãi
 // còn lại là số mới nhất. Server không lấy được giá (initial null) thì trình duyệt tải như cũ; lỗi thì giữ giá đang có.
+// paidThisWeek: số người đã trả Pro 7 ngày qua (API, null khi dưới 3); chỉ có sau lần hỏi của trình duyệt.
 function usePlans(locale: Locale, initial: ProPlan[] | null) {
   const [plans, setPlans] = useState<ProPlan[] | null>(initial);
+  const [paidThisWeek, setPaidThisWeek] = useState<number | null>(null);
   useEffect(() => {
     let isCancelled = false;
-    api<{ plans: ProPlan[] }>(`/pro/plans?locale=${locale}`)
-      .then((value) => !isCancelled && setPlans(value.plans))
+    api<{ plans: ProPlan[]; paidThisWeek?: number | null }>(`/pro/plans?locale=${locale}`)
+      .then((value) => {
+        if (isCancelled) return;
+        setPlans(value.plans);
+        setPaidThisWeek(value.paidThisWeek ?? null);
+      })
       .catch(() => !isCancelled && setPlans((previous) => previous ?? []));
     return () => {
       isCancelled = true;
     };
   }, [locale]);
-  return plans;
+  return { plans, paidThisWeek };
 }
 
 // Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm "Thực chiến" chỉ có khi có Max.
@@ -263,7 +270,8 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
   const community = communityStrings(locale);
   const policy = [shared.noRenewal, community.proPerk];
   const { user, isLoading } = useCurrentUser();
-  const plans = usePlans(locale, initialPlans);
+  const { plans, paidThisWeek } = usePlans(locale, initialPlans);
+  const proof = paidThisWeekLine(paidThisWeek, locale);
   const current: Tier | null = isLoading || !user ? null : isProUser(user) ? "pro" : "free";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
   const isGuest = !user;
@@ -306,6 +314,7 @@ export function PlansCompare({ locale, free, pro, initialPlans }: { locale: Loca
                 ) : tierPlans[tier].length ? (
                   <Headline locale={locale} plans={tierPlans[tier]} from={t.from} perMonth={t.perMonth} />
                 ) : null}
+                {tier === "pro" && proof && <p className="mt-1 text-meta text-muted-foreground">{proof}</p>}
               </div>
               <div>
                 {isPaid ? (

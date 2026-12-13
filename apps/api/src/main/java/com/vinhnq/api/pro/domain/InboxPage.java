@@ -18,10 +18,12 @@ public record InboxPage(List<InboxItem> items, int page, int size, long total, l
 	 * CLAIMED), {@code pendingBrowsing} the other PENDING ones (only opened checkout or saw the QR: checkout creates the
 	 * order on open), {@code claimed} PAID_CLAIMED; {@code requests} Pro requests waiting for a decision. Replaced,
 	 * expired and admin-cancelled orders are not counted. {@code unmatched}: open bank transfers no order took (whole
-	 * queue, not the search).
+	 * queue, not the search). {@code remindersSent}: automatic order reminder mails sent in the date range (whole history
+	 * without one; not filtered by the search), {@code paidAfterReminder}: of their orders, how many were paid within
+	 * 24 hours after a reminder.
 	 */
 	public record Summary(long paid, long revenueVnd, long pending, long claimed, long requests, long unmatched,
-			long pendingBrowsing) {
+			long pendingBrowsing, long remindersSent, long paidAfterReminder) {
 	}
 
 }

@@ -224,12 +224,24 @@ class ProMails {
 	void orderReminder(AppUser user, PaymentOrder order, Plan plan, boolean claimed) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
-		List<String> details = List.of(composer.text("orderReminder.plan", locale, planName),
+		List<String> details = new ArrayList<>(List.of(composer.text("orderReminder.plan", locale, planName),
 				composer.text("orderReminder.amount", locale, vnd(order.amountVnd())),
-				composer.text("orderReminder.memo", locale, order.code()));
+				composer.text("orderReminder.memo", locale, order.code())));
+		if (!claimed) {
+			details.add(composer.text("orderReminder.fast", locale, unlocks(locale, order)));
+		}
 		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_REMINDER, claimed ? "orderReminderClaimed" : "orderReminder",
 				locale, user.email(), user.name(), "/me/pro/", details, order.code(),
 				TIME.format(order.expiresAt().atZone(zone()))));
+	}
+
+	/** What opens once an order is paid, for "{0} mở ngay khi tiền về": Pro, Max, or the notebook(s). */
+	private String unlocks(MailLocale locale, PaymentOrder order) {
+		if (order.tier() == com.vinhnq.api.pro.domain.PlanTier.MAX) {
+			return "Max";
+		}
+		boolean notebookOnly = order.notebook() != null && order.months() == 0 && order.days() == 0;
+		return notebookOnly ? composer.text("orderReminder.notebook", locale) : "Pro";
 	}
 
 	/**
