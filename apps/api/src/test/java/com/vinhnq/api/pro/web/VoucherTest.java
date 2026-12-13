@@ -146,12 +146,15 @@ class VoucherTest extends ProSupport {
 
 	@Test
 	void givenUnusableVouchers_whenOrdering_thenTheMatchingErrorAndNoOrder() throws Exception {
-		Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+		Instant now = Instant.now().truncatedTo(ChronoUnit.MINUTES);
 		String expired = voucher("\"percentOff\":10,\"startsAt\":\"" + now.minusSeconds(172800) + "\",\"endsAt\":\""
 				+ now.minusSeconds(86400) + "\"");
-		// The admin form sends Vietnam-time offsets.
+		// The admin form sends Vietnam-time offsets, always with seconds (voucher-form.ts). OffsetDateTime.toString drops
+		// ":00" seconds, which the API rejects: the test failed whenever it ran at second 0 (main red 13/12).
 		String future = voucher("\"percentOff\":10,\"startsAt\":\""
-				+ now.plusSeconds(86400).atOffset(java.time.ZoneOffset.ofHours(7)) + "\"");
+				+ java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+					.format(now.plusSeconds(86400).atOffset(java.time.ZoneOffset.ofHours(7)))
+				+ "\"");
 		String yearly = voucher("\"percentOff\":10,\"planCodes\":[\"pro_12m\"]");
 		String off = voucher("\"percentOff\":10");
 		postJson(admin, "/api/admin/pro/vouchers/" + id(off) + "/deactivate", "").andExpect(status().isOk())
