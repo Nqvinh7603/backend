@@ -5,11 +5,13 @@ import { Suspense } from "react";
 import { BANNER_HEAD_SCRIPT } from "@/features/banner/banner";
 import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
 import { OnboardingGate } from "@/features/activation/onboarding-gate";
+import { TODAY_PLAN_HEAD_SCRIPT } from "@/features/activation/today-plan-model";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
+import { getSiteMenu } from "@/features/shell/server/menu";
 import { NavProgress } from "@/features/shell/nav-progress";
 import { ThemeProvider } from "@/features/shell/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
@@ -49,13 +51,13 @@ export const viewport: Viewport = { themeColor: "#1e40af" };
 
 // Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy (màn làm bài mặc định thu gọn, nhớ riêng: workspace-state.ts), và banner nào
 // hiện cho người xem này (đối tượng lần trước, id đã đóng: features/banner) để dải không chen vào sau khi trang chạy.
-const headScript = `${SIDEBAR_HEAD_SCRIPT};${BANNER_HEAD_SCRIPT}`;
+const headScript = `${SIDEBAR_HEAD_SCRIPT};${BANNER_HEAD_SCRIPT};${TODAY_PLAN_HEAD_SCRIPT}`;
 
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const strings = getStrings(lang);
-  const questionTotal = await interviewTotal(lang);
+  const [questionTotal, menu] = await Promise.all([interviewTotal(lang), getSiteMenu()]);
   const labels: ShellLabels = {
     siteTitle: strings.siteTitle,
     nav: { ...strings.nav, searchHint: strings.web.searchHint },
@@ -74,7 +76,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           <Suspense fallback={null}>
             <NavProgress />
           </Suspense>
-          <AppShell locale={lang} labels={labels} searchUrls={[localePath(lang, "/search/pages/"), localePath(lang, "/search/questions/")]} questionTotal={questionTotal}
+          <AppShell locale={lang} labels={labels} searchUrls={[localePath(lang, "/search/pages/"), localePath(lang, "/search/questions/")]} questionTotal={questionTotal} menu={menu}
             banner={
               <Suspense fallback={null}>
                 <SiteBannerSlot locale={lang} />

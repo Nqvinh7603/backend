@@ -43,3 +43,8 @@ export function hasLittleProgress(schedules: Record<string, CardSchedule> | unde
 export function starterMailDay(ref: string | null | undefined): "day1" | "day3" | null {
   return ref === "email-day1" ? "day1" : ref === "email-day3" ? "day3" : null;
 }
+
+// Lần trước Hôm nay có thẻ "Hôm nay của bạn" (today-plan.tsx ghi): head script đặt html[data-today-plan] trước khi vẽ để
+// chỗ giữ sẵn có đúng khung thẻ đó (không layout shift khi thẻ hiện ra).
+export const TODAY_PLAN_KEY = "sr-today-plan";
+export const TODAY_PLAN_HEAD_SCRIPT = `try{if(localStorage.getItem("${TODAY_PLAN_KEY}")==="1")document.documentElement.dataset.todayPlan="1"}catch(e){}`;

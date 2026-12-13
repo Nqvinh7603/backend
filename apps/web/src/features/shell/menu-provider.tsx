@@ -2,27 +2,20 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import type { MenuApiItem } from "./nav";
+import { parseMenu } from "./menu-parse";
 
 // Menu sidebar từ GET /api/menu (API lọc theo phiên, giữ bản đệm và xoá khi quản trị sửa). Một lần cho cả khung app;
-// null = chưa có hoặc API lỗi, khi đó sidebar vẽ menu tĩnh (nav.ts). Màn /admin/access › Menu gọi reload() sau khi lưu
+// null = chưa có hoặc API lỗi, khi đó sidebar vẽ menu tĩnh (nav.ts). initialItems = menu khách server đọc sẵn (server/menu.ts):
+// HTML đầu đã có đúng các mục, nên lúc /api/menu về sidebar không chèn thêm mục (trước đây Sổ tay + Kiểm tra trình độ chen vào,
+// đẩy cả cột xuống 72px: CLS trang chủ thành viên). Màn /admin/access › Menu gọi reload() sau khi lưu
 // để sidebar đổi ngay.
 type MenuState = { items: MenuApiItem[] | null; reload: () => void };
 
 const MenuContext = createContext<MenuState>({ items: null, reload: () => {} });
 
-export function parseMenu(body: unknown): MenuApiItem[] | null {
-  const items = (body as { items?: unknown } | null)?.items;
-  if (!Array.isArray(items)) return null;
-  const valid = items.filter((item): item is MenuApiItem => {
-    const candidate = item as Partial<MenuApiItem> | null;
-    return Boolean(candidate && typeof candidate.key === "string" && typeof candidate.path === "string" && (candidate.group === "main" || candidate.group === "mine"));
-  });
-  return valid.length > 0 ? valid : null;
-}
-
-export function MenuProvider({ children }: { children: ReactNode }) {
+export function MenuProvider({ initialItems = null, children }: { initialItems?: MenuApiItem[] | null; children: ReactNode }) {
   const [version, setVersion] = useState(0);
-  const [items, setItems] = useState<MenuApiItem[] | null>(null);
+  const [items, setItems] = useState<MenuApiItem[] | null>(initialItems);
 
   useEffect(() => {
     let isCancelled = false;
