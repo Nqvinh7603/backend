@@ -138,7 +138,15 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-      # Maven Central đôi khi lỗi mạng tạm thời (12–13/12 đỏ 2 lần vì không tải được BOM): tải trước, thử lại tối đa 4 lần.
+      # Maven Central trả 429 cho IP máy GitHub (13/12): tải qua mirror Maven Central của Google, Central làm dự phòng.
+      - name: Maven mirror (Google)
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings><mirrors><mirror><id>google-maven-central</id><name>Google mirror of Maven Central</name>
+          <url>https://maven-central.storage-download.googleapis.com/maven2/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>
+          XML
+      # Mạng chập chờn: tải trước, thử lại tối đa 4 lần.
       - name: Resolve Maven dependencies (retry)
         run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
       # PR: ./mvnw test = bộ nhanh (không Docker). Đầy đủ: verify -Pintegration = mọi test (cả @Tag("integration"): app thật +
@@ -186,7 +194,15 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-      # Maven Central đôi khi lỗi mạng tạm thời (12–13/12 đỏ 2 lần vì không tải được BOM): tải trước, thử lại tối đa 4 lần.
+      # Maven Central trả 429 cho IP máy GitHub (13/12): tải qua mirror Maven Central của Google, Central làm dự phòng.
+      - name: Maven mirror (Google)
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings><mirrors><mirror><id>google-maven-central</id><name>Google mirror of Maven Central</name>
+          <url>https://maven-central.storage-download.googleapis.com/maven2/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>
+          XML
+      # Mạng chập chờn: tải trước, thử lại tối đa 4 lần.
       - name: Resolve Maven dependencies (retry)
         run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
       - run: ./mvnw -B -q ${{ env.FULL == 'true' && 'verify' || 'test' }}
