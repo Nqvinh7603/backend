@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 
 // Lỗi 13/12/2026 (chủ dự án, prod 1600×900): đổi tab Viết code ↔ Review PR thì tên trang và hàng tab tụt xuống ~50px,
 // gạch chân tab rời khỏi chữ, danh sách thành khung chờ mỗi lần quay lại tab. Kiểm: hàng tab đứng yên suốt lúc đổi tab
@@ -25,7 +25,13 @@ async function mock(page: Page, baseURL: string) {
   return state;
 }
 
-const box = async (page: Page, selector: string) => (await page.locator(selector).first().boundingBox())!;
+// Toạ độ trong trang (cộng scrollY): bấm thẻ có thể cuộn tới danh sách, nhưng bố cục phía trên không được xê dịch.
+const docBox = async (l: Locator) => {
+  const b = (await l.boundingBox())!;
+  const y = await l.page().evaluate(() => window.scrollY);
+  return { x: Math.round(b.x), y: Math.round(b.y + y), width: Math.round(b.width), height: Math.round(b.height) };
+};
+const box = async (page: Page, selector: string) => docBox(page.locator(selector).first());
 
 test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔ Review PR, Then the header and tab bar never move and the underline stays on the active tab", async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
@@ -34,7 +40,7 @@ test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔
   const tabs = page.getByRole("navigation", { name: "Loại bài tập" });
   await expect(tabs).toBeVisible();
   const header = await box(page, "h1");
-  const bar = (await tabs.boundingBox())!;
+  const bar = (await docBox(tabs));
 
   // Từ 13/12/2026 thẻ loại bài là hàng tab: thẻ đang chọn có viền màu nhấn (data-active) và link aria-current.
   const indicatorOnActive = async () => {
@@ -46,21 +52,21 @@ test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔
   await expect(page.getByRole("region", { name: "Review PR" }).locator('[aria-busy="true"]')).toBeVisible();
   // Đang tải: không gì ở đầu trang xê dịch.
   expect(await box(page, "h1")).toEqual(header);
-  expect(await tabs.boundingBox()).toEqual(bar);
+  expect(await docBox(tabs)).toEqual(bar);
   await indicatorOnActive();
   await expect(page.getByText("PR số 0")).toBeVisible();
-  expect(await tabs.boundingBox()).toEqual(bar);
+  expect(await docBox(tabs)).toEqual(bar);
 
   await tabs.getByRole("link", { name: "Viết code", exact: true }).click();
   await expect(tabs.locator('[aria-current="page"]')).toHaveText("Viết code");
-  expect(await tabs.boundingBox()).toEqual(bar);
+  expect(await docBox(tabs)).toEqual(bar);
 
   // Quay lại: danh sách hiện ngay (bản đã có), tải lại ở nền không hiện khung chờ.
   await tabs.getByRole("link", { name: "Review PR", exact: true }).click();
   await expect(page.getByText("PR số 0")).toBeVisible({ timeout: 1000 });
   await expect(page.getByRole("region", { name: "Review PR" }).locator('[aria-busy="true"]')).toHaveCount(0);
   expect(await box(page, "h1")).toEqual(header);
-  expect(await tabs.boundingBox()).toEqual(bar);
+  expect(await docBox(tabs)).toEqual(bar);
   await indicatorOnActive();
   await expect.poll(() => state.reviewCalls).toBe(2);
 });
@@ -78,6 +84,11 @@ test("Given the owner on Bài tập at 1243×800, When clicking the Review PR ca
   await tabs.getByRole("link", { name: "Review PR", exact: true }).click();
   await expect(tabs.locator('[data-active] [aria-current="page"]')).toHaveText("Review PR");
   await expect(page.getByText("PR số 0")).toBeInViewport({ timeout: 8000 });
+  // Safari 14/12: mép khung loại bài lấp ló ở đáy nên trang không cuộn, nhìn như bấm không ăn; danh sách tải xong thì WebKit
+  // (không có scroll anchoring) kéo trang ngược lên. Khung phải lên nửa trên và ở yên đó cả khi danh sách đã về.
+  await expect.poll(async () => (await page.locator('[data-kind-panel="review-pr"]').boundingBox())?.y ?? Infinity, { timeout: 4000 }).toBeLessThan(800 * 0.45);
+  await page.waitForTimeout(3500);
+  expect((await page.locator('[data-kind-panel="review-pr"]').boundingBox())!.y).toBeLessThan(800 * 0.45);
 });
 
 // SHOTS=<thư mục>: ảnh đầu trang Bài tập cho khách, thành viên, Pro ở 390 / 1440 / 1920, sáng và tối (kiểm tay bố cục).
@@ -130,8 +141,8 @@ test("Given a member who opened Bài tập before, When the page loads and /api/
   await page.goto("/project/");
   const tabs = page.getByRole("navigation", { name: "Loại bài tập" });
   await expect(tabs.locator("li")).toHaveCount(4);
-  const before = (await tabs.boundingBox())!;
+  const before = (await docBox(tabs));
   await page.waitForTimeout(2500);
   await expect(tabs.locator("li")).toHaveCount(4);
-  expect(await tabs.boundingBox()).toEqual(before);
+  expect(await docBox(tabs)).toEqual(before);
 });

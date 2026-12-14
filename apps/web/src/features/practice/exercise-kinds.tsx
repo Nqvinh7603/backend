@@ -8,6 +8,7 @@ import { LabRows } from "@/features/incident-labs/lab-list";
 import { EXERCISE_TAB_PARAM } from "@/features/review-pr/gate";
 import { ReviewRows } from "@/features/review-pr/review-rows";
 import { type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { HubHero, KindCards, KindPanel, ProStrip, useHubModel, type HubData, type HubModel } from "./exercise-hub";
 import { readExerciseTab, visibleExerciseTabs, type ExerciseTab, type ExerciseTabAccess } from "./exercise-tabs";
 import { practiceStrings } from "./strings";
@@ -99,12 +100,31 @@ function TabFromUrl({ access, ...props }: Slots & { model: HubModel; access: Exe
 // Danh sách: một cột đọc được (tối đa 68rem), neo trái như các trang làm việc khác.
 const COLUMN = "max-w-[68rem] min-w-0";
 
-// Bấm thẻ mà đầu danh sách còn nằm dưới mép màn hình: cuộn tới danh sách (mượt, tức thì khi giảm chuyển động). Danh sách đã
-// thấy được thì không cuộn: đầu trang đứng yên (e2e exercise-tabs).
+// Bấm thẻ mà đầu danh sách chỉ lấp ló ở đáy màn hình (còn thấy dưới 160px): cuộn để danh sách lên ngay dưới thanh đầu trang (mượt, tức thì khi
+// giảm chuyển động). Trước đây chỉ cuộn khi đầu danh sách đã khuất hẳn: trên Safari mép khung loại bài vừa lấp ló ở đáy màn
+// hình nên không cuộn, bấm thẻ mà không thấy gì đổi (13–14/12). scrollTo thay scrollIntoView để trừ thanh đầu trang dính.
+const STICKY_OFFSET = 72;
 function revealList(el: HTMLElement | null) {
-  if (!el || el.getBoundingClientRect().top < window.innerHeight - 48) return;
+  if (!el) return;
+  const top = el.getBoundingClientRect().top;
+  if (top < window.innerHeight - 160) return;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+  window.scrollTo({ top: window.scrollY + top - STICKY_OFFSET, behavior: reduce ? "auto" : "smooth" });
+  // Safari (WebKit) huỷ cuộn mượt khi danh sách vừa đổi, và kéo trang ngược lên khi danh sách tải xong (không có scroll
+  // anchoring như Chrome). Canh lại vài lần trong ~1,5 s; người dùng tự cuộn / gõ phím thì thôi.
+  let touched = false;
+  const stop = () => (touched = true);
+  const events = ["wheel", "touchmove", "keydown"] as const;
+  events.forEach((name) => window.addEventListener(name, stop, { once: true, passive: true }));
+  [450, 900, 1500].forEach((delay, index, all) =>
+    window.setTimeout(() => {
+      if (!touched) {
+        const now = el.getBoundingClientRect().top;
+        if (Math.abs(now - STICKY_OFFSET) > 40) window.scrollTo({ top: window.scrollY + now - STICKY_OFFSET });
+      }
+      if (index === all.length - 1) events.forEach((name) => window.removeEventListener(name, stop));
+    }, delay),
+  );
 }
 
 export function ExerciseKindsView({ locale, model, code, project, grading, tab }: Slots & { model: HubModel; tab: ExerciseTab | null }) {
@@ -128,7 +148,7 @@ export function ExerciseKindsView({ locale, model, code, project, grading, tab }
     <>
       <KindCards locale={locale} model={model} tab={tab} onPick={pick} />
       <ProStrip locale={locale} model={model} />
-      <div ref={listRef} className="mt-10 scroll-mt-20">
+      <div ref={listRef} className={cn("mt-10 scroll-mt-20", tab && "min-h-[calc(100svh-5rem)]")}>
         {active && <KindPanel locale={locale} card={active} viewer={model.viewer} phases={model.phases} />}
         {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
         {showCode && (
