@@ -260,7 +260,17 @@ jobs:
       # Sơ đồ Mermaid vẽ sẵn thành SVG (public/diagrams, đã commit). Thường chỉ kiểm (~25 s); sơ đồ mới chưa commit thì cài
       # Chromium và vẽ, rồi test diagrams-present chạy sau.
       - name: Mermaid diagrams
-        run: node scripts/build-diagrams.mjs --check || { npx playwright install --with-deps --only-shell chromium && node scripts/build-diagrams.mjs; }
+        # --with-deps chạy apt-get update: kho apt của Microsoft cài sẵn trên máy GitHub thỉnh thoảng trả 403 làm cả job đỏ
+        # (PR #409, 14/12/2026). Job này không cần kho đó: gỡ trước, rồi thử lại tối đa 3 lần.
+        run: |
+          node scripts/build-diagrams.mjs --check && exit 0
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/azure-cli.list /etc/apt/sources.list.d/azure-cli.sources || true
+          for attempt in 1 2 3; do
+            npx playwright install --with-deps --only-shell chromium && break
+            [ "$attempt" = 3 ] && exit 1
+            sleep 20
+          done
+          node scripts/build-diagrams.mjs
       - run: npm run test --if-present
 
   # PR có đổi web: next build trên máy GitHub (cache .next/cache) để bắt lỗi prerender trước khi merge. Trên main, next build
