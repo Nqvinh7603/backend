@@ -332,7 +332,6 @@ export function KindCardView({ locale, card, href, isActive, onPick }: { locale:
         isActive ? "bg-[color-mix(in_srgb,var(--kind)_10%,var(--card))] ring-2 ring-(--kind) ring-inset" : "border-border bg-card",
       )}
     >
-      <span className="h-[3px] shrink-0 bg-(--kind)" aria-hidden="true" />
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className={cn("flex size-8 shrink-0 items-center justify-center text-(--kind)", isActive ? "bg-card" : "bg-[color-mix(in_srgb,var(--kind)_12%,transparent)]")} aria-hidden="true">
@@ -380,7 +379,7 @@ export function KindPanel({ locale, card, viewer, phases }: { locale: Locale; ca
   const isDone = card.total !== null && card.total > 0 && card.done === card.total;
   const actionHref = card.action === "unlock" ? localePath(locale, PRO_REF_PATH) : (card.next?.href ?? "#");
   return (
-    <div data-kind-panel={card.key} style={kindStyle(card.key)} className="grid border border-border border-t-[3px] border-t-(--kind) bg-card @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
+    <div data-kind-panel={card.key} style={kindStyle(card.key)} className="grid border border-border bg-card @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
       <div className="flex min-w-0 flex-col p-4">
         <p className="flex items-center gap-2 text-item text-foreground">
           <Icon className="size-[18px] shrink-0 text-(--kind)" strokeWidth={1.75} aria-hidden="true" />
