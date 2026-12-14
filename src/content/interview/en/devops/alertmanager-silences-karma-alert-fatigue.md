@@ -25,7 +25,7 @@ quiz:
 | | Inhibition | Silence |
 |---|---|---|
 | Who creates it | written in config, reviewed in Git | on-call, via the UI or `amtool` |
-| Duration | always on | has an end time |
+| Duration | while the source alert fires | has an end time |
 | Example | `NodeDown` hides pod alerts on that node | DB maintenance 22:00–23:00 |
 
 **3 points to say:**

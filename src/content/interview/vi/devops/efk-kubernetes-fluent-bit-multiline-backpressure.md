@@ -12,7 +12,7 @@ quiz:
   options:
     - "Fluent Bit tự chuyển sang ghi vào Kafka"
     - "Không mất gì vì Kubernetes giữ log container vĩnh viễn"
-    - "Input bị tạm dừng; nếu file log bị xoay vòng trong lúc đó thì phần chưa đọc bị mất"
+    - "Input bị tạm dừng; nếu file log bị xoay vòng trong lúc đó thì phần chưa đọc có thể mất"
     - "Elasticsearch từ chối kết nối nên log dồn lại trong app"
   answer: 2
   why: "Chạm Mem_Buf_Limit thì input tail tạm dừng. Kubelet xoay file log container (mặc định 10MB) nên phần chưa đọc có thể mất. Dùng `storage.type filesystem` để đệm ra đĩa."
@@ -63,6 +63,7 @@ quiz:
 [OUTPUT]
     Name              es
     Match             kube.*
+    Host              elasticsearch
     Retry_Limit       10
     storage.total_limit_size 5G
 ```

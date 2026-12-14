@@ -48,7 +48,7 @@ Lifecycle rule tự chuyển class hoặc xoá object sau N ngày. IA và Glacie
 ## 2. Những điều cần nhớ
 
 - Key chỉ là chuỗi; "thư mục" thực ra là prefix trong key.
-- Object tối đa khoảng 50 TB (trước 2025 là 5 TB). File lớn nên upload multipart.
+- Object tối đa 48,8 TiB (10.000 part, mỗi part 5 GiB). File lớn nên upload multipart.
 - Object bất biến: sửa một byte là ghi đè cả object. Bật versioning để khôi phục.
 
 ## Câu hỏi nối tiếp

@@ -48,7 +48,7 @@ A lifecycle rule moves objects to another class or deletes them after N days. IA
 ## 2. Things to remember
 
 - A key is just a string; a "folder" is only a prefix in the key.
-- An object is at most about 50 TB (5 TB before 2025). Upload big files with multipart upload.
+- An object is at most 48.8 TiB (10,000 parts of 5 GiB). Upload big files with multipart upload.
 - Objects are immutable: changing one byte rewrites the whole object. Enable versioning to recover.
 
 ## Follow-up questions

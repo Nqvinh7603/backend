@@ -43,13 +43,13 @@ Như một chìa khoá mở cả nhà kho lẫn két sắt: chỉ khác bạn nh
 ## 2. Bố cục hay gặp
 
 ```text
-modules/service/          # code dùng chung
-envs/dev/main.tf          # module "service" { version = "2.1.0", size = "small" }
-envs/prod/main.tf         # module "service" { version = "2.0.3", size = "large" }
+repo modules, service/    # code dùng chung, phát hành bằng Git tag
+envs/dev/main.tf          # source = "git::https://git.example.com/infra/modules.git//service?ref=v2.1.0"
+envs/prod/main.tf         # source = "git::https://git.example.com/infra/modules.git//service?ref=v2.0.3"
 envs/prod/backend.tf      # key = "prod/terraform.tfstate"
 ```
 
-Mỗi thư mục có backend `key` riêng; CI của prod assume role trong **account prod**, dev không có quyền đó.
+Source Git khoá version bằng `?ref=`; tham số `version` chỉ dùng được với module từ registry. Mỗi thư mục có backend `key` riêng; CI của prod assume role trong **account prod**, dev không có quyền đó.
 
 ## 3. Workspace còn dùng vào đâu?
 

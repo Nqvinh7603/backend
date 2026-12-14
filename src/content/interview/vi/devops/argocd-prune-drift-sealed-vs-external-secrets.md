@@ -37,7 +37,7 @@ quiz:
 
 ## 1. Tình huống: hotfix bằng kubectl tự biến mất
 
-- **Triệu chứng:** đang sự cố, kỹ sư chạy `kubectl set env` để tắt một tính năng. Vài phút sau lỗi quay lại.
+- **Triệu chứng:** đang sự cố, kỹ sư chạy `kubectl set env` để tắt một tính năng. Vài giây sau lỗi quay lại.
 - **Nguyên nhân:** self-heal thấy cluster lệch Git và đưa về như cũ.
 - **Sửa:** sửa qua Git, commit nhỏ, merge nhanh. Thật gấp thì tạm tắt auto-sync của riêng app đó.
 - **Nói khi phỏng vấn:** "Với GitOps, hotfix cũng đi qua Git."
@@ -63,4 +63,4 @@ metadata:
 
 - **Sealed Secrets khi có nhiều cluster?** Mỗi cluster một khoá, phải mã hoá riêng từng nơi.
 - **Còn SOPS?** Mã hoá file bằng KMS hoặc age, Argo CD giải mã qua plugin.
-- **Bẫy:** app cha trong App of Apps bật prune, ai đó xoá nhầm file Application con khỏi Git: app con bị xoá theo. Xem [App of Apps và sync wave](https://steelreed.com/interview/devops/argocd-app-of-apps-sync-waves/).
+- **Bẫy:** app cha trong App of Apps bật prune, ai đó xoá nhầm file Application con khỏi Git: app con bị xoá theo (cả workload, nếu có finalizer). Xem [App of Apps và sync wave](https://steelreed.com/interview/devops/argocd-app-of-apps-sync-waves/).

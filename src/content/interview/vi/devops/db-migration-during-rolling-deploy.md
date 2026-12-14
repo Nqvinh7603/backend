@@ -54,7 +54,7 @@ Chạy ở **một Job hoặc bước pipeline riêng**, đúng một lần. Ch�
 
 ## 3. Migration online cần gì?
 
-- PostgreSQL: `CREATE INDEX CONCURRENTLY`, đặt `lock_timeout` để không chặn cả hệ thống khi chờ khoá. `CONCURRENTLY` không chạy được trong transaction nên migration đó phải chạy ngoài transaction; bị ngắt giữa chừng thì index ở trạng thái `INVALID`, drop rồi tạo lại.
+- PostgreSQL: `CREATE INDEX CONCURRENTLY`, đặt `lock_timeout` để không chặn cả hệ thống khi chờ khoá. `CONCURRENTLY` không chạy được trong transaction nên migration đó phải chạy ngoài transaction (với Flyway, đặt thêm `flyway.postgresql.transactional.lock=false`); bị ngắt giữa chừng thì index ở trạng thái `INVALID`, drop rồi tạo lại.
 - MySQL: `ALGORITHM=INSTANT`, hoặc gh-ost cho bảng lớn.
 
 ## Câu hỏi nối tiếp

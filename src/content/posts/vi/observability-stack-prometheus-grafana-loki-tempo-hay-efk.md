@@ -54,9 +54,9 @@ Hai việc cần làm đúng ngay từ đầu:
 
 ## 3. Log: Loki hay EFK
 
-Đây là quyết định lớn nhất, vì log chiếm phần lớn dung lượng và chi phí.
+Đây là quyết định lớn nhất, vì log chiếm phần lớn dung lượng và chi phí. (Promtail, agent cũ của Loki, đã hết hỗ trợ từ 03/2026; dùng Grafana Alloy.)
 
-| Tiêu chí | Loki + Promtail/Alloy | EFK (Elasticsearch + Fluent Bit + Kibana) |
+| Tiêu chí | Loki + Grafana Alloy | EFK (Elasticsearch + Fluent Bit + Kibana) |
 | --- | --- | --- |
 | Cách index | chỉ label (app, namespace, level) | full-text mọi trường |
 | Lưu ở đâu | object storage (S3, MinIO), rẻ | đĩa SSD của cluster ES |
@@ -71,7 +71,7 @@ Chi tiết: [Loki và label cardinality](https://steelreed.com/interview/devops/
 
 ## 4. Trace: Tempo
 
-Tempo chỉ index **traceId**, dữ liệu nằm ở object storage, nên giữ 100% trace vẫn rẻ. Giá trị thật nằm ở **đường nối**:
+Tempo để dữ liệu ở object storage, không có index đầy đủ (tra theo **traceId**, TraceQL thì quét block), nên giữ nhiều trace vẫn rẻ. Giá trị thật nằm ở **đường nối**:
 
 - **Exemplar**: từ điểm p99 trên dashboard, bấm sang trace chậm.
 - **Trace to logs**: từ trace, mở log của đúng request đó trong Loki.
@@ -113,7 +113,7 @@ Team 4 người, 8 service Spring Boot trên một cluster Kubernetes nhỏ, kho
 
 - Metric: Prometheus + Grafana + Alertmanager gần như mặc định.
 - Log: Loki rẻ, nhẹ, lọc theo label; EFK tìm full-text và phân tích mạnh nhưng nặng.
-- Trace: Tempo rẻ vì chỉ index traceId; nối metric, log, trace bằng exemplar và traceId.
+- Trace: Tempo rẻ vì không có index đầy đủ; nối metric, log, trace bằng exemplar và traceId.
 - Team nhỏ dựng theo thứ tự metric → cảnh báo → log → trace.
 
 Câu phỏng vấn liên quan: [Loki và LogQL](https://steelreed.com/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) · [EFK trên Kubernetes](https://steelreed.com/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/) · [Tempo và exemplar](https://steelreed.com/interview/devops/tempo-traces-exemplars-metrics-to-logs/) · [silence và Karma](https://steelreed.com/interview/devops/alertmanager-silences-karma-alert-fatigue/) · [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).

@@ -43,13 +43,13 @@ Like one key that opens both the storeroom and the safe: the only difference is 
 ## 2. A common layout
 
 ```text
-modules/service/          # shared code
-envs/dev/main.tf          # module "service" { version = "2.1.0", size = "small" }
-envs/prod/main.tf         # module "service" { version = "2.0.3", size = "large" }
+modules repo, service/    # shared code, released as Git tags
+envs/dev/main.tf          # source = "git::https://git.example.com/infra/modules.git//service?ref=v2.1.0"
+envs/prod/main.tf         # source = "git::https://git.example.com/infra/modules.git//service?ref=v2.0.3"
 envs/prod/backend.tf      # key = "prod/terraform.tfstate"
 ```
 
-Each directory has its own backend `key`; prod CI assumes a role in the **prod account**, and dev has no such permission.
+Git sources pin with `?ref=`; the `version` argument only works for registry modules. Each directory has its own backend `key`; prod CI assumes a role in the **prod account**, and dev has no such permission.
 
 ## 3. Where do workspaces still fit?
 

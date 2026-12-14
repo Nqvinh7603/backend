@@ -27,7 +27,7 @@ quiz:
 | Index | full text, every field | labels only (app, namespace, level) |
 | Storage | cluster SSDs | object storage (S3, GCS), cheap |
 | Rare word over 30 days | fast | slow (scans chunks) |
-| Agent | Fluent Bit, Logstash | Promtail (now Grafana Alloy) |
+| Agent | Fluent Bit, Logstash | Grafana Alloy (Promtail is end-of-life) |
 
 **3 points to say:**
 
@@ -38,7 +38,7 @@ quiz:
 ## 1. Scenario: Loki slows down after a small change
 
 - **Symptom:** Grafana queries time out, ingesters eat RAM, logs report the stream limit being exceeded.
-- **Cause:** someone added a `user_id` label in Promtail. Every user became its own stream.
+- **Cause:** someone added a `user_id` label in the log agent's config. Every user became its own stream.
 - **Fix:** drop the label, keep `user_id` in the JSON line, filter with `| json`.
 - **What to say:** "Labels are only for low-variety values like app, namespace and level."
 
@@ -56,5 +56,5 @@ The narrower the `{...}` selector, the faster the query. `{namespace="prod"} |= 
 ## Follow-up questions
 
 - **When is Elasticsearch still the pick?** Fast full-text search over large volumes, complex aggregations, or logs that security and audit teams treat as data.
-- **Is Promtail still a thing?** Grafana recommends moving to **Grafana Alloy**; Fluent Bit and Vector can also ship to Loki. The label rules don't change.
+- **Is Promtail still a thing?** No: it reached end of life on 2 March 2026. Use **Grafana Alloy** (`alloy convert` migrates the config); Fluent Bit and Vector can also ship to Loki. The label rules don't change.
 - **Trap:** "Loki is cheap, so label freely." It's cheap only when labels are few; see [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).

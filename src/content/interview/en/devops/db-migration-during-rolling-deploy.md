@@ -54,7 +54,7 @@ In **a separate Job or pipeline step**, exactly once. Running them at app startu
 
 ## 3. What do online migrations need?
 
-- PostgreSQL: `CREATE INDEX CONCURRENTLY`, set `lock_timeout` so waiting for a lock doesn't block everything. `CONCURRENTLY` cannot run inside a transaction, so that migration must run outside one; if it is interrupted the index is left `INVALID`: drop it and create it again.
+- PostgreSQL: `CREATE INDEX CONCURRENTLY`, set `lock_timeout` so waiting for a lock doesn't block everything. `CONCURRENTLY` cannot run inside a transaction, so that migration must run outside one (with Flyway, also set `flyway.postgresql.transactional.lock=false`); if it is interrupted the index is left `INVALID`: drop it and create it again.
 - MySQL: `ALGORITHM=INSTANT`, or gh-ost for big tables.
 
 ## Follow-up questions

@@ -12,7 +12,7 @@ quiz:
   options:
     - "Fluent Bit switches to writing into Kafka"
     - "Nothing is lost because Kubernetes keeps container logs forever"
-    - "The input pauses; if the log file rotates meanwhile, the unread part is lost"
+    - "The input pauses; if log files rotate away meanwhile, the unread part can be lost"
     - "Elasticsearch refuses connections, so logs pile up in the app"
   answer: 2
   why: "Hitting Mem_Buf_Limit pauses the tail input. The kubelet rotates container log files (10MB by default), so unread lines can be lost. Use `storage.type filesystem` to buffer on disk."
@@ -63,6 +63,7 @@ quiz:
 [OUTPUT]
     Name              es
     Match             kube.*
+    Host              elasticsearch
     Retry_Limit       10
     storage.total_limit_size 5G
 ```

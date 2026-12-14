@@ -58,4 +58,5 @@ Ghi chú `# v46.0.1` để người đọc biết bản nào; Dependabot (`packa
 
 - **AI viết workflow dùng `@main`?** Trả lại; đó là chạy code người khác sửa lúc nào cũng được.
 - **Pipeline đầy đủ cho Spring Boot?** Xem [Pipeline GitHub Actions cho Spring Boot](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/).
+- **Ví dụ thật?** tj-actions/changed-files, tháng 3/2025: tag bị trỏ sang commit in secret ra log CI ([báo cáo của StepSecurity](https://www.stepsecurity.io/blog/harden-runner-detection-tj-actions-changed-files-action-is-compromised)).
 - **Bẫy:** "Ghim SHA rồi thì không phải cập nhật." Vẫn phải nâng bản để nhận bản vá, qua PR có duyệt.
