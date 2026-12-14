@@ -129,7 +129,8 @@ Loki can't handle high-cardinality labels (`userId`, `traceId`): keep them in th
 
 ```properties
 # application-prod.properties (Spring Boot 3.4+ and 4.x); keep text logs locally
-logging.structured.format.console=ecs        # or logstash, gelf
+# ecs, or logstash, gelf
+logging.structured.format.console=ecs
 logging.structured.ecs.service.name=order-service
 logging.structured.ecs.service.environment=prod
 ```

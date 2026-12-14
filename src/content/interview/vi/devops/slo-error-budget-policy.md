@@ -46,6 +46,8 @@ Như tiền tiêu vặt tháng: tiêu chậm thì thoải mái, giữa tháng đ
  / sum(rate(http_server_requests_seconds_count[1h]))) / 0.001 > 14.4
 ```
 
+Nối `and` với cùng biểu thức trên `[5m]` để alert tắt sớm khi hết lỗi.
+
 ## 2. Error budget policy gồm gì?
 
 - Còn dưới 25% budget: đóng băng tính năng lớn, chỉ deploy bản sửa lỗi.
@@ -56,4 +58,5 @@ Như tiền tiêu vặt tháng: tiêu chậm thì thoải mái, giữa tháng đ
 
 - **SLA khác SLO?** SLA là hợp đồng với khách, vi phạm thì đền; SLO nội bộ đặt chặt hơn SLA.
 - **Viết postmortem thế nào?** Xem [Postmortem không đổ lỗi](https://steelreed.com/interview/behavioral/blameless-postmortem-action-items/).
+- **SLO 99,95% mà khách vẫn kêu?** SLI gộp mọi endpoint, health check làm loãng lỗi thanh toán: tách SLI theo luồng chính.
 - **Bẫy:** "SLO càng cao càng tốt." Mỗi số 9 thêm vào tốn gấp nhiều lần và làm chậm mọi lần deploy.

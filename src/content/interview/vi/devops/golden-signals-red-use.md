@@ -46,8 +46,11 @@ Như lái xe: RED là xe chạy êm không, có giật không; USE là đồng h
 
 Trung bình 120 ms có thể che 1% request mất 5 giây. p99 cho thấy những người dùng chậm nhất đang chịu gì.
 
+Request lỗi thường trả rất nhanh, kéo p99 xuống lúc sự cố: vẽ riêng độ trễ của request thành công.
+
 ## Câu hỏi nối tiếp
 
 - **Saturation đo thế nào?** Độ dài hàng đợi, thread pool đầy, số request chờ connection.
 - **Cảnh báo theo gì?** Theo triệu chứng người dùng thấy, không theo CPU cao; xem [Prometheus, Grafana và SLO](https://steelreed.com/interview/devops/prometheus-grafana-slo-alerting/).
+- **Tỉ lệ lỗi 0% mà không ai vào được?** Load balancer chặn trước app, không request thì không lỗi: cảnh báo cả khi rate tụt.
 - **Bẫy:** dashboard 60 biểu đồ: lúc sự cố không ai biết nhìn đâu. Vài biểu đồ RED, USE đọc được trong 10 giây.

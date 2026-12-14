@@ -45,7 +45,7 @@ Phần 1 dựng được pod và Service. Phần này trả lời ba câu: **c�
 | volume (file) | file tự đổi sau ~1 phút | cert, file cấu hình, Secret |
 | volume có `subPath` | không bao giờ đổi | tránh |
 
-Kubernetes **không restart pod** khi ConfigMap đổi. Helm, Kustomize đặt hash của config vào annotation để mỗi lần đổi là một rollout. Secret cần **RBAC** chặt và **mã hoá etcd**; tốt hơn là đồng bộ từ Vault hay AWS Secrets Manager.
+File mount tự đổi, nhưng app phải đọc lại: Spring nạp `configtree` một lần lúc khởi động, không có cơ chế reload thì vẫn phải rollout pod. Kubernetes **không restart pod** khi ConfigMap đổi. Helm, Kustomize đặt hash của config vào annotation để mỗi lần đổi là một rollout. Secret cần **RBAC** chặt và **mã hoá etcd**; tốt hơn là đồng bộ từ Vault hay AWS Secrets Manager.
 
 ### 2.2 Mở nhiều API ra ngoài thế nào?
 

@@ -45,7 +45,7 @@ Part 1 got pods and Services running. This part answers three questions: **how c
 | volume (files) | file updates in ~1 min | certs, config files, Secrets |
 | volume with `subPath` | never updates | avoid |
 
-Kubernetes **doesn't restart pods** when a ConfigMap changes. Helm and Kustomize put a config hash in a pod annotation so every change becomes a rollout. Secrets need tight **RBAC** and **etcd encryption**; better still, sync them from Vault or AWS Secrets Manager.
+A mounted file updates, but the app must re-read it: Spring loads `configtree` once at startup, so without a reload mechanism you still roll the pods. Kubernetes **doesn't restart pods** when a ConfigMap changes. Helm and Kustomize put a config hash in a pod annotation so every change becomes a rollout. Secrets need tight **RBAC** and **etcd encryption**; better still, sync them from Vault or AWS Secrets Manager.
 
 ### 2.2 How do you expose many APIs?
 

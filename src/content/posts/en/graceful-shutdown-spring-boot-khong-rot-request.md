@@ -22,7 +22,7 @@ flowchart LR
 - The app must **finish in-flight requests** before exiting: `server.shutdown=graceful`.
 - The load balancer needs **a few seconds** to stop sending new requests: a `preStop` sleep.
 - The total must stay **under the grace period**, or the app gets SIGKILL.
-- `@Async` and `@Scheduled` work is **not waited for** unless configured.
+- `@Async` and `@Scheduled`: running tasks get the same timeout, but **queued tasks are dropped** unless configured.
 
 **Read on if:** you see a few 502s or 503s on the dashboard every time you deploy.
 :::
@@ -41,8 +41,10 @@ Graceful shutdown fixes the first. `preStop` fixes the second.
 Two config lines cover the app side.
 
 ```properties
-server.shutdown=graceful                          # the default since Spring Boot 3.4
-spring.lifecycle.timeout-per-shutdown-phase=25s   # wait up to 25 seconds for running requests
+# the default since Spring Boot 3.4
+server.shutdown=graceful
+# wait up to 25 seconds for running requests
+spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
 On SIGTERM, Spring switches readiness to `REFUSING_TRAFFIC`, the web server **stops accepting new requests** and waits for running ones. After 25 seconds, whatever is left is cut and shutdown carries on.
@@ -77,12 +79,12 @@ Without Kubernetes the same points apply; only the config moves.
 
 ## 5. Background work
 
-Graceful only waits for HTTP; background work needs its own settings.
+`server.shutdown` covers HTTP only. Since Spring 6.1 (Boot 3.2) executors also stop in a lifecycle phase: running tasks get the phase timeout, then whatever is left is interrupted and the queue is cleared. Older versions interrupt at once.
 
 | Work | Default on shutdown | Config |
 | --- | --- | --- |
-| `@Async` | cut off | `spring.task.execution.shutdown.await-termination=true`, `await-termination-period=20s` |
-| `@Scheduled` | cut off | `spring.task.scheduling.shutdown.await-termination=true` |
+| `@Async` | running tasks wait for the phase timeout; queued tasks dropped | to run the queue too: `spring.task.execution.shutdown.await-termination=true`, `await-termination-period=20s` |
+| `@Scheduled` | same as `@Async` | `spring.task.scheduling.shutdown.await-termination=true` |
 | Kafka listener | stops after the current batch, commits offsets | make processing idempotent so a rerun is harmless |
 | Multi-minute job | cut off | split it, save progress, make it resumable |
 

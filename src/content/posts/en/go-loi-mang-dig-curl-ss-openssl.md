@@ -60,15 +60,22 @@ A request travels like a letter: look up the address (DNS), reach the right hous
 | right after a DNS change, server move or certificate renewal | only one feature fails while other pages work |
 | only some users fail (DNS cache, private networks) | you need performance numbers: use k6, not curl |
 
+### 2.3 What catches people out?
+
+- **Works in the browser, fails in `curl` and Java**: the server sends only its own certificate, without the intermediate. Browsers fetch or cache the missing one; `curl` and the JVM don't. `openssl s_client` prints `Verify return code: 21 (unable to verify the first certificate)`. Fix: serve `fullchain.pem`, not `cert.pem`.
+- **`dig` shows the new IP but the app still calls the old one**: `dig` asks DNS directly; the app goes through `/etc/hosts`, a local cache, or a connection pool opened before the change. Check with `getent hosts`, then recycle the pool.
+- **Works on the server, times out from outside**: a test run on the server never crosses the firewall or security group. Repeat it from where the user is.
+
 ## 3. Four commands in order
 
 ```bash
 dig +short api.example.com              # 203.0.113.10 -> is it the server's IP?
+getent hosts api.example.com            # what the OS resolver returns, /etc/hosts included (dig skips it)
 dig api.example.com @8.8.8.8 | grep -A1 'ANSWER SECTION'   # 2nd column is the remaining TTL
 sudo ss -ltnp | grep ':443'             # LISTEN 0.0.0.0:443 users:(("nginx",...))
 sudo ss -ltnp | grep ':8080'            # 127.0.0.1:8080 -> only accepts local traffic
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null 2>/dev/null \
-  | openssl x509 -noout -dates -subject # notAfter=... , subject=CN=api.example.com
+  | openssl x509 -noout -dates -subject -ext subjectAltName   # notAfter=..., DNS:api.example.com
 curl -v https://api.example.com/health  # * Connected to ... port 443; < HTTP/1.1 200
 curl -v --resolve api.example.com:443:203.0.113.20 https://api.example.com/health
                                         # test the new server before switching DNS

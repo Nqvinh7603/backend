@@ -50,10 +50,11 @@ topk(10, count by (__name__) ({__name__=~".+"}))
 
 - Query trên tìm metric nhiều series nhất, rồi xem nhãn nào gây ra.
 - Sửa ở app: dùng URI template; cắt nhãn bằng `metric_relabel_configs`.
-- Đặt `sample_limit` cho mỗi job để một app lỗi không kéo sập cả Prometheus.
+- Đặt `sample_limit` cho mỗi job để một app lỗi không kéo sập cả Prometheus; vượt ngưỡng là hỏng cả lần scrape (`up == 0`), không cắt bớt.
 
 ## Câu hỏi nối tiếp
 
 - **Lưu metric lâu dài?** Prometheus chỉ lưu ngắn hạn trên đĩa; dài hạn dùng Thanos, Mimir hoặc VictoriaMetrics.
 - **Muốn debug theo user?** Đưa `user_id` vào log và trace, không vào metric.
+- **Prometheus OOM sau một bản release?** Nhãn mới chứa URL thô, số series tăng vọt: tìm bằng `topk`, cắt nhãn, sửa app.
 - **Bẫy:** "Prometheus chết vì scrape nhiều target." Thường do số series, không phải số target.

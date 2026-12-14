@@ -26,7 +26,7 @@ Prometheus **detects** and sends alerts; **Alertmanager** decides **who gets the
 |---|---|
 | route | `severity=critical` → page on-call |
 | group_by | by `alertname, cluster`: 40 pods become 1 message |
-| group_wait, repeat_interval | wait 30s to batch, remind after 4h |
+| group_wait, group_interval, repeat_interval | wait 30s to batch, 5m between updates, remind after 4h |
 | inhibit | `NodeDown` hides pod alerts on that node |
 | silence | mute 2 hours during DB maintenance |
 
@@ -45,6 +45,7 @@ route:
   receiver: chat-warning
   group_by: [alertname, cluster]
   group_wait: 30s
+  group_interval: 5m
   repeat_interval: 4h
   routes:
     - matchers: [severity="critical"]
@@ -54,6 +55,8 @@ inhibit_rules:
     target_matchers: [severity="warning"]
     equal: [node]
 ```
+
+A label in `equal` that both alerts lack still counts as equal: without `node`, unrelated warnings get muted.
 
 ## 2. What does a good rule look like?
 
@@ -65,4 +68,5 @@ inhibit_rules:
 
 - **Rotations and escalation?** Alertmanager sends to PagerDuty or Grafana IRM, which handle schedules.
 - **Running several Alertmanagers?** They form a cluster and de-duplicate; Prometheus sends to all of them.
+- **Grouped, yet 40 pods page one by one?** `group_by` includes `pod`, so each pod is its own group: group by `alertname, cluster`.
 - **Trap:** every alert is `critical`: on-call learns to ignore them, and when a real incident hits nobody wakes up.

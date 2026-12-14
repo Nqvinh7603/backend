@@ -55,7 +55,14 @@ Terraform is like accounting: **state** is the ledger, code is the plan, `plan` 
 
 ### 2.2 How do you refactor without destroying?
 
-Change a resource's address (rename it, move it into a module, `count` to `for_each`) and Terraform thinks it's a new resource. Add `moved { from = ..., to = ... }`; the plan shows only "has moved". For hand-made resources use an `import` block and run `plan -generate-config-out` to get draft code.
+Change a resource's address (rename it, move it into a module, `count` to `for_each`) and Terraform thinks it's a new resource. Add a `moved` block (`from`, `to`); the plan shows only "has moved". For hand-made resources use an `import` block and run `terraform plan -generate-config-out=generated.tf` to get draft code.
+
+### 2.3 What catches people out?
+
+- **`Error acquiring the state lock` while nobody is applying**: a CI job was killed mid-apply and left the lock. Confirm no run is active, then `terraform force-unlock <LOCK_ID>`. Never get past it with `-lock=false`.
+- **The plan changes things nobody touched**: someone edited in the console (drift). Decide per resource: put the change into code, or let the apply revert it.
+- **State holds secrets in plain text** (DB passwords, keys): restrict the bucket to the CI role, keep versioning on, never commit state.
+- Trade-off: one state per environment is simple, but a big state makes every plan slow and every mistake wide. Split by blast radius (network, data, app).
 
 ## 3. Sample config
 
@@ -99,7 +106,7 @@ Other tools: OpenTofu works almost identically; with CDK or Pulumi the ideas of 
 
 ### Exercise 1: Review an AI-written PR
 
-The AI says: "grouped three IAM users into one list, nothing changes". The plan shows 2 to change, 1 to destroy.
+The AI says: "grouped three IAM users into one list, nothing changes". The plan shows 3 to add, 3 to destroy.
 
 ```hcl
 variable "users" { default = ["an", "binh", "chi"] }
@@ -112,7 +119,7 @@ resource "aws_iam_user" "u" {
 ::::deep[Solution to Exercise 1]
 - The old code had three separate resources; now the addresses are `u[0]`, `u[1]`, `u[2]`. Without `moved`, Terraform can't tell which old resource is which.
 - With `count`, removing "an" later shifts indexes and replaces the wrong users. Use `for_each = toset(var.users)` and `name = each.key`.
-- Add `moved { from = aws_iam_user.an, to = aws_iam_user.u["an"] }` for each user; the plan must show 0 to destroy.
+- Add one `moved` block per user, with `from = aws_iam_user.an` and `to = aws_iam_user.u["an"]` on separate lines (a one-line block takes a single argument); the plan must show 0 to destroy.
 ::::
 
 ## Summary

@@ -120,18 +120,29 @@ Strategies differ in rollback speed, extra machines, and how long both versions 
 
 ## 3. In Spring Boot and Kubernetes
 
-```text
+```properties
 # application.properties
-management.endpoint.health.probes.add-additional-paths=true   # /livez, /readyz on the main port
+# /livez and /readyz on the main port
+management.endpoint.health.probes.add-additional-paths=true
 management.endpoint.health.group.readiness.include=readinessState,db
-server.shutdown=graceful                       # SIGTERM: stop accepting, wait for in-flight requests
+# SIGTERM: stop accepting, wait for in-flight requests
+server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=30s
+```
 
+```yaml
 # Deployment
-strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }   # always enough pods available
-minReadySeconds: 10
-lifecycle: { preStop: { exec: { command: ["sleep", "10"] } } }    # wait for endpoints to update
-terminationGracePeriodSeconds: 45                                 # > 10 + 30
+spec:
+  minReadySeconds: 10
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }       # always enough pods available
+  template:
+    spec:
+      terminationGracePeriodSeconds: 45                     # > 10 + 30
+      containers:
+        - name: app
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "10"] } }   # wait for endpoints to update
 ```
 
 SIGTERM and removal from endpoints happen **in parallel**; without `preStop` the pod stops accepting connections while the Ingress still sends to it. Other languages: Go must catch SIGTERM and call `server.Shutdown(ctx)`; Node.js calls `server.close()`.

@@ -59,6 +59,12 @@ A dev compose file is like a lab blueprint; production also needs circuit breake
 | a few seconds of deploy downtime is fine, or you do blue-green | you need autoscaling under load |
 | you want dev and production to look alike | you already run ECS or Kubernetes |
 
+### 2.3 What breaks in production?
+
+- **The app hangs but never restarts**: `restart:` reacts only when the process exits. A container marked `unhealthy` keeps running; Compose does not restart on a failed healthcheck. Make the app exit on fatal errors (`-XX:+ExitOnOutOfMemoryError`) and alert from an outside uptime check.
+- **The app restarts every few minutes with exit 137**: `mem_limit: 1g`, but the heap is sized for the whole machine. Set `-XX:MaxRAMPercentage=75` so the JVM sizes itself from the container limit.
+- **Nothing comes back after a reboot**: restart policies need the Docker daemon to start on boot (`systemctl enable docker`).
+
 ## 3. A production compose file
 
 ```yaml
@@ -75,11 +81,12 @@ services:
   db:
     image: postgres:18.1
     restart: unless-stopped
+    environment: { POSTGRES_USER: shop, POSTGRES_PASSWORD: "${DB_PASSWORD}" }   # DB_PASSWORD in .env
     volumes: ["pgdata:/var/lib/postgresql"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U shop"], interval: 5s, retries: 10 }
 volumes:
   pgdata:
-# APP_TAG=3f9c2ab docker compose pull && docker compose up -d   -> recreates only app
+# put APP_TAG=3f9c2ab in .env, then: docker compose pull app && docker compose up -d   -> recreates only app
 ```
 
 `docker compose config` prints the merged file with variables filled in; check it before running. Other platforms: Podman has `podman compose`; for several machines use ECS or Kubernetes.

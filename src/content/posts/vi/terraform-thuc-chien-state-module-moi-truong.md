@@ -55,7 +55,14 @@ Terraform giống kế toán: **state** là sổ cái, code là kế hoạch, `p
 
 ### 2.2 Refactor không destroy thế nào?
 
-Đổi địa chỉ resource (đổi tên, dời vào module, `count` sang `for_each`) thì Terraform tưởng là resource mới. Thêm `moved { from = ..., to = ... }`; plan chỉ còn dòng "has moved". Resource tạo tay thì dùng `import` block, chạy `plan -generate-config-out` để có code nháp.
+Đổi địa chỉ resource (đổi tên, dời vào module, `count` sang `for_each`) thì Terraform tưởng là resource mới. Thêm block `moved` (`from`, `to`); plan chỉ còn dòng "has moved". Resource tạo tay thì dùng `import` block, chạy `terraform plan -generate-config-out=generated.tf` để có code nháp.
+
+### 2.3 Chỗ nào hay vấp?
+
+- **`Error acquiring the state lock` trong khi không ai apply**: một job CI bị kill giữa chừng, để lại lock. Xác nhận không còn lần chạy nào, rồi `terraform force-unlock <LOCK_ID>`. Không vượt qua bằng `-lock=false`.
+- **Plan đòi đổi thứ không ai đụng tới**: có người sửa tay trên console (drift). Quyết từng resource: đưa thay đổi vào code, hoặc để apply trả về như cũ.
+- **State chứa secret dạng chữ thường** (mật khẩu DB, key): chỉ role của CI được đọc bucket, bật versioning, không commit state.
+- Đánh đổi: mỗi môi trường một state thì đơn giản, nhưng state lớn làm plan chậm và sai một lần là ảnh hưởng rộng. Tách theo phạm vi ảnh hưởng (network, data, app).
 
 ## 3. Cấu hình mẫu
 
@@ -99,7 +106,7 @@ Công cụ khác: OpenTofu dùng gần như y hệt; CDK hay Pulumi thì khái n
 
 ### Bài 1: Duyệt PR AI viết
 
-AI mô tả: "gom ba user IAM vào một list cho gọn, không đổi gì". Plan báo 2 to change, 1 to destroy.
+AI mô tả: "gom ba user IAM vào một list cho gọn, không đổi gì". Plan báo 3 to add, 3 to destroy.
 
 ```hcl
 variable "users" { default = ["an", "binh", "chi"] }
@@ -112,7 +119,7 @@ resource "aws_iam_user" "u" {
 ::::deep[Lời giải Bài 1]
 - Code cũ có ba resource riêng; giờ địa chỉ là `u[0]`, `u[1]`, `u[2]`. Thiếu `moved` nên Terraform không biết resource cũ là cái nào.
 - Dùng `count` thì sau này xoá "an" làm index dịch, thay nhầm user. Dùng `for_each = toset(var.users)` và `name = each.key`.
-- Thêm `moved { from = aws_iam_user.an, to = aws_iam_user.u["an"] }` cho từng user; plan phải là 0 to destroy.
+- Thêm một block `moved` cho từng user, `from = aws_iam_user.an` và `to = aws_iam_user.u["an"]` nằm trên hai dòng (block viết một dòng chỉ nhận một tham số); plan phải là 0 to destroy.
 ::::
 
 ## Tóm tắt

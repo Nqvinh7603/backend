@@ -57,6 +57,12 @@ Friday night someone runs `kubectl edit` to raise a pod's memory as a hotfix. On
 | you need to know exactly what runs, for audits | the team is new to Kubernetes |
 | you don't want CI holding cluster admin | you don't run Kubernetes (ECS, VMs) |
 
+### 2.3 What catches people out?
+
+- **`argocd app rollback` is refused**: it doesn't work while automated sync is on, because Argo CD would sync straight back to Git. Revert the commit instead.
+- **A revert doesn't undo a migration**: Git rolls back manifests, not the database. Keep migrations backward compatible so the previous image still runs.
+- **A wrong commit deletes things fast**: with `prune: true` and self-heal, removing a file from Git removes it from the cluster within minutes. Protect `main`, review the rendered diff, and annotate what must never be pruned.
+
 ## 3. Sample config
 
 An Argo CD `Application`: which folder of which repo, synced into which namespace.
@@ -97,7 +103,7 @@ Other languages: irrelevant here; a Java, Go or Node.js app is just an image tag
 
 ### Exercise 1: a hotfix that vanishes
 
-A production pod is short on memory. You run `kubectl set resources` to raise the limit; 3 minutes later the pod is back on the old limit and OOMKilled. The AI suggests "just turn off selfHeal". What do you do?
+A production pod is short on memory. You run `kubectl set resources` to raise the limit; seconds later the pod is back on the old limit and OOMKilled. The AI suggests "just turn off selfHeal". What do you do?
 
 ::::deep[Solution to Exercise 1]
 - Don't turn off selfHeal: it's exactly what keeps the cluster matching Git.

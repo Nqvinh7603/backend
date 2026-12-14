@@ -60,15 +60,22 @@ Request đi như một lá thư: tra địa chỉ (DNS), tới đúng nhà (TCP)
 | vừa đổi DNS, đổi server, gia hạn chứng chỉ | lỗi chỉ ở một tính năng, các trang khác vẫn chạy |
 | chỉ một số người dùng bị lỗi (cache DNS, mạng riêng) | cần đo hiệu năng: dùng k6, không phải curl |
 
+### 2.3 Chỗ nào hay bị lừa?
+
+- **Trình duyệt mở được, `curl` và Java báo lỗi**: server chỉ gửi chứng chỉ của mình, thiếu chứng chỉ trung gian. Trình duyệt tự tải hoặc đã cache bản thiếu; `curl` và JVM thì không. `openssl s_client` in `Verify return code: 21 (unable to verify the first certificate)`. Sửa: dùng `fullchain.pem`, không dùng `cert.pem`.
+- **`dig` ra IP mới mà app vẫn gọi IP cũ**: `dig` hỏi thẳng DNS; app đi qua `/etc/hosts`, cache cục bộ, hoặc connection pool mở từ trước khi đổi. Kiểm bằng `getent hosts`, rồi làm mới pool.
+- **Trên server chạy được, từ ngoài bị timeout**: lệnh chạy trên server không đi qua firewall hay security group. Thử lại từ đúng chỗ người dùng đứng.
+
 ## 3. Bốn lệnh theo thứ tự
 
 ```bash
 dig +short api.example.com              # 203.0.113.10 -> có đúng IP server không?
+getent hosts api.example.com            # kết quả resolver của hệ điều hành, gồm cả /etc/hosts (dig bỏ qua file này)
 dig api.example.com @8.8.8.8 | grep -A1 'ANSWER SECTION'   # cột thứ 2 là TTL còn lại
 sudo ss -ltnp | grep ':443'             # LISTEN 0.0.0.0:443 users:(("nginx",...))
 sudo ss -ltnp | grep ':8080'            # 127.0.0.1:8080 -> chỉ nhận từ chính máy
 openssl s_client -connect api.example.com:443 -servername api.example.com </dev/null 2>/dev/null \
-  | openssl x509 -noout -dates -subject # notAfter=... , subject=CN=api.example.com
+  | openssl x509 -noout -dates -subject -ext subjectAltName   # notAfter=..., DNS:api.example.com
 curl -v https://api.example.com/health  # * Connected to ... port 443; < HTTP/1.1 200
 curl -v --resolve api.example.com:443:203.0.113.20 https://api.example.com/health
                                         # thử server mới trước khi đổi DNS

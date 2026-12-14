@@ -75,6 +75,8 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
 | App tắt ngay khi nhận SIGTERM | lỗi 502 lúc thay máy | `server.shutdown=graceful` |
 | Session lưu trong RAM | người dùng bị đăng xuất | session ở Redis hoặc JWT |
 | Đổi sang Graviton (`m7g`) | máy không boot | đổi cả AMI sang ARM |
+| Loại cũ (`t2`, `m4`) sang Nitro (`t3`, `m7i`) | máy không boot hoặc mất mạng | cài driver ENA và NVMe trước; xem tên ổ đĩa trong `fstab` |
+| Ổ instance store | mất dữ liệu sau stop rồi start | để dữ liệu trên EBS; backup trước khi stop |
 
 ## 4. Bài tập
 

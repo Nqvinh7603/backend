@@ -58,6 +58,12 @@ A pipeline is a conveyor belt: every commit passes the same stations in the same
 | `shell` on the target host: deploy to that host, protected branches only | the runner takes jobs from every branch and MR |
 | GitLab-hosted runners: repo on gitlab.com, no internal network needed | you must reach a DB or server in a private network |
 
+### 2.3 What breaks in production?
+
+- **The build job fails at `docker build`**: `docker:dind` needs a runner with `privileged = true`. Keep that runner for protected branches only; a privileged runner open to every MR can take over its host.
+- **The pipeline stays "blocked"**: `when: manual` inside `rules` makes the job required (`allow_failure: false`), so later stages and auto-merge wait for the click. That is right for a production gate; add `allow_failure: true` where it should not block.
+- **Rollback fails with "manifest unknown"**: the registry cleanup policy deleted the old SHA tag. Keep the tags of the last few production deploys.
+
 ## 3. Sample pipeline
 
 ```yaml

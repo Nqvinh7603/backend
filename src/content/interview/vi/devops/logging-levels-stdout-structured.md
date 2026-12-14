@@ -66,4 +66,5 @@ Tìm được theo `orderId`, đếm lỗi theo service; stack trace nằm gọn
 
 - **Viết câu log thế nào?** `log.error("payment failed for {}", id, ex)`: dùng `{}`, exception ở tham số cuối.
 - **Có nên log mọi thứ?** Không; log tốn tiền lưu trữ, và không log dữ liệu nhạy cảm.
+- **Bị gọi cả đêm vì ERROR toàn lỗi 400?** Lỗi validation ghi nhầm ERROR: hạ xuống INFO, cảnh báo theo tỉ lệ 5xx.
 - **Bẫy:** "Log exception ở ERROR ở mọi tầng." Log một lần ở nơi xử lý, tránh trùng lặp.

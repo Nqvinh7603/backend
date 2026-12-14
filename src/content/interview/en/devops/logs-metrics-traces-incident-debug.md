@@ -47,7 +47,7 @@ Like a doctor visit: take the temperature (metrics) to know there's a fever; an 
 
 ## 2. What does exactly 5 seconds suggest?
 
-Usually **a default timeout**, not real slow work: a connect timeout, DNS, the pool's `connectionTimeout`, or a retry after a timeout.
+Usually **a timeout**, not real slow work: a DNS retry (the Linux resolver waits 5 s), a connect timeout, or a retry after a timeout.
 
 ## 3. How do the three signals differ?
 
@@ -61,4 +61,5 @@ Usually **a default timeout**, not real slow work: a connect timeout, DNS, the p
 
 - **What do you alert on?** SLOs (share of requests under 300 ms), not CPU thresholds.
 - **Why p99 instead of the average?** The average hides the few very slow requests.
+- **The slow request has no trace?** Head sampling dropped it: use tail sampling or exemplars.
 - **Trap:** "Centralized logs are enough." Without metrics and traces you don't know where to start.

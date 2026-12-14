@@ -47,7 +47,7 @@ Giống khám bệnh: đo nhiệt độ (metric) để biết có sốt; chụp 
 
 ## 2. Con số 5 giây gợi ý gì?
 
-Thường là **một timeout mặc định**, không phải xử lý chậm thật: timeout kết nối, DNS, `connectionTimeout` của pool, hoặc thử lại sau timeout.
+Thường là **một timeout**, không phải xử lý chậm thật: DNS thử lại (resolver Linux chờ 5 giây), timeout kết nối, hoặc thử lại sau timeout.
 
 ## 3. Ba loại tín hiệu khác nhau thế nào?
 
@@ -61,4 +61,5 @@ Thường là **một timeout mặc định**, không phải xử lý chậm th�
 
 - **Cảnh báo theo gì?** Theo SLO (tỉ lệ request dưới 300 ms), không theo ngưỡng CPU.
 - **Vì sao nhìn p99 mà không nhìn trung bình?** Trung bình che mất số ít request rất chậm.
+- **Request chậm không có trace?** Head sampling đã bỏ nó: dùng tail sampling hoặc exemplar.
 - **Bẫy:** "Có log tập trung là đủ." Thiếu metric và trace thì không biết bắt đầu tìm từ đâu.

@@ -27,7 +27,7 @@ Cảnh báo theo **thứ người dùng thấy** (site sập, 5xx, chậm) và *
 | --- | --- | --- |
 | Người dùng thấy | uptime check từ ngoài | 2 lần lỗi liên tiếp |
 | Người dùng thấy | tỉ lệ 5xx, p95 latency | > 2% hoặc > 1 s trong 5 phút |
-| Sắp sập | đĩa, RAM; CPU credit (t3) | > 85%; gần 0 |
+| Sắp sập | đĩa, RAM; CPU credit (máy burstable) | > 85%; gần 0 |
 | Sắp sập | chứng chỉ, tuổi backup | < 14 ngày, > 26 giờ |
 
 **3 ý phải nói:**
@@ -58,4 +58,5 @@ Giống chuông báo khói: đặt ở chỗ khói đi qua, không đặt trong 
 
 - **Trên AWS nối thế nào?** CloudWatch alarm → SNS → email, Slack hoặc điện thoại.
 - **Alert chính hệ thống giám sát chết?** Dùng heartbeat: không nhận tín hiệu trong 10 phút thì báo.
+- **CPU 20% mà site chậm?** Máy burstable chế độ standard hết credit: đặt alarm `CPUCreditBalance`.
 - **Bẫy:** chỉ đặt alert CPU; app treo do hết connection DB mà CPU vẫn 5%.

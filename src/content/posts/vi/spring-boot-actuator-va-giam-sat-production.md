@@ -108,7 +108,7 @@ Actuator là bảng đồng hồ của app. Nó nằm trong khoang lái: cổng 
 | | Liveness | Readiness |
 | --- | --- | --- |
 | Câu hỏi | Có cần restart container? | Có gửi request tới pod này? |
-| Fail thì Kubernetes | kill và restart pod | gỡ pod khỏi Service, không restart |
+| Fail thì Kubernetes | restart container (vẫn pod đó) | gỡ pod khỏi Service, không restart |
 | Chứa | `livenessState` | `readinessState` + phụ thuộc bắt buộc (DB) |
 | Không chứa | DB, Redis, API ngoài | phụ thuộc không bắt buộc |
 
@@ -127,6 +127,12 @@ Actuator là bảng đồng hồ của app. Nó nằm trong khoang lái: cổng 
 - **Tag không giới hạn** (`userId`, URL thô, message lỗi) làm bùng số series: 10.000 request thành **10.000** series. Tag `channel` (3 giá trị) × `outcome` (2) chỉ tạo **6**.
 - 2% request chậm 900 ms đẩy **p99 lên 905 ms**, trung bình chỉ 38 ms. Cảnh báo theo trung bình sẽ không bao giờ kêu.
 - Nhiều pod: bật `percentiles-histogram`, để Prometheus tính `histogram_quantile` trên bucket đã cộng.
+
+### 2.3 Chỗ nào hay vấp?
+
+- **Probe xanh mà người dùng vẫn lỗi**: có `management.server.port=8081` thì probe gọi vào server quản trị, vốn có thread riêng. Port chính có thể đã nghẽn mà readiness vẫn trả 200. Đặt `management.endpoint.health.probes.add-additional-paths=true` rồi probe `/readyz` trên port chính.
+- **`/actuator/prometheus` càng chạy càng chậm**: một tag không giới hạn cứ sinh thêm series, mỗi lần scrape phải in ra hết. Chặn bằng `MeterFilter` (`maximumAllowableTags`).
+- Đánh đổi: đưa `db` vào readiness thì pod không tới được DB sẽ bị gỡ, nhưng DB chập một lúc là Service trống trơn. Đặt `failureThreshold` của probe dài hơn khoảng chập bạn muốn chịu được.
 
 ## 3. Trong Java
 
