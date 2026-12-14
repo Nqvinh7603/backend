@@ -1,12 +1,14 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { BandPanel, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { Locale } from "@/lib/i18n";
+import { localePath, type Locale } from "@/lib/i18n";
 import type { HistoryMode } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { loadJsonList } from "@/lib/load-json";
@@ -27,8 +29,8 @@ export type LibraryOptions = {
 };
 
 // posts: 24 bài đầu (thứ tự mặc định) hoặc cả danh sách; total: số bài thật; indexUrl: JSON cả danh sách (/search/library/).
-// title + stats: đầu trang (h1 và một dòng số liệu) vẽ ở đây để ô tìm và sắp xếp nằm cùng hàng; tabs: Thư viện / Đọc theo chương.
-type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions; title: string; stats: string; tabs?: ReactNode };
+// title + counts: dải navy đầu trang (h1, 3 con số); tabs: Thư viện / Đọc theo chương, cùng hàng với ô tìm và sắp xếp.
+type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions; title: string; counts: { posts: number; topics: number; hours: number }; tabs?: ReactNode };
 
 // Bộ lọc đọc và ghi query string (lib/url-state.ts): đổi bộ lọc, sắp xếp, sang trang là một bước Back được (pushState);
 // ô tìm ghi sau khi ngừng gõ ~220 ms (lib/use-search-field.ts), lần đầu push, các lần sau trong cùng lượt gõ thì replace.
@@ -63,7 +65,7 @@ type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
 // Phương án A "bớt chữ, thêm hình" (06/12/2026): đầu trang gọn (tên, một dòng số liệu, ô tìm + sắp xếp), hàng chip chặng có
 // ô màu (lọc một chạm), "Lọc thêm" mở khu vực / cấp độ / tag (vẫn là ?area= ?level= ?tag=), trang 1 có một bài nổi bật
 // lớn + hai bài phụ, rồi lưới 4 cột card gọn (bìa, chặng, tiêu đề, phút đọc, cấp độ).
-export function LibraryView({ locale, posts, total, levelLabels, options, title, stats, tabs, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
+export function LibraryView({ locale, posts, total, levelLabels, options, title, counts, tabs, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
   // Khoá theo giá trị, không theo object: lọc 100+ bài chỉ chạy lại khi bộ lọc thật sự đổi, không theo từng lần render.
   const { q, stage, area, level, tag, sort, page } = current;
   const filters = useMemo(() => ({ q, stage, area, level, tag, sort, page }), [q, stage, area, level, tag, sort, page]);
@@ -104,12 +106,54 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
 
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="text-title-sm text-foreground sm:text-title">{title}</h1>
-          <p className="mt-2 text-lead text-muted-foreground tabular-nums">{stats}</p>
-        </div>
-        <div className="flex gap-2">
+      {/* Dải navy (14/12/2026, cùng ngôn ngữ trang Bài tập): tên, một câu, 3 con số thật; bên phải số bài theo chặng lộ trình
+          (thanh mảnh màu chặng, bấm để lọc như chip bên dưới). Dải hẹp: bỏ khung, hàng chip bên dưới đã đủ. */}
+      <HubBand
+        labelledBy="library-title"
+        panel={
+          <BandPanel tab={text.byStage} label={text.stats.posts} className="hidden @min-[52rem]:flex">
+            <ul className="grid gap-px py-2">
+              {options.stages.map((item) => {
+                const max = Math.max(...options.stages.map((stage) => stage.count));
+                return (
+                  <li key={item.value}>
+                    <a href={stageHref(item.value)} onClick={pickStage(item.value)} aria-current={filters.stage === item.value ? "true" : undefined} className="grid h-8 grid-cols-[minmax(0,11rem)_minmax(0,1fr)_2.5rem] items-center gap-3 px-4 text-meta text-foreground/90 outline-none transition-colors hover:bg-white/[0.05] focus-visible:inset-ring-2 focus-visible:inset-ring-ring aria-[current]:bg-white/[0.08]">
+                      <span className="truncate">{item.label}</span>
+                      <span className="h-1.5 bg-white/[0.08]" aria-hidden="true">
+                        <span className="block h-full" style={{ width: `${(item.count / max) * 100}%`, backgroundColor: `color-mix(in srgb, ${item.color} 75%, white)` }} />
+                      </span>
+                      <span className="text-right text-muted-foreground tabular-nums">{item.count}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+          </BandPanel>
+        }
+      >
+        <BandTitle id="library-title" title={title} lead={text.lead} />
+        <BandStats>
+          <BandStat label={text.stats.posts}>{counts.posts}</BandStat>
+          <BandStat label={text.stats.topics}>{counts.topics}</BandStat>
+          <BandStat label={text.stats.hours}>{counts.hours}</BandStat>
+        </BandStats>
+        {/* Bài đầu theo thứ tự mặc định (nổi bật, rồi mới nhất): có sẵn trong HTML, không đổi sau khi tải. */}
+        {posts[0] && (
+          <div className="mt-6">
+            <p className="text-meta text-muted-foreground">{posts[0].featured ? text.band.featured : text.band.latest}</p>
+            <p className="mt-1 line-clamp-2 text-subhead text-balance text-foreground wrap-anywhere">{posts[0].title}</p>
+            <Button asChild className="press mt-3">
+              <Link href={localePath(locale, `/posts/${posts[0].slug}/`)} prefetch={false}>
+                {text.band.read}
+                <ArrowRight data-icon="inline-end" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        )}
+      </HubBand>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1">{tabs}</div>
+        <div className="flex gap-2 sm:pb-1">
           <SearchInput {...searchProps} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} className="min-w-0 flex-1 sm:w-64 sm:flex-none" inputClassName="h-10 bg-card" />
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
             <SelectTrigger className="h-10 w-auto shrink-0 bg-card" aria-label={text.sort}>
@@ -125,7 +169,6 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
           </Select>
         </div>
       </div>
-      {tabs}
 
       <div className="mt-6 flex items-start gap-2">
         <nav aria-label={text.stage} className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">

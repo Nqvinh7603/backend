@@ -20,7 +20,7 @@ export default async function NotebookIndexPage({ params }: PageProps<"/[lang]/n
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   return (
-    <PageBody className="max-w-[72rem]">
+    <PageBody className="max-w-[80rem]">
       <NotebookIndex locale={lang} />
     </PageBody>
   );
