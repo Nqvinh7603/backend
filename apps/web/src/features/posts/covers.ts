@@ -2,8 +2,9 @@
 // dùng chung cho scripts/build-post-covers.mjs (vẽ SVG/PNG) và cho test. Đổi luật ở đây rồi chạy lại script.
 
 // Màu nền theo chặng: đậm đủ để chữ trắng đạt ≥ 4.5:1, mỗi chặng một sắc khác nhau (không tím, theo DESIGN.md).
-export type CoverMotif = "code" | "tree" | "rings" | "table" | "pipeline" | "network" | "layers";
-export type CoverTheme = { bg: string; motif: CoverMotif };
+export type CoverMotif = "code" | "tree" | "rings" | "table" | "pipeline" | "network" | "layers" | "checks" | "regions" | "loop";
+// accent: màu nét hoạ tiết, ô nhãn và bóng ô logo (họ Cloud: cam trên nền mực). Không có thì nét trắng mờ.
+export type CoverTheme = { bg: string; motif: CoverMotif; accent?: string };
 
 export const STAGE_THEMES: Record<string, CoverTheme> = {
   "java-basics": { bg: "#c2410c", motif: "code" },
@@ -29,6 +30,33 @@ export const AREA_THEMES: Record<string, CoverTheme> = {
   messaging: { bg: "#155e75", motif: "pipeline" },
 };
 
+// Họ chủ đề cho bài ngoài lộ trình (không có chặng): mỗi họ một sắc nền + hoạ tiết sơ đồ riêng + nhãn, để không bài nào
+// rơi về nền xám "Bài viết". Dò từ khoá trong slug rồi tag; thứ tự là độ ưu tiên. Chữ trắng trên mọi nền ≥ 4.5:1.
+export type CoverFamily = { id: string; theme: CoverTheme; label: { vi: string; en: string } };
+const FAMILIES: [RegExp, CoverFamily][] = [
+  [/automation-test|selenium|flaky|testng|playwright|cypress|cucumber|rest-assured/, { id: "testing", theme: { bg: "#166534", motif: "checks", accent: "#86efac" }, label: { vi: "Automation Test", en: "Automation Test" } }],
+  [/(^|[\s-])aws([\s-]|$)|(^|[\s-])ec2([\s-]|$)|(^|[\s-])s3([\s-]|$)|terraform|disaster-recovery/, { id: "cloud", theme: { bg: "#232f3e", motif: "regions", accent: "#ff9900" }, label: { vi: "AWS & Cloud", en: "AWS & Cloud" } }],
+  [/postgres|mysql|backup/, { id: "database", theme: { ...STAGE_THEMES.database }, label: { vi: "Database", en: "Database" } }],
+];
+// Khu vực → họ khi slug/tag không khớp họ nào ở trên.
+const AREA_FAMILIES: Record<string, CoverFamily> = {
+  "devops-tooling": { id: "devops", theme: { bg: "#334e7a", motif: "loop", accent: "#93c5fd" }, label: { vi: "DevOps", en: "DevOps" } },
+  spring: { id: "spring", theme: { ...STAGE_THEMES.spring }, label: { vi: "Spring", en: "Spring" } },
+  "system-design": { id: "system-design", theme: { ...STAGE_THEMES["system-design"] }, label: { vi: "System Design", en: "System Design" } },
+  database: { id: "database", theme: { ...STAGE_THEMES.database }, label: { vi: "Database", en: "Database" } },
+  "java-core": { id: "java", theme: { ...STAGE_THEMES["advanced-java"] }, label: { vi: "Java", en: "Java" } },
+  concurrency: { id: "java", theme: { ...STAGE_THEMES["advanced-java"] }, label: { vi: "Concurrency", en: "Concurrency" } },
+  "oop-design": { id: "design", theme: { ...STAGE_THEMES["java-basics"] }, label: { vi: "OOP & Thiết kế", en: "OOP & Design" } },
+  dsa: { id: "dsa", theme: { ...STAGE_THEMES.dsa }, label: { vi: "Thuật toán", en: "Algorithms" } },
+  "api-web": { id: "api", theme: { ...STAGE_THEMES.spring }, label: { vi: "Web & API", en: "Web & API" } },
+  security: { id: "security", theme: { ...STAGE_THEMES["senior-skills"] }, label: { vi: "Security", en: "Security" } },
+};
+
+export function coverFamily(slug: string, tags: string[], area: string | undefined): CoverFamily | undefined {
+  for (const haystack of [slug, tags.join(" ")]) for (const [pattern, family] of FAMILIES) if (pattern.test(haystack)) return family;
+  return area ? AREA_FAMILIES[area] : undefined;
+}
+
 export function postCoverTheme(stageId: string | undefined, area: string | undefined): CoverTheme {
   return (area && AREA_THEMES[area]) || coverTheme(stageId);
 }
@@ -40,6 +68,10 @@ const KEYWORD_ICONS: [RegExp, string][] = [
   [/rabbitmq|message-broker|giao-tiep-realtime/, "si:rabbitmq"],
   [/elasticsearch/, "si:elasticsearch"],
   [/elk|logging|structured-log/, "si:elastic"],
+  [/selenium|automation-test|flaky/, "si:selenium"],
+  [/terraform/, "si:terraform"],
+  [/gitlab/, "si:gitlab"],
+  [/gitops|argo/, "si:argo"],
   [/kubernetes|k8s|chien-luoc-deploy|twelve-factor/, "si:kubernetes"],
   [/docker/, "si:docker"],
   [/ci-cd|github-actions/, "si:githubactions"],
@@ -85,6 +117,9 @@ const KEYWORD_ICONS: [RegExp, string][] = [
   [/spring|(^|[\s-])ioc([\s-]|$)|(^|[\s-])aop([\s-]|$)/, "si:springboot"],
   [/cay-va-heap|do-thi/, "lucide:network"],
   [/generics|lambda|stream|reflection|annotation|record|sealed/, "lucide:braces"],
+  // AWS không có trong Simple Icons (gỡ theo yêu cầu thương hiệu), nên dùng hình nét; họ Cloud mang màu cam.
+  [/(^|[\s-])ec2([\s-]|$)/, "lucide:server"],
+  [/(^|[\s-])aws([\s-]|$)|disaster-recovery|(^|[\s-])s3([\s-]|$)/, "lucide:cloud"],
 ];
 
 const STAGE_ICONS: Record<string, string> = {
@@ -110,6 +145,47 @@ export function pickCoverIcon(slug: string, tags: string[], stageId: string | un
     for (const [pattern, icon] of KEYWORD_ICONS) if (pattern.test(haystack)) return icon;
   }
   return stageCoverIcon(stageId);
+}
+
+// Logo phụ (ô nhỏ dưới ô chính): tag → Simple Icons slug. Chỉ logo thật, tối đa 2, khác logo chính.
+const TAG_LOGOS: Record<string, string> = {
+  java: "openjdk", jvm: "openjdk", selenium: "selenium", junit: "junit5", "junit-5": "junit5", junit5: "junit5", mockito: "junit5", cucumber: "cucumber", jenkins: "jenkins",
+  docker: "docker", "docker-compose": "docker", kubernetes: "kubernetes", helm: "helm", "gitlab-ci": "gitlab", "argo-cd": "argo", terraform: "terraform",
+  "github-actions": "githubactions", nginx: "nginx", linux: "linux", git: "git", prometheus: "prometheus", grafana: "grafana", opentelemetry: "opentelemetry",
+  "spring-boot": "springboot", spring: "springboot", "spring-security": "springsecurity", hibernate: "hibernate", jpa: "hibernate",
+  postgresql: "postgresql", postgres: "postgresql", mysql: "mysql", mongodb: "mongodb", redis: "redis", elasticsearch: "elasticsearch",
+  kafka: "apachekafka", rabbitmq: "rabbitmq", jwt: "jsonwebtokens", openapi: "openapiinitiative", swagger: "swagger", postman: "postman", gradle: "gradle", jmeter: "apachejmeter",
+};
+
+export function coverLogos(tags: string[], mainIcon: string, max = 2): string[] {
+  const out: string[] = [];
+  for (const tag of tags) {
+    const key = tag.toLowerCase();
+    // hasOwn: tag "constructor" không được trúng Object.prototype.
+    const slug = Object.hasOwn(TAG_LOGOS, key) ? TAG_LOGOS[key] : undefined;
+    if (slug && `si:${slug}` !== mainIcon && !out.includes(`si:${slug}`)) out.push(`si:${slug}`);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+// Hạt giống theo slug (FNV-1a): biến thể hoạ tiết và độ đậm nền, để các bài cùng họ trên lưới không như bản sao.
+export function coverSeed(slug: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < slug.length; i++) hash = Math.imul(hash ^ slug.charCodeAt(i), 0x01000193);
+  return hash >>> 0;
+}
+
+// Mọi quyết định bìa của một bài, một chỗ: script vẽ theo nó, test bắt bài rơi về bìa chung (nền xám + sách mở + "Bài viết").
+export type PostCoverSpec = { theme: CoverTheme; family?: CoverFamily; icon: string; logos: string[]; seed: number; fallback: boolean };
+export function resolvePostCover(input: { slug: string; tags?: string[]; stageId?: string; area?: string; coverIcon?: string }): PostCoverSpec {
+  const tags = input.tags ?? [];
+  const areaTheme = input.area ? AREA_THEMES[input.area] : undefined;
+  const family = !areaTheme && !input.stageId ? coverFamily(input.slug, tags, input.area) : undefined;
+  const theme = areaTheme ?? (input.stageId ? STAGE_THEMES[input.stageId] : undefined) ?? family?.theme ?? DEFAULT_THEME;
+  const icon = pickCoverIcon(input.slug, tags, input.stageId, input.coverIcon);
+  const fallback = theme === DEFAULT_THEME || icon === "lucide:book-open";
+  return { theme, family, icon, logos: coverLogos(tags, icon), seed: coverSeed(input.slug), fallback };
 }
 
 // Chữ trên bìa. Tiêu đề bài thường là "Đầu: phần sau". Đầu dùng chung cho nhiều bài ("Java cơ bản", "ORM và JPA")

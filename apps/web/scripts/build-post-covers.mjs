@@ -22,7 +22,7 @@ import opentype from "opentype.js";
 import sharp from "sharp";
 import * as simpleIcons from "simple-icons";
 import { stages } from "../../../src/data/roadmap.ts";
-import { AREA_THEMES, STAGE_THEMES, balanceLines, coverText, coverTheme, pickCoverIcon, postCoverTheme, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
+import { AREA_THEMES, STAGE_THEMES, balanceLines, coverText, coverTheme, resolvePostCover, sharedHeads, shortenCandidates, stageCoverIcon } from "../src/features/posts/covers.ts";
 import { areaNames } from "../../../src/lib/taxonomy.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -163,6 +163,33 @@ const MOTIFS = {
     for (let i = 0; i < 3; i++) out.push(`<rect x="${680 + i * 40}" y="${80 + i * 40}" width="440" height="220" fill="none"/>`);
     return out.join("");
   },
+  // Họ Automation Test: danh sách ca kiểm thử, ô tích và một ca hỏng (flaky).
+  checks: () => {
+    const widths = [300, 240, 330, 200, 280, 230, 310];
+    return widths
+      .map((width, i) => {
+        const y = 70 + i * 72;
+        const mark = i === 3 ? `<path d="M712 ${y + 8} l20 20 m0 -20 l-20 20" fill="none" stroke-width="5"/>` : `<path d="M710 ${y + 18} l8 9 l16 -18" fill="none" stroke-width="5"/>`;
+        return `<rect x="700" y="${y}" width="44" height="36" fill="none"/>${mark}<rect x="770" y="${y + 11}" width="${width}" height="14"/>`;
+      })
+      .join("");
+  },
+  // Họ Cloud: hai vùng sẵn sàng (AZ) nét đứt, mỗi vùng ba máy, cân bằng tải phía trên nối xuống.
+  regions: () => {
+    const out = [`<circle cx="935" cy="80" r="26"/>`];
+    for (const ax of [660, 950]) {
+      out.push(`<rect x="${ax}" y="170" width="240" height="380" fill="none" stroke-dasharray="14 12"/>`);
+      for (let i = 0; i < 3; i++) out.push(`<rect x="${ax + 70}" y="${210 + i * 110}" width="100" height="70"/>`);
+      out.push(`<line x1="935" y1="106" x2="${ax + 120}" y2="210" fill="none"/>`);
+    }
+    return out.join("");
+  },
+  // Họ DevOps: vòng lặp build, deploy, giám sát (hình số 8), các trạm trên vòng.
+  loop: () => {
+    const loop = (cx, cy, rx, ry) => `<path d="M${cx} ${cy} C${cx + rx * 0.55} ${cy - ry} ${cx + rx} ${cy - ry} ${cx + rx} ${cy} C${cx + rx} ${cy + ry} ${cx + rx * 0.55} ${cy + ry} ${cx} ${cy} C${cx - rx * 0.55} ${cy - ry} ${cx - rx} ${cy - ry} ${cx - rx} ${cy} C${cx - rx} ${cy + ry} ${cx - rx * 0.55} ${cy + ry} ${cx} ${cy} Z" fill="none"/>`;
+    const stations = [[740, 315], [1180, 315], [860, 190], [1060, 440], [1060, 190], [860, 440]];
+    return loop(960, 315, 220, 170) + `<g stroke-dasharray="8 14">${loop(960, 315, 260, 230)}</g>` + stations.map(([x, y]) => `<rect x="${x - 18}" y="${y - 18}" width="36" height="36"/>`).join("");
+  },
   network: () => {
     const nodes = [[720, 110], [880, 70], [1080, 120], [760, 300], [980, 260], [1160, 330], [700, 500], [900, 470], [1100, 520]];
     const edges = [[0, 1], [1, 2], [0, 3], [1, 4], [2, 4], [2, 5], [3, 4], [4, 5], [3, 6], [3, 7], [4, 7], [5, 8], [7, 8], [6, 7]];
@@ -203,13 +230,15 @@ function layoutLine(text, size, weight, maxLines) {
   return undefined;
 }
 
-function renderCover({ text, label, icon, theme, brand }) {
+function renderCover({ text, label, icon, theme, brand, logos = [], seed = 0 }) {
   const defs = new Map();
+  // Biến thể theo slug: nền đậm thêm 0–9% (chữ trắng chỉ tương phản hơn), hoạ tiết lật / dời.
+  const bg = mix(theme.bg, "#000000", 1 - ((seed >>> 2) % 4) * 0.03);
   const deep = mix(theme.bg, "#000000", 0.62);
   const parts = [];
 
-  // Chặng: ô vuông nhỏ + tên, góc trên trái.
-  parts.push(`<rect x="${TEXT_X}" y="72" width="14" height="14" fill="#ffffff" fill-opacity="0.9"/>`);
+  // Chặng / họ: ô vuông nhỏ + tên, góc trên trái.
+  parts.push(`<rect x="${TEXT_X}" y="72" width="14" height="14" fill="${theme.accent ?? "#ffffff"}" fill-opacity="0.9"/>`);
   parts.push(textRun(defs, label, TEXT_X + 28, 87, 24, 600, "#ffffff", 0.82));
 
   const main = layoutMain(text.main);
@@ -242,17 +271,31 @@ function renderCover({ text, label, icon, theme, brand }) {
   // Ô logo: vuông trắng, bóng cứng lệch 14px (không bóng mờ).
   const tile = 300;
   const tx = 828;
-  const ty = 165;
-  const tileParts = `<rect x="${tx + 14}" y="${ty + 14}" width="${tile}" height="${tile}" fill="${deep}" fill-opacity="0.55"/><rect x="${tx}" y="${ty}" width="${tile}" height="${tile}" fill="#ffffff"/>${iconMarkup(icon, theme.bg, tx + 60, ty + 60, tile - 120)}`;
+  // Có logo phụ thì ô chính nhích lên, các ô nhỏ (100px) xếp dưới, căn phải với ô chính.
+  const ty = logos.length ? 120 : 165;
+  const shadow = theme.accent ? `fill="${theme.accent}" fill-opacity="0.85"` : `fill="${deep}" fill-opacity="0.55"`;
+  let tileParts = `<rect x="${tx + 14}" y="${ty + 14}" width="${tile}" height="${tile}" ${shadow}/><rect x="${tx}" y="${ty}" width="${tile}" height="${tile}" fill="#ffffff"/>${iconMarkup(icon, theme.bg, tx + 60, ty + 60, tile - 120)}`;
+  const chip = 100;
+  logos.forEach((logo, i) => {
+    const cx = tx + tile - chip - i * (chip + 18);
+    const cy = ty + tile + 28;
+    tileParts += `<rect x="${cx + 8}" y="${cy + 8}" width="${chip}" height="${chip}" ${shadow}/><rect x="${cx}" y="${cy}" width="${chip}" height="${chip}" fill="#ffffff"/>${iconMarkup(logo, theme.bg, cx + 20, cy + 20, chip - 40)}`;
+  });
 
   const glyphDefs = [...defs.values()].filter(Boolean).join("");
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${glyphDefs}${DOTS}</defs>${background(theme)}${tileParts}${parts.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><defs>${glyphDefs}${DOTS}</defs>${background({ ...theme, bg }, seed % 4)}${tileParts}${parts.join("")}</svg>`;
 }
 
 // Nền bìa: màu chặng + lưới chấm + hoạ tiết nét trắng mờ (nửa phải). Bìa bài viết và nền bìa thẻ nhóm Phỏng vấn dùng chung.
 const DOTS = `<pattern id="d" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#ffffff" fill-opacity="0.09"/></pattern>`;
-function background(theme) {
-  return `<rect width="${W}" height="${H}" fill="${theme.bg}"/><rect width="${W}" height="${H}" fill="url(#d)"/><g stroke="#ffffff" stroke-opacity="0.13" stroke-width="3" fill="#ffffff" fill-opacity="0.07">${MOTIFS[theme.motif]()}</g>`;
+// variant 0 nguyên bản, 1 lật dọc, 2 dời trái-xuống, 3 lật + dời phải-lên (hoạ tiết vẫn ở nửa phải).
+const VARIANTS = ["", "matrix(1 0 0 -1 0 630)", "translate(-40 26)", "matrix(1 0 0 -1 34 606)"];
+function background(theme, variant = 0) {
+  const stroke = theme.accent ? `stroke="${theme.accent}" stroke-opacity="0.3" fill="${theme.accent}" fill-opacity="0.1"` : `stroke="#ffffff" stroke-opacity="0.13" fill="#ffffff" fill-opacity="0.07"`;
+  // Dấu tích lật ngược thành dấu mũ: hoạ tiết checks chỉ dời, không lật.
+  const chosen = theme.motif === "checks" ? ["", "translate(-30 20)", "translate(-40 26)", "translate(24 -18)"][variant] : VARIANTS[variant];
+  const transform = chosen ? ` transform="${chosen}"` : "";
+  return `<rect width="${W}" height="${H}" fill="${theme.bg}"/><rect width="${W}" height="${H}" fill="url(#d)"/><g ${stroke} stroke-width="3"${transform}>${MOTIFS[theme.motif]()}</g>`;
 }
 
 // Nền không chữ, không ô logo (public/covers/backdrops/<chặng>.svg): bìa thẻ nhóm trang Phỏng vấn đặt ô logo HTML lên trên
@@ -265,8 +308,8 @@ function renderBackdrop(theme) {
 const stageByPost = new Map();
 for (const stage of stages) for (const node of stage.nodes) for (const slug of node.posts) if (!stageByPost.has(slug)) stageByPost.set(slug, stage);
 const stageLabel = (stage, locale) => (stage ? stage.title[locale].replace(/^\d+\.\s*/, "") : locale === "vi" ? "Bài viết" : "Article");
-// Khu vực có bìa riêng (AREA_THEMES) thì dòng nhỏ là tên khu vực thay cho tên chặng.
-const coverLabel = (stage, area, locale) => (area && AREA_THEMES[area] && areaNames[area] ? areaNames[area][locale] : stageLabel(stage, locale));
+// Khu vực có bìa riêng (AREA_THEMES) thì dòng nhỏ là tên khu vực thay cho tên chặng; bài ngoài lộ trình lấy tên họ chủ đề.
+const coverLabel = (stage, area, family, locale) => (area && AREA_THEMES[area] && areaNames[area] ? areaNames[area][locale] : !stage && family ? family.label[locale] : stageLabel(stage, locale));
 
 function readPosts(locale) {
   const dir = join(CONTENT, locale);
@@ -305,12 +348,15 @@ for (const locale of LOCALES) {
       mkdirSync(dirname(pngPath), { recursive: true });
       await sharp(join(PUBLIC, "covers", override)).resize(W, H, { fit: "cover" }).png({ compressionLevel: 9 }).toFile(pngPath);
     } else {
+      const spec = resolvePostCover({ slug: post.slug, tags: post.data.tags, stageId: stage?.id, area: post.data.area, coverIcon: post.data.coverIcon });
       const svg = renderCover({
         text: coverText(String(post.data.title), shared),
-        label: coverLabel(stage, post.data.area, locale),
-        icon: await loadIcon(pickCoverIcon(post.slug, post.data.tags ?? [], stage?.id, post.data.coverIcon)),
-        theme: postCoverTheme(stage?.id, post.data.area),
+        label: coverLabel(stage, post.data.area, spec.family, locale),
+        icon: await loadIcon(spec.icon),
+        theme: spec.theme,
         brand: BRAND[locale],
+        logos: spec.logos,
+        seed: spec.seed,
       });
       await write(svg, svgPath, pngPath);
       svgBytes += statSync(svgPath).size;
