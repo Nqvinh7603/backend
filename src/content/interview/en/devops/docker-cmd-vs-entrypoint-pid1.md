@@ -60,4 +60,5 @@ exec java $JAVA_OPTS -jar /app/app.jar   # exec: java becomes PID 1
 
 - **How do you override ENTRYPOINT at run time?** `docker run --entrypoint sh img`.
 - **What does exit code 143 mean?** The app stopped after SIGTERM, as expected.
+- **What else does shell form cost?** A shell-form `ENTRYPOINT` ignores `CMD` and `docker run` arguments; and every deploy waits the full 10 seconds for the kill.
 - **Trap:** "`server.shutdown=graceful` is enough." If the signal never reaches the JVM, that setting never runs.

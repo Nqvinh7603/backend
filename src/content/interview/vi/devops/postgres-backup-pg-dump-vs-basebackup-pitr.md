@@ -50,7 +50,7 @@ pg_dumpall --globals-only > roles.sql   # role và quyền, dump không có
 
 - Bật `archive_mode = on`, `archive_command` đẩy từng file WAL lên S3.
 - Định kỳ `pg_basebackup -D /backup -Ft -z -X stream`.
-- Khôi phục: giải nén base backup, đặt `restore_command` và `recovery_target_time = '... 10:41:00'`, tạo file `recovery.signal`, khởi động.
+- Khôi phục: giải nén base backup, đặt `restore_command` và `recovery_target_time = '... 10:41:00'`, tạo file `recovery.signal`, khởi động. Tới mốc, Postgres mặc định tạm dừng (`pause`) cho bạn kiểm dữ liệu; đặt `recovery_target_action = 'promote'` để mở ghi.
 
 ## 3. Trên RDS thì sao?
 
@@ -62,4 +62,5 @@ pg_dumpall --globals-only > roles.sql   # role và quyền, dump không có
 
 - **Đo RPO?** Bằng khoảng cách giữa hai file WAL được archive; đặt `archive_timeout` (ví dụ 60 giây).
 - **Lỗ hổng trong chuỗi WAL?** Không phát lại qua được; cảnh báo khi `archive_command` lỗi (`pg_stat_archiver`).
+- **PITR đè lên production luôn?** Không: khôi phục ra instance riêng, lấy phần bị xoá chép về. Đưa cả production về 10:41 là mất mọi ghi hợp lệ sau đó.
 - **Bẫy:** chép thư mục data bằng `cp` khi Postgres đang chạy, được bản hỏng.

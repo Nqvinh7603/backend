@@ -65,10 +65,11 @@ git reset --hard HEAD@{2}  # quay về đó, hoặc
 git branch rescue a1b2c3d  # dựng lại branch bị xoá nhầm
 ```
 
-Reflog **chỉ có ở máy bạn**, giữ khoảng 30–90 ngày. Sửa đổi **chưa từng commit** mà bị `reset --hard` thì không cứu được.
+Reflog **chỉ có ở máy bạn**, giữ khoảng 30–90 ngày. Sửa đổi **chưa từng `add` hay commit** mà bị `reset --hard` thì không cứu được.
 
 ## Câu hỏi nối tiếp
 
 - **Tìm commit gây lỗi trong 500 commit?** `git bisect`, khoảng 9 bước nhờ chia đôi.
-- **Chép commit sang nhánh khác?** Dùng `cherry-pick`, xem câu [Git cherry-pick dùng thế nào](/interview/devops/git-cherry-pick-usage/).
+- **Chép commit sang nhánh khác?** Dùng `cherry-pick`, xem câu [Git cherry-pick dùng thế nào](https://steelreed.com/interview/devops/git-cherry-pick-usage/).
+- **Revert một merge commit?** `git revert -m 1 <merge>`. Sau này muốn merge lại nhánh đó thì phải revert chính commit revert trước, nếu không Git coi các commit ấy đã có rồi.
 - **Bẫy:** "`reset --hard` xoá commit vĩnh viễn ngay." Commit vẫn nằm trong reflog một thời gian.

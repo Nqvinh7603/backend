@@ -34,14 +34,14 @@ quiz:
 
 1. cron is simple and fine for small jobs.
 2. Timers give logs, catch-up and no overlap.
-3. Linux cron has 5 fields; Spring cron has 6.
+3. Either way, a failed job must raise an alert.
 
 ## 1. What does a cron line look like?
 
 Like a phone alarm: it rings at the set time, and if the phone is off you miss it.
 
 ```bash
-# min hour day month weekday  command
+# min hour day month weekday  command    (host timezone; a % in the command must be written \%)
 0 2 * * * flock -n /tmp/backup.lock /opt/scripts/backup.sh >> /var/log/backup.log 2>&1
 ```
 
@@ -65,10 +65,11 @@ Turn it on with `systemctl enable --now backup.timer`; see the schedule with `sy
 
 - Small job where one missed run is fine: **cron**.
 - Backups and jobs that must run, with logs and failure alerts: **timer**.
-- Jobs that are app logic (reminder emails): `@Scheduled` in the app, see [scheduling in Spring](/en/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
+- Jobs that are app logic (reminder emails): `@Scheduled` in the app, see [scheduling in Spring](https://steelreed.com/en/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
 
 ## Follow-up questions
 
 - **The app runs 3 instances: how often does `@Scheduled` fire?** Three times; add a lock (ShedLock) or move it to cron on one host.
 - **How do you learn a job failed?** `OnFailure=` in the service triggers an alert script, or ping a heartbeat service.
+- **Ten hosts all firing at 02:00 and choking the DB?** Timers have `RandomizedDelaySec=` to spread the start; with cron, add a random `sleep` at the top of the script.
 - **Trap:** forgetting `2>&1`, so the cron script's errors vanish and nobody notices the backup failing for weeks.

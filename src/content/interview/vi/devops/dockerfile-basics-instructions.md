@@ -77,4 +77,5 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 - **`EXPOSE` có mở cổng ra host không?** Không, chỉ là ghi chú; mở bằng `-p`.
 - **Xoá file ở lệnh sau có làm image nhỏ đi?** Không; tải, dùng, xoá phải nằm trong cùng một `RUN`.
+- **Cần token lúc build (repo Maven riêng)?** `RUN --mount=type=secret`; `ARG` và `ENV` còn lại trong `docker history`.
 - **Bẫy:** "Đặt `COPY . .` lên đầu cho gọn." Sửa một dòng code là mọi bước sau, kể cả tải thư viện, chạy lại.

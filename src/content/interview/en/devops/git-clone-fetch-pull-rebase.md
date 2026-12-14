@@ -64,10 +64,11 @@ pull:           A ─ B ─ C ─ M     (M: merge commit)
 pull --rebase:  A ─ B ─ C ─ D'    (D replayed on C, new hash)
 ```
 
-Set `git config --global pull.rebase true` for personal branches.
+Set `git config --global pull.rebase true` for personal branches. Without that setting, once both sides have diverged, recent Git (since about 2.33) no longer merges silently: `git pull` stops and makes you choose `--rebase`, `--no-rebase` or `--ff-only`.
 
 ## Follow-up questions
 
 - **`origin/main` versus `main`?** `origin/main` is a snapshot of the remote branch at the last fetch; `main` is your branch.
-- **Faster clones of big repos in CI?** `--depth 1` fetches only the latest commit.
+- **Faster clones of big repos in CI?** `--depth 1` fetches only the latest commit. The cost: `git describe`, tag-based versions and diffs against `main` lack history; use `--filter=blob:none` there.
+- **`pull` says it would overwrite your local changes?** Git stops before touching the files; commit or `git stash` first, or run `git pull --rebase --autostash`.
 - **Trap:** "`pull --rebase` is safe on any branch." It rewrites unpushed commits; don't rebase commits others depend on.

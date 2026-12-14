@@ -68,5 +68,6 @@ The chosen commit may **depend on earlier commits** the target branch lacks. The
 ## Follow-up questions
 
 - **Just merge `main` into release?** No; that drags in every unreleased feature.
-- **Check whether a commit was picked?** `git cherry -v release/2.3 main` lists commits with no equivalent yet.
+- **Check whether a commit was picked?** `git cherry -v release/2.3 main`: `+` lines are `main` commits with no equivalent on release yet, `-` lines already have one.
+- **Picking a merge commit?** You must name the parent with `-m 1`; picking the original commits is usually clearer.
 - **Trap:** "Cherry-pick moves a commit to another branch." It **copies**; the original stays where it was.

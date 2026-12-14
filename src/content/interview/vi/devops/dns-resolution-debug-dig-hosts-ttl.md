@@ -54,7 +54,7 @@ dig +trace api.example.com              # đi từ root xuống
 - **`/etc/hosts`**: dòng ai đó thêm lúc test rồi quên.
 - **Cache máy**: `resolvectl flush-caches` trên Ubuntu.
 - **Resolver bên ngoài**: không xoá được, chờ hết TTL (cột thứ hai trong kết quả `dig`).
-- **JVM**: tự cache DNS; app chạy lâu có thể cần restart hoặc chỉnh `networkaddress.cache.ttl`.
+- **JVM**: mặc định chỉ cache 30 giây (`networkaddress.cache.ttl`). Thủ phạm thường là **connection pool** hay keep-alive còn giữ kết nối tới IP cũ: đặt max lifetime hoặc restart app.
 
 ## 3. Domain không phân giải được?
 

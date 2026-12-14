@@ -62,5 +62,6 @@ Lợi ích: đọc `git log` hiểu ngay, công cụ tự sinh changelog và tă
 ## Câu hỏi nối tiếp
 
 - **`main` đi trước nhánh của bạn?** Kéo `main` vào nhánh (merge hoặc rebase), giải conflict, chạy test lại.
-- **Squash khi merge?** Hợp khi commit trong nhánh lặt vặt; PR thành đúng một commit trên `main`.
+- **Squash khi merge?** Hợp khi commit trong nhánh lặt vặt; PR thành đúng một commit trên `main`. Đổi lại mất các bước lẻ, `git bisect` chỉ ra tới mức PR.
+- **PR 2.000 dòng, hai ngày chưa ai review xong?** Tách thành các PR nhỏ nối tiếp nhau, mỗi PR một ý; PR to hay được duyệt qua loa và lọt lỗi.
 - **Bẫy:** "Một commit cuối ngày 'update code' cho mọi thay đổi." Không review và không revert riêng từng phần được.

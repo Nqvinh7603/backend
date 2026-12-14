@@ -60,4 +60,5 @@ exec java $JAVA_OPTS -jar /app/app.jar   # exec: java thành PID 1
 
 - **Ghi đè ENTRYPOINT lúc chạy thế nào?** `docker run --entrypoint sh img`.
 - **Exit code 143 nghĩa là gì?** App tắt sau SIGTERM, đúng như mong đợi.
+- **Dạng shell còn mất gì nữa?** `ENTRYPOINT` dạng shell bỏ qua `CMD` và tham số của `docker run`; và mỗi lần deploy phải chờ đủ 10 giây mới bị kill.
 - **Bẫy:** "Có `server.shutdown=graceful` là đủ." Tín hiệu không tới JVM thì cấu hình đó không bao giờ chạy.

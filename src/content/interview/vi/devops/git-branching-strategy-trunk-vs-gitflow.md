@@ -66,4 +66,5 @@ Chọn theo **cách phát hành**, không theo sở thích.
 
 - **Tính năng làm 3 tuần?** Chia nhỏ, merge liên tục sau feature flag, không giữ nhánh dài.
 - **Hotfix trong trunk-based?** Sửa trên `main` rồi deploy; có nhánh release thì cherry-pick xuống.
+- **Feature flag có giá gì?** Flag cũ không gỡ thành nợ: thêm nhánh code, tổ hợp bật/tắt không ai test hết. Gỡ flag ngay khi đã bật cho 100%.
 - **Bẫy:** "Trunk-based là push thẳng lên `main` không review." Vẫn có PR ngắn và CI bắt buộc.

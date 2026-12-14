@@ -64,4 +64,5 @@ Giống chìa khoá nhà: một chìa trong túi, một ở ngăn kéo, một g�
 
 - **Snapshot EBS đủ chưa?** Chưa: cùng tài khoản, cùng region; chép thêm sang nơi khác.
 - **Mã hoá backup?** Có; và giữ khoá ở chỗ khác, mất khoá là mất backup.
+- **Có replica rồi còn cần backup?** Cần: `DELETE` nhầm được chép sang replica trong vài giây. Replica chống hỏng máy, không chống lỗi người.
 - **Bẫy:** job backup báo "thành công" nhiều tháng, ngày cần restore mới biết file rỗng hoặc thiếu bảng.

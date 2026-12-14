@@ -46,7 +46,7 @@ systemctl list-timers | grep certbot   # the renewal timer is there
 sudo certbot renew --dry-run           # rehearse a renewal
 ```
 
-certbot edits the 443 `server` block and adds a port-80 block with `return 301 https://$host$request_uri;`.
+certbot edits the 443 `server` block and adds a port-80 block with `return 301 https://$host$request_uri;`. Let's Encrypt has announced lifetimes dropping to 64 days (Feb 2027) and then 45 days (Feb 2028), so renewal has to be automatic.
 
 ## 2. Is Caddy simpler?
 
@@ -65,10 +65,11 @@ Caddy issues, renews and redirects on its own. The cost: fewer people know it th
 
 - `curl -I http://api.example.com` returns `301` to `https://`.
 - `openssl s_client -connect api.example.com:443 -servername api.example.com` shows the expiry date.
-- Spring Boot reads `X-Forwarded-Proto`, see [Nginx in front of Spring Boot](/en/interview/devops/nginx-in-front-of-spring-boot/).
+- Spring Boot reads `X-Forwarded-Proto`, see [Nginx in front of Spring Boot](https://steelreed.com/en/interview/devops/nginx-in-front-of-spring-boot/).
 
 ## Follow-up questions
 
 - **Wildcard `*.example.com`?** Needs DNS-01 validation (a TXT record); HTTP-01 cannot do it.
 - **Blocked after many attempts?** Let's Encrypt rate-limits issuance; rehearse with `--staging` first.
+- **Renewed, yet browsers still say expired?** Nginx still holds the old certificate in memory. If you issued with `certonly`, add `--deploy-hook "systemctl reload nginx"`.
 - **Trap:** closing port 80 "for safety", and the certificate expires three months later.

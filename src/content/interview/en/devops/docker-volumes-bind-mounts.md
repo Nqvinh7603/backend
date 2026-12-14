@@ -50,6 +50,7 @@ Like a hotel room versus a luggage locker: things left in the room (container) a
 
 ```bash
 docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
+# postgres 17 and older mount /var/lib/postgresql/data; 18+ uses /var/lib/postgresql (the wrong path loses data)
 docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```
 
@@ -66,4 +67,5 @@ docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app  
 
 - **Backing up a PostgreSQL volume?** Use `pg_dump`; copying raw files while the DB runs can give a broken copy.
 - **Two containers sharing one volume?** Possible, but two PostgreSQL servers on one data folder will corrupt it.
+- **Permission denied on a bind mount?** The UID running in the container differs from the folder's owner on the host; `chown` the folder to that UID.
 - **Trap:** "`docker compose down` loses DB data." Only `down -v` deletes volumes; but a wrong mount path can still lose data.

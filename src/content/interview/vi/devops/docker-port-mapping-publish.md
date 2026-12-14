@@ -57,11 +57,12 @@ docker run -p 9000:8080 app             # host 9000 → container 8080
 ## 3. Publish cổng có rủi ro gì?
 
 - Mặc định bind **mọi địa chỉ** của host: chạy DB với `-p 5432:5432` trên VPS là **mở ra Internet**.
-- Docker tự ghi luật tường lửa riêng nên **ufw không chặn** được cổng đã publish.
+- Docker tự ghi luật tường lửa riêng nên **ufw không chặn** được cổng đã publish; muốn lọc thì thêm luật vào chain `DOCKER-USER`.
 - Chỉ publish thứ cần ra ngoài (reverse proxy 80/443); DB dùng network nội bộ, hoặc `127.0.0.1:5432:5432`.
 
 ## Câu hỏi nối tiếp
 
 - **Container gọi container có cần `-p`?** Không; cùng network thì gọi `db:5432` bằng cổng gốc.
 - **Trên Kubernetes thì sao?** Không dùng `-p`; dùng Service và Ingress.
+- **`-P` (chữ hoa) làm gì?** Publish mọi cổng `EXPOSE` ra cổng ngẫu nhiên của host; xem bằng `docker port`. Hợp chạy thử, không hợp production.
 - **Bẫy:** "Có `EXPOSE 8080` là gọi được từ ngoài." Không có `-p` thì không có gì được mở.

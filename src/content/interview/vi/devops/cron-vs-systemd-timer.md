@@ -34,14 +34,14 @@ quiz:
 
 1. cron đơn giản, hợp việc nhỏ.
 2. Timer có log, chạy bù, không chồng.
-3. Lịch cron Linux 5 trường, Spring 6.
+3. Dù chọn gì, job hỏng phải có cảnh báo.
 
 ## 1. Dòng cron trông thế nào?
 
 Giống báo thức điện thoại: đặt giờ là kêu, máy tắt thì lỡ luôn.
 
 ```bash
-# phút giờ ngày tháng thứ  lệnh
+# phút giờ ngày tháng thứ  lệnh    (giờ theo timezone của máy; ký tự % trong lệnh phải viết \%)
 0 2 * * * flock -n /tmp/backup.lock /opt/scripts/backup.sh >> /var/log/backup.log 2>&1
 ```
 
@@ -65,10 +65,11 @@ Bật bằng `systemctl enable --now backup.timer`, xem lịch bằng `systemctl
 
 - Việc nhỏ, lỡ một lần không sao: **cron**.
 - Backup, việc phải chạy đủ, cần log và cảnh báo khi lỗi: **timer**.
-- Việc thuộc logic app (gửi mail nhắc): `@Scheduled` trong app, xem [lập lịch trong Spring](/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
+- Việc thuộc logic app (gửi mail nhắc): `@Scheduled` trong app, xem [lập lịch trong Spring](https://steelreed.com/interview/spring-boot/spring-scheduled-cron-fixedrate-fixeddelay/).
 
 ## Câu hỏi nối tiếp
 
 - **App chạy 3 instance thì `@Scheduled` chạy mấy lần?** Ba lần; cần khoá (ShedLock) hoặc đưa ra cron một máy.
 - **Biết job hỏng thế nào?** `OnFailure=` trong service gọi script gửi cảnh báo, hoặc ping dịch vụ heartbeat.
+- **Mười máy cùng chạy job lúc 02:00 làm nghẽn DB?** Timer có `RandomizedDelaySec=` để rải giờ; cron thì tự thêm `sleep` ngẫu nhiên đầu script.
 - **Bẫy:** quên `2>&1`, lỗi của script cron biến mất, không ai biết backup hỏng mấy tuần.

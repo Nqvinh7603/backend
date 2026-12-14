@@ -72,10 +72,11 @@ WantedBy=multi-user.target
 | `systemctl status order-api` | running or not, last log lines |
 | `journalctl -u order-api -f --since "10 min ago"` | follow the logs |
 
-The full deploy (jar, Nginx, HTTPS) is in the post [Deploy Spring Boot to a Linux VPS](/en/posts/deploy-spring-boot-vps-systemd-nginx).
+The full deploy (jar, Nginx, HTTPS) is in the post [Deploy Spring Boot to a Linux VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx).
 
 ## Follow-up questions
 
-- **`Restart=always` or `on-failure`?** `on-failure`: after `systemctl stop` it stays stopped and only restarts when the app crashes.
+- **`Restart=always` or `on-failure`?** `on-failure` restarts only after an abnormal exit (non-zero code, SIGKILL, timeout); `always` also restarts after a clean exit 0. Neither restarts after `systemctl stop`.
+- **The app dies right at start because of bad config?** systemd retries every 5 seconds, forever: the default limit (5 starts in 10 seconds) is never reached. Read `journalctl -u`, and alert on the restart count.
 - **Where does the DB password go?** An `EnvironmentFile` with mode 600, never inline in `ExecStart`.
 - **Trap:** editing the unit and running `restart` without `daemon-reload`, so systemd keeps the old version.

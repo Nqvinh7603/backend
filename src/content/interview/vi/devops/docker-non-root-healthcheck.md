@@ -44,7 +44,7 @@ Giống phát thẻ nhân viên thay vì chìa khoá tổng: mất thẻ thì ch
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home app
 USER 10001                       # dùng số, Kubernetes kiểm được
-EXPOSE 8080                      # cổng dưới 1024 mới cần root
+EXPOSE 8080                      # cổng từ 1024 trở lên: user thường nghe được ở mọi runtime
 ```
 
 ## 2. Kubernetes khoá thêm gì?
@@ -67,4 +67,5 @@ Khi chạy bằng **Docker Compose**: `depends_on` với `condition: service_hea
 
 - **`readOnlyRootFilesystem` làm Spring Boot lỗi?** Tomcat cần ghi `/tmp`; mount `emptyDir` vào đó.
 - **Ép cả cluster chạy non-root?** Pod Security Admission mức `restricted` cho namespace.
+- **Container `unhealthy` thì Docker có restart không?** Không: Docker và Compose chỉ đổi trạng thái. Swarm, hoặc probe của Kubernetes, mới thay container.
 - **Bẫy:** "Container đã cô lập nên root bên trong vô hại." Lỗi kernel hay mount sai là root trong container thành root trên node.

@@ -54,7 +54,7 @@ dig +trace api.example.com              # walk down from the root
 - **`/etc/hosts`**: a line someone added for a test and forgot.
 - **Machine cache**: `resolvectl flush-caches` on Ubuntu.
 - **External resolver**: you cannot flush it; wait for the TTL (second column in `dig` output).
-- **JVM**: caches DNS itself; a long-running app may need a restart or a tuned `networkaddress.cache.ttl`.
+- **JVM**: caches for only 30 seconds by default (`networkaddress.cache.ttl`). The usual culprit is a **connection pool** or keep-alive still holding connections to the old IP: set a max lifetime or restart the app.
 
 ## 3. The domain does not resolve at all?
 

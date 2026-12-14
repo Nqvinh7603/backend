@@ -61,5 +61,6 @@ openssl s_client -connect api.example.com:443 -servername api.example.com -showc
 ## Câu hỏi nối tiếp
 
 - **Chặn hết hạn bất ngờ?** Uptime check đọc ngày `notAfter`, cảnh báo khi còn 14 ngày.
-- **Wildcard có phủ `a.b.example.com`?** Không: `*.example.com` chỉ phủ một cấp.
+- **Wildcard có phủ `a.b.example.com`?** Không: `*.example.com` chỉ phủ một cấp, và không phủ chính `example.com`.
+- **Đã gia hạn mà client vẫn nhận chứng chỉ cũ?** Nginx chưa reload, hoặc load balancer/CDN phía trước giữ bản khác. So `notAfter` của file trên đĩa với bản server trả về.
 - **Bẫy:** tắt kiểm chứng chỉ trong app (`-k`, trust-all) cho "chạy được"; lỗi chain vẫn còn, kẻ nghe lén vào được.

@@ -51,7 +51,7 @@ Giống quầy lễ tân và bếp: lễ tân tự đưa nước (file tĩnh), m
 
 1. `composer install --no-dev --optimize-autoloader`
 2. `php artisan migrate --force`
-3. `php artisan config:cache && php artisan route:cache`
+3. `php artisan config:cache && php artisan route:cache` (từ đây `env()` gọi ngoài file config trả `null`)
 4. `systemctl reload php8.3-fpm` (xoá OPcache), rồi `php artisan queue:restart`
 
 Thư mục `storage/` và `bootstrap/cache/` phải ghi được bởi user chạy FPM (`www-data`).
@@ -67,4 +67,5 @@ Thư mục `storage/` và `bootstrap/cache/` phải ghi được bởi user ch�
 
 - **502 hay 504?** 502: FPM không trả lời (chết, sai đường socket); 504: script chạy quá `fastcgi_read_timeout`.
 - **Chạy trong Docker?** Hai container `nginx` và `php-fpm` chung volume code, `fastcgi_pass php:9000`.
+- **Deploy kiểu đổi symlink `current` mà vẫn chạy code cũ?** OPcache nhớ theo đường dẫn; dùng `$realpath_root` trong Nginx, hoặc reload FPM sau mỗi lần đổi.
 - **Bẫy:** trỏ `root` vào thư mục gốc dự án, ai cũng tải được `/.env`.

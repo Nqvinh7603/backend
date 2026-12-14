@@ -34,7 +34,7 @@ flowchart TD
 **3 points to say:**
 
 1. No `latest` in production.
-2. Restart policy and healthcheck go together.
+2. A healthcheck only labels; it never restarts.
 3. `up -d` replacing a container causes a short gap.
 
 ## 1. How is it different from the dev file?
@@ -65,4 +65,4 @@ Yes. `docker compose pull && docker compose up -d` **stops the old container bef
 
 - **Where do secrets go?** A `.env` file with mode 600, not in Git; or Compose `secrets:`.
 - **Check the file before running?** `docker compose config` prints the final config and reports syntax errors.
-- **Trap:** thinking `restart: always` replaces a healthcheck; a container that hangs without exiting is never restarted.
+- **Trap:** expecting the healthcheck to rescue a hung container. Docker only marks it `unhealthy`; `restart:` acts only when the process exits. You need an alert, or a watcher that restarts it.

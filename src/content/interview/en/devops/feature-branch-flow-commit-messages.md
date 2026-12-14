@@ -62,5 +62,6 @@ The payoff: `git log` reads at a glance, and tools generate changelogs and versi
 ## Follow-up questions
 
 - **`main` moved ahead of your branch?** Bring `main` into the branch (merge or rebase), resolve conflicts, rerun the tests.
-- **Squash on merge?** Good when the branch commits are noisy; the PR becomes exactly one commit on `main`.
+- **Squash on merge?** Good when the branch commits are noisy; the PR becomes exactly one commit on `main`. The cost: intermediate steps are gone, so `git bisect` only narrows down to the PR.
+- **A 2,000-line PR still unreviewed after two days?** Split it into small stacked PRs, one idea each; huge PRs get rubber-stamped and bugs slip through.
 - **Trap:** "One end-of-day 'update code' commit for everything." It can't be reviewed or reverted piece by piece.

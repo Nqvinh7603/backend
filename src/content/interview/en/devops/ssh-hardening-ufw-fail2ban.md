@@ -42,11 +42,12 @@ flowchart TD
 Like changing a door lock: make sure the new key opens it before throwing away the old one.
 
 ```bash
-# /etc/ssh/sshd_config.d/99-hardening.conf
+# /etc/ssh/sshd_config.d/00-hardening.conf   (sshd keeps the FIRST value: a 99-... file loses to 50-cloud-init.conf)
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
 # sudo sshd -t && sudo systemctl reload ssh   (check syntax, then reload)
+# sudo sshd -T | grep -i passwordauthentication   (must print "no")
 ```
 
 ## 2. Which ports do you open?
@@ -69,6 +70,7 @@ On EC2 there is also a **Security Group** outside the machine; keep both layers 
 
 ## Follow-up questions
 
-- **Does moving SSH off port 22 help?** It cuts bot scans but does not replace keys; on Ubuntu 24.04 you also edit `ssh.socket`.
+- **Does moving SSH off port 22 help?** It cuts bot scans but does not replace keys. Ubuntu 24.04 starts sshd through `ssh.socket`: after changing `Port`, run `systemctl daemon-reload` and `systemctl restart ssh.socket`.
 - **No SSH key on your new laptop?** `ssh-keygen -t ed25519`, then `ssh-copy-id deploy@server`.
+- **Passwords still work after you turned them off?** sshd keeps the first value it reads; the provider's `50-cloud-init.conf` sorts before a `99-...` file. Name yours `00-...` and verify with `sshd -T`.
 - **Trap:** trusting ufw to block everything while Docker's `-p 5432:5432` bypasses it; bind to `127.0.0.1`.

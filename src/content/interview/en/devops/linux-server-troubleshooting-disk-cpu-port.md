@@ -50,10 +50,10 @@ sudo lsof +L1                            # deleted files still open
 
 ## 2. High load: what do you look at?
 
-- **Load average** (processes running or waiting) of 8 on a 2-core box is overload; 8 on 8 cores is fine.
+- **Load average** (processes running, waiting for CPU or waiting on I/O) of 8 on a 2-core box is overload; 8 on 8 cores is fine.
 - `top` (press `P` for CPU, `M` for memory) shows the heaviest process.
 - `free -h`: `available` near 0 and growing swap means low RAM; `dmesg | grep -i oom` shows OOM kills.
-- High CPU with high `wa` (waiting on disk) means a disk bottleneck, not code.
+- High load with idle CPU and high `wa` (waiting on disk) means a disk bottleneck, not a CPU shortage.
 
 ## 3. Port already in use?
 
@@ -70,4 +70,5 @@ Once you have the PID, stop the right service (`systemctl stop`) instead of a bl
 
 - **Out of inodes?** Too many small files; `df -h` shows free space but you cannot create files, check `df -i`.
 - **How do you stop a repeat?** Logrotate, a journal size cap, an alert when the disk passes 80%.
+- **`df` says full but `du` adds up to far less?** Deleted files still held open (`lsof +L1`), or data hidden underneath a mount point.
 - **Trap:** "Just reboot." You lose the evidence, and it comes back because the cause is still there.

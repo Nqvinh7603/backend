@@ -65,10 +65,11 @@ git reset --hard HEAD@{2}  # go back there, or
 git branch rescue a1b2c3d  # rebuild a branch deleted by mistake
 ```
 
-The reflog **exists only on your machine** and is kept about 30–90 days. Edits **never committed** and wiped by `reset --hard` can't be recovered.
+The reflog **exists only on your machine** and is kept about 30–90 days. Edits **never staged or committed** and wiped by `reset --hard` can't be recovered.
 
 ## Follow-up questions
 
 - **Finding the bad commit among 500?** `git bisect`, about 9 steps by halving.
-- **Copying a commit to another branch?** Use `cherry-pick`; see [How to use git cherry-pick](/en/interview/devops/git-cherry-pick-usage/).
+- **Copying a commit to another branch?** Use `cherry-pick`; see [How to use git cherry-pick](https://steelreed.com/en/interview/devops/git-cherry-pick-usage/).
+- **Reverting a merge commit?** `git revert -m 1 <merge>`. To merge that branch again later you must first revert the revert, otherwise Git treats those commits as already merged.
 - **Trap:** "`reset --hard` deletes commits forever, immediately." They stay in the reflog for a while.

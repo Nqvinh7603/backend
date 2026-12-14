@@ -60,4 +60,5 @@ Like a restaurant: PostgreSQL gives each guest a dedicated waiter (a process); M
 
 - **Default isolation?** PostgreSQL Read Committed, MySQL Repeatable Read.
 - **Which for a new project?** Whatever the team knows; needing JSON or extensions (PostGIS, pgvector) leans PostgreSQL.
+- **Worst case when vacuum is blocked for long?** Transaction ID wraparound: near the ~2 billion limit PostgreSQL stops accepting writes until vacuum finishes. Monitor `age(datfrozenxid)`.
 - **Trap:** raising `max_connections` to 2000 to stop "too many connections"; RAM runs out, use a pool instead.

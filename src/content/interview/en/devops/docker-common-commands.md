@@ -70,4 +70,5 @@ Check `docker system df` first, then `docker system prune` removes stopped conta
 
 - **`stop` versus `kill`?** `stop` sends SIGTERM and waits; `kill` sends SIGKILL at once, so the app can't clean up.
 - **Which command for Compose?** `docker compose` (v2); the old `docker-compose` v1 is no longer supported.
-- **Trap:** "`docker system prune -a --volumes` to clean everything." It deletes volumes holding database data too.
+- **Exit 137 but `OOMKilled` is `false`?** It was `docker kill`ed, or `docker stop` ran out its 10 seconds because the app ignores SIGTERM.
+- **Trap:** "`docker system prune -a --volumes` to clean everything." It removes every image and volume no container uses: anonymous volumes only on Docker 23+, but named volumes holding database data on older versions.

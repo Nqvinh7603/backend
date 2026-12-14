@@ -73,4 +73,5 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 
 - **Image 900 MB, build 8 phút?** Thường do một stage có cả JDK và `.m2`; thêm `.dockerignore` và multi-stage.
 - **Không viết Dockerfile được không?** `./mvnw spring-boot:build-image` hoặc Jib, tự tách lớp.
+- **CI vẫn tải lại thư viện mỗi lần build?** Runner mới không có layer cache; đẩy cache lên registry bằng `docker buildx build --cache-to` / `--cache-from`.
 - **Bẫy:** "Image nhỏ nhất luôn tốt nhất." Còn phải tính khả năng debug và chi phí vá lỗi bảo mật.

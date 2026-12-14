@@ -50,7 +50,7 @@ BigDecimal fee = shipping.fee(cart, customer.tier()); // main
 >>>>>>> origin/main
 ```
 
-Bản đúng thường gộp cả hai ý, không phải chọn một bên. Bật `git config merge.conflictStyle zdiff3` để thấy thêm bản gốc chung, dễ đoán ý mỗi bên.
+Bản đúng thường gộp cả hai ý, không phải chọn một bên. Bật `git config merge.conflictStyle zdiff3` (Git 2.35+, bản cũ dùng `diff3`) để thấy thêm bản gốc chung, dễ đoán ý mỗi bên.
 
 ## 2. Mẹo giảm conflict
 
@@ -60,6 +60,7 @@ Bản đúng thường gộp cả hai ý, không phải chọn một bên. Bật
 
 ## Câu hỏi nối tiếp
 
-- **Đang rebase thì khác gì?** Sửa xong từng commit thì `git add` rồi `git rebase --continue`; muốn bỏ thì `git rebase --abort`.
+- **Đang rebase thì khác gì?** Sửa xong từng commit thì `git add` rồi `git rebase --continue`; muốn bỏ thì `git rebase --abort`. Hai phía bị đảo: khi rebase, `ours` là nhánh đích (`main`), `theirs` là commit của bạn.
+- **Merge không conflict mà build vẫn hỏng?** Conflict ngữ nghĩa: một bên đổi tên hàm, bên kia thêm chỗ gọi tên cũ. Git không thấy; chỉ build và test bắt được.
 - **Conflict do AI tự giải?** Đọc lại diff như code mới và chạy test; AI hay giữ một bên, bỏ mất bên kia.
 - **Bẫy:** "Chọn 'Accept ours' cho nhanh." Bạn vừa xoá thay đổi của đồng nghiệp mà không ai biết.

@@ -54,7 +54,7 @@ sudo chmod 750 /opt/order-api
 sudo chmod 600 /etc/order-api/app.env                  # mật khẩu DB
 ```
 
-Người deploy được thêm vào nhóm: `sudo usermod -aG app deploy` (thiếu `-a` là mất các nhóm cũ).
+Người deploy được thêm vào nhóm: `sudo usermod -aG app deploy` (thiếu `-a` là mất các nhóm cũ; đăng nhập lại mới có hiệu lực).
 
 ## 3. Vì sao 777 nguy hiểm?
 
@@ -66,4 +66,5 @@ Người deploy được thêm vào nhóm: `sudo usermod -aG app deploy` (thiế
 
 - **`sudo` khác đăng nhập root?** `sudo` cho từng lệnh, có log ai chạy gì; root đăng nhập thẳng thì không biết ai.
 - **Thư mục cần quyền `x` để làm gì?** Để đi vào (`cd`) và mở file bên trong.
+- **Quyền đúng mà vẫn Permission denied?** Thư mục cha thiếu `x` (`namei -l <file>`), hoặc SELinux/AppArmor chặn.
 - **Bẫy:** "Lỗi Permission denied thì `chmod 777` cho xong." Tìm đúng user đang chạy (`ps -o user= -p <pid>`) rồi `chown`.

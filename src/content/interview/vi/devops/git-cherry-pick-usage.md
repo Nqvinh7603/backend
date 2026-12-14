@@ -68,5 +68,6 @@ Commit được chọn có thể **dựa vào commit trước đó** mà nhánh 
 ## Câu hỏi nối tiếp
 
 - **Merge `main` vào release cho nhanh?** Không; nó kéo theo mọi tính năng chưa phát hành.
-- **Kiểm commit đã pick sang chưa?** `git cherry -v release/2.3 main` liệt kê commit chưa có bản tương đương.
+- **Kiểm commit đã pick sang chưa?** `git cherry -v release/2.3 main`: dòng `+` là commit của `main` chưa có bản tương đương trên release, dòng `-` là đã có.
+- **Pick một merge commit?** Phải chỉ nhánh cha bằng `-m 1`; thường pick từng commit gốc sẽ rõ hơn.
 - **Bẫy:** "Cherry-pick là chuyển commit sang nhánh khác." Nó **sao chép**, commit gốc vẫn ở nhánh cũ.
