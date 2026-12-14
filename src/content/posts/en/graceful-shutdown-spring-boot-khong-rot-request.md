@@ -123,5 +123,5 @@ Related interview questions: [what graceful shutdown waits for](https://steelree
 - "Graceful shutdown lets in-flight requests finish before the JVM exits."
 - "A preStop sleep gives the load balancer time to stop routing to the pod."
 - "The grace period must cover preStop plus the shutdown phase, or the pod gets SIGKILL."
-- "Background executors need await-termination; graceful shutdown only covers HTTP."
+- "Running background tasks get the phase timeout; queued ones need await-termination."
 - "We proved it by running load during a rollout and seeing zero errors."
