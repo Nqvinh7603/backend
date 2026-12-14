@@ -16,6 +16,7 @@ import { boardsApi } from "./api";
 import { failToast, InlineConfirm, InlineText, LabelChip } from "./bits";
 import { shortDate } from "./card-front";
 import { coverStyle } from "./colors";
+import { DESCRIPTION_PROSE, entersEditOnClick } from "./description";
 import { dueState } from "./filter";
 import { CoverPicker, DatesEditor, DestinationPicker, LabelPicker, type Destination } from "./pickers";
 import type { BoardStrings } from "./strings";
@@ -49,7 +50,15 @@ export function CardDialog(props: CardDialogProps) {
   const { cardId, onClose, t } = props;
   return (
     <Dialog open={cardId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent showCloseButton={false} className="top-0 left-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto p-0 sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[92dvh] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2" aria-describedby={undefined}>
+      <DialogContent
+        showCloseButton={false}
+        // Radix bắt Esc ở pha capture, trước onKeyDown của ô nhập: Esc trong ô đang sửa chỉ huỷ ô đó, không đóng cả thẻ.
+        // Ngoại lệ: ô ghi chú còn trống (data-esc-closes) thì Esc đóng thẻ như thường.
+        onEscapeKeyDown={(event) => {
+          const field = event.target instanceof Element ? event.target.closest("textarea, input") : null;
+          if (field && !field.hasAttribute("data-esc-closes")) event.preventDefault();
+        }}
+        className="top-0 left-0 h-dvh max-h-dvh w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto p-0 sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[92dvh] sm:max-w-3xl sm:-translate-x-1/2 sm:-translate-y-1/2" aria-describedby={undefined}>
         {cardId !== null && <CardBody key={cardId} {...props} cardId={cardId} />}
         <Button type="button" variant="ghost" size="icon-sm" className="absolute top-2 right-2 bg-card/80" aria-label={t.close} onClick={onClose}>
           <X />
@@ -359,29 +368,38 @@ function Description({ value, onSave, t }: { value: string; onSave: (value: stri
     setEditing(false);
   };
   return (
-    <section className="grid gap-2">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       <div className="flex items-center gap-3">
         <List className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <h3 className="flex-1 text-item text-foreground">{t.description}</h3>
+        <h3 className="min-w-0 flex-1 text-item text-foreground">{t.description}</h3>
         {!editing && value && (
           <Button type="button" variant="secondary" size="sm" onClick={() => { setDraft(value); setEditing(true); }}>
             {t.edit}
           </Button>
         )}
       </div>
-      <div className="pl-8">
+      <div className="min-w-0 pl-8">
         {!editing ? (
           value ? (
-            <button type="button" className="block w-full text-left" onClick={() => { setDraft(value); setEditing(true); }} aria-label={`${t.edit} ${t.description}`}>
-              <CommentMarkdown source={value} className="prose-comment grid gap-2 text-desc text-foreground [&_a]:text-primary [&_a]:underline [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5" />
-            </button>
+            // Không bọc trong <button>: link, khối code và bảng bên trong phải bấm, bôi đen, cuộn được. Bấm chữ thường vẫn vào sửa
+            // (tiện cho chuột); bàn phím và trình đọc màn hình dùng nút "Sửa" ở trên.
+            <div
+              className="min-w-0"
+              onClick={(event) => {
+                if (!entersEditOnClick(event.target instanceof Element ? event.target : null, window.getSelection()?.toString() ?? "")) return;
+                setDraft(value);
+                setEditing(true);
+              }}
+            >
+              <CommentMarkdown rich source={value} className={DESCRIPTION_PROSE} />
+            </div>
           ) : (
             <button type="button" className="block min-h-14 w-full bg-secondary px-3 py-2 text-left text-desc text-muted-foreground hover:bg-item-hover" onClick={() => { setDraft(""); setEditing(true); }}>
               {t.descriptionPlaceholder}
             </button>
           )
         ) : (
-          <div className="grid gap-2">
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
             <div role="tablist" className="flex gap-1 text-ui">
               {(["write", "preview"] as const).map((key) => (
                 <button key={key} type="button" role="tab" aria-selected={tab === key} className={cn("px-3 py-1", tab === key ? "bg-secondary font-semibold text-foreground" : "text-muted-foreground hover:text-foreground")} onClick={() => setTab(key)}>
@@ -411,8 +429,8 @@ function Description({ value, onSave, t }: { value: string; onSave: (value: stri
                 }}
               />
             ) : (
-              <div className="min-h-24 border border-border px-3 py-2">
-                <CommentMarkdown source={draft} className="grid gap-2 text-desc text-foreground [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5" />
+              <div className="min-h-24 min-w-0 border border-border px-3 py-2">
+                <CommentMarkdown rich source={draft} className={DESCRIPTION_PROSE} />
               </div>
             )}
             <div className="flex items-center gap-2">
@@ -542,7 +560,7 @@ function Feed({ detail, boardId, apply, locale, t }: { detail: CardDetail; board
     if (await apply(boardsApi.addComment(boardId, detail.id, body))) setDraft("");
   };
   return (
-    <section className="grid gap-3">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
       <div className="flex items-center gap-3">
         <MessageSquare className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <h3 className="text-item text-foreground">{t.activity}</h3>
@@ -554,6 +572,7 @@ function Feed({ detail, boardId, apply, locale, t }: { detail: CardDetail; board
           maxLength={LIMITS.comment}
           aria-label={t.commentPlaceholder}
           placeholder={t.commentPlaceholder}
+          data-esc-closes={draft ? undefined : ""}
           className="w-full resize-y border border-border bg-background px-3 py-2 text-desc text-foreground outline-none focus:border-ring"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -572,7 +591,7 @@ function Feed({ detail, boardId, apply, locale, t }: { detail: CardDetail; board
           </div>
         )}
       </form>
-      <ol className="grid gap-3 pl-8">
+      <ol className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 pl-8">
         {entries.map((entry) =>
           entry.kind === "activity" ? (
             <li key={`a${entry.activity.id}`} className="text-desc text-muted-foreground">
@@ -580,7 +599,7 @@ function Feed({ detail, boardId, apply, locale, t }: { detail: CardDetail; board
               <span className="block text-meta">{when(entry.at)}</span>
             </li>
           ) : (
-            <li key={`c${entry.comment.id}`} className="grid gap-1">
+            <li key={`c${entry.comment.id}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
               <p className="text-meta text-muted-foreground">
                 <span className="font-semibold text-foreground">{t.you}</span> · {when(entry.at)}
                 {entry.comment.updatedAt !== entry.comment.createdAt && ` · ${t.edited}`}
@@ -595,7 +614,7 @@ function Feed({ detail, boardId, apply, locale, t }: { detail: CardDetail; board
                 </form>
               ) : (
                 <div className="border border-border bg-card px-3 py-2">
-                  <CommentMarkdown source={entry.comment.body} className="grid gap-2 text-desc text-foreground [&_ol]:list-decimal [&_ol]:pl-5 [&_ul]:list-disc [&_ul]:pl-5" />
+                  <CommentMarkdown source={entry.comment.body} className={DESCRIPTION_PROSE} />
                 </div>
               )}
               {editing !== entry.comment.id && (

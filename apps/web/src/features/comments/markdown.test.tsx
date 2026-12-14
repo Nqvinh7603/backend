@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { CommentMarkdown, safeHref } from "./markdown";
 
 const html = (source: string) => renderToStaticMarkup(<CommentMarkdown source={source} />);
+const rich = (source: string) => renderToStaticMarkup(<CommentMarkdown source={source} rich />);
+const TABLE = "| Service | Port |\n| :-- | --: |\n| **api** `v2` | 8080 |\n| [docs](https://spring.io/guides) | [x](javascript:alert(1)) |";
 
 describe("comment markdown", () => {
   it("Given the allowed subset, Then it renders emphasis, code spans and blocks, lists and quotes", () => {
@@ -57,5 +59,44 @@ describe("comment markdown", () => {
     expect(safeHref("https://a.example/x")).toBe("https://a.example/x");
     expect(safeHref("mailto:a@b.c")).toBeNull();
     expect(safeHref("javascript:void(0)")).toBeNull();
+  });
+
+  it("Given a GFM table in a comment, Then it stays plain text (tables are only for board descriptions)", () => {
+    const out = html(TABLE);
+    expect(out).not.toContain("<table");
+    expect(out).toContain("Service");
+  });
+
+  it("Given rich mode and a GFM table, Then it renders header and body cells with inline nodes inside a scroll box", () => {
+    const out = rich(TABLE);
+    expect(out).toMatch(/<div class="[^"]*overflow-x-auto[^"]*"><table/);
+    expect((out.match(/<th /g) ?? []).length).toBe(2);
+    expect((out.match(/<td /g) ?? []).length).toBe(4);
+    expect(out).toMatch(/<th scope="col"[^>]*>Service<\/th>/);
+    expect(out).toContain("<strong>api</strong> <code>v2</code>");
+    expect(out).toMatch(/<td style="text-align:right"[^>]*>8080<\/td>/);
+    expect(out).toContain('<a href="https://spring.io/guides" rel="nofollow ugc noopener noreferrer" target="_blank">docs</a>');
+  });
+
+  it("Given rich mode and a javascript: link in a table cell, Then the link is dropped and only its text stays", () => {
+    const out = rich(TABLE);
+    expect(out).not.toContain("javascript:");
+    expect((out.match(/<a /g) ?? []).length).toBe(1);
+    expect(out).toContain("<span>x</span>");
+  });
+
+  it("Given rich mode and raw HTML in a table cell, Then it is escaped text", () => {
+    const out = rich("| a |\n| - |\n| <img src=x onerror=alert(1)> |");
+    expect(out).not.toContain("<img");
+    expect(out).toContain("&lt;img");
+  });
+
+  it("Given rich mode, Then #, ## and ### become section headings below the dialog's h3", () => {
+    const out = rich("# One\n\ntext\n\n## Two\n\n### Three\n\n###### Six");
+    expect(out).toMatch(/<h4 class="[^"]*">One<\/h4>/);
+    expect(out).toMatch(/<h5 class="[^"]*">Two<\/h5>/);
+    expect(out).toMatch(/<h6 class="[^"]*">Three<\/h6>/);
+    expect(out).toMatch(/<h6 class="[^"]*">Six<\/h6>/);
+    expect(out).not.toContain("<h1");
   });
 });

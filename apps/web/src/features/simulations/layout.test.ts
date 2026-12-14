@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { archFlows } from "@shared/data/architecture";
 import { flowGroups, flowsForPosts, orderedFlows, THUMB, THUMB_H, THUMB_W, thumbFlow } from "./layout";
 
+const NEW_PLATFORM_FLOWS = ["k8s-request-path", "k8s-rolling-update", "k8s-self-healing", "blue-green-nginx-vps"];
 const POSTS = join(__dirname, "../../../../../src/content/posts");
 
 describe("architecture flows", () => {
@@ -36,6 +37,41 @@ describe("architecture flows", () => {
       const flow = archFlows.find((item) => item.id === id);
       expect(flow, id).toBeDefined();
       expect(flow!.steps.length, id).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it("Given the Docker and Kubernetes flows added 14/12/2026, When listing flows, Then each is in the platform group with a failure branch", () => {
+    for (const id of NEW_PLATFORM_FLOWS) {
+      const flow = archFlows.find((item) => item.id === id);
+      expect(flow, id).toBeDefined();
+      expect(flow!.category, id).toBe("platform");
+      expect(flow!.nodes, id).toHaveLength(6);
+      expect(flow!.steps.length, id).toBeGreaterThanOrEqual(6);
+      expect(flow!.steps.some((step) => step.kind === "fail"), `${id} failure branch`).toBe(true);
+    }
+    expect(flowGroups().find((group) => group.category === "platform")!.flows.map((flow) => flow.id)).toEqual(["blue-green-nginx-vps", "k8s-request-path", "k8s-self-healing", "k8s-rolling-update"]);
+    expect(flowsForPosts(["chien-luoc-deploy-rolling-blue-green-canary"]).map((flow) => flow.id)).toEqual(["blue-green-nginx-vps", "k8s-rolling-update"]);
+  });
+
+  it("Given any flow, When placing it on the grid, Then no two nodes share a cell, and in the new flows no arrow runs through a third node", () => {
+    for (const flow of archFlows) {
+      const cells = new Set(flow.nodes.map((node) => `${node.col},${node.row}`));
+      expect(cells.size, `${flow.id} cells`).toBe(flow.nodes.length);
+    }
+    for (const id of NEW_PLATFORM_FLOWS) {
+      const flow = archFlows.find((item) => item.id === id)!;
+      const at = new Map(flow.nodes.map((node) => [node.id, node]));
+      for (const step of flow.steps) {
+        if (step.from === step.to) continue;
+        const a = at.get(step.from)!;
+        const b = at.get(step.to)!;
+        for (const node of flow.nodes) {
+          if (node.id === a.id || node.id === b.id) continue;
+          const cross = (b.col - a.col) * (node.row - a.row) - (b.row - a.row) * (node.col - a.col);
+          const between = Math.min(a.col, b.col) <= node.col && node.col <= Math.max(a.col, b.col) && Math.min(a.row, b.row) <= node.row && node.row <= Math.max(a.row, b.row);
+          expect(cross === 0 && between, `${id}: ${step.from}>${step.to} runs through ${node.id}`).toBe(false);
+        }
+      }
     }
   });
 

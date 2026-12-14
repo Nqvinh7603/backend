@@ -43,7 +43,7 @@ function edgesOf(flow: ArchFlow) {
   });
 }
 
-const order: ArchCategory[] = ["performance", "data", "edge", "security", "reliability", "messaging", "payment"];
+const order: ArchCategory[] = ["performance", "data", "edge", "security", "reliability", "messaging", "payment", "platform"];
 const groups = order.map((category) => ({ category, flows: archFlows.filter((flow) => flow.category === category) }));
 const flows = groups.flatMap((group) => group.flows).map((flow) => {
   const maxRow = Math.max(...flow.nodes.map((node) => node.row));
