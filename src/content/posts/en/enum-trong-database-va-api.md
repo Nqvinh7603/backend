@@ -1,6 +1,7 @@
 ---
 title: "Enums in production: EnumSet, EnumMap, singletons, databases and API evolution"
 description: "What EnumSet and EnumMap are under the hood, the enum singleton, persisting enums with JPA (ORDINAL, STRING or stable codes), adding enum values to an API without breaking clients, enum serialization, plus a permissions exercise with EnumSet and bitmasks."
+coverIcon: "si:openjdk"
 date: 2026-11-17
 area: oop-design
 level: mid

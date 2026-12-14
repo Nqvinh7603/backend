@@ -1,6 +1,7 @@
 ---
 title: "Enum ở production: EnumSet, EnumMap, singleton, lưu database và tiến hoá API"
 description: "EnumSet và EnumMap bên trong là gì, enum singleton, lưu enum với JPA (ORDINAL, STRING hay mã ổn định), thêm giá trị enum vào API mà không làm hỏng client, serialization của enum, kèm bài tập phân quyền bằng EnumSet và bitmask."
+coverIcon: "si:openjdk"
 date: 2026-11-17
 area: oop-design
 level: mid
