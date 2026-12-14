@@ -223,9 +223,9 @@ class MailComposerTest {
 			assertThat(expiring.text()).contains(leave);
 		}
 		assertThat(composer.text("proDiscord.join", MailLocale.VI))
-			.isEqualTo("Vào cộng đồng Discord (discord.gg/SxdnzMqgVD) và nhắn tên tài khoản để được mở khu Pro.");
+			.isEqualTo("Có chỗ nào chưa rõ khi ôn thì hỏi trong cộng đồng Discord chung (discord.gg/SxdnzMqgVD).");
 		assertThat(composer.text("proDiscord.leave", MailLocale.VI))
-			.isEqualTo("Khi Pro hết hạn, khu Pro trên Discord sẽ đóng với bạn; bạn vẫn ở lại cộng đồng chung.");
+			.isEqualTo("Hết Pro bạn vẫn giữ tiến độ đã học và vẫn ở trong cộng đồng Discord chung.");
 	}
 
 	private static void snapshot(String name, MailMessage message) {

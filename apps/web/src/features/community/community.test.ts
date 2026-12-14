@@ -18,16 +18,14 @@ describe("community config and strings", () => {
     expect(DISCORD_INVITE_URL).toBe("https://discord.gg/SxdnzMqgVD");
   });
 
-  it("has the owner-approved copy in both languages, with three comparison cells", () => {
+  it("has the owner-approved copy in both languages and promises no private Pro area (the server has none, 14/12)", () => {
     const vi_ = communityStrings("vi");
     const en = communityStrings("en");
     expect(vi_.title).toBe("Cộng đồng ôn phỏng vấn Java");
     expect(vi_.body).toBe("Hỏi đáp Java/Spring, SQL, system design, chia sẻ kinh nghiệm đi phỏng vấn — miễn phí.");
     expect(vi_.join).toBe("Vào Discord");
-    expect(vi_.proPerk).toBe("Khu riêng trên Discord: hỏi đáp ưu tiên, nhờ review code");
     expect(en.title).toBe("Java interview community");
-    expect(en.proPerk).toBe("Private Discord area: priority Q&A, code reviews");
     expect([vi_.cta, en.cta]).toEqual(["Cộng đồng Discord", "Discord community"]);
-    for (const text of [vi_, en]) expect(text.proCells).toHaveLength(3);
+    for (const text of [vi_, en]) expect(Object.values(text).join(" ")).not.toMatch(/khu Pro|Pro area|riêng|private/i);
   });
 });

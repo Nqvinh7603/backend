@@ -62,7 +62,7 @@ class ProGrantMailTest extends ProSupport {
 			.contains("/interview/\"")
 			.contains("Lời nhắn từ SteelReed: Quà cho thành viên sớm &lt;b&gt;&amp;&lt;/b&gt;")
 			.contains("Bạn nhận email này vì")
-			.contains("Vào cộng đồng Discord (discord.gg/SxdnzMqgVD) và nhắn tên tài khoản để được mở khu Pro.")
+			.contains("Có chỗ nào chưa rõ khi ôn thì hỏi trong cộng đồng Discord chung (discord.gg/SxdnzMqgVD).")
 			.doesNotContain("<b>&</b>")
 			.doesNotContain("được duyệt")
 			.doesNotContain("internal-only-note");
