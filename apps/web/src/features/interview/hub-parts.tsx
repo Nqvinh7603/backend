@@ -64,6 +64,11 @@ export function InterviewBand({ locale, title, lead, free, total, topics, starte
     };
   }, [needsList, locale]);
   const next = useMemo(() => questions?.find((item) => (canReadPro || !item.pro) && !isLearned(store.cards, cardIdOf(item.href))), [questions, store.cards, canReadPro]);
+  // Câu chưa học tiếp theo (sau câu ở khối "Học tiếp"): lấp phần còn trống của khung "Đang dở" để khung không trống trơn khi chỉ có 1–2 việc dở (14/12).
+  const upcoming = useMemo(
+    () => (questions ?? []).filter((item) => (canReadPro || !item.pro) && item.href !== next?.href && !isLearned(store.cards, cardIdOf(item.href))).slice(0, PANEL_ROWS),
+    [questions, store.cards, canReadPro, next],
+  );
   const due = useMemo(() => (user ? Object.values(store.cards ?? {}).filter((schedule) => isDue(schedule, now)).length : 0), [user, store.cards, now]);
   const quizAt = isHydrated && user ? savedIndex("quiz-progress") : 0;
   const skimAt = isHydrated && user ? savedIndex("skim-position") : 0;
@@ -96,11 +101,18 @@ export function InterviewBand({ locale, title, lead, free, total, topics, starte
           {/* Thân khung cao cố định (6 dòng): đổi từ danh sách câu sang "Đang dở" không đổi cỡ. Dải hẹp: 3 dòng. */}
           <ul className="h-30 overflow-hidden @min-[40rem]:h-60">
             {resumeRows.length
-              ? resumeRows.map(({ key, label, href, action, icon: Icon }) => (
-                  <BandRow key={key} href={href} lead={<Icon className="size-3.5" aria-hidden="true" />} meta={action}>
-                    {label}
-                  </BandRow>
-                ))
+              ? [
+                  ...resumeRows.map(({ key, label, href, action, icon: Icon }) => (
+                    <BandRow key={key} href={href} lead={<Icon className="size-3.5" aria-hidden="true" />} meta={action}>
+                      {label}
+                    </BandRow>
+                  )),
+                  ...upcoming.slice(0, Math.max(0, PANEL_ROWS - resumeRows.length)).map((item) => (
+                    <BandRow key={item.href} href={item.href} lead={<span className="size-1.5 bg-primary" />} meta={t.upNext}>
+                      {item.title}
+                    </BandRow>
+                  )),
+                ]
               : starters.slice(1, PANEL_ROWS + 1).map((item) => (
                   <BandRow key={item.href} href={item.href} lead={<span className="size-1.5 bg-success" />} meta={levels[item.level]}>
                     {item.title}
