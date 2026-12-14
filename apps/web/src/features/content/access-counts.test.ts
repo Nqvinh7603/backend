@@ -45,7 +45,8 @@ describe("question access split", () => {
 
   it("keeps about 50 vi questions free and 15–20% pro_only", () => {
     expect(count(vi, "free")).toBeGreaterThanOrEqual(45);
-    expect(count(vi, "free")).toBeLessThanOrEqual(55);
+    // 57: chủ đề Tester (automation-testing, 14/12/2026) mở 2 câu Junior nền tảng theo yêu cầu của chủ dự án.
+    expect(count(vi, "free")).toBeLessThanOrEqual(57);
     expect(count(vi, "pro_only") / vi.length).toBeGreaterThanOrEqual(0.15);
     expect(count(vi, "pro_only") / vi.length).toBeLessThanOrEqual(0.2);
     expect(vi.every((item) => ["free", "pro", "pro_only"].includes(item.access))).toBe(true);
@@ -77,7 +78,8 @@ describe("post access split", () => {
 
   it("keeps about 30 vi posts free and about 15% pro_only", () => {
     expect(count(vi, "free")).toBeGreaterThanOrEqual(25);
-    expect(count(vi, "free")).toBeLessThanOrEqual(35);
+    // 36: thêm 2 bài free cho người học automation test (14/12/2026, chủ dự án yêu cầu).
+    expect(count(vi, "free")).toBeLessThanOrEqual(36);
     expect(count(vi, "pro_only") / vi.length).toBeGreaterThanOrEqual(0.1);
     expect(count(vi, "pro_only") / vi.length).toBeLessThanOrEqual(0.2);
   });

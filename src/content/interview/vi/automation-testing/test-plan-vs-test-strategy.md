@@ -1,0 +1,53 @@
+---
+title: "Test plan và test strategy khác nhau thế nào? Một test plan cho release cần có gì?"
+level: senior
+access: pro
+order: 620
+subtopic: strategy
+tags: [test-plan, test-strategy, risk-based-testing]
+related: [when-to-automate-vs-manual-testing, verification-vs-validation-testing, maintainable-automation-framework-design]
+quiz:
+  question: "Release có 2 tuần test nhưng phạm vi đủ cho 4 tuần. Test plan nên xử lý thế nào?"
+  options:
+    - "Test đều mọi tính năng, mỗi cái một chút"
+    - "Bỏ regression, chỉ test tính năng mới"
+    - "Xin lùi release mà không nêu rủi ro cụ thể"
+    - "Xếp ưu tiên theo rủi ro, ghi rõ phần không test và để PO chấp nhận rủi ro"
+  answer: 3
+  why: "Risk-based testing: test sâu chỗ hỏng thì đắt (thanh toán, dữ liệu), ghi rõ phần không phủ. Quyết định chấp nhận rủi ro là của PO hoặc người phụ trách sản phẩm, có thông tin minh bạch từ tester."
+---
+
+## Trả lời ngắn
+
+**Test strategy**: cách tiếp cận chung, ít đổi (cấp độ test, tự động hoá, môi trường). **Test plan**: kế hoạch cho **một release**: phạm vi, người, lịch, rủi ro.
+
+| | Test strategy | Test plan |
+|---|---|---|
+| Phạm vi | dự án, tổ chức | một release, tính năng |
+| Đổi | hiếm | mỗi release |
+| Trả lời | test thế nào | test gì, khi nào, ai |
+
+**3 ý phải nói:**
+
+1. Strategy là luật chơi, plan là trận đấu.
+2. Plan xếp ưu tiên theo rủi ro.
+3. Ghi rõ phần không test.
+
+## 1. Test plan gọn
+
+Như kế hoạch chuyến đi: điểm đến, ngày, ai lái, đồ dự phòng; còn "luôn đi đường cao tốc, nghỉ mỗi 2 giờ" là chiến lược.
+
+- Phạm vi trong và ngoài.
+- Rủi ro chính và cách giảm.
+- Môi trường, dữ liệu, người, lịch.
+- Tiêu chí bắt đầu và kết thúc (entry, exit criteria).
+
+## 2. Ưu tiên theo rủi ro
+
+Rủi ro = khả năng hỏng × thiệt hại khi hỏng. Thanh toán, phân quyền, dữ liệu khách: test sâu. Trang giới thiệu: smoke là đủ.
+
+## Câu hỏi nối tiếp
+
+- **Exit criteria ví dụ?** Không còn bug nghiêm trọng mở, regression chính đạt, rủi ro còn lại được PO ký nhận.
+- **Đội agile có cần test plan?** Cần, nhưng ngắn: một trang cho sprint hoặc release.
+- **Bẫy:** test plan dày 40 trang không ai đọc. Giá trị nằm ở phạm vi và rủi ro, không ở độ dài.
