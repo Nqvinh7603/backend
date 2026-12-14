@@ -85,6 +85,19 @@ function strings(locale: Locale, free: number, pro: number) {
               { label: "Lộ trình, mô phỏng", cells: [true, true] },
               { label: "Bài tập, chạy SQL", cells: [true, true] },
               { label: "Chạy code, chấm tự động", hint: "Kèm lời giải", cells: [false, true] },
+              { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
+              { label: "Kiểm tra trình độ", hint: "20 câu, biết mình hổng phần nào", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
+              { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
+              { label: "Đấu nhanh 1v1", cells: [true, true] },
+              { label: "Sổ tay lý thuyết", hint: "Mua riêng từng cuốn, dùng trọn đời", cells: ["Mua riêng", "Mua riêng"] },
+            ],
+          },
+          {
+            title: "Có AI hỗ trợ",
+            rows: [
+              { label: "Phỏng vấn thử có AI chấm", hint: "Chấm điểm, chỉ ý còn thiếu; hỏi xoáy thêm cần Pro", cells: ["2 câu/ngày", "10 câu/ngày", "30 câu/ngày"] },
+              { label: "Hỏi Otto", hint: "Hỏi đáp dựa trên đáp án của SteelReed", cells: ["5 tin/ngày", "30 tin/ngày", "100 tin/ngày"] },
+              { label: "Thẻ khoe điểm", hint: "Ảnh kết quả để đăng Threads, Facebook", cells: [true, true, true] },
             ],
           },
           {
@@ -168,6 +181,19 @@ function strings(locale: Locale, free: number, pro: number) {
               { label: "Roadmap, simulations", cells: [true, true] },
               { label: "Exercises, run SQL", cells: [true, true] },
               { label: "Run code, auto-grading", hint: "With solutions", cells: [false, true] },
+              { label: "Hands-on AWS labs", hint: "Graded on your own emulated AWS", cells: ["First lab", "Every lab"] },
+              { label: "Level test", hint: "20 questions, find your gaps", cells: ["Weakest topic", "Score per topic"] },
+              { label: "Crash study plan", hint: "Built around your interview date", cells: [true, true] },
+              { label: "1v1 quiz duel", cells: [true, true] },
+              { label: "Theory notebooks", hint: "Bought one by one, yours for good", cells: ["Sold separately", "Sold separately"] },
+            ],
+          },
+          {
+            title: "With AI",
+            rows: [
+              { label: "AI-graded mock interview", hint: "Score and missing points; follow-ups need Pro", cells: ["2 answers/day", "10 answers/day", "30 answers/day"] },
+              { label: "Ask Otto", hint: "Answers grounded in SteelReed's reference answers", cells: ["5 messages/day", "30 messages/day", "100 messages/day"] },
+              { label: "Result cards", hint: "Shareable image for Threads, Facebook", cells: [true, true, true] },
             ],
           },
           {
@@ -228,8 +254,10 @@ function usePlans(locale: Locale, initial: ProPlan[] | null) {
 }
 
 // Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm "Thực chiến" chỉ có khi có Max.
+// Dòng ghi đủ 3 ô (Miễn phí, Pro, Max) thì giữ nguyên khi có Max, bỏ ô Max khi không có (vd hạn mức AI mỗi ngày).
 export function compareGroups(groups: Group[], maxGroup: Group, hasMax: boolean): Group[] {
-  return hasMax ? [...groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: [...row.cells, row.cells[1]] })) })), maxGroup] : groups;
+  if (!hasMax) return groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: row.cells.slice(0, 2) })) }));
+  return [...groups.map((group) => ({ ...group, rows: group.rows.map((row) => ({ ...row, cells: row.cells.length >= 3 ? row.cells : [...row.cells, row.cells[1]] })) })), maxGroup];
 }
 
 function CellValue({ value, yes, no }: { value: Cell; yes: string; no: string }) {
