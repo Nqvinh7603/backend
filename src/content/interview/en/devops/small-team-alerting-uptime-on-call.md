@@ -3,7 +3,7 @@ status: hidden
 title: "A small team with a few servers: what should you alert on, how do you set uptime checks, and how do you avoid alert floods?"
 level: senior
 access: pro_only
-order: 860
+order: 870
 subtopic: sre
 tags: [monitoring, alerting, on-call, cloudwatch, uptime]
 posts: []

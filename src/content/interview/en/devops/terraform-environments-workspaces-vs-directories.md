@@ -3,7 +3,7 @@ status: hidden
 title: "Separating dev, staging and prod in Terraform: workspaces, or one directory and one state per environment?"
 level: mid
 access: pro
-order: 1560
+order: 1580
 subtopic: iac
 tags: [terraform, iac, environments]
 posts: [terraform-thuc-chien-state-module-moi-truong]

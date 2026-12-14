@@ -3,7 +3,7 @@ status: hidden
 title: "Tách dev, staging, prod trong Terraform: dùng workspace hay mỗi môi trường một thư mục và một state riêng?"
 level: mid
 access: pro
-order: 1560
+order: 1580
 subtopic: iac
 tags: [terraform, iac, environments]
 posts: [terraform-thuc-chien-state-module-moi-truong]

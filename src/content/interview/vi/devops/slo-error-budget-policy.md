@@ -2,7 +2,7 @@
 title: "SLI, SLO và error budget là gì? Hết error budget thì team phải làm gì?"
 level: senior
 access: pro
-order: 870
+order: 880
 subtopic: sre
 tags: [sre, slo, error-budget, alerting]
 posts: [spring-boot-actuator-va-giam-sat-production]

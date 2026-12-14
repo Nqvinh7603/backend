@@ -3,7 +3,7 @@ status: hidden
 title: "Team nhỏ, vài server: nên cảnh báo những gì, đặt uptime check ra sao và tránh bị cảnh báo dồn dập thế nào?"
 level: senior
 access: pro_only
-order: 860
+order: 870
 subtopic: sre
 tags: [monitoring, alerting, on-call, cloudwatch, uptime]
 posts: []

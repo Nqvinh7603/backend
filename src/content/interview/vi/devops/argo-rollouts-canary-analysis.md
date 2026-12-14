@@ -2,7 +2,7 @@
 title: "Canary tự động với Argo Rollouts: chia traffic theo bước và tự rollback theo metric thế nào?"
 level: senior
 access: pro
-order: 1160
+order: 1170
 subtopic: gitops-helm
 tags: [argo-rollouts, canary, kubernetes, prometheus, deployment]
 posts: [gitops-va-argo-cd]
