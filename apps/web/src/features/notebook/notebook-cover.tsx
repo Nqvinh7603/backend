@@ -5,10 +5,11 @@ import "./notebook.css";
 // Bìa và icon của từng sổ tay: SVG vẽ ngay trong code (không ảnh, không bộ icon ngoài). Mỗi cuốn một màu riêng tràn hết bìa,
 // gáy đậm hơn; hình phẳng nhiều mảng (kem + hai sắc nhạt của màu cuốn). Màu là token data-nb-book trong notebook.css (một chỗ,
 // có bản nền tối). Hình: java-core tách cà phê + hộp class, java-concurrency các luồng qua một điểm đồng bộ, database trụ dữ
-// liệu + cây index, spring chiếc lá, system-design hộp và mũi tên, docker-devops chồng container, all (trọn bộ) chồng sáu cuốn.
-export type CoverId = "java-core" | "java-concurrency" | "database" | "spring" | "system-design" | "docker-devops" | "all";
+// liệu + cây index, spring chiếc lá, system-design hộp và mũi tên, docker-devops chồng container, automation-testing con trỏ bấm vào ô tích,
+// all (trọn bộ) chồng bảy cuốn.
+export type CoverId = "java-core" | "java-concurrency" | "database" | "spring" | "system-design" | "docker-devops" | "automation-testing" | "all";
 
-const BOOK_IDS = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops"] as const;
+const BOOK_IDS = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops", "automation-testing"] as const;
 
 // Hình vẽ trong ô 120×120 (gốc toạ độ ở góc trên trái của vùng vẽ). Mảng tô / nét là class (.nb-f-*, .nb-s-* trong notebook.css).
 const MOTIFS: Record<CoverId, ReactNode> = {
@@ -82,17 +83,31 @@ const MOTIFS: Record<CoverId, ReactNode> = {
       <path d="M2 104c10-7 20 7 30 0s20-7 30 0 20 7 30 0 16-5 26-2" className="nb-s-light" />
     </>
   ),
-  // Trọn bộ: chồng sáu cuốn, mỗi cuốn đúng màu của nó (token theo data-nb-book của từng nhóm).
+  "automation-testing": (
+    <>
+      <rect x="8" y="8" width="84" height="64" className="nb-f-cream" />
+      <rect x="8" y="8" width="84" height="12" className="nb-f-light" />
+      <rect x="18" y="30" width="14" height="14" className="nb-f-pale" />
+      <path d="M21 37l4 4 6-8" className="nb-s-deep nb-s-thin" />
+      <path d="M40 37h40" className="nb-s-c nb-s-thin" />
+      <rect x="18" y="52" width="14" height="14" className="nb-f-pale" />
+      <path d="M21 59l4 4 6-8" className="nb-s-deep nb-s-thin" />
+      <path d="M40 59h30" className="nb-s-c nb-s-thin" />
+      <path d="M70 62l0 46 11-11 9 19 8-4-9-18 15-1z" className="nb-f-light" />
+      <path d="M70 62l0 46 11-11 9 19 8-4-9-18 15-1z" className="nb-s-deep nb-s-thin" />
+    </>
+  ),
+  // Trọn bộ: chồng bảy cuốn, mỗi cuốn đúng màu của nó (token theo data-nb-book của từng nhóm).
   all: (
     <>
       {BOOK_IDS.map((id, index) => {
-        const y = 6 + index * 17;
-        const x = [14, 6, 18, 10, 4, 16][index];
-        const width = [92, 100, 86, 96, 104, 90][index];
+        const y = 4 + index * 16;
+        const x = [14, 6, 18, 10, 4, 16, 8][index];
+        const width = [92, 100, 86, 96, 104, 90, 98][index];
         return (
           <g key={id} data-nb-book={id}>
-            <rect x={x} y={y} width={width} height="15" className="nb-f-light" />
-            <rect x={x} y={y} width="10" height="15" className="nb-f-deep" />
+            <rect x={x} y={y} width={width} height="14" className="nb-f-light" />
+            <rect x={x} y={y} width="10" height="14" className="nb-f-deep" />
             <rect x={x + width - 22} y={y + 5} width="14" height="5" className="nb-f-cream" />
           </g>
         );

@@ -77,10 +77,10 @@ const strings = {
       createOrder: "Tạo mã thanh toán",
       stepPlan: "1. Chọn gói",
       stepPay: "2. Quét mã và chuyển khoản",
-      // Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026): thẻ riêng dưới lưới gói Pro.
+      // Combo Pro 3 tháng + trọn bộ 7 sổ tay (11/12/2026): thẻ riêng dưới lưới gói Pro.
       combo: {
         saving: (amount: string) => `Tiết kiệm ${amount}`,
-        includes: "3 tháng Pro và trọn bộ 6 sổ tay, sổ tay là của bạn vĩnh viễn.",
+        includes: "3 tháng Pro và trọn bộ 7 sổ tay, sổ tay là của bạn vĩnh viễn.",
         separate: (price: string) => `Mua lẻ ${price}`,
         noVoucher: "Giá cố định, không áp mã giảm giá.",
       },
@@ -229,7 +229,7 @@ const strings = {
       stepPay: "2. Scan and transfer",
       combo: {
         saving: (amount: string) => `Save ${amount}`,
-        includes: "3 months of Pro and all 6 notebooks; the notebooks are yours for good.",
+        includes: "3 months of Pro and all 7 notebooks; the notebooks are yours for good.",
         separate: (price: string) => `${price} bought separately`,
         noVoucher: "Fixed price, discount codes do not apply.",
       },

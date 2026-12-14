@@ -37,7 +37,7 @@ class NotebookGateTest extends ProSupport {
 	void givenOwner_thenSeesTheCatalog_ownsEverything_andMayOrder() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
 		getAs(owner, "/api/notebooks/catalog").andExpect(status().isOk())
-			.andExpect(jsonPath("$.notebooks.length()").value(6));
+			.andExpect(jsonPath("$.notebooks.length()").value(7));
 		getAs(owner, "/api/notebooks/entitlements").andExpect(jsonPath("$.all").value(true))
 			.andExpect(jsonPath("$.notebooks", Matchers.hasItems("java-core", "docker-devops")));
 		postJson(owner, "/api/notebooks/all/orders", "{}").andExpect(status().isCreated())

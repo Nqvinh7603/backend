@@ -55,6 +55,13 @@
   --nb-pale: #e0f2fe;
   --nb-tint: #075985;
 }
+[data-nb-book="automation-testing"] {
+  --nb-c: #b91c1c;
+  --nb-deep: #5f1010;
+  --nb-light: #fca5a5;
+  --nb-pale: #fee2e2;
+  --nb-tint: #991b1b;
+}
 [data-nb-book="all"] {
   --nb-c: #1e40af;
   --nb-deep: #172554;
@@ -83,6 +90,9 @@
 }
 .dark [data-nb-book="docker-devops"]:not([data-export]):not([data-export] *) {
   --nb-tint: #7dd3fc;
+}
+.dark [data-nb-book="automation-testing"]:not([data-export]):not([data-export] *) {
+  --nb-tint: #fca5a5;
 }
 .dark [data-nb-book="all"]:not([data-export]):not([data-export] *) {
   --nb-tint: #93c5fd;

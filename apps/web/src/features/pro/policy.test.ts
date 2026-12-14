@@ -24,8 +24,8 @@ describe("Plan policy page (/pro/chinh-sach/, /en/pro/policy/)", () => {
       { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 109000, months: 3, tier: "PRO", promo: { priceVnd: 49000, remaining: 10 } },
       { code: "PRO_1M", name: "Pro 1 tháng", priceVnd: 45000, months: 1, tier: "PRO" },
     ];
-    const rows = priceRows("vi", plans, { code: "COMBO_3M_NB_ALL", name: "Pro 3 tháng + trọn bộ 6 sổ tay", priceVnd: 179000, months: 3, savingVnd: 29000 }, notebookPrices({ notebooks: [{ priceVnd: 25000 }, { priceVnd: 19000 }, { priceVnd: 29000 }], combo: { priceVnd: 99000 } }));
-    expect(rows.map((r) => r.name)).toEqual(["Pro 1 tháng", "Pro 3 tháng", "Max 3 tháng", "Pro 3 tháng + trọn bộ 6 sổ tay", "Sổ tay (mỗi cuốn)", "Trọn bộ 6 sổ tay"]);
+    const rows = priceRows("vi", plans, { code: "COMBO_3M_NB_ALL", name: "Pro 3 tháng + trọn bộ sổ tay", priceVnd: 179000, months: 3, savingVnd: 29000 }, notebookPrices({ notebooks: [{ priceVnd: 25000 }, { priceVnd: 19000 }, { priceVnd: 29000 }], combo: { priceVnd: 99000 } }));
+    expect(rows.map((r) => r.name)).toEqual(["Pro 1 tháng", "Pro 3 tháng", "Max 3 tháng", "Pro 3 tháng + trọn bộ sổ tay", "Sổ tay (mỗi cuốn)", "Trọn bộ 7 sổ tay"]);
     expect(rows[1].note).toBe("Khuyến mãi: 49.000đ khi còn suất");
     expect(rows[2].note).toBe("Ưu đãi ra mắt −30%: 174.000đ đến 18/12/2026");
     expect(rows[4].price).toBe("19.000đ – 29.000đ");

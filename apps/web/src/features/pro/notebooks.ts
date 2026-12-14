@@ -5,8 +5,8 @@ import type { ProCombo, ProOrder } from "./types";
 
 // Sổ tay bán lẻ, mua một lần dùng mãi, KHÔNG nằm trong Pro hay Max (apps/api: NotebookController).
 // Trước khi mở bán (NOTEBOOK_PUBLIC=false) chỉ chủ site thấy danh mục và đặt được đơn; người khác nhận 404.
-export type NotebookId = "java-core" | "java-concurrency" | "database" | "spring" | "system-design" | "docker-devops";
-export const NOTEBOOK_IDS: readonly NotebookId[] = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops"];
+export type NotebookId = "java-core" | "java-concurrency" | "database" | "spring" | "system-design" | "docker-devops" | "automation-testing";
+export const NOTEBOOK_IDS: readonly NotebookId[] = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops", "automation-testing"];
 
 // GET /api/notebooks/entitlements: id sổ tay mình đọc được (chủ site: đủ cả 6). comboPriceVnd: giá trọn bộ cho mình
 // lúc này (đã trừ giá các cuốn đã có); null khi đã có đủ hoặc chưa mở bán cho mình.
