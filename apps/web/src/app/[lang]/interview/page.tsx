@@ -2,13 +2,14 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageBody } from "@/components/page-header";
-import { HubStatus } from "@/features/interview/hub-parts";
-import { InterviewHeader } from "@/features/interview/interview-header";
+import { InterviewBand, type StarterQuestion } from "@/features/interview/hub-parts";
+import { InterviewTabs } from "@/features/interview/interview-header";
 import { questionTotal } from "@/features/interview/deck";
 import { getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
-import { GroupCover } from "@/features/interview/topic-icon";
+import { groupVisual } from "@/features/interview/group-visual";
+import { GroupChip } from "@/features/interview/topic-icon";
 import { isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview">): Promise<Metadata> {
@@ -16,9 +17,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
   return isLocale(lang) ? { title: interviewStrings(lang).hub.title, description: interviewStrings(lang).hub.lead } : {};
 }
 
-// Phỏng vấn, tầng 1 (01/12/2026, chủ dự án: "dễ tiếp cận user"): đầu trang chung như các tab khác (tên, một câu, các chế độ),
-// rồi một dòng cho khách / dải "Học tiếp", cuối cùng lưới bảy thẻ nhóm (groups.ts) có ô tìm: thẻ có bìa màu chặng + logo
-// (phương án A "bớt chữ, thêm hình", 06/12/2026). Không hero căn giữa kiểu trang bán hàng.
+// Phỏng vấn, tầng 1: dải navy (tên, một câu, số thật, câu tiếp theo, khung câu miễn phí / đang dở; 14/12/2026, cùng ngôn ngữ
+// trang Bài tập), hàng chế độ, rồi lưới bảy thẻ nhóm (groups.ts) có ô tìm: thẻ gọn có màu chặng (icon, thanh cấp độ).
 export default async function InterviewPage({ params }: PageProps<"/[lang]/interview">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -27,8 +27,18 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   const [groups, deck] = await Promise.all([getGroupSummaries(lang), getQuestionDeck(lang)]);
   const total = questionTotal(deck);
   const free = deck.filter((card) => card.access === "free").length;
-  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
-  const covers = Object.fromEntries(groups.map((group) => [group.id, <GroupCover key={group.id} group={group.id} label={text.topicCount(group.topics.length)} />]));
+  // Dải đầu trang: câu đầu là "câu miễn phí đầu tiên", 6 câu sau vào khung bên phải; câu miễn phí theo thứ tự học, Junior trước (thứ tự ổn định trong từng cấp), mỗi câu một lần.
+  const rank = { junior: 0, mid: 1, senior: 2 } as const;
+  const seen = new Set<string>();
+  const starters: StarterQuestion[] = deck
+    .filter((card) => card.access === "free" && !seen.has(card.id) && seen.add(card.id))
+    .map((card, index) => ({ card, index }))
+    .sort((a, b) => rank[a.card.level] - rank[b.card.level] || a.index - b.index)
+    .slice(0, 7)
+    .map(({ card }) => ({ title: card.title, href: card.href, level: card.level }));
+  const topicTotal = groups.reduce((sum, group) => sum + group.topics.length, 0);
+  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id), color: groupVisual(group.id).color, topicLabel: text.topicCount(members.length) }));
+  const covers = Object.fromEntries(groups.map((group) => [group.id, <GroupChip key={group.id} group={group.id} />]));
 
   const gridProps = {
     locale: lang,
@@ -40,8 +50,8 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
 
   return (
     <PageBody>
-      <InterviewHeader locale={lang} active="topics" lead={text.intro(total, groups.length)} />
-      <HubStatus locale={lang} free={free} total={total} />
+      <InterviewBand locale={lang} title={text.title} lead={text.intro(total, groups.length)} free={free} total={total} topics={topicTotal} starters={starters} levels={strings.levels} />
+      <InterviewTabs locale={lang} active="topics" className="mt-6" />
       <Suspense fallback={<TopicGridView {...gridProps} />}>
         <TopicGrid {...gridProps} />
       </Suspense>

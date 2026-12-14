@@ -557,6 +557,10 @@ body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + en
 /* Thẻ loại bài: --kind do thẻ đặt (style), viền ngả màu loại khi rê, đủ màu khi đang chọn. */
 .lift.kind-card:hover { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); }
 .kind-card[data-active] { border-color: var(--kind); }
+/* Màu nhấn lấy từ dữ liệu (màu chặng của nhóm phỏng vấn…): đặt --tone qua style, thẻ đọc --kind. Màu chặng là màu nền đậm,
+   nên ở chế độ tối pha sáng để icon và thanh cấp độ còn đọc được trên nền thẻ tối. */
+.tone { --kind: var(--tone); }
+.dark .tone { --kind: color-mix(in srgb, var(--tone) 55%, white); }
 @media (prefers-reduced-motion: no-preference) {
   /* Nhấn: lún .98 trong 120 ms (nút, ô bấm tự vẽ). */
   .press { transition-property: transform, color, background-color, border-color, box-shadow, opacity; transition-duration: var(--dur-fast); }

@@ -1,6 +1,6 @@
 import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, MousePointerClick, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
-import { groupBackdropSrc, groupLogoSrc, groupVisual } from "./group-visual";
+import { groupLogoSrc, groupVisual } from "./group-visual";
 import { logoByKey } from "@/features/posts/tech-logos";
 import { cn } from "@/lib/utils";
 
@@ -86,7 +86,7 @@ function brandFill(hex: string) {
   return lum > 185 ? "#131a2b" : `#${hex}`;
 }
 
-// Icon của nhóm (groups.ts): cùng ô trắng bóng cứng như chủ đề, hình nét lucide màu chặng lộ trình (group-visual.ts).
+// Icon của nhóm (groups.ts): ô trắng bóng cứng, hình nét lucide màu chặng (khi nhóm không có logo hợp).
 const GROUP: Record<string, LucideIcon> = {
   java: Coffee,
   oop: Boxes,
@@ -97,7 +97,7 @@ const GROUP: Record<string, LucideIcon> = {
   "ai-soft-skills": BrainCircuit,
 };
 
-export function GroupIcon({ group, className }: { group: string; className?: string }) {
+function GroupIcon({ group, className }: { group: string; className?: string }) {
   const Line = GROUP[group] ?? Cpu;
   const { color } = groupVisual(group);
   return (
@@ -108,7 +108,7 @@ export function GroupIcon({ group, className }: { group: string; className?: str
 }
 
 // Ô logo của nhóm (trang chủ): ô trắng bóng cứng màu chặng, bên trong logo công nghệ màu thương hiệu (file tĩnh,
-// scripts/build-group-logos.mjs); nhóm không có logo thì hình nét lucide như GroupIcon.
+// scripts/build-group-logos.mjs); nhóm không có logo thì hình nét lucide (GROUP).
 // flat + logoSize: ô nhỏ không bóng (nhãn chủ đề trên thẻ chốt mẫu).
 export function GroupLogoTile({ group, flat, logoSize = 24, className }: { group: string; flat?: boolean; logoSize?: number; className?: string }) {
   const { color, logos } = groupVisual(group);
@@ -120,36 +120,21 @@ export function GroupLogoTile({ group, flat, logoSize = 24, className }: { group
   );
 }
 
-// Bìa thẻ nhóm (trang Phỏng vấn), cùng họ với bìa bài viết: nền chặng vẽ sẵn (màu + lưới chấm + hoạ tiết nét trắng mờ,
-// public/covers/backdrops, CSS background nên HTML không nặng thêm và ảnh được cache lâu), góc trên trái ô vuông trắng nhỏ
-// + số chủ đề như dòng chặng trên bìa, bên phải ô trắng logo có bóng cứng lệch (không bóng mờ) như ô logo của bìa.
-// Nền tối: giữ màu, giảm sáng 10% như ảnh bìa bài viết (post-cover.tsx); ô luôn trắng nên logo tối màu vẫn rõ.
-const TILE_SHADOW = "4px 4px 0 rgb(0 0 0 / 0.21)"; // = màu "deep" của bìa (chặng pha đen 62%, mờ 55%) trên nền chặng
-
-export function GroupCover({ group, label, className }: { group: string; label?: string; className?: string }) {
-  const { color, logos } = groupVisual(group);
+// Ô icon gọn của thẻ nhóm (14/12/2026, thay bìa màu cao 144px): nền ngả màu chặng 12%, logo đầu tiên trên ô trắng nhỏ
+// (logo tối vẫn đọc được ở nền tối), hay hình nét màu chặng. Thẻ đặt màu chặng vào --tone (lớp .tone, globals.css).
+export function GroupChip({ group, className }: { group: string; className?: string }) {
+  const { logos } = groupVisual(group);
   const Line = GROUP[group] ?? Cpu;
   return (
-    <div
-      className={cn("relative flex h-36 items-center justify-end gap-3 overflow-hidden bg-cover bg-right px-6 dark:brightness-[0.9]", className)}
-      style={{ backgroundColor: color, backgroundImage: `url(${groupBackdropSrc(group)})` }}
-      aria-hidden="true"
-    >
-      {label && (
-        <span className="absolute top-4 left-5 inline-flex items-center gap-2 text-meta font-semibold text-white/90 tabular-nums">
-          <span className="size-2 bg-white/90" />
-          {label}
+    <span className={cn("grid size-10 shrink-0 place-items-center bg-[color-mix(in_srgb,var(--kind)_14%,transparent)]", className)} aria-hidden="true">
+      {logos[0] ? (
+        <span className="grid size-7 place-items-center bg-white">
+          <LogoImage logo={logos[0]} size={18} />
         </span>
+      ) : (
+        <Line className="size-[18px] text-(--kind)" strokeWidth={1.75} />
       )}
-      <span className="grid size-16 shrink-0 place-items-center bg-white" style={{ boxShadow: TILE_SHADOW }}>
-        {logos[0] ? <LogoImage logo={logos[0]} size={36} /> : <Line className="size-8" style={{ color }} strokeWidth={1.75} />}
-      </span>
-      {logos.slice(1).map((logo) => (
-        <span key={logo} className="grid size-11 shrink-0 place-items-center bg-white" style={{ boxShadow: TILE_SHADOW }}>
-          <LogoImage logo={logo} size={24} />
-        </span>
-      ))}
-    </div>
+    </span>
   );
 }
 

@@ -1,15 +1,15 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { BandPanel, BandRow, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { LinkTabs } from "@/components/link-tabs";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { groupOfTopic, INTERVIEW_GROUPS, isInterviewGroupId } from "@/features/interview/groups";
 import { getGroup, getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
-import { GroupIcon } from "@/features/interview/topic-icon";
 import { TopicQuestions, TopicQuestionsView } from "@/features/interview/topic-questions";
 import { notebookForTopic, notebookHref } from "@/features/notebook/catalog";
 import { notebookStrings } from "@/features/notebook/strings";
@@ -45,7 +45,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
   return { title: `${title}: ${interviewStrings(lang).hub.title}`, description };
 }
 
-// Phỏng vấn, tầng 2: một nhóm. Đầu trang có icon, tên, mô tả, số câu theo cấp độ; tab chủ đề con (Tất cả + từng chủ đề, mỗi tab một URL);
+// Phỏng vấn, tầng 2: một nhóm. Đầu trang là dải navy: tên, mô tả, số câu theo cấp độ, 6 câu đầu; tab chủ đề con (Tất cả + từng chủ đề, mỗi tab một URL);
 // dưới là danh sách câu gom theo bộ câu (chủ đề con), lọc được theo cấp độ / chưa học. Khung neo trái, rộng tới 104rem như Bài tập.
 export default async function GroupPage({ params }: PageProps<"/[lang]/interview/[topic]">) {
   const { lang, topic: id } = await params;
@@ -75,37 +75,44 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         <ArrowLeft className="size-4" />
         {text.all}
       </Link>
-      <header className="mt-3 border border-border bg-card">
-        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:p-6">
-          <GroupIcon group={group.id} className="size-14 [&_svg]:size-7" />
-          <div className="min-w-0 flex-1">
-            {topic && <p className="text-label text-muted-foreground">{group.title}</p>}
-            <h1 className={topic ? "mt-1 text-title-sm text-foreground sm:text-title" : "text-title-sm text-foreground sm:text-title"}>{head.title}</h1>
-            <p className="mt-1.5 max-w-prose text-desc text-muted-foreground">{head.description}</p>
-          </div>
-          {items[0] && (
-            <Button asChild className="shrink-0 max-sm:w-full">
+      {/* Dải navy (14/12/2026, cùng ngôn ngữ trang Bài tập): tên, mô tả, 4 con số (câu, Junior, Mid, Senior), nút bắt đầu, và
+          khung 6 câu đầu theo thứ tự học (câu Pro có khoá). */}
+      <HubBand
+        labelledBy="topic-title"
+        className="mt-3"
+        panel={
+          items.length > 0 && (
+            <BandPanel tab={head.title} label={text.questionCount(items.length)}>
+              <ul>
+                {items.slice(0, 6).map((item) => (
+                  <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
+                    {item.title}
+                  </BandRow>
+                ))}
+              </ul>
+            </BandPanel>
+          )
+        }
+      >
+        {topic && <p className="mb-1 text-meta text-muted-foreground">{group.title}</p>}
+        <BandTitle id="topic-title" title={head.title} lead={head.description} />
+        <BandStats className="grid-cols-4">
+          <BandStat label={text.topicStats.questions}>{items.length}</BandStat>
+          <BandStat label={levels.junior}>{counts.junior}</BandStat>
+          <BandStat label={levels.mid}>{counts.mid}</BandStat>
+          <BandStat label={levels.senior}>{counts.senior}</BandStat>
+        </BandStats>
+        {items[0] && (
+          <div className="mt-6">
+            <Button asChild className="press max-sm:w-full">
               <Link href={items[0].href}>
                 {text.startTopic}
-                <ArrowRight />
+                <ArrowRight data-icon="inline-end" aria-hidden="true" />
               </Link>
             </Button>
-          )}
-        </div>
-        <dl className="grid grid-cols-4 border-t border-border">
-          {[
-            { label: text.topicStats.questions, value: items.length },
-            { label: levels.junior, value: counts.junior },
-            { label: levels.mid, value: counts.mid },
-            { label: levels.senior, value: counts.senior },
-          ].map((stat, index) => (
-            <div key={stat.label} className={index ? "border-l border-border px-4 py-3 sm:px-6" : "px-4 py-3 sm:px-6"}>
-              <dt className="text-meta font-medium text-muted-foreground">{stat.label}</dt>
-              <dd className={index ? "mt-0.5 text-subhead font-bold text-foreground tabular-nums" : "mt-0.5 text-subhead font-bold text-primary tabular-nums"}>{stat.value}</dd>
-            </div>
-          ))}
-        </dl>
-      </header>
+          </div>
+        )}
+      </HubBand>
       {notebook && (
         <StudySteps
           labels={{ ...notebookText.steps, hint: notebookText.entryHint }}

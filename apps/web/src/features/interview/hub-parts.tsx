@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, BookOpen, GalleryHorizontal, Layers, ListChecks } from "lucide-react";
+import { ArrowRight, GalleryHorizontal, Layers, ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { BandPanel, BandPulse, BandRow, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { Button } from "@/components/ui/button";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { isDue } from "@/features/progress/leitner";
@@ -10,11 +11,9 @@ import { useHydrated, useNow, useProgress } from "@/features/progress/use-progre
 import { questionCardId } from "@/features/progress/question-ids";
 import { localePath, type Locale } from "@/lib/i18n";
 import { loadJsonList } from "@/lib/load-json";
-import { isLearned } from "./deck";
+import { isLearned, type QuestionLevel } from "./deck";
 import { interviewStrings } from "./strings";
 
-// Trang chủ Phỏng vấn: HubStatus (khách: một dòng phần miễn phí + tạo tài khoản; thành viên: học tiếp).
-// Dòng "Mới bắt đầu? Đi theo Lộ trình" bỏ (06/12/2026, phương án A "bớt chữ, thêm hình"): Lộ trình đã có mục riêng ở sidebar.
 
 // Một dòng của /search/questions/ (JSON tĩnh, cùng file bảng tìm dùng): câu theo thứ tự học.
 type ResumeQuestion = { title: string; href: string; pro?: true };
@@ -33,18 +32,26 @@ function savedIndex(storageKey: string) {
   }
 }
 
-// Khách: một dòng nói rõ phần miễn phí + nút tạo tài khoản. Thành viên đã học: câu tiếp theo chưa học (theo thứ tự học),
-// số câu đến hạn ôn hôm nay, vị trí đang dở ở Trắc nghiệm / Lướt nhanh (bộ lọc "tất cả"). Chưa có gì thì không hiện.
-// Danh sách câu (~110 KB nếu gửi kèm trang) chỉ tải khi thành viên đã học ít nhất một câu, tức lúc dải này cần nó.
-export function HubStatus({ locale, free, total }: { locale: Locale; free: number; total: number }) {
+// Dải navy đầu trang Phỏng vấn (14/12/2026, cùng ngôn ngữ trang Bài tập): tên, một câu, 3 con số thật (số câu, số chủ đề,
+// số câu miễn phí), khối "câu tiếp theo" và khung bên phải. Khách / chưa học: câu miễn phí đầu tiên + nút tạo tài khoản;
+// thành viên đã học: câu tiếp theo chưa học + số câu đến hạn ôn. Khung bên phải: các câu miễn phí Junior theo thứ tự học,
+// hoặc "Đang dở" (đến hạn ôn, Trắc nghiệm / Lướt nhanh đang dở) khi có. Mọi ô đổi sau /api/me giữ sẵn cỡ: chỉ chữ đổi.
+// Danh sách câu (~110 KB nếu gửi kèm trang) chỉ tải khi thành viên đã học ít nhất một câu, tức lúc khối này cần nó.
+export type StarterQuestion = { title: string; href: string; level: QuestionLevel };
+type BandProps = { locale: Locale; title: string; lead: string; free: number; total: number; topics: number; starters: StarterQuestion[]; levels: Record<QuestionLevel, string> };
+
+const PANEL_ROWS = 6;
+
+export function InterviewBand({ locale, title, lead, free, total, topics, starters, levels }: BandProps) {
   const hub = interviewStrings(locale).hub;
+  const t = hub.band;
   const { user, isLoading } = useCurrentUser();
   const store = useProgress();
   const isHydrated = useHydrated();
   const now = useNow();
   const canReadPro = isProUser(user);
   const hasStarted = Object.keys(store.cards ?? {}).length > 0;
-  const [questions, setQuestions] = useState<ResumeQuestion[]>([]);
+  const [questions, setQuestions] = useState<ResumeQuestion[] | null>(null);
   const needsList = Boolean(user) && hasStarted;
   useEffect(() => {
     if (!needsList) return;
@@ -56,59 +63,80 @@ export function HubStatus({ locale, free, total }: { locale: Locale; free: numbe
       isCancelled = true;
     };
   }, [needsList, locale]);
-  const next = useMemo(() => questions.find((item) => (canReadPro || !item.pro) && !isLearned(store.cards, cardIdOf(item.href))), [questions, store.cards, canReadPro]);
-  const due = useMemo(() => Object.values(store.cards ?? {}).filter((schedule) => isDue(schedule, now)).length, [store.cards, now]);
-  const quizAt = isHydrated ? savedIndex("quiz-progress") : 0;
-  const skimAt = isHydrated ? savedIndex("skim-position") : 0;
-
-  if (isLoading || !isHydrated) return null;
-  if (!user) {
-    return (
-      <section className="mt-5 flex flex-col gap-3 border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-ui text-foreground">
-          <span className="font-semibold">{hub.guestFree(free)}</span>
-          {hub.guest(free).slice(hub.guestFree(free).length)}
-        </p>
-        <Button asChild size="sm" className="shrink-0">
-          <Link href={`${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`} prefetch={false}>
-            {hub.guestAction}
-          </Link>
-        </Button>
-      </section>
-    );
-  }
-  if (!hasStarted && !quizAt && !skimAt) return null;
-
-  const rows = [
-    hasStarted && next ? { key: "next", label: hub.resume.next, title: next.title, href: next.href, action: hub.resume.go, icon: BookOpen } : null,
-    due > 0 ? { key: "due", label: hub.resume.due(due), href: localePath(locale, "/interview/review/"), action: hub.resume.review, icon: Layers } : null,
-    quizAt > 0 && quizAt < total ? { key: "quiz", label: hub.resume.quiz(quizAt + 1, total), href: localePath(locale, "/interview/quiz/"), action: hub.resume.go, icon: ListChecks } : null,
-    skimAt > 0 && skimAt < total ? { key: "skim", label: hub.resume.skim(skimAt + 1, total), href: localePath(locale, "/interview/skim/"), action: hub.resume.go, icon: GalleryHorizontal } : null,
-  ].filter((row) => row !== null);
-  if (rows.length === 0) return null;
+  const next = useMemo(() => questions?.find((item) => (canReadPro || !item.pro) && !isLearned(store.cards, cardIdOf(item.href))), [questions, store.cards, canReadPro]);
+  const due = useMemo(() => (user ? Object.values(store.cards ?? {}).filter((schedule) => isDue(schedule, now)).length : 0), [user, store.cards, now]);
+  const quizAt = isHydrated && user ? savedIndex("quiz-progress") : 0;
+  const skimAt = isHydrated && user ? savedIndex("skim-position") : 0;
+  const isReady = !isLoading && isHydrated && (!needsList || questions !== null);
+  const first = starters[0];
+  const pick = isReady ? (needsList && next ? { label: t.next, title: next.title, href: next.href, action: t.resume } : first ? { label: t.first, title: first.title, href: first.href, action: t.read } : null) : null;
+  const resumeRows = isReady && user
+    ? [
+        due > 0 ? { key: "due", label: hub.resume.due(due), href: localePath(locale, "/interview/review/"), action: hub.resume.review, icon: Layers } : null,
+        quizAt > 0 && quizAt < total ? { key: "quiz", label: hub.resume.quiz(quizAt + 1, total), href: localePath(locale, "/interview/quiz/"), action: hub.resume.go, icon: ListChecks } : null,
+        skimAt > 0 && skimAt < total ? { key: "skim", label: hub.resume.skim(skimAt + 1, total), href: localePath(locale, "/interview/skim/"), action: hub.resume.go, icon: GalleryHorizontal } : null,
+      ].filter((row) => row !== null)
+    : [];
+  const signup = `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`;
 
   return (
-    <section aria-labelledby="resume-title" className="mt-8">
-      <h2 id="resume-title" className="text-label text-muted-foreground">
-        {hub.resume.title}
-      </h2>
-      <ul className="mt-3 border border-border bg-card">
-        {rows.map(({ key, label, title, href, action, icon: Icon }) => (
-          <li key={key} className="border-b border-border last:border-b-0">
-            <Link href={href} prefetch={false} className="group flex items-center gap-4 px-5 py-3.5 hover:bg-item-hover">
-              <Icon className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
-                <span className={title ? "block text-meta text-muted-foreground" : "block text-ui font-medium text-foreground group-hover:text-primary"}>{label}</span>
-                {title && <span className="mt-0.5 block truncate text-ui font-semibold text-foreground group-hover:text-primary">{title}</span>}
-              </span>
-              <span className="inline-flex shrink-0 items-center gap-1 text-ui font-semibold text-primary">
-                {action}
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-              </span>
+    <HubBand
+      labelledBy="interview-title"
+      panel={
+        <BandPanel
+          tab={resumeRows.length ? t.resumeTab : t.starter}
+          label={resumeRows.length ? undefined : t.starterLabel}
+          footer={
+            <Link href={localePath(locale, "/roadmap/")} prefetch={false} className="inline-flex items-center gap-1 font-semibold text-foreground underline-offset-4 hover:underline">
+              {t.roadmap}
+              <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+          }
+        >
+          {/* Thân khung cao cố định (6 dòng): đổi từ danh sách câu sang "Đang dở" không đổi cỡ. Dải hẹp: 3 dòng. */}
+          <ul className="h-30 overflow-hidden @min-[40rem]:h-60">
+            {resumeRows.length
+              ? resumeRows.map(({ key, label, href, action, icon: Icon }) => (
+                  <BandRow key={key} href={href} lead={<Icon className="size-3.5" aria-hidden="true" />} meta={action}>
+                    {label}
+                  </BandRow>
+                ))
+              : starters.slice(1, PANEL_ROWS + 1).map((item) => (
+                  <BandRow key={item.href} href={item.href} lead={<span className="size-1.5 bg-success" />} meta={levels[item.level]}>
+                    {item.title}
+                  </BandRow>
+                ))}
+          </ul>
+        </BandPanel>
+      }
+    >
+      <BandTitle id="interview-title" title={title} lead={lead} />
+      <BandStats>
+        <BandStat label={t.total}>{total}</BandStat>
+        <BandStat label={t.topics}>{topics}</BandStat>
+        <BandStat label={t.free}>{free}</BandStat>
+      </BandStats>
+      <div className="mt-6">
+        <p className="h-5 text-meta text-muted-foreground">{pick ? pick.label : <BandPulse className="h-4 w-32" />}</p>
+        <h2 className="mt-1 line-clamp-2 min-h-14 text-subhead text-balance text-foreground wrap-anywhere">{pick ? pick.title : <BandPulse className="h-6 w-4/5" />}</h2>
+        <div className="mt-3 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-3">
+          {pick ? (
+            <Button asChild className="press">
+              <Link href={pick.href} prefetch={false}>
+                {pick.action}
+                <ArrowRight data-icon="inline-end" aria-hidden="true" />
+              </Link>
+            </Button>
+          ) : (
+            <BandPulse className="h-10 w-32" />
+          )}
+          {isReady && !user && (
+            <Link href={signup} prefetch={false} className="inline-flex min-h-6 items-center text-ui font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+              {hub.guestAction}
+            </Link>
+          )}
+        </div>
+      </div>
+    </HubBand>
   );
 }
