@@ -64,4 +64,5 @@ Like an air conditioner: you set 25 degrees and it keeps measuring and adjusting
 
 - **Argo CD or Flux?** Argo CD has a web UI; Flux is lighter and CLI-only. Same idea.
 - **Canary with GitOps?** Add Argo Rollouts.
-- **Trap:** "Hotfix with `kubectl` and sort it out later." Self-heal wipes that change within minutes.
+- **What about an HPA?** Drop `replicas` from the manifest in Git (or use `ignoreDifferences`), or Argo CD and the HPA fight over the pod count.
+- **Trap:** "Hotfix with `kubectl` and sort it out later." Self-heal reverts it almost at once (seconds by default); it does not wait for the 3-minute Git poll.

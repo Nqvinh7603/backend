@@ -9,7 +9,7 @@ tags: [gitlab-ci, ci-cd, spring-boot, deployment]
 posts: [gitlab-ci-cho-spring-boot, ci-cd-pipeline-cho-backend]
 related: [ci-cd-pipeline-stages-spring-boot, github-actions-spring-boot-pipeline, gitlab-ci-vs-github-actions-vs-jenkins]
 quiz:
-  question: "`PROD_SSH_KEY` is set as Protected + Masked. A deploy job on branch `feature/x` sees it empty. Why?"
+  question: "`PROD_DEPLOY_TOKEN` is set as Protected + Masked. A deploy job on branch `feature/x` sees it empty. Why?"
   options:
     - "Protected variables only reach protected branches or tags, like `main`"
     - "Masked variables never reach jobs; they are only shown in the UI"
@@ -51,7 +51,7 @@ deploy_prod:
       when: manual
 ```
 
-The full file (tests, Maven cache, image build) is in the post [GitLab CI for Spring Boot](/en/posts/gitlab-ci-cho-spring-boot).
+The full file (tests, Maven cache, image build) is in the post [GitLab CI for Spring Boot](https://steelreed.com/en/posts/gitlab-ci-cho-spring-boot/).
 
 ## 2. What are runners and executors?
 
@@ -66,7 +66,7 @@ Put `tags:` on a job to pick the right runner.
 ## 3. How do you keep secrets?
 
 - **Protected**: only pipelines on protected branches or tags see the variable.
-- **Masked**: the value shows as `[MASKED]` in logs.
+- **Masked**: the value shows as `[MASKED]` in logs. Multi-line values such as an SSH private key cannot be masked: use a File-type variable (protected) or base64-encode it.
 - **Protected environment**: only named people can deploy to `production`.
 
 ## Follow-up questions

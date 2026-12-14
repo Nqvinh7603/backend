@@ -57,6 +57,7 @@ spec:
 
 - Có policy chọn pod thì chỉ traffic được cho phép mới vào; các policy cộng dồn.
 - Chặn egress thì nhớ mở cổng 53 tới CoreDNS.
+- `podSelector` và `namespaceSelector` trong **cùng một mục** `from` là VÀ; tách thành hai mục (hai dấu `-`) là HOẶC, mở rộng hơn ý định.
 - Thử bằng pod tạm: `kubectl run t --rm -it --image=nicolaka/netshoot -- nc -zv postgres 5432`.
 
 ## Câu hỏi nối tiếp

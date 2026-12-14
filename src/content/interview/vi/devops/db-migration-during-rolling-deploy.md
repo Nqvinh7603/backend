@@ -50,11 +50,11 @@ Giống chuyển nhà mà vẫn nhận thư: đăng ký địa chỉ mới, nh�
 
 ## 2. Chạy migration ở đâu?
 
-Chạy ở **một Job hoặc bước pipeline riêng**, đúng một lần. Chạy lúc app khởi động thì nhiều pod tranh nhau, và migration dài làm pod không khởi động kịp.
+Chạy ở **một Job hoặc bước pipeline riêng**, đúng một lần. Chạy lúc app khởi động thì các pod xếp hàng chờ khoá của Flyway, và migration dài làm pod quá hạn startup probe, bị restart giữa chừng.
 
 ## 3. Migration online cần gì?
 
-- PostgreSQL: `CREATE INDEX CONCURRENTLY`, đặt `lock_timeout` để không chặn cả hệ thống khi chờ khoá.
+- PostgreSQL: `CREATE INDEX CONCURRENTLY`, đặt `lock_timeout` để không chặn cả hệ thống khi chờ khoá. `CONCURRENTLY` không chạy được trong transaction nên migration đó phải chạy ngoài transaction; bị ngắt giữa chừng thì index ở trạng thái `INVALID`, drop rồi tạo lại.
 - MySQL: `ALGORITHM=INSTANT`, hoặc gh-ost cho bảng lớn.
 
 ## Câu hỏi nối tiếp

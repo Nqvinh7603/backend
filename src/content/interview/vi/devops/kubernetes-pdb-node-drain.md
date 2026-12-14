@@ -54,6 +54,7 @@ spec:
 - 1 replica với `minAvailable: 1`: drain không bao giờ xong, nâng cấp node kẹt.
 - Có PDB nhưng 2 replica cùng node: node chết là mất cả hai; thêm topology spread.
 - Thiếu readiness probe: pod được tính "sẵn sàng" khi app chưa nhận request.
+- App đang thiếu pod khoẻ thì cả pod CrashLoop cũng không bị đuổi được, drain kẹt: đặt `unhealthyPodEvictionPolicy: AlwaysAllow`.
 
 ## Câu hỏi nối tiếp
 

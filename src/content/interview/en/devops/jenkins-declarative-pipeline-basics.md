@@ -27,7 +27,7 @@ The **Jenkinsfile** lives in the repo and describes the pipeline. The declarativ
 |---|---|
 | `agent { label 'linux' }` | picks the node that runs it |
 | `environment` | variables, `credentials('id')` |
-| `when { branch 'main' }` | only on certain branches |
+| `when { branch 'main' }` | only on certain branches (multibranch pipeline) |
 | `post { always { ... } }` | always runs: test reports, cleanup |
 
 **3 points to say:**
@@ -67,10 +67,11 @@ pipeline {
 
 ## 3. Who looks after Jenkins?
 
-Jenkins is self-hosted: you own upgrades, plugins, backups and security. Stale plugins are a common source of vulnerabilities. For GitLab CI and GitHub Actions see [the comparison](/en/interview/devops/gitlab-ci-vs-github-actions-vs-jenkins/).
+Jenkins is self-hosted: you own upgrades, plugins, backups and security. Stale plugins are a common source of vulnerabilities. For GitLab CI and GitHub Actions see [the comparison](https://steelreed.com/en/interview/devops/gitlab-ci-vs-github-actions-vs-jenkins/).
 
 ## Follow-up questions
 
 - **Can builds run on the controller?** They should not; set 0 executors on the controller and run jobs on agents.
 - **Multibranch pipeline?** Jenkins creates a job for every branch that has a Jenkinsfile.
+- **Does `input` hold an executor while waiting?** Yes, if the stage has an agent: an absent approver costs you an executor. Put `agent none` at the top, declare agents per stage, and wrap it in a `timeout`.
 - **Trap:** `sh "echo $PASS"` with double quotes: Groovy interpolates the secret before Jenkins can mask it; use single quotes.

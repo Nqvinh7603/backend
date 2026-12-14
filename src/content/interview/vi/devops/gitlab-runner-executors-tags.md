@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Runner** là chương trình nhận job từ GitLab và chạy nó. **Shared runner** dùng chung, **group/project runner** riêng cho nhóm. **Executor** quyết định job chạy ở đâu; **tag** chọn runner cho job.
+**Runner** là chương trình nhận job từ GitLab và chạy nó. **Shared runner** (nay gọi là instance runner) dùng chung, **group/project runner** riêng cho nhóm. **Executor** quyết định job chạy ở đâu; **tag** chọn runner cho job.
 
 | Executor | Ưu | Nhược |
 |---|---|---|

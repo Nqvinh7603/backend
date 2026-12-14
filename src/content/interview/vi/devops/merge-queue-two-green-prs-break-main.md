@@ -15,7 +15,7 @@ quiz:
     - "Vẫn chạy được vì Java tự tìm method gần đúng"
     - "`main` không compile: mỗi PR chỉ được test trên `main` cũ, không ai test bản đã gộp"
   answer: 3
-  why: "Hai PR sửa hai file khác nhau nên Git không thấy conflict. CI của mỗi PR chạy trên `main` lúc PR được mở; bản gộp A + B chưa từng được build. Merge queue hoặc require up to date mới test đúng bản sẽ vào `main`."
+  why: "Hai PR sửa hai file khác nhau nên Git không thấy conflict. CI của mỗi PR chạy trên `main` tại lần chạy cuối của PR và không chạy lại khi `main` đổi; bản gộp A + B chưa từng được build. Merge queue hoặc require up to date mới test đúng bản sẽ vào `main`."
 ---
 
 ## Trả lời ngắn
@@ -58,5 +58,5 @@ Thiếu `merge_group` thì check không bao giờ báo về, queue đứng mãi.
 ## Câu hỏi nối tiếp
 
 - **Queue chậm vì CI 20 phút?** Cho queue gộp nhiều PR một lượt, và làm CI nhanh hơn.
-- **Chặn PR đỏ ngay từ đầu?** Xem [Làm sao để PR hỏng build không merge được?](/interview/devops/ci-required-checks-block-merge/).
+- **Chặn PR đỏ ngay từ đầu?** Xem [Làm sao để PR hỏng build không merge được?](https://steelreed.com/interview/devops/ci-required-checks-block-merge/).
 - **Bẫy:** "Không conflict là merge an toàn." Git chỉ so dòng chữ, không biết code còn compile hay không.

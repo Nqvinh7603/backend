@@ -15,7 +15,7 @@ quiz:
     - "It still runs the old code because GitHub caches actions by tag"
     - "It is fine as long as your own repo is private"
   answer: 0
-  why: "A Git tag is just a pointer; the action's owner (or whoever hijacks it) can move it any time. The tj-actions/changed-files incident in March 2025 did exactly that: thousands of repos printed secrets to logs. A commit SHA cannot be moved."
+  why: "A Git tag is just a pointer; the action's owner (or whoever hijacks it) can move it any time. The tj-actions/changed-files incident in March 2025 did exactly that: more than 23,000 repos used the action and secrets were printed to CI logs. A commit SHA cannot be moved."
 ---
 
 ## Short answer
@@ -52,9 +52,10 @@ The `# v46.0.1` comment tells readers which version it is; Dependabot (`package-
 - Turn on **require actions to be pinned to a full-length commit SHA** in org or repo settings.
 - Keep deploy secrets in an **environment** with required reviewers, so test jobs cannot read them.
 - Replace long-lived access keys with **OIDC**, so tokens expire within minutes.
+- A SHA pin only freezes the action you call: if it calls other actions by tag, or pulls a Docker image by tag, those parts can still change.
 
 ## Follow-up questions
 
 - **AI wrote a workflow using `@main`?** Send it back; that runs code someone else can change at any time.
-- **A full pipeline for Spring Boot?** See [A GitHub Actions pipeline for Spring Boot](/en/interview/devops/github-actions-spring-boot-pipeline/).
+- **A full pipeline for Spring Boot?** See [A GitHub Actions pipeline for Spring Boot](https://steelreed.com/en/interview/devops/github-actions-spring-boot-pipeline/).
 - **Trap:** "Pinned to a SHA, so no updates needed." You still upgrade to get fixes, through a reviewed PR.

@@ -47,7 +47,7 @@ Giống đổi ca bảo vệ: người mới đến, kiểm xong mới bàn giao
 3. Ghi `server 127.0.0.1:8082;` vào file upstream, `nginx -t && nginx -s reload`.
 4. Theo dõi lỗi 5–10 phút, rồi mới dừng blue.
 
-Script đầy đủ ở bài [Deploy Spring Boot lên VPS Linux](/posts/deploy-spring-boot-vps-systemd-nginx).
+Script đầy đủ ở bài [Deploy Spring Boot lên VPS Linux](https://steelreed.com/posts/deploy-spring-boot-vps-systemd-nginx/).
 
 ## 2. Đánh đổi trên một máy?
 
@@ -61,7 +61,7 @@ Script đầy đủ ở bài [Deploy Spring Boot lên VPS Linux](/posts/deploy-s
 
 ## 3. Database thì sao?
 
-Hai bản dùng chung một DB, nên migration phải **tương thích ngược**: thêm cột trước, xoá cột ở bản sau. Chi tiết ở [migration khi deploy](/interview/devops/db-migration-during-rolling-deploy/).
+Hai bản dùng chung một DB, nên migration phải **tương thích ngược**: thêm cột trước, xoá cột ở bản sau. Chi tiết ở [migration khi deploy](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Câu hỏi nối tiếp
 

@@ -59,9 +59,11 @@ build:
 - Caching the whole `target/` folder: old build output leaks into new builds.
 - Huge artifacts: slow pipelines, wasted storage.
 - A job that needs no files can set `dependencies: []` to skip downloads.
+- A job that only reads the cache sets `policy: pull` so it does not re-upload the cache every run.
 
 ## Follow-up questions
 
 - **Cache seems useless?** Each runner machine has its own cache unless you configure a shared one (S3).
 - **Test results on the merge request?** Declare `artifacts: reports: junit:`.
+- **Feature branches have a cache, yet `main` downloads everything again?** By default protected branches use a separate cache from unprotected ones.
 - **Trap:** "Pass the jar to deploy through the cache, it's faster." The first time the cache is empty, deploy breaks.

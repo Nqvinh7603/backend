@@ -9,7 +9,7 @@ tags: [gitlab-ci, ci-cd, spring-boot, deployment]
 posts: [gitlab-ci-cho-spring-boot, ci-cd-pipeline-cho-backend]
 related: [ci-cd-pipeline-stages-spring-boot, github-actions-spring-boot-pipeline, gitlab-ci-vs-github-actions-vs-jenkins]
 quiz:
-  question: "Biến `PROD_SSH_KEY` đặt Protected + Masked. Job deploy chạy trên nhánh `feature/x` thì thấy biến rỗng. Vì sao?"
+  question: "Biến `PROD_DEPLOY_TOKEN` đặt Protected + Masked. Job deploy chạy trên nhánh `feature/x` thì thấy biến rỗng. Vì sao?"
   options:
     - "Biến protected chỉ có trên nhánh hoặc tag protected, như `main`"
     - "Biến masked không bao giờ được đưa vào job, chỉ để xem trên giao diện"
@@ -51,7 +51,7 @@ deploy_prod:
       when: manual
 ```
 
-File đầy đủ (test, cache Maven, build image) ở bài [GitLab CI cho Spring Boot](/posts/gitlab-ci-cho-spring-boot).
+File đầy đủ (test, cache Maven, build image) ở bài [GitLab CI cho Spring Boot](https://steelreed.com/posts/gitlab-ci-cho-spring-boot/).
 
 ## 2. Runner và executor là gì?
 
@@ -66,7 +66,7 @@ Gắn `tags:` cho job để chọn đúng runner.
 ## 3. Giữ secret thế nào?
 
 - **Protected**: chỉ pipeline của nhánh hoặc tag protected thấy biến.
-- **Masked**: giá trị bị che thành `[MASKED]` trong log.
+- **Masked**: giá trị bị che thành `[MASKED]` trong log. Giá trị nhiều dòng như SSH private key không mask được: dùng biến kiểu File (protected) hoặc mã hoá base64.
 - **Protected environment**: chỉ người được chỉ định deploy được vào `production`.
 
 ## Câu hỏi nối tiếp

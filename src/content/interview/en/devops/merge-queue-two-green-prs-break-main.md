@@ -15,7 +15,7 @@ quiz:
     - "It still works because Java finds the closest matching method"
     - "`main` no longer compiles: each PR was tested on the old `main`, nobody tested the combination"
   answer: 3
-  why: "The PRs touch different files, so Git sees no conflict. Each PR's CI ran on `main` as it was when the PR opened; A + B together was never built. A merge queue or require-up-to-date tests what will actually land on `main`."
+  why: "The PRs touch different files, so Git sees no conflict. Each PR's CI ran on `main` as it was at the PR's last run and does not re-run when `main` moves; A + B together was never built. A merge queue or require-up-to-date tests what will actually land on `main`."
 ---
 
 ## Short answer
@@ -58,5 +58,5 @@ Without `merge_group` the check never reports back and the queue waits forever.
 ## Follow-up questions
 
 - **Queue slow because CI takes 20 minutes?** Let the queue batch several PRs per run, and make CI faster.
-- **Blocking red PRs in the first place?** See [How do you stop a PR that breaks the build from merging?](/en/interview/devops/ci-required-checks-block-merge/).
+- **Blocking red PRs in the first place?** See [How do you stop a PR that breaks the build from merging?](https://steelreed.com/en/interview/devops/ci-required-checks-block-merge/).
 - **Trap:** "No conflict means a safe merge." Git compares lines of text; it does not know whether the code still compiles.

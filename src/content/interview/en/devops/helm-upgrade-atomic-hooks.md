@@ -8,7 +8,7 @@ tags: [helm, kubernetes, ci-cd, rollback]
 posts: [kubernetes-cho-backend-dev-phan-2, ci-cd-pipeline-cho-backend]
 related: [helm-charts-values-per-env, helm-vs-kustomize, db-migration-during-rolling-deploy]
 quiz:
-  question: "You run `helm upgrade --install api ./chart --atomic --timeout 5m`. New pods don't pass readiness within 5 minutes. Result?"
+  question: "Release `api` is at revision 12. You run `helm upgrade --install api ./chart --atomic --timeout 5m`. New pods don't pass readiness within 5 minutes. Result?"
   options:
     - "The release is marked failed and you fix it by hand"
     - "Helm deletes the whole release"
@@ -55,10 +55,11 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 ```
 
-The migration Job runs before the Deployment switches image. A rollback does not undo the database, so migrations must be backward compatible: add a column first, drop it later.
+The migration Job runs before the Deployment switches image, and before the chart's new ConfigMaps and Secrets too: the Job reads the old config unless those are hooks as well. A rollback does not undo the database, so migrations must be backward compatible: add a column first, drop it later.
 
 ## Follow-up questions
 
 - **What about Helm 4?** `--atomic` is renamed `--rollback-on-failure`; it works the same way.
+- **A first install fails with `--atomic`?** There is no previous revision, so Helm uninstalls the release.
 - **Release stuck in `pending-upgrade`?** The last run was interrupted; `helm rollback` to a good revision, then run again.
 - **Trap:** "With `--atomic`, everything rolls back." Migrated data and messages already sent do not come back.

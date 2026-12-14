@@ -58,5 +58,5 @@ Nó không biết Postgres là gì. Ai lo **failover** (chuyển primary), **bac
 ## Câu hỏi nối tiếp
 
 - **Xoá StatefulSet thì PVC còn không?** Mặc định còn; phải xoá riêng.
-- **Node chết, pod `db-0` có sang node khác ngay?** Không chắc; ổ gắn theo vùng (AZ) có thể giữ pod lại.
+- **Node chết, pod `db-0` có sang node khác ngay?** Không. Pod kẹt `Terminating`: StatefulSet không tạo bản thứ hai khi chưa chắc bản cũ đã dừng (tránh hai Postgres ghi cùng ổ). Phải xoá node hoặc force delete pod khi chắc node đã tắt.
 - **Bẫy:** "Dùng StatefulSet là có high availability." Ba pod Postgres không tự sao chép dữ liệu cho nhau nếu không có replication.

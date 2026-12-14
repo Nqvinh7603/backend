@@ -61,10 +61,11 @@ api-test:
         compare_to: refs/heads/main
 ```
 
-Only the changed part is tested, so pipelines are faster. Without `compare_to`, a branch pipeline compares with the previous push and can miss changes.
+Only the changed part is tested, so pipelines are faster. Without `compare_to`, a branch pipeline compares with the previous push and can miss changes; on a new branch, a tag or a scheduled pipeline `changes` always counts as changed.
 
 ## Follow-up questions
 
 - **Who may click deploy to production?** A protected environment: only allowed groups, optionally with approvers.
 - **One pipeline per service?** Parent-child pipelines with `trigger: include:`.
+- **Two pipelines for every push?** Jobs match both branch and merge request rules; add `workflow: rules` to keep one kind.
 - **Trap:** mixing `only` and `rules` in one job: GitLab rejects the config.
