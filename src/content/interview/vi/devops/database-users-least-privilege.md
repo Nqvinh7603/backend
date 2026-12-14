@@ -46,6 +46,8 @@ GRANT USAGE ON SCHEMA public TO app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;
 ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rw;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- cột serial cần quyền trên sequence
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14 trở xuống: ai cũng tạo bảng được
 ```
 
 Dòng cuối để bảng Flyway tạo sau này cũng tự cấp quyền cho app.
@@ -66,4 +68,5 @@ Dòng cuối để bảng Flyway tạo sau này cũng tự cấp quyền cho app
 
 - **Read-only nhanh trên PostgreSQL 14+?** `GRANT pg_read_all_data TO report_ro;`
 - **Mật khẩu để đâu?** Secrets Manager, Parameter Store hoặc biến CI masked; không trong Git.
+- **Đổi mật khẩu DB không downtime?** Tạo user thứ hai cùng quyền, chuyển app sang, rồi mới khoá user cũ.
 - **Bẫy:** cấp quyền xong, tuần sau migration tạo bảng mới, app lỗi `permission denied` vì quên default privileges.

@@ -60,4 +60,5 @@ Giống quán ăn: PostgreSQL mỗi khách một nhân viên riêng (process), M
 
 - **Isolation mặc định?** PostgreSQL Read Committed, MySQL Repeatable Read.
 - **Chọn cái nào cho dự án mới?** Team quen cái nào; cần JSON, extension (PostGIS, pgvector) thì nghiêng PostgreSQL.
+- **Vacuum bị chặn lâu thì PostgreSQL gặp gì nặng nhất?** Transaction ID wraparound: sát ngưỡng khoảng 2 tỷ, DB ngừng nhận ghi tới khi vacuum xong. Theo dõi `age(datfrozenxid)`.
 - **Bẫy:** tăng `max_connections` lên 2000 để hết lỗi "too many connections"; RAM cạn, nên dùng pool.

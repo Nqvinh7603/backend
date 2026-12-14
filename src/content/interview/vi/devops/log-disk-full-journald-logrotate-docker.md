@@ -53,7 +53,7 @@ sudo logrotate -d /etc/logrotate.d/app  # chạy thử, không đổi gì
 Driver mặc định `json-file` **không giới hạn**: container log nhiều sẽ lấp `/var/lib/docker`.
 
 - `daemon.json`: `"log-driver": "local"` hoặc `json-file` với `"max-size": "10m", "max-file": "3"`.
-- Chỉ áp dụng cho container **tạo mới**: phải `docker compose up -d --force-recreate`.
+- Sửa xong phải restart Docker, và chỉ container **tạo mới** mới nhận: `docker compose up -d --force-recreate`.
 - Compose đặt riêng từng service bằng khối `logging:`.
 
 ## 3. Xoá rồi mà đĩa vẫn đầy?
@@ -68,4 +68,5 @@ Driver mặc định `json-file` **không giới hạn**: container log nhiều 
 
 - **`copytruncate` có mất log không?** Có thể mất vài dòng ghi đúng lúc chép; app tự mở lại file khi nhận tín hiệu thì an toàn hơn.
 - **Chặn tái diễn?** Cảnh báo khi đĩa vượt 80%, log ra stdout, gom log về một nơi.
+- **Đặt trần thì mất gì?** Log cũ bị xoá khi xoay vòng; cần tra lâu dài thì đẩy log về một nơi tập trung.
 - **Bẫy:** sửa `daemon.json` rồi tưởng container đang chạy đã được giới hạn; phải tạo lại container.

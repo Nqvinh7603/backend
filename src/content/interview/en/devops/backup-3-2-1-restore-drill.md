@@ -64,4 +64,5 @@ Like house keys: one in your pocket, one in a drawer, one with a relative across
 
 - **Are EBS snapshots enough?** No: same account, same region; copy them elsewhere too.
 - **Encrypt backups?** Yes; and keep the key somewhere else, because losing the key loses the backup.
+- **You have a replica; still need backups?** Yes: a wrong `DELETE` reaches the replica within seconds. Replicas protect against a dead machine, not human error.
 - **Trap:** the backup job reports "success" for months, and on restore day the file is empty or missing tables.

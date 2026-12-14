@@ -74,4 +74,5 @@ docker push ghcr.io/shop/order-service:1.4.0
 
 - **Dữ liệu trong container có giữ lại không?** Không; xoá container là mất lớp ghi. Dữ liệu cần giữ đặt trong **volume**.
 - **Vì sao tránh tag `latest`?** Không biết đang chạy bản nào, rollback khó; production dùng version cụ thể hoặc digest.
+- **Build trên Mac chip M, lên server báo `exec format error`?** Sai kiến trúc CPU (arm64 với amd64); build bằng `docker buildx build --platform linux/amd64`.
 - **Bẫy:** "Sửa file trong container đang chạy là sửa image." Image và các container khác không đổi.

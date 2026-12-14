@@ -9,14 +9,14 @@ tags: [bash, linux, scripting, deployment]
 posts: [deploy-spring-boot-vps-systemd-nginx]
 related: [cron-vs-systemd-timer, ansible-playbook-idempotency-vs-terraform]
 quiz:
-  question: "Script có dòng `rm -rf $APP_DIR/` và biến `APP_DIR` bị gõ sai tên nên rỗng. Cách nào chặn được thảm hoạ?"
+  question: "Script có dòng `rm -rf $APP_DIR/*` và biến `APP_DIR` bị gõ sai tên nên rỗng. Cách nào chặn được thảm hoạ?"
   options:
     - "Chạy script bằng `sh` thay vì `bash` cho an toàn hơn"
     - "Thêm `|| true` sau lệnh `rm` để script không dừng giữa chừng"
-    - "`set -u` và viết `rm -rf \"${APP_DIR:?}/\"`: biến rỗng là dừng"
+    - "`set -u` và viết `rm -rf \"${APP_DIR:?}\"/*`: biến rỗng là dừng"
     - "Đặt script trong `/root` để chỉ root mới chạy được"
   answer: 2
-  why: "`set -u` dừng khi dùng biến chưa đặt, `${APP_DIR:?}` dừng cả khi biến rỗng; không có chúng lệnh thành `rm -rf /`. `|| true` chỉ giấu lỗi."
+  why: "`set -u` dừng khi dùng biến chưa đặt, `${APP_DIR:?}` dừng cả khi biến rỗng; không có chúng lệnh thành `rm -rf /*`, xoá sạch máy. `|| true` chỉ giấu lỗi."
 ---
 
 ## Trả lời ngắn
@@ -51,7 +51,7 @@ ln -sfn "$RELEASE_DIR" /opt/order-api/current    # đổi symlink, chạy lại 
 ## 2. Vì sao phải quote?
 
 - Tên file có dấu cách: `rm $f` với `f="my file"` xoá **hai** file `my` và `file`.
-- Biến rỗng: `rm -rf $DIR/` thành `rm -rf /`.
+- Biến rỗng: `rm -rf $DIR/*` thành `rm -rf /*` (GNU `rm` chỉ từ chối đúng `/`, không cứu được `/*`).
 - Kiểm bằng **ShellCheck** (công cụ đọc script, báo lỗi quote và biến) trong CI.
 
 ## 3. Idempotent nghĩa là gì trong script?
@@ -62,10 +62,11 @@ ln -sfn "$RELEASE_DIR" /opt/order-api/current    # đổi symlink, chạy lại 
 | `echo "x" >> config` | `grep -qx "x" config \|\| echo "x" >> config` |
 | `useradd app` | `id app \|\| useradd --system app` |
 
-Script dài hơn vài chục dòng, nhiều máy: chuyển sang [Ansible](/interview/devops/ansible-playbook-idempotency-vs-terraform/).
+Script dài hơn vài chục dòng, nhiều máy: chuyển sang [Ansible](https://steelreed.com/interview/devops/ansible-playbook-idempotency-vs-terraform/).
 
 ## Câu hỏi nối tiếp
 
 - **Dọn file tạm khi lỗi?** `trap 'rm -rf "$TMP"' EXIT`.
 - **`set -e` có bẫy không?** Có: lệnh trong `if` hay sau `||` không làm dừng; đừng coi nó là xử lý lỗi đầy đủ.
+- **Hai lần deploy chạy cùng lúc?** Bọc bằng `flock -n /var/lock/deploy.lock`: lần sau thoát ngay thay vì ghi đè lên nhau.
 - **Bẫy:** thêm `|| true` cho "hết lỗi", che luôn lỗi thật.

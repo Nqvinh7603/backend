@@ -72,10 +72,11 @@ WantedBy=multi-user.target
 | `systemctl status order-api` | đang chạy không, vài dòng log cuối |
 | `journalctl -u order-api -f --since "10 min ago"` | theo dõi log |
 
-Cả quy trình deploy (jar, Nginx, HTTPS) ở bài [Deploy Spring Boot lên VPS Linux](/posts/deploy-spring-boot-vps-systemd-nginx).
+Cả quy trình deploy (jar, Nginx, HTTPS) ở bài [Deploy Spring Boot lên VPS Linux](https://steelreed.com/posts/deploy-spring-boot-vps-systemd-nginx).
 
 ## Câu hỏi nối tiếp
 
-- **`Restart=always` hay `on-failure`?** `on-failure`: bạn `systemctl stop` thì nó đứng yên, chỉ chạy lại khi app chết.
+- **`Restart=always` hay `on-failure`?** `on-failure` chỉ chạy lại khi app chết bất thường (exit khác 0, bị SIGKILL, timeout); `always` chạy lại cả khi app tự thoát mã 0. `systemctl stop` thì cả hai đều đứng yên.
+- **App chết ngay lúc start vì sai config?** systemd cứ 5 giây thử lại, mãi mãi: giới hạn mặc định (5 lần trong 10 giây) không bao giờ chạm. Xem `journalctl -u`, và cảnh báo theo số lần restart.
 - **Mật khẩu DB để đâu?** `EnvironmentFile` quyền 600, không viết thẳng vào `ExecStart`.
 - **Bẫy:** sửa unit rồi `restart` mà quên `daemon-reload`, systemd vẫn chạy bản cũ.

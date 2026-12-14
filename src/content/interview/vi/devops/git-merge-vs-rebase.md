@@ -66,6 +66,7 @@ Rebase nhánh đã push thì phải force push. Dùng `git push --force-with-lea
 
 ## Câu hỏi nối tiếp
 
-- **Conflict lặp lại ở từng commit khi rebase?** Bật `git rerere` để Git nhớ cách giải.
+- **Conflict lặp lại ở từng commit khi rebase?** Bật `git config rerere.enabled true` để Git nhớ cách giải.
+- **`--force-with-lease` có hở không?** Có: IDE tự `fetch` nền thì lease luôn khớp, bạn vẫn đè mất commit chưa xem. Thêm `--force-if-includes` (Git 2.30+).
 - **Squash hợp khi nào?** PR nhỏ, một mục đích; PR lớn thì mất các bước trung gian.
 - **Bẫy:** "Rebase nguy hiểm nói chung." Chỉ nguy hiểm khi viết lại lịch sử đã chia sẻ.

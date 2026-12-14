@@ -50,6 +50,7 @@ Giống phòng khách sạn và tủ gửi đồ: đồ để trong phòng (cont
 
 ```bash
 docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
+# postgres 17 trở xuống mount /var/lib/postgresql/data; từ 18 là /var/lib/postgresql (mount sai chỗ là mất dữ liệu)
 docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```
 
@@ -66,4 +67,5 @@ docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app  
 
 - **Backup volume PostgreSQL thế nào?** Dùng `pg_dump`; chép file thô khi DB đang chạy dễ ra bản hỏng.
 - **Hai container dùng chung một volume?** Được, nhưng hai PostgreSQL chung một thư mục dữ liệu là hỏng.
+- **Bind mount báo Permission denied?** UID chạy trong container khác chủ thư mục trên host; `chown` thư mục theo UID đó.
 - **Bẫy:** "`docker compose down` làm mất dữ liệu DB." Chỉ `down -v` mới xoá; nhưng mount sai đường dẫn thì dữ liệu vẫn có thể mất.

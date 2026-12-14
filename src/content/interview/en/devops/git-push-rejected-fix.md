@@ -36,9 +36,9 @@ flowchart TD
 
 **3 points to say:**
 
-1. Non-fast-forward: fetch, then push again.
-2. Never force push to a shared branch.
-3. A bad commit on a shared branch gets reverted.
+1. Read the error before doing anything.
+2. Non-fast-forward: `pull --rebase`, test, push again.
+3. Never force push to a shared branch.
 
 ## 1. What does "non-fast-forward" mean?
 
@@ -62,11 +62,11 @@ git push
 | `protected branch` | no direct pushes allowed | push a branch, open a PR |
 | `pre-receive hook declined` | a server hook blocked it (secret found, bad format) | read the `remote:` lines |
 | `Permission denied`, `403` | wrong account, expired token | check credentials |
-| `Large files` | file over 100 MB on GitHub | use Git LFS |
+| `Large files` | file over 100 MB on GitHub | remove it from the unpushed commits (amend, rebase), then use Git LFS |
 
 ## 3. When is force push allowed?
 
-Only on **your own branch** after a rebase, with `--force-with-lease`; details in [Merge versus rebase](/en/interview/devops/git-merge-vs-rebase/).
+Only on **your own branch** after a rebase, with `--force-with-lease`; details in [Merge versus rebase](https://steelreed.com/en/interview/devops/git-merge-vs-rebase/).
 
 ## Follow-up questions
 

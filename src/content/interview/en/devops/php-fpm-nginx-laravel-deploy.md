@@ -51,7 +51,7 @@ Like a front desk and a kitchen: the desk hands out water itself (static files) 
 
 1. `composer install --no-dev --optimize-autoloader`
 2. `php artisan migrate --force`
-3. `php artisan config:cache && php artisan route:cache`
+3. `php artisan config:cache && php artisan route:cache` (from now on `env()` called outside config files returns `null`)
 4. `systemctl reload php8.3-fpm` (clears OPcache), then `php artisan queue:restart`
 
 `storage/` and `bootstrap/cache/` must be writable by the FPM user (`www-data`).
@@ -67,4 +67,5 @@ Like a front desk and a kitchen: the desk hands out water itself (static files) 
 
 - **502 or 504?** 502: FPM did not answer (down, wrong socket path); 504: the script ran past `fastcgi_read_timeout`.
 - **In Docker?** Two containers, `nginx` and `php-fpm`, sharing the code volume, with `fastcgi_pass php:9000`.
+- **Symlink deploys (`current`) still serve old code?** OPcache caches by path; use `$realpath_root` in Nginx, or reload FPM after each switch.
 - **Trap:** pointing `root` at the project root, so anyone can download `/.env`.

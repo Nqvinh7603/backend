@@ -66,4 +66,5 @@ Choose by **how you release**, not by taste.
 
 - **A feature that takes 3 weeks?** Split it, merge continuously behind a feature flag, no long-lived branch.
 - **Hotfixes in trunk-based?** Fix on `main` and deploy; with a release branch, cherry-pick down.
+- **What do feature flags cost?** Stale flags become debt: extra code paths and on/off combinations nobody tests. Remove a flag as soon as it is on for 100%.
 - **Trap:** "Trunk-based means pushing straight to `main` without review." Short PRs and required CI still apply.

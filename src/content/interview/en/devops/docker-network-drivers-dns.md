@@ -67,7 +67,7 @@ Docker Compose creates its own network, so service names work inside compose.
 
 ## 3. Where does `localhost` go inside a container?
 
-To **that container itself**, not the host. To reach a service on the host, use `host.docker.internal`.
+To **that container itself**, not the host. To reach a service on the host, use `host.docker.internal`: built into Docker Desktop, while on Linux you must add `--add-host=host.docker.internal:host-gateway`.
 
 ## Follow-up questions
 

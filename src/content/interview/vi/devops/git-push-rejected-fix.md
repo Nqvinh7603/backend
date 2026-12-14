@@ -36,9 +36,9 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Lấy về rồi push lại.
-2. Không force push nhánh chung.
-3. Commit sai thì revert.
+1. Đọc lỗi trước khi làm gì.
+2. Non-fast-forward: `pull --rebase`, test, push lại.
+3. Không force push nhánh chung.
 
 ## 1. "Non-fast-forward" nghĩa là gì?
 
@@ -62,11 +62,11 @@ git push
 | `protected branch` | nhánh cấm push thẳng | push nhánh riêng, mở PR |
 | `pre-receive hook declined` | hook server chặn (thấy secret, sai format) | đọc dòng `remote:` |
 | `Permission denied`, `403` | sai tài khoản, token hết hạn | kiểm credential |
-| `Large files` | file quá 100 MB trên GitHub | dùng Git LFS |
+| `Large files` | file quá 100 MB trên GitHub | gỡ file khỏi các commit chưa push (amend, rebase), rồi dùng Git LFS |
 
 ## 3. Khi nào được force push?
 
-Chỉ trên **nhánh của riêng bạn** sau khi rebase, và dùng `--force-with-lease`; chi tiết ở câu [Merge và rebase khác nhau thế nào](/interview/devops/git-merge-vs-rebase/).
+Chỉ trên **nhánh của riêng bạn** sau khi rebase, và dùng `--force-with-lease`; chi tiết ở câu [Merge và rebase khác nhau thế nào](https://steelreed.com/interview/devops/git-merge-vs-rebase/).
 
 ## Câu hỏi nối tiếp
 

@@ -73,4 +73,5 @@ ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "org.springframework.boot.loader.
 
 - **A 900 MB image that builds in 8 minutes?** Usually one stage with JDK and `.m2`; add `.dockerignore` and multi-stage.
 - **Can you skip the Dockerfile?** `./mvnw spring-boot:build-image` or Jib, which split layers for you.
+- **CI still downloads every library on each build?** A fresh runner has no layer cache; push the cache to a registry with `docker buildx build --cache-to` / `--cache-from`.
 - **Trap:** "The smallest image is always best." Debuggability and the cost of patching vulnerabilities count too.

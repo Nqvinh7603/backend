@@ -57,11 +57,12 @@ docker run -p 9000:8080 app             # host 9000 → container 8080
 ## 3. What's risky about publishing ports?
 
 - By default it binds **every host address**: a DB run with `-p 5432:5432` on a VPS is **open to the Internet**.
-- Docker writes its own firewall rules, so **ufw can't block** published ports.
+- Docker writes its own firewall rules, so **ufw can't block** published ports; to filter them, add rules to the `DOCKER-USER` chain.
 - Publish only what must be public (a reverse proxy on 80/443); keep DBs on an internal network, or use `127.0.0.1:5432:5432`.
 
 ## Follow-up questions
 
 - **Do containers need `-p` to call each other?** No; on the same network call `db:5432` on the original port.
 - **On Kubernetes?** No `-p`; use Services and Ingress.
+- **What does capital `-P` do?** It publishes every `EXPOSE`d port on a random host port; list them with `docker port`. Fine for a quick test, not for production.
 - **Trap:** "`EXPOSE 8080` makes it reachable from outside." Without `-p`, nothing is opened.

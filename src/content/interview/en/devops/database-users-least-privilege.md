@@ -46,6 +46,8 @@ GRANT USAGE ON SCHEMA public TO app_rw;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_rw;
 ALTER DEFAULT PRIVILEGES FOR ROLE migrator IN SCHEMA public
   GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO app_rw;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- serial columns need rights on the sequence
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14 and older: anyone can create tables
 ```
 
 The last statement makes tables Flyway creates later grant the app its rights automatically.
@@ -66,4 +68,5 @@ The last statement makes tables Flyway creates later grant the app its rights au
 
 - **Quick read-only on PostgreSQL 14+?** `GRANT pg_read_all_data TO report_ro;`
 - **Where do passwords live?** Secrets Manager, Parameter Store or masked CI variables; not in Git.
+- **Rotating the DB password without downtime?** Create a second user with the same rights, move the app over, then disable the old one.
 - **Trap:** granting rights once, then next week a migration creates a new table and the app fails with `permission denied` because default privileges were forgotten.

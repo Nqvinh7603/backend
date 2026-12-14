@@ -74,4 +74,5 @@ docker push ghcr.io/shop/order-service:1.4.0
 
 - **Is data inside a container kept?** No; deleting the container loses its writable layer. Data to keep goes in a **volume**.
 - **Why avoid the `latest` tag?** You can't tell which version runs, and rollback is hard; production uses specific versions or digests.
+- **Built on an Apple-silicon Mac, `exec format error` on the server?** Wrong CPU architecture (arm64 versus amd64); build with `docker buildx build --platform linux/amd64`.
 - **Trap:** "Editing a file in a running container edits the image." The image and other containers stay unchanged.

@@ -73,4 +73,5 @@ The first entry **can be sent by the client** itself, so don't trust it. Read **
 
 - **Reverse proxy or API gateway?** For JWT auth, per-client quotas, per-API request changes, use a gateway.
 - **A backend exposed directly that reads this header?** Attackers fake `X-Forwarded-For` to dodge rate limits.
+- **Rate limiting suddenly blocks everyone?** Nginx is counting the IP of the load balancer in front of it. Declare `set_real_ip_from <LB range>` and `real_ip_header X-Forwarded-For`.
 - **Trap:** "The first `X-Forwarded-For` entry is the client IP." That value can be forged.

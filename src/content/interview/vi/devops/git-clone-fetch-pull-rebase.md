@@ -64,10 +64,11 @@ pull:           A ─ B ─ C ─ M     (M: merge commit)
 pull --rebase:  A ─ B ─ C ─ D'    (D phát lại trên C, hash mới)
 ```
 
-Nên đặt `git config --global pull.rebase true` cho nhánh cá nhân.
+Nên đặt `git config --global pull.rebase true` cho nhánh cá nhân. Chưa cấu hình mà hai bên đã rẽ nhánh thì Git mới (từ khoảng 2.33) không tự merge nữa: `git pull` dừng và bắt chọn `--rebase`, `--no-rebase` hoặc `--ff-only`.
 
 ## Câu hỏi nối tiếp
 
 - **`origin/main` khác `main`?** `origin/main` là ảnh chụp nhánh remote lần fetch cuối; `main` là nhánh của bạn.
-- **Clone repo lớn trong CI cho nhanh?** `--depth 1` chỉ lấy commit mới nhất.
+- **Clone repo lớn trong CI cho nhanh?** `--depth 1` chỉ lấy commit mới nhất. Đổi lại `git describe`, version theo tag hay diff với `main` sẽ thiếu lịch sử; khi đó dùng `--filter=blob:none`.
+- **`pull` báo sẽ ghi đè file đang sửa?** Git dừng trước khi đụng vào file; commit hoặc `git stash` trước, hay chạy `git pull --rebase --autostash`.
 - **Bẫy:** "`pull --rebase` an toàn trên mọi nhánh." Nó viết lại commit chưa push; đừng rebase commit người khác đã dựa vào.

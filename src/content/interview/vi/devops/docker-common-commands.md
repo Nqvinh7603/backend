@@ -70,4 +70,5 @@ Xem `docker system df` trước, rồi `docker system prune` để xoá containe
 
 - **`stop` khác `kill`?** `stop` gửi SIGTERM rồi chờ; `kill` gửi SIGKILL ngay, app không kịp dọn.
 - **Docker Compose dùng lệnh nào?** `docker compose` (v2); bản `docker-compose` v1 đã ngừng hỗ trợ.
-- **Bẫy:** "`docker system prune -a --volumes` cho sạch." Nó xoá cả volume chứa dữ liệu database.
+- **Exit 137 mà `OOMKilled` là `false`?** Bị `docker kill`, hoặc `docker stop` chờ hết 10 giây vì app không xử lý SIGTERM.
+- **Bẫy:** "`docker system prune -a --volumes` cho sạch." Nó xoá mọi image và volume không gắn container nào: Docker 23+ chỉ volume vô danh, bản cũ hơn xoá cả named volume chứa dữ liệu database.

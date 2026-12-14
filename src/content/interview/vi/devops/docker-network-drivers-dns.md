@@ -67,7 +67,7 @@ Docker Compose tự tạo network riêng, nên trong compose gọi bằng tên s
 
 ## 3. Trong container gọi `localhost` thì tới đâu?
 
-**Chính container đó**, không phải máy host. Muốn gọi dịch vụ trên máy host thì dùng `host.docker.internal`.
+**Chính container đó**, không phải máy host. Muốn gọi dịch vụ trên máy host thì dùng `host.docker.internal`: có sẵn trên Docker Desktop, còn Linux phải thêm `--add-host=host.docker.internal:host-gateway`.
 
 ## Câu hỏi nối tiếp
 

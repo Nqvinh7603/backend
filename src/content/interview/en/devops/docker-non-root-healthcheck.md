@@ -44,7 +44,7 @@ Like handing out staff badges instead of a master key: lose a badge and only a f
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home app
 USER 10001                       # numeric, so Kubernetes can verify it
-EXPOSE 8080                      # only ports below 1024 need root
+EXPOSE 8080                      # ports from 1024 up: a normal user can bind them on any runtime
 ```
 
 ## 2. What else does Kubernetes lock down?
@@ -67,4 +67,5 @@ With **Docker Compose**: `depends_on` with `condition: service_healthy` waits fo
 
 - **`readOnlyRootFilesystem` breaks Spring Boot?** Tomcat writes to `/tmp`; mount an `emptyDir` there.
 - **Force non-root across the cluster?** Pod Security Admission at `restricted` level per namespace.
+- **Does Docker restart an `unhealthy` container?** No: Docker and Compose only change its status. Swarm, or Kubernetes probes, replace the container.
 - **Trap:** "Containers are isolated, so root inside is harmless." A kernel bug or a bad mount turns root in the container into root on the node.

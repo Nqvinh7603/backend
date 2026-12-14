@@ -50,7 +50,7 @@ pg_dumpall --globals-only > roles.sql   # roles and grants, which dumps skip
 
 - Turn on `archive_mode = on`, with an `archive_command` that pushes each WAL file to S3.
 - Run `pg_basebackup -D /backup -Ft -z -X stream` on a schedule.
-- To restore: unpack the base backup, set `restore_command` and `recovery_target_time = '... 10:41:00'`, create `recovery.signal`, start.
+- To restore: unpack the base backup, set `restore_command` and `recovery_target_time = '... 10:41:00'`, create `recovery.signal`, start. At the target Postgres pauses by default so you can check the data; set `recovery_target_action = 'promote'` to open it for writes.
 
 ## 3. What about RDS?
 
@@ -62,4 +62,5 @@ pg_dumpall --globals-only > roles.sql   # roles and grants, which dumps skip
 
 - **Measure RPO?** By the gap between archived WAL files; set `archive_timeout` (for example 60 seconds).
 - **A gap in the WAL chain?** Replay cannot cross it; alert when `archive_command` fails (`pg_stat_archiver`).
+- **Run PITR over production itself?** No: restore to a separate instance and copy the deleted rows back. Rolling all of production back to 10:41 throws away every valid write since.
 - **Trap:** copying the data directory with `cp` while Postgres runs gives a broken copy.

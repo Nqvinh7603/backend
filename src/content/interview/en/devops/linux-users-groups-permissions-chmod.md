@@ -54,7 +54,7 @@ sudo chmod 750 /opt/order-api
 sudo chmod 600 /etc/order-api/app.env                  # DB password
 ```
 
-Add the deploy user to the group with `sudo usermod -aG app deploy` (without `-a` it loses its other groups).
+Add the deploy user to the group with `sudo usermod -aG app deploy` (without `-a` it loses its other groups; it takes effect at the next login).
 
 ## 3. Why is 777 dangerous?
 
@@ -66,4 +66,5 @@ Add the deploy user to the group with `sudo usermod -aG app deploy` (without `-a
 
 - **`sudo` vs logging in as root?** `sudo` is per command and logs who ran what; a root login hides who it was.
 - **Why does a folder need `x`?** To enter it (`cd`) and open files inside.
+- **Modes look right but still Permission denied?** A parent folder lacks `x` (`namei -l <file>`), or SELinux/AppArmor blocks it.
 - **Trap:** "Permission denied? Just `chmod 777`." Find the user actually running it (`ps -o user= -p <pid>`) and `chown`.

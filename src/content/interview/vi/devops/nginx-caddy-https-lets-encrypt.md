@@ -46,7 +46,7 @@ systemctl list-timers | grep certbot   # timer gia hạn đã có
 sudo certbot renew --dry-run           # thử gia hạn
 ```
 
-certbot sửa sẵn `server` 443 và thêm khối 80 với `return 301 https://$host$request_uri;`.
+certbot sửa sẵn `server` 443 và thêm khối 80 với `return 301 https://$host$request_uri;`. Let's Encrypt đã công bố rút hạn chứng chỉ xuống 64 ngày (2/2027) rồi 45 ngày (2/2028): gia hạn bắt buộc phải tự động.
 
 ## 2. Với Caddy gọn hơn?
 
@@ -65,10 +65,11 @@ Caddy tự xin, tự gia hạn, tự redirect. Đổi lại: ít người quen h
 
 - `curl -I http://api.example.com` trả `301` về `https://`.
 - `openssl s_client -connect api.example.com:443 -servername api.example.com` xem ngày hết hạn.
-- Spring Boot đọc `X-Forwarded-Proto`, xem [Nginx trước Spring Boot](/interview/devops/nginx-in-front-of-spring-boot/).
+- Spring Boot đọc `X-Forwarded-Proto`, xem [Nginx trước Spring Boot](https://steelreed.com/interview/devops/nginx-in-front-of-spring-boot/).
 
 ## Câu hỏi nối tiếp
 
 - **Wildcard `*.example.com`?** Cần xác minh DNS-01 (tạo bản ghi TXT), không dùng HTTP-01 được.
 - **Thử nhiều lần bị chặn?** Let's Encrypt giới hạn số lần cấp; thử với `--staging` trước.
+- **Đã gia hạn mà trình duyệt vẫn báo hết hạn?** Nginx còn giữ chứng chỉ cũ trong RAM. Xin bằng `certonly` thì thêm `--deploy-hook "systemctl reload nginx"`.
 - **Bẫy:** đóng port 80 "cho an toàn", ba tháng sau chứng chỉ hết hạn.

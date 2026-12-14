@@ -35,9 +35,9 @@ flowchart TD
 
 **3 points to say:**
 
-1. Containers share the host kernel.
-2. A kernel bug affects every container.
-3. Exceeding the memory limit kills it, code 137.
+1. VMs have their own kernel; containers share the host's.
+2. Namespaces isolate, cgroups limit.
+3. Light and fast, but weaker isolation.
 
 ## 1. What is a container built from?
 
@@ -63,5 +63,6 @@ Combined: the cloud provides VMs as nodes, and Kubernetes runs many containers o
 ## Follow-up questions
 
 - **Why exit code 137?** 128 + 9 (SIGKILL), usually from exceeding the memory limit.
-- **What to remember about the JVM in containers?** Java 10+ sizes the heap from the container limit, not the host RAM.
+- **What to remember about the JVM in containers?** Java 10+ (and 8u191+) sizes the heap from the container limit, but only 25% by default; set `-XX:MaxRAMPercentage`.
+- **How does Docker run on Mac or Windows?** Inside a hidden Linux VM, because containers need a Linux kernel.
 - **Trap:** "A container is a lightweight VM." It's really an ordinary process that's been isolated.

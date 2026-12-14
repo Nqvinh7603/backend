@@ -42,11 +42,12 @@ flowchart TD
 Giống đổi khoá cửa: thử chìa mới mở được rồi mới vứt chìa cũ.
 
 ```bash
-# /etc/ssh/sshd_config.d/99-hardening.conf
+# /etc/ssh/sshd_config.d/00-hardening.conf   (sshd lấy giá trị ĐẦU TIÊN: tên 99-... sẽ thua 50-cloud-init.conf)
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
 # sudo sshd -t && sudo systemctl reload ssh   (kiểm cú pháp rồi nạp lại)
+# sudo sshd -T | grep -i passwordauthentication   (phải ra "no")
 ```
 
 ## 2. Mở port nào?
@@ -69,6 +70,7 @@ Trên EC2 còn **Security Group** ở ngoài máy; hai lớp nên khớp nhau.
 
 ## Câu hỏi nối tiếp
 
-- **Đổi port SSH có an toàn hơn?** Bớt bot quét, không thay được key; Ubuntu 24.04 còn phải sửa `ssh.socket`.
+- **Đổi port SSH có an toàn hơn?** Bớt bot quét, không thay được key. Ubuntu 24.04 chạy sshd qua `ssh.socket`: sửa `Port` xong phải `systemctl daemon-reload` rồi `systemctl restart ssh.socket`.
 - **Không có SSH key trên máy mới?** `ssh-keygen -t ed25519`, rồi `ssh-copy-id deploy@server`.
+- **Đã tắt mật khẩu mà vẫn đăng nhập được bằng mật khẩu?** sshd lấy giá trị đầu tiên nó đọc; file `50-cloud-init.conf` của nhà cung cấp đứng trước file `99-...`. Đặt tên `00-...`, kiểm bằng `sshd -T`.
 - **Bẫy:** tin ufw chặn hết, trong khi Docker `-p 5432:5432` đi vòng qua ufw; bind `127.0.0.1`.

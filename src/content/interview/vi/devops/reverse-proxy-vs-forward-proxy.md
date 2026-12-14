@@ -73,4 +73,5 @@ Phần tử đầu **client tự gửi được** nên không tin. Đọc **từ
 
 - **Reverse proxy hay API gateway?** Cần xác thực JWT, quota theo client, đổi request theo API thì dùng gateway.
 - **Backend mở thẳng ra Internet mà đọc header này?** Kẻ tấn công giả `X-Forwarded-For` để né giới hạn tần suất.
+- **Rate limit bỗng chặn nhầm mọi người?** Nginx đang đếm theo IP của load balancer phía trước. Khai `set_real_ip_from <dải IP LB>` và `real_ip_header X-Forwarded-For`.
 - **Bẫy:** "Phần tử đầu của `X-Forwarded-For` là IP client." Giá trị đó giả mạo được.

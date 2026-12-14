@@ -61,14 +61,17 @@ server {
   location / {
     proxy_pass http://app;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Host $host;                                  # without it the app sees Host "app"
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # the real client IP
   }
 }
 ```
 
-Nginx calls the app over HTTP, so the app only knows the user came via HTTPS from `X-Forwarded-Proto`. Spring Boot must be set to read it, or it redirects to `http://`.
+Nginx calls the app over HTTP, so the app only knows the user came via HTTPS from `X-Forwarded-Proto`. Spring Boot must be set to read it (`server.forward-headers-strategy=native`), or it redirects to `http://`.
 
 ## Follow-up questions
 
 - **On Kubernetes, Nginx next to every app?** Usually not; an Ingress or cloud load balancer already sits at the front.
 - **Changing config without downtime?** `nginx -t && nginx -s reload`.
+- **Users see 502 on every app deploy?** Nginx calls in while the app restarts. Run two instances and restart one at a time; a request over 60 seconds gets a 504 from `proxy_read_timeout`.
 - **Trap:** "With Nginx in front, the app needs no timeouts." The app still needs its own timeouts for the DB and outbound calls.

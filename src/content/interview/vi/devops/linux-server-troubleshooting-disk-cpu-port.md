@@ -50,10 +50,10 @@ sudo lsof +L1                            # file đã xoá nhưng còn mở
 
 ## 2. Load cao thì xem gì?
 
-- **Load average** (số tiến trình đang chạy hoặc chờ) 8 trên máy 2 core là quá tải; 8 trên 8 core là bình thường.
+- **Load average** (số tiến trình đang chạy, chờ CPU hoặc chờ I/O) 8 trên máy 2 core là quá tải; 8 trên 8 core là bình thường.
 - `top` (bấm `P` theo CPU, `M` theo RAM) tìm tiến trình ăn nhiều nhất.
 - `free -h`: cột `available` gần 0 và swap tăng là thiếu RAM; `dmesg | grep -i oom` xem có bị kill không.
-- CPU cao mà `wa` (chờ đĩa) cao thì nghẽn đĩa, không phải code.
+- Load cao mà CPU rảnh, `wa` (chờ đĩa) cao thì nghẽn đĩa, không phải thiếu CPU.
 
 ## 3. Port đã bị chiếm?
 
@@ -70,4 +70,5 @@ Thấy PID rồi thì dừng đúng service (`systemctl stop`), đừng `kill -9
 
 - **Inode hết là sao?** Quá nhiều file nhỏ; `df -h` còn chỗ mà vẫn không tạo được file, xem `df -i`.
 - **Chống lặp lại?** Logrotate, giới hạn journal, cảnh báo khi đĩa vượt 80%.
+- **`df` báo đầy mà `du` cộng lại không tới?** File đã xoá còn mở (`lsof +L1`), hoặc dữ liệu bị che dưới một mount point.
 - **Bẫy:** "Reboot là hết." Mất dấu vết, và lỗi quay lại vì gốc chưa sửa.

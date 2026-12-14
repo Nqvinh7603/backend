@@ -61,14 +61,17 @@ server {
   location / {
     proxy_pass http://app;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Host $host;                                  # thiếu thì app thấy Host là "app"
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;  # IP client thật
   }
 }
 ```
 
-Nginx gọi app bằng HTTP, nên app chỉ biết người dùng vào bằng HTTPS qua `X-Forwarded-Proto`. Spring Boot phải bật đọc header này, nếu không sẽ redirect về `http://`.
+Nginx gọi app bằng HTTP, nên app chỉ biết người dùng vào bằng HTTPS qua `X-Forwarded-Proto`. Spring Boot phải bật đọc header này (`server.forward-headers-strategy=native`), nếu không sẽ redirect về `http://`.
 
 ## Câu hỏi nối tiếp
 
 - **Trên Kubernetes có cần Nginx cạnh mỗi app?** Thường không; Ingress hoặc load balancer của cloud đã đứng ở cửa vào.
 - **Đổi cấu hình không downtime?** `nginx -t && nginx -s reload`.
+- **Mỗi lần deploy app, người dùng thấy 502?** Nginx gọi vào lúc app đang restart. Chạy hai instance, restart từng cái; request quá 60 giây thì ra 504 do `proxy_read_timeout`.
 - **Bẫy:** "Có Nginx rồi thì app khỏi cần timeout." App vẫn cần timeout riêng cho DB và lời gọi ra ngoài.

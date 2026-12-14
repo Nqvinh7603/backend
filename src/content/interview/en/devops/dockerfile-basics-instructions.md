@@ -77,4 +77,5 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 - **Does `EXPOSE` open a port on the host?** No, it's a note; `-p` opens it.
 - **Does deleting a file in a later step shrink the image?** No; download, use and delete must be in one `RUN`.
+- **Need a token at build time (private Maven repo)?** `RUN --mount=type=secret`; `ARG` and `ENV` stay visible in `docker history`.
 - **Trap:** "Put `COPY . .` at the top for simplicity." Editing one line of code then reruns every later step, including the library download.

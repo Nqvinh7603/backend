@@ -50,7 +50,7 @@ BigDecimal fee = shipping.fee(cart, customer.tier()); // main
 >>>>>>> origin/main
 ```
 
-The right result usually combines both intents rather than picking a side. Turn on `git config merge.conflictStyle zdiff3` to also see the common base, which makes each side's intent clearer.
+The right result usually combines both intents rather than picking a side. Turn on `git config merge.conflictStyle zdiff3` (Git 2.35+; `diff3` on older versions) to also see the common base, which makes each side's intent clearer.
 
 ## 2. Tips to get fewer conflicts
 
@@ -60,6 +60,7 @@ The right result usually combines both intents rather than picking a side. Turn 
 
 ## Follow-up questions
 
-- **What changes during a rebase?** After fixing each commit, `git add` then `git rebase --continue`; to give up, `git rebase --abort`.
+- **What changes during a rebase?** After fixing each commit, `git add` then `git rebase --continue`; to give up, `git rebase --abort`. The sides are swapped: during a rebase `ours` is the target branch (`main`) and `theirs` is your commit.
+- **A clean merge that still breaks the build?** A semantic conflict: one side renames a function, the other adds a call to the old name. Git can't see it; only the build and tests catch it.
 - **Conflicts resolved by AI?** Review the diff like new code and run the tests; AI often keeps one side and drops the other.
 - **Trap:** "Just pick 'Accept ours' to be quick." You've silently deleted a colleague's change.

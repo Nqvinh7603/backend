@@ -35,9 +35,9 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Container dùng chung kernel.
-2. Lỗi kernel ảnh hưởng mọi container.
-3. Vượt memory limit: mã 137.
+1. VM kernel riêng, container chung kernel host.
+2. Namespace cô lập, cgroup giới hạn.
+3. Nhẹ, nhanh, nhưng cô lập yếu hơn.
 
 ## 1. Container được tạo từ đâu?
 
@@ -63,5 +63,6 @@ Kết hợp: cloud cấp máy ảo làm node, Kubernetes chạy nhiều containe
 ## Câu hỏi nối tiếp
 
 - **Vì sao exit code 137?** 128 + 9 (SIGKILL), thường do vượt memory limit.
-- **JVM trong container cần nhớ gì?** Java 10+ tự tính heap theo limit của container, không theo RAM máy chủ.
+- **JVM trong container cần nhớ gì?** Java 10+ (và 8u191+) tính heap theo limit của container, nhưng mặc định chỉ 25%; đặt `-XX:MaxRAMPercentage`.
+- **Docker trên Mac, Windows chạy thế nào?** Trong một máy ảo Linux ẩn, vì container cần kernel Linux.
 - **Bẫy:** "Container là máy ảo nhẹ." Thực ra nó là process bình thường bị cô lập.

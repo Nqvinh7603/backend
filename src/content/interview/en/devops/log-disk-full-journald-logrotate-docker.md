@@ -53,7 +53,7 @@ Set `SystemMaxUse=500M`, then `systemctl restart systemd-journald` to keep the c
 The default `json-file` driver has **no limit**: a chatty container fills `/var/lib/docker`.
 
 - `daemon.json`: `"log-driver": "local"`, or `json-file` with `"max-size": "10m", "max-file": "3"`.
-- It applies only to **new** containers: run `docker compose up -d --force-recreate`.
+- Restart Docker after editing, and only **new** containers pick it up: run `docker compose up -d --force-recreate`.
 - Compose can set it per service with a `logging:` block.
 
 ## 3. Deleted, but the disk is still full?
@@ -68,4 +68,5 @@ The default `json-file` driver has **no limit**: a chatty container fills `/var/
 
 - **Can `copytruncate` lose lines?** It can lose a few written during the copy; an app that reopens its file on a signal is safer.
 - **Stop it happening again?** Alert at 80% disk, log to stdout, ship logs to one place.
+- **What does a cap cost?** Old lines are deleted on rotation; if you need long history, ship logs to a central store.
 - **Trap:** editing `daemon.json` and assuming running containers are capped; they must be recreated.

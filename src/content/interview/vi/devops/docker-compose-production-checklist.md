@@ -34,7 +34,7 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Không dùng `latest` trên production.
-2. Restart policy và healthcheck đi cùng nhau.
+2. Healthcheck chỉ gắn nhãn, không tự restart.
 3. `up -d` thay container gây gián đoạn ngắn.
 
 ## 1. Khác file dev ở đâu?
@@ -65,4 +65,4 @@ Có. `docker compose pull && docker compose up -d` **dừng container cũ rồi 
 
 - **Secret để đâu?** File `.env` quyền 600, không vào Git; hoặc `secrets:` của Compose.
 - **Kiểm file trước khi chạy?** `docker compose config` in ra cấu hình cuối, báo lỗi cú pháp.
-- **Bẫy:** tưởng `restart: always` thay được healthcheck; container treo mà không thoát thì không bao giờ được restart.
+- **Bẫy:** tưởng healthcheck sẽ cứu container treo. Docker chỉ gắn nhãn `unhealthy`; `restart:` chỉ chạy khi process thoát. Cần cảnh báo, hoặc một tiến trình giám sát restart hộ.

@@ -66,6 +66,7 @@ Rebasing a pushed branch needs a force push. Use `git push --force-with-lease`: 
 
 ## Follow-up questions
 
-- **The same conflict on every commit while rebasing?** Turn on `git rerere` so Git remembers the resolution.
+- **The same conflict on every commit while rebasing?** Set `git config rerere.enabled true` so Git remembers the resolution.
+- **Any hole in `--force-with-lease`?** Yes: an IDE that fetches in the background keeps the lease satisfied, so you still overwrite commits you never saw. Add `--force-if-includes` (Git 2.30+).
 - **When does squash fit?** Small, single-purpose PRs; big PRs lose their intermediate steps.
 - **Trap:** "Rebase is dangerous in general." Only when it rewrites shared history.

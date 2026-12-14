@@ -61,5 +61,6 @@ openssl s_client -connect api.example.com:443 -servername api.example.com -showc
 ## Follow-up questions
 
 - **Avoid surprise expiry?** An uptime check reads `notAfter` and alerts at 14 days left.
-- **Does a wildcard cover `a.b.example.com`?** No: `*.example.com` covers one level only.
+- **Does a wildcard cover `a.b.example.com`?** No: `*.example.com` covers one level only, and not the bare `example.com`.
+- **Renewed, but clients still get the old certificate?** Nginx was not reloaded, or a load balancer/CDN in front holds another copy. Compare `notAfter` of the file on disk with what the server returns.
 - **Trap:** turning off certificate checks in the app (`-k`, trust-all) to "make it work"; the chain is still broken and an eavesdropper can step in.
