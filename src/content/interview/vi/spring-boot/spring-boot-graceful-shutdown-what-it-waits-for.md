@@ -8,34 +8,34 @@ tags: [graceful-shutdown, lifecycle, async, deploy]
 posts: [graceful-shutdown-spring-boot-khong-rot-request, spring-boot-auto-configuration-va-vong-doi]
 related: [zero-downtime-rolling-update-graceful-shutdown, kubernetes-readiness-liveness-probes, spring-scheduled-pitfalls-thread-pool, executorservice-thread-pool-basics]
 quiz:
-  question: "App bật graceful shutdown. Lúc nhận SIGTERM, một task `@Async` gửi email đang chạy dở. Mặc định chuyện gì xảy ra?"
+  question: "Spring Boot 3.2+, cấu hình mặc định. Lúc nhận SIGTERM, pool `@Async` có 1 task đang chạy và 50 task trong hàng đợi. Chuyện gì xảy ra?"
   options:
-    - "Spring chờ task xong rồi mới tắt, vì graceful áp dụng cho mọi thread"
-    - "Task bị cắt ngang: graceful chỉ chờ HTTP request, executor phải bật await-termination riêng"
-    - "Task được đẩy sang pod khác chạy tiếp"
+    - "Spring chờ cả 51 task chạy xong rồi mới tắt"
+    - "Task đang chạy được chờ tới timeout của phase; task còn trong hàng đợi lúc huỷ bean bị bỏ"
+    - "Cả 51 task bị ngắt ngay, vì graceful chỉ chờ HTTP request"
     - "Spring từ chối tắt cho tới khi hàng đợi `@Async` rỗng"
   answer: 1
-  why: "`server.shutdown=graceful` chỉ áp dụng cho web server. Executor của `@Async` mặc định không chờ; cần `spring.task.execution.shutdown.await-termination=true` và một khoảng chờ."
+  why: "Từ Spring 6.1 executor dừng theo một phase của lifecycle: task đang chạy được chờ tới timeout, sau đó bị ngắt và hàng đợi bị xoá. Muốn chạy nốt hàng đợi: `spring.task.execution.shutdown.await-termination=true` và một khoảng chờ."
 ---
 
 ## Trả lời ngắn
 
-Graceful shutdown chỉ lo **HTTP request đang chạy**: web server **ngừng nhận request mới**, chờ request cũ tối đa **`timeout-per-shutdown-phase`** (mặc định 30 giây). `@Async`, `@Scheduled` **không được chờ** nếu không cấu hình.
+Web server **ngừng nhận request mới**, chờ request cũ tối đa **`timeout-per-shutdown-phase`** (30 giây). Từ Spring 6.1 (Boot 3.2), task `@Async`, `@Scheduled` **đang chạy** cũng được chờ; task **trong hàng đợi bị bỏ**.
 
 ```mermaid
 flowchart TD
   S["SIGTERM"] --> R["Readiness: REFUSING_TRAFFIC"]
   R --> W["Web server ngừng nhận,<br/>chờ request cũ ≤ 30 s"]
-  W --> L["Dừng listener Kafka,<br/>scheduler"]
-  L --> B["Huỷ bean: executor,<br/>pool DB"]
+  W --> L["Listener Kafka, executor:<br/>chờ việc đang chạy"]
+  L --> B["Huỷ bean: xoá hàng đợi,<br/>đóng pool DB"]
   B --> E["JVM thoát"]
 ```
 
 **3 ý phải nói:**
 
-1. Graceful chỉ áp dụng cho web server.
-2. Quá timeout thì request vẫn bị cắt.
-3. Executor phải bật chờ riêng.
+1. Request đang chạy được chờ.
+2. Quá timeout thì vẫn bị cắt.
+3. Task trong hàng đợi bị bỏ.
 
 ## 1. Thứ tự tắt thế nào?
 
@@ -43,17 +43,17 @@ Giống quán ăn đóng cửa: khoá cửa trước, phục vụ nốt khách �
 
 - Spring đóng context: các bean `SmartLifecycle` dừng theo phase, web server dừng **đầu tiên**.
 - Request quá `spring.lifecycle.timeout-per-shutdown-phase` bị **cắt**, context tắt tiếp.
-- Sau đó mới huỷ bean: lúc này pool DB đóng, task nền còn chạy sẽ lỗi.
+- Rồi huỷ bean: ngắt task nền còn chạy, xoá hàng đợi, đóng pool DB.
 
 Từ Spring Boot 3.4 graceful là **mặc định**; bản cũ hơn phải tự bật `server.shutdown=graceful`.
 
 ## 2. Cái gì không được chờ?
 
-| Việc đang chạy | Mặc định | Cấu hình |
+| Việc | Mặc định | Cấu hình |
 |---|---|---|
 | HTTP request | chờ tới timeout | `server.shutdown=graceful` |
-| `@Async` | cắt ngang | `spring.task.execution.shutdown.await-termination=true` + `await-termination-period` |
-| `@Scheduled` | cắt ngang | `spring.task.scheduling.shutdown.await-termination=true` |
+| `@Async` | chờ task đang chạy tới timeout; bỏ hàng đợi | chạy nốt hàng đợi: `spring.task.execution.shutdown.await-termination=true` + `await-termination-period` |
+| `@Scheduled` | như `@Async` | `spring.task.scheduling.shutdown.await-termination=true` |
 | Thread tự `new Thread()` | bị giết khi JVM thoát | dùng executor do Spring quản lý |
 
 ## 3. Tổng thời gian phải vừa với nền tảng
@@ -64,4 +64,4 @@ Kubernetes chờ `terminationGracePeriodSeconds` (mặc định 30 giây) rồi 
 
 - **Request dài hơn timeout, như export 2 phút?** Đưa sang job nền có trạng thái, client hỏi kết quả sau; đừng tăng timeout lên vài phút.
 - **Kiểm chứng thế nào?** Bắn tải liên tục, gửi `kill -TERM`, số request lỗi phải bằng 0.
-- **Bẫy:** "Bật graceful là mọi việc đang chạy được làm xong." Nó chỉ chờ HTTP, và chỉ chờ tới timeout.
+- **Bẫy:** "Bật graceful là mọi việc đang chạy được làm xong." Chỉ chờ tới timeout; hàng đợi bị bỏ.
