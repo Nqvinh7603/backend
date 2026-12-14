@@ -65,6 +65,21 @@ test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔
   await expect.poll(() => state.reviewCalls).toBe(2);
 });
 
+// Lỗi 14/12/2026 (prod 1288×816): lưới thẻ cao ~900px, danh sách nằm dưới mép màn hình nên bấm thẻ không thấy gì đổi. Giờ
+// thẻ là một hàng gọn và bấm thẻ thì cuộn tới danh sách nếu nó còn khuất: dòng Review PR đầu tiên phải nằm trong màn hình.
+test("Given the owner on Bài tập at 1243×800, When clicking the Review PR card, Then the first Review PR row is in the viewport and the card reads as selected", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1243, height: 800 });
+  await mock(page, baseURL!);
+  await page.goto("/project/");
+  const tabs = page.getByRole("navigation", { name: "Loại bài tập" });
+  await expect(tabs).toBeVisible();
+  // Hàng thẻ gọn (~100px). Poll: lúc Suspense đổi bản chờ → bản thật, nút cũ có thể vừa rời DOM.
+  await expect.poll(async () => (await tabs.boundingBox())?.height ?? Infinity).toBeLessThan(140);
+  await tabs.getByRole("link", { name: "Review PR", exact: true }).click();
+  await expect(tabs.locator('[data-active] [aria-current="page"]')).toHaveText("Review PR");
+  await expect(page.getByText("PR số 0")).toBeInViewport({ timeout: 8000 });
+});
+
 // SHOTS=<thư mục>: ảnh đầu trang Bài tập cho khách, thành viên, Pro ở 390 / 1440 / 1920, sáng và tối (kiểm tay bố cục).
 const SHOTS = process.env.SHOTS;
 const awsItems = (isPro: boolean) => [

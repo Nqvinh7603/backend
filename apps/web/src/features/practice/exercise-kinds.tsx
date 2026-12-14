@@ -1,24 +1,22 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useSyncExternalStore, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { AwsLabRows } from "@/features/aws-labs/aws-lab-rows";
-import { awsStrings } from "@/features/aws-labs/strings";
 import { LabRows } from "@/features/incident-labs/lab-list";
-import { incidentStrings } from "@/features/incident-labs/strings";
 import { EXERCISE_TAB_PARAM } from "@/features/review-pr/gate";
 import { ReviewRows } from "@/features/review-pr/review-rows";
-import { reviewStrings } from "@/features/review-pr/strings";
 import { type Locale } from "@/lib/i18n";
-import { HubHero, KindCards, useHubModel, type HubData } from "./exercise-hub";
+import { HubHero, KindCards, KindPanel, ProStrip, useHubModel, type HubData, type HubModel } from "./exercise-hub";
 import { readExerciseTab, visibleExerciseTabs, type ExerciseTab, type ExerciseTabAccess } from "./exercise-tabs";
 import { practiceStrings } from "./strings";
 
 type Slots = {
   locale: Locale;
-  // Tên trang + câu dẫn.
-  header: ReactNode;
+  // Tên trang + câu dẫn: nằm trong dải navy đầu trang (HubHero).
+  title: string;
+  lead: string;
   // Dữ liệu của khối "bài tiếp theo" và thẻ loại bài (dựng sẵn trên server: bài Java / SQL, chặng MiniWallet, code mẫu).
   hub: HubData;
   // Luyện code (Java | SQL), các chặng MiniWallet, cách chấm bài: dựng sẵn trên server.
@@ -71,63 +69,94 @@ function useTabAccess(): ExerciseTabAccess {
   return live ?? NO_ACCESS;
 }
 
+// Dải đầu trang nằm ngoài Suspense của tab: đổi tab (hay Suspense đổi bản chờ → bản thật) không dựng lại tên trang.
 export function ExerciseKinds(props: Slots) {
   const access = useTabAccess();
-  if (!visibleExerciseTabs(access)) return <ExerciseKindsView {...props} access={access} tab={null} />;
+  const model = useHubModel(props.locale, props.hub, access);
+  const hero = <HubHero locale={props.locale} model={model} title={props.title} lead={props.lead} />;
+  if (!visibleExerciseTabs(access))
+    return (
+      <>
+        {hero}
+        <ExerciseKindsView {...props} model={model} tab={null} />
+      </>
+    );
   return (
-    <Suspense fallback={<ExerciseKindsView {...props} access={access} tab="code" />}>
-      <TabFromUrl {...props} access={access} />
-    </Suspense>
+    <>
+      {hero}
+      <Suspense fallback={<ExerciseKindsView {...props} model={model} tab="code" />}>
+        <TabFromUrl {...props} model={model} access={access} />
+      </Suspense>
+    </>
   );
 }
 
-function TabFromUrl(props: Slots & { access: ExerciseTabAccess }) {
+function TabFromUrl({ access, ...props }: Slots & { model: HubModel; access: ExerciseTabAccess }) {
   const params = useSearchParams();
-  return <ExerciseKindsView {...props} tab={readExerciseTab(params.get(EXERCISE_TAB_PARAM), props.access)} />;
+  return <ExerciseKindsView {...props} tab={readExerciseTab(params.get(EXERCISE_TAB_PARAM), access)} />;
 }
 
 // Danh sách: một cột đọc được (tối đa 68rem), neo trái như các trang làm việc khác.
 const COLUMN = "max-w-[68rem] min-w-0";
 
-export function ExerciseKindsView({ locale, header, hub, code, project, grading, access, tab }: Slots & { access: ExerciseTabAccess; tab: ExerciseTab | null }) {
+// Bấm thẻ mà đầu danh sách còn nằm dưới mép màn hình: cuộn tới danh sách (mượt, tức thì khi giảm chuyển động). Danh sách đã
+// thấy được thì không cuộn: đầu trang đứng yên (e2e exercise-tabs).
+function revealList(el: HTMLElement | null) {
+  if (!el || el.getBoundingClientRect().top < window.innerHeight - 48) return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
+
+export function ExerciseKindsView({ locale, model, code, project, grading, tab }: Slots & { model: HubModel; tab: ExerciseTab | null }) {
   const text = practiceStrings(locale);
-  const model = useHubModel(locale, hub, access);
+  const listRef = useRef<HTMLDivElement>(null);
+  const wantsReveal = useRef(false);
+  useEffect(() => {
+    if (!wantsReveal.current) return;
+    wantsReveal.current = false;
+    revealList(listRef.current);
+  }, [tab]);
+  const pick = (next: ExerciseTab) => {
+    if (next === tab) revealList(listRef.current);
+    else wantsReveal.current = true;
+  };
   const showCode = tab === null || tab === "code";
   const showProject = tab === null || tab === "project";
+  const active = tab ? model.cards.find((card) => card.key === tab) : undefined;
+  const gap = tab ? "mt-6" : "";
   return (
     <>
-      {header}
-      <HubHero locale={locale} model={model} />
-      <KindCards locale={locale} model={model} tab={tab} />
-      {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
-      {showCode && (
-        <section id="practice" className={`mt-10 scroll-mt-20 ${COLUMN}`} aria-labelledby="practice-title">
-          <h2 id="practice-title" className="text-subhead text-foreground">
-            {text.sectionTitle}
-          </h2>
-          <div className="mt-4">{code}</div>
-        </section>
-      )}
-      {tab === "review-pr" && (
-        <section className={`mt-10 ${COLUMN}`} aria-label={text.tabs["review-pr"]}>
-          <p className="max-w-prose text-desc text-muted-foreground">{reviewStrings(locale).lead}</p>
-          <ReviewRows locale={locale} />
-        </section>
-      )}
-      {tab === "incident-labs" && (
-        <section className={`mt-10 ${COLUMN}`} aria-label={text.tabs["incident-labs"]}>
-          <p className="max-w-prose text-desc text-muted-foreground">{incidentStrings(locale).lead}</p>
-          <LabRows locale={locale} />
-        </section>
-      )}
-      {tab === "aws-labs" && (
-        <section className={`mt-10 ${COLUMN}`} aria-label={text.tabs["aws-labs"]}>
-          <p className="max-w-prose text-desc text-muted-foreground">{awsStrings(locale).lead}</p>
-          <AwsLabRows locale={locale} />
-        </section>
-      )}
-      {showProject && <div className={`${COLUMN} ${tab ? "[&>section:first-child]:mt-10" : ""}`}>{project}</div>}
-      {(showCode || showProject) && <div className={COLUMN}>{grading}</div>}
+      <KindCards locale={locale} model={model} tab={tab} onPick={pick} />
+      <ProStrip locale={locale} model={model} />
+      <div ref={listRef} className="mt-10 scroll-mt-20">
+        {active && <KindPanel locale={locale} card={active} viewer={model.viewer} phases={model.phases} />}
+        {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
+        {showCode && (
+          <section id="practice" className={`${gap} scroll-mt-20 ${COLUMN}`} aria-labelledby="practice-title">
+            <h2 id="practice-title" className="text-subhead text-foreground">
+              {text.sectionTitle}
+            </h2>
+            <div className="mt-4">{code}</div>
+          </section>
+        )}
+        {tab === "review-pr" && (
+          <section className={`${gap} ${COLUMN}`} aria-label={text.tabs["review-pr"]}>
+            <ReviewRows locale={locale} />
+          </section>
+        )}
+        {tab === "incident-labs" && (
+          <section className={`${gap} ${COLUMN}`} aria-label={text.tabs["incident-labs"]}>
+            <LabRows locale={locale} />
+          </section>
+        )}
+        {tab === "aws-labs" && (
+          <section className={`${gap} ${COLUMN}`} aria-label={text.tabs["aws-labs"]}>
+            <AwsLabRows locale={locale} />
+          </section>
+        )}
+        {showProject && <div className={`${COLUMN} ${tab ? "[&>section:first-child]:mt-6" : ""}`}>{project}</div>}
+        {(showCode || showProject) && <div className={COLUMN}>{grading}</div>}
+      </div>
     </>
   );
 }

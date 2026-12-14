@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heroNext, kindCard, lockedCount, overall, tierOf, type HubItem } from "./hub-model";
+import { heroNext, kindCard, lockedByKind, lockedCount, overall, tierOf, type HubItem } from "./hub-model";
 
 const item = (slug: string, patch: Partial<HubItem> = {}): HubItem => ({ slug, title: slug, href: `/practice/${slug}/`, access: "free", status: "todo", track: "java", ...patch });
 const items = [item("a", { status: "done" }), item("b"), item("c", { access: "pro" }), item("d", { access: "pro_only" })];
@@ -63,5 +63,17 @@ describe("exercise hub: hero and totals", () => {
   it("Given all free / all paid exercises, Then the marker says Miễn phí / Pro", () => {
     expect(tierOf([item("a")], "member")).toEqual({ kind: "free" });
     expect(tierOf([item("a", { access: "pro" })], "guest")).toEqual({ kind: "pro" });
+  });
+});
+
+describe("exercise hub: Pro strip counts", () => {
+  const all = [item("a"), item("c", { access: "pro" }), item("d", { access: "pro_only" })];
+  it("Given a member, Then each kind lists only its real locked count, in card order, and kinds with none are left out", () => {
+    const inputs = [{ key: "code" as const, items: all }, { key: "review-pr" as const, items: [item("r")] }, { key: "aws-labs" as const, items: [item("x", { access: "pro_only" })] }, { key: "project" as const, items: null }];
+    expect(lockedByKind(inputs, "member")).toEqual([{ key: "code", count: 2 }, { key: "aws-labs", count: 1 }]);
+  });
+
+  it("Given a Pro member, Then nothing is locked", () => {
+    expect(lockedByKind([{ key: "code", items: all }], "pro")).toEqual([]);
   });
 });

@@ -1,13 +1,14 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { HubHero, KindCardView, type HubModel } from "./exercise-hub";
-import { kindCard, lockedCount, type HubItem, type KindInput, type Viewer } from "./hub-model";
+import { HubHero, KindCardView, KindPanel, ProStrip, type HubModel } from "./exercise-hub";
+import { kindCard, lockedByKind, lockedCount, type HubItem, type KindInput, type Viewer } from "./hub-model";
 
 const item = (slug: string, patch: Partial<HubItem> = {}): HubItem => ({ slug, title: `Bài ${slug}`, href: `/practice/${slug}/`, access: "free", status: "todo", track: "java", difficulty: "easy", minutes: 10, preview: { file: "Main.java", lines: ["public class Main {", "}"], code: true }, ...patch });
 const code = (viewer: Viewer): KindInput => ({ key: "code", items: [item("a", { status: viewer === "guest" ? "todo" : "done" }), item("b"), item("c", { access: "pro_only" })] });
-const model = (viewer: Viewer | null, inputs: KindInput[]): HubModel => ({ viewer, cards: inputs.map((input) => kindCard(input, viewer ?? "guest")), phases: [], locked: viewer ? lockedCount(inputs, viewer) : 0 });
-const card = (m: HubModel) => renderToStaticMarkup(<KindCardView locale="vi" card={m.cards[0]} viewer={m.viewer} phases={[]} href="#practice" isActive={false} />);
-const hero = (m: HubModel) => renderToStaticMarkup(<HubHero locale="vi" model={m} />);
+const model = (viewer: Viewer | null, inputs: KindInput[]): HubModel => ({ viewer, cards: inputs.map((input) => kindCard(input, viewer ?? "guest")), phases: [], locked: viewer ? lockedCount(inputs, viewer) : 0, lockedKinds: viewer ? lockedByKind(inputs, viewer) : [], entry: null });
+// Thẻ (hàng tab) + đầu danh sách của loại đó (câu dẫn, miễn phí / Pro, nút làm tiếp).
+const card = (m: HubModel) => renderToStaticMarkup(<><KindCardView locale="vi" card={m.cards[0]} href="#practice" isActive={false} /><KindPanel locale="vi" card={m.cards[0]} viewer={m.viewer} phases={[]} /></>);
+const hero = (m: HubModel) => renderToStaticMarkup(<HubHero locale="vi" model={m} title="Bài tập" lead="Luyện code" />);
 
 describe("Bài tập hub", () => {
   it("Given a guest, Then the card shows count + free marker + Bắt đầu, no progress, and the hero asks to log in", () => {
@@ -55,5 +56,31 @@ describe("Bài tập hub", () => {
     const top = hero(model(null, [code("guest")]));
     expect(top).not.toContain("Bài a");
     expect(top).toContain("animate-pulse");
+  });
+});
+
+describe("Bài tập hub: Pro strip", () => {
+  const strip = (m: HubModel) => renderToStaticMarkup(<ProStrip locale="vi" model={m} />);
+  it("Given a free member and a known 7-day price, Then the strip lists the real locked count and the price, linking to /pro/?ref=exercises", () => {
+    const html = strip({ ...model("member", [code("member")]), entry: { priceVnd: 19000, days: 7 } });
+    expect(html).toContain("Mở 1 bài code với Pro");
+    expect(html).toContain("19k/7 ngày");
+    expect(html).toMatch(/href="\/pro\/?\?ref=exercises"/);
+  });
+
+  it("Given the price is unknown, Then the strip still offers Pro without a made-up price", () => {
+    const html = strip(model("guest", [code("guest")]));
+    expect(html).toContain("Mở 1 bài code với Pro");
+    expect(html).not.toContain("ngày");
+  });
+
+  it("Given a Pro member, Then the same box shows a neutral line and no offer", () => {
+    const html = strip(model("pro", [code("pro")]));
+    expect(html).toContain("Bạn đang có Pro: mở toàn bộ 3 bài");
+    expect(html).not.toContain("/pro/");
+  });
+
+  it("Given the session is not known yet, Then the box is reserved but empty", () => {
+    expect(strip(model(null, [code("guest")]))).toContain("h-16");
   });
 });
