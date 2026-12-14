@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/posts">): 
   return pageMetadata({ locale: lang, path: "/posts/", title: strings.web.menu.posts, description: libraryStrings(lang).lead, siteName: strings.siteTitle });
 }
 
-// Thư viện (phương án A "bớt chữ, thêm hình", 06/12/2026): đầu trang gọn có ô tìm, chip chặng, một bài nổi bật + hai bài phụ,
+// Thư viện (phương án A "bớt chữ, thêm hình", 06/12/2026; dải navy đầu trang 14/12/2026): ô tìm, chip chặng, một bài nổi bật + hai bài phụ,
 // lưới 4 cột. Trang tĩnh: card trang đầu dựng sẵn trên server, bộ lọc chạy ở trình duyệt theo query string.
 export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">) {
   const { lang } = await params;
@@ -46,7 +46,7 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">
     levelLabels: strings.levels,
     options,
     title: strings.web.menu.posts,
-    stats: libraryStrings(lang).statsLine(all.length, topics, hours),
+    counts: { posts: all.length, topics, hours },
     tabs: <PostsTabs locale={lang} active="library" />,
   };
 

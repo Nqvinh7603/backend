@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { PageHeader } from "@/components/page-header";
+import { ArrowRight } from "lucide-react";
+import { BandPanel, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
+import { Button } from "@/components/ui/button";
 import type { NotebookId } from "@/features/pro/notebooks";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -21,7 +23,8 @@ type Card = {
 
 // Mục lục Sổ tay: lưới thẻ bìa 3/2/1 cột (như Thư viện: khung kẻ tóc, không bóng mờ). Mỗi thẻ mang màu của cuốn (data-nb-book):
 // vùng bìa nền nhạt cùng màu, tên sách và ô vuông trước số trang tô màu cuốn. Thẻ: bìa, tên, một câu, số trang
-// (đã viết / tổng), giá hoặc "Đã sở hữu"; cuốn chưa có trang nào là "Sắp ra" (không link). Cuối là thẻ trọn bộ.
+// (đã viết / tổng), giá hoặc "Đã sở hữu"; cuốn chưa có trang nào là "Sắp ra" (không link). Trọn bộ nằm trong khung bên phải
+// của dải navy đầu trang (14/12/2026): bìa thật của từng cuốn, giá mua lẻ gạch và giá trọn bộ.
 export function NotebookIndex({ locale }: { locale: Locale }) {
   const text = notebookStrings(locale);
   const cards: Card[] = [
@@ -37,20 +40,56 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
         isSoon: written === 0,
       };
     }),
-    {
-      id: "all",
-      title: text.comboTitle,
-      tagline: text.comboTagline,
-      meta: text.pages(NOTEBOOKS.reduce((sum, notebook) => sum + notebook.pages.length, 0)),
-      price: NOTEBOOK_COMBO.priceVnd,
-      isSoon: false,
-    },
   ];
+  const pageTotal = NOTEBOOKS.reduce((sum, notebook) => sum + notebook.pages.length, 0);
+  const separate = NOTEBOOKS.reduce((sum, notebook) => sum + notebook.priceVnd, 0);
+  const cheapest = Math.min(...NOTEBOOKS.map((notebook) => notebook.priceVnd));
+  const first = cards.find((card) => card.href);
   return (
     <>
-      <PageHeader title={text.title} lead={text.lead} />
-      <p className="mt-3 text-desc text-muted-foreground">{text.lifetime}</p>
-      <ul className="mt-8 grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+      <HubBand
+        labelledBy="notebooks-title"
+        panel={
+          <BandPanel tab={text.comboTitle} label={text.pages(pageTotal)}>
+            <div className="flex h-full flex-col gap-4 p-4">
+              {/* Bìa thật của từng cuốn, một hàng chia đều bề ngang, giữa khung. */}
+              <ul className="my-auto grid gap-2" style={{ gridTemplateColumns: `repeat(${NOTEBOOKS.length}, minmax(0, 1fr))` }} aria-hidden="true">
+                {NOTEBOOKS.map((notebook) => (
+                  <li key={notebook.id} data-nb-book={notebook.id}>
+                    <NotebookCover id={notebook.id as CoverId} className="h-auto w-full" />
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                <p className="max-w-[22rem] text-meta text-muted-foreground">{text.comboTagline}</p>
+                <p className="flex items-baseline gap-2">
+                  {separate > NOTEBOOK_COMBO.priceVnd && <s className="text-meta text-muted-foreground tabular-nums">{formatVnd(separate, locale)}</s>}
+                  <PriceOrOwned id="all" price={formatVnd(NOTEBOOK_COMBO.priceVnd, locale)} ownedLabel={text.owned} />
+                </p>
+              </div>
+            </div>
+          </BandPanel>
+        }
+      >
+        <BandTitle id="notebooks-title" title={text.title} lead={text.lead} />
+        <BandStats>
+          <BandStat label={text.band.books}>{NOTEBOOKS.length}</BandStat>
+          <BandStat label={text.band.pages}>{pageTotal}</BandStat>
+          <BandStat label={text.band.from}>{formatVnd(cheapest, locale)}</BandStat>
+        </BandStats>
+        {first?.href && (
+          <div className="mt-6">
+            <Button asChild className="press">
+              <Link href={first.href}>
+                {text.band.open(first.title)}
+                <ArrowRight data-icon="inline-end" aria-hidden="true" />
+              </Link>
+            </Button>
+          </div>
+        )}
+        <p className="mt-4 text-meta text-muted-foreground">{text.lifetime}</p>
+      </HubBand>
+      <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cards.map((card) => {
           const body = (
             <>
