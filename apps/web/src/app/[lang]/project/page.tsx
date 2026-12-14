@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { PageBody } from "@/components/page-header";
 import { LockKeyhole } from "lucide-react";
 import { labAccess } from "@/features/labs/access";
 import { LabCount } from "@/features/labs/lab-progress";
@@ -15,6 +15,10 @@ import { ExerciseKinds } from "@/features/practice/exercise-kinds";
 import type { HubData } from "@/features/practice/exercise-hub";
 import { GradingNote } from "@/features/practice/project-rail";
 import { PracticeTracks, TracksView } from "@/features/practice/practice-tracks";
+import { getPublicPlans } from "@/features/pro/server/plans";
+import { WEEK_PLAN } from "@/features/pro/trust";
+import { effectivePrice, type ProPlan } from "@/features/pro/types";
+import type { EntryPrice } from "@/features/practice/hub-model";
 import { getPracticeStarter, getPracticeSummaries } from "@/features/practice/server/catalog";
 import type { PracticeSummary } from "@/features/practice/types";
 import { practiceStrings } from "@/features/practice/strings";
@@ -39,10 +43,10 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
   if (!isLocale(lang)) notFound();
   const text = labStrings(lang);
   const practice = practiceStrings(lang);
-  const [phases, exercises] = await Promise.all([getLabPhases(lang), getPracticeSummaries(lang)]);
+  const [phases, exercises, plans] = await Promise.all([getLabPhases(lang), getPracticeSummaries(lang), getPublicPlans(lang)]);
   const sqlExercises = getSqlExercises(lang);
   const topics = [...new Set(exercises.map((item) => item.topic))].map((value) => ({ value, label: areaNames[value as Area]?.[lang] ?? value }));
-  const hub = await hubData(lang, exercises, sqlExercises, phases);
+  const hub = { ...(await hubData(lang, exercises, sqlExercises, phases)), entry: entryPrice(plans) };
 
   return (
     <PageBody className="@container mx-0 max-w-[104rem]">
@@ -50,7 +54,8 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
         <div className="flex flex-col">
           <ExerciseKinds
             locale={lang}
-            header={<PageHeader title={text.title} lead={practice.pageLead} />}
+            title={text.title}
+            lead={practice.pageLead}
             hub={hub}
             code={
               <>
@@ -145,4 +150,10 @@ async function hubData(lang: Locale, exercises: PracticeSummary[], sql: SqlExerc
     phases: phases.map(({ id, number, title }) => ({ id, number, title })),
     previews,
   };
+}
+
+// Giá vào cửa cho dải mời Pro: gói 7 ngày theo /api/pro/plans (giá đang áp). API chưa trả lời (hay lúc build) thì không ghi giá.
+function entryPrice(plans: ProPlan[] | null): EntryPrice | null {
+  const week = plans?.find((plan) => plan.code === WEEK_PLAN);
+  return week && week.days ? { priceVnd: effectivePrice(week).price, days: week.days } : null;
 }

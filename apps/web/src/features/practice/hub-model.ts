@@ -86,3 +86,12 @@ export function lockedCount(inputs: KindInput[], viewer: Viewer) {
 }
 
 export const PRO_REF_PATH = "/pro/?ref=exercises";
+
+// Dải mời Pro dưới các thẻ: số bài khoá thật của từng loại người xem đang thấy (theo thứ tự thẻ), bỏ loại không còn bài khoá.
+export function lockedByKind(inputs: KindInput[], viewer: Viewer): { key: KindKey; count: number }[] {
+  if (viewer === "pro") return [];
+  return inputs.map((input) => ({ key: input.key, count: input.items?.filter((item) => item.access !== "free").length ?? 0 })).filter((entry) => entry.count > 0);
+}
+
+// Giá vào cửa của Pro cho dải mời (gói theo ngày, hiện là 7 ngày): lấy từ /api/pro/plans, không có thì không ghi giá.
+export type EntryPrice = { priceVnd: number; days: number };

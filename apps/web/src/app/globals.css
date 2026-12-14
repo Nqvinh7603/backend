@@ -211,6 +211,17 @@
   --signal-warn: #d97706;
   --signal-event: #2563eb;
   --terminal: #0d1426;
+  /* Trang Bài tập (14/12/2026, chủ dự án: "quá đơn giản, không có banner màu"): dải navy đầu trang và một màu nhấn cho mỗi
+     loại bài (dải trên thẻ, ô icon, vạch tiến độ, viền khi rê). Chữ màu loại đạt ≥ 4.6:1 trên thẻ trắng và trên nền ngả màu 12%;
+     --pro-ink (khoá Pro) ≥ 5.0:1 trên nền ngả của nó. Bản tối ở .dark: ≥ 5.5:1 trên thẻ tối. */
+  --band: #0f1d47;
+  --band-panel: #0a1230;
+  --kind-code: #1d4ed8;
+  --kind-review: #0f766e;
+  --kind-incident: #be123c;
+  --kind-aws: #b53d0b;
+  --kind-project: #4338ca;
+  --pro-ink: #8a5a00;
   /* Trong trang không có bóng: khối tách bằng kẻ tóc. Bóng chỉ cho lớp nổi (popover, modal). */
   --elevation-card: none;
   --elevation-card-hover: none;
@@ -276,6 +287,14 @@
   --tok-meta: #fcd34d;
   --tok-type: #5eead4;
   --terminal: #070a12;
+  --band: #16275e;
+  --band-panel: #080e24;
+  --kind-code: #60a5fa;
+  --kind-review: #2dd4bf;
+  --kind-incident: #fb7185;
+  --kind-aws: #fb923c;
+  --kind-project: #a5b4fc;
+  --pro-ink: #facc15;
   --elevation-card: none;
   --elevation-card-hover: none;
   --elevation-popover: 0 12px 24px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(170 182 210 / 0.14);
@@ -504,6 +523,40 @@ body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + en
 /* Viền ngả màu nhấn khi rê lên thẻ bấm được: giữ cả khi giảm chuyển động (chỉ đổi màu). */
 .lift { transition: border-color var(--dur-base) var(--ease-out); }
 .lift:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+
+/* Dải navy đầu trang Bài tập (features/practice/exercise-hub.tsx): luôn tối ở cả hai chế độ, nên trong dải đặt lại các token chữ /
+   kẻ / nền phụ cho nền navy; component bên trong (chip độ khó, khung chờ, nút) tự theo. Lưới 32px kẻ tóc trắng 5%, mờ dần về
+   phía chữ (mask chỉ đổi độ trong, không pha màu). Không gradient màu, không phát sáng. */
+.hub-band {
+  --foreground: #f1f5ff;
+  --muted-foreground: #b6c2e0;
+  --muted: rgb(255 255 255 / 0.09);
+  --border: rgb(255 255 255 / 0.12);
+  --border-strong: rgb(255 255 255 / 0.3);
+  --primary: #ffffff;
+  --primary-foreground: #0f1d47;
+  --ring: #93c5fd;
+  --success: #86efac;
+  --tok-keyword: #93c5fd;
+  --tok-string: #86efac;
+  --tok-comment: #94a3b8;
+  --pro-ink: #fcd34d;
+  background-color: var(--band);
+  color: var(--foreground);
+}
+.hub-band::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+  mask-image: linear-gradient(to left, #000 35%, transparent 85%);
+}
+/* Thẻ loại bài: --kind do thẻ đặt (style), viền ngả màu loại khi rê, đủ màu khi đang chọn. */
+.lift.kind-card:hover { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); }
+.kind-card[data-active] { border-color: var(--kind); }
 @media (prefers-reduced-motion: no-preference) {
   /* Nhấn: lún .98 trong 120 ms (nút, ô bấm tự vẽ). */
   .press { transition-property: transform, color, background-color, border-color, box-shadow, opacity; transition-duration: var(--dur-fast); }
