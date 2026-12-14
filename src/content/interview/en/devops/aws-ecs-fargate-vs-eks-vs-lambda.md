@@ -44,9 +44,9 @@ All three run your code with less server management, to different degrees. **ECS
 ## 2. Lambda and Java cold start
 
 - The first call must boot a JVM, slower than Node or Go.
-- **SnapStart** snapshots after init and restores it, cutting cold start a lot.
+- **SnapStart** snapshots after init and restores it, cutting cold start a lot. Anything created during init (connections, tokens, random seeds) is in the snapshot and must be re-created after restore.
 - Other options: GraalVM native image, fewer dependencies, provisioned concurrency (costs money).
-- A run is capped at 15 minutes. Lambda calling RDS needs RDS Proxy.
+- A run is capped at 15 minutes. Lambda calling RDS should go through RDS Proxy; otherwise each instance holds its own connection and `max_connections` runs out.
 
 ## Follow-up questions
 

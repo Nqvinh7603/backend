@@ -60,7 +60,7 @@ Browsers only let JavaScript call S3 directly when the bucket returns CORS heade
     "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ]
 ```
 
-Apply it with `aws s3api put-bucket-cors`. For URL signing and file checks see [the presigned upload checklist](/en/interview/devops/s3-presigned-upload-security-checklist/).
+Apply it with `aws s3api put-bucket-cors`. For URL signing and file checks see [the presigned upload checklist](https://steelreed.com/en/interview/devops/s3-presigned-upload-security-checklist/).
 
 ## 3. What else is easy to forget?
 

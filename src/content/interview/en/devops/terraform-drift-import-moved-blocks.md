@@ -62,4 +62,5 @@ moved {
 
 - **When do you delete a `moved` block?** Once every state (and every module consumer) has applied it; shared modules keep them longer.
 - **Stop manual edits at the source?** Remove human write access in the console; only the CI role changes things.
+- **Moving a resource to another state (splitting a project)?** `moved` only works inside one state. Use `removed` with `destroy = false` in the old state and `import` in the new one.
 - **Trap:** changing code to match drift without reading the plan, keeping a wrong change forever.

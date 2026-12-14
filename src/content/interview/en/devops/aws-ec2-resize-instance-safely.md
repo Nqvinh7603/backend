@@ -58,7 +58,7 @@ aws ec2 start-instances --instance-ids i-0abc
 | Elastic IP | unchanged |
 | Instance store volumes | **data lost** |
 
-You cannot go from x86 (t3) to ARM Graviton (t4g) this way: build a new instance.
+You cannot go from x86 (t3) to ARM Graviton (t4g) this way: build a new instance. Going from t2/m4 to a Nitro type (t3, m5) needs ENA and NVMe drivers, or it won't boot.
 
 ## 3. What do you check after start?
 
@@ -69,6 +69,7 @@ You cannot go from x86 (t3) to ARM Graviton (t4g) this way: build a new instance
 
 ## Follow-up questions
 
-- **No downtime allowed?** Launch a new, bigger instance from the AMI and move DNS or the load balancer to it, see [moving servers with Route 53](/en/interview/devops/route53-records-ttl-server-migration/).
-- **A t3 slows down while CPU looks low?** It ran out of CPU credits; check `CPUCreditBalance`.
+- **No downtime allowed?** Launch a new, bigger instance from the AMI and move DNS or the load balancer to it, see [moving servers with Route 53](https://steelreed.com/en/interview/devops/route53-records-ttl-server-migration/).
+- **A T instance slows down at the same load?** It ran out of CPU credits in `standard` mode (the t2 default); check `CPUCreditBalance`. T3 defaults to `unlimited`: no throttling, but you pay extra above the baseline.
+- **Start fails with `InsufficientInstanceCapacity`?** The AZ is out of that type and the instance stays stopped: retry or pick another type.
 - **Trap:** forgetting that without an Elastic IP, DNS still points at the old IP, which now belongs to someone else.

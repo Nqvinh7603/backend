@@ -66,7 +66,7 @@ app2.example.com
 
 - One host, a few commands: a safe Bash script is enough.
 - Everything in containers on ECS or Kubernetes: config lives in images and manifests.
-- Creating cloud resources: use [Terraform](/en/interview/devops/aws-terraform-state-plan-apply/).
+- Creating cloud resources: use [Terraform](https://steelreed.com/en/interview/devops/aws-terraform-state-plan-apply/).
 
 ## Follow-up questions
 

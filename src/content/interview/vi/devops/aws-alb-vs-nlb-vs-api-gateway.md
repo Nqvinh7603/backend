@@ -27,13 +27,13 @@ quiz:
 |---|---|---|---|
 | Tầng | 7, HTTP | 4, TCP/UDP | API, HTTP |
 | IP tĩnh | không | có, Elastic IP | không |
-| Timeout | idle 60 s, chỉnh được | dài, theo TCP | khoảng 29–30 s |
+| Timeout | idle 60 s, chỉnh được | idle 350 s, chỉnh được | 29–30 s |
 | Tiền | theo giờ + tải | theo giờ + tải | theo request |
 
 **3 ý phải nói:**
 
 1. HTTP thường ngày: ALB.
-2. IP tĩnh, TCP, gRPC thô: NLB.
+2. IP tĩnh, TCP/UDP, TLS passthrough: NLB.
 3. Lambda, API key, ít traffic: API Gateway.
 
 ## 1. Chọn theo câu hỏi nào?
@@ -46,7 +46,7 @@ Như cổng toà nhà: lễ tân đọc giấy tờ (ALB), cửa quay chỉ đ�
 
 ## 2. Bẫy hay gặp
 
-- **Timeout**: API Gateway cắt integration khoảng 29–30 s. Báo cáo chạy 60 s phải chuyển sang job bất đồng bộ.
+- **Timeout**: API Gateway cắt integration ở 29 s (REST regional xin tăng được). Việc dài hơn: job bất đồng bộ.
 - **Tiền**: traffic đều và lớn thì tính theo request đắt hơn hẳn ALB.
 - **IP**: IP của ALB đổi; khách hardcode IP sẽ gãy.
 
@@ -56,6 +56,6 @@ Như cổng toà nhà: lễ tân đọc giấy tờ (ALB), cửa quay chỉ đ�
 
 ## Câu hỏi nối tiếp
 
-- **WebSocket?** ALB và API Gateway đều được; ALB rẻ hơn khi kết nối giữ lâu.
+- **WebSocket?** ALB và API Gateway đều được; kết nối giữ lâu thường hợp ALB hơn.
 - **Health check khác gì?** ALB kiểm HTTP path; NLB có thể chỉ kiểm TCP mở port.
 - **Bẫy:** đưa API upload file lớn qua API Gateway, đụng giới hạn payload 10 MB.

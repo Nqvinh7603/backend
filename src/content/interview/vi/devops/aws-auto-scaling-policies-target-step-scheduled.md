@@ -49,7 +49,7 @@ Như gọi thêm nhân viên khi quán đã đông: người mới mất 10 phú
 
 ## 3. Scale-in an toàn thế nào?
 
-- **Scale-in protection**: đánh dấu máy đang chạy job dài, ASG không chọn để tắt.
+- **Scale-in protection**: đánh dấu máy đang chạy job dài, ASG không chọn để tắt. Chỉ chặn scale-in: máy unhealthy hay Spot bị thu hồi vẫn mất.
 - **Lifecycle hook** khi terminate: giữ máy vài phút để xong job, đẩy log.
 - ALB **deregistration delay** (mặc định 300 s) cho request dở chạy xong.
 

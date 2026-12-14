@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-EC2 is a virtual machine rented by the hour. An **ALB** spreads requests across instances, and an **Auto Scaling Group** (ASG) keeps the right number of instances and scales them.
+EC2 is a virtual machine rented on demand and billed per second. An **ALB** spreads requests across instances, and an **Auto Scaling Group** (ASG) keeps the right number of instances and scales them.
 
 ```mermaid
 flowchart TD
@@ -42,6 +42,7 @@ flowchart TD
 - **Launch template**: AMI, instance type, security group, user data that starts the app.
 - **ASG** spans subnets in several AZs, with min, desired and max.
 - The ALB **target group** runs health checks, for example `/actuator/health`.
+- By default the ASG only looks at EC2 status checks. Turn on the **ELB** health check type so an instance failing the ALB check gets replaced.
 
 ## 2. How does it scale?
 
@@ -57,4 +58,4 @@ Instance refresh replaces instances gradually with a new AMI or launch template.
 
 - **ALB vs NLB?** ALB works at layer 7 (HTTP, routing by path and host); NLB at layer 4 (TCP), fast and with static IPs.
 - **What if an instance disappears?** Keep no data on instance disks; use S3 or RDS.
-- **Trap:** a health check on `/` that always returns 200 even when the DB is dead. The instance looks healthy but the app is broken.
+- **Trap:** a check that is too shallow (`/` always returns 200) keeps sending traffic to a broken app; one that is too deep (it queries the DB) fails on every instance when the DB hiccups, and the ASG replaces the whole fleet. Check the app itself (readiness) only.

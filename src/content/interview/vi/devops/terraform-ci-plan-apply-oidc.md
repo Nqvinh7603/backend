@@ -39,7 +39,7 @@ flowchart TD
 
 ## 1. Vì sao OIDC thay access key?
 
-Như vé vào cổng có giờ hết hạn thay chìa khoá photo được. Key trong secret CI sống mãi, lộ là mất. Token OIDC sống vài phút; AWS kiểm repo, nhánh trong token trước khi cho assume role. Chi tiết: [STS AssumeRole và OIDC](/interview/devops/aws-sts-assume-role-cross-account-oidc/).
+Như vé vào cổng có giờ hết hạn thay chìa khoá photo được. Key trong secret CI sống mãi, lộ là mất. Token OIDC sống vài phút; AWS kiểm repo, nhánh trong token trước khi cho assume role. Chi tiết: [STS AssumeRole và OIDC](https://steelreed.com/interview/devops/aws-sts-assume-role-cross-account-oidc/).
 
 ## 2. Bảo vệ prod gồm gì?
 
@@ -47,6 +47,7 @@ Như vé vào cổng có giờ hết hạn thay chìa khoá photo được. Key 
 - Trust policy khoá `sub = repo:acme/infra:environment:prod`.
 - `concurrency` một job prod mỗi lúc, cộng state lock.
 - PR từ fork không bao giờ nhận role.
+- Role plan "chỉ đọc" vẫn phải ghi được file lock của state (`.tflock`); thiếu quyền thì plan lỗi ngay ở bước lock.
 
 ## 3. Apply đúng thứ đã review?
 

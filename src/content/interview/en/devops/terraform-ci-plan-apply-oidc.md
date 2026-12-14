@@ -39,7 +39,7 @@ flowchart TD
 
 ## 1. Why OIDC instead of access keys?
 
-Like a ticket that expires instead of a key anyone can copy. A key in CI secrets lives forever; leak it and it's gone. An OIDC token lives minutes, and AWS checks the repo and branch inside it before allowing the role. Details: [STS AssumeRole and OIDC](/en/interview/devops/aws-sts-assume-role-cross-account-oidc/).
+Like a ticket that expires instead of a key anyone can copy. A key in CI secrets lives forever; leak it and it's gone. An OIDC token lives minutes, and AWS checks the repo and branch inside it before allowing the role. Details: [STS AssumeRole and OIDC](https://steelreed.com/en/interview/devops/aws-sts-assume-role-cross-account-oidc/).
 
 ## 2. What protects prod?
 
@@ -47,6 +47,7 @@ Like a ticket that expires instead of a key anyone can copy. A key in CI secrets
 - The trust policy pins `sub = repo:acme/infra:environment:prod`.
 - `concurrency` allows one prod job at a time, plus the state lock.
 - PRs from forks never get a role.
+- The "read-only" plan role must still write the state lock file (`.tflock`); without that, plan fails at the lock step.
 
 ## 3. Apply exactly what was reviewed?
 

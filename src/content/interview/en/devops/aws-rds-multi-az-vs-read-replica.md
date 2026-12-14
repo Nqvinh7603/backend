@@ -57,5 +57,6 @@ Split two datasources: write to the primary, and send reports and search to the 
 ## Follow-up questions
 
 - **How long does failover take?** Usually one to two minutes; the DNS endpoint switches, so the app must retry and the pool must reconnect.
-- **How does restore work?** Point-in-time restore creates a new instance; it does not overwrite the old one.
+- **How does restore work?** Point-in-time restore creates a new instance; it does not overwrite the old one. A wrong `DELETE` needs it too: the standby and replicas copy the mistake.
+- **How is a Multi-AZ DB cluster different?** One writer and two readable standbys, with faster failover. A Multi-AZ instance has a standby you can't read from.
 - **Trap:** "A replica means we have HA." A replica does not replace the primary by itself; HA is Multi-AZ's job.

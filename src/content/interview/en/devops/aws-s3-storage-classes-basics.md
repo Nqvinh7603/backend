@@ -40,15 +40,15 @@ flowchart LR
 |---|---|
 | Standard | read often |
 | Standard-IA | read rarely, needed instantly, retrieval fee |
-| Glacier | long-term archive, minutes to hours to retrieve depending on type |
+| Glacier | long-term archive: Instant Retrieval is immediate, Flexible Retrieval takes minutes to hours, Deep Archive 12 to 48 hours |
 | Intelligent-Tiering | unknown pattern, S3 moves data between tiers |
 
-A lifecycle rule moves objects to another class or deletes them after N days.
+A lifecycle rule moves objects to another class or deletes them after N days. IA and Glacier have a minimum storage duration (30, 90, 180 days) and a fee per transition: moving millions of small files there can cost more than leaving them in Standard.
 
 ## 2. Things to remember
 
 - A key is just a string; a "folder" is only a prefix in the key.
-- An object is at most 5 TB. Upload big files with multipart upload.
+- An object is at most about 50 TB (5 TB before 2025). Upload big files with multipart upload.
 - Objects are immutable: changing one byte rewrites the whole object. Enable versioning to recover.
 
 ## Follow-up questions

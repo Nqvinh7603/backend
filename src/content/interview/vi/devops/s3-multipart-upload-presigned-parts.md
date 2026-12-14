@@ -45,7 +45,7 @@ sequenceDiagram
 
 ## 1. Quy tắc cần nhớ
 
-- Mỗi part từ 5 MiB (trừ part cuối), tối đa 10.000 part, object tối đa 5 TiB.
+- Mỗi part từ 5 MiB (trừ part cuối), tối đa 10.000 part, mỗi part tối đa 5 GiB, nên object tối đa khoảng 48,8 TiB.
 - Client đọc `ETag` ở response header nên CORS của bucket phải `ExposeHeaders: ETag`.
 - Part upload song song được và gửi lại độc lập; đó là lý do chọn multipart cho file trên vài trăm MB.
 - Backend nên `ListParts` hoặc `HeadObject` kiểm tra trước khi ghi metadata.

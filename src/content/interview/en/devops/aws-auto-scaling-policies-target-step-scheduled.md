@@ -49,7 +49,7 @@ Like calling in staff once the café is full: the new hire needs 10 minutes to c
 
 ## 3. How do you scale in safely?
 
-- **Scale-in protection**: mark machines running long jobs so the ASG won't pick them.
+- **Scale-in protection**: mark machines running long jobs so the ASG won't pick them. It only blocks scale-in: an unhealthy instance or a reclaimed Spot instance still goes away.
 - A terminate **lifecycle hook**: hold the machine a few minutes to finish work and ship logs.
 - ALB **deregistration delay** (default 300 s) lets in-flight requests finish.
 

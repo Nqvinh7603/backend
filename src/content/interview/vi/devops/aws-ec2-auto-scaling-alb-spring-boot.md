@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-EC2 là máy ảo thuê theo giờ. **ALB** chia request tới nhiều instance, **Auto Scaling Group** (ASG) giữ đủ số instance và tự tăng giảm.
+EC2 là máy ảo thuê theo nhu cầu, tính tiền theo giây. **ALB** chia request tới nhiều instance, **Auto Scaling Group** (ASG) giữ đủ số instance và tự tăng giảm.
 
 ```mermaid
 flowchart TD
@@ -42,6 +42,7 @@ flowchart TD
 - **Launch template**: AMI, instance type, security group, user data khởi động app.
 - **ASG** trải nhiều subnet ở nhiều AZ, đặt min, desired, max.
 - **Target group** của ALB gọi health check, ví dụ `/actuator/health`.
+- ASG mặc định chỉ xét EC2 status check. Bật health check kiểu **ELB** thì instance rớt health check của ALB mới bị thay.
 
 ## 2. Scale thế nào
 
@@ -57,4 +58,4 @@ Instance refresh thay dần instance theo AMI hoặc launch template mới. Sess
 
 - **ALB khác NLB?** ALB chạy tầng 7 (HTTP, route theo path và host), NLB chạy tầng 4 (TCP), nhanh và có IP tĩnh.
 - **Instance mất giữa chừng?** Không lưu dữ liệu trên disk của instance; đưa lên S3 hoặc RDS.
-- **Bẫy:** health check trỏ `/` luôn trả 200 dù DB đã chết. Instance "healthy" nhưng app hỏng.
+- **Bẫy:** health check quá nông (`/` luôn trả 200) thì app hỏng vẫn nhận traffic; quá sâu (kiểm cả DB) thì DB chậm một nhịp là mọi instance rớt cùng lúc và ASG thay cả đội. Chỉ kiểm chính app (readiness).

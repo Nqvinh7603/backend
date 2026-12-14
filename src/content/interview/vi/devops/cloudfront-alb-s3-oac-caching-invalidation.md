@@ -51,7 +51,7 @@ Như kho hàng chỉ mở cho xe của công ty giao hàng.
 
 ## 3. Vì sao không deploy bằng invalidation?
 
-Mỗi tháng 1.000 path đầu miễn phí, sau đó tính tiền mỗi path (`/*` tính là một). Lan ra mọi edge mất thời gian, browser vẫn giữ bản cũ. File tên hash cache một năm; `index.html` TTL ngắn.
+Invalidation có hạn mức miễn phí mỗi tháng, vượt thì tính tiền theo path (`/*` tính là một). Lan ra mọi edge mất thời gian, browser vẫn giữ bản cũ. File tên hash cache một năm; `index.html` TTL ngắn.
 
 ## Câu hỏi nối tiếp
 

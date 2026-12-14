@@ -14,8 +14,8 @@ quiz:
     - "Refresh không chạy được: không được tắt máy nào mà cũng không được thêm máy nào"
     - "Cả 4 instance được thay cùng lúc trong vài giây"
     - "ASG bỏ qua tham số và dùng mặc định 90%"
-  answer: 1
-  why: "Min 100% cấm tắt máy trước, max 100% cấm chạy thêm máy. Muốn giữ đủ sức tải thì đặt max lớn hơn 100 (ví dụ 110–200) để ASG dựng máy mới trước rồi mới tắt máy cũ."
+  answer: 0
+  why: "Khi max được đặt tường minh mà không thể giữ cả min lẫn max, ASG dựng một máy mới trước rồi mới tắt máy cũ, tạm vượt desired. Bỏ trống max thì khác: ASG tắt và dựng cùng lúc. Đặt max 110–200 để thay nhiều máy một lượt."
 ---
 
 ## Trả lời ngắn
@@ -61,12 +61,12 @@ Giống đổi ca trực: người mới vào, nhận việc xong, người cũ 
 
 ## 3. Hỏng giữa chừng?
 
-- `AutoRollback: true` (kèm CloudWatch alarm nếu muốn) quay về launch template cũ.
+- `AutoRollback: true` (kèm CloudWatch alarm nếu muốn) quay về launch template cũ. Không rollback được nếu ASG đang dùng version `$Latest` hoặc `$Default`.
 - `CheckpointPercentages` dừng ở 25% để soát metric trước khi đi tiếp.
 - Đổi sang Graviton (ARM) thì cần AMI ARM: đổi cả AMI trong launch template.
 
 ## Câu hỏi nối tiếp
 
 - **Chỉ có một EC2, không ASG?** Không đổi type mà không stop được, xem [đổi cỡ một EC2](https://steelreed.com/interview/devops/aws-ec2-resize-instance-safely/).
-- **ASG đang min = max = 1?** Tạm tăng max lên 2 để có chỗ dựng máy mới trước.
+- **ASG đang min = max = 1?** Đặt `MinHealthyPercentage` 100 và `MaxHealthyPercentage` tường minh: ASG dựng máy mới trước rồi mới tắt máy cũ, tạm vượt cả max của nhóm. Bỏ trống max healthy thì máy duy nhất bị tắt trước.
 - **Bẫy:** sửa launch template mà quên trỏ ASG sang version mới (hoặc `$Latest`): refresh dựng lại đúng type cũ.

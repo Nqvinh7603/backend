@@ -43,7 +43,7 @@ flowchart TD
 ## 2. When one AZ fails
 
 - Instances there are gone; the ALB stops sending traffic to them (health checks).
-- The ASG launches replacements in the other AZs, which takes minutes.
+- The ASG launches replacements in the other AZs, which takes minutes. During an AZ outage everyone asks for capacity at once and it may not be there: running enough instances up front (static stability) is safer than counting on scaling.
 - RDS fails over in about one to two minutes: brief errors, dropped connections, so the app must retry.
 - Capacity: with 2 AZs each must carry 100% of the load; with 3 AZs each carries about 50%.
 

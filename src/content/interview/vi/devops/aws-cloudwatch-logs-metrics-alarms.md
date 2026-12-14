@@ -50,7 +50,7 @@ flowchart LR
 
 ## 3. Alarm
 
-Đặt ngưỡng cùng số điểm liên tiếp để tránh báo nhảy. Trạng thái: OK, ALARM, INSUFFICIENT_DATA.
+Đặt ngưỡng cùng số điểm liên tiếp để tránh báo nhảy. Trạng thái: OK, ALARM, INSUFFICIENT_DATA. Metric thưa như 5xx chỉ có điểm khi có lỗi: đặt `TreatMissingData` là `notBreaching`, nếu không alarm kẹt ở INSUFFICIENT_DATA hoặc không tự về OK.
 
 ## Câu hỏi nối tiếp
 

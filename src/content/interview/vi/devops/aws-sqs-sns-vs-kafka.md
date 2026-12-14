@@ -55,4 +55,5 @@ flowchart LR
 
 - **Spring Boot nhận SQS thế nào?** Spring Cloud AWS với `@SqsListener`.
 - **Giảm request rỗng?** Bật long polling, `WaitTimeSeconds` 20 giây.
+- **SNS đã publish mà queue không có message?** Queue thiếu access policy cho topic `sqs:SendMessage`. Bên publish không thấy lỗi nào.
 - **Bẫy:** xử lý lâu hơn visibility timeout, message hiện lại và bị xử lý hai lần.

@@ -58,7 +58,7 @@ aws ec2 start-instances --instance-ids i-0abc
 | Elastic IP | giữ nguyên |
 | Ổ instance store | **mất dữ liệu** |
 
-Không đổi được từ x86 (t3) sang ARM Graviton (t4g) theo cách này: phải dựng máy mới.
+Không đổi được từ x86 (t3) sang ARM Graviton (t4g) theo cách này: phải dựng máy mới. Từ t2/m4 lên máy Nitro (t3, m5) cần driver ENA và NVMe, thiếu là không boot.
 
 ## 3. Kiểm gì sau khi start?
 
@@ -69,6 +69,7 @@ Không đổi được từ x86 (t3) sang ARM Graviton (t4g) theo cách này: ph
 
 ## Câu hỏi nối tiếp
 
-- **Không muốn downtime?** Dựng máy mới từ AMI với type lớn hơn, chuyển DNS hoặc load balancer sang, xem [đổi server bằng Route 53](/interview/devops/route53-records-ttl-server-migration/).
-- **Máy t3 chậm dần dù CPU thấp?** Hết CPU credit; xem `CPUCreditBalance`.
+- **Không muốn downtime?** Dựng máy mới từ AMI với type lớn hơn, chuyển DNS hoặc load balancer sang, xem [đổi server bằng Route 53](https://steelreed.com/interview/devops/route53-records-ttl-server-migration/).
+- **Máy T chậm dần dù tải không đổi?** Hết CPU credit ở chế độ `standard` (mặc định của t2); xem `CPUCreditBalance`. T3 mặc định `unlimited`: không bị bóp CPU nhưng tính thêm tiền khi vượt mức nền.
+- **Start báo `InsufficientInstanceCapacity`?** AZ tạm hết type đó, máy vẫn stopped: thử lại hoặc chọn type khác.
 - **Bẫy:** quên rằng không có Elastic IP thì DNS trỏ vào IP cũ, đã thuộc về người khác.

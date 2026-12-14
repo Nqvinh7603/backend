@@ -62,4 +62,5 @@ moved {
 
 - **Xoá `moved` block lúc nào?** Khi mọi state (và người dùng module) đã apply qua; module chia sẻ nên giữ lâu.
 - **Chặn sửa tay từ gốc?** Bỏ quyền ghi console của người, chỉ role CI được đổi.
+- **Dời resource sang state khác (tách project)?** `moved` chỉ chạy trong một state. Dùng `removed` với `destroy = false` ở state cũ và `import` ở state mới.
 - **Bẫy:** sửa code cho khớp drift mà không đọc plan, giữ luôn một thay đổi sai.

@@ -66,7 +66,7 @@ app2.example.com
 
 - Một máy, vài lệnh: script Bash an toàn là đủ.
 - Chạy toàn container trên ECS hay Kubernetes: cấu hình nằm trong image và manifest.
-- Tạo tài nguyên cloud: dùng [Terraform](/interview/devops/aws-terraform-state-plan-apply/).
+- Tạo tài nguyên cloud: dùng [Terraform](https://steelreed.com/interview/devops/aws-terraform-state-plan-apply/).
 
 ## Câu hỏi nối tiếp
 

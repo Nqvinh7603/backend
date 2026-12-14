@@ -27,13 +27,13 @@ An **ALB** balances HTTP at layer 7 (reads path and host). An **NLB** forwards T
 |---|---|---|---|
 | Layer | 7, HTTP | 4, TCP/UDP | API, HTTP |
 | Static IP | no | yes, Elastic IP | no |
-| Timeout | idle 60 s, tunable | long, TCP-based | about 29–30 s |
+| Timeout | idle 60 s, tunable | idle 350 s, tunable | 29–30 s |
 | Cost | hourly + load | hourly + load | per request |
 
 **3 points to say:**
 
 1. Everyday HTTP: ALB.
-2. Static IP, TCP, raw gRPC: NLB.
+2. Static IP, TCP/UDP, TLS passthrough: NLB.
 3. Lambda, API keys, low traffic: API Gateway.
 
 ## 1. Which question decides?
@@ -46,7 +46,7 @@ Like choosing a building entrance: a receptionist who reads papers (ALB), a turn
 
 ## 2. Common traps
 
-- **Timeout**: API Gateway cuts integrations at about 29–30 s. A 60 s report must become an async job.
+- **Timeout**: API Gateway cuts integrations at 29 s (a Regional REST API can request more). Longer work becomes an async job.
 - **Cost**: for steady, heavy traffic, per-request billing costs far more than an ALB.
 - **IPs**: ALB IPs change; customers who hardcode them break.
 
@@ -56,6 +56,6 @@ Yes: CloudFront → ALB, or NLB → ALB when you need both a static IP and HTTP 
 
 ## Follow-up questions
 
-- **Which supports WebSocket?** ALB and API Gateway (WebSocket API) both do; ALB is cheaper for long-lived connections.
+- **Which supports WebSocket?** ALB and API Gateway (WebSocket API) both do; long-lived connections usually fit ALB better.
 - **How do health checks differ?** ALB checks an HTTP path; an NLB can check only that the TCP port is open.
 - **Trap:** routing large file uploads through API Gateway and hitting the 10 MB payload limit.
