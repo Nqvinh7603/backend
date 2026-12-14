@@ -2,7 +2,7 @@
 title: "Thiết kế một automation framework Java dễ bảo trì cho đội 5–10 tester thế nào?"
 level: senior
 access: pro_only
-order: 650
+order: 660
 subtopic: strategy
 tags: [framework-design, page-object-model, automation-test, maintainability]
 posts: [lo-trinh-automation-test-java]

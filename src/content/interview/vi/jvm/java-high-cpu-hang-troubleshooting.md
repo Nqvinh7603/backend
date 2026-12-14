@@ -2,7 +2,7 @@
 title: "Service Java trên production lên 100% CPU hoặc treo không trả lời, bạn điều tra thế nào?"
 level: senior
 access: pro_only
-order: 360
+order: 370
 subtopic: production-troubleshooting
 tags: [troubleshooting, thread-dump, cpu, production]
 posts: [garbage-collector-g1-zgc-va-oom]

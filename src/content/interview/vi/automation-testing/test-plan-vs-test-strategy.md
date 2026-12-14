@@ -2,7 +2,7 @@
 title: "Test plan và test strategy khác nhau thế nào? Một test plan cho release cần có gì?"
 level: senior
 access: pro
-order: 620
+order: 630
 subtopic: strategy
 tags: [test-plan, test-strategy, risk-based-testing]
 related: [when-to-automate-vs-manual-testing, verification-vs-validation-testing, maintainable-automation-framework-design]

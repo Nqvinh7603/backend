@@ -2,7 +2,7 @@
 title: "Selenium, Playwright or Cypress: which tool for a new project, and when should you keep Selenium?"
 level: senior
 access: pro_only
-order: 640
+order: 650
 subtopic: strategy
 tags: [selenium, playwright, cypress, tool-selection]
 related: [selenium-webdriver-architecture-w3c, maintainable-automation-framework-design]

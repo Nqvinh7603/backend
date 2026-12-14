@@ -2,7 +2,7 @@
 title: "A Java service in production is at 100% CPU, or hung and not responding. How do you investigate?"
 level: senior
 access: pro_only
-order: 360
+order: 370
 subtopic: production-troubleshooting
 tags: [troubleshooting, thread-dump, cpu, production]
 posts: [garbage-collector-g1-zgc-va-oom]
