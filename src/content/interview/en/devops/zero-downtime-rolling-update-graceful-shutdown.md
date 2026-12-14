@@ -67,6 +67,7 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 ## 2. What else to check if deploys still fail?
 
 - An array-form `ENTRYPOINT` so SIGTERM reaches the JVM.
+- `preStop.sleep` needs Kubernetes 1.30+; older clusters use `exec` to call `sleep 10`, and the image (distroless) must contain `sleep`.
 - Rollout with `maxUnavailable: 0`, `maxSurge: 1` to keep enough pods.
 - The proxy's idle keep-alive timeout must be **shorter** than the app's.
 

@@ -59,9 +59,11 @@ build:
 - Cache cả thư mục `target/`: build cũ lẫn vào build mới.
 - Artifact quá to: pipeline chậm, tốn dung lượng.
 - Job không cần file nào thì đặt `dependencies: []` để khỏi tải.
+- Job chỉ đọc cache thì đặt `policy: pull` để khỏi nén và đẩy lại cache mỗi lần.
 
 ## Câu hỏi nối tiếp
 
 - **Cache không có tác dụng?** Mỗi runner một máy, không cấu hình cache chung (S3) thì mỗi máy một cache riêng.
 - **Xem kết quả test ngay trên merge request?** Khai báo `artifacts: reports: junit:`.
+- **Nhánh feature đã có cache mà `main` vẫn tải lại hết?** Mặc định nhánh protected dùng cache riêng, không chung với nhánh thường.
 - **Bẫy:** "Dùng cache chuyền jar sang job deploy cho nhanh." Lần nào cache trống là deploy hỏng.

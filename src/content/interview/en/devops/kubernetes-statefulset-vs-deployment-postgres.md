@@ -58,5 +58,5 @@ It knows nothing about Postgres. Who handles **failover** (promoting a new prima
 ## Follow-up questions
 
 - **Does deleting a StatefulSet delete its PVCs?** Not by default; delete them separately.
-- **Node dies: does `db-0` move at once?** Not always; a zone-bound disk can pin the pod.
+- **Node dies: does `db-0` move at once?** No. The pod hangs in `Terminating`: a StatefulSet never starts a second copy until it knows the old one stopped (so two Postgres never write the same disk). Delete the node or force delete the pod once you are sure the node is off.
 - **Trap:** "A StatefulSet gives high availability." Three Postgres pods don't copy data to each other without replication.

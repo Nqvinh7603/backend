@@ -27,7 +27,7 @@ quiz:
 | Cách làm | template + values | base + patch |
 | Đóng gói, version | có (chart, OCI registry) | không |
 | Rollback | `helm rollback` | nhờ Git, Argo CD |
-| Cài phần mềm ngoài | chuẩn (ingress-nginx, Prometheus) | ít dùng |
+| Cài phần mềm ngoài | chuẩn (cert-manager, Prometheus) | ít dùng |
 | Dễ đọc | rối khi nhiều `if` | YAML thật |
 
 **3 ý phải nói:**

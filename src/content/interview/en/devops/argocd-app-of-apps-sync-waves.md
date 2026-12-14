@@ -61,11 +61,11 @@ spec:
 ## 2. Risks at scale
 
 - One AppProject per team: nobody deploys into another team's namespace by mistake.
-- A wave only proceeds when the previous one is healthy: health checks must be right or the sync stalls.
+- A wave only proceeds when the previous one is healthy: health checks must be right or the sync stalls. Child apps are the opposite: since Argo CD 1.8 the `Application` kind has no health check by default, so waves between child apps do not wait for each other until you add it back.
 - PRs to the config repo need review like code, because merging is deploying.
 
 ## Follow-up questions
 
 - **App of Apps or ApplicationSet?** App of Apps for a set of different apps; ApplicationSet for one app copied to many places.
 - **GitOps basics?** See [GitOps: Argo CD vs a push pipeline](https://steelreed.com/en/interview/devops/gitops-argocd-vs-push-deploy/).
-- **Trap:** the generator reads a wrong path after a folder rename: the ApplicationSet sees no apps and deletes every child app.
+- **Trap:** the generator reads a wrong path after a folder rename: the ApplicationSet sees no apps and deletes every child app. Guard with `syncPolicy.applicationsSync: create-update` (never delete Applications) or `preserveResourcesOnDeletion: true` (keep the workloads).

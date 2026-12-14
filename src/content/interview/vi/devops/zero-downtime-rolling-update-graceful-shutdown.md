@@ -67,6 +67,7 @@ spring.lifecycle.timeout-per-shutdown-phase=25s
 ## 2. Còn kiểm gì khi deploy vẫn lỗi?
 
 - `ENTRYPOINT` dạng mảng để SIGTERM tới được JVM.
+- `preStop.sleep` cần Kubernetes 1.30+; cluster cũ dùng `exec` gọi `sleep 10`, và image (distroless) phải có lệnh `sleep`.
 - Rollout `maxUnavailable: 0`, `maxSurge: 1` để luôn đủ pod.
 - Thời gian giữ kết nối rảnh của proxy phải **ngắn hơn** của app.
 

@@ -50,11 +50,11 @@ Like moving house while still getting mail: register the new address, receive at
 
 ## 2. Where do migrations run?
 
-In **a separate Job or pipeline step**, exactly once. Running them at app startup makes pods compete, and a long migration keeps pods from starting in time.
+In **a separate Job or pipeline step**, exactly once. Running them at app startup makes pods queue on Flyway's lock, and a long migration pushes pods past their startup probe, so they are restarted mid-migration.
 
 ## 3. What do online migrations need?
 
-- PostgreSQL: `CREATE INDEX CONCURRENTLY`, set `lock_timeout` so waiting for a lock doesn't block everything.
+- PostgreSQL: `CREATE INDEX CONCURRENTLY`, set `lock_timeout` so waiting for a lock doesn't block everything. `CONCURRENTLY` cannot run inside a transaction, so that migration must run outside one; if it is interrupted the index is left `INVALID`: drop it and create it again.
 - MySQL: `ALGORITHM=INSTANT`, or gh-ost for big tables.
 
 ## Follow-up questions

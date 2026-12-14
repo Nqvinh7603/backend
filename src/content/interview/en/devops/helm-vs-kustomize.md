@@ -27,7 +27,7 @@ quiz:
 | Approach | templates + values | base + patches |
 | Packaging, versions | yes (chart, OCI registry) | no |
 | Rollback | `helm rollback` | via Git, Argo CD |
-| Third-party software | the norm (ingress-nginx, Prometheus) | rare |
+| Third-party software | the norm (cert-manager, Prometheus) | rare |
 | Readability | messy with many `if`s | real YAML |
 
 **3 points to say:**

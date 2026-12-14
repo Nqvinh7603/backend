@@ -15,7 +15,7 @@ quiz:
     - "Vẫn chạy bản cũ vì GitHub cache action theo tag"
     - "Không sao nếu repo của mình để private"
   answer: 0
-  why: "Tag Git chỉ là con trỏ, chủ repo action (hoặc kẻ chiếm được nó) trỏ lại lúc nào cũng được. Sự cố tj-actions/changed-files tháng 3/2025 đúng như vậy: hàng nghìn repo in secret ra log. Commit SHA thì không đổi được."
+  why: "Tag Git chỉ là con trỏ, chủ repo action (hoặc kẻ chiếm được nó) trỏ lại lúc nào cũng được. Sự cố tj-actions/changed-files tháng 3/2025 đúng như vậy: hơn 23.000 repo dùng action này và secret bị in ra log CI. Commit SHA thì không đổi được."
 ---
 
 ## Trả lời ngắn
@@ -52,9 +52,10 @@ Ghi chú `# v46.0.1` để người đọc biết bản nào; Dependabot (`packa
 - Bật tuỳ chọn **chỉ cho phép action đã ghim SHA** trong Settings của tổ chức hoặc repo.
 - Secret deploy để trong **environment** có người duyệt, job test không đọc được.
 - Thay access key dài hạn bằng **OIDC** để token hết hạn sau vài phút.
+- Ghim SHA chỉ khoá action bạn gọi: action đó gọi action khác theo tag, hoặc kéo image Docker theo tag, thì phần đó vẫn đổi được.
 
 ## Câu hỏi nối tiếp
 
 - **AI viết workflow dùng `@main`?** Trả lại; đó là chạy code người khác sửa lúc nào cũng được.
-- **Pipeline đầy đủ cho Spring Boot?** Xem [Pipeline GitHub Actions cho Spring Boot](/interview/devops/github-actions-spring-boot-pipeline/).
+- **Pipeline đầy đủ cho Spring Boot?** Xem [Pipeline GitHub Actions cho Spring Boot](https://steelreed.com/interview/devops/github-actions-spring-boot-pipeline/).
 - **Bẫy:** "Ghim SHA rồi thì không phải cập nhật." Vẫn phải nâng bản để nhận bản vá, qua PR có duyệt.

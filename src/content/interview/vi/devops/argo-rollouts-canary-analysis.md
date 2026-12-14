@@ -75,4 +75,5 @@ spec:
 
 - **Blue-green khác canary?** Xem [Blue-green và canary](https://steelreed.com/interview/devops/blue-green-vs-canary-deployment/).
 - **Flagger là gì?** Cùng ý tưởng, hay đi cùng Flux.
+- **Abort xong thì sao?** Rollout ở trạng thái `Degraded` và spec vẫn trỏ bản lỗi: revert tag trong Git hoặc đẩy bản sửa; `retry` chỉ chạy lại đúng bản đó.
 - **Bẫy:** query tính lỗi trên cả bản cũ lẫn canary: lỗi của 10% traffic bị pha loãng còn dưới 1%, canary vẫn qua. Lọc theo nhãn của canary.

@@ -66,4 +66,5 @@ Then in **Settings → Branches/Rules** for `main`: require a pull request, requ
 
 - **Two green PRs, but `main` turns red after both merge?** Require up-to-date branches or use a merge queue to test the combined result.
 - **Can admins bypass it?** Preferably not; exceptions need a reason and a record.
+- **A workflow skipped by a `paths:` filter?** Its required check stays `Pending` and blocks the PR, while a skipped job counts as passing. Make one summary job with `if: always()` that checks the results of the jobs it `needs` the required check.
 - **Trap:** "A pre-commit hook is enough." Hooks run locally and `--no-verify` skips them; the real gate is CI.

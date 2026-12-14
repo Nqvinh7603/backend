@@ -66,4 +66,5 @@ Rồi vào **Settings → Branches/Rules** của `main`: require pull request, r
 
 - **Hai PR cùng xanh nhưng merge xong `main` đỏ?** Bật require up to date hoặc merge queue để test bản đã gộp.
 - **Admin có được bỏ qua?** Nên không; ngoại lệ phải có lý do và ghi lại.
+- **Workflow có lọc `paths:` bị bỏ qua thì sao?** Required check treo `Pending`, PR không merge được; còn job bị skip thì tính là đạt. Dùng một job tổng `if: always()` tự kiểm kết quả các job nó `needs` làm required check.
 - **Bẫy:** "Có pre-commit hook là đủ." Hook chạy ở máy, bỏ qua được bằng `--no-verify`; cổng thật là CI.

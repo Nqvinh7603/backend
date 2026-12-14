@@ -75,4 +75,5 @@ spec:
 
 - **Blue-green vs canary?** See [Blue-green and canary](https://steelreed.com/en/interview/devops/blue-green-vs-canary-deployment/).
 - **What is Flagger?** Same idea, usually paired with Flux.
+- **After an abort?** The Rollout is `Degraded` and its spec still points at the bad version: revert the tag in Git or ship a fix; `retry` only runs the same version again.
 - **Trap:** a query that counts errors across old and canary pods: the canary's errors on 10% of traffic get diluted below 1% and it passes. Filter by the canary's label.

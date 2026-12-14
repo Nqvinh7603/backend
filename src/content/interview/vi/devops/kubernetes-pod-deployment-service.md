@@ -58,7 +58,7 @@ spec:
 ```
 
 - Service chọn pod theo **label** và chỉ gửi tới pod **ready**.
-- Không vào được: `kubectl get endpoints` xem có pod nào khớp label và ready không.
+- Không vào được: `kubectl get endpointslices -l kubernetes.io/service-name=order` xem có pod nào khớp label và ready không.
 
 ## 3. Mở ra ngoài bằng cách nào?
 

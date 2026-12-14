@@ -61,7 +61,7 @@ kubectl get events --sort-by=.lastTimestamp
 ## 3. OOMKilled mà log không có lỗi?
 
 - **Kernel giết từ ngoài** khi tổng bộ nhớ (heap + ngoài heap) vượt limit, nên JVM không kịp ném `OutOfMemoryError`.
-- Đặt heap khoảng **75% limit**, đo phần ngoài heap bằng Native Memory Tracking. Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- Đặt heap khoảng **75% limit**, đo phần ngoài heap bằng Native Memory Tracking. Cách tính ở câu [Vì sao RSS của JVM lớn hơn -Xmx](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 
 ## Câu hỏi nối tiếp
 

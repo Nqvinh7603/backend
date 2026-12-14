@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-A **runner** is the program that picks up jobs from GitLab and runs them. **Shared runners** serve everyone; **group/project runners** belong to one team. The **executor** decides where the job runs; **tags** pick the runner.
+A **runner** is the program that picks up jobs from GitLab and runs them. **Shared runners** (now called instance runners) serve everyone; **group/project runners** belong to one team. The **executor** decides where the job runs; **tags** pick the runner.
 
 | Executor | Pros | Cons |
 |---|---|---|

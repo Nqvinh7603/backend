@@ -61,7 +61,7 @@ kubectl get events --sort-by=.lastTimestamp
 ## 3. OOMKilled with no error in the logs?
 
 - **The kernel kills it from outside** when total memory (heap + off-heap) exceeds the limit, so the JVM never throws `OutOfMemoryError`.
-- Set the heap to about **75% of the limit** and measure off-heap memory with Native Memory Tracking. The math is in [Why JVM RSS exceeds -Xmx](/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- Set the heap to about **75% of the limit** and measure off-heap memory with Native Memory Tracking. The math is in [Why JVM RSS exceeds -Xmx](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
 
 ## Follow-up questions
 

@@ -61,11 +61,11 @@ spec:
 ## 2. Rủi ro khi lớn
 
 - Mỗi team một AppProject: không deploy nhầm sang namespace của team khác.
-- Wave sau chỉ chạy khi wave trước healthy: health check phải đúng, không thì sync kẹt.
+- Wave sau chỉ chạy khi wave trước healthy: health check phải đúng, không thì sync kẹt. Với app con thì ngược lại: từ Argo CD 1.8, kiểu `Application` mặc định không có health check, nên wave giữa các app con không chờ nhau nếu chưa bật lại.
 - PR vào repo cấu hình cần review như code, vì merge là deploy.
 
 ## Câu hỏi nối tiếp
 
 - **App of Apps hay ApplicationSet?** App of Apps cho nhiều app khác nhau; ApplicationSet cho cùng một app nhân ra nhiều nơi.
 - **GitOps cơ bản?** Xem [GitOps: Argo CD khác pipeline push](https://steelreed.com/interview/devops/gitops-argocd-vs-push-deploy/).
-- **Bẫy:** generator đọc sai đường dẫn sau một lần đổi tên thư mục: ApplicationSet thấy không còn app nào và xoá hết app con.
+- **Bẫy:** generator đọc sai đường dẫn sau một lần đổi tên thư mục: ApplicationSet thấy không còn app nào và xoá hết app con. Chặn bằng `syncPolicy.applicationsSync: create-update` (không xoá Application) hoặc `preserveResourcesOnDeletion: true` (giữ workload).

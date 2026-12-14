@@ -57,6 +57,7 @@ spec:
 
 - Once a policy selects a pod, only allowed traffic gets in; policies add up.
 - When blocking egress, open port 53 to CoreDNS.
+- `podSelector` and `namespaceSelector` in **one** `from` entry mean AND; as two entries (two `-`) they mean OR, which opens more than intended.
 - Test from a throwaway pod: `kubectl run t --rm -it --image=nicolaka/netshoot -- nc -zv postgres 5432`.
 
 ## Follow-up questions

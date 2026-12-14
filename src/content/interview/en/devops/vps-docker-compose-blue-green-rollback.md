@@ -47,7 +47,7 @@ Like a guard shift change: the new guard arrives and checks in before the handov
 3. Write `server 127.0.0.1:8082;` into the upstream file, then `nginx -t && nginx -s reload`.
 4. Watch errors for 5–10 minutes, then stop blue.
 
-The full script is in the post [Deploy Spring Boot to a Linux VPS](/en/posts/deploy-spring-boot-vps-systemd-nginx).
+The full script is in the post [Deploy Spring Boot to a Linux VPS](https://steelreed.com/en/posts/deploy-spring-boot-vps-systemd-nginx/).
 
 ## 2. What are the trade-offs on one box?
 
@@ -61,7 +61,7 @@ Size `-Xmx` so both copies fit in RAM; scheduled jobs need a lock (ShedLock).
 
 ## 3. What about the database?
 
-Both versions share one DB, so migrations must be **backward compatible**: add columns first, drop them a release later. Details in [migrations during deploys](/en/interview/devops/db-migration-during-rolling-deploy/).
+Both versions share one DB, so migrations must be **backward compatible**: add columns first, drop them a release later. Details in [migrations during deploys](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Follow-up questions
 

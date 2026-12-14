@@ -66,6 +66,6 @@ Two or three manifests in one environment: Helm adds one more layer to learn and
 
 ## Follow-up questions
 
-- **See the YAML Helm will send?** `helm template`, or `helm diff` before upgrading.
+- **See the YAML Helm will send?** `helm template`, or the `helm diff` plugin to compare with what is running.
 - **Secrets in values?** Don't commit them; use External Secrets or SOPS.
 - **Trap:** "`helm rollback` also rolls back the database." It only reverts Kubernetes objects.

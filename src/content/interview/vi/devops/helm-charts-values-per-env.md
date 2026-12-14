@@ -66,6 +66,6 @@ Chỉ 2–3 manifest, một môi trường: thêm Helm là thêm một lớp ph�
 
 ## Câu hỏi nối tiếp
 
-- **Xem YAML Helm sẽ gửi?** `helm template` hoặc `helm diff` trước khi upgrade.
+- **Xem YAML Helm sẽ gửi?** `helm template`, hoặc plugin `helm diff` để so với bản đang chạy.
 - **Secret trong values?** Không commit; dùng External Secrets hoặc SOPS.
 - **Bẫy:** "`helm rollback` lùi được cả database." Nó chỉ lùi object Kubernetes.

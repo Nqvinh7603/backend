@@ -64,4 +64,5 @@ Giống máy điều hoà: bạn đặt 25 độ, máy tự đo và chỉnh mãi
 
 - **Argo CD hay Flux?** Argo CD có giao diện web; Flux nhẹ, thuần CLI. Cùng ý tưởng.
 - **Canary với GitOps?** Thêm Argo Rollouts.
-- **Bẫy:** "Sửa nóng bằng `kubectl` rồi tính sau." Self-heal sẽ xoá thay đổi đó sau vài phút.
+- **Có HPA thì sao?** Bỏ `replicas` khỏi manifest trong Git (hoặc `ignoreDifferences`), không thì Argo CD và HPA giành nhau số pod.
+- **Bẫy:** "Sửa nóng bằng `kubectl` rồi tính sau." Self-heal sửa lại gần như ngay (mặc định vài giây), không chờ chu kỳ quét Git 3 phút.

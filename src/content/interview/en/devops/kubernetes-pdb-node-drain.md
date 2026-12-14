@@ -54,6 +54,7 @@ spec:
 - 1 replica with `minAvailable: 1`: the drain never finishes and node upgrades stall.
 - A PDB but both replicas on one node: a node crash takes both; add topology spread.
 - No readiness probe: pods count as "available" before the app takes requests.
+- When the app is already short of healthy pods, even CrashLoop pods cannot be evicted and the drain stalls: set `unhealthyPodEvictionPolicy: AlwaysAllow`.
 
 ## Follow-up questions
 

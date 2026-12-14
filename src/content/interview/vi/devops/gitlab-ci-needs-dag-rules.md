@@ -61,10 +61,11 @@ api-test:
         compare_to: refs/heads/main
 ```
 
-Chỉ test phần bị đổi nên pipeline nhanh hơn. Thiếu `compare_to`, pipeline nhánh chỉ so với lần push trước và có thể bỏ sót.
+Chỉ test phần bị đổi nên pipeline nhanh hơn. Thiếu `compare_to`, pipeline nhánh chỉ so với lần push trước nên dễ bỏ sót; với nhánh mới, tag và pipeline theo lịch thì `changes` luôn tính là có đổi.
 
 ## Câu hỏi nối tiếp
 
 - **Ai được bấm deploy production?** Protected environment: chỉ nhóm được phép, có thể bắt thêm người duyệt.
 - **Mỗi service một pipeline riêng?** Pipeline cha con: `trigger: include:`.
+- **Mỗi lần push chạy hai pipeline?** Job khớp cả luật nhánh lẫn luật merge request; thêm `workflow: rules` để chỉ giữ một loại.
 - **Bẫy:** trộn `only` với `rules` trong cùng một job: GitLab báo lỗi cấu hình.

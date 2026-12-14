@@ -58,7 +58,7 @@ spec:
 ```
 
 - A Service selects pods by **label** and sends only to **ready** pods.
-- Can't connect? `kubectl get endpoints` shows whether any pod matches the label and is ready.
+- Can't connect? `kubectl get endpointslices -l kubernetes.io/service-name=order` shows whether any pod matches the label and is ready.
 
 ## 3. How do you expose it outside?
 
