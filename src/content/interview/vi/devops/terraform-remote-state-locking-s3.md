@@ -58,7 +58,7 @@ terraform {
 
 - **Versioning**: state hỏng thì quay về bản trước.
 - **Mã hoá** (SSE-KMS) và chặn public: state chứa mật khẩu dạng chữ thường.
-- IAM chỉ cho CI và vài người; mỗi môi trường một `key`.
+- IAM chỉ cho CI và vài người; mỗi môi trường một `key`. Role cần `s3:GetObject`, `PutObject`, `DeleteObject` trên cả file `<key>.tflock`.
 
 ## Câu hỏi nối tiếp
 

@@ -14,8 +14,8 @@ quiz:
     - "The refresh cannot proceed: it may neither stop an instance nor add one"
     - "All 4 instances are replaced at once within seconds"
     - "The ASG ignores the values and uses the 90% default"
-  answer: 1
-  why: "Min 100% forbids terminating first and max 100% forbids running extra instances. To keep full capacity, set max above 100 (say 110–200) so the ASG launches new instances before terminating old ones."
+  answer: 0
+  why: "When max is set explicitly and min and max can't both be honoured, the ASG launches one new instance before terminating an old one, briefly exceeding desired capacity. Omitting max is different: it terminates and launches at the same time. Set max to 110–200 to replace several instances per step."
 ---
 
 ## Short answer
@@ -61,12 +61,12 @@ Like a shift change: the new person arrives and takes over before the old one go
 
 ## 3. It fails halfway?
 
-- `AutoRollback: true` (with CloudWatch alarms if you want) goes back to the old launch template.
+- `AutoRollback: true` (with CloudWatch alarms if you want) goes back to the old launch template. Rollback is not supported when the ASG uses the `$Latest` or `$Default` version.
 - `CheckpointPercentages` pauses at 25% so you can check metrics before going on.
 - Moving to Graviton (ARM) needs an ARM AMI: change the AMI in the launch template too.
 
 ## Follow-up questions
 
 - **Only one EC2 instance, no ASG?** You can't change the type without a stop; see [resizing a single EC2 instance](https://steelreed.com/en/interview/devops/aws-ec2-resize-instance-safely/).
-- **The ASG has min = max = 1?** Raise max to 2 for the refresh so there is room to launch the new instance first.
+- **The ASG has min = max = 1?** Set `MinHealthyPercentage` to 100 and an explicit `MaxHealthyPercentage`: the ASG launches the new instance first, briefly going over the group's max. Leave max healthy out and the only instance is terminated first.
 - **Trap:** editing the launch template but not pointing the ASG at the new version (or `$Latest`): the refresh relaunches the old type.

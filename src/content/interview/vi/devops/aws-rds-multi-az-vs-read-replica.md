@@ -57,5 +57,6 @@ Tách hai datasource: ghi vào primary, báo cáo và tìm kiếm đọc từ re
 ## Câu hỏi nối tiếp
 
 - **Failover mất bao lâu?** Thường một đến hai phút; endpoint DNS đổi, app cần retry và pool tự tạo lại connection.
-- **Backup khôi phục thế nào?** Point-in-time restore tạo ra một instance mới, không ghi đè instance cũ.
+- **Backup khôi phục thế nào?** Point-in-time restore tạo ra một instance mới, không ghi đè instance cũ. Lỡ `DELETE` nhầm cũng phải dùng nó: standby và replica chép luôn lệnh sai.
+- **Multi-AZ DB cluster khác gì?** Một writer và hai standby đọc được, failover nhanh hơn. Multi-AZ instance thì standby không đọc được.
 - **Bẫy:** "Có replica là đã HA." Replica không tự thay primary; HA là việc của Multi-AZ.

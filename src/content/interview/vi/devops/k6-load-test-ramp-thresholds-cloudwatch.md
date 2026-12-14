@@ -9,14 +9,14 @@ tags: [k6, load-test, aws, cloudwatch]
 posts: [performance-test-load-stress-soak]
 related: [load-stress-soak-test-types, aws-cloudwatch-logs-metrics-alarms, throughput-bottleneck-investigation]
 quiz:
-  question: "Load test trên EC2 t3.medium: 15 phút đầu p95 ổn, sau đó p95 tăng gấp 5 dù tải không đổi và CPU chỉ báo ~20%. Xem metric nào trước?"
+  question: "Load test trên EC2 t3.medium (credit mode `standard`): 15 phút đầu p95 ổn, sau đó p95 tăng gấp 5 dù tải không đổi và CPU chỉ báo ~20%. Xem metric nào trước?"
   options:
     - "`NetworkIn` của EC2, vì tải mạng luôn là nút thắt đầu tiên"
-    - "`CPUCreditBalance`: máy t3 hết credit thì bị hạ CPU xuống mức nền"
+    - "`CPUCreditBalance`: hết credit ở chế độ standard thì CPU bị hạ xuống mức nền"
     - "`DiskReadOps`, vì JVM đọc đĩa nhiều hơn khi chạy lâu"
     - "Số object trong S3, vì k6 lưu kết quả lên S3"
   answer: 1
-  why: "Máy t3 chạy bằng CPU credit; hết credit thì bị giới hạn ở mức nền nên chậm dù tải như cũ. Kết quả test trên t3 không đại diện cho production chạy lâu."
+  why: "Máy T chạy bằng CPU credit; ở chế độ standard, hết credit thì CPU bị giới hạn ở mức nền (t3.medium: 20% mỗi vCPU) nên chậm dù tải như cũ. T3 mặc định là unlimited: không bị bóp nhưng tính thêm tiền."
 ---
 
 ## Trả lời ngắn
@@ -70,10 +70,10 @@ RAM của EC2 không có sẵn; cần CloudWatch agent hoặc metric từ app (M
 
 - Môi trường **staging giống production** (cùng type máy, cùng cấu hình DB), không bắn vào production khi chưa báo.
 - Máy chạy k6 đặt ngoài máy app, và theo dõi CPU của nó luôn.
-- Loại test và cách đặt mục tiêu xem [load, stress, soak](/interview/testing/load-stress-soak-test-types/).
+- Loại test và cách đặt mục tiêu xem [load, stress, soak](https://steelreed.com/interview/testing/load-stress-soak-test-types/).
 
 ## Câu hỏi nối tiếp
 
 - **`sleep(1)` để làm gì?** Mô phỏng người thật nghỉ giữa hai thao tác; bỏ nó thì 100 VU bắn nhiều request hơn hẳn người thật.
 - **Muốn đúng số request mỗi giây?** Dùng executor `constant-arrival-rate` thay cho stages theo VU.
-- **Bẫy:** test trên máy t3 15 phút thấy ổn, rồi production chạy cả ngày bị hết credit.
+- **Bẫy:** test trên máy t3 15 phút thấy ổn, rồi production chạy cả ngày bị hết credit (standard thì chậm, unlimited thì tốn thêm tiền).

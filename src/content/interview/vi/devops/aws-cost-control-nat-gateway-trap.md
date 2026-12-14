@@ -46,7 +46,7 @@ Gắn tag theo team và môi trường, xem Cost Explorer, đặt AWS Budgets đ
 
 ## 3. Chi phí ẩn
 
-- **NAT gateway** tính theo giờ và theo mỗi GB đi qua. App ở private subnet kéo S3, ECR, DynamoDB qua NAT sẽ rất tốn: dùng **VPC endpoint**. Gateway endpoint của S3 và DynamoDB không tốn phí giờ.
+- **NAT gateway** tính theo giờ và theo mỗi GB đi qua. App ở private subnet kéo S3, ECR, DynamoDB qua NAT sẽ rất tốn: dùng **VPC endpoint**. Gateway endpoint của S3 và DynamoDB không tốn phí giờ. Interface endpoint (ECR, SQS, Secrets Manager) thì tính theo giờ và theo GB, nên chỉ đáng khi traffic đủ lớn.
 - Data transfer ra internet, giữa AZ và giữa region đều có phí.
 
 ## Câu hỏi nối tiếp

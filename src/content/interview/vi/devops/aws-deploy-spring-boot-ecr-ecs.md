@@ -50,6 +50,8 @@ flowchart LR
 
 Health check đúng, graceful shutdown, migration DB tương thích với cả bản cũ lẫn mới.
 
+Hay gặp: task mới bị ALB đánh unhealthy rồi bị thay liên tục vì JVM chưa lên kịp. Đặt `healthCheckGracePeriodSeconds` của service dài hơn thời gian khởi động.
+
 ## Câu hỏi nối tiếp
 
 - **Chống ghi đè tag?** Bật immutable tags trên ECR.

@@ -40,15 +40,15 @@ flowchart LR
 |---|---|
 | Standard | đọc thường xuyên |
 | Standard-IA | ít đọc, cần lấy ngay, tính phí khi lấy ra |
-| Glacier | lưu trữ lâu, lấy từ vài phút đến vài giờ tuỳ loại |
+| Glacier | lưu trữ lâu: Instant Retrieval lấy ngay, Flexible Retrieval vài phút đến vài giờ, Deep Archive 12 đến 48 giờ |
 | Intelligent-Tiering | không biết tần suất, S3 tự chuyển tầng |
 
-Lifecycle rule tự chuyển class hoặc xoá object sau N ngày.
+Lifecycle rule tự chuyển class hoặc xoá object sau N ngày. IA và Glacier có thời gian lưu tối thiểu (30, 90, 180 ngày) và phí cho mỗi lần chuyển: hàng triệu file nhỏ chuyển sang đó có thể đắt hơn để yên ở Standard.
 
 ## 2. Những điều cần nhớ
 
 - Key chỉ là chuỗi; "thư mục" thực ra là prefix trong key.
-- Object tối đa 5 TB. File lớn nên upload multipart.
+- Object tối đa khoảng 50 TB (trước 2025 là 5 TB). File lớn nên upload multipart.
 - Object bất biến: sửa một byte là ghi đè cả object. Bật versioning để khôi phục.
 
 ## Câu hỏi nối tiếp

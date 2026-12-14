@@ -60,7 +60,7 @@ Trình duyệt chỉ cho JavaScript gọi thẳng S3 khi bucket trả header COR
     "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ]
 ```
 
-Áp bằng `aws s3api put-bucket-cors`. Phần ký URL và kiểm file xem [checklist upload presigned](/interview/devops/s3-presigned-upload-security-checklist/).
+Áp bằng `aws s3api put-bucket-cors`. Phần ký URL và kiểm file xem [checklist upload presigned](https://steelreed.com/interview/devops/s3-presigned-upload-security-checklist/).
 
 ## 3. Còn gì hay quên?
 

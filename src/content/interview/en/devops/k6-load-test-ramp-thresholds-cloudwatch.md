@@ -9,14 +9,14 @@ tags: [k6, load-test, aws, cloudwatch]
 posts: [performance-test-load-stress-soak]
 related: [load-stress-soak-test-types, aws-cloudwatch-logs-metrics-alarms, throughput-bottleneck-investigation]
 quiz:
-  question: "A load test on an EC2 t3.medium: p95 is fine for 15 minutes, then grows 5x at the same load while CPU shows ~20%. Which metric first?"
+  question: "A load test on an EC2 t3.medium (credit mode `standard`): p95 is fine for 15 minutes, then grows 5x at the same load while CPU shows ~20%. Which metric first?"
   options:
     - "EC2 `NetworkIn`, because the network is always the first bottleneck"
-    - "`CPUCreditBalance`: a t3 out of credits is throttled to its baseline"
+    - "`CPUCreditBalance`: out of credits in standard mode, the CPU is throttled to its baseline"
     - "`DiskReadOps`, because the JVM reads more from disk over time"
     - "The S3 object count, because k6 stores its results in S3"
   answer: 1
-  why: "t3 instances run on CPU credits; once they run out the CPU is capped at baseline, so it slows at the same load. Results on a t3 do not represent a long-running production box."
+  why: "T instances run on CPU credits; in standard mode, once they run out the CPU is capped at baseline (20% per vCPU on a t3.medium), so it slows at the same load. T3 defaults to unlimited: no throttling, but extra charges."
 ---
 
 ## Short answer
@@ -70,10 +70,10 @@ EC2 memory is not there by default; add the CloudWatch agent or app metrics (Mic
 
 - A **staging environment like production** (same instance type, same DB config); never fire at production unannounced.
 - Run k6 on a different machine from the app, and watch its CPU too.
-- Test types and how to set goals: [load, stress, soak](/en/interview/testing/load-stress-soak-test-types/).
+- Test types and how to set goals: [load, stress, soak](https://steelreed.com/en/interview/testing/load-stress-soak-test-types/).
 
 ## Follow-up questions
 
 - **Why `sleep(1)`?** It mimics a real user pausing; without it 100 VUs send far more requests than 100 people.
 - **Need an exact request rate?** Use the `constant-arrival-rate` executor instead of VU stages.
-- **Trap:** a 15-minute test on a t3 looks fine, then production runs all day and runs out of credits.
+- **Trap:** a 15-minute test on a t3 looks fine, then production runs all day and runs out of credits (slow in standard mode, extra charges in unlimited).

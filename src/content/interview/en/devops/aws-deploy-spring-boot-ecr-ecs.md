@@ -50,6 +50,8 @@ flowchart LR
 
 Correct health checks, graceful shutdown, and DB migrations compatible with both old and new versions.
 
+A common failure: new tasks are marked unhealthy by the ALB and replaced in a loop because the JVM is not up yet. Set the service's `healthCheckGracePeriodSeconds` longer than startup time.
+
 ## Follow-up questions
 
 - **Stop tags being overwritten?** Enable immutable tags on ECR.

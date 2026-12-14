@@ -51,7 +51,7 @@ Like a warehouse that opens only for the delivery company's trucks.
 
 ## 3. Why not deploy with invalidations?
 
-The first 1,000 paths a month are free, then each path costs (`/*` counts as one). Reaching every edge takes time, and browsers still hold the old copy. Hashed files cache for a year; `index.html` gets a short TTL.
+Invalidations have a monthly free allowance, then each path costs (`/*` counts as one). Reaching every edge takes time, and browsers still hold the old copy. Hashed files cache for a year; `index.html` gets a short TTL.
 
 ## Follow-up questions
 

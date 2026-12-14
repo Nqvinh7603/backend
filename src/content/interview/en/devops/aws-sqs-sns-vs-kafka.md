@@ -55,4 +55,5 @@ flowchart LR
 
 - **How does Spring Boot consume SQS?** Spring Cloud AWS with `@SqsListener`.
 - **How do you cut empty polls?** Long polling with `WaitTimeSeconds` of 20.
+- **SNS published but the queue stays empty?** The queue lacks an access policy letting the topic call `sqs:SendMessage`. The publisher sees no error.
 - **Trap:** processing takes longer than the visibility timeout, so the message reappears and runs twice.

@@ -50,7 +50,7 @@ flowchart LR
 
 ## 3. Alarms
 
-Set a threshold with consecutive data points to avoid flapping. States: OK, ALARM, INSUFFICIENT_DATA.
+Set a threshold with consecutive data points to avoid flapping. States: OK, ALARM, INSUFFICIENT_DATA. A sparse metric such as 5xx only has points when errors happen: set `TreatMissingData` to `notBreaching`, or the alarm sits in INSUFFICIENT_DATA or never returns to OK.
 
 ## Follow-up questions
 

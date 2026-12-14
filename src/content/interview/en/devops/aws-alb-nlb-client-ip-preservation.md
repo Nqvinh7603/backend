@@ -50,8 +50,8 @@ Then `getRemoteAddr()` returns the client IP. Read the header **from the right**
 
 | Option | When |
 |---|---|
-| Client IP preservation | instance targets (on by default) |
-| Proxy Protocol v2 | IP targets, or you need the IP through TLS passthrough |
+| Client IP preservation | instance targets: on by default. IP targets with TCP/TLS: off by default, can be enabled when the target is in the same VPC (or a peered VPC in the same region) |
+| Proxy Protocol v2 | the IP can't be preserved: traffic through PrivateLink or a Transit Gateway, or preservation is off |
 
 Proxy Protocol adds a binary header at the start of each connection: the receiver (Nginx `listen 443 proxy_protocol;`) must expect it, or every request fails.
 

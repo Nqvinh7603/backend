@@ -43,6 +43,7 @@ Like a receptionist who calls you, instead of a back door left open.
 - The SSM Agent (preinstalled on Amazon Linux and Ubuntu AMIs).
 - An instance profile with `AmazonSSMManagedInstanceCore`.
 - Outbound HTTPS to `ssm`, `ssmmessages`, `ec2messages`: NAT or **interface VPC endpoints**.
+- Your laptop: the AWS CLI plus the **Session Manager plugin**, or `start-session` fails.
 
 ## 2. How do you tunnel to RDS?
 

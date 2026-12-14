@@ -50,8 +50,8 @@ Sau đó `getRemoteAddr()` trả IP client. Đọc header **từ phải sang**, 
 
 | Cách | Khi nào |
 |---|---|
-| Client IP preservation | target kiểu instance (mặc định bật) |
-| Proxy Protocol v2 | target kiểu IP, hoặc cần IP qua TLS passthrough |
+| Client IP preservation | target instance: mặc định bật. Target IP với TCP/TLS: mặc định tắt, bật được khi target cùng VPC (hoặc VPC peering cùng region) |
+| Proxy Protocol v2 | không giữ được IP: traffic qua PrivateLink hay Transit Gateway, hoặc đã tắt preservation |
 
 Proxy Protocol thêm một header nhị phân ở đầu kết nối: phía nhận (Nginx `listen 443 proxy_protocol;`) phải bật, không thì mọi request lỗi.
 

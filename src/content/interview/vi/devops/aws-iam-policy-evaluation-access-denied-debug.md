@@ -46,7 +46,7 @@ flowchart TD
 
 Như vào toà nhà: bảo vệ tập đoàn (SCP), thẻ giới hạn tầng (boundary), giấy mời của phòng bạn đến (resource policy), thẻ nhân viên của bạn (identity policy).
 
-- **SCP** (Service Control Policy): đặt ở Organizations, áp cho cả account, kể cả admin.
+- **SCP** (Service Control Policy): đặt ở Organizations, áp cho cả account, kể cả admin. **RCP** (resource control policy) là trần tương tự, đặt ở phía tài nguyên.
 - **Permission boundary**: trần cho một user hoặc role, hay dùng khi cho dev tự tạo role.
 - **Resource policy** (bucket, KMS key, SQS): cho phép từ phía tài nguyên; chéo account thì **cả hai phía** phải Allow.
 

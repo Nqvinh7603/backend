@@ -58,7 +58,7 @@ terraform {
 
 - **Versioning**: roll back a corrupted state.
 - **Encryption** (SSE-KMS) and Block Public Access: state holds passwords in plain text.
-- IAM access for CI and a few people only; one `key` per environment.
+- IAM access for CI and a few people only; one `key` per environment. The role needs `s3:GetObject`, `PutObject` and `DeleteObject` on the `<key>.tflock` object too.
 
 ## Follow-up questions
 

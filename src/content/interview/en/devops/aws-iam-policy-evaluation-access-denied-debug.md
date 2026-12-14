@@ -46,7 +46,7 @@ flowchart TD
 
 Like entering a building: group security (SCP), a badge limited to some floors (boundary), an invitation from the team you visit (resource policy), your own staff card (identity policy).
 
-- **SCP** (Service Control Policy): set in Organizations, applies to the whole account, admins included.
+- **SCP** (Service Control Policy): set in Organizations, applies to the whole account, admins included. An **RCP** (resource control policy) is the same kind of ceiling on the resource side.
 - **Permission boundary**: a ceiling for one user or role, often used when developers may create roles.
 - **Resource policy** (bucket, KMS key, SQS): allows from the resource side; cross-account needs **both sides** to Allow.
 

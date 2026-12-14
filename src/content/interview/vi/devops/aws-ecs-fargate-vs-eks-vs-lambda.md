@@ -44,9 +44,9 @@ Cả ba chạy code mà bạn đỡ phải quản máy chủ. **ECS Fargate** ch
 ## 2. Lambda và cold start của Java
 
 - Lần gọi đầu phải khởi động JVM, chậm hơn Node hay Go.
-- **SnapStart** chụp snapshot sau init rồi khôi phục: giảm cold start đáng kể.
+- **SnapStart** chụp snapshot sau init rồi khôi phục: giảm cold start đáng kể. Thứ tạo lúc init (connection, token, số ngẫu nhiên) bị chụp theo, phải tạo lại sau khi khôi phục.
 - Cách khác: GraalVM native image, giảm dependency, provisioned concurrency (tốn tiền).
-- Giới hạn mỗi lần chạy 15 phút. Lambda gọi RDS cần RDS Proxy.
+- Giới hạn mỗi lần chạy 15 phút. Lambda gọi RDS nên đi qua RDS Proxy; không thì mỗi instance giữ connection riêng và dễ cạn `max_connections`.
 
 ## Câu hỏi nối tiếp
 

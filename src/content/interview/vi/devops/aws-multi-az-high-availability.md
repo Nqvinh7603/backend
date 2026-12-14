@@ -43,7 +43,7 @@ flowchart TD
 ## 2. Khi một AZ sập
 
 - Instance trong AZ đó mất; ALB ngừng gửi traffic tới (health check).
-- ASG tạo bù ở AZ còn lại, mất vài phút.
+- ASG tạo bù ở AZ còn lại, mất vài phút. Lúc AZ sập, ai cũng xin máy cùng lúc nên có thể không đủ: chạy sẵn đủ máy (static stability) chắc hơn trông vào scale.
 - RDS failover khoảng một đến hai phút: có lỗi tạm, connection đứt, app cần retry.
 - Công suất: 2 AZ thì mỗi AZ phải gánh được 100% tải; 3 AZ thì mỗi AZ gánh khoảng 50%.
 

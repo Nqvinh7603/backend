@@ -45,7 +45,7 @@ sequenceDiagram
 
 ## 1. Rules to remember
 
-- Each part is at least 5 MiB (except the last), at most 10,000 parts, object up to 5 TiB.
+- Each part is at least 5 MiB (except the last), at most 10,000 parts, each part at most 5 GiB, so an object tops out at about 48.8 TiB.
 - The client reads `ETag` from the response header, so bucket CORS must set `ExposeHeaders: ETag`.
 - Parts upload in parallel and are retried independently; that is why multipart suits files over a few hundred MB.
 - The backend should run `ListParts` or `HeadObject` before saving metadata.

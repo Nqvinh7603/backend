@@ -46,7 +46,7 @@ Tag by team and environment, read Cost Explorer, set AWS Budgets for early warni
 
 ## 3. Hidden costs
 
-- **NAT gateway** bills per hour and per GB through it. An app in a private subnet pulling S3, ECR or DynamoDB through NAT gets very expensive: use **VPC endpoints**. Gateway endpoints for S3 and DynamoDB have no hourly fee.
+- **NAT gateway** bills per hour and per GB through it. An app in a private subnet pulling S3, ECR or DynamoDB through NAT gets very expensive: use **VPC endpoints**. Gateway endpoints for S3 and DynamoDB have no hourly fee. Interface endpoints (ECR, SQS, Secrets Manager) bill per hour and per GB, so they only pay off with enough traffic.
 - Data transfer to the internet, across AZs and across regions is also billed.
 
 ## Follow-up questions

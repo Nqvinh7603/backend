@@ -43,6 +43,7 @@ Như lễ tân gọi điện ra cho bạn, thay vì để cửa sau mở.
 - SSM Agent (có sẵn trên Amazon Linux, Ubuntu AMI).
 - Instance profile có `AmazonSSMManagedInstanceCore`.
 - Đường ra HTTPS tới `ssm`, `ssmmessages`, `ec2messages`: NAT hoặc **interface VPC endpoint**.
+- Máy của bạn: AWS CLI kèm **Session Manager plugin**, thiếu là `start-session` báo lỗi.
 
 ## 2. Tunnel tới RDS thế nào?
 

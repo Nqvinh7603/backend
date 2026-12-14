@@ -44,12 +44,12 @@ flowchart LR
 
 ## 2. Getting them into Spring Boot
 
-- An ECS task definition has a `secrets` section: values are injected as environment variables when the task starts.
+- An ECS task definition has a `secrets` section: values are injected as environment variables when the task starts. If the secret rotates later, running tasks keep the old value until you redeploy.
 - Or read directly with Spring Cloud AWS: `spring.config.import=aws-secretsmanager:`.
 
 ## 3. Rotation
 
-When a password changes, the connection pool must fetch the new value: cache with an expiry and retry on authentication errors.
+When a password changes, the connection pool must fetch the new value: cache with an expiry and retry on authentication errors. The alternating-users rotation strategy keeps the previous password valid until the next rotation, so the app sees no outage.
 
 ## Follow-up questions
 

@@ -44,12 +44,12 @@ flowchart LR
 
 ## 2. Đưa vào Spring Boot
 
-- ECS task definition có mục `secrets`: tiêm giá trị thành biến môi trường lúc task khởi động.
+- ECS task definition có mục `secrets`: tiêm giá trị thành biến môi trường lúc task khởi động. Secret xoay sau đó thì task đang chạy vẫn giữ giá trị cũ, phải deploy lại.
 - Hoặc đọc trực tiếp bằng Spring Cloud AWS: `spring.config.import=aws-secretsmanager:`.
 
 ## 3. Rotation
 
-Khi mật khẩu đổi, connection pool cần lấy lại giá trị: cache có hạn và retry khi lỗi xác thực.
+Khi mật khẩu đổi, connection pool cần lấy lại giá trị: cache có hạn và retry khi lỗi xác thực. Rotation kiểu hai user luân phiên (alternating users) giữ mật khẩu cũ dùng được tới lần xoay sau, nên app không bị đứt.
 
 ## Câu hỏi nối tiếp
 
