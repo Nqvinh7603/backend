@@ -37,7 +37,7 @@ quiz:
 
 ## 1. Scenario: a kubectl hotfix quietly disappears
 
-- **Symptom:** during an incident an engineer runs `kubectl set env` to switch a feature off. A few minutes later the errors are back.
+- **Symptom:** during an incident an engineer runs `kubectl set env` to switch a feature off. Seconds later the errors are back.
 - **Cause:** self-heal saw the cluster drift from Git and put it back.
 - **Fix:** change it through Git (a small commit, merged fast). If it's truly urgent, pause auto-sync on that one app, then commit and re-enable.
 - **What to say:** "With GitOps, hotfixes go through Git too."
@@ -63,4 +63,4 @@ metadata:
 
 - **Sealed Secrets with many clusters?** One key per cluster, so you encrypt per cluster; that's why larger teams move to External Secrets.
 - **What about SOPS?** Files encrypted with KMS or age, decrypted by an Argo CD plugin.
-- **Trap:** the App of Apps parent has prune on and someone deletes a child Application file from Git: the child app is deleted with it. See [App of Apps and sync waves](https://steelreed.com/en/interview/devops/argocd-app-of-apps-sync-waves/).
+- **Trap:** the App of Apps parent has prune on and someone deletes a child Application file from Git: the child app is deleted with it (and its workloads, if it has the resources finalizer). See [App of Apps and sync waves](https://steelreed.com/en/interview/devops/argocd-app-of-apps-sync-waves/).

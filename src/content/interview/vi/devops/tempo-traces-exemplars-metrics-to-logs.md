@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Tempo** chỉ tra theo **traceId**, span nén trên **object storage**, nên giữ nhiều trace vẫn rẻ. Giá trị thật là **nối ba tín hiệu** trong Grafana.
+**Tempo** để span nén trên **object storage**, không index đầy đủ: tra theo **traceId**, TraceQL thì quét block. Giữ nhiều trace vẫn rẻ. Giá trị thật là **nối ba tín hiệu** trong Grafana.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 
 **3 ý phải nói:**
 
-1. Tempo rẻ vì không index thuộc tính.
+1. Tempo rẻ: object storage, không index đầy đủ.
 2. Exemplar nối metric sang trace.
 3. Mọi log phải có traceId.
 

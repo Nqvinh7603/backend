@@ -61,7 +61,7 @@ deploy_ec2:
 
 ## 2. Approvals and rollback
 
-- **Protected environments:** only the release group can deploy; Premium adds deployment approvals.
+- **Protected environments** (Premium): only the release group can deploy, and a deploy can require approvals.
 - **resource_group:** two deploys to the same target never overlap.
 - **Rollback:** the Rollback button on the Environments page reruns the previous release's deploy job, per target.
 

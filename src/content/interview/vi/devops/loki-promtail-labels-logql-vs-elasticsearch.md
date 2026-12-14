@@ -27,7 +27,7 @@ quiz:
 | Index | full-text mọi trường | chỉ label (app, namespace, level) |
 | Lưu trữ | đĩa SSD của cluster | object storage (S3, GCS), rẻ |
 | Tìm chữ hiếm trong 30 ngày | nhanh | chậm (quét chunk) |
-| Agent | Fluent Bit, Logstash | Promtail (nay là Grafana Alloy) |
+| Agent | Fluent Bit, Logstash | Grafana Alloy (Promtail đã hết hỗ trợ) |
 
 **3 ý phải nói:**
 
@@ -38,7 +38,7 @@ quiz:
 ## 1. Tình huống: Loki chậm sau một thay đổi nhỏ
 
 - **Triệu chứng:** truy vấn Grafana timeout, ingester tốn RAM, log báo vượt giới hạn số stream.
-- **Nguyên nhân:** ai đó thêm label `user_id` trong Promtail. Mỗi user thành một stream riêng.
+- **Nguyên nhân:** ai đó thêm label `user_id` trong cấu hình agent gửi log. Mỗi user thành một stream riêng.
 - **Sửa:** bỏ label đó, để `user_id` trong log JSON, lọc bằng `| json`.
 - **Nói khi phỏng vấn:** "Label chỉ dùng cho giá trị ít, như app, namespace, level."
 
@@ -56,5 +56,5 @@ Bộ chọn `{...}` càng hẹp, truy vấn càng nhanh. `{namespace="prod"} |= 
 ## Câu hỏi nối tiếp
 
 - **Khi nào vẫn chọn Elasticsearch?** Cần tìm full-text nhanh trên lượng lớn, tổng hợp phức tạp, hoặc log là dữ liệu cho team bảo mật, kiểm toán.
-- **Promtail còn dùng không?** Grafana khuyên chuyển sang **Grafana Alloy**; Fluent Bit, Vector cũng gửi được vào Loki. Quy tắc label không đổi.
+- **Promtail còn dùng không?** Không: Promtail hết hỗ trợ (end of life) từ 02/03/2026. Dùng **Grafana Alloy** (`alloy convert` chuyển cấu hình); Fluent Bit, Vector cũng gửi được vào Loki. Quy tắc label không đổi.
 - **Bẫy:** "Loki rẻ nên gắn label thoải mái." Rẻ chỉ khi label ít; xem [log tập trung cho hàng trăm service](https://steelreed.com/interview/devops/centralized-logging-elk-architecture/).

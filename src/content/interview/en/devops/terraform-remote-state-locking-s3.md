@@ -21,7 +21,7 @@ quiz:
 
 ## Short answer
 
-**Remote state** is state shared in S3. A **lock** lets only one command write state at a time. Since Terraform 1.11, S3 locks natively with **`use_lockfile = true`**; DynamoDB locking is **deprecated** (to be removed).
+**Remote state** is state shared in S3. A **lock** lets only one command write state at a time. S3 locks natively with **`use_lockfile = true`** (added in Terraform 1.10, generally available in 1.11); DynamoDB locking is **deprecated** since 1.11 (to be removed).
 
 ```mermaid
 flowchart TD

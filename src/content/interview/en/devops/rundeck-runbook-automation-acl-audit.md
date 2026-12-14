@@ -46,8 +46,9 @@ quiz:
 - name: restart-order-api
   options:
     - { name: env, values: [staging, prod], enforced: true, required: true }
-  nodefilters: { filter: "tags: order-api environment: ${option.env}" }
-  dispatch: { threadcount: 1, keepgoing: false }   # one host at a time, stop on failure
+  nodefilters:
+    filter: "tags: order-api environment: ${option.env}"
+    dispatch: { threadcount: 1, keepgoing: false }   # one host at a time, stop on failure
   sequence:
     commands:
       - exec: sudo systemctl restart order-api

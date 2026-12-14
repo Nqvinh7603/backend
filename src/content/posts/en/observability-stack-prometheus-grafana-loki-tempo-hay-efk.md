@@ -54,9 +54,9 @@ More: [Alertmanager routing, grouping, inhibition](https://steelreed.com/en/inte
 
 ## 3. Logs: Loki or EFK
 
-This is the biggest decision, because logs take most of the storage and cost.
+This is the biggest decision, because logs take most of the storage and cost. (Promtail, Loki's old agent, reached end of life in March 2026; use Grafana Alloy.)
 
-| Criterion | Loki + Promtail/Alloy | EFK (Elasticsearch + Fluent Bit + Kibana) |
+| Criterion | Loki + Grafana Alloy | EFK (Elasticsearch + Fluent Bit + Kibana) |
 | --- | --- | --- |
 | Indexing | labels only (app, namespace, level) | full text, every field |
 | Storage | object storage (S3, MinIO), cheap | SSDs in the ES cluster |
@@ -71,7 +71,7 @@ Details: [Loki and label cardinality](https://steelreed.com/en/interview/devops/
 
 ## 4. Traces: Tempo
 
-Tempo indexes only the **traceId** and keeps data in object storage, so keeping 100% of traces stays cheap. The real value is in the **links**:
+Tempo keeps data in object storage with no full index (lookup by **traceId**, TraceQL scans blocks), so keeping lots of traces stays cheap. The real value is in the **links**:
 
 - **Exemplars**: from a p99 point on a dashboard, click into the slow trace.
 - **Trace to logs**: from a trace, open that exact request's logs in Loki.
@@ -113,7 +113,7 @@ A team of 4 runs 8 Spring Boot services on a small Kubernetes cluster, about 20G
 
 - Metrics: Prometheus + Grafana + Alertmanager is close to the default.
 - Logs: Loki is cheap, light and filters by label; EFK searches full text and analyses well but is heavy.
-- Traces: Tempo is cheap because it indexes only traceIds; link metrics, logs and traces with exemplars and the traceId.
+- Traces: Tempo is cheap because it keeps no full index; link metrics, logs and traces with exemplars and the traceId.
 - Small teams build in the order metrics → alerts → logs → traces.
 
 Related interview questions: [Loki and LogQL](https://steelreed.com/en/interview/devops/loki-promtail-labels-logql-vs-elasticsearch/) · [EFK on Kubernetes](https://steelreed.com/en/interview/devops/efk-kubernetes-fluent-bit-multiline-backpressure/) · [Tempo and exemplars](https://steelreed.com/en/interview/devops/tempo-traces-exemplars-metrics-to-logs/) · [silences and Karma](https://steelreed.com/en/interview/devops/alertmanager-silences-karma-alert-fatigue/) · [central logging for hundreds of services](https://steelreed.com/en/interview/devops/centralized-logging-elk-architecture/).

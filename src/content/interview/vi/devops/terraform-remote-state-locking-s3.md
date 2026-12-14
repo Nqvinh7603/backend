@@ -21,7 +21,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Remote state** là state để chung ở S3. **Lock** (khoá) cho mỗi lúc chỉ một lệnh ghi state. Từ Terraform 1.11, S3 tự khoá bằng **`use_lockfile = true`**; khoá bằng DynamoDB đã **deprecated** (sắp bỏ).
+**Remote state** là state để chung ở S3. **Lock** (khoá) cho mỗi lúc chỉ một lệnh ghi state. S3 tự khoá bằng **`use_lockfile = true`** (Terraform 1.10, GA từ 1.11); khoá DynamoDB đã **deprecated** (sắp bỏ).
 
 ```mermaid
 flowchart TD

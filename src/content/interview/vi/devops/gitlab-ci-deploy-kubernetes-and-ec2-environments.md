@@ -61,7 +61,7 @@ deploy_ec2:
 
 ## 2. Duyệt và rollback
 
-- **Protected environment:** chỉ nhóm release được deploy; bản Premium có thêm deployment approval.
+- **Protected environment** (bản Premium): chỉ nhóm release được deploy, có thể bắt buộc duyệt trước khi deploy.
 - **resource_group:** hai deploy vào cùng nơi không chạy chồng nhau.
 - **Rollback:** nút Rollback ở trang Environments chạy lại job deploy của bản trước, riêng từng nơi.
 

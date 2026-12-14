@@ -46,8 +46,9 @@ quiz:
 - name: restart-order-api
   options:
     - { name: env, values: [staging, prod], enforced: true, required: true }
-  nodefilters: { filter: "tags: order-api environment: ${option.env}" }
-  dispatch: { threadcount: 1, keepgoing: false }   # từng máy một, lỗi là dừng
+  nodefilters:
+    filter: "tags: order-api environment: ${option.env}"
+    dispatch: { threadcount: 1, keepgoing: false }   # từng máy một, lỗi là dừng
   sequence:
     commands:
       - exec: sudo systemctl restart order-api

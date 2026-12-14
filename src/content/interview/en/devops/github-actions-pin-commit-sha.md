@@ -58,4 +58,5 @@ The `# v46.0.1` comment tells readers which version it is; Dependabot (`package-
 
 - **AI wrote a workflow using `@main`?** Send it back; that runs code someone else can change at any time.
 - **A full pipeline for Spring Boot?** See [A GitHub Actions pipeline for Spring Boot](https://steelreed.com/en/interview/devops/github-actions-spring-boot-pipeline/).
+- **A real case?** tj-actions/changed-files, March 2025: its tags were moved to a commit that printed secrets to CI logs ([StepSecurity report](https://www.stepsecurity.io/blog/harden-runner-detection-tj-actions-changed-files-action-is-compromised)).
 - **Trap:** "Pinned to a SHA, so no updates needed." You still upgrade to get fixes, through a reviewed PR.

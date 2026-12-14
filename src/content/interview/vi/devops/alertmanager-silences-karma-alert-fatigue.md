@@ -25,7 +25,7 @@ quiz:
 | | Inhibition | Silence |
 |---|---|---|
 | Ai tạo | viết trong config, review qua Git | người trực, qua UI hoặc `amtool` |
-| Thời hạn | luôn có hiệu lực | có giờ hết hạn |
+| Thời hạn | khi cảnh báo gốc còn bắn | có giờ hết hạn |
 | Ví dụ | `NodeDown` chặn cảnh báo pod cùng node | bảo trì DB 22h–23h |
 
 **3 ý phải nói:**

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-**Tempo** looks traces up by **traceId** only and keeps compressed spans on **object storage**, so keeping lots of traces stays cheap. The real value is **linking the three signals** in Grafana.
+**Tempo** keeps compressed spans on **object storage** with no full index: it looks traces up by **traceId**, and TraceQL searches scan blocks. Keeping lots of traces stays cheap. The real value is **linking the three signals** in Grafana.
 
 ```mermaid
 flowchart LR
@@ -31,7 +31,7 @@ flowchart LR
 
 **3 points to say:**
 
-1. Tempo is cheap because it doesn't index attributes.
+1. Tempo is cheap: object storage, no full index.
 2. Exemplars link metrics to traces.
 3. Every log line needs the traceId.
 
