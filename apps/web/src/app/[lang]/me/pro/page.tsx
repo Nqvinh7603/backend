@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { BandTitle, HubBand } from "@/components/hub-band";
+import { PageBody } from "@/components/page-header";
 import { ProCheckout } from "@/features/pro/checkout";
 import { ProGiftBox } from "@/features/pro/gift-box";
 import { OrderHistory } from "@/features/pro/order-history";
@@ -20,8 +21,13 @@ export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
   const text = proStrings(lang).checkout;
   return (
     <PageBody className="max-w-[48rem]">
-      <PageHeader title={text.title} lead={text.lead} />
-      <ProGiftBox locale={lang} />
+      {/* Dải navy gọn như /pro (không số, không khung bên phải): trang làm việc, QR phải lên sớm. */}
+      <HubBand labelledBy="checkout-title">
+        <BandTitle id="checkout-title" title={text.title} lead={text.lead} />
+      </HubBand>
+      <div className="mt-4">
+        <ProGiftBox locale={lang} />
+      </div>
       <ProCheckout locale={lang} />
       <ProReferralLine locale={lang} />
       <OrderHistory locale={lang} />

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { PageBody } from "@/components/page-header";
 import { getQuestionDeck } from "@/features/interview/server/catalog";
-import { PlansCompare } from "@/features/pro/plans-compare";
+import { PlansCompare, type ProSample } from "@/features/pro/plans-compare";
 import { getPublicPlans, getPublicProof } from "@/features/pro/server/plans";
 import { ProReferralLine } from "@/features/referral/referral-banner";
 import { getStrings, isLocale } from "@/lib/i18n";
@@ -25,10 +25,20 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   if (!isLocale(lang)) notFound();
   const [deck, plans, proof] = await Promise.all([getQuestionDeck(lang), getPublicPlans(lang), getPublicProof(lang)]);
   const free = deck.filter((card) => card.access === "free").length;
+  // Khung bên phải dải đầu trang: vài câu chuyên sâu thật, hai câu mỗi cấp Junior → Senior, mỗi câu một chủ đề khác nhau.
+  const samples: ProSample[] = [];
+  for (const level of ["junior", "mid", "senior"] as const) {
+    const topics = new Set(samples.map((item) => item.topic));
+    for (const card of deck) {
+      if (card.access === "free" || card.level !== level || topics.has(card.topic)) continue;
+      samples.push({ title: card.title, level, href: card.href, topic: card.topic });
+      topics.add(card.topic);
+      if (samples.filter((item) => item.level === level).length === 2) break;
+    }
+  }
   return (
-    <PageBody className="max-w-[64rem]">
-      <PageHeader title={TEXT[lang].title} lead={TEXT[lang].lead} />
-      <PlansCompare locale={lang} free={free} pro={deck.length - free} initialPlans={plans} proof={proof} />
+    <PageBody className="max-w-[72rem]">
+      <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free} initialPlans={plans} proof={proof} samples={samples} />
       <ProReferralLine locale={lang} />
     </PageBody>
   );

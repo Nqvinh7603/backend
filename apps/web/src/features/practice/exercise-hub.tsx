@@ -251,7 +251,7 @@ function CodePane({ label, preview, isLoading }: { label: string; preview?: HubP
   return (
     <figure aria-label={label} className="flex min-w-0 flex-col self-stretch border border-border bg-(--band-panel)">
       <figcaption className="flex h-10 items-stretch justify-between gap-3 border-b border-border pr-4 text-meta text-muted-foreground">
-        <span className="flex min-w-0 items-center border-r border-border border-t-2 border-t-(--kind-code) bg-white/[0.04] px-4 font-mono text-foreground">
+        <span className="flex min-w-0 items-center border-r border-border bg-white/[0.06] px-4 font-mono text-foreground">
           <span className="truncate">{preview?.file ?? ""}</span>
         </span>
         <span className="flex shrink-0 items-center">{label}</span>

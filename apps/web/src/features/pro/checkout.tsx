@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckDraw } from "@/components/ui/check-draw";
 import { Mascot } from "@/features/companion/mascot";
@@ -665,6 +665,15 @@ function OrderNoteLine({ note, text }: { note: ReturnType<typeof orderNote>; tex
 
 // Một gói trong ô chọn: tên, giá (kèm ưu đãi / mã), giá mỗi tháng; extra là dòng riêng của gói Max (Pro được giữ).
 // badge: nhãn "Hợp cho buổi phỏng vấn sắp tới" (gói 7 ngày, lộ trình ôn có buổi phỏng vấn trong 10 ngày); chỉ để thấy.
+// Thẻ chọn gói theo màu của tầng (cùng /pro): Pro hổ phách, Max chàm. Đang chọn: nền ngả màu tầng + viền trong 2px màu tầng
+// (không vạch màu mép trên); chưa chọn: viền tóc, rê lên viền ngả màu tầng.
+const tierStyle = (tier: PlanTier) => ({ "--tier": tier === "MAX" ? "var(--kind-project)" : "var(--pro-ink)" }) as CSSProperties;
+const optionClass = (isActive: boolean) =>
+  cn(
+    "flex cursor-pointer flex-col justify-start border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
+    isActive ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_8%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card hover:border-[color-mix(in_srgb,var(--tier)_45%,var(--border))] disabled:opacity-60",
+  );
+
 function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, badge }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string | null; badge?: string | null }) {
   const note = planNote(plan, planPrice(plan, quote).price, locale);
   return (
@@ -674,12 +683,13 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, ba
       aria-checked={isActive}
       disabled={disabled}
       onClick={() => onPick(plan.code)}
-      className={cn("flex cursor-pointer flex-col justify-start border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
+      style={tierStyle(tierOf(plan))}
+      className={optionClass(isActive)}
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {plan.name}
         {note.popular && <PopularBadge locale={locale} />}
-        {badge && <span className="inline-block border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-meta font-semibold whitespace-nowrap text-primary">{badge}</span>}
+        {badge && <span className="inline-flex h-5 items-center bg-(--tier) px-1.5 text-meta font-semibold whitespace-nowrap text-card">{badge}</span>}
       </span>
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />
@@ -699,7 +709,8 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
       aria-checked={isActive}
       disabled={disabled}
       onClick={() => onPick(combo.code)}
-      className={cn("col-span-full flex cursor-pointer flex-col justify-start border bg-card px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed", isActive ? "border-primary bg-primary/5" : "border-border hover:bg-item-hover disabled:opacity-60")}
+      style={tierStyle("PRO")}
+      className={cn("col-span-full", optionClass(isActive))}
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {combo.name}
