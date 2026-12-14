@@ -7,6 +7,7 @@ const strings = {
   vi: {
     title: "Kiểm tra trình độ Java backend",
     eyebrow: "20 câu · 60 giây mỗi câu · Pro có thêm vòng code",
+    band: { questions: "câu trắc nghiệm", seconds: "giây mỗi câu", areas: "mảng kiến thức", start: "Bắt đầu", rounds: "Hai vòng", total: "~45 phút cả hai vòng" },
     lead: "Hai vòng như một buổi phỏng vấn thật: 20 câu trắc nghiệm từ Java core tới system design, rồi một bài code chạy test thật. Biết ngay bạn đang ở Junior, Middle hay Senior và còn hổng ở đâu.",
     metaDescription: "Bài kiểm tra trình độ Java backend: 20 câu trắc nghiệm có giờ và một bài code chạy test thật. Biết bạn ở Junior, Middle hay Senior, mảng nào cần ôn.",
     rounds: [
@@ -150,6 +151,7 @@ const strings = {
   en: {
     title: "Java backend level test",
     eyebrow: "20 questions · 60 s each · Pro adds a coding round",
+    band: { questions: "timed questions", seconds: "seconds each", areas: "areas", start: "Start", rounds: "Two rounds", total: "~45 min for both" },
     lead: "Two rounds like a real interview: 20 timed questions from Java core to system design, then one coding problem graded by real tests. Find out whether you're Junior, Middle or Senior, and where the gaps are.",
     metaDescription: "Java backend level test: 20 timed multiple-choice questions and one coding problem graded by real tests. Find out whether you're Junior, Middle or Senior and what to study.",
     rounds: [

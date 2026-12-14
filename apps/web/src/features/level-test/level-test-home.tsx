@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Clock, Code2, ListChecks, Loader2, ShieldCheck, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BandPanel, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { Quiz } from "@/features/interview/deck";
@@ -21,6 +22,8 @@ export type SampleQuestion = { title: string; quiz: Quiz };
 // Trang giới thiệu (09/12/2026, phương án A "giới thiệu + thẻ hành động"): trái là hai vòng thi, luật phòng thi và so sánh
 // gói; phải (từ lg) là thẻ hành động. Khách: một câu mẫu làm thử ngay (không tính điểm) + mời đăng ký. Thành viên: gói của
 // họ, nút vào phòng thi (hay làm tiếp / ngày được làm lại), kết quả gần nhất, biểu đồ cấp độ (Pro).
+// Dải navy đầu trang (14/12/2026, cùng ngôn ngữ trang Bài tập): tên, một câu, 3 con số của đề, nút tới thẻ hành động, và khung
+// "Hai vòng" bên phải. Không có gì trong dải đổi sau /api/me.
 export function LevelTestHome({ locale, sample }: { locale: Locale; sample: SampleQuestion | null }) {
   const t = levelTestStrings(locale);
   const { user, isLoading, viewAs } = useCurrentUser();
@@ -51,24 +54,48 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
   }, [user, viewAs]);
 
   return (
-    <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      <div className="min-w-0 space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          {t.rounds.map((round, index) => (
-            <section key={round.title} className="border border-border bg-card p-5">
-              <div className="flex items-center gap-2 text-primary">
-                {index === 0 ? <ListChecks className="size-5" aria-hidden /> : <Code2 className="size-5" aria-hidden />}
-                <h2 className="text-ui font-semibold text-foreground">{round.title}</h2>
-              </div>
-              <p className="mt-2 text-body text-muted-foreground">{round.body}</p>
-              <p className="mt-3 flex items-center gap-1.5 text-meta font-semibold text-foreground">
-                <Clock className="size-3.5 text-muted-foreground" aria-hidden />
-                {round.meta}
-              </p>
-            </section>
-          ))}
+    <>
+      <HubBand
+        labelledBy="lt-title"
+        panel={
+          <BandPanel tab={t.band.rounds} label={t.band.total}>
+            <ol>
+              {t.rounds.map((round, index) => (
+                <li key={round.title} className="flex gap-3 border-b border-border px-4 py-4 last:border-b-0">
+                  <span className="flex size-8 shrink-0 items-center justify-center bg-white/[0.08] text-foreground" aria-hidden="true">
+                    {index === 0 ? <ListChecks className="size-4" /> : <Code2 className="size-4" />}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="text-ui font-semibold text-foreground">{round.title}</h2>
+                    <p className="mt-1 text-desc text-muted-foreground">{round.body}</p>
+                    <p className="mt-2 flex items-center gap-1.5 text-meta font-semibold text-foreground">
+                      <Clock className="size-3.5 text-muted-foreground" aria-hidden />
+                      {round.meta}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </BandPanel>
+        }
+      >
+        <BandTitle id="lt-title" title={t.title} lead={t.lead} />
+        <BandStats>
+          <BandStat label={t.band.questions}>20</BandStat>
+          <BandStat label={t.band.seconds}>60</BandStat>
+          <BandStat label={t.band.areas}>7</BandStat>
+        </BandStats>
+        <div className="mt-6">
+          <Button asChild className="press">
+            <a href="#lt-start">
+              {t.band.start}
+              <ArrowRight data-icon="inline-end" aria-hidden="true" />
+            </a>
+          </Button>
         </div>
-
+      </HubBand>
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="min-w-0 space-y-6">
         <section aria-labelledby="lt-rules" className="border border-border bg-card p-5">
           <h2 id="lt-rules" className="flex items-center gap-2 text-ui font-semibold text-foreground">
             <ShieldCheck className="size-4 text-primary" aria-hidden />
@@ -102,7 +129,7 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
         )}
       </div>
 
-      <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:self-start">
+      <aside id="lt-start" className="min-w-0 scroll-mt-20 space-y-4 lg:sticky lg:top-20 lg:self-start">
         {isLoading ? (
           <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.loading}</div>
         ) : !user ? (
@@ -118,7 +145,8 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
           <MemberCard locale={locale} eligibility={eligibility} />
         )}
       </aside>
-    </div>
+      </div>
+    </>
   );
 }
 

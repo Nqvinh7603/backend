@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { PageBody } from "@/components/page-header";
 import { getTopicQuizzes } from "@/features/interview/server/catalog";
 import { LevelTestHome, type SampleQuestion } from "@/features/level-test/level-test-home";
 import { levelTestStrings } from "@/features/level-test/strings";
@@ -28,10 +28,8 @@ async function sample(locale: Locale): Promise<SampleQuestion | null> {
 export default async function LevelTestPage({ params }: PageProps<"/[lang]/level-test">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const t = levelTestStrings(lang);
   return (
     <PageBody className="max-w-[72rem]">
-      <PageHeader eyebrow={t.eyebrow} title={t.title} lead={t.lead} />
       <LevelTestHome locale={lang} sample={await sample(lang)} />
     </PageBody>
   );

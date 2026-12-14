@@ -11,7 +11,8 @@ import "./simulations.css";
 export const HERO_FLOW = "cache-aside";
 
 // Đầu trang Mô phỏng: tên, một câu, ba con số đếm từ dữ liệu, nút Bắt đầu / Tiếp tục; từ md có sơ đồ thật của một luồng
-// với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Khung kẻ tóc như đầu trang Bài viết.
+// với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Từ 14/12/2026 là dải navy (.hub-band, cùng ngôn
+// ngữ trang Bài tập): token chữ / kẻ / nút đặt lại cho nền tối, sơ đồ nằm trong khung --band-panel.
 export function SimulationsHero({ locale, flows }: { locale: Locale; flows: ArchFlow[] }) {
   const text = simulationStrings(locale);
   const flow = orderedFlows.find((item) => item.id === HERO_FLOW) ?? orderedFlows[0];
@@ -30,22 +31,22 @@ export function SimulationsHero({ locale, flows }: { locale: Locale; flows: Arch
   ];
 
   return (
-    <header className="border border-border bg-card">
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] xl:grid-cols-[minmax(0,1fr)_34rem]">
+    <header className="hub-band relative overflow-hidden">
+      <div className="relative grid lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] xl:grid-cols-[minmax(0,1fr)_34rem]">
         <div className="flex min-w-0 flex-col justify-center p-6 sm:p-8 xl:p-10">
           <h1 className="text-title-sm text-foreground sm:text-title">{text.title}</h1>
           <p className="mt-3 max-w-[36rem] text-lead text-muted-foreground">{text.body}</p>
-          <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-4">
+          <dl className="mt-6 grid grid-cols-3 border-y border-border">
             {stats.map((stat) => (
-              <div key={stat.label} className="flex flex-col-reverse">
-                <dt className="mt-0.5 text-caption text-muted-foreground">{stat.label}</dt>
-                <dd className="text-stat text-primary tabular-nums">{stat.value}</dd>
+              <div key={stat.label} className="flex h-[4.5rem] min-w-0 flex-col-reverse justify-center gap-0.5 border-border not-first:border-l not-first:pl-3 sm:not-first:pl-5">
+                <dt className="truncate text-meta text-muted-foreground">{stat.label}</dt>
+                <dd className="text-stat text-foreground tabular-nums">{stat.value}</dd>
               </div>
             ))}
           </dl>
           <ResumeAction locale={locale} flows={flows.map((item) => ({ id: item.id, title: item.title[locale], total: item.steps.length }))} />
         </div>
-        <figure className="hidden min-w-0 border-t border-border bg-background md:block lg:border-t-0 lg:border-l">
+        <figure className="m-5 hidden min-w-0 border border-border bg-(--band-panel) md:block sm:m-8 lg:ml-0">
           <figcaption className="flex items-center justify-between gap-4 border-b border-border px-4 py-2.5">
             <span className="figure-label">{text.playing}</span>
             <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="truncate text-meta font-medium text-muted-foreground hover:text-primary">
