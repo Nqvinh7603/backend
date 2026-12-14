@@ -359,7 +359,8 @@
 html[data-sidebar="collapsed"] .shell-sidebar { width: 4.5rem; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-text { display: none; }
 html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
-html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; }
+/* z-index: <nav> của sidebar là `relative` và đứng sau trong DOM nên phần đệm trên của nó đè lên nút, bấm không ăn (15/12/2026). */
+html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; z-index: 1; }
 html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
 /* Banner trên đầu (features/banner): HTML chứa sẵn banner của mọi đối tượng, chỉ hiện cái khớp html[data-banner-audience] (script trong
    <head> đặt trước khi vẽ; không có JS thì coi như khách). Đã đóng: luật theo id ở bannerDismissCss. */
