@@ -2,7 +2,7 @@
 title: "Khi nào nên tự động hoá test, khi nào giữ manual? Tính lợi ích của automation thế nào?"
 level: senior
 access: pro
-order: 630
+order: 640
 subtopic: strategy
 tags: [test-automation, manual-testing, roi, test-strategy]
 posts: [lo-trinh-automation-test-java]

@@ -18,5 +18,5 @@ subtopics:
     description: "Advice chạy theo thứ tự nào, JDK proxy và CGLIB, event gắn với transaction."
   - id: jobs-ops
     title: "Job nền và vận hành"
-    description: "@Scheduled, Actuator và metric với Micrometer."
+    description: "@Scheduled, Actuator, metric với Micrometer và graceful shutdown."
 ---

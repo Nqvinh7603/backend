@@ -12,5 +12,5 @@ subtopics:
     description: "Virtual memory, file descriptors and I/O models."
   - id: production-troubleshooting
     title: "Troubleshooting the JVM in production"
-    description: "OutOfMemoryError, RSS on Kubernetes, 100% CPU and Tomcat limits."
+    description: "Reading heap dumps in MAT, OutOfMemoryError, RSS on Kubernetes, 100% CPU and Tomcat limits."
 ---

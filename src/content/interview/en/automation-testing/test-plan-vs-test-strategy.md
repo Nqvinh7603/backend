@@ -2,7 +2,7 @@
 title: "What is the difference between a test plan and a test strategy, and what should a release test plan contain?"
 level: senior
 access: pro
-order: 620
+order: 630
 subtopic: strategy
 tags: [test-plan, test-strategy, risk-based-testing]
 related: [when-to-automate-vs-manual-testing, verification-vs-validation-testing, maintainable-automation-framework-design]

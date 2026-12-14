@@ -2,7 +2,7 @@
 title: "How do you design a maintainable Java automation framework for a team of 5–10 testers?"
 level: senior
 access: pro_only
-order: 650
+order: 660
 subtopic: strategy
 tags: [framework-design, page-object-model, automation-test, maintainability]
 posts: [lo-trinh-automation-test-java]

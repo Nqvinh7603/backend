@@ -2,7 +2,7 @@
 title: "When should you automate tests and when should you keep them manual, and how do you calculate the benefit of automation?"
 level: senior
 access: pro
-order: 630
+order: 640
 subtopic: strategy
 tags: [test-automation, manual-testing, roi, test-strategy]
 posts: [lo-trinh-automation-test-java]

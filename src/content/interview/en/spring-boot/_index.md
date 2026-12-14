@@ -18,5 +18,5 @@ subtopics:
     description: "Advice ordering, JDK proxies and CGLIB, transaction-bound events."
   - id: jobs-ops
     title: "Scheduled jobs and operations"
-    description: "@Scheduled, Actuator and Micrometer metrics."
+    description: "@Scheduled, Actuator, Micrometer metrics and graceful shutdown."
 ---

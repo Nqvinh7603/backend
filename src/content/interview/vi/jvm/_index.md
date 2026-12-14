@@ -12,5 +12,5 @@ subtopics:
     description: "Bộ nhớ ảo, file descriptor và mô hình I/O."
   - id: production-troubleshooting
     title: "Gỡ sự cố JVM trên production"
-    description: "OutOfMemoryError, RSS trên Kubernetes, CPU 100% và giới hạn của Tomcat."
+    description: "Đọc heap dump bằng MAT, OutOfMemoryError, RSS trên Kubernetes, CPU 100% và giới hạn của Tomcat."
 ---
