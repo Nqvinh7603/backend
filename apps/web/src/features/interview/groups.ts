@@ -1,7 +1,7 @@
 import type { Locale } from "@/lib/i18n";
 
 // Thứ tự chủ đề trong nhóm là thứ tự học, dễ trước khó sau (chủ dự án 30/11/2026: "đi dễ đến khó").
-// Bảy nhóm của mục Phỏng vấn (chủ dự án 29/11/2026: hai mươi chủ đề "nhiều quá"). Một nguồn duy nhất: trang Phỏng vấn
+// Các nhóm của mục Phỏng vấn (bảy nhóm, thêm Tester & QA 14/12) (chủ dự án 29/11/2026: hai mươi chủ đề "nhiều quá"). Một nguồn duy nhất: trang Phỏng vấn
 // hiện bảy thẻ nhóm, trang nhóm /interview/<nhóm>/ lọc theo chủ đề con, Ôn lại và Phỏng vấn thử lọc theo nhóm,
 // thứ tự chủ đề toàn site (câu sau / chủ đề tiếp theo) theo thứ tự ở đây.
 // URL câu hỏi giữ nguyên /interview/<chủ đề>/<slug>/; trang chủ đề /interview/<chủ đề>/ là trang nhóm đã lọc sẵn chủ đề đó.
@@ -29,8 +29,15 @@ export const INTERVIEW_GROUPS: readonly InterviewGroup[] = [
   {
     id: "spring",
     title: { vi: "Spring & API", en: "Spring & APIs" },
-    description: { vi: "HTTP và thiết kế REST API, Spring Boot, JPA và Hibernate, kiểm thử, manual và automation test.", en: "HTTP and REST API design, Spring Boot, JPA and Hibernate, testing, manual and automation testing." },
-    topics: ["web-api", "spring-boot", "jpa-hibernate", "testing", "automation-testing"],
+    description: { vi: "HTTP và thiết kế REST API, Spring Boot, JPA và Hibernate, viết test cho code.", en: "HTTP and REST API design, Spring Boot, JPA and Hibernate, testing your code." },
+    topics: ["web-api", "spring-boot", "jpa-hibernate", "testing"],
+  },
+  // Nhóm riêng cho tester (chủ dự án 14/12/2026): trước nằm trong Spring & API, tester không tìm thấy phần của mình.
+  {
+    id: "qa",
+    title: { vi: "Tester & QA", en: "Tester & QA" },
+    description: { vi: "Manual test, thiết kế test case, Selenium với Java, framework test, test flaky và CI.", en: "Manual testing, test case design, Selenium with Java, test frameworks, flaky tests and CI." },
+    topics: ["automation-testing"],
   },
   {
     id: "database",

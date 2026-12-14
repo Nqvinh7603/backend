@@ -1,4 +1,4 @@
-// Hình của bảy nhóm Phỏng vấn (groups.ts): màu chặng lộ trình (cùng màu nền bìa bài viết, covers.ts) và logo công nghệ
+// Hình của các nhóm Phỏng vấn (groups.ts): màu chặng lộ trình (cùng màu nền bìa bài viết, covers.ts) và logo công nghệ
 // (Iconify "logos", màu thương hiệu, vẽ sẵn ra public/icons/logos/<tên>.svg bằng scripts/build-group-logos.mjs).
 // Module thuần: trang chủ (ô chủ đề), trang Phỏng vấn (bìa thẻ nhóm) và test dùng chung.
 import { coverTheme } from "@/features/posts/covers";
@@ -10,6 +10,7 @@ const VISUALS: Record<string, { stage: string; logos: string[] }> = {
   java: { stage: "advanced-java", logos: ["java"] },
   oop: { stage: "java-basics", logos: [] },
   spring: { stage: "spring", logos: ["spring-icon", "hibernate"] },
+  qa: { stage: "dsa", logos: ["selenium"] },
   database: { stage: "database", logos: ["postgresql", "mysql-icon"] },
   distributed: { stage: "system-design", logos: ["redis", "kafka-icon"] },
   "devops-security": { stage: "production", logos: ["docker-icon", "kubernetes", "github-actions"] },
