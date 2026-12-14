@@ -4,7 +4,7 @@ description: "A few 502s on every deploy? Usually the app stops while requests a
 date: 2026-12-15
 area: spring
 level: mid
-access: pro
+access: free
 kind: practice
 series: backend-advanced
 tags: [spring-boot, graceful-shutdown, kubernetes, docker, zero-downtime, deploy]
