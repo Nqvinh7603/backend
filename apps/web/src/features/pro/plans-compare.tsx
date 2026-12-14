@@ -105,7 +105,6 @@ function strings(locale: Locale, free: number, pro: number) {
             rows: [
               { label: "Lưu tiến độ, câu đã lưu", cells: [true, true] },
               { label: "Xếp hạng, hồ sơ công khai", cells: [true, true] },
-              { label: community.proRow, cells: [community.proCells[1], community.proCells[2]] },
             ],
           },
         ] satisfies Group[],
@@ -201,7 +200,6 @@ function strings(locale: Locale, free: number, pro: number) {
             rows: [
               { label: "Saved progress, bookmarks", cells: [true, true] },
               { label: "Leaderboard, public profile", cells: [true, true] },
-              { label: community.proRow, cells: [community.proCells[1], community.proCells[2]] },
             ],
           },
         ] satisfies Group[],
@@ -343,7 +341,7 @@ export function PlansCompare({ locale, title, lead, free, pro, initialPlans, pro
   const t = strings(locale, free, pro);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
-  const policy = [shared.noRenewal, community.proPerk];
+  const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
   const { plans, paidThisWeek } = usePlans(locale, initialPlans);
   const proof = paidThisWeekLine(paidThisWeek, locale);

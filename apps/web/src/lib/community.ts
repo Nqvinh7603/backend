@@ -1,6 +1,6 @@
-// Cộng đồng Discord (chủ dự án duyệt 08/12/2026): mở cho mọi người, có khu "⭐ PRO" khoá cho thành viên Pro (mở tay).
-// Link mời thật nằm ở API (CommunityClick.DISCORD_INVITE) và thư Pro (proDiscord.join); hằng số này giữ cùng giá trị
-// để test và đối chiếu.
+// Cộng đồng Discord (chủ dự án duyệt 08/12/2026): một server mở cho mọi người. 14/12: server chưa có khu Pro/Max riêng,
+// nên trang giá và thư không hứa. Link mời thật nằm ở API (CommunityClick.DISCORD_INVITE) và thư Pro (proDiscord.join); hằng
+// số này giữ cùng giá trị để test và đối chiếu.
 export const DISCORD_INVITE_URL = "https://discord.gg/SxdnzMqgVD";
 
 // Chỗ người bấm link mời, là `detail` của sự kiện phễu community_clicked. fab = nút nổi góc phải dưới, sidebar = mục cuối

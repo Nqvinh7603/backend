@@ -20,9 +20,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ProDiscordMailTest extends IntegrationTestSupport {
 
-	private static final String JOIN_VI = "Vào cộng đồng Discord (discord.gg/SxdnzMqgVD) và nhắn tên tài khoản để được mở khu Pro.";
+	private static final String JOIN_VI = "Có chỗ nào chưa rõ khi ôn thì hỏi trong cộng đồng Discord chung (discord.gg/SxdnzMqgVD).";
 
-	private static final String JOIN_EN = "Join the Discord community (discord.gg/SxdnzMqgVD) and message us your account name to get the Pro area opened.";
+	private static final String JOIN_EN = "Stuck on something while you study? Ask in the Discord community (discord.gg/SxdnzMqgVD).";
 
 	@Autowired
 	ProMails mails;
@@ -76,10 +76,10 @@ class ProDiscordMailTest extends IntegrationTestSupport {
 		});
 
 		assertThat(lastMailTo(vi.email()).html())
-			.contains("Khi Pro hết hạn, khu Pro trên Discord sẽ đóng với bạn; bạn vẫn ở lại cộng đồng chung.")
+			.contains("Hết Pro bạn vẫn giữ tiến độ đã học và vẫn ở trong cộng đồng Discord chung.")
 			.doesNotContain(JOIN_VI);
 		assertThat(lastMailTo(en.email()).text())
-			.contains("When Pro ends, the Pro area on Discord closes for you; you stay in the general community.");
+			.contains("When Pro ends you keep your progress and stay in the Discord community.");
 	}
 
 }
