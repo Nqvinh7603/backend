@@ -37,6 +37,16 @@ const count = <T extends { access?: string }>(items: T[], access: string) => ite
 
 // Link ra ngoài trỏ vào câu hỏi: email nhắc quay lại (ReengageService.QUESTION), checklist người mới (onboarding.ts),
 // câu được quảng bá trên Threads (Integer cache, HashMap).
+// Trần bài viết free: 36 + 2 mỗi tuần, tính từ tuần bắt đầu thứ Hai 14/12/2026 (giờ Việt Nam, tuần đó đã được 2 chỗ).
+const FREE_POST_BASE = 36;
+const FREE_POST_WEEKLY = 2;
+const FREE_POST_ALLOWANCE_START = Date.parse("2026-12-14T00:00:00+07:00");
+export function freePostCap(now: number) {
+  if (now < FREE_POST_ALLOWANCE_START) return FREE_POST_BASE;
+  const weeks = Math.floor((now - FREE_POST_ALLOWANCE_START) / (7 * 24 * 60 * 60 * 1000)) + 1;
+  return FREE_POST_BASE + FREE_POST_WEEKLY * weeks;
+}
+
 const MARKETING_QUESTIONS = ["transactions/transactional-self-invocation-rollback-rules", "caching-redis/cache-aside-pattern", "java-core/java-wrapper-autoboxing-integer-cache", "collections-dsa/hashmap-internals"];
 
 describe("question access split", () => {
@@ -78,10 +88,18 @@ describe("post access split", () => {
 
   it("keeps about 30 vi posts free and about 15% pro_only", () => {
     expect(count(vi, "free")).toBeGreaterThanOrEqual(25);
-    // 36: thêm 2 bài free cho người học automation test (14/12/2026, chủ dự án yêu cầu).
-    expect(count(vi, "free")).toBeLessThanOrEqual(36);
+    // 36 tới 14/12/2026 (2 bài free cho automation test). Từ tuần đó, mỗi tuần thêm 2 chỗ bài free để đăng mạng xã hội
+    // (chủ dự án duyệt 14/12/2026): tuần bắt đầu thứ Hai 14/12 giờ Việt Nam được 38, tuần sau 40, ...
+    expect(count(vi, "free")).toBeLessThanOrEqual(freePostCap(Date.now()));
     expect(count(vi, "pro_only") / vi.length).toBeGreaterThanOrEqual(0.1);
     expect(count(vi, "pro_only") / vi.length).toBeLessThanOrEqual(0.2);
+  });
+
+  it("grows the free post allowance by 2 a week from 14/12/2026", () => {
+    expect(freePostCap(Date.parse("2026-12-13T23:59:00+07:00"))).toBe(36);
+    expect(freePostCap(Date.parse("2026-12-14T00:00:00+07:00"))).toBe(38);
+    expect(freePostCap(Date.parse("2026-12-20T23:59:00+07:00"))).toBe(38);
+    expect(freePostCap(Date.parse("2026-12-21T00:00:00+07:00"))).toBe(40);
   });
 
   it("gives every en post the same access as its vi twin", () => {

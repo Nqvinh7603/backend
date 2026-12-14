@@ -4,7 +4,7 @@ description: "Mỗi lần deploy lại thấy vài lỗi 502? Thường là do a
 date: 2026-12-15
 area: spring
 level: mid
-access: pro
+access: free
 kind: practice
 series: backend-advanced
 tags: [spring-boot, graceful-shutdown, kubernetes, docker, zero-downtime, deploy]
