@@ -1,4 +1,4 @@
-import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, MousePointerClick, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
+import { Boxes, Braces, BrainCircuit, ClipboardCheck, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, MousePointerClick, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
 import { groupLogoSrc, groupVisual } from "./group-visual";
 import { logoByKey } from "@/features/posts/tech-logos";
@@ -91,6 +91,7 @@ const GROUP: Record<string, LucideIcon> = {
   java: Coffee,
   oop: Boxes,
   spring: Leaf,
+  qa: ClipboardCheck,
   database: Database,
   distributed: Network,
   "devops-security": ShieldCheck,
