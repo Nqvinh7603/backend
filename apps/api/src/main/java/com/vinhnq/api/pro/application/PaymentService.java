@@ -334,8 +334,9 @@ public class PaymentService implements PaymentConfirmation {
 	/**
 	 * Mã giảm giá tự áp khi người mua không nhập mã (chủ dự án duyệt 10/12/2026: đơn 49k treo vì không biết có RAMAT).
 	 * Hết hạn, hết suất hay không phủ gói thì như không có; sau ngày kết thúc của mã thì danh sách này không còn tác dụng.
+	 * PRO59K: Pro 3 tháng 59.000đ tới hết 20/12 (chủ dự án duyệt 14/12/2026, V82).
 	 */
-	static final List<String> AUTO_VOUCHERS = List.of("RAMAT");
+	static final List<String> AUTO_VOUCHERS = List.of("PRO59K", "RAMAT");
 
 	/** The first auto-applied voucher usable now by this member for {@code plan}, else null. */
 	private Voucher autoVoucher(Plan plan, long userId, Instant now) {
