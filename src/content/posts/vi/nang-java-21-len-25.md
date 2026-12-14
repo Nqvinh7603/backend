@@ -1,6 +1,7 @@
 ---
 title: "Nâng Java 21 lên 25: AOT cache, compact object headers, hết pinning và Stream Gatherers"
 description: "Từ Java 21 lên Java 25 LTS được gì ở runtime: virtual thread không còn bị synchronized ghim (JEP 491), AOT cache cho khởi động nhanh (JEP 483, 514, 515), compact object headers giảm heap (JEP 519), Stream Gatherers (JEP 485); cờ JVM nào đã bỏ, thứ tự nâng cấp có số đo và cách duyệt PR nâng JDK do AI viết."
+coverIcon: "si:openjdk"
 date: 2026-12-09
 area: java-core
 level: mid

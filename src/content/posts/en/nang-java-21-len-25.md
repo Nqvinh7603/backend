@@ -1,6 +1,7 @@
 ---
 title: "Upgrading Java 21 to 25: AOT cache, compact object headers, no more pinning, and Stream Gatherers"
 description: "What moving from Java 21 to Java 25 LTS buys you at runtime: virtual threads no longer pinned by synchronized (JEP 491), an AOT cache for faster startup (JEP 483, 514, 515), compact object headers for a smaller heap (JEP 519), Stream Gatherers (JEP 485); which JVM flags are gone, an upgrade order backed by measurements, and how to review a JDK bump PR written by AI."
+coverIcon: "si:openjdk"
 date: 2026-12-09
 area: java-core
 level: mid
