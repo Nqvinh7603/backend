@@ -29,8 +29,8 @@ export const INTERVIEW_GROUPS: readonly InterviewGroup[] = [
   {
     id: "spring",
     title: { vi: "Spring & API", en: "Spring & APIs" },
-    description: { vi: "HTTP và thiết kế REST API, Spring Boot, JPA và Hibernate, kiểm thử.", en: "HTTP and REST API design, Spring Boot, JPA and Hibernate, testing." },
-    topics: ["web-api", "spring-boot", "jpa-hibernate", "testing"],
+    description: { vi: "HTTP và thiết kế REST API, Spring Boot, JPA và Hibernate, kiểm thử, manual và automation test.", en: "HTTP and REST API design, Spring Boot, JPA and Hibernate, testing, manual and automation testing." },
+    topics: ["web-api", "spring-boot", "jpa-hibernate", "testing", "automation-testing"],
   },
   {
     id: "database",

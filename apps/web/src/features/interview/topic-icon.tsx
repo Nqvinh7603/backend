@@ -1,4 +1,4 @@
-import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
+import { Boxes, Braces, BrainCircuit, Coffee, Cpu, Database, DatabaseZap, Globe, Layers, Leaf, ListTree, MessagesSquare, MousePointerClick, Network, Repeat2, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import { coverTheme } from "@/features/posts/covers";
 import { groupBackdropSrc, groupLogoSrc, groupVisual } from "./group-visual";
 import { logoByKey } from "@/features/posts/tech-logos";
@@ -15,6 +15,7 @@ const STAGE: Record<string, string> = {
   jvm: "advanced-java",
   "spring-boot": "spring",
   testing: "spring",
+  "automation-testing": "spring",
   "web-api": "spring",
   security: "spring",
   "sql-queries": "database",
@@ -53,6 +54,7 @@ const LINE: Record<string, LucideIcon> = {
   microservices: Network,
   "system-design": Layers,
   "ai-llm": BrainCircuit,
+  "automation-testing": MousePointerClick,
   behavioral: MessagesSquare,
 };
 
