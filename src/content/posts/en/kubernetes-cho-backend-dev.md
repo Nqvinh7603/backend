@@ -171,12 +171,12 @@ spec:
 ```bash
 kubectl describe pod <pod> -n shop        # Events at the bottom: the real reason
 kubectl logs <pod> -n shop --previous     # logs from the run that just died
-kubectl get endpointslices -l kubernetes.io/service-name=order-service
+kubectl get endpointslices -l kubernetes.io/service-name=order-service -n shop
 kubectl port-forward svc/order-service 8080:80 -n shop
 kubectl rollout undo deploy/order-service -n shop
 ```
 
-Exit codes: `1` app error, `137` = SIGKILL (OOM or liveness), `143` = SIGTERM (normal stop).
+Exit codes: `1` app error, `137` = SIGKILL (OOM, or not stopped within the grace period), `143` = SIGTERM (normal stop).
 ::::
 
 ## 4. Working with AI

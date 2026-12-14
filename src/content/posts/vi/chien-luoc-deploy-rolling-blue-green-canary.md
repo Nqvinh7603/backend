@@ -120,18 +120,29 @@ Các chiến lược khác nhau ở tốc độ rollback, số máy tốn thêm,
 
 ## 3. Trong Spring Boot và Kubernetes
 
-```text
+```properties
 # application.properties
-management.endpoint.health.probes.add-additional-paths=true   # /livez, /readyz trên port chính
+# /livez, /readyz trên port chính
+management.endpoint.health.probes.add-additional-paths=true
 management.endpoint.health.group.readiness.include=readinessState,db
-server.shutdown=graceful                       # SIGTERM: ngừng nhận mới, chờ request đang chạy
+# SIGTERM: ngừng nhận mới, chờ request đang chạy
+server.shutdown=graceful
 spring.lifecycle.timeout-per-shutdown-phase=30s
+```
 
+```yaml
 # Deployment
-strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }   # luôn đủ pod available
-minReadySeconds: 10
-lifecycle: { preStop: { exec: { command: ["sleep", "10"] } } }    # chờ endpoints cập nhật
-terminationGracePeriodSeconds: 45                                 # > 10 + 30
+spec:
+  minReadySeconds: 10
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }       # luôn đủ pod available
+  template:
+    spec:
+      terminationGracePeriodSeconds: 45                     # > 10 + 30
+      containers:
+        - name: app
+          lifecycle:
+            preStop: { exec: { command: ["sleep", "10"] } }   # chờ endpoints cập nhật
 ```
 
 SIGTERM và việc gỡ pod khỏi endpoints xảy ra **song song**; thiếu `preStop` thì pod ngừng nhận kết nối trong khi Ingress vẫn gửi tới. Ngôn ngữ khác: Go cần tự bắt SIGTERM và gọi `server.Shutdown(ctx)`; Node.js gọi `server.close()`.

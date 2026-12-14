@@ -46,6 +46,8 @@ Don't alert every time errors cross 0.1% in a minute. Alert on **burn rate**: bu
  / sum(rate(http_server_requests_seconds_count[1h]))) / 0.001 > 14.4
 ```
 
+Join it with `and` to the same expression over `[5m]`, so the alert clears soon after errors stop.
+
 ## 2. What's in an error budget policy?
 
 - Under 25% budget left: freeze big features, ship only fixes.
@@ -56,4 +58,5 @@ Don't alert every time errors cross 0.1% in a minute. Alert on **burn rate**: bu
 
 - **SLA vs SLO?** An SLA is a contract with customers and penalties; internal SLOs sit tighter than the SLA.
 - **How do you write a postmortem?** See [Blameless postmortems](https://steelreed.com/en/interview/behavioral/blameless-postmortem-action-items/).
+- **SLO reads 99.95% but customers complain?** The SLI mixes every endpoint and health checks dilute failed checkouts: one SLI per key journey.
 - **Trap:** "The higher the SLO, the better." Each extra nine costs many times more and slows every deploy.

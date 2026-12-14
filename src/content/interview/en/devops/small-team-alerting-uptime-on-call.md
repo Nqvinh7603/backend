@@ -27,7 +27,7 @@ Alert on **what users feel** (site unreachable, 5xx errors, slowness) and **what
 | --- | --- | --- |
 | Users feel it | external uptime check | 2 failures in a row |
 | Users feel it | 5xx rate, p95 latency | > 2% or > 1 s for 5 minutes |
-| About to break | disk, RAM; CPU credits (t3) | > 85%; near 0 |
+| About to break | disk, RAM; CPU credits (burstable) | > 85%; near 0 |
 | About to break | certificate, backup age | < 14 days, > 26 hours |
 
 **3 points to say:**
@@ -58,4 +58,5 @@ Like a smoke alarm: put it where smoke passes, not inside the kitchen while you 
 
 - **Wiring on AWS?** CloudWatch alarm → SNS → email, Slack or phone.
 - **What if monitoring itself dies?** Use a heartbeat: no signal for 10 minutes raises an alert.
+- **CPU at 20% yet the site is slow?** A burstable instance in standard mode ran out of credits: alarm on `CPUCreditBalance`.
 - **Trap:** alerting only on CPU; the app hangs on exhausted DB connections while CPU sits at 5%.

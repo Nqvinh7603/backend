@@ -57,6 +57,12 @@ Kiểu **đẩy**: CI build xong tự chạy `kubectl apply`, nên CI giữ chì
 | cần biết chắc cluster đang chạy gì, audit | team chưa quen Kubernetes |
 | không muốn CI giữ quyền admin cluster | không chạy Kubernetes (ECS, VM) |
 
+### 2.3 Chỗ nào hay vấp?
+
+- **`argocd app rollback` bị từ chối**: lệnh này không chạy khi đang bật sync tự động, vì Argo CD sẽ sync ngược về Git ngay. Hãy revert commit.
+- **Revert không hoàn tác migration**: Git đưa manifest về cũ, không đưa database về cũ. Giữ migration tương thích ngược để image trước vẫn chạy được.
+- **Commit sai xoá rất nhanh**: có `prune: true` và self-heal thì bỏ một file khỏi Git là object biến khỏi cluster trong vài phút. Khoá `main`, review diff đã render, và đánh dấu thứ không bao giờ được prune.
+
 ## 3. Cấu hình mẫu
 
 Một `Application` của Argo CD: đọc thư mục nào trong repo nào, đồng bộ vào namespace nào.
@@ -97,7 +103,7 @@ Ngôn ngữ khác: không liên quan; app Java, Go hay Node.js đều chỉ là 
 
 ### Bài 1: chữa cháy bị xoá
 
-Pod production thiếu memory. Bạn chạy `kubectl set resources` tăng limit, 3 phút sau pod lại về limit cũ và OOMKilled. AI đề xuất "tắt selfHeal cho tiện". Bạn làm gì?
+Pod production thiếu memory. Bạn chạy `kubectl set resources` tăng limit, vài giây sau pod lại về limit cũ và OOMKilled. AI đề xuất "tắt selfHeal cho tiện". Bạn làm gì?
 
 ::::deep[Lời giải Bài 1]
 - Không tắt selfHeal: đó chính là thứ giữ cluster khớp Git.

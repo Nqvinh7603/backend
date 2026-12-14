@@ -63,4 +63,5 @@ Loki chỉ đánh index nhãn (service, thời gian), nội dung lưu ở object
 
 - **Sao không SSH vào máy rồi `grep`?** Nhiều service, nhiều bản; pod chết là log mất theo.
 - **Đếm lỗi để cảnh báo bằng log?** Nên dùng metric, rẻ và nhanh hơn.
+- **Một service mất log?** Trường sai kiểu nên ES từ chối: dùng chung schema, cảnh báo khi bị từ chối.
 - **Bẫy:** "Giữ mọi log ở ổ nhanh cho chắc." Phần lớn log không ai đọc sau vài ngày.

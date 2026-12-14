@@ -44,7 +44,7 @@ flowchart TD
 
 Like a name badge on one employee's shirt: when work is handed to someone else, they don't get the badge unless you pass it along.
 
-The MDC is a `ThreadLocal`, so a task on an executor thread doesn't see the traceId. Attach a **`ContextPropagatingTaskDecorator`** to the executor to copy both the MDC and tracing context:
+The MDC is a `ThreadLocal`, so a task on an executor thread doesn't see the traceId. Attach a **`ContextPropagatingTaskDecorator`** to the executor: it carries the tracing context, and the tracer refills the traceId in the MDC (your own MDC keys are not copied):
 
 ```java
 @Bean
@@ -55,7 +55,7 @@ ThreadPoolTaskExecutor asyncExecutor() {
 }
 ```
 
-If you write your own, remember **`MDC.clear()` in `finally`**, or the next request carries the previous traceId. Details in [ThreadLocal leaks in thread pools](/en/interview/concurrency/threadlocal-leak-context-propagation/).
+If you write your own, remember **`MDC.clear()` in `finally`**, or the next request carries the previous traceId. Details in [ThreadLocal leaks in thread pools](https://steelreed.com/en/interview/concurrency/threadlocal-leak-context-propagation/).
 
 ## 2. How do you log requests safely?
 
@@ -70,4 +70,5 @@ Return the traceId in a **response header** so support can look it up, then jump
 
 - **Kafka consumers?** Trace context travels in message headers; the listener restores it.
 - **Why an allow list over a block list?** Newly added sensitive fields don't leak into logs by default.
+- **`CompletableFuture.supplyAsync`?** It runs on the common ForkJoinPool, where no decorator applies: pass a decorated executor.
 - **Trap:** "The MDC spreads to every thread." It's a `ThreadLocal`; copy it explicitly.

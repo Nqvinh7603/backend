@@ -58,6 +58,12 @@ Service chạy bằng `nohup java -jar` trên một VPS 4 GB. Mỗi lần deploy
 | cần rollback trong vài giây | cần nhiều máy, tự co giãn: dùng load balancer hoặc Kubernetes |
 | migration đã theo kiểu expand → contract | migration đổi tên, xoá cột trong cùng bản |
 
+### 2.3 Chạy thật hay vấp ở đâu?
+
+- **Máy hết RAM lúc deploy**: blue và green chạy cùng lúc. Tính `-Xmx` cho hai bản, và chỉ dừng bản cũ khi bản mới đã ổn vài phút: trước đó nó là đường rollback.
+- **Đổi upstream rồi bản cũ vẫn phục vụ**: kết nối dài (WebSocket, SSE) nằm lại ở worker Nginx cũ tới khi đóng. Đặt `worker_shutdown_timeout` và cho client tự kết nối lại.
+- **Rollback xong lại lỗi**: bản mới đã ghi dữ liệu mà code cũ không đọc được. Expand → contract áp dụng cho cả dữ liệu, không chỉ schema.
+
 ## 3. Script deploy
 
 Compose có hai service `blue` (`127.0.0.1:8081`) và `green` (`127.0.0.1:8082`), cùng `image: registry.example.com/order-api:${TAG}`. Nginx có `upstream app { include /etc/nginx/upstream-app.conf; }`.
@@ -81,7 +87,7 @@ echo "$NEXT" > live
 # rollback: ghi lại port của $LIVE vào upstream, reload Nginx
 ```
 
-Nền tảng khác: app Go hay Node.js dùng y hệt, chỉ đổi đường dẫn health check.
+`/actuator/health/readiness` bật sẵn ở Spring Boot 4; Boot 3 chạy ngoài Kubernetes phải đặt `management.endpoint.health.probes.enabled=true`, không thì script chờ đủ 60 giây rồi bỏ. Nền tảng khác: app Go hay Node.js dùng y hệt, chỉ đổi đường dẫn health check.
 
 ## 4. Làm việc với AI
 
@@ -112,7 +118,8 @@ Restart=always
 - `User=root`: lỗ hổng trong app thành quyền root trên máy; tạo user `app`.
 - Mật khẩu nằm trong `ExecStart`: ai chạy `ps aux` hay `systemctl status` cũng thấy; chuyển vào `EnvironmentFile` quyền 600.
 - Thiếu `[Install]` với `WantedBy=multi-user.target`: `enable` không có tác dụng, reboot là app không chạy.
-- `Restart=always` chạy lại cả khi bạn cố ý dừng bằng tín hiệu; `on-failure` hợp hơn, thêm `RestartSec=5`.
+- `Restart=always` chạy lại cả khi app tự thoát bình thường; `on-failure` hợp hơn, thêm `RestartSec=5` (`systemctl stop` thì không bao giờ bị chạy lại).
+- Thiếu `SuccessExitStatus=143`: JVM thoát với mã 143 khi nhận SIGTERM, nên systemd ghi mỗi lần dừng bình thường là failed.
 ::::
 
 ## Tóm tắt

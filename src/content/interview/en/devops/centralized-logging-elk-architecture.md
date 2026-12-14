@@ -63,4 +63,5 @@ Loki indexes only labels (service, time) and keeps content in object storage, so
 
 - **Why not SSH in and `grep`?** Many services, many replicas; when a pod dies, its logs go with it.
 - **Alerting on error counts from logs?** Use metrics; cheaper and faster.
+- **One service's logs vanish?** A field has the wrong type, so ES rejects its documents: share one schema, alert on rejects.
 - **Trap:** "Keep every log on fast disks to be safe." Most logs are never read after a few days.

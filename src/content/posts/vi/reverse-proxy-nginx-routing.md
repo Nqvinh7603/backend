@@ -73,7 +73,7 @@ Spring:       forwarded.strategy=web-server
 ### Mặc định cần đổi cho production
 Mặc định của Nginx hợp web tĩnh, không hẳn hợp API.
 
-- Keepalive cần đủ ba dòng: `keepalive`, HTTP 1.1, `Connection ""`.
+- Keepalive ở nginx trước 1.29.7 cần đủ ba dòng: `keepalive`, HTTP 1.1, `Connection ""`.
 - SSE: `proxy_buffering off`, nếu không client nhận cả cục.
 - Không retry POST; giới hạn số lần retry.
 - DNS upstream phân giải một lần lúc start: 502 sau redeploy.
@@ -135,7 +135,7 @@ server {
     location ^~ /api/ {                            # ^~: không regex nào cướp được
         proxy_pass http://backend;                 # không URI: giữ nguyên /api/...
         proxy_http_version 1.1;
-        proxy_set_header Connection "";            # đủ ba dòng thì keepalive mới chạy
+        proxy_set_header Connection "";            # trước nginx 1.29.7 phải đủ ba dòng
         proxy_connect_timeout 2s; proxy_read_timeout 30s;
         include /etc/nginx/proxy_headers.conf;     # location có proxy_set_header riêng: phải include lại
     }
@@ -150,7 +150,7 @@ server {
 | Cấu hình | Mặc định | Vấn đề | Nên làm |
 | --- | --- | --- | --- |
 | Timeout | connect, read, send 60s | read tính giữa hai lần đọc: nhỏ giọt giữ kết nối mãi | connect 1–2s, read theo SLA |
-| Keepalive upstream | không có | mỗi request một TCP mới, cạn port vì `TIME_WAIT` | `keepalive` + HTTP/1.1 + `Connection ""` |
+| Keepalive upstream | tắt ở bản trước 1.29.7 (gọi upstream bằng HTTP/1.0); bật sẵn từ 1.29.7 | mỗi request một TCP mới, cạn port vì `TIME_WAIT` | bản cũ: `keepalive` + HTTP/1.1 + `Connection ""` |
 | Buffering | `proxy_buffering on` | phá SSE và streaming | `proxy_buffering off;` cho location đó |
 | Retry | không retry `POST`, `PATCH` | bật `non_idempotent` là có thể tạo đơn hai lần | giữ mặc định |
 | Body | `client_max_body_size 1m` | upload 3 MB nhận `413`, log backend trống | đặt theo location |

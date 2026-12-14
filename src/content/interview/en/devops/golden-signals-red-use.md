@@ -46,8 +46,11 @@ Like driving: RED is whether the car runs smoothly; USE is the temperature, fuel
 
 An average of 120 ms can hide 1% of requests taking 5 seconds. p99 shows what your slowest users actually feel.
 
+Failed requests are often fast and pull p99 down during an outage: chart latency of successful requests separately.
+
 ## Follow-up questions
 
 - **How do you measure saturation?** Queue length, a full thread pool, requests waiting for a connection.
 - **What do you alert on?** Symptoms users feel, not high CPU; see [Prometheus, Grafana and SLOs](https://steelreed.com/en/interview/devops/prometheus-grafana-slo-alerting/).
+- **Error rate 0% but nobody can log in?** The load balancer fails requests before the app; no requests, no errors: alert when rate drops too.
 - **Trap:** a 60-chart dashboard: during an incident nobody knows where to look. A few RED and USE charts read in 10 seconds.

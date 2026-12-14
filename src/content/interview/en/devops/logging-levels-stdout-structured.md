@@ -66,4 +66,5 @@ You can search by `orderId` and count errors per service; a stack trace stays in
 
 - **How do you write a log line?** `log.error("payment failed for {}", id, ex)`: use `{}`, exception as the last argument.
 - **Log everything?** No; logs cost storage, and never log sensitive data.
+- **Paged all night for ERRORs that are 400s?** Validation failures logged at ERROR: log them at INFO, alert on the 5xx rate.
 - **Trap:** "Log exceptions at ERROR in every layer." Log once where it's handled, to avoid duplicates.

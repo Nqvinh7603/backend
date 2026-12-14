@@ -151,7 +151,7 @@ Dừng pod: SIGTERM tới PID 1, chờ `terminationGracePeriodSeconds` (mặc đ
 - **Context switch** lưu thanh ghi của thread cũ, nạp thread mới: trực tiếp 1–5 µs, gián tiếp lớn hơn vì cache và TLB nguội. Khác process thì đổi thêm bảng trang.
 - **Voluntary** (tự nhường vì chờ I/O, lock) nhiều là dấu hiệu chờ; **involuntary** (hết time slice) nhiều là quá nhiều thread so với core hoặc bị quota hãm.
 - Scheduler Linux từ 6.6 là **EEVDF** (trước đó CFS): chia công bằng theo time slice vài ms, thêm hạn chót ảo cho task cần độ trễ thấp.
-- Việc thuần CPU trên 1 core: 16 việc xen kẽ làm việc đầu xong sau ~450 ms thay vì ~50 ms, trung bình ~800 ms thay vì ~440 ms. Nhưng có chờ I/O hay cần công bằng thì xen kẽ thắng. Không để việc CPU-bound và việc chờ I/O chung pool.
+- Việc thuần CPU trên 1 core, 16 việc mỗi việc 50 ms: chạy lần lượt thì việc đầu xong ở 50 ms, trung bình ~425 ms; chạy xen kẽ từng lát nhỏ thì việc nào cũng xong gần mốc 800 ms. Nhưng có chờ I/O hay cần công bằng thì xen kẽ thắng. Không để việc CPU-bound và việc chờ I/O chung pool.
 - `System.nanoTime()` thường không vào kernel nhờ **vDSO** (~20 ns), trừ một số máy ảo có clocksource không hỗ trợ.
 ::::
 

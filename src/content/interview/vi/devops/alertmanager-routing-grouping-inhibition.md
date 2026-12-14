@@ -26,7 +26,7 @@ Prometheus **phát hiện** và gửi cảnh báo; **Alertmanager** quyết đ�
 |---|---|
 | route | `severity=critical` → gọi điện người trực |
 | group_by | gộp theo `alertname, cluster`: 40 pod thành 1 tin |
-| group_wait, repeat_interval | chờ 30s gom thêm, nhắc lại sau 4h |
+| group_wait, group_interval, repeat_interval | chờ 30s gom thêm, 5 phút mới báo thêm, nhắc lại sau 4h |
 | inhibit | `NodeDown` chặn cảnh báo pod cùng node |
 | silence | tắt 2 giờ lúc bảo trì DB |
 
@@ -45,6 +45,7 @@ route:
   receiver: chat-warning
   group_by: [alertname, cluster]
   group_wait: 30s
+  group_interval: 5m
   repeat_interval: 4h
   routes:
     - matchers: [severity="critical"]
@@ -54,6 +55,8 @@ inhibit_rules:
     target_matchers: [severity="warning"]
     equal: [node]
 ```
+
+Nhãn trong `equal` mà cả hai alert đều thiếu vẫn tính là bằng nhau: thiếu `node` là chặn nhầm warning khác.
 
 ## 2. Rule tốt trông thế nào?
 
@@ -65,4 +68,5 @@ inhibit_rules:
 
 - **Xoay ca trực, leo thang?** Alertmanager gửi sang PagerDuty hoặc Grafana IRM để lo lịch trực.
 - **Alertmanager chạy nhiều bản?** Các bản tạo cluster, tự bỏ tin trùng; Prometheus gửi tới tất cả.
+- **Đã gộp mà 40 pod vẫn kêu riêng lẻ?** `group_by` có nhãn `pod` nên mỗi pod một nhóm: gộp theo `alertname, cluster`.
 - **Bẫy:** cảnh báo nào cũng `critical`: người trực quen bỏ qua, đến lúc có sự cố thật thì không ai dậy.

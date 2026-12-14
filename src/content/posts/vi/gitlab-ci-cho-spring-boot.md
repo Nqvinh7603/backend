@@ -58,6 +58,12 @@ Pipeline là băng chuyền: mỗi commit đi qua cùng các trạm, theo cùng 
 | `shell` trên máy đích: deploy lên chính máy đó, chỉ cho nhánh protected | runner nhận job từ mọi nhánh và MR |
 | runner GitLab host sẵn: repo trên gitlab.com, không cần vào mạng nội bộ | cần vào DB hay server trong mạng kín |
 
+### 2.3 Chạy thật hay vấp ở đâu?
+
+- **Job build lỗi ở `docker build`**: `docker:dind` cần runner có `privileged = true`. Chỉ cho runner đó chạy nhánh protected; runner privileged mở cho mọi MR có thể bị chiếm cả máy.
+- **Pipeline đứng ở "blocked"**: `when: manual` đặt trong `rules` làm job thành bắt buộc (`allow_failure: false`), stage sau và auto-merge phải chờ người bấm. Với cổng production thì đúng ý; chỗ không muốn chặn thì thêm `allow_failure: true`.
+- **Rollback báo "manifest unknown"**: chính sách dọn registry đã xoá tag SHA cũ. Giữ tag của vài lần deploy production gần nhất.
+
 ## 3. Pipeline mẫu
 
 ```yaml

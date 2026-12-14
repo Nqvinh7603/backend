@@ -196,7 +196,7 @@ deploy-production:
 - **Actions by tag**: tags can be moved to other code; pin SHAs.
 - The job reads production secrets without its own `permissions`.
 
-Check: compare the digest running in production (`kubectl get deploy orders-service -o jsonpath='{..image}'`) with the one deployed to staging from the same commit.
+Check: compare the digest running in production (`kubectl -n orders get deploy orders-service -o jsonpath='{..image}'`) with the one deployed to staging from the same commit.
 ::::
 
 ### Exercise 2: Review a column-rename migration

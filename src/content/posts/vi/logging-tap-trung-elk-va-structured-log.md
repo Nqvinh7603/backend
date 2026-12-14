@@ -129,7 +129,8 @@ Loki không chịu được label phân tán cao (`userId`, `traceId`): để ch
 
 ```properties
 # application-prod.properties (Spring Boot 3.4+ và 4.x), local giữ log chữ
-logging.structured.format.console=ecs        # hoặc logstash, gelf
+# ecs, hoặc logstash, gelf
+logging.structured.format.console=ecs
 logging.structured.ecs.service.name=order-service
 logging.structured.ecs.service.environment=prod
 ```

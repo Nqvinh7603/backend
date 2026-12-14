@@ -22,7 +22,7 @@ flowchart LR
 - App phải **làm nốt request đang chạy** trước khi thoát: `server.shutdown=graceful`.
 - Load balancer cần **vài giây** để ngừng gửi request mới: `preStop` sleep.
 - Tổng thời gian phải **nhỏ hơn grace period**, nếu không app bị SIGKILL.
-- `@Async`, `@Scheduled` **không được chờ** nếu không cấu hình riêng.
+- `@Async`, `@Scheduled`: task đang chạy được chờ cùng timeout đó, nhưng **task còn trong hàng đợi bị bỏ** nếu không cấu hình riêng.
 
 **Đọc tiếp nếu:** mỗi lần deploy bạn thấy vài lỗi 502 hoặc 503 trên dashboard.
 :::
@@ -41,8 +41,10 @@ Graceful shutdown sửa cái thứ nhất. `preStop` sửa cái thứ hai.
 Hai dòng cấu hình lo phần trong app.
 
 ```properties
-server.shutdown=graceful                          # mặc định từ Spring Boot 3.4
-spring.lifecycle.timeout-per-shutdown-phase=25s   # chờ request cũ tối đa 25 giây
+# mặc định từ Spring Boot 3.4
+server.shutdown=graceful
+# chờ request cũ tối đa 25 giây
+spring.lifecycle.timeout-per-shutdown-phase=25s
 ```
 
 Khi nhận SIGTERM, Spring chuyển readiness sang `REFUSING_TRAFFIC`, web server **ngừng nhận request mới** và chờ request đang chạy. Quá 25 giây thì request còn lại bị cắt, context tắt tiếp.
@@ -77,12 +79,12 @@ Không có Kubernetes thì vẫn các ý đó, chỉ khác chỗ cấu hình.
 
 ## 5. Việc nền
 
-Graceful chỉ chờ HTTP; việc chạy ngầm cần cấu hình riêng.
+`server.shutdown` chỉ lo HTTP. Từ Spring 6.1 (Boot 3.2) executor cũng dừng theo một phase của lifecycle: task đang chạy được chờ hết timeout của phase, phần còn lại bị ngắt và hàng đợi bị xoá. Bản cũ hơn thì ngắt ngay.
 
 | Việc | Mặc định khi tắt | Cấu hình |
 | --- | --- | --- |
-| `@Async` | cắt ngang | `spring.task.execution.shutdown.await-termination=true`, `await-termination-period=20s` |
-| `@Scheduled` | cắt ngang | `spring.task.scheduling.shutdown.await-termination=true` |
+| `@Async` | task đang chạy được chờ hết timeout của phase; task trong hàng đợi bị bỏ | muốn chạy nốt hàng đợi: `spring.task.execution.shutdown.await-termination=true`, `await-termination-period=20s` |
+| `@Scheduled` | như `@Async` | `spring.task.scheduling.shutdown.await-termination=true` |
 | Kafka listener | dừng sau batch đang xử lý, commit offset | xử lý idempotent để lần chạy lại không gây hại |
 | Job dài vài phút | bị cắt | chia nhỏ, lưu tiến độ, chạy lại được |
 

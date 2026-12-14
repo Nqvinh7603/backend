@@ -151,7 +151,7 @@ Stopping a pod: SIGTERM to PID 1, wait `terminationGracePeriodSeconds` (30 s by 
 - A **context switch** saves the old thread's registers and loads the new one: 1–5 µs directly, more indirectly because caches and the TLB go cold. Switching processes also swaps page tables.
 - Many **voluntary** switches (yielding for I/O or locks) signal waiting; many **involuntary** ones (time slice used up) signal too many threads for the cores, or quota throttling.
 - Since Linux 6.6 the scheduler is **EEVDF** (CFS before that): fair sharing in time slices of a few ms, plus virtual deadlines for latency-sensitive tasks.
-- Pure CPU work on 1 core: 16 interleaved jobs finish the first one after ~450 ms instead of ~50 ms, averaging ~800 ms instead of ~440 ms. With I/O waits or fairness needs, interleaving wins. Don't put CPU-bound and I/O-bound work in the same pool.
+- Pure CPU work on 1 core, 16 jobs of 50 ms each: run one after another, the first finishes at 50 ms and the average is ~425 ms; interleaved in small slices, every job finishes near 800 ms. With I/O waits or fairness needs, interleaving wins. Don't put CPU-bound and I/O-bound work in the same pool.
 - `System.nanoTime()` usually doesn't enter the kernel thanks to the **vDSO** (~20 ns), except on some VMs whose clocksource doesn't support it.
 ::::
 

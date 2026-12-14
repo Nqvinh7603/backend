@@ -42,7 +42,8 @@ Thêm `micrometer-registry-prometheus`, rồi mở endpoint:
 
 ```properties
 management.endpoints.web.exposure.include=health,prometheus
-management.metrics.distribution.percentiles-histogram.http.server.requests=true  # để tính p99
+# xuất bucket histogram để Prometheus tính được p99
+management.metrics.distribution.percentiles-histogram.http.server.requests=true
 ```
 
 Metric có sẵn: `http_server_requests_seconds` (độ trễ, status), JVM heap, GC, pool HikariCP.
@@ -59,12 +60,14 @@ Giống cam kết giao hàng: "99,9% đơn tới đúng hẹn mỗi tháng". 0,1
 
 ## 3. Cảnh báo theo cái gì?
 
-- **Gọi người dậy**: budget cháy nhanh (burn rate cao), ví dụ tỉ lệ lỗi 5 phút gấp 14 lần mức cho phép.
+- **Gọi người dậy**: budget cháy nhanh (burn rate cao), ví dụ tỉ lệ lỗi cả 1 giờ lẫn 5 phút đều gấp 14,4 lần mức cho phép.
 - **Tạo ticket**: budget cháy chậm trong vài ngày.
 - CPU, RAM, GC: để trên dashboard, dùng khi điều tra.
+- App chết hẳn thì không có series 5xx, tỉ lệ lỗi trông vẫn đẹp: đo thêm tại load balancer hoặc probe từ ngoài.
 
 ## Câu hỏi nối tiếp
 
 - **Label nào không được đặt?** `userId`, URL thô: số chuỗi thời gian nổ tung (cardinality).
 - **Job batch chạy xong tắt, Prometheus kéo không kịp?** Đẩy qua Pushgateway hoặc OTLP.
+- **Alert tỉ lệ lỗi kêu mỗi đêm?** Đêm ít request, một lỗi đã vượt ngưỡng: dùng burn rate cửa sổ dài, đặt số request tối thiểu.
 - **Bẫy:** "Lấy trung bình độ trễ là đủ." Trung bình giấu đuôi chậm; nhìn p95, p99.

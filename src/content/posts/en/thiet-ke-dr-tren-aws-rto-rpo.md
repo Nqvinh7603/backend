@@ -34,7 +34,7 @@ flowchart TD
 
 ## 1. The problem
 
-An online shop runs in one region with RDS Multi-AZ and daily backups. Someone deletes the orders table: Multi-AZ replicates the delete, restoring from backup takes 4 hours, and 18 hours of orders are lost. Nobody had ever tried a restore.
+An online shop runs in one region with RDS Multi-AZ and one manual snapshot a day; automated backups (point-in-time recovery) are off. Someone deletes the orders table: Multi-AZ replicates the delete, restoring the snapshot takes 4 hours, and 18 hours of orders are lost. Nobody had ever tried a restore.
 
 ## 2. Key idea
 
@@ -60,6 +60,13 @@ DR is like a hospital's power-cut plan. A small clinic keeps candles; a big hosp
 | --- | --- |
 | Pilot light: RPO in minutes, RTO in tens of minutes, moderate budget | it's an internal tool that can wait half a day |
 | Multi-site: every minute down costs a lot | the team can't yet handle duplicate writes across regions |
+
+### 2.3 What do interviewers push on?
+
+- **A failover that depends on the failed region**: editing DNS records by hand needs the Route 53 control plane, which runs in us-east-1. Prefer failover records with health checks set up in advance: they switch on the data plane, with no API call.
+- **Split brain**: if the old region comes back still accepting writes, two primaries diverge. Fence the old one (stop the app, block writes) before you promote.
+- **Failing back**: after a promote, the old primary is stale. Rebuild it as a replica of the new primary, let it catch up, switch in a planned window, and reconcile writes that never replicated.
+- Trade-off: a tighter RPO means synchronous or near-synchronous replication, paid for in write latency and money.
 
 ## 3. A sample failover runbook
 

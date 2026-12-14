@@ -54,11 +54,13 @@ Spring Boot must publish the histogram: `management.metrics.distribution.percent
 ## 2. Common mistakes
 
 - `rate(sum(...))`: wrong order, loses reset handling; always write `sum(rate(...))`.
-- A window shorter than 2 scrape intervals: missing points, broken charts.
+- A window that is too short: `rate` needs 2 samples inside it; use at least 4× `scrape_interval` so one failed scrape leaves no gap.
+- No 5xx series yet: the error ratio is empty, not 0; add `or vector(0)` on dashboards.
 - Averaging each pod's p99: percentiles can't be added or averaged; compute from merged buckets.
 
 ## Follow-up questions
 
 - **How do you pick buckets?** Include one near your SLO (say 300 ms), or p99 is interpolated badly.
 - **Summary or histogram?** A summary computes percentiles per pod and can't be merged; a histogram can.
+- **p99 stuck at exactly 10 s during an incident?** The largest bucket is `le="10"` and slower requests fall into `+Inf`: add buckets beyond your timeout.
 - **Trap:** alerting on `irate`: a 10-second spike wakes someone up at 3 a.m.

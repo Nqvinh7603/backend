@@ -196,7 +196,7 @@ deploy-production:
 - **Action theo tag**: tag có thể bị dời sang code khác; ghim SHA.
 - Job đọc secret production mà không có `permissions` riêng.
 
-Kiểm: so digest đang chạy trên production (`kubectl get deploy orders-service -o jsonpath='{..image}'`) với digest đã lên staging từ cùng commit.
+Kiểm: so digest đang chạy trên production (`kubectl -n orders get deploy orders-service -o jsonpath='{..image}'`) với digest đã lên staging từ cùng commit.
 ::::
 
 ### Bài 2: Duyệt migration đổi tên cột

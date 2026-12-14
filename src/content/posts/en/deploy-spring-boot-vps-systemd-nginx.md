@@ -58,6 +58,12 @@ Go in three steps, each fixing one pain. Like opening a shop: first someone perm
 | rollback must take seconds | you need many machines or autoscaling: use a load balancer or Kubernetes |
 | migrations follow expand → contract | a release renames or drops columns in place |
 
+### 2.3 What breaks in production?
+
+- **The box runs out of RAM during a deploy**: blue and green run at the same time. Size `-Xmx` for two copies, and stop the old one only after the new one has been stable for a few minutes: until then it is your rollback.
+- **The old version still serves after the switch**: long-lived connections (WebSocket, SSE) stay on the old Nginx workers until they close. Set `worker_shutdown_timeout` and make clients reconnect.
+- **Rollback brings errors back**: the new version already wrote data the old code can't read. Expand → contract covers data, not only schema.
+
 ## 3. The deploy script
 
 Compose has two services, `blue` (`127.0.0.1:8081`) and `green` (`127.0.0.1:8082`), both `image: registry.example.com/order-api:${TAG}`. Nginx has `upstream app { include /etc/nginx/upstream-app.conf; }`.
@@ -81,7 +87,7 @@ echo "$NEXT" > live
 # rollback: write $LIVE's port back into the upstream, reload Nginx
 ```
 
-Other platforms: a Go or Node.js app works the same; only the health check path changes.
+`/actuator/health/readiness` is on by default in Spring Boot 4; on Boot 3 outside Kubernetes set `management.endpoint.health.probes.enabled=true`, or the script waits 60 seconds and gives up. Other platforms: a Go or Node.js app works the same; only the health check path changes.
 
 ## 4. Working with AI
 
@@ -112,7 +118,8 @@ Restart=always
 - `User=root`: any app vulnerability becomes root on the box; create an `app` user.
 - The password sits in `ExecStart`: anyone running `ps aux` or `systemctl status` sees it; move it to an `EnvironmentFile` with mode 600.
 - No `[Install]` with `WantedBy=multi-user.target`: `enable` does nothing, so after a reboot the app stays down.
-- `Restart=always` also restarts when you deliberately stop it with a signal; `on-failure` fits better, plus `RestartSec=5`.
+- `Restart=always` also restarts after a clean exit; `on-failure` fits better, plus `RestartSec=5` (`systemctl stop` never triggers a restart either way).
+- No `SuccessExitStatus=143`: the JVM exits with 143 on SIGTERM, so systemd records every normal stop as failed.
 ::::
 
 ## Summary

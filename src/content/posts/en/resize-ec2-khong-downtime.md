@@ -75,6 +75,8 @@ aws autoscaling start-instance-refresh --auto-scaling-group-name order-api \
 | App exits right on SIGTERM | 502s during the swap | `server.shutdown=graceful` |
 | Sessions kept in memory | users logged out | sessions in Redis, or JWT |
 | Moving to Graviton (`m7g`) | instance won't boot | switch to an ARM AMI too |
+| Old type (`t2`, `m4`) to Nitro (`t3`, `m7i`) | instance won't boot or has no network | install the ENA and NVMe drivers first; check device names in `fstab` |
+| Instance store volumes | data gone after stop and start | keep data on EBS; back up before the stop |
 
 ## 4. Exercises
 

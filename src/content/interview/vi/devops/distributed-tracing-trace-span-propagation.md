@@ -39,7 +39,7 @@ sequenceDiagram
 
 1. Trace là hành trình, span là một đoạn.
 2. `traceparent` mang trace id đi.
-3. Trace id nối metric, trace, log.
+3. Chặng nào không truyền là trace đứt.
 
 ## 1. Context truyền đi thế nào?
 
@@ -51,6 +51,7 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 ```
 
 - HTTP: header `traceparent`. Kafka: header của message.
+- `traceparent` từ Internet không đáng tin: ở biên nên mở trace mới.
 - Trong một process, context nằm ở ThreadLocal, nên chuyển sang executor khác phải mang theo.
 
 ## 2. Ai tạo span?
@@ -69,4 +70,5 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 
 - **Trace hết 100% request được không?** Thường chỉ lấy mẫu vài phần trăm, nhưng giữ mọi trace lỗi hoặc chậm.
 - **Sinh trace id mới ở mỗi service thì sao?** Trace đứt thành nhiều mảnh, không ghép lại được.
+- **Trace đứt ngay sau gateway?** Gateway gửi header B3, service chỉ đọc `traceparent`: dùng chung một propagator (W3C).
 - **Bẫy:** "Tracing thay được log." Trace cho thấy chậm ở đâu; chi tiết lỗi vẫn nằm ở log.

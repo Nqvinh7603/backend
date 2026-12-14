@@ -54,11 +54,13 @@ Spring Boot phải bật histogram: `management.metrics.distribution.percentiles
 ## 2. Lỗi hay gặp
 
 - `rate(sum(...))`: sai thứ tự, mất phần xử lý restart; luôn viết `sum(rate(...))`.
-- Cửa sổ ngắn hơn 2 lần `scrape_interval`: thiếu điểm, biểu đồ đứt.
+- Cửa sổ quá ngắn: `rate` cần 2 mẫu trong cửa sổ; đặt ít nhất 4 lần `scrape_interval` để hụt một lần scrape không làm đứt biểu đồ.
+- Chưa có series 5xx: tỉ lệ lỗi rỗng chứ không phải 0; thêm `or vector(0)` trên dashboard.
 - Lấy trung bình p99 của các pod: percentile không cộng hay chia được; tính từ bucket đã gộp.
 
 ## Câu hỏi nối tiếp
 
 - **Chọn bucket thế nào?** Có mốc gần SLO (ví dụ 300 ms), không thì p99 nội suy sai.
 - **Summary hay histogram?** Summary tính percentile ở từng pod, không gộp được; histogram gộp được.
+- **p99 đứng im ở 10 giây lúc sự cố?** Bucket lớn nhất là `le="10"`, request chậm hơn rơi vào `+Inf`: thêm bucket vượt timeout.
 - **Bẫy:** cảnh báo bằng `irate`: một gai 10 giây cũng gọi người dậy lúc 3 giờ sáng.

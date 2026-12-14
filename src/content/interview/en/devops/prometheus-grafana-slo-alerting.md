@@ -42,7 +42,8 @@ Add `micrometer-registry-prometheus`, then expose the endpoint:
 
 ```properties
 management.endpoints.web.exposure.include=health,prometheus
-management.metrics.distribution.percentiles-histogram.http.server.requests=true  # for p99
+# publish histogram buckets so Prometheus can compute p99
+management.metrics.distribution.percentiles-histogram.http.server.requests=true
 ```
 
 Built-in metrics: `http_server_requests_seconds` (latency, status), JVM heap, GC, HikariCP pool.
@@ -59,12 +60,14 @@ Like a delivery promise: "99.9% of orders arrive on time each month". The remain
 
 ## 3. What do you alert on?
 
-- **Page someone**: budget burning fast (high burn rate), e.g. a 5-minute error rate 14× the allowed level.
+- **Page someone**: budget burning fast (high burn rate), e.g. the error rate over both 1 hour and 5 minutes is 14.4× the allowed level.
 - **Open a ticket**: budget burning slowly over days.
 - CPU, RAM, GC: dashboard only, for investigation.
+- A dead app emits no 5xx series, so the error ratio looks fine: also measure at the load balancer or probe from outside.
 
 ## Follow-up questions
 
 - **Which labels must you avoid?** `userId`, raw URLs: the number of time series explodes (cardinality).
 - **Batch job ends before Prometheus scrapes it?** Push via Pushgateway or OTLP.
+- **The error-rate alert fires every night?** Few requests at night, so one failure crosses the threshold: use burn rate over longer windows and a minimum request count.
 - **Trap:** "Average latency is enough." Averages hide the slow tail; look at p95 and p99.

@@ -59,6 +59,12 @@ File compose cho dev giống bản vẽ phòng thí nghiệm; production cần t
 | chấp nhận vài giây gián đoạn khi deploy, hoặc làm blue-green | cần tự co giãn theo tải |
 | muốn dev và production gần giống nhau | đã có ECS hay Kubernetes |
 
+### 2.3 Chạy thật hay vấp ở đâu?
+
+- **App treo mà không tự restart**: `restart:` chỉ phản ứng khi process thoát. Container bị đánh dấu `unhealthy` vẫn chạy tiếp; Compose không restart theo healthcheck. Cho app tự thoát khi lỗi nặng (`-XX:+ExitOnOutOfMemoryError`) và cảnh báo bằng uptime check từ ngoài.
+- **App restart vài phút một lần với exit 137**: `mem_limit: 1g` nhưng heap tính theo RAM cả máy. Đặt `-XX:MaxRAMPercentage=75` để JVM tự tính theo giới hạn của container.
+- **Reboot xong không có gì chạy lại**: restart policy cần Docker daemon tự khởi động cùng máy (`systemctl enable docker`).
+
 ## 3. File compose cho production
 
 ```yaml
@@ -75,11 +81,12 @@ services:
   db:
     image: postgres:18.1
     restart: unless-stopped
+    environment: { POSTGRES_USER: shop, POSTGRES_PASSWORD: "${DB_PASSWORD}" }   # DB_PASSWORD in .env
     volumes: ["pgdata:/var/lib/postgresql"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -U shop"], interval: 5s, retries: 10 }
 volumes:
   pgdata:
-# APP_TAG=3f9c2ab docker compose pull && docker compose up -d   -> chỉ tạo lại app
+# ghi APP_TAG=3f9c2ab vào .env, rồi: docker compose pull app && docker compose up -d   -> chỉ tạo lại app
 ```
 
 `docker compose config` in ra file đã gộp biến, kiểm trước khi chạy. Nền tảng khác: Podman có `podman compose`; nhiều máy thì ECS hoặc Kubernetes.

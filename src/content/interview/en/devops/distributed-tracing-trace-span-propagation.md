@@ -39,7 +39,7 @@ sequenceDiagram
 
 1. Trace is the journey, span one piece.
 2. `traceparent` carries the trace id.
-3. The trace id links metrics, traces, logs.
+3. A hop that drops it splits the trace.
 
 ## 1. How does context travel?
 
@@ -51,6 +51,7 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 ```
 
 - HTTP: the `traceparent` header. Kafka: message headers.
+- A `traceparent` from the internet is untrusted: start a new trace at the edge.
 - Inside a process, context lives in a ThreadLocal, so it must be carried over when switching executors.
 
 ## 2. Who creates spans?
@@ -69,4 +70,5 @@ traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 
 - **Trace 100% of requests?** Usually only a few percent are sampled, but all failed or slow traces are kept.
 - **A new trace id in every service?** The trace breaks into pieces that can't be joined.
+- **Trace breaks right after the gateway?** It sends B3 headers while services read only `traceparent`: use one propagator (W3C) everywhere.
 - **Trap:** "Tracing replaces logs." Traces show where time goes; error details still live in logs.

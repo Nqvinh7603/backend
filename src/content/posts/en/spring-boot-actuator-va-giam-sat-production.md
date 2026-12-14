@@ -108,7 +108,7 @@ Actuator is the app's dashboard. It belongs in the cockpit: an internal port tha
 | | Liveness | Readiness |
 | --- | --- | --- |
 | Question | Does the container need a restart? | Should requests go to this pod? |
-| On failure Kubernetes | kills and restarts the pod | removes the pod from the Service, no restart |
+| On failure Kubernetes | restarts the container (same pod) | removes the pod from the Service, no restart |
 | Contains | `livenessState` | `readinessState` + required dependencies (DB) |
 | Doesn't contain | DB, Redis, external APIs | optional dependencies |
 
@@ -127,6 +127,12 @@ Actuator is the app's dashboard. It belongs in the cockpit: an internal port tha
 - **Unbounded tags** (`userId`, raw URL, error message) explode the series count: 10,000 requests become **10,000** series. `channel` (3 values) × `outcome` (2) makes just **6**.
 - 2% of requests at 900 ms push **p99 to 905 ms** while the average is 38 ms. An average-based alert never fires.
 - With many pods, enable `percentiles-histogram` and let Prometheus run `histogram_quantile` over the summed buckets.
+
+### 2.3 What catches people out?
+
+- **Probes are green while users get errors**: with `management.server.port=8081` the probe hits the management server, which has its own threads. The main port can be saturated and readiness still returns 200. Set `management.endpoint.health.probes.add-additional-paths=true` and probe `/readyz` on the main port.
+- **`/actuator/prometheus` gets slower as the app runs**: an unbounded tag keeps adding series and each scrape renders all of them. Cap it with a `MeterFilter` (`maximumAllowableTags`).
+- Trade-off: `db` in readiness takes a pod out when it can't reach the DB, but a short DB blip then empties the whole Service. Keep the probe's `failureThreshold` above the blip you want to ride out.
 
 ## 3. In Java
 

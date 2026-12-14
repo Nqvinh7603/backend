@@ -50,10 +50,11 @@ topk(10, count by (__name__) ({__name__=~".+"}))
 
 - This finds the metrics with the most series; then check which label causes it.
 - Fix the app: use URI templates; drop labels with `metric_relabel_configs`.
-- Set `sample_limit` per job so one broken app can't take down Prometheus.
+- Set `sample_limit` per job so one broken app can't take down Prometheus; over the limit the whole scrape fails (`up == 0`), it isn't trimmed.
 
 ## Follow-up questions
 
 - **Long-term storage?** Prometheus keeps short-term data on local disk; for long-term use Thanos, Mimir or VictoriaMetrics.
 - **Need to debug per user?** Put `user_id` in logs and traces, not metrics.
+- **Prometheus OOMs after a release?** A new label holds raw URLs and series explode: find it with `topk`, drop the label, fix the app.
 - **Trap:** "Prometheus died from scraping too many targets." It's usually the number of series, not targets.

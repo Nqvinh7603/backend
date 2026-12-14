@@ -44,7 +44,7 @@ flowchart TD
 
 Giống thẻ tên đeo trên áo một nhân viên: việc giao sang người khác thì người đó không tự có thẻ, phải đưa thẻ kèm theo.
 
-MDC là `ThreadLocal`, nên task chạy trên thread của executor không thấy traceId. Gắn **`ContextPropagatingTaskDecorator`** vào executor để chép cả MDC lẫn tracing context:
+MDC là `ThreadLocal`, nên task chạy trên thread của executor không thấy traceId. Gắn **`ContextPropagatingTaskDecorator`** vào executor: tracing context đi theo, tracer điền lại traceId vào MDC (khoá MDC tự đặt thì không được chép):
 
 ```java
 @Bean
@@ -55,7 +55,7 @@ ThreadPoolTaskExecutor asyncExecutor() {
 }
 ```
 
-Tự viết thì nhớ **`MDC.clear()` trong `finally`**, nếu không request sau mang traceId của request trước. Chi tiết ở câu [ThreadLocal rò rỉ trong thread pool](/interview/concurrency/threadlocal-leak-context-propagation/).
+Tự viết thì nhớ **`MDC.clear()` trong `finally`**, nếu không request sau mang traceId của request trước. Chi tiết ở câu [ThreadLocal rò rỉ trong thread pool](https://steelreed.com/interview/concurrency/threadlocal-leak-context-propagation/).
 
 ## 2. Log request an toàn thế nào?
 
@@ -70,4 +70,5 @@ Trả traceId trong **header response** để bộ phận hỗ trợ tra cứu, 
 
 - **Kafka consumer thì sao?** Trace context đi trong header của message; listener khôi phục lại.
 - **Vì sao danh sách cho phép tốt hơn danh sách cấm?** Trường nhạy cảm mới thêm sẽ không tự lọt vào log.
+- **`CompletableFuture.supplyAsync` thì sao?** Chạy trên ForkJoinPool chung, không có decorator: truyền executor đã gắn decorator.
 - **Bẫy:** "MDC tự lan sang mọi thread." Nó là `ThreadLocal`, phải chép tường minh.

@@ -34,7 +34,7 @@ flowchart TD
 
 ## 1. Vấn đề
 
-Một shop online chạy ở một region, RDS Multi-AZ, backup hằng ngày. Một lần xoá nhầm bảng đơn hàng: Multi-AZ chép luôn lệnh xoá, restore từ backup mất 4 giờ và mất 18 giờ đơn hàng. Không ai từng thử restore.
+Một shop online chạy ở một region, RDS Multi-AZ, mỗi ngày một snapshot tay; backup tự động (khôi phục theo thời điểm) đang tắt. Một lần xoá nhầm bảng đơn hàng: Multi-AZ chép luôn lệnh xoá, restore snapshot mất 4 giờ và mất 18 giờ đơn hàng. Không ai từng thử restore.
 
 ## 2. Ý chính
 
@@ -60,6 +60,13 @@ DR giống phương án mất điện của bệnh viện. Phòng khám nhỏ c�
 | --- | --- |
 | Pilot light: RPO phút, RTO chục phút, ngân sách vừa | chỉ là tool nội bộ chịu được nửa ngày |
 | Multi-site: mỗi phút ngừng mất rất nhiều tiền | team chưa xử lý được ghi trùng giữa hai region |
+
+### 2.3 Người phỏng vấn hay xoáy vào đâu?
+
+- **Failover phụ thuộc chính region đang hỏng**: sửa bản ghi DNS bằng tay cần control plane của Route 53, vốn chạy ở us-east-1. Nên dùng bản ghi failover kèm health check đặt sẵn: chúng tự chuyển ở data plane, không cần gọi API.
+- **Split brain**: region cũ sống lại mà vẫn nhận ghi thì có hai primary lệch nhau. Chặn bản cũ (dừng app, chặn ghi) trước khi promote.
+- **Quay về (failback)**: sau khi promote, primary cũ đã lỗi thời. Dựng lại nó làm replica của primary mới, chờ bắt kịp, chuyển trong một khung giờ đã lên lịch, và đối soát phần ghi chưa kịp replicate.
+- Đánh đổi: RPO càng nhỏ thì replication càng gần đồng bộ, trả bằng độ trễ ghi và tiền.
 
 ## 3. Runbook failover mẫu
 

@@ -73,7 +73,7 @@ Spring:           forwarded.strategy=web-server
 ### Defaults to change for production
 Nginx defaults suit static sites, not always APIs.
 
-- Keepalive needs three lines: `keepalive`, HTTP 1.1, `Connection ""`.
+- Keepalive before nginx 1.29.7 needs three lines: `keepalive`, HTTP 1.1, `Connection ""`.
 - SSE: `proxy_buffering off`, or clients get one big chunk.
 - Don't retry POST; cap the number of retries.
 - Upstream DNS resolves once at start: 502 after a redeploy.
@@ -135,7 +135,7 @@ server {
     location ^~ /api/ {                            # ^~: no regex can steal these requests
         proxy_pass http://backend;                 # no URI: /api/... passes unchanged
         proxy_http_version 1.1;
-        proxy_set_header Connection "";            # all three lines are needed for keepalive
+        proxy_set_header Connection "";            # three lines needed before nginx 1.29.7
         proxy_connect_timeout 2s; proxy_read_timeout 30s;
         include /etc/nginx/proxy_headers.conf;     # this location sets its own headers: include again
     }
@@ -150,7 +150,7 @@ server {
 | Setting | Default | Problem | Do this |
 | --- | --- | --- | --- |
 | Timeouts | connect, read, send 60s | read is measured between two reads: a trickle keeps the connection forever | connect 1–2s, read per SLA |
-| Upstream keepalive | none | a new TCP connection per request, ports exhausted by `TIME_WAIT` | `keepalive` + HTTP/1.1 + `Connection ""` |
+| Upstream keepalive | off before 1.29.7 (HTTP/1.0 to upstreams); on since 1.29.7 | a new TCP connection per request, ports exhausted by `TIME_WAIT` | on older versions: `keepalive` + HTTP/1.1 + `Connection ""` |
 | Buffering | `proxy_buffering on` | breaks SSE and streaming | `proxy_buffering off;` for that location |
 | Retries | no retries for `POST`, `PATCH` | enabling `non_idempotent` can create orders twice | keep the default |
 | Body size | `client_max_body_size 1m` | a 3 MB upload gets `413`, backend logs stay empty | set it per location |
