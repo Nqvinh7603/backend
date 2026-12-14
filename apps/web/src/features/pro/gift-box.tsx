@@ -63,7 +63,13 @@ export function ProGiftBox({ locale }: { locale: Locale }) {
     }
   }
 
-  if (gift === undefined) return null;
+  // Chưa biết mã tặng: giữ đúng chỗ của dòng "Có mã tặng Pro?" (ẩn, không bấm được) để khối chọn gói không bị đẩy xuống.
+  if (gift === undefined)
+    return (
+      <div className="invisible mb-6" aria-hidden="true">
+        <OpenLink label={t.open} onOpen={() => {}} />
+      </div>
+    );
   const form = <GiftForm locale={locale} value={input} error={state.error} isBusy={state.isBusy} onChange={setInput} onSubmit={() => void redeem()} />;
 
   if (gift?.status === "reserved") return <ReservedCard locale={locale} gift={gift} />;
