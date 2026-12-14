@@ -9,6 +9,7 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 - Every `pull_request` job runs on GitHub-hosted runners. Never add a self-hosted runner to a PR job (the repo is public; self-hosted runners hold the prod deploy key).
 - In deploy steps, never give a workflow `env:` variable the same name as a compose variable from `~/sob/.env` (e.g. `WEB_RELEASE`): an empty process env value overrides the env file and breaks `docker compose`.
 - Self-hosted build runners share one Docker daemon: CI cleanup steps must prune by age (`--filter until=…`), never `docker rmi` by name, or one job deletes another job's just-built image before its push ("found but does not provide any platform").
+- Changed a Mermaid block in `src/content`? Run `cd apps/web && node scripts/build-diagrams.mjs` and commit `public/diagrams` in the same PR. `web-test` fails when a diagram is missing; the prod build runner cannot install a browser (no sudo), so a missing diagram blocked every deploy from #409 to #411.
 - Never commit `node_modules` (or a symlink to it), `.env*`, generated screenshots or scratch configs.
 
 ## Database migrations (Flyway, strictly in order)
