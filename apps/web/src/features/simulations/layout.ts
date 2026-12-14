@@ -23,8 +23,10 @@ export type Edge = { key: string; x1: number; y1: number; x2: number; y2: number
 
 // Thứ tự học từ dễ tới khó (chủ dự án 24/11/2026): một máy chủ, một cache, rồi tới nhiều service và tiền đi qua bên thứ ba.
 // 05/12/2026 thêm sáu luồng (index, connection pool, WebSocket, distributed lock, CDC, CQRS) vào đúng chỗ theo độ khó.
+// 14/12/2026 thêm nhóm Docker và Kubernetes: blue-green trên một VPS trước, rồi đường request, vòng tự chữa, rolling update.
 const DIFFICULTY = [
   "load-balancer", "cache-aside", "db-index-lookup", "read-replica", "db-connection-pool", "api-gateway", "rate-limit", "jwt", "websocket-fanout",
+  "blue-green-nginx-vps", "k8s-request-path", "k8s-self-healing", "k8s-rolling-update",
   "rabbitmq-routing", "kafka-consumer-group", "idempotency", "distributed-lock", "circuit-breaker", "kafka-replication", "rabbitmq-dlx-retry",
   "outbox", "cdc-debezium", "cqrs-read-model", "topup-saga", "payment-webhook", "ipn-reconcile",
 ];
