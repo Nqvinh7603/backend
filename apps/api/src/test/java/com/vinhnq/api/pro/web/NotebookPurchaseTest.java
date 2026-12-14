@@ -94,7 +94,7 @@ class NotebookPurchaseTest extends ProSupport {
 
 		buy(member, "all");
 
-		assertThat(owned(member)).containsExactlyInAnyOrderElementsOf(Notebook.ids()).hasSize(6);
+		assertThat(owned(member)).containsExactlyInAnyOrderElementsOf(Notebook.ids()).hasSize(7);
 		getAs(member, "/api/notebooks/entitlements").andExpect(jsonPath("$.all").value(true))
 			.andExpect(jsonPath("$.comboPriceVnd").doesNotExist());
 	}
@@ -149,7 +149,7 @@ class NotebookPurchaseTest extends ProSupport {
 	@Test
 	void givenLaunched_thenGuestsSeeTheCatalog_butNotInProPlans() throws Exception {
 		mvc.perform(get("/api/notebooks/catalog?locale=vi")).andExpect(status().isOk())
-			.andExpect(jsonPath("$.notebooks.length()").value(6))
+			.andExpect(jsonPath("$.notebooks.length()").value(7))
 			.andExpect(jsonPath("$.notebooks[0].id").value("java-core"))
 			.andExpect(jsonPath("$.notebooks[0].plan").value("NB_JAVA_CORE"))
 			.andExpect(jsonPath("$.notebooks[0].priceVnd").value(49000))
@@ -167,9 +167,9 @@ class NotebookPurchaseTest extends ProSupport {
 		postJson(admin(), "/api/admin/notebooks/grants",
 				"{\"email\":" + json(member.email()) + ",\"notebook\":\"all\",\"note\":\"tặng\"}")
 			.andExpect(status().isCreated())
-			.andExpect(jsonPath("$.granted.length()").value(5));
+			.andExpect(jsonPath("$.granted.length()").value(6));
 
-		assertThat(owned(member)).hasSize(6);
+		assertThat(owned(member)).hasSize(7);
 		assertThat(auditRows("notebook.grant", "user:" + member.id())).isEqualTo(1);
 	}
 

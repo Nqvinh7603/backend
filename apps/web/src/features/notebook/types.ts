@@ -55,7 +55,7 @@ export type SoonPage = { id: string; title: L; topics: string[]; soon: true };
 export type NotebookPage = WrittenPage | SoonPage;
 
 export type Notebook = {
-  // id ổn định (URL, mã đơn hàng NOTEBOOK_<ID> sau này): java-core, java-concurrency, database, spring, system-design, docker-devops.
+  // id ổn định (URL, mã đơn hàng NOTEBOOK_<ID> sau này): java-core, java-concurrency, database, spring, system-design, docker-devops, automation-testing.
   id: string;
   title: L;
   // Một câu ở trang mục lục.

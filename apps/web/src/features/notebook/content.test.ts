@@ -8,7 +8,7 @@ import type { Art, Notebook, NotebookBlock, T } from "./types";
 // "ngắn, dễ nhớ" của chủ dự án (09/12/2026): mỗi khối một câu chốt, ≤ 3 ý, mỗi ý ≤ 12 từ (vi), Ôn nhanh ≤ 10 từ một dòng.
 const INTERVIEW = path.join(__dirname, "../../../../../src/content/interview");
 const VIETNAMESE = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
-const IDS = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops"];
+const IDS = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops", "automation-testing"];
 
 const words = (text: string) => text.split(/\s+/).filter((word) => word && !/^[-–→=+·/*]$/.test(word)).length;
 const vi = (value: T) => (typeof value === "string" ? value : value.vi);
@@ -33,7 +33,7 @@ function texts(notebook: Notebook): T[] {
 }
 
 describe("notebook catalog", () => {
-  it("Given the owner's catalog, Then the six books exist in order with stable ids, prices in data and a combo", () => {
+  it("Given the owner's catalog, Then the seven books exist in order with stable ids, prices in data and a combo", () => {
     expect(NOTEBOOKS.map((notebook) => notebook.id)).toEqual(IDS);
     expect(Object.fromEntries(NOTEBOOKS.map((notebook) => [notebook.id, notebook.priceVnd]))).toEqual({
       "java-core": 25_000,
@@ -42,6 +42,7 @@ describe("notebook catalog", () => {
       spring: 19_000,
       "system-design": 19_000,
       "docker-devops": 29_000,
+      "automation-testing": 29_000,
     });
     expect(NOTEBOOK_COMBO.priceVnd).toBe(99_000);
     expect(notebookProductCode("java-core")).toBe("NOTEBOOK_JAVA_CORE");
@@ -67,6 +68,10 @@ describe("notebook catalog", () => {
     expect(notebookForTopic("web-api")).toMatchObject({
       notebook: { id: "spring" },
       page: { id: "mvc-security" },
+    });
+    expect(notebookForTopic("automation-testing")).toMatchObject({
+      notebook: { id: "automation-testing" },
+      page: { id: "testing-basics" },
     });
     expect(notebookForTopic("no-such-topic")).toBeUndefined();
   });

@@ -15,7 +15,8 @@ public enum Notebook {
 	DATABASE("database", "NB_DATABASE"),
 	SPRING("spring", "NB_SPRING"),
 	SYSTEM_DESIGN("system-design", "NB_SYSTEM_DESIGN"),
-	DOCKER_DEVOPS("docker-devops", "NB_DOCKER_DEVOPS");
+	DOCKER_DEVOPS("docker-devops", "NB_DOCKER_DEVOPS"),
+	AUTOMATION_TESTING("automation-testing", "NB_AUTOMATION");
 
 	/** {@code pro_plan.notebook} of the combo plan, and the id the web uses for it. */
 	public static final String ALL = "all";

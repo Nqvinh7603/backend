@@ -26,7 +26,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * Combo "Pro 3 tháng + trọn bộ 6 sổ tay" (V59, {@link ProCombo}): one order, paid over SePay, grants 3 months of Pro
+ * Combo "Pro 3 tháng + trọn bộ sổ tay" (V59, {@link ProCombo}): one order, paid over SePay, grants 3 months of Pro
  * and every notebook. Notebooks launched; the combo's 13/12/2026 start is lifted for the test (real clock).
  */
 @TestPropertySource(properties = "app.notebook.public=true")
@@ -87,7 +87,7 @@ class ComboPurchaseTest extends ProSupport {
 		for (int i = 0; i < 50 && found == 0; i++) {
 			found = jdbc.queryForObject("""
 					select count(*) from mail_outbox where kind = 'pro_payment_confirmed' and recipient = ?
-					  and subject like '%Pro 3 tháng + trọn bộ 6 sổ tay%' and text_body like '%6 sổ tay%'""",
+					  and subject like '%Pro 3 tháng + trọn bộ sổ tay%' and text_body like '%trọn bộ sổ tay%'""",
 					Integer.class, user.email());
 			if (found == 0) {
 				Thread.sleep(100);
@@ -119,7 +119,7 @@ class ComboPurchaseTest extends ProSupport {
 		String code = read(created, "$.code");
 		sepay(code, 179000).andExpect(jsonPath("$.result").value("CONFIRMED"));
 
-		assertThat(owned(member)).containsExactlyInAnyOrderElementsOf(Notebook.ids()).hasSize(6);
+		assertThat(owned(member)).containsExactlyInAnyOrderElementsOf(Notebook.ids()).hasSize(7);
 		Instant end = entitlements.status(member.id()).expiresAt();
 		assertThat(end).isBetween(plusMonths(before, 3), plusMonths(Instant.now(), 3));
 		getAs(member, "/api/pro/status").andExpect(jsonPath("$.tier").value("PRO"))
@@ -139,7 +139,7 @@ class ComboPurchaseTest extends ProSupport {
 		buy(member);
 
 		assertThat(entitlements.status(member.id()).expiresAt()).isEqualTo(plusMonths(before, 3));
-		assertThat(owned(member)).hasSize(6);
+		assertThat(owned(member)).hasSize(7);
 	}
 
 	/**
@@ -212,17 +212,17 @@ class ComboPurchaseTest extends ProSupport {
 
 		mvc.perform(get("/api/pro/plans?locale=vi")).andExpect(status().isOk())
 			.andExpect(jsonPath("$.combo.code").value(ProCombo.CODE))
-			.andExpect(jsonPath("$.combo.name").value("Pro 3 tháng + trọn bộ 6 sổ tay"))
+			.andExpect(jsonPath("$.combo.name").value("Pro 3 tháng + trọn bộ sổ tay"))
 			.andExpect(jsonPath("$.combo.priceVnd").value(179000))
 			.andExpect(jsonPath("$.combo.months").value(3))
 			.andExpect(jsonPath("$.combo.separateVnd").value(separate))
 			.andExpect(jsonPath("$.combo.savingVnd").value(Math.max(0, separate - 179000)))
 			.andExpect(jsonPath("$.plans[*].code", Matchers.not(Matchers.hasItem(ProCombo.CODE))));
 		mvc.perform(get("/api/notebooks/catalog?locale=en")).andExpect(status().isOk())
-			.andExpect(jsonPath("$.notebooks.length()").value(6))
+			.andExpect(jsonPath("$.notebooks.length()").value(7))
 			.andExpect(jsonPath("$.combo.plan").value(Notebook.ALL_PLAN))
 			.andExpect(jsonPath("$.proCombo.code").value(ProCombo.CODE))
-			.andExpect(jsonPath("$.proCombo.name").value("Pro 3 months + all 6 notebooks"));
+			.andExpect(jsonPath("$.proCombo.name").value("Pro 3 months + all notebooks"));
 	}
 
 	/** Given the combo's first day of sale (13/12/2026) is still ahead, it is neither shown nor orderable. */

@@ -158,7 +158,7 @@ class MaxComboCreditTest extends ProSupport {
 		AccessTimeline t = entitlements.timeline(member.id());
 		assertThat(t.max()).isTrue();
 		assertThat(t.proAfterMax()).isFalse();
-		assertThat(notebooksBefore).hasSize(6);
+		assertThat(notebooksBefore).hasSize(7);
 		assertThat(jdbc.queryForList("select notebook from notebook_entitlement where user_id = ? order by notebook",
 				String.class, member.id())).isEqualTo(notebooksBefore);
 	}
