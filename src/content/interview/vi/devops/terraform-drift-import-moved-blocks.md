@@ -3,7 +3,7 @@ status: hidden
 title: "Drift trong Terraform là gì, phát hiện thế nào? Đưa resource có sẵn vào bằng `import` block, và đổi tên hay dời vào module bằng `moved` mà không xoá ra sao?"
 level: senior
 access: pro
-order: 1570
+order: 1590
 subtopic: iac
 tags: [terraform, iac, drift, refactoring]
 posts: [terraform-thuc-chien-state-module-moi-truong]

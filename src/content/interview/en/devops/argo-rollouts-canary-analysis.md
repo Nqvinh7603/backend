@@ -2,7 +2,7 @@
 title: "Automated canary with Argo Rollouts: how do you shift traffic in steps and roll back on metrics?"
 level: senior
 access: pro
-order: 1160
+order: 1170
 subtopic: gitops-helm
 tags: [argo-rollouts, canary, kubernetes, prometheus, deployment]
 posts: [gitops-va-argo-cd]

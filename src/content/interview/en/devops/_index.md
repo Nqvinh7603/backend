@@ -9,7 +9,7 @@ subtopics:
     description: "Commits and branches inside, the feature-branch flow, pull, conflicts, merge, rebase, undo, branching strategy."
   - id: linux-server
     title: "Linux servers"
-    description: "Users and permissions, running apps with systemd, full disks, high load, busy ports, cron and timers, safe Bash scripts, locking down SSH and the firewall."
+    description: "Users and permissions, running apps with systemd, full disks, high load, busy ports, cron and timers, safe Bash scripts, locking down SSH and the firewall, how Windows Server differs."
   - id: docker
     title: "Docker"
     description: "Containers, images, daily commands, Dockerfiles, networks, ports, volumes, Compose."
@@ -24,19 +24,19 @@ subtopics:
     description: "Pods stuck in Pending or CrashLoopBackOff, taints and affinity, PodDisruptionBudgets when draining nodes, NetworkPolicy, OOMKilled Java pods."
   - id: observability
     title: "Logs, metrics and traces"
-    description: "Log levels, trace IDs, distributed tracing, central logging, OpenTelemetry, slow APIs."
+    description: "Log levels, trace IDs, distributed tracing, Loki, central logging and EFK, Tempo, OpenTelemetry, slow APIs."
   - id: sre
     title: "Prometheus, alerting and SRE"
-    description: "RED and USE, how Prometheus pulls and cardinality, PromQL rate and p99, Grafana and SLOs, Alertmanager, on-call, error budgets."
+    description: "RED and USE, how Prometheus pulls and cardinality, PromQL rate and p99, Grafana and SLOs, Alertmanager, silences and Karma, on-call, error budgets."
   - id: delivery
     title: "CI/CD and deployment"
     description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, GitHub Actions, merge queues, security scans in CI, canary, blue-green on one VPS, zero-downtime deploys and migrations."
   - id: ci-servers
     title: "Jenkins and GitLab CI"
-    description: "Cache vs artifacts, GitLab CI pipelines, needs and rules, runners and executors, Jenkinsfiles, agents on Kubernetes, shared libraries, comparing tools and leaving Jenkins."
+    description: "Cache vs artifacts, GitLab CI pipelines, needs and rules, runners and executors, Jenkinsfiles, agents on Kubernetes, shared libraries, comparing tools, leaving Jenkins, deploying to both Kubernetes and EC2."
   - id: gitops-helm
     title: "GitOps and Helm"
-    description: "Helm charts and values, Helm vs Kustomize, safe helm upgrades, Argo CD, App of Apps and sync waves, automated canary with Argo Rollouts."
+    description: "Helm charts and values, Helm vs Kustomize, safe helm upgrades, Argo CD, App of Apps and sync waves, prune, drift and secrets, automated canary with Argo Rollouts."
   - id: aws
     title: "AWS basics"
     description: "IAM, VPC, the AWS CLI, EC2 with Auto Scaling and a load balancer, S3 (including a temp-file bucket), RDS."
@@ -48,7 +48,7 @@ subtopics:
     description: "Session Manager instead of a bastion, ALB vs NLB vs API Gateway, client IPs behind a load balancer, Auto Scaling policies, CloudFront, KMS, STS and OIDC, how IAM evaluates access, disaster recovery."
   - id: iac
     title: "Terraform and IaC"
-    description: "State and plan, Ansible, remote state and locking, count vs for_each, modules, environments, drift and refactoring, Terraform in CI, choosing an IaC tool."
+    description: "State and plan, Ansible (roles, Vault), Rundeck, remote state and locking, count vs for_each, modules, environments, drift and refactoring, Terraform in CI, choosing an IaC tool."
   - id: net-debug
     title: "Network and TLS debugging"
     description: "DNS returning an old IP, broken TLS certificates, a site that is down: layer by layer with dig, curl, ss, openssl."

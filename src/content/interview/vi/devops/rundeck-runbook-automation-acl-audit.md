@@ -1,0 +1,67 @@
+---
+title: "Rundeck dùng để làm gì? Job runbook, self-service cho team, ACL và audit khác gì cron hay Ansible AWX?"
+level: mid
+order: 1540
+subtopic: iac
+access: pro
+tags: [rundeck, automation, runbook, ansible, operations]
+posts: [ansible-rundeck-tu-dong-hoa-van-hanh-day-2]
+related: [ansible-inventory-roles-handlers-vault, ansible-playbook-idempotency-vs-terraform, cron-vs-systemd-timer, incident-response-first-15-minutes]
+quiz:
+  question: "Dev hay nhờ DevOps SSH vào server để restart app. Muốn dev tự làm mà không cấp SSH, vẫn biết ai làm lúc nào. Chọn gì?"
+  options:
+    - "Cho dev quyền sudo trên mọi server"
+    - "Viết cron restart app mỗi giờ"
+    - "Job Rundeck có tham số chọn từ danh sách, ACL cho nhóm dev, lưu lịch sử mỗi lần chạy"
+    - "Gửi dev file script để tự chạy trên laptop"
+  answer: 2
+  why: "Rundeck biến thao tác thành job có nút bấm: người dùng chọn tham số và chạy, không cần SSH. ACL giới hạn ai chạy job nào; mỗi lần chạy lưu người, giờ, tham số và output."
+---
+
+## Trả lời ngắn
+
+**Rundeck** biến thao tác vận hành (restart, dọn log, chạy playbook) thành **job có nút bấm**. Nó thêm ba thứ mà script không có: **self-service**, **ACL**, **audit**.
+
+| | cron | Rundeck | Ansible AWX |
+|---|---|---|---|
+| Chạy theo lịch | có | có | có |
+| Người bấm, chọn tham số | không | có | có |
+| ACL, lịch sử chạy | không | có | có |
+| Hợp với | việc định kỳ trên một máy | runbook đủ loại: script, SSH, playbook | team đã làm mọi thứ bằng playbook |
+
+**3 ý phải nói:**
+
+1. Runbook thành job, bớt SSH tay.
+2. ACL theo nhóm và môi trường.
+3. Mỗi lần chạy đều có dấu vết.
+
+## 1. Tình huống: job restart làm sập cả cụm
+
+- **Triệu chứng:** dev bấm job restart một máy, cả 6 máy `order-api` cùng restart.
+- **Nguyên nhân:** job cho gõ tự do tên máy, ai đó nhập `order-*`; job không kiểm health, chạy song song.
+- **Sửa:** tham số chọn từ danh sách, chạy lần lượt từng máy, bước cuối gọi readiness.
+- **Nói khi phỏng vấn:** "Job self-service phải khó dùng sai hơn SSH tay."
+
+```yaml
+- name: restart-order-api
+  options:
+    - { name: env, values: [staging, prod], enforced: true, required: true }
+  nodefilters: { filter: "tags: order-api environment: ${option.env}" }
+  dispatch: { threadcount: 1, keepgoing: false }   # từng máy một, lỗi là dừng
+  sequence:
+    commands:
+      - exec: sudo systemctl restart order-api
+      - exec: curl -fsS localhost:8080/actuator/health/readiness
+```
+
+## 2. ACL và audit
+
+- Nhóm `dev` chạy được job restart, không sửa được job; nhóm `ops` được sửa.
+- Khoá SSH để trong **Key Storage**, người bấm không thấy.
+- Lịch sử chạy gửi về log tập trung; định nghĩa job export ra YAML, lưu Git.
+
+## Câu hỏi nối tiếp
+
+- **Rundeck và Ansible chia việc thế nào?** Ansible lo "làm gì trên máy", Rundeck lo "ai bấm, khi nào"; job Rundeck gọi playbook.
+- **Khi nào chọn AWX?** Gần như mọi thứ đã là playbook.
+- **Bẫy:** job chỉ là `ssh` + script dài không kiểm kết quả. Xem [Ansible cho nhiều môi trường](https://steelreed.com/interview/devops/ansible-inventory-roles-handlers-vault/).

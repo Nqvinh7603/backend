@@ -1,0 +1,66 @@
+---
+title: "Argo CD: bật self-heal và prune an toàn thế nào, xử lý drift ra sao, và secret trong GitOps chọn Sealed Secrets hay External Secrets?"
+level: senior
+order: 1160
+subtopic: gitops-helm
+access: pro
+tags: [argo-cd, gitops, kubernetes, secrets, sealed-secrets, external-secrets]
+posts: [gitops-va-argo-cd]
+related: [gitops-argocd-vs-push-deploy, argocd-app-of-apps-sync-waves, secrets-management-ci-kubernetes, kubernetes-hpa-autoscaling-spring-boot]
+quiz:
+  question: "App Argo CD bật self-heal. HPA tăng Deployment lên 8 pod lúc cao điểm, nhưng Argo CD liên tục kéo về 3 (giá trị trong Git). Sửa thế nào?"
+  options:
+    - "Tắt HPA, để Argo CD quản số pod"
+    - "Tắt self-heal cho mọi app"
+    - "Cho HPA commit số pod vào Git"
+    - "Bỏ `replicas` khỏi manifest trong Git, hoặc `ignoreDifferences` cho `/spec/replicas`"
+  answer: 3
+  why: "Hai bên cùng quản một trường thì giành nhau. Để HPA sở hữu `replicas`: bỏ trường đó khỏi Git, hoặc khai báo `ignoreDifferences` (kèm `RespectIgnoreDifferences=true`)."
+---
+
+## Trả lời ngắn
+
+**Self-heal** kéo cluster về đúng Git khi bị sửa tay (**drift**). **Prune** xoá thứ đã bị xoá khỏi Git. Secret không để thô trong Git.
+
+| | Sealed Secrets | External Secrets Operator |
+|---|---|---|
+| Giá trị nằm ở | Git, mã hoá bằng khoá của cluster | Vault, AWS Secrets Manager |
+| Xoay secret | mã hoá lại, commit | đổi trong kho, tự đồng bộ |
+| Mất khoá cluster | không giải mã được | không ảnh hưởng |
+| Hợp khi | team nhỏ, chưa có kho secret | đã có kho secret, nhiều cluster |
+
+**3 ý phải nói:**
+
+1. Mỗi trường chỉ một chủ: Git hoặc controller.
+2. Chặn prune cho tài nguyên quý.
+3. Git chỉ chứa secret mã hoá hoặc tham chiếu.
+
+## 1. Tình huống: hotfix bằng kubectl tự biến mất
+
+- **Triệu chứng:** đang sự cố, kỹ sư chạy `kubectl set env` để tắt một tính năng. Vài phút sau lỗi quay lại.
+- **Nguyên nhân:** self-heal thấy cluster lệch Git và đưa về như cũ.
+- **Sửa:** sửa qua Git, commit nhỏ, merge nhanh. Thật gấp thì tạm tắt auto-sync của riêng app đó.
+- **Nói khi phỏng vấn:** "Với GitOps, hotfix cũng đi qua Git."
+
+```yaml
+syncPolicy:
+  automated: { prune: true, selfHeal: true }
+  syncOptions: [RespectIgnoreDifferences=true, PruneLast=true]
+ignoreDifferences:
+  - { group: apps, kind: Deployment, jsonPointers: [/spec/replicas] }
+---
+# trên PVC: không bao giờ bị prune
+metadata:
+  annotations: { argocd.argoproj.io/sync-options: Prune=false }
+```
+
+## 2. Đọc drift trước khi sửa
+
+- `argocd app diff` cho biết lệch ở đâu: người sửa tay, controller khác, hay giá trị mặc định.
+- Đổi tên tài nguyên trong Git là xoá cũ, tạo mới. Có prune thì cái cũ bị xoá thật.
+
+## Câu hỏi nối tiếp
+
+- **Sealed Secrets khi có nhiều cluster?** Mỗi cluster một khoá, phải mã hoá riêng từng nơi.
+- **Còn SOPS?** Mã hoá file bằng KMS hoặc age, Argo CD giải mã qua plugin.
+- **Bẫy:** app cha trong App of Apps bật prune, ai đó xoá nhầm file Application con khỏi Git: app con bị xoá theo. Xem [App of Apps và sync wave](https://steelreed.com/interview/devops/argocd-app-of-apps-sync-waves/).

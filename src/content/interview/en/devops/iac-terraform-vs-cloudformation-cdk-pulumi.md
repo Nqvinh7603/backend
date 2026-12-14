@@ -3,7 +3,7 @@ status: hidden
 title: "Terraform, CloudFormation, CDK or Pulumi: which IaC tool do you pick, and what changes the choice?"
 level: senior
 access: pro
-order: 1590
+order: 1610
 subtopic: iac
 tags: [terraform, cloudformation, cdk, pulumi, iac]
 posts: [terraform-thuc-chien-state-module-moi-truong]

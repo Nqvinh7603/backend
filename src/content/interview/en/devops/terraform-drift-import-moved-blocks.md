@@ -3,7 +3,7 @@ status: hidden
 title: "What is drift in Terraform and how do you detect it? How do you adopt existing resources with `import` blocks, and rename or move them into a module with `moved` without destroying them?"
 level: senior
 access: pro
-order: 1570
+order: 1590
 subtopic: iac
 tags: [terraform, iac, drift, refactoring]
 posts: [terraform-thuc-chien-state-module-moi-truong]
