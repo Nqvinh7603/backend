@@ -44,7 +44,7 @@ flowchart LR
 
 - Narrow policy: `s3:GetObject` on one bucket, not `s3:*`.
 - Require IMDSv2. An SSRF bug in the app can't grab credentials as easily as with IMDSv1.
-- A container on EC2 can't get credentials after IMDSv2 is enforced: the default hop limit is 1. Raise it to 2, or use a task role.
+- A container on EC2 can't get credentials after IMDSv2 is enforced: the default hop limit is 1 (unless the AMI or the account default sets 2). Raise it to 2, or use a task role.
 - On ECS, split the task role (app permissions) from the execution role (pull images, write logs).
 
 ## 3. Cross-account access

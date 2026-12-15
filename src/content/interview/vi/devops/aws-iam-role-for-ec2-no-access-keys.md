@@ -44,7 +44,7 @@ flowchart LR
 
 - Policy hẹp: `s3:GetObject` trên một bucket, không `s3:*`.
 - Bắt buộc IMDSv2. Lỗi SSRF trong app sẽ không lấy được credentials dễ dàng như IMDSv1.
-- Container trên EC2 không lấy được credentials sau khi bật IMDSv2: hop limit mặc định là 1. Tăng lên 2, hoặc dùng task role.
+- Container trên EC2 không lấy được credentials sau khi bật IMDSv2: hop limit mặc định là 1 (trừ khi AMI hoặc mặc định của account đặt 2). Tăng lên 2, hoặc dùng task role.
 - Ở ECS, tách task role (quyền của app) khỏi execution role (kéo image, ghi log).
 
 ## 3. Truy cập chéo tài khoản
