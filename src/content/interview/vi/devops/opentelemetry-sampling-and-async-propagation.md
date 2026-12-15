@@ -26,7 +26,7 @@ quiz:
 flowchart TD
   S["Service đầu tiên"] -->|"head: cờ sampled<br/>trong traceparent"| D["Service sau làm theo"]
   D --> L["LB exporter theo trace id"]
-  L --> C["Collector chờ đủ span<br/>decision_wait ~10 s"]
+  L --> C["Collector chờ đủ span<br/>decision_wait, mặc định 30 s"]
   C -->|"lỗi, chậm"| K["Giữ 100%"]
   C -->|"còn lại"| P["Giữ vài %"]
 ```

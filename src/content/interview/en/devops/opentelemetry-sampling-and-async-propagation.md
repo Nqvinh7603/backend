@@ -26,7 +26,7 @@ quiz:
 flowchart TD
   S["First service"] -->|"head: sampled flag<br/>in traceparent"| D["Later services follow"]
   D --> L["LB exporter by trace id"]
-  L --> C["Collector waits for spans<br/>decision_wait ~10 s"]
+  L --> C["Collector waits for spans<br/>decision_wait, default 30 s"]
   C -->|"error, slow"| K["Keep 100%"]
   C -->|"the rest"| P["Keep a few %"]
 ```
