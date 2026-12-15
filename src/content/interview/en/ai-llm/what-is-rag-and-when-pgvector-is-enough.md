@@ -57,7 +57,7 @@ Like an open-book exam: before the exam you bookmark passages (ingest); during i
 SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> is cosine distance
 ```
 
-Rule of thumb: 3 million 1,536-dimension vectors ≈ 18 GB.
+Rule of thumb: 3 million 1,536-dimension vectors × 4 bytes ≈ 18 GB of raw data, before the HNSW index.
 
 ## Follow-up questions
 

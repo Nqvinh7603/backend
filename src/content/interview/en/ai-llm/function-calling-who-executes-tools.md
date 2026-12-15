@@ -65,4 +65,5 @@ Because the model can propose anything, including under prompt injection. Permis
 
 - **What is an agent?** This same loop, with the model deciding many steps in a row.
 - **How do you write tool descriptions?** Say clearly when to use it, what arguments mean, and the limits.
+- **Does the provider never run tools?** Provider-hosted tools (web search, code execution) do run on the provider side; tools you define always run in your code. Field names differ too: OpenAI `tool_calls`, Anthropic `tool_use` blocks.
 - **Trap:** "The model calls the weather API itself." The model only proposes; the application calls.

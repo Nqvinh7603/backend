@@ -41,8 +41,8 @@ flowchart TD
 Giống hoá đơn điện tăng gấp 8: xem tổng thì không biết, phải xem từng thiết bị và giờ nào tăng.
 
 - Tách theo `feature` và `prompt_version`: tăng từ lúc deploy nào?
-- Xem phân phối token vào mỗi request (p50, p99), không chỉ trung bình.
-- Mở vài request p99 xem chứa gì.
+- Xem phân phối token vào mỗi request (p50, p95), không chỉ trung bình.
+- Mở vài request ở p95 trở lên xem chứa gì.
 
 ## 2. Thủ phạm hay gặp?
 
