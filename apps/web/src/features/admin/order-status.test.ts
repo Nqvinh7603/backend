@@ -89,9 +89,9 @@ describe("intent stage (checkout creates the order on open)", () => {
     expect(intentStageLabel(undefined, "vi")).toBe("");
   });
 
-  it("given OPENED or QR, when deciding the Nhắc đơn button, then it is disabled with the reason", () => {
+  it("given OPENED, when deciding the Nhắc đơn button, then it is disabled with the reason; QR is enough to enable it", () => {
     expect(nudgeState({ intentStage: "OPENED" }, "vi")).toEqual({ enabled: false, reason: "Chỉ mở trang, chưa có ý định trả." });
-    expect(nudgeState({ intentStage: "QR" }, "vi")).toEqual({ enabled: false, reason: "Mới xem QR, chưa chép nội dung chuyển khoản." });
+    expect(nudgeState({ intentStage: "QR" }, "vi")).toEqual({ enabled: true });
     expect(nudgeState({ intentStage: null }, "en").enabled).toBe(false);
   });
 

@@ -20,4 +20,9 @@ public enum IntentStage {
 		return this == COPIED || this == CLAIMED;
 	}
 
+	/** Saw the QR or further: an admin may send the one "Nhắc đơn" mail (owner, 15/12/2026; only opening the page is not enough). */
+	public boolean canNudge() {
+		return this != OPENED;
+	}
+
 }

@@ -54,7 +54,7 @@ public class OrderNudges {
 
 	/**
 	 * @return the order row with its new {@code nudgedAt}; 409 when not PENDING or already nudged, 409 no_intent when the
-	 * buyer never copied the payment details (stage OPENED / QR), 404 unknown code
+	 * buyer only opened checkout and never saw the QR (stage OPENED), 404 unknown code
 	 */
 	@Transactional
 	public AdminOrder nudge(Actor actor, String code) {
@@ -64,9 +64,9 @@ public class OrderNudges {
 			throw new ConflictException("Only a PENDING order can be nudged");
 		}
 		AdminOrder row = payments.adminByIds(List.of(order.id())).getFirst();
-		if (row.intentStage() == null || !row.intentStage().showsIntent()) {
-			// Checkout creates the order as soon as the page opens: no copied memo / amount / account, no intent to pay.
-			throw new ProException(409, "no_intent", "The buyer only looked at checkout, never copied the payment details");
+		if (row.intentStage() == null || !row.intentStage().canNudge()) {
+			// Checkout creates the order as soon as the page opens: never saw the QR, no intent to pay.
+			throw new ProException(409, "no_intent", "The buyer only opened checkout, never saw the QR");
 		}
 		AppUser buyer = users.findById(order.userId())
 			.filter(AppUser::isActive)

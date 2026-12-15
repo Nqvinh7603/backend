@@ -77,13 +77,13 @@ export function reminderNote(summary: Pick<InboxSummary, "remindersSent" | "paid
 const STAGES = {
   vi: {
     label: { OPENED: "Chỉ mở trang", QR: "Đã xem QR", COPIED: "Đã sao chép nội dung CK", CLAIMED: "Báo đã chuyển" },
-    noIntent: { OPENED: "Chỉ mở trang, chưa có ý định trả.", QR: "Mới xem QR, chưa chép nội dung chuyển khoản." },
+    noIntent: { OPENED: "Chỉ mở trang, chưa có ý định trả." },
   },
   en: {
     label: { OPENED: "Only opened the page", QR: "Saw the QR", COPIED: "Copied the transfer details", CLAIMED: "Marked as paid" },
-    noIntent: { OPENED: "Only opened the page, no sign of paying yet.", QR: "Only saw the QR, never copied the transfer details." },
+    noIntent: { OPENED: "Only opened the page, no sign of paying yet." },
   },
-} satisfies Record<Locale, { label: Record<IntentStage, string>; noIntent: Record<"OPENED" | "QR", string> }>;
+} satisfies Record<Locale, { label: Record<IntentStage, string>; noIntent: Record<"OPENED", string> }>;
 
 // Cột "Đã tới bước". Không có bước (bản API cũ) thì không ghi gì.
 export const intentStageLabel = (stage: IntentStage | null | undefined, locale: Locale) => (stage ? STAGES[locale].label[stage] : "");
@@ -91,11 +91,12 @@ export const intentStageLabel = (stage: IntentStage | null | undefined, locale: 
 // Có ý định trả (đã chép nội dung CK hoặc báo đã chuyển): mới được "Nhắc đơn" và mới tính là "Đang chờ".
 export const showsIntent = (stage: IntentStage | null | undefined) => stage === "COPIED" || stage === "CLAIMED";
 
-// Nút "Nhắc đơn": bật khi chưa nhắc và người mua đã chép nội dung CK; khi tắt vì chưa có ý định thì kèm lý do (title + dòng nhỏ).
+// Nút "Nhắc đơn": bật khi chưa nhắc và người mua đã xem QR trở lên (chủ dự án, 15/12/2026; trước đó phải chép nội dung CK);
+// chỉ mở trang thì tắt kèm lý do (title + dòng nhỏ).
 export function nudgeState(order: Pick<PaymentOrder, "nudgedAt" | "intentStage">, locale: Locale): { enabled: boolean; reason?: string } {
   if (order.nudgedAt) return { enabled: false };
-  if (showsIntent(order.intentStage)) return { enabled: true };
-  return { enabled: false, reason: STAGES[locale].noIntent[order.intentStage === "QR" ? "QR" : "OPENED"] };
+  if (order.intentStage && order.intentStage !== "OPENED") return { enabled: true };
+  return { enabled: false, reason: STAGES[locale].noIntent.OPENED };
 }
 
 // Số trên tab: Cần xử lý = đơn báo đã chuyển + yêu cầu chờ duyệt + giao dịch chưa khớp; Đã trả; Đang chờ. Tất cả không đếm.
