@@ -73,6 +73,18 @@
       "explain": { "vi": "`to_port` phải là 443.", "en": "`to_port` must be 443." }
     },
     {
+      "id": "sg-tcp",
+      "probe": 3,
+      "path": "IpProtocol",
+      "op": "EQUALS",
+      "value": "tcp",
+      "title": { "vi": "Chỉ giao thức TCP", "en": "TCP only" },
+      "explain": {
+        "vi": "Mọi rule vào phải có `protocol = \"tcp\"`. Rule `\"-1\"` (mọi giao thức) mở toàn bộ cổng.",
+        "en": "Every ingress rule must use `protocol = \"tcp\"`. A `\"-1\"` (all protocols) rule opens every port."
+      }
+    },
+    {
       "id": "sg-cidr",
       "probe": 3,
       "path": "IpRanges.CidrIp",

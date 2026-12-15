@@ -8,8 +8,9 @@ public class RefundAuditWriter {
     }
 
     // Another bean: the call goes through the proxy, so REQUIRES_NEW really opens a new transaction.
-    // Keep refund_audit free of an FK to refund: approve() holds FOR UPDATE on that row, and an FK check
-    // from this second transaction would wait for it forever.
+    // Keep refund_audit free of an FK to refund: approve() holds a row lock on that refund, and on databases
+    // where the FK check needs a conflicting lock (MySQL; PostgreSQL after a plain FOR UPDATE) this second
+    // transaction waits for a lock its own caller holds: forever, unless a lock timeout is set.
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void failed(long refundId, long adminId, String detail) {
         refundAuditRepository.save(new RefundAudit(refundId, adminId, RefundAudit.Outcome.FAILED, detail));

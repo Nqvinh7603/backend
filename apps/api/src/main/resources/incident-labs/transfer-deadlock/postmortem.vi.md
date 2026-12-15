@@ -8,7 +8,7 @@ Tối thứ Sáu 04/12 (12:40–13:18 UTC, giờ ăn tối ở Việt Nam), tín
 | --- | --- |
 | 20/11 | Settlement worker được vá "retry 3 lần khi gặp CannotAcquireLockException"; ở mức bật 25%, bản vá che đi 2–5 deadlock mỗi ngày |
 | 12:30 | Cờ `group-settle-up` từ 25% lên 100% |
-| 12:31–12:40 | Những deadlock đầu tiên; worker retry, log chỉ có WARN |
+| 12:31–12:40 | Những deadlock đầu tiên: mỗi lần là một lỗi 500 từ wallet-service, nhưng worker retry vẫn thành công nên chưa nhóm nào hỏng |
 | 12:41 | Cao điểm bữa tối: settle-up lên khoảng 57 request/giây, deadlock tăng lên khoảng 540/phút, 5xx lên 3,7% |
 | 12:47 | Alert TransferHighErrorRate (SEV2) bắn ở mức 3,7% |
 | 12:50 | On-call nhận INC-2418 |

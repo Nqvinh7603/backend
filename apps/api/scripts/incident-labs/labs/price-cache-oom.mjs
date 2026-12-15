@@ -230,7 +230,7 @@ export default function ({ lib }) {
         add(iso(9.2), "ERROR", "jvm", `[pricing-service-${pod}] Terminating due to java.lang.OutOfMemoryError: Java heap space`, { thread: tid, traceId: "" });
         add(iso(10.5), "WARN", "ops.kubelet", `pricing-service-${pod}: container pricing-service exited (exit code 3, reason Error), restarting`, { thread: "kubelet", traceId: "" });
       }
-      add(iso(31), "INFO", "c.s.pricing.PricingApplication", `[pricing-service-${pod}] Started PricingApplication in ${r.between(14, 19).toFixed(3)} seconds (process running for ${r.between(16, 21).toFixed(3)})`, { thread: "main", traceId: "" });
+      add(iso(31), "INFO", "c.s.pricing.PricingApplication", ((started, running) => `[pricing-service-${pod}] Started PricingApplication in ${started.toFixed(3)} seconds (process running for ${Math.max(running, started + 0.9).toFixed(3)})`)(r.between(14, 19), r.between(16, 21)), { thread: "main", traceId: "" });
     });
   }
 
