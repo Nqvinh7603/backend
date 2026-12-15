@@ -42,6 +42,7 @@ Static nested như phòng trọ riêng trong toà nhà; inner class như phòng 
 
 ```java
 class Order {
+    private final List<String> lines = new ArrayList<>();
     static class Builder { }                       // không cần Order
     class LineView { int count() { return lines.size(); } } // dùng Order.this
 }

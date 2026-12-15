@@ -40,14 +40,17 @@ flowchart TD
 Like a survey with exactly 4 boxes to tick: the compiler knows every box and complains at once if one is missing.
 
 ```java
-sealed interface PaymentResult permits Approved, Declined, Pending {}
+sealed interface PaymentResult permits Approved, Declined, Pending, GatewayError {}
 record Approved(String txnId) implements PaymentResult {}
 record Declined(String reason, boolean retryable) implements PaymentResult {}
+record Pending() implements PaymentResult {}
+record GatewayError(String code) implements PaymentResult {}
 String handle(PaymentResult r) { return switch (r) {
     case Approved a -> markPaid(a.txnId());
     case Declined d when d.retryable() -> retryLater();
     case Declined d -> fail(d.reason());
-    case Pending p -> pollLater(); }; }
+    case Pending p -> pollLater();
+    case GatewayError e -> retryLater(); }; }
 ```
 
 ## 2. Why is it better than the old way?
@@ -59,7 +62,7 @@ String handle(PaymentResult r) { return switch (r) {
 ## 3. Which rules should you remember?
 
 - Subclasses of a sealed type must be `final`, `sealed` or `non-sealed`.
-- When to choose sealed over enum: see [Sealed interface or enum](/en/interview/java-core/sealed-interface-vs-enum/).
+- When to choose sealed over enum: see [Sealed interface or enum](https://steelreed.com/en/interview/java-core/sealed-interface-vs-enum/).
 
 ## Follow-up questions
 

@@ -15,7 +15,7 @@ quiz:
     - "Yes, but only when the exit code is non-zero"
     - "Compile error: code after `exit` is unreachable"
   answer: 0
-  why: "`System.exit` halts the JVM at once, skipping `finally` and the service's graceful shutdown. `break`/`return` still run `finally`."
+  why: "`System.exit` starts JVM shutdown and never returns: shutdown hooks run, `finally` does not. `break`/`return` still run `finally`."
 ---
 
 ## Short answer
@@ -71,5 +71,5 @@ for (int[] row : grid)
 ## Follow-up questions
 
 - **Can you remove items inside a for-each?** No, it throws `ConcurrentModificationException`; use `removeIf`.
-- **Why not call `System.exit` in a service?** It kills the whole app and skips the clean shutdown of connections.
+- **Why not call `System.exit` in a service?** One line stops the app for every request; only shutdown hooks run, `finally` blocks do not. Throw an exception instead.
 - **Trap:** "`break` leaves all nested loops." Only the nearest one, unless you use a label.

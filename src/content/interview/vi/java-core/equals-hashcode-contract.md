@@ -58,7 +58,7 @@ Field dùng trong hash không được đổi khi object đang làm key, nếu k
 
 ## 3. Entity JPA thì sao?
 
-Đừng dùng `id` tự sinh để tính hash: `id` là `null` trước khi lưu rồi mới đổi. Xem câu [Cài equals/hashCode cho entity JPA](/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+Đừng dùng `id` tự sinh để tính hash: `id` là `null` trước khi lưu rồi mới đổi. Xem câu [Cài equals/hashCode cho entity JPA](https://steelreed.com/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Câu hỏi nối tiếp
 

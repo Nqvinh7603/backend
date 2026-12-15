@@ -53,7 +53,7 @@ The error is tiny, but over millions of transactions it is real money.
 new BigDecimal(0.1);    // 0.1000000000000000055... (carries the error)
 new BigDecimal("0.1");  // exactly 0.1
 total.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP); // OK
-total.divide(BigDecimal.valueOf(3)); // ArithmeticException
+total.divide(BigDecimal.valueOf(3)); // ArithmeticException if the result never ends
 ```
 
 `BigDecimal` is immutable: `total.add(x)` returns a new object, assign it back.

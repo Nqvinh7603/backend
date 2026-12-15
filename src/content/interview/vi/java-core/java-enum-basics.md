@@ -40,7 +40,7 @@ flowchart TD
 Giống chọn trong danh sách thả xuống thay vì gõ tay: không thể gõ sai.
 
 - Method nhận `OrderStatus` thì không truyền nhầm chuỗi được.
-- `switch` báo khi thiếu trường hợp.
+- `switch` dạng biểu thức thiếu một hằng là lỗi biên dịch.
 - Mỗi hằng mang được dữ liệu và method riêng.
 
 ## 2. Enum có constructor không?
@@ -62,7 +62,7 @@ OrderStatus.valueOf("paid");   // IllegalArgumentException
 OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // chuẩn hoá trước
 ```
 
-Lưu enum xuống database và trả qua API: xem câu [Lưu enum xuống DB và trả qua API](/interview/jpa-hibernate/enum-persistence-db-api/).
+Lưu enum xuống database và trả qua API: xem câu [Lưu enum xuống DB và trả qua API](https://steelreed.com/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Câu hỏi nối tiếp
 

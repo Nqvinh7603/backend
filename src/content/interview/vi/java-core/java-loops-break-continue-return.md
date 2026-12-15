@@ -15,7 +15,7 @@ quiz:
     - "Có, nhưng chỉ khi exit code khác 0"
     - "Lỗi biên dịch: code sau `exit` không bao giờ tới được"
   answer: 0
-  why: "`System.exit` dừng cả JVM ngay, bỏ qua `finally` và graceful shutdown của service. `break`/`return` thì vẫn chạy `finally`."
+  why: "`System.exit` bắt đầu tắt JVM và không bao giờ trả về: shutdown hook chạy, còn `finally` thì không. `break`/`return` thì vẫn chạy `finally`."
 ---
 
 ## Trả lời ngắn
@@ -71,5 +71,5 @@ for (int[] row : grid)
 ## Câu hỏi nối tiếp
 
 - **Xoá phần tử trong for-each được không?** Không, sẽ lỗi `ConcurrentModificationException`; dùng `removeIf`.
-- **Vì sao không gọi `System.exit` trong service?** Nó tắt cả ứng dụng, bỏ qua việc đóng kết nối gọn gàng.
+- **Vì sao không gọi `System.exit` trong service?** Một dòng code tắt cả ứng dụng của mọi request; chỉ shutdown hook chạy, `finally` thì không. Hãy ném exception.
 - **Bẫy:** "`break` thoát hết các vòng lồng nhau." Chỉ thoát vòng gần nhất, trừ khi có label.

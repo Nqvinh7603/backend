@@ -42,6 +42,7 @@ A static nested class is like a separate rental room in a building; an inner cla
 
 ```java
 class Order {
+    private final List<String> lines = new ArrayList<>();
     static class Builder { }                       // no Order needed
     class LineView { int count() { return lines.size(); } } // uses Order.this
 }

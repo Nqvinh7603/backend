@@ -40,14 +40,17 @@ flowchart TD
 Giống phiếu khảo sát có đúng 4 ô để tick: compiler biết hết các ô, thiếu ô nào là báo ngay.
 
 ```java
-sealed interface PaymentResult permits Approved, Declined, Pending {}
+sealed interface PaymentResult permits Approved, Declined, Pending, GatewayError {}
 record Approved(String txnId) implements PaymentResult {}
 record Declined(String reason, boolean retryable) implements PaymentResult {}
+record Pending() implements PaymentResult {}
+record GatewayError(String code) implements PaymentResult {}
 String handle(PaymentResult r) { return switch (r) {
     case Approved a -> markPaid(a.txnId());
     case Declined d when d.retryable() -> retryLater();
     case Declined d -> fail(d.reason());
-    case Pending p -> pollLater(); }; }
+    case Pending p -> pollLater();
+    case GatewayError e -> retryLater(); }; }
 ```
 
 ## 2. Hơn cách cũ ở đâu?
@@ -59,7 +62,7 @@ String handle(PaymentResult r) { return switch (r) {
 ## 3. Quy tắc cần nhớ?
 
 - Class con của sealed phải là `final`, `sealed` hoặc `non-sealed`.
-- Khi nào chọn sealed thay enum: xem câu [Sealed interface hay enum](/interview/java-core/sealed-interface-vs-enum/).
+- Khi nào chọn sealed thay enum: xem câu [Sealed interface hay enum](https://steelreed.com/interview/java-core/sealed-interface-vs-enum/).
 
 ## Câu hỏi nối tiếp
 

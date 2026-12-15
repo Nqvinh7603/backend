@@ -61,7 +61,7 @@ Các bản build từ cùng mã nguồn OpenJDK nên chạy nhanh như nhau, kh�
 | 17 | record, text block, sealed class |
 | 21 | virtual thread, pattern matching cho switch |
 
-Nâng service cũ lên bản mới xem câu [Nâng service từ Java 8 lên Java 21](/interview/java-core/java-8-to-21-upgrade/).
+Nâng service cũ lên bản mới xem câu [Nâng service từ Java 8 lên Java 21](https://steelreed.com/interview/java-core/java-8-to-21-upgrade/).
 
 ## Câu hỏi nối tiếp
 

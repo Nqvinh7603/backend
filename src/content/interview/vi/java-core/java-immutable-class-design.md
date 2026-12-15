@@ -56,7 +56,7 @@ record Order(String id, List<String> items) {
 }
 ```
 
-Record khác class thường ra sao: xem câu [Record khác class thế nào](/interview/java-core/java-record-vs-class/).
+Record khác class thường ra sao: xem câu [Record khác class thế nào](https://steelreed.com/interview/java-core/java-record-vs-class/).
 
 ## 3. `List.copyOf` khác `unmodifiableList` ở đâu?
 

@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ba thứ chỉ giống tên: **`final`** khoá không cho đổi, **`finally`** là khối dọn dẹp luôn chạy sau `try`, **`finalize()`** là method cũ đã **bị loại bỏ**.
+Ba thứ chỉ giống tên: **`final`** khoá không cho đổi, **`finally`** là khối dọn dẹp luôn chạy sau `try`, **`finalize()`** là method cũ đã **deprecated, sắp bị xoá**.
 
 | | Là gì | Phải nhớ |
 |---|---|---|
@@ -60,7 +60,7 @@ int f() {
 ## 3. Dùng gì thay `finalize`?
 
 - **try-with-resources**: tự đóng tài nguyên đúng lúc.
-- `finalize` bị loại vì không biết lúc nào chạy và làm chậm GC.
+- `finalize` bị đánh dấu sẽ xoá (Java 18, JEP 421) vì không biết lúc nào chạy và làm chậm GC.
 
 ## Câu hỏi nối tiếp
 

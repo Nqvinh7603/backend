@@ -60,7 +60,7 @@ void handle() {
 ## 3. How do you fix these two errors?
 
 - **`StackOverflowError`**: recursion too deep (for example walking 1 million nodes); switch to a loop. Raising `-Xmx` doesn't help, that is the heap.
-- **`OutOfMemoryError`**: usually objects kept after they are no longer needed, like an unbounded cache. See [Heap has room but still OutOfMemoryError](/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+- **`OutOfMemoryError`**: usually objects kept after they are no longer needed, like an unbounded cache. See [Heap has room but still OutOfMemoryError](https://steelreed.com/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Follow-up questions
 
