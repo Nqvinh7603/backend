@@ -231,7 +231,7 @@ export default function ({ lib }) {
     group(i, at, next, true, (i - from) % 8 === 0);
     if (r.chance(0.5)) group(i, at, next, false, false);
     if ((i - from) % 6 === 2) {
-      for (const ts of lib.timesBetween(r, at, next, 1)) add(ts, "WARN", "ops.pgwatch", `wallet-db: ${r.int(22, 31)} sessions waiting on Lock (transactionid: ${r.int(19, 27)}, tuple: ${r.int(2, 5)}, relation: 0); deadlocks last 1m: ${r.int(470, 560)}; cpu ${r.int(24, 29)}%`, { thread: "pgwatch", traceId: "" });
+      for (const ts of lib.timesBetween(r, at, next, 1)) add(ts, "WARN", "ops.pgwatch", ((_total, tx, tuple, deadlocks, cpu) => `wallet-db: ${tx + tuple} sessions waiting on Lock (transactionid: ${tx}, tuple: ${tuple}, relation: 0); deadlocks last 1m: ${deadlocks}; cpu ${cpu}%`)(r.int(22, 31), r.int(19, 27), r.int(2, 5), r.int(470, 560), r.int(24, 29)), { thread: "pgwatch", traceId: "" });
     }
   }
 

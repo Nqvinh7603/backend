@@ -97,12 +97,12 @@
       "id": "reports-bucket",
       "probe": 3,
       "path": "Statement.Resource",
-      "op": "MATCHES",
-      "value": "^arn:aws:s3:::sr-reports(/\\*)?$",
-      "title": { "vi": "Resource là bucket sr-reports", "en": "The resource is the sr-reports bucket" },
+      "op": "ALL_MATCH",
+      "value": "^arn:aws:s3:::sr-reports(/.*)?$",
+      "title": { "vi": "Resource chỉ là bucket sr-reports", "en": "The only resource is the sr-reports bucket" },
       "explain": {
-        "vi": "Policy cần nhắm `arn:aws:s3:::sr-reports` (và `/*` cho object).",
-        "en": "The policy must target `arn:aws:s3:::sr-reports` (and `/*` for its objects)."
+        "vi": "Mọi `Resource` phải là `arn:aws:s3:::sr-reports` hoặc object bên trong (`/*`). Có ARN của bucket khác là cấp thừa quyền.",
+        "en": "Every `Resource` must be `arn:aws:s3:::sr-reports` or objects inside it (`/*`). An ARN of any other bucket grants too much."
       }
     }
   ]

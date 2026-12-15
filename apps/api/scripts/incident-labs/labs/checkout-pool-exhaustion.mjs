@@ -118,11 +118,13 @@ export default function ({ lib }) {
     "\tat com.zaxxer.hikari.pool.HikariPool.getConnection(HikariPool.java:179)",
     "\t... 58 common frames omitted",
   ].join("\n");
+  // The client only logs a slow call above its 500 ms threshold (the ramp-up and recovery minutes sit below it).
+  const slowMs = (ms) => (ms > 500 ? ms : 501 + (ms % 40));
   for (let i = from; i <= to + 1; i++) {
     const at = tl.iso(i);
     const next = tl.iso(i + 1);
     for (const ts of lib.timesBetween(r, at, next, 2)) {
-      add(ts, "WARN", "c.s.infra.payment.PayGateClient", `Slow call POST https://api.paygate.example/v2/charges took ${Math.round(providerP50(i) * r.jitter(0.12))}ms (threshold 500ms) order=${order()}`);
+      add(ts, "WARN", "c.s.infra.payment.PayGateClient", `Slow call POST https://api.paygate.example/v2/charges took ${slowMs(Math.round(providerP50(i) * r.jitter(0.12)))}ms (threshold 500ms) order=${order()}`);
     }
     if (i > from) {
       lib.timesBetween(r, at, next, 3).forEach((ts, n) => {

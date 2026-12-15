@@ -27,7 +27,7 @@
     }
   ],
   "takeaway": {
-    "vi": "DynamoDB không có JOIN hay WHERE tuỳ ý: mỗi access pattern cần một key. GSI cho thêm một cách tra (theo khách hàng) mà không quét cả bảng; GSI đồng bộ bất đồng bộ nên đọc qua GSI là eventually consistent. On-demand hợp tải khó đoán, provisioned rẻ hơn khi tải đều.",
+    "vi": "DynamoDB không có JOIN hay WHERE tuỳ ý: mỗi access pattern cần một key. GSI cho thêm một cách tra (theo khách hàng) mà không quét cả bảng; GSI được cập nhật bất đồng bộ nên đọc qua GSI là eventually consistent. On-demand hợp tải khó đoán, provisioned rẻ hơn khi tải đều.",
     "en": "DynamoDB has no JOIN or free-form WHERE: every access pattern needs a key. A GSI adds another lookup (by customer) without scanning the table; it is updated asynchronously, so reads through it are eventually consistent. On-demand suits unpredictable load, provisioned is cheaper for steady load."
   },
   "probes": [
@@ -81,6 +81,18 @@
       "explain": { "vi": "Partition key của GSI phải là `customerId`.", "en": "The GSI's partition key must be `customerId`." }
     },
     {
+      "id": "gsi-projection",
+      "probe": 1,
+      "path": "GlobalSecondaryIndexes.Projection.ProjectionType",
+      "op": "EQUALS",
+      "value": "ALL",
+      "title": { "vi": "GSI có projection ALL", "en": "The GSI projects ALL attributes" },
+      "explain": {
+        "vi": "Projection của GSI phải là `ALL`: với `KEYS_ONLY`, query qua GSI không trả về `total`.",
+        "en": "The GSI's projection must be `ALL`: with `KEYS_ONLY`, a query through the GSI does not return `total`."
+      }
+    },
+    {
       "id": "item",
       "probe": 2,
       "path": "Item.customerId.S",
@@ -90,6 +102,18 @@
       "explain": {
         "vi": "Không đọc được item `o-1` với `customerId` = `c-42`. Bạn đã đợi bảng `ACTIVE` trước khi ghi chưa?",
         "en": "Item `o-1` with `customerId` = `c-42` is not there. Did you wait for `ACTIVE` before writing?"
+      }
+    },
+    {
+      "id": "item-total",
+      "probe": 2,
+      "path": "Item.total.N",
+      "op": "EQUALS",
+      "value": "120",
+      "title": { "vi": "total là số 120 (kiểu N)", "en": "total is the number 120 (type N)" },
+      "explain": {
+        "vi": "`total` phải ghi kiểu số: `{\"N\": \"120\"}`. Ghi kiểu `S` thì không so sánh hay cộng dồn được như số.",
+        "en": "`total` must be written as a number: `{\"N\": \"120\"}`. Stored as `S` it cannot be compared or summed as a number."
       }
     }
   ]

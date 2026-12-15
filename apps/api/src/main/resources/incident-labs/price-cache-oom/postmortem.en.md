@@ -50,7 +50,7 @@ The segment key alone brings the hit rate back (4 segments instead of 2.1 M cust
 ## Prevention
 
 - Rule: every in-process cache has a maximum size and an expiry, and exports size, hit rate and evictions; review checks that the key holds only what the value depends on.
-- Alert on old gen after GC rising for 15 min and on cache hit rate dropping below 80%: both moved within 3 minutes of the deploy, 44 minutes before the first OOM.
+- Alert on old gen after GC rising for 15 min and on cache hit rate dropping below 80%: both moved within 3 minutes of the deploy, 34 minutes before the first OOM.
 - Canary releases watch heap after GC and hit rate, not only error rate: the canary looked healthy for its 10 minutes.
 - Keep `HeapDumpOnOutOfMemoryError` and a writable `/dumps`: the dump settled the root cause in 15 minutes.
 

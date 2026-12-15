@@ -50,7 +50,7 @@ Chỉ sửa khóa thì hit rate trở lại (4 phân khúc thay vì 2,1 triệu 
 ## Phòng ngừa
 
 - Luật: mọi cache trong tiến trình đều có kích thước tối đa và thời hạn, export số entry, hit rate và số lần evict; review kiểm tra khóa chỉ chứa những gì giá trị phụ thuộc.
-- Alert khi old gen sau GC tăng liên tục 15 phút và khi hit rate dưới 80%: cả hai đã đổi trong 3 phút sau deploy, 44 phút trước lần OOM đầu tiên.
+- Alert khi old gen sau GC tăng liên tục 15 phút và khi hit rate dưới 80%: cả hai đã đổi trong 3 phút sau deploy, 34 phút trước lần OOM đầu tiên.
 - Canary theo dõi heap sau GC và hit rate, không chỉ tỉ lệ lỗi: 10 phút canary trông vẫn khỏe.
 - Giữ `HeapDumpOnOutOfMemoryError` và thư mục `/dumps` ghi được: heap dump chốt nguyên nhân trong 15 phút.
 

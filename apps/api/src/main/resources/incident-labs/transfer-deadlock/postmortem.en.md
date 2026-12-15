@@ -8,7 +8,7 @@ On Friday 04/12 (12:40–13:18 UTC, dinner time in Vietnam) the new "Split evenl
 | --- | --- |
 | 20/11 | Settlement worker gets a "retry 3 times on CannotAcquireLockException" patch; at 25% rollout it hides 2–5 deadlocks a day |
 | 12:30 | Flag `group-settle-up` goes from 25% to 100% |
-| 12:31–12:40 | First deadlocks; the worker retries them, only WARN lines |
+| 12:31–12:40 | First deadlocks: each one is a 500 from wallet-service, but the worker's retries still succeed, so no group fails yet |
 | 12:41 | Dinner peak: settle-up reaches ~57 requests/s, deadlocks climb to ~540/min, 5xx to 3.7% |
 | 12:47 | Alert TransferHighErrorRate (SEV2) fires at 3.7% |
 | 12:50 | On-call acknowledges INC-2418 |
