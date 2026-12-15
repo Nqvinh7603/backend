@@ -117,6 +117,18 @@ class AwsGraderTest {
 	}
 
 	@Test
+	void givenWholeRulesAsJson_whenEveryRuleMustBeTcp443_thenOtherProtocolsAndRangesFail() {
+		AwsLab.Check tcp443 = check(1, "", AwsLab.Op.ALL_MATCH,
+				"^(?=.*\"IpProtocol\":\"tcp\")(?=.*\"FromPort\":443[,}])(?=.*\"ToPort\":443[,}])");
+		String ok = "{\"IpProtocol\":\"tcp\",\"FromPort\":443,\"ToPort\":443,\"IpRanges\":[{\"CidrIp\":\"0.0.0.0/0\"}]}";
+		assertThat(passes(tcp443, run(0, 0, "[" + ok + "]"))).isTrue();
+		assertThat(passes(tcp443, run(0, 0, "[" + ok + ",{\"IpProtocol\":\"udp\",\"FromPort\":443,\"ToPort\":443}]"))).isFalse();
+		assertThat(passes(tcp443, run(0, 0, "[" + ok + ",{\"IpProtocol\":\"-1\",\"IpRanges\":[]}]"))).isFalse();
+		assertThat(passes(tcp443, run(0, 0, "[{\"IpProtocol\":\"tcp\",\"FromPort\":443,\"ToPort\":4430}]"))).isFalse();
+		assertThat(passes(tcp443, run(0, 0, "[]"))).isFalse();
+	}
+
+	@Test
 	void givenNoRouteTable_whenPrivateSubnetMustNotRouteToIgw_thenAnEmptyAnswerPasses() {
 		assertThat(passes(check(1, "GatewayId", AwsLab.Op.NONE_MATCH, "^igw-"), run(0, 0, "[]"))).isTrue();
 		assertThat(passes(check(1, "GatewayId", AwsLab.Op.NONE_MATCH, "^igw-"),
