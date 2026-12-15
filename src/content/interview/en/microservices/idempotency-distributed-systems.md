@@ -53,7 +53,7 @@ if (!repo.existsByRequestId(id)) repo.save(order); // both requests see "not the
 ```
 
 - Only a **unique constraint** (`UNIQUE (user_id, request_id)`) blocks the second copy when two requests arrive together.
-- Catch `DuplicateKeyException` and **return the earlier result**.
+- Catch `DataIntegrityViolationException` and **return the earlier result**.
 
 ## 3. Can a distributed lock replace it?
 

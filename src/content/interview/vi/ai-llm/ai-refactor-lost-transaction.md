@@ -48,7 +48,7 @@ public void importOrders(List<Order> orders) {
 @Transactional public void saveAll(List<Order> orders) { ... }
 ```
 
-Chi tiết ở [Cạm bẫy của @Transactional](/interview/transactions/transactional-self-invocation-rollback-rules/).
+Chi tiết ở [Cạm bẫy của @Transactional](https://steelreed.com/interview/transactions/transactional-self-invocation-rollback-rules/).
 
 ## 2. Chứng minh bằng test thế nào?
 

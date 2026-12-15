@@ -46,7 +46,7 @@ Like handing out flyers: each person takes an area and writes their name on a bo
 ## 2. How does a worker claim a chunk?
 
 ```sql
-UPDATE chunk SET owner = :me, lease_until = now() + interval '5 min'
+UPDATE chunk SET status = 'RUNNING', owner = :me, lease_until = now() + interval '5 min'
 WHERE id = (SELECT id FROM chunk WHERE status = 'PENDING'
               OR (status = 'RUNNING' AND lease_until < now())
             ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)

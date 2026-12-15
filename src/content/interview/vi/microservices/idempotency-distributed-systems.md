@@ -53,7 +53,7 @@ if (!repo.existsByRequestId(id)) repo.save(order); // hai request cùng thấy "
 ```
 
 - Chỉ **unique constraint** (`UNIQUE (user_id, request_id)`) mới chặn được bản thứ hai khi hai request tới cùng lúc.
-- Bắt `DuplicateKeyException` rồi **trả kết quả cũ**.
+- Bắt `DataIntegrityViolationException` rồi **trả kết quả cũ**.
 
 ## 3. Distributed lock có thay được không?
 

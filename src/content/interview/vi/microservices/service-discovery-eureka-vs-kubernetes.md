@@ -58,7 +58,7 @@ Thiếu `@LoadBalanced` thì `order-service` bị tra DNS như hostname thườn
 
 ## 3. Trên Kubernetes thì sao?
 
-**Service + DNS** đã tìm và chia tải; **readiness probe** gỡ pod lỗi gần như ngay. Thêm Eureka chỉ tạo hai danh bạ dễ lệch nhau. Eureka còn đáng khi trộn VM với cluster.
+**Service + DNS** đã tìm và chia tải; **readiness probe** gỡ pod lỗi sau vài lần probe trượt (cỡ chục giây). Thêm Eureka chỉ tạo hai danh bạ dễ lệch nhau. Eureka còn đáng khi trộn VM với cluster.
 
 ## Câu hỏi nối tiếp
 

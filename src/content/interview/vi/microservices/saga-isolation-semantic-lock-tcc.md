@@ -50,9 +50,9 @@ Nâng isolation level từng DB không giúp được: trạng thái dở dang n
 ## 2. TCC hoạt động thế nào?
 
 ```text
-Try:     frozen = frozen + 100        // giữ chỗ, chưa trừ thật
-Confirm: available -= 100, frozen -= 100
-Cancel:  frozen -= 100
+Try:     available -= 100, frozen += 100   // chỉ khi available >= 100
+Confirm: frozen -= 100                     // trừ thật
+Cancel:  frozen -= 100, available += 100   // nhả phần giữ
 ```
 
 Người khác **không thấy tiền "đã trừ rồi hoàn"**, chỉ thấy phần bị giữ.

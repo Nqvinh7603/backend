@@ -51,8 +51,10 @@ Like finding a library book: ask for the exact call number and the catalogue fin
 BM25 can be 0–25, cosine only 0–1; adding them lets one side dominate. RRF uses only **ranks**, so no normalization is needed:
 
 ```sql
--- each branch takes its top 50, then merge
-SELECT id, SUM(1.0 / (60 + rank)) AS score FROM (fts UNION ALL vec) GROUP BY id ORDER BY score DESC LIMIT 10;
+-- fts, vec: two CTEs, each the top 50 (id, rank) of one branch
+SELECT id, SUM(1.0 / (60 + rank)) AS score
+FROM (SELECT id, rank FROM fts UNION ALL SELECT id, rank FROM vec) t
+GROUP BY id ORDER BY score DESC LIMIT 10;
 ```
 
 ## 3. How do you do it right?
