@@ -117,7 +117,7 @@ Ngôn ngữ khác: OpenAI Agents SDK và LangChain có "context" cục bộ tư�
 - `tool_call_id` do model sinh, đổi mỗi lần hội thoại được gửi lại, nên không dùng làm idempotency key. Khoá phải đến từ **nghiệp vụ**: unique `(order_id)` trên bảng `refund_proposal` với điều kiện `status = 'PENDING'`, gọi lại thì trả đề xuất đang chờ.
 - Spring AI chạy cả vòng: model trả `tool_calls`, framework chạy tool, gửi kết quả lại, lặp tới khi model trả lời không kèm tool. Có giới hạn số lượt mỗi tool và tổng; hạ thấp cho tool đắt.
 - Lỗi hạ tầng (timeout, 5xx) nên ném exception dừng vòng, không trả `{"error": ...}` về cho model thử tiếp.
-- **MCP** (Model Context Protocol) chuẩn hoá cách phơi tool cho nhiều client AI; quy tắc trên không đổi: xác thực người gọi, quyền hẹp, idempotency.
+- **MCP** (Model Context Protocol) chuẩn hoá cách cung cấp tool cho nhiều client AI; quy tắc trên không đổi: xác thực người gọi, quyền hẹp, idempotency.
 - **Audit** mỗi lần gọi: `user_id`, tên tool, tham số đã kiểm, kết quả, id response của model, thời điểm. **Hạn mức** nghiệp vụ: số đề xuất mỗi khách mỗi ngày, tổng tiền mỗi giờ.
 ::::
 

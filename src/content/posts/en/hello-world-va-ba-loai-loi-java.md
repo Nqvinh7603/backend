@@ -62,7 +62,7 @@ The later an error is found, the more it costs. A **logic error** never reports 
 | Logic | Never | Integer division in an average |
 
 ### Integer division and int overflow
-Two `int`s divide as **integer division**, dropping the fraction. An `int * int` past 32 bits **wraps to negative** without a word.
+Two `int`s divide as **integer division**, dropping the fraction. An `int * int` past 32 bits **wraps around** (often to a negative number) without a word.
 
 ```java
 int a = 7 / 2;        // 3

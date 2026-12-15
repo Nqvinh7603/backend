@@ -60,7 +60,7 @@ flowchart TD
 ### Broadcasting to millions of devices
 Use **publish/subscribe** through a broker such as **MQTT** with topics and QoS; browsers speak MQTT over WebSocket. **QUIC** runs on UDP, so a lost packet blocks only one stream.
 
-- MQTT: switch on every IoT device at once
+- MQTT: one publish switches on every IoT device at once
 - Order book: snapshot with a sequence, then only diffs
 - Batch updates into roughly 100 ms ticks
 - QUIC retransmits its own packets; it underlies HTTP/3
@@ -108,7 +108,7 @@ Two different questions: which broker do backends talk through, and how does the
 | WebSocket | two way: chat, games, co-editing | you only receive; you don't want connection state |
 | MQTT | broadcasting to many weak devices, IoT | a few simple web clients |
 
-**SSE** is plain HTTP and browsers reconnect on their own; **WebSocket** handles heartbeats, auth and reconnects itself. A **gateway** layer only holds connections, listens to Kafka or Redis pub/sub and pushes to the right client.
+**SSE** is plain HTTP and browsers reconnect on their own; with **WebSocket** you handle heartbeats, auth and reconnects yourself. A **gateway** layer only holds connections, listens to Kafka or Redis pub/sub and pushes to the right client.
 
 ### 2.1 Case study: payment fraud detection
 

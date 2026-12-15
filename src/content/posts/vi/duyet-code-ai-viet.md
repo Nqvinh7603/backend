@@ -167,7 +167,7 @@ Deploy cuốn chiếu bắt đầu. 4 phút đầu, 50% request lỗi 500 với 
 
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán:** migration không tương thích ngược. Nó chạy khi pod mới đầu tiên khởi động, còn pod cũ vẫn đọc cột `phone`.
-- **15 phút:** rollback app không cứu được vì cột đã đổi tên. Đẩy cho deploy xong, hoặc thêm lại cột `phone` bằng migration bù nếu phải quay về bản cũ.
+- **15 phút:** rollback app không cứu được vì cột đã đổi tên. Cho deploy chạy xong, hoặc thêm lại cột `phone` bằng migration bù nếu phải quay về bản cũ.
 - **Sửa gốc:** **expand and contract** qua nhiều lần deploy: thêm cột mới, ghi cả hai, chuyển dữ liệu, đổi chỗ đọc, cuối cùng mới xoá cột cũ. Thêm lint migration chặn `RENAME COLUMN`, `DROP COLUMN` chưa có nhãn duyệt.
 ::::
 

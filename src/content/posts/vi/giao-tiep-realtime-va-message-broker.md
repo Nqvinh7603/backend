@@ -60,7 +60,7 @@ flowchart TD
 ### Phát tới hàng triệu thiết bị
 Dùng **publish/subscribe** qua broker như **MQTT** với topic và QoS; trình duyệt nói MQTT qua WebSocket. **QUIC** chạy trên UDP, mất một gói chỉ chặn đúng một stream.
 
-- MQTT: bật mọi thiết bị IoT một lúc
+- MQTT: một lệnh publish bật mọi thiết bị IoT cùng lúc
 - Order book: snapshot kèm sequence, sau đó chỉ gửi diff
 - Gộp cập nhật khoảng 100 ms một nhịp
 - QUIC tự gửi lại gói của nó, nền của HTTP/3
@@ -108,7 +108,7 @@ Hai câu hỏi khác nhau: backend nói với nhau qua broker nào, và server �
 | WebSocket | hai chiều: chat, game, soạn chung | chỉ cần nhận; không muốn giữ trạng thái kết nối |
 | MQTT | phát tới rất nhiều thiết bị yếu, IoT | vài client web đơn giản |
 
-**SSE** là HTTP thường, trình duyệt tự kết nối lại; **WebSocket** tự lo heartbeat, xác thực, kết nối lại. Lớp **gateway** chỉ giữ kết nối, nghe Kafka hay Redis pub/sub rồi đẩy đúng client.
+**SSE** là HTTP thường, trình duyệt tự kết nối lại; với **WebSocket** bạn phải tự lo heartbeat, xác thực, kết nối lại. Lớp **gateway** chỉ giữ kết nối, nghe Kafka hay Redis pub/sub rồi đẩy đúng client.
 
 ### 2.1 Case study: phát hiện gian lận thanh toán
 

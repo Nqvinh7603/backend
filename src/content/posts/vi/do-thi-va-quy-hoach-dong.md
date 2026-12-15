@@ -113,7 +113,7 @@ Nhận dạng tín hiệu trong đề trước, rồi mới chọn kỹ thuật.
 | BFS | ngắn nhất theo số cạnh | cạnh có trọng số khác nhau |
 | Dijkstra | trọng số không âm | có cạnh âm (dùng Bellman-Ford) |
 | DFS đệ quy | vùng nhỏ, phát hiện chu trình | lưới lớn: độ sâu bằng số ô, tràn stack |
-| Tham lam | có chứng minh (lịch không chồng, mệnh giá chuẩn) | chưa có phản ví dụ bị bác bỏ |
+| Tham lam | có chứng minh (lịch không chồng, mệnh giá chuẩn) | chưa chứng minh và chưa thử tìm phản ví dụ |
 
 ## 3. Trong Java
 

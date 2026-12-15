@@ -62,7 +62,7 @@ Lỗi càng phát hiện muộn càng đắt. **Lỗi logic** không bao giờ t
 | Logic | Không bao giờ | Chia nguyên khi tính trung bình |
 
 ### Chia nguyên và tràn int
-Hai `int` chia nhau là **chia nguyên**, cắt phần lẻ. `int * int` vượt 32 bit thì **quay vòng âm** mà không báo gì.
+Hai `int` chia nhau là **chia nguyên**, cắt phần lẻ. `int * int` vượt 32 bit thì **quay vòng** (thường ra số âm) mà không báo gì.
 
 ```java
 int a = 7 / 2;        // 3
@@ -91,7 +91,7 @@ Số nguyên và số thực xử lý chia cho 0 khác nhau. **`double`** không
 - Vì sao tích ra số âm? → `int` 32 bit tràn; dùng `long`.
 ### Lỗi thường gặp
 - Gõ `java Greeting.class`, nhận lỗi không tìm thấy class.
-- Viết `4 * (1 - 1/3 + 1/5)` và nhận ra 4.
+- Viết `4 * (1 - 1/3 + 1/5)` và nhận kết quả 4.
 - So hai `double` bằng `==` rồi thắc mắc kết quả sai.
 ::::
 

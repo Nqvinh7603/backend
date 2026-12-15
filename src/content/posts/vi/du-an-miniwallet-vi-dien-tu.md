@@ -152,7 +152,7 @@ Job hằng ngày lấy các kỳ `status = 'DUE' AND due_date <= hôm nay`, vớ
 2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`; 0 dòng nghĩa là lượt khác đã xử lý.
 3. Ví không đủ tiền thì giữ `DUE`; quá hạn thì chuyển `OVERDUE` và ghi phí trễ thành dòng sổ cái riêng.
 
-Khoá job (Quartz cluster, ShedLock) chỉ giảm chạy trùng; chống trừ hai lần là việc của key và update có điều kiện. BNPL thật là cho vay, cần pháp nhân và KYC; pet project chỉ dùng tiền giả.
+Khoá job (Quartz cluster, ShedLock) chỉ giảm chạy trùng; chống trừ hai lần là việc của key và update có điều kiện. BNPL thật là cho vay, cần giấy phép và KYC; pet project chỉ dùng tiền giả.
 ::::
 
 ## 4. Làm việc với AI
