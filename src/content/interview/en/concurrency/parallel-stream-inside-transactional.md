@@ -25,7 +25,7 @@ Spring keeps the transaction in a **ThreadLocal** of the calling thread. `parall
 | What you need | Calling thread | `parallelStream` thread |
 | --- | --- | --- |
 | Transaction | yes | no |
-| Persistence context, lazy load | yes | no (`LazyInitializationException`) |
+| Persistence context, lazy load | yes | unsafe: the `Session` is not thread-safe |
 | `SecurityContext`, MDC | yes | no |
 
 **3 points to say:**
@@ -39,7 +39,7 @@ Spring keeps the transaction in a **ThreadLocal** of the calling thread. `parall
 Like handing work to people outside your company: they can do it, but they did not sign your contract, and cancelling the contract does not undo their part.
 
 - One element fails halfway: work already written on other threads **does not roll back**.
-- Touching a lazy relation in the lambda: `LazyInitializationException`.
+- Touching a lazy relation in the lambda: several threads share one `Session`, so it fails randomly; an entity loaded on that thread gives `LazyInitializationException`.
 - The common pool is shared by the whole JVM: one heavy job slows every other `parallelStream`.
 
 ## 2. How do you rewrite it?
@@ -59,6 +59,6 @@ If you truly need parallelism: split the list into chunks, one transaction per c
 
 ## Follow-up questions
 
-- **Does `@Async` have the same problem?** Yes, see [@Async pitfalls](/en/interview/concurrency/spring-async-pitfalls/).
+- **Does `@Async` have the same problem?** Yes, see [@Async pitfalls](https://steelreed.com/en/interview/concurrency/spring-async-pitfalls/).
 - **What about virtual threads?** Still a different thread; the transaction does not follow.
 - **Trap:** "More threads means faster." Extra threads are still capped by the database connection pool, often just 10.

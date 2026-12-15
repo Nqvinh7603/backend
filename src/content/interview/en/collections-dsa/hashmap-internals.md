@@ -26,14 +26,14 @@ quiz:
 flowchart TD
   K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 5"]
   B --> L["list: cat → dog"]
-  L -->|"≥ 8 nodes, table ≥ 64"| T["red-black tree"]
+  L -->|"over 8 nodes, table ≥ 64"| T["red-black tree"]
   K -->|"size > 0.75 × capacity"| R["double the table"]
 ```
 
 **3 points to say:**
 
 1. Index = `hash & (n - 1)`, n is a power of 2.
-2. A bucket of 8+ nodes becomes a tree.
+2. A bucket longer than 8 nodes becomes a tree.
 3. Past 0.75 × capacity the table doubles.
 
 ## 1. What steps does `put` take?
@@ -50,12 +50,12 @@ Threshold = capacity × 0.75. By default 16 × 0.75 = 12: adding the 13th entry 
 
 ```java
 new HashMap<>(16);                // resizes at the 13th entry
-new HashMap<>(2_000);             // known size: allocate up front, avoid resizes
+HashMap.newHashMap(2_000);        // Java 19+: room for 2,000 entries, no resize
 ```
 
 ## 3. What if every key has the same `hashCode`?
 
-They all land in one bucket. Since Java 8 a bucket of 8+ nodes (with a table ≥ 64) becomes a red-black tree, so the worst case is O(log n) instead of O(n).
+They all land in one bucket. Since Java 8 a bucket that grows past 8 nodes (with a table ≥ 64; smaller tables resize instead) becomes a red-black tree, so the worst case is O(log n) instead of O(n).
 
 ## Follow-up questions
 

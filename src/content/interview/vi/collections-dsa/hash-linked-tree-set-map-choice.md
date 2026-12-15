@@ -58,7 +58,7 @@ byTime.floorKey(LocalTime.of(9, 30));                     // khoá gần nhất 
 
 ## 3. Giao hai danh sách cho nhanh?
 
-Đưa một danh sách vào `HashSet`, rồi `retainAll`: O(n + m) thay vì O(n × m) khi lồng hai vòng lặp.
+Đưa một danh sách vào `HashSet`, rồi `list.retainAll(set)` trên danh sách kia: O(n + m) thay vì O(n × m). Gọi ngược `set.retainAll(list)` vẫn là O(n × m).
 
 ## Câu hỏi nối tiếp
 
