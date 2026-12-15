@@ -193,6 +193,7 @@ AI tạo đủ package `domain`, `application`, `adapter`, mô tả "đã theo c
 
 ```java
 @Service
+@RequiredArgsConstructor
 public class ApplyDiscountService {
     private final JpaCouponRepository coupons;     // Spring Data, package adapter.persistence
     public BigDecimal apply(String code, BigDecimal total) {

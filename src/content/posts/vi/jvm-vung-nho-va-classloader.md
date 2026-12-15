@@ -152,8 +152,8 @@ public class Booking {
 }
 
 // Rò loader khi redeploy: thread của JDK giữ class của app
-static final ThreadLocal<Formatter> FMT = ThreadLocal.withInitial(Formatter::new);
-// Thread của Tomcat sống qua redeploy -> giữ Formatter -> giữ loader cũ -> metaspace không giảm
+static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // PriceFormatter: class của app
+// Thread của Tomcat sống qua redeploy -> giữ PriceFormatter -> giữ loader cũ -> metaspace không giảm
 // Sửa: FMT.remove() trong finally của mỗi request, hoặc không dùng ThreadLocal cho class của app
 ```
 

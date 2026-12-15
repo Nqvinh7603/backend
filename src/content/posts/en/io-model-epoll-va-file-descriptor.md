@@ -108,6 +108,7 @@ A network read has two phases: waiting for data to reach the kernel, then copyin
 | Blocking | blocks the thread | `InputStream.read()`, JDBC |
 | Non-blocking | returns `EAGAIN` at once, you ask again | sockets with `O_NONBLOCK` |
 | Multiplexing | one thread waits on **many** fds in `epoll_wait` | Java NIO, Netty, Nginx, Redis |
+| Signal-driven | the kernel sends `SIGIO` when data is ready; the copy still blocks | rare, mostly UDP |
 | Asynchronous | the kernel notifies after copying | `io_uring`, Windows IOCP |
 
 `select` and `poll` scan all N fds every time (O(N)); **epoll** registers once with `epoll_ctl` and returns only ready fds. macOS uses `kqueue`.

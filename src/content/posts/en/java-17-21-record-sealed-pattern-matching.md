@@ -189,7 +189,7 @@ static int toStatus(PaymentResult r) {
 Specific cases (`when`) go before general ones; `null` still throws `NullPointerException` unless there's a `case null ->`. C# has records and switch expressions but only warns on missing branches.
 
 ::::deep[Polymorphic JSON and Java 21–25 features worth using]
-- Polymorphic JSON with sealed types needs `@JsonTypeInfo(use = Id.NAME, property = "type")`. Jackson 2 also needs `@JsonSubTypes`, or reading throws `InvalidTypeIdException`; Jackson 3 (Spring Boot 4) reads `permits` itself. In both, a top-level `List<PaymentResult>` **loses** `type` due to type erasure: wrap it in `record Page(List<PaymentResult> items)` or use `writerFor(new TypeReference<List<PaymentResult>>() {})`.
+- Polymorphic JSON with sealed types needs `@JsonTypeInfo(use = Id.NAME, property = "type")`. Jackson 2 also needs `@JsonSubTypes`, or reading throws `InvalidTypeIdException`; Jackson 3 (Spring Boot 4) reads `permits` itself. In both, a top-level `List<PaymentResult>` passed straight to `ObjectMapper` **loses** `type` due to type erasure: wrap it in `record Page(List<PaymentResult> items)` or use `writerFor(new TypeReference<List<PaymentResult>>() {})`.
 - **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` instead of `list.get(list.size() - 1)`.
 - **Text blocks** (15) for SQL and JSON in tests; **helpful NPEs** (14) name the null variable.
 - **Flexible constructors** (25): validate arguments before `super(...)`, without using `this`.
@@ -233,12 +233,12 @@ Fix: drop `default` and write all four cases. When a subtype is added later, the
 
 ### Exercise 2: Read a lost-type JSON incident
 
-After moving results to sealed types, `GET /payments` returns `[{"txId":"t1","charged":...}]` and the Kotlin client reports `missing type id property 'type'`. `GET /payments/{id}` still includes `"type":"Approved"`. Diagnose and fix.
+After moving results to sealed types, `GET /payments` returns `[{"txId":"t1","charged":...}]` and the Kotlin client reports `missing type id property 'type'`. `GET /payments/{id}` still includes `"type":"Approved"`. The list handler builds its body with `objectMapper.writeValueAsString(results)` so it can cache the JSON. Diagnose and fix.
 
 ::::deep[Solution to Exercise 2]
-**Diagnosis:** the controller returns `List<PaymentResult>`. Due to type erasure, Jackson sees only `List<Object>` at top level and doesn't apply `@JsonTypeInfo` to each element. A single object has the static type `PaymentResult`, so it gets `type`.
+**Diagnosis:** `writeValueAsString(list)` only sees the runtime class `ArrayList`. Due to type erasure Jackson treats the elements as `Object` and doesn't apply `@JsonTypeInfo` to them. A single object's runtime class is `Approved`, which inherits the annotation, so it gets `type`. (A Spring MVC handler that returns `List<PaymentResult>` directly is fine: Spring passes the declared generic type to Jackson.)
 
-**Fix:** return `record PaymentPage(List<PaymentResult> items)`: the field has a full generic type, so Jackson sees `PaymentResult`. Add a test serialising a list and asserting each element has `type`. Changing the response shape is a breaking change: tell clients or version it.
+**Fix:** serialise with `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {})`, which keeps the response shape; or wrap the list in `record PaymentPage(List<PaymentResult> items)`, whose field has a full generic type (a breaking change for clients: tell them or version it). Add a test serialising a list and asserting each element has `type`.
 ::::
 
 ## Summary

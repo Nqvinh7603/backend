@@ -174,6 +174,7 @@ BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false khi đầy: báo quá tải thay vì OOM
 
 List<Integer> ids = new ArrayList<>(10_000);          // biết trước: không resize
+ids.add(42);
 ids.getLast();                                        // Java 21, thay ids.get(ids.size() - 1)
 ```
 

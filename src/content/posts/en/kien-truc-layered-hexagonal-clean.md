@@ -193,6 +193,7 @@ The AI created `domain`, `application` and `adapter` packages and says "this fol
 
 ```java
 @Service
+@RequiredArgsConstructor
 public class ApplyDiscountService {
     private final JpaCouponRepository coupons;     // Spring Data, in adapter.persistence
     public BigDecimal apply(String code, BigDecimal total) {

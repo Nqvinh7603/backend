@@ -174,6 +174,7 @@ BlockingQueue<Job> jobs = new ArrayBlockingQueue<>(1_000);
 jobs.offer(job, 100, TimeUnit.MILLISECONDS);          // false when full: report overload instead of OOM
 
 List<Integer> ids = new ArrayList<>(10_000);          // known size: no resizing
+ids.add(42);
 ids.getLast();                                        // Java 21, instead of ids.get(ids.size() - 1)
 ```
 
