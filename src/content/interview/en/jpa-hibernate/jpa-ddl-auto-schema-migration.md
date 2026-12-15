@@ -52,7 +52,7 @@ spring.jpa.hibernate.ddl-auto=validate
 spring.flyway.enabled=true
 ```
 
-Renaming a column on a big table without downtime: see [Schema changes during a zero-downtime deploy](/en/interview/devops/db-migration-during-rolling-deploy/).
+Renaming a column on a big table without downtime: see [Schema changes during a zero-downtime deploy](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## 3. What should table names avoid?
 

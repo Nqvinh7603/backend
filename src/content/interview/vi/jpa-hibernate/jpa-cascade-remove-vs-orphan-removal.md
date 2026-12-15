@@ -43,7 +43,7 @@ Giống đơn hàng và các dòng hàng: huỷ cả đơn thì dòng hàng mấ
 | Thao tác | REMOVE | orphanRemoval |
 |---|---|---|
 | `em.remove(order)` | xoá items | xoá items |
-| `order.getItems().remove(i)` | chỉ ngắt liên kết | DELETE item |
+| `order.getItems().remove(i)` | dòng item vẫn còn | DELETE item |
 | gán `new ArrayList<>()` | không xoá | lỗi "collection was no longer referenced" |
 
 ## 2. Vì sao gán collection mới lại lỗi?

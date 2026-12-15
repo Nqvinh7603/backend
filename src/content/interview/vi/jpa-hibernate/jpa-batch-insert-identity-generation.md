@@ -55,7 +55,7 @@ for (int i = 0; i < rows.size(); i++) {
 | `SEQUENCE`, `allocationSize = 50` | Có | một lần gọi lấy 50 id |
 | UUIDv7 sinh ở app | Có | tăng theo thời gian, index không bị phân mảnh |
 
-MySQL không có sequence: import lớn đi thẳng JDBC batch với `rewriteBatchedStatements=true`.
+MySQL không có sequence: import lớn đi thẳng JDBC batch với `rewriteBatchedStatements=true`. Insert xen kẽ nhiều loại entity thì thêm `hibernate.order_inserts=true`, không thì lô bị cắt vụn.
 
 ## 3. Nhanh tới mức nào?
 

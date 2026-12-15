@@ -59,7 +59,7 @@ Without this flag or an alias, the field gets `null` **with no error at all**.
 </resultMap>
 ```
 
-A JOIN returns many rows per user; `<id>` lets MyBatis merge them into one `User` with a `List<Order>`. Many-to-one relations use `<association>`.
+A JOIN returns many rows per user; `<id>` lets MyBatis merge them into one `User` with a `List<Order>`. Many-to-one relations use `<association>`. With a nested mapping the other columns are not auto-mapped: declare `<result>` or set `autoMapping="true"`.
 
 ## 3. Where does it usually go wrong?
 
