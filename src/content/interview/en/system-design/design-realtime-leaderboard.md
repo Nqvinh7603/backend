@@ -53,4 +53,5 @@ Like a tournament board where "what's my rank" means counting everyone above you
 
 - **Redis loses data?** Rebuild from the score table in the DB or from the event log.
 - **Does rank 5 million need to be exact?** No; "top 50%" is enough; exactness matters only near the top.
+- **Limits of the combined score?** Scores are doubles, exact only up to 2^53; adding points means recomputing the whole score and `ZADD`, not a plain `ZINCRBY`.
 - **Trap:** "Caching the `ORDER BY` result is enough." Scores change constantly, so the cache is stale at once.

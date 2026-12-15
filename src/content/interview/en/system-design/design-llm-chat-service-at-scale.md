@@ -55,7 +55,7 @@ Cut it: trim long history (summarise), **prompt caching** for the system part, a
 
 - Bounded queue; when full, return `429` with a retry time.
 - Paid plans first; the free plan can fall back to a cheaper model.
-- Provider errors: switch to a backup, see [provider outages](/en/interview/ai-llm/llm-provider-outage-fallback/).
+- Provider errors: switch to a backup, see [provider outages](https://steelreed.com/en/interview/ai-llm/llm-provider-outage-fallback/).
 
 ## Follow-up questions
 

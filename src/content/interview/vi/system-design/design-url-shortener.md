@@ -26,9 +26,10 @@ Hai API: `POST /links` tạo mã, `GET /{code}` redirect. Mã **7 ký tự Base6
 flowchart TD
   C["Client"] -->|"POST /links"| T["Cấp mã từ token range"]
   T --> DB["KV store<br/>code → long_url"]
-  C -->|"GET /code"| R["Redis cache-aside"]
-  R -->|"miss"| DB
-  R -->|"302 redirect"| C
+  C -->|"GET /code"| S["Service redirect"]
+  S -->|"tìm cache"| R["Redis cache-aside"]
+  S -->|"miss: đọc, rồi lưu cache"| DB
+  S -->|"302 redirect"| C
 ```
 
 

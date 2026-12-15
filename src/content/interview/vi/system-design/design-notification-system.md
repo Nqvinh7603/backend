@@ -27,7 +27,7 @@ flowchart TD
   S["Service nghiệp vụ"] --> A["Notification API<br/>dedup, tuỳ chọn, giới hạn"]
   A --> Q["Queue theo kênh, ưu tiên"]
   Q --> W["Worker gửi dưới quota"]
-  W -->|"thành công"| P["Nhà cung cấp"]
+  W -->|"gọi API"| P["Nhà cung cấp"]
   W -->|"hết lượt retry"| D["DLQ, alert"]
 ```
 

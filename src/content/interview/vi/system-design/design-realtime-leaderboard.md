@@ -53,4 +53,5 @@ Giống bảng điểm thi đấu: hỏi "tôi hạng mấy" mà phải đếm t
 
 - **Redis mất dữ liệu?** Dựng lại từ bảng điểm trong DB hoặc từ log sự kiện.
 - **Người hạng 5 triệu cần chính xác?** Không; hiện "top 50%" là đủ, chính xác chỉ cần ở top.
+- **Score gộp có giới hạn gì?** Score là double, chỉ chính xác tới 2^53; cộng điểm phải tính lại cả score rồi `ZADD`, không `ZINCRBY` thẳng.
 - **Bẫy:** "Cache kết quả `ORDER BY` là đủ." Điểm đổi liên tục, cache cũ ngay.

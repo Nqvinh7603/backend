@@ -59,6 +59,6 @@ ORDER BY run_at LIMIT 500 FOR UPDATE SKIP LOCKED;
 
 ## Follow-up questions
 
-- **GC pause longer than the lease?** Use a fencing token; see [leases and fencing](/en/interview/microservices/distributed-batch-job-lease-fencing/).
+- **GC pause longer than the lease?** Use a fencing token; see [leases and fencing](https://steelreed.com/en/interview/microservices/distributed-batch-job-lease-fencing/).
 - **How late is acceptable?** A reminder a few seconds late is fine; OTPs don't take this path.
 - **Trap:** "Kafka has delays built in." Kafka can't schedule single messages; you need a scheduling layer.

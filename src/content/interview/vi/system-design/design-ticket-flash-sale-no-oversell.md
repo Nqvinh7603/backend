@@ -46,7 +46,7 @@ Giống cửa hàng giảm giá: bảo vệ phát số, cho vào 500 người m�
 
 - **Redis**: Lua script kiểm tra còn vé rồi trừ, atomic (không bị chen giữa); hết thì báo ngay.
 - **DB**: `UPDATE show SET sold = sold + 1 WHERE id = ? AND sold < capacity`; 0 dòng là hết.
-- **Chọn ghế cụ thể**: xem [schema giữ ghế](/interview/data-modeling/flight-booking-schema-seat-inventory/).
+- **Chọn ghế cụ thể**: xem [schema giữ ghế](https://steelreed.com/interview/data-modeling/flight-booking-schema-seat-inventory/).
 
 ## 3. Giữ chỗ và thanh toán?
 

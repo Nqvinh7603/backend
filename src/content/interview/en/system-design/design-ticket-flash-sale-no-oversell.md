@@ -46,7 +46,7 @@ Like a big sale at a shop: the guard hands out numbers and lets in 500 people at
 
 - **Redis**: a Lua script checks stock and decrements atomically (nothing can run in between); sold out returns at once.
 - **DB**: `UPDATE show SET sold = sold + 1 WHERE id = ? AND sold < capacity`; 0 rows means sold out.
-- **Picking a specific seat**: see [the seat-hold schema](/en/interview/data-modeling/flight-booking-schema-seat-inventory/).
+- **Picking a specific seat**: see [the seat-hold schema](https://steelreed.com/en/interview/data-modeling/flight-booking-schema-seat-inventory/).
 
 ## 3. Holds and payment?
 
