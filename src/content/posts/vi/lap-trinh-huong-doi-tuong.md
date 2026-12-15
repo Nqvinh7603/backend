@@ -172,7 +172,7 @@ Ngôn ngữ khác: Go dùng chữ hoa/thường để export và hàm `NewOrder`
 - [ ] Không field `public` thay đổi được; field nào `final` được thì `final`.
 - [ ] Constructor kiểm tra invariant; không có object "hợp lệ sau khi gọi đủ setter".
 - [ ] Trạng thái có quy tắc (số dư, trạng thái đơn) không có setter.
-- [ ] Không `static` thay đổi được trong bean Spring: `grep -n "static [^f].*=" src/main`.
+- [ ] Không `static` thay đổi được trong bean Spring: `grep -rn "static [^f].*=" src/main`.
 - [ ] Constructor rỗng chỉ có khi JPA/Jackson cần, và để `protected`.
 
 ## 5. Bài tập
