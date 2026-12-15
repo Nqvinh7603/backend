@@ -26,14 +26,14 @@ quiz:
 flowchart TD
   K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 5"]
   B --> L["list: cat → dog"]
-  L -->|"≥ 8 node, table ≥ 64"| T["cây đỏ-đen"]
+  L -->|"quá 8 node, table ≥ 64"| T["cây đỏ-đen"]
   K -->|"size > 0,75 × capacity"| R["gấp đôi table"]
 ```
 
 **3 ý phải nói:**
 
 1. Index = `hash & (n - 1)`, n là lũy thừa của 2.
-2. Bucket dài từ 8 node thì thành cây.
+2. Bucket dài quá 8 node thì thành cây.
 3. Vượt 0,75 × capacity thì table gấp đôi.
 
 ## 1. `put` đi qua những bước nào?
@@ -50,12 +50,12 @@ Ngưỡng = capacity × 0,75. Mặc định 16 × 0,75 = 12: thêm entry thứ 1
 
 ```java
 new HashMap<>(16);                // resize khi có entry thứ 13
-new HashMap<>(2_000);             // biết trước size thì cấp trước, tránh resize
+HashMap.newHashMap(2_000);        // Java 19+: đủ chỗ cho 2.000 entry, không resize
 ```
 
 ## 3. Mọi key cùng `hashCode` thì sao?
 
-Tất cả rơi vào một bucket. Từ Java 8, bucket từ 8 node (khi table ≥ 64) đổi thành cây đỏ-đen, nên tệ nhất là O(log n) thay vì O(n).
+Tất cả rơi vào một bucket. Từ Java 8, bucket quá 8 node (khi table ≥ 64; nhỏ hơn thì resize) đổi thành cây đỏ-đen, nên tệ nhất là O(log n) thay vì O(n).
 
 ## Câu hỏi nối tiếp
 

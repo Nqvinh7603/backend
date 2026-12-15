@@ -61,5 +61,5 @@ Usually not: it shares `ForkJoinPool.commonPool()` with other parallel streams, 
 ## Follow-up questions
 
 - **What does `Collections.sort(list)` use?** It copies the list to an array and uses TimSort.
-- **Can quicksort hit O(n²)?** In theory; dual-pivot makes it very rare.
+- **Can quicksort hit O(n²)?** Plain quicksort can; the JDK's `Arrays.sort` now falls back to heap sort when recursion gets too deep, so it stays O(n log n).
 - **Trap:** "Java uses the same algorithm for every array." Primitives and objects use two different algorithms.

@@ -25,7 +25,7 @@ Spring giữ transaction trong **ThreadLocal** của thread đang gọi. `parall
 | Thứ cần có | Thread gọi | Thread của `parallelStream` |
 | --- | --- | --- |
 | Transaction | có | không |
-| Persistence context, lazy load | có | không (`LazyInitializationException`) |
+| Persistence context, lazy load | có | không an toàn: `Session` không thread-safe |
 | `SecurityContext`, MDC | có | không |
 
 **3 ý phải nói:**
@@ -39,7 +39,7 @@ Spring giữ transaction trong **ThreadLocal** của thread đang gọi. `parall
 Giống chia việc cho người ngoài công ty: họ làm được, nhưng không ký vào hợp đồng của bạn, huỷ hợp đồng không huỷ được phần họ đã làm.
 
 - Phần tử lỗi giữa chừng: phần đã ghi ở thread khác **không rollback**.
-- Đọc quan hệ lazy trong lambda: `LazyInitializationException`.
+- Đọc quan hệ lazy trong lambda: nhiều thread dùng chung một `Session`, lỗi thất thường; entity nạp ngay trong thread đó thì `LazyInitializationException`.
 - Common pool dùng chung cả JVM: một job nặng làm chậm mọi `parallelStream` khác.
 
 ## 2. Viết lại thế nào?
@@ -59,6 +59,6 @@ Thật sự cần song song: chia danh sách thành lô, mỗi lô một transac
 
 ## Câu hỏi nối tiếp
 
-- **`@Async` có cùng vấn đề?** Có, xem [Bẫy của @Async](/interview/concurrency/spring-async-pitfalls/).
+- **`@Async` có cùng vấn đề?** Có, xem [Bẫy của @Async](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
 - **Virtual thread thì sao?** Vẫn là thread khác, transaction không đi theo.
 - **Bẫy:** "Nhiều thread hơn thì nhanh hơn." Thêm thread vẫn bị giới hạn bởi pool connection database, thường chỉ 10.

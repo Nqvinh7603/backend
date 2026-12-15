@@ -58,7 +58,7 @@ byTime.floorKey(LocalTime.of(9, 30));                     // nearest key ≤ 9:3
 
 ## 3. Fast intersection of two lists?
 
-Put one list in a `HashSet`, then `retainAll`: O(n + m) instead of O(n × m) with two nested loops.
+Put one list in a `HashSet`, then call `list.retainAll(set)` on the other: O(n + m) instead of O(n × m). The reverse, `set.retainAll(list)`, is still O(n × m).
 
 ## Follow-up questions
 
