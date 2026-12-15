@@ -200,7 +200,7 @@ List<Order> orders = objectMapper.readValue(json, new TypeReference<List<Order>>
 Ngôn ngữ khác: C# giữ kiểu lúc chạy (`typeof(T)`); Kotlin dùng `inline fun <reified T>`; TypeScript xoá mọi kiểu, cần thư viện kiểm tra lúc chạy như Zod.
 
 ::::deep[Heap pollution và `Collections.checkedList`]
-**Heap pollution** là biến kiểu `List<String>` trỏ tới object không thật sự có kiểu đó; lỗi chỉ lộ ra sau, ở một cast do compiler chèn. Nguồn phổ biến: raw type và **varargs generic** (varargs là mảng mà không tạo được `T[]` thật).
+**Heap pollution** là biến kiểu `List<String>` trỏ tới object không thật sự có kiểu đó; lỗi chỉ lộ ra sau, ở một cast do compiler chèn. Nguồn phổ biến: raw type và **varargs generic** (varargs là mảng, mà mảng `T[]` thật thì không tạo được).
 
 ```java
 List<String> strings = new ArrayList<>();

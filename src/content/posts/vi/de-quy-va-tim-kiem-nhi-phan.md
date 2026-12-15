@@ -102,7 +102,7 @@ Bản dịch thẳng từ định nghĩa thường chậm hoặc có bug. Bản 
 
 ## 1. Vấn đề
 
-Hàm binary search tra giá chạy đúng ba năm, tới ngày bảng giá vượt 1,1 tỷ phần tử thì ném `ArrayIndexOutOfBoundsException` với index âm. Cùng tuần, hàm đệ quy duyệt cây comment ném `StackOverflowError` ở một thread sâu 100.000 tầng.
+Hàm binary search tra giá chạy đúng ba năm, tới ngày bảng giá vượt 1,1 tỷ phần tử thì ném `ArrayIndexOutOfBoundsException` với index âm. Cùng tuần, hàm đệ quy duyệt cây comment ném `StackOverflowError` ở một nhánh comment sâu 100.000 tầng.
 
 ## 2. Ý chính
 

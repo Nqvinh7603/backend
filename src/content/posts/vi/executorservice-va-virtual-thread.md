@@ -23,7 +23,7 @@ flowchart LR
 
 - `ThreadPoolExecutor`: đủ `core` → vào hàng đợi → hàng đợi **đầy** mới tạo thêm tới `max` → rồi mới reject.
 - `newFixedThreadPool` dùng hàng đợi không giới hạn: overload không bao giờ reject, chỉ OOM trong im lặng.
-- Số thread bị chặn bởi tài nguyên hẹp nhất phía sau (connection DB), không chỉ bởi số core.
+- Số thread bị giới hạn bởi tài nguyên hẹp nhất phía sau (connection DB), không chỉ bởi số core.
 - **Virtual thread** tăng throughput cho việc chờ I/O, không giảm latency; đừng pool, giới hạn bằng `Semaphore`.
 - Từ JDK 24, `synchronized` không còn ghim virtual thread; `ThreadLocal` vẫn phải `remove()` trong `finally`.
 
@@ -72,7 +72,7 @@ Thread do JVM quản lý, rẻ tới mức tạo hàng triệu. Chặn chờ I/O
 | 1.000 task `synchronized` chờ 100 ms, JDK 21, 10 core | 10.394 ms (pinning) |
 
 ### ThreadLocal trong pool
-Thread trong pool không chết sau mỗi task, nên giá trị không `remove()` sang **task kế tiếp**. `set` ở đâu thì `remove()` trong `finally` ở đó.
+Thread trong pool không chết sau mỗi task, nên giá trị không `remove()` sẽ rò sang **task kế tiếp**. `set` ở đâu thì `remove()` trong `finally` ở đó.
 
 ```java
 try {
@@ -87,11 +87,11 @@ try {
 - Đừng pool virtual thread; giới hạn bằng `Semaphore`.
 - Tách pool theo loại việc (bulkhead).
 - Java 24 gỡ pinning với `synchronized` (JEP 491).
-- Số thread bị chặn bởi tài nguyên hẹp nhất phía sau.
+- Số thread bị giới hạn bởi tài nguyên hẹp nhất phía sau.
 ### Điểm phỏng vấn
 - Khi nào pool tạo thêm thread vượt core? → Chỉ khi hàng đợi đã đầy.
 - Virtual thread có làm code nhanh hơn? → Không, chỉ tăng throughput cho việc chờ I/O.
-- Chọn số thread thế nào? → Công thức khởi đầu, chặn theo DB, đo dưới tải.
+- Chọn số thread thế nào? → Công thức khởi đầu, giới hạn theo DB, đo dưới tải.
 ### Lỗi thường gặp
 - `newFixedThreadPool`: hàng đợi không giới hạn, quá tải là OOM im lặng.
 - `submit()` không gọi `get()`: exception bị nuốt.
@@ -144,7 +144,7 @@ Mỗi executor phải trả lời ba câu: bao nhiêu việc chạy cùng lúc, 
 
 - **CPU bound**: ≈ số core.
 - **I/O bound**: ≈ core × (1 + chờ / tính). 8 core, chờ DB 40 ms, tính 10 ms: 40 thread.
-- Chặn bởi tài nguyên hẹp nhất: 200 thread, 20 connection DB thì 180 thread ngồi chờ.
+- Giới hạn bởi tài nguyên hẹp nhất: 200 thread, 20 connection DB thì 180 thread ngồi chờ.
 
 ### 2.2 Virtual thread khác gì?
 
@@ -233,7 +233,7 @@ JDK 21, máy 10 core, vừa bật `spring.threads.virtual.enabled=true`. Through
 ## Tóm tắt
 
 - Pool vượt `core` chỉ khi hàng đợi đầy; hàng đợi không giới hạn thì quá tải thành OOM.
-- Số thread chặn bởi tài nguyên hẹp nhất phía sau, không chỉ số core.
+- Số thread bị giới hạn bởi tài nguyên hẹp nhất phía sau, không chỉ số core.
 - Virtual thread cho việc chờ I/O; không pool, giới hạn bằng `Semaphore`.
 - `ThreadLocal` trong pool: `remove()` trong `finally`.
 

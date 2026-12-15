@@ -41,7 +41,7 @@ flowchart TD
 ```
 
 ### Cây Throwable
-Mọi thứ ném được đều là `Throwable`. **Checked** bị compiler bắt "catch hoặc khai báo `throws`"; **unchecked** thì không.
+Mọi thứ ném được đều là `Throwable`. **Checked** bị compiler buộc "catch hoặc khai báo `throws`"; **unchecked** thì không.
 
 | Nhánh | Loại | Ví dụ |
 | --- | --- | --- |
@@ -79,12 +79,12 @@ Ném khi method **không giữ được contract**; bọc lại thì luôn giữ
 - Bắt `InterruptedException` thì khôi phục cờ interrupt
 
 ### Ghi nhớ
-- Checked: compiler bắt catch hoặc khai báo; unchecked: không bắt buộc.
+- Checked: compiler buộc catch hoặc khai báo; unchecked: không bắt buộc.
 - Catch lớp con trước lớp cha.
 - Resource mở bằng try-with-resources, không đóng tay trong `finally`.
 - Bọc exception luôn kèm cause.
 ### Điểm phỏng vấn
-- Checked khác unchecked? → Checked bị compiler bắt catch hoặc `throws`.
+- Checked khác unchecked? → Checked bị compiler buộc catch hoặc `throws`.
 - `finally` có luôn chạy? → Gần như luôn, trừ `System.exit()`, JVM chết.
 - Exception tốn ở đâu? → Chụp stack trace lúc khởi tạo, tỉ lệ độ sâu stack.
 ### Lỗi thường gặp
@@ -254,5 +254,5 @@ Service chạy 6 giờ thì log chỉ còn `java.lang.NullPointerException` trơ
 | checked exception | /tʃɛkt/ | ngoại lệ được compiler kiểm tra | "Checked exceptions must be either caught or declared." |
 | swallow an exception | /ˈswɒloʊ/ | nuốt lỗi (bắt rồi bỏ qua) | "Swallowing exceptions hides bugs and makes incidents hard to debug." |
 | root cause | /ruːt kɔːz/ | nguyên nhân gốc | "Wrap the exception but keep the root cause so the stack trace stays complete." |
-| suppressed exception | /səˈprɛst/ | ngoại lệ bị nén | "try-with-resources attaches close failures as suppressed exceptions." |
+| suppressed exception | /səˈprɛst/ | ngoại lệ phụ, gắn kèm vào exception chính | "try-with-resources attaches close failures as suppressed exceptions." |
 | recover / recoverable | /rɪˈkʌvər/ | phục hồi / có thể phục hồi | "Use checked exceptions only for recoverable conditions." |

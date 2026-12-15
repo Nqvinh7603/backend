@@ -188,7 +188,7 @@ Server thêm `E_WALLET` vào `paymentMethod` lúc 10:00. Từ 10:02, crash rate 
 
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán:** thêm hằng vào response là breaking change với client đọc chặt.
-- **15 phút:** tắt giá trị mới bằng feature flag (trả lại `CARD` hoặc ẩn đơn ví), không cần rollback cả bản deploy.
+- **15 phút:** tắt giá trị mới bằng feature flag (ẩn đơn ví, hoặc server map sang giá trị client cũ đọc được), không cần rollback cả bản deploy.
 - **Sửa gốc:** client thêm `UNKNOWN` + `@JsonEnumDefaultValue`; tài liệu API ghi rõ enum có thể thêm giá trị; server chỉ bật giá trị mới khi tỉ lệ client đã nâng cấp đủ cao.
 ::::
 

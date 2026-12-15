@@ -113,7 +113,7 @@ Recognize the signal in the problem first, then choose the technique. For **DP**
 | BFS | shortest by edge count | edges have different weights |
 | Dijkstra | non-negative weights | negative edges (use Bellman-Ford) |
 | Recursive DFS | small regions, cycle detection | large grids: depth equals cell count, stack overflow |
-| Greedy | there's a proof (non-overlapping intervals, canonical coins) | no counterexample has been ruled out |
+| Greedy | there's a proof (non-overlapping intervals, canonical coins) | there is no proof and nobody has looked for a counterexample |
 
 ## 3. In Java
 
