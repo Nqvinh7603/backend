@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**AOT cache** lưu class đã nạp, đã link và profile từ **một lần chạy huấn luyện**. Lần sau JVM **khởi động nhanh hơn**, JIT vẫn chạy (JEP 483, 514).
+**AOT cache** lưu class đã nạp, đã link và profile từ **một lần chạy huấn luyện**. Lần sau JVM **khởi động nhanh hơn**, JIT vẫn chạy (JEP 483, 514, 515).
 
 ```mermaid
 flowchart TD

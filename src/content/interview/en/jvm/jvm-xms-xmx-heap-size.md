@@ -59,4 +59,4 @@ java -XX:MaxRAMPercentage=75 -jar app.jar  # container: heap ceiling = 75% of th
 
 - **How do you see the values in use?** `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize`, or `jcmd <pid> VM.flags` for a running app.
 - **Out of heap, so just raise Xmx?** Only if you are sure it is not a memory leak; with a leak, raising it only delays the error.
-- **Trap:** "Xmx 2 GB means the process uses at most 2 GB." The process is always bigger; see [Why is the JVM's RSS bigger than -Xmx?](/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- **Trap:** "Xmx 2 GB means the process uses at most 2 GB." The process is always bigger; see [Why is the JVM's RSS bigger than -Xmx?](https://steelreed.com/en/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).

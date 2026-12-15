@@ -50,7 +50,7 @@ Like cleaning a house: G1 sends everyone outside for a few minutes, ZGC cleans w
 | Pause | tens to hundreds of ms | usually under 1 ms |
 | CPU | good | about 5–15% more |
 | Heap size | a few GB to ~32 GB | up to many TB |
-| Enable | default | `-XX:+UseZGC` |
+| Enable | default when the JVM sees ≥ 2 CPUs and ≥ 1792 MB; below that, Serial | `-XX:+UseZGC` |
 
 G1 pauses grow with the amount of live objects it has to copy.
 

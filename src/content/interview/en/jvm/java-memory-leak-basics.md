@@ -65,5 +65,5 @@ Cache<String, User> cache = Caffeine.newBuilder()
 ## Follow-up questions
 
 - **Does raising `-Xmx` fix it?** No, it only delays the error; the heap still fills up, just later.
-- **How do you track a leak down in production?** See [The heap has room but you still get OutOfMemoryError: why?](/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+- **How do you track a leak down in production?** See [The heap has room but you still get OutOfMemoryError: why?](https://steelreed.com/en/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 - **Trap:** "High heap usage means a leak." Rising and then dropping after GC is normal; a leak is the level **after GC** rising forever.

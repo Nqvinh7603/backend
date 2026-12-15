@@ -43,7 +43,7 @@ flowchart TD
 
 Like tying a rope to a post: the post (a long-lived object) never leaves, so whatever is tied to it can't leave either.
 
-- **Non-static inner class**: always secretly holds `Outer.this`.
+- **Non-static inner class**: secretly holds `Outer.this` (since JDK 18 `javac` drops it when the class never uses the outer instance).
 - **Lambda**: holds what it uses; calling an instance method means holding `this`.
 - **Static nested class**: doesn't hold the outer object, so it's safer.
 

@@ -61,6 +61,6 @@ list.add(a);             // object 2 còn sống: a và list vẫn trỏ tới
 
 ## Câu hỏi nối tiếp
 
-- **GC có làm app dừng không?** Có, những đoạn ngắn gọi là stop-the-world (dừng mọi thread); xem thêm [GC xác định object nào là rác thế nào?](/interview/jvm/java-gc-reachability-generations-references/).
+- **GC có làm app dừng không?** Có, những đoạn ngắn gọi là stop-the-world (dừng mọi thread); xem thêm [GC xác định object nào là rác thế nào?](https://steelreed.com/interview/jvm/java-gc-reachability-generations-references/).
 - **Hai object trỏ vòng vào nhau có bị dọn không?** Có, nếu cả cụm không với tới từ GC root; Java không đếm tham chiếu.
 - **Bẫy:** "Gán `null` là object bị xoá ngay." Chỉ là đủ điều kiện; lúc nào dọn do JVM quyết.

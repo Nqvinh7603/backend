@@ -65,6 +65,6 @@ JPA needs **exactly one** `DataSource`. Two without a `@Primary` means the condi
 
 ## Follow-up questions
 
-- **Is `spring.factories` still used?** No, since Boot 3 only `AutoConfiguration.imports`.
+- **Is `spring.factories` still used?** Not for registering auto-configs: since Boot 3 only `AutoConfiguration.imports`; it still serves other things like `EnvironmentPostProcessor`.
 - **See why a bean was created?** `--debug` or `/actuator/conditions`.
 - **Trap:** "Auto-config is uncontrollable magic." It's just `@Configuration` with conditions.
