@@ -60,7 +60,7 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 | Routing | topic, key → partition | exchange: direct, topic, fanout, headers |
 | Thứ tự | trong một partition | trong một queue, một consumer |
 | Delay, priority | không có | TTL + DLX, priority queue |
-| Retry từng message | tự dựng (retry topic); share group của Kafka 4 (KIP-932) có ack từng record, vẫn không có delay | nack + DLX |
+| Retry từng message | tự dựng (retry topic); share group (KIP-932, production-ready từ Kafka 4.2) có ack từng record, vẫn không có delay | nack + DLX |
 | Throughput | hàng trăm nghìn msg/s một cụm nhỏ | hàng chục nghìn msg/s |
 
 ### 2.1 Tám tình huống thật

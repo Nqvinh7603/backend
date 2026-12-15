@@ -44,7 +44,7 @@ Like borrowing a room key: while you hold it (`PESSIMISTIC_WRITE`), anyone wanti
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; waits up to 2s where the DB supports it
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; PostgreSQL: Hibernate 7.1+ sets lock_timeout 2s, Hibernate 6 ignores it
 ```
 
 ## 2. Whom does `PESSIMISTIC_WRITE` block?
