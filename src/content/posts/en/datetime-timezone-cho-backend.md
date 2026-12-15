@@ -206,17 +206,17 @@ California is still on the previous day. An offset is the result of a rule at an
 
 ### Exercise 2: Review a check-in validation
 
-The AI wrote the code below for a homestay in Da Nang and says "tested". The server runs in UTC. Find two bugs, name tests that prove them, fix it.
+The AI wrote the code below for a homestay in Da Nang and says "tested". The server runs in UTC; `zone` is the homestay's `ZoneId`. Find two bugs, name tests that prove them, fix it.
 
 ```java
 if (req.checkIn().isBefore(LocalDate.now())) throw new InvalidDatesException();
-long nights = Duration.between(req.checkIn().atStartOfDay(), req.checkOut().atStartOfDay()).toHours() / 24;
+long nights = Duration.between(req.checkIn().atStartOfDay(zone), req.checkOut().atStartOfDay(zone)).toHours() / 24;
 ```
 
 ::::deep[Solution 2]
 - `LocalDate.now()` uses the server's date (UTC): from midnight to 7 a.m. Vietnam time, the server's "today" is still yesterday, so past check-in dates get accepted; in zones behind UTC it's the reverse, and today gets rejected. Fix: `LocalDate.now(clock.withZone(homestay.zone()))`.
 - Counting nights through `Duration` and hours: for a homestay in a DST zone, a 23-hour day makes `/ 24` lose a night. Fix: `ChronoUnit.DAYS.between(checkIn, checkOut)` on `LocalDate`.
-- Tests: `Clock.fixed(Instant.parse("2026-12-23T23:30:00Z"), UTC)` (6:30 a.m. Dec 24 in Vietnam) must reject a Dec 23 check-in and accept Dec 24; a `Europe/Paris` homestay from March 30 to April 1 must give 2 nights.
+- Tests: `Clock.fixed(Instant.parse("2026-12-23T23:30:00Z"), UTC)` (6:30 a.m. Dec 24 in Vietnam) must reject a Dec 23 check-in and accept Dec 24; a `Europe/Paris` homestay from March 30 to April 1, 2024 (a 23-hour day in between) must give 2 nights.
 ::::
 
 ## Summary

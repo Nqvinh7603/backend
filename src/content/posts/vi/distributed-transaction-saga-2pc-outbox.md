@@ -177,6 +177,7 @@ public Order place(PlaceOrder cmd) {
 }
 
 @Scheduled(fixedDelay = 500)
+@Transactional                                                           // khoá dòng giữ tới commit
 void relay() {
     for (OutboxEvent e : outbox.findUnsent(100)) {                       // FOR UPDATE SKIP LOCKED
         kafka.send("orders", e.aggregateId(), e.payload()).join();       // ít nhất một lần

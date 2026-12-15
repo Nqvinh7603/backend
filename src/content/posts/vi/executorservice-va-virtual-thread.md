@@ -69,7 +69,7 @@ Thread do JVM quản lý, rẻ tới mức tạo hàng triệu. Chặn chờ I/O
 | --- | --- |
 | Pool 200 platform thread | 50.210 ms |
 | Virtual thread mỗi task | 1.050 ms |
-| 1.000 task `synchronized`, JDK 21 | 10.394 ms (pinning) |
+| 1.000 task `synchronized` chờ 100 ms, JDK 21, 10 core | 10.394 ms (pinning) |
 
 ### ThreadLocal trong pool
 Thread trong pool không chết sau mỗi task, nên giá trị không `remove()` sang **task kế tiếp**. `set` ở đâu thì `remove()` trong `finally` ở đó.

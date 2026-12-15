@@ -69,7 +69,7 @@ JVM-managed threads, cheap enough to create millions. When one blocks on I/O, th
 | --- | --- |
 | Pool of 200 platform threads | 50,210 ms |
 | A virtual thread per task | 1,050 ms |
-| 1,000 `synchronized` tasks, JDK 21 | 10,394 ms (pinning) |
+| 1,000 `synchronized` tasks of 100 ms, JDK 21, 10 cores | 10,394 ms (pinning) |
 
 ### ThreadLocal in a pool
 Pool threads survive each task, so a value never `remove()`d leaks into **the next task**. Wherever you `set`, `remove()` in a `finally` right there.

@@ -83,10 +83,10 @@ interface DiscountPolicy {
 Spring inject mọi bean cùng interface thành **`List`**; service dựng `Map` theo key. `toUnmodifiableMap` ném lỗi khi trùng key, nên lỗi cấu hình lộ ra **lúc khởi động**.
 
 ```java
-public PricingService(List<DiscountPolicy> all) {
-  this.policies = all.stream().collect(
+public ShippingCalculator(List<FeeStrategy> all) {
+  this.strategies = all.stream().collect(
       Collectors.toUnmodifiableMap(
-          DiscountPolicy::code, p -> p));
+          FeeStrategy::carrier, s -> s));
 }
 // key lạ: ném IllegalArgumentException
 ```

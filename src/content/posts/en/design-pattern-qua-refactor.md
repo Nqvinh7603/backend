@@ -83,10 +83,10 @@ interface DiscountPolicy {
 Spring injects every bean of an interface as a **`List`**; the service builds a `Map` by key. `toUnmodifiableMap` throws on duplicate keys, so config mistakes show up **at startup**.
 
 ```java
-public PricingService(List<DiscountPolicy> all) {
-  this.policies = all.stream().collect(
+public ShippingCalculator(List<FeeStrategy> all) {
+  this.strategies = all.stream().collect(
       Collectors.toUnmodifiableMap(
-          DiscountPolicy::code, p -> p));
+          FeeStrategy::carrier, s -> s));
 }
 // unknown key: throw IllegalArgumentException
 ```
