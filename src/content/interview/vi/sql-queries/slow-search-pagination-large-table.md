@@ -50,7 +50,7 @@ Giống tìm chữ trong từ điển: tra theo chữ đầu thì nhanh, tìm ch
 
 ## 2. OFFSET lớn và câu đếm?
 
-- `OFFSET 200000` đọc rồi bỏ 200.000 dòng; **keyset** lọc theo dòng cuối trang trước. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](/interview/sql-queries/offset-vs-keyset-pagination/).
+- `OFFSET 200000` đọc rồi bỏ 200.000 dòng; **keyset** lọc theo dòng cuối trang trước. Chi tiết ở câu [OFFSET lớn chậm và thay bằng gì](https://steelreed.com/interview/sql-queries/offset-vs-keyset-pagination/).
 - Thay `COUNT(*)` bằng **`Slice`** (chỉ biết còn trang sau), hiện "hơn 10.000 kết quả", hoặc cache số đếm.
 
 ## Câu hỏi nối tiếp

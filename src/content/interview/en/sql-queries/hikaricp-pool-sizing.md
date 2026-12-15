@@ -55,7 +55,7 @@ PostgreSQL uses one process per connection; too many makes it **slower**, not fa
 
 ## 3. Too many pods?
 
-Put **PgBouncer** in front to funnel thousands of app connections into a few dozen DB connections. Transaction mode breaks session-bound features: session `SET`, advisory locks, `LISTEN/NOTIFY`, server-side prepared statements.
+Put **PgBouncer** in front to funnel thousands of app connections into a few dozen DB connections. Transaction mode breaks session-bound features: session `SET`, advisory locks, `LISTEN/NOTIFY`, server-side prepared statements (before PgBouncer 1.21).
 
 ## Follow-up questions
 

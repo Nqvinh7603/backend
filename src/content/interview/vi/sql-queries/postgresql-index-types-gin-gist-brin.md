@@ -62,6 +62,7 @@ CREATE INDEX ON events  USING brin (created_at);                -- bảng hàng 
 Unique chỉ chặn giá trị **bằng nhau**. GiST chặn **hai khoảng chồng nhau**, ví dụ hai lượt đặt cùng một phòng trùng giờ:
 
 ```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- để GiST so được room_id bằng =
 ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
 ```
 

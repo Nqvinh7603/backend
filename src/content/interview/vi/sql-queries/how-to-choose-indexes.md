@@ -55,7 +55,7 @@ CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (total);
 -- đọc sẵn đúng thứ tự, dừng sau 20 dòng, khỏi sắp xếp
 ```
 
-Chi tiết thứ tự cột xem câu [composite index và leftmost prefix](/interview/sql-queries/composite-index-leftmost-prefix/).
+Chi tiết thứ tự cột xem câu [composite index và leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/).
 
 ## 3. Cột nào không cần index riêng?
 
