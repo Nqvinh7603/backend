@@ -124,6 +124,8 @@ Cách đầu chỉ ghi một mẫu chậm mỗi lần stall (~0,1% số mẫu). 
 ## 3. Script mẫu (k6)
 
 ```javascript
+import http from 'k6/http';
+
 export const options = {
   scenarios: {
     peak: {

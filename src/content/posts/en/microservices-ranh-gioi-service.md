@@ -165,6 +165,7 @@ Kubernetes already provides discovery and load balancing, so you usually don't n
 
 ```yaml
 # Spring Cloud Gateway: strangler fig for the User module
+# Gateway 4.3+ (Spring Cloud 2025.0): the prefix is spring.cloud.gateway.server.webflux.routes
 spring.cloud.gateway.routes:
   - id: users-v2
     uri: http://user-service            # new service, gradually takes traffic

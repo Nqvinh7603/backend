@@ -165,6 +165,7 @@ Kubernetes có sẵn discovery và load balancing, nên thường không cần E
 
 ```yaml
 # Spring Cloud Gateway: strangler fig cho module User
+# Gateway 4.3+ (Spring Cloud 2025.0): prefix là spring.cloud.gateway.server.webflux.routes
 spring.cloud.gateway.routes:
   - id: users-v2
     uri: http://user-service            # service mới, nhận dần traffic

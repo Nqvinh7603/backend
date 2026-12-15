@@ -147,7 +147,7 @@ public BookingResponse create(long userId, String idemKey, CreateBookingRequest 
 }
 ```
 
-Two requests with the same key arriving together both miss the old booking via `findBy...`; the second violates `UNIQUE`, so catch `DataIntegrityViolationException` and return the existing booking. Money is `BigDecimal`, compared with `compareTo` (`2.0` doesn't `equals` `2.00`).
+Two requests with the same key arriving together both miss the old booking via `findBy...`; the second violates `UNIQUE`, so catch `DataIntegrityViolationException` **outside** `create` (its transaction is already rollback-only, which also returns the nights it took) and read the existing booking in a new transaction. Money is `BigDecimal`, compared with `compareTo` (`2.0` doesn't `equals` `2.00`).
 
 ::::deep[Testing strategy]
 - **Unit**: `PricingService` (nightly prices, fees, coupons, rounding), booking status rules.

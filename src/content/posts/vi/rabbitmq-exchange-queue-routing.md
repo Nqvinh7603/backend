@@ -92,6 +92,7 @@ Spring AMQP khai báo exchange, queue, binding dạng bean; app khởi động l
     return BindingBuilder.bind(billing()).to(orders()).with("order.paid.*");
 }
 
+// cần spring.rabbitmq.publisher-returns: true, thiếu thì returns callback không bao giờ chạy
 rabbit.setMandatory(true);                      // không route được thì trả về, không bỏ im lặng
 rabbit.setReturnsCallback(r -> log.warn("unroutable {}", r.getRoutingKey()));
 rabbit.convertAndSend("orders", "order.paid.vn", event);   // → billing
@@ -109,7 +110,7 @@ Ngôn ngữ khác: Go `amqp091-go`; Node.js `amqplib`; cùng mô hình exchange/
 - [ ] Mỗi service nhận đủ event có queue riêng, không dùng chung queue.
 - [ ] Binding key topic đúng số từ: `*` hay `#`.
 - [ ] Queue dữ liệu quan trọng là quorum, không phải classic.
-- [ ] Có `mandatory` + returns callback hoặc alternate exchange.
+- [ ] Có `mandatory` + `publisher-returns: true` + returns callback, hoặc alternate exchange.
 - [ ] Bật publisher confirm (`publisher-confirm-type: correlated`).
 
 ## 5. Bài tập
