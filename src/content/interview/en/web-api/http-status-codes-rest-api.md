@@ -69,6 +69,6 @@ ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest 
 
 ## Follow-up questions
 
-- **Someone else's order: `403` or `404`?** `404`, so you don't reveal it exists.
+- **Someone else's order: `403` or `404`?** `403` is the literal answer; return `404` when you don't want to reveal it exists.
 - **What does a second DELETE return?** `404` or `204`, as long as it's documented.
 - **Trap:** "Return `200` with `"success": false` for every error." It breaks retries, caching and status-based alerts.

@@ -37,7 +37,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Failover: JVM nhớ IP cũ.
+1. Failover: pool và cache DNS giữ IP cũ.
 2. Sau đêm rảnh: TCP gửi lại ~15 phút.
 3. Socket timeout, `maxLifetime` ngắn.
 
@@ -45,7 +45,7 @@ flowchart TD
 
 Giống chuyển nhà mà danh bạ vẫn ghi số cũ: gọi mãi không ai nghe.
 
-- **JVM cache DNS**: tên host đã trỏ sang IP mới nhưng JVM vẫn nhớ IP cũ (đặt `networkaddress.cache.ttl` khoảng 5–30 giây).
+- **JVM cache DNS**: tên host đã trỏ sang IP mới nhưng JVM còn nhớ IP cũ (mặc định 30 giây; chỉnh bằng `networkaddress.cache.ttl`).
 - **Pool giữ connection cũ**, chỉ phát hiện lỗi khi chạm timeout.
 - **Database cũ có thể thành chỉ-đọc**: lỗi ghi kéo dài.
 

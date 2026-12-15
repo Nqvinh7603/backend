@@ -45,7 +45,7 @@ Like changing your house locks: every old key stops working, without collecting 
 - Bump the user's `token_version`; access tokens with the old version are rejected at once.
 
 ```java
-if (jwt.getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
+if (jwt.<Long>getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
 ```
 
 ## 2. How do the options compare?

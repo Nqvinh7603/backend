@@ -15,7 +15,7 @@ quiz:
     - "Có salt thì giải mã ngược được SHA-256"
     - "Không còn điểm yếu, salt đã đủ chống brute force"
   answer: 0
-  why: "Salt chống rainbow table nhưng không làm việc đoán chậm đi. Cần hàm chậm, memory-hard như Argon2id hoặc bcrypt; hash là một chiều nên không có chuyện giải mã ngược."
+  why: "Salt chống rainbow table nhưng không làm việc đoán chậm đi. Cần hàm chậm như bcrypt, tốt hơn là memory-hard như Argon2id; hash là một chiều nên không có chuyện giải mã ngược."
 ---
 
 ## Trả lời ngắn
@@ -60,4 +60,5 @@ encoder.matches(raw, stored);              // tiền tố {id} cho biết thuậ
 
 - **Hệ đang lưu MD5 thì nâng cấp sao?** Khi user đăng nhập đúng, hash lại bằng Argon2id và lưu đè.
 - **bcrypt có giới hạn gì?** Chỉ dùng 72 byte đầu của mật khẩu.
+- **Tham số bao nhiêu?** OWASP: Argon2id tối thiểu 19 MiB, 2 vòng, 1 luồng; bcrypt cost từ 10. Tăng dần theo phần cứng.
 - **Bẫy:** "SHA-256 có salt là đủ." Salt không làm việc đoán chậm đi; cần hàm chậm.

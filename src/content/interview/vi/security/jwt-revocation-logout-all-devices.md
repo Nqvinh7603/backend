@@ -45,7 +45,7 @@ Giống đổi khoá nhà: chìa cũ ai đang giữ cũng hết mở được, k
 - Tăng `token_version` của user; access token mang version cũ bị từ chối ngay.
 
 ```java
-if (jwt.getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
+if (jwt.<Long>getClaim("ver") < userRepo.tokenVersion(userId)) throw new InvalidTokenException();
 ```
 
 ## 2. Các lựa chọn so với nhau thế nào?

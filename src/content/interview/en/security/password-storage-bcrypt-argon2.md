@@ -15,7 +15,7 @@ quiz:
     - "With the salt, SHA-256 can be reversed"
     - "None, a salt is enough to stop brute force"
   answer: 0
-  why: "A salt stops rainbow tables but does not slow guessing down. You need a slow, memory-hard function like Argon2id or bcrypt; hashing is one-way, so there is no reversing it."
+  why: "A salt stops rainbow tables but does not slow guessing down. You need a slow function like bcrypt, or better a memory-hard one like Argon2id; hashing is one-way, so there is no reversing it."
 ---
 
 ## Short answer
@@ -60,4 +60,5 @@ encoder.matches(raw, stored);              // the {id} prefix names the algorith
 
 - **Upgrading from stored MD5?** When the user logs in correctly, rehash with Argon2id and overwrite.
 - **What's bcrypt's limit?** It only uses the first 72 bytes of the password.
+- **Which parameters?** OWASP: Argon2id at least 19 MiB, 2 iterations, 1 thread; bcrypt cost 10 or more. Raise them as hardware gets faster.
 - **Trap:** "Salted SHA-256 is enough." A salt doesn't slow guessing; you need a slow function.
