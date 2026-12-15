@@ -54,9 +54,13 @@ It only prevents duplicates from producer retries, not consumers reprocessing.
 ## 3. Config for financial data?
 
 ```properties
+# producer
 acks=all
 enable.idempotence=true
-delivery.timeout.ms=120000   # bound retries by time
+# bound retries by time
+delivery.timeout.ms=120000
+# topic
+min.insync.replicas=2
 unclean.leader.election.enable=false
 ```
 

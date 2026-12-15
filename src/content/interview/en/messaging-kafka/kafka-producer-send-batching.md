@@ -49,7 +49,7 @@ The producer is thread-safe: use **one instance** for the whole application.
 
 ## 2. What do `linger.ms` and `batch.size` do?
 
-- A few ms of `linger.ms` lets the producer gather more records.
+- A few ms of `linger.ms` lets the producer gather more records; the default is 5 ms since Kafka 4.0, 0 before.
 - Large batches + compression (`lz4`, `zstd`): high throughput for a few ms of latency.
 
 ## 3. A broken cluster hangs `send()` for 60 s?

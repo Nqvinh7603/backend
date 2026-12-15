@@ -55,7 +55,7 @@ Giống hộp đồ nghề: đinh vít thì tua vít, đinh thì búa. Chọn sa
 - **Hash**: cần sửa **từng field** (`HINCRBY` điểm thưởng) mà không ghi đè cả object.
 - **JSON string**: luôn đọc ghi **nguyên khối**, object lồng nhau.
 
-Hash nhỏ (≤ 128 field) được lưu dạng nén `listpack`, rất tiết kiệm RAM.
+Hash nhỏ (mặc định ≤ 512 field) được lưu dạng nén `listpack`, rất tiết kiệm RAM.
 
 ## 3. Sorted set nhanh nhờ đâu?
 

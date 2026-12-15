@@ -59,6 +59,6 @@ public void on(OrderEvent e) {
 
 ## Câu hỏi nối tiếp
 
-- **Chọn cách commit offset?** Xem [Các cách commit offset](/interview/messaging-kafka/kafka-offset-commit-strategies/).
+- **Chọn cách commit offset?** Xem [Các cách commit offset](https://steelreed.com/interview/messaging-kafka/kafka-offset-commit-strategies/).
 - **Xử lý chậm làm consumer bị đá khỏi group?** Giảm `max.poll.records` hoặc tách việc nặng ra hàng đợi riêng có lưu bền.
 - **Bẫy:** "Lag giảm là nhanh hơn." Lag giảm vì offset được commit sớm, không phải vì việc đã xong.

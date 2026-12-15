@@ -52,7 +52,7 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 |---|---|---|
 | Lưu trữ | log, giữ theo retention | queue, xoá sau ack |
 | Giao | consumer kéo (pull) | broker đẩy (push) |
-| Đọc lại | có, theo offset | không |
+| Đọc lại | có, theo offset | không (trừ RabbitMQ Streams) |
 | Routing | theo topic, key | exchange: direct, topic, fanout |
 
 ## 2. Chọn theo thứ tự nào?
@@ -61,7 +61,7 @@ Dễ nhớ: RabbitMQ là **hộp thư** (lấy thư ra là hết), Kafka là **s
 2. Độ bền, thứ tự, quy mô.
 3. Cuối cùng mới là đội có vận hành được không.
 
-Service mới cần dựng lại dữ liệu từ event 7 ngày qua: chỉ Kafka làm được, vì queue RabbitMQ mới chỉ nhận message đến sau khi được bind.
+Service mới cần dựng lại dữ liệu từ event 7 ngày qua: Kafka làm được sẵn, còn queue RabbitMQ mới chỉ nhận message đến sau khi được bind.
 
 ## Câu hỏi nối tiếp
 
