@@ -129,7 +129,7 @@ Code khó đổi khi những thứ đổi vì **lý do khác nhau** bị buộc 
 
 ### 2.2 Liskov và DIP hay bị hiểu sai ở đâu?
 
-- **Liskov**: lớp con không **mạnh tiền điều kiện** (từ chối input cha nhận), không **yếu hậu điều kiện** (báo thành công mà không làm).
+- **Liskov**: lớp con không được làm **mạnh thêm tiền điều kiện** (từ chối input cha nhận), không được làm **yếu đi hậu điều kiện** (báo thành công mà không làm).
 - **DIP khác DI**: DIP nói interface đặt ở đâu, ai `import` ai. DI chỉ là cách lắp ráp.
 
 ## 3. Trong Java
@@ -206,7 +206,7 @@ Team thêm `STAFF` vào enum `CustomerType`, mọi test xanh. 02:00 job báo cá
 
 - Mỗi nguyên lý ngăn một kiểu thay đổi lan rộng.
 - SRP theo actor, không theo "class chỉ làm một việc".
-- Liskov: không mạnh tiền điều kiện, không yếu hậu điều kiện; kiểm bằng contract test.
+- Liskov: không làm mạnh thêm tiền điều kiện, không làm yếu đi hậu điều kiện; kiểm bằng contract test.
 - DIP là hướng phụ thuộc, DI là cách lắp ráp.
 - Interface chưa có biến thể thứ hai và không phải ranh giới hạ tầng thì bỏ.
 

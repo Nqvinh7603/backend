@@ -28,7 +28,7 @@ flowchart TD
 
 - **IPN** thành công tới muộn vẫn là tiền thật: luôn ghi `SUCCEEDED`, rồi giữ lại chỗ hoặc chuyển `REFUND_PENDING`.
 - Làm nó hiếm: hạn URL 15 phút, giữ chỗ 20 phút; không nhả booking còn payment đang mở.
-- IPN là đường chính, job `querydr` là lưới; cả hai vào cùng hàm `apply` **idempotent**.
+- IPN là đường chính, job `querydr` là lưới an toàn; cả hai vào cùng hàm `apply` **idempotent**.
 - **Đối soát** hằng ngày: `FULL JOIN` sao kê với payment, ra 5 loại; `OURS_ONLY` nặng nhất.
 - Bẫy hay gặp: cắt ngày đối soát theo UTC trong khi sao kê theo giờ Việt Nam (+07).
 
@@ -56,7 +56,7 @@ flowchart TD
 - Đệm 5 phút cho cổng xử lý chậm
 
 ### IPN và truy vấn giao dịch
-**IPN là đường chính**, job truy vấn (`querydr`) là lưới: chỉ hỏi payment quá hạn chưa có kết quả. Cả hai đổ vào cùng hàm **`apply` idempotent**, nên trùng lặp vô hại.
+**IPN là đường chính**, job truy vấn (`querydr`) là lưới an toàn: chỉ hỏi payment quá hạn chưa có kết quả. Cả hai đổ vào cùng hàm **`apply` idempotent**, nên trùng lặp vô hại.
 
 | Cách | Đánh đổi |
 | --- | --- |
@@ -204,6 +204,6 @@ Khách mở hai tab, bấm thanh toán ở cả hai, cả hai lần đều bị 
 | sandbox | /ˈsænd.bɑːks/ | môi trường thử | "We use the sandbox for smoke tests, not for CI." |
 | failure mode | /ˈfeɪl.jər moʊd/ | kiểu hỏng | "I list every failure mode and how the design handles it." |
 | statement | /ˈsteɪt.mənt/ | sao kê | "We load the gateway statement into a staging table every morning." |
-| clearing account | /ˈklɪr.ɪŋ əˈkaʊnt/ | tài khoản trung gian | "The clearing account should drop back after each settlement." |
+| clearing account | /ˈklɪr.ɪŋ əˈkaʊnt/ | tài khoản trung gian | "The clearing account should return to zero after each settlement." |
 | rate limit | /reɪt ˈlɪm.ɪt/ | giới hạn tần suất | "The query job has its own rate limiter to stay under the gateway's limit." |
 | smoke test | /smoʊk test/ | kiểm thử khói, chạy thử nhanh | "We run a manual smoke test against the sandbox before each release." |

@@ -109,7 +109,7 @@ Transaction của test mở suốt, nên **che bug** mà production gặp. Test 
 
 ## 1. Vấn đề
 
-API xoá user có `@PreAuthorize("hasRole('ADMIN')")`. Slice test xanh. Trên production, user thường gọi được **200**, còn admin xoá chính mình nhận **500** thay vì 400. Slice không nạp `SecurityConfig`, nên không test nào thấy cả hai lỗi.
+API xoá user có `@PreAuthorize("hasRole('ADMIN')")`. Slice test xanh. Trên production, user thường gọi và nhận **200**, còn admin xoá chính mình nhận **500** thay vì 400. Slice không nạp `SecurityConfig`, nên không test nào thấy cả hai lỗi.
 
 ## 2. Ý chính
 
@@ -143,7 +143,7 @@ Chọn loại test theo **câu hỏi cần trả lời**, không theo thói quen
 
 ```java
 @DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // giữ datasource, không thay H2
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // giữ datasource, không thay bằng H2
 @Testcontainers(disabledWithoutDocker = true)
 class UserRepositoryPostgresTest {
     @Container @ServiceConnection

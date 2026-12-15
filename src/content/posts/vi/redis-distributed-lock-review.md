@@ -221,5 +221,5 @@ Sau một lần pod bị OOM kill lúc 23:00, mọi request đặt vé cho chuy�
 | livelock | /ˈlaɪvlɒk/ | các bên vẫn chạy nhưng không ai tiến lên | "Acquiring keys in parallel without ordering led to a livelock under contention." |
 | backoff | /ˈbækɒf/ | chờ tăng dần trước khi thử lại | "Retries use capped exponential backoff with jitter." |
 | hash tag | /hæʃ tæɡ/ | phần `{...}` trong key quyết định slot trên Cluster | "We use a hash tag so all seat keys of a flight land in the same slot." |
-| advisory lock | /ədˈvaɪzəri lɒk/ | khoá theo tên do DB quản lý | "A Postgres advisory lock is released automatically at the end of the transaction." |
+| advisory lock | /ədˈvaɪzəri lɒk/ | khoá theo tên do DB quản lý | "A transaction-level Postgres advisory lock is released automatically at commit or rollback." |
 | watchdog | /ˈwɒtʃdɒɡ/ | tiến trình tự gia hạn khoá | "Redisson's watchdog extends the lease while the holder is alive." |

@@ -47,7 +47,7 @@ Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi
 - Config Server sập lúc deploy thì instance mới không lên
 
 ### Eureka là danh bạ
-Eureka **không chuyển request**: service tự đăng ký, gửi heartbeat 30 giây/lần; bên gọi cache danh sách. Nó ưu tiên sẵn sàng (**AP**), dữ liệu cũ hàng chục giây.
+Eureka **không chuyển request**: service tự đăng ký, gửi heartbeat 30 giây/lần; bên gọi cache danh sách. Nó ưu tiên sẵn sàng (**AP**), nên dữ liệu có thể cũ hàng chục giây.
 
 ```mermaid
 flowchart TD
@@ -58,7 +58,7 @@ flowchart TD
 ```
 
 ### Instance chết và self-preservation
-Lab: `kill -9` một instance, 200 giây sau **98/194** request lỗi. Heartbeat tụt dưới 85% nên Eureka vào **self-preservation**, không xoá instance chết.
+Lab: `kill -9` một instance, trong 200 giây có **98/194** request lỗi. Heartbeat tụt dưới 85% nên Eureka vào **self-preservation**, không xoá instance chết.
 
 ```text
 không retry: ok=96  fail=98

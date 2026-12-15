@@ -162,7 +162,7 @@ Ngôn ngữ khác: Go `go-redis` có `NewFailoverClient` và `NewClusterClient`;
 - **Replication**: replica đồng bộ bằng `PSYNC`; đứt ngắn thì partial sync từ **backlog** (mặc định `repl-backlog-size 1mb`), tụt quá xa thì full sync (master `fork()`, gửi cả dataset). Ghi 5 MB/giây thì backlog 1 MB chỉ giữ 0,2 giây.
 - **Sentinel**: một sentinel thấy master im là SDOWN; đủ `quorum` đồng ý là ODOWN; bầu leader cần **đa số** sentinel đang sống, nên 2 sentinel là không failover được khi mất một máy.
 - **Master không persistence + tự restart** (systemd `Restart=always`): master bật lại với dataset rỗng nhanh tới mức sentinel chưa kịp đánh dấu chết, replica đồng bộ theo và **xoá sạch** dữ liệu của chính chúng.
-- **Redis 8** đổi full sync sang hai kênh song song; **Valkey 8+** có dual-channel replication. Redis 8.4 và Valkey 9.0 đều chuyển slot nguyên khối.
+- **Redis 8** đổi full sync sang hai kênh song song; **Valkey 8+** có dual-channel replication. Redis 8.4 và Valkey 9.0 đều chuyển slot theo cách nguyên tử (atomic slot migration).
 ::::
 
 ## 4. Làm việc với AI

@@ -76,7 +76,7 @@ Template Method chỉ an toàn khi lớp con không phá được bộ khung. Đ
 - Bước cần transaction riêng: tách sang bean khác
 
 ### Template Method hay composition
-Composition biến thể là **danh sách rule và listener** ghép theo loại. Thắng khi biến thể bắt đầu **kết hợp** hoặc lớp con override quá nửa số bước.
+Trong composition, mỗi biến thể là **danh sách rule và listener** ghép theo loại. Cách này thắng khi biến thể bắt đầu **kết hợp** hoặc lớp con override quá nửa số bước.
 
 ```mermaid
 flowchart TD
@@ -96,7 +96,7 @@ flowchart TD
 - Vì sao template phải `final`? → Lớp con không đổi được thứ tự, bỏ bước.
 - `REQUIRES_NEW` trên một bước không chạy? → Gọi `this.step()` không qua proxy.
 ### Lỗi thường gặp
-- Override một bước, quên `super`, mất kiểm tra số khách im lặng.
+- Override một bước, quên `super`, âm thầm mất kiểm tra số khách.
 - Gọi method có thể override trong constructor, thấy field `null`.
 - `@SneakyThrows` + `@Transactional`: lỗi checked mà transaction vẫn commit.
 ::::
