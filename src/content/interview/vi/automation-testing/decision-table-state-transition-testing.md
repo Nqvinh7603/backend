@@ -36,7 +36,7 @@ quiz:
 
 ## 1. Bảng quyết định
 
-Như bảng giá vé xem phim: người lớn hay trẻ em, ngày thường hay cuối tuần; mỗi ô một giá. 2 điều kiện có 4 tổ hợp, 3 điều kiện có 8. Tổ hợp không thể xảy ra thì gộp lại.
+Như bảng giá vé xem phim: người lớn hay trẻ em, ngày thường hay cuối tuần; mỗi ô một giá. 2 điều kiện có 4 tổ hợp, 3 điều kiện có 8. Tổ hợp không thể xảy ra thì bỏ; điều kiện không đổi kết quả thì gộp.
 
 ## 2. Chuyển trạng thái
 

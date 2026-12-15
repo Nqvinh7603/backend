@@ -45,7 +45,7 @@ Giống chuyến bay bị trễ: hành khách cần biết trễ bao lâu và kh
 - **Đang làm gì**: ví dụ đang rollback.
 - **Giờ cập nhật tiếp**, và giữ đúng giờ đó.
 
-Phần xử lý kỹ thuật bên trong ở câu [15 phút đầu của sự cố](/interview/behavioral/incident-response-first-15-minutes/).
+Phần xử lý kỹ thuật bên trong ở câu [15 phút đầu của sự cố](https://steelreed.com/interview/behavioral/incident-response-first-15-minutes/).
 
 ## 2. Câu trả lời mẫu?
 

@@ -40,7 +40,7 @@ Like a taxi dispatcher: customers call one number, and the dispatcher sends a fr
 
 ```java
 var options = new ChromeOptions();
-WebDriver driver = new RemoteWebDriver(new URL("http://grid:4444"), options);
+WebDriver driver = new RemoteWebDriver(URI.create("http://grid:4444").toURL(), options);
 ```
 
 Docker Compose: one `selenium/hub` container and a few `selenium/node-chrome` containers (set `shm_size: 2gb`). For a quick try, use `selenium/standalone-chrome`.

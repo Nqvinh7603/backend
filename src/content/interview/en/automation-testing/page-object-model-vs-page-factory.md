@@ -10,12 +10,12 @@ related: [selenium-locator-strategy-stable-selectors, selenium-stale-element-fla
 quiz:
   question: "Why have many teams dropped Page Factory's @FindBy and gone back to By + explicit waits?"
   options:
-    - "Page Factory proxies hide when elements are looked up, causing stale errors and awkward waits"
+    - "Page Factory proxies hide when elements are looked up, so explicit waits are hard to place"
     - "Page Factory only works with Firefox"
     - "@FindBy does not support CSS selectors"
     - "Page Factory was removed in Selenium 4"
   answer: 0
-  why: "PageFactory.initElements creates proxies; elements are looked up again on each method call. The lookup time is hidden, so it is hard to place explicit waits correctly and easy to hit StaleElementReferenceException. Keeping By and finding on demand is clearer."
+  why: "PageFactory.initElements creates proxies; elements are looked up again on each method call. The lookup time is hidden, so it is hard to place explicit waits correctly; with @CacheLookup you hit StaleElementReferenceException when the page re-renders. Keeping By and finding on demand is clearer."
 ---
 
 ## Short answer
@@ -40,8 +40,9 @@ flowchart LR
 Like a TV remote: you press "channel 5" without knowing the circuits inside.
 
 ```java
-public class LoginPage {
+public class LoginPage extends BasePage {   // BasePage: driver, type(), click()
   private static final By EMAIL = By.cssSelector("[data-testid='email']");
+  private static final By PASSWORD = By.cssSelector("[data-testid='password']");
   private static final By SUBMIT = By.cssSelector("[data-testid='login-submit']");
   public HomePage loginAs(User u) {
     type(EMAIL, u.email()); type(PASSWORD, u.password()); click(SUBMIT);
@@ -52,7 +53,7 @@ public class LoginPage {
 
 ## 2. What is wrong with Page Factory?
 
-`@FindBy` + `PageFactory.initElements` creates **proxies**: elements are looked up on every call, and the lookup time is hidden. Waiting at the right moment is hard, and stale errors are common on React pages. `By` + explicit waits is clearer.
+`@FindBy` + `PageFactory.initElements` creates **proxies**: elements are looked up on every call, and the lookup time is hidden. Waiting at the right moment is hard; add `@CacheLookup` and stale errors are common on React pages. `By` + explicit waits is clearer.
 
 ## 3. What about large pages?
 

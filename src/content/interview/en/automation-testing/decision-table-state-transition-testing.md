@@ -36,7 +36,7 @@ quiz:
 
 ## 1. Decision tables
 
-Like a cinema price table: adult or child, weekday or weekend; each cell has a price. 2 conditions give 4 combinations, 3 give 8. Merge combinations that can't happen.
+Like a cinema price table: adult or child, weekday or weekend; each cell has a price. 2 conditions give 4 combinations, 3 give 8. Drop combinations that can't happen; merge conditions that don't change the result.
 
 ## 2. State transitions
 

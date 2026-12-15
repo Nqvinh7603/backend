@@ -20,7 +20,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Scrum có 5 sự kiện, đều nằm trong một **Sprint** (thường 1–2 tuần). **Definition of Done** là danh sách tiêu chí **chung cho mọi việc**: chưa đạt hết thì chưa xong.
+Scrum có 5 sự kiện, đều nằm trong một **Sprint** (tối đa một tháng, thường 2 tuần). **Definition of Done** là danh sách tiêu chí **chung cho mọi việc**: chưa đạt hết thì chưa xong.
 
 | Sự kiện | Để làm gì |
 |---|---|

@@ -24,7 +24,7 @@ Both are good enough. **TestNG** has groups, `@DataProvider` and parallel runs i
 
 | | TestNG | JUnit 5 |
 |---|---|---|
-| Setup | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` |
+| Setup | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` (≈ `@BeforeClass`) |
 | Grouping | `groups = "smoke"` | `@Tag("smoke")` |
 | Data | `@DataProvider` | `@ParameterizedTest` |
 | Parallel | `parallel="methods"` | `junit-platform.properties` |
@@ -41,18 +41,18 @@ Like trying one recipe with several sets of ingredients.
 
 ```java
 @DataProvider(parallel = true)
-Object[][] badLogins() { return new Object[][] {{"", "Enter email"}, {"a@b", "Invalid email"}}; }
+public Object[][] badLogins() { return new Object[][] {{"", "Enter email"}, {"a@b", "Invalid email"}}; }
 
 @Test(dataProvider = "badLogins", groups = "regression")
-void showsError(String email, String message) { ... }
+public void showsError(String email, String message) { ... }
 ```
 
 ## 2. Safe parallel runs
 
 ```java
 private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
-@BeforeMethod void open() { DRIVER.set(new ChromeDriver()); }
-@AfterMethod(alwaysRun = true) void close() { DRIVER.get().quit(); DRIVER.remove(); }
+@BeforeMethod public void open() { DRIVER.set(new ChromeDriver()); }
+@AfterMethod(alwaysRun = true) public void close() { DRIVER.get().quit(); DRIVER.remove(); }
 ```
 
 ## 3. Differences worth mentioning

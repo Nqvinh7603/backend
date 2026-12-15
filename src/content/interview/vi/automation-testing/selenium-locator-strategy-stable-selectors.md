@@ -48,7 +48,7 @@ By.xpath("/html/body/div[2]/form/button");         // xấu: thêm một div là
 
 ## 2. Khi nào XPath đáng dùng?
 
-Khi cần **tìm theo chữ** hoặc **đi từ con lên cha** (CSS không làm được), ví dụ nút "Huỷ" trong đúng dòng có mã đơn `ORD-42`. Viết tương đối, ngắn, bắt đầu bằng `//`.
+Khi cần **tìm theo chữ** hoặc **đi từ con lên cha** (CSS chỉ có `:has()`, không tìm theo chữ được), ví dụ nút "Huỷ" trong đúng dòng có mã đơn `ORD-42`. Viết tương đối, ngắn, bắt đầu bằng `//`.
 
 ## 3. Kiểm locator trước khi viết code
 
@@ -58,4 +58,4 @@ Mở DevTools, gõ `$$("[data-testid='login-submit']")` hoặc `$x("//button")`.
 
 - **CSS hay XPath nhanh hơn?** Chênh lệch nhỏ; độ bền quan trọng hơn tốc độ.
 - **Trang không có id, dev bận?** Mở PR nhỏ thêm `data-testid`; rẻ hơn sửa test vỡ mỗi tuần.
-- **Bẫy:** copy XPath từ DevTools. Nó cho XPath tuyệt đối, vỡ ngay lần đổi layout tiếp theo.
+- **Bẫy:** copy XPath từ DevTools. Nó bám vị trí thẻ (`div[2]/form/button`), vỡ ngay lần đổi layout tiếp theo.

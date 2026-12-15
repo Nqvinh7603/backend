@@ -45,7 +45,7 @@ Like a delayed flight: passengers need to know how long and when the next announ
 - **What you are doing**: for example, rolling back.
 - **Next update time**, and keep it.
 
-The internal technical handling is in [the first 15 minutes of an incident](/en/interview/behavioral/incident-response-first-15-minutes/).
+The internal technical handling is in [the first 15 minutes of an incident](https://steelreed.com/en/interview/behavioral/incident-response-first-15-minutes/).
 
 ## 2. What does a sample answer sound like?
 

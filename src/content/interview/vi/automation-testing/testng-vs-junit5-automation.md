@@ -24,7 +24,7 @@ Cả hai đủ dùng. **TestNG** có sẵn group, `@DataProvider`, song song tro
 
 | | TestNG | JUnit 5 |
 |---|---|---|
-| Chạy trước | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` |
+| Chạy trước | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` (≈ `@BeforeClass`) |
 | Nhóm | `groups = "smoke"` | `@Tag("smoke")` |
 | Dữ liệu | `@DataProvider` | `@ParameterizedTest` |
 | Song song | `parallel="methods"` | `junit-platform.properties` |
@@ -41,18 +41,18 @@ Như một công thức nấu thử với nhiều bộ nguyên liệu.
 
 ```java
 @DataProvider(parallel = true)
-Object[][] badLogins() { return new Object[][] {{"", "Nhập email"}, {"a@b", "Email sai"}}; }
+public Object[][] badLogins() { return new Object[][] {{"", "Nhập email"}, {"a@b", "Email sai"}}; }
 
 @Test(dataProvider = "badLogins", groups = "regression")
-void showsError(String email, String message) { ... }
+public void showsError(String email, String message) { ... }
 ```
 
 ## 2. Chạy song song an toàn
 
 ```java
 private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
-@BeforeMethod void open() { DRIVER.set(new ChromeDriver()); }
-@AfterMethod(alwaysRun = true) void close() { DRIVER.get().quit(); DRIVER.remove(); }
+@BeforeMethod public void open() { DRIVER.set(new ChromeDriver()); }
+@AfterMethod(alwaysRun = true) public void close() { DRIVER.get().quit(); DRIVER.remove(); }
 ```
 
 ## 3. Khác biệt đáng nhắc
