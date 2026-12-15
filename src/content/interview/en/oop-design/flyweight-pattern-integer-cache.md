@@ -57,7 +57,7 @@ Integer c = 128, d = 128;  c == d;   // false (two new objects)
 c.equals(d);                         // true
 ```
 
-Autoboxing calls `Integer.valueOf`. Tests with small ids pass; production ids are large and it breaks. Details: [autoboxing and the Integer cache](/en/interview/java-core/java-wrapper-autoboxing-integer-cache/).
+Autoboxing calls `Integer.valueOf`. Tests with small ids pass; production ids are large and it breaks. Details: [autoboxing and the Integer cache](https://steelreed.com/en/interview/java-core/java-wrapper-autoboxing-integer-cache/).
 
 ## 3. When is it worth writing your own?
 

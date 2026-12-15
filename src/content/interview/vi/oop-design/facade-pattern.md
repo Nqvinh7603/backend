@@ -62,7 +62,7 @@ public OrderId placeOrder(Cart cart, PaymentInfo pay) {
 - **Luật nghiệp vụ lọt vào facade** (tính giảm giá, chặn khách nợ): khó test, phải mock cả hệ thống.
 - **Facade bọc facade** chỉ để chuyển tiếp lời gọi.
 
-Sửa: tách facade theo use case, đẩy luật xuống domain. Chi tiết Adapter ở [Adapter khác Facade, Decorator thế nào](/interview/oop-design/adapter-pattern-vs-facade-decorator/).
+Sửa: tách facade theo use case, đẩy luật xuống domain. Chi tiết Adapter ở [Adapter khác Facade, Decorator thế nào](https://steelreed.com/interview/oop-design/adapter-pattern-vs-facade-decorator/).
 
 ## Câu hỏi nối tiếp
 

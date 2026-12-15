@@ -42,7 +42,7 @@ Giống photo một tập hồ sơ mà kẹp chung một tờ gốc: sửa tờ 
 
 ## 2. `finalize()` hỏng ở đâu?
 
-- Chạy trên thread riêng của GC, **không biết lúc nào**, có thể không chạy.
+- Chạy trên một thread finalizer riêng, **không biết lúc nào**, có thể không chạy.
 - Object có finalizer sống lâu hơn, tạo nhiều dễ hết bộ nhớ. Đã deprecated để xoá (Java 18).
 
 ```java
@@ -60,5 +60,5 @@ try (var in = Files.newInputStream(path)) {   // đóng ngay khi ra khỏi khố
 ## Câu hỏi nối tiếp
 
 - **Cache Redis dùng `JdkSerializationRedisSerializer` có sao?** Đổi class là đọc cache cũ lỗi; chuyển sang JSON.
-- **Shallow và deep copy khác gì?** Xem [Prototype pattern, shallow copy và deep copy](/interview/oop-design/prototype-pattern-shallow-deep-copy/).
+- **Shallow và deep copy khác gì?** Xem [Prototype pattern, shallow copy và deep copy](https://steelreed.com/interview/oop-design/prototype-pattern-shallow-deep-copy/).
 - **Bẫy:** "`finalize()` giống destructor C++." Không đảm bảo lúc nào chạy, cũng không đảm bảo có chạy.

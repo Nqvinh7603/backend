@@ -64,6 +64,6 @@ Kể **vấn đề trước, pattern sau**; abstraction sai đắt hơn code l�
 
 ## Câu hỏi nối tiếp
 
-- **Singleton của Spring khác GoF?** Một instance mỗi container, không chặn `new`; xem [Singleton thread-safe và singleton của Spring](/interview/oop-design/singleton-pattern-java-spring/).
-- **`RestTemplate` còn dùng không?** Đang bảo trì; code mới dùng `RestClient`.
+- **Singleton của Spring khác GoF?** Một instance mỗi container, không chặn `new`; xem [Singleton thread-safe và singleton của Spring](https://steelreed.com/interview/oop-design/singleton-pattern-java-spring/).
+- **`RestTemplate` còn dùng không?** Chỉ còn bảo trì, Spring đã báo trước sẽ deprecate; code mới dùng `RestClient`.
 - **Bẫy:** "Biết nhiều pattern là thiết kế tốt." Người phỏng vấn chấm phần **khi nào không dùng**.

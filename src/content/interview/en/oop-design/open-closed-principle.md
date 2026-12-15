@@ -24,9 +24,9 @@ quiz:
 
 ```mermaid
 flowchart TD
-  S["Fee calculation code"] --> P["FeePolicy interface"]
-  P --> A["Existing policy"]
-  P --> N["New policy:<br/>new class, old code untouched"]
+  S["Fee calculation code"] -->|"knows only"| P["FeePolicy interface"]
+  A["Existing policy"] -->|"implements"| P
+  N["New policy:<br/>new class, old code untouched"] -->|"implements"| P
 ```
 
 **3 points to say:**

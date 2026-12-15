@@ -54,7 +54,7 @@ If both are **immutable** (no setters), `new Square(4)` is correct everywhere. T
 |---|---|---|
 | Input | not demand more | a child's `withdraw()` also requires an OTP |
 | Result | not promise less | `getPrice()` returns a 10-minute-old price where the parent promised the current one |
-| Shared rules | keep them | `Square` forces width = height |
+| Parent invariants | keep them | the parent guarantees `balance >= 0`, a child lets it go negative |
 
 ## 3. Where else does it break in a backend?
 

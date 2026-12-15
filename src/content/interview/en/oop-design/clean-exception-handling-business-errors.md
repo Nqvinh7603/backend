@@ -51,7 +51,7 @@ public abstract class BusinessException extends RuntimeException {
 }
 ```
 
-A shared handler maps the `code` to an HTTP status and a `ProblemDetail` (the standard error format, RFC 9457). Details in [Handling errors with @RestControllerAdvice](/en/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
+A shared handler maps the `code` to an HTTP status and a `ProblemDetail` (the standard error format, RFC 9457). Details in [Handling errors with @RestControllerAdvice](https://steelreed.com/en/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
 ## 3. When should you catch an exception?
 

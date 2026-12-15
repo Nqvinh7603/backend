@@ -48,7 +48,7 @@ Future<Report> f = executor.submit(job);                   // the executor runs 
 ## 2. What do you need for a durable queue and retries?
 
 - **The command is data**, not a lambda: `{type: "SEND_EMAIL", orderId: 42}` stored in a job table or a topic. An in-memory lambda dies with the JVM.
-- Write the command in the same transaction as the business change with an **outbox**: [Dual write and the outbox](/en/interview/messaging-kafka/kafka-dual-write-outbox/).
+- Write the command in the same transaction as the business change with an **outbox**: [Dual write and the outbox](https://steelreed.com/en/interview/messaging-kafka/kafka-dual-write-outbox/).
 - For retries the handler must be **idempotent** (running it again does no double harm).
 
 ## 3. How does undo work in a backend?

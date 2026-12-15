@@ -42,7 +42,7 @@ Like photocopying a folder but clipping in the same original sheet: edit that sh
 
 ## 2. What's wrong with `finalize()`?
 
-- It runs on the GC's own thread, **at an unknown time**, maybe never.
+- It runs on a separate finalizer thread, **at an unknown time**, maybe never.
 - Objects with finalizers live longer; creating many can exhaust memory. Deprecated for removal (Java 18).
 
 ```java
@@ -60,5 +60,5 @@ try (var in = Files.newInputStream(path)) {   // closed on leaving the block, ev
 ## Follow-up questions
 
 - **Is a Redis cache with `JdkSerializationRedisSerializer` a problem?** Change the class and old cache entries fail to load; switch to JSON.
-- **Shallow vs deep copy?** See [Prototype pattern, shallow and deep copy](/en/interview/oop-design/prototype-pattern-shallow-deep-copy/).
+- **Shallow vs deep copy?** See [Prototype pattern, shallow and deep copy](https://steelreed.com/en/interview/oop-design/prototype-pattern-shallow-deep-copy/).
 - **Trap:** "`finalize()` is like a C++ destructor." It is not guaranteed when it runs, or that it runs at all.

@@ -39,7 +39,7 @@ quiz:
 Giống đèn giao thông: đèn đỏ tự biết sau nó là xanh, không ai phải hỏi `if`.
 
 ```java
-sealed interface OrderState permits Pending, Paid, Shipped {
+sealed interface OrderState permits Pending, Paid, Shipped, Cancelled {
     default OrderState cancel() { throw new IllegalStateException("không thể huỷ"); }
 }
 record Pending() implements OrderState { public OrderState cancel() { return new Cancelled(); } }
@@ -50,7 +50,7 @@ record Shipped() implements OrderState {}   // cancel(): ném lỗi
 
 ## 2. Khác Strategy ở đâu?
 
-- Strategy: phí ship GHN hay GHTK do **request quyết định**; xem [Strategy pattern trong Spring](/interview/oop-design/strategy-pattern-spring/).
+- Strategy: phí ship GHN hay GHTK do **request quyết định**; xem [Strategy pattern trong Spring](https://steelreed.com/interview/oop-design/strategy-pattern-spring/).
 - State: `Pending` **trả về** trạng thái kế; logic bên trong quyết định.
 - Sơ đồ class giống hệt; hỏi "**ai chọn implementation tiếp theo?**".
 

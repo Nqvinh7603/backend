@@ -62,7 +62,7 @@ public OrderId placeOrder(Cart cart, PaymentInfo pay) {
 - **Business rules leak in** (discounts, blocking indebted customers): hard to test, you mock the whole system.
 - **A facade wrapping a facade** just to forward calls.
 
-Fix: split facades by use case and push rules down into the domain. Adapter details in [Adapter vs Facade and Decorator](/en/interview/oop-design/adapter-pattern-vs-facade-decorator/).
+Fix: split facades by use case and push rules down into the domain. Adapter details in [Adapter vs Facade and Decorator](https://steelreed.com/en/interview/oop-design/adapter-pattern-vs-facade-decorator/).
 
 ## Follow-up questions
 
