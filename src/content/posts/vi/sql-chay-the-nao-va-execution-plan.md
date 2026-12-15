@@ -146,7 +146,7 @@ Sau đợt import 3 triệu booking, p95 của API "lịch sử đặt chỗ" t�
 - Node **thụt sâu nhất chạy trước**. Đọc từ trong ra ngoài.
 - `actual time=0.031..0.032 rows=1 loops=37` nghĩa là 37 vòng, tổng ≈ 1,2 ms và 37 dòng.
 - `rows` ước lượng lệch thực tế **trên 10 lần** là tín hiệu quan trọng nhất.
-- `Filter` kèm `Rows Removed by Filter` lớn: đọc thừa, ứng viên cho index. `Index Cond` mới là đi trong index.
+- `Filter` kèm `Rows Removed by Filter` lớn: đọc thừa, ứng viên cho index. `Index Cond` mới là phần điều kiện dùng để đi trong index.
 - `Heap Fetches` lớn ở Index Only Scan là thiếu `VACUUM`.
 
 Thứ tự logic là FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT, nên lọc dòng đặt ở `WHERE`, không ở `HAVING`.
@@ -242,7 +242,7 @@ Không ép plan cho cả database: nó đổi plan mọi câu khác và che vấ
 | query planner | /ˈkwɪəri ˈplænə/ | bộ lập kế hoạch truy vấn | "The planner picked a nested loop because it expected a single row." |
 | sequential scan | /sɪˈkwenʃl skæn/ | quét tuần tự toàn bảng | "For ninety percent of the table a sequential scan is actually cheaper." |
 | index-only scan | /ˈɪndeks ˈəʊnli skæn/ | quét chỉ trên index | "It's an index-only scan, but heap fetches are high because the table hasn't been vacuumed." |
-| visibility map | /ˌvɪzəˈbɪləti mæp/ | bản đồ page đã hiển thị với mọi transaction | "The visibility map tells Postgres which heap pages it can skip." |
+| visibility map | /ˌvɪzəˈbɪləti mæp/ | bản đồ đánh dấu page mà mọi dòng đều hiển thị với mọi transaction | "The visibility map tells Postgres which heap pages it can skip." |
 | bitmap heap scan | /ˈbɪtmæp hiːp skæn/ | đọc heap theo bitmap page | "A bitmap heap scan turns random reads into mostly sequential ones." |
 | spill to disk | /spɪl tə dɪsk/ | tràn ra đĩa | "The sort spilled to disk because it exceeded work_mem." |
 | generic plan | /dʒəˈnerɪk plæn/ | plan dùng chung cho mọi tham số | "After five executions the prepared statement switched to a generic plan." |

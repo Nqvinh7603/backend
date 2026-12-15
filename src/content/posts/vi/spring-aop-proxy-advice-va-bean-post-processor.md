@@ -223,7 +223,7 @@ Sửa: `@Order(Ordered.HIGHEST_PRECEDENCE)` cho aspect retry, để mỗi lần 
 | pointcut | /ˈpɔɪnt.kʌt/ | biểu thức chọn điểm áp | "The pointcut matches public methods in the service package." |
 | advice | /ədˈvaɪs/ | code chạy tại điểm áp | "Around advice decides whether the method runs at all." |
 | join point | /dʒɔɪn pɔɪnt/ | điểm có thể chen vào | "In Spring AOP the only join point is method execution." |
-| weaving | /ˈwiː.vɪŋ/ | gắn aspect vào code | "AspectJ weaves at load time, Spring AOP uses runtime proxies." |
+| weaving | /ˈwiː.vɪŋ/ | gắn aspect vào code | "AspectJ weaves at compile time or load time; Spring AOP uses runtime proxies." |
 | precedence | /ˈpres.ə.dəns/ | độ ưu tiên | "The aspect with higher precedence runs first on the way in." |
 | self-invocation | /self ˌɪn.vəˈkeɪ.ʃən/ | tự gọi method trong cùng object | "Self-invocation bypasses the proxy, so the advice never runs." |
 | post-processor | /poʊst ˈprɑː.ses.ɚ/ | bộ xử lý sau | "The auto-proxy creator is a bean post-processor." |

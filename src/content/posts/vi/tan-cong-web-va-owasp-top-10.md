@@ -66,7 +66,7 @@ XSS là injection vào **trình duyệt**: script của kẻ tấn công chạy 
 - `HttpOnly` chỉ giấu cookie, không chặn XSS.
 
 ### CSRF
-Trình duyệt **tự gắn cookie** vào mọi request tới domain, bất kể trang nào tạo request. Chỉ xảy ra khi xác thực bằng thứ trình duyệt tự gửi.
+Trình duyệt **tự gắn cookie** vào mọi request tới domain, bất kể trang nào tạo request. CSRF chỉ xảy ra khi xác thực bằng thứ trình duyệt tự gửi.
 
 | Phòng thủ | Tác dụng |
 | --- | --- |
@@ -222,7 +222,7 @@ Chọn **B**. A phải nhớ mọi id mãi mãi (không có cửa sổ thời gi
 | mutual TLS | /ˈmjuː.tʃu.əl tiː el es/ | TLS hai chiều | "Partners authenticate with mutual TLS and sign every request." |
 | replay attack | /ˈriː.pleɪ əˈtæk/ | tấn công phát lại | "A signature alone doesn't stop a replay attack." |
 | parameterized query | /pəˈræm.ə.tə.raɪzd ˈkwɪr.i/ | truy vấn tham số hoá | "Parameterized queries keep data from being parsed as SQL." |
-| output encoding | /ˈaʊt.pʊt ɪnˈkoʊ.dɪŋ/ | mã hoá ký tự khi xuất | "We prevent XSS with context-aware output encoding." |
+| output encoding | /ˈaʊt.pʊt ɪnˈkoʊ.dɪŋ/ | encode ký tự đặc biệt khi xuất, theo ngữ cảnh | "We prevent XSS with context-aware output encoding." |
 | Content Security Policy | /ˈkɑːn.tent sɪˈkjʊr.ə.ti ˈpɑː.lə.si/ | chính sách nguồn nội dung | "A nonce-based CSP is our second line of defense." |
 | SameSite attribute | /ˈseɪm.saɪt ˈæt.rɪ.bjuːt/ | thuộc tính SameSite | "SameSite=Lax helps, but we still keep CSRF tokens." |
 | rate limiting | /reɪt ˈlɪm.ɪ.tɪŋ/ | giới hạn tần suất | "We rate-limit per IP at the edge and per API key in the app." |

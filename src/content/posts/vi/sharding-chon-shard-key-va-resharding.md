@@ -25,7 +25,7 @@ flowchart LR
 
 - Chưa có nút thắt thì đừng shard: ≥ 50M dòng thì partition, ≥ 200M dòng hoặc ≥ 3.000 TPS ghi mới nghĩ tới shard.
 - Shard key tốt: là entity gốc của truy vấn, nhỏ, nhiều giá trị khác nhau.
-- Range dễ hiểu nhưng tạo điểm nóng; hash chia đều nhưng mất truy vấn theo khoảng. Thường chọn hash.
+- Range dễ hiểu nhưng tạo điểm nóng; hash chia đều nhưng truy vấn theo khoảng phải hỏi mọi shard. Thường chọn hash.
 - `hash % N` làm gần như mọi key đổi chỗ khi N đổi; dùng logical shard hoặc consistent hashing.
 - Truy vấn không có shard key thành scatter-gather; transaction và join xuyên shard gần như không có.
 

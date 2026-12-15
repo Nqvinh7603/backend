@@ -23,7 +23,7 @@ flowchart LR
 - **Spring Kafka** mặc định thử 10 lần không chờ, rồi **ghi log và bỏ qua** message: mất im lặng.
 - **Spring AMQP** mặc định **requeue mãi** khi listener ném exception thường: poison message.
 - Cấu hình rõ: backoff, danh sách lỗi không retry, **DLT** (Kafka) hoặc **DLX** (RabbitMQ).
-- Transaction Kafka **không bao** DB; consumer vẫn phải idempotent.
+- Transaction Kafka **không bao gồm** DB; consumer vẫn phải idempotent.
 - `concurrency` lớn hơn số partition là thread ngồi chơi; nhiều consumer trên một queue Rabbit là mất thứ tự.
 
 **Đọc tiếp nếu:** bạn sắp duyệt một listener AI viết kèm câu "đã exactly-once", hoặc vừa thấy message biến mất không dấu vết.
@@ -33,7 +33,7 @@ flowchart LR
 ### Ghi nhớ
 - Kafka: `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` + `ExponentialBackOff`.
 - Rabbit: `default-requeue-rejected: false` + DLX.
-- DLT cần ít nhất bằng số partition của topic gốc.
+- DLT cần số partition ít nhất bằng topic gốc.
 - Test bất đồng bộ bằng Awaitility, không `Thread.sleep`.
 ### Điểm phỏng vấn
 - Listener ném exception thì sao? → Kafka: 10 lần rồi bỏ qua; Rabbit: requeue mãi. Phải cấu hình.
@@ -143,7 +143,7 @@ AI viết: "Listener exactly-once, scale tốt." Code: `@Transactional` + `@Kafk
 
 - Spring Kafka mặc định bỏ qua message sau 10 lần; Spring AMQP requeue mãi.
 - Luôn cấu hình backoff, lỗi không retry, DLT hoặc DLX.
-- Transaction Kafka không bao DB: consumer idempotent và outbox.
+- Transaction Kafka không bao gồm DB: consumer idempotent và outbox.
 - Scale Kafka bằng partition; Rabbit nhiều consumer là mất thứ tự.
 - Test bằng Testcontainers trên broker thật, chờ bằng Awaitility.
 

@@ -188,7 +188,7 @@ Mặc định resource server chỉ đọc claim `scope`/`scp` và thêm prefix 
 Sửa: `JwtGrantedAuthoritiesConverter` với `setAuthoritiesClaimName("roles")` và `setAuthorityPrefix("ROLE_")`, gắn qua `JwtAuthenticationConverter`.
 ::::
 
-### Bài 2: 401 trả HTML
+### Bài 2: 401 không trả JSON
 
 Team viết `@RestControllerAdvice` bắt `AuthenticationException` để trả JSON. Gọi API không token vẫn nhận body mặc định, không phải ProblemDetail. Vì sao, sửa thế nào?
 

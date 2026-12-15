@@ -81,7 +81,7 @@ CREATE TABLE messages (
 Giao **ít nhất một lần**, client khử trùng theo `message_id`. Gửi lại cùng `nonce` trả về tin cũ.
 
 - Heartbeat ~40 giây, mất thì báo offline sau ân hạn
-- Mất vài giây: resume bằng `session_id` + số cuối
+- Mất vài giây: resume bằng `session_id` + số thứ tự cuối
 - Mất lâu: tải bù `?after=<id cuối>`
 - Node chết: retry có jitter tránh thundering herd
 
@@ -183,7 +183,7 @@ AI đề xuất: bảng PostgreSQL `messages(id serial, channel_id, created_at, 
 
 ::::deep[Lời giải Bài 1]
 - **`serial` + `created_at`**: id một chỗ cấp là bottleneck khi shard; hai tin cùng mili giây không có thứ tự ổn định. Dùng Snowflake.
-- **PostgreSQL cho 330 TB/năm**: phải tự shard, bảng chỉ thêm khổng lồ khó VACUUM. Dùng ScyllaDB partition `(channel_id, bucket)`.
+- **PostgreSQL cho 330 TB/năm**: phải tự shard, bảng append-only khổng lồ khó VACUUM. Dùng ScyllaDB partition `(channel_id, bucket)`.
 - **Fan-out theo user**: tin @everyone thành 100K publish. Gom theo gateway node, chỉ người online và có quyền xem.
 ::::
 

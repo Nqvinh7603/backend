@@ -163,7 +163,7 @@ Ngôn ngữ khác: câu `UPDATE` giống hệt.
 | Job trả ghế hết hạn | partial `(held_until) WHERE status = 'HELD'` |
 | Booking của user, mới nhất trước | `booking (user_id, created_at DESC)` |
 
-Partial index nhỏ và nhanh, nhưng mỗi lần đổi trạng thái dòng ra vào index nên mất HOT update; với đặt vé cái giá nhỏ. Mỗi foreign key có truy vấn hoặc xoá đi theo thì tự tạo index.
+Partial index nhỏ và nhanh, nhưng mỗi lần đổi trạng thái, dòng phải vào hoặc ra khỏi index nên mất HOT update; với đặt vé, cái giá này nhỏ. Foreign key nào được dùng trong truy vấn hoặc khi xoá thì tự tạo index cho nó.
 ::::
 
 ## 4. Làm việc với AI
