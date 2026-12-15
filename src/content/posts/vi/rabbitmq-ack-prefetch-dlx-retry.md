@@ -135,7 +135,7 @@ Dashboard: queue `orders` có 50.000 message, `redeliver rate` 4.000/s, `ack rat
 
 ::::deep[Lời giải Bài 1]
 - **Chẩn đoán:** một poison message (mã tiền tệ sai). Listener ném exception thường, Spring AMQP mặc định requeue, broker giao lại ngay. Nó chiếm đầu queue và CPU; message tốt không được xử lý.
-- **15 phút:** đặt `default-requeue-rejected: false` và thêm DLX cho queue (policy, không cần redeploy queue), restart consumer; message hỏng sang DLQ.
+- **15 phút:** đặt `default-requeue-rejected: false` và thêm DLX cho queue (qua policy, không cần khai báo lại queue), restart consumer; message hỏng sang DLQ.
 - **Sửa gốc:** phân loại lỗi (validation → DLQ ngay; timeout → retry có backoff), cảnh báo khi DLQ có message, dùng quorum queue để có `x-delivery-limit` làm lưới an toàn.
 ::::
 

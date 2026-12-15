@@ -16,7 +16,7 @@ tags: [hashing, encryption, hmac, digital-signature, tls]
 ```mermaid
 flowchart LR
   Q{"Muốn đảm bảo gì?"} -->|"hệ khác đọc được"| E["Encoding"]
-  Q -->|"không bị sửa, không đối thủ"| H["Hash"]
+  Q -->|"không bị sửa, khi không có kẻ tấn công"| H["Hash"]
   Q -->|"đúng bên giữ secret gửi"| M["HMAC"]
   Q -->|"nhiều bên kiểm, chống chối bỏ"| S["Chữ ký số"]
   Q -->|"người ngoài không đọc được"| C["Encryption"]
@@ -38,7 +38,7 @@ Hỏi "mình muốn đảm bảo điều gì?": mỗi câu trả lời ứng v�
 | Muốn đảm bảo | Công cụ |
 | --- | --- |
 | Hệ thống khác đọc được | Encoding (Base64) |
-| Không bị sửa, không đối thủ | Hash (SHA-256) |
+| Không bị sửa (khi không có kẻ tấn công) | Hash (SHA-256) |
 | Không bị sửa + đúng người gửi | MAC hoặc chữ ký số |
 | Người ngoài không đọc được | Encryption (AES-GCM) |
 
@@ -82,7 +82,7 @@ flowchart TD
 ```
 
 ### Ghi nhớ
-- MD5, SHA-1 đã bị phá, chỉ dùng khi không có đối thủ.
+- MD5, SHA-1 đã bị phá, chỉ dùng khi không có kẻ tấn công.
 - Payload JWT chỉ Base64url, ai cũng đọc được.
 - Secret lọt vào Git: xoay trước, dọn lịch sử sau.
 - Mỗi ciphertext, token mang `key_id` để xoay khoá.
@@ -107,7 +107,7 @@ Hỏi "mình muốn đảm bảo điều gì?". Mỗi câu trả lời ứng v�
 | Muốn biết | Công cụ | Khoá | Đảo ngược |
 | --- | --- | --- | --- |
 | Hệ khác đọc được không | **Encoding** (Base64, URL encoding) | Không | Ai cũng làm được |
-| Có bị đổi không (không đối thủ) | **Hash** (SHA-256) | Không | Không |
+| Có bị đổi không (khi không có kẻ tấn công) | **Hash** (SHA-256) | Không | Không |
 | Bị sửa không **và** đúng bên giữ secret gửi | **MAC** (HMAC-SHA256) | Secret chung | Không |
 | Như trên, người kiểm không giả được | **Chữ ký số** (Ed25519, ECDSA, RSA-PSS) | Cặp khoá | Không |
 | Người ngoài đọc được không | **Encryption** (AES-GCM, ChaCha20-Poly1305) | Có | Với ai giữ khoá |

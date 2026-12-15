@@ -178,7 +178,7 @@ Thread pool cho việc nặng I/O ≈ số core × (1 + thời gian chờ ÷ th�
 8 core, chờ DB 45 ms, chạy 5 ms:  8 × (1 + 9) = 80 thread
 ```
 
-Lời gọi đồng bộ là thứ đầu tiên phải cắt khi cần availability cao. Khi quá tải, **thí tốt giữ xe**: tắt gợi ý, đánh giá bằng feature flag để giữ đặt hàng.
+Lời gọi đồng bộ là thứ đầu tiên phải cắt khi cần availability cao. Khi quá tải, **thí tốt giữ xe**: dùng feature flag tắt phần gợi ý sản phẩm và review để giữ luồng đặt hàng.
 
 ::::deep[Consistency, tail latency và error budget]
 - **Các mức consistency** từ mạnh tới yếu: linearizable, sequential, causal, read-your-writes (đọc từ primary vài giây sau khi ghi), monotonic reads, eventual.

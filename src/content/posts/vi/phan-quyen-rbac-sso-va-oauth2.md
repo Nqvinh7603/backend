@@ -159,7 +159,7 @@ BookingDto get(@PathVariable long id, @AuthenticationPrincipal Jwt jwt) {
 - **Multi-tenant**: `role_binding` có `tenant_id`, token mang tenant đang làm việc, mọi truy vấn lọc theo tenant (Hibernate `@TenantId`). Row-Level Security của PostgreSQL là lớp phòng thủ thêm.
 - **SSO bằng cookie `Domain=domain.com`**: mọi subdomain (blog, landing page do agency làm, CNAME trỏ dịch vụ đã huỷ) đọc và ghi đè được token; subdomain bị chiếm là đủ để cướp session. Thêm app ở domain khác là làm lại.
 - **IdP** (Keycloak, Auth0, Entra ID) giữ mật khẩu, MFA và session toàn cục; mỗi app có cookie host-only `__Host-` riêng. Đăng xuất: back-channel logout (IdP gọi server-to-server tới từng app) là đáng tin nhất.
-- **ABAC** (OPA, Cedar) cho quy tắc theo thuộc tính ("chi nhánh HN chỉ sửa chuyến từ HAN"); **ReBAC** (OpenFGA, SpiceDB) cho chia sẻ và phân cấp ("thư mục cha cho xem file con").
+- **ABAC** (OPA, Cedar) cho quy tắc theo thuộc tính ("chi nhánh HN chỉ sửa chuyến từ HAN"); **ReBAC** (OpenFGA, SpiceDB) cho chia sẻ và phân cấp ("được chia sẻ thư mục thì xem được file bên trong").
 - **ID token** luôn là JWT; kiểm `iss`, `aud` (client id của mình), `exp`, `nonce`. PKCE: client gửi `SHA256(code_verifier)`, đổi code thì gửi verifier, nên chặn được code cũng vô dụng. OAuth 2.1 vẫn là draft, gom best practice của RFC 9700.
 ::::
 

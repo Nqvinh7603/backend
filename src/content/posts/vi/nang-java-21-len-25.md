@@ -31,7 +31,7 @@ flowchart TD
 
 ## 1. Vấn đề
 
-Service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất **9 giây** mới sẵn sàng, autoscale chậm hơn tải. Heap 2 GB chủ yếu là object nhỏ. Team từng bật virtual thread rồi tắt vì một driver cũ chặn I/O trong `synchronized`.
+Service Spring Boot chạy Java 21 trên Kubernetes. Pod mới mất **9 giây** mới sẵn sàng, nên autoscale không theo kịp lúc tải tăng đột biến. Heap 2 GB chủ yếu là object nhỏ. Team từng bật virtual thread rồi tắt vì một driver cũ chặn I/O trong `synchronized`.
 
 ## 2. Ý chính
 
