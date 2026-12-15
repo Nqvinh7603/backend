@@ -15,7 +15,7 @@ quiz:
     - "Mock repository bằng Mockito, vì câu SQL không cần test"
     - "H2 kèm `@Transactional` để rollback sau mỗi test"
   answer: 0
-  why: "H2 là database khác: thiếu `jsonb`, khác dialect và lock, nên test xanh vẫn có thể hỏng trên production. Chế độ tương thích chỉ giả lập một phần cú pháp."
+  why: "H2 là database khác: không có toán tử `jsonb`, khác dialect và lock, nên test xanh vẫn có thể hỏng trên production. Chế độ tương thích chỉ giả lập một phần cú pháp."
 ---
 
 ## Trả lời ngắn
@@ -26,7 +26,7 @@ quiz:
 flowchart TD
   Q["Test chạm database"] --> H["H2: nhanh<br/>nhưng DB khác"]
   Q --> T["Testcontainers<br/>đúng DB production"]
-  H -->|"thiếu jsonb, SKIP LOCKED"| X["Lọt bug thật"]
+  H -->|"thiếu toán tử jsonb, khác lock"| X["Lọt bug thật"]
   T -->|"dọn dữ liệu"| C["TRUNCATE, ID ngẫu nhiên, @Sql"]
 ```
 
@@ -34,7 +34,7 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. H2 thiếu `jsonb`, `ON CONFLICT`, khác lock.
+1. H2 thiếu toán tử `jsonb`, khác lock.
 2. Chọn Testcontainers, dùng chung một container.
 3. Dọn dữ liệu bằng TRUNCATE, không bằng rollback.
 

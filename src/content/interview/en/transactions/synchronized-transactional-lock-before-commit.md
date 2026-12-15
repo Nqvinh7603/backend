@@ -58,5 +58,5 @@ If you must read and compute something more complex, use an **optimistic lock** 
 ## Follow-up questions
 
 - **Move `synchronized` to a caller outside the transaction?** The gap is gone in one JVM, but it still breaks with 2 pods.
-- **Optimistic or pessimistic?** See [Optimistic or pessimistic locking?](/en/interview/transactions/optimistic-vs-pessimistic-locking/).
+- **Optimistic or pessimistic?** See [Optimistic or pessimistic locking?](https://steelreed.com/en/interview/transactions/optimistic-vs-pessimistic-locking/).
 - **Trap:** "A single-threaded test passes, so it is correct." This bug only shows up in parallel, e.g. 50 threads buying an item with 10 left.

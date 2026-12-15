@@ -66,6 +66,6 @@ InnoDB quét cả bảng và khoá **mọi bản ghi**: coi như **khoá cả b�
 
 ## Câu hỏi nối tiếp
 
-- **Tìm bằng đẳng thức trên unique index có gap lock không?** Không, chỉ khoá đúng bản ghi.
+- **Tìm bằng đẳng thức trên unique index có gap lock không?** Dòng có tồn tại thì không, chỉ khoá đúng bản ghi; dòng chưa có thì vẫn là gap lock.
 - **Bớt gap lock thế nào?** Chuyển sang READ COMMITTED, thêm index đúng.
 - **Bẫy:** "Chỉ dòng thoả điều kiện mới bị khoá." InnoDB khoá cả những gì nó quét qua.

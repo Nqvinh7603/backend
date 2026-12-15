@@ -15,12 +15,12 @@ quiz:
     - "Gọi thẳng method listener trong test, bỏ qua Kafka"
     - "Đánh dấu test chỉ chạy trên máy dev"
   answer: 1
-  why: "Awaitility hỏi lại vài trăm ms một lần và qua ngay khi điều kiện đúng, nên nhanh khi máy nhanh và chờ đủ khi CI chậm. Sleep dài chỉ làm bộ test chậm mà vẫn có thể đỏ."
+  why: "Awaitility hỏi lại mỗi 100 ms (mặc định) và qua ngay khi điều kiện đúng, nên nhanh khi máy nhanh và chờ đủ khi CI chậm. Sleep dài chỉ làm bộ test chậm mà vẫn có thể đỏ."
 ---
 
 ## Trả lời ngắn
 
-**Awaitility** kiểm lại điều kiện vài trăm ms một lần, **qua ngay khi đúng**, đỏ khi **hết hạn**. Unit test thì cho code **chạy đồng bộ**.
+**Awaitility** kiểm lại điều kiện mỗi 100 ms (mặc định), **qua ngay khi đúng**, đỏ khi **hết hạn**. Unit test thì cho code **chạy đồng bộ**.
 
 | Cách | Máy nhanh | CI chậm |
 | --- | --- | --- |
@@ -48,8 +48,8 @@ await().atMost(Duration.ofSeconds(10))
 ## 2. Unit test thì sao?
 
 - Tiêm `Executor` thay vì tự tạo; test truyền `Runnable::run` hoặc `SyncTaskExecutor` để chạy ngay.
-- `CompletableFuture`: test gọi `join()` với timeout, không sleep.
-- Code có hẹn giờ: tiêm `Clock` và đẩy giờ, xem [test code dùng now()](/interview/testing/inject-clock-time-dependent-tests/).
+- `CompletableFuture`: test gọi `get(5, SECONDS)` (`join()` không có timeout), không sleep.
+- Code có hẹn giờ: tiêm `Clock` và đẩy giờ, xem [test code dùng now()](https://steelreed.com/interview/testing/inject-clock-time-dependent-tests/).
 
 ## Câu hỏi nối tiếp
 

@@ -59,6 +59,6 @@ The database uses a **write-ahead log (WAL)**: before changing the data files, i
 
 ## Follow-up questions
 
-- **Can I skip `fsync` on commit to go faster?** Yes, but a crash may lose about one second of transactions.
+- **Can I skip `fsync` on commit to go faster?** Yes (`synchronous_commit = off`, `innodb_flush_log_at_trx_commit = 2`), but a crash may lose up to about the last second of transactions.
 - **Who keeps "balance never negative"?** The application, or `CHECK (balance >= 0)` in the database.
 - **Trap:** "The C in ACID is the C in CAP." CAP's C is about nodes seeing the same data, a different thing.

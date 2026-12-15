@@ -63,5 +63,5 @@ Each request holds **two connections** at once. Pool of 10, 10 requests each hol
 ## Follow-up questions
 
 - **When is `MANDATORY` used?** When a method must be called inside an existing transaction.
-- **What is `NOT_SUPPORTED` for?** Pausing the transaction to run slow work that doesn't need the database.
+- **What is `NOT_SUPPORTED` for?** Suspending the outer transaction so the method runs without one; the outer connection and locks stay held, so it doesn't suit slow work.
 - **Trap:** "NESTED is an independent child transaction." It's only a savepoint.

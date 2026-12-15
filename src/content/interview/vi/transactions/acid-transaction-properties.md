@@ -63,6 +63,6 @@ Database dùng **write-ahead log (WAL)**: trước khi sửa file dữ liệu, n
 
 ## Câu hỏi nối tiếp
 
-- **Tắt `fsync` lúc commit để nhanh hơn được không?** Được, nhưng máy sập có thể mất khoảng 1 giây transaction.
+- **Bỏ `fsync` lúc commit để nhanh hơn được không?** Được (`synchronous_commit = off`, `innodb_flush_log_at_trx_commit = 2`), nhưng máy sập có thể mất tới khoảng 1 giây transaction cuối.
 - **Ai giữ "số dư không âm"?** Ứng dụng, hoặc `CHECK (balance >= 0)` ở database.
 - **Bẫy:** "C của ACID giống C của CAP." C của CAP nói về các node thấy cùng dữ liệu, khác hẳn.

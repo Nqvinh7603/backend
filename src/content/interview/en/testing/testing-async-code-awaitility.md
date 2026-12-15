@@ -15,12 +15,12 @@ quiz:
     - "Call the listener method directly in the test and skip Kafka"
     - "Mark the test as dev-machine only"
   answer: 1
-  why: "Awaitility polls every few hundred ms and passes as soon as the condition holds, so it's fast on a fast machine and waits long enough on a slow CI. A longer sleep only slows the suite and can still fail."
+  why: "Awaitility polls every 100 ms by default and passes as soon as the condition holds, so it's fast on a fast machine and waits long enough on a slow CI. A longer sleep only slows the suite and can still fail."
 ---
 
 ## Short answer
 
-**Awaitility** re-checks the condition every few hundred ms, **passes as soon as it holds** and fails at a **deadline**. In unit tests, make the code **run synchronously**.
+**Awaitility** re-checks the condition every 100 ms (the default), **passes as soon as it holds** and fails at a **deadline**. In unit tests, make the code **run synchronously**.
 
 | Approach | Fast machine | Slow CI |
 | --- | --- | --- |
@@ -48,8 +48,8 @@ await().atMost(Duration.ofSeconds(10))
 ## 2. What about unit tests?
 
 - Inject an `Executor` instead of creating one; tests pass `Runnable::run` or a `SyncTaskExecutor` so work runs at once.
-- `CompletableFuture`: the test calls `join()` with a timeout, no sleep.
-- Timer-based code: inject a `Clock` and move time, see [testing code that calls now()](/en/interview/testing/inject-clock-time-dependent-tests/).
+- `CompletableFuture`: the test calls `get(5, SECONDS)` (`join()` has no timeout), no sleep.
+- Timer-based code: inject a `Clock` and move time, see [testing code that calls now()](https://steelreed.com/en/interview/testing/inject-clock-time-dependent-tests/).
 
 ## Follow-up questions
 

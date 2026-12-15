@@ -58,5 +58,5 @@ Cần đọc rồi tính phức tạp hơn thì dùng **optimistic lock** (`@Ver
 ## Câu hỏi nối tiếp
 
 - **Đưa `synchronized` ra method gọi bên ngoài transaction thì sao?** Hết khoảng hở trong một JVM, nhưng vẫn hỏng khi chạy 2 pod.
-- **Chọn optimistic hay pessimistic?** Xem [Optimistic hay pessimistic locking?](/interview/transactions/optimistic-vs-pessimistic-locking/).
+- **Chọn optimistic hay pessimistic?** Xem [Optimistic hay pessimistic locking?](https://steelreed.com/interview/transactions/optimistic-vs-pessimistic-locking/).
 - **Bẫy:** "Test một luồng xanh là đúng." Lỗi này chỉ lộ khi chạy song song, ví dụ 50 luồng cùng mua món còn 10.

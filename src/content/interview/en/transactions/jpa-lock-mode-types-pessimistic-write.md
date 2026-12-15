@@ -44,7 +44,7 @@ Like borrowing a room key: while you hold it (`PESSIMISTIC_WRITE`), anyone wanti
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, wait up to 2s
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; waits up to 2s where the DB supports it
 ```
 
 ## 2. Whom does `PESSIMISTIC_WRITE` block?
@@ -58,5 +58,5 @@ Yes. A Redis lock can **expire while the process is still writing** (long GC pau
 ## Follow-up questions
 
 - **Changing a child of an aggregate (adding an order line)?** `OPTIMISTIC_FORCE_INCREMENT` bumps the parent's version.
-- **Always set a lock timeout?** Yes, so requests never wait forever.
+- **Always set a lock timeout?** Yes, so requests never wait forever. Not every database honours the JPA hint (Hibernate 6 on PostgreSQL ignores it): also set `lock_timeout`.
 - **Trap:** "`FOR UPDATE` stops others from reading." Only locking reads have to wait.

@@ -58,5 +58,5 @@ class PaymentClientTest {
 ## Câu hỏi nối tiếp
 
 - **Trỏ Spring Boot tới WireMock thế nào?** Đặt base URL bằng `@DynamicPropertySource` hoặc property riêng cho test.
-- **Stub lệch API thật thì sao?** Thêm contract test, xem [contract test](/interview/testing/consumer-driven-contract-testing/).
+- **Stub lệch API thật thì sao?** Thêm contract test, xem [contract test](https://steelreed.com/interview/testing/consumer-driven-contract-testing/).
 - **Bẫy:** "Mock `PaymentClient` là đủ." Nó không kiểm timeout, JSON hay mapping lỗi, đúng chỗ hay vỡ nhất.
