@@ -21,7 +21,7 @@ Sáng 14/10 (02:10–02:44 UTC), bản phát hành 2026.10.2 đổi page size m�
 
 ## Nguyên nhân gốc
 
-`OrderRepository.findPage` chỉ đọc bảng `orders`; `customer` và `items` của `Order` là `FetchType.LAZY`. `OrderSummaryMapper.toSummary` gọi `order.getCustomer().getName()` và `order.getItems().size()`, mỗi lệnh kích hoạt một câu SELECT cho từng dòng. Một trang tốn `2 + 2 × size` câu: 42 câu khi size=20 (chậm nhưng chưa ai để ý), 402 câu khi size=200.
+`OrderRepository.findPage` chỉ đọc bảng `orders`; `customer` và `items` của `Order` là `FetchType.LAZY`. `OrderSummaryMapper.toSummary` gọi `order.getCustomer().getName()` và `order.getItems().size()`, mỗi lệnh kích hoạt một câu SELECT cho từng dòng. Một trang tốn `2 + 2 × size` câu: 42 câu khi size=20 (lãng phí nhưng chưa ai để ý), 402 câu khi size=200.
 
 Mỗi câu chỉ khoảng 1,3 ms, nên không có "query chậm" nào để bắt. Cái giá nằm ở số round trip: 402 × 1,3 ms cộng lazy init, và cả thời gian đó request giữ một connection, nên pool bận 9–10/10 và các request sau phải xếp hàng. Pool bận là hệ quả, không phải nguyên nhân.
 

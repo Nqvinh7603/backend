@@ -1,7 +1,7 @@
 **Request changes.** Như hiện tại, consumer vừa có thể mất event vừa có thể cộng điểm hai lần, số dư của khách lệch theo cả hai chiều.
 
 **Chặn merge**
-- `OrderPaidListener.java:28` cùng `application.yml:15-16`: việc giao cho executor trong khi auto-commit commit offset ở lần poll sau; restart là mất mọi event còn trong hàng đợi. Xử lý đồng bộ, để container commit.
+- `OrderPaidListener.java:28` cùng `application.yml:15-16`: việc giao cho executor trong khi auto-commit commit offset ở lần poll sau; restart là mất mọi event còn trong hàng đợi (at-most-once). Xử lý đồng bộ, để container commit.
 - `OrderPaidListener.java:18`: fixed pool có hàng đợi không giới hạn, 8 thread phá thứ tự trong partition.
 - `LoyaltyService.java:27` và `:31`: không có event id nên gửi lại là cộng thêm; đọc, cộng, ghi làm mất cập nhật đồng thời. Ghi event id trong cùng transaction, cộng nguyên tử bằng SQL.
 

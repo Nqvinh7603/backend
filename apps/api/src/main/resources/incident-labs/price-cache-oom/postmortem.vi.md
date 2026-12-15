@@ -60,7 +60,7 @@ Chỉ sửa khóa thì hit rate trở lại (4 phân khúc thay vì 2,1 triệu 
 
 ## Người phỏng vấn thường hỏi tiếp
 
-- *Sao không tăng -Xmx?* Heap tăng tuyến tính 29 MB/phút; heap 3 GB chỉ chết sau 90 phút thay vì 40, với Full GC dài hơn trên đường đi.
+- *Sao không tăng -Xmx?* Heap tăng tuyến tính 29 MB/phút; heap 3 GB chỉ chết sau 90 phút thay vì 40, và trong lúc đó Full GC còn dừng lâu hơn.
 - *Sao TTL không cứu được?* TTL chỉ được kiểm khi đọc; entry không ai hỏi lại thì không bao giờ bị xóa. Hết hạn cần đi kèm evict khi ghi hoặc một lượt dọn, điều mà thư viện cache làm sẵn.
 - *Sao không dùng WeakHashMap hay SoftReference?* Khóa weak biến mất sau mỗi lần GC nên hit rate sụp; soft reference chỉ bị dọn khi thiếu bộ nhớ, sau những lần Full GC dài, và không đoán trước được lúc nào. Giới hạn kích thước thì rõ ràng và test được.
 - *Chọn kích thước thế nào?* Từ tập khóa nóng và ngân sách bộ nhớ: khoảng 10 000 entry đủ cho các SKU phổ biến theo tiền tệ và phân khúc (hit rate trên 90%) với khoảng 17 MB; đo kích thước entry bằng heap histogram, đừng đoán.

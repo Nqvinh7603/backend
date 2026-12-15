@@ -1,4 +1,4 @@
-Trong đợt flash sale 11.11, voucher `SALE50` (1.000 lượt) bị dùng 1.037 lần: hai request đọc cùng `remaining` rồi ghi đè nhau. PR này thêm optimistic locking và tự retry khi xung đột, nên người dùng không thấy lỗi. Thêm luôn quy tắc mỗi người chỉ dùng một voucher một lần.
+Trong đợt flash sale 11.11, voucher `SALE50` (1.000 lượt) bị dùng 1.037 lần: hai request đọc cùng `remaining` rồi ghi đè nhau. PR này thêm optimistic locking và tự retry khi xung đột, nên người dùng không thấy lỗi. Thêm luôn quy tắc mỗi người chỉ được dùng mỗi voucher một lần.
 
 **Thay đổi**
 - `Voucher` có cột `@Version`; update nào dựa trên phiên bản cũ sẽ thất bại thay vì ghi đè `remaining`.

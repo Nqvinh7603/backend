@@ -1,4 +1,4 @@
-**Request changes.** Lock này không loại trừ được nhau: ngay lượt cron đầu tiên trên 3 pod, một merchant có thể được trả tiền ba lần.
+**Request changes.** Lock này không đảm bảo loại trừ lẫn nhau (mutual exclusion): ngay lượt cron đầu tiên trên 3 pod, một merchant có thể được trả tiền ba lần.
 
 **Chặn merge**
 - `RedisLock.java:49` và `:52`: `GET` rồi `SET` là check-then-act; các pod bắn cùng giây đều thắng. Dùng một lệnh `SET NX PX` (`setIfAbsent`).

@@ -23,8 +23,8 @@
       "en": "p99 3.8 s (normally 120 ms); SQL statements/s from order-service up from about 400 to 2,600, yet each one takes only 1–2 ms; HikariPool-1 peaks at 9–10 of 10 connections busy"
     },
     "impact": {
-      "vi": "Khoảng 40 nhân viên CSKH và vận hành chờ 1–4 s mỗi lần mở hay lật trang Đơn hàng Checkout của khách không bị ảnh hưởng.",
-      "en": "About 40 support and operations staff wait 1–4 s every time they open or page through the orders screen Customer checkout is not affected."
+      "vi": "Khoảng 40 nhân viên CSKH và vận hành chờ 1–4 s mỗi lần mở hay lật trang Đơn hàng. Checkout của khách không bị ảnh hưởng.",
+      "en": "About 40 support and operations staff wait 1–4 s every time they open or page through the orders screen. Customer checkout is not affected."
     }
   },
   "files": [
@@ -113,7 +113,7 @@
     ],
     "correct": "n-plus-one",
     "explanation": {
-      "vi": "Lưu lượng phẳng (khoảng 6 request/giây) và từng câu SQL vẫn nhanh (p50 1,3 ms), nhưng số câu mỗi request tăng gấp 10: request log ghi \"sql: 42 statements\" khi size=20 và \"sql: 402 statements\" khi size=200. Log org.hibernate.SQL của một request cho thấy 1 câu orders, 1 câu count, rồi 200 lần \"from customers where id=?\" xen kẽ 200 lần \"from order_items where order_id=?\". findPage chỉ đọc bảng orders; OrderSummaryMapper gọi getCustomer().getName() (dòng 13) và getItems().size() (dòng 14), mỗi lệnh kích hoạt một lazy load. 402 round trip × khoảng 1,3 ms, cộng lazy init và thời gian chờ connection, ra 1–4 s. Không phải index: câu lấy trang orders chỉ 1,1 ms và dùng orders_created_at_idx. Không phải hàng xóm ồn: CPU của reporting phẳng 14%, phần tăng là của order-service. Pool bận là hệ quả (mỗi request giữ connection gần 1 s), không phải nguyên nhân. Serialize JSON chỉ 6 ms trong trace.",
+      "vi": "Lưu lượng phẳng (khoảng 6 request/giây) và từng câu SQL vẫn nhanh (p50 1,3 ms), nhưng số câu mỗi request tăng gấp 10: request log ghi \"sql: 42 statements\" khi size=20 và \"sql: 402 statements\" khi size=200. Log org.hibernate.SQL của một request cho thấy 1 câu orders, 1 câu count, rồi 200 lần \"from customers where id=?\" xen kẽ 200 lần \"from order_items where order_id=?\". findPage chỉ đọc bảng orders; OrderSummaryMapper gọi getCustomer().getName() (dòng 13) và getItems().size() (dòng 14), mỗi lệnh kích hoạt một lazy load. 402 round trip × khoảng 1,3 ms, cộng lazy init và thời gian chờ connection, ra 1–4 s. Không phải index: câu lấy trang orders chỉ 1,1 ms và dùng orders_created_at_idx. Không phải do service dùng chung database (noisy neighbour): CPU của reporting phẳng 14%, phần tăng là của order-service. Pool bận là hệ quả (mỗi request giữ connection gần 1 s), không phải nguyên nhân. Serialize JSON chỉ 6 ms trong trace.",
       "en": "Traffic is flat (about 6 requests/s) and each statement is still fast (p50 1.3 ms), but the number of statements per request grows tenfold: the request log says \"sql: 42 statements\" at size=20 and \"sql: 402 statements\" at size=200. The org.hibernate.SQL log of one request shows 1 orders query, 1 count, then 200 × \"from customers where id=?\" interleaved with 200 × \"from order_items where order_id=?\". findPage reads only the orders table; OrderSummaryMapper calls getCustomer().getName() (line 13) and getItems().size() (line 14), and each triggers a lazy load. 402 round trips × about 1.3 ms, plus lazy initialization and connection waits, make 1–4 s. Not an index: the orders page query takes 1.1 ms and uses orders_created_at_idx. Not a noisy neighbour: reporting's CPU is flat at 14%, the growth is order-service's. The busy pool is a consequence (each request holds a connection for about 1 s), not the cause. JSON serialization takes 6 ms in the trace."
     }
   },
