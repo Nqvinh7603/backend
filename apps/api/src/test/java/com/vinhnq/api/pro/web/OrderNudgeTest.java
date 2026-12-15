@@ -110,33 +110,26 @@ class OrderNudgeTest extends ProSupport {
 	}
 
 	/**
-	 * Given a PENDING order whose buyer only opened checkout, or also saw the QR, when an admin nudges it, then 409
-	 * no_intent, no mail and nudgedAt stays null; once the buyer copied the memo the same order can be nudged.
+	 * Given a PENDING order whose buyer only opened checkout, when an admin nudges it, then 409 no_intent, no mail and
+	 * nudgedAt stays null; once the buyer saw the QR the same order can be nudged.
 	 */
 	@Test
-	void givenBuyerOnlyOpenedOrSawQr_whenNudged_then409NoIntent_andNoMail() throws Exception {
+	void givenBuyerOnlyOpenedCheckout_whenNudged_then409NoIntent_andNoMail_thenOkOnceQrShown() throws Exception {
 		AppUser admin = admin();
 		AppUser opened = existingUser();
-		String openedCode = order(opened, "PENDING", "PRO_3M", 39000);
-		AppUser sawQr = existingUser();
-		String qrCode = order(sawQr, "PENDING", "PRO_3M", 39000);
-		funnel(sawQr, "checkout_qr_shown", "pro_3m");
-		funnel(sawQr, "checkout_left", "qr");
+		String code = order(opened, "PENDING", "PRO_3M", 39000);
 
-		for (String code : new String[] { openedCode, qrCode }) {
-			postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "")
-				.andExpect(status().isConflict())
-				.andExpect(jsonPath("$.error").value("no_intent"));
-			assertThat(jdbc.queryForObject("select nudged_at from payment_order where code = ?", Instant.class, code))
-				.isNull();
-		}
+		postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "")
+			.andExpect(status().isConflict())
+			.andExpect(jsonPath("$.error").value("no_intent"));
+		assertThat(jdbc.queryForObject("select nudged_at from payment_order where code = ?", Instant.class, code)).isNull();
 		deliverMail();
 		assertThat(mailbox.sentTo(opened.email())).isEmpty();
-		assertThat(mailbox.sentTo(sawQr.email())).isEmpty();
 
-		funnel(sawQr, "checkout_copied", "memo");
-		postJson(admin, "/api/admin/pro/orders/" + qrCode + "/nudge", "").andExpect(status().isOk())
-			.andExpect(jsonPath("$.intentStage").value("COPIED"));
+		funnel(opened, "checkout_qr_shown", "pro_3m");
+		funnel(opened, "checkout_left", "qr");
+		postJson(admin, "/api/admin/pro/orders/" + code + "/nudge", "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.intentStage").value("QR"));
 	}
 
 	/** The buyer copied the transfer memo just now (a checkout funnel event, as the browser reports it). */
