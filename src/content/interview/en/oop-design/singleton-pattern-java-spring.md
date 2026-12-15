@@ -64,7 +64,7 @@ private static volatile Registry instance;   // 3. DCL: without volatile another
 
 ## 4. How does Spring's singleton differ?
 
-One bean per definition in each `ApplicationContext`: declare two beans of the same class and you get two. Beans are injected through constructors, so tests swap in mocks easily. They are shared across threads, so keep them stateless; see [Bean scopes and whether singletons are thread-safe](/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
+One bean per definition in each `ApplicationContext`: declare two beans of the same class and you get two. Beans are injected through constructors, so tests swap in mocks easily. They are shared across threads, so keep them stateless; see [Bean scopes and whether singletons are thread-safe](https://steelreed.com/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Follow-up questions
 

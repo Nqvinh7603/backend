@@ -39,7 +39,7 @@ quiz:
 Like a traffic light: red knows green comes next, nobody has to ask an `if`.
 
 ```java
-sealed interface OrderState permits Pending, Paid, Shipped {
+sealed interface OrderState permits Pending, Paid, Shipped, Cancelled {
     default OrderState cancel() { throw new IllegalStateException("cannot cancel"); }
 }
 record Pending() implements OrderState { public OrderState cancel() { return new Cancelled(); } }
@@ -50,7 +50,7 @@ record Shipped() implements OrderState {}   // cancel(): throws
 
 ## 2. How does it differ from Strategy?
 
-- Strategy: GHN or GHTK shipping fees are **chosen by the request**; see [Strategy pattern in Spring](/en/interview/oop-design/strategy-pattern-spring/).
+- Strategy: GHN or GHTK shipping fees are **chosen by the request**; see [Strategy pattern in Spring](https://steelreed.com/en/interview/oop-design/strategy-pattern-spring/).
 - State: `Pending` **returns** the next state; the logic inside decides.
 - The class diagrams are identical; ask "**who picks the next implementation?**".
 

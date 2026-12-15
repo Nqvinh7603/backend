@@ -48,7 +48,7 @@ Future<Report> f = executor.submit(job);                   // executor là ngư�
 ## 2. Muốn queue bền, retry thì cần gì?
 
 - **Lệnh là dữ liệu**, không phải lambda: `{type: "SEND_EMAIL", orderId: 42}` lưu trong bảng job hoặc topic. Lambda trong bộ nhớ mất khi JVM chết.
-- Ghi lệnh cùng transaction nghiệp vụ bằng **outbox**: [Dual write và outbox](/interview/messaging-kafka/kafka-dual-write-outbox/).
+- Ghi lệnh cùng transaction nghiệp vụ bằng **outbox**: [Dual write và outbox](https://steelreed.com/interview/messaging-kafka/kafka-dual-write-outbox/).
 - Retry thì handler phải **idempotent** (chạy lại không gây hậu quả gấp đôi).
 
 ## 3. Undo ở backend làm sao?

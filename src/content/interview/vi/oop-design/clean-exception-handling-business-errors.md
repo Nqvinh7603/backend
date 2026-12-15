@@ -51,7 +51,7 @@ public abstract class BusinessException extends RuntimeException {
 }
 ```
 
-Handler chung đổi `code` thành HTTP status và `ProblemDetail` (định dạng lỗi chuẩn RFC 9457). Chi tiết ở câu [Xử lý lỗi bằng @RestControllerAdvice](/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
+Handler chung đổi `code` thành HTTP status và `ProblemDetail` (định dạng lỗi chuẩn RFC 9457). Chi tiết ở câu [Xử lý lỗi bằng @RestControllerAdvice](https://steelreed.com/interview/spring-boot/spring-restcontrolleradvice-exception-handling/).
 
 ## 3. Khi nào mới bắt exception?
 

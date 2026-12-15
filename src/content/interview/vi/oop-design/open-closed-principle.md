@@ -24,9 +24,9 @@ quiz:
 
 ```mermaid
 flowchart TD
-  S["Code tính phí"] --> P["FeePolicy interface"]
-  P --> A["Policy có sẵn"]
-  P --> N["Policy mới:<br/>thêm class, không sửa cũ"]
+  S["Code tính phí"] -->|"chỉ biết"| P["FeePolicy interface"]
+  A["Policy có sẵn"] -->|"implement"| P
+  N["Policy mới:<br/>thêm class, không sửa cũ"] -->|"implement"| P
 ```
 
 **3 ý phải nói:**

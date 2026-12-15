@@ -64,7 +64,7 @@ private static volatile Registry instance;   // 3. DCL: thiếu volatile thì
 
 ## 4. Singleton của Spring khác gì?
 
-Một bean cho mỗi định nghĩa trong mỗi `ApplicationContext`: khai báo hai bean cùng class là có hai bản. Bean được tiêm qua constructor nên dễ thay bằng mock khi test. Dùng chung giữa các thread nên phải stateless; xem [Bean scope và singleton có thread-safe không](/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
+Một bean cho mỗi định nghĩa trong mỗi `ApplicationContext`: khai báo hai bean cùng class là có hai bản. Bean được tiêm qua constructor nên dễ thay bằng mock khi test. Dùng chung giữa các thread nên phải stateless; xem [Bean scope và singleton có thread-safe không](https://steelreed.com/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Câu hỏi nối tiếp
 

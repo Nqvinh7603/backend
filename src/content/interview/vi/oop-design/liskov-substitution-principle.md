@@ -54,7 +54,7 @@ Nếu cả hai **immutable** (không setter) thì `new Square(4)` vẫn đúng m
 |---|---|---|
 | Đầu vào | không đòi nhiều hơn | `withdraw()` của lớp con đòi thêm OTP |
 | Kết quả | không hứa ít hơn | `getPrice()` trả giá cũ 10 phút, cha hứa giá hiện tại |
-| Quy tắc chung | giữ nguyên | `Square` ép width = height |
+| Bất biến của cha | giữ nguyên | cha bảo đảm `balance >= 0`, lớp con cho âm |
 
 ## 3. Backend còn vi phạm ở đâu?
 

@@ -57,7 +57,7 @@ Integer c = 128, d = 128;  c == d;   // false (hai object mới)
 c.equals(d);                         // true
 ```
 
-Autoboxing gọi `Integer.valueOf`. Test với id nhỏ thì qua, lên production id lớn thì hỏng. Chi tiết: [autoboxing và Integer cache](/interview/java-core/java-wrapper-autoboxing-integer-cache/).
+Autoboxing gọi `Integer.valueOf`. Test với id nhỏ thì qua, lên production id lớn thì hỏng. Chi tiết: [autoboxing và Integer cache](https://steelreed.com/interview/java-core/java-wrapper-autoboxing-integer-cache/).
 
 ## 3. Khi nào đáng tự viết?
 
