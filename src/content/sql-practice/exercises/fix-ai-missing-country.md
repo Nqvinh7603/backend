@@ -48,7 +48,7 @@ solution: |
   FROM users;
 explain:
   vi: |
-    `COUNT(*)` đếm dòng, `COUNT(cột)` đếm giá trị khác NULL. Còn một bẫy nữa: `bigint * 100 / bigint` là phép chia nguyên (7 / 40 ra 0), nên nhân với `100.0` (numeric) trước.
+    `COUNT(*)` đếm dòng, `COUNT(cột)` đếm giá trị khác NULL. Còn một bẫy nữa: `bigint * 100 / bigint` là phép chia nguyên (700 / 40 ra 17, không phải 17.5), nên nhân với `100.0` (numeric) trước.
   en: |
-    `COUNT(*)` counts rows, `COUNT(column)` counts non-NULL values. There is a second trap: `bigint * 100 / bigint` is integer division (7 / 40 gives 0), so multiply by `100.0` (numeric) first.
+    `COUNT(*)` counts rows, `COUNT(column)` counts non-NULL values. There is a second trap: `bigint * 100 / bigint` is integer division (700 / 40 gives 17, not 17.5), so multiply by `100.0` (numeric) first.
 ---

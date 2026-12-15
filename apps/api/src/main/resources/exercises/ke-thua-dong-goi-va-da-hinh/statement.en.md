@@ -14,7 +14,7 @@ Compute each transfer's fee with polymorphism: each constant of `enum Tier` carr
 
 - Input: each line is a transfer `TIER amount` (VND), e.g. `PREMIUM 200000`.
 - Output: each transfer prints `TIER amount fee total`; the last line `FEE total` is the sum of all fees collected. Every number has exactly 2 decimals.
-- Unknown tier or amount ≤ 0: print `REJECTED <original line>` and skip it.
+- Unknown tier (tier names are case-sensitive), an amount that is not a number or is ≤ 0: print `REJECTED <original line>` and skip it.
 
 **Constraints**
 

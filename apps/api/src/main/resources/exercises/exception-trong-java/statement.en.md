@@ -14,3 +14,4 @@ Write `transfer`: throw business exceptions (unchecked, all extending `WalletExc
 **Constraints**
 
 - Each account appears once on the first line; amounts are decimals and may be negative.
+- Starting balances and transfer amounts are rounded to 2 decimals (`HALF_UP`) before any check: `0.001` becomes `0.00`, so `InvalidAmount`.

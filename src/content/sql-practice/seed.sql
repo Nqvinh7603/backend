@@ -79,7 +79,7 @@ INSERT INTO users (id, email, full_name, country, referred_by, created_at) VALUE
   (36, 'tuan.giap@example.com', 'Giap Tuan', 'TH', 26, '2026-09-09 14:00+00'),
   (37, 'vy.ong@example.com', 'Ong Vy', NULL, NULL, '2026-09-16 09:10+00'),
   (38, 'hoa.le@Example.com', 'Le Thi Hoa', 'VN', 12, '2026-09-23 17:00+00'),
-  (39, 'yen.nhu@example.com', 'Nhu Yen', 'VN', NULL, '2026-10-01 10:00+00'),
+  (39, 'yen.nhu@example.com', 'Nhu Yen', NULL, NULL, '2026-10-01 10:00+00'),
   (40, 'zung.au@example.com', 'Au Zung', 'US', 28, '2026-10-08 13:30+00');
 
 -- Wallets: users 1–36 have a VND wallet (id = user id); every 4th of them also a USD wallet (id 100 + user id).
@@ -106,7 +106,9 @@ INSERT INTO transactions (id, wallet_id, type, amount, status, created_at)
 SELECT 2000 + id, wallet_id, type, amount, status, created_at FROM transactions WHERE id = 8;
 
 -- A few hand-written streaks of daily activity (the generated rows above are ~9 days apart per wallet).
--- Wallet 21: Oct 3–4 active, Oct 5 only a failed one (breaks the run), Oct 6 alone. Wallet 12: two on Nov 21.
+-- Wallet 5: Nov 10–14 (generated id 142 fills Nov 13). Wallet 12: Nov 20–21, two rows on Nov 21.
+-- Wallet 21: Oct 3–4 active, Oct 5 only a failed one (breaks the run), then Oct 6–7 (generated id 20 is on Oct 7).
+-- Wallet 13: its only successful November row is on Nov 30, so `BETWEEN … '2026-11-30'` wrongly calls it idle.
 INSERT INTO transactions (id, wallet_id, type, amount, status, created_at) VALUES
   (3001, 5, 'deposit', 50.00, 'success', '2026-11-10 09:00+00'),
   (3002, 5, 'withdraw', 20.00, 'success', '2026-11-11 23:30+00'),
@@ -118,7 +120,8 @@ INSERT INTO transactions (id, wallet_id, type, amount, status, created_at) VALUE
   (3008, 21, 'deposit', 40.00, 'success', '2026-10-03 12:00+00'),
   (3009, 21, 'deposit', 25.00, 'success', '2026-10-04 12:00+00'),
   (3010, 21, 'withdraw', 90.00, 'failed', '2026-10-05 12:00+00'),
-  (3011, 21, 'withdraw', 10.00, 'success', '2026-10-06 12:00+00');
+  (3011, 21, 'withdraw', 10.00, 'success', '2026-10-06 12:00+00'),
+  (3012, 13, 'fee', 1.50, 'success', '2026-11-30 10:00+00');
 
 -- Stored balance = sum of successful transactions (in minus out)...
 UPDATE wallets w SET balance = COALESCE((
