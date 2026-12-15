@@ -12,7 +12,7 @@ tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, externa
 
 > **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · [2. Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort and quicksort**
 
-With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-ban) need about 10¹² operations, roughly an hour of work. **Divide and conquer** (split, solve the pieces with [recursion](/en/posts/de-quy-va-tim-kiem-nhi-phan), combine) gets it down to **O(n log n)**; then come `Arrays.sort` and the `Comparator` traps.
+With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-ban) need about 10¹² operations, roughly three hours of work. **Divide and conquer** (split, solve the pieces with [recursion](/en/posts/de-quy-va-tim-kiem-nhi-phan), combine) gets it down to **O(n log n)**; then come `Arrays.sort` and the `Comparator` traps.
 
 :::summary
 ```mermaid
@@ -36,7 +36,7 @@ flowchart TD
 
 ::::sheet
 ### Divide and conquer
-**Divide and conquer**: split the problem, solve the pieces recursively, then combine. It takes sorting from O(n²) (an hour for a million items) down to **O(n log n)**.
+**Divide and conquer**: split the problem, solve the pieces recursively, then combine. It takes sorting from O(n²) (about three hours for a million items) down to **O(n log n)**.
 
 - Merge sort: easy split, hard combine
 - Quicksort: hard split (partition), no combine
@@ -109,7 +109,7 @@ A **Comparator** must be symmetric, transitive and stable over time. In a backen
 
 ## 1. The problem
 
-A job sorts 1 million orders by id with a hand-written quick sort, pivot = last element. The ids are already ascending: each partition removes just one element, `n + (n-1) + ... + 1` comparisons, and the job runs for **tens of minutes** before a `StackOverflowError`.
+A job sorts 1 million orders by id with a hand-written quick sort, pivot = last element. The ids are already ascending: each partition removes just one element, `n + (n-1) + ... + 1` comparisons, and the job **crawls for minutes**, then dies with a `StackOverflowError` (recursion depth grows to `n`).
 
 ## 2. Key idea
 

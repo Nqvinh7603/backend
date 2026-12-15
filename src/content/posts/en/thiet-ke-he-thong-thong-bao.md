@@ -137,23 +137,21 @@ The average is only ~185 messages/s (16 million a day). What drives the design i
 ## 3. In Java
 
 ```java
-SendResult handle(Notification n) {
+SendResult handle(Notification n) {                              // n.attempt() starts at 1 and travels with the message
     if (repo.claim(n.id()) == 0) return DUPLICATE;               // PENDING -> SENDING, 5-minute lease
-    if (n.isMarketing() && userCap.incrementToday(n.userId()) > 2) return CAPPED;
-    for (int attempt = 1; ; attempt++) {
-        providerLimiter.acquire(n.channel());                     // cluster-wide token bucket
-        ProviderResponse r = provider.send(n);
-        if (r.ok()) { repo.markSent(n.id(), r.providerMessageId()); return SENT; }
-        if (!r.retryable() || attempt == 4) {                     // 4xx or out of attempts
-            if (r.status() == 410) devices.delete(n.token());
-            return deadLetter(n, r);
-        }
-        long cap = Math.min(30_000, 500L << attempt);
-        scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // full jitter, via a delay queue
-        return RETRY_SCHEDULED;
+    if (n.attempt() == 1 && n.isMarketing() && userCap.incrementToday(n.userId()) > 2) return CAPPED;
+    providerLimiter.acquire(n.channel());                     // cluster-wide token bucket
+    ProviderResponse r = provider.send(n);
+    if (r.ok()) { repo.markSent(n.id(), r.providerMessageId()); return SENT; }
+    if (!r.retryable() || n.attempt() == 4) {                     // 4xx or out of attempts
+        if (r.status() == 410) devices.delete(n.token());
+        return deadLetter(n, r);
     }
+    long cap = Math.min(30_000, 500L << n.attempt());
+    scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // back to PENDING, attempt + 1; full jitter, via a delay queue
+    return RETRY_SCHEDULED;
 }
-// always OK: SENT; fails twice then OK: SENT; always 503: DEAD_LETTER; 410: DEAD_LETTER + token deleted
+// always OK: SENT; fails twice then OK: SENT on attempt 3; always 503: DEAD_LETTER on attempt 4; 410: DEAD_LETTER + token deleted
 ```
 
 Writing the log and enqueueing are two systems: use a transactional outbox if messages must not be lost.

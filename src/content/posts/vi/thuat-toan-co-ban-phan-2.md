@@ -12,7 +12,7 @@ tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, externa
 
 > Cụm bài **Thuật toán cơ bản**: [1. Big-O và sắp xếp O(n²)](/posts/thuat-toan-co-ban) · [2. Đệ quy và tìm kiếm nhị phân](/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort, quick sort**
 
-Một triệu phần tử với thuật toán O(n²) ở [phần 1](/posts/thuat-toan-co-ban) cần khoảng 10¹² phép tính, chạy cả tiếng. **Chia để trị** (chia nhỏ, giải bằng [đệ quy](/posts/de-quy-va-tim-kiem-nhi-phan), rồi kết hợp) đưa về **O(n log n)**; rồi tới `Arrays.sort` và bẫy `Comparator`.
+Một triệu phần tử với thuật toán O(n²) ở [phần 1](/posts/thuat-toan-co-ban) cần khoảng 10¹² phép tính, chạy khoảng 3 giờ. **Chia để trị** (chia nhỏ, giải bằng [đệ quy](/posts/de-quy-va-tim-kiem-nhi-phan), rồi kết hợp) đưa về **O(n log n)**; rồi tới `Arrays.sort` và bẫy `Comparator`.
 
 :::summary
 ```mermaid
@@ -36,7 +36,7 @@ flowchart TD
 
 ::::sheet
 ### Chia để trị
-**Chia để trị**: chia bài toán nhỏ ra, giải bằng đệ quy, rồi kết hợp. Nó đưa sắp xếp từ O(n²) (cả tiếng với một triệu phần tử) về **O(n log n)**.
+**Chia để trị**: chia bài toán nhỏ ra, giải bằng đệ quy, rồi kết hợp. Nó đưa sắp xếp từ O(n²) (khoảng 3 giờ với một triệu phần tử) về **O(n log n)**.
 
 - Merge sort: chia dễ, gộp khó
 - Quick sort: chia khó (partition), không cần gộp
@@ -109,7 +109,7 @@ orders.sort(Comparator
 
 ## 1. Vấn đề
 
-Một job sort 1 triệu đơn theo id bằng quick sort tự viết, pivot là phần tử cuối. Id đã tăng dần sẵn: mỗi lần phân hoạch chỉ bớt 1 phần tử, `n + (n-1) + ... + 1` phép so sánh, job chạy **hàng chục phút** rồi `StackOverflowError`.
+Một job sort 1 triệu đơn theo id bằng quick sort tự viết, pivot là phần tử cuối. Id đã tăng dần sẵn: mỗi lần phân hoạch chỉ bớt 1 phần tử, `n + (n-1) + ... + 1` phép so sánh, job **ì ạch nhiều phút** rồi chết vì `StackOverflowError` (độ sâu đệ quy lên tới `n`).
 
 ## 2. Ý chính
 

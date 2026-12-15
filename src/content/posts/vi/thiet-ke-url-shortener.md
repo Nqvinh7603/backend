@@ -85,7 +85,7 @@ VALUES (?, ?) IF NOT EXISTS;
 ### Ghi nhớ
 - Bài toán khó là sinh số, không phải Base62.
 - Token range: không trùng, ngắn, không gọi mạng mỗi lần ghi.
-- ZooKeeper chết: vẫn tạo link tới hết khoảng đang giữ.
+- Bộ điều phối chết: vẫn tạo link tới hết khoảng đang giữ.
 - Mã hết hạn không tái sử dụng.
 ### Điểm phỏng vấn
 - Vì sao Base62 thay Base64? → Base64 có `+` `/` phải escape trong URL.
@@ -168,7 +168,7 @@ Bảng URL là key-value thuần hàng chục tỷ dòng, ~22 TB kể cả repli
 final class CodeGenerator {
     private static final String ALPHABET =
         "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int HALF = 21;                     // 2 nửa × 21 bit = 42 bit
+    private static final int HALF = 20;                     // 2 nửa × 20 bit = 2⁴⁰ ≈ 1,1 × 10¹² < 62⁷: không bao giờ quá 7 ký tự
     private static final long MASK = (1L << HALF) - 1;
 
     static long permute(long n, long[] keys) {               // Feistel: luôn khả nghịch, không trùng

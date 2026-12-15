@@ -42,7 +42,7 @@ The feed is **newest first**, served under **100 ms**, a few seconds of lag is f
 | Posts | ~580/s (50M/day) |
 | Feed reads | ~6K/s, peak ~30K |
 | Fan-out if push-only | ~116K writes/s |
-| 5-year storage | ~730 TB, before replicas |
+| 5-year storage | ~270 TB at 3 KB/post, before replicas |
 
 ### Push and pull
 **Push** copies the post id into every follower's inbox at write time; **pull** gathers posts from followees' outboxes at read time.

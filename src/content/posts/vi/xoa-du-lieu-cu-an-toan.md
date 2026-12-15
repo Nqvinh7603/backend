@@ -182,7 +182,7 @@ MySQL: `DELETE ... ORDER BY id LIMIT 1000` chạy trực tiếp.
 Đề: viết job chạy **00:00:00 ngày 1 tháng 6 hàng năm** để xoá các bản ghi `INACTIVE` trong các bảng của hệ thống. Viết biểu thức cron, cấu hình, và nói bạn sẽ đề xuất gì với người đưa yêu cầu.
 
 ::::deep[Lời giải Bài 1]
-Cron Spring: `0 0 0 1 6 *` với `zone = "Asia/Ho_Chi_Minh"`; các lần chạy kế tiếp là 01/06/2026, 01/06/2027...
+Cron Spring: `0 0 0 1 6 *` với `zone = "Asia/Ho_Chi_Minh"`; mỗi năm chạy đúng một lần, lúc 00:00 ngày 1/6.
 
 ```yaml
 jobs:

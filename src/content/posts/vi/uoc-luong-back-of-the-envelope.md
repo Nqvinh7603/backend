@@ -78,13 +78,13 @@ flowchart TD
 | Đại lượng | Kết quả |
 | --- | --- |
 | Ghi / đọc | 100 TPS / 10K QPS, đỉnh ×3 |
-| Lưu 4 năm | ~17,6 TB, ×3 bản sao ≈ 53 TB |
+| Lưu 4 năm | ~16 TB, ×3 bản sao ≈ 48 TB |
 | Cache 20% | ~2,2 GB, một node Redis |
 | Độ dài mã | 7 ký tự base62 |
 
 ### Ghi nhớ
 - 300 TPS ghi: chưa cần sharding vì ghi.
-- 53 TB mới là lý do chia dữ liệu.
+- ~50 TB mới là lý do chia dữ liệu.
 - Quy tắc 72: tăng 25%/năm thì ~2,9 năm gấp đôi.
 - Chữ Việt có dấu UTF-8 thường 2–3 byte, không phải 1.
 ### Điểm phỏng vấn

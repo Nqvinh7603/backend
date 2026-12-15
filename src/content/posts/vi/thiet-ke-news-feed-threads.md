@@ -42,7 +42,7 @@ Feed sắp **mới nhất trước**, trả dưới **100 ms**, chấp nhận tr
 | Đăng bài | ~580/giây (50M/ngày) |
 | Đọc feed | ~6K/giây, đỉnh ~30K |
 | Fan-out nếu push hết | ~116K ghi/giây |
-| Lưu 5 năm | ~730 TB, chưa tính replica |
+| Lưu 5 năm | ~270 TB với 3 KB/bài, chưa tính replica |
 
 ### Push và pull
 **Push** chép post id vào inbox của từng follower lúc ghi; **pull** gom bài từ outbox của người mình theo dõi lúc đọc.

@@ -182,7 +182,7 @@ MySQL: `DELETE ... ORDER BY id LIMIT 1000` works directly.
 Task: write a job that runs at **00:00:00 on June 1 every year** to delete `INACTIVE` records across the system's tables. Write the cron expression and config, and say what you'd propose to whoever asked for it.
 
 ::::deep[Solution to Exercise 1]
-Spring cron: `0 0 0 1 6 *` with `zone = "Asia/Ho_Chi_Minh"`; the next runs are 01/06/2026, 01/06/2027...
+Spring cron: `0 0 0 1 6 *` with `zone = "Asia/Ho_Chi_Minh"`; it fires once a year, at 00:00 on June 1.
 
 ```yaml
 jobs:

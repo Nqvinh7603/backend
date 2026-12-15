@@ -78,13 +78,13 @@ Given: 10 million writes/day, read:write 100:1, kept 4 years. Each record is **~
 | Quantity | Result |
 | --- | --- |
 | Writes / reads | 100 TPS / 10K QPS, peak ×3 |
-| 4-year storage | ~17.6 TB, ×3 replicas ≈ 53 TB |
+| 4-year storage | ~16 TB, ×3 replicas ≈ 48 TB |
 | Cache 20% | ~2.2 GB, one Redis node |
 | Code length | 7 base62 characters |
 
 ### Remember
 - 300 write TPS: no sharding needed for writes.
-- 53 TB is the real reason to split the data.
+- ~50 TB is the real reason to split the data.
 - Rule of 72: 25% growth a year doubles in ~2.9 years.
 - Vietnamese accented letters take 2–3 bytes in UTF-8, not 1.
 ### Interview points
