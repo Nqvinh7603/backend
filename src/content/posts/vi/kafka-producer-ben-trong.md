@@ -161,7 +161,7 @@ producer.send(record, (meta, ex) -> {
 `TimeoutException: Expiring N record(s)` nghĩa là record nằm quá `delivery.timeout.ms`: tăng `retries` vô ích. Ngôn ngữ khác: librdkafka (Go, Python, Node.js) có `linger.ms`, `queue.buffering.max.messages` tương tự.
 
 ::::deep[Transaction từ bên trong]
-- **Coordinator** là broker giữ partition `hash(transactional.id) % 50` của `__transaction_state`. `initTransactions()` cấp PID và **epoch** mới; instance cũ cùng `transactional.id` gửi tiếp thì nhận `InvalidProducerEpochException`: đã bị **fence**.
+- **Coordinator** là broker làm leader của partition `hash(transactional.id) % 50` của `__transaction_state`. `initTransactions()` cấp PID và **epoch** mới; instance cũ cùng `transactional.id` gửi tiếp thì nhận `InvalidProducerEpochException`: đã bị **fence**.
 - `EndTxn(COMMIT)` ghi **control marker** vào mỗi partition tham gia; marker chiếm một offset nên offset có "lỗ".
 - **LSO** (last stable offset) là offset đầu tiên của transaction đang mở. Consumer `read_committed` dừng ở đây, **kể cả với record của producer khác** đã commit sau. Lag tăng mà không lỗi gì.
 - Giữ transaction dưới 1 s; `transaction.timeout.ms` mặc định 60 s; theo dõi `LastStableOffsetLag`; gỡ transaction treo bằng `kafka-transactions.sh find-hanging` và `abort`.

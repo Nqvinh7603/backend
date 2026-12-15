@@ -153,7 +153,7 @@ Ghi cũng vậy: `OutputStream.write(int)` không buffer là một syscall mỗi
 - Mỗi socket, file, pipe là một **file descriptor**. Soft `ulimit -n` hay là 1024 trong shell; systemd lấy `LimitNOFILE`. HotSpot mặc định nâng soft limit lên bằng hard limit khi khởi động, nên với JVM con số đáng nhìn thường là hard limit. Đếm: `ls /proc/<pid>/fd | wc -l`.
 - Kết nối TCP rảnh tốn vài tới vài chục KB; với Java truyền thống, số thread chạm giới hạn trước số kết nối.
 - `write()` chép vào page cache, đánh dấu dirty rồi trả về; kernel flush sau khoảng 30 giây. Mất điện trước đó là mất dữ liệu "đã ghi thành công". `FileChannel.force(true)` ép xuống đĩa; database gom nhiều transaction vào một lần fsync (**group commit**).
-- Đọc tuần tự nhanh hơn ngẫu nhiên hàng trăm lần trên HDD, hàng chục lần trên NVMe khi đọc từng cái: vì thế Kafka, WAL, redo log đều append.
+- Đọc tuần tự nhanh hơn ngẫu nhiên hàng trăm lần trên HDD, hàng chục lần trên NVMe ở queue depth 1: vì thế Kafka, WAL, redo log đều append.
 - `%wa` (iowait) cao là CPU **rảnh** trong khi có I/O chờ, không phải CPU bận; `%util` gần 100% trên NVMe chưa chắc bão hoà, nhìn `await` và `aqu-sz`.
 ::::
 

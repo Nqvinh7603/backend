@@ -230,7 +230,7 @@ Không. `min.insync.replicas` chỉ có tác dụng với producer `acks=all`; p
 
 Chứng minh: lab 3 broker, `refund` gửi 300.000 record, tạm dừng hai follower (`docker pause`), kill leader, đếm lại: thiếu hàng chục nghìn record, producer không báo lỗi.
 
-Sửa: `acks=all` (và idempotence) cho **mọi** producer ghi vào topic đó; kiểm bằng script quét cấu hình các service, hoặc chặn ở broker bằng quota và review.
+Sửa: `acks=all` (và idempotence) cho **mọi** producer ghi vào topic đó; kiểm bằng script quét cấu hình các service, và khi review code.
 ::::
 
 ### Bài 2: Đọc sự cố ngừng ghi

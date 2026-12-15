@@ -123,7 +123,7 @@ Service có 20 pod, mỗi pod một consumer, đọc topic 60 partition. Mỗi l
 
 ## 2. Ý chính
 
-**Coordinator** là broker giữ partition `hash(group.id) % 50` của `__consumer_offsets`, quản lý thành viên, offset, liveness. Ở giao thức classic, việc chia partition do một consumer làm: **group leader**. Mỗi rebalance tạo **generation** mới; commit mang generation cũ bị từ chối.
+**Coordinator** là broker làm leader của partition `hash(group.id) % 50` của `__consumer_offsets`, quản lý thành viên, offset, liveness. Ở giao thức classic, việc chia partition do một consumer làm: **group leader**. Mỗi rebalance tạo **generation** mới; commit mang generation cũ bị từ chối.
 
 | Assignor | Khi thêm c3 vào group 2 consumer | Dùng khi | Không dùng khi |
 | --- | --- | --- | --- |

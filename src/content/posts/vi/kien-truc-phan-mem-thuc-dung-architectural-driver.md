@@ -146,8 +146,8 @@ Giải vấn đề đang có (hoặc vài tuần tới) theo **số liệu quan 
 
 | Cách làm | Dùng khi | Không dùng khi |
 | --- | --- | --- |
-| Một deployment unit, module chặt | Team nhỏ, deadline gần | Nhiều team cần deploy riêng |
-| Tách service | Có số liệu: module cần scale riêng | "Công ty khác cũng dùng" |
+| Một deployment unit, module chặt | Team nhỏ, tải vừa phải, deadline gần | Nhiều team cần deploy riêng |
+| Tách service | Có số liệu cho thấy một module cần scale hoặc deploy riêng | "Công ty khác cũng dùng" |
 
 **Kiến trúc sư** là một chức năng trong team: hiểu nghiệp vụ, nói rõ cái giá trước khi cam kết, dám nói "dừng".
 

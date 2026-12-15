@@ -43,7 +43,7 @@ Vòng lặp cần **điều kiện dừng** và một lệnh làm điều kiện
 ### break, continue và lặp lồng
 **`break`** thoát hẳn vòng gần nhất, **`continue`** bỏ phần còn lại của lượt. Sau `continue`, `for` chạy `i++` rồi kiểm tra; `while` nhảy thẳng tới điều kiện.
 
-- `continue` trong `while` bỏ qua `i++`: lặp vô hạn
+- `continue` trong `while` có thể bỏ qua `i++`: lặp vô hạn
 - Hai vòng lồng nhau thường là **O(n²)**
 - n = 10⁵ thì 10¹⁰ phép tính, không kịp
 - Đừng lồng quá 3 tầng: tách hàm hoặc đổi thuật toán
