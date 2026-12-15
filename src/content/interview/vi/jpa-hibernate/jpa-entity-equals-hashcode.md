@@ -55,7 +55,7 @@ public boolean equals(Object o) {
     if (!(o instanceof Order other)) return false;   // proxy là lớp con
     return id != null && id.equals(other.getId());   // getter: field proxy chưa load
 }
-public int hashCode() { return getClass().hashCode(); }
+public int hashCode() { return Order.class.hashCode(); }   // hằng số, proxy cũng ra cùng giá trị
 ```
 
 `hashCode` hằng số dồn mọi entity vào một ô, nhưng collection entity thường nhỏ nên chấp nhận được.

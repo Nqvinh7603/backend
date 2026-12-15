@@ -66,4 +66,4 @@ List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());   // then load 
 
 - **Can you filter on a fetched collection?** Better not: the entity gets a partial collection, and saving it later goes wrong; filter with a DTO.
 - **What is the `INNER JOIN FETCH` trap?** Orders with no lines vanish from the result.
-- **Trap:** "Switching `List` to `Set` fixes it." The error goes away but rows multiply, slower than N+1.
+- **Trap:** "Switching `List` to `Set` fixes it." The error goes away but rows multiply, sometimes slower than N+1.

@@ -58,7 +58,7 @@ Like a bank counter: every customer gets their own ticket, even at the same coun
 | --- | --- |
 | Calling a `@Transactional` method in the same class | skips the proxy, no transaction |
 | Throwing a checked exception | Spring commits unless `rollbackFor` is set |
-| Calling `openSession()` on `SqlSessionFactory` yourself | the session sits outside Spring's transaction |
+| Calling `openSession()` on `SqlSessionFactory` yourself | Spring does not manage the session: you must flush and close it yourself |
 
 ## Follow-up questions
 

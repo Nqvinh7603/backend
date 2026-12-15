@@ -58,7 +58,7 @@ Chunks of 500–1,000 rows are safe for both approaches.
 
 - Nothing is sent until `flushStatements()` or commit, so errors surface late.
 - MySQL needs `rewriteBatchedStatements=true`, or it still sends one statement at a time.
-- A session opened by hand with `openSession(BATCH)` ignores `@Transactional`; use a `SqlSessionTemplate` with BATCH.
+- A session opened by hand with `openSession(BATCH)` is not synchronized by Spring: you must `flushStatements()` and close it yourself, or queued statements are lost; use a `SqlSessionTemplate` with BATCH.
 
 ## Follow-up questions
 

@@ -66,4 +66,4 @@ List<Order> orders = repo.findWithItemsByIdIn(ids.getContent());   // rồi mớ
 
 - **Lọc trên collection đã fetch được không?** Không nên: entity nhận collection thiếu phần tử, sửa rồi lưu dễ sai; lọc thì dùng DTO.
 - **`INNER JOIN FETCH` có bẫy gì?** Đơn không có dòng hàng biến mất khỏi kết quả.
-- **Bẫy:** "Đổi `List` thành `Set` là xong." Hết lỗi nhưng số dòng nhân lên, chậm hơn cả N+1.
+- **Bẫy:** "Đổi `List` thành `Set` là xong." Hết lỗi nhưng số dòng nhân lên, có khi chậm hơn cả N+1.
