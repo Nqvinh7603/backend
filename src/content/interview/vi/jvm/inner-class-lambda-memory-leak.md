@@ -43,7 +43,7 @@ flowchart TD
 
 Giống buộc dây vào cột: cột (object sống lâu) không bao giờ đi, nên thứ bị buộc vào cũng không đi được.
 
-- **Inner class không static**: luôn giữ ngầm `Outer.this`.
+- **Inner class không static**: giữ ngầm `Outer.this` (từ JDK 18 `javac` bỏ tham chiếu này nếu class không dùng tới outer).
 - **Lambda**: giữ những gì nó dùng tới; gọi method của instance là giữ `this`.
 - **Static nested class**: không giữ outer, an toàn hơn.
 

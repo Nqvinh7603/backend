@@ -65,5 +65,5 @@ Cache<String, User> cache = Caffeine.newBuilder()
 ## Câu hỏi nối tiếp
 
 - **Tăng `-Xmx` có hết không?** Không, chỉ hoãn lỗi; heap vẫn đầy, chỉ chậm hơn.
-- **Gỡ leak trên production thế nào?** Xem [Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì?](/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+- **Gỡ leak trên production thế nào?** Xem [Heap còn trống mà vẫn OutOfMemoryError thì có thể là gì?](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 - **Bẫy:** "Heap dùng cao là leak." Heap lên rồi GC hạ xuống là bình thường; leak là mức **sau GC** tăng mãi.

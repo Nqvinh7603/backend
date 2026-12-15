@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-The **AOT cache** records loaded and linked classes plus method profiles from **one training run**. Later runs **start and warm up faster**, and the JIT still works as usual (JEP 483, 514).
+The **AOT cache** records loaded and linked classes plus method profiles from **one training run**. Later runs **start and warm up faster**, and the JIT still works as usual (JEP 483, 514, 515).
 
 ```mermaid
 flowchart TD

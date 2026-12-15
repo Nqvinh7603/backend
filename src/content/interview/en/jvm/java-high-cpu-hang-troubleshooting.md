@@ -13,9 +13,9 @@ quiz:
     - "Restart the pod right away to drop the CPU, then read the logs"
     - "Raise `-Xmx` so GC runs less and takes load off the CPU"
     - "Turn on `DEBUG` logging everywhere to find the running loop"
-    - "Take a thread dump and find `nid=0x3039` to see that thread's stack"
+    - "Take a thread dump and find the thread with `nid` 12345 to see its stack"
   answer: 3
-  why: "A thread dump lists the TID in hex as `nid`, so convert 12345 to `0x3039` to find the right stack; take a few dumps apart to spot a hot loop. Restarting first throws away the evidence."
+  why: "A thread dump lists the OS TID as `nid`: decimal on JDK 21+ (`nid=12345`), hex on JDK 17 and older (`nid=0x3039`); take a few dumps apart to spot a hot loop. Restarting first throws away the evidence."
 ---
 
 ## Short answer
@@ -27,7 +27,7 @@ flowchart TD
   S["CPU 100% or hang"] --> K["Pull from LB<br/>keep one bad instance"]
   K --> E["Capture GC log,<br/>a few thread dumps"]
   E --> Q{"High CPU?"}
-  Q -->|"Yes"| T["top -H, TID in hex<br/>GC or code?"]
+  Q -->|"Yes"| T["top -H, find nid in dump<br/>GC or code?"]
   Q -->|"Low, hung"| B["Look for BLOCKED,<br/>empty pool, no timeout"]
 ```
 
@@ -43,8 +43,8 @@ flowchart TD
 
 Like diagnosing a patient: find where it hurts most (the CPU-hungry thread), then take a few X-rays (thread dumps) to be sure.
 
-1. `top -H -p <pid>` finds the hottest thread; convert its id to hex: `printf '%x' 12345` gives `3039`.
-2. `jcmd <pid> Thread.print`, search for `nid=0x3039`; take several, and the same stack each time is the hot loop.
+1. `top -H -p <pid>` finds the hottest thread, say TID 12345.
+2. `jcmd <pid> Thread.print`, search for `nid=12345` (JDK 17 and older print hex: `printf '%x' 12345` gives `nid=0x3039`); take several, and the same stack each time is the hot loop.
 3. If the hot thread is a GC thread, it's a **memory** problem (leak, small heap), not code.
 4. Measure, don't guess: async-profiler or JFR, both safe in production.
 
