@@ -42,7 +42,7 @@ Like a dictionary with a bookmarked page: if the first letter differs you open t
 
 ## 2. How do you order the prompt?
 
-- Send order: tools → system → messages.
+- With Anthropic, the prefix runs in this order: tools → system → messages.
 - Start: fixed instructions, tool descriptions in a fixed order.
 - End: current time, user data, the question.
 - Sort JSON keys consistently; the prompt must exceed the minimum length to be cached.

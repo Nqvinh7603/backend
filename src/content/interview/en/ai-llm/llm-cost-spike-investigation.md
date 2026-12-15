@@ -41,8 +41,8 @@ flowchart TD
 Like an electricity bill up 8×: the total tells you nothing, you look at which device and which hours rose.
 
 - Split by `feature` and `prompt_version`: which deploy did it start with?
-- Look at the input tokens per request distribution (p50, p99), not just the average.
-- Open a few p99 requests to see what's inside.
+- Look at the input tokens per request distribution (p50, p95), not just the average.
+- Open a few requests at p95 and above to see what's inside.
 
 ## 2. Common culprits?
 

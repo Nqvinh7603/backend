@@ -56,7 +56,7 @@ spring.ai.retry.on-client-errors: false  # 4xx không retry
 ## 3. Streaming cần gì thêm?
 
 - Timeout cho **token đầu tiên** và cho **khoảng lặng** giữa các chunk.
-- Câu bị cắt giữa chừng vẫn là HTTP 200: phải kiểm `finish_reason`.
+- Câu bị cắt giữa chừng vẫn là HTTP 200: phải kiểm lý do dừng (`finish_reason`, Anthropic gọi là `stop_reason`).
 
 ## Câu hỏi nối tiếp
 

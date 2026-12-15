@@ -56,7 +56,7 @@ spring.ai.retry.on-client-errors: false  # don't retry 4xx
 ## 3. What else does streaming need?
 
 - A timeout for **the first token** and for **silences** between chunks.
-- An answer cut off midway is still HTTP 200: check `finish_reason`.
+- An answer cut off midway is still HTTP 200: check the stop reason (`finish_reason`; Anthropic calls it `stop_reason`).
 
 ## Follow-up questions
 

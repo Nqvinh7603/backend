@@ -57,7 +57,7 @@ Giống làm bài thi được mở sách: trước kỳ thi đánh dấu sẵn 
 SELECT id FROM chunk ORDER BY embedding <=> :q LIMIT 8;   -- <=> là khoảng cách cosine
 ```
 
-Ước nhanh: 3 triệu vector 1.536 chiều ≈ 18 GB.
+Ước nhanh: 3 triệu vector 1.536 chiều × 4 byte ≈ 18 GB dữ liệu thô, chưa tính index HNSW.
 
 ## Câu hỏi nối tiếp
 

@@ -65,4 +65,5 @@ Vì model có thể đề xuất bất cứ gì, kể cả do bị prompt inject
 
 - **Agent là gì?** Chính vòng lặp này, model tự quyết nhiều bước liên tiếp.
 - **Mô tả tool viết thế nào?** Rõ khi nào dùng, tham số nghĩa là gì, giới hạn ra sao.
+- **Provider không chạy tool nào sao?** Có tool do provider host (web search, code execution) chạy phía provider; tool bạn tự định nghĩa thì luôn do code của bạn chạy. Tên trường cũng khác nhau: OpenAI `tool_calls`, Anthropic khối `tool_use`.
 - **Bẫy:** "Model tự gọi API thời tiết." Model chỉ đề xuất; ứng dụng mới gọi.

@@ -42,7 +42,7 @@ Giống tra từ điển theo trang đã đánh dấu: chỉ cần chữ đầu 
 
 ## 2. Sắp xếp prompt thế nào?
 
-- Thứ tự gửi: tool → system → messages.
+- Với Anthropic, prefix tính theo thứ tự: tool → system → messages.
 - Đầu: hướng dẫn cố định, mô tả tool theo thứ tự cố định.
 - Cuối: giờ hiện tại, dữ liệu người dùng, câu hỏi.
 - JSON sắp key cố định; prompt phải đủ dài trên ngưỡng tối thiểu để được cache.
