@@ -14,7 +14,7 @@ Tối Black Friday (27/11, 12:01–12:41 UTC), cổng thanh toán PayGate chậm
 | 12:11 | Autoscaler không làm gì: CPU 38%, pod đang chờ chứ không bận tính |
 | 12:13 | Loại trừ Postgres: CPU 13%, không có query chậm, nhưng có 55–60 phiên "idle in transaction" |
 | 12:16 | jstack: cả 10 thread đang giữ connection đều kẹt trong `PayGateClient.charge`, được gọi từ bên trong `TransactionTemplate.execute` |
-| 12:41 | PayGate hồi phục; pool trống lại sau vài giây, hết lỗi |
+| 12:41 | PayGate hồi phục; hàng chờ của pool hết sau vài giây, hết lỗi |
 | 12:44 | Alert tự đóng |
 | +1 ngày | Deploy bản sửa: đưa lời gọi PayGate ra khỏi transaction |
 

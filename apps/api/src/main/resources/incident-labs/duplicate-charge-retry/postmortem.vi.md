@@ -28,7 +28,7 @@ Tối mở bán 12.12 (02/12, 13:04–13:44 UTC), acquirer xử lý thẻ chậm
 
 `PaymentService.pay` truyền `attempt -> acquirer.charge(chargeRequest(order))` cho `RetryTemplate`, còn `chargeRequest` tạo Idempotency-Key bằng `UUID.randomUUID()`. Retry chạy lại toàn bộ callback, nên lần thử nào cũng mang một key mới.
 
-Timeout chỉ có nghĩa "không có trả lời trong 2 s", không có nghĩa "chưa trừ tiền". Khi acquirer có p99 2,5 s, 4,6% request bị timeout, và khoảng 40% trong số đó đã capture xong. Acquirer có tôn trọng idempotency key, nhưng chỉ khi nhận lại đúng key cũ: gặp key mới, họ xử lý lần retry như một giao dịch mới, đúng như tài liệu. Vì thế số lần replay idempotent luôn bằng 0. Lỗi này vẫn âm thầm xảy ra cả lúc độ trễ bình thường (214 đơn trong 30 ngày); acquirer chậm chỉ biến nó từ hiếm gặp thành 1,8%.
+Timeout chỉ có nghĩa "không có trả lời trong 2 s", không có nghĩa "chưa trừ tiền". Khi acquirer có p99 2,5 s, 4,6% request bị timeout, và khoảng 40% trong số đó đã capture xong. Acquirer có tôn trọng idempotency key, nhưng chỉ khi nhận lại đúng key cũ: gặp key mới, họ xử lý lần retry như một giao dịch mới, và làm vậy là đúng. Vì thế số lần replay idempotent luôn bằng 0. Lỗi này vẫn âm thầm xảy ra cả lúc độ trễ bình thường (214 đơn trong 30 ngày); acquirer chậm chỉ biến nó từ hiếm gặp thành 1,8%.
 
 ## Cách sửa
 
@@ -53,7 +53,7 @@ Vẫn giữ retry (request bị mất trước khi tới acquirer vẫn phải t
 
 ## Phỏng vấn: "Kể về một sự cố bạn từng xử lý"
 
-**Tình huống**: trong một đợt mở bán, acquirer chậm và khoảng 1,8% đơn bị trừ tiền hai lần, trong khi tỉ lệ lỗi của chúng tôi trông vẫn bình thường. **Nhiệm vụ**: tôi trực on-call; phải chặn việc trừ trùng, tìm hiểu vì sao idempotency không bảo vệ được, và trả tiền lại cho khách. **Hành động**: tôi lần theo một đơn bị trừ trùng qua tracing: một request, một lần read timeout, rồi một lần retry mang Idempotency-Key khác, còn dashboard của acquirer cho thấy không có lần replay idempotent nào. Chúng tôi giảm nhẹ bằng cách nâng read timeout lên trên p99 của acquirer, rồi deploy bản sửa lấy key từ mã đơn để mọi lần retry, của mình hay của bên gọi, đều nhận lại giao dịch gốc. Đối soát tìm ra toàn bộ đơn trùng và chúng tôi chủ động hoàn tiền. **Kết quả**: trừ trùng về 0 vài phút sau khi giảm nhẹ, cả 1.684 khách được hoàn tiền ngay trong tối, và chúng tôi thêm alert theo số liệu tiền cùng test chèn lỗi, vì hóa ra lỗi đã âm thầm xảy ra cả tháng trước đó.
+**Tình huống**: trong một đợt mở bán, acquirer chậm và khoảng 1,8% đơn bị trừ tiền hai lần, trong khi tỉ lệ lỗi của chúng tôi trông vẫn bình thường. **Nhiệm vụ**: tôi trực on-call; phải chặn việc trừ trùng, tìm hiểu vì sao idempotency không bảo vệ được, và trả tiền lại cho khách. **Hành động**: tôi lần theo một đơn bị trừ trùng qua tracing: một request, một lần read timeout, rồi một lần retry mang Idempotency-Key khác, còn dashboard của acquirer cho thấy không có lần replay idempotent nào. Chúng tôi giảm nhẹ bằng cách nâng read timeout lên trên p99 của acquirer, rồi deploy bản sửa lấy key từ mã đơn để mọi lần retry, của mình hay của bên gọi, đều nhận lại giao dịch gốc. Đối soát tìm ra toàn bộ đơn trùng và chúng tôi chủ động hoàn tiền. **Kết quả**: trừ trùng về 0 vài phút sau khi giảm nhẹ, cả 1.684 khách được hoàn tiền ngay trong tối, và chúng tôi thêm alert theo số liệu tiền cùng test chèn lỗi lẽ ra đã bắt được lỗi này, vì hoá ra nó đã âm thầm xảy ra với tần suất thấp suốt một tháng trước đó.
 
 ## Người phỏng vấn thường hỏi tiếp
 
