@@ -66,5 +66,5 @@ Bảng log, audit chia partition theo tháng từ đầu thì giữ 180 ngày ch
 ## Câu hỏi nối tiếp
 
 - **Phải xoá 90% bảng?** Tạo bảng mới chứa 10% giữ lại rồi đổi tên; đang có ghi thì dùng `gh-ost` (MySQL) hay `pg_repack` (PostgreSQL).
-- **Xoá xong dung lượng có tự về?** PostgreSQL cần `VACUUM`; MySQL có thể cần `OPTIMIZE TABLE`.
+- **Xoá xong dung lượng có tự về?** Không. PostgreSQL: `VACUUM` chỉ cho dùng lại chỗ trống, trả đĩa cần `pg_repack` hoặc `VACUUM FULL` (khoá bảng); MySQL cần `OPTIMIZE TABLE`.
 - **Bẫy:** "Xoá theo `OFFSET`." Mỗi lô sau phải quét lại phần đã qua; luôn đi theo khoá (`id > :last`) hoặc cột có index.

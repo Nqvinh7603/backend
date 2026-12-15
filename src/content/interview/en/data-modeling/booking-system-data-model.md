@@ -46,7 +46,7 @@ CREATE TABLE room_inventory (
   PRIMARY KEY (room_type_id, stay_date), CHECK (booked_rooms <= total_rooms));
 ```
 
-Booking increments `booked_rooms` per night with `UPDATE ... WHERE booked_rooms < total_rooms`. For preventing double booking see [availability and preventing double booking](/en/interview/data-modeling/homestay-booking-prevent-double-booking/).
+Booking increments `booked_rooms` per night with `UPDATE ... WHERE booked_rooms < total_rooms`. For preventing double booking see [availability and preventing double booking](https://steelreed.com/en/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
 ## 2. Why does a booking store its own price?
 

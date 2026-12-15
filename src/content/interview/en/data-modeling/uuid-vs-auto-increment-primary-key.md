@@ -27,7 +27,7 @@ flowchart TD
   I["INSERT new id"] --> T{"Id type?"}
   T -->|"bigint, UUIDv7"| E["Append to last page<br/>full, sequential"]
   T -->|"UUIDv4"| R["Any page"]
-  R --> S["Constant page splits<br/>index nearly 2x larger"]
+  R --> S["Constant page splits<br/>pages only about 70% full"]
 ```
 
 **3 points to say:**
@@ -40,7 +40,7 @@ flowchart TD
 
 Like shelving books in order: new books always go at the end and it's quick; insert them in the middle and the whole row shifts, and full shelves get split.
 
-InnoDB stores the whole table in primary-key order (a clustered index). Random keys load and split pages all over the tree; once the index exceeds RAM, inserts can be **several times slower** and the index **nearly twice as big**. PostgreSQL suffers less, but its primary-key index still does.
+InnoDB stores the whole table in primary-key order (a clustered index). Random keys load and split pages all over the tree; once the index exceeds RAM, inserts can be **several times slower**, and pages end up only about 70% full, so the index is **noticeably bigger**. PostgreSQL suffers less, but its primary-key index still does.
 
 ## 2. Comparing the three id types?
 

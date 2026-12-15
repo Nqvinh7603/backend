@@ -51,7 +51,7 @@ Like filing receipts in boxes by month: "March receipts" is quick to find, but "
 
 ## 3. What's the biggest benefit?
 
-**Instant deletion of old data** with `DROP PARTITION` instead of `DELETE`-ing tens of millions of rows, plus smaller vacuum and indexes per partition.
+**Instant deletion of old data** by dropping a whole partition (PostgreSQL: `DETACH PARTITION`, then `DROP TABLE`) instead of `DELETE`-ing tens of millions of rows, plus smaller vacuum and indexes per partition.
 
 ## Follow-up questions
 

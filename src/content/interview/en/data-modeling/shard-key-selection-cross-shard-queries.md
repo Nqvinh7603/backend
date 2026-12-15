@@ -24,9 +24,9 @@ A good shard key **matches the main queries**, is **evenly spread**, and **never
 
 ```mermaid
 flowchart TD
-  O["orders<br/>sharded by user_id"] -->|"outbox / CDC"| S["orders_by_shop<br/>sharded by shop_id"]
+  O["orders<br/>sharded by user_id"] -->|"outbox / CDC"| S["orders_by_seller<br/>sharded by seller_id"]
   U["A user's orders"] --> O
-  SH["A shop's orders"] --> S
+  SH["A seller's orders"] --> S
 ```
 
 **3 points to say:**

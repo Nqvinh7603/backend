@@ -60,6 +60,8 @@ CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
 ```
 
+The table owner and superusers **bypass RLS**: connect the app as a different role, or set `FORCE ROW LEVEL SECURITY`.
+
 ## 3. When do you separate?
 
 Enterprise customers needing data in a specific country, their own encryption keys, or heavy load that slows others. A **tenant → location routing table** from day one makes moving them easy later.

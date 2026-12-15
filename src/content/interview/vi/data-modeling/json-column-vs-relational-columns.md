@@ -49,7 +49,7 @@ Ví dụ: sản phẩm điện thoại có `ram`, áo có `size`; gom vào `attr
 CREATE INDEX ON product ((attrs->>'brand'));
 -- thành điều kiện chính: cột sinh (MySQL 8 cũng có)
 ALTER TABLE product ADD COLUMN brand text
-  GENERATED ALWAYS AS (attrs->>'brand') STORED;
+  GENERATED ALWAYS AS (attrs->>'brand') STORED;   -- PostgreSQL viết lại cả bảng, giữ khoá độc quyền
 ```
 
 PostgreSQL dùng **`jsonb`** (nhị phân, index được), không dùng `json`. DB **không tự index** key trong JSON.

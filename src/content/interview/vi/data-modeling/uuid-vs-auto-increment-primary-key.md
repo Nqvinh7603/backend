@@ -27,7 +27,7 @@ flowchart TD
   I["INSERT id mới"] --> T{"Loại id?"}
   T -->|"bigint, UUIDv7"| E["Ghi vào page cuối<br/>page đầy, tuần tự"]
   T -->|"UUIDv4"| R["Page bất kỳ"]
-  R --> S["Page split liên tục<br/>index to gần gấp đôi"]
+  R --> S["Page split liên tục<br/>page chỉ đầy khoảng 70%"]
 ```
 
 **3 ý phải nói:**
@@ -40,7 +40,7 @@ flowchart TD
 
 Giống xếp sách lên kệ theo thứ tự: sách mới luôn đặt cuối kệ thì nhanh; sách mới chèn vào giữa thì phải dịch cả dãy, kệ đầy thì tách kệ.
 
-InnoDB lưu cả bảng theo thứ tự primary key (clustered index). Khoá ngẫu nhiên phải nạp và tách trang khắp cây; khi index vượt RAM, insert có thể **chậm vài lần** và index **to gần gấp đôi**. PostgreSQL bị nhẹ hơn nhưng index primary key vẫn chịu.
+InnoDB lưu cả bảng theo thứ tự primary key (clustered index). Khoá ngẫu nhiên phải nạp và tách trang khắp cây; khi index vượt RAM, insert có thể **chậm vài lần**, và page chỉ đầy khoảng 70% nên index **to hơn hẳn**. PostgreSQL bị nhẹ hơn nhưng index primary key vẫn chịu.
 
 ## 2. So sánh ba loại id?
 

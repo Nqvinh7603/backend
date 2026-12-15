@@ -38,7 +38,7 @@ flowchart TD
 
 ## 1. Inverted index là gì?
 
-Giống mục lục cuối sách: tra "transaction" thấy ngay trang 12, 40, 87, khỏi lật cả cuốn. Analyzer cắt chuỗi thành từ, đổi chữ thường, bỏ HTML; nó chạy **cả lúc ghi lẫn lúc tìm**, hai bên phải giống nhau.
+Giống mục lục cuối sách: tra "transaction" thấy ngay trang 12, 40, 87, khỏi lật cả cuốn. Analyzer cắt chuỗi thành từ, đổi chữ thường, tuỳ cấu hình còn bỏ dấu, bỏ HTML; nó chạy **cả lúc ghi lẫn lúc tìm**, hai bên phải giống nhau.
 
 ## 2. Khi nào `text`, khi nào `keyword`?
 

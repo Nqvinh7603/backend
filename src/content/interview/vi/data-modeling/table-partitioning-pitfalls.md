@@ -40,7 +40,7 @@ flowchart TD
 Giống cất hoá đơn vào hộp theo tháng: tìm "hoá đơn tháng 3" rất nhanh, nhưng tìm "hoá đơn của khách A" thì phải mở mọi hộp.
 - Truy vấn **có** `created_at`: DB chỉ đọc vài partition (pruning).
 - Truy vấn **chỉ có** `customer_id` hay `id`: dò index của **mọi** partition, có thể chậm hơn bảng thường.
-- Tra theo `id` không nhanh hơn: cây index 3 tầng hay 4 tầng chênh rất ít.
+- Tra theo `id` không nhanh hơn: cây index 3 hay 4 tầng chênh rất ít.
 
 ## 2. Partition `orders` theo `created_at` thì cái gì hỏng?
 
@@ -51,10 +51,10 @@ Giống cất hoá đơn vào hộp theo tháng: tìm "hoá đơn tháng 3" rấ
 
 ## 3. Lợi ích lớn nhất là gì?
 
-**Xoá dữ liệu cũ tức thì** bằng `DROP PARTITION` thay vì `DELETE` hàng chục triệu dòng, và vacuum, index nhỏ theo từng partition.
+**Xoá dữ liệu cũ tức thì** bằng drop partition (PostgreSQL: `DETACH PARTITION` rồi `DROP TABLE`) thay vì `DELETE` chục triệu dòng; vacuum, index nhỏ theo từng partition.
 
 ## Câu hỏi nối tiếp
 
-- **Bảng chậm thì partition ngay?** Không, trước hết tối ưu query, index và archive dữ liệu cũ.
+- **Bảng chậm thì partition ngay?** Không, trước hết tối ưu query, index, archive dữ liệu cũ.
 - **Màn hình "phiếu quá hạn" chậm trên 50 triệu dòng?** Index có điều kiện `WHERE returned_at IS NULL` thường đủ.
 - **Bẫy:** "Partition làm mọi truy vấn nhanh hơn." Truy vấn không có khoá partition thường chậm hơn.
