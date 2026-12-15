@@ -109,7 +109,7 @@ Part chưa Complete vẫn tính tiền: thêm lifecycle rule `AbortIncompleteMul
 - [ ] Key do backend tạo (`uploads/{userId}/{uuid}`), không lấy từ tên file client gửi.
 - [ ] Hạn URL vài phút; không log URL (query chứa `X-Amz-Signature`).
 - [ ] `Content-Type` và size được ký, và kiểm lại bằng `HeadObject`.
-- [ ] Role chỉ có `s3:PutObject` trên đúng prefix; bucket bật Block Public Access.
+- [ ] Role chỉ có `s3:PutObject` và `s3:GetObject` (`HeadObject` cần quyền này) trên đúng prefix; bucket bật Block Public Access.
 - [ ] Endpoint confirm kiểm key thuộc về user, không lưu metadata khi chưa có file.
 - [ ] Có CORS (`PUT`, `Content-Type`, `ETag`) và lifecycle huỷ multipart dở dang.
 

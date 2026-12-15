@@ -143,7 +143,7 @@ String fee = switch (type) {                    // enum TxType, no default
 };
 ```
 
-Switching on `long`, `double` or `boolean` still isn't in a final release; primitive patterns are still in preview as of JDK 27. Other languages: C# has `checked` blocks; Node.js uses `BigInt` beyond 2^53.
+Switching on `long`, `double` or `boolean` still isn't in a final release; primitive patterns were still a preview feature in JDK 26 (JEP 530). Other languages: C# has `checked` blocks; Node.js uses `BigInt` beyond 2^53.
 
 ::::deep[Bitwise operators and `~5`]
 For each pair of bits in the same position: `&` gives 1 when both are 1, `|` when at least one is, `^` when they differ. With `5 = 0101`, `3 = 0011`: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`.

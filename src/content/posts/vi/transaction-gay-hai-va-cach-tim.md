@@ -47,6 +47,7 @@ Transaction mở lâu giữ **lock** và **snapshot**: người ghi khác phải
 Một `UPDATE` cả bảng khoá rất nhiều dòng, làm **replica trễ** và rollback lâu. Chia lô theo khoá chính; mỗi lô phải **chạy lại được an toàn**.
 
 ```sql
+-- MySQL (PostgreSQL không có UPDATE ... LIMIT: dùng id IN (SELECT ... LIMIT))
 -- lặp tới khi affected rows = 0
 UPDATE orders SET status = 'ARCHIVED'
 WHERE created_at < '2024-01-01'
@@ -146,7 +147,9 @@ while (true) {
         ORDER BY id LIMIT 5000""", Long.class, lastId);
     if (ids.isEmpty()) break;
     tx.executeWithoutResult(s -> jdbc.update(
-        "UPDATE orders SET status = 'ARCHIVED' WHERE id BETWEEN ? AND ? AND status <> 'ARCHIVED'",
+        """
+        UPDATE orders SET status = 'ARCHIVED'
+        WHERE id BETWEEN ? AND ? AND created_at < '2024-01-01' AND status <> 'ARCHIVED'""",
         ids.getFirst(), ids.getLast()));
     lastId = ids.getLast();                                            // nghỉ ngắn nếu replica trễ
 }

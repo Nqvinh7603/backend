@@ -143,7 +143,7 @@ String fee = switch (type) {                    // enum TxType, không default
 };
 ```
 
-Switch trên `long`, `double`, `boolean` vẫn chưa được ở bản chính thức; primitive pattern đến JDK 27 vẫn là preview. Ngôn ngữ khác: C# có khối `checked`; Node.js dùng `BigInt` khi vượt 2^53.
+Switch trên `long`, `double`, `boolean` vẫn chưa được ở bản chính thức; primitive pattern ở JDK 26 vẫn là preview (JEP 530). Ngôn ngữ khác: C# có khối `checked`; Node.js dùng `BigInt` khi vượt 2^53.
 
 ::::deep[Toán tử bit và `~5`]
 Mỗi cặp bit cùng vị trí: `&` ra 1 khi cả hai là 1, `|` khi ít nhất một, `^` khi khác nhau. Với `5 = 0101`, `3 = 0011`: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`.

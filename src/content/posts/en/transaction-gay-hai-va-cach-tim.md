@@ -47,6 +47,7 @@ A long-open transaction holds **locks** and a **snapshot**: other writers wait, 
 One whole-table `UPDATE` locks a huge number of rows, causes **replica lag** and a slow rollback. Batch by primary key; each batch must be **safe to rerun**.
 
 ```sql
+-- MySQL (PostgreSQL has no UPDATE ... LIMIT: use id IN (SELECT ... LIMIT))
 -- repeat until affected rows = 0
 UPDATE orders SET status = 'ARCHIVED'
 WHERE created_at < '2024-01-01'
@@ -146,7 +147,9 @@ while (true) {
         ORDER BY id LIMIT 5000""", Long.class, lastId);
     if (ids.isEmpty()) break;
     tx.executeWithoutResult(s -> jdbc.update(
-        "UPDATE orders SET status = 'ARCHIVED' WHERE id BETWEEN ? AND ? AND status <> 'ARCHIVED'",
+        """
+        UPDATE orders SET status = 'ARCHIVED'
+        WHERE id BETWEEN ? AND ? AND created_at < '2024-01-01' AND status <> 'ARCHIVED'""",
         ids.getFirst(), ids.getLast()));
     lastId = ids.getLast();                                            // pause briefly if replicas lag
 }

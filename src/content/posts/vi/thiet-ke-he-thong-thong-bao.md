@@ -137,23 +137,21 @@ Trung bình chỉ ~185 tin/giây (16 triệu tin/ngày). Thứ quyết định t
 ## 3. Trong Java
 
 ```java
-SendResult handle(Notification n) {
+SendResult handle(Notification n) {                              // n.attempt() bắt đầu từ 1, đi theo message
     if (repo.claim(n.id()) == 0) return DUPLICATE;               // PENDING -> SENDING, lease 5 phút
-    if (n.isMarketing() && userCap.incrementToday(n.userId()) > 2) return CAPPED;
-    for (int attempt = 1; ; attempt++) {
-        providerLimiter.acquire(n.channel());                     // token bucket chung cả cụm
-        ProviderResponse r = provider.send(n);
-        if (r.ok()) { repo.markSent(n.id(), r.providerMessageId()); return SENT; }
-        if (!r.retryable() || attempt == 4) {                     // 4xx hoặc hết lượt
-            if (r.status() == 410) devices.delete(n.token());
-            return deadLetter(n, r);
-        }
-        long cap = Math.min(30_000, 500L << attempt);
-        scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // full jitter, qua queue có delay
-        return RETRY_SCHEDULED;
+    if (n.attempt() == 1 && n.isMarketing() && userCap.incrementToday(n.userId()) > 2) return CAPPED;
+    providerLimiter.acquire(n.channel());                     // token bucket chung cả cụm
+    ProviderResponse r = provider.send(n);
+    if (r.ok()) { repo.markSent(n.id(), r.providerMessageId()); return SENT; }
+    if (!r.retryable() || n.attempt() == 4) {                     // 4xx hoặc hết lượt
+        if (r.status() == 410) devices.delete(n.token());
+        return deadLetter(n, r);
     }
+    long cap = Math.min(30_000, 500L << n.attempt());
+    scheduleRetry(n, ThreadLocalRandom.current().nextLong(cap)); // về PENDING, attempt + 1; full jitter, qua queue có delay
+    return RETRY_SCHEDULED;
 }
-// luôn OK: SENT; lỗi 2 lần rồi OK: SENT; luôn 503: DEAD_LETTER; 410: DEAD_LETTER + xoá token
+// luôn OK: SENT; lỗi 2 lần rồi OK: SENT ở lượt 3; luôn 503: DEAD_LETTER ở lượt 4; 410: DEAD_LETTER + xoá token
 ```
 
 Ghi log và đẩy queue là hai hệ thống: dùng transactional outbox nếu không được mất tin.

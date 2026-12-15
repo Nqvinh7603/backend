@@ -109,7 +109,7 @@ Parts that are never completed still cost money: add an `AbortIncompleteMultipar
 - [ ] The backend builds the key (`uploads/{userId}/{uuid}`), never from the client's file name.
 - [ ] URL expiry is minutes; URLs are not logged (the query holds `X-Amz-Signature`).
 - [ ] `Content-Type` and size are signed, then re-checked with `HeadObject`.
-- [ ] The role has only `s3:PutObject` on that prefix; the bucket has Block Public Access on.
+- [ ] The role has only `s3:PutObject` and `s3:GetObject` (needed by `HeadObject`) on that prefix; the bucket has Block Public Access on.
 - [ ] The confirm endpoint checks the key belongs to the user and saves nothing before the file exists.
 - [ ] CORS (`PUT`, `Content-Type`, `ETag`) and a lifecycle rule for abandoned multipart uploads exist.
 

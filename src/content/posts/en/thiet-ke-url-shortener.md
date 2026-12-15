@@ -85,7 +85,7 @@ VALUES (?, ?) IF NOT EXISTS;
 ### Remember
 - The hard part is generating the number, not Base62.
 - Token range: no collisions, short, no network call per write.
-- ZooKeeper down: links keep coming until the range runs out.
+- Coordinator down: links keep coming until the range runs out.
 - Expired codes are never reused.
 ### Interview points
 - Why Base62 over Base64? → Base64's `+` and `/` need escaping in URLs.
@@ -168,7 +168,7 @@ Read path: Redis first, ScyllaDB on a miss. Clicks go to Kafka without waiting f
 final class CodeGenerator {
     private static final String ALPHABET =
         "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final int HALF = 21;                     // 2 halves × 21 bits = 42 bits
+    private static final int HALF = 20;                     // 2 halves × 20 bits = 2⁴⁰ ≈ 1.1 × 10¹² < 62⁷: never more than 7 chars
     private static final long MASK = (1L << HALF) - 1;
 
     static long permute(long n, long[] keys) {               // Feistel: always invertible, no collisions
@@ -251,4 +251,4 @@ Read more: [Back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-env
 - "Sequential codes are guessable, so I'd run them through a keyed permutation first."
 - "I'd go with a 302 because the product needs click analytics."
 - "To avoid the check-then-write race, I'd use a conditional insert."
-- "If ZooKeeper goes down, we keep serving from the ranges we already hold."
+- "If the range coordinator goes down, we keep serving from the ranges we already hold."
