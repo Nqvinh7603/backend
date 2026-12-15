@@ -61,7 +61,7 @@ Builds from the same OpenJDK source run equally fast; they differ in licence.
 | 17 | record, text block, sealed class |
 | 21 | virtual threads, pattern matching for switch |
 
-For upgrading an old service, see [Upgrading a service from Java 8 to Java 21](/en/interview/java-core/java-8-to-21-upgrade/).
+For upgrading an old service, see [Upgrading a service from Java 8 to Java 21](https://steelreed.com/en/interview/java-core/java-8-to-21-upgrade/).
 
 ## Follow-up questions
 

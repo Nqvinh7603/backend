@@ -56,7 +56,7 @@ record Order(String id, List<String> items) {
 }
 ```
 
-For how records differ from classes, see [How is a record different from a class](/en/interview/java-core/java-record-vs-class/).
+For how records differ from classes, see [How is a record different from a class](https://steelreed.com/en/interview/java-core/java-record-vs-class/).
 
 ## 3. How is `List.copyOf` different from `unmodifiableList`?
 

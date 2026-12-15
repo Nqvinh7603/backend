@@ -58,7 +58,7 @@ Fields used in the hash must not change while the object is a key, or the entry 
 
 ## 3. What about JPA entities?
 
-Don't hash on a generated `id`: it is `null` before saving and changes afterwards. See [Implementing equals/hashCode for a JPA entity](/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
+Don't hash on a generated `id`: it is `null` before saving and changes afterwards. See [Implementing equals/hashCode for a JPA entity](https://steelreed.com/en/interview/jpa-hibernate/jpa-entity-equals-hashcode/).
 
 ## Follow-up questions
 

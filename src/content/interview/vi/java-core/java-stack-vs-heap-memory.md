@@ -60,7 +60,7 @@ void handle() {
 ## 3. Sửa hai lỗi này thế nào?
 
 - **`StackOverflowError`**: đệ quy quá sâu (ví dụ duyệt 1 triệu node); đổi sang vòng lặp. Tăng `-Xmx` không giúp, vì đó là heap.
-- **`OutOfMemoryError`**: thường do giữ object không cần nữa, như cache không giới hạn. Xem câu [Heap còn trống mà vẫn OutOfMemoryError](/interview/jvm/java-outofmemoryerror-types-memory-leak/).
+- **`OutOfMemoryError`**: thường do giữ object không cần nữa, như cache không giới hạn. Xem câu [Heap còn trống mà vẫn OutOfMemoryError](https://steelreed.com/interview/jvm/java-outofmemoryerror-types-memory-leak/).
 
 ## Câu hỏi nối tiếp
 

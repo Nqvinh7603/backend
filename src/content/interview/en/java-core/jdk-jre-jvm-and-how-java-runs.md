@@ -66,5 +66,5 @@ To only run a JAR, a runtime is enough.
 ## Follow-up questions
 
 - **Is a JAR machine code?** No, it is bytecode and still needs a JVM.
-- **Why is `main` `static`?** At startup there is no object yet to call a method on.
+- **Why is `main` `static`?** At startup there is no object yet to call a method on. Since Java 25 `main` may be an instance method: the launcher creates the object.
 - **Trap:** "Java is slow because it is interpreted." Hot code is JIT-compiled to machine code, close to C++ speed.

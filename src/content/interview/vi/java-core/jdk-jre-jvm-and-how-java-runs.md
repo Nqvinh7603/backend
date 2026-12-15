@@ -66,5 +66,5 @@ Chỉ chạy JAR thì một runtime là đủ.
 ## Câu hỏi nối tiếp
 
 - **JAR có phải mã máy không?** Không, đó là bytecode, vẫn cần JVM để chạy.
-- **Vì sao `main` là `static`?** Lúc khởi động chưa có object nào để gọi method.
+- **Vì sao `main` là `static`?** Lúc khởi động chưa có object nào để gọi method. Từ Java 25, `main` được phép là instance method: launcher tự tạo object.
 - **Bẫy:** "Java chậm vì thông dịch." Code chạy nhiều được JIT dịch sang mã máy, tốc độ gần C++.

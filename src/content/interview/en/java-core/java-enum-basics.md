@@ -40,7 +40,7 @@ flowchart TD
 Like picking from a dropdown instead of typing: you can't misspell it.
 
 - A method taking `OrderStatus` can't receive a wrong string.
-- `switch` warns when a case is missing.
+- A `switch` expression that misses a constant is a compile error.
 - Each constant can carry its own data and methods.
 
 ## 2. Does an enum have a constructor?
@@ -62,7 +62,7 @@ OrderStatus.valueOf("paid");   // IllegalArgumentException
 OrderStatus.valueOf(input.trim().toUpperCase(Locale.ROOT)); // normalise first
 ```
 
-For storing enums in the database and returning them from an API, see [Storing enums in the DB and returning them via the API](/en/interview/jpa-hibernate/enum-persistence-db-api/).
+For storing enums in the database and returning them from an API, see [Storing enums in the DB and returning them via the API](https://steelreed.com/en/interview/jpa-hibernate/enum-persistence-db-api/).
 
 ## Follow-up questions
 

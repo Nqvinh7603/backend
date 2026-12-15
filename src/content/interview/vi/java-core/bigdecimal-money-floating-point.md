@@ -53,7 +53,7 @@ Lệch rất nhỏ, nhưng cộng hàng triệu giao dịch là lệch tiền th
 new BigDecimal(0.1);    // 0.1000000000000000055... (mang theo sai số)
 new BigDecimal("0.1");  // 0.1 chính xác
 total.divide(BigDecimal.valueOf(3), 2, RoundingMode.HALF_UP); // OK
-total.divide(BigDecimal.valueOf(3)); // ArithmeticException
+total.divide(BigDecimal.valueOf(3)); // ArithmeticException nếu chia không hết
 ```
 
 `BigDecimal` không đổi được (immutable): `total.add(x)` trả object mới, phải gán lại.

@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Three things that only share a name: **`final`** blocks changes, **`finally`** is a cleanup block that always runs after `try`, **`finalize()`** is an old method that has been **removed from use**.
+Three things that only share a name: **`final`** blocks changes, **`finally`** is a cleanup block that always runs after `try`, **`finalize()`** is an old method that is **deprecated for removal**.
 
 | | What it is | Remember |
 |---|---|---|
@@ -60,7 +60,7 @@ int f() {
 ## 3. What replaces `finalize`?
 
 - **try-with-resources**: closes resources at the right moment.
-- `finalize` was dropped because nobody knows when it runs and it slows down GC.
+- `finalize` is deprecated for removal (Java 18, JEP 421) because nobody knows when it runs and it slows down GC.
 
 ## Follow-up questions
 
