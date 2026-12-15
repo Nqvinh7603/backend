@@ -14,7 +14,7 @@ const VISUALS: Record<string, { stage: string; logos: string[] }> = {
   database: { stage: "database", logos: ["postgresql", "mysql-icon"] },
   distributed: { stage: "system-design", logos: ["redis", "kafka-icon"] },
   "devops-security": { stage: "production", logos: ["docker-icon", "kubernetes", "github-actions"] },
-  "ai-soft-skills": { stage: "senior-skills", logos: ["openai-icon"] },
+  "ai-soft-skills": { stage: "senior-skills", logos: ["claude-icon"] },
 };
 
 // Mọi logo cần vẽ sẵn (script đọc danh sách này qua test, xem group-visual.test.ts).
