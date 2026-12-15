@@ -39,7 +39,7 @@ Quan hệ trong Java phải khớp với **foreign key** (FK, cột trỏ tới 
 | n-n | Bảng trung gian | Hai cột FK |
 
 ### Owning side và mappedBy
-**Owning side** là bên giữ FK (`@JoinColumn`, `@JoinTable`); Hibernate chỉ nhìn bên này để ghi cột. Bên có **`mappedBy`** là inverse side, chỉ để điều hướng. Hay bị gọi ngược.
+**Owning side** là bên giữ FK (`@JoinColumn`, `@JoinTable`); Hibernate chỉ nhìn bên này để ghi cột. Bên có **`mappedBy`** là inverse side, chỉ để điều hướng. Nhiều người hay hiểu ngược hai bên này.
 
 ```mermaid
 flowchart TD

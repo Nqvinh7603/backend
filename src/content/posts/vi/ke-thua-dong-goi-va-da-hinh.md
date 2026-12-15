@@ -112,7 +112,7 @@ Dog x = (Dog) new Cat(); // ClassCastException
 ::::
 
 ::::lab
-**Nhiệm vụ:** Thêm phí chuyển theo hạng khách cho MiniWallet (Phase 0, package `miniwallet.core.fee`): chọn phí bằng đa hình, không `if`/`else`, rồi phá đóng gói sổ cái.
+**Nhiệm vụ:** Thêm phí chuyển theo hạng khách cho MiniWallet (Phase 0, `wallet-core`, package `miniwallet.core.fee`): chọn phí bằng đa hình, không `if`/`else`, rồi phá đóng gói sổ cái.
 
 **Tự viết:** `FeePolicy`, `Tier`, `Account`, `FeeTransferService`, `FeeDemo` · **Được nhờ agent:** khung test.
 
@@ -138,9 +138,9 @@ balance 798900.00 VND | ledger sum 798900.00 VND | equal: true
 Cho `entries()` trả thẳng field `entries`: demo in `balance 798900.00 VND | ledger sum 1298900.00 VND | equal: false`, test `callerCannotChangeLedger` đỏ. Field vẫn `private` nhưng getter đã lộ list.
 
 ### Agent hỏi lại bạn
-- Thêm hạng `CORPORATE`: sửa file nào, theo nguyên tắc gì?
-- `List.copyOf` khác `Collections.unmodifiableList` ra sao?
-- `VipAccount` override `debit` cho phép âm tiền: có phá Liskov?
+- Thêm hạng `CORPORATE` miễn phí dưới 1 triệu: sửa file nào, theo nguyên tắc gì?
+- Khi `Account` thêm một entry mới, `List.copyOf` khác `Collections.unmodifiableList` ra sao?
+- `VipAccount extends Account` override `debit` cho phép số dư âm: có phá Liskov?
 ::::
 
 ## 1. Vấn đề

@@ -97,7 +97,7 @@ Biết cấu trúc bên dưới là suy ra chi phí. `LinkedList` chỉ rẻ khi
 ::::
 
 ::::lab
-**Nhiệm vụ:** Dựng index 100.000 tài khoản trong bộ nhớ cho MiniWallet (Phase 0, package `miniwallet.core.index`), đo tra cứu với key tốt và key `hashCode` hằng, rồi gặp `ConcurrentModificationException`.
+**Nhiệm vụ:** Dựng index 100.000 tài khoản trong bộ nhớ cho MiniWallet (Phase 0, `wallet-core`, package `miniwallet.core.index`), đo tra cứu với key tốt và key `hashCode` hằng, rồi gặp `ConcurrentModificationException`.
 
 **Tự viết:** các key, `AccountIndex`, `IndexBench` · **Được nhờ agent:** đo thời gian, sinh dữ liệu.
 
@@ -123,8 +123,8 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 
 ### Agent hỏi lại bạn
 - Vì sao chỉ treeify khi bucket từ 8 node và bảng từ 64 ô?
-- `removeIf` tránh CME thế nào? Với `ConcurrentHashMap` thì sao?
-- Key sai `equals` thay vì `hashCode` thì hỏng kiểu gì?
+- `removeIf` tránh CME thế nào? Với `ConcurrentHashMap`, vòng `for` đó chạy ra sao?
+- Key sai cả `hashCode` lẫn `equals` thì index hỏng khác hôm nay thế nào?
 ::::
 
 ## 1. Vấn đề
