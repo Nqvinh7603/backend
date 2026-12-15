@@ -142,7 +142,7 @@ int i = Arrays.binarySearch(prices, key);  // not found: -(insertion point) - 1;
 Other languages: Go has `sort.Search`, Python has `bisect_left`; Python doesn't overflow but still has off-by-ones and a recursion limit (1,000 by default).
 
 ::::deep[Call stacks, memoization and classic problems]
-- Every recursive call pushes a **stack frame** (parameters, locals, return address). The default stack is about 512 KB–1 MB per thread; a few tens of thousands of levels throw `StackOverflowError`.
+- Every recursive call pushes a **stack frame** (parameters, locals, return address). The default stack is about 1–2 MB per thread; a few tens of thousands of levels throw `StackOverflowError`.
 - **Memoization**: store subproblem results in an array. Never recurse inside `HashMap.computeIfAbsent`: it throws `ConcurrentModificationException`.
 - **Primes**: trial division up to `√n` (`i * i <= n`, with `long` to avoid overflow).
 - **Palindromes**: two pointers from both ends, O(n) time and O(1) memory; the recursive `substring` version builds a new string per level, O(n²).

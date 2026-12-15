@@ -164,7 +164,7 @@ AI hay đề xuất cờ JVM chép từ blog cũ: kiểm từng cờ với phiê
 
 **Tự kiểm trong code AI viết:**
 
-- [ ] Không còn cờ đã xoá hoặc thừa: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
+- [ ] Không còn cờ đã xoá, deprecated hoặc thừa: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
 - [ ] Heap cộng phần ngoài heap nhỏ hơn limit của pod; dùng `MaxRAMPercentage`.
 - [ ] Có `HeapDumpPath` trỏ vào volume ghi được, kèm `ExitOnOutOfMemoryError`.
 - [ ] Đổi collector phải kèm số đo trước/sau (p99, CPU, throughput).
@@ -184,7 +184,7 @@ java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
 ::::deep[Lời giải Bài 1]
 - `-Xmx2g` bằng đúng limit: heap cộng metaspace, thread stack, direct buffer vượt 2 GiB, pod bị `OOMKilled` mà không có heap dump. Dùng `-XX:MaxRAMPercentage=75`.
 - `-Xmn512m` tắt khả năng tự co giãn young của G1, nên `MaxGCPauseMillis=50` không giữ được; bỏ `-Xmn`.
-- `-XX:+ZGenerational` thừa (đang dùng G1, và obsolete từ JDK 24); `-XX:+PrintGCDetails` không còn, dùng `-Xlog:gc*`.
+- `-XX:+ZGenerational` thừa (đang dùng G1, và obsolete từ JDK 24); `-XX:+PrintGCDetails` đã deprecated (JVM cảnh báo rồi tự đổi sang `-Xlog:gc*`); ghi thẳng `-Xlog:gc*` kèm file.
 - Thiếu `HeapDumpPath` trên volume ghi được (dump mất khi pod khởi động lại) và `-XX:+ExitOnOutOfMemoryError`.
 - Chứng minh: load test với limit 2 GiB, so RSS (`kubectl top pod`) với limit và pause p99 trước/sau.
 ::::

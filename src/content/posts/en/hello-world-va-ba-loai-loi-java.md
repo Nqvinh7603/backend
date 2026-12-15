@@ -148,7 +148,7 @@ Reading a stack trace: the first line is **the error type and reason**; the `at`
 - A `public` class must live in a file with the same name, case included: `public class Greeting` in `greeting.java` reports `class Greeting is public, should be declared in a file named Greeting.java`. macOS and Windows often ignore case, so the error may only show up on Linux CI.
 - `1 / 0` throws `ArithmeticException: / by zero`; `1.0 / 0` gives `Infinity`, `0.0 / 0` gives `NaN`, with nothing thrown.
 - `4.5 * 7.9` prints `35.550000000000004`: binary floating point can't represent every decimal exactly.
-- `1 + 2 + ... + 1_000_000` in `int` turns negative because it exceeds `Integer.MAX_VALUE` (2,147,483,647).
+- `1 + 2 + ... + 1_000_000` in `int` prints `1784293664` instead of `500000500000`: the sum exceeds `Integer.MAX_VALUE` (2,147,483,647) and wraps around. A wrapped result isn't always negative.
 - `java Greeting.java` compiles in memory and runs immediately, producing no `.class` file.
 ::::
 

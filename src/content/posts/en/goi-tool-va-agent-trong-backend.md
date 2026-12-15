@@ -157,7 +157,7 @@ Fix: drop the `customerId` argument and take it from `ToolContext`; bound `days`
 
 ### Exercise 2: Read a looping-agent incident
 
-One agent session used 1.2 million tokens and 9 minutes. The trace shows 140 `execute_tool searchOrders` spans, each returning `{"error": "timeout"}`, then the framework threw a call-limit error. Meanwhile the orders database had a p95 of 8 s. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+One agent session used 1.2 million tokens and 9 minutes. The trace shows 40 `execute_tool searchOrders` spans, each returning `{"error": "timeout"}`, then the framework threw a call-limit error. Meanwhile the orders database had a p95 of 8 s. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
 
 ::::deep[Solution to Exercise 2]
 - **Diagnosis:** the slow DB made the tool return errors; each error went back to the model as a normal result, the model retried, and every turn resent an ever-longer conversation. Tokens grow roughly quadratically with turns.

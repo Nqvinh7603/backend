@@ -101,7 +101,7 @@ CREATE UNIQUE INDEX seats0_pk
 
 ## 1. Vấn đề
 
-Màn hình "đơn đặt vé trong ngày, giá từ 4 triệu" đọc **1.370 page** index dù đã có index trên cả hai cột. Đổi thứ tự hai cột, cùng câu đó còn **33 page**. Index "có" chưa chắc là index "đúng".
+Màn hình "đơn đặt vé trong ngày, giá từ 400 nghìn" đọc **1.370 page** index dù đã có index trên cả hai cột. Đổi thứ tự hai cột, cùng câu đó còn **33 page**. Index "có" chưa chắc là index "đúng".
 
 ## 2. Ý chính
 

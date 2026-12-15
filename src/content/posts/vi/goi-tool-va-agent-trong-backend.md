@@ -157,7 +157,7 @@ Sửa: bỏ tham số `customerId`, lấy từ `ToolContext`; giới hạn `days
 
 ### Bài 2: Đọc sự cố agent lặp
 
-Một phiên agent tốn 1,2 triệu token và 9 phút. Trace: 140 span `execute_tool searchOrders`, mỗi kết quả là `{"error": "timeout"}`, rồi framework ném lỗi vượt giới hạn lượt. Cùng giờ, database đơn hàng có p95 8 s. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Một phiên agent tốn 1,2 triệu token và 9 phút. Trace: 40 span `execute_tool searchOrders`, mỗi kết quả là `{"error": "timeout"}`, rồi framework ném lỗi vượt giới hạn lượt. Cùng giờ, database đơn hàng có p95 8 s. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
 
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán:** DB chậm làm tool trả lỗi; lỗi gửi lại model như kết quả bình thường, model thử lại, mỗi lượt gửi lại cả hội thoại ngày càng dài. Token tăng gần như bình phương theo số lượt.

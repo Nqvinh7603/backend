@@ -164,7 +164,7 @@ AI often suggests JVM flags copied from old blogs: check each against the JDK ve
 
 **Check in AI-written code:**
 
-- [ ] No removed or redundant flags: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
+- [ ] No removed, deprecated or redundant flags: `UseConcMarkSweepGC`, `PermSize`, `PrintGCDetails`, `ZGenerational`.
 - [ ] Heap plus off-heap stays below the pod limit; use `MaxRAMPercentage`.
 - [ ] `HeapDumpPath` points at a writable volume, alongside `ExitOnOutOfMemoryError`.
 - [ ] A collector change comes with before/after numbers (p99, CPU, throughput).
@@ -184,7 +184,7 @@ java -Xms2g -Xmx2g -XX:+UseG1GC -Xmn512m -XX:MaxGCPauseMillis=50 \
 ::::deep[Solution to Exercise 1]
 - `-Xmx2g` equals the limit: heap plus metaspace, thread stacks and direct buffers exceed 2 GiB and the pod is `OOMKilled` with no heap dump. Use `-XX:MaxRAMPercentage=75`.
 - `-Xmn512m` stops G1 from resizing the young generation, so `MaxGCPauseMillis=50` can't be met; drop `-Xmn`.
-- `-XX:+ZGenerational` is pointless (this is G1, and the flag is obsolete since JDK 24); `-XX:+PrintGCDetails` is gone, use `-Xlog:gc*`.
+- `-XX:+ZGenerational` is pointless (this is G1, and the flag is obsolete since JDK 24); `-XX:+PrintGCDetails` is deprecated (the JVM warns and maps it to `-Xlog:gc*`); write `-Xlog:gc*` with a file.
 - Missing a `HeapDumpPath` on a writable volume (the dump is lost when the pod restarts) and `-XX:+ExitOnOutOfMemoryError`.
 - Proof: load test with a 2 GiB limit, compare RSS (`kubectl top pod`) to the limit and p99 pauses before/after.
 ::::
