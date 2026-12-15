@@ -62,6 +62,7 @@ CREATE INDEX ON events  USING brin (created_at);                -- billions of r
 Unique only blocks **equal** values. GiST blocks **two overlapping ranges**, such as two bookings of the same room at overlapping times:
 
 ```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- lets GiST compare room_id with =
 ALTER TABLE booking ADD EXCLUDE USING gist (room_id WITH =, stay WITH &&);
 ```
 

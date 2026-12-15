@@ -52,7 +52,7 @@ SET plan_cache_mode = force_custom_plan;   -- thử ép plan riêng
 
 ## 2. Kiểu tham số làm mất index thế nào?
 
-Hibernate gửi `String` cho cột `uuid`, hoặc MySQL so cột `varchar` với số: database **ép kiểu trên cột**, index bị bỏ. Kiểm bằng log tham số rồi chạy plan với đúng kiểu driver gửi.
+App gửi `BigDecimal` (`numeric`) cho cột `bigint`, hoặc MySQL so cột `varchar` với số: database **ép kiểu trên cột**, index bị bỏ. Kiểm bằng log tham số rồi chạy plan với đúng kiểu driver gửi.
 
 ## 3. Còn khác gì nữa?
 

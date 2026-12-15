@@ -55,7 +55,7 @@ PostgreSQL tốn một process cho mỗi connection; quá nhiều làm **chậm 
 
 ## 3. Nhiều pod quá thì sao?
 
-Đặt **PgBouncer** để gom hàng nghìn connection app vào vài chục connection DB. Chế độ transaction làm hỏng những thứ gắn với session: `SET` cấp session, advisory lock, `LISTEN/NOTIFY`, prepared statement phía server.
+Đặt **PgBouncer** để gom hàng nghìn connection app vào vài chục connection DB. Chế độ transaction làm hỏng những thứ gắn với session: `SET` cấp session, advisory lock, `LISTEN/NOTIFY`, prepared statement phía server (PgBouncer trước 1.21).
 
 ## Câu hỏi nối tiếp
 

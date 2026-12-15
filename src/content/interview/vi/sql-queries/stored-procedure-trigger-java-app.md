@@ -43,7 +43,7 @@ CREATE TABLE price_audit (product_id bigint, old_price numeric, new_price numeri
 
 CREATE FUNCTION log_price() RETURNS trigger AS $$
 BEGIN
-  IF NEW.price <> OLD.price THEN
+  IF NEW.price IS DISTINCT FROM OLD.price THEN   -- <> bỏ sót NULL
     INSERT INTO price_audit(product_id, old_price, new_price) VALUES (OLD.id, OLD.price, NEW.price);
   END IF;
   RETURN NEW;
