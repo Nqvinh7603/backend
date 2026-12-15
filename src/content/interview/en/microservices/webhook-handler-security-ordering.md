@@ -41,7 +41,7 @@ flowchart TD
 
 Like a courier: if nobody signs, they come back and deliver again, and sometimes two couriers show up together.
 
-- If the sender doesn't get a valid reply in time, it **resends** (VNPay-style gateways resend about 10 times in 5 minutes).
+- If the sender doesn't get a valid reply in time, it **resends** (how often and how far apart depends on the gateway).
 - Without dedup you credit money twice and deduct stock twice.
 
 ## 2. Endpoint protection checklist?

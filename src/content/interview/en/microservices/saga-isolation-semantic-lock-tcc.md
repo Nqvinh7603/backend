@@ -50,9 +50,9 @@ Raising each DB's isolation level doesn't help: the half-done state sits **betwe
 ## 2. How does TCC work?
 
 ```text
-Try:     frozen = frozen + 100        // reserve, not deducted yet
-Confirm: available -= 100, frozen -= 100
-Cancel:  frozen -= 100
+Try:     available -= 100, frozen += 100   // only if available >= 100
+Confirm: frozen -= 100                     // really deduct
+Cancel:  frozen -= 100, available += 100   // release the hold
 ```
 
 Others **never see money "deducted then refunded"**, only the held part.

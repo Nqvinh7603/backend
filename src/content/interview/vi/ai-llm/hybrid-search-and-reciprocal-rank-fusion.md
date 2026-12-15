@@ -51,8 +51,10 @@ Giống tìm sách trong thư viện: hỏi đúng mã sách thì tra danh mục
 BM25 có thể ra 0–25, cosine chỉ 0–1; cộng lại thì một bên lấn át. RRF chỉ dùng **hạng**, không cần normalize:
 
 ```sql
--- mỗi nhánh lấy top 50, rồi gộp
-SELECT id, SUM(1.0 / (60 + rank)) AS score FROM (fts UNION ALL vec) GROUP BY id ORDER BY score DESC LIMIT 10;
+-- fts, vec: hai CTE, mỗi cái là top 50 (id, rank) của một nhánh
+SELECT id, SUM(1.0 / (60 + rank)) AS score
+FROM (SELECT id, rank FROM fts UNION ALL SELECT id, rank FROM vec) t
+GROUP BY id ORDER BY score DESC LIMIT 10;
 ```
 
 ## 3. Làm cho đúng?

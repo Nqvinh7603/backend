@@ -44,7 +44,7 @@ Like a library that only brings out the books you may borrow: the librarian filt
 var filter = new FilterExpressionBuilder();
 vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
     .filterExpression(filter.and(filter.eq("tenant_id", principal.tenantId()),
-                                 filter.in("acl_group", principal.groups())).build()).build());
+                                 filter.in("acl_group", principal.groups().toArray())).build()).build());
 ```
 
 ## 2. Where else does it break?

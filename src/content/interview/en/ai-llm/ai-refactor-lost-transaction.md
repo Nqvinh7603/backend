@@ -48,7 +48,7 @@ public void importOrders(List<Order> orders) {
 @Transactional public void saveAll(List<Order> orders) { ... }
 ```
 
-Details in [@Transactional pitfalls](/en/interview/transactions/transactional-self-invocation-rollback-rules/).
+Details in [@Transactional pitfalls](https://steelreed.com/en/interview/transactions/transactional-self-invocation-rollback-rules/).
 
 ## 2. How do you prove it with a test?
 

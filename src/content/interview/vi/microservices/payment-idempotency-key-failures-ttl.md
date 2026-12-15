@@ -63,7 +63,7 @@ ON CONFLICT (client_id, key) DO NOTHING;
 ## 3. TTL bao lâu, hết hạn thì sao?
 
 - Thường **24 giờ**, dài hơn cửa sổ retry của client; job dọn key cũ theo lô.
-- Retry sau TTL là **request mới**. Lớp chặn cuối: `UNIQUE (order_id) WHERE status = 'SUCCEEDED'`.
+- Retry sau TTL là **request mới**. Lớp chặn cuối, trước khi gọi cổng: `UNIQUE (order_id) WHERE status IN ('PROCESSING', 'SUCCEEDED')`.
 
 ## Câu hỏi nối tiếp
 
