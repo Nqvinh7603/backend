@@ -62,6 +62,6 @@ Like a coat check: you keep half the ticket (verifier), the counter keeps its im
 
 ## Follow-up questions
 
-- **How does Spring Security use it?** `oauth2Login()` for login, `oauth2ResourceServer()` for APIs accepting tokens.
+- **How does Spring Security use it?** `oauth2Login(...)` for login, `oauth2ResourceServer(...)` for APIs accepting tokens.
 - **Can an access token identify the user?** It shouldn't; use the ID token or the userinfo endpoint.
 - **Trap:** "Knowing the `code_challenge` lets you redeem the code." The verifier can't be derived back from the hash.

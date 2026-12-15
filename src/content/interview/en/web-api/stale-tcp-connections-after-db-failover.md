@@ -35,7 +35,7 @@ flowchart TD
 
 **3 points to say:**
 
-1. Failover: the JVM remembers the old IP.
+1. Failover: the pool and DNS cache keep the old IP.
 2. After a quiet night: TCP resends for ~15 minutes.
 3. Socket timeout, short `maxLifetime`.
 
@@ -43,7 +43,7 @@ flowchart TD
 
 Like moving house while your contacts still have the old number: calls go nowhere.
 
-- **The JVM caches DNS**: the host name points to the new IP but the JVM remembers the old one (set `networkaddress.cache.ttl` to about 5–30 seconds).
+- **The JVM caches DNS**: the host name points to the new IP but the JVM still remembers the old one (30 seconds by default; tune with `networkaddress.cache.ttl`).
 - **The pool keeps old connections**, which only fail when they hit a timeout.
 - **The old database may become read-only**: write errors drag on.
 

@@ -50,7 +50,7 @@ Like a home safety check: lock the doors (access control), don't leave the key u
 
 ## 2. Why is Actuator dangerous?
 
-`/actuator/heapdump` holds tokens and passwords from memory; `/actuator/env` leaks configuration. Expose only `health`, `info`; renaming the path is just hiding.
+`/actuator/heapdump` holds tokens and passwords from memory; `/actuator/env` leaks config names, and values too if `show-values` is turned on (Boot 3 masks them by default). Expose only `health`, `info`; renaming the path is just hiding.
 
 ```yaml
 management.endpoints.web.exposure.include: health,info

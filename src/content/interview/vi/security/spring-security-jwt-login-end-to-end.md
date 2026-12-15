@@ -13,14 +13,14 @@ quiz:
     - "Tự viết `OncePerRequestFilter` parse và verify JWT"
     - "Verify token trong từng controller bằng `JwtDecoder`"
     - "Đọc claim trong payload, khỏi verify vì token do mình phát"
-    - "Dùng `oauth2ResourceServer().jwt()` để verify chữ ký và `exp`"
+    - "Dùng `oauth2ResourceServer(o -> o.jwt(...))` để verify chữ ký và `exp`"
   answer: 3
   why: "Resource server có sẵn verify chữ ký, `exp` và đổi claim thành authority, ít chỗ sai hơn filter tự viết hay code rải ở controller. Không verify thì ai cũng sửa được payload."
 ---
 
 ## Trả lời ngắn
 
-Chia hai nửa và **dùng đồ có sẵn**: **phát token** ở `/auth/login` bằng **`JwtEncoder`**, **nhận token** bằng **`oauth2ResourceServer().jwt()`**. Phân quyền bằng URL rule và **`@PreAuthorize`**.
+Chia hai nửa và **dùng đồ có sẵn**: **phát token** ở `/auth/login` bằng **`JwtEncoder`**, **nhận token** bằng **`oauth2ResourceServer(o -> o.jwt(...))`**. Phân quyền bằng URL rule và **`@PreAuthorize`**.
 
 ```mermaid
 sequenceDiagram
@@ -53,7 +53,7 @@ return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
 
 ## 2. Nhận token và phân quyền?
 
-- `oauth2ResourceServer().jwt()` tự kiểm chữ ký và `exp`.
+- `oauth2ResourceServer(o -> o.jwt(...))` tự kiểm chữ ký và `exp`.
 - `JwtAuthenticationConverter` đổi claim `roles` thành authority `ROLE_...`.
 - URL rule cho quyền thô (`/admin/**`), `@PreAuthorize` cho quyền theo dữ liệu.
 

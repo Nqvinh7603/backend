@@ -64,6 +64,6 @@ Later requests reuse an open connection, so they **skip DNS, TCP and TLS** and o
 
 ## Follow-up questions
 
-- **When does a connect timeout happen?** The host doesn't exist, a firewall drops packets, or the queue is full.
+- **When does a connect timeout happen?** The host is down or unreachable, a firewall drops packets, or the queue is full.
 - **Is a read timeout enough?** No; a server dribbling one byte at a time holds the request forever, so add a total deadline.
 - **Trap:** "A server is a machine." A server is a program listening on a port; one machine runs many servers.

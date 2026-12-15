@@ -62,6 +62,6 @@ Giống gửi đồ ở quầy: bạn giữ nửa tấm vé (verifier), quầy g
 
 ## Câu hỏi nối tiếp
 
-- **Spring Security dùng thế nào?** `oauth2Login()` cho đăng nhập, `oauth2ResourceServer()` cho API nhận token.
+- **Spring Security dùng thế nào?** `oauth2Login(...)` cho đăng nhập, `oauth2ResourceServer(...)` cho API nhận token.
 - **Dùng access token để biết user được không?** Không nên; dùng ID token hoặc endpoint userinfo.
 - **Bẫy:** "Biết `code_challenge` là đổi được code." Không suy ngược được verifier từ hash.

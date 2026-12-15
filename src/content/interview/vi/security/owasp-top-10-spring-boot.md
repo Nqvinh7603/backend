@@ -50,7 +50,7 @@ Giống kiểm tra an toàn nhà: khoá cửa (phân quyền), không để chì
 
 ## 2. Vì sao Actuator nguy hiểm?
 
-`/actuator/heapdump` chứa token, mật khẩu trong bộ nhớ; `/actuator/env` lộ cấu hình. Chỉ mở `health`, `info` ra ngoài; đổi đường dẫn chỉ là che giấu.
+`/actuator/heapdump` chứa token, mật khẩu trong bộ nhớ; `/actuator/env` lộ tên cấu hình, và cả giá trị nếu `show-values` bị bật (Boot 3 mặc định che). Chỉ mở `health`, `info` ra ngoài; đổi đường dẫn chỉ là che giấu.
 
 ```yaml
 management.endpoints.web.exposure.include: health,info
