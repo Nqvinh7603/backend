@@ -146,7 +146,7 @@ record Appointment(LocalDateTime localStart, ZoneId zone) {
 new ObjectMapper();   // hand-made: Instant throws InvalidDefinitionException; + JavaTimeModule still gives numbers
 ```
 
-Spring Boot's `ObjectMapper` is already configured: `"createdAt":"2023-09-25T09:20:52.342Z"`.
+Spring Boot's `ObjectMapper` is already configured: `"createdAt":"2023-09-25T09:20:52.342Z"`. The hand-made behaviour above is Jackson 2; Jackson 3 (the default in Boot 4) supports `java.time` out of the box and writes ISO strings by default.
 
 JSON sends instants as RFC 3339 with `Z` and calendar dates as `"2023-10-01"`. JavaScript's `new Date("2023-09-25")` means UTC midnight, which is the 24th in the US.
 

@@ -143,8 +143,10 @@ Set the **connect timeout** to 1–2 seconds and the **read timeout** from the o
 
 ```properties
 # HikariCP: lifetime shorter than every idle timeout on the path (ALB 60 s, NAT 350 s)
-spring.datasource.hikari.max-lifetime=300000      # 5 minutes
-spring.datasource.hikari.keepalive-time=30000     # probe idle connections every 30 s
+# 5 minutes
+spring.datasource.hikari.max-lifetime=300000
+# probe idle connections every 30 s
+spring.datasource.hikari.keepalive-time=30000
 spring.datasource.hikari.connection-timeout=2000
 # PostgreSQL: a stuck query doesn't wait for tcp_retries2 (~15 minutes)
 spring.datasource.url=jdbc:postgresql://db:5432/app?socketTimeout=30

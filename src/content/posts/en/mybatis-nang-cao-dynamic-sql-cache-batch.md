@@ -106,7 +106,7 @@ A session opened by hand like this does not join Spring's `@Transactional`. To s
 API: "20 users per page, with their roles". The AI offers two options. (A) One query joining `users` with `user_roles`, `<collection>` folds the roles, `LIMIT 20`. (B) Two queries: `SELECT ... FROM users ORDER BY id LIMIT 20`, then `SELECT ... FROM user_roles WHERE user_id IN (...)`. Pick one and explain.
 
 ::::deep[Solution to Exercise 1]
-Pick **B**. In (A), `LIMIT 20` counts JOIN rows. A first user with 15 roles takes 15 rows, so page 1 shows only 2 users. (B) is always 2 queries and exactly 20 users per page. Group the roles in Java with `Collectors.groupingBy(UserRole::getUserId)`. Test: a user with 15 roles still yields a full page of 20 users.
+Pick **B**. In (A), `LIMIT 20` counts JOIN rows. A first user with 15 roles takes 15 rows; if the second has 5, page 1 shows only 2 users. (B) is always 2 queries and exactly 20 users per page. Group the roles in Java with `Collectors.groupingBy(UserRole::getUserId)`. Test: a user with 15 roles still yields a full page of 20 users.
 ::::
 
 ### Exercise 2: Stale prices after an update

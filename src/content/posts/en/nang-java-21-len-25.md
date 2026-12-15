@@ -73,7 +73,7 @@ Stream.of(1, 2, 3, 4).gather(Gatherers.windowSliding(2)).toList();      // [[1, 
 Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList(); // [1, 3, 6]
 ```
 
-Compact object headers measured on JDK 25: `record Point(int x, int y)` drops from 24 to 16 bytes per object. Other languages: Go has no per-object header like this; .NET uses a 16-byte header plus method table pointer on 64-bit.
+Compact object headers measured on JDK 25: `record Point(int x, int y)` drops from 24 to 16 bytes per object. Other languages: Go has no per-object header like this; .NET spends 16 bytes per object on 64-bit (object header plus method table pointer).
 
 ::::deep[AOT cache in a Dockerfile]
 ```dockerfile

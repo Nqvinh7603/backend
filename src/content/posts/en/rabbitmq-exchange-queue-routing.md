@@ -92,6 +92,7 @@ Spring AMQP declares exchanges, queues and bindings as beans; they're created on
     return BindingBuilder.bind(billing()).to(orders()).with("order.paid.*");
 }
 
+// needs spring.rabbitmq.publisher-returns: true, or the returns callback never fires
 rabbit.setMandatory(true);                      // return unroutable messages instead of dropping them
 rabbit.setReturnsCallback(r -> log.warn("unroutable {}", r.getRoutingKey()));
 rabbit.convertAndSend("orders", "order.paid.vn", event);   // → billing
@@ -109,7 +110,7 @@ Other languages: Go `amqp091-go`; Node.js `amqplib`; same exchange/queue/binding
 - [ ] Every service that must get all events has its own queue, not a shared one.
 - [ ] Topic binding keys have the right word count: `*` or `#`.
 - [ ] Queues holding important data are quorum queues, not classic.
-- [ ] There's `mandatory` + a returns callback, or an alternate exchange.
+- [ ] There's `mandatory` + `publisher-returns: true` + a returns callback, or an alternate exchange.
 - [ ] Publisher confirms are on (`publisher-confirm-type: correlated`).
 
 ## 5. Exercises

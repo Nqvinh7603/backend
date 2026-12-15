@@ -147,7 +147,7 @@ public BookingResponse create(long userId, String idemKey, CreateBookingRequest 
 }
 ```
 
-Hai request cùng key đến đồng thời đều không thấy booking cũ qua `findBy...`; request thứ hai vi phạm `UNIQUE`, bắt `DataIntegrityViolationException` rồi trả booking đã có. Tiền là `BigDecimal`, so bằng `compareTo` (`2.0` không `equals` `2.00`).
+Hai request cùng key đến đồng thời đều không thấy booking cũ qua `findBy...`; request thứ hai vi phạm `UNIQUE`, bắt `DataIntegrityViolationException` ở **ngoài** `create` (transaction đó đã bị đánh dấu rollback-only, nhờ vậy số đêm vừa trừ cũng được trả lại) rồi đọc booking đã có trong transaction mới. Tiền là `BigDecimal`, so bằng `compareTo` (`2.0` không `equals` `2.00`).
 
 ::::deep[Chiến lược test]
 - **Unit**: `PricingService` (giá theo đêm, phí, coupon, làm tròn), quy tắc trạng thái booking.
