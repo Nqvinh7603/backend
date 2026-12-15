@@ -61,5 +61,5 @@ Hệ nhiều tenant thì key gồm cả tenant: `key = "#tenantId + ':' + #userI
 ## Câu hỏi nối tiếp
 
 - **Có nên cache dữ liệu theo user không?** Ít khi đáng: tỉ lệ trúng thấp, rủi ro lộ cao; cache dữ liệu dùng chung trước.
-- **Còn cấu hình `@Cacheable` cơ bản?** Xem [Spring Cache với Redis](/interview/caching-redis/spring-cache-cacheable-redis/).
+- **Còn cấu hình `@Cacheable` cơ bản?** Xem [Spring Cache với Redis](https://steelreed.com/interview/caching-redis/spring-cache-cacheable-redis/).
 - **Bẫy:** "Test xanh là an toàn." Test thường chỉ đăng nhập một user, nên không bao giờ thấy lỗi này.

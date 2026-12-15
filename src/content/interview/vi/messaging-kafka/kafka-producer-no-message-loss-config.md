@@ -54,9 +54,13 @@ Nó chỉ chống trùng do producer retry, không chống consumer xử lý l�
 ## 3. Cấu hình cho dữ liệu tài chính?
 
 ```properties
+# producer
 acks=all
 enable.idempotence=true
-delivery.timeout.ms=120000   # giới hạn retry bằng thời gian
+# giới hạn retry bằng thời gian
+delivery.timeout.ms=120000
+# topic
+min.insync.replicas=2
 unclean.leader.election.enable=false
 ```
 

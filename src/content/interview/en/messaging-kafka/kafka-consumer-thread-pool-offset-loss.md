@@ -59,6 +59,6 @@ public void on(OrderEvent e) {
 
 ## Follow-up questions
 
-- **Choosing a commit strategy?** See [Offset commit strategies](/en/interview/messaging-kafka/kafka-offset-commit-strategies/).
+- **Choosing a commit strategy?** See [Offset commit strategies](https://steelreed.com/en/interview/messaging-kafka/kafka-offset-commit-strategies/).
 - **Slow processing gets the consumer kicked from the group?** Lower `max.poll.records` or move heavy work to a separate durable queue.
 - **Trap:** "Lag dropped, so it is faster." Lag dropped because offsets were committed early, not because the work was done.

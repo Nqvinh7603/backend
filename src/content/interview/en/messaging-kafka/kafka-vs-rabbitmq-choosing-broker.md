@@ -52,7 +52,7 @@ Easy to remember: RabbitMQ is a **mailbox** (take a letter out and it's gone), K
 |---|---|---|
 | Storage | log, kept by retention | queue, deleted after ack |
 | Delivery | consumers pull | broker pushes |
-| Replay | yes, by offset | no |
+| Replay | yes, by offset | no (except RabbitMQ Streams) |
 | Routing | by topic, key | exchanges: direct, topic, fanout |
 
 ## 2. In what order do you decide?
@@ -61,7 +61,7 @@ Easy to remember: RabbitMQ is a **mailbox** (take a letter out and it's gone), K
 2. Durability, ordering, scale.
 3. Finally, whether the team can operate it.
 
-A new service rebuilding its data from the last 7 days of events: only Kafka can, since a new RabbitMQ queue only gets messages arriving after it's bound.
+A new service rebuilding its data from the last 7 days of events: Kafka does it out of the box, while a new RabbitMQ queue only gets messages arriving after it's bound.
 
 ## Follow-up questions
 

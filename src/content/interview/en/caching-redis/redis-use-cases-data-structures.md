@@ -55,7 +55,7 @@ Like a toolbox: screwdriver for screws, hammer for nails. Pick the wrong type an
 - **Hash**: you edit **single fields** (`HINCRBY` reward points) without overwriting the whole object.
 - **JSON string**: you always read and write it **whole**, nested objects.
 
-Small hashes (≤ 128 fields) are stored in compact `listpack` form, which saves a lot of RAM.
+Small hashes (≤ 512 fields by default) are stored in compact `listpack` form, which saves a lot of RAM.
 
 ## 3. Why is a sorted set fast?
 

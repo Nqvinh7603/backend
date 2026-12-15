@@ -49,7 +49,7 @@ Producer thread-safe: dùng **một instance** cho cả ứng dụng.
 
 ## 2. `linger.ms` và `batch.size` tác động ra sao?
 
-- `linger.ms` vài ms cho producer chờ gom thêm record.
+- `linger.ms` vài ms cho producer chờ gom thêm record; mặc định 5 ms từ Kafka 4.0, trước đó là 0.
 - Batch lớn + nén (`lz4`, `zstd`): throughput cao, đổi lấy vài ms độ trễ.
 
 ## 3. Cluster lỗi làm `send()` treo 60 giây?

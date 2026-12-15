@@ -61,5 +61,5 @@ In a multi-tenant system, include the tenant: `key = "#tenantId + ':' + #userId"
 ## Follow-up questions
 
 - **Should you cache per-user data at all?** Rarely worth it: low hit rate, high leak risk; cache shared data first.
-- **Basic `@Cacheable` setup?** See [Spring Cache with Redis](/en/interview/caching-redis/spring-cache-cacheable-redis/).
+- **Basic `@Cacheable` setup?** See [Spring Cache with Redis](https://steelreed.com/en/interview/caching-redis/spring-cache-cacheable-redis/).
 - **Trap:** "Tests are green, so it is safe." Tests usually log in as one user, so they never see this bug.
