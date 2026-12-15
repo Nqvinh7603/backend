@@ -77,7 +77,7 @@ flowchart TD
 ```
 
 ### Arrays.sort trong Java
-Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân biệt được, còn object thì có.
+Hai thuật toán khác nhau vì hai giá trị primitive bằng nhau thì không phân biệt được, còn hai object bằng nhau thì có.
 
 - `int[]`: **Dual-Pivot Quicksort**, nhanh, sắp tại chỗ
 - `Object[]`, `List.sort`: **TimSort**, ổn định, thêm O(n)
@@ -119,7 +119,7 @@ Chi phí hàm đệ quy là **số nút trong cây lời gọi**. Mỗi lời g�
 | Đệ quy thuần | cây, chia để trị, độ sâu nhỏ và biết trước | bài tuyến tính đơn giản |
 | Memoization | bài toán con lặp lại | `n` lớn tới mức tràn stack |
 | Vòng lặp + `ArrayDeque` | độ sâu theo dữ liệu: cây danh mục, comment lồng nhau | cây cân bằng vài chục tầng |
-| `List.sort` (TimSort) | sắp object, cần **ổn định** (khoá bằng nhau giữ thứ tự cũ) | số nguyên thuỷ: `Arrays.sort(int[])` nhanh hơn |
+| `List.sort` (TimSort) | sắp object, cần **ổn định** (khoá bằng nhau giữ thứ tự cũ) | kiểu primitive: `Arrays.sort(int[])` nhanh hơn |
 
 ## 3. Trong Java
 

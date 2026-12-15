@@ -30,7 +30,7 @@ flowchart TD
 
 ## 1. The problem
 
-A 4-machine Redis cluster holds 20 million keys placed with `hash(key) % 4`. Add a fifth machine at peak: about 16 million keys suddenly "vanish", the hit rate drops from 95% to 20%, and the DB gets 15× the queries and slows down.
+A 4-machine Redis cluster holds 20 million keys placed with `hash(key) % 4`. Add a fifth machine at peak: about 16 million keys suddenly "vanish", the hit rate drops from 95% to 20%, and the DB gets 16× the queries and slows down.
 
 ## 2. Key idea
 

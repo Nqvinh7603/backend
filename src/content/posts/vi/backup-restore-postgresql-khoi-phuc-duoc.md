@@ -22,7 +22,7 @@ flowchart TD
 ```
 
 - **Backup chưa restore thử thì chưa phải backup**: chỉ là file hy vọng dùng được.
-- **`pg_dump -Fc`** chép dữ liệu một database ra một file; restore bằng `pg_restore`, mất dữ liệu từ lúc dump.
+- **`pg_dump -Fc`** chép dữ liệu một database ra một file; restore bằng `pg_restore`, mất phần dữ liệu ghi sau lúc dump.
 - **`pg_basebackup` + WAL** (nhật ký ghi của Postgres) cho **PITR**: khôi phục về đúng một phút trước sự cố.
 - **3-2-1**: 3 bản, trên 2 loại nơi lưu, 1 bản ở ngoài server (S3 tài khoản khác hoặc vùng khác).
 - Đo hai số: **RPO** (mất tối đa bao nhiêu dữ liệu) và **RTO** (mất bao lâu để chạy lại).
@@ -110,7 +110,7 @@ AI nói: "backup hằng đêm, giữ 7 ngày, an toàn".
 
 - Chưa restore thử thì chưa có backup.
 - `pg_dump -Fc` cho DB nhỏ; `pg_basebackup` + WAL cho PITR.
-- 3-2-1: ba bản, hai nơi, một bản ngoài server.
+- 3-2-1: ba bản, hai loại nơi lưu, một bản ngoài server.
 - RPO là dữ liệu mất, RTO là thời gian chết; đo RTO bằng buổi tập restore.
 
 Đọc thêm: [Docker Compose cho production trên một VPS](/posts/docker-compose-production-mot-vps).

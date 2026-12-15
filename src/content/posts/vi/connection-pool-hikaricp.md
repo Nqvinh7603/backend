@@ -39,7 +39,7 @@ Mở connection PostgreSQL tốn TCP, TLS, xác thực và **fork một process*
 | Mượn từ HikariCP + trả | 0,042–0,048 ms |
 
 ### getConnection chờ thế nào
-Thử lấy connection rảnh không khoá (CAS); hết thì **xếp hàng chờ** người khác trả, tối đa **`connectionTimeout`** (mặc định 30 giây).
+Thử lấy connection rảnh theo kiểu lock-free (CAS); hết thì **xếp hàng chờ** người khác trả, tối đa **`connectionTimeout`** (mặc định 30 giây).
 
 ```mermaid
 flowchart TD
@@ -174,7 +174,7 @@ public void pay(long orderId) {
 Cần ghi trạng thái "đang thanh toán" trước khi gọi để không trùng; xem bài idempotency. Đặt `spring.jpa.open-in-view=false` cho API, vì mặc định connection có thể bị giữ tới khi viết xong response. Ngôn ngữ khác: Go `database/sql` có `SetMaxOpenConns`; Node.js `pg.Pool` có `max`.
 
 ::::deep[PgBouncer, HTTP client và metric]
-- **PgBouncer transaction mode**: connection thật thuộc về client trong một transaction. Hỏng: `SET` cấp session (dùng `SET LOCAL`), advisory lock, bảng tạm, prepared statement (pgjdbc sau 5 lần dùng named statement: lỗi `prepared statement "S_1" does not exist`). Chữa: PgBouncer 1.21+ với `max_prepared_statements`, hoặc `prepareThreshold=0`.
+- **PgBouncer transaction mode**: connection thật thuộc về client trong một transaction. Hỏng: `SET` cấp session (dùng `SET LOCAL`), advisory lock, bảng tạm, prepared statement (pgjdbc chuyển sang named statement sau 5 lần chạy: lỗi `prepared statement "S_1" does not exist`). Chữa: PgBouncer 1.21+ với `max_prepared_statements`, hoặc `prepareThreshold=0`.
 - **HTTP client cũng có pool**: Apache HttpClient 5 mặc định tổng 25, **mỗi route 5**. Gọi một host 50 request song song thì 45 cái chờ.
 - **Metric** (`hikaricp.connections.*` qua Micrometer): `pending` > 0 kéo dài, `active` sát `max`, `acquire` p99 tăng (pool hoặc DB nghẽn), `usage` p99 tăng (giữ lâu).
 ::::
@@ -231,7 +231,7 @@ Mỗi sáng, request đầu tiên sau đêm ít traffic lỗi `Connection reset`
 | hold time | /hoʊld taɪm/ | thời gian giữ | "Hold time, not pool size, decided our throughput." |
 | connection leak | /kəˈnek.ʃən liːk/ | rò connection | "Leak detection pointed at a code path that never closed the connection." |
 | back-pressure | /bæk ˈpreʃ.ɚ/ | chặn bớt khi quá tải | "With virtual threads, the pool is the back-pressure point." |
-| transaction pooling | /trænˈzæk.ʃən ˈpuː.lɪŋ/ | gộp theo transaction | "Transaction pooling breaks anything that relies on session state." |
+| transaction pooling | /trænˈzæk.ʃən ˈpuː.lɪŋ/ | dùng chung connection theo từng transaction | "Transaction pooling breaks anything that relies on session state." |
 | headroom | /ˈhed.ruːm/ | biên độ dự phòng | "We kept headroom under max_connections for rolling deploys." |
 | saturated | /ˈsætʃ.ə.reɪ.t̬ɪd/ | bão hoà | "Once the database is saturated, more connections only add contention." |
 

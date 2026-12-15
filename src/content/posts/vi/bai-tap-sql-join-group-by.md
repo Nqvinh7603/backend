@@ -173,7 +173,7 @@ Sửa: `NOT EXISTS` (mục 3), hoặc thêm `WHERE card_no IS NOT NULL` vào sub
 Thư viện tặng quà 3 thành viên mượn nhiều nhất tháng. AI đưa `ORDER BY total DESC LIMIT 3` và `DENSE_RANK() OVER (ORDER BY total DESC) <= 3`. Số lượt: 41, 38, 38, 38, 30. Chọn, nêu lý do và khi nào lựa chọn đổi.
 
 ::::deep[Lời giải Bài 2]
-- `LIMIT 3` trả 3 người nhưng chọn ngẫu nhiên 2 trong 3 người cùng 38; hai lần chạy có thể khác nhau.
+- `LIMIT 3` trả 3 người nhưng chọn tuỳ ý 2 trong 3 người cùng 38; hai lần chạy có thể khác nhau.
 - `DENSE_RANK() <= 3` trả cả 5 người (hạng 1, 2, 2, 2, 3).
 - Đúng 3 suất quà: giữ `LIMIT 3` kèm quy tắc phân hạng do nghiệp vụ chốt, ví dụ `ORDER BY total DESC, first_borrow_at, card_no`. Không có quy tắc thì hỏi lại.
 - Bảng vinh danh "top 3 mức điểm" thì dùng `DENSE_RANK`.

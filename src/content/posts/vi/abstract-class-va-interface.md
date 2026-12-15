@@ -224,7 +224,7 @@ Lựa chọn đổi khi mọi loại nhân viên đều phụ trách phòng: lú
 - Mặc định phía gọi phụ thuộc interface; abstract class chỉ khi cùng họ chia sẻ trạng thái và khung.
 - Interface không có trạng thái; hai default trùng tên thì class override, gọi `A.super.method()`.
 - Sealed + record + `switch`: compiler kiểm tra đủ trường hợp.
-- Static trước instance, cha trước con; không gọi method override được trong constructor.
+- Static trước instance, cha trước con; không gọi method có thể bị override trong constructor.
 - Method ném `UnsupportedOperationException` là dấu hiệu hợp đồng sai.
 
 Đọc thêm: [SOLID với ví dụ Java](/posts/solid-voi-vi-du-java).

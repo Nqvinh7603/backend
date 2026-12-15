@@ -184,7 +184,7 @@ Mỗi database mới là một hệ phải vận hành, backup, giám sát. Đ�
 
 ## Tóm tắt
 
-- Một node: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; chia peak ra số node.
+- Một node: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; lấy peak chia cho các mức này để ra số node.
 - Bảng to: query, index, archive, cache, replica trước khi shard.
 - Cần transaction nhiều bản ghi: RDBMS hoặc NewSQL; không cần: NoSQL theo truy vấn chính.
 - Columnar cho OLAP, insert theo lô; time-series cho metric, xoá theo chunk.

@@ -46,7 +46,7 @@ throw new PaymentException(
 
 | Loại | Khi nào dùng |
 | --- | --- |
-| Checked | Lỗi người gọi hay phục hồi tại chỗ |
+| Checked | Lỗi mà người gọi thường phục hồi được tại chỗ |
 | Unchecked | Mặc định cho exception domain |
 | Bọc lại | Checked của thư viện, tại boundary, giữ `cause` |
 
