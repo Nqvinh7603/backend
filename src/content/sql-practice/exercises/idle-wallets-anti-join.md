@@ -35,7 +35,7 @@ hints:
     en: "This is an anti-join: keep a left row when the right side has **no** match."
   - vi: "`NOT EXISTS (SELECT 1 FROM transactions t WHERE t.wallet_id = w.id AND t.status = 'success' AND t.created_at >= … AND t.created_at < …)`"
     en: "`NOT EXISTS (SELECT 1 FROM transactions t WHERE t.wallet_id = w.id AND t.status = 'success' AND t.created_at >= … AND t.created_at < …)`"
-  - vi: "Lọc khoảng thời gian nửa mở `>= đầu tháng AND < đầu tháng sau`, đừng dùng `BETWEEN … '2026-11-30'` (mất cả ngày cuối)."
+  - vi: "Lọc khoảng thời gian nửa mở `>= đầu tháng AND < đầu tháng sau`, đừng dùng `BETWEEN … '2026-11-30'` (mất gần hết ngày cuối)."
     en: "Use a half-open range `>= month start AND < next month start`, not `BETWEEN … '2026-11-30'` (which loses most of the last day)."
 solution: |
   SELECT w.id AS wallet_id, w.user_id, w.currency
@@ -49,7 +49,7 @@ solution: |
   );
 explain:
   vi: |
-    Ba cách viết anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (điều kiện tháng phải nằm trong `ON`), và `NOT IN` (sai khi có NULL). PostgreSQL lập cùng một kế hoạch "Hash Anti Join" cho hai cách đầu.
+    Ba cách viết anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (điều kiện tháng phải nằm trong `ON`), và `NOT IN` (sai khi có NULL). PostgreSQL lập `NOT EXISTS` thành anti-join; `LEFT JOIN … IS NULL` chỉ được vậy khi cột kiểm NULL là cột join (`t.wallet_id IS NULL`), còn `t.id IS NULL` thì join xong mới lọc.
   en: |
-    Three ways to write an anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (the month filter must sit in `ON`), and `NOT IN` (wrong with NULLs). PostgreSQL plans the first two as the same "Hash Anti Join".
+    Three ways to write an anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (the month filter must sit in `ON`), and `NOT IN` (wrong with NULLs). PostgreSQL plans `NOT EXISTS` as an anti-join; `LEFT JOIN … IS NULL` gets the same plan only when the NULL test is on the join column (`t.wallet_id IS NULL`), while `t.id IS NULL` joins first and filters after.
 ---

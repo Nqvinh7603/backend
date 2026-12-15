@@ -14,7 +14,7 @@ Tính phí từng lệnh bằng đa hình: mỗi hằng của `enum Tier` mang m
 
 - Đầu vào: mỗi dòng là lệnh `TIER amount` (VND), ví dụ `PREMIUM 200000`.
 - Đầu ra: mỗi lệnh in `TIER amount fee total`; dòng cuối `FEE total` là tổng phí đã thu. Mọi số có đúng 2 chữ số thập phân.
-- Hạng lạ hoặc số tiền ≤ 0: in `REJECTED <dòng gốc>` và bỏ qua lệnh đó.
+- Hạng lạ (tên hạng phân biệt hoa thường), số tiền không phải số hoặc ≤ 0: in `REJECTED <dòng gốc>` và bỏ qua lệnh đó.
 
 **Giới hạn**
 

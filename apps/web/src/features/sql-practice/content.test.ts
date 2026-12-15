@@ -42,6 +42,8 @@ describe("SQL practice content", () => {
   });
 
   it.each([
+    ["fix-ai-missing-country", "SELECT COUNT(*) AS total_users, COUNT(*) FILTER (WHERE country IS NULL) AS missing_country, ROUND(COUNT(*) FILTER (WHERE country IS NULL) * 100 / COUNT(*), 1) AS missing_pct FROM users"],
+    ["idle-wallets-anti-join", "SELECT w.id AS wallet_id, w.user_id, w.currency FROM wallets w WHERE NOT EXISTS (SELECT 1 FROM transactions t WHERE t.wallet_id = w.id AND t.status = 'success' AND t.created_at BETWEEN '2026-11-01' AND '2026-11-30')"],
     ["never-referred-not-in-null", "SELECT id AS user_id, email FROM users WHERE id NOT IN (SELECT referred_by FROM users)"],
     ["deposits-left-join-trap", "SELECT u.id AS user_id, COALESCE(SUM(t.amount), 0) AS total_deposit FROM users u LEFT JOIN wallets w ON w.user_id = u.id LEFT JOIN transactions t ON t.wallet_id = w.id WHERE t.type = 'deposit' AND t.status = 'success' GROUP BY u.id"],
     ["wallet-count-per-user", "SELECT u.id AS user_id, u.email, COUNT(*) AS wallet_count FROM users u LEFT JOIN wallets w ON w.user_id = u.id GROUP BY u.id, u.email"],

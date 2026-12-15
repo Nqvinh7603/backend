@@ -14,3 +14,4 @@ Viết `transfer`: ném exception nghiệp vụ (unchecked, cùng cha `WalletExc
 **Giới hạn**
 
 - Mỗi tài khoản xuất hiện một lần ở dòng đầu; số tiền là số thập phân, có thể âm.
+- Số dư đầu và số tiền của lệnh làm tròn 2 chữ số thập phân (`HALF_UP`) trước khi kiểm: `0.001` thành `0.00`, tức `InvalidAmount`.

@@ -11,7 +11,7 @@ title:
   en: Users who never referred anyone (the NOT IN NULL trap)
 prompt:
   vi: |
-    `users.referred_by` là id của người đã giới thiệu; phần lớn người dùng có cột này là NULL.
+    `users.referred_by` là id của người đã giới thiệu; nhiều người dùng có cột này là NULL.
 
     **Yêu cầu**
 
@@ -21,7 +21,7 @@ prompt:
 
     - Cột: `user_id`, `email`.
   en: |
-    `users.referred_by` is the id of the referrer; for most users it is NULL.
+    `users.referred_by` is the id of the referrer; for many users it is NULL.
 
     **Task**
 
