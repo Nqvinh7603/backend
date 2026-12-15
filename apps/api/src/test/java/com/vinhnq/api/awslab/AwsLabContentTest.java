@@ -74,6 +74,18 @@ class AwsLabContentTest {
 		assertThat(result.passed()).as(lab.slug() + " starter must not pass").isFalse();
 	}
 
+	/**
+	 * Hand-edited from the recorded solution: web-sg also lets in UDP 443 and all protocols ({@code -1}). Every other
+	 * check still passes, so only the protocol/port check stands between this answer and a pass.
+	 */
+	@Test
+	void givenWebSgWithExtraUdpAndAllProtocolRules_whenGraded_thenOnlyTheSecurityGroupCheckFails() throws IOException {
+		AwsLab lab = CATALOG.all().stream().filter(l -> l.slug().equals("vpc-public-private")).findFirst().orElseThrow();
+		AwsResult result = AwsGrader.grade(lab.checks(), fixture(lab, "open-sg"));
+		assertThat(result.passed()).isFalse();
+		assertThat(result.checks()).filteredOn(c -> !c.passed()).extracting(AwsResult.CheckOutcome::id).containsExactly("sg-443");
+	}
+
 	/** result.properties + script.out + pN.out, read the way the runner builds the raw result. */
 	static RawRun fixture(AwsLab lab, String variant) throws IOException {
 		Path dir = FIXTURES.resolve(lab.slug()).resolve(variant);

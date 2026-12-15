@@ -105,13 +105,13 @@
     {
       "id": "sg-443",
       "probe": 6,
-      "path": "FromPort",
-      "op": "EQUALS",
-      "value": "443",
-      "title": { "vi": "web-sg chỉ mở cổng 443", "en": "web-sg opens port 443 only" },
+      "path": "",
+      "op": "ALL_MATCH",
+      "value": "^(?=.*\"IpProtocol\":\"tcp\")(?=.*\"FromPort\":443[,}])(?=.*\"ToPort\":443[,}])",
+      "title": { "vi": "web-sg chỉ mở TCP 443", "en": "web-sg opens TCP 443 only" },
       "explain": {
-        "vi": "Không thấy `web-sg` trong `lab-vpc`, hoặc có rule mở cổng khác 443.",
-        "en": "No `web-sg` in `lab-vpc`, or a rule opens a port other than 443."
+        "vi": "Không thấy `web-sg` trong `lab-vpc`, hoặc có rule không phải TCP 443: thêm rule UDP hay `-1` (mọi giao thức) là mở toang security group.",
+        "en": "No `web-sg` in `lab-vpc`, or a rule that is not TCP 443: an extra UDP or `-1` (all protocols) rule leaves the security group wide open."
       }
     },
     {
