@@ -98,7 +98,7 @@ class RefundAnswerEvalTest {
         for (GoldenCase c : cases) {
             String answer = support.prompt().user(c.question()).call().content();
             boolean ok = answer.contains(c.mustCite())                 // kiểm cứng trước
-                    && judge.evaluate(new EvaluationRequest(c.policyText(), List.of(), answer)).isPass();
+                    && judge.evaluate(new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)).isPass();
             if (!ok) failed.add(c.id());
         }
         double passRate = 1 - (double) failed.size() / cases.size();
@@ -138,14 +138,14 @@ AI ghi "kiểm câu trả lời bám đúng sự thật bằng FactCheckingEvalu
 ```java
 String answer = support.prompt().user(c.question()).call().content();
 var verdict = FactCheckingEvaluator.builder(ChatClient.builder(chatModel)).build()
-        .evaluate(new EvaluationRequest(answer, List.of(), answer));
+        .evaluate(new EvaluationRequest(c.question(), List.of(new Document(answer)), answer));
 assertThat(verdict.isPass()).isTrue();
 ```
 
 ::::deep[Lời giải Bài 1]
-`FactCheckingEvaluator` kiểm câu trả lời có được tài liệu (`userText`) ủng hộ không. Test đưa **chính câu trả lời** vào cả hai chỗ, nên câu nào cũng tự ủng hộ chính nó. Lỗi phụ: judge dùng cùng `chatModel` với model sinh câu trả lời.
+`FactCheckingEvaluator` kiểm câu trả lời có được các tài liệu trong `dataList` ủng hộ không (nó không đọc `userText`). Test đưa **chính câu trả lời** vào làm tài liệu, nên câu nào cũng tự ủng hộ chính nó. Lỗi phụ: judge dùng cùng `chatModel` với model sinh câu trả lời.
 
-Sửa: `new EvaluationRequest(c.policyText(), List.of(), answer)`, judge là model khác họ. Chứng minh: thêm case đối chứng có câu trả lời sai cố định ("30 ngày"), assert judge trả `isPass() == false`. Harness đánh giá cũng cần một test đỏ trước.
+Sửa: `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, judge là model khác họ. Chứng minh: thêm case đối chứng có câu trả lời sai cố định ("30 ngày"), assert judge trả `isPass() == false`. Harness đánh giá cũng cần một test đỏ trước.
 ::::
 
 ### Bài 2: Đọc kết quả regression

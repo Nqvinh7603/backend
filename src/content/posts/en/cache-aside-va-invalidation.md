@@ -157,7 +157,7 @@ delete after commit : before {"accountId":1,"balance":1000.00} | after transfer 
 ```
 
 ### Break it
-Turn the listener into a plain `@EventListener` (it deletes inside the transaction, so before commit), add `Thread.sleep(5000)` at the end of `transfer` and call `GET` balance during the pause. The reader misses and repopulates the uncommitted 1000.00: after the transfer the API still returns 1000.00, the DB says 900.00, and 56 seconds of TTL remain.
+Turn the listener into a plain `@EventListener` (it deletes inside the transaction, so before commit), add `Thread.sleep(5000)` at the end of `transfer` and call `GET` balance during the pause. The reader misses and reloads the old 1000.00 (the transfer has not committed yet): after the transfer the API still returns 1000.00, the DB says 900.00, and 56 seconds of TTL remain.
 
 ### Questions the agent asks you
 - Why does the writer delete the key instead of `SET`ting the new balance?

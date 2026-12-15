@@ -189,7 +189,7 @@ static int toStatus(PaymentResult r) {
 Case cụ thể (`when`) đặt trước case chung; `null` vẫn ném `NullPointerException` trừ khi có `case null ->`. C# có record và switch expression nhưng chỉ cảnh báo khi thiếu nhánh.
 
 ::::deep[JSON đa hình và tính năng Java 21–25 đáng dùng]
-- JSON đa hình với sealed cần `@JsonTypeInfo(use = Id.NAME, property = "type")`. Jackson 2 còn cần `@JsonSubTypes`, thiếu thì đọc ném `InvalidTypeIdException`; Jackson 3 (Spring Boot 4) tự đọc `permits`. Ở cả hai, `List<PaymentResult>` ở top-level **mất** `type` do type erasure: bọc trong `record Page(List<PaymentResult> items)` hoặc dùng `writerFor(new TypeReference<List<PaymentResult>>() {})`.
+- JSON đa hình với sealed cần `@JsonTypeInfo(use = Id.NAME, property = "type")`. Jackson 2 còn cần `@JsonSubTypes`, thiếu thì đọc ném `InvalidTypeIdException`; Jackson 3 (Spring Boot 4) tự đọc `permits`. Ở cả hai, `List<PaymentResult>` ở top-level đưa thẳng cho `ObjectMapper` **mất** `type` do type erasure: bọc trong `record Page(List<PaymentResult> items)` hoặc dùng `writerFor(new TypeReference<List<PaymentResult>>() {})`.
 - **Sequenced collections** (21): `getFirst()`, `getLast()`, `reversed()` thay `list.get(list.size() - 1)`.
 - **Text block** (15) cho SQL, JSON trong test; **helpful NPE** (14) ghi tên biến null.
 - **Constructor linh hoạt** (25): kiểm tra tham số trước `super(...)`, chưa dùng `this`.
@@ -233,12 +233,12 @@ Sửa: bỏ `default`, viết đủ bốn case. Thêm kiểu con sau này thì c
 
 ### Bài 2: Đọc sự cố JSON mất kiểu
 
-Sau khi chuyển kết quả sang sealed, endpoint `GET /payments` trả `[{"txId":"t1","charged":...}]`; client Kotlin báo `missing type id property 'type'`. Endpoint `GET /payments/{id}` thì vẫn có `"type":"Approved"`. Chẩn đoán, sửa.
+Sau khi chuyển kết quả sang sealed, endpoint `GET /payments` trả `[{"txId":"t1","charged":...}]`; client Kotlin báo `missing type id property 'type'`. Endpoint `GET /payments/{id}` thì vẫn có `"type":"Approved"`. Handler danh sách tự dựng body bằng `objectMapper.writeValueAsString(results)` để cache JSON. Chẩn đoán, sửa.
 
 ::::deep[Lời giải Bài 2]
-**Chẩn đoán:** controller trả `List<PaymentResult>`. Do type erasure, Jackson chỉ thấy `List<Object>` ở top-level nên không áp `@JsonTypeInfo` cho từng phần tử. Một object đơn thì kiểu tĩnh là `PaymentResult` nên có `type`.
+**Chẩn đoán:** `writeValueAsString(list)` chỉ thấy class lúc chạy là `ArrayList`. Do type erasure, Jackson coi phần tử là `Object` nên không áp `@JsonTypeInfo` cho từng phần tử. Một object đơn có class lúc chạy là `Approved`, thừa hưởng annotation nên có `type`. (Handler Spring MVC trả thẳng `List<PaymentResult>` thì không sao: Spring đưa kiểu generic đã khai báo cho Jackson.)
 
-**Sửa:** trả `record PaymentPage(List<PaymentResult> items)`: field có kiểu generic đầy đủ nên Jackson thấy `PaymentResult`. Thêm test serialize danh sách và assert mỗi phần tử có `type`. Đổi shape response là breaking change: báo client hoặc thêm version.
+**Sửa:** serialize bằng `objectMapper.writerFor(new TypeReference<List<PaymentResult>>() {})`, giữ nguyên shape response; hoặc bọc trong `record PaymentPage(List<PaymentResult> items)`, field có kiểu generic đầy đủ (đổi shape là breaking change: báo client hoặc thêm version). Thêm test serialize danh sách và assert mỗi phần tử có `type`.
 ::::
 
 ## Tóm tắt

@@ -43,7 +43,7 @@ Like cleaning a phone's contacts: find names saved several times, keep the oldes
 
 ```sql
 -- 1. Find
-SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;
+SELECT lower(email), COUNT(*) FROM users GROUP BY lower(email) HAVING COUNT(*) > 1;
 -- 2. Delete, keeping the smallest id (PostgreSQL)
 DELETE FROM users u
 USING (SELECT id, ROW_NUMBER() OVER (PARTITION BY lower(email) ORDER BY id) AS rn

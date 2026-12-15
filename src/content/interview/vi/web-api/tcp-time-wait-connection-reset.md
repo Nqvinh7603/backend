@@ -38,7 +38,7 @@ flowchart TD
 
 1. Cạn port thì dùng lại kết nối.
 2. Reset hay do kết nối rảnh bị đóng.
-3. Idle timeout: client < server < LB.
+3. Idle timeout: client < LB < server.
 
 ## 1. TIME_WAIT gây cạn port thế nào?
 

@@ -126,7 +126,7 @@ An **adapter** turns the interface of something you can't change into the interf
 
 ```java
 record Money(BigDecimal amount, Currency currency) { }
-sealed interface PaymentResult permits Paid, Declined { }
+sealed interface PaymentResult permits Paid, Declined, Unknown { }
 
 final class LocalPayAdapter implements PaymentGateway {
     private final LocalPayClient sdk;     // injected, not new-ed

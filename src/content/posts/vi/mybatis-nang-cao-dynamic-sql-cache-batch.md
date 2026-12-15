@@ -106,7 +106,7 @@ Session mở tay như trên không tham gia `@Transactional` của Spring. Muố
 API "20 user mỗi trang, kèm role". AI đưa hai phương án. (A) Một câu JOIN `users` với `user_roles`, `<collection>` gom role, `LIMIT 20`. (B) Hai câu: `SELECT ... FROM users ORDER BY id LIMIT 20`, rồi `SELECT ... FROM user_roles WHERE user_id IN (...)`. Chọn và giải thích.
 
 ::::deep[Lời giải Bài 1]
-Chọn **B**. Ở (A), `LIMIT 20` đếm theo dòng JOIN. User đầu có 15 role chiếm 15 dòng, nên trang 1 chỉ còn 2 user. (B) luôn đúng 2 câu và đúng 20 user mỗi trang. Gom role trong Java bằng `Collectors.groupingBy(UserRole::getUserId)`. Test: user có 15 role vẫn ra trang đủ 20 user.
+Chọn **B**. Ở (A), `LIMIT 20` đếm theo dòng JOIN. User đầu có 15 role chiếm 15 dòng; user thứ hai có 5 role thì trang 1 chỉ còn 2 user. (B) luôn đúng 2 câu và đúng 20 user mỗi trang. Gom role trong Java bằng `Collectors.groupingBy(UserRole::getUserId)`. Test: user có 15 role vẫn ra trang đủ 20 user.
 ::::
 
 ### Bài 2: Giá cũ sau khi cập nhật

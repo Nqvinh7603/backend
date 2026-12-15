@@ -24,7 +24,7 @@ Run the calls on a **dedicated bounded executor**, set **timeouts on the HTTP cl
 
 ```mermaid
 flowchart TD
-  R["Request<br/>total budget 1 s"] --> P["Dedicated bounded executor"]
+  R["Request<br/>total budget 2 s"] --> P["Dedicated bounded executor"]
   P --> U["user, price: required"]
   P --> C["recs: can degrade"]
   U -->|"error or timeout"| F["Fail the whole request"]
@@ -62,6 +62,6 @@ return user.thenCombine(recs, Page::new).orTimeout(2, SECONDS).join();
 
 ## Follow-up questions
 
-- **Is there a neater way in Java 21+?** Virtual threads let you write plain blocking code; structured concurrency is still a preview.
+- **Is there a neater way in Java 21+?** Virtual threads let you write plain blocking code; structured concurrency is still a preview in Java 25.
 - **Why not the common pool?** Blocking I/O would take over the pool the whole application shares.
 - **Trap:** "`orTimeout(2s)` gives the thread back after 2 seconds." Only the future ends; the thread stays stuck in the call.

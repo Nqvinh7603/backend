@@ -39,8 +39,8 @@ quiz:
 Like assigning mail routes by "house number mod 4": add a fifth carrier and almost every house gets a new carrier. For a cache, that means a wave of **cache misses** (key not found in cache) hitting the DB.
 
 ```java
-Math.floorMod("user:42".hashCode(), 4); // node 2
-Math.floorMod("user:42".hashCode(), 5); // usually a different node
+Math.floorMod("user:42".hashCode(), 4); // node 1
+Math.floorMod("user:42".hashCode(), 5); // node 2: it moved
 ```
 
 ## 2. How does the ring work?
@@ -56,5 +56,5 @@ With few nodes the positions are uneven, and one node may own half the keys. Eac
 ## Follow-up questions
 
 - **Who uses it?** Cassandra, DynamoDB; Redis Cluster uses 16,384 fixed slots for the same goal.
-- **For a database?** You still have to move data; see [resharding](/en/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
+- **For a database?** You still have to move data; see [resharding](https://steelreed.com/en/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
 - **Trap:** "Consistent hashing fixes hot keys." It doesn't; one hot key still lives on one node.

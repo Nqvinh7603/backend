@@ -12,10 +12,10 @@ quiz:
   options:
     - "Chỉ tốn thêm chút CPU vì endpoint tính metric liên tục"
     - "Không có rủi ro: Actuator chỉ trả dữ liệu đọc, không đổi được gì"
-    - "`heapdump`/`env` lộ secret, `loggers` cho người ngoài đổi log level"
+    - "Lộ nội bộ app (`env`, `threaddump`, `heapdump`), `loggers` cho người ngoài đổi log level"
     - "App không khởi động vì Boot cấm expose hết endpoint"
   answer: 2
-  why: "Heap dump chứa password, token đang nằm trong bộ nhớ, và `loggers` là endpoint ghi được. Chính vì vậy mặc định Boot chỉ mở `health` qua HTTP."
+  why: "Heap dump chứa password, token đang nằm trong bộ nhớ, và `loggers` là endpoint ghi được. Boot 3 đã che giá trị của `env` và từ 3.5 khoá `heapdump` mặc định, nhưng bản cũ hoặc cấu hình mở lại thì lộ hết. Vì vậy mặc định chỉ mở `health` qua HTTP."
 ---
 
 ## Trả lời ngắn
@@ -49,8 +49,8 @@ Giống bảng điện trong nhà: thợ cần mở để kiểm tra, nhưng kh�
 
 ## 2. Vì sao phải cẩn thận?
 
-- **`heapdump`** có thể chứa mật khẩu, token, dữ liệu khách hàng.
-- **`env`** lộ cấu hình.
+- **`heapdump`** có thể chứa mật khẩu, token, dữ liệu khách hàng; từ Boot 3.5 bị khoá mặc định (`management.endpoint.heapdump.access`).
+- **`env`** lộ tên cấu hình; giá trị bị che từ Boot 3, trừ khi bật `show-values`.
 - **`loggers`** cho người khác bật DEBUG, tràn đĩa và ghi ra dữ liệu nhạy cảm.
 
 Mở `include=*` không xác thực trên production là lỗi rò rỉ kinh điển.

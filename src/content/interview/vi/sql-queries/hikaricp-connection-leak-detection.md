@@ -43,7 +43,8 @@ flowchart TD
 Giống thư viện ghi tên người mượn sách: quá hạn là biết ai đang giữ.
 
 ```properties
-spring.datasource.hikari.leak-detection-threshold=10000   # ms, tối thiểu 2000, 0 = tắt
+# ms, tối thiểu 2000, 0 = tắt
+spring.datasource.hikari.leak-detection-threshold=10000
 ```
 
 Chi phí thấp (một bộ hẹn giờ mỗi lần mượn), chạy được trên production.

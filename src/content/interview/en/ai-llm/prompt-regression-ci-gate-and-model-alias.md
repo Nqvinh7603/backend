@@ -41,7 +41,7 @@ flowchart TD
 Like ordering "today's special": the name stays the same but the dish changes daily. Nobody changed the prompt or code yet the score dropped, and the trace shows a newly dated model, so `-latest` now points elsewhere.
 
 ```yaml
-spring.ai.openai.chat.options.model: gpt-5.2-2026-10-15   # pin a dated version, not -latest
+spring.ai.openai.chat.options.model: your-model-2026-10-15   # pin a dated version, not -latest
 ```
 
 ## 2. How is the CI gate designed?

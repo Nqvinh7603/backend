@@ -67,6 +67,6 @@ JPA cần **đúng một** `DataSource`. Có hai mà không cái nào `@Primary`
 
 ## Câu hỏi nối tiếp
 
-- **`spring.factories` còn dùng không?** Không, từ Boot 3 chỉ còn `AutoConfiguration.imports`.
+- **`spring.factories` còn dùng không?** Để đăng ký auto-config thì không, từ Boot 3 chỉ còn `AutoConfiguration.imports`; nó vẫn dùng cho thứ khác như `EnvironmentPostProcessor`.
 - **Xem vì sao bean được tạo?** `--debug` hoặc `/actuator/conditions`.
 - **Bẫy:** "Auto-config là phép màu khó kiểm soát." Nó chỉ là `@Configuration` có điều kiện.

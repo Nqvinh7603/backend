@@ -55,7 +55,7 @@ Giảm: cắt bớt lịch sử dài (tóm tắt), **prompt caching** phần h�
 
 - Hàng đợi có hạn; đầy thì trả `429` kèm thời gian chờ.
 - Gói trả phí ưu tiên; gói miễn phí có thể chuyển model rẻ.
-- Nhà cung cấp lỗi: chuyển nhà dự phòng, xem [provider sập](/interview/ai-llm/llm-provider-outage-fallback/).
+- Nhà cung cấp lỗi: chuyển nhà dự phòng, xem [provider sập](https://steelreed.com/interview/ai-llm/llm-provider-outage-fallback/).
 
 ## Câu hỏi nối tiếp
 

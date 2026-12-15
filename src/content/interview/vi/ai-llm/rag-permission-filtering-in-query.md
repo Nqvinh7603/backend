@@ -44,7 +44,7 @@ Giống thư viện chỉ đưa ra những cuốn bạn được mượn: thủ 
 var filter = new FilterExpressionBuilder();
 vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
     .filterExpression(filter.and(filter.eq("tenant_id", principal.tenantId()),
-                                 filter.in("acl_group", principal.groups())).build()).build());
+                                 filter.in("acl_group", principal.groups().toArray())).build()).build());
 ```
 
 ## 2. Những chỗ hay hỏng khác?

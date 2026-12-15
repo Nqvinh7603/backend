@@ -66,6 +66,6 @@ Request sau dùng lại kết nối đã mở nên **bỏ qua DNS, TCP và TLS**
 
 ## Câu hỏi nối tiếp
 
-- **Connect timeout xảy ra khi nào?** Host không tồn tại, firewall bỏ gói, hàng chờ đầy.
+- **Connect timeout xảy ra khi nào?** Host tắt hoặc không tới được, firewall bỏ gói, hàng chờ đầy.
 - **Read timeout có đủ không?** Không; server nhả từng byte vẫn giữ request mãi, cần thêm deadline tổng.
 - **Bẫy:** "Server là cái máy." Server là chương trình nghe ở một cổng; một máy chạy nhiều server.

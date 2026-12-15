@@ -57,6 +57,7 @@ Với `PUT`, `DELETE`, `Content-Type: application/json` hay header `Authorizatio
 var c = new CorsConfiguration();
 c.setAllowedOrigins(List.of("https://app.example.com"));
 c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
 c.setAllowCredentials(true);
 ```
 

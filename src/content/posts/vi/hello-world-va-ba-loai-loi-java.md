@@ -148,7 +148,7 @@ public class Progress {
 - Class `public` phải nằm trong file trùng tên, kể cả hoa thường: `public class Greeting` trong `greeting.java` báo `class Greeting is public, should be declared in a file named Greeting.java`. macOS và Windows thường không phân biệt hoa thường, nên lỗi có khi chỉ lộ trên Linux CI.
 - `1 / 0` ném `ArithmeticException: / by zero`; `1.0 / 0` ra `Infinity`, `0.0 / 0` ra `NaN`, không ném gì.
 - `4.5 * 7.9` in `35.550000000000004`: số thực nhị phân không biểu diễn đúng mọi số thập phân.
-- `1 + 2 + ... + 1_000_000` tính bằng `int` ra số âm vì vượt `Integer.MAX_VALUE` (2.147.483.647).
+- `1 + 2 + ... + 1_000_000` tính bằng `int` in ra `1784293664` thay vì `500000500000`: tổng vượt `Integer.MAX_VALUE` (2.147.483.647) nên bị quay vòng. Kết quả tràn không phải lúc nào cũng âm.
 - `java Greeting.java` biên dịch trong bộ nhớ rồi chạy luôn, không sinh file `.class`.
 ::::
 

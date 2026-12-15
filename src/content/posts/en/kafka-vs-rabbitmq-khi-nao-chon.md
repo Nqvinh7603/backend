@@ -60,7 +60,7 @@ An easy picture: RabbitMQ is a **mailbox** (take the letter out and it's gone), 
 | Routing | topic, key → partition | exchanges: direct, topic, fanout, headers |
 | Ordering | within one partition | within one queue, one consumer |
 | Delays, priorities | none | TTL + DLX, priority queues |
-| Per-message retry | build it yourself (retry topics) | nack + DLX |
+| Per-message retry | build it yourself (retry topics); Kafka 4 share groups (KIP-932) add per-record acks, still no delays | nack + DLX |
 | Throughput | hundreds of thousands of msg/s on a small cluster | tens of thousands of msg/s |
 
 ### 2.1 Eight real scenarios

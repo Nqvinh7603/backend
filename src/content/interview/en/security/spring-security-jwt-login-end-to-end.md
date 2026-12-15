@@ -13,14 +13,14 @@ quiz:
     - "Write your own `OncePerRequestFilter` to parse and verify the JWT"
     - "Verify the token in each controller with `JwtDecoder`"
     - "Read claims from the payload without verifying, since you issued it"
-    - "Use `oauth2ResourceServer().jwt()` to verify the signature and `exp`"
+    - "Use `oauth2ResourceServer(o -> o.jwt(...))` to verify the signature and `exp`"
   answer: 3
   why: "The built-in resource server verifies the signature and `exp` and maps claims to authorities, with fewer places to get wrong than a custom filter or per-controller code. Without verification anyone can edit the payload."
 ---
 
 ## Short answer
 
-Split it in two and **use what's built in**: **issue tokens** at `/auth/login` with **`JwtEncoder`**, **accept tokens** with **`oauth2ResourceServer().jwt()`**. Authorize with URL rules and **`@PreAuthorize`**.
+Split it in two and **use what's built in**: **issue tokens** at `/auth/login` with **`JwtEncoder`**, **accept tokens** with **`oauth2ResourceServer(o -> o.jwt(...))`**. Authorize with URL rules and **`@PreAuthorize`**.
 
 ```mermaid
 sequenceDiagram
@@ -53,7 +53,7 @@ return jwtEncoder.encode(JwtEncoderParameters.from(claims)).getTokenValue();
 
 ## 2. Accepting tokens and authorizing?
 
-- `oauth2ResourceServer().jwt()` checks the signature and `exp`.
+- `oauth2ResourceServer(o -> o.jwt(...))` checks the signature and `exp`.
 - A `JwtAuthenticationConverter` maps the `roles` claim to `ROLE_...` authorities.
 - URL rules for coarse access (`/admin/**`), `@PreAuthorize` for data-level rules.
 

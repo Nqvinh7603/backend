@@ -36,7 +36,7 @@ flowchart TD
 
 1. Running out of ports: reuse connections.
 2. Resets often come from closed idle connections.
-3. Idle timeouts: client < server < LB.
+3. Idle timeouts: client < LB < server.
 
 ## 1. How does TIME_WAIT exhaust ports?
 

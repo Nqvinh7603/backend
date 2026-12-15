@@ -42,10 +42,14 @@ Like changing prices across a store chain: try the new price list in one store, 
 
 ```java
 @ConfigurationProperties("pricing") @Validated
-public record PricingProps(@Min(0) @Max(50) int discountPercent) {}  // 80 → rejected
+public class PricingProps {                        // class with setters; records cannot be refreshed
+    @Min(0) @Max(50) private int discountPercent;  // 80 → validation error
+    public int getDiscountPercent() { return discountPercent; }
+    public void setDiscountPercent(int v) { this.discountPercent = v; }
+}
 ```
 
-- `@ConfigurationProperties` are **rebound to new values** on refresh.
+- `@ConfigurationProperties` with setters are **rebound to new values** on refresh; records (constructor binding) are not.
 - `@RefreshScope` beans are **recreated** on next use.
 - **Spring Cloud Bus** (over Kafka, RabbitMQ) tells every instance to refresh.
 

@@ -50,7 +50,7 @@ Changing `'%phone%'` to `'phone%'` is fast but **changes the meaning**: names wi
 
 ## 2. Large OFFSET and the count query?
 
-- `OFFSET 200000` reads and discards 200,000 rows; **keyset** filters by the previous page's last row. Details in [why large OFFSET is slow and what to use](/en/interview/sql-queries/offset-vs-keyset-pagination/).
+- `OFFSET 200000` reads and discards 200,000 rows; **keyset** filters by the previous page's last row. Details in [why large OFFSET is slow and what to use](https://steelreed.com/en/interview/sql-queries/offset-vs-keyset-pagination/).
 - Replace `COUNT(*)` with a **`Slice`** (only knows whether there's a next page), show "more than 10,000 results", or cache the count.
 
 ## Follow-up questions

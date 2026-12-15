@@ -214,7 +214,7 @@ Bảng `bookings` 800 triệu dòng, 600 GB. p95 API "lịch sử đặt chỗ c
 ::::deep[Lời giải Bài 2]
 Không partition theo tháng lúc này: truy vấn chính lọc theo `passenger_id`, không theo `book_date`, nên mọi partition đều bị quét; còn tệ hơn.
 
-Leo bậc thấp trước: index `(passenger_id, book_date DESC)` và đổi `OFFSET` sang keyset pagination (`WHERE book_date < :last ORDER BY book_date DESC LIMIT 20`). Hai bước này thường đưa p95 về vài chục ms.
+Leo bậc thấp trước: index `(passenger_id, book_date DESC)` và đổi `OFFSET` sang keyset pagination (`WHERE passenger_id = :id AND book_date < :last ORDER BY book_date DESC LIMIT 20`). Hai bước này thường đưa p95 về vài chục ms.
 
 Partition theo tháng vẫn đáng làm sau nếu cần xoá dữ liệu cũ rẻ (`DETACH PARTITION`), và khi đó index trên vẫn tạo được trên mọi partition.
 ::::

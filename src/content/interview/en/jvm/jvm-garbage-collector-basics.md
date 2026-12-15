@@ -61,6 +61,6 @@ list.add(a);             // object 2 stays alive: a and list point to it
 
 ## Follow-up questions
 
-- **Does GC pause the app?** Yes, short stop-the-world pauses (all threads stop); see [How does GC decide what is garbage?](/en/interview/jvm/java-gc-reachability-generations-references/).
+- **Does GC pause the app?** Yes, short stop-the-world pauses (all threads stop); see [How does GC decide what is garbage?](https://steelreed.com/en/interview/jvm/java-gc-reachability-generations-references/).
 - **Are two objects pointing at each other collected?** Yes, if the whole group is unreachable from GC roots; Java does not count references.
 - **Trap:** "Setting `null` deletes the object at once." It only becomes eligible; the JVM decides when.

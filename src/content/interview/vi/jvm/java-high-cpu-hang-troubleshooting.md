@@ -13,9 +13,9 @@ quiz:
     - "Restart pod ngay cho hết CPU, rồi mới đọc log để tìm lỗi"
     - "Tăng `-Xmx` để GC chạy ít đi và giảm tải cho CPU"
     - "Bật log `DEBUG` toàn bộ để tìm vòng lặp đang chạy"
-    - "Lấy thread dump, tìm `nid=0x3039` để xem stack của thread đó"
+    - "Lấy thread dump, tìm thread có `nid` 12345 để xem stack của nó"
   answer: 3
-  why: "Thread dump ghi TID dạng hex trong `nid`, nên đổi 12345 thành `0x3039` để tìm đúng stack; lấy vài lần cách nhau để thấy vòng lặp nóng. Restart trước sẽ mất bằng chứng."
+  why: "Thread dump ghi TID của OS trong `nid`: JDK 21+ ghi thập phân (`nid=12345`), JDK 17 trở xuống ghi hex (`nid=0x3039`); lấy vài lần cách nhau để thấy vòng lặp nóng. Restart trước sẽ mất bằng chứng."
 ---
 
 ## Trả lời ngắn
@@ -27,7 +27,7 @@ flowchart TD
   S["CPU 100% hoặc treo"] --> K["Rút khỏi LB<br/>giữ một instance lỗi"]
   K --> E["Thu GC log,<br/>vài thread dump"]
   E --> Q{"CPU cao?"}
-  Q -->|"Có"| T["top -H, TID hex<br/>GC hay code?"]
+  Q -->|"Có"| T["top -H, tìm nid trong dump<br/>GC hay code?"]
   Q -->|"Thấp, treo"| B["Tìm BLOCKED,<br/>pool cạn, thiếu timeout"]
 ```
 
@@ -43,8 +43,8 @@ flowchart TD
 
 Giống bắt bệnh: tìm chỗ đau nhất (thread ngốn CPU), rồi chụp phim (thread dump) vài lần để chắc chắn.
 
-1. `top -H -p <pid>` tìm thread nóng nhất, đổi số thread sang hex: `printf '%x' 12345` ra `3039`.
-2. `jcmd <pid> Thread.print`, tìm `nid=0x3039`; lấy vài lần, cùng một stack là vòng lặp nóng.
+1. `top -H -p <pid>` tìm thread nóng nhất, ví dụ TID 12345.
+2. `jcmd <pid> Thread.print`, tìm `nid=12345` (JDK 17 trở xuống ghi hex: `printf '%x' 12345` ra `nid=0x3039`); lấy vài lần, cùng một stack là vòng lặp nóng.
 3. Thread nóng là thread GC: vấn đề **bộ nhớ** (leak, heap nhỏ), không phải code.
 4. Đo thay vì đoán: async-profiler hoặc JFR, chạy được trên production.
 

@@ -27,7 +27,7 @@ Cần ID **duy nhất toàn cục**, **tăng theo thời gian** để index khô
 flowchart TD
   A["41 bit: mili giây"] --> B["10 bit: mã máy"]
   B --> C["12 bit: số đếm"]
-  C --> D["ID 64 bit tăng dần"]
+  C --> D["ID 64 bit tăng dần<br/>1 bit dấu để trống"]
 ```
 
 **3 ý phải nói:**

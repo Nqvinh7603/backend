@@ -24,7 +24,7 @@ Chạy trên **executor riêng có giới hạn**, đặt **timeout ở HTTP cli
 
 ```mermaid
 flowchart TD
-  R["Request<br/>ngân sách tổng 1 s"] --> P["Executor riêng có giới hạn"]
+  R["Request<br/>ngân sách tổng 2 s"] --> P["Executor riêng có giới hạn"]
   P --> U["user, price: bắt buộc"]
   P --> C["recs: degrade được"]
   U -->|"lỗi hoặc quá hạn"| F["Fail cả request"]
@@ -62,6 +62,6 @@ return user.thenCombine(recs, Page::new).orTimeout(2, SECONDS).join();
 
 ## Câu hỏi nối tiếp
 
-- **Java 21+ có cách gọn hơn?** Virtual thread viết code chặn bình thường; structured concurrency vẫn là preview.
+- **Java 21+ có cách gọn hơn?** Virtual thread viết code chặn bình thường; structured concurrency còn là preview ở Java 25.
 - **Vì sao không dùng common pool?** Việc I/O chặn sẽ chiếm hết pool dùng chung của cả ứng dụng.
 - **Bẫy:** "`orTimeout(2s)` là thread được trả lại sau 2 giây." Chỉ future kết thúc; thread vẫn kẹt trong lời gọi.

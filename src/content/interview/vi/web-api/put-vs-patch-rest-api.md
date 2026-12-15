@@ -44,7 +44,7 @@ flowchart TD
 
 Giống nộp lại cả tờ khai mới (PUT) so với gửi giấy "chỉ sửa số điện thoại" (PATCH).
 
-```json
+```http
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```

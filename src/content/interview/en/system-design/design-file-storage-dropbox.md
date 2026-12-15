@@ -24,9 +24,9 @@ Split files into **4 MB chunks** named by their **content hash**. Chunks live in
 
 ```mermaid
 flowchart TD
-  C["Client chunks, hashes"] --> M["Metadata service"]
-  M -->|"missing chunks"| U["Presigned URL"]
-  U --> S["S3: stores chunks"]
+  C["Client chunks, hashes"] -->|"hash list"| M["Metadata service"]
+  M -->|"missing chunks, presigned URLs"| C
+  C -->|"PUT missing chunks"| S["S3: stores chunks"]
   M --> N["Notify other devices"]
 ```
 
@@ -57,5 +57,6 @@ Like moving house with numbered boxes: change one item and you carry back one bo
 ## Follow-up questions
 
 - **When are chunks deleted?** Reference counting; chunks no version points to are cleaned up after a few days.
+- **Insert 1 byte at the start?** With fixed-size chunks every later chunk shifts and its hash changes; cut chunks by content (rolling hash).
 - **A 10 GB file?** Multipart upload, resuming from the unfinished chunk.
 - **Trap:** "Stream files through the app server." It wastes bandwidth and threads; let the client talk to S3 directly.

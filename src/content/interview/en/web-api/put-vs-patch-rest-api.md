@@ -42,7 +42,7 @@ flowchart TD
 
 Like handing in a whole new form (PUT) versus a note saying "only change my phone number" (PATCH).
 
-```json
+```http
 PUT /users/42
 {"name": "An", "phone": "0901", "address": null}
 ```

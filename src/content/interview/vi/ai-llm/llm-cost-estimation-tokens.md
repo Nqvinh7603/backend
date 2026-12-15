@@ -15,7 +15,7 @@ quiz:
     - "Chỉ tính token vào, vì token ra rẻ hơn nhiều so với token vào"
     - "Tính một lời gọi cho mỗi câu hỏi, vì gọi tool không tốn thêm token nào"
   answer: 0
-  why: "Mỗi vòng tool gửi lại toàn bộ context, và token ra đắt hơn token vào 4–8×, nên phải tính theo tác vụ hoàn thành với token đo thật từ `usage`. Ước theo ký tự sai, nhất là với tiếng Việt."
+  why: "Mỗi vòng tool gửi lại toàn bộ context, và token ra thường đắt hơn token vào vài lần, nên phải tính theo tác vụ hoàn thành với token đo thật từ `usage`. Ước theo ký tự sai, nhất là với tiếng Việt."
 ---
 
 ## Trả lời ngắn
@@ -34,7 +34,7 @@ flowchart TD
 
 1. Đo token thật từ trường `usage`.
 2. Mỗi vòng tool gửi lại toàn bộ ngữ cảnh.
-3. Token ra đắt hơn token vào 4–8 lần.
+3. Token ra đắt hơn token vào vài lần.
 
 ## 1. Một phép tính mẫu?
 

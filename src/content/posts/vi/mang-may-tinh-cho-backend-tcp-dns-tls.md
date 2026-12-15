@@ -143,8 +143,10 @@ Hai hệ quả:
 
 ```properties
 # HikariCP: tuổi thọ ngắn hơn mọi idle timeout giữa đường (ALB 60 s, NAT 350 s)
-spring.datasource.hikari.max-lifetime=300000      # 5 phút
-spring.datasource.hikari.keepalive-time=30000     # thăm dò connection rảnh mỗi 30 s
+# 5 phút
+spring.datasource.hikari.max-lifetime=300000
+# thăm dò connection rảnh mỗi 30 s
+spring.datasource.hikari.keepalive-time=30000
 spring.datasource.hikari.connection-timeout=2000
 # PostgreSQL: query treo không chờ tcp_retries2 (~15 phút)
 spring.datasource.url=jdbc:postgresql://db:5432/app?socketTimeout=30

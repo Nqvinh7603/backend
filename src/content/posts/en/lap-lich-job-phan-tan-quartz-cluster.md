@@ -133,7 +133,7 @@ wallet 100000, installment 300000 due 2026-06-05: 06-05 DUE, 06-06 OVERDUE, top 
 ```
 
 ### Break it
-Drop the key table from step 3 and the `AND status IN (...)` condition from step 4, and add `Thread.sleep(200)` between the `SELECT` and the debit so the two runs surely overlap. Rerun step 6: the wallet ends at 400000 and the credit is given back twice (4700000). `@DisallowConcurrentExecution` does not help when two nodes run the job, because it only guards one scheduler.
+Drop the key table from step 3 and the `AND status IN (...)` condition from step 4, and add `Thread.sleep(200)` between the `SELECT` and the debit so the two runs surely overlap. Rerun step 6: the wallet ends at 400000 and the credit is given back twice (4700000). `@DisallowConcurrentExecution` does not help when two non-clustered nodes (or a manual rerun) run the job, because it only guards one scheduler or one cluster.
 
 ### Questions the agent asks you
 - A Quartz cluster already lets only one node run each fire: why do you still need the key and the conditional `UPDATE`?
@@ -192,7 +192,7 @@ public class SyncOrdersJob extends QuartzJobBean {
         data.put("lastSyncedId", sync.syncAfter(last, 5_000));   // upsert by id: idempotent
     }
 }
-// JobBuilder.newJob(SyncOrdersJob.class).withIdentity("sync-orders").storeDurably().requestRecovery()
+// JobBuilder.newJob(SyncOrdersJob.class).withIdentity("sync-orders").usingJobData("lastSyncedId", 0L).storeDurably().requestRecovery()
 // cronSchedule("0 */5 * * * ?").withMisfireHandlingInstructionFireAndProceed()
 // spring.quartz.job-store-type=jdbc, ...jobStore.isClustered=true, ...scheduler.instanceId=AUTO
 ```

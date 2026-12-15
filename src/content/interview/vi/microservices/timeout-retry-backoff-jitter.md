@@ -42,7 +42,7 @@ flowchart TD
 Giống gọi điện cho người không nghe máy: đổ chuông mãi thì mình chẳng làm được gì khác. Gọi lại thì nên chờ lâu dần, không bấm gọi liên tục.
 
 - **Connect timeout** ngắn (1–2 giây).
-- **Read timeout** theo p99 của bên kia, không phải 30–60 giây mặc định.
+- **Read timeout** theo p99 của bên kia, không để mặc định.
 - **Deadline tổng** cho mọi lần retry, để người dùng không chờ 3 lần timeout.
 
 ## 2. Lỗi nào retry, lỗi nào không?
@@ -69,5 +69,5 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 ## Câu hỏi nối tiếp
 
 - **Connect hay read timeout an toàn để retry hơn?** Connect: với read timeout, bên kia có thể đã xử lý xong.
-- **`@TimeLimiter` dùng cho code đồng bộ được không?** Không, nó chỉ bọc `CompletableFuture`; code đồng bộ đặt timeout ở HTTP client.
+- **`@TimeLimiter` dùng cho code đồng bộ được không?** Không, chỉ bọc kiểu async (`CompletionStage`, reactive); code đồng bộ đặt timeout ở HTTP client.
 - **Bẫy:** "Retry nhiều lần làm hệ thống bền hơn." Khi dependency quá tải, retry không giới hạn chính là thứ làm nó sập hẳn.

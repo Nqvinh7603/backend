@@ -60,6 +60,6 @@ Better to **split into two DTOs** (`CreateUserRequest`, `UpdateUserRequest`): th
 
 ## Follow-up questions
 
-- **Validating path and query params?** Put `@Validated` on the controller so `@Min` on `@RequestParam` takes effect.
+- **Validating path and query params?** Spring 6.1+ (Boot 3.2+) checks `@Min` on a `@RequestParam` by itself and returns `400`; older versions need `@Validated` on the class.
 - **How do you return nice errors?** A `@RestControllerAdvice` catches validation errors and returns a `{field, message}` list.
 - **Trap:** "The frontend already validates." Anyone can call the API directly; the server must check too.

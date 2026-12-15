@@ -124,6 +124,8 @@ The first method records only one slow sample per stall (~0.1% of samples). The 
 ## 3. A sample script (k6)
 
 ```javascript
+import http from 'k6/http';
+
 export const options = {
   scenarios: {
     peak: {

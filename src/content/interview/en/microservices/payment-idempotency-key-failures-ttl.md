@@ -63,7 +63,7 @@ ON CONFLICT (client_id, key) DO NOTHING;
 ## 3. How long is the TTL, and what after?
 
 - Usually **24 hours**, longer than the client's retry window; a job deletes old keys in batches.
-- A retry after the TTL is a **new request**. The last line of defence: `UNIQUE (order_id) WHERE status = 'SUCCEEDED'`.
+- A retry after the TTL is a **new request**. The last line of defence, before calling the gateway: `UNIQUE (order_id) WHERE status IN ('PROCESSING', 'SUCCEEDED')`.
 
 ## Follow-up questions
 

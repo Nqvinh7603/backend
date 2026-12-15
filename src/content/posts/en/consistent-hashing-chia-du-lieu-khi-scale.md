@@ -38,7 +38,7 @@ Think of mail routes: if the rule is "house number mod number of carriers", one 
 
 | Placement | Adding a 5th machine to 4 | A machine dies |
 | --- | --- | --- |
-| `hash % N` | ~80% of keys move | ~80% of keys move |
+| `hash % N` | ~80% of keys move | ~75% of keys move (4 → 3) |
 | Hash ring | ~20% of keys, taken from one neighbour | load lands on one neighbour |
 | Ring + virtual nodes | ~20% of keys, taken evenly from all | load spreads over all machines |
 

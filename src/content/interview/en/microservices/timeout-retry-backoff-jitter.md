@@ -42,7 +42,7 @@ flowchart TD
 Like calling someone who never picks up: let it ring forever and you can't do anything else. When calling back, wait longer each time instead of redialing nonstop.
 
 - **Connect timeout** short (1–2 s).
-- **Read timeout** based on the other side's p99, not the 30–60 s default.
+- **Read timeout** based on the other side's p99, not the default (often very long or infinite).
 - An **overall deadline** across retries, so users don't wait 3 timeouts.
 
 ## 2. Which errors to retry?
@@ -69,5 +69,5 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 ## Follow-up questions
 
 - **Connect or read timeout: which is safer to retry?** Connect: after a read timeout, the other side may have finished.
-- **Can `@TimeLimiter` wrap synchronous code?** No, it only wraps `CompletableFuture`; set sync timeouts on the HTTP client.
+- **Can `@TimeLimiter` wrap synchronous code?** No, it only wraps async types (`CompletionStage`, reactive); set sync timeouts on the HTTP client.
 - **Trap:** "More retries make the system sturdier." When a dependency is overloaded, unbounded retries are what finish it off.

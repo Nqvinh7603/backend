@@ -59,4 +59,4 @@ java -XX:MaxRAMPercentage=75 -jar app.jar  # container: trần heap = 75% memory
 
 - **Xem JVM đang dùng giá trị nào?** `java -XX:+PrintFlagsFinal -version | grep MaxHeapSize`, hoặc `jcmd <pid> VM.flags` với app đang chạy.
 - **Hết heap thì tăng Xmx luôn?** Chỉ khi chắc không phải rò rỉ bộ nhớ; rò rỉ thì tăng chỉ hoãn lỗi.
-- **Bẫy:** "Xmx 2 GB thì process chiếm tối đa 2 GB." Process luôn lớn hơn, xem [Vì sao RSS của JVM lớn hơn -Xmx?](/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).
+- **Bẫy:** "Xmx 2 GB thì process chiếm tối đa 2 GB." Process luôn lớn hơn, xem [Vì sao RSS của JVM lớn hơn -Xmx?](https://steelreed.com/interview/jvm/jvm-rss-vs-xmx-kubernetes-memory/).

@@ -24,8 +24,8 @@ Use **external merge sort**: sort chunks that fit in RAM and write them to disk 
 
 ```mermaid
 flowchart TD
-  F["100 GB file"] -->|"read ~4–6 GB chunk"| S["Sort in RAM"]
-  S -->|"write to disk"| R["~20 sorted runs"]
+  F["100 GB file"] -->|"read ~4 GB chunk"| S["Sort in RAM"]
+  S -->|"write to disk"| R["~25 sorted runs"]
   R --> H["k-way merge<br/>min-heap of k"]
   H -->|"sequential write"| O["Sorted file"]
 ```

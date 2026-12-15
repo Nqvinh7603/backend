@@ -55,6 +55,7 @@ For `PUT`, `DELETE`, `Content-Type: application/json` or an `Authorization` head
 var c = new CorsConfiguration();
 c.setAllowedOrigins(List.of("https://app.example.com"));
 c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
+c.setAllowedHeaders(List.of("Authorization", "Content-Type"));
 c.setAllowCredentials(true);
 ```
 

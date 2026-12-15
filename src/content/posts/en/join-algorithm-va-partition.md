@@ -214,7 +214,7 @@ Fix: move the condition into `ON`: `LEFT JOIN orders o ON o.customer_id = c.id A
 ::::deep[Solution to Exercise 2]
 Don't partition by month yet: the main query filters on `passenger_id`, not `book_date`, so every partition would be scanned; it gets worse.
 
-Climb the low steps first: an index on `(passenger_id, book_date DESC)`, and replace `OFFSET` with keyset pagination (`WHERE book_date < :last ORDER BY book_date DESC LIMIT 20`). Those two usually bring p95 back to tens of ms.
+Climb the low steps first: an index on `(passenger_id, book_date DESC)`, and replace `OFFSET` with keyset pagination (`WHERE passenger_id = :id AND book_date < :last ORDER BY book_date DESC LIMIT 20`). Those two usually bring p95 back to tens of ms.
 
 Monthly partitions can still be worth it later for cheap deletion of old data (`DETACH PARTITION`), and the index above can be created on every partition.
 ::::

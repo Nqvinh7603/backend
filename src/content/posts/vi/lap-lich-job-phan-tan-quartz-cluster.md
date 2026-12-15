@@ -133,7 +133,7 @@ wallet 100000, installment 300000 due 2026-06-05: 06-05 DUE, 06-06 OVERDUE, top 
 ```
 
 ### Thử phá
-Bỏ bảng key ở bước 3 và điều kiện `AND status IN (...)` ở bước 4, thêm `Thread.sleep(200)` giữa câu `SELECT` và lúc trừ tiền để hai lượt chắc chắn chồng nhau. Chạy lại bước 6: ví còn 400000, hạn mức trả lại hai lần (4700000). `@DisallowConcurrentExecution` không cứu được khi hai node cùng chạy, vì nó chỉ chặn trong một scheduler.
+Bỏ bảng key ở bước 3 và điều kiện `AND status IN (...)` ở bước 4, thêm `Thread.sleep(200)` giữa câu `SELECT` và lúc trừ tiền để hai lượt chắc chắn chồng nhau. Chạy lại bước 6: ví còn 400000, hạn mức trả lại hai lần (4700000). `@DisallowConcurrentExecution` không cứu được khi hai node không cluster (hoặc một lần chạy tay) cùng chạy, vì nó chỉ chặn trong một scheduler hoặc một cluster.
 
 ### Agent hỏi lại bạn
 - Quartz cluster đã bảo đảm mỗi lượt chỉ một node chạy, sao còn cần key và `UPDATE` có điều kiện?
@@ -192,7 +192,7 @@ public class SyncOrdersJob extends QuartzJobBean {
         data.put("lastSyncedId", sync.syncAfter(last, 5_000));   // upsert theo id: idempotent
     }
 }
-// JobBuilder.newJob(SyncOrdersJob.class).withIdentity("sync-orders").storeDurably().requestRecovery()
+// JobBuilder.newJob(SyncOrdersJob.class).withIdentity("sync-orders").usingJobData("lastSyncedId", 0L).storeDurably().requestRecovery()
 // cronSchedule("0 */5 * * * ?").withMisfireHandlingInstructionFireAndProceed()
 // spring.quartz.job-store-type=jdbc, ...jobStore.isClustered=true, ...scheduler.instanceId=AUTO
 ```

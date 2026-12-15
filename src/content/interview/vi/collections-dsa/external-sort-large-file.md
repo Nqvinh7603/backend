@@ -24,8 +24,8 @@ quiz:
 
 ```mermaid
 flowchart TD
-  F["File 100 GB"] -->|"đọc khối ~4–6 GB"| S["Sort trong RAM"]
-  S -->|"ghi ra đĩa"| R["~20 run đã sắp"]
+  F["File 100 GB"] -->|"đọc khối ~4 GB"| S["Sort trong RAM"]
+  S -->|"ghi ra đĩa"| R["~25 run đã sắp"]
   R --> H["k-way merge<br/>min-heap k phần tử"]
   H -->|"ghi tuần tự"| O["File đã sắp"]
 ```

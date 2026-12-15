@@ -206,17 +206,17 @@ California vẫn là ngày hôm trước. Offset là kết quả của luật t�
 
 ### Bài 2: Duyệt kiểm tra ngày check-in
 
-AI viết đoạn dưới cho homestay ở Đà Nẵng, ghi "đã test". Server chạy UTC. Tìm hai lỗi, nêu test chứng minh, sửa.
+AI viết đoạn dưới cho homestay ở Đà Nẵng, ghi "đã test". Server chạy UTC, `zone` là `ZoneId` của homestay. Tìm hai lỗi, nêu test chứng minh, sửa.
 
 ```java
 if (req.checkIn().isBefore(LocalDate.now())) throw new InvalidDatesException();
-long nights = Duration.between(req.checkIn().atStartOfDay(), req.checkOut().atStartOfDay()).toHours() / 24;
+long nights = Duration.between(req.checkIn().atStartOfDay(zone), req.checkOut().atStartOfDay(zone)).toHours() / 24;
 ```
 
 ::::deep[Lời giải Bài 2]
 - `LocalDate.now()` lấy ngày của server (UTC): từ 0h tới 7h sáng giờ Việt Nam, "hôm nay" của server vẫn là hôm qua, nên nhận check-in ngày đã qua; ở múi giờ đi sau UTC thì ngược lại, từ chối oan ngày hôm nay. Sửa: `LocalDate.now(clock.withZone(homestay.zone()))`.
 - Số đêm qua `Duration` và giờ: với homestay ở vùng có DST, ngày 23 giờ làm `/ 24` ra thiếu một đêm. Sửa: `ChronoUnit.DAYS.between(checkIn, checkOut)` trên `LocalDate`.
-- Test: `Clock.fixed(Instant.parse("2026-12-23T23:30:00Z"), UTC)` (6:30 sáng 24/12 ở Việt Nam), check-in 23/12 phải bị từ chối, 24/12 hợp lệ; homestay `Europe/Paris` từ 30/3 tới 1/4 phải ra 2 đêm.
+- Test: `Clock.fixed(Instant.parse("2026-12-23T23:30:00Z"), UTC)` (6:30 sáng 24/12 ở Việt Nam), check-in 23/12 phải bị từ chối, 24/12 hợp lệ; homestay `Europe/Paris` từ 30/3/2024 tới 1/4/2024 (có ngày 23 giờ) phải ra 2 đêm.
 ::::
 
 ## Tóm tắt

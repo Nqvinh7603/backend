@@ -61,5 +61,5 @@ Thường không: nó dùng chung `ForkJoinPool.commonPool()` với stream song 
 ## Câu hỏi nối tiếp
 
 - **`Collections.sort(list)` dùng gì?** Chuyển list thành mảng rồi dùng TimSort.
-- **Worst case quicksort có là O(n²) không?** Có về lý thuyết; dual-pivot làm trường hợp này rất hiếm.
+- **Worst case quicksort có là O(n²) không?** Quicksort thuần thì có; `Arrays.sort` của JDK hiện nay chuyển sang heap sort khi đệ quy quá sâu nên vẫn O(n log n).
 - **Bẫy:** "Java dùng cùng một thuật toán cho mọi mảng." Primitive và object dùng hai thuật toán khác nhau.

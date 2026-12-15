@@ -53,13 +53,13 @@ describe("architecture flows", () => {
     expect(flowsForPosts(["chien-luoc-deploy-rolling-blue-green-canary"]).map((flow) => flow.id)).toEqual(["blue-green-nginx-vps", "k8s-rolling-update"]);
   });
 
-  it("Given any flow, When placing it on the grid, Then no two nodes share a cell, and in the new flows no arrow runs through a third node", () => {
+  it("Given any flow, When placing it on the grid, Then no two nodes share a cell and no arrow runs through a third node", () => {
     for (const flow of archFlows) {
       const cells = new Set(flow.nodes.map((node) => `${node.col},${node.row}`));
       expect(cells.size, `${flow.id} cells`).toBe(flow.nodes.length);
     }
-    for (const id of NEW_PLATFORM_FLOWS) {
-      const flow = archFlows.find((item) => item.id === id)!;
+    for (const flow of archFlows) {
+      const id = flow.id;
       const at = new Map(flow.nodes.map((node) => [node.id, node]));
       for (const step of flow.steps) {
         if (step.from === step.to) continue;

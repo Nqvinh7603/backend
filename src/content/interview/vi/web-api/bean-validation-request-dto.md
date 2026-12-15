@@ -62,6 +62,6 @@ Nên **tách hai DTO** (`CreateUserRequest`, `UpdateUserRequest`): constraint r�
 
 ## Câu hỏi nối tiếp
 
-- **Validate tham số đường dẫn, query?** Đặt `@Validated` trên controller để `@Min` trên `@RequestParam` có tác dụng.
+- **Validate tham số đường dẫn, query?** Spring 6.1+ (Boot 3.2+) tự kiểm `@Min` trên `@RequestParam`, lỗi trả `400`; bản cũ hơn cần `@Validated` trên class.
 - **Trả lỗi đẹp thế nào?** `@RestControllerAdvice` bắt lỗi validate, trả danh sách `{field, message}`.
 - **Bẫy:** "Frontend đã validate là đủ." Ai cũng gọi thẳng API được; server phải tự kiểm.

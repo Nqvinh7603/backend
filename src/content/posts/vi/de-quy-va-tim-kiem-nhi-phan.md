@@ -142,7 +142,7 @@ int i = Arrays.binarySearch(prices, key);  // không thấy: -(vị trí chèn) 
 Ngôn ngữ khác: Go có `sort.Search`, Python có `bisect_left`; Python không tràn số nhưng vẫn lệch một và vẫn giới hạn độ sâu đệ quy (1.000 mặc định).
 
 ::::deep[Call stack, memoization và các bài kinh điển]
-- Mỗi lời gọi đệ quy đẩy một **stack frame** (tham số, biến cục bộ, địa chỉ trả về). Stack mặc định cỡ 512 KB–1 MB mỗi thread; vài chục nghìn tầng là `StackOverflowError`.
+- Mỗi lời gọi đệ quy đẩy một **stack frame** (tham số, biến cục bộ, địa chỉ trả về). Stack mặc định cỡ 1–2 MB mỗi thread; vài chục nghìn tầng là `StackOverflowError`.
 - **Memoization**: lưu kết quả bài con vào mảng. Không gọi đệ quy bên trong `HashMap.computeIfAbsent`: nó ném `ConcurrentModificationException`.
 - **Số nguyên tố**: thử chia tới `√n` (`i * i <= n`, dùng `long` để không tràn).
 - **Palindrome**: hai con trỏ từ hai đầu, O(n) thời gian, O(1) bộ nhớ; bản `substring` đệ quy tạo chuỗi mới mỗi tầng, O(n²).

@@ -26,9 +26,10 @@ Two APIs: `POST /links` creates a code, `GET /{code}` redirects. Codes are **7 B
 flowchart TD
   C["Client"] -->|"POST /links"| T["Code from token range"]
   T --> DB["KV store<br/>code → long_url"]
-  C -->|"GET /code"| R["Redis cache-aside"]
-  R -->|"miss"| DB
-  R -->|"302 redirect"| C
+  C -->|"GET /code"| S["Redirect service"]
+  S -->|"cache lookup"| R["Redis cache-aside"]
+  S -->|"miss: read, then cache"| DB
+  S -->|"302 redirect"| C
 ```
 
 

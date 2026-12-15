@@ -52,7 +52,7 @@ SET plan_cache_mode = force_custom_plan;   -- try forcing per-value plans
 
 ## 2. How do parameter types disable an index?
 
-Hibernate sends a `String` for a `uuid` column, or MySQL compares a `varchar` column with a number: the database **casts the column**, and the index is skipped. Check the parameter log, then run the plan with the exact types the driver sends.
+The app sends a `BigDecimal` (`numeric`) for a `bigint` column, or MySQL compares a `varchar` column with a number: the database **casts the column**, and the index is skipped. Check the parameter log, then run the plan with the exact types the driver sends.
 
 ## 3. What else differs?
 

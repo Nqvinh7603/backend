@@ -71,6 +71,6 @@ ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest 
 
 ## Câu hỏi nối tiếp
 
-- **Đơn của người khác: `403` hay `404`?** `404`, để không lộ là nó tồn tại.
+- **Đơn của người khác: `403` hay `404`?** `403` là đúng nghĩa; trả `404` khi không muốn lộ là nó tồn tại.
 - **DELETE lần hai trả gì?** `404` hoặc `204` đều được, miễn ghi rõ trong tài liệu.
 - **Bẫy:** "Trả `200` kèm `"success": false` cho mọi lỗi." Phá retry, cache và cảnh báo theo status.

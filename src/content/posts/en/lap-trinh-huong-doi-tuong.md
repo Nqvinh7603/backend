@@ -172,7 +172,7 @@ Other languages: Go uses upper/lower case to export and a `NewOrder` function in
 - [ ] No mutable `public` fields; every field that can be `final` is.
 - [ ] The constructor checks invariants; no object is "valid after calling enough setters".
 - [ ] State with rules (balance, order status) has no setter.
-- [ ] No mutable `static` in Spring beans: `grep -n "static [^f].*=" src/main`.
+- [ ] No mutable `static` in Spring beans: `grep -rn "static [^f].*=" src/main`.
 - [ ] A no-arg constructor exists only when JPA/Jackson needs it, and is `protected`.
 
 ## 5. Exercises

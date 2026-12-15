@@ -101,7 +101,7 @@ CREATE UNIQUE INDEX seats0_pk
 
 ## 1. The problem
 
-The "bookings today, price from 4 million" screen reads **1,370 index pages** even though both columns are indexed. Swap the two columns and the same query reads **33 pages**. Having an index doesn't mean having the right one.
+The "bookings today, price from 400,000" screen reads **1,370 index pages** even though both columns are indexed. Swap the two columns and the same query reads **33 pages**. Having an index doesn't mean having the right one.
 
 ## 2. Key idea
 

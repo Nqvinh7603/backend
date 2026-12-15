@@ -41,7 +41,7 @@ flowchart TD
 
 Giống shipper giao hàng: không ai ký nhận thì họ quay lại giao lần nữa, có khi hai shipper cùng tới.
 
-- Bên gửi không nhận phản hồi hợp lệ kịp thì **gửi lại** (cổng kiểu VNPay gửi lại khoảng 10 lần trong 5 phút).
+- Bên gửi không nhận phản hồi hợp lệ kịp thì **gửi lại** (số lần và khoảng cách tuỳ từng cổng).
 - Không chống trùng thì cộng tiền hai lần, trừ kho hai lần.
 
 ## 2. Checklist bảo vệ endpoint?

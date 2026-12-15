@@ -43,7 +43,7 @@ Think of an order and its lines: cancel the whole order and the lines go with it
 | Operation | REMOVE | orphanRemoval |
 |---|---|---|
 | `em.remove(order)` | deletes items | deletes items |
-| `order.getItems().remove(i)` | only unlinks | DELETE item |
+| `order.getItems().remove(i)` | item row stays | DELETE item |
 | assign `new ArrayList<>()` | no delete | error "collection was no longer referenced" |
 
 ## 2. Why does assigning a new collection fail?

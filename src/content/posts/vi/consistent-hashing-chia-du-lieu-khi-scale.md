@@ -38,7 +38,7 @@ Như chia thư theo số nhà: nếu quy tắc là "số nhà chia cho số ngư
 
 | Cách chia | Thêm máy thứ 5 vào 4 máy | Máy chết |
 | --- | --- | --- |
-| `hash % N` | ~80% key đổi máy | ~80% key đổi máy |
+| `hash % N` | ~80% key đổi máy | ~75% key đổi máy (4 → 3) |
 | Vòng hash | ~20% key, lấy từ một hàng xóm | tải dồn sang một hàng xóm |
 | Vòng + virtual node | ~20% key, lấy đều từ mọi máy | tải chia đều cho mọi máy |
 

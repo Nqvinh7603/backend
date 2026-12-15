@@ -27,7 +27,7 @@ flowchart TD
   S["Business service"] --> A["Notification API<br/>dedup, preferences, limits"]
   A --> Q["Queue per channel, priority"]
   Q --> W["Worker within quota"]
-  W -->|"success"| P["Provider"]
+  W -->|"calls API"| P["Provider"]
   W -->|"retries exhausted"| D["DLQ, alert"]
 ```
 

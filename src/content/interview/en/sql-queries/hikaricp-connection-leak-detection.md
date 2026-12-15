@@ -43,7 +43,8 @@ flowchart TD
 Like a library writing down who borrowed a book: when it is overdue, you know who has it.
 
 ```properties
-spring.datasource.hikari.leak-detection-threshold=10000   # ms, minimum 2000, 0 = off
+# ms, minimum 2000, 0 = off
+spring.datasource.hikari.leak-detection-threshold=10000
 ```
 
 It is cheap (one timer per borrow) and safe to run in production.

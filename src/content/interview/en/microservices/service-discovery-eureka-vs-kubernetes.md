@@ -58,7 +58,7 @@ Without `@LoadBalanced`, `order-service` is resolved by DNS as a normal hostname
 
 ## 3. What about Kubernetes?
 
-**Service + DNS** already finds and balances; the **readiness probe** removes bad pods almost at once. Adding Eureka just creates two registries that drift apart. Eureka still pays off when mixing VMs with a cluster.
+**Service + DNS** already finds and balances; the **readiness probe** removes bad pods after a few failed probes (tens of seconds). Adding Eureka just creates two registries that drift apart. Eureka still pays off when mixing VMs with a cluster.
 
 ## Follow-up questions
 

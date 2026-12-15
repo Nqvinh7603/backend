@@ -55,7 +55,7 @@ CREATE INDEX ON orders (customer_id, status, created_at DESC) INCLUDE (total);
 -- reads in the right order, stops after 20 rows, no sort
 ```
 
-For why this order works, see [composite index and leftmost prefix](/en/interview/sql-queries/composite-index-leftmost-prefix/).
+For why this order works, see [composite index and leftmost prefix](https://steelreed.com/en/interview/sql-queries/composite-index-leftmost-prefix/).
 
 ## 3. Which columns don't need their own index?
 

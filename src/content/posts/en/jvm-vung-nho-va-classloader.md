@@ -152,8 +152,8 @@ public class Booking {
 }
 
 // Leaking a loader on redeploy: a long-lived thread holds the app's classes
-static final ThreadLocal<Formatter> FMT = ThreadLocal.withInitial(Formatter::new);
-// Tomcat's threads survive redeploys -> hold Formatter -> hold the old loader -> metaspace never shrinks
+static final ThreadLocal<PriceFormatter> FMT = ThreadLocal.withInitial(PriceFormatter::new);   // PriceFormatter: an app class
+// Tomcat's threads survive redeploys -> hold PriceFormatter -> hold the old loader -> metaspace never shrinks
 // Fix: FMT.remove() in each request's finally, or don't put app classes in ThreadLocals
 ```
 

@@ -15,7 +15,7 @@ quiz:
     - "Count input tokens only, since output tokens are much cheaper than input"
     - "Count one call per question, since tools cost no tokens"
   answer: 0
-  why: "Each tool round resends the whole context, and output tokens cost 4–8× more than input, so cost is per completed task using real token counts from `usage`. Estimating from characters is wrong, especially for Vietnamese."
+  why: "Each tool round resends the whole context, and output tokens usually cost several times more than input, so cost is per completed task using real token counts from `usage`. Estimating from characters is wrong, especially for Vietnamese."
 ---
 
 ## Short answer
@@ -34,7 +34,7 @@ flowchart TD
 
 1. Measure real tokens from the `usage` field.
 2. Every tool round resends the whole context.
-3. Output tokens cost 4–8× input tokens.
+3. Output tokens usually cost several times input tokens.
 
 ## 1. A sample calculation?
 

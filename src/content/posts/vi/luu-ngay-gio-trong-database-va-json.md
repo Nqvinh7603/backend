@@ -146,7 +146,7 @@ record Appointment(LocalDateTime localStart, ZoneId zone) {
 new ObjectMapper();   // tự tạo: Instant ném InvalidDefinitionException; + JavaTimeModule vẫn ra số
 ```
 
-`ObjectMapper` của Spring Boot đã cấu hình sẵn: `"createdAt":"2023-09-25T09:20:52.342Z"`.
+`ObjectMapper` của Spring Boot đã cấu hình sẵn: `"createdAt":"2023-09-25T09:20:52.342Z"`. Hành vi tự tạo ở trên là của Jackson 2; Jackson 3 (mặc định từ Boot 4) hỗ trợ sẵn `java.time` và mặc định ghi chuỗi ISO.
 
 JSON gửi thời điểm dạng RFC 3339 có `Z`, ngày lịch dạng `"2023-10-01"`. JavaScript `new Date("2023-09-25")` hiểu là nửa đêm UTC, ở Mỹ thành ngày 24.
 

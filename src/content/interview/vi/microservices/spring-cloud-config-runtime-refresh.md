@@ -42,10 +42,14 @@ Giống đổi bảng giá ở chuỗi cửa hàng: in thử ở một cửa hà
 
 ```java
 @ConfigurationProperties("pricing") @Validated
-public record PricingProps(@Min(0) @Max(50) int discountPercent) {}  // 80 → bị từ chối
+public class PricingProps {                        // class có setter; record không refresh được
+    @Min(0) @Max(50) private int discountPercent;  // 80 → lỗi validate
+    public int getDiscountPercent() { return discountPercent; }
+    public void setDiscountPercent(int v) { this.discountPercent = v; }
+}
 ```
 
-- `@ConfigurationProperties` được **gắn lại giá trị mới** khi refresh.
+- `@ConfigurationProperties` có setter được **gắn lại giá trị mới** khi refresh; record (constructor binding) thì không.
 - Bean `@RefreshScope` bị **tạo lại** ở lần dùng kế tiếp.
 - **Spring Cloud Bus** (qua Kafka, RabbitMQ) báo refresh tới mọi instance.
 

@@ -54,7 +54,9 @@ public Transfer transfer(String key, long from, long to, long amount) {
     var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));
     if (acc.get(from).balance() < amount) throw new InsufficientFunds();
     ledger.debit(acc.get(from), amount); ledger.credit(acc.get(to), amount);
-    outbox.add(new TransferCompleted(transferRepo.save(new Transfer(key, from, to, amount)).id()));
+    var t = transferRepo.save(new Transfer(key, from, to, amount));
+    outbox.add(new TransferCompleted(t.id()));
+    return t;
 }
 ```
 

@@ -55,7 +55,7 @@ for (int i = 0; i < rows.size(); i++) {
 | `SEQUENCE`, `allocationSize = 50` | Yes | one call gets 50 ids |
 | UUIDv7 generated in the app | Yes | time-ordered, keeps the index compact |
 
-MySQL has no sequences: large imports go straight through JDBC batch with `rewriteBatchedStatements=true`.
+MySQL has no sequences: large imports go straight through JDBC batch with `rewriteBatchedStatements=true`. When inserts of several entity types interleave, add `hibernate.order_inserts=true` or the batches get cut short.
 
 ## 3. How fast can it get?
 

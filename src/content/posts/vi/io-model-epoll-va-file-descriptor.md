@@ -108,6 +108,7 @@ System call tốn dưới một tới vài µs; đọc ngẫu nhiên HDD 5–10 
 | Blocking | chặn thread | `InputStream.read()`, JDBC |
 | Non-blocking | trả `EAGAIN` ngay, tự hỏi lại | socket `O_NONBLOCK` |
 | Multiplexing | một thread chờ **nhiều** fd ở `epoll_wait` | Java NIO, Netty, Nginx, Redis |
+| Signal-driven | kernel gửi `SIGIO` khi có dữ liệu; pha chép vẫn chặn | hiếm dùng, chủ yếu UDP |
 | Asynchronous | kernel chép xong mới báo | `io_uring`, Windows IOCP |
 
 `select` và `poll` duyệt cả N fd mỗi lần (O(N)); **epoll** đăng ký một lần bằng `epoll_ctl` và chỉ trả fd sẵn sàng. macOS dùng `kqueue`.

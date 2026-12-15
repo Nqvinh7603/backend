@@ -12,10 +12,10 @@ quiz:
   options:
     - "Only a bit more CPU, since endpoints compute metrics constantly"
     - "None: Actuator is read-only and cannot change anything"
-    - "`heapdump`/`env` leak secrets, `loggers` lets outsiders change log levels"
+    - "It leaks internals (`env`, `threaddump`, `heapdump`), and `loggers` lets outsiders change log levels"
     - "The app fails to start because Boot forbids exposing every endpoint"
   answer: 2
-  why: "A heap dump holds passwords and tokens that are in memory, and `loggers` is a writable endpoint. That is why Boot exposes only `health` over HTTP by default."
+  why: "A heap dump holds passwords and tokens that are in memory, and `loggers` is a writable endpoint. Boot 3 masks `env` values and 3.5 locks `heapdump` by default, but older versions or a re-enabled setting leak everything. That is why only `health` is exposed over HTTP by default."
 ---
 
 ## Short answer
@@ -47,8 +47,8 @@ Like the fuse box in a house: the electrician needs to open it, but you can't le
 
 ## 2. Why be careful?
 
-- **`heapdump`** can contain passwords, tokens, customer data.
-- **`env`** leaks configuration.
+- **`heapdump`** can contain passwords, tokens, customer data; locked by default since Boot 3.5 (`management.endpoint.heapdump.access`).
+- **`env`** leaks property names; values are masked since Boot 3 unless `show-values` is set.
 - **`loggers`** lets others enable DEBUG, filling disks and logging sensitive data.
 
 Exposing `include=*` without auth in production is a classic leak.
