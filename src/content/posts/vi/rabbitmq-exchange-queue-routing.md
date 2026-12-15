@@ -78,7 +78,7 @@ Cần đủ ba thứ: **quorum queue** (sao chép qua 3 node bằng Raft; Rabbit
 | --- | --- | --- |
 | Mô hình | việc cần làm một lần, xong là xoá | sự kiện cần giữ, nhiều nhóm đọc lại |
 | Routing | theo loại, vùng, tenant, mẫu key | theo topic, key → partition |
-| Tính năng | delay, priority, TTL, request/reply | replay theo offset, retention ngày tuần |
+| Tính năng | delay, priority, TTL, request/reply | replay theo offset, giữ dữ liệu nhiều ngày, nhiều tuần |
 | Quy mô | vài chục nghìn msg/s | hàng trăm nghìn msg/s trở lên |
 
 ## 3. Trong Java

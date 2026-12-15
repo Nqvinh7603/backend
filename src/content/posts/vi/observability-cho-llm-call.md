@@ -24,7 +24,7 @@ flowchart LR
 
 - LLM call là dependency tính tiền theo token: cùng endpoint, request này 800 token, request kia 40.000.
 - Mỗi call cần đủ: model, token vào/ra, thời gian, `finish_reason`, feature, phiên bản prompt.
-- Metric chỉ mang nhãn ít giá trị (model, feature, prompt); id hội thoại, user để ở trace.
+- Metric chỉ mang nhãn có ít giá trị khác nhau (low cardinality: model, feature, prompt); id hội thoại, user để ở trace.
 - Nội dung prompt và câu trả lời mặc định **không** ghi; bật thì lọc PII và lấy mẫu.
 - Lưu token, tính tiền lúc xem dashboard từ bảng giá; giá đổi không phải sửa code.
 
@@ -48,7 +48,7 @@ Span tên `{gen_ai.operation.name} {gen_ai.request.model}`, kind `CLIENT`. Thu�
 `gen_ai.input.messages`, `gen_ai.output.messages` là opt-in. Spring AI: `log-prompt`, `log-completion` mặc định `false`.
 
 ### Ghi nhớ
-- Nhãn metric ít giá trị; id để ở trace.
+- Nhãn metric có ít giá trị khác nhau; id để ở trace.
 - Lưu token, tính tiền từ bảng giá.
 - Theo dõi tỉ lệ `finish_reason = length`.
 ### Điểm phỏng vấn
@@ -77,7 +77,7 @@ Chi phí và chất lượng của LLM call thay đổi theo **từng request**,
 
 ### 2.1 Tín hiệu nào đi đâu?
 
-Thứ ít giá trị và cần cộng gộp vào **metric**; thứ riêng từng request vào **trace**; nội dung chỉ khi thật cần.
+Thứ có ít giá trị khác nhau và cần cộng gộp vào **metric**; thứ riêng từng request vào **trace**; nội dung chỉ khi thật cần.
 
 | Tín hiệu | Dùng khi | Không dùng khi |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ Chiều thứ Năm: token ra p95 từ 420 lên 1.024, tỉ lệ `finish_reason =
 ## Tóm tắt
 
 - Đo từng LLM call: model, token vào/ra, thời gian, `finish_reason`, feature, prompt.
-- Metric chỉ nhãn ít giá trị; id người dùng, hội thoại để ở trace.
+- Metric chỉ mang nhãn có ít giá trị khác nhau; id người dùng, hội thoại để ở trace.
 - Nội dung tắt mặc định; bật thì kho riêng, lọc PII, lấy mẫu.
 - Lưu token, tính tiền từ bảng giá trên dashboard.
 - Cảnh báo theo ngân sách ngày, không chờ hoá đơn.
