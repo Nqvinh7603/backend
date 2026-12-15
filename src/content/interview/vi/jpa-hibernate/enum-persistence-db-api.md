@@ -57,7 +57,7 @@ public enum OrderStatus {
 
 ## 3. Thêm giá trị vào API có phá client không?
 
-Có, nếu client đọc chặt: Jackson mặc định báo lỗi khi gặp giá trị lạ. Client nên có giá trị dự phòng `UNKNOWN` (`@JsonEnumDefaultValue`), server báo trước khi thêm.
+Có, nếu client đọc chặt: Jackson mặc định báo lỗi khi gặp giá trị lạ. Client nên có giá trị dự phòng `UNKNOWN` (`@JsonEnumDefaultValue`, phải bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`), server báo trước khi thêm.
 
 ## Câu hỏi nối tiếp
 

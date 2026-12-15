@@ -15,7 +15,7 @@ quiz:
     - "The new price, because the second-level cache lives in one transaction"
     - "Possibly the old price, because each instance keeps its own in-memory cache"
   answer: 3
-  why: "By default the second-level cache lives in each instance's heap. `update` only clears the cache on the instance that ran it; the others serve the old price until their cache expires."
+  why: "By default the second-level cache lives in each instance's heap. `update` only clears the cache on the instance that ran it; the others keep serving the old price, because a default `<cache/>` never expires (no `flushInterval`)."
 ---
 
 ## Short answer

@@ -49,7 +49,7 @@ User b = em.find(User.class, 1L);   // no SELECT
 a == b;                              // true
 ```
 
-It is also the basis of dirty checking: it keeps a snapshot from load time to compare at flush.
+It is also the basis of dirty checking: it keeps a snapshot from load time to compare at flush. JPQL still runs SQL, but an entity already in the context comes back as the old object, not overwritten with fresh data; call `refresh()` if you need it.
 
 ## 2. How is the second-level cache different?
 

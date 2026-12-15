@@ -52,7 +52,7 @@ spring.jpa.hibernate.ddl-auto=validate
 spring.flyway.enabled=true
 ```
 
-Đổi tên cột bảng lớn không downtime: xem [Thay đổi schema khi deploy không downtime](/interview/devops/db-migration-during-rolling-deploy/).
+Đổi tên cột bảng lớn không downtime: xem [Thay đổi schema khi deploy không downtime](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
 
 ## 3. Đặt tên bảng cần tránh gì?
 

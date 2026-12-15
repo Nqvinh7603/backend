@@ -57,7 +57,7 @@ public enum OrderStatus {
 
 ## 3. Does adding a value to the API break clients?
 
-Yes, for strict clients: Jackson fails on an unknown value by default. Clients should fall back to `UNKNOWN` (`@JsonEnumDefaultValue`); the server should announce new values first.
+Yes, for strict clients: Jackson fails on an unknown value by default. Clients should fall back to `UNKNOWN` (`@JsonEnumDefaultValue`, with `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE` enabled); the server should announce new values first.
 
 ## Follow-up questions
 

@@ -59,7 +59,7 @@ Không bật cờ này và không đặt alias thì field nhận `null` mà **kh
 </resultMap>
 ```
 
-JOIN trả nhiều dòng cho một user; `<id>` giúp MyBatis gộp thành một `User` có `List<Order>`. Quan hệ nhiều-một thì dùng `<association>`.
+JOIN trả nhiều dòng cho một user; `<id>` giúp MyBatis gộp thành một `User` có `List<Order>`. Quan hệ nhiều-một thì dùng `<association>`. Có mapping lồng thì cột khác không tự map: khai `<result>` hoặc đặt `autoMapping="true"`.
 
 ## 3. Hay sai ở đâu?
 

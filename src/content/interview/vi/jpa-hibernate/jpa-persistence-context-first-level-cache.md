@@ -49,7 +49,7 @@ User b = em.find(User.class, 1L);   // không SELECT
 a == b;                              // true
 ```
 
-Nó cũng là nền của dirty checking: giữ ảnh chụp lúc load để so khi flush.
+Nó cũng là nền của dirty checking: giữ ảnh chụp lúc load để so khi flush. JPQL vẫn chạy SQL, nhưng entity đã có trong context thì trả lại object cũ, không ghi đè bằng dữ liệu mới; cần thì `refresh()`.
 
 ## 2. Second-level cache khác gì?
 
