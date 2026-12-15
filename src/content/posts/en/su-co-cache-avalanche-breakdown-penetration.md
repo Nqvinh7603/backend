@@ -212,6 +212,7 @@ The AI configures `RedisCacheManager` with `disableCachingNullValues()` and `@Ca
 
 ::::deep[Solution to Exercise 2]
 - **Stampede**: `sync = true` with Redis doesn't lock per key; even where it does, it's per JVM, so 30 pods load 30 times. Put Caffeine `get(key, loader)` in front, plus a Redis mutex for the few truly hot keys.
+- **Won't even run**: `sync = true` doesn't support `unless`; Spring throws `IllegalStateException` on the first call. Drop `unless`.
 - **Penetration**: nulls aren't cached, so every bot id hits the DB every time. Validate the id format, cache nulls for 30 s, or use a Bloom filter of all existing ids.
 ::::
 

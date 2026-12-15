@@ -199,7 +199,7 @@ Team thêm `STAFF` vào enum `CustomerType`, mọi test xanh. 02:00 job báo cá
 ::::deep[Lời giải Bài 2]
 - **Chẩn đoán**: thêm biến thể vào enum nhưng chưa có bean `DiscountPolicy` cho nó. Test không có booking STAFF nên vẫn xanh.
 - **15 phút**: deploy policy cho STAFF (hoặc tạm không giảm giá nếu tài chính đồng ý), chạy lại job ngày hôm qua.
-- **Sửa gốc**: kiểm lúc khởi động rằng mọi `CustomerType.values()` có đúng một policy; thêm test tham số hoá qua mọi giá trị enum. Tập đóng thì dùng `switch` không `default` để compiler bắt thiếu nhánh.
+- **Sửa gốc**: kiểm lúc khởi động rằng mọi `CustomerType.values()` có đúng một policy; thêm test tham số hoá qua mọi giá trị enum. Tập đóng thì dùng `switch` expression không `default` để compiler bắt thiếu nhánh.
 ::::
 
 ## Tóm tắt

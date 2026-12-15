@@ -190,7 +190,7 @@ AI wrote the consumer `String job = redis.opsForList().rightPop("mail:queue", Du
 
 ::::deep[Solution to Exercise 2]
 - `BRPOP` removes the element before `send` runs; an instance killed during a deploy between the two steps loses the job silently.
-- Light fix: a reliable queue with `BLMOVE mail:queue mail:processing RIGHT LEFT`, then `LREM mail:processing 1 job` after sending, plus a cleanup job requeueing elements stuck in `processing`.
+- Light fix: a reliable queue with `BLMOVE mail:queue mail:processing RIGHT LEFT 5`, then `LREM mail:processing 1 job` after sending, plus a cleanup job requeueing elements stuck in `processing`.
 - Proper fix: a Stream with a consumer group, `XACK` after sending, `XAUTOCLAIM` to reclaim abandoned work. `send` must be idempotent since it can repeat.
 ::::
 

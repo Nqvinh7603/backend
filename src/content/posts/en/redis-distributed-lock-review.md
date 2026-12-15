@@ -149,7 +149,7 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 | A retry loop that swallows errors, no jitter | pointless sleeping, Redis errors become "busy" | a deadline + jitter, throw exceptions |
 
 - **Redlock** (locking a majority of N independent nodes) handles failover if its assumptions about clocks and delays hold. Kleppmann showed it can't save a paused client: no time-based lock can.
-- **Redisson's watchdog** renews every `lockWatchdogTimeout/3` (30 seconds by default) when no lease time is set. It lowers the risk of expiry for long work, but when the JVM pauses, the watchdog pauses too.
+- **Redisson's watchdog** renews every `lockWatchdogTimeout/3` (every 10 seconds with the 30-second default) when no lease time is set. It lowers the risk of expiry for long work, but when the JVM pauses, the watchdog pauses too.
 - **Measured**: a Redis lock with a 5 ms TTL around 10 ms of work sold 311 tickets for a 100-seat flight; adding a `version` check on write (acting as a fencing token) sold exactly 100.
 - **Multiple locks on Cluster** in one Lua script: every key must share a slot, so use hash tags `{flight:9}:seat:1`.
 - `newCachedThreadPool` has no thread limit: when Redis is slow, every release adds a thread until the service runs out.

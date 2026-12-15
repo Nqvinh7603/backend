@@ -116,7 +116,7 @@ flowchart TD
 
 ## 1. Vấn đề
 
-Team khai báo `ObjectMapper` riêng trong một class `@Configuration` có `@ConditionalOnMissingBean`. Trên máy dev chạy đúng, lên staging thì JSON trả giờ sai múi. Thứ tự quét đổi, bean mặc định thắng, **không có lỗi nào**.
+Team khai báo `ObjectMapper` riêng trong một class `@Configuration` có `@ConditionalOnMissingBean`. Trên máy dev chạy đúng, lên staging thì JSON trả giờ sai múi. Thứ tự quét đổi, `ObjectMapper` trong một `@Configuration` khác (thư viện dùng chung) được đăng ký trước, bean của team bị bỏ qua, **không có lỗi nào**.
 
 ## 2. Ý chính
 
@@ -212,7 +212,7 @@ Hai nghi phạm: biến môi trường `APP_JWT_REFRESHTTL` (ưu tiên cao hơn 
 Cần JSON ghi giờ theo múi UTC. AI đưa ba cách: (A) class `@Configuration` có `@Bean @ConditionalOnMissingBean ObjectMapper`; (B) property `spring.jackson.time-zone=UTC`; (C) `exclude` auto-config Jackson rồi tự cấu hình hết. Chọn cách nào?
 
 ::::deep[Lời giải Bài 2]
-Chọn **B**: property là cách nhẹ nhất, Boot vẫn cấu hình phần còn lại (module Java time, cấu hình cho Spring MVC). Cần tuỳ biến sâu hơn thì khai báo bean customizer mà auto-config Jackson nhận, vẫn không thay cả mapper.
+Chọn **B**: property là cách nhẹ nhất, Boot vẫn cấu hình phần còn lại (kiểu ngày giờ `java.time`, cấu hình cho Spring MVC). Cần tuỳ biến sâu hơn thì khai báo bean customizer mà auto-config Jackson nhận, vẫn không thay cả mapper.
 
 (A) phụ thuộc thứ tự quét, chính là sự cố ở mục 1. (C) mất mọi mặc định tốt, phải tự bảo trì.
 ::::

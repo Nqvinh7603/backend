@@ -129,7 +129,7 @@ Template Method is a preprinted form with the sections in order; each department
 ### 2.2 Where does Spring break it?
 
 - The template calls `this.step()`, bypassing the proxy: `@Transactional(REQUIRES_NEW)` on a step is silently **ignored**.
-- `@SneakyThrows` throws checked exceptions: Spring only rolls back on `RuntimeException`, so the transaction **commits** despite the error.
+- `@SneakyThrows` throws checked exceptions: by default Spring only rolls back on `RuntimeException` and `Error`, so the transaction **commits** despite the error.
 - Constructor injection: each subclass must redeclare a constructor with every dependency.
 
 ## 3. In Java

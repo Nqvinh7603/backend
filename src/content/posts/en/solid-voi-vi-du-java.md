@@ -199,7 +199,7 @@ The team adds `STAFF` to the `CustomerType` enum and all tests pass. At 02:00 th
 ::::deep[Solution to Exercise 2]
 - **Diagnosis**: a variant was added to the enum without a matching `DiscountPolicy` bean. No test had a STAFF booking, so tests stayed green.
 - **15 minutes**: deploy a STAFF policy (or no discount for now, if finance agrees) and rerun yesterday's job.
-- **Root fix**: check at startup that every `CustomerType.values()` has exactly one policy; add a parameterized test over all enum values. For a closed set, a `switch` without `default` lets the compiler catch a missing case.
+- **Root fix**: check at startup that every `CustomerType.values()` has exactly one policy; add a parameterized test over all enum values. For a closed set, a `switch` expression without `default` lets the compiler catch a missing case.
 ::::
 
 ## Summary

@@ -162,18 +162,17 @@ Chọn key mà truy vấn phổ biến nhất luôn có. Key tốt là **entity 
 
 ```java
 // Snowflake ID nhúng logical shard: 41 bit ms | 10 bit logical shard | 12 bit thứ tự
-long nextId(long logicalShard) {          // 0..1023
-  long now = System.currentTimeMillis() - EPOCH;
-  synchronized (this) {
-    if (now == lastMs) {
-      seq = (seq + 1) & 0xFFF;
-      if (seq == 0) now = waitNextMs(lastMs);   // hết 4.096 ID trong ms này
-    } else {
-      seq = 0;
-    }
-    lastMs = now;
-    return (now << 22) | (logicalShard << 12) | seq;
+synchronized long nextId(long logicalShard) {   // 0..1023
+  long now = System.currentTimeMillis() - EPOCH;        // đọc đồng hồ bên trong lock
+  if (now < lastMs) throw new IllegalStateException("clock moved backwards");   // đồng hồ lùi: từ chối
+  if (now == lastMs) {
+    seq = (seq + 1) & 0xFFF;
+    if (seq == 0) now = waitNextMs(lastMs);             // hết 4.096 ID trong ms này
+  } else {
+    seq = 0;
   }
+  lastMs = now;
+  return (now << 22) | (logicalShard << 12) | seq;
 }
 long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }   // tra chi tiết đơn không cần bảng tra
 ```

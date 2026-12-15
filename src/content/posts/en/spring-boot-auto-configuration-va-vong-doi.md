@@ -116,7 +116,7 @@ flowchart TD
 
 ## 1. The problem
 
-A team declares its own `ObjectMapper` in an `@Configuration` class with `@ConditionalOnMissingBean`. It works on the dev machine; on staging the JSON shows times in the wrong zone. The scan order changed, the default bean won, **with no error at all**.
+A team declares its own `ObjectMapper` in an `@Configuration` class with `@ConditionalOnMissingBean`. It works on the dev machine; on staging the JSON shows times in the wrong zone. The scan order changed, an `ObjectMapper` from another `@Configuration` (a shared library) registered first, the team's bean was skipped, **with no error at all**.
 
 ## 2. Key idea
 
@@ -212,7 +212,7 @@ Two suspects: the `APP_JWT_REFRESHTTL` environment variable (beats every file), 
 JSON must write times in UTC. The AI offers three ways: (A) an `@Configuration` class with `@Bean @ConditionalOnMissingBean ObjectMapper`; (B) the property `spring.jackson.time-zone=UTC`; (C) `exclude` Jackson's auto-config and configure everything yourself. Which one?
 
 ::::deep[Solution to Exercise 2]
-Pick **B**: a property is the lightest option, and Boot still configures the rest (Java time module, Spring MVC wiring). For deeper tweaks, declare a customizer bean that Jackson's auto-config picks up, still without replacing the mapper.
+Pick **B**: a property is the lightest option, and Boot still configures the rest (`java.time` support, Spring MVC wiring). For deeper tweaks, declare a customizer bean that Jackson's auto-config picks up, still without replacing the mapper.
 
 (A) depends on scan order, which is exactly the incident in section 1. (C) loses every good default and leaves you maintaining it.
 ::::

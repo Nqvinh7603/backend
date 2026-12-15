@@ -115,7 +115,7 @@ The primary is the teacher writing on the board, replicas are students copying i
 | Mode | Commit returns when | Data loss on failover | Cost |
 | --- | --- | --- | --- |
 | **Asynchronous** (default) | the primary has written its log | possible | no extra latency |
-| MySQL semi-sync | one replica **has received** it | none | one extra RTT; reads can still be stale |
+| MySQL semi-sync | one replica **has received** it | none while it holds (falls back to async after a timeout) | one extra RTT; reads can still be stale |
 | PG `remote_apply` | the standby **has applied** it | none, reads see it immediately | slowest |
 
 **Lag** is usually under a second but reaches minutes with transactions updating millions of rows or large DDL.
@@ -156,7 +156,7 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
 `JpaTransactionManager` grabs a connection at the start of the transaction, before the `readOnly` flag is set; the lazy proxy defers it until the first SQL statement.
 
 ::::deep[Measuring lag, failover, and why a replica isn't a backup]
-- **Measuring lag in MySQL**: `SHOW REPLICA STATUS` → `Seconds_Behind_Source`, which reports 0 when the I/O thread is stuck. Safer: a heartbeat table (pt-heartbeat) where the primary writes `NOW(6)` every second. **PostgreSQL**: `pg_stat_replication` on the primary (lag in bytes and time), `pg_last_wal_replay_lsn()` on the standby.
+- **Measuring lag in MySQL**: `SHOW REPLICA STATUS` → `Seconds_Behind_Source`, which can read 0 while the I/O thread is still behind the source (it only compares against events already received) and `NULL` when replication is stopped. Safer: a heartbeat table (pt-heartbeat) where the primary writes `NOW(6)` every second. **PostgreSQL**: `pg_stat_replication` on the primary (lag in bytes and time), `pg_last_wal_replay_lsn()` on the standby.
 - **Failover**: detect (several components must agree) → pick the candidate with the newest GTID/LSN (async can lose transactions) → **fence** the old primary's write access first, or you get **split-brain** → redirect clients (DNS, VIP, proxy; mind the JVM DNS cache) → rebuild the old primary as a replica (`pg_rewind`). Tools: Patroni, Orchestrator, RDS Multi-AZ, Aurora.
 - **A replica isn't a backup**: a `DELETE` without `WHERE` reaches replicas within milliseconds. A backup is a snapshot plus logs for restoring to a specific second.
 - **Routing in a proxy** (ProxySQL, Pgpool-II, a cloud reader endpoint) needs no code changes but doesn't know "this user just wrote"; usually the proxy routes coarsely and the app decides when the primary is mandatory.
@@ -191,7 +191,7 @@ Primary + 2 replicas, p99 lag 800 ms. (a) "My orders" right after placing an ord
 Every night at 1 a.m. PostgreSQL replica lag climbs to 4 minutes and "transaction history" shows missing data; by morning it's fine. At the same time a job runs `UPDATE ledger SET archived = true WHERE created_at < now() - interval '1 year'` as one transaction. Separately, reports on the standby are sometimes cancelled with "canceling statement due to conflict with recovery". Diagnose and fix.
 
 ::::deep[Solution to Exercise 2]
-- **Lag**: a transaction updating millions of rows produces a big chunk of WAL that the standby replays as a whole. Fix: batch the job (a few thousand rows per transaction, pauses between batches), watching lag and pausing above a threshold.
+- **Lag**: a transaction updating millions of rows produces WAL faster than the standby's single replay process can apply it. Fix: batch the job (a few thousand rows per transaction, pauses between batches), watching lag and pausing above a threshold.
 - **Cancelled reports**: long queries on a hot standby conflict with WAL being applied; the standby waits up to `max_standby_streaming_delay` (30 seconds) and then cancels. Choose: a dedicated reporting replica with a larger delay, or `hot_standby_feedback` (at the cost of the primary keeping dead tuples longer, so tables bloat).
 - **History page**: pin to the primary after new transactions, or show "data as of ..." when lag exceeds a threshold.
 ::::

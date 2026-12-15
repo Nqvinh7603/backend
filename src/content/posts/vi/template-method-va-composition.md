@@ -129,7 +129,7 @@ Template Method giống tờ đơn in sẵn thứ tự các mục, mỗi phòng 
 ### 2.2 Spring làm vỡ ở đâu?
 
 - Template gọi `this.step()`, không qua proxy: `@Transactional(REQUIRES_NEW)` trên một bước bị **bỏ qua** im lặng.
-- `@SneakyThrows` ném checked exception: Spring chỉ rollback với `RuntimeException`, nên transaction **commit** dù lỗi.
+- `@SneakyThrows` ném checked exception: mặc định Spring chỉ rollback với `RuntimeException` và `Error`, nên transaction **commit** dù lỗi.
 - Constructor injection: mỗi lớp con phải khai lại constructor đủ dependency.
 
 ## 3. Trong Java

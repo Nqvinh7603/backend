@@ -89,7 +89,7 @@ flowchart TD
 A `meta` + `data` envelope gives every response one shape. The 6-digit code = **HTTP status + business sequence number**.
 
 ```json
-{ "meta": { "code": "400001",
+{ "meta": { "code": "422001",
     "type": "INSUFFICIENT_DEBIT_AMOUNT",
     "request_id": "c0a8012e-..." },
   "data": null }

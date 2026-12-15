@@ -154,7 +154,7 @@ The **sliding window counter** estimates `this_minute + last_minute × remaining
 | --- | --- | --- |
 | **Token bucket** | the default: little memory, O(1), bounded bursts | the backend only tolerates a perfectly even rate |
 | **Leaky bucket** (a queue drained evenly) | calling third-party APIs with hard quotas | requests can't be made to wait |
-| Sliding window counter | you need exactly "N requests per clock minute" | even short bursts break the backend |
+| Sliding window counter | the contract is "N requests per minute" and a small estimation error is fine | even short bursts break the backend |
 
 Window-based algorithms only cap the **total**: 10 requests can still arrive in the first 100 ms.
 
