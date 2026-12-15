@@ -154,7 +154,7 @@ Giới hạn 10 request/phút cho mỗi API key bằng counter theo phút. Một
 | --- | --- | --- |
 | **Token bucket** | mặc định: ít bộ nhớ, O(1), cho burst có giới hạn | phía sau chỉ chịu tốc độ tuyệt đối đều |
 | **Leaky bucket** (hàng đợi xả đều) | gọi API bên thứ ba có hạn mức cứng | không chấp nhận request phải chờ |
-| Sliding window counter | cần đúng "N request mỗi phút" theo đồng hồ | burst ngắn cũng làm hỏng phía sau |
+| Sliding window counter | cam kết là "N request mỗi phút", chấp nhận sai số ước lượng nhỏ | burst ngắn cũng làm hỏng phía sau |
 
 Thuật toán theo cửa sổ chỉ giới hạn **tổng**: 10 request vẫn có thể đến trong 100 ms đầu.
 

@@ -115,7 +115,7 @@ Primary là thầy giáo viết bảng, replica là học sinh chép bài: đọ
 | Chế độ | Commit trả về khi | Mất dữ liệu khi failover | Cái giá |
 | --- | --- | --- | --- |
 | **Bất đồng bộ** (mặc định) | primary ghi xong log | có thể | không thêm trễ |
-| Bán đồng bộ MySQL | một replica **đã nhận** | không | thêm một RTT; vẫn có thể đọc thấy dữ liệu cũ |
+| Bán đồng bộ MySQL | một replica **đã nhận** | không, khi còn giữ được (quá timeout thì lùi về bất đồng bộ) | thêm một RTT; vẫn có thể đọc thấy dữ liệu cũ |
 | PG `remote_apply` | standby **đã áp dụng** | không, đọc thấy ngay | chậm nhất |
 
 **Lag** thường dưới một giây nhưng lên hàng phút khi có transaction cập nhật hàng triệu dòng hay DDL lớn.
@@ -156,7 +156,7 @@ DataSource dataSource(HikariDataSource primaryDataSource, HikariDataSource repli
 `JpaTransactionManager` lấy connection ngay đầu transaction, trước khi cờ `readOnly` được đặt; lazy proxy trì hoãn tới câu SQL đầu tiên.
 
 ::::deep[Đo lag, failover và replica không phải backup]
-- **Đo lag MySQL**: `SHOW REPLICA STATUS` → `Seconds_Behind_Source`, nhưng nó báo 0 khi luồng I/O kẹt. Chắc hơn: bảng heartbeat (pt-heartbeat) primary ghi `NOW(6)` mỗi giây. **PostgreSQL**: `pg_stat_replication` trên primary (byte và thời gian trễ), `pg_last_wal_replay_lsn()` trên standby.
+- **Đo lag MySQL**: `SHOW REPLICA STATUS` → `Seconds_Behind_Source`, nhưng nó có thể báo 0 khi luồng I/O còn chưa nhận kịp từ source (chỉ so với các event đã nhận) và `NULL` khi replication dừng. Chắc hơn: bảng heartbeat (pt-heartbeat) primary ghi `NOW(6)` mỗi giây. **PostgreSQL**: `pg_stat_replication` trên primary (byte và thời gian trễ), `pg_last_wal_replay_lsn()` trên standby.
 - **Failover**: phát hiện (nhiều thành phần cùng xác nhận) → chọn ứng viên có GTID/LSN mới nhất (bất đồng bộ có thể mất giao dịch) → **fencing** tước quyền ghi primary cũ trước, thiếu là **split-brain** → đổi đường đi client (DNS, VIP, proxy; nhớ cache DNS của JVM) → primary cũ dựng lại làm replica (`pg_rewind`). Công cụ: Patroni, Orchestrator, RDS Multi-AZ, Aurora.
 - **Replica không phải backup**: `DELETE` thiếu `WHERE` tới replica trong vài mili giây. Backup là bản chụp cộng log để khôi phục về một giây cụ thể.
 - **Routing ở proxy** (ProxySQL, Pgpool-II, reader endpoint của cloud) không cần sửa code, nhưng không biết "user này vừa ghi"; thường proxy route thô, app quyết định khi nào bắt buộc primary.
@@ -191,7 +191,7 @@ Primary + 2 replica, lag p99 800 ms. (a) Trang "đơn hàng của tôi" ngay sau
 Mỗi đêm 1 giờ, lag replica PostgreSQL lên 4 phút, trang "lịch sử giao dịch" hiện thiếu dữ liệu; sáng ra hết. Cùng giờ có job `UPDATE ledger SET archived = true WHERE created_at < now() - interval '1 year'` chạy một transaction. Ngoài ra, báo cáo chạy trên standby thỉnh thoảng bị huỷ với "canceling statement due to conflict with recovery". Chẩn đoán và sửa.
 
 ::::deep[Lời giải Bài 2]
-- **Lag**: transaction cập nhật hàng triệu dòng tạo một khối WAL lớn; standby phát lại cả cục. Sửa: chia job theo lô (vài nghìn dòng mỗi transaction, nghỉ giữa các lô), theo dõi lag và tạm dừng khi vượt ngưỡng.
+- **Lag**: transaction cập nhật hàng triệu dòng sinh WAL nhanh hơn tốc độ một tiến trình replay của standby áp dụng kịp. Sửa: chia job theo lô (vài nghìn dòng mỗi transaction, nghỉ giữa các lô), theo dõi lag và tạm dừng khi vượt ngưỡng.
 - **Báo cáo bị huỷ**: truy vấn dài trên hot standby xung đột với WAL đang áp dụng; standby chờ tối đa `max_standby_streaming_delay` (30 giây) rồi huỷ. Chọn: tách replica riêng cho báo cáo với delay lớn hơn, hoặc bật `hot_standby_feedback` (đổi lại primary giữ dead tuple lâu hơn, bảng phình).
 - **Trang lịch sử**: ghim primary sau giao dịch mới, hoặc hiển thị "dữ liệu cập nhật đến ..." khi lag vượt ngưỡng.
 ::::

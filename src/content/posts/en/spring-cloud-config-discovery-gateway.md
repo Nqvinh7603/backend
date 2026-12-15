@@ -30,7 +30,7 @@ flowchart LR
 
 ::::sheet
 ### What Spring Cloud is
-Splitting into services creates work a monolith never needed. Each job is a Spring Cloud project, shipped on a **release train** (2025.1 goes with Boot 4.0/4.1, 2026.0 with Boot 4.2).
+Splitting into services creates work a monolith never needed. Each job is a Spring Cloud project, shipped on a **release train** (2025.1 goes with Boot 4.0/4.1).
 
 | Problem | Spring Cloud | On Kubernetes |
 | --- | --- | --- |
@@ -173,7 +173,8 @@ spring.cloud.gateway.routes[0].predicates[0]=Path=/api/payments/**
 spring.cloud.gateway.routes[0].filters[0].name=Retry
 spring.cloud.gateway.routes[0].filters[0].args.retries=3
 spring.cloud.gateway.routes[0].filters[0].args.methods=GET,POST
-spring.cloud.gateway.routes[0].filters[1]=QuotaFilter   # reads quota with JdbcTemplate
+# QuotaFilter: reads quota with JdbcTemplate
+spring.cloud.gateway.routes[0].filters[1]=QuotaFilter
 ```
 
 Find the bugs and fix them.

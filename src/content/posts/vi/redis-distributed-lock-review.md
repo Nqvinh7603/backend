@@ -149,7 +149,7 @@ try (var lease = lock.tryAcquire("order:" + orderId, Duration.ofSeconds(30), Dur
 | Vòng retry nuốt lỗi, không jitter | ngủ vô ích, Redis lỗi thành "bận" | deadline + jitter, ném exception |
 
 - **Redlock** (lấy khoá trên đa số N node độc lập) chữa được failover nếu giả định về đồng hồ và độ trễ đúng. Kleppmann chỉ ra nó không cứu được client bị pause: không lock dựa trên thời gian nào ngăn được.
-- **Redisson watchdog** gia hạn mỗi `lockWatchdogTimeout/3` (mặc định 30 giây) khi không đặt lease time. Giảm rủi ro hết hạn khi việc chạy lâu, nhưng JVM pause thì watchdog cũng pause.
+- **Redisson watchdog** gia hạn mỗi `lockWatchdogTimeout/3` (10 giây một lần, vì mặc định là 30 giây) khi không đặt lease time. Giảm rủi ro hết hạn khi việc chạy lâu, nhưng JVM pause thì watchdog cũng pause.
 - **Số đo**: Redis lock TTL 5 ms bọc 10 ms xử lý bán ra 311 vé cho chuyến bay 100 ghế; thêm kiểm `version` khi ghi (vai fencing token) thì bán đúng 100.
 - **Nhiều khoá trên Cluster** bằng một script Lua: mọi key phải cùng slot, dùng hash tag `{flight:9}:seat:1`.
 - `newCachedThreadPool` không giới hạn thread: Redis chậm thì mỗi lần nhả thêm một thread, service chết vì hết thread.

@@ -190,7 +190,7 @@ AI viết consumer: `String job = redis.opsForList().rightPop("mail:queue", Dura
 
 ::::deep[Lời giải Bài 2]
 - `BRPOP` xoá phần tử trước khi `send` chạy; instance bị kill khi deploy giữa hai bước là job mất, không ai biết.
-- Sửa nhẹ: reliable queue `BLMOVE mail:queue mail:processing RIGHT LEFT`, gửi xong `LREM mail:processing 1 job`, job dọn đẩy lại phần tử nằm `processing` quá lâu.
+- Sửa nhẹ: reliable queue `BLMOVE mail:queue mail:processing RIGHT LEFT 5`, gửi xong `LREM mail:processing 1 job`, job dọn đẩy lại phần tử nằm `processing` quá lâu.
 - Sửa đúng: Stream với consumer group, `XACK` sau khi gửi, `XAUTOCLAIM` nhận lại việc bỏ dở. `send` phải idempotent vì có thể gửi lại.
 ::::
 

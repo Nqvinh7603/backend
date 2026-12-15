@@ -212,6 +212,7 @@ AI cấu hình `RedisCacheManager` với `disableCachingNullValues()` và `@Cach
 
 ::::deep[Lời giải Bài 2]
 - **Stampede**: `sync = true` với Redis không khoá theo key; dù có, chỉ là trong một JVM, 30 pod vẫn 30 lần nạp. Thêm Caffeine `get(key, loader)` phía trước, mutex Redis cho vài key thật nóng.
+- **Không chạy được**: `sync = true` không hỗ trợ `unless`; Spring ném `IllegalStateException` ngay lần gọi đầu. Bỏ `unless`.
 - **Penetration**: không cache null, nên mọi id bot gửi xuống DB mỗi lần. Validate định dạng id, cho cache null TTL 30 giây, hoặc Bloom filter chứa mọi id đã có.
 ::::
 

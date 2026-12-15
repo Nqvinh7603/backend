@@ -143,6 +143,7 @@ void reconcilePending() {
 public void apply(GatewayResult r) {
     int n = payments.markResult(r.txnRef(), r.status());          // WHERE status IN ('PENDING','EXPIRED')
     if (n == 0) return;                                           // already handled: duplicate IPN gets "02"
+    if (!r.succeeded()) return;                                   // failed payment: no money to book or refund
     if (!bookings.markPaid(r.bookingId()))                        // booking already EXPIRED
         payments.markRefundPending(r.txnRef());                   // + refund outbox, key = txn_ref
 }

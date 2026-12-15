@@ -162,18 +162,17 @@ Pick a key your most common queries always carry. A good key is the **root entit
 
 ```java
 // Snowflake ID with an embedded logical shard: 41 bits ms | 10 bits logical shard | 12 bits sequence
-long nextId(long logicalShard) {          // 0..1023
-  long now = System.currentTimeMillis() - EPOCH;
-  synchronized (this) {
-    if (now == lastMs) {
-      seq = (seq + 1) & 0xFFF;
-      if (seq == 0) now = waitNextMs(lastMs);   // 4,096 IDs used up in this ms
-    } else {
-      seq = 0;
-    }
-    lastMs = now;
-    return (now << 22) | (logicalShard << 12) | seq;
+synchronized long nextId(long logicalShard) {   // 0..1023
+  long now = System.currentTimeMillis() - EPOCH;        // read the clock inside the lock
+  if (now < lastMs) throw new IllegalStateException("clock moved backwards");   // clock went backwards: refuse
+  if (now == lastMs) {
+    seq = (seq + 1) & 0xFFF;
+    if (seq == 0) now = waitNextMs(lastMs);             // 4,096 IDs used up in this ms
+  } else {
+    seq = 0;
   }
+  lastMs = now;
+  return (now << 22) | (logicalShard << 12) | seq;
 }
 long shardOf(long orderId) { return (orderId >> 12) & 0x3FF; }   // detail lookups need no lookup table
 ```

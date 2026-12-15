@@ -30,7 +30,7 @@ flowchart LR
 
 ::::sheet
 ### Spring Cloud là gì
-Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0/4.1, 2026.0 với Boot 4.2).
+Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0/4.1).
 
 | Bài toán | Spring Cloud | Trên Kubernetes |
 | --- | --- | --- |
@@ -173,7 +173,8 @@ spring.cloud.gateway.routes[0].predicates[0]=Path=/api/payments/**
 spring.cloud.gateway.routes[0].filters[0].name=Retry
 spring.cloud.gateway.routes[0].filters[0].args.retries=3
 spring.cloud.gateway.routes[0].filters[0].args.methods=GET,POST
-spring.cloud.gateway.routes[0].filters[1]=QuotaFilter   # đọc quota bằng JdbcTemplate
+# QuotaFilter: đọc quota bằng JdbcTemplate
+spring.cloud.gateway.routes[0].filters[1]=QuotaFilter
 ```
 
 Tìm lỗi và sửa.

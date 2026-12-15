@@ -143,6 +143,7 @@ void reconcilePending() {
 public void apply(GatewayResult r) {
     int n = payments.markResult(r.txnRef(), r.status());          // WHERE status IN ('PENDING','EXPIRED')
     if (n == 0) return;                                           // đã xử lý: IPN trùng trả "02"
+    if (!r.succeeded()) return;                                   // thanh toán thất bại: không có tiền để ghi nhận hay hoàn
     if (!bookings.markPaid(r.bookingId()))                        // booking đã EXPIRED
         payments.markRefundPending(r.txnRef());                   // + outbox hoàn tiền, key = txn_ref
 }

@@ -89,7 +89,7 @@ flowchart TD
 Envelope `meta` + `data` cho mọi response cùng hình dạng. Mã 6 chữ số = **HTTP status + số thứ tự nghiệp vụ**.
 
 ```json
-{ "meta": { "code": "400001",
+{ "meta": { "code": "422001",
     "type": "INSUFFICIENT_DEBIT_AMOUNT",
     "request_id": "c0a8012e-..." },
   "data": null }
