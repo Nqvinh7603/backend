@@ -160,7 +160,7 @@ Other languages: Go wraps like Java and has `math/big` for large numbers; C# has
 | `long` | 64 | about ±9.2 × 10¹⁸ | `0L` |
 | `float` | 32 | ~7 significant digits | `0.0f` |
 | `double` | 64 | ~15–16 significant digits | `0.0` |
-| `char` | 16 | `'\u0000'` … `'￿'` | `'\u0000'` |
+| `char` | 16 | `'\u0000'` … `'\uffff'` | `'\u0000'` |
 | `boolean` | | `true`, `false` | `false` |
 
 - A **primitive** holds the value and is never `null`. A **reference** (`String`, `Integer`, arrays, objects) holds an address and can be `null`.

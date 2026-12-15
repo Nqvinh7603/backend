@@ -98,7 +98,7 @@ class RefundAnswerEvalTest {
         for (GoldenCase c : cases) {
             String answer = support.prompt().user(c.question()).call().content();
             boolean ok = answer.contains(c.mustCite())                 // hard check first
-                    && judge.evaluate(new EvaluationRequest(c.policyText(), List.of(), answer)).isPass();
+                    && judge.evaluate(new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)).isPass();
             if (!ok) failed.add(c.id());
         }
         double passRate = 1 - (double) failed.size() / cases.size();
@@ -138,14 +138,14 @@ The AI says "checks answers are factually grounded with FactCheckingEvaluator". 
 ```java
 String answer = support.prompt().user(c.question()).call().content();
 var verdict = FactCheckingEvaluator.builder(ChatClient.builder(chatModel)).build()
-        .evaluate(new EvaluationRequest(answer, List.of(), answer));
+        .evaluate(new EvaluationRequest(c.question(), List.of(new Document(answer)), answer));
 assertThat(verdict.isPass()).isTrue();
 ```
 
 ::::deep[Solution 1]
-`FactCheckingEvaluator` checks whether the answer is supported by the document (`userText`). The test passes **the answer itself** in both places, so every answer supports itself. A secondary bug: the judge uses the same `chatModel` that generated the answer.
+`FactCheckingEvaluator` checks whether the answer is supported by the documents in `dataList` (it ignores `userText`). The test passes **the answer itself** as the document, so every answer supports itself. A secondary bug: the judge uses the same `chatModel` that generated the answer.
 
-Fix: `new EvaluationRequest(c.policyText(), List.of(), answer)`, with a judge from another model family. Prove it: add a control case with a fixed wrong answer ("30 days") and assert `isPass() == false`. An evaluation harness needs a red test first too.
+Fix: `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, with a judge from another model family. Prove it: add a control case with a fixed wrong answer ("30 days") and assert `isPass() == false`. An evaluation harness needs a red test first too.
 ::::
 
 ### Exercise 2: Read a regression

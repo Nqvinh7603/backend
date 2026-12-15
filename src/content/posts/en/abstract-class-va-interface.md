@@ -192,7 +192,8 @@ abstract class BaseNotifier {
 class EmailNotifier extends BaseNotifier {
     private final Path templateDir = Path.of("/etc/notify");
     @Override protected String loadTemplate() {
-        return Files.readString(templateDir.resolve("email.txt"));
+        try { return Files.readString(templateDir.resolve("email.txt")); }
+        catch (IOException e) { throw new UncheckedIOException(e); }
     }
 }
 ```

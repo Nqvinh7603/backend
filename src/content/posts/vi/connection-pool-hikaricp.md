@@ -137,7 +137,7 @@ Tạo connection thì đắt (mở mới khoảng 1,1 ms trên loopback, mượn
 | `maximumPoolSize` | 10 | `(core DB × 2) + số đĩa`, chia cho số instance |
 | `connectionTimeout` | 30 s | 1–3 s, ngắn hơn timeout request |
 | `maxLifetime` | 30 phút | ngắn hơn MySQL `wait_timeout`, firewall, NAT (AWS NAT 350 s rảnh) |
-| `keepaliveTime` | 2 phút | ~60 s nếu có thiết bị mạng hay đóng connection rảnh |
+| `keepaliveTime` | 2 phút (bản cũ: tắt) | ~60 s nếu có thiết bị mạng hay đóng connection rảnh |
 | `leakDetectionThreshold` | tắt | bật khi nghi có chỗ giữ connection quá lâu |
 
 ### 2.1 Khi nào tăng pool, khi nào làm khác?
@@ -205,10 +205,10 @@ Dashboard: `pending` 180, `active = max = 10`, `usage` p99 2,1 s, CPU DB 15%. AI
 
 ### Bài 2: Đọc lỗi `Connection reset`
 
-Mỗi sáng, request đầu tiên sau đêm ít traffic lỗi `Connection reset`, request sau thì ổn. Service chạy sau NAT Gateway của AWS, Hikari để mặc định. Chẩn đoán và sửa.
+Mỗi sáng, request đầu tiên sau đêm ít traffic lỗi `Connection reset`, request sau thì ổn. Service chạy sau NAT Gateway của AWS, Hikari đặt `keepaliveTime=0` (tắt), `maxLifetime` mặc định. Chẩn đoán và sửa.
 
 ::::deep[Lời giải Bài 2]
-- NAT Gateway xoá connection rảnh quá 350 s, không báo cho hai đầu. Hikari mặc định `maxLifetime` 30 phút, nên pool đưa ra connection đã chết.
+- NAT Gateway xoá connection rảnh quá 350 s, không báo cho hai đầu. Keepalive tắt, `maxLifetime` 30 phút: connection rảnh nằm yên quá 350 s, nên pool đưa ra connection đã chết.
 - Sửa: `keepaliveTime` ~60 s để chạm connection rảnh, `maxLifetime` ngắn hơn mọi timeout trên đường đi (ví dụ 5 phút). Kiểm cả MySQL `wait_timeout`, PgBouncer `server_idle_timeout`.
 ::::
 

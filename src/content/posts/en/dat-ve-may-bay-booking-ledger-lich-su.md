@@ -147,7 +147,7 @@ A CHECK sees one row; a deferred trigger runs at COMMIT, once every entry is ins
 ::::deep[VAT rounding, tickets and passenger data]
 - **VAT**: 10% on three lines of 333,333 VND is 99,999 when rounded per line and 100,000 on the total. Pick one rule in one place and store the rounded values in `booking_line`.
 - **Tickets** repeat `flight_id` on purpose, so a partial unique index `(flight_id, seat_code) WHERE status <> 'VOID'` stops one seat being sold twice when the seat-holding code has a bug.
-- **Passengers** are travelers, not accounts; ID and passport numbers are sensitive data (Vietnam's Decree 13/2023, GDPR): encrypt the columns with a KMS key, mask them in logs.
+- **Passengers** are travelers, not accounts; ID and passport numbers are sensitive data (Vietnam's Personal Data Protection Law, in force since 01/2026; GDPR): encrypt the columns with a KMS key, mask them in logs.
 - A booking takes two transactions: TX1 at checkout (booking, seat hold, history v1); TX2 when the IPN confirms payment (version+1 `PAID`, seats `BOOKED`, ledger). Ticket issuance and email go through an outbox.
 ::::
 

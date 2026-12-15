@@ -157,7 +157,7 @@ delete after commit : before {"accountId":1,"balance":1000.00} | after transfer 
 ```
 
 ### Thử phá
-Đổi listener thành `@EventListener` thường (xoá trong transaction, tức trước commit), thêm `Thread.sleep(5000)` cuối `transfer` và gọi `GET` balance trong lúc đó. Reader miss, nạp lại 1000.00 chưa commit: transfer xong API vẫn trả 1000.00, DB là 900.00, TTL còn 56 giây.
+Đổi listener thành `@EventListener` thường (xoá trong transaction, tức trước commit), thêm `Thread.sleep(5000)` cuối `transfer` và gọi `GET` balance trong lúc đó. Reader miss, nạp lại số cũ 1000.00 (transfer chưa commit): transfer xong API vẫn trả 1000.00, DB là 900.00, TTL còn 56 giây.
 
 ### Agent hỏi lại bạn
 - Vì sao writer xoá key chứ không `SET` số dư mới?

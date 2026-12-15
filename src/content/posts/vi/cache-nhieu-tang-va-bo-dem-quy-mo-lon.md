@@ -136,8 +136,8 @@ public void like(long postId, long userId) {
 @Scheduled(fixedDelay = 5000)
 void flush() {                                     // gom lô: một UPDATE cho mỗi bài bẩn
     for (String id : redis.opsForSet().pop("dirty:posts", 1000)) {
-        Object likes = redis.opsForHash().get("post:" + id, "like");
-        jdbc.update("UPDATE post_count SET like_count = ? WHERE post_id = ?", likes, id);
+        long likes = Long.parseLong((String) redis.opsForHash().get("post:" + id, "like"));   // StringRedisTemplate
+        jdbc.update("UPDATE post_count SET like_count = ? WHERE post_id = ?", likes, Long.parseLong(id));
     }
 }
 ```
@@ -154,7 +154,7 @@ Gửi một khuyến mãi cho 10 triệu user mà `INCR unread:{user}` từng ng
 | Đếm IP duy nhất mỗi ngày | HyperLogLog, 12 KB mỗi counter |
 | "Username đã có chưa" trên API công khai | Bloom filter: "không có" là chắc chắn |
 
-Gom counter vào hash nhỏ (≤ 128 field để giữ dạng listpack) tiết kiệm khoảng 5 lần RAM so với mỗi counter một key.
+Gom counter vào hash nhỏ (không quá `hash-max-listpack-entries` field, mặc định 512, để giữ dạng listpack) tiết kiệm khoảng 5 lần RAM so với mỗi counter một key.
 ::::
 
 ## 4. Làm việc với AI
