@@ -58,7 +58,7 @@ Giống quầy giao dịch: mỗi khách một phiếu riêng, dù cùng một q
 | --- | --- |
 | Gọi method `@Transactional` trong cùng class | không qua proxy, không có transaction |
 | Ném checked exception | Spring commit, trừ khi có `rollbackFor` |
-| Tự `openSession()` từ `SqlSessionFactory` | session nằm ngoài transaction của Spring |
+| Tự `openSession()` từ `SqlSessionFactory` | Spring không quản session: phải tự flush và tự đóng |
 
 ## Câu hỏi nối tiếp
 

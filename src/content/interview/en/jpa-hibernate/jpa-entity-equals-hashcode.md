@@ -55,7 +55,7 @@ public boolean equals(Object o) {
     if (!(o instanceof Order other)) return false;   // a proxy is a subclass
     return id != null && id.equals(other.getId());   // getter: proxy fields not loaded
 }
-public int hashCode() { return getClass().hashCode(); }
+public int hashCode() { return Order.class.hashCode(); }   // constant, same value for a proxy
 ```
 
 A constant `hashCode` puts every entity in one bucket, but entity collections are usually small, so it is acceptable.

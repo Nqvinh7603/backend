@@ -58,7 +58,7 @@ Chia lô 500–1.000 dòng là an toàn cho cả hai cách.
 
 - Câu chưa gửi cho tới khi `flushStatements()` hoặc commit, nên lỗi hiện ra muộn.
 - MySQL cần `rewriteBatchedStatements=true`, không thì vẫn gửi từng câu.
-- Session mở tay bằng `openSession(BATCH)` không theo `@Transactional`; dùng `SqlSessionTemplate` có BATCH.
+- Session mở tay bằng `openSession(BATCH)` không được Spring đồng bộ: phải tự `flushStatements()` và đóng, quên là mất câu chưa gửi; dùng `SqlSessionTemplate` có BATCH.
 
 ## Câu hỏi nối tiếp
 
