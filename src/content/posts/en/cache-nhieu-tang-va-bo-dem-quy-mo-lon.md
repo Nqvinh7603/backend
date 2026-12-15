@@ -136,8 +136,8 @@ public void like(long postId, long userId) {
 @Scheduled(fixedDelay = 5000)
 void flush() {                                     // batched: one UPDATE per dirty post
     for (String id : redis.opsForSet().pop("dirty:posts", 1000)) {
-        Object likes = redis.opsForHash().get("post:" + id, "like");
-        jdbc.update("UPDATE post_count SET like_count = ? WHERE post_id = ?", likes, id);
+        long likes = Long.parseLong((String) redis.opsForHash().get("post:" + id, "like"));   // StringRedisTemplate
+        jdbc.update("UPDATE post_count SET like_count = ? WHERE post_id = ?", likes, Long.parseLong(id));
     }
 }
 ```
@@ -154,7 +154,7 @@ Sending a promotion to 10 million users with `INCR unread:{user}` each is ~200 s
 | Count unique IPs per day | HyperLogLog, 12 KB per counter |
 | "Is this username taken" on a public API | Bloom filter: "not present" is certain |
 
-Packing counters into small hashes (≤ 128 fields to keep the listpack encoding) saves about 5× RAM compared with one key per counter.
+Packing counters into small hashes (up to `hash-max-listpack-entries` fields, 512 by default, to keep the listpack encoding) saves about 5× RAM compared with one key per counter.
 ::::
 
 ## 4. Working with AI

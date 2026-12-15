@@ -137,7 +137,7 @@ Creating connections is expensive (about 1.1 ms to open on loopback versus 0.045
 | `maximumPoolSize` | 10 | `(DB cores × 2) + disks`, divided by instance count |
 | `connectionTimeout` | 30 s | 1–3 s, shorter than the request timeout |
 | `maxLifetime` | 30 min | shorter than MySQL `wait_timeout`, firewalls, NAT (AWS NAT: 350 s idle) |
-| `keepaliveTime` | 2 min | ~60 s if network devices close idle connections |
+| `keepaliveTime` | 2 min (older versions: off) | ~60 s if network devices close idle connections |
 | `leakDetectionThreshold` | off | enable when you suspect something holds connections too long |
 
 ### 2.1 When to grow the pool, when to do something else?
@@ -205,10 +205,10 @@ Dashboard: `pending` 180, `active = max = 10`, `usage` p99 2.1 s, DB CPU 15%. Th
 
 ### Exercise 2: Read a `Connection reset` error
 
-Every morning, the first request after a quiet night fails with `Connection reset`, and later requests are fine. The service sits behind an AWS NAT Gateway with default Hikari settings. Diagnose and fix.
+Every morning, the first request after a quiet night fails with `Connection reset`, and later requests are fine. The service sits behind an AWS NAT Gateway with `keepaliveTime=0` (off) and the default `maxLifetime`. Diagnose and fix.
 
 ::::deep[Solution 2]
-- The NAT Gateway drops connections idle for more than 350 s without telling either side. Hikari's default `maxLifetime` is 30 minutes, so the pool hands out dead connections.
+- The NAT Gateway drops connections idle for more than 350 s without telling either side. With keepalive off and a 30-minute `maxLifetime`, idle connections sit untouched past 350 s, so the pool hands out dead ones.
 - Fix: `keepaliveTime` ~60 s to touch idle connections, `maxLifetime` shorter than every timeout on the path (e.g. 5 minutes). Check MySQL `wait_timeout` and PgBouncer `server_idle_timeout` too.
 ::::
 

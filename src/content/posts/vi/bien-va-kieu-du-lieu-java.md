@@ -160,7 +160,7 @@ Ngôn ngữ khác: Go quấn vòng như Java, dùng `math/big` cho số lớn; C
 | `long` | 64 | khoảng ±9,2 × 10¹⁸ | `0L` |
 | `float` | 32 | ~7 chữ số có nghĩa | `0.0f` |
 | `double` | 64 | ~15–16 chữ số có nghĩa | `0.0` |
-| `char` | 16 | `'\u0000'` … `'￿'` | `'\u0000'` |
+| `char` | 16 | `'\u0000'` … `'\uffff'` | `'\u0000'` |
 | `boolean` | | `true`, `false` | `false` |
 
 - **Primitive** chứa luôn giá trị, không bao giờ `null`. **Reference** (`String`, `Integer`, mảng, object) chứa địa chỉ, có thể `null`.

@@ -147,7 +147,7 @@ CHECK chỉ nhìn một dòng; trigger trì hoãn chạy lúc COMMIT, khi mọi 
 ::::deep[VAT làm tròn, vé và dữ liệu hành khách]
 - **VAT**: 10% trên ba dòng 333.333đ, làm tròn từng dòng được 99.999đ, theo tổng được 100.000đ. Chốt một quy tắc ở một chỗ, lưu số đã làm tròn vào `booking_line`.
 - **Vé** lặp `flight_id` có chủ đích, để unique index một phần `(flight_id, seat_code) WHERE status <> 'VOID'` chặn bán một ghế cho hai người khi code giữ ghế có bug.
-- **Hành khách** là người đi, không phải tài khoản; số CCCD, hộ chiếu là dữ liệu nhạy cảm (Nghị định 13/2023): mã hoá cột với khoá trong KMS, che khi log.
+- **Hành khách** là người đi, không phải tài khoản; số CCCD, hộ chiếu là dữ liệu nhạy cảm (Luật Bảo vệ dữ liệu cá nhân, hiệu lực từ 01/2026): mã hoá cột với khoá trong KMS, che khi log.
 - Lượt đặt vé gồm hai transaction: TX1 lúc checkout (booking, giữ ghế, history v1); TX2 khi IPN báo đã trả (version+1 `PAID`, ghế `BOOKED`, ledger). Xuất vé, email đi qua outbox.
 ::::
 
