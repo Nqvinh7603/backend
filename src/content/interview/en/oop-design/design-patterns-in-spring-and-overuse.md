@@ -65,5 +65,5 @@ Tell **the problem first, the pattern second**; a wrong abstraction costs more t
 ## Follow-up questions
 
 - **Spring singleton vs GoF?** One instance per container, `new` is not blocked; see [Thread-safe singletons and Spring's singleton](https://steelreed.com/en/interview/oop-design/singleton-pattern-java-spring/).
-- **Is `RestTemplate` still used?** Maintenance only, and Spring has announced its deprecation; new code uses `RestClient`.
+- **Is `RestTemplate` still used?** Deprecated since Spring Framework 7.1, for removal in 8.0; new code uses `RestClient`.
 - **Trap:** "Knowing many patterns means good design." Interviewers score **when you don't use them**.

@@ -85,7 +85,7 @@ public class UserImporter {
 // MySQL: add rewriteBatchedStatements=true to the JDBC URL to turn a batch into multi-VALUES INSERTs
 ```
 
-A session opened by hand like this does not join Spring's `@Transactional`. To share the transaction, define a `SqlSessionTemplate` bean with `ExecutorType.BATCH`. Other languages: Go uses `pgx.Batch`; Node.js sends one multi-`VALUES` `INSERT`.
+A session opened by hand still takes Spring's connection (inside `@Transactional` it joins that transaction and `commit()` does nothing), but Spring never flushes or closes it, so keep the `try`. A `SqlSessionTemplate` bean with `ExecutorType.BATCH` is managed for you. Other languages: Go uses `pgx.Batch`; Node.js sends one multi-`VALUES` `INSERT`.
 
 ## 4. Working with AI
 

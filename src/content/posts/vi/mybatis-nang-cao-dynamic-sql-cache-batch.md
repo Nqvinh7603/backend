@@ -85,7 +85,7 @@ public class UserImporter {
 // MySQL: thêm rewriteBatchedStatements=true vào JDBC URL để lô thành INSERT nhiều VALUES
 ```
 
-Session mở tay như trên không tham gia `@Transactional` của Spring. Muốn chung transaction thì tạo bean `SqlSessionTemplate` với `ExecutorType.BATCH`. Ngôn ngữ khác: Go dùng `pgx.Batch`; Node.js gửi một `INSERT` nhiều `VALUES`.
+Session mở tay vẫn lấy connection của Spring (trong `@Transactional` thì chung transaction đó và `commit()` không làm gì), nhưng Spring không flush hay đóng nó, nên giữ `try`. Bean `SqlSessionTemplate` với `ExecutorType.BATCH` thì Spring lo hộ. Ngôn ngữ khác: Go dùng `pgx.Batch`; Node.js gửi một `INSERT` nhiều `VALUES`.
 
 ## 4. Làm việc với AI
 

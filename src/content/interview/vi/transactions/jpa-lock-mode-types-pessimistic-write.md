@@ -48,7 +48,7 @@ Giống mượn chìa khoá phòng: cầm chìa (`PESSIMISTIC_WRITE`) thì ngư�
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; chờ tối đa 2s nếu DB hỗ trợ
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; PostgreSQL: Hibernate 7.1+ đặt lock_timeout 2s, Hibernate 6 bỏ qua
 ```
 
 ## 2. `PESSIMISTIC_WRITE` chặn ai?
