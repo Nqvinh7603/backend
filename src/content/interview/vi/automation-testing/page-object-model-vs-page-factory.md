@@ -10,12 +10,12 @@ related: [selenium-locator-strategy-stable-selectors, selenium-stale-element-fla
 quiz:
   question: "Vì sao nhiều team bỏ @FindBy của Page Factory, quay về By + explicit wait?"
   options:
-    - "Proxy của Page Factory giấu thời điểm tìm phần tử, dễ gây lỗi stale và khó chờ"
+    - "Proxy của Page Factory giấu thời điểm tìm phần tử, khó gắn explicit wait"
     - "Page Factory chỉ chạy được với Firefox"
     - "@FindBy không hỗ trợ CSS selector"
     - "Page Factory bị xoá khỏi Selenium 4"
   answer: 0
-  why: "PageFactory.initElements tạo proxy, phần tử được tìm lại khi gọi method. Thời điểm tìm bị giấu, khó gắn explicit wait đúng chỗ và dễ dính StaleElementReferenceException. Giữ By và tìm khi cần thì rõ ràng hơn."
+  why: "PageFactory.initElements tạo proxy, phần tử được tìm lại mỗi lần gọi method. Thời điểm tìm bị giấu, khó gắn explicit wait đúng chỗ; bật @CacheLookup thì dính StaleElementReferenceException khi trang vẽ lại. Giữ By và tìm khi cần thì rõ ràng hơn."
 ---
 
 ## Trả lời ngắn
@@ -40,8 +40,9 @@ flowchart LR
 Như điều khiển TV: bạn bấm "kênh 5", không cần biết mạch bên trong.
 
 ```java
-public class LoginPage {
+public class LoginPage extends BasePage {   // BasePage: driver, type(), click()
   private static final By EMAIL = By.cssSelector("[data-testid='email']");
+  private static final By PASSWORD = By.cssSelector("[data-testid='password']");
   private static final By SUBMIT = By.cssSelector("[data-testid='login-submit']");
   public HomePage loginAs(User u) {
     type(EMAIL, u.email()); type(PASSWORD, u.password()); click(SUBMIT);
@@ -52,7 +53,7 @@ public class LoginPage {
 
 ## 2. Page Factory có vấn đề gì?
 
-`@FindBy` + `PageFactory.initElements` tạo **proxy**: phần tử được tìm lại mỗi lần gọi, thời điểm tìm bị giấu. Khó chờ đúng lúc, dễ lỗi stale với trang React. `By` + explicit wait rõ hơn.
+`@FindBy` + `PageFactory.initElements` tạo **proxy**: phần tử được tìm lại mỗi lần gọi, thời điểm tìm bị giấu. Khó chờ đúng lúc; thêm `@CacheLookup` thì dễ lỗi stale với trang React. `By` + explicit wait rõ hơn.
 
 ## 3. Trang lớn thì sao?
 

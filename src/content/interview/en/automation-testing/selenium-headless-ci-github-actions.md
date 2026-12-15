@@ -15,7 +15,7 @@ quiz:
     - "The CI machine's time zone"
     - "The runner's CPU count"
   answer: 0
-  why: "Headless Chrome opens a small window by default (about 800x600), so a responsive page collapses the menu into a hamburger button. Set --window-size=1920,1080 to match the screen the test was written on."
+  why: "The default headless window is smaller than the screen the test was written on (old headless: 800x600), so a responsive page collapses the menu into a hamburger button. Set --window-size=1920,1080 to match the screen the test was written on."
 ---
 
 ## Short answer
@@ -55,7 +55,7 @@ public void onTestFailure(ITestResult r) {     // TestNG ITestListener
 }
 ```
 
-JUnit 5 uses a `TestWatcher` extension. Also save `driver.getPageSource()`.
+JUnit 5: capture in an `AfterTestExecutionCallback` (runs before `@AfterEach`); `TestWatcher` runs after `@AfterEach`, when the driver has usually quit. Also save `driver.getPageSource()`.
 
 ## 3. GitHub Actions workflow
 

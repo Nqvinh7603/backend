@@ -40,7 +40,7 @@ Như tổng đài taxi: khách gọi một số, tổng đài điều xe rảnh.
 
 ```java
 var options = new ChromeOptions();
-WebDriver driver = new RemoteWebDriver(new URL("http://grid:4444"), options);
+WebDriver driver = new RemoteWebDriver(URI.create("http://grid:4444").toURL(), options);
 ```
 
 Docker Compose: một container `selenium/hub`, vài container `selenium/node-chrome` (đặt `shm_size: 2gb`). Thử nhanh thì `selenium/standalone-chrome`.

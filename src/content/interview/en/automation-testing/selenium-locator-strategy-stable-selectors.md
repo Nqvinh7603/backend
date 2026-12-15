@@ -48,7 +48,7 @@ By.xpath("/html/body/div[2]/form/button");         // bad: one extra div breaks 
 
 ## 2. When is XPath worth it?
 
-When you need to **find by text** or **go from child to parent** (CSS can't), e.g. the "Cancel" button in the row with order code `ORD-42`. Keep it relative, short, starting with `//`.
+When you need to **find by text** or **go from child to parent** (CSS only has `:has()` and can't match text), e.g. the "Cancel" button in the row with order code `ORD-42`. Keep it relative, short, starting with `//`.
 
 ## 3. Check the locator before writing code
 
@@ -58,4 +58,4 @@ Open DevTools and type `$$("[data-testid='login-submit']")` or `$x("//button")`.
 
 - **Is CSS or XPath faster?** The difference is small; robustness matters more than speed.
 - **Page has no ids and devs are busy?** Open a small PR adding `data-testid`; cheaper than fixing broken tests every week.
-- **Trap:** copying XPath from DevTools. It gives absolute XPath that breaks on the next layout change.
+- **Trap:** copying XPath from DevTools. It follows tag positions (`div[2]/form/button`) and breaks on the next layout change.

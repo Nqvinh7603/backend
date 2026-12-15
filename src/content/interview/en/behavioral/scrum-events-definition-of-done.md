@@ -20,7 +20,7 @@ quiz:
 
 ## Short answer
 
-Scrum has 5 events, all inside a **Sprint** (usually 1–2 weeks). The **Definition of Done** is a list of criteria **shared by all work**: miss one and it isn't done.
+Scrum has 5 events, all inside a **Sprint** (one month at most, usually 2 weeks). The **Definition of Done** is a list of criteria **shared by all work**: miss one and it isn't done.
 
 | Event | Purpose |
 |---|---|

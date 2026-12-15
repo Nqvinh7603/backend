@@ -15,7 +15,7 @@ quiz:
     - "Múi giờ của máy CI"
     - "Số CPU của runner"
   answer: 0
-  why: "Chrome headless mở cửa sổ nhỏ mặc định (khoảng 800x600), trang responsive gập menu thành nút hamburger. Đặt --window-size=1920,1080 để giống màn hình khi viết test."
+  why: "Cửa sổ headless mặc định nhỏ hơn màn hình lúc viết test (headless cũ là 800x600), trang responsive gập menu thành nút hamburger. Đặt --window-size=1920,1080 để giống màn hình khi viết test."
 ---
 
 ## Trả lời ngắn
@@ -55,7 +55,7 @@ public void onTestFailure(ITestResult r) {     // TestNG ITestListener
 }
 ```
 
-JUnit 5 dùng `TestWatcher` extension. Lưu thêm `driver.getPageSource()`.
+JUnit 5: chụp trong `AfterTestExecutionCallback` (chạy trước `@AfterEach`); `TestWatcher` chạy sau `@AfterEach`, driver thường đã quit. Lưu thêm `driver.getPageSource()`.
 
 ## 3. Workflow GitHub Actions
 
