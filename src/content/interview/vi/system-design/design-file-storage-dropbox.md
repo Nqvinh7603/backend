@@ -24,9 +24,9 @@ Chia file thành **khối 4 MB** đặt tên bằng **hash nội dung**. Khối 
 
 ```mermaid
 flowchart TD
-  C["Client chia khối, tính hash"] --> M["Metadata service"]
-  M -->|"khối còn thiếu"| U["Presigned URL"]
-  U --> S["S3: lưu khối"]
+  C["Client chia khối, tính hash"] -->|"danh sách hash"| M["Metadata service"]
+  M -->|"khối thiếu, presigned URL"| C
+  C -->|"PUT khối thiếu"| S["S3: lưu khối"]
   M --> N["Báo thiết bị khác"]
 ```
 
@@ -57,5 +57,6 @@ Giống chuyển nhà bằng thùng đánh số: đổi một món chỉ mang l�
 ## Câu hỏi nối tiếp
 
 - **Xoá khối khi nào?** Đếm tham chiếu; khối không còn bản nào trỏ tới thì dọn sau vài ngày.
+- **Chèn 1 byte ở đầu file?** Khối cỡ cố định thì mọi khối phía sau lệch, hash đổi hết; cắt khối theo nội dung (rolling hash).
 - **File 10 GB?** Multipart upload, tiếp tục từ khối dở.
 - **Bẫy:** "Cho file chạy qua app server." Tốn băng thông và thread; để client nói thẳng với S3.

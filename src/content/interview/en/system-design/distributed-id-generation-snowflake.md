@@ -27,7 +27,7 @@ You need IDs that are **globally unique** and **time-ordered**, so index inserts
 flowchart TD
   A["41 bits: milliseconds"] --> B["10 bits: machine id"]
   B --> C["12 bits: counter"]
-  C --> D["64-bit rising ID"]
+  C --> D["64-bit rising ID<br/>1 sign bit unused"]
 ```
 
 **3 points to say:**

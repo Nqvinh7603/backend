@@ -59,6 +59,6 @@ ORDER BY run_at LIMIT 500 FOR UPDATE SKIP LOCKED;
 
 ## Câu hỏi nối tiếp
 
-- **GC pause dài hơn lease?** Dùng fencing token; xem [lease và fencing](/interview/microservices/distributed-batch-job-lease-fencing/).
+- **GC pause dài hơn lease?** Dùng fencing token; xem [lease và fencing](https://steelreed.com/interview/microservices/distributed-batch-job-lease-fencing/).
 - **Trễ bao nhiêu thì được?** Lời nhắc trễ vài giây được; OTP không đi đường này.
 - **Bẫy:** "Kafka có hẹn giờ sẵn." Kafka không hẹn giờ từng tin; cần tầng lịch riêng.

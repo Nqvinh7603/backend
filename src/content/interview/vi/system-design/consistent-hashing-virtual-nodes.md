@@ -39,8 +39,8 @@ quiz:
 Giống chia thư theo "số nhà chia 4 lấy dư": thêm người đưa thư thứ 5 thì gần như nhà nào cũng đổi người phụ trách. Với cache, đó là **cache miss** (không tìm thấy trong cache) hàng loạt dồn xuống DB.
 
 ```java
-Math.floorMod("user:42".hashCode(), 4); // node 2
-Math.floorMod("user:42".hashCode(), 5); // thường là node khác
+Math.floorMod("user:42".hashCode(), 4); // node 1
+Math.floorMod("user:42".hashCode(), 5); // node 2: đổi node
 ```
 
 ## 2. Vòng hash chạy thế nào?
@@ -56,5 +56,5 @@ Math.floorMod("user:42".hashCode(), 5); // thường là node khác
 ## Câu hỏi nối tiếp
 
 - **Ai dùng?** Cassandra, DynamoDB; Redis Cluster dùng 16.384 slot cố định, cùng mục đích.
-- **Dùng cho DB?** Còn phải chuyển dữ liệu; xem [resharding](/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
+- **Dùng cho DB?** Còn phải chuyển dữ liệu; xem [resharding](https://steelreed.com/interview/data-modeling/db-sharding-consistent-hashing-resharding/).
 - **Bẫy:** "Consistent hashing chống hot key." Không; một key nóng vẫn nằm trên một node.
