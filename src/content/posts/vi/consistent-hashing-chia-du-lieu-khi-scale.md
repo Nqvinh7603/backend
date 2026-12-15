@@ -30,7 +30,7 @@ flowchart TD
 
 ## 1. Vấn đề
 
-Cụm Redis 4 máy, 20 triệu key, chia bằng `hash(key) % 4`. Thêm máy thứ 5 lúc cao điểm: khoảng 16 triệu key bỗng "không thấy", tỉ lệ cache hit rơi từ 95% xuống 20%, DB nhận gấp 15 lần truy vấn và chậm theo.
+Cụm Redis 4 máy, 20 triệu key, chia bằng `hash(key) % 4`. Thêm máy thứ 5 lúc cao điểm: khoảng 16 triệu key bỗng "không thấy", tỉ lệ cache hit rơi từ 95% xuống 20%, DB nhận gấp 16 lần truy vấn và chậm theo.
 
 ## 2. Ý chính
 

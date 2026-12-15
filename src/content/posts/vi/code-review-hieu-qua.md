@@ -86,7 +86,7 @@ Comment về **code**, không về người; giải thích vì sao và đưa ph�
 - Máy kiểm được gì thì để CI: format, lint, ArchUnit, secret.
 - Phản hồi đầu tiên tối đa một ngày làm việc.
 - Khen cụ thể để tác giả biết cái gì nên giữ.
-- Chặn check nhanh và chắc; sửa ngay check flaky.
+- Chỉ chặn merge bằng check nhanh và chắc; check flaky thì sửa ngay.
 ### Điểm phỏng vấn
 - PR bao nhiêu dòng là vừa? → Càng nhỏ càng tốt, ~100 dòng theo Google.
 - 30 comment về format? → Đưa formatter lên CI, góp ý khẩu vị là NIT.

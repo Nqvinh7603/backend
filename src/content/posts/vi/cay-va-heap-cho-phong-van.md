@@ -110,7 +110,7 @@ Phần lớn bài cây giải bằng một khuôn: **hỏi hai con, gộp kết 
 
 | Đề nói | Khuôn | Độ phức tạp |
 | --- | --- | --- |
-| chiều cao, đường kính, LCA | đệ quy hậu tố (postorder) | O(n) thời gian, O(h) stack |
+| chiều cao, đường kính, LCA | đệ quy postorder (hai con trước, gốc sau) | O(n) thời gian, O(h) stack |
 | theo tầng, khoảng cách tới gốc | BFS, đọc `queue.size()` trước vòng for | O(n) |
 | kiểm tra BST, nhỏ thứ k | inorder hoặc khoảng `(low, high)` | O(n), dừng sớm được |
 | K lớn nhất, K phổ biến nhất | min-heap kích thước K | O(n log K) |

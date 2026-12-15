@@ -112,7 +112,7 @@ Ngôn ngữ khác: Python có promptfoo, DeepEval, Ragas; Node.js dùng promptfo
 ::::deep[Judge thiên lệch thế nào, và nhiễu với 200 case]
 - **Thiên lệch** hay gặp: thích câu dài, thích văn phong của chính model đó, bị ảnh hưởng bởi thứ tự khi so hai câu, dễ dãi khi rubric mơ hồ. Chữa: rubric có/không từng tiêu chí, model judge khác họ, đảo thứ tự khi so cặp.
 - **Hiệu chỉnh**: người gắn nhãn 50–100 case, đo tỉ lệ judge khớp với người. Khớp thấp thì sửa rubric trước khi tin judge.
-- **Nhiễu**: 200 case, mỗi case lệch 1 là 0,5 điểm; chạy lại cùng prompt cũng dao động vài điểm. Ngưỡng nên là "không slice nào giảm quá 3 điểm", và chạy lặp khi kết quả sát ngưỡng.
+- **Nhiễu**: với 200 case, mỗi case là 0,5 điểm; chạy lại cùng prompt cũng dao động vài điểm. Ngưỡng nên là "không slice nào giảm quá 3 điểm", và chạy lặp khi kết quả sát ngưỡng.
 - **Tập ẩn**: giữ một phần case không dùng khi sửa prompt, để không "học thuộc" tập vàng.
 - Ghim phiên bản model có ngày cụ thể; alias kiểu `-latest` làm model đổi mà không ai deploy.
 ::::
