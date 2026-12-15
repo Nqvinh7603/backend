@@ -50,21 +50,23 @@ Like a lorry waiting to turn in a narrow lane: it needs only seconds, but while 
 -- PostgreSQL
 SET lock_timeout = '3s';
 ALTER TABLE orders ADD COLUMN note text;
-CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);
+CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);  -- cannot run inside a transaction
 -- MySQL
 SET SESSION lock_wait_timeout = 3;
 ALTER TABLE orders ADD COLUMN note TEXT, ALGORITHM=INSTANT;
 ```
 
 - Before running, look for long transactions (`pg_stat_activity`, `information_schema.innodb_trx`).
+- A failed `CREATE INDEX CONCURRENTLY` leaves an `INVALID` index: drop it and retry.
 - Adding a nullable column is near-instant; **changing a column type** rewrites the whole table: use gh-ost (MySQL) or expand/contract.
 
 ## 3. What is expand/contract?
 
-Rename or retype a column in several small steps, **each backward compatible**: add the new column, write both, copy old data in batches, switch reads to the new column, finally drop the old one. Details in [zero-downtime schema changes during rolling deploys](/en/interview/devops/db-migration-during-rolling-deploy/).
+Rename or retype a column in several small steps, **each backward compatible**: add the new column, write both, copy old data in batches, switch reads to the new column, finally drop the old one. Details in [zero-downtime schema changes during rolling deploys](https://steelreed.com/en/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Follow-up questions
 
 - **Flyway when several instances start at once?** The tool has its own lock; better still, separate migration from app deploy.
 - **How does big DDL affect replicas?** It causes lag; copy data in batches and pause when lag passes a threshold.
+- **Adding an FK or `CHECK` to a big table (PostgreSQL)?** `ADD CONSTRAINT ... NOT VALID`, then `VALIDATE CONSTRAINT`: the scan of old rows doesn't block reads or writes.
 - **Trap:** "Online means no locks at all." There are still brief locks at the start and end.

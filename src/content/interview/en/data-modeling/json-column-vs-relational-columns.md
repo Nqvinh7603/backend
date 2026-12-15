@@ -49,7 +49,7 @@ Example: phones have `ram`, shirts have `size`; put them in `attrs jsonb` instea
 CREATE INDEX ON product ((attrs->>'brand'));
 -- now a main filter: a generated column (MySQL 8 has them too)
 ALTER TABLE product ADD COLUMN brand text
-  GENERATED ALWAYS AS (attrs->>'brand') STORED;
+  GENERATED ALWAYS AS (attrs->>'brand') STORED;   -- PostgreSQL rewrites the table under an exclusive lock
 ```
 
 PostgreSQL uses **`jsonb`** (binary, indexable), not `json`. The DB **doesn't auto-index** keys inside JSON.

@@ -24,9 +24,9 @@ Shard key tốt **khớp truy vấn chính**, **phân bố đều**, **không đ
 
 ```mermaid
 flowchart TD
-  O["orders<br/>shard theo user_id"] -->|"outbox / CDC"| S["orders_by_shop<br/>shard theo shop_id"]
+  O["orders<br/>shard theo user_id"] -->|"outbox / CDC"| S["orders_by_seller<br/>shard theo seller_id"]
   U["Đơn của user"] --> O
-  SH["Đơn của shop"] --> S
+  SH["Đơn của người bán"] --> S
 ```
 
 **3 ý phải nói:**

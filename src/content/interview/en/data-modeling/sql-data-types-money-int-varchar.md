@@ -50,7 +50,7 @@ The error is tiny, but across millions of transactions **reconciliation drifts**
 
 ## 2. What does the number in `INT(11)` mean?
 
-**Only display width**, it doesn't change the range: `INT` is always 4 bytes, max about 2.1 billion. MySQL 8 dropped it. If a table's primary key may grow large, use **`BIGINT` from day one**; changing a key's type on a hundred-million-row table is very costly.
+**Only display width**, it doesn't change the range: `INT` is always 4 bytes, max about 2.1 billion. MySQL 8.0.17 deprecated it. If a table's primary key may grow large, use **`BIGINT` from day one**; changing a key's type on a hundred-million-row table is very costly.
 
 ## 3. `varchar` or `text`?
 

@@ -50,7 +50,7 @@ Sai số nhỏ, nhưng cộng qua hàng triệu giao dịch thì **đối soát 
 
 ## 2. Số trong `INT(11)` nghĩa là gì?
 
-**Chỉ là độ rộng hiển thị**, không đổi miền giá trị: `INT` luôn 4 byte, tối đa khoảng 2,1 tỷ. MySQL 8 đã bỏ nó. Primary key bảng có thể lớn thì dùng **`BIGINT` ngay từ đầu**; đổi kiểu key trên bảng trăm triệu dòng rất đắt.
+**Chỉ là độ rộng hiển thị**, không đổi miền giá trị: `INT` luôn 4 byte, tối đa khoảng 2,1 tỷ. MySQL 8.0.17 đã deprecate nó. Primary key bảng có thể lớn thì dùng **`BIGINT` ngay từ đầu**; đổi kiểu key trên bảng trăm triệu dòng rất đắt.
 
 ## 3. `varchar` hay `text`?
 

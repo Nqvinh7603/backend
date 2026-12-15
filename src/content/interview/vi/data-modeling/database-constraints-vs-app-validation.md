@@ -43,7 +43,7 @@ sequenceDiagram
 
 Giống hai người cùng nhìn bãi xe thấy còn một chỗ, cùng lái vào: chỉ vạch kẻ cứng (constraint) mới phân xử được.
 
-Hai request cùng kiểm `existsByEmail` thấy "chưa có", rồi cùng insert: trùng email. Chi tiết ở câu [check-then-act và get-or-create](/interview/transactions/check-then-act-race-get-or-create/). Ngoài ra script tay, service khác cũng ghi thẳng vào DB, bỏ qua validation Java.
+Hai request cùng kiểm `existsByEmail` thấy "chưa có", rồi cùng insert: trùng email. Chi tiết ở câu [check-then-act và get-or-create](https://steelreed.com/interview/transactions/check-then-act-race-get-or-create/). Ngoài ra script tay, service khác cũng ghi thẳng vào DB, bỏ qua validation Java.
 
 ```sql
 -- "một cuốn sách chỉ có một phiếu mượn đang mở" (PostgreSQL)

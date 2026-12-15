@@ -66,5 +66,5 @@ Partition log and audit tables by month from the start, and 180-day retention is
 ## Follow-up questions
 
 - **Deleting 90% of a table?** Create a new table with the 10% to keep and swap names; with live writes use `gh-ost` (MySQL) or `pg_repack` (PostgreSQL).
-- **Does disk space come back by itself?** PostgreSQL needs `VACUUM`; MySQL may need `OPTIMIZE TABLE`.
+- **Does disk space come back by itself?** No. PostgreSQL: `VACUUM` only makes the space reusable; returning disk needs `pg_repack` or `VACUUM FULL` (locks the table). MySQL needs `OPTIMIZE TABLE`.
 - **Trap:** "Delete with `OFFSET`." Each later batch rescans what's already passed; always walk the key (`id > :last`) or an indexed column.

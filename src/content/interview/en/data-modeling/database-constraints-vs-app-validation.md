@@ -43,7 +43,7 @@ sequenceDiagram
 
 Like two drivers both seeing one free parking spot and both pulling in: only painted lines (a constraint) settle it.
 
-Two requests both call `existsByEmail`, both see "not there", both insert: a duplicate email. Details in [check-then-act and get-or-create](/en/interview/transactions/check-then-act-race-get-or-create/). Manual scripts and other services also write straight to the DB, skipping Java validation.
+Two requests both call `existsByEmail`, both see "not there", both insert: a duplicate email. Details in [check-then-act and get-or-create](https://steelreed.com/en/interview/transactions/check-then-act-race-get-or-create/). Manual scripts and other services also write straight to the DB, skipping Java validation.
 
 ```sql
 -- "a book has at most one open loan" (PostgreSQL)

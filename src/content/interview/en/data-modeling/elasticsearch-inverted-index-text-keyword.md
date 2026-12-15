@@ -38,7 +38,7 @@ flowchart TD
 
 ## 1. What is an inverted index?
 
-Like a book's back index: look up "transaction" and see pages 12, 40, 87 at once, no flipping through the whole book. The analyzer splits strings into words, lowercases, strips HTML; it runs **at both write and search time**, and both sides must match.
+Like a book's back index: look up "transaction" and see pages 12, 40, 87 at once, no flipping through the whole book. The analyzer splits strings into words, lowercases and, if configured, strips accents or HTML; it runs **at both write and search time**, and both sides must match.
 
 ## 2. When `text`, when `keyword`?
 

@@ -50,21 +50,23 @@ Giống xe tải chờ quay đầu giữa ngõ: nó chỉ cần vài giây, như
 -- PostgreSQL
 SET lock_timeout = '3s';
 ALTER TABLE orders ADD COLUMN note text;
-CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);
+CREATE INDEX CONCURRENTLY idx_orders_user ON orders(user_id);  -- không chạy được trong transaction
 -- MySQL
 SET SESSION lock_wait_timeout = 3;
 ALTER TABLE orders ADD COLUMN note TEXT, ALGORITHM=INSTANT;
 ```
 
 - Trước khi chạy, tìm transaction dài (`pg_stat_activity`, `information_schema.innodb_trx`).
+- `CREATE INDEX CONCURRENTLY` lỗi giữa chừng để lại index `INVALID`: drop rồi tạo lại.
 - Thêm cột nullable gần như tức thì; **đổi kiểu cột** thì viết lại cả bảng: dùng gh-ost (MySQL) hoặc expand/contract.
 
 ## 3. Expand/contract là gì?
 
-Đổi tên hay kiểu cột qua nhiều bước nhỏ, **mỗi bước tương thích ngược**: thêm cột mới, ghi cả hai, chép dữ liệu cũ theo lô, chuyển sang đọc cột mới, cuối cùng bỏ cột cũ. Chi tiết ở câu [đổi schema không downtime khi rolling deploy](/interview/devops/db-migration-during-rolling-deploy/).
+Đổi tên hay kiểu cột qua nhiều bước nhỏ, **mỗi bước tương thích ngược**: thêm cột mới, ghi cả hai, chép dữ liệu cũ theo lô, chuyển sang đọc cột mới, cuối cùng bỏ cột cũ. Chi tiết ở câu [đổi schema không downtime khi rolling deploy](https://steelreed.com/interview/devops/db-migration-during-rolling-deploy/).
 
 ## Câu hỏi nối tiếp
 
 - **Flyway chạy khi nhiều instance cùng khởi động?** Tool có khoá riêng; tốt hơn là tách bước migrate khỏi deploy app.
 - **DDL lớn ảnh hưởng replica thế nào?** Gây trễ; chép dữ liệu theo lô và dừng khi trễ vượt ngưỡng.
+- **Thêm FK hay `CHECK` vào bảng lớn (PostgreSQL)?** `ADD CONSTRAINT ... NOT VALID` rồi `VALIDATE CONSTRAINT`: bước quét dữ liệu cũ không chặn đọc ghi.
 - **Bẫy:** "Online nghĩa là không có khoá nào." Vẫn có khoá ngắn ở đầu và cuối.

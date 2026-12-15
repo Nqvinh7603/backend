@@ -46,7 +46,7 @@ CREATE TABLE room_inventory (
   PRIMARY KEY (room_type_id, stay_date), CHECK (booked_rooms <= total_rooms));
 ```
 
-Đặt phòng tăng `booked_rooms` từng đêm bằng `UPDATE ... WHERE booked_rooms < total_rooms`. Chống đặt trùng xem [lịch trống và chống đặt trùng](/interview/data-modeling/homestay-booking-prevent-double-booking/).
+Đặt phòng tăng `booked_rooms` từng đêm bằng `UPDATE ... WHERE booked_rooms < total_rooms`. Chống đặt trùng xem [lịch trống và chống đặt trùng](https://steelreed.com/interview/data-modeling/homestay-booking-prevent-double-booking/).
 
 ## 2. Vì sao booking lưu giá riêng?
 
