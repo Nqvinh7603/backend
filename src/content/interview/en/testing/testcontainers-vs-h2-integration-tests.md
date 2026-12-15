@@ -15,7 +15,7 @@ quiz:
     - "A Mockito mock of the repository, since SQL needs no tests"
     - "H2 with `@Transactional` to roll back after each test"
   answer: 0
-  why: "H2 is a different database: no `jsonb`, different dialect and locking, so a green test can still fail in production. Compatibility mode only imitates part of the syntax."
+  why: "H2 is a different database: no `jsonb` operators, different dialect and locking, so a green test can still fail in production. Compatibility mode only imitates part of the syntax."
 ---
 
 ## Short answer
@@ -26,7 +26,7 @@ quiz:
 flowchart TD
   Q["Test touches the database"] --> H["H2: fast<br/>but a different DB"]
   Q --> T["Testcontainers<br/>the production DB"]
-  H -->|"no jsonb, SKIP LOCKED"| X["Real bugs slip"]
+  H -->|"no jsonb operators, other locking"| X["Real bugs slip"]
   T -->|"clean up data"| C["TRUNCATE, random IDs, @Sql"]
 ```
 
@@ -34,7 +34,7 @@ flowchart TD
 
 **3 points to say:**
 
-1. H2 lacks `jsonb`, `ON CONFLICT`, and locks differently.
+1. H2 lacks `jsonb` operators, `ON CONFLICT DO UPDATE`, and locks differently.
 2. Use Testcontainers with one shared container.
 3. Clean data with TRUNCATE, not rollback.
 

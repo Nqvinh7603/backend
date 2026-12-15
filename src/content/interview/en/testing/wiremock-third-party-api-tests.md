@@ -58,5 +58,5 @@ class PaymentClientTest {
 ## Follow-up questions
 
 - **How do you point Spring Boot at WireMock?** Set the base URL with `@DynamicPropertySource` or a test-only property.
-- **What if the stub drifts from the real API?** Add contract tests, see [contract testing](/en/interview/testing/consumer-driven-contract-testing/).
+- **What if the stub drifts from the real API?** Add contract tests, see [contract testing](https://steelreed.com/en/interview/testing/consumer-driven-contract-testing/).
 - **Trap:** "Mocking `PaymentClient` is enough." It doesn't test timeouts, JSON or error mapping, exactly where things break.

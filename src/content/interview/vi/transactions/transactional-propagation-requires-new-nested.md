@@ -67,5 +67,5 @@ Mỗi request giữ **hai connection** cùng lúc. Pool 10, có 10 request cùng
 ## Câu hỏi nối tiếp
 
 - **`MANDATORY` dùng khi nào?** Khi method bắt buộc phải được gọi trong transaction có sẵn.
-- **`NOT_SUPPORTED` để làm gì?** Tạm dừng transaction để chạy việc chậm không cần DB.
+- **`NOT_SUPPORTED` để làm gì?** Treo transaction ngoài để method chạy không transaction; connection và khoá bên ngoài vẫn bị giữ, nên không hợp cho việc chậm.
 - **Bẫy:** "NESTED là transaction con độc lập." Nó chỉ là một savepoint.

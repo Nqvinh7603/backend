@@ -64,6 +64,6 @@ Trả `version` (hoặc **ETag**) cho client; client gửi lại khi lưu (heade
 
 ## Câu hỏi nối tiếp
 
-- **Bắt được `OptimisticLockException` thì làm gì?** Retry nếu tính lại được, hoặc trả 409.
+- **Bắt được `OptimisticLockException` thì làm gì?** Retry nếu tính lại được, hoặc trả 409. Trong Spring, lỗi tới tay bạn là `ObjectOptimisticLockingFailureException`.
 - **Contention cao thì sao?** Retry dồn dập; chuyển sang UPDATE nguyên tử hoặc pessimistic lock.
 - **Bẫy:** "Có `@Version` là an toàn với mọi đường ghi." Chỉ đường ghi đi qua entity mới kiểm version.

@@ -60,6 +60,6 @@ A `@Modifying` bulk UPDATE **doesn't bump the version** and skips listeners. Add
 
 ## Follow-up questions
 
-- **What to do on `OptimisticLockException`?** Retry if the work can be recomputed, or return 409.
+- **What to do on `OptimisticLockException`?** Retry if the work can be recomputed, or return 409. In Spring you catch it as `ObjectOptimisticLockingFailureException`.
 - **High contention?** Retries pile up; switch to an atomic UPDATE or a pessimistic lock.
 - **Trap:** "`@Version` protects every write path." Only writes through the entity check the version.

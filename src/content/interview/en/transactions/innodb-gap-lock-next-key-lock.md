@@ -62,6 +62,6 @@ InnoDB scans the whole table and locks **every record**: effectively a **table l
 
 ## Follow-up questions
 
-- **Equality on a unique index, any gap lock?** No, only that record.
+- **Equality on a unique index, any gap lock?** Not if the row exists, only that record; if it doesn't exist, it is still a gap lock.
 - **How to reduce gap locks?** Switch to READ COMMITTED, add the right index.
 - **Trap:** "Only matching rows get locked." InnoDB locks whatever it scans.

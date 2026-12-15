@@ -48,7 +48,7 @@ Giống mượn chìa khoá phòng: cầm chìa (`PESSIMISTIC_WRITE`) thì ngư�
 ```java
 @Lock(LockModeType.PESSIMISTIC_WRITE)
 @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "2000"))
-Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE, chờ tối đa 2s
+Optional<Account> findWithLockById(Long id);   // SELECT ... FOR UPDATE; chờ tối đa 2s nếu DB hỗ trợ
 ```
 
 ## 2. `PESSIMISTIC_WRITE` chặn ai?
@@ -62,5 +62,5 @@ Cần. Khoá Redis có thể **hết hạn khi tiến trình vẫn đang ghi** (
 ## Câu hỏi nối tiếp
 
 - **Sửa phần con của aggregate (thêm dòng đơn hàng)?** `OPTIMISTIC_FORCE_INCREMENT` để tăng version của cha.
-- **Có nên luôn đặt lock timeout?** Có, để request không chờ vô hạn.
+- **Có nên luôn đặt lock timeout?** Có, để request không chờ vô hạn. Hint JPA không phải database nào cũng nhận (Hibernate 6 trên PostgreSQL bỏ qua): đặt thêm `lock_timeout`.
 - **Bẫy:** "`FOR UPDATE` làm người khác không đọc được." Chỉ người đọc có khoá mới phải chờ.
