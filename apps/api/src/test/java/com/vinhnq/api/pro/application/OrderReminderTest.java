@@ -269,6 +269,63 @@ class OrderReminderTest extends IntegrationTestSupport {
 		assertThat(seqs(third)).containsExactly(1);
 	}
 
+	/**
+	 * Given members with live paid Pro, when a Max upgrade, a notebook or a combo with notebooks is due, then each is
+	 * reminded (16/12/2026: a Max upgrade sat unreminded because the buyer had paid Pro); more Pro is still not, and a
+	 * member with live paid Max gets no reminder about Max or Pro.
+	 */
+	@Test
+	void givenLivePaidPro_whenMaxUpgradeNotebookOrComboIsDue_thenReminded_butMoreProOrAnythingUnderPaidMaxIsNot() {
+		AppUser maxBuyer = paidMember("PRO");
+		Order max = typedOrder(maxBuyer, "MAX_3M", "MAX", null, 3);
+		AppUser notebookBuyer = paidMember("PRO");
+		Order notebook = typedOrder(notebookBuyer, "NB_ALL", "PRO", "all", 0);
+		AppUser comboBuyer = paidMember("PRO");
+		Order combo = typedOrder(comboBuyer, "COMBO_3M_NB_ALL", "PRO", "all", 3);
+		AppUser proRenewal = paidMember("PRO");
+		Order renewal = typedOrder(proRenewal, "PRO_3M", "PRO", null, 3);
+		AppUser hasMax = paidMember("MAX");
+		Order underMaxPro = typedOrder(hasMax, "PRO_3M", "PRO", null, 3);
+		AppUser hasMaxToo = paidMember("MAX");
+		Order underMaxMax = typedOrder(hasMaxToo, "MAX_3M", "MAX", null, 3);
+
+		assertThat(run(at(0, 15, 1))).isEqualTo(3);
+		assertThat(seqs(max)).containsExactly(1);
+		assertThat(seqs(notebook)).containsExactly(1);
+		assertThat(seqs(combo)).containsExactly(1);
+		assertThat(seqs(renewal)).isEmpty();
+		assertThat(seqs(underMaxPro)).isEmpty();
+		assertThat(seqs(underMaxMax)).isEmpty();
+		deliverMail();
+		assertThat(mailbox.sentTo(maxBuyer.email())).singleElement()
+			.satisfies(mail -> assertThat(mail.text()).contains(max.code()).contains("Max"));
+		assertThat(mailbox.sentTo(proRenewal.email())).isEmpty();
+		assertThat(mailbox.sentTo(hasMax.email())).isEmpty();
+		assertThat(mailbox.sentTo(hasMaxToo.email())).isEmpty();
+	}
+
+	/**
+	 * Given reminder 1 about an order the member then replaced (checkout cancels it as "replaced" when they pick another
+	 * plan), when the new order nears expiry, then it gets reminder 2: the 7-day rule only counts orders they did not
+	 * replace (16/12/2026: a PRO59K order switched to the notebook combo got nothing for the combo). The chain shares
+	 * its first QR, so reminder 1 is not sent again: two mails for the whole chain.
+	 */
+	@Test
+	void givenReminderAboutAReplacedOrder_whenTheNewOrderNearsExpiry_thenReminderTwo_butNoSecondReminderOne() {
+		AppUser buyer = existingUser();
+		Order first = qrOrder(buyer);
+		assertThat(run(at(0, 15, 1))).isEqualTo(1);
+		jdbc.update("update payment_order set status = 'CANCELLED', cancelled_at = ?, cancel_reason = 'replaced' where id = ?",
+				ts(at(0, 16, 0)), first.id);
+
+		Order second = order(buyer, at(0, 16, 0), at(1, 16, 0), "PENDING");
+		funnel(buyer, "checkout_qr_shown", "nb_all", at(0, 16, 1));
+		assertThat(run(at(0, 17, 2))).as("reminder 1 already went out for this chain").isZero();
+		assertThat(run(at(1, 12, 0))).as("4 hours before the new order expires").isEqualTo(1);
+		assertThat(seqs(second)).containsExactly(2);
+		assertThat(seqs(first)).containsExactly(1);
+	}
+
 	// --- quiet hours ------------------------------------------------------------------------------------------
 
 	@Test
@@ -384,6 +441,22 @@ class OrderReminderTest extends IntegrationTestSupport {
 				values (?, ?, 'PRO_3M', 39000, 99000, 3, ?, ?, ?)""", code, user.id(), status, ts(createdAt),
 				ts(expiresAt));
 		return new Order(jdbc.queryForObject("select id from payment_order where code = ?", Long.class, code), code);
+	}
+
+	/** A member with live paid access of {@code plan} (PRO or MAX), bought ten days ago, 30 days left. */
+	private AppUser paidMember(String plan) {
+		AppUser user = existingUser();
+		jdbc.update("insert into entitlement (user_id, plan, source, starts_at, expires_at) values (?, ?, 'PAYMENT', ?, ?)",
+				user.id(), plan, ts(at(-10, 0, 0)), ts(at(30, 0, 0)));
+		return user;
+	}
+
+	/** Like {@link #qrOrder} for a given plan, tier, notebook and months. */
+	private Order typedOrder(AppUser user, String planCode, String tier, String notebook, int months) {
+		Order order = qrOrder(user);
+		jdbc.update("update payment_order set plan_code = ?, tier = ?, notebook = ?, months = ? where id = ?", planCode,
+				tier, notebook, months, order.id);
+		return order;
 	}
 
 	private void funnel(AppUser user, String event, String detail, Instant at) {
