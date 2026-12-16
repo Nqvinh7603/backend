@@ -30,7 +30,10 @@ public class PeopleRepository {
 	 * Live entitlements of one user (not revoked, not over). Stacked payment periods count: Pro ends at the last
 	 * end, or never when one period has no end. {@code current_id} is the period running today, which names the
 	 * source. {@code paid}: one live period is a PAYMENT; {@code primary_source}: the highest-ranked source among the
-	 * live periods, ranked paid (PAYMENT) > gifted (MANUAL, INVITE) > earned (REFERRAL, CONTRIBUTION) > other, so a paying member with an admin extension still reads as paid. Rides
+	 * live periods, ranked paid (PAYMENT) > gifted (MANUAL, INVITE) > earned (REFERRAL, CONTRIBUTION) > other, so a paying member with an admin extension still reads as paid.
+	 * {@code tier}: plan of the period running today (Pro left over is shifted behind a running Max, so the running
+	 * period of a Max member is the Max one); {@code tier_expires_at}: end of that tier's live periods. {@code granted} /
+	 * {@code earned}: a live MANUAL or INVITE / REFERRAL or CONTRIBUTION period ({@link #SOURCE_FILTER}). Rides
 	 * entitlement_user_ix.
 	 */
 	static final String LIVE_PRO = """
@@ -42,11 +45,31 @@ public class PeopleRepository {
 			         (array_agg(e.source order by
 			            case e.source when 'PAYMENT' then 0 when 'MANUAL' then 1 when 'INVITE' then 1
 			                          when 'REFERRAL' then 2 when 'CONTRIBUTION' then 2 else 3 end,
-			            e.starts_at desc))[1] as primary_source
+			            e.starts_at desc))[1] as primary_source,
+			         (array_agg(e.plan order by e.starts_at desc) filter (where e.starts_at <= now()))[1] as tier,
+			         coalesce(bool_or(e.source in ('MANUAL', 'INVITE')), false) as granted,
+			         coalesce(bool_or(e.source in ('REFERRAL', 'CONTRIBUTION')), false) as earned,
+			         coalesce(bool_or(e.plan = 'MAX' and e.starts_at <= now()), false) as max_running
 			  from entitlement e
 			  where e.user_id = u.id and e.revoked_at is null and (e.expires_at is null or e.expires_at > now())
 			) p on true
 			""";
+
+	/** End of the live periods of the running tier ({@code p.tier}), null = one has no end; needs {@link #LIVE_PRO}. */
+	static final String TIER_EXPIRES = """
+			(select case when bool_or(t.expires_at is null) then null else max(t.expires_at) end
+			 from entitlement t
+			 where t.user_id = u.id and t.plan = p.tier and t.revoked_at is null
+			   and (t.expires_at is null or t.expires_at > now()))""";
+
+	/** Notebooks owned ({@code notebook_entitlement}, primary key user_id + notebook). */
+	static final String NOTEBOOKS = "(select count(*) from notebook_entitlement n where n.user_id = u.id)";
+
+	/**
+	 * The second token of the plan cell ({@code proKind} on the web): PAID beats everything, then a grant (admin, invite)
+	 * or a gift code reads as gifted, and only referral / contribution periods read as earned.
+	 */
+	static final String SOURCE_FILTER_EARNED = "coalesce(p.active, false) and not p.paid and not p.granted and p.earned";
 
 	/** Where the Pro running today came from; needs {@code ce} = the current entitlement (p.current_id). */
 	static final String PRO_SOURCE = """
@@ -64,7 +87,7 @@ public class PeopleRepository {
 			+ "left join user_presence up on up.user_id = u.id\n" + LIVE_PRO;
 
 	/**
-	 * The same live-Pro columns the filters read ({@code active, expires_at, paid}) for EVERY user at once: one grouped
+	 * The same live-Pro columns the filters read ({@code active, expires_at, paid, granted, earned, max_running}) for EVERY user at once: one grouped
 	 * pass over entitlement and a hash join, instead of {@link #LIVE_PRO}'s lateral lookup per user, which is right for
 	 * a 25-row page but not for counting all members (50k members: 48 ms → 15 ms, SqlPlanBench). A user without a live
 	 * period has no row (p.* null), which every filter already treats as "not Pro".
@@ -74,7 +97,10 @@ public class PeopleRepository {
 			left join (
 			  select e.user_id, bool_or(e.starts_at <= now()) as active,
 			         case when bool_or(e.expires_at is null) then null else max(e.expires_at) end as expires_at,
-			         coalesce(bool_or(e.source = 'PAYMENT'), false) as paid
+			         coalesce(bool_or(e.source = 'PAYMENT'), false) as paid,
+			         coalesce(bool_or(e.source in ('MANUAL', 'INVITE')), false) as granted,
+			         coalesce(bool_or(e.source in ('REFERRAL', 'CONTRIBUTION')), false) as earned,
+			         coalesce(bool_or(e.plan = 'MAX' and e.starts_at <= now()), false) as max_running
 			  from entitlement e
 			  where e.revoked_at is null and (e.expires_at is null or e.expires_at > now())
 			  group by e.user_id
@@ -105,8 +131,9 @@ public class PeopleRepository {
 				       r.key as role_key, r.id as role_id, r.name as role_name, r.rank as role_rank,
 				       ss.source as signup_source, ps.last_active_day, coalesce(ps.questions_learned, 0) as learned,
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
-				       p.primary_source as pro_primary_source, p.paid as pro_paid,
-				       up.last_seen_at as presence_at, """ + ONLINE + " as online,\n" + PRO_SOURCE + FROM + """
+				       p.primary_source as pro_primary_source, p.paid as pro_paid, p.tier as pro_tier,
+				       """ + TIER_EXPIRES + " as pro_tier_expires_at, " + NOTEBOOKS + " as notebooks,\n"
+				+ "up.last_seen_at as presence_at, " + ONLINE + " as online,\n" + PRO_SOURCE + FROM + """
 				left join entitlement ce on ce.id = p.current_id
 				left join signup_source ss on ss.user_id = u.id
 				left join profile_stats ps on ps.user_id = u.id
@@ -146,10 +173,20 @@ public class PeopleRepository {
 		if (search.plan() != null) {
 			where.append(switch (search.plan()) {
 				case "PRO" -> " and coalesce(p.active, false)";
+				case "MAX" -> " and coalesce(p.max_running, false)";
+				case "PRO_TIER" -> " and coalesce(p.active, false) and not p.max_running";
 				case "LIFETIME" -> " and coalesce(p.active, false) and p.expires_at is null";
+				case "NOTEBOOK" -> " and " + NOTEBOOKS + " > 0";
 				case "PAID" -> " and coalesce(p.active, false) and p.paid";
 				case "GIFTED" -> " and coalesce(p.active, false) and not p.paid";
 				default -> " and not coalesce(p.active, false)";
+			});
+		}
+		if (search.source() != null) {
+			where.append(switch (search.source()) {
+				case "PAID" -> " and coalesce(p.active, false) and p.paid";
+				case "EARNED" -> " and " + SOURCE_FILTER_EARNED;
+				default -> " and coalesce(p.active, false) and not p.paid and not (" + SOURCE_FILTER_EARNED + ")";
 			});
 		}
 		if (search.online()) {
@@ -175,7 +212,9 @@ public class PeopleRepository {
 		Date lastActive = rs.getDate("last_active_day");
 		Person.Pro pro = rs.getBoolean("pro_active")
 				? new Person.Pro(rs.getString("pro_source"), instant(rs.getTimestamp("pro_expires_at")),
-						rs.getString("pro_primary_source"), rs.getBoolean("pro_paid"))
+						rs.getString("pro_primary_source"), rs.getBoolean("pro_paid"),
+						rs.getString("pro_tier") == null ? "PRO" : rs.getString("pro_tier"),
+						instant(rs.getTimestamp("pro_tier_expires_at")))
 				: null;
 		return new Person(rs.getLong("id"), rs.getString("email"), rs.getString("name"), rs.getString("avatar_url"),
 				rs.getString("role_key"), rs.getLong("role_id"), rs.getString("role_name"), rs.getInt("role_rank"),
@@ -184,7 +223,7 @@ public class PeopleRepository {
 				rs.getBoolean("notify_new_posts"), rs.getString("signup_source"), pro,
 				instant(rs.getTimestamp("marketing_consent_at")), rs.getString("marketing_consent_source"),
 				instant(rs.getTimestamp("marketing_opt_out_at")), rs.getInt("learned"),
-				instant(rs.getTimestamp("presence_at")), rs.getBoolean("online"));
+				instant(rs.getTimestamp("presence_at")), rs.getBoolean("online"), rs.getInt("notebooks"));
 	}
 
 	private static Instant instant(Timestamp value) {

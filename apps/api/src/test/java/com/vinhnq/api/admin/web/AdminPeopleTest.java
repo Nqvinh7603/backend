@@ -11,6 +11,7 @@ import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.ConsentSource;
 import com.vinhnq.api.user.domain.UserStatus;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -201,6 +202,57 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		assertThat(ids(list("query=" + tag + "&plan=gifted&size=1&offset=1"))).containsExactly(gifted.id());
 	}
 
+	/**
+	 * Given a paid Max member with gifted Pro frozen behind it, paid Pro, admin-granted Pro, a gift-code Pro, a
+	 * referral-only member, an invite-plus-referral member, a free member who owns a notebook and a free member, when
+	 * filtering by plan (max, pro_tier, notebook, free) and by source (paid, gifted, earned), then each filter keeps
+	 * exactly its rows, the Max row reads tier MAX with Max's own end, and every row counts its notebooks.
+	 */
+	@Test
+	void givenMaxProNotebooksAndSources_whenFilteringByPlanAndSource_thenEachKeepsItsRows() throws Exception {
+		AppUser maxPaid = tagged("maxpaid");
+		AppUser proPaid = tagged("propaid");
+		AppUser granted = tagged("granted");
+		AppUser giftCode = tagged("giftcode");
+		AppUser referred = tagged("referred");
+		AppUser invitedReferred = tagged("invref");
+		AppUser notebookOnly = tagged("notebook");
+		AppUser free = tagged("free");
+		plan(maxPaid.id(), "MAX", "PAYMENT", "now() - interval '1 day'", "now() + interval '30 days'");
+		plan(maxPaid.id(), "PRO", "MANUAL", "now() + interval '30 days'", "now() + interval '60 days'");
+		plan(proPaid.id(), "PRO", "PAYMENT", "now() - interval '1 day'", "now() + interval '90 days'");
+		plan(granted.id(), "PRO", "MANUAL", "now() - interval '1 day'", "now() + interval '30 days'");
+		plan(giftCode.id(), "PRO", "GIFT", "now() - interval '1 day'", "now() + interval '7 days'");
+		plan(referred.id(), "PRO", "REFERRAL", "now() - interval '1 day'", "now() + interval '7 days'");
+		plan(invitedReferred.id(), "PRO", "INVITE", "now() - interval '1 day'", "now() + interval '7 days'");
+		plan(invitedReferred.id(), "PRO", "REFERRAL", "now() - interval '1 day'", "now() + interval '9 days'");
+		jdbc.update("insert into notebook_entitlement (user_id, notebook, source) values (?, 'java-core', 'PAYMENT'), (?, 'spring', 'PAYMENT')",
+				notebookOnly.id(), notebookOnly.id());
+
+		assertThat(ids(list("query=" + tag + "&plan=max"))).containsExactly(maxPaid.id());
+		assertThat(ids(list("query=" + tag + "&plan=PRO_TIER"))).containsExactlyInAnyOrder(proPaid.id(), granted.id(),
+				giftCode.id(), referred.id(), invitedReferred.id());
+		assertThat(ids(list("query=" + tag + "&plan=pro"))).hasSize(6).doesNotContain(notebookOnly.id(), free.id());
+		assertThat(ids(list("query=" + tag + "&plan=notebook"))).containsExactly(notebookOnly.id());
+		assertThat(ids(list("query=" + tag + "&plan=free"))).containsExactlyInAnyOrder(notebookOnly.id(), free.id());
+		assertThat(ids(list("query=" + tag + "&source=paid"))).containsExactlyInAnyOrder(maxPaid.id(), proPaid.id());
+		assertThat(ids(list("query=" + tag + "&source=GIFTED"))).containsExactlyInAnyOrder(granted.id(), giftCode.id(),
+				invitedReferred.id());
+		assertThat(ids(list("query=" + tag + "&source=earned"))).containsExactly(referred.id());
+		String paidPro = list("query=" + tag + "&plan=pro_tier&source=paid");
+		assertThat(ids(paidPro)).containsExactly(proPaid.id());
+		assertThat((Integer) JsonPath.read(paidPro, "$.total")).isEqualTo(1);
+
+		String body = list("query=" + tag);
+		Map<String, Object> max = proOf(body, maxPaid.id());
+		assertThat(max).containsEntry("tier", "MAX").containsEntry("paid", true);
+		assertThat(Instant.parse((String) max.get("tierExpiresAt"))).isBefore(Instant.parse((String) max.get("expiresAt")));
+		assertThat(proOf(body, proPaid.id())).containsEntry("tier", "PRO");
+		assertThat(row(body, notebookOnly.id())).containsEntry("notebooks", 2).containsEntry("pro", null);
+		assertThat(row(body, free.id())).containsEntry("notebooks", 0);
+		mvc.perform(get("/api/admin/people?source=vip").with(signedInAs(owner))).andExpect(status().isBadRequest());
+	}
+
 	@Test
 	void givenProfileStats_whenListing_thenLearnedQuestionsPerRow() throws Exception {
 		AppUser learner = tagged("learner");
@@ -265,6 +317,11 @@ class AdminPeopleTest extends IntegrationTestSupport {
 		AppUser user = existingUser();
 		jdbc.update("update app_user set name = ? where id = ?", name + " " + tag, user.id());
 		return user;
+	}
+
+	private void plan(long userId, String plan, String source, String startsAt, String expiresAt) {
+		jdbc.update("insert into entitlement (user_id, plan, source, starts_at, expires_at) values (?, ?, ?, " + startsAt
+				+ ", " + expiresAt + ")", userId, plan, source);
 	}
 
 	private void pro(long userId, String source, String startsAt, String expiresAt, boolean revoked) {

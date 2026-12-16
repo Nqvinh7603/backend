@@ -5,28 +5,38 @@ import { DEFAULT_PAGE_SIZE, PAGE_DEFAULTS, pagingQuery, readPageSize, readPaging
 
 type Params = { get(name: string): string | null };
 
-// --- Người dùng: ?q=&plan=&consent=&role=&activity=&page=&size=&user=
+// --- Người dùng: ?q=&plan=&source=&consent=&role=&activity=&page=&size=&user=
 
-// paid = Pro còn ít nhất một kỳ trả phí; gifted = Pro còn lại (tặng, mời bạn, đóng góp). Lọc ở API.
-export const PLAN_FILTERS = ["all", "pro", "paid", "gifted", "free", "lifetime"] as const;
+// Gói (16/12/2026, chủ dự án: "có nhiều gói Pro, Max với cả plan khác nhau"): active = có gói (Pro hoặc Max); max / pro =
+// gói đang chạy hôm nay (Pro còn dư nằm chờ sau Max nên người đang dùng Max chỉ ở max); lifetime = gói không hết hạn;
+// notebook = có ít nhất một sổ tay (bán riêng, không thuộc Pro/Max, nên người miễn phí cũng có thể có); free = không có gói.
+export const PLAN_FILTERS = ["all", "active", "max", "pro", "lifetime", "notebook", "free"] as const;
+// Nguồn, khớp token thứ hai của ô Gói: paid = còn một kỳ trả phí; gifted = chưa trả, admin cấp / lời mời / mã tặng;
+// earned = chưa trả, chỉ có kỳ thưởng mời bạn / đóng góp. Lọc ở API.
+export const SOURCE_FILTERS = ["all", "paid", "gifted", "earned"] as const;
+// Giá trị gói gửi API (API giữ PRO = có gói cho link cũ).
+const PLAN_PARAM: Record<Exclude<PlanFilter, "all">, string> = { active: "PRO", max: "MAX", pro: "PRO_TIER", lifetime: "LIFETIME", notebook: "NOTEBOOK", free: "FREE" };
 export const CONSENT_FILTERS = ["all", "yes", "no"] as const;
 // online = chỉ người có nhịp "đang online" trong 2 phút, nhịp mới nhất trước (API sắp xếp).
 export const ACTIVITY_FILTERS = ["all", "online"] as const;
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
 export type PlanFilter = (typeof PLAN_FILTERS)[number];
+export type SourceFilter = (typeof SOURCE_FILTERS)[number];
 export type ConsentFilter = (typeof CONSENT_FILTERS)[number];
 // Vai trò "staff" = mọi vai trò khác Thành viên (tab Quản trị viên cũ); còn lại là khoá vai trò (MEMBER, ADMIN, …).
 export const STAFF_ROLE = "staff";
 export const PEOPLE_PAGE_SIZE = DEFAULT_PAGE_SIZE;
-export const PEOPLE_DEFAULTS = { plan: "all", consent: "all", role: "all", activity: "all", page: "1" };
+export const PEOPLE_DEFAULTS = { plan: "all", source: "all", consent: "all", role: "all", activity: "all", page: "1" };
 
-export type PeopleView = { query: string; plan: PlanFilter; consent: ConsentFilter; role: string; activity?: ActivityFilter; size: PageSize; page: number };
+export type PeopleView = { query: string; plan: PlanFilter; source: SourceFilter; consent: ConsentFilter; role: string; activity?: ActivityFilter; size: PageSize; page: number };
 
 export function readPeopleView(params: Params): PeopleView {
   const size = readPageSize(params, PEOPLE_PAGE_SIZE);
   return {
     query: params.get("q") ?? "",
     plan: readEnum(params, "plan", PLAN_FILTERS, "all"),
+    // Link cũ ?plan=paid / ?plan=gifted (Gói trước 16/12) giờ là Nguồn.
+    source: readEnum(params, "source", SOURCE_FILTERS, legacySource(params.get("plan"))),
     consent: readEnum(params, "consent", CONSENT_FILTERS, "all"),
     role: params.get("role")?.trim() || "all",
     activity: readEnum(params, "activity", ACTIVITY_FILTERS, "all"),
@@ -35,11 +45,16 @@ export function readPeopleView(params: Params): PeopleView {
   };
 }
 
+function legacySource(plan: string | null): SourceFilter {
+  return plan === "paid" || plan === "gifted" ? plan : "all";
+}
+
 // Query của GET /api/admin/people: offset theo trang (‹ 1 2 3 ›), mới nhất trước.
 export function peopleRequest(view: PeopleView): URLSearchParams {
   const request = new URLSearchParams();
   if (view.query.trim()) request.set("query", view.query.trim());
-  if (view.plan !== "all") request.set("plan", view.plan);
+  if (view.plan !== "all") request.set("plan", PLAN_PARAM[view.plan]);
+  if (view.source !== "all") request.set("source", view.source.toUpperCase());
   if (view.consent !== "all") request.set("consent", view.consent);
   if (view.role === STAFF_ROLE) request.set("filter", "admins");
   else if (view.role !== "all") request.set("role", view.role);

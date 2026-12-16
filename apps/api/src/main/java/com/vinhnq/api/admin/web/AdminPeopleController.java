@@ -40,7 +40,8 @@ class AdminPeopleController {
 	 * Newest account first. Follow {@code next} (keyset) for the following page, or pass {@code offset} to jump to a
 	 * numbered page, as GET /api/admin/content does. {@code filter}: all (default), pro, consented (alias newsletter), admins.
 	 * {@code role} (role key) and {@code status} narrow every tab. {@code total} is the row count of the current
-	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro, paid, gifted, free, lifetime) and {@code consent}
+	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro = any live plan, max, pro_tier,
+	 * lifetime, notebook, free; paid / gifted for old links), {@code source} (paid, gifted, earned) and {@code consent}
 	 * (yes, no) narrow the search like {@code role}, so they scope the counts too. {@code online=true} keeps people with a
 	 * heartbeat in the last 2 minutes, most recent first (page with {@code offset}).
 	 */
@@ -49,11 +50,11 @@ class AdminPeopleController {
 	PeopleResponse list(@RequestParam(required = false) String query, @RequestParam(required = false) String filter,
 			@RequestParam(required = false) String role, @RequestParam(required = false) String status,
 			@RequestParam(required = false) String plan, @RequestParam(required = false) String consent,
-			@RequestParam(defaultValue = "false") boolean online,
+			@RequestParam(required = false) String source, @RequestParam(defaultValue = "false") boolean online,
 			@RequestParam(required = false) String cursor, @RequestParam(defaultValue = "0") @Min(0) int offset,
 			@RequestParam(defaultValue = "200") @Min(1) @Max(1000) int size) {
 		PeoplePage page = people.page(new PeopleQuery(new PeopleSearch(query, roleKey(role),
-				status(status), plan(plan), consent(consent), online), PeopleFilter.parse(filter), afterId(cursor), offset, size));
+				status(status), plan(plan), consent(consent), online, source(source)), PeopleFilter.parse(filter), afterId(cursor), offset, size));
 		return new PeopleResponse(page.items(), page.nextAfterId() == null ? null : page.nextAfterId().toString(),
 				page.total(), page.counts());
 	}
@@ -87,8 +88,23 @@ class AdminPeopleController {
 		return value;
 	}
 
-	/** PRO, PAID, GIFTED, FREE or LIFETIME; blank = any plan, anything else is a 400. */
-	private static final Set<String> PLANS = Set.of("PRO", "PAID", "GIFTED", "FREE", "LIFETIME");
+	/** See {@link PeopleSearch#plan()}; blank = any plan, anything else is a 400. */
+	private static final Set<String> PLANS = Set.of("PRO", "MAX", "PRO_TIER", "LIFETIME", "NOTEBOOK", "FREE", "PAID",
+			"GIFTED");
+
+	/** PAID, GIFTED or EARNED; blank = any source, anything else is a 400. */
+	private static final Set<String> SOURCES = Set.of("PAID", "GIFTED", "EARNED");
+
+	private static String source(String source) {
+		if (source == null || source.isBlank()) {
+			return null;
+		}
+		String value = source.strip().toUpperCase(Locale.ROOT);
+		if (!SOURCES.contains(value)) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid source");
+		}
+		return value;
+	}
 
 	private static String plan(String plan) {
 		if (plan == null || plan.isBlank()) {
