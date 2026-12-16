@@ -74,7 +74,7 @@ class OfferTest extends ProSupport {
 		jdbc.update("""
 				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, status, created_at, expires_at)
 				values (?, ?, 'PRO_3M', 79000, 79000, 3, 'EXPIRED', now() - interval '3 days', now() - interval '2 days')""",
-				("SR" + UUID.randomUUID().toString().replace("-", "")).substring(0, 7).toUpperCase(), member.id());
+				orderCode(), member.id());
 
 		getAs(member, "/api/pro/offer").andExpect(jsonPath("$.card").value(true));
 	}
@@ -192,6 +192,16 @@ class OfferTest extends ProSupport {
 		jdbc.update("insert into pro_trial_use (user_id, day, kind, item) values (?, current_date, 'ANSWER', 'a/b')",
 				member.id());
 		return member;
+	}
+
+	/** A code in the order alphabet (payment_order_code_format: no 0, 1, I, L, O). */
+	private static String orderCode() {
+		String alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+		StringBuilder code = new StringBuilder("SR");
+		for (int index = 0; index < 5; index++) {
+			code.append(alphabet.charAt(java.util.concurrent.ThreadLocalRandom.current().nextInt(alphabet.length())));
+		}
+		return code.toString();
 	}
 
 }

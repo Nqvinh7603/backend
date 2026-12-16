@@ -60,9 +60,13 @@ export function orderNote(order: Pick<ProOrder, "amountVnd" | "regularPriceVnd" 
 
 // Mã tự áp ở trang thanh toán khi link không mang ?voucher= (chủ dự án duyệt 10/12/2026), cùng mã với
 // PaymentService.AUTO_VOUCHERS ở API. Hết hạn thì trả null; API vẫn là bên quyết giá. RAMAT (39k) hết 12/12; từ 14/12
-// là PRO59K: Pro 3 tháng 59.000đ (giảm 50.000đ từ 109.000đ) tới hết 23:59 20/12, chủ dự án duyệt 14/12/2026.
-export const AUTO_VOUCHER = { code: "PRO59K", endsAt: "2026-12-20T17:00:00Z" } as const;
+// là PRO59K: Pro 3 tháng 59.000đ (giảm 50.000đ từ 109.000đ) tới hết 23:59 20/12, chủ dự án duyệt 14/12/2026; rồi NOEL69K:
+// Pro 3 tháng 69.000đ từ 00:00 21/12 tới hết 23:59 27/12 (chủ dự án 16/12/2026: lấp khoảng trước ưu đãi cuối năm).
+export const AUTO_VOUCHERS = [
+  { code: "PRO59K", startsAt: "2026-12-13T17:00:00Z", endsAt: "2026-12-20T17:00:00Z" },
+  { code: "NOEL69K", startsAt: "2026-12-20T17:00:00Z", endsAt: "2026-12-27T17:00:00Z" },
+] as const;
 
 export function autoVoucher(now = Date.now()): string | null {
-  return now < Date.parse(AUTO_VOUCHER.endsAt) ? AUTO_VOUCHER.code : null;
+  return AUTO_VOUCHERS.find((item) => now >= Date.parse(item.startsAt) && now < Date.parse(item.endsAt))?.code ?? null;
 }

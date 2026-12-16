@@ -78,8 +78,11 @@ describe("order note", () => {
 });
 
 describe("autoVoucher", () => {
-  it("điền PRO59K tới hết 23:59 20/12 giờ Việt Nam, sau đó thôi", () => {
+  it("điền PRO59K tới hết 23:59 20/12, NOEL69K từ 00:00 21/12 tới hết 23:59 27/12 (giờ Việt Nam), ngoài khung thì không", () => {
     expect(autoVoucher(Date.parse("2026-12-20T23:59:00+07:00"))).toBe("PRO59K");
-    expect(autoVoucher(Date.parse("2026-12-21T00:00:00+07:00"))).toBeNull();
+    expect(autoVoucher(Date.parse("2026-12-21T00:00:00+07:00"))).toBe("NOEL69K");
+    expect(autoVoucher(Date.parse("2026-12-27T23:59:00+07:00"))).toBe("NOEL69K");
+    expect(autoVoucher(Date.parse("2026-12-28T00:00:00+07:00"))).toBeNull();
+    expect(autoVoucher(Date.parse("2026-12-13T23:59:00+07:00"))).toBeNull();
   });
 });
