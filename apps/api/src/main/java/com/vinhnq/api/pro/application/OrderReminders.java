@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  * Never in the first {@link #FIRST_AFTER} after the QR, never in quiet hours ({@link #QUIET_FROM}–{@link #QUIET_UNTIL},
  * Vietnam time), a run late by more than {@link #GRACE} of waking hours skips that slot. At most two per order, one
- * order per member every {@link #PER_USER}; none when the member paid another order meanwhile or has live paid Pro,
- * none for staff / owner accounts. Transactional mail about the member's own order (no consent, no marketing cap,
+ * order per member every {@link #PER_USER} (an order they replaced by a newer one does not count); none when the
+ * member paid another order meanwhile or their live paid access already covers the order (paid Pro is still reminded
+ * about a Max upgrade, a notebook or a combo, 16/12/2026), none for staff / owner accounts. Transactional mail about the member's own order (no consent, no marketing cap,
  * like the payment-confirmed mail; the admin Email screen can switch it off), but it stays quiet when the provider's
  * daily allowance is down to {@link #PROVIDER_RESERVE} so sign-in and payment mail keep going out.
  */

@@ -45,8 +45,12 @@ public class OrderReminderRepository {
 	/**
 	 * Open orders (PENDING, or PAID_CLAIMED without the money) of active non-staff members, still valid, whose QR was
 	 * shown at least {@code minAge} ago, without reminder 2 yet, no reminder about another order within
-	 * {@code perUser}, no live paid Pro and no other order paid since this one was created. The orders are locked (skip
-	 * locked) so a payment confirmed meanwhile waits for this transaction.
+	 * {@code perUser} (a reminder about an order the member replaced by a newer one does not count), no live paid access
+	 * that already covers the order, and no other order paid since this one was created. Live paid access covers an
+	 * order when the order sells no notebook (notebooks are never part of Pro or Max) and a live PAYMENT entitlement is
+	 * MAX or of the order's tier: paid Pro still gets reminded about a Max upgrade, a notebook or a combo (16/12/2026),
+	 * never about more Pro. The orders are locked (skip locked) so a payment confirmed meanwhile waits for this
+	 * transaction.
 	 */
 	public List<Candidate> candidates(Instant now, Duration minAge, Duration perUser, int limit) {
 		return jdbc.sql("""
@@ -73,13 +77,16 @@ public class OrderReminderRepository {
 				  and q.qr_at <= :qrBefore
 				  and not r.second_sent
 				  and not exists (select 1 from order_reminder o
-				                  where o.user_id = x.user_id and o.order_id <> x.id and o.sent_at > :userSince)
+				                  join payment_order po on po.id = o.order_id
+				                  where o.user_id = x.user_id and o.order_id <> x.id and o.sent_at > :userSince
+				                    and po.cancel_reason is distinct from 'replaced')
 				  and not exists (select 1 from payment_order p
 				                  where p.user_id = x.user_id and p.id <> x.id and p.status = 'CONFIRMED'
 				                    and p.confirmed_at >= x.created_at)
-				  and not exists (select 1 from entitlement e
+				  and not (x.notebook is null and exists (select 1 from entitlement e
 				                  where e.user_id = x.user_id and e.source = 'PAYMENT' and e.revoked_at is null
-				                    and (e.expires_at is null or e.expires_at > :now))
+				                    and (e.expires_at is null or e.expires_at > :now)
+				                    and (e.plan = 'MAX' or e.plan = x.tier)))
 				order by x.expires_at, x.id
 				limit :limit
 				for update of x skip locked
@@ -96,7 +103,7 @@ public class OrderReminderRepository {
 
 	/**
 	 * Records reminder {@code seq} of this order unless it exists, reminder 2 was already sent (2 is the last), or the
-	 * member got a reminder about another order after {@code userSince}.
+	 * member got a reminder about another order after {@code userSince} (orders they replaced by a newer one aside).
 	 * @return true when this call recorded it (then, and only then, the mail is queued)
 	 */
 	public boolean record(long orderId, long userId, int seq, String variant, Instant at, Instant userSince) {
@@ -104,7 +111,9 @@ public class OrderReminderRepository {
 				insert into order_reminder (order_id, user_id, seq, variant, sent_at)
 				select :order, :user, :seq, :variant, :at
 				where not exists (select 1 from order_reminder r
-				                  where r.user_id = :user and r.order_id <> :order and r.sent_at > :userSince)
+				                  join payment_order po on po.id = r.order_id
+				                  where r.user_id = :user and r.order_id <> :order and r.sent_at > :userSince
+				                    and po.cancel_reason is distinct from 'replaced')
 				  and not exists (select 1 from order_reminder r where r.order_id = :order and r.seq = 2)
 				on conflict (order_id, seq) do nothing
 				""")
