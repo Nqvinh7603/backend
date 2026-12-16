@@ -15,11 +15,15 @@ public class OfferRepository {
 
 	private final JdbcClient jdbc;
 
-	/** Whether the member ever used a Pro trial or was shown a Pro lock (funnel {@code upsell_shown}). */
+	/**
+	 * Whether the member ever used a Pro trial, was shown a Pro lock (funnel {@code upsell_shown}) or opened checkout
+	 * (any order, 16/12/2026: 26 free members had left checkout without buying and never saw the running offer).
+	 */
 	public boolean triedPro(long userId) {
 		return jdbc.sql("""
 				select exists (select 1 from pro_trial_use where user_id = :u)
 				    or exists (select 1 from funnel_event where user_id = :u and event = 'upsell_shown')
+				    or exists (select 1 from payment_order where user_id = :u)
 				""")
 			.param("u", userId)
 			.query(Boolean.class)
