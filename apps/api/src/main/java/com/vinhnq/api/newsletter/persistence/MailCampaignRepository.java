@@ -40,10 +40,14 @@ public class MailCampaignRepository {
 
 	private static final String FROM = " from mail_campaign c left join app_user u on u.id = c.sent_by";
 
-	/** The fixed rule every campaign recipient meets: active, proven email, consent given and not withdrawn. */
+	/**
+	 * The fixed rule every campaign recipient meets: active, proven email, never opted out. Owner decision 16/12/2026:
+	 * campaigns go to every member who did not say no (before: only members who gave consent, 14 of 188); the
+	 * one-click unsubscribe in every mail, the monthly marketing cap per member and the bulk daily cap stay.
+	 */
 	static final String BASE_AUDIENCE = """
 			u.status = 'ACTIVE' and u.email is not null
-			and u.marketing_consent_at is not null and u.marketing_opt_out_at is null
+			and u.marketing_opt_out_at is null
 			and (u.google_sub is not null
 			     or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
 			     or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
