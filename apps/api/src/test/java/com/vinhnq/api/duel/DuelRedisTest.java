@@ -57,7 +57,9 @@ class DuelRedisTest extends DuelSocketSupport {
 	@Test
 	@Order(1)
 	void givenRedis_whenTwoMembersPlay_thenRoomInRedisAndStatePushed() throws Exception {
-		Awaitility.await().atMost(Duration.ofSeconds(10)).until(redis::available);
+		// Same wait as RedisIntegrationSupport.awaitRedis: connected AND pub/sub subscribed (16/12/2026: join got 503
+		// duel_unavailable on main after waiting for the connection only).
+		Awaitility.await().atMost(Duration.ofSeconds(15)).until(() -> redis.available() && redis.subscribed());
 		assertThat(store.shared()).isTrue();
 		AppUser host = existingUser();
 		AppUser guest = existingUser();
