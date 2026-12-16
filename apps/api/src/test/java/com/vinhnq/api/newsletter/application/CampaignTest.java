@@ -49,14 +49,17 @@ class CampaignTest extends IntegrationTestSupport {
 
 	private Map<String, Object> promo;
 
-	/** Consent is global state: every test starts with nobody consented, an empty queue and a running promo. */
+	/**
+	 * Opt-out is global state: every test starts with every existing member opted out (so only members a test creates
+	 * can receive), an empty queue and a running promo.
+	 */
 	@BeforeEach
 	void isolate() {
 		deliverMail();
-		jdbc.update("update app_user set marketing_consent_at = null, marketing_opt_out_at = null");
+		owner = existingUser(SystemRole.OWNER);
+		jdbc.update("update app_user set marketing_consent_at = null, marketing_opt_out_at = now()");
 		promo = jdbc.queryForMap("select active, cap, starts_on, ends_on from pro_promo where id = 1");
 		jdbc.update("update pro_promo set active = true, cap = 1000000, starts_on = null, ends_on = current_date + 10 where id = 1");
-		owner = existingUser(SystemRole.OWNER);
 	}
 
 	@AfterEach
@@ -66,7 +69,7 @@ class CampaignTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenMixedMembers_whenOfferIsSent_thenOnlyConsentedNotOptedOutNonProMembersGetIt() {
+	void givenMixedMembers_whenOfferIsSent_thenEveryNonProMemberWhoDidNotOptOutGetsIt_consentedOrNeverAsked() {
 		AppUser free = consented("vi");
 		AppUser pro = consented("vi");
 		jdbc.update("insert into entitlement (user_id, source, starts_at) values (?, 'MANUAL', now() - interval '1 day')",
@@ -79,12 +82,12 @@ class CampaignTest extends IntegrationTestSupport {
 		MailCampaign draft = campaigns.create(owner, CampaignType.OFFER, "Ưu đãi", offer(),
 				new CampaignAudience("ALL", false, null));
 		assertThat(draft.audience().plan()).isEqualTo("FREE");
-		assertThat(campaigns.count(CampaignType.OFFER, draft.audience()).recipients()).isEqualTo(1);
+		assertThat(campaigns.count(CampaignType.OFFER, draft.audience()).recipients()).isEqualTo(2);
 
 		MailCampaign sent = campaigns.sendNow(owner, draft.id());
 
 		assertThat(sent.status()).isEqualTo(CampaignStatus.SENDING);
-		assertThat(sent.recipients()).isEqualTo(1);
+		assertThat(sent.recipients()).isEqualTo(2);
 		deliverMail();
 		FakeMailConfiguration.SentMail mail = lastMailTo(free.email());
 		LaunchOffer running = offers.advertised().orElseThrow();
@@ -93,7 +96,8 @@ class CampaignTest extends IntegrationTestSupport {
 			.contains("ref=" + MailCampaign.ref(draft.id()))
 			.contains("/unsubscribe/?token=");
 		assertThat(mail.listUnsubscribe()).startsWith("<http://localhost:3000/api/newsletter/unsubscribe?token=");
-		for (AppUser other : List.of(pro, neverAsked, optedOut)) {
+		assertThat(lastMailTo(neverAsked.email()).html()).contains("/unsubscribe/?token=");
+		for (AppUser other : List.of(pro, optedOut)) {
 			assertThat(mailbox.sentTo(other.email())).isEmpty();
 		}
 		assertThat(auditRows("campaign.send", "campaign:" + draft.id())).isEqualTo(1);

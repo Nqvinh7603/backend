@@ -41,7 +41,7 @@ import org.springframework.transaction.annotation.Transactional;
  * optionally scheduled (Vietnam time, {@link CampaignJob} starts it), then started: one outbox row per recipient,
  * queued in one transaction through {@link MailService#enqueueMarketing} (monthly marketing cap per member), sent by the
  * outbox under the bulk daily cap, so a large campaign spreads over days on its own. Recipients are always members who
- * consented and did not opt out ({@link MailCampaignRepository#BASE_AUDIENCE}); an offer never reaches Pro members.
+ * did not opt out (16/12/2026; {@link MailCampaignRepository#BASE_AUDIENCE}); an offer never reaches Pro members.
  * Every create, change, schedule, send and cancel is audit-logged.
  */
 @Slf4j
