@@ -9,7 +9,8 @@ import { useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
 import { expiryStrings } from "./expiry-offer";
 import { ExpiryOfferNote } from "./expiry-offer-note";
-import { isOfferCardVisible, offerCopy, offerStrings } from "./offer";
+import { formatProLastDay } from "@/lib/pro-expiry";
+import { giftedCopy, isOfferCardVisible, offerCopy, offerStrings } from "./offer";
 import { useUpsellSlot } from "./upsell-slot";
 import { useLaunchOffer } from "./use-launch-offer";
 
@@ -25,8 +26,10 @@ export function OfferCard({ locale }: { locale: Locale }) {
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const isVisible = isOwnAccount && isOfferCardVisible(offer, dismissedKey);
   // Ưu đãi riêng khi Pro dùng thử hết hạn là tin về chính tài khoản (hạn Pro, giá giữ Pro), không phải bảng mời chung:
-  // không qua trần bảng mời (upsell-slot), hiện cả khi Pro còn chạy (nhắc 2 ngày trước).
-  const isPersonal = Boolean(offer?.stage && offer.proEndsAt && offer.endsAt);
+  // không qua trần bảng mời (upsell-slot), hiện cả khi Pro còn chạy (nhắc 2 ngày trước). GIFTED (đang có Pro tặng) cũng là
+  // tin về chính tài khoản (Pro tặng dùng tới ngày nào), nên cũng không qua trần.
+  const isGifted = offer?.stage === "GIFTED" && Boolean(offer.proEndsAt);
+  const isPersonal = isGifted || Boolean(offer?.stage && offer.proEndsAt && offer.endsAt);
   const slot = useUpsellSlot("offer_card", { proactive: true, enabled: isVisible && !isPersonal });
   if (!isVisible || !offer || (!isPersonal && slot !== true)) return null;
 
@@ -45,12 +48,32 @@ export function OfferCard({ locale }: { locale: Locale }) {
     </Button>
   );
 
+  if (isGifted) {
+    const gifted = giftedCopy(locale, offer, formatProLastDay(locale, offer.proEndsAt!, { day: "2-digit", month: "2-digit" }));
+    return (
+      <section aria-labelledby="gifted-offer-title" className="mb-6 flex items-start gap-4 border border-primary bg-primary/5 px-4 py-4 sm:px-5">
+        <div className="min-w-0 flex-1">
+          <h2 id="gifted-offer-title" className="text-item text-foreground tabular-nums wrap-anywhere">
+            {gifted.title}
+          </h2>
+          <p className="mt-1 text-desc text-muted-foreground tabular-nums">{gifted.body}</p>
+          <Button asChild size="sm" className="mt-3">
+            <Link href={localePath(locale, gifted.href)} prefetch={false}>
+              {gifted.action}
+            </Link>
+          </Button>
+        </div>
+        {close}
+      </section>
+    );
+  }
+
   if (isPersonal) {
     return (
       <div className="mb-6">
         <ExpiryOfferNote
           locale={locale}
-          note={{ stage: offer.stage!, proEndsAt: offer.proEndsAt!, offerEndsAt: offer.endsAt!, priceVnd: offer.priceVnd, regularVnd: offer.regularVnd, months: offer.months }}
+          note={{ stage: offer.stage === "OFFER" ? "OFFER" : "REMINDER", proEndsAt: offer.proEndsAt!, offerEndsAt: offer.endsAt!, priceVnd: offer.priceVnd, regularVnd: offer.regularVnd, months: offer.months }}
           action={
             <Button asChild size="sm">
               <Link href={localePath(locale, `/me/pro/?plan=${encodeURIComponent(offer.planCode)}`)} prefetch={false}>

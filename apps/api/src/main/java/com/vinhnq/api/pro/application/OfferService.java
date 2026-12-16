@@ -27,7 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The Pro offer card on Today and the "còn N ngày" line under a Pro lock. The offer is read from what the site already
  * advertises, never hard-coded: the voucher in the active banner's link ({@code ?voucher=CODE}), when it is valid now
- * for this member; otherwise the launch promo ({@code pro_promo}) while it applies. Nothing for Pro members.
+ * for this member; otherwise the launch promo ({@code pro_promo}) while it applies. Nothing for Pro members, except
+ * a never-paying member on free Pro with an end (16/12/2026): they get the same offer as stage GIFTED with the end of
+ * their free Pro, since paid time stacks after it (key {@code gifted:<offer key>}, its own dismissal).
  */
 @Service
 public class OfferService {
@@ -73,7 +75,8 @@ public class OfferService {
 			return personal;
 		}
 		if (entitlements.status(userId).isPro()) {
-			return Optional.empty();
+			return expiryOffers.giftedUntil(userId).flatMap(end -> running(userId, now).map(offer -> offer.gifted(end)))
+				.map(offer -> offer.withCard(!offers.isDismissed(userId, offer.key())));
 		}
 		return running(userId, now).map(offer -> offer.withCard(
 				offers.triedPro(userId) && !offers.isDismissed(userId, offer.key())));
