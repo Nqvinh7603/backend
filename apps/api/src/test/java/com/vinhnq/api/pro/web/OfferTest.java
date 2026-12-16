@@ -67,6 +67,18 @@ class OfferTest extends ProSupport {
 		getAs(member, "/api/pro/offer").andExpect(jsonPath("$.card").value(true));
 	}
 
+	/** Given a free member who once opened checkout (an expired order), when the offer runs, then the card shows. */
+	@Test
+	void givenMemberWhoOpenedCheckoutOnce_whenOfferActive_thenCard() throws Exception {
+		AppUser member = existingUser();
+		jdbc.update("""
+				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, status, created_at, expires_at)
+				values (?, ?, 'PRO_3M', 79000, 79000, 3, 'EXPIRED', now() - interval '3 days', now() - interval '2 days')""",
+				("SR" + UUID.randomUUID().toString().replace("-", "")).substring(0, 7).toUpperCase(), member.id());
+
+		getAs(member, "/api/pro/offer").andExpect(jsonPath("$.card").value(true));
+	}
+
 	@Test
 	void givenMemberWhoNeverTriedPro_whenOfferActive_thenOfferWithoutCard() throws Exception {
 		getAs(existingUser(), "/api/pro/offer").andExpect(status().isOk())
