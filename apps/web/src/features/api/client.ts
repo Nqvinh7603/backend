@@ -10,8 +10,9 @@ export type UserStatus = "ACTIVE" | "DISABLED";
 // GET /api/admin/people: một dòng mỗi tài khoản, kèm vai trò, Pro đang chạy, bản tin và nguồn đăng ký.
 // source: kỳ đang chạy hôm nay (REQUEST = cấp khi duyệt yêu cầu); primarySource: nguồn xếp hạng cao nhất trong các kỳ còn hạn
 // (trả phí > tặng > mời bạn/đóng góp); paid: còn ít nhất một kỳ PAYMENT. expiresAt là mốc kết thúc (không tính).
-export type PersonPro = { source: EntitlementSource | "REQUEST"; expiresAt?: string | null; primarySource?: EntitlementSource | null; paid?: boolean };
-export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: ConsentSource | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number; presenceAt?: string | null; online?: boolean };
+// tier: gói đang chạy hôm nay; tierExpiresAt: hết gói đó (Max hết thì Pro chờ phía sau chạy tiếp). API cũ không có thì coi là Pro.
+export type PersonPro = { source: EntitlementSource | "REQUEST"; expiresAt?: string | null; primarySource?: EntitlementSource | null; paid?: boolean; tier?: "PRO" | "MAX"; tierExpiresAt?: string | null };
+export type Person = { id: number; email: string; name?: string | null; avatarUrl?: string | null; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string | null; lastActiveDay?: string | null; newsletter: boolean; marketingConsentAt?: string | null; marketingConsentSource?: ConsentSource | null; marketingOptOutAt?: string | null; signupSource?: string | null; pro?: PersonPro | null; learned?: number; presenceAt?: string | null; online?: boolean; notebooks?: number };
 // consented: số người đồng ý nhận email ưu đãi (API mới); API cũ chỉ có newsletter.
 export type PeopleCounts = { all: number; pro: number; newsletter: number; admins: number; consented?: number };
 export type PeoplePage = { items: Person[]; next?: string | null; total: number; counts: PeopleCounts };

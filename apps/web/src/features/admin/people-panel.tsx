@@ -16,7 +16,7 @@ import { AvatarWithPresence } from "@/features/presence/presence-dot";
 import { presenceLabel, presenceStrings } from "@/features/presence/presence-format";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
-import { ACTIVITY_FILTERS, CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, STAFF_ROLE, peopleRequest, readPeopleView, type ActivityFilter, type ConsentFilter, type PlanFilter } from "./admin-filters";
+import { ACTIVITY_FILTERS, CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, SOURCE_FILTERS, STAFF_ROLE, peopleRequest, readPeopleView, type ActivityFilter, type ConsentFilter, type PlanFilter, type SourceFilter } from "./admin-filters";
 import { EmptyRow, FilterSelect, SkeletonRows, TablePagination, ToolbarSearch } from "./data-table";
 import { ImpersonateDialog } from "./impersonate-dialog";
 import { LoadError } from "./list-states";
@@ -45,7 +45,7 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
   const people = peopleStrings(locale);
   const [params, setParams] = useUrlParams();
   const view = readPeopleView(params);
-  const { query, plan, consent, role, size, page: pageParam } = view;
+  const { query, plan, source, consent, role, size, page: pageParam } = view;
   const activity = view.activity ?? "all";
   const presence = presenceStrings(locale);
   const search = useSearchField(query, (q, mode) => setParams({ q, page: null }, mode));
@@ -96,10 +96,10 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
 
   const setFilter = (change: Record<string, string>) => setParams({ ...change, page: null }, "push", PEOPLE_DEFAULTS);
   const roleOptions = [{ value: "all", label: people.allRoles }, { value: STAFF_ROLE, label: people.staff }, ...byRankDesc(roles).map((item) => ({ value: item.key, label: roleLabel(text, item.key, item.name) }))];
-  const hasFilters = Boolean(query.trim()) || plan !== "all" || consent !== "all" || role !== "all" || activity !== "all";
+  const hasFilters = Boolean(query.trim()) || plan !== "all" || source !== "all" || consent !== "all" || role !== "all" || activity !== "all";
   function clearFilters() {
     search.inputProps.onClear();
-    setParams({ q: null, plan: null, consent: null, role: null, activity: null, page: null }, "push", PEOPLE_DEFAULTS);
+    setParams({ q: null, plan: null, source: null, consent: null, role: null, activity: null, page: null }, "push", PEOPLE_DEFAULTS);
   }
 
   const canDetail = canViewPersonDetail(actor);
@@ -113,6 +113,7 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
       <div className="flex flex-wrap items-center gap-2">
         <ToolbarSearch locale={locale} id="admin-people-search" className="sm:max-w-72" {...search.inputProps} placeholder={people.search} aria-label={people.search} clearLabel={text.clearSearch} />
         <FilterSelect label={people.filters.plan} value={plan} onChange={(value) => setFilter({ plan: value })} options={PLAN_FILTERS.map((value) => ({ value, label: people.planOptions[value as PlanFilter] }))} />
+        <FilterSelect label={people.filters.source} value={source} onChange={(value) => setFilter({ source: value })} options={SOURCE_FILTERS.map((value) => ({ value, label: people.sourceOptions[value as SourceFilter] }))} />
         <FilterSelect label={people.filters.consent} value={consent} onChange={(value) => setFilter({ consent: value })} options={CONSENT_FILTERS.map((value) => ({ value, label: people.consentOptions[value as ConsentFilter] }))} />
         <FilterSelect label={people.filters.role} value={role} onChange={(value) => setFilter({ role: value })} options={roleOptions} />
         <FilterSelect label={presence.filter} value={activity} onChange={(value) => setFilter({ activity: value })} options={ACTIVITY_FILTERS.map((value) => ({ value, label: presence.filterOptions[value as ActivityFilter] }))} />
@@ -223,18 +224,35 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
   );
 });
 
-// Ô Gói: nhãn không xuống dòng (Pro · tới 14-03 · Trả phí, Pro · trọn đời · Tặng, Miễn phí). Ngày là ngày cuối còn Pro
-// (expiresAt - 1s, giờ VN), khớp email "hết 14/03". Token thứ hai: trả phí màu success, còn lại màu nhạt.
+// Ô Gói: nhãn không xuống dòng (Max · tới 14-01 · Trả phí, Pro · tới 14-03 · Tặng, Pro · trọn đời, Miễn phí) và chip Sổ tay N
+// khi có sổ tay (bán riêng, người miễn phí cũng có). Ngày là ngày cuối của gói đang chạy (tierExpiresAt - 1s, giờ VN): Max hết
+// thì Pro chờ phía sau chạy tiếp, xem trong ngăn chi tiết. Max nền navy đặc, Pro nền nhạt; token nguồn: trả phí màu success.
 function PlanBadge({ locale, person, people }: { locale: Locale; person: Person; people: PeopleStrings }) {
-  if (!person.pro) return <span className="inline-flex h-6 items-center bg-muted px-2 text-meta font-medium whitespace-nowrap text-muted-foreground">{people.planOptions.free}</span>;
-  const label = person.pro.expiresAt ? people.proShort(formatProLastDay(locale, person.pro.expiresAt, { day: "2-digit", month: "2-digit" })) : `${people.pro} · ${people.lifetime.toLowerCase()}`;
+  const notebooks = person.notebooks ?? 0;
+  const notebookChip = notebooks > 0 && (
+    <span title={people.notebooksTitle(notebooks)} className="inline-flex h-6 items-center border border-border px-1.5 text-meta font-medium text-muted-foreground tabular-nums">
+      {people.notebooks(notebooks)}
+    </span>
+  );
+  if (!person.pro)
+    return (
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span className="inline-flex h-6 items-center bg-muted px-2 text-meta font-medium text-muted-foreground">{people.planOptions.free}</span>
+        {notebookChip}
+      </span>
+    );
+  const isMax = person.pro.tier === "MAX";
+  const end = person.pro.tier ? person.pro.tierExpiresAt : person.pro.expiresAt;
+  const day = end ? formatProLastDay(locale, end, { day: "2-digit", month: "2-digit" }) : null;
+  const label = day ? (isMax ? people.maxShort(day) : people.proShort(day)) : `${isMax ? people.planOptions.max : people.pro} · ${people.lifetime.toLowerCase()}`;
   const kind = proKind(person.pro);
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={`${people.proKindTitle[kind]} · ${people.proSource[person.pro.source]}`}>
-      <span className="inline-flex h-6 items-center bg-primary-light px-2 text-meta font-medium text-primary">{label}</span>
+      <span data-tier={isMax ? "max" : "pro"} className={cn("inline-flex h-6 items-center px-2 text-meta font-medium", isMax ? "bg-primary text-primary-foreground" : "bg-primary-light text-primary")}>{label}</span>
       <span data-pro-kind={kind} className={cn("inline-flex h-6 items-center px-1.5 text-meta font-medium", kind === "paid" ? "bg-success-bg text-success" : "border border-border text-muted-foreground")}>
         {people.proKind[kind]}
       </span>
+      {notebookChip}
     </span>
   );
 }

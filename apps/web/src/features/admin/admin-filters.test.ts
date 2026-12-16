@@ -6,14 +6,14 @@ const params = (query: string) => new URLSearchParams(query);
 describe("People table URL state", () => {
   it("Given no query, Then All everywhere, page 1 of 50, newest first", () => {
     const view = readPeopleView(params(""));
-    expect(view).toEqual({ query: "", plan: "all", consent: "all", role: "all", activity: "all", size: 50, page: 1 });
+    expect(view).toEqual({ query: "", plan: "all", source: "all", consent: "all", role: "all", activity: "all", size: 50, page: 1 });
     expect(peopleRequest(view).toString()).toBe("size=50&offset=0");
   });
 
   it("Given plan, consent, role, search and page 3, Then every API parameter with the page offset", () => {
     const view = readPeopleView(params("q=%20an%20&plan=lifetime&consent=no&role=ADMIN&page=3"));
     expect(view).toMatchObject({ query: " an ", plan: "lifetime", consent: "no", role: "ADMIN", page: 3 });
-    expect(Object.fromEntries(peopleRequest(view))).toEqual({ query: "an", plan: "lifetime", consent: "no", role: "ADMIN", size: "50", offset: "100" });
+    expect(Object.fromEntries(peopleRequest(view))).toEqual({ query: "an", plan: "LIFETIME", consent: "no", role: "ADMIN", size: "50", offset: "100" });
   });
 
   it("Given role=staff (old Staff tab), Then the admins filter instead of a role key", () => {
@@ -21,10 +21,23 @@ describe("People table URL state", () => {
     expect(peopleRequest(readPeopleView(params("role=staff"))).has("role")).toBe(false);
   });
 
-  it("Given plan=paid or plan=gifted, Then the same plan is sent to the API (filtered server-side)", () => {
-    expect(peopleRequest(readPeopleView(params("plan=paid"))).get("plan")).toBe("paid");
-    expect(peopleRequest(readPeopleView(params("plan=gifted&page=2"))).get("plan")).toBe("gifted");
-    expect(peopleRequest(readPeopleView(params("plan=gifted&page=2"))).get("offset")).toBe("50");
+  it("Given each plan, Then the API gets its own value (active = any plan, pro = Pro running today)", () => {
+    const sent = (plan: string) => peopleRequest(readPeopleView(params(`plan=${plan}`))).get("plan");
+    expect(["active", "max", "pro", "lifetime", "notebook", "free"].map(sent)).toEqual(["PRO", "MAX", "PRO_TIER", "LIFETIME", "NOTEBOOK", "FREE"]);
+    expect(peopleRequest(readPeopleView(params("plan=all"))).has("plan")).toBe(false);
+  });
+
+  it("Given a source, alone or with a plan, Then source is sent upper-case next to the plan", () => {
+    expect(Object.fromEntries(peopleRequest(readPeopleView(params("plan=max&source=paid&page=2"))))).toEqual({ plan: "MAX", source: "PAID", size: "50", offset: "50" });
+    expect(peopleRequest(readPeopleView(params("source=earned"))).get("source")).toBe("EARNED");
+    expect(readPeopleView(params("source=vip")).source).toBe("all");
+  });
+
+  it("Given an old link ?plan=paid or ?plan=gifted, Then it becomes the source filter with any plan", () => {
+    expect(readPeopleView(params("plan=paid"))).toMatchObject({ plan: "all", source: "paid" });
+    const gifted = peopleRequest(readPeopleView(params("plan=gifted&page=2")));
+    expect(Object.fromEntries(gifted)).toEqual({ source: "GIFTED", size: "50", offset: "50" });
+    expect(readPeopleView(params("plan=paid&source=earned")).source).toBe("earned");
   });
 
   it("Given activity=online, Then only people online now are asked for (API sorts most recent first)", () => {
@@ -35,7 +48,7 @@ describe("People table URL state", () => {
   });
 
   it("Given unknown values from a hand-typed link, Then they fall back to All", () => {
-    expect(readPeopleView(params("plan=gold&consent=maybe&activity=away&page=-2&size=7"))).toMatchObject({ plan: "all", consent: "all", activity: "all", page: 1, size: 50 });
+    expect(readPeopleView(params("plan=gold&consent=maybe&activity=away&page=-2&size=7"))).toMatchObject({ plan: "all", source: "all", consent: "all", activity: "all", page: 1, size: 50 });
   });
 });
 

@@ -75,8 +75,8 @@ public class PersonDetailRepository {
 				       (select max(a.at) from audit_log a where a.target = :target and a.action = 'impersonation.start') as last_impersonated_at,
 				       up.last_seen_at as presence_at, """ + PeopleRepository.ONLINE + " as online,\n" + """
 				       coalesce(p.active, false) as pro_active, p.expires_at as pro_expires_at,
-				       p.primary_source as pro_primary_source, p.paid as pro_paid,
-				""" + PeopleRepository.PRO_SOURCE + """
+				       p.primary_source as pro_primary_source, p.paid as pro_paid, p.tier as pro_tier,
+				       """ + PeopleRepository.TIER_EXPIRES + " as pro_tier_expires_at,\n" + PeopleRepository.PRO_SOURCE + """
 				from app_user u join role r on r.id = u.role_id
 				""" + PeopleRepository.LIVE_PRO + """
 				left join entitlement ce on ce.id = p.current_id
@@ -95,7 +95,9 @@ public class PersonDetailRepository {
 				Instant seen = rs.wasNull() ? null : Instant.ofEpochMilli(lastSeen);
 				Person.Pro pro = rs.getBoolean("pro_active")
 						? new Person.Pro(rs.getString("pro_source"), instant(rs, "pro_expires_at"),
-								rs.getString("pro_primary_source"), rs.getBoolean("pro_paid"))
+								rs.getString("pro_primary_source"), rs.getBoolean("pro_paid"),
+								rs.getString("pro_tier") == null ? "PRO" : rs.getString("pro_tier"),
+								instant(rs, "pro_tier_expires_at"))
 						: null;
 				String source = rs.getString("signup_source");
 				return new Account(rs.getLong("id"), rs.getString("email"), rs.getString("name"),
