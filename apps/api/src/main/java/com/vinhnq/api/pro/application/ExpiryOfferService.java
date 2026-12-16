@@ -33,6 +33,18 @@ public class ExpiryOfferService {
 	}
 
 	/**
+	 * The end of this member's free Pro while it still runs and they never paid (granted, invite, gift code, referral,
+	 * contribution); empty when they paid once, have no free Pro, or have it without an end. The Today card offers
+	 * them the site's running deal to keep Pro, stacked after the free time (16/12/2026).
+	 */
+	@Transactional(readOnly = true)
+	public Optional<Instant> giftedUntil(long userId) {
+		ExpiryOffer.Facts facts = offers.facts(userId);
+		Instant end = facts.freeEnd();
+		return !facts.everPaid() && end != null && clock.instant().isBefore(end) ? Optional.of(end) : Optional.empty();
+	}
+
+	/**
 	 * The offer price of {@code plan} for this member at {@code now}, null when the offer does not apply. Called by
 	 * checkout inside the order transaction (the member's lock is held).
 	 */

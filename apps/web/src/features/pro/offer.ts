@@ -18,8 +18,9 @@ export type LaunchOffer = {
   // Server đã xét: người này từng dùng thử Pro hoặc gặp khung khoá, chưa có Pro, chưa đóng thẻ của ưu đãi này.
   card: boolean;
   // Ưu đãi riêng khi Pro dùng thử hết hạn (khoá expiry:...): REMINDER khi Pro còn chạy tới proEndsAt, OFFER trong 48 giờ sau.
-  // null = ưu đãi chung của site (API cũ cũng vậy).
-  stage?: "REMINDER" | "OFFER" | null;
+  // GIFTED (16/12/2026): ưu đãi chung của site cho người đang có Pro tặng chưa từng trả phí (khoá gifted:...), proEndsAt = ngày
+  // hết Pro tặng; mua bây giờ thì phần trả phí cộng nối sau Pro tặng. null = ưu đãi chung của site (API cũ cũng vậy).
+  stage?: "REMINDER" | "OFFER" | "GIFTED" | null;
   proEndsAt?: string | null;
 };
 
@@ -40,7 +41,7 @@ export function parseOffer(value: unknown): LaunchOffer | null {
     endsAt: typeof o.endsAt === "string" ? o.endsAt : null,
     daysLeft: typeof o.daysLeft === "number" ? o.daysLeft : null,
     card: o.card === true,
-    stage: o.stage === "REMINDER" || o.stage === "OFFER" ? o.stage : null,
+    stage: o.stage === "REMINDER" || o.stage === "OFFER" || o.stage === "GIFTED" ? o.stage : null,
     proEndsAt: typeof o.proEndsAt === "string" ? o.proEndsAt : null,
   };
 }
@@ -63,6 +64,9 @@ const copy = {
     see: "Xem gói",
     dismiss: "Ẩn ưu đãi này",
     lockLine: (price: string, plan: string, days: number) => `${price} / ${plan}, còn ${days} ngày`,
+    giftedTitle: (date: string) => `Pro được tặng của bạn dùng tới ${date}`,
+    giftedBody: (plan: string, price: string, regular: string, days: string | null) => `Giữ tiếp ${plan} với ${price} (giá thường ${regular})${days ? `, ${days}` : ""}. Mua bây giờ thì thời gian trả phí được cộng nối sau phần Pro tặng, không mất ngày nào.`,
+    keep: "Giữ Pro",
   },
   en: {
     plan: (offer: LaunchOffer) => (offer.lifetime ? "lifetime Pro" : (offer.days ?? 0) > 0 ? `${offer.days} days of Pro` : `${offer.months} months of Pro`),
@@ -74,6 +78,9 @@ const copy = {
     see: "See plans",
     dismiss: "Hide this offer",
     lockLine: (price: string, plan: string, days: number) => `${price} for ${plan}, ${days === 1 ? "last day" : `${days} days left`}`,
+    giftedTitle: (date: string) => `Your gifted Pro runs until ${date}`,
+    giftedBody: (plan: string, price: string, regular: string, days: string | null) => `Keep ${plan} for ${price} (regular ${regular})${days ? `, ${days}` : ""}. Buy now and the paid time starts right after your gifted Pro, no days lost.`,
+    keep: "Keep Pro",
   },
 };
 
@@ -89,6 +96,21 @@ export function offerCopy(locale: Locale, offer: LaunchOffer) {
     title: text.title(formatVnd(offer.priceVnd), text.plan(offer), days),
     body: text.body,
     detail: offer.code ? text.code(offer.code, formatVnd(offer.regularVnd)) : text.regular(formatVnd(offer.regularVnd)),
+  };
+}
+
+// Thẻ GIFTED: "Pro được tặng của bạn dùng tới 08/01" + giá giữ tiếp, số ngày còn của ưu đãi, câu cộng nối. Nút tới trang
+// thanh toán đúng gói, kèm mã của ưu đãi (nếu có) để giá khớp thẻ.
+export function giftedCopy(locale: Locale, offer: LaunchOffer, giftEnd: string) {
+  const text = copy[locale];
+  const days = offer.daysLeft != null && offer.daysLeft > 0 ? text.days(offer.daysLeft) : null;
+  const query = new URLSearchParams({ plan: offer.planCode });
+  if (offer.code) query.set("voucher", offer.code);
+  return {
+    title: text.giftedTitle(giftEnd),
+    body: text.giftedBody(text.plan(offer), formatVnd(offer.priceVnd), formatVnd(offer.regularVnd), days),
+    action: text.keep,
+    href: `/me/pro/?${query.toString()}`,
   };
 }
 

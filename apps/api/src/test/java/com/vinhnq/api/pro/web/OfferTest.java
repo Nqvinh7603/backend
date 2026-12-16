@@ -83,6 +83,49 @@ class OfferTest extends ProSupport {
 		getAs(pro, "/api/pro/offer").andExpect(status().isNoContent());
 	}
 
+	/**
+	 * Given a never-paying member on admin-granted Pro that ends in 20 days, when asking for the offer, then the site
+	 * offer comes back as stage GIFTED with the end of their free Pro and its own key, the card shows without a trial
+	 * or a lock (16/12/2026: keep Pro before PRO59K ends, paid time stacks after the gift), the X hides it, and the
+	 * member can order the plan at the voucher price.
+	 */
+	@Test
+	void givenNeverPaidMemberOnGiftedProWithAnEnd_whenAskingForTheOffer_thenSiteOfferAsGifted_andOrderable() throws Exception {
+		AppUser member = existingUser();
+		Instant giftEnds = Instant.now().plus(java.time.Duration.ofDays(20)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+		grant(member, giftEnds);
+
+		getAs(member, "/api/pro/offer").andExpect(status().isOk())
+			.andExpect(jsonPath("$.key").value("gifted:voucher:" + code))
+			.andExpect(jsonPath("$.stage").value("GIFTED"))
+			.andExpect(jsonPath("$.proEndsAt").value(giftEnds.toString()))
+			.andExpect(jsonPath("$.code").value(code))
+			.andExpect(jsonPath("$.priceVnd").value(39000))
+			.andExpect(jsonPath("$.daysLeft").value(5))
+			.andExpect(jsonPath("$.card").value(true));
+
+		postJson(member, "/api/pro/offer/dismiss", "{\"key\":\"gifted:voucher:" + code + "\"}").andExpect(status().isNoContent());
+		getAs(member, "/api/pro/offer").andExpect(jsonPath("$.card").value(false));
+
+		postJson(member, "/api/pro/orders", "{\"plan\":\"PRO_3M\",\"voucher\":\"" + code + "\"}")
+			.andExpect(status().isCreated())
+			.andExpect(jsonPath("$.amountVnd").value(39000));
+	}
+
+	/** Given gifted Pro but a payment once, or gifted Pro without an end, when asking for the offer, then nothing. */
+	@Test
+	void givenGiftedProAfterAPayment_orGiftedProWithoutEnd_whenAskingForTheOffer_thenNothing() throws Exception {
+		AppUser paidOnce = existingUser();
+		grant(paidOnce, Instant.now().plus(java.time.Duration.ofDays(20)));
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) values (?, 'PAYMENT', now() - interval '100 days', now() - interval '10 days')",
+				paidOnce.id());
+		getAs(paidOnce, "/api/pro/offer").andExpect(status().isNoContent());
+
+		AppUser forever = existingUser();
+		grant(forever, null);
+		getAs(forever, "/api/pro/offer").andExpect(status().isNoContent());
+	}
+
 	@Test
 	void givenExpiredVoucherAndNoPromo_whenAskingForTheOffer_thenNothing() throws Exception {
 		jdbc.update("update pro_voucher set ends_at = now() - interval '1 minute' where code = ?", code);
