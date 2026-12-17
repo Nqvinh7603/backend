@@ -4,7 +4,7 @@ description: "Tests that pass and fail with no code change make the whole team s
 date: 2026-12-14
 area: devops-tooling
 level: mid
-access: free
+access: pro
 kind: practice
 series: backend-advanced
 tags: [automation-test, selenium, flaky-test, wait, ci]
