@@ -4,7 +4,7 @@ description: "Test lúc xanh lúc đỏ dù code không đổi làm cả đội 
 date: 2026-12-14
 area: devops-tooling
 level: mid
-access: free
+access: pro
 kind: practice
 series: backend-advanced
 tags: [automation-test, selenium, flaky-test, wait, ci]
