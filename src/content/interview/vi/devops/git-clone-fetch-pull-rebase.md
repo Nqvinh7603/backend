@@ -1,7 +1,7 @@
 ---
 title: "git clone, fetch, pull và pull --rebase khác nhau thế nào?"
 level: junior
-access: free
+access: pro
 order: 120
 subtopic: git
 tags: [git, fetch, pull, rebase]

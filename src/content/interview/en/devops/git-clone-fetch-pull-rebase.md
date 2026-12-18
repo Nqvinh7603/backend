@@ -1,7 +1,7 @@
 ---
 title: "How do git clone, fetch, pull and pull --rebase differ?"
 level: junior
-access: free
+access: pro
 order: 120
 subtopic: git
 tags: [git, fetch, pull, rebase]
