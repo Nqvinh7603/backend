@@ -5,11 +5,17 @@ import java.time.ZoneId;
 
 /**
  * At most {@link #PER_MONTH} marketing mails (newsletter, re-engagement, offers) per member per calendar month,
- * Vietnam time: the promise made where consent is asked ("Tối đa 2 email/tháng").
+ * Vietnam time: the promise made where consent is asked ("ưu đãi tối đa 2 email/tháng").
+ * <p>
+ * Launch announcements ({@link #UNCAPPED_KIND}) are outside the cap: owner decision 18/12/2026, something new ships
+ * and every member who did not opt out hears about it. They neither wait on the cap nor count toward it.
  */
 public final class MarketingCap {
 
 	public static final int PER_MONTH = 2;
+
+	/** The {@code marketing_send.kind} of launch announcements, which the cap does not apply to. */
+	public static final String UNCAPPED_KIND = "announcement";
 
 	public static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 

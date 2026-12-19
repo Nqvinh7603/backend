@@ -1,5 +1,6 @@
 package com.vinhnq.api.newsletter.persistence;
 
+import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.newsletter.domain.AnnouncedPost;
 import com.vinhnq.api.newsletter.domain.CampaignAudience;
 import com.vinhnq.api.newsletter.domain.CampaignContent;
@@ -43,7 +44,8 @@ public class MailCampaignRepository {
 	/**
 	 * The fixed rule every campaign recipient meets: active, proven email, never opted out. Owner decision 16/12/2026:
 	 * campaigns go to every member who did not say no (before: only members who gave consent, 14 of 188); the
-	 * one-click unsubscribe in every mail, the monthly marketing cap per member and the bulk daily cap stay.
+	 * one-click unsubscribe in every mail, the monthly marketing cap per member (not for launch announcements, 18/12)
+	 * and the bulk daily cap stay.
 	 */
 	static final String BASE_AUDIENCE = """
 			u.status = 'ACTIVE' and u.email is not null
@@ -230,10 +232,13 @@ public class MailCampaignRepository {
 		Map<String, Object> params = new HashMap<>();
 		params.put("monthStart", Timestamp.from(monthStart));
 		params.put("cap", cap);
+		params.put("uncapped", MarketingCap.UNCAPPED_KIND);
+		params.put("capped", !MarketingCap.UNCAPPED_KIND.equals(type.capKind()));
 		return jdbc.sql("""
 				select count(*) as n,
-				       count(*) filter (where (select count(*) from marketing_send m
-				                               where m.user_id = u.id and m.queued_at >= :monthStart) >= :cap) as over
+				       count(*) filter (where :capped and (select count(*) from marketing_send m
+				                               where m.user_id = u.id and m.queued_at >= :monthStart
+				                                 and m.kind <> :uncapped) >= :cap) as over
 				from app_user u where
 				""" + where(type, audience, params))
 			.params(params)
