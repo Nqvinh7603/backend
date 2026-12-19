@@ -2,7 +2,8 @@ package com.vinhnq.api.newsletter.domain;
 
 /**
  * What a campaign announces. {@link #mailKind()} is the outbox kind, {@link #capKind()} the {@code marketing_send}
- * kind (every type counts toward the monthly marketing cap).
+ * kind. Posts and offers count toward the monthly marketing
+ * cap; announcements do not (owner, 18/12/2026: a launch reaches every member who did not opt out).
  */
 public enum CampaignType {
 

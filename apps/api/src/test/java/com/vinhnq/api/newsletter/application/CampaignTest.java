@@ -104,7 +104,7 @@ class CampaignTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenMemberAtTheMonthlyMarketingCap_whenAnnouncementIsSent_thenTheyAreSkippedAndCountedOverCap() {
+	void givenMemberAtTheMonthlyMarketingCap_whenAnnouncementIsSent_thenTheyStillGetIt_andItDoesNotUseTheCap() {
 		AppUser fresh = consented("vi");
 		AppUser capped = consented("vi");
 		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'newsletter'), (?, 'offer')", capped.id(),
@@ -114,12 +114,15 @@ class CampaignTest extends IntegrationTestSupport {
 
 		MailCampaign.AudienceCount count = campaigns.count(CampaignType.ANNOUNCEMENT, CampaignAudience.EVERYONE);
 		assertThat(count.recipients()).isEqualTo(2);
-		assertThat(count.overCap()).isEqualTo(1);
-		assertThat(campaigns.sendNow(owner, draft.id()).recipients()).isEqualTo(1);
+		assertThat(count.overCap()).isZero();
+		assertThat(campaigns.sendNow(owner, draft.id()).recipients()).isEqualTo(2);
 
 		deliverMail();
 		assertThat(mailbox.sentTo(fresh.email())).hasSize(1);
-		assertThat(mailbox.sentTo(capped.email())).isEmpty();
+		assertThat(mailbox.sentTo(capped.email())).hasSize(1);
+		// The announcement did not use a slot: the fresh member can still get two offers this month, the capped one none.
+		MailCampaign.AudienceCount offers = campaigns.count(CampaignType.OFFER, CampaignAudience.EVERYONE);
+		assertThat(offers.overCap()).isEqualTo(1);
 	}
 
 	@Test

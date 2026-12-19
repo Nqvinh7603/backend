@@ -1,5 +1,6 @@
 package com.vinhnq.api.mail.persistence;
 
+import com.vinhnq.api.mail.domain.MarketingCap;
 import java.sql.Timestamp;
 import java.time.Instant;
 import lombok.AccessLevel;
@@ -28,8 +29,11 @@ public class MarketingSendRepository {
 		return jdbc.sql("""
 				insert into marketing_send (user_id, kind, campaign_id)
 				select :u, :kind, :campaign
-				where (select count(*) from marketing_send where user_id = :u and queued_at >= :since) < :cap
+				where :kind = :uncapped
+				   or (select count(*) from marketing_send
+				       where user_id = :u and queued_at >= :since and kind <> :uncapped) < :cap
 				""")
+			.param("uncapped", MarketingCap.UNCAPPED_KIND)
 			.param("u", userId)
 			.param("kind", kind)
 			.param("campaign", campaignId, java.sql.Types.BIGINT)
@@ -39,7 +43,10 @@ public class MarketingSendRepository {
 	}
 
 	public long countSince(long userId, Instant since) {
-		return jdbc.sql("select count(*) from marketing_send where user_id = :u and queued_at >= :since")
+		return jdbc.sql("""
+				select count(*) from marketing_send where user_id = :u and queued_at >= :since and kind <> :uncapped
+				""")
+			.param("uncapped", MarketingCap.UNCAPPED_KIND)
 			.param("u", userId)
 			.param("since", Timestamp.from(since))
 			.query(Long.class)
