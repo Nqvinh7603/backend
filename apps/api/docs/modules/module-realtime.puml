@@ -28,8 +28,8 @@ System_Boundary("ApiApplication_boundary", "ApiApplication", $tags="") {
 Rel(ApiApplication.ApiApplication.Invite, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Pro, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
-Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Pro, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Invite, "listens to", $techn="", $tags="", $link="")
+Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Pro, "listens to", $techn="", $tags="", $link="")
 Rel(ApiApplication.ApiApplication.Realtime, ApiApplication.ApiApplication.Shared, "uses", $techn="", $tags="", $link="")
 
 SHOW_LEGEND(true)
