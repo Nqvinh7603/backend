@@ -7,8 +7,6 @@ import { BandPanel, BandPulse, BandRow, BandStat, BandStats, BandTitle, HubBand 
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
-import { communityStrings } from "@/features/community/community";
-import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { paidThisWeekLine } from "./checkout-hints";
@@ -33,7 +31,6 @@ type Row = { label: string; hint?: string; cells: Cell[] };
 type Group = { title: string; rows: Row[] };
 
 function strings(locale: Locale, free: number, pro: number) {
-  const community = communityStrings(locale);
   return locale === "vi"
     ? {
         tiers: {
@@ -340,7 +337,6 @@ const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 export function PlansCompare({ locale, title, lead, free, pro, initialPlans, proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; initialPlans: ProPlan[] | null; proof?: SiteProof | null; samples?: ProSample[] }) {
   const t = strings(locale, free, pro);
   const shared = proStrings(locale);
-  const community = communityStrings(locale);
   const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
   const { plans, paidThisWeek } = usePlans(locale, initialPlans);
@@ -594,12 +590,6 @@ export function PlansCompare({ locale, title, lead, free, pro, initialPlans, pro
           <Link href={`${localePath(locale, CHECKOUT)}#pro-request`} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
             {t.requestAction}
           </Link>
-        </p>
-        <p className="mt-2 text-ui text-muted-foreground">
-          {community.proInvite}{" "}
-          <CommunityLink surface="pro" newTabLabel={community.newTab} className="font-semibold text-primary underline-offset-4 hover:underline">
-            {community.join}
-          </CommunityLink>
         </p>
       </section>
     </div>
