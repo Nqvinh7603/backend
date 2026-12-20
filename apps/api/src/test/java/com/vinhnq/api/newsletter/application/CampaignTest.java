@@ -104,6 +104,53 @@ class CampaignTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenMembersWithOrders_whenAudienceIsUnpaidOrder_thenOnlyThoseWhoLeftARecentOrderUnpaidAreCounted() {
+		AppUser expired = consented("vi");
+		AppUser cancelled = consented("vi");
+		AppUser paidLater = consented("vi");
+		AppUser oldOrder = consented("vi");
+		consented("vi"); // never ordered
+		Instant now = Instant.now();
+		order(expired, "EXPIRED", now.minus(Duration.ofDays(2)));
+		order(cancelled, "CANCELLED", now.minus(Duration.ofDays(5)));
+		order(paidLater, "EXPIRED", now.minus(Duration.ofDays(3)));
+		order(paidLater, "CONFIRMED", now.minus(Duration.ofDays(1)));
+		order(oldOrder, "EXPIRED", now.minus(Duration.ofDays(CampaignAudience.UNPAID_ORDER_DAYS + 5)));
+
+		MailCampaign draft = campaigns.create(owner, CampaignType.OFFER, "Đơn dở", offer(),
+				new CampaignAudience("FREE", false, null, true));
+
+		assertThat(draft.audience().unpaidOrder()).isTrue();
+		MailCampaign sent = campaigns.sendNow(owner, draft.id());
+		assertThat(sent.recipients()).isEqualTo(2);
+		deliverMail();
+		assertThat(mailbox.sentTo(expired.email())).isNotEmpty();
+		assertThat(mailbox.sentTo(cancelled.email())).isNotEmpty();
+		for (AppUser other : List.of(paidLater, oldOrder)) {
+			assertThat(mailbox.sentTo(other.email())).isEmpty();
+		}
+	}
+
+	private static String orderCode() {
+		String alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+		java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
+		StringBuilder code = new StringBuilder("SR");
+		for (int i = 0; i < 5; i++) {
+			code.append(alphabet.charAt(random.nextInt(alphabet.length())));
+		}
+		return code.toString();
+	}
+
+	private void order(AppUser who, String status, Instant createdAt) {
+		jdbc.update("""
+				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, status, created_at,
+				    expires_at)
+				values (?, ?, 'PRO_3M', 59000, 109000, 3, ?, ?, ?)""",
+				orderCode(), who.id(),
+				status, java.sql.Timestamp.from(createdAt), java.sql.Timestamp.from(createdAt.plusSeconds(86_400)));
+	}
+
+	@Test
 	void givenMemberAtTheMonthlyMarketingCap_whenAnnouncementIsSent_thenTheyStillGetIt_andItDoesNotUseTheCap() {
 		AppUser fresh = consented("vi");
 		AppUser capped = consented("vi");

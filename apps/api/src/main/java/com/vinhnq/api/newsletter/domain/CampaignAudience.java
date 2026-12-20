@@ -10,12 +10,16 @@ import java.util.Set;
  * @param plan ALL, FREE (no Pro now) or PRO; an {@link CampaignType#OFFER} is always FREE
  * @param triedPro only members who used a Pro trial or were shown a Pro lock
  * @param signedUpWithinDays only accounts created in the last N days (1–365), or null for any
+ * @param unpaidOrder only members whose Pro order of the last {@value #UNPAID_ORDER_DAYS} days expired or was cancelled
+ *     and who have not paid for one since
  */
-public record CampaignAudience(String plan, boolean triedPro, Integer signedUpWithinDays) {
+public record CampaignAudience(String plan, boolean triedPro, Integer signedUpWithinDays, boolean unpaidOrder) {
+
+	public static final int UNPAID_ORDER_DAYS = 30;
 
 	private static final Set<String> PLANS = Set.of("ALL", "FREE", "PRO");
 
-	public static final CampaignAudience EVERYONE = new CampaignAudience("ALL", false, null);
+	public static final CampaignAudience EVERYONE = new CampaignAudience("ALL", false, null, false);
 
 	public CampaignAudience {
 		plan = plan == null ? "ALL" : plan.toUpperCase(java.util.Locale.ROOT);
@@ -27,10 +31,14 @@ public record CampaignAudience(String plan, boolean triedPro, Integer signedUpWi
 		}
 	}
 
+	public CampaignAudience(String plan, boolean triedPro, Integer signedUpWithinDays) {
+		this(plan, triedPro, signedUpWithinDays, false);
+	}
+
 	/** The audience as sent for {@code type}: an offer never reaches Pro members. */
 	public CampaignAudience forType(CampaignType type) {
 		return type == CampaignType.OFFER && !"FREE".equals(plan) ? new CampaignAudience("FREE", triedPro,
-				signedUpWithinDays) : this;
+				signedUpWithinDays, unpaidOrder) : this;
 	}
 
 }

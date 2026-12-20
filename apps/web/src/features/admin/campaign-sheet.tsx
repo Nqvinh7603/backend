@@ -217,6 +217,10 @@ function Editor({ locale, t, posts, canManage, initial, onChanged }: { locale: L
             <Checkbox id="campaign-tried" checked={audience.triedPro} onCheckedChange={(value) => set({ audience: { ...draft.audience, triedPro: value === true } })} className="mt-0.5" />
             <Label htmlFor="campaign-tried" className="text-ui font-normal">{t.sheet.triedPro}</Label>
           </div>
+          <div className="flex items-start gap-2">
+            <Checkbox id="campaign-unpaid" checked={audience.unpaidOrder === true} onCheckedChange={(value) => set({ audience: { ...draft.audience, unpaidOrder: value === true } })} className="mt-0.5" />
+            <Label htmlFor="campaign-unpaid" className="text-ui font-normal">{t.sheet.unpaidOrder}</Label>
+          </div>
           <div className="border border-border bg-muted/40 px-4 py-3" aria-live="polite">
             <p className="text-item text-foreground tabular-nums">{count ? t.sheet.count(number.format(count.recipients - count.overCap)) : t.sheet.counting}</p>
             {count && count.overCap > 0 && <p className="mt-1 text-meta text-muted-foreground">{t.sheet.overCap(number.format(count.overCap))}</p>}
@@ -592,6 +596,7 @@ function audienceLabel(t: CampaignStrings, audience: CampaignAudience) {
   const parts = [t.sheet.plans[audience.plan]];
   if (audience.signedUpWithinDays) parts.push(t.sheet.signupDays(audience.signedUpWithinDays));
   if (audience.triedPro) parts.push(t.sheet.triedPro);
+  if (audience.unpaidOrder) parts.push(t.sheet.unpaidOrder);
   return parts.join("; ");
 }
 
