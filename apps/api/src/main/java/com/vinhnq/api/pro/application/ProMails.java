@@ -18,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,6 +35,8 @@ class ProMails {
 	private final MailService mail;
 
 	private final MailComposer composer;
+
+	private final OfferService offers;
 
 	private final ProProperties properties;
 
@@ -223,15 +226,18 @@ class ProMails {
 	 */
 	void orderReminder(AppUser user, PaymentOrder order, Plan plan, boolean claimed) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
-		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
-		List<String> details = new ArrayList<>(List.of(composer.text("orderReminder.plan", locale, planName),
-				composer.text("orderReminder.amount", locale, vnd(order.amountVnd())),
-				composer.text("orderReminder.memo", locale, order.code())));
+		Optional<String> runningVoucher = offers.advertised()
+			.flatMap(o -> Optional.ofNullable(o.code()).filter(code -> !code.isBlank()));
+		String checkout = OrderReminderCheckout.path(order, runningVoucher);
+		List<String> details = new ArrayList<>();
+		if (OrderReminderCheckout.suggestLighterPro3m(order)) {
+			details.add(composer.text("orderReminder.lighterPro3m", locale));
+		}
 		if (!claimed) {
 			details.add(composer.text("orderReminder.fast", locale, unlocks(locale, order)));
 		}
 		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_REMINDER, claimed ? "orderReminderClaimed" : "orderReminder",
-				locale, user.email(), user.name(), "/me/pro/", details, order.code(),
+				locale, user.email(), user.name(), checkout, details, order.code(),
 				TIME.format(order.expiresAt().atZone(zone()))));
 	}
 
@@ -255,8 +261,11 @@ class ProMails {
 		String name = user.name() == null || user.name().isBlank() ? composer.text("greeting.fallback", locale)
 				: user.name().strip();
 		List<String> lines = offer ? List.of(composer.text("orderNudge.offer", locale)) : List.of();
-		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_NUDGE, "orderNudge", locale, user.email(), null,
-				"/me/pro/?plan=" + order.planCode(), lines, name, planName, composer.vnd(locale, order.amountVnd())));
+		Optional<String> runningVoucher = offers.advertised()
+			.flatMap(o -> Optional.ofNullable(o.code()).filter(code -> !code.isBlank()));
+		String checkout = OrderReminderCheckout.path(order, runningVoucher);
+		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_NUDGE, "orderNudge", locale, user.email(), null, checkout, lines,
+				name, planName, composer.vnd(locale, order.amountVnd())));
 	}
 
 	private String period(MailLocale locale, Instant expiresAt) {

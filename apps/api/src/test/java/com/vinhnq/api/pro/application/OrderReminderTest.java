@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Reminders for unpaid orders whose QR was shown (13/12/2026: reminder 1 about 1 hour after the QR, reminder 2 about 4
- * hours before expiry, at most two per order). Every run gets an explicit time (the test clock); orders and funnel
+ * One reminder for unpaid orders whose QR was shown (20/12/2026: about an hour after the order was created). Every run
+ * gets an explicit time (the test clock); orders and funnel
  * events are written with timestamps in 2030+, each test in its own month, so orders left by other tests never qualify.
  * Runs pass a provider allowance explicitly: the shared test database has sent far more than Resend's 100 a day.
  */
@@ -62,90 +62,77 @@ class OrderReminderTest extends IntegrationTestSupport {
 			.isAnnotationPresent(org.springframework.transaction.annotation.Transactional.class)).isTrue();
 	}
 
-	// --- schedule: 1 hour, 20 hours, max 2 --------------------------------------------------------------------
+	// --- schedule: one mail, 1 hour after the order was created --------------------------------------------
 
 	@Test
-	void givenQrShown_whenAnHourPassed_thenReminderOne_withPlanAmountMemoButtonFastLineAndContact() {
-		// Given an order whose QR was shown at 14:01
+	void givenUnpaidOrderCreated61MinAgoWithQrSeen_thenOneFollowUpWithPlanAndVoucherLink() {
 		AppUser buyer = existingUser();
 		Order order = order(buyer, at(0, 14, 0), at(1, 14, 0), "PENDING");
+		jdbc.update("update payment_order set voucher_code = 'RAMAT' where id = ?", order.id);
 		funnel(buyer, "checkout_qr_shown", "pro_3m", at(0, 14, 1));
 
-		// When the job runs before and after 15:01
-		assertThat(run(at(0, 14, 50))).as("less than an hour after the QR").isZero();
+		assertThat(run(at(0, 14, 50))).as("less than an hour after the order").isZero();
 		assertThat(run(at(0, 15, 1))).isEqualTo(1);
-		assertThat(run(at(0, 15, 11))).as("idempotent").isZero();
+		assertThat(run(at(0, 15, 11))).as("already followed up").isZero();
 
-		// Then one mail with the order's facts and a button back to the same QR
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
 		assertThat(mailbox.sentTo(buyer.email())).hasSize(1);
-		assertThat(mail.subject()).isEqualTo("Đơn " + order.code + " sẽ hết hạn lúc 14:00 "
-				+ day.plusDays(1).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM")));
-		assertThat(mail.html()).contains("Gói: Pro 3 tháng")
-			.contains("Số tiền: 39.000 VND")
-			.contains("Nội dung chuyển khoản: " + order.code)
-			.contains("cùng nội dung chuyển khoản và cùng số tiền")
+		assertThat(mail.subject()).isEqualTo("Đơn " + order.code + " vẫn chờ thanh toán");
+		assertThat(mail.html()).contains("Quay lại thanh toán")
+			.contains("plan=PRO_3M")
+			.contains("voucher=RAMAT")
 			.contains("Pro mở ngay khi tiền về, thường dưới 1 phút.")
-			.contains("Mở lại mã QR")
-			.contains("/me/pro/")
-			.contains("contact@steelreed.com")
-			.doesNotContain("giảm giá")
-			.doesNotContain("ưu đãi");
+			.contains("contact@steelreed.com");
 		assertThat(seqs(order)).containsExactly(1);
 		snapshot("order-reminder.vi", mail);
-		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ?", Integer.class,
-				buyer.id())).as("transactional: leaves the marketing cap alone").isZero();
 	}
 
 	@Test
-	void givenReminderOneSent_whenFourHoursBeforeExpiry_thenReminderTwo_andNeverAThird() {
-		// Given a 24-hour order (14:00 → 14:00) whose QR was shown and reminder 1 went out
+	void givenQrNeverSeen_whenOrderIsDue_thenNoFollowUp() {
 		AppUser buyer = existingUser();
-		Order order = order(buyer, at(0, 14, 0), at(1, 14, 0), "PENDING");
-		funnel(buyer, "checkout_qr_shown", "pro_3m", at(0, 14, 1));
-		assertThat(run(at(0, 15, 5))).isEqualTo(1);
-
-		// When the job runs through the next day
-		assertThat(run(at(1, 9, 50))).as("before hour 20").isZero();
-		assertThat(run(at(1, 10, 0))).as("hour 20 = 4 hours before expiry").isEqualTo(1);
-		assertThat(run(at(1, 10, 10))).isZero();
-		assertThat(run(at(1, 12, 0))).isZero();
-		assertThat(run(at(1, 13, 50))).isZero();
-
-		// Then exactly two reminders
-		assertThat(seqs(order)).containsExactly(1, 2);
+		order(buyer, at(0, 14, 0), at(1, 14, 0), "PENDING");
+		funnel(buyer, "checkout_opened", "", at(0, 14, 0));
+		assertThat(run(at(0, 15, 1))).isZero();
 		deliverMail();
-		assertThat(mailbox.sentTo(buyer.email())).hasSize(2);
+		assertThat(mailbox.sentTo(buyer.email())).isEmpty();
 	}
 
 	@Test
-	void givenReminderOneMissed_whenHourTwenty_thenOnlyReminderTwo() {
-		// Given a QR shown at 14:01 and no run in the hour after 15:01
+	void givenPaidSince_whenDue_thenNoFollowUp() {
+		AppUser buyer = existingUser();
+		Order open = qrOrder(buyer);
+		Order paid = order(buyer, at(0, 14, 10), at(1, 14, 10), "EXPIRED");
+		jdbc.update("update payment_order set status = 'CONFIRMED', confirmed_at = ? where id = ?", ts(at(0, 14, 40)),
+				paid.id);
+		assertThat(run(at(0, 15, 1))).isZero();
+		assertThat(seqs(open)).isEmpty();
+	}
+
+	@Test
+	void givenOrderAtLeast99k_whenDue_thenCheckoutLinkUsesPro3m() {
 		AppUser buyer = existingUser();
 		Order order = order(buyer, at(0, 14, 0), at(1, 14, 0), "PENDING");
-		funnel(buyer, "checkout_qr_shown", "pro_3m", at(0, 14, 1));
-		assertThat(run(at(0, 16, 30))).as("reminder 1 grace is one hour").isZero();
+		jdbc.update(
+				"update payment_order set plan_code = 'PRO_12M', amount_vnd = 199000, regular_vnd = 199000, months = 12 where id = ?",
+				order.id);
+		funnel(buyer, "checkout_qr_shown", "pro_12m", at(0, 14, 1));
 
-		// When hour 20 comes
-		assertThat(run(at(1, 10, 0))).isEqualTo(1);
+		assertThat(run(at(0, 15, 1))).isEqualTo(1);
 
-		// Then reminder 2 is the only one, and it is the last
-		assertThat(seqs(order)).containsExactly(2);
-		assertThat(run(at(1, 10, 30))).isZero();
+		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
+		assertThat(mail.html()).contains("/me/pro/?plan=PRO_3M")
+			.contains("Gói Pro 3 tháng là lựa chọn nhẹ hơn");
 	}
 
 	@Test
-	void givenQrFirstShownJustBeforeHourTwenty_whenAnHourPassed_thenOneReminderOnly() {
-		// Given a 24-hour order created at 18:00 whose QR was first shown at 13:30 the next day (reminder 2 slot:
-		// 14:00–15:00). When reminder 1 (14:30) and the slot overlap, then one mail, recorded as reminder 2 (the last).
+	void givenAlreadyReminded_whenDueAgain_thenNothing() {
 		AppUser buyer = existingUser();
-		Order order = order(buyer, at(0, 18, 0), at(1, 18, 0), "PENDING");
-		funnel(buyer, "checkout_qr_shown", "pro_3m", at(1, 13, 30));
-
-		assertThat(run(at(1, 14, 0))).as("QR only 30 minutes ago").isZero();
-		assertThat(run(at(1, 14, 30))).isEqualTo(1);
-		assertThat(seqs(order)).containsExactly(2);
-		assertThat(run(at(1, 15, 30))).isZero();
+		Order order = qrOrder(buyer);
+		assertThat(run(at(0, 15, 1))).isEqualTo(1);
+		assertThat(run(at(1, 10, 0))).isZero();
+		assertThat(seqs(order)).containsExactly(1);
+		deliverMail();
+		assertThat(mailbox.sentTo(buyer.email())).hasSize(1);
 	}
 
 	// --- skipped ----------------------------------------------------------------------------------------------
@@ -212,16 +199,20 @@ class OrderReminderTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenReminderOneSent_whenTheMemberPaysAnotherOrder_thenNoReminderTwo() {
+	void givenReminderSent_whenTheMemberPaysAnotherOrder_thenNoSecondMail() {
 		AppUser buyer = existingUser();
 		Order order = qrOrder(buyer);
 		assertThat(run(at(0, 15, 1))).isEqualTo(1);
 		Order other = order(buyer, at(0, 16, 0), at(1, 16, 0), "EXPIRED");
 		jdbc.update("update payment_order set status = 'CONFIRMED', confirmed_at = ? where id = ?", ts(at(0, 16, 5)),
 				other.id);
+		jdbc.update("update payment_order set status = 'EXPIRED' where id = ?", order.id);
 
-		assertThat(run(at(1, 10, 0))).isZero();
+		Order fresh = order(buyer, at(2, 14, 0), at(3, 14, 0), "PENDING");
+		funnel(buyer, "checkout_qr_shown", "pro_3m", at(2, 14, 1));
+		assertThat(run(at(2, 15, 1))).as("paid since blocks the open order").isZero();
 		assertThat(seqs(order)).containsExactly(1);
+		assertThat(seqs(fresh)).isEmpty();
 	}
 
 	@Test
@@ -259,7 +250,7 @@ class OrderReminderTest extends IntegrationTestSupport {
 		Order second = order(buyer, at(2, 14, 0), at(3, 14, 0), "PENDING");
 		funnel(buyer, "checkout_qr_shown", "pro_3m", at(2, 14, 1));
 		assertThat(run(at(2, 15, 1))).as("one order per member per 7 days").isZero();
-		assertThat(run(at(3, 10, 0))).isZero();
+		assertThat(run(at(3, 10, 0))).as("one reminder only").isZero();
 		assertThat(seqs(second)).isEmpty();
 		jdbc.update("update payment_order set status = 'EXPIRED' where id = ?", second.id);
 
@@ -304,14 +295,8 @@ class OrderReminderTest extends IntegrationTestSupport {
 		assertThat(mailbox.sentTo(hasMaxToo.email())).isEmpty();
 	}
 
-	/**
-	 * Given reminder 1 about an order the member then replaced (checkout cancels it as "replaced" when they pick another
-	 * plan), when the new order nears expiry, then it gets reminder 2: the 7-day rule only counts orders they did not
-	 * replace (16/12/2026: a PRO59K order switched to the notebook combo got nothing for the combo). The chain shares
-	 * its first QR, so reminder 1 is not sent again: two mails for the whole chain.
-	 */
 	@Test
-	void givenReminderAboutAReplacedOrder_whenTheNewOrderNearsExpiry_thenReminderTwo_butNoSecondReminderOne() {
+	void givenReminderAboutAReplacedOrder_whenTheNewOrderIsDue_thenNoSecondMailForTheChain() {
 		AppUser buyer = existingUser();
 		Order first = qrOrder(buyer);
 		assertThat(run(at(0, 15, 1))).isEqualTo(1);
@@ -320,9 +305,8 @@ class OrderReminderTest extends IntegrationTestSupport {
 
 		Order second = order(buyer, at(0, 16, 0), at(1, 16, 0), "PENDING");
 		funnel(buyer, "checkout_qr_shown", "nb_all", at(0, 16, 1));
-		assertThat(run(at(0, 17, 2))).as("reminder 1 already went out for this chain").isZero();
-		assertThat(run(at(1, 12, 0))).as("4 hours before the new order expires").isEqualTo(1);
-		assertThat(seqs(second)).containsExactly(2);
+		assertThat(run(at(0, 17, 5))).as("the new order gets its own single reminder").isEqualTo(1);
+		assertThat(seqs(second)).containsExactly(1);
 		assertThat(seqs(first)).containsExactly(1);
 	}
 
@@ -341,20 +325,10 @@ class OrderReminderTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void sendTimes_reminderOneAnHourAfterTheQr_reminderTwoFourHoursBeforeExpiry_outOfQuietHours() {
-		assertThat(OrderReminders.firstAt(at(0, 14, 1), VN)).isEqualTo(at(0, 15, 1));
+	void sendTimes_oneHourAfterTheOrder_outOfQuietHours() {
+		assertThat(OrderReminders.firstAt(at(0, 14, 0), VN)).isEqualTo(at(0, 15, 0));
 		assertThat(OrderReminders.firstAt(at(0, 21, 10), VN)).as("22:10 → 07:30").isEqualTo(at(1, 7, 30));
 		assertThat(OrderReminders.firstAt(at(1, 2, 0), VN)).as("03:00 → 07:30").isEqualTo(at(1, 7, 30));
-
-		assertThat(OrderReminders.secondAt(at(0, 14, 0), at(1, 14, 0), VN)).contains(at(1, 10, 0));
-		assertThat(OrderReminders.secondAt(at(0, 9, 0), at(1, 9, 0), VN)).as("05:00 → 07:30, still before 08:30")
-			.contains(at(1, 7, 30));
-		assertThat(OrderReminders.secondAt(at(0, 3, 0), at(1, 3, 0), VN)).as("23:00 → the evening before, 21:00")
-			.contains(at(0, 21, 0));
-		assertThat(OrderReminders.secondAt(at(0, 6, 0), at(1, 6, 0), VN)).as("02:00 → 21:00 the evening before")
-			.contains(at(0, 21, 0));
-		assertThat(OrderReminders.secondAt(at(0, 10, 0), at(0, 14, 30), VN)).as("short order: not before an hour")
-			.isEmpty();
 		assertThat(OrderReminders.deadline(at(0, 21, 55), VN)).as("grace counts waking hours")
 			.isEqualTo(at(1, 8, 25));
 		assertThat(OrderReminders.quiet(at(0, 22, 0), VN)).isTrue();
@@ -372,11 +346,9 @@ class OrderReminderTest extends IntegrationTestSupport {
 		assertThat(run(at(0, 15, 1))).isEqualTo(1);
 
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
-		assertThat(mail.subject()).startsWith("Order " + order.code + " expires at 14:00");
-		assertThat(mail.html()).contains("Amount: 39.000 VND")
-			.contains("Transfer memo: " + order.code)
+		assertThat(mail.subject()).isEqualTo("Order " + order.code + " is still waiting for payment");
+		assertThat(mail.html()).contains("Back to checkout").contains("plan=PRO_3M")
 			.contains("Pro opens as soon as the money arrives, usually within a minute.")
-			.contains("/en/me/pro/")
 			.contains("contact@steelreed.com")
 			.doesNotContain("Số tiền");
 		snapshot("order-reminder.en", mail);
@@ -393,7 +365,7 @@ class OrderReminderTest extends IntegrationTestSupport {
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
 		assertThat(mail.subject()).isEqualTo("Đơn " + order.code + ": tụi mình chưa thấy tiền về");
 		assertThat(mail.html()).contains("Tụi mình chưa thấy tiền về cho đơn " + order.code)
-			.contains("Nội dung chuyển khoản: " + order.code)
+			.contains("plan=PRO_3M")
 			.doesNotContain("tự huỷ");
 		assertThat(variant(order)).isEqualTo("CLAIMED");
 		snapshot("order-reminder-claimed.vi", mail);
@@ -414,11 +386,11 @@ class OrderReminderTest extends IntegrationTestSupport {
 		assertThat(run(at(0, 15, 1))).isEqualTo(2);
 		jdbc.update("update payment_order set status = 'CONFIRMED', confirmed_at = ? where id = ?", ts(at(0, 15, 30)),
 				quickOrder.id);
-		assertThat(run(at(1, 10, 0))).as("late order: reminder 2").isEqualTo(1);
+		assertThat(run(at(1, 10, 0))).as("at most one reminder per order").isZero();
 		jdbc.update("update payment_order set status = 'CONFIRMED', confirmed_at = ? where id = ?", ts(at(2, 12, 0)),
 				lateOrder.id);
 
-		assertThat(repository.stats(from, to)).isEqualTo(new OrderReminderRepository.Stats(3, 1));
+		assertThat(repository.stats(from, to)).isEqualTo(new OrderReminderRepository.Stats(2, 1));
 	}
 
 	// --- helpers ----------------------------------------------------------------------------------------------

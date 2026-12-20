@@ -10,8 +10,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 /**
- * Reminders for unpaid Pro orders ({@code order_reminder}, at most two per order: {@code seq} 1 about an hour after the
- * QR was shown, 2 a few hours before the order expires): who may get one, what was sent, and how many orders were paid
+ * Reminders for unpaid Pro orders ({@code order_reminder}, at most one per order, about an hour after the order was
+ * created when the buyer saw the QR): who may get one, what was sent, and how many orders were paid
  * after one. Intent comes from the order itself (claimed) and from the checkout funnel ({@code funnel_event}, browser
  * events of the buyer) through {@link IntentSql}.
  */
@@ -43,8 +43,8 @@ public class OrderReminderRepository {
 	}
 
 	/**
-	 * Open orders (PENDING, or PAID_CLAIMED without the money) of active non-staff members, still valid, whose QR was
-	 * shown at least {@code minAge} ago, without reminder 2 yet, no reminder about another order within
+ * Open orders (PENDING, or PAID_CLAIMED without the money) of active non-staff members, still valid, created at least
+	 * {@code minAge} ago, whose QR was shown in this order's window, without a reminder yet, no reminder about another order within
 	 * {@code perUser} (a reminder about an order the member replaced by a newer one does not count), no live paid access
 	 * that already covers the order, and no other order paid since this one was created. Live paid access covers an
 	 * order when the order sells no notebook (notebooks are never part of Pro or Max) and a live PAYMENT entitlement is
@@ -68,14 +68,14 @@ public class OrderReminderRepository {
 				                     and cast((w.until at time zone 'Asia/Ho_Chi_Minh') as date)
 				       and f.created_at between w.since and w.until)) as qr_at) q
 				cross join lateral (select coalesce(bool_or(o.seq = 1), false) as first_sent,
-				                           coalesce(bool_or(o.seq = 2), false) as second_sent,
 				                           max(o.sent_at) as last_sent
 				                    from order_reminder o where o.order_id = x.id) r
 				where x.status in ('PENDING', 'PAID_CLAIMED')
 				  and x.expires_at > :now
 				  and i.intent_rank >= 1
-				  and q.qr_at <= :qrBefore
-				  and not r.second_sent
+				  and q.qr_at is not null
+				  and x.created_at <= :createdBefore
+				  and not r.first_sent
 				  and not exists (select 1 from order_reminder o
 				                  join payment_order po on po.id = o.order_id
 				                  where o.user_id = x.user_id and o.order_id <> x.id and o.sent_at > :userSince
@@ -93,7 +93,7 @@ public class OrderReminderRepository {
 				""".formatted(COLUMNS, IntentSql.JOIN))
 			.param("now", Rows.ts(now))
 			.param("memberRank", MEMBER_RANK)
-			.param("qrBefore", Rows.ts(now.minus(minAge)))
+			.param("createdBefore", Rows.ts(now.minus(minAge)))
 			.param("userSince", Rows.ts(now.minus(perUser)))
 			.param("limit", limit)
 			.query((rs, n) -> new Candidate(PaymentRepository.order(rs, n), Rows.instant(rs, "qr_at"),
@@ -102,8 +102,8 @@ public class OrderReminderRepository {
 	}
 
 	/**
-	 * Records reminder {@code seq} of this order unless it exists, reminder 2 was already sent (2 is the last), or the
-	 * member got a reminder about another order after {@code userSince} (orders they replaced by a newer one aside).
+	 * Records the reminder unless one was already sent for this order, or the member got a reminder about another order
+	 * after {@code userSince} (orders they replaced by a newer one aside).
 	 * @return true when this call recorded it (then, and only then, the mail is queued)
 	 */
 	public boolean record(long orderId, long userId, int seq, String variant, Instant at, Instant userSince) {
@@ -114,7 +114,7 @@ public class OrderReminderRepository {
 				                  join payment_order po on po.id = r.order_id
 				                  where r.user_id = :user and r.order_id <> :order and r.sent_at > :userSince
 				                    and po.cancel_reason is distinct from 'replaced')
-				  and not exists (select 1 from order_reminder r where r.order_id = :order and r.seq = 2)
+				  and not exists (select 1 from order_reminder r where r.order_id = :order)
 				on conflict (order_id, seq) do nothing
 				""")
 			.param("order", orderId)
