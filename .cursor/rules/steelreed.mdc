@@ -1,0 +1,6 @@
+---
+description: SteelReed repo rules
+alwaysApply: true
+---
+
+Follow `AGENTS.md` and `CLAUDE.md` at the repo root before any change.
