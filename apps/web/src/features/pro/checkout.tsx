@@ -14,6 +14,7 @@ import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
 import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, isPaidNow, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
+import { cheaperFallback, fallbackCopy, type Fallback } from "./checkout-fallback";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -25,6 +26,7 @@ import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { CheckoutFaq, ExitSurvey, PaymentFacts, ProofLine } from "./checkout-trust";
+import type { ExitReason } from "./trust";
 import { weekCreditLine, weekHighlight } from "./trust";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
@@ -256,6 +258,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const countdown = useCountdown(hasOpenOrder && order.status === "PENDING" ? order.expiresAt : undefined);
   const claimWait = useClaimWait(hasOpenOrder && order.status === "PENDING" ? order.code : null, hasOpenOrder ? order.createdAt : undefined);
   const [isAsking, setAsking] = useState(false);
+  // Hộp "vì sao chưa trả" đã đóng: hiện gợi ý gói rẻ hơn dưới QR (nếu đơn từ 99k, xem checkout-fallback).
+  const [isFallbackOpen, setFallbackOpen] = useState(false);
 
   if (error)
     return (
@@ -341,9 +345,26 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const badgeOf = (code: string) => interviewBadge(code, status.interviewSoon, locale) ?? (week?.code === code ? week.badge : null);
   // Đã thấy QR mà rời trang (bấm link khác, chuột ra mép trên): hỏi một chạm vì sao chưa trả.
   const isSurveyActive = hasOpenOrder && !isExpired && order.status === "PENDING" && Boolean(order.qrPayload);
+  // Gợi ý gói rẻ hơn: chỉ tính sau khi hộp hỏi đã đóng (bấm, nên chèn khối không tính là xê dịch bố cục) và đã có giờ máy.
+  const fallbackFor = () => (isSurveyActive && now !== null ? cheaperFallback({ order, plans, entitlement: status.entitlement, lifetime: ownsLifetime, bypass: status.bypass, quote: voucher.quote, now }) : null);
+  const fallback = isFallbackOpen ? fallbackFor() : null;
+  // Đóng hộp hỏi (trả lời hay bỏ qua): có gói rẻ hơn thì hiện, báo checkout_fallback_shown; chọn "Đắt" thì ở lại trang để thấy.
+  const onSurveyClosed = (reason: ExitReason | null) => {
+    const offer = reason === "payment_error" ? null : fallbackFor();
+    if (!offer) return false;
+    setFallbackOpen(true);
+    reportFunnel("checkout_fallback_shown", planDetail(offer.primary.code));
+    return reason === "expensive";
+  };
+  const pickFallback = (code: string) => {
+    reportFunnel("checkout_fallback_clicked", planDetail(code));
+    setFallbackOpen(false);
+    setViewTier(null);
+    pick(code);
+  };
   return (
     <div className="grid gap-6">
-      <ExitSurvey locale={locale} isActive={isSurveyActive} />
+      <ExitSurvey locale={locale} isActive={isSurveyActive} onClosed={onSurveyClosed} />
       {header && <p className="border border-border bg-muted px-4 py-3 text-ui text-foreground">{header}</p>}
       {expiry && (
         <ExpiryOfferNote
@@ -463,61 +484,64 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               )}
             </div>
             {hasOpenOrder && !isExpired ? (
-              <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
-                <div className="flex flex-col items-center gap-2">
-                  {order.qrPayload && <QrCode payload={order.qrPayload} label={t.qrAlt(formatVnd(order.amountVnd), order.memo ?? order.code)} size={216} />}
-                  <p className="text-meta text-muted-foreground max-sm:hidden pointer-coarse:hidden">{t.scanHint}</p>
-                  {order.qrPayload && (
-                    <div className="flex flex-col items-center gap-2 sm:hidden pointer-coarse:flex">
-                      <Button variant="outline" onClick={() => void saveQr()}>
-                        <Download aria-hidden />
-                        {o.saveQr}
-                      </Button>
-                      {qrSaveFailed && <p role="alert" className="text-meta text-destructive">{o.saveQrFailed}</p>}
-                      <div className="w-full max-w-64">
-                        <p className="text-meta font-semibold text-foreground">{o.mobileStepsTitle}</p>
-                        <ol className="mt-1 grid gap-0.5 text-meta text-muted-foreground">
-                          {o.mobileSteps.map((step, index) => (
-                            <li key={step} className="flex gap-2">
-                              <span className="font-semibold text-foreground tabular-nums">{index + 1}.</span>
-                              {step}
-                            </li>
-                          ))}
-                        </ol>
+              <>
+                <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+                  <div className="flex flex-col items-center gap-2">
+                    {order.qrPayload && <QrCode payload={order.qrPayload} label={t.qrAlt(formatVnd(order.amountVnd), order.memo ?? order.code)} size={216} />}
+                    <p className="text-meta text-muted-foreground max-sm:hidden pointer-coarse:hidden">{t.scanHint}</p>
+                    {order.qrPayload && (
+                      <div className="flex flex-col items-center gap-2 sm:hidden pointer-coarse:flex">
+                        <Button variant="outline" onClick={() => void saveQr()}>
+                          <Download aria-hidden />
+                          {o.saveQr}
+                        </Button>
+                        {qrSaveFailed && <p role="alert" className="text-meta text-destructive">{o.saveQrFailed}</p>}
+                        <div className="w-full max-w-64">
+                          <p className="text-meta font-semibold text-foreground">{o.mobileStepsTitle}</p>
+                          <ol className="mt-1 grid gap-0.5 text-meta text-muted-foreground">
+                            {o.mobileSteps.map((step, index) => (
+                              <li key={step} className="flex gap-2">
+                                <span className="font-semibold text-foreground tabular-nums">{index + 1}.</span>
+                                {step}
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-ui text-muted-foreground">
-                    {order.planName ?? order.plan}
-                  </p>
-                  {paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
-                  {maxEndAfter && (
-                    <p className="mt-0.5 text-meta font-medium text-foreground">
-                      {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
-                    </p>
-                  )}
-                  {isMaxOrder && (order.creditVnd ?? 0) > 0 && (
-                    <p className="mt-0.5 text-meta text-muted-foreground">
-                      {m.credit(formatVnd(order.amountVnd + order.creditVnd!), order.creditDays ?? 0, formatVnd(order.creditVnd!), formatVnd(order.amountVnd), orderPlan?.credit?.combo === true)}
-                    </p>
-                  )}
-                  {order.weekCredit && weekCreditLine(order.creditVnd, locale) && <p className="mt-0.5 text-meta font-medium text-primary">{weekCreditLine(order.creditVnd, locale)}</p>}
-                  {afterPurchase && (
-                    <p className="mt-0.5 text-meta font-medium text-foreground">
-                      {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
-                    </p>
-                  )}
-                  <div className="mt-1">
-                    <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("amount")} />
-                    <OrderNoteLine note={orderNote(order, voucher.quote?.code)} text={v} />
-                    <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize onCopy={() => copied("memo")} />
-                    {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("account")} />}
+                    )}
                   </div>
-                  <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} />
+                  <div className="min-w-0">
+                    <p className="text-ui text-muted-foreground">
+                      {order.planName ?? order.plan}
+                    </p>
+                    {paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
+                    {maxEndAfter && (
+                      <p className="mt-0.5 text-meta font-medium text-foreground">
+                        {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
+                      </p>
+                    )}
+                    {isMaxOrder && (order.creditVnd ?? 0) > 0 && (
+                      <p className="mt-0.5 text-meta text-muted-foreground">
+                        {m.credit(formatVnd(order.amountVnd + order.creditVnd!), order.creditDays ?? 0, formatVnd(order.creditVnd!), formatVnd(order.amountVnd), orderPlan?.credit?.combo === true)}
+                      </p>
+                    )}
+                    {order.weekCredit && weekCreditLine(order.creditVnd, locale) && <p className="mt-0.5 text-meta font-medium text-primary">{weekCreditLine(order.creditVnd, locale)}</p>}
+                    {afterPurchase && (
+                      <p className="mt-0.5 text-meta font-medium text-foreground">
+                        {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
+                      </p>
+                    )}
+                    <div className="mt-1">
+                      <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("amount")} />
+                      <OrderNoteLine note={orderNote(order, voucher.quote?.code)} text={v} />
+                      <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize onCopy={() => copied("memo")} />
+                      {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("account")} />}
+                    </div>
+                    <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} />
+                  </div>
                 </div>
-              </div>
+                {fallback && <CheaperPlanNote locale={locale} fallback={fallback} disabled={state.isBusy} onPick={pickFallback} />}
+              </>
             ) : hasOpenOrder && isExpired ? (
               <div role="status" className="mt-4 flex flex-wrap items-center gap-3 border border-border bg-muted px-4 py-3">
                 <p className="text-ui text-foreground">{t.expired}</p>
@@ -585,6 +609,30 @@ export function ProCheckout({ locale }: { locale: Locale }) {
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+// Gợi ý gói rẻ hơn dưới QR (20/12/2026): một khối phẳng, nút viền (nút chính của trang vẫn là "Tôi đã chuyển khoản"),
+// gói 7 ngày là link phụ. Bấm là đổi đơn như chọn gói ở trên.
+function CheaperPlanNote({ locale, fallback, disabled, onPick }: { locale: Locale; fallback: Fallback; disabled: boolean; onPick: (code: string) => void }) {
+  const text = fallbackCopy(locale, fallback);
+  return (
+    <div role="status" className="mt-5 flex flex-col gap-3 border border-border bg-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-ui font-medium text-foreground wrap-anywhere">{text.title}</p>
+        <p className="mt-0.5 text-meta text-muted-foreground">{text.body}</p>
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => onPick(fallback.primary.code)}>
+          {text.action}
+        </Button>
+        {fallback.secondary && (
+          <button type="button" disabled={disabled} onClick={() => onPick(fallback.secondary!.code)} className="cursor-pointer text-ui font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:underline disabled:cursor-not-allowed disabled:opacity-60">
+            {text.secondary}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

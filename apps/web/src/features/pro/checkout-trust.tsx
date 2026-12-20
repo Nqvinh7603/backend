@@ -91,7 +91,9 @@ export function CheckoutFaq({ locale, email }: { locale: Locale; email: string }
 // cửa sổ, mọi máy khi bấm một link trong site để đi chỗ khác (chặn lại, hỏi, rồi đi tiếp dù trả lời hay bỏ qua). Chỉ hỏi một
 // lần mỗi lượt mở trang; mở app ngân hàng (rời tab) không hỏi vì đó là lúc đang trả. Câu trả lời là chi tiết của sự kiện
 // checkout_exit_reason, xem ở /admin/funnel. Chọn "Lỗi thanh toán" thì mở luôn hộp Báo lỗi.
-export function ExitSurvey({ locale, isActive }: { locale: Locale; isActive: boolean }) {
+// onClosed (20/12/2026): trang thanh toán biết hộp đã đóng (trả lời hay bỏ qua) để hiện gợi ý gói rẻ hơn; trả true thì ở lại
+// trang (không đi tiếp tới link vừa bấm), dùng khi người mua chọn "Đắt" và có gói rẻ hơn để gợi ý.
+export function ExitSurvey({ locale, isActive, onClosed }: { locale: Locale; isActive: boolean; onClosed?: (reason: ExitReason | null) => boolean }) {
   const t = trustStrings(locale).exit;
   const router = useRouter();
   const [isOpen, setOpen] = useState(false);
@@ -131,9 +133,10 @@ export function ExitSurvey({ locale, isActive }: { locale: Locale; isActive: boo
   const close = (reason: ExitReason | null) => {
     setOpen(false);
     if (reason) reportFunnel("checkout_exit_reason", reason);
-    if (reason === "payment_error") {
+    const stay = onClosed?.(reason) === true;
+    if (reason === "payment_error" || stay) {
       pendingHref.current = null;
-      openFeedback("BUG");
+      if (reason === "payment_error") openFeedback("BUG");
       return;
     }
     const href = pendingHref.current;

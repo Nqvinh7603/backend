@@ -95,13 +95,14 @@ class ActivationTest extends IntegrationTestSupport {
 
 	/**
 	 * Given a member on the checkout,
-	 * when the browser reports each step (plan picked, QR shown, a field copied, page left),
+	 * when the browser reports each step (plan picked, QR shown, a field copied, page left, cheaper plan shown and picked),
 	 * then each is stored once per member, detail and day, with the lower-case detail kept.
 	 */
 	@Test
 	void givenCheckoutSteps_whenReportedByTheBrowser_thenStoredOncePerDetailAndDay() throws Exception {
 		AppUser member = existingUser();
-		for (String event : java.util.List.of("checkout_plan_selected", "checkout_qr_shown", "checkout_copied", "checkout_left")) {
+		for (String event : java.util.List.of("checkout_plan_selected", "checkout_qr_shown", "checkout_copied", "checkout_left",
+				"checkout_fallback_shown", "checkout_fallback_clicked")) {
 			String detail = event.equals("checkout_copied") ? "memo" : event.equals("checkout_left") ? "qr" : "pro_3m";
 			for (int i = 0; i < 2; i++) {
 				postAs(member, "/api/funnel/events", "{\"event\":\"" + event + "\",\"detail\":\"" + detail + "\"}")

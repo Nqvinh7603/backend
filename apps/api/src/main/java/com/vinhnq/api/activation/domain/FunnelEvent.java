@@ -28,6 +28,13 @@ public enum FunnelEvent {
 	 * the QR (detail = expensive | not_now | no_trust | payment_error | other). Not a funnel step.
 	 */
 	CHECKOUT_EXIT_REASON,
+	/**
+	 * Checkout, from the browser (20/12/2026): a cheaper Pro plan was suggested under the QR of an order of 99k or more
+	 * (detail = suggested plan code, lower case). Not a funnel step.
+	 */
+	CHECKOUT_FALLBACK_SHOWN,
+	/** Checkout, from the browser: the suggested cheaper plan was picked (detail = plan code, lower case). */
+	CHECKOUT_FALLBACK_CLICKED,
 	ORDER_CREATED, ORDER_CLAIMED, ORDER_CONFIRMED,
 	/** Not a funnel step: the one-time re-engagement mail was queued (detail = onboarding step still open). */
 	REENGAGE_SENT,
@@ -97,7 +104,8 @@ public enum FunnelEvent {
 	public boolean fromBrowser() {
 		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
 				|| this == CHECKOUT_PLAN_SELECTED || this == CHECKOUT_QR_SHOWN || this == CHECKOUT_COPIED
-				|| this == CHECKOUT_LEFT || this == CHECKOUT_EXIT_REASON || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
+				|| this == CHECKOUT_LEFT || this == CHECKOUT_EXIT_REASON || this == CHECKOUT_FALLBACK_SHOWN
+				|| this == CHECKOUT_FALLBACK_CLICKED || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
 				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED
 				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED;
 	}
