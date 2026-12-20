@@ -2,7 +2,7 @@
 title: "How does ThreadLocal leak in a thread pool? Why do async logs lose the trace id?"
 level: senior
 access: pro_only
-order: 350
+order: 360
 subtopic: thread-pools
 tags: [threadlocal, mdc, thread-pool]
 posts: [executorservice-va-virtual-thread, completablefuture-va-lap-trinh-bat-dong-bo]

@@ -2,7 +2,7 @@
 title: "How do CountDownLatch, CyclicBarrier and Semaphore differ? Give backend examples?"
 level: mid
 access: pro
-order: 320
+order: 330
 subtopic: thread-pools
 tags: [synchronizer, semaphore, latch]
 posts: [thread-va-concurrency-co-ban]

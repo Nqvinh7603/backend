@@ -2,7 +2,7 @@
 title: "Một service thỉnh thoảng làm cả database chậm vài phút rồi tự hết. Bạn điều tra và đặt timeout thế nào?"
 level: senior
 access: pro_only
-order: 450
+order: 460
 subtopic: spring-transactional
 tags: [incident, timeout, long-transaction, batch]
 posts: [transaction-gay-hai-va-cach-tim]

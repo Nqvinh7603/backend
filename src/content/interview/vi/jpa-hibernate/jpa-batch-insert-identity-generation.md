@@ -2,7 +2,7 @@
 title: "Insert hay xử lý hàng triệu dòng bằng JPA thế nào cho nhanh? Vì sao IDENTITY làm mất batch insert?"
 level: senior
 access: pro_only
-order: 550
+order: 560
 subtopic: queries-performance
 tags: [batch, performance, id-generation]
 posts: [orm-va-jpa, jpa-persistence-context-va-n-plus-1]
