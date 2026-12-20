@@ -13,7 +13,7 @@ import java.util.Set;
  * @param unpaidOrder only members whose Pro order of the last {@value #UNPAID_ORDER_DAYS} days expired or was cancelled
  *     and who have not paid for one since
  */
-public record CampaignAudience(String plan, boolean triedPro, Integer signedUpWithinDays, boolean unpaidOrder) {
+public record CampaignAudience(String plan, boolean triedPro, Integer signedUpWithinDays, Boolean unpaidOrder) {
 
 	public static final int UNPAID_ORDER_DAYS = 30;
 
@@ -23,6 +23,8 @@ public record CampaignAudience(String plan, boolean triedPro, Integer signedUpWi
 
 	public CampaignAudience {
 		plan = plan == null ? "ALL" : plan.toUpperCase(java.util.Locale.ROOT);
+		// Campaigns saved before 20/12/2026 have no unpaidOrder in their stored JSON: read it as false.
+		unpaidOrder = Boolean.TRUE.equals(unpaidOrder);
 		if (!PLANS.contains(plan)) {
 			throw new InvalidInputException("audience.plan must be ALL, FREE or PRO");
 		}

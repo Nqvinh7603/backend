@@ -131,6 +131,18 @@ class CampaignTest extends IntegrationTestSupport {
 		}
 	}
 
+	@Autowired
+	tools.jackson.databind.json.JsonMapper jsonMapper;
+
+	@Test
+	void givenAudienceSavedBeforeUnpaidOrderExisted_whenRead_thenItLoadsWithUnpaidOrderFalse() {
+		CampaignAudience old = jsonMapper.readValue("{\"plan\":\"FREE\",\"triedPro\":true,\"signedUpWithinDays\":null}",
+				CampaignAudience.class);
+
+		assertThat(old.unpaidOrder()).isFalse();
+		assertThat(old.triedPro()).isTrue();
+	}
+
 	private static String orderCode() {
 		String alphabet = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 		java.util.concurrent.ThreadLocalRandom random = java.util.concurrent.ThreadLocalRandom.current();
