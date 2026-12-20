@@ -264,6 +264,16 @@ public class MailCampaignRepository {
 					      or exists (select 1 from funnel_event f where f.user_id = u.id and f.event = 'upsell_shown'))
 					""");
 		}
+		if (a.unpaidOrder()) {
+			where.append("""
+					 and exists (select 1 from payment_order x where x.user_id = u.id
+					             and x.status in ('EXPIRED', 'CANCELLED')
+					             and x.created_at >= now() - make_interval(days => :unpaidDays)
+					             and not exists (select 1 from payment_order c where c.user_id = u.id
+					                             and c.status = 'CONFIRMED' and c.created_at > x.created_at))
+					""");
+			params.put("unpaidDays", CampaignAudience.UNPAID_ORDER_DAYS);
+		}
 		if (a.signedUpWithinDays() != null) {
 			where.append(" and u.created_at >= now() - make_interval(days => :days)");
 			params.put("days", a.signedUpWithinDays());

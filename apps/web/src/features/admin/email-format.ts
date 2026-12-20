@@ -127,7 +127,7 @@ export type CampaignCopy = { subject?: string | null; body?: string | null; ctaL
 export type PostPayload = { slug: string; coverPath?: string | null; coverDarkPath?: string | null; copies: Partial<Record<"vi" | "en", { title: string; description?: string | null; path: string }>> };
 export type CampaignContent = { copies: Partial<Record<"vi" | "en", CampaignCopy>>; ctaPath?: string | null; post?: PostPayload | null };
 export type CampaignPlan = "ALL" | "FREE" | "PRO";
-export type CampaignAudience = { plan: CampaignPlan; triedPro: boolean; signedUpWithinDays?: number | null };
+export type CampaignAudience = { plan: CampaignPlan; triedPro: boolean; signedUpWithinDays?: number | null; unpaidOrder?: boolean };
 export type MailCampaign = {
   id: number;
   type: CampaignType;
