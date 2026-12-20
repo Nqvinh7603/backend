@@ -105,7 +105,7 @@ class OrderNudgeTest extends ProSupport {
 		FakeMailConfiguration.SentMail mail = lastMailTo(buyer.email());
 		assertThat(mail.subject()).endsWith("order isn't paid yet");
 		assertThat(mail.text()).contains("(199,000 VND)").contains("Continue to payment")
-			.contains("/en/me/pro/?plan=PRO_12M")
+			.contains("/en/me/pro/?plan=PRO_3M")
 			.doesNotContain("39k");
 	}
 
