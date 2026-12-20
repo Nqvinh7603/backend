@@ -26,6 +26,8 @@ class AcquisitionTest extends IntegrationTestSupport {
 
 	static final String BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15";
 
+	static final String ZALO_IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Zalo iOS / 644";
+
 	@BeforeEach
 	void clean() {
 		jdbc.update("delete from landing_daily");
@@ -72,6 +74,12 @@ class AcquisitionTest extends IntegrationTestSupport {
 	void givenBrowserNavigation_whenLanding_thenCounted() throws Exception {
 		landingNav("direct", BROWSER, "text/html,*/*", "document", null, null, null);
 		assertThat(jdbc.queryForObject("select visitors from landing_daily where source = 'direct'", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void givenZaloInAppBrowser_whenLanding_thenCounted() throws Exception {
+		landingNav("zalo", ZALO_IOS, "text/html,*/*", "document", null, null, null);
+		assertThat(jdbc.queryForObject("select visitors from landing_daily where source = 'zalo'", Integer.class)).isEqualTo(1);
 	}
 
 	/** Given a crawler, an empty User-Agent, or a non-HTML Accept, when the proxy records a landing, then it is not counted. */

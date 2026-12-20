@@ -8,6 +8,8 @@ class HumanNavigationTest {
 
 	static final String BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15";
 
+	static final String ZALO_IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Zalo iOS / 644";
+
 	@Test
 	void givenBrowserNavigation_thenHuman() {
 		assertThat(HumanNavigation.isHuman(BROWSER, "text/html,*/*", "document", null, null, null)).isTrue();
@@ -28,6 +30,12 @@ class HumanNavigationTest {
 	@Test
 	void givenNonHtmlAccept_thenNotHuman() {
 		assertThat(HumanNavigation.isHuman(BROWSER, "application/json", null, null, null, null)).isFalse();
+	}
+
+	@Test
+	void givenZaloInAppBrowser_whenNavigation_thenHumanAndReader() {
+		assertThat(HumanNavigation.isHuman(ZALO_IOS, "text/html,*/*", "document", null, null, null)).isTrue();
+		assertThat(ReaderAgent.isReader(ZALO_IOS)).isTrue();
 	}
 
 }
