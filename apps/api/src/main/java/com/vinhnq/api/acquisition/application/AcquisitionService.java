@@ -3,6 +3,7 @@ package com.vinhnq.api.acquisition.application;
 import com.vinhnq.api.acquisition.domain.Source;
 import com.vinhnq.api.acquisition.domain.SourceStats;
 import com.vinhnq.api.acquisition.persistence.AcquisitionRepository;
+import com.vinhnq.api.shared.domain.HumanNavigation;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -19,7 +20,11 @@ public class AcquisitionService {
 	private final AcquisitionRepository repository;
 
 	@Transactional
-	public void countLanding(String source) {
+	public void countLanding(String source, String userAgent, String accept, String secFetchDest, String purpose,
+			String secPurpose, String rsc) {
+		if (!HumanNavigation.isHuman(userAgent, accept, secFetchDest, purpose, secPurpose, rsc)) {
+			return;
+		}
 		if (Source.isValid(source)) {
 			repository.countLanding(source);
 		}

@@ -98,7 +98,7 @@ function withSource(request: NextRequest, response: Response): Response {
     if (returning) {
       if (request.cookies.get(RETURN_COOKIE)?.value !== returning) {
         response.headers.append("Set-Cookie", `${RETURN_COOKIE}=${returning}; Path=/; Max-Age=${RETURN_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
-        void countLanding(returning);
+        void countLanding(returning, request);
       }
       return response;
     }
@@ -118,19 +118,27 @@ function withSource(request: NextRequest, response: Response): Response {
     const source = resolveSource(ref, request.headers.get("referer"), selfHosts);
     if (!source) return response;
     response.headers.append("Set-Cookie", `${SOURCE_COOKIE}=${source}; Path=/; Max-Age=${SOURCE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
-    void countLanding(source);
+    void countLanding(source, request);
   } catch {
     // Response bất biến (hiếm) hay header lạ: bỏ qua, không ảnh hưởng trang.
   }
   return response;
 }
 
-async function countLanding(source: string) {
+async function countLanding(source: string, request: NextRequest) {
   try {
     await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/landings`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
-      body: JSON.stringify({ source }),
+      body: JSON.stringify({
+        source,
+        userAgent: request.headers.get("user-agent"),
+        accept: request.headers.get("accept"),
+        secFetchDest: request.headers.get("sec-fetch-dest"),
+        purpose: request.headers.get("purpose"),
+        secPurpose: request.headers.get("sec-purpose"),
+        rsc: request.headers.get("rsc"),
+      }),
       cache: "no-store",
       signal: AbortSignal.timeout(1_500),
     });

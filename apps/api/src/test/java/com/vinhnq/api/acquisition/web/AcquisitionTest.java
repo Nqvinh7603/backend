@@ -24,6 +24,10 @@ class AcquisitionTest extends IntegrationTestSupport {
 
 	static final String TOKEN = "test-content-token";
 
+	static final String BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15";
+
+	static final String ZALO_IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Zalo iOS / 644";
+
 	@BeforeEach
 	void clean() {
 		jdbc.update("delete from landing_daily");
@@ -31,13 +35,64 @@ class AcquisitionTest extends IntegrationTestSupport {
 	}
 
 	private void landing(String source) throws Exception {
+		landingNav(source, BROWSER, "text/html,application/xhtml+xml", "document", null, null, null);
+	}
+
+	private void landingNav(String source, String userAgent, String accept, String secFetchDest, String purpose,
+			String secPurpose, String rsc) throws Exception {
+		StringBuilder json = new StringBuilder("{\"source\":\"").append(source).append("\"");
+		if (userAgent != null) {
+			json.append(",\"userAgent\":\"").append(userAgent.replace("\\", "\\\\").replace("\"", "\\\"")).append("\"");
+		}
+		if (accept != null) {
+			json.append(",\"accept\":\"").append(accept).append("\"");
+		}
+		if (secFetchDest != null) {
+			json.append(",\"secFetchDest\":\"").append(secFetchDest).append("\"");
+		}
+		if (purpose != null) {
+			json.append(",\"purpose\":\"").append(purpose).append("\"");
+		}
+		if (secPurpose != null) {
+			json.append(",\"secPurpose\":\"").append(secPurpose).append("\"");
+		}
+		if (rsc != null) {
+			json.append(",\"rsc\":\"").append(rsc).append("\"");
+		}
+		json.append("}");
 		mvc.perform(post("/api/internal/landings").header("X-Content-Token", TOKEN)
-			.contentType(MediaType.APPLICATION_JSON).content("{\"source\":\"" + source + "\"}"))
+			.contentType(MediaType.APPLICATION_JSON).content(json.toString()))
 			.andExpect(status().isNoContent());
 	}
 
 	private Integer signupRows(long userId) {
 		return jdbc.queryForObject("select count(*) from signup_source where user_id = ?", Integer.class, userId);
+	}
+
+	/** Given a browser page navigation, when the proxy records a landing, then it is counted. */
+	@Test
+	void givenBrowserNavigation_whenLanding_thenCounted() throws Exception {
+		landingNav("direct", BROWSER, "text/html,*/*", "document", null, null, null);
+		assertThat(jdbc.queryForObject("select visitors from landing_daily where source = 'direct'", Integer.class)).isEqualTo(1);
+	}
+
+	@Test
+	void givenZaloInAppBrowser_whenLanding_thenCounted() throws Exception {
+		landingNav("zalo", ZALO_IOS, "text/html,*/*", "document", null, null, null);
+		assertThat(jdbc.queryForObject("select visitors from landing_daily where source = 'zalo'", Integer.class)).isEqualTo(1);
+	}
+
+	/** Given a crawler, an empty User-Agent, or a non-HTML Accept, when the proxy records a landing, then it is not counted. */
+	@Test
+	void givenBotOrNonNavigation_whenLanding_thenNotCounted() throws Exception {
+		int before = jdbc.queryForObject("select count(*) from landing_daily", Integer.class);
+		landingNav("direct", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "text/html",
+				"document", null, null, null);
+		landingNav("direct", "curl/8.4.0", "text/html", "document", null, null, null);
+		landingNav("direct", "", "text/html", "document", null, null, null);
+		landingNav("direct", BROWSER, "application/json", null, null, null, null);
+		landingNav("direct", BROWSER, "text/html", "empty", null, null, null);
+		assertThat(jdbc.queryForObject("select count(*) from landing_daily", Integer.class)).isEqualTo(before);
 	}
 
 	@Test

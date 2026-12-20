@@ -74,7 +74,7 @@ export function resolveSource(ref: string | null | undefined, referer: string | 
 }
 
 // Bot, máy xem trước link (Threads/FB/Zalo dựng thẻ link), công cụ đo: không phải người, không đếm.
-const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|meta-externalagent|whatsapp|telegram|zalo|headless|lighthouse|curl|wget|python|java\/|go-http|node-fetch|axios|monitor/i;
+const BOT = /bot|crawl|spider|slurp|preview|facebookexternalhit|meta-externalagent|whatsapp|telegram|zalo|headless|lighthouse|curl|wget|python|python-requests|java\/|okhttp|go-http|node-fetch|axios|monitor/i;
 
 export function isHumanNavigation(headers: Headers): boolean {
   const ua = headers.get("user-agent") ?? "";

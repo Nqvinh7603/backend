@@ -24,14 +24,16 @@ class AcquisitionController {
 
 	private final AcquisitionService acquisition;
 
-	record Landing(String source) {
+	record Landing(String source, String userAgent, String accept, String secFetchDest, String purpose,
+			String secPurpose, String rsc) {
 	}
 
 	/** Web proxy only (X-Content-Token): one new browser arrived from {@code source}. Unknown formats are ignored. */
 	@PostMapping("/api/internal/landings")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void landing(@RequestBody Landing body) {
-		acquisition.countLanding(body.source());
+		acquisition.countLanding(body.source(), body.userAgent(), body.accept(), body.secFetchDest(), body.purpose(),
+				body.secPurpose(), body.rsc());
 	}
 
 	record Report(int days, List<SourceStats> rows) {
