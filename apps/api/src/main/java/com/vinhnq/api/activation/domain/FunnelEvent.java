@@ -35,6 +35,13 @@ public enum FunnelEvent {
 	CHECKOUT_FALLBACK_SHOWN,
 	/** Checkout, from the browser: the suggested cheaper plan was picked (detail = plan code, lower case). */
 	CHECKOUT_FALLBACK_CLICKED,
+	/**
+	 * Checkout, from the browser (21/12/2026): a member with more than 30 days of paid Pro left was offered Pro Max
+	 * (detail = primary | secondary). Not a funnel step.
+	 */
+	CHECKOUT_MAX_STEER_SHOWN,
+	/** Checkout, from the browser: that Pro Max offer was taken (detail = primary | secondary). */
+	CHECKOUT_MAX_STEER_CLICKED,
 	ORDER_CREATED, ORDER_CLAIMED, ORDER_CONFIRMED,
 	/** Not a funnel step: the one-time re-engagement mail was queued (detail = onboarding step still open). */
 	REENGAGE_SENT,
@@ -105,7 +112,8 @@ public enum FunnelEvent {
 		return this == UPSELL_SHOWN || this == CHECKOUT_OPENED || this == CHALLENGE_VIEWED || this == RANKING_VIEWED
 				|| this == CHECKOUT_PLAN_SELECTED || this == CHECKOUT_QR_SHOWN || this == CHECKOUT_COPIED
 				|| this == CHECKOUT_LEFT || this == CHECKOUT_EXIT_REASON || this == CHECKOUT_FALLBACK_SHOWN
-				|| this == CHECKOUT_FALLBACK_CLICKED || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
+				|| this == CHECKOUT_FALLBACK_CLICKED || this == CHECKOUT_MAX_STEER_SHOWN
+				|| this == CHECKOUT_MAX_STEER_CLICKED || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
 				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED
 				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED;
 	}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BandTitle, HubBand } from "@/components/hub-band";
 import { PageBody } from "@/components/page-header";
+import { getQuestionDeck, maxQuestionCount } from "@/features/interview/server/catalog";
 import { ProCheckout } from "@/features/pro/checkout";
 import { ProGiftBox } from "@/features/pro/gift-box";
 import { OrderHistory } from "@/features/pro/order-history";
@@ -19,6 +20,8 @@ export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = proStrings(lang).checkout;
+  // Số câu chỉ có ở Pro Max (đếm lúc build): dòng mời Max cho người đang có Pro trả phí ghi đúng số, không viết cứng.
+  const maxQuestions = maxQuestionCount(await getQuestionDeck(lang));
   return (
     <PageBody className="max-w-[48rem]">
       {/* Dải navy gọn như /pro (không số, không khung bên phải): trang làm việc, QR phải lên sớm. */}
@@ -28,7 +31,7 @@ export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
       <div className="mt-4">
         <ProGiftBox locale={lang} />
       </div>
-      <ProCheckout locale={lang} />
+      <ProCheckout locale={lang} maxQuestions={maxQuestions} />
       <ProReferralLine locale={lang} />
       <OrderHistory locale={lang} />
     </PageBody>

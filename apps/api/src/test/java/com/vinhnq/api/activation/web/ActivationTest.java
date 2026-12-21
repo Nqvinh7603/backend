@@ -102,8 +102,9 @@ class ActivationTest extends IntegrationTestSupport {
 	void givenCheckoutSteps_whenReportedByTheBrowser_thenStoredOncePerDetailAndDay() throws Exception {
 		AppUser member = existingUser();
 		for (String event : java.util.List.of("checkout_plan_selected", "checkout_qr_shown", "checkout_copied", "checkout_left",
-				"checkout_fallback_shown", "checkout_fallback_clicked")) {
-			String detail = event.equals("checkout_copied") ? "memo" : event.equals("checkout_left") ? "qr" : "pro_3m";
+				"checkout_fallback_shown", "checkout_fallback_clicked", "checkout_max_steer_shown", "checkout_max_steer_clicked")) {
+			String detail = event.equals("checkout_copied") ? "memo" : event.equals("checkout_left") ? "qr"
+					: event.startsWith("checkout_max_steer") ? "primary" : "pro_3m";
 			for (int i = 0; i < 2; i++) {
 				postAs(member, "/api/funnel/events", "{\"event\":\"" + event + "\",\"detail\":\"" + detail + "\"}")
 					.andExpect(status().isNoContent());
