@@ -1,7 +1,7 @@
 ---
 title: "Producer thêm, bỏ hoặc đổi tên một field trong message Kafka. Làm sao không làm gãy consumer đang chạy?"
 level: senior
-access: pro_only
+access: max
 order: 550
 subtopic: reliable-processing
 tags: [kafka, schema-registry, avro, compatibility]

@@ -10,7 +10,7 @@ import { TODAY_PLAN_HEAD_SCRIPT } from "@/features/activation/today-plan-model";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
-import { interviewTotal } from "@/features/interview/server/catalog";
+import { proQuestionTotal } from "@/features/interview/server/catalog";
 import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
 import { getSiteMenu } from "@/features/shell/server/menu";
 import { NavProgress } from "@/features/shell/nav-progress";
@@ -58,7 +58,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const strings = getStrings(lang);
-  const [questionTotal, menu] = await Promise.all([interviewTotal(lang), getSiteMenu()]);
+  // Bảng mời Pro ghi số câu Pro thật sự mở (không gồm câu chỉ có ở Pro Max).
+  const [questionTotal, menu] = await Promise.all([proQuestionTotal(lang), getSiteMenu()]);
   const labels: ShellLabels = {
     siteTitle: strings.siteTitle,
     nav: { ...strings.nav, searchHint: strings.web.searchHint },

@@ -35,7 +35,7 @@ class InternalTrialController {
 
 	private final ProAccess access;
 
-	/** {@code access}: the item's access as the web sees it (pro, pro_only); missing means pro. */
+	/** {@code access}: the item's access as the web sees it (pro, pro_only, max: read as pro_only); missing means pro. */
 	record TrialBody(String item, String access) {
 	}
 
@@ -53,7 +53,7 @@ class InternalTrialController {
 			throw new InvalidInputException("item must be sql/<slug> or lab/<slug>");
 		}
 		TrialOutcome outcome;
-		if ("pro_only".equals(body.access())) {
+		if ("pro_only".equals(body.access()) || "max".equals(body.access())) {
 			access.requirePro(principal);
 			outcome = TrialOutcome.unlimited();
 		}

@@ -1,7 +1,7 @@
 ---
 title: "Xuất báo cáo 2 triệu dòng bằng MyBatis mà không hết bộ nhớ: Cursor, fetchSize hay keyset?"
 level: senior
-access: pro_only
+access: max
 order: 690
 subtopic: mybatis
 tags: [mybatis, cursor, fetch-size, memory, export]

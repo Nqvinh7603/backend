@@ -1,7 +1,7 @@
 ---
 title: "Saga thiếu isolation: bạn chống lost update thế nào, và khi nào dùng TCC thay vì saga?"
 level: senior
-access: pro_only
+access: max
 order: 430
 subtopic: distributed-transactions
 tags: [saga, tcc, isolation, concurrency]

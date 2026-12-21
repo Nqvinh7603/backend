@@ -5,7 +5,8 @@
 //   - quản trị + member → thành viên thường (câu pro bị khoá, Phỏng vấn thử bị khoá);
 //   - quản trị + pro    → Pro không bypass (đọc câu pro trong vùng bảo vệ) nhưng KHÔNG ghi lượt xem / hạn mức (proxy).
 //   - quản trị + max    → Pro Max (11/12/2026): ở proxy y như pro (API cũng trả tier PRO cho thành viên Max; Max là quyền riêng
-//                         ở API), còn giao diện biết viewAs = "max" để vẽ như người có Max (thẻ "Gói của bạn", menu tầm MAX).
+//                         ở API), còn giao diện biết viewAs = "max" để vẽ như người có Max (thẻ "Gói của bạn", menu tầm MAX);
+//                         riêng câu chỉ có ở Pro Max (access max): max đọc được, pro thì thấy trang khoá Max (21/12/2026).
 // Cookie không phải thông tin xác thực (không mang quyền gì), nên trình duyệt đọc được để vẽ dải báo và đổi giao diện.
 import type { SessionInfo } from "./server/session-check";
 
@@ -23,5 +24,5 @@ export function applyViewAs(session: SessionInfo, cookie: string | null | undefi
   const role = parseViewAs(cookie);
   if (!role || session.state !== "valid" || session.bypass !== true) return session;
   if (role === "guest") return { state: "invalid", viewAs: role };
-  return { state: "valid", tier: role === "member" ? "MEMBER" : "PRO", bypass: false, viewAs: role };
+  return { state: "valid", tier: role === "member" ? "MEMBER" : "PRO", bypass: false, viewAs: role, ...(role === "max" ? { maxQuestions: true } : {}) };
 }

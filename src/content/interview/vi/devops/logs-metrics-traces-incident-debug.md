@@ -1,7 +1,7 @@
 ---
 title: "Log, metric và trace khác vai trò thế nào? API thỉnh thoảng chậm 5 giây thì bạn dùng cái nào trước?"
 level: senior
-access: pro_only
+access: max
 order: 780
 subtopic: observability
 tags: [observability, tracing, metrics, logging]

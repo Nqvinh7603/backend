@@ -3,7 +3,8 @@ import type { Locale } from "@/lib/i18n";
 // Dạng câu hỏi gửi xuống trình duyệt (không có đáp án) cho Ôn lại và Phỏng vấn thử.
 export type QuestionLevel = "junior" | "mid" | "senior";
 // access: free (đáp án trong JSON chủ đề, ai cũng tải được) | pro (đáp án tải từng câu, chỉ Pro).
-export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; topic: string; href: string };
+// max: câu chỉ có ở Pro Max (access "pro" vẫn đúng: câu cần trả phí); đáp án đi qua cùng cổng ở proxy.ts.
+export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; max?: true; topic: string; href: string };
 // Một mục của ô lọc chủ đề ở Ôn lại / Phỏng vấn thử: một nhóm (groups.ts), `topics` là các chủ đề con của nó.
 // Số câu hỏi hiện trên site: MỘT cách đếm cho mọi chỗ (đầu trang Phỏng vấn, hero và mô tả trang chủ, khung app, hồ sơ, Giới thiệu),
 // từ cùng bộ câu đã lọc ẩn (getQuestionDeck), để không chỗ nào lệch số. Câu trùng id chỉ tính một lần.
@@ -71,8 +72,9 @@ export function loadQuizzes(locale: Locale, topic: string) {
 }
 
 // Đáp án một câu pro: tải riêng từng câu (proxy.ts chỉ cho Pro, mỗi câu mới trong ngày tính vào hạn mức).
-// "locked": chưa có Pro (403 pro_required); "limit": hết lượt hôm nay (429 daily_limit).
-export type ProAnswerResult = Answer | "locked" | "limit" | null;
+// "locked": chưa có Pro (403 pro_required); "max": câu chỉ có ở Pro Max mà chưa đọc được (403 max_required);
+// "limit": hết lượt hôm nay (429 daily_limit).
+export type ProAnswerResult = Answer | "locked" | "max" | "limit" | null;
 const proAnswerCache = new Map<string, Promise<ProAnswerResult>>();
 
 // inMock: đáp án lật trong buổi Phỏng vấn thử (thành viên chưa Pro dùng lượt thử của buổi đó, không tốn lượt mở câu).
@@ -84,7 +86,7 @@ export function loadProAnswer(locale: Locale, card: QuestionCard, inMock = false
     pending = fetch(`${locale === "en" ? "/en" : ""}/interview/answers/${card.topic}/${slug}/${inMock ? "?mock=1" : ""}`, { credentials: "same-origin" })
       .then(async (response): Promise<ProAnswerResult> => {
         if (response.ok) return (await response.json()) as Answer;
-        if (response.status === 403) return "locked";
+        if (response.status === 403) return ((await response.json().catch(() => null)) as { error?: string } | null)?.error === "max_required" ? "max" : "locked";
         if (response.status === 429) return "limit";
         return null;
       })

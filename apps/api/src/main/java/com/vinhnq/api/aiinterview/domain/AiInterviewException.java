@@ -46,6 +46,11 @@ public class AiInterviewException extends RuntimeException {
 		return new AiInterviewException(403, "pro_required", "Grading this question needs Pro");
 	}
 
+	/** A Max-only question (access max) for a Pro member who does not read those. */
+	public static AiInterviewException questionNeedsMax() {
+		return new AiInterviewException(403, "max_required", "Grading this question needs Pro Max");
+	}
+
 	public static AiInterviewException rateLimited() {
 		return new AiInterviewException(429, "ai_rate_limited", "Wait a few seconds before the next answer");
 	}

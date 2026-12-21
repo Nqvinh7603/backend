@@ -1,7 +1,7 @@
 ---
 title: "Client gửi cùng idempotency key nhưng body khác (số tiền, order_id)? API thanh toán xử lý thế nào?"
 level: senior
-access: pro_only
+access: max
 order: 360
 subtopic: resilience
 tags: [idempotency, payment, api-design, rest]

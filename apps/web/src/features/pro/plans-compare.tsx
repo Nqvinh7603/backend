@@ -41,14 +41,15 @@ export const AI_ANSWERS_PER_DAY = { free: 2, pro: 10, max: 30 } as const;
 const AI = AI_ANSWERS_PER_DAY;
 const MC = MAX_CONTENT;
 
-function strings(locale: Locale, free: number, pro: number) {
+// max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
+function strings(locale: Locale, free: number, pro: number, max: number) {
   const community = communityStrings(locale);
   return locale === "vi"
     ? {
         tiers: {
           free: { name: "Miễn phí", tagline: "Đăng ký bằng Google hoặc email", body: "Đọc đủ đáp án câu miễn phí, lưu tiến độ, ôn theo lịch, lộ trình và mô phỏng.", cta: "Tạo tài khoản" },
-          pro: { name: "Pro", tagline: "Ôn phỏng vấn đến tận gốc", body: "Mở mọi câu chuyên sâu, phỏng vấn thử bấm giờ và chấm bài tự động.", cta: "Mở khoá Pro" },
-          max: { name: "Pro Max", tagline: "Thực chiến", body: "Mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ.", cta: "Chọn Pro Max" },
+          pro: { name: "Pro", tagline: "Ôn phỏng vấn đến tận gốc", body: `Mở ${pro} câu chuyên sâu, phỏng vấn thử bấm giờ và chấm bài tự động.`, cta: "Mở khoá Pro" },
+          max: { name: "Pro Max", tagline: "Thực chiến", body: `Mọi thứ của Pro, cộng ${max > 0 ? `${max} câu thực chiến senior, ` : ""}mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ.`, cta: "Chọn Pro Max" },
         },
         freePerks: [`Đáp án đầy đủ ${free} câu miễn phí`, "Lưu tiến độ, ôn lại theo lịch", "Lộ trình, mô phỏng, bài tập SQL"],
         guest: "Chưa muốn đăng ký? Khách vẫn đọc được thẻ chốt của câu miễn phí và làm trắc nghiệm.",
@@ -59,8 +60,8 @@ function strings(locale: Locale, free: number, pro: number) {
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
         // Thẻ Max (20/12/2026, chủ dự án: Pro và Max trông như nhau): chỉ ghi phần Max thêm so với Pro, số thật.
-        maxPerks: ["Mọi thứ của Pro", `${MC.reviewPr} bài Review PR do AI viết`, `${MC.incidentLabs} lab xử lý sự cố production`, `AI chấm phỏng vấn thử ${AI.max} câu/ngày (Pro: ${AI.pro})`],
-        proToMax: "Cần thực chiến (Review PR, lab sự cố)?",
+        maxPerks: ["Mọi thứ của Pro", ...(max > 0 ? [`+${max} câu chỉ có ở Pro Max`] : []), `${MC.reviewPr} bài Review PR do AI viết`, `${MC.incidentLabs} lab xử lý sự cố production`, `AI chấm phỏng vấn thử ${AI.max} câu/ngày (Pro: ${AI.pro})`],
+        proToMax: "Cần câu thực chiến senior, Review PR, lab sự cố?",
         proToMaxLink: "Xem Pro Max",
         maxOnly: "Chỉ có ở Pro Max",
         // Nhóm quyền lợi riêng của Max (ma trận chủ dự án duyệt 09/12/2026). Dự án thực chiến đầy đủ chưa có: ghi thật "Sắp có".
@@ -68,6 +69,7 @@ function strings(locale: Locale, free: number, pro: number) {
           title: "Thực chiến",
           maxOnly: true,
           rows: [
+            ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
             { label: "Review PR", hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
             { label: "Lab xử lý sự cố", hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
             { label: "Dự án thực chiến", cells: [false, false, "Sắp có"] },
@@ -87,9 +89,9 @@ function strings(locale: Locale, free: number, pro: number) {
             rows: [
               { label: `${free} câu miễn phí`, cells: ["Đáp án đầy đủ", "Đáp án đầy đủ"] },
               { label: `${pro} câu chuyên sâu`, cells: [false, "Đáp án, code mẫu"] },
-              { label: "Trắc nghiệm", cells: ["Câu miễn phí", "Mọi câu"] },
+              { label: "Trắc nghiệm", cells: ["Câu miễn phí", max > 0 ? "Câu Pro" : "Mọi câu", "Mọi câu"] },
               { label: "Lướt nhanh thẻ chốt", cells: [true, true] },
-              { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", "Mọi câu"] },
+              { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", max > 0 ? "Câu Pro" : "Mọi câu", "Mọi câu"] },
               { label: "Phỏng vấn thử", hint: "Bấm giờ, tự chấm", cells: [false, true] },
             ],
           },
@@ -149,8 +151,8 @@ function strings(locale: Locale, free: number, pro: number) {
     : {
         tiers: {
           free: { name: "Free", tagline: "Sign up with Google or email", body: "Full answers to free questions, saved progress, scheduled review, roadmap and simulations.", cta: "Create an account" },
-          pro: { name: "Pro", tagline: "Interview prep down to the root", body: "Every in-depth question, timed mock interviews and automatic grading.", cta: "Unlock Pro" },
-          max: { name: "Pro Max", tagline: "Hands-on", body: "Everything in Pro, plus every Review PR exercise, every incident lab and skill badges on your profile.", cta: "Choose Pro Max" },
+          pro: { name: "Pro", tagline: "Interview prep down to the root", body: `${pro} in-depth questions, timed mock interviews and automatic grading.`, cta: "Unlock Pro" },
+          max: { name: "Pro Max", tagline: "Hands-on", body: `Everything in Pro, plus ${max > 0 ? `${max} hands-on senior questions, ` : ""}every Review PR exercise, every incident lab and skill badges on your profile.`, cta: "Choose Pro Max" },
         },
         freePerks: [`Full answers to ${free} free questions`, "Saved progress, scheduled review", "Roadmap, simulations, SQL exercises"],
         guest: "Not ready to sign up? Guests can still read the key cards of free questions and take the quiz.",
@@ -160,14 +162,15 @@ function strings(locale: Locale, free: number, pro: number) {
         onTop: "Runs on top of Pro: remaining paid Pro comes off the Max price, gifted Pro is kept and resumes after Max.",
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
-        maxPerks: ["Everything in Pro", `${MC.reviewPr} Review PR exercises on AI-written code`, `${MC.incidentLabs} production incident labs`, `AI-graded mock interview: ${AI.max} answers/day (Pro: ${AI.pro})`],
-        proToMax: "Want hands-on practice (Review PR, incident labs)?",
+        maxPerks: ["Everything in Pro", ...(max > 0 ? [`+${max} questions only in Pro Max`] : []), `${MC.reviewPr} Review PR exercises on AI-written code`, `${MC.incidentLabs} production incident labs`, `AI-graded mock interview: ${AI.max} answers/day (Pro: ${AI.pro})`],
+        proToMax: "Want hands-on senior questions, Review PR and incident labs?",
         proToMaxLink: "See Pro Max",
         maxOnly: "Only in Pro Max",
         maxGroup: {
           title: "Hands-on",
           maxOnly: true,
           rows: [
+            ...(max > 0 ? [{ label: "Hands-on senior questions", hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
             { label: "Review PR", hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
             { label: "Incident labs", hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
             { label: "Real-world projects", cells: [false, false, "Coming soon"] },
@@ -187,9 +190,9 @@ function strings(locale: Locale, free: number, pro: number) {
             rows: [
               { label: `${free} free questions`, cells: ["Full answer", "Full answer"] },
               { label: `${pro} in-depth questions`, cells: [false, "Answer, sample code"] },
-              { label: "Quiz", cells: ["Free questions", "Every question"] },
+              { label: "Quiz", cells: ["Free questions", max > 0 ? "Pro questions" : "Every question", "Every question"] },
               { label: "Skim key cards", cells: [true, true] },
-              { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", "Every question"] },
+              { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", max > 0 ? "Pro questions" : "Every question", "Every question"] },
               { label: "Mock interview", hint: "Timed, self-graded", cells: [false, true] },
             ],
           },
@@ -357,8 +360,8 @@ const TIER_COLOR: Record<Tier, string> = { free: "var(--success)", pro: "var(--p
 const TIER_ICON: Record<Tier, LucideIcon> = { free: BookOpen, pro: LockKeyholeOpen, max: Swords };
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
-export function PlansCompare({ locale, title, lead, free, pro, initialPlans, proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; initialPlans: ProPlan[] | null; proof?: SiteProof | null; samples?: ProSample[] }) {
-  const t = strings(locale, free, pro);
+export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; proof?: SiteProof | null; samples?: ProSample[] }) {
+  const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
   const policy = [shared.noRenewal];
@@ -409,7 +412,7 @@ export function PlansCompare({ locale, title, lead, free, pro, initialPlans, pro
               label={t.band.panelLabel(pro)}
               footer={
                 <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex items-center gap-1 font-semibold text-foreground underline-offset-4 hover:underline">
-                  {t.band.more(free + pro)}
+                  {t.band.more(free + pro + max)}
                   <ArrowRight className="size-3.5" aria-hidden="true" />
                 </Link>
               }

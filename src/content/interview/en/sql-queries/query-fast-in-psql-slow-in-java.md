@@ -1,7 +1,7 @@
 ---
 title: "A query is fast in psql but slow from the Java application. What could cause it?"
 level: senior
-access: pro_only
+access: max
 order: 570
 subtopic: query-tuning
 tags: [performance, jdbc, prepared-statement]

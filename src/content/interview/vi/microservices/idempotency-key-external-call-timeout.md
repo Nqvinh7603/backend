@@ -1,7 +1,7 @@
 ---
 title: "Gọi API tạo giao dịch bị timeout thì có gửi lại không, và claim idempotency key thế nào khi có lời gọi ra ngoài?"
 level: senior
-access: pro_only
+access: max
 order: 340
 subtopic: resilience
 tags: [idempotency, timeout, distributed-systems]

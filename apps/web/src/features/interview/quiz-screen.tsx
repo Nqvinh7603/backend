@@ -96,7 +96,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
     : card.access === "pro"
       ? proAnswer === undefined || proAnswer === "limit"
         ? proAnswer
-        : proAnswer === "locked" || !proAnswer
+        : proAnswer === "locked" || proAnswer === "max" || !proAnswer
           ? null
           : (proAnswer.quiz ?? null)
       : freeQuizzes?.topic === card.topic

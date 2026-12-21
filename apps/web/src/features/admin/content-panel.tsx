@@ -142,7 +142,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
 
   const sections: FilterSection[] = [
     { key: "status", label: text.columns.status, value: filters.status, onChange: (status) => update({ status }), options: [{ value: ALL, label: text.allStatus }, ...Object.entries(text.statusFilters).map(([value, label]) => ({ value, label }))] },
-    { key: "access", label: text.columns.access, value: filters.access, onChange: (access: string) => update({ access }), options: [{ value: ALL, label: text.allAccess }, { value: "free", label: text.access.free }, { value: "pro", label: text.access.pro }, { value: "pro_only", label: text.access.pro_only }] },
+    { key: "access", label: text.columns.access, value: filters.access, onChange: (access: string) => update({ access }), options: [{ value: ALL, label: text.allAccess }, { value: "free", label: text.access.free }, { value: "pro", label: text.access.pro }, { value: "pro_only", label: text.access.pro_only }, { value: "max", label: text.access.max }] },
     { key: "lang", label: text.langLabel, value: filters.lang, onChange: (lang) => update({ lang }), options: langOptions },
   ];
   const secondaryActive = (["status", "access", "lang"] as const).filter((key) => filters[key] !== ALL).length;
@@ -240,6 +240,9 @@ export function ContentPanel({ locale }: { locale: Locale }) {
               </Button>
               <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "pro_only" }, selection)}>
                 {text.bulk.pro_only}
+              </Button>
+              <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ access: "max" }, selection)}>
+                {text.bulk.max}
               </Button>
             </>
           <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => apply("reset", selection)}>

@@ -1,7 +1,7 @@
 import { statusKey, type ContentType, type StatusFields, type StatusMap, type Visibility } from "@/features/content/status";
 
-export type Access = "free" | "pro" | "pro_only";
-export const ACCESSES: Access[] = ["free", "pro", "pro_only"];
+export type Access = "free" | "pro" | "pro_only" | "max";
+export const ACCESSES: Access[] = ["free", "pro", "pro_only", "max"];
 // Không ghi `access:` trong frontmatter và API chưa trả giá trị hiệu lực: câu hỏi là Pro (đóng khi không chắc), bài viết là free.
 export const DEFAULT_ACCESS: Access = "pro";
 export const defaultAccessOf = (type: ContentType): Access => (type === "post" ? "free" : DEFAULT_ACCESS);

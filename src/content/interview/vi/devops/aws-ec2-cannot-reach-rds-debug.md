@@ -1,7 +1,7 @@
 ---
 title: "App trên EC2 không kết nối được RDS thì kiểm tra theo thứ tự nào?"
 level: senior
-access: pro_only
+access: max
 order: 1330
 subtopic: aws
 tags: [aws, rds, vpc, troubleshooting]

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { onboardingGate, ONBOARDED_COOKIE, postAuthRedirect } from "@/features/auth/post-auth";
 import { AUTH_PREFIXES, classifyGuestPreview, gatedNext, guestPreviewPath, hasFileSuffix, isDecodablePath, isGatedRequest, isPreviewRoute, NEXT_COOKIE, normalizeGatePath, PREVIEW_ROUTE_PREFIX, previewRouteTarget, SESSION_COOKIE } from "@/features/access/gate";
-import { classifyProRoute, isPrefetch, type ProRoute } from "@/features/access/pro-gate";
+import { classifyProRoute, isPrefetch, questionGate, type ProRoute } from "@/features/access/pro-gate";
 import { errorPage, limitPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
 import { createSessionChecker } from "@/features/access/server/session-check";
@@ -441,12 +441,13 @@ async function gatePro(request: NextRequest, pro: ProRoute, session: EffectiveSe
   const { access } = await contentWatcher.resolve("question", pro.slug, locale);
   if (access === "free") return null;
   const locked = pro.kind === "question" ? `/${locale}/interview/${pro.topic}/${pro.slug}/locked/` : null;
-  const denied = () => (locked ?? NextResponse.json({ error: "pro_required" }, { status: 403, headers: PRO_REQUIRED }));
-  if (session.bypass) return null;
-  // Quản trị xem với vai trò khác: thấy đúng trang của vai trò đó (Pro: đầy đủ, thành viên: bản khoá), không ghi lượt của ai.
-  if (session.viewAs) return isPro ? null : denied();
-  // Câu pro_only: lượt dùng thử không mở được, nên người chưa Pro nhận trang khoá ngay, không hỏi API, không trừ lượt.
-  if (!isPro && access === "pro_only") return denied();
+  // Câu max: trang khoá tự biết là câu Pro Max (catalog), JSON đáp án trả max_required để thẻ Ôn lại mời Max thay cho Pro.
+  const denied = () => (locked ?? NextResponse.json({ error: access === "max" ? "max_required" : "pro_required" }, { status: 403, headers: PRO_REQUIRED }));
+  // Quản trị bypass: đầy đủ. Quản trị xem với vai trò khác: thấy đúng trang của vai trò đó, không ghi lượt của ai. Câu
+  // pro_only / max mà lượt thử không mở được, câu max với người không đọc được câu Max: trang khoá ngay (features/access/pro-gate.ts).
+  const gate = questionGate({ access, isPro, bypass: session.bypass === true, viewAs: Boolean(session.viewAs), maxQuestions: session.maxQuestions === true });
+  if (gate === "open") return null;
+  if (gate === "locked") return denied();
   if (isPrefetch(request.headers)) return new NextResponse(null, { status: 204, headers: MEMBER_HEADERS });
   const purpose = pro.kind === "answer" && request.nextUrl.searchParams.get("mock") === "1" ? "mock" : undefined;
   const decision = await recordView(sessionId, { question: `${pro.topic}/${pro.slug}`, access, ip: clientIp(request.headers), country: request.headers.get("cf-ipcountry"), userAgent: request.headers.get("user-agent"), purpose });
@@ -493,8 +494,9 @@ async function gatePost(request: NextRequest, slug: string, access: Exclude<Acce
   const isPro = session.tier === "PRO" || session.bypass === true;
   if (session.bypass) return "full";
   if (session.viewAs || isPro) return isPro ? "full" : "teaser";
-  if (!isPro && access === "pro_only") return "teaser";
-  const decision = await readPost(sessionId, { post: slug, access, peek: !isDocument });
+  // Bài viết không có mức max riêng: gắn max thì coi như pro_only (không lượt thử).
+  if (!isPro && (access === "pro_only" || access === "max")) return "teaser";
+  const decision = await readPost(sessionId, { post: slug, access: access === "max" ? "pro_only" : access, peek: !isDocument });
   return decision.kind === "allowed" ? "full" : "teaser";
 }
 

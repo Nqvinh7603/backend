@@ -1,7 +1,7 @@
 ---
 title: "What is virtual thread pinning, how much did JDK 24 fix, and how do you find pinning in production?"
 level: senior
-access: pro_only
+access: max
 order: 520
 subtopic: java-25-concurrency
 tags: [virtual-thread, pinning, jep-491, jfr, java-25]

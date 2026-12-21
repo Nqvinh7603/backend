@@ -131,6 +131,29 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAMaxQuestion_whenAProWithoutMaxAsks_thenItsBodyNeverReachesTheModel_butAMaxMembersDoes() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		question(topic + "-max", "max", null, "Thẻ chốt: " + keyword + " MAX-SECRET-TEXT.");
+		AppUser pro = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note) values (?, 'MANUAL', 'test')", pro.id());
+
+		stream(pro, "Giải thích " + keyword);
+
+		OttoPrompt.Request sent = sentRequest();
+		assertThat(OttoPrompt.user(sent)).contains("PRO-SECRET-TEXT").doesNotContain("MAX-SECRET-TEXT");
+		assertThat(sent.sources()).filteredOn(s -> s.href().endsWith(topic + "-max/"))
+			.singleElement()
+			.satisfies(s -> assertThat(s.locked()).isTrue())
+			.satisfies(s -> assertThat(s.excerpt()).isNull());
+
+		AppUser max = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note, plan, expires_at) values (?, 'MANUAL', 'test', 'MAX', ?)",
+				max.id(), java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(86_400)));
+		stream(max, "Giải thích " + keyword);
+		assertThat(OttoPrompt.user(sentRequest())).contains("MAX-SECRET-TEXT");
+	}
+
+	@Test
 	void givenAFreeMember_whenAskingASixthTimeToday_then429AndRateLimitedBetweenQuickMessages() throws Exception {
 		setFlag("ask_otto", "MEMBER");
 		AppUser member = existingUser();

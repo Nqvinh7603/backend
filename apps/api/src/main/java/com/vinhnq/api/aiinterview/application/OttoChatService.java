@@ -1,6 +1,7 @@
 package com.vinhnq.api.aiinterview.application;
 
 import com.vinhnq.api.aiinterview.domain.AiInterviewException;
+import com.vinhnq.api.aiinterview.domain.AiReader;
 import com.vinhnq.api.aiinterview.domain.AiTier;
 import com.vinhnq.api.aiinterview.domain.ModelReply;
 import com.vinhnq.api.aiinterview.domain.OttoPrompt;
@@ -8,7 +9,6 @@ import com.vinhnq.api.aiinterview.domain.SiteQuestion;
 import com.vinhnq.api.aiinterview.persistence.AiUsageRepository;
 import com.vinhnq.api.aiinterview.persistence.OttoMessageRepository;
 import com.vinhnq.api.content.application.ContentReferences;
-import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.ReferenceHit;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.ProStatus;
@@ -115,7 +115,8 @@ public class OttoChatService {
 			throw new InvalidInputException("A question is at most " + props.maxQuestionChars() + " characters");
 		}
 		List<OttoPrompt.Turn> turns = OttoPrompt.history(history, props.historyTurns(), props.maxQuestionChars() * 3);
-		AiTier tier = tier(userId);
+		AiReader reader = reader(userId);
+		AiTier tier = reader.tier();
 		Instant now = clock.instant();
 		tx.executeWithoutResult(t -> {
 			Instant last = usage.lockChatRate(userId);
@@ -134,7 +135,7 @@ public class OttoChatService {
 			}
 			usage.touchChatRate(userId, now);
 		});
-		List<Scored> found = sources(tier, language, question, turns);
+		List<Scored> found = sources(reader, language, question, turns);
 		List<OttoPrompt.Source> sources = found.stream().map(Scored::source).toList();
 		return new Prepared(userId, tier, new OttoPrompt.Request(language, turns, sources, question, facts.text(language)),
 				shown(question, found));
@@ -188,7 +189,7 @@ public class OttoChatService {
 	 * The best matches for the question (or, when it finds nothing, for it together with the member's previous
 	 * question: "and in Spring?"). Readable ones carry an excerpt; ones the tier may not read are locked.
 	 */
-	List<Scored> sources(AiTier tier, String lang, String question, List<OttoPrompt.Turn> turns) {
+	List<Scored> sources(AiReader reader, String lang, String question, List<OttoPrompt.Turn> turns) {
 		Instant now = clock.instant();
 		List<ReferenceHit> hits = references.search(question, lang, props.sources(), props.excerptChars(), now);
 		if (hits.isEmpty()) {
@@ -200,7 +201,7 @@ public class OttoChatService {
 		}
 		List<Scored> out = new ArrayList<>();
 		for (ReferenceHit h : hits) {
-			boolean readable = h.access() == Access.FREE || tier.readsPaidQuestions();
+			boolean readable = reader.reads(h.access());
 			out.add(new Scored(new OttoPrompt.Source(out.size() + 1, h.title(), href(lang, h.topic(), h.slug()), !readable,
 					readable ? excerpt(h.excerpt()) : null), h.score()));
 		}
@@ -234,8 +235,12 @@ public class OttoChatService {
 	}
 
 	private AiTier tier(long userId) {
+		return reader(userId).tier();
+	}
+
+	private AiReader reader(long userId) {
 		ProStatus status = entitlements.status(userId);
-		return AiTier.of(status.bypass(), status.max(), status.isPro());
+		return new AiReader(AiTier.of(status.bypass(), status.max(), status.isPro()), status.maxQuestions());
 	}
 
 	private LocalDate today() {

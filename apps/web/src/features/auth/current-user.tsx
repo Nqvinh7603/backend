@@ -27,6 +27,8 @@ export type CurrentUser = {
   bypass?: boolean;
   // Pro Max đang còn (tier vẫn là PRO); quản trị bypass luôn true. API cũ không có.
   max?: boolean;
+  // Đọc được câu chỉ có ở Pro Max (Max, quản trị, hay Pro trả phí mua trước 22/12/2026; API tính). API cũ không có.
+  maxQuestions?: boolean;
   proExpiresAt?: string | null;
   // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.
   impersonation?: ImpersonationInfo | null;
@@ -63,7 +65,7 @@ function readViewAsCookie() {
 export function viewAsUser(user: CurrentUser | null, viewAs: ViewAs | null): CurrentUser | null {
   if (!user || !viewAs || !user.bypass) return user;
   if (viewAs === "guest") return null;
-  return { ...user, tier: viewAs === "member" ? "MEMBER" : "PRO", max: viewAs === "max", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
+  return { ...user, tier: viewAs === "member" ? "MEMBER" : "PRO", max: viewAs === "max", maxQuestions: viewAs === "max", bypass: false, permissions: [], role: "MEMBER", roleName: undefined, roleRank: undefined, features: undefined };
 }
 
 // Bật / tắt "xem với vai trò" (chỉ quản trị thấy nút): cookie 8 giờ rồi tải lại trang, để cả proxy lẫn bộ nhớ đệm phía trình duyệt

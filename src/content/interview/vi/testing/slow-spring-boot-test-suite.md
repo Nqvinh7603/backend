@@ -1,7 +1,7 @@
 ---
 title: "Bộ test Spring Boot của team chạy mất 15 phút, bạn điều tra và tăng tốc thế nào?"
 level: senior
-access: pro_only
+access: max
 order: 250
 subtopic: integration-tests
 tags: [spring-boot, test-performance, ci, testcontainers]

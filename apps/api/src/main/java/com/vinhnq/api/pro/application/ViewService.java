@@ -46,7 +46,8 @@ public class ViewService {
 	/**
 	 * A member without Pro opens the answer with a Pro trial use instead (not logged as a Pro view).
 	 * @throws ProException 403 pro_required when the user is not Pro and today's trial is used up, or the question is
-	 *     pro_only (never opened with a trial)
+	 *     pro_only or max (never opened with a trial); 403 max_required when the question is max and the member does
+	 *     not read Max-only questions (Pro alone is not enough, see {@code MaxQuestions})
 	 * @return blocked (with the next local midnight) when a new question would exceed today's limit; a LIMIT_HIT
 	 *     alert is recorded then
 	 */
@@ -55,6 +56,9 @@ public class ViewService {
 		ProStatus status = entitlements.status(userId, permissions);
 		if (status.bypass()) {
 			return new ViewOutcome(true, true, 0, properties.dailyLimit(), null);
+		}
+		if (view.maxOnly() && !status.maxQuestions()) {
+			throw status.isPro() ? ProException.maxRequired() : ProException.proRequired();
 		}
 		if (!status.isPro()) {
 			if (view.proOnly()) {

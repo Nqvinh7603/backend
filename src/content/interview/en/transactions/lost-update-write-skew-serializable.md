@@ -1,7 +1,7 @@
 ---
 title: "What are lost updates and write skew? Which isolation level prevents them, and how should apps retry?"
 level: senior
-access: pro_only
+access: max
 order: 150
 subtopic: acid-isolation
 tags: [lost-update, write-skew, serializable, retry]

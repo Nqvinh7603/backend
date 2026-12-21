@@ -1,7 +1,7 @@
 ---
 title: "Trang danh sách tìm kiếm bằng LIKE và phân trang chạy chậm khi bảng lớn, bạn xử lý thế nào?"
 level: senior
-access: pro_only
+access: max
 order: 560
 subtopic: query-tuning
 tags: [performance, pagination, search, index]

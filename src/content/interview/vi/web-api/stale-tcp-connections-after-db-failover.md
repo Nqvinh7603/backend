@@ -1,7 +1,7 @@
 ---
 title: "DB failover xong nhưng service Java vẫn lỗi vài phút, hoặc query đầu tiên sau một đêm rảnh treo 15 phút — vì sao?"
 level: senior
-access: pro_only
+access: max
 order: 440
 subtopic: failure-handling
 tags: [tcp, connection-pool, dns, troubleshooting]

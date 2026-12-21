@@ -1,7 +1,7 @@
 ---
 title: "How do you design a job that processes millions of records across many workers, and what if a lease expires mid-way?"
 level: senior
-access: pro_only
+access: max
 order: 620
 subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]

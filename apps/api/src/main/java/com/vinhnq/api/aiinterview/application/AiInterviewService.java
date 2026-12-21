@@ -2,6 +2,7 @@ package com.vinhnq.api.aiinterview.application;
 
 import com.vinhnq.api.aiinterview.domain.AiInterviewException;
 import com.vinhnq.api.aiinterview.domain.AiSession;
+import com.vinhnq.api.aiinterview.domain.AiReader;
 import com.vinhnq.api.aiinterview.domain.AiTier;
 import com.vinhnq.api.aiinterview.domain.Grade;
 import com.vinhnq.api.aiinterview.domain.GradingPrompt;
@@ -116,9 +117,10 @@ public class AiInterviewService {
 		if (topic != null && !topic.matches("[a-z0-9-]{1,64}")) {
 			throw new InvalidInputException("Bad topic");
 		}
-		AiTier tier = tier(userId);
+		AiReader reader = reader(userId);
+		AiTier tier = reader.tier();
 		Instant now = clock.instant();
-		List<StudyQuestion> picked = pick(tier, language, level, topic, props.questions(tier));
+		List<StudyQuestion> picked = pick(reader, language, level, topic, props.questions(tier));
 		if (picked.isEmpty()) {
 			throw new InvalidInputException("No questions match this level and topic yet");
 		}
@@ -154,9 +156,11 @@ public class AiInterviewService {
 			.filter(q -> q.slug().equals(slug))
 			.findFirst()
 			.orElseThrow(() -> new NotFoundException("No such question"));
-		AiTier tier = tier(userId);
-		if (!tier.readsPaidQuestions() && question.access() != Access.FREE) {
-			throw AiInterviewException.questionNeedsPro();
+		AiReader reader = reader(userId);
+		AiTier tier = reader.tier();
+		if (!reader.reads(question.access())) {
+			throw question.access() == Access.MAX && tier.readsPaidQuestions() ? AiInterviewException.questionNeedsMax()
+					: AiInterviewException.questionNeedsPro();
 		}
 		if (references.reference(slug, language).isEmpty()) {
 			throw new NotFoundException("This question has no reference answer yet");
@@ -338,15 +342,19 @@ public class AiInterviewService {
 	}
 
 	private AiTier tier(long userId) {
+		return reader(userId).tier();
+	}
+
+	private AiReader reader(long userId) {
 		ProStatus status = entitlements.status(userId);
-		return AiTier.of(status.bypass(), status.max(), status.isPro());
+		return new AiReader(AiTier.of(status.bypass(), status.max(), status.isPro()), status.maxQuestions());
 	}
 
 	/**
 	 * Random questions of the level (others of the topic fill up when too few), only ones the tier may read and that
 	 * have a reference answer in {@code lang}.
 	 */
-	List<StudyQuestion> pick(AiTier tier, String lang, String level, String topic, int count) {
+	List<StudyQuestion> pick(AiReader reader, String lang, String level, String topic, int count) {
 		Set<String> withReference = references.hashes()
 			.keySet()
 			.stream()
@@ -355,7 +363,7 @@ public class AiInterviewService {
 			.collect(Collectors.toSet());
 		List<StudyQuestion> pool = new ArrayList<>(content.studyQuestions(clock.instant())
 			.stream()
-			.filter(q -> tier.readsPaidQuestions() || q.access() == Access.FREE)
+			.filter(q -> reader.reads(q.access()))
 			.filter(q -> topic == null || topic.equals(q.topic()))
 			.filter(q -> withReference.contains(q.slug()))
 			.toList());

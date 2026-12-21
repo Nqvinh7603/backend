@@ -15,8 +15,8 @@ public record PlanView(LocalDate interviewDate, LocalDate startDate, int days, i
 	}
 
 	/**
-	 * One item. Questions: {@code slug}, titles, {@code level}, {@code access} (free | pro | pro_only), {@code locked}
-	 * when the member needs Pro. Notebook pages: {@code notebook} and {@code page} ids, {@code locked} when not owned.
+	 * One item. Questions: {@code slug}, titles, {@code level}, {@code access} (free | pro | pro_only | max), {@code locked}
+	 * when the member cannot read it (Pro, or for max the Max-only reader). Notebook pages: {@code notebook} and {@code page} ids, {@code locked} when not owned.
 	 */
 	public record Entry(long id, String kind, String topic, String slug, String notebook, String page, String titleVi,
 			String titleEn, String level, String access, boolean locked, boolean done) {

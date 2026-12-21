@@ -1,7 +1,7 @@
 ---
 title: "Exporting a 2-million-row report with MyBatis without running out of memory: Cursor, fetchSize or keyset?"
 level: senior
-access: pro_only
+access: max
 order: 690
 subtopic: mybatis
 tags: [mybatis, cursor, fetch-size, memory, export]

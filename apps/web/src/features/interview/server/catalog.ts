@@ -22,9 +22,10 @@ const INTERVIEW_DIR = process.env.INTERVIEW_DIR ?? path.join(/*turbopackIgnore: 
 export type LevelCounts = Record<QuestionLevel, number>;
 // access: free (mọi thành viên đọc đủ) | pro (bí kíp, chỉ Pro); đã tính cả ghi đè ở trang quản trị.
 // subtopic: id bộ câu (chủ đề con) trong _index.md của chủ đề; "" nếu câu chưa xếp bộ.
-// Truy cập trong danh sách / trang câu hỏi: "pro" gồm cả pro_only (cả hai cần Pro; chỉ proxy.ts phân biệt lượt thử).
+// Truy cập trong danh sách / trang câu hỏi: "pro" gồm cả pro_only và max (đều cần trả phí; chỉ proxy.ts phân biệt lượt thử).
+// max: câu chỉ có ở Pro Max (21/12/2026): nhãn và bảng mời Max thay cho Pro; proxy.ts mới là nơi quyết định ai đọc được.
 export type Access = "free" | "pro";
-export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access; subtopic: string };
+export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access; subtopic: string; max?: true };
 export type Subtopic = { id: string; title: string; description: string };
 export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
 export type CatalogTopic = TopicSummary & { subtopics: Subtopic[]; questions: QuestionBrief[] };
@@ -89,17 +90,21 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
 
 // Bộ câu hỏi đã bỏ câu ẩn (trạng thái ở features/content); chủ đề không còn câu nào thì bỏ luôn.
 // Câu "chỉ thành viên" giữ nguyên: cả mục Phỏng vấn đã cần đăng nhập.
-type AccessedQuestion = FullQuestion & { access: Access };
+type AccessedQuestion = FullQuestion & { access: Access; max?: true };
 type AccessedTopic = Omit<FullTopic, "questions"> & { questions: AccessedQuestion[] };
 
 async function visibleTopics(locale: Locale): Promise<AccessedTopic[]> {
   const [topics, vis] = await Promise.all([readLocale(locale), visibilitySets("question", locale)]);
   return topics
-    .map((topic) => ({ ...topic, questions: topic.questions.filter((question) => !vis.hidden.has(question.slug)).map((question) => ({ ...question, access: vis.pro.has(question.slug) ? ("pro" as const) : ("free" as const) })) }))
+    .map((topic) => ({ ...topic, questions: topic.questions.filter((question) => !vis.hidden.has(question.slug)).map((question) => withAccess(question, vis)) }))
     .filter((topic) => topic.questions.length > 0);
 }
 
-const brief = ({ id, slug, title, level, tags, access, subtopic }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access, subtopic });
+function withAccess(question: FullQuestion, vis: { pro: Set<string>; max: Set<string> }): AccessedQuestion {
+  return { ...question, access: vis.pro.has(question.slug) ? "pro" : "free", ...(vis.max.has(question.slug) ? { max: true as const } : {}) };
+}
+
+const brief = ({ id, slug, title, level, tags, access, subtopic, max }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access, subtopic, ...(max ? { max } : {}) });
 
 function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
   const counts: LevelCounts = { junior: 0, mid: 0, senior: 0 };
@@ -207,7 +212,18 @@ export async function getStudyTopics(locale: Locale): Promise<StudyTopic[]> {
 export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   "use cache";
   cacheLife("max");
-  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
+  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, ...(question.max ? { max: true as const } : {}), topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
+}
+
+// Số câu Pro mở được: mọi câu đang đăng trừ câu chỉ có ở Pro Max (bảng mời Pro ở khung app).
+export async function proQuestionTotal(locale: Locale): Promise<number> {
+  const deck = await getQuestionDeck(locale);
+  return questionTotal(deck) - maxQuestionCount(deck);
+}
+
+// Số câu chỉ có ở Pro Max (bảng giá, bảng mời Pro): câu Pro mở được = tổng - số này.
+export function maxQuestionCount(deck: readonly Pick<QuestionCard, "id" | "max">[]) {
+  return new Set(deck.filter((card) => card.max).map((card) => card.id)).size;
 }
 
 // Đếm trên chính bộ câu của trang Phỏng vấn (cùng mục cache), không mục cache riêng: đầu trang Phỏng vấn và mọi chỗ khác luôn ra một số.
@@ -256,7 +272,7 @@ export async function getQuestionPage(locale: Locale, topicId: string, questionS
   // Câu ẩn vẫn dựng được (proxy chỉ cho quản trị xem trước); danh sách câu bên cạnh và câu liên quan bỏ câu ẩn khác.
   const [all, vis] = await Promise.all([readLocale(locale), visibilitySets("question", locale)]);
   const topics = all
-    .map((item) => ({ ...item, questions: item.questions.filter((entry) => entry.slug === questionSlug || !vis.hidden.has(entry.slug)).map((entry) => ({ ...entry, access: vis.pro.has(entry.slug) ? ("pro" as const) : ("free" as const) })) }))
+    .map((item) => ({ ...item, questions: item.questions.filter((entry) => entry.slug === questionSlug || !vis.hidden.has(entry.slug)).map((entry) => withAccess(entry, vis)) }))
     .filter((item) => item.questions.length > 0);
   const topicIndex = topics.findIndex((item) => item.id === topicId);
   const topic = topics[topicIndex];

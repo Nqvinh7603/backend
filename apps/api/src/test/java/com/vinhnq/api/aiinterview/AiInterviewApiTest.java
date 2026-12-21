@@ -350,6 +350,36 @@ class AiInterviewApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAMaxQuestion_whenGradedByProWithoutMax_then403MaxRequiredNothingSent_butMaxOrEarlyPaidProMayGradeIt()
+			throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		question(topic + "-max", "senior", "max", null);
+
+		AppUser member = existingUser();
+		gradeQuestion(member, topic + "-max", "Một câu trả lời.").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("pro_required"));
+		AppUser pro = proUser();
+		gradeQuestion(pro, topic + "-max", "Một câu trả lời.").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("max_required"));
+		// A session of the topic for that Pro never picks the Max-only question.
+		mvc.perform(start(pro, "senior")).andExpect(status().isOk());
+		assertThat(jdbc.queryForList("select i.slug from ai_interview_item i join ai_interview_session s on s.id = i.session_id"
+				+ " where s.user_id = ?", String.class, pro.id())).doesNotContain(topic + "-max").isNotEmpty();
+		verify(model, never()).grade(any(), anyString());
+
+		AppUser earlyPaid = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note, created_at) values (?, 'PAYMENT', 'test', ?)",
+				earlyPaid.id(), java.sql.Timestamp.from(com.vinhnq.api.pro.domain.MaxQuestions.PAID_PRO_CUTOFF.minusSeconds(86_400)));
+		gradeQuestion(earlyPaid, topic + "-max", "Một câu trả lời.").andExpect(status().isOk());
+		AppUser max = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note, plan, expires_at) values (?, 'MANUAL', 'test', 'MAX', ?)",
+				max.id(), java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(86_400)));
+		freeRate(max);
+		gradeQuestion(max, topic + "-max", "Một câu trả lời.").andExpect(status().isOk())
+			.andExpect(jsonPath("$.tier").value("MAX"));
+	}
+
+	@Test
 	void givenHiddenUnknownOrUnreferencedQuestions_whenGraded_then404WithoutACallOrASession() throws Exception {
 		setFlag("ai_interview", "MEMBER");
 		AppUser member = existingUser();

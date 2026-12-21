@@ -1,7 +1,7 @@
 ---
 title: "Work runs longer than a Redis lock TTL: can you renew (watchdog), and what are the pitfalls?"
 level: senior
-access: pro_only
+access: max
 order: 450
 subtopic: redis-patterns
 tags: [distributed-lock, redis, lease, redisson]

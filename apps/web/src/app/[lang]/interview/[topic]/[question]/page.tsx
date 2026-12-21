@@ -67,7 +67,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
   const text = strings.reader;
   const href = (slug: string) => questionHref(lang, topic.id, slug);
   // Chỉ id, slug, tên, cấp xuống trình duyệt (không tag): gói RSC của trang nhỏ.
-  const items = data.items.map(({ id, slug, title, level, access, subtopic }) => ({ id, slug, title, level, access, subtopic, href: href(slug) }));
+  const items = data.items.map(({ id, slug, title, level, access, max, subtopic }) => ({ id, slug, title, level, access, ...(max ? { max } : {}), subtopic, href: href(slug) }));
   const prev = data.items[index - 1];
   const next = data.items[index + 1];
   const nextTopic = next ? undefined : data.nextTopic;
@@ -98,7 +98,7 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
           {hasAnswer ? (
             <>
               {/* Thành viên chưa Pro tới được đây bằng một lượt dùng thử (proxy đã ghi ở API): báo còn mấy lượt. */}
-              {question.access === "pro" && <TrialNote locale={lang} kind="answers" className="mb-6" />}
+              {question.access === "pro" && !question.max && <TrialNote locale={lang} kind="answers" className="mb-6" />}
               {/* Thẻ chốt → "Thử AI chấm câu này" → giải thích sâu, mẹo. Khung AI nằm ngoài vùng bảo vệ của câu pro (vùng đó
                   chặn bôi đen / chép, sẽ cản việc gõ). Câu chưa có thẻ chốt: khung đứng đầu. */}
               <Protect access={question.access} locale={lang}>

@@ -4,12 +4,13 @@ import { FocusReader } from "@/features/interview/focus-reader";
 import { QuestionHeader } from "@/features/interview/question-header";
 import { getInterviewTopics, getQuestionLocked, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { ProLockPanel } from "@/features/pro/lock-panel";
+import { MaxLockPanel } from "@/features/pro/max-lock-panel";
 import { isLocale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 
 // Trang khoá của câu pro (bí kíp) cho người chưa có Pro. proxy.ts viết lại ngầm URL câu hỏi sang đây, nên thanh địa chỉ
 // vẫn là /interview/<chủ đề>/<slug>/; gõ thẳng /locked/ thì proxy đưa về URL chuẩn. Trang chỉ có tên câu, chủ đề,
-// danh sách câu của chủ đề và bảng mời Pro, trong cùng khung trình đọc Focus (thanh trên, ngăn danh sách, thanh dưới chỉ có câu trước / sau): không một chữ nào của đáp án (getQuestionLocked không đọc tới Markdown).
+// danh sách câu của chủ đề và bảng mời Pro (câu chỉ có ở Pro Max: bảng mời Max, cho cả người đang Pro thường), trong cùng khung trình đọc Focus (thanh trên, ngăn danh sách, thanh dưới chỉ có câu trước / sau): không một chữ nào của đáp án (getQuestionLocked không đọc tới Markdown).
 export const ensureStatic = "navigation";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
@@ -33,7 +34,7 @@ export default async function LockedQuestionPage({ params }: PageProps<"/[lang]/
   if (!data) notFound();
   const { topic, index, question } = data;
   const href = (slug: string) => questionHref(lang, topic.id, slug);
-  const items = data.items.map(({ id, slug, title, level, access, subtopic }) => ({ id, slug, title, level, access, subtopic, href: href(slug) }));
+  const items = data.items.map(({ id, slug, title, level, access, max, subtopic }) => ({ id, slug, title, level, access, ...(max ? { max } : {}), subtopic, href: href(slug) }));
   const prev = data.items[index - 1];
   const next = data.items[index + 1];
   const nextTopic = next ? undefined : data.nextTopic;
@@ -50,7 +51,7 @@ export default async function LockedQuestionPage({ params }: PageProps<"/[lang]/
       <article>
         <QuestionHeader locale={lang} question={question} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
         <div className="mt-10">
-          <ProLockPanel locale={lang} variant="question" />
+          {question.max ? <MaxLockPanel locale={lang} /> : <ProLockPanel locale={lang} variant="question" />}
         </div>
       </article>
     </FocusReader>
