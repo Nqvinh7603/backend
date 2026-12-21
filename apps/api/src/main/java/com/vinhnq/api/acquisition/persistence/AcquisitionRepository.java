@@ -1,6 +1,7 @@
 package com.vinhnq.api.acquisition.persistence;
 
 import com.vinhnq.api.acquisition.domain.SourceStats;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -14,10 +15,14 @@ public class AcquisitionRepository {
 	private final JdbcClient jdbc;
 
 	public void countLanding(String source) {
+		countLanding(source, null);
+	}
+
+	public void countLanding(String source, LocalDate day) {
 		jdbc.sql("""
-				insert into landing_daily (day, source, visitors) values ((now() at time zone 'Asia/Ho_Chi_Minh')::date, :source, 1)
+				insert into landing_daily (day, source, visitors) values (coalesce(:day, (now() at time zone 'Asia/Ho_Chi_Minh')::date), :source, 1)
 				on conflict (day, source) do update set visitors = landing_daily.visitors + 1
-				""").param("source", source).update();
+				""").param("source", source).param("day", day).update();
 	}
 
 	/**
