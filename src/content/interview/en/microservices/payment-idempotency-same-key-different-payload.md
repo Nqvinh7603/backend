@@ -1,0 +1,74 @@
+---
+title: "The client sends the same idempotency key with a different body (amount, order_id). What should a payment API do?"
+level: senior
+access: pro_only
+order: 360
+subtopic: resilience
+tags: [idempotency, payment, api-design, rest]
+posts: [rest-api-async-job-va-idempotency-key, idempotency-trong-he-thong-phan-tan]
+related: [payment-idempotency-key-failures-ttl, idempotency-key-rest-api, idempotency-distributed-systems, payment-reconciliation-late-ipn]
+quiz:
+  question: "Call 1: `Idempotency-Key: abc`, charge 100k for order 42. Call 2: same key, charge 200k for order 42. What do you return?"
+  options:
+    - "200 OK and charge another 100k because the key only prevents duplicate requests"
+    - "409 Conflict or 422: the key is bound to a different payload; the payment intent cannot change"
+    - "200 OK with the first result, silently ignoring the new body"
+    - "400 because keys cannot be reused within 24 hours"
+  answer: 1
+  why: "An idempotency key is a contract for one intent. Same key with a different payload hash is a client error; you must not apply the new body to the old charge. Return the stored result only when the payload matches."
+---
+
+## Short answer
+
+Idempotency key plus **payload hash**: mismatch is **422/409**, match returns the stored response.
+
+```mermaid
+flowchart TD
+  R["Key + hash"] --> L{"Known key?"}
+  L -->|"hash match"| S["Stored response"]
+  L -->|"hash differs"| E["422/409"]
+```
+
+**3 points to say:**
+
+1. Compare payload hash, not just the key.
+2. Mismatch is a client error; do not “merge” a new body.
+3. The last line of defense is still UNIQUE on `order_id` / ledger; see [TTL and PROCESSING](https://steelreed.com/interview/microservices/payment-idempotency-key-failures-ttl/).
+
+## 1. What do you persist?
+
+Like a receipt number: the same number with a different amount is rejected, not overwritten.
+
+```sql
+CREATE TABLE idempotency_keys (
+  key TEXT PRIMARY KEY,
+  request_hash BYTEA NOT NULL,
+  status TEXT NOT NULL,
+  response_body JSONB,
+  created_at TIMESTAMPTZ NOT NULL
+);
+```
+
+Hash only fields that **define the charge**; omit trace headers and client timestamps.
+
+## 2. How is this different from generic REST headers?
+
+[REST idempotency keys](https://steelreed.com/interview/web-api/idempotency-key-rest-api/) describe the general flow; payment APIs **must** check the payload because money cannot be undone by caching a response.
+
+| Case | HTTP |
+|---|---|
+| New key | `201` / `200` after charge |
+| Reused key, same body | `200` + stored body (including stored errors) |
+| Reused key, different body | `422 Unprocessable Entity` or `409` |
+
+## 3. What do mobile SDKs get wrong?
+
+- One key per **session** then change amount mid-flow → mismatch; document one key per **user action**.
+- Retry after crash: hashed portion must be **byte-identical**.
+- Payment webhooks: idempotency on gateway `transaction_id`, not the client header.
+
+## Follow-ups
+
+- **Client-generated or server-issued keys?** Random UUID is fine with server-side storage; avoid guessable keys.
+- **Idempotency key on GET?** Not needed; safe methods.
+- **Trap:** “Same key always returns 200.” True only when the payload matches; otherwise it is a security bug.

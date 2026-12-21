@@ -2,7 +2,7 @@
 title: "AI “sped up” a job with `parallelStream()` inside a `@Transactional` method. What is wrong with it?"
 level: mid
 access: pro
-order: 430
+order: 440
 subtopic: async-virtual-threads
 tags: [parallel-stream, transactional, threadlocal, spring, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, completablefuture-va-lap-trinh-bat-dong-bo]

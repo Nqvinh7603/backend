@@ -2,7 +2,7 @@
 title: "Thiết kế counter like/view cho hàng triệu QPS thế nào?"
 level: senior
 access: pro_only
-order: 460
+order: 470
 subtopic: redis-patterns
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]

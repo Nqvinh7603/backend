@@ -2,7 +2,7 @@
 title: "Bạn quyết định và thêm một index (kể cả unique) lên bảng 200 triệu dòng đang chạy production thế nào?"
 level: senior
 access: pro_only
-order: 480
+order: 490
 subtopic: indexes
 tags: [index, production, migration, flyway]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
