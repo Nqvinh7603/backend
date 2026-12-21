@@ -15,7 +15,7 @@ import { practiceExerciseAccess } from "@/features/practice/server/access";
 import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { shareIdOf } from "@/features/share/result-card";
-import { isHumanNavigation, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
+import { isHumanNavigation, LAND_MARKER_COOKIE, LAND_MARKER_MAX_AGE, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
 import { contentTarget, createPreviewAccess, postTeaserTarget } from "@/features/content/server/preview-access";
 import { createPostReader, isDocumentRequest } from "@/features/access/server/post-read";
 import type { Access } from "@/features/content/status";
@@ -81,7 +81,7 @@ export async function proxy(request: NextRequest) {
 }
 
 // Nguồn người dùng (features/acquisition/source.ts): lần đầu một trình duyệt mở một trang (người thật, chưa đăng nhập,
-// chưa có cookie) thì ghi nguồn vào cookie sr_src 30 ngày và đếm một lượt vào ở API. API gán nguồn đó cho tài khoản khi
+// chưa có cookie) thì ghi nguồn vào cookie sr_src 30 ngày và sr_land (beacon JS trên trang mới đếm lượt vào). API gán nguồn đó cho tài khoản khi
 // người này đăng ký rồi đăng nhập lần đầu. Link mời ?ref=r-<mã> còn ghi mã vào cookie sr_rf (API thưởng Pro cho cả hai bên).
 // Không bao giờ làm hỏng response: lỗi ở đây chỉ bỏ qua.
 function withSource(request: NextRequest, response: Response): Response {
@@ -98,7 +98,7 @@ function withSource(request: NextRequest, response: Response): Response {
     if (returning) {
       if (request.cookies.get(RETURN_COOKIE)?.value !== returning) {
         response.headers.append("Set-Cookie", `${RETURN_COOKIE}=${returning}; Path=/; Max-Age=${RETURN_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
-        void countLanding(returning, request);
+        response.headers.append("Set-Cookie", `${LAND_MARKER_COOKIE}=${returning}; Path=/; Max-Age=${LAND_MARKER_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`);
       }
       return response;
     }
@@ -118,33 +118,11 @@ function withSource(request: NextRequest, response: Response): Response {
     const source = resolveSource(ref, request.headers.get("referer"), selfHosts);
     if (!source) return response;
     response.headers.append("Set-Cookie", `${SOURCE_COOKIE}=${source}; Path=/; Max-Age=${SOURCE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
-    void countLanding(source, request);
+    response.headers.append("Set-Cookie", `${LAND_MARKER_COOKIE}=${source}; Path=/; Max-Age=${LAND_MARKER_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`);
   } catch {
     // Response bất biến (hiếm) hay header lạ: bỏ qua, không ảnh hưởng trang.
   }
   return response;
-}
-
-async function countLanding(source: string, request: NextRequest) {
-  try {
-    await fetch(`${process.env.API_ORIGIN ?? "http://localhost:8080"}/api/internal/landings`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Content-Token": contentApi().token },
-      body: JSON.stringify({
-        source,
-        userAgent: request.headers.get("user-agent"),
-        accept: request.headers.get("accept"),
-        secFetchDest: request.headers.get("sec-fetch-dest"),
-        purpose: request.headers.get("purpose"),
-        secPurpose: request.headers.get("sec-purpose"),
-        rsc: request.headers.get("rsc"),
-      }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(1_500),
-    });
-  } catch {
-    // Đếm là phụ: API chậm hay lỗi thì mất một lượt đếm, trang vẫn trả bình thường.
-  }
 }
 
 async function countShareView(request: NextRequest, id: string) {

@@ -6,6 +6,11 @@ export const SOURCE_COOKIE = "sr_src";
 // Lần đầu một trình duyệt vào site: giữ 30 ngày, để đăng ký trong vòng đó vẫn tính về nguồn đầu tiên.
 export const SOURCE_MAX_AGE = 30 * 24 * 60 * 60;
 
+// Chỉ dấu hiệu cho beacon JS đếm lượt vào (sr_src là HttpOnly, proxy gắn cùng lúc). Không HttpOnly để client đọc được.
+export const LAND_MARKER_COOKIE = "sr_land";
+// Đủ thời gian tải trang; sau khi beacon gửi xong thì xóa cookie này (một lượt / trình duyệt / nguồn).
+export const LAND_MARKER_MAX_AGE = 10 * 60;
+
 // Link mời của thành viên (05/12/2026): ?ref=r-<mã 8 ký tự base32>. Nguồn ghi là "referral" (không lộ mã trong thống kê),
 // còn mã thì giữ riêng trong cookie sr_rf (HttpOnly, 30 ngày) để API ghi người giới thiệu khi tài khoản mới được tạo.
 export const REFERRAL_COOKIE = "sr_rf";

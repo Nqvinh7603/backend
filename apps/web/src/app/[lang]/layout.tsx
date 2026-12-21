@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BANNER_HEAD_SCRIPT } from "@/features/banner/banner";
 import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
+import { LandingBeacon } from "@/features/acquisition/landing-beacon-client";
 import { OnboardingGate } from "@/features/activation/onboarding-gate";
 import { TODAY_PLAN_HEAD_SCRIPT } from "@/features/activation/today-plan-model";
 import { CodeCopy } from "@/features/posts/components/code-copy";
@@ -86,6 +87,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             {children}
             {/* Bước làm quen bắt buộc của tài khoản mới (lớp phía trình duyệt, cần người dùng hiện tại: trong AppShell). */}
             <OnboardingGate locale={lang} />
+            <LandingBeacon />
           </AppShell>
           <CodeCopy label={strings.web.copyCode} labelId={CODE_COPY_LABEL_ID} />
           <MediaZoom labels={strings.web.zoom} />
