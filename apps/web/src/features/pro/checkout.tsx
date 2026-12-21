@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, isPaidNow, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
 import { cheaperFallback, fallbackCopy, type Fallback } from "./checkout-fallback";
+import { maxSteer, maxSteerCopy, renewalEnd, steerPay } from "./checkout-max-steer";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -111,7 +112,9 @@ function useClaimWait(code: string | null, createdAt: string | undefined) {
 // API cho chính chủ đơn (đã đăng nhập), không nằm trong HTML dựng sẵn.
 // Phễu: checkout_opened, checkout_plan_selected (bấm đổi gói), checkout_qr_shown, checkout_copied (memo | amount | account),
 // checkout_left (bỏ trang khi đơn chưa trả, chi tiết = bước xa nhất: plan | qr | copied | claimed).
-export function ProCheckout({ locale }: { locale: Locale }) {
+// Pro trả phí còn hơn 30 ngày (21/12/2026): mời Pro Max trước, gia hạn Pro vẫn mua được (checkout-max-steer.ts);
+// checkout_max_steer_shown / checkout_max_steer_clicked, chi tiết primary | secondary. maxQuestions: số câu chỉ có ở Max.
+export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQuestions?: number }) {
   const t = proStrings(locale).checkout;
   const o = orderStrings(locale);
   const { status, error, setStatus, reload } = useProStatus(locale);
@@ -192,7 +195,10 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const combo = status?.combo ?? null;
   // Combo Pro + sổ tay chọn được như một gói (thẻ riêng dưới lưới), nhưng không vào lưới gói, giá mỗi tháng hay công tắc tầng.
   const buyable = combo ? [...plans, comboAsPlan(combo)] : plans;
-  const plan = openPlan ?? (selected && buyable.some((item) => item.code === selected) ? selected : null) ?? defaultPlan(plans, POPULAR_PLAN, ownsLifetime);
+  // Mời Pro Max (Pro trả phí còn > 30 ngày): primary thì gói Max được chọn sẵn (chưa tạo đơn), gói Pro nằm dưới để gia hạn.
+  const steer = status && now !== null ? maxSteer({ status, now, requested: requestedPlan() }) : null;
+  const isSteerPrimary = steer?.mode === "primary";
+  const plan = openPlan ?? (selected && buyable.some((item) => item.code === selected) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
 
   async function createOrder(code: string, voucherCode?: string) {
     setState({ isBusy: true });
@@ -212,13 +218,19 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   // Vào trang là có QR: tạo (hoặc lấy lại) đơn của gói mặc định ngay, không chờ thêm một cú bấm.
   const autoCreated = useRef(false);
   const autoCreate = useEffectEvent(() => {
-    if (!status || autoCreated.current || !shouldAutoCreate({ ...status, plans: buyable }, plan, isVoucherPending, Boolean(requestedPlan()))) return;
+    if (!status || autoCreated.current || isSteerPrimary || !shouldAutoCreate({ ...status, plans: buyable }, plan, isVoucherPending, Boolean(requestedPlan()))) return;
     autoCreated.current = true;
     void createOrder(plan!, voucher.quote?.code);
   });
   useEffect(() => {
     autoCreate();
   }, [status, isVoucherPending]);
+
+  // Thẻ mời Max hiện: báo một lần mỗi kiểu (primary | secondary).
+  const steerMode = steer?.mode ?? null;
+  useEffect(() => {
+    if (steerMode) reportFunnel("checkout_max_steer_shown", steerMode);
+  }, [steerMode]);
 
   // QR của một đơn hiện trên màn: báo một lần mỗi mã đơn.
   const qrCode = hasOpenOrder && order.qrPayload ? order.code : null;
@@ -270,7 +282,8 @@ export function ProCheckout({ locale }: { locale: Locale }) {
         </Button>
       </div>
     );
-  if (!status) return <div className="h-96 animate-pulse border border-border bg-card" />;
+  // Chờ cả giờ máy (đo ngay sau lần gắn đầu): thẻ mời Max tính theo hạn Pro, vẽ cùng lúc với phần còn lại, không xô bố cục.
+  if (!status || now === null) return <div className="h-96 animate-pulse border border-border bg-card" />;
 
   if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} maxLines={maxStatusLines(locale, status.max)} />;
 
@@ -279,10 +292,12 @@ export function ProCheckout({ locale }: { locale: Locale }) {
   const maxPlans = maxPlansOnly(plans);
   const tiers = pickerTiers(plans);
   const planTier = tierOf(plans.find((item) => item.code === plan) ?? {});
-  const activeTier = viewTier ?? planTier;
+  // Mời Max kiểu primary: Max nằm ở thẻ mời phía trên, lưới bên dưới mở sẵn tầng Pro (gia hạn), không giấu.
+  const activeTier = viewTier ?? (isSteerPrimary ? "PRO" : planTier);
   // Max đang chạy: dòng trạng thái nói rõ Max tới đâu rồi Pro chạy tiếp bao lâu.
   const maxLines = maxStatusLines(locale, status.max);
-  const header = maxLines.length ? maxLines.join(" ") : hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
+  // Thẻ mời Max đã nói "Bạn còn Pro tới …": không lặp dòng hạn Pro ở đầu trang.
+  const header = steer ? null : maxLines.length ? maxLines.join(" ") : hasLifetime ? null : status.bypass ? t.bypass : status.entitlement ? (status.entitlement.expiresAt ? t.current(formatProLastDay(locale, status.entitlement.expiresAt)) : t.unlimited) : null;
   const orderPlan = hasOpenOrder ? plans.find((item) => item.code === order.plan) : undefined;
   const isClaimed = hasOpenOrder && order.status === "PAID_CLAIMED";
   const isExpired = countdown === 0;
@@ -306,9 +321,25 @@ export function ProCheckout({ locale }: { locale: Locale }) {
     setSelected(code);
     lastPick.current[tierOf(plans.find((item) => item.code === code) ?? {})] = code;
     reportFunnel("checkout_plan_selected", planDetail(code));
-    // Quản trị viên chỉ tạo đơn thử khi bấm nút, không tự tạo khi đổi gói.
-    if (!status.bypass) void createOrder(code, voucher.quote?.code);
+    // Quản trị viên chỉ tạo đơn thử khi bấm nút, không tự tạo khi đổi gói. Đang mời Max mà chưa có đơn: chọn gói chỉ là
+    // chọn, trước khi tạo QR thấy rõ hạn Pro mới (gia hạn cộng nối tiếp) hay số trả cho Max.
+    if (!status.bypass && !(steer && !hasOpenOrder)) void createOrder(code, voucher.quote?.code);
   };
+  const steerText = steer ? maxSteerCopy(locale, steer, steerPay(steer.upgrade, planPrice(steer.upgrade.plan, voucher.quote).price), maxQuestions) : null;
+  // Bấm thẻ mời Max: tạo (hoặc đổi sang) đơn Max ngay, như chọn gói rồi tạo mã.
+  const takeSteer = () => {
+    if (!steer || state.isBusy) return;
+    const code = steer.upgrade.plan.code;
+    reportFunnel("checkout_max_steer_clicked", steer.mode);
+    reportFunnel("checkout_plan_selected", planDetail(code));
+    setViewTier(null);
+    setSelected(code);
+    lastPick.current.MAX = code;
+    void createOrder(code, voucher.quote?.code);
+  };
+  const pickedPlan = buyable.find((item) => item.code === plan);
+  // Hạn Pro mới nếu gia hạn bằng gói Pro đang chọn (chưa tạo đơn): nối tiếp sau hạn hiện tại.
+  const renewalTo = steer && pickedPlan && entitlementEnd ? renewalEnd(entitlementEnd, now, pickedPlan) : null;
   // Đổi tầng: chọn luôn gói hợp lý của tầng đó (gói đã chọn lần trước, gói cùng độ dài, gói 3 tháng) để QR khớp với
   // thứ đang thấy. Người có Pro trọn đời xem tầng Pro chỉ thấy dòng giải thích, không có gói nào để chọn.
   const switchTier = (tier: PlanTier) => {
@@ -396,6 +427,25 @@ export function ProCheckout({ locale }: { locale: Locale }) {
               {t.stepPlan}
             </h2>
             <ProofLine locale={locale} proof={status.proof} className="mt-1" />
+            {steer && steerText && (steer.mode === "primary" ? (
+              <MaxSteerCard
+                text={steerText}
+                credit={creditLine(locale, creditBreakdown(steer.upgrade.plan.credit, planPrice(steer.upgrade.plan, voucher.quote).price))}
+                isActive={plan === steer.upgrade.plan.code}
+                disabled={state.isBusy || isClaimed}
+                onTake={takeSteer}
+              />
+            ) : (
+              <div className="mt-3 flex flex-col gap-3 border border-border bg-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-ui font-medium text-foreground tabular-nums wrap-anywhere">{steerText.compact}</p>
+                  <p className="mt-0.5 text-meta text-muted-foreground">{steerText.why}</p>
+                </div>
+                <Button size="sm" variant="outline" className="shrink-0 self-start sm:self-auto" disabled={state.isBusy || isClaimed} onClick={takeSteer}>
+                  {steerText.switchAction}
+                </Button>
+              </div>
+            ))}
             {tiers.length === 1 ? (
               <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
                 {plans.map((item) => (
@@ -428,7 +478,11 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   ))}
                 </div>
                 <div id="tier-panel" role="tabpanel" aria-labelledby={`tier-${activeTier}`}>
-                  <p className="mt-3 text-ui text-muted-foreground">{activeTier === "MAX" ? m.tagline : m.proTagline}</p>
+                  {isSteerPrimary && activeTier === "PRO" && steerText ? (
+                    <p className="mt-3 text-ui font-medium text-foreground">{steerText.renewal}</p>
+                  ) : (
+                    <p className="mt-3 text-ui text-muted-foreground">{activeTier === "MAX" ? m.tagline : m.proTagline}</p>
+                  )}
                   {activeTier === "PRO" && hasLifetime ? (
                     <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{m.lifetimeProOnly}</p>
                   ) : (
@@ -549,6 +603,26 @@ export function ProCheckout({ locale }: { locale: Locale }) {
                   {t.renew}
                 </Button>
               </div>
+            ) : isSteerPrimary && steerText ? (
+              // Mời Max, chưa có đơn: gói đang chọn, giá và hạn mới (gia hạn Pro) hoặc số trả (Max) trước khi tạo QR.
+              <div className="mt-4">
+                {pickedPlan ? (
+                  <>
+                    <p className="text-ui font-medium text-foreground">{pickedPlan.name}</p>
+                    {pickedPlan.code === combo?.code ? <span className="mt-0.5 block text-ui font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd)}</span> : <PriceTag locale={locale} plan={pickedPlan} quote={voucher.quote} className="mt-0.5 block text-ui" />}
+                    {renewalTo && entitlementEnd ? (
+                      <p className="mt-1 text-ui font-medium text-foreground tabular-nums">{o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, renewalTo))}</p>
+                    ) : (
+                      tierOf(pickedPlan) === "MAX" && <p className="mt-1 text-meta text-muted-foreground tabular-nums">{[creditLine(locale, creditBreakdown(pickedPlan.credit, planPrice(pickedPlan, voucher.quote).price)), keepLine(locale, pickedPlan.keep)].filter(Boolean).join(" ")}</p>
+                    )}
+                    <Button className="mt-3" disabled={state.isBusy} onClick={() => void createOrder(pickedPlan.code, voucher.quote?.code)}>
+                      {state.isBusy ? t.creating : steerText.create}
+                    </Button>
+                  </>
+                ) : (
+                  <p className="text-ui text-muted-foreground">{steerText.pickHint}</p>
+                )}
+              </div>
             ) : status.bypass ? (
               <div className="mt-4">
                 <Button disabled={state.isBusy || !plan} onClick={() => plan && void createOrder(plan, voucher.quote?.code)}>
@@ -609,6 +683,24 @@ export function ProCheckout({ locale }: { locale: Locale }) {
           </div>
         </details>
       )}
+    </div>
+  );
+}
+
+// Thẻ mời Pro Max (người có Pro trả phí còn > 30 ngày, chưa có đơn): lựa chọn chính, nền ngả màu tầng Max khi gói Max đang
+// được chọn; nút tạo luôn đơn Max. Gói Pro để gia hạn nằm ngay dưới.
+function MaxSteerCard({ text, credit, isActive, disabled, onTake }: { text: ReturnType<typeof maxSteerCopy>; credit: string | null; isActive: boolean; disabled: boolean; onTake: () => void }) {
+  return (
+    <div
+      style={tierStyle("MAX")}
+      className={cn("mt-3 border px-4 py-4", isActive ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_8%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card")}
+    >
+      <h3 className="text-item text-foreground tabular-nums wrap-anywhere">{text.title}</h3>
+      <p className="mt-1 text-ui text-muted-foreground">{text.why}</p>
+      {credit && <p className="mt-1 text-meta text-muted-foreground tabular-nums">{credit}</p>}
+      <Button className="mt-3" disabled={disabled} onClick={onTake}>
+        {text.action}
+      </Button>
     </div>
   );
 }
