@@ -2,7 +2,7 @@
 title: "Đóng gói một thư viện nội bộ dùng chung cho nhiều service thành Spring Boot starter thế nào?"
 level: senior
 access: pro_only
-order: 250
+order: 260
 subtopic: boot-config
 tags: [auto-configuration, starter, library]
 posts: [spring-boot-auto-configuration-va-vong-doi]

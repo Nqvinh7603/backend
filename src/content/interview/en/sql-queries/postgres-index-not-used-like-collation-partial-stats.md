@@ -2,7 +2,7 @@
 title: "The query is sargable and indexed, yet PostgreSQL still does a Seq Scan: `LIKE 'abc%'`, a partial index, a freshly loaded table. How do you read EXPLAIN and fix it?"
 level: senior
 access: pro
-order: 490
+order: 500
 subtopic: indexes
 tags: [postgresql, index, explain, collation, partial-index, statistics]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]

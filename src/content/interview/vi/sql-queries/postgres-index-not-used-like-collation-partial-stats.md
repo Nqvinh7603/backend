@@ -2,7 +2,7 @@
 title: "Câu đã sargable, có index, mà PostgreSQL vẫn Seq Scan: `LIKE 'abc%'`, partial index, bảng vừa nạp dữ liệu. Bạn đọc EXPLAIN và sửa thế nào?"
 level: senior
 access: pro
-order: 490
+order: 500
 subtopic: indexes
 tags: [postgresql, index, explain, collation, partial-index, statistics]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]

@@ -2,7 +2,7 @@
 title: "Bạn đánh index cho một bảng như thế nào: dựa vào đâu, đánh cột nào, bao nhiêu là đủ?"
 level: mid
 access: pro
-order: 460
+order: 470
 subtopic: indexes
 tags: [index, performance, query-tuning]
 posts: [index-ben-trong-b-tree-clustered-heap, sql-chay-the-nao-va-execution-plan]

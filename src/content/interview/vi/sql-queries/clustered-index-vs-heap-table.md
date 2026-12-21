@@ -2,7 +2,7 @@
 title: "Clustered index là gì? Mô hình lưu trữ của InnoDB và PostgreSQL ảnh hưởng thế nào đến thiết kế index?"
 level: mid
 access: pro
-order: 450
+order: 460
 subtopic: indexes
 tags: [index, innodb, postgresql, storage]
 posts: [index-ben-trong-b-tree-clustered-heap]
