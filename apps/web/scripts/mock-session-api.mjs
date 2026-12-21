@@ -177,8 +177,8 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "Content-Type": "application/json" }).end('{"pro":true,"used":0,"limit":0,"remaining":0}');
     return;
   }
-  // Đếm lượt vào theo nguồn (proxy gọi kèm X-Content-Token); GET /__mock/landings để kiểm.
-  if (url.pathname === "/api/internal/landings" && request.method === "POST") {
+  // Đếm lượt vào theo nguồn (beacon trình duyệt POST /api/landings); GET /__mock/landings để kiểm.
+  if ((url.pathname === "/api/landings" || url.pathname === "/api/internal/landings") && request.method === "POST") {
     let body = "";
     for await (const chunk of request) body += chunk;
     landings.push(JSON.parse(body || "{}").source);

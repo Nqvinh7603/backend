@@ -4,12 +4,13 @@ import com.vinhnq.api.acquisition.domain.Source;
 import com.vinhnq.api.acquisition.domain.SourceStats;
 import com.vinhnq.api.acquisition.persistence.AcquisitionRepository;
 import com.vinhnq.api.shared.domain.HumanNavigation;
+import com.vinhnq.api.shared.domain.ReaderAgent;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Landing counts from the web proxy, first-source attribution of new members, and the admin report. */
+/** Landing counts from the browser beacon and (legacy) service calls, first-source attribution, and the admin report. */
 @Service
 @RequiredArgsConstructor
 public class AcquisitionService {
@@ -25,6 +26,19 @@ public class AcquisitionService {
 		if (!HumanNavigation.isHuman(userAgent, accept, secFetchDest, purpose, secPurpose, rsc)) {
 			return;
 		}
+		recordLanding(source);
+	}
+
+	/** Browser beacon after the first page load ({@link com.vinhnq.api.acquisition.web.LandingBeaconController}). */
+	@Transactional
+	public void countLandingBeacon(String source, String userAgent) {
+		if (!ReaderAgent.isReader(userAgent)) {
+			return;
+		}
+		recordLanding(source);
+	}
+
+	private void recordLanding(String source) {
 		if (Source.isValid(source)) {
 			repository.countLanding(source);
 		}

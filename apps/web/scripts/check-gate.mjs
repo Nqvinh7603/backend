@@ -659,13 +659,27 @@ async function checkSources() {
   const request = (url, headers = {}) => requestRaw(url, { headers: { "cf-connecting-ip": `198.21.${Math.floor(ipSeq / 250) % 250}.${ipSeq++ % 250}:${runIp}`, ...browser, ...headers }, follow: 0 });
   const landings = async () => (await (await fetch(new URL("/__mock/landings", mock))).json()).length;
   const cookieOf = (res) => [].concat(res.headers["set-cookie"] ?? []).find((value) => value.startsWith("sr_src=")) ?? null;
+  const landMarkerOf = (res) => [].concat(res.headers["set-cookie"] ?? []).find((value) => value.startsWith("sr_land=")) ?? null;
+  const beaconFrom = async (res) => {
+    const marker = landMarkerOf(res);
+    const match = /^sr_land=([^;]+)/.exec(marker ?? "");
+    if (!match) return;
+    await fetch(new URL("/api/landings", mock), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...browser },
+      body: JSON.stringify({ source: decodeURIComponent(match[1]) }),
+    });
+  };
   const before = await landings();
   const fresh = await request("/?ref=Threads");
   expect(/^sr_src=threads;/.test(cookieOf(fresh) ?? "") && /HttpOnly/i.test(cookieOf(fresh)), `sources: a new browser on /?ref=Threads should get sr_src=threads (HttpOnly), got ${cookieOf(fresh)}`);
+  expect(/^sr_land=threads;/.test(landMarkerOf(fresh) ?? ""), `sources: sr_land marker for the JS beacon, got ${landMarkerOf(fresh)}`);
+  await beaconFrom(fresh);
   const google = await request("/interview/", { referer: "https://www.google.com.vn/" });
   expect(/^sr_src=google;/.test(cookieOf(google) ?? ""), `sources: a visit from Google should be sr_src=google, got ${cookieOf(google)}`);
+  await beaconFrom(google);
   await new Promise((resolve) => setTimeout(resolve, 500));
-  expect((await landings()) - before === 2, `sources: two new browsers should be two landings, got ${(await landings()) - before}`);
+  expect((await landings()) - before === 2, `sources: two new browsers should be two landings after beacon, got ${(await landings()) - before}`);
   const cases = {
     "already has the cookie": await request("/", { cookie: "sr_src=fb" }),
     "signed in": await request("/", { cookie: "SESSION=valid-check-gate" }),
@@ -675,7 +689,7 @@ async function checkSources() {
   };
   for (const [name, res] of Object.entries(cases)) expect(!cookieOf(res), `sources: no sr_src cookie expected when ${name}, got ${cookieOf(res)}`);
   await new Promise((resolve) => setTimeout(resolve, 500));
-  expect((await landings()) - before === 2, "sources: those visits must not be counted as landings");
+  expect((await landings()) - before === 2, "sources: those visits must not add landings without sr_land/beacon");
   console.log("sources: cookie + landing on new browsers only");
 }
 
