@@ -5,6 +5,8 @@ import com.vinhnq.api.acquisition.domain.SourceStats;
 import com.vinhnq.api.acquisition.persistence.AcquisitionRepository;
 import com.vinhnq.api.shared.domain.HumanNavigation;
 import com.vinhnq.api.shared.domain.ReaderAgent;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -32,15 +34,27 @@ public class AcquisitionService {
 	/** Browser beacon after the first page load ({@link com.vinhnq.api.acquisition.web.LandingBeaconController}). */
 	@Transactional
 	public void countLandingBeacon(String source, String userAgent) {
+		countLandingBeacon(source, userAgent, Instant.now());
+	}
+
+	/** {@code at} is the Vietnam calendar day used for {@code landing_daily} (tests cross midnight). */
+	@Transactional
+	public void countLandingBeacon(String source, String userAgent, Instant at) {
 		if (!ReaderAgent.isReader(userAgent)) {
 			return;
 		}
-		recordLanding(source);
+		recordLanding(source, LocalDate.ofInstant(at, LandingBeaconService.DAY_ZONE));
 	}
 
 	private void recordLanding(String source) {
 		if (Source.isValid(source)) {
 			repository.countLanding(source);
+		}
+	}
+
+	private void recordLanding(String source, LocalDate day) {
+		if (Source.isValid(source)) {
+			repository.countLanding(source, day);
 		}
 	}
 
