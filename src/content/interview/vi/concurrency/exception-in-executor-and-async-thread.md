@@ -2,7 +2,7 @@
 title: "Exception ném trong một thread của executor hoặc trong method @Async thì đi đâu?"
 level: mid
 access: pro
-order: 340
+order: 350
 subtopic: thread-pools
 tags: [exceptions, concurrency, spring]
 posts: [exception-trong-java]

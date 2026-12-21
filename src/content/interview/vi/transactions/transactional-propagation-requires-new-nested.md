@@ -2,7 +2,7 @@
 title: "Các kiểu propagation của @Transactional là gì? REQUIRES_NEW khác NESTED thế nào?"
 level: mid
 access: pro
-order: 440
+order: 450
 subtopic: spring-transactional
 tags: [spring, transactional, propagation]
 posts: [orm-va-jpa-phan-2]

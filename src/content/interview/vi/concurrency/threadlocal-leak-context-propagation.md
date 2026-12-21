@@ -2,7 +2,7 @@
 title: "ThreadLocal gây rò rỉ trong thread pool thế nào? Vì sao log async mất trace id?"
 level: senior
 access: pro_only
-order: 350
+order: 360
 subtopic: thread-pools
 tags: [threadlocal, mdc, thread-pool]
 posts: [executorservice-va-virtual-thread, completablefuture-va-lap-trinh-bat-dong-bo]

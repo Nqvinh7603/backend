@@ -1,0 +1,63 @@
+---
+title: "Producer thêm, bỏ hoặc đổi tên một field trong message Kafka. Làm sao không làm gãy consumer đang chạy?"
+level: senior
+access: pro_only
+order: 550
+subtopic: reliable-processing
+tags: [kafka, schema-registry, avro, compatibility]
+posts: [spring-kafka-spring-amqp-thuc-chien]
+related: [kafka-poison-pill-retry-dlq, kafka-dual-write-outbox, sync-vs-async-service-communication, contract-testing-vs-e2e-tests]
+quiz:
+  question: "Topic dùng Schema Registry, mode BACKWARD. Bạn thêm field `discount` vào schema Avro. Cách nào được chấp nhận, deploy theo thứ tự nào?"
+  options:
+    - "Thêm field bắt buộc không có default, deploy producer trước"
+    - "Thêm field có default, nâng consumer trước rồi mới tới producer"
+    - "Thêm kiểu gì cũng được vì Avro luôn tự bỏ qua field lạ"
+    - "Phải tạo topic mới cho mỗi lần schema có thêm field"
+  answer: 1
+  why: "BACKWARD nghĩa là schema mới đọc được dữ liệu cũ: field mới cần default để điền cho message cũ. Consumer nâng trước đọc được cả message cũ lẫn mới."
+---
+
+## Trả lời ngắn
+
+Message cũ còn trong topic, service deploy lệch giờ, nên schema phải **tương thích**. **Schema Registry** chặn thay đổi phá vỡ **ngay lúc ghi**.
+
+| Mode | Bảo đảm | Deploy trước |
+|---|---|---|
+| `BACKWARD` (mặc định) | schema mới đọc được dữ liệu cũ | consumer |
+| `FORWARD` | schema cũ đọc được dữ liệu mới | producer |
+| `FULL` | cả hai chiều | bên nào cũng được |
+
+**3 ý phải nói:**
+
+1. Chỉ thêm field có default; đổi tên là xoá cộng thêm.
+2. Mode quyết định nâng consumer hay producer trước.
+3. Phá vỡ thật thì sang topic `v2`.
+
+## 1. Đổi kiểu nào an toàn?
+
+Giống in lại mẫu đơn: thêm một ô "không bắt buộc" thì người cầm mẫu cũ vẫn nộp được; đổi tên ô là người xử lý tìm không ra.
+
+| Thay đổi | Kết quả |
+|---|---|
+| Thêm field có default | an toàn |
+| Xoá field có default | an toàn |
+| Đổi tên field | phá vỡ (xoá + thêm) |
+| Đổi kiểu `int` sang `string` | phá vỡ |
+
+## 2. Schema Registry chặn thế nào?
+
+- Producer đăng ký schema; registry so theo mode, không hợp thì từ chối.
+- Message chỉ mang **schema id**; consumer tra id ra đúng schema đã ghi.
+- Kiểm tương thích ngay trong CI, đừng đợi lên prod.
+
+## 3. Bắt buộc phải đổi phá vỡ thì sao?
+
+- Tạo topic `orders.v2`, producer ghi cả hai topic.
+- Consumer chuyển dần sang `v2`; hết người đọc thì bỏ topic cũ.
+
+## Câu hỏi nối tiếp
+
+- **Chỉ có JSON, không có registry?** Consumer bỏ qua field lạ, field mới luôn optional, thêm contract test.
+- **`BACKWARD` khác `BACKWARD_TRANSITIVE`?** `TRANSITIVE` so với mọi bản cũ, không chỉ bản ngay trước; cần khi topic giữ dữ liệu lâu.
+- **Bẫy:** "Đổi tên field chỉ là refactor." Với consumer, field cũ biến mất; xem [poison pill và DLQ](https://steelreed.com/interview/messaging-kafka/kafka-poison-pill-retry-dlq/).

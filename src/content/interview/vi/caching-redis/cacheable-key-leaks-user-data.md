@@ -2,7 +2,7 @@
 title: "AI thêm `@Cacheable` cho API “hồ sơ của tôi”, sau deploy có người thấy hồ sơ của người khác. Lỗi ở đâu?"
 level: mid
 access: pro
-order: 150
+order: 160
 subtopic: cache-basics
 tags: [spring-cache, cacheable, cache-key, data-leak, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, cache-aside-va-invalidation]

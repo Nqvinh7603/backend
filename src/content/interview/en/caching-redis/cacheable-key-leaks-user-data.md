@@ -2,7 +2,7 @@
 title: "AI added `@Cacheable` to the “my profile” API, and after deploy someone saw another user's profile. Where is the bug?"
 level: mid
 access: pro
-order: 150
+order: 160
 subtopic: cache-basics
 tags: [spring-cache, cacheable, cache-key, data-leak, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, cache-aside-va-invalidation]

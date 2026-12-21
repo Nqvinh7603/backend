@@ -2,7 +2,7 @@
 title: "Where does an exception go when it is thrown in an executor thread or an @Async method?"
 level: mid
 access: pro
-order: 340
+order: 350
 subtopic: thread-pools
 tags: [exceptions, concurrency, spring]
 posts: [exception-trong-java]
