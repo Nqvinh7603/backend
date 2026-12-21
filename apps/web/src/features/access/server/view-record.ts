@@ -11,7 +11,8 @@ import { createHash } from "node:crypto";
 //   unavailable   API lỗi / quá giờ: không trả nội dung (fail closed)
 export type ViewDecision = { kind: "allowed" } | { kind: "limit"; resetAt?: string } | { kind: "pro_required" } | { kind: "invalid" } | { kind: "unavailable" };
 // purpose "mock": đáp án lật trong buổi Phỏng vấn thử (thành viên chưa Pro dùng lượt của buổi thử, không tốn lượt mở câu).
-// access: "pro_only" thì API không bao giờ dùng lượt thử (proxy đã chặn trước, đây là lớp thứ hai).
+// access: "pro_only" (và "max") thì API không bao giờ dùng lượt thử (proxy đã chặn trước, đây là lớp thứ hai); "max" thì
+// API còn đòi quyền đọc câu Max (403 max_required với Pro thường).
 export type ViewInput = { question: string; access?: string; ip: string; country?: string | null; userAgent?: string | null; purpose?: "mock" };
 
 type Options = { origin: string; token: string; fetch?: typeof fetch; now?: () => number; ttlMs?: number; maxEntries?: number; timeoutMs?: number };
@@ -36,7 +37,8 @@ export function createViewRecorder({ origin, token, fetch: doFetch = fetch, now 
       if (response.status === 401) return { kind: "invalid" };
       const problem = (await response.json().catch(() => null)) as { error?: string; resetAt?: string } | null;
       if (response.status === 429 && problem?.error === "daily_limit") return { kind: "limit", resetAt: problem.resetAt };
-      if (response.status === 403 && problem?.error === "pro_required") return { kind: "pro_required" };
+      // max_required: câu chỉ có ở Pro Max, người Pro thường; proxy khoá như pro_required (trang khoá đã biết là câu Max).
+      if (response.status === 403 && (problem?.error === "pro_required" || problem?.error === "max_required")) return { kind: "pro_required" };
       return { kind: "unavailable" };
     } catch {
       return { kind: "unavailable" };

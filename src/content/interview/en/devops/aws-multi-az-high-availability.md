@@ -1,7 +1,7 @@
 ---
 title: "How do you design a system that survives one AZ going down on AWS? What breaks when an AZ fails?"
 level: senior
-access: pro_only
+access: max
 order: 1400
 subtopic: aws-ops
 tags: [aws, high-availability, multi-az]

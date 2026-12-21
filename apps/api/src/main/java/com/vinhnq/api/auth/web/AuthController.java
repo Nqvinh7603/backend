@@ -113,7 +113,7 @@ class AuthController {
 			.body(new SessionTier(status.tier().name(), status.bypass(),
 					flags.isEnabled(Flag.REVIEW_PR, authentication), flags.isEnabled(Flag.LEVEL_TEST, authentication),
 					flags.isEnabled(Flag.INCIDENT_LABS, authentication), flags.isEnabled(Flag.NOTEBOOK, authentication),
-					welcome.required(user.id())));
+					welcome.required(user.id()), status.maxQuestions()));
 	}
 
 	/**
@@ -121,9 +121,10 @@ class AuthController {
 	 * not-yet-launched features exist for this session ({@link FeatureFlags}). {@code onboarding}: a new account that has
 	 * not finished nor skipped the mandatory onboarding flow; the web proxy sends it there first, keeping the page it was
 	 * heading to as {@code ?next=} (whatever way the account signed in: Google, password, a future provider).
+	 * {@code maxQuestions}: reads Max-only interview questions (Max, staff, or paid Pro bought before the cutoff).
 	 */
 	record SessionTier(String tier, boolean bypass, boolean reviewPr, boolean levelTest, boolean incidentLabs,
-			boolean notebook, boolean onboarding) {
+			boolean notebook, boolean onboarding, boolean maxQuestions) {
 	}
 
 }

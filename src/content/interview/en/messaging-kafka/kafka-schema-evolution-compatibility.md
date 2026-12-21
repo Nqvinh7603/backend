@@ -1,7 +1,7 @@
 ---
 title: "A producer adds, removes or renames a field in a Kafka message. How do you avoid breaking consumers that are already running?"
 level: senior
-access: pro_only
+access: max
 order: 550
 subtopic: reliable-processing
 tags: [kafka, schema-registry, avro, compatibility]

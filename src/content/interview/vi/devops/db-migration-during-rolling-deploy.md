@@ -1,7 +1,7 @@
 ---
 title: "Thay đổi schema thế nào để deploy không downtime, chạy migration ở đâu và rollback ra sao?"
 level: senior
-access: pro_only
+access: max
 order: 1020
 subtopic: delivery
 tags: [deployment, database, migration, flyway]

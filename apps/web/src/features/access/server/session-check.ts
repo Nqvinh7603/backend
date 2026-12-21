@@ -13,7 +13,9 @@ export type Tier = "MEMBER" | "PRO";
 // incidentLabs: cùng kiểu, cho "Sự cố production" (features/incident-labs/gate.ts).
 // notebook: cùng kiểu, cho Sổ tay (features/notebook/gate.ts). Mọi cờ đặt ở /admin/access (bảng feature_flag).
 // onboarding: tài khoản mới chưa qua bước làm quen bắt buộc (API, 09/12/2026); chỉ có mặt khi true.
-export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean; reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean; notebook?: boolean; onboarding?: boolean };
+// maxQuestions: đọc được câu chỉ có ở Pro Max (access max): Max, quản trị, hay Pro trả phí mua trước 22/12/2026 (API
+// MaxQuestions, 21/12/2026); chỉ có mặt khi true. Thiếu (API cũ) thì coi như không: câu max bị khoá.
+export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean; reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean; notebook?: boolean; onboarding?: boolean; maxQuestions?: boolean };
 
 type Options = {
   origin: string;
@@ -40,8 +42,8 @@ export function createSessionChecker({ origin, fetch: doFetch = fetch, now = Dat
       // 200 {tier, bypass}; 204 (API cũ) = thành viên thường. Thân lạ cũng chỉ là MEMBER: không bao giờ đoán lên PRO.
       if (response.status === 204) return { state: "valid", tier: "MEMBER", bypass: false };
       if (response.status === 200) {
-        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown; reviewPr?: unknown; levelTest?: unknown; incidentLabs?: unknown; notebook?: unknown; onboarding?: unknown } | null;
-        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true, ...(body?.reviewPr === true ? { reviewPr: true } : {}), ...(body?.levelTest === true ? { levelTest: true } : {}), ...(body?.incidentLabs === true ? { incidentLabs: true } : {}), ...(body?.notebook === true ? { notebook: true } : {}), ...(body?.onboarding === true ? { onboarding: true } : {}) };
+        const body = (await response.json().catch(() => null)) as { tier?: unknown; bypass?: unknown; reviewPr?: unknown; levelTest?: unknown; incidentLabs?: unknown; notebook?: unknown; onboarding?: unknown; maxQuestions?: unknown } | null;
+        return { state: "valid", tier: body?.tier === "PRO" ? "PRO" : "MEMBER", bypass: body?.bypass === true, ...(body?.reviewPr === true ? { reviewPr: true } : {}), ...(body?.levelTest === true ? { levelTest: true } : {}), ...(body?.incidentLabs === true ? { incidentLabs: true } : {}), ...(body?.notebook === true ? { notebook: true } : {}), ...(body?.onboarding === true ? { onboarding: true } : {}), ...(body?.maxQuestions === true ? { maxQuestions: true } : {}) };
       }
       if (response.status === 401 || response.status === 403) return { state: "invalid" };
       return { state: "unavailable" };

@@ -1,7 +1,7 @@
 ---
 title: "How do you design payment reconciliation, and handle an IPN that arrives after the order expired?"
 level: senior
-access: pro_only
+access: max
 order: 540
 subtopic: integrations
 tags: [payment, reconciliation, ledger, ipn]

@@ -1,7 +1,7 @@
 ---
 title: "How do Redis replication, Sentinel and Cluster work, and when do you pick which?"
 level: senior
-access: pro_only
+access: max
 order: 510
 subtopic: redis-ops
 tags: [redis, replication, sentinel, cluster]

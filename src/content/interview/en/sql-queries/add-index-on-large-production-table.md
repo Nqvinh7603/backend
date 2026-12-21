@@ -1,7 +1,7 @@
 ---
 title: "How do you decide on and add an index (even unique) to a 200-million-row production table?"
 level: senior
-access: pro_only
+access: max
 order: 490
 subtopic: indexes
 tags: [index, production, migration, flyway]

@@ -34,6 +34,11 @@ public class ProAccess {
 		return entitlements.status(userId).isPro();
 	}
 
+	/** The effective tier (Pro, Max, staff bypass, and whether Max-only questions are readable). */
+	public ProStatus status(long userId) {
+		return entitlements.status(userId);
+	}
+
 	public ProStatus requirePro(long userId) {
 		ProStatus status = entitlements.status(userId);
 		if (!status.isPro()) {

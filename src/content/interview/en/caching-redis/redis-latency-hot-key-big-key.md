@@ -1,7 +1,7 @@
 ---
 title: "Hot keys, big keys and slow commands are pushing Redis p99 up: how do you find and fix them?"
 level: senior
-access: pro_only
+access: max
 order: 520
 subtopic: redis-ops
 tags: [redis, latency, hot-key, big-key]

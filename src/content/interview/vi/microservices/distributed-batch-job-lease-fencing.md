@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế job xử lý hàng triệu bản ghi trên nhiều worker thế nào, và lease hết hạn giữa chừng thì sao?"
 level: senior
-access: pro_only
+access: max
 order: 620
 subtopic: distributed-jobs
 tags: [batch, lease, fencing, scheduling]

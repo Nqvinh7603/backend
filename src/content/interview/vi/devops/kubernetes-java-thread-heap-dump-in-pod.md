@@ -1,7 +1,7 @@
 ---
 title: "App Java trong pod Kubernetes bị treo hoặc ngốn RAM. Lấy thread dump và heap dump thế nào, kể cả khi image không có shell?"
 level: senior
-access: pro_only
+access: max
 order: 670
 subtopic: k8s-ops
 tags: [kubernetes, jvm, thread-dump, heap-dump, debugging]

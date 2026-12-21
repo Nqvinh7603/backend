@@ -1,7 +1,7 @@
 ---
 title: "Are streams slower than for loops? When would you use parallel streams in a backend?"
 level: senior
-access: pro_only
+access: max
 order: 1030
 subtopic: performance-upgrades
 tags: [stream, performance, parallel]

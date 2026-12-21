@@ -264,7 +264,7 @@ function PlanRow({ item, locale, t, titles, pageInfo, onToggle }: { item: PlanEn
           {item.locked && (
             <span className="inline-flex items-center gap-1 text-foreground">
               <LockKeyhole aria-hidden className="size-3.5" />
-              {item.access === "pro_only" ? t.proOnly : t.locked}
+              {item.access === "max" ? t.maxOnly : item.access === "pro_only" ? t.proOnly : t.locked}
             </span>
           )}
         </p>

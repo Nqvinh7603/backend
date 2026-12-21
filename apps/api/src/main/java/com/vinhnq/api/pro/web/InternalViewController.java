@@ -62,7 +62,7 @@ class InternalViewController {
 
 	/**
 	 * {@code purpose}: "mock" when the answer is revealed inside a timed mock interview; {@code access}: "pro_only" when
-	 * no trial may unlock it.
+	 * no trial may unlock it, "max" when only members who read Max-only questions may (403 max_required for other Pro).
 	 */
 	record ViewBody(String question, String level, String access, String ip, String country, String userAgent,
 			String purpose) {
@@ -73,7 +73,7 @@ class InternalViewController {
 	}
 
 	/**
-	 * {@code post}: the slug; {@code access}: "pro_only" when no trial may unlock it; {@code peek}: spend nothing, only
+	 * {@code post}: the slug; {@code access}: "pro_only" (or "max", read as pro_only for posts) when no trial may unlock it; {@code peek}: spend nothing, only
 	 * say whether the post is already open (client-side navigation or prefetch).
 	 */
 	record PostReadBody(String post, String access, Boolean peek) {
@@ -91,7 +91,7 @@ class InternalViewController {
 	ResponseEntity<PostAllowed> readPost(Authentication authentication, @RequestBody PostReadBody body) {
 		SessionUser user = user(authentication);
 		TrialOutcome outcome = posts.read(user.id(), permissions(authentication), body.post(),
-				"pro_only".equals(body.access()), Boolean.TRUE.equals(body.peek()));
+				"pro_only".equals(body.access()) || "max".equals(body.access()), Boolean.TRUE.equals(body.peek()));
 		return ResponseEntity.ok()
 			.header(HttpHeaders.CACHE_CONTROL, "no-store")
 			.body(outcome.pro() ? new PostAllowed(true, true, null, null)
@@ -121,7 +121,7 @@ class InternalViewController {
 		Set<Permission> permissions = permissions(authentication);
 		ViewOutcome outcome = views.record(user.id(), permissions, sessionKey(request),
 				new ViewRequest(body.question(), body.ip(), body.country(), body.userAgent(), "mock".equals(body.purpose()),
-						"pro_only".equals(body.access())));
+						"pro_only".equals(body.access()), "max".equals(body.access())));
 		if (outcome.allowed()) {
 			return ResponseEntity.ok()
 				.header(HttpHeaders.CACHE_CONTROL, "no-store")

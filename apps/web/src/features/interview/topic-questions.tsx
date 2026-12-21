@@ -13,7 +13,7 @@ import { SetIcon } from "./set-icon";
 import { topicColor } from "./topic-icon";
 
 // access "pro": hiện ổ khoá nhỏ cạnh tên câu (khách và thành viên thường biết câu nào đọc được ngay).
-export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string; topic: string; subtopic: string; access?: "free" | "pro" };
+export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string; topic: string; subtopic: string; access?: "free" | "pro"; max?: true };
 // Một khối = một chủ đề: các bộ câu (chủ đề con) theo thứ tự học trong _index.md. href: trang chủ đề (thẻ bộ trỏ tới href?set=<id>).
 // Trang nhóm "Tất cả" có nhiều khối, mỗi khối có tiêu đề; trang chủ đề chỉ một khối, không tiêu đề.
 export type TopicBlock = { topic: string; href: string; heading?: string; subtopics: { id: string; title: string; description: string }[] };
@@ -323,7 +323,7 @@ function QuestionRow({ row: { item, number, isDone }, labels }: { row: Row; labe
         <span className="pt-0.5 text-ui text-muted-foreground tabular-nums">{number}.</span>
         <span className="min-w-0">
           <span className="block text-item text-pretty text-foreground group-hover:text-primary">
-            {item.access === "pro" && <ProBadge className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
+            {item.access === "pro" && <ProBadge max={item.max} className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
             {item.title}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">

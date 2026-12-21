@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.application;
 import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
+import com.vinhnq.api.pro.domain.MaxQuestions;
 import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.ProPolicy;
 import com.vinhnq.api.pro.domain.ProStatus;
@@ -47,7 +48,7 @@ public class EntitlementService {
 	public ProStatus status(long userId, Set<Permission> permissions) {
 		if (ProPolicy.bypasses(permissions)) {
 			ProStatus own = fromEntitlements(userId);
-			return new ProStatus(Tier.PRO, true, own.expiresAt(), own.source(), true, own.maxUntil());
+			return new ProStatus(Tier.PRO, true, own.expiresAt(), own.source(), true, own.maxUntil(), true);
 		}
 		return fromEntitlements(userId);
 	}
@@ -86,7 +87,7 @@ public class EntitlementService {
 		}
 		AccessTimeline timeline = AccessTimeline.of(live, now);
 		return new ProStatus(Tier.PRO, false, timeline.accessUntil(), current.source(), timeline.max(),
-				timeline.maxUntil());
+				timeline.maxUntil(), timeline.max() || MaxQuestions.grandfathered(live, now));
 	}
 
 	/** End of the uninterrupted paid period that contains {@code now}; null = no end. */

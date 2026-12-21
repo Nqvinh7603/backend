@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { optionOrder, questionTotal } from "./deck";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadProAnswer, optionOrder, questionTotal, type QuestionCard } from "./deck";
 
 describe("optionOrder", () => {
   it("Given a question id, Then it returns a permutation of the four options", () => {
@@ -29,5 +29,21 @@ describe("questionTotal", () => {
 
   it("Given an empty deck (everything hidden), Then the total is 0", () => {
     expect(questionTotal([])).toBe(0);
+  });
+});
+
+describe("loadProAnswer (paid answer behind the proxy gate)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const card = (slug: string): QuestionCard => ({ id: `kb-${slug}`, title: slug, level: "senior", access: "pro", max: true, topic: "system-design", href: `/interview/system-design/${slug}/` });
+  const answering = (status: number, body: unknown) => vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { status })));
+
+  it("Given a Max-only question the member cannot read, When the proxy says max_required, Then max (the Max lock, not the Pro one)", async () => {
+    answering(403, { error: "max_required" });
+    expect(await loadProAnswer("vi", card("max-a"))).toBe("max");
+  });
+
+  it("Given a Pro question without Pro, When the proxy says pro_required, Then locked", async () => {
+    answering(403, { error: "pro_required" });
+    expect(await loadProAnswer("vi", card("max-b"))).toBe("locked");
   });
 });

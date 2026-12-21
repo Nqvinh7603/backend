@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: () => {}, cacheTag: () => {} }));
 // Trạng thái nội dung (ẩn / chỉ thành viên) bình thường hỏi API; ở đây mọi bài công khai.
 vi.mock("@/features/content/server/visibility", () => ({
-  visibilitySets: async () => ({ hidden: new Set(), members: new Set(), featured: new Set(), pro: new Set(), proOnly: new Set(), version: "" }),
+  visibilitySets: async () => ({ hidden: new Set(), members: new Set(), featured: new Set(), pro: new Set(), proOnly: new Set(), max: new Set(), version: "" }),
   contentVisibility: async () => ({ hidden: [], members: [], featured: [], pro: [], version: "" }),
 }));
 

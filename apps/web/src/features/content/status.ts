@@ -9,9 +9,11 @@ export type ContentLang = "vi" | "en";
 //   free      ai cũng đọc đủ (câu hỏi: mọi thành viên; bài viết: cả khách)
 //   pro       Pro đọc đủ; thành viên chưa Pro mở được bằng lượt dùng thử Pro mỗi ngày; còn lại thấy bản xem trước / phần đầu bài
 //   pro_only  chỉ Pro: lượt dùng thử không bao giờ mở được (câu khó nhất, bài chuyên sâu nhất)
+//   max       (21/12/2026, chỉ câu hỏi) chỉ Pro Max: Pro thường và lượt thử không mở được; người trả Pro trước 22/12/2026
+//             vẫn đọc khi Pro đó còn (API: MaxQuestions). Bài viết gắn max được coi như pro_only.
 // Không ghi access ở đâu cả: câu hỏi là pro (đóng cửa khi nghi ngờ), bài viết là free (bài cũ chưa gắn cờ vẫn mở như trước).
-export type Access = "free" | "pro" | "pro_only";
-export const ACCESS_LEVELS: Access[] = ["free", "pro", "pro_only"];
+export type Access = "free" | "pro" | "pro_only" | "max";
+export const ACCESS_LEVELS: Access[] = ["free", "pro", "pro_only", "max"];
 // Cần Pro (hay một lượt thử, với "pro"): mọi mức trừ free.
 export const isLocked = (access: Access) => access !== "free";
 export type StatusFields = { status?: Visibility | null; featured?: boolean | null; publishAt?: string | null; access?: Access | null };
@@ -25,7 +27,7 @@ export const CONTENT_STATUS_TAG = "content-status";
 export const EMPTY_STATUS_MAP: StatusMap = { version: "none", ok: false, items: {} };
 
 export function isAccess(value: unknown): value is Access {
-  return value === "free" || value === "pro" || value === "pro_only";
+  return value === "free" || value === "pro" || value === "pro_only" || value === "max";
 }
 
 export function defaultAccess(type: ContentType): Access {

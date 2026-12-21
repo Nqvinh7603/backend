@@ -111,7 +111,7 @@ class MeController {
 			UserStatus status, boolean hasPassword, boolean hasGoogle, boolean notifyNewPosts, String locale,
 			String tier, boolean bypass, boolean max, Instant proExpiresAt, String proSource, Instant marketingConsentAt,
 			String marketingConsentSource, Instant marketingOptOutAt, boolean marketingPrompt,
-			ImpersonationBody impersonation, Map<String, Boolean> features) {
+			ImpersonationBody impersonation, Map<String, Boolean> features, boolean maxQuestions) {
 
 		static MeResponse from(AppUser user, List<String> permissions, ProTierLookup.ProTier tier,
 				ImpersonationBody impersonation, Map<String, Boolean> features) {
@@ -122,7 +122,7 @@ class MeController {
 					tier.expiresAt(), tier.source(), user.marketingConsentAt(), user.marketingConsentSource(),
 					// The owner signed in as this member never answers the consent prompt for them.
 					user.marketingOptOutAt(), impersonation == null && user.shouldPromptMarketing(Instant.now()),
-					impersonation, features);
+					impersonation, features, tier.maxQuestions());
 		}
 
 	}

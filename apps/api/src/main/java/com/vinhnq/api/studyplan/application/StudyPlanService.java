@@ -1,12 +1,12 @@
 package com.vinhnq.api.studyplan.application;
 
 import com.vinhnq.api.content.application.ContentStatusService;
-import com.vinhnq.api.content.domain.Access;
 import com.vinhnq.api.content.domain.StudyQuestion;
 import com.vinhnq.api.leveltest.application.LevelTestService;
 import com.vinhnq.api.leveltest.application.WeakSpots;
 import com.vinhnq.api.pro.application.NotebookService;
 import com.vinhnq.api.pro.application.ProAccess;
+import com.vinhnq.api.pro.domain.ProStatus;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.studyplan.domain.PlanView;
@@ -129,7 +129,8 @@ public class StudyPlanService {
 
 	private PlanView view(StudyPlan plan, List<StudyQuestion> pool, Instant now) {
 		LocalDate today = LocalDate.ofInstant(now, ZONE);
-		boolean isPro = pro.isPro(plan.userId());
+		ProStatus status = pro.status(plan.userId());
+		boolean isPro = status.isPro();
 		Map<String, StudyQuestion> visible = pool.stream()
 			.collect(Collectors.toMap(StudyQuestion::slug, Function.identity(), (a, b) -> a));
 		NotebookService.Owned owned = notebooks.owned(plan.userId());
@@ -139,7 +140,7 @@ public class StudyPlanService {
 		int total = 0;
 		int done = 0;
 		for (Item item : plan.items()) {
-			PlanView.Entry entry = item.kind() == Kind.QUESTION ? question(item, visible.get(item.ref()), isPro)
+			PlanView.Entry entry = item.kind() == Kind.QUESTION ? question(item, visible.get(item.ref()), isPro, status.maxQuestions())
 					: showPages ? page(item, owned) : null;
 			if (entry == null) {
 				continue;
@@ -157,13 +158,13 @@ public class StudyPlanService {
 	}
 
 	/** Null when the question is no longer shown (hidden, scheduled or gone from the catalog). */
-	private static PlanView.Entry question(Item item, StudyQuestion question, boolean isPro) {
+	private static PlanView.Entry question(Item item, StudyQuestion question, boolean isPro, boolean maxQuestions) {
 		if (question == null) {
 			return null;
 		}
 		return new PlanView.Entry(item.id(), Kind.QUESTION.key(), question.topic(), question.slug(), null, null,
 				question.titleVi(), question.titleEn(), question.level(), question.access().key(),
-				question.access() != Access.FREE && !isPro, item.doneAt() != null);
+				!question.access().readableBy(isPro, maxQuestions), item.doneAt() != null);
 	}
 
 	private static PlanView.Entry page(Item item, NotebookService.Owned owned) {

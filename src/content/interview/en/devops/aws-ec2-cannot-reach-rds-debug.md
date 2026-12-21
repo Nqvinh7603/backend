@@ -1,7 +1,7 @@
 ---
 title: "An app on EC2 cannot connect to RDS. In what order do you check things?"
 level: senior
-access: pro_only
+access: max
 order: 1330
 subtopic: aws
 tags: [aws, rds, vpc, troubleshooting]

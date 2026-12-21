@@ -1,7 +1,7 @@
 ---
 title: "How do you change a schema with zero-downtime deploys, where do migrations run, and how do you roll back?"
 level: senior
-access: pro_only
+access: max
 order: 1020
 subtopic: delivery
 tags: [deployment, database, migration, flyway]

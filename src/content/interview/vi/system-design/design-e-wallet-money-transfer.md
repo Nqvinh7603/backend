@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế chức năng chuyển tiền của ví điện tử sao cho không mất tiền, không trừ hai lần?"
 level: senior
-access: pro_only
+access: max
 order: 580
 subtopic: classic-designs
 tags: [classic-design, e-wallet, transaction, idempotency]

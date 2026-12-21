@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProPlan, ProStatus } from "./types";
-import { checkoutHref, preferredPlan, trialPerDay, upsellState } from "./upsell";
+import { checkoutHref, preferredPlan, showsProBadge, trialPerDay, upsellState } from "./upsell";
 
 describe("guest trial allowance (GET /api/pro/plans → trial)", () => {
   const allowance = { answersPerDay: 5, codePerDay: 2, mocksPerDay: 1, postsPerDay: 4 };
@@ -65,5 +65,25 @@ describe("preferredPlan", () => {
     const life: ProPlan = { code: "PRO_LIFE", name: "Pro trọn đời", priceVnd: 299000, months: 36, lifetime: true };
     expect(preferredPlan([life, soldOut, plan12])?.code).toBe("PRO_12M");
     expect(preferredPlan([life])?.code).toBe("PRO_LIFE");
+  });
+});
+
+describe("Pro / Pro Max badge on question rows", () => {
+  it("given a Pro member, then pro questions show no badge but Max-only ones show the Pro Max badge", () => {
+    const pro = { tier: "PRO" };
+    expect(showsProBadge("pro", pro)).toBe(false);
+    expect(showsProBadge("pro", pro, true)).toBe(true);
+  });
+
+  it("given a member who reads Max-only questions (Max, early paid Pro, staff), then no badge", () => {
+    expect(showsProBadge("pro", { tier: "PRO", max: true }, true)).toBe(false);
+    expect(showsProBadge("pro", { tier: "PRO", maxQuestions: true }, true)).toBe(false);
+    expect(showsProBadge("pro", { tier: "PRO", bypass: true }, true)).toBe(false);
+  });
+
+  it("given a guest or free member, then both badges show; free questions never do", () => {
+    expect(showsProBadge("pro", null, true)).toBe(true);
+    expect(showsProBadge("pro", { tier: "MEMBER" })).toBe(true);
+    expect(showsProBadge("free", null, true)).toBe(false);
   });
 });

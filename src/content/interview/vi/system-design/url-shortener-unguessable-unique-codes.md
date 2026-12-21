@@ -1,7 +1,7 @@
 ---
 title: "URL shortener: làm sao để mã không đoán được, mỗi long URL chỉ một mã, và sống sót khi bộ cấp số chết?"
 level: senior
-access: pro_only
+access: max
 order: 540
 subtopic: classic-designs
 tags: [url-shortener, id-generation, concurrency]

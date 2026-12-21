@@ -1,7 +1,7 @@
 ---
 title: "Query chạy nhanh trong psql nhưng chậm khi chạy từ ứng dụng Java. Nguyên nhân có thể là gì?"
 level: senior
-access: pro_only
+access: max
 order: 570
 subtopic: query-tuning
 tags: [performance, jdbc, prepared-statement]

@@ -22,7 +22,7 @@ export type PlanEntry = {
   titleVi?: string | null;
   titleEn?: string | null;
   level?: string | null;
-  access?: "free" | "pro" | "pro_only" | null;
+  access?: "free" | "pro" | "pro_only" | "max" | null;
   locked: boolean;
   done: boolean;
 };

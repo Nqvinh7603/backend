@@ -116,4 +116,11 @@ describe("session tier", () => {
     expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", bypass: false, onboarding: false }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
     expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "MEMBER", onboarding: "yes" }) }).info("a")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
   });
+
+  it("given a session that reads Max-only questions, when the API says so, then maxQuestions is carried (only when exactly true)", async () => {
+    const answer = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "PRO", bypass: false, maxQuestions: true }) }).info("a")).toEqual({ state: "valid", tier: "PRO", bypass: false, maxQuestions: true });
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "PRO", bypass: false, maxQuestions: false }) }).info("a")).toEqual({ state: "valid", tier: "PRO", bypass: false });
+    expect(await createSessionChecker({ origin: "http://api", fetch: answer({ tier: "PRO", maxQuestions: "true" }) }).info("a")).toEqual({ state: "valid", tier: "PRO", bypass: false });
+  });
 });

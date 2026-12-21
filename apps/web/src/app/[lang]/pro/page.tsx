@@ -25,12 +25,14 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   if (!isLocale(lang)) notFound();
   const [deck, plans, proof] = await Promise.all([getQuestionDeck(lang), getPublicPlans(lang), getPublicProof(lang)]);
   const free = deck.filter((card) => card.access === "free").length;
+  // Câu chỉ có ở Pro Max (21/12/2026): Pro ghi đúng số câu Pro mở, Max ghi phần thêm.
+  const max = deck.filter((card) => card.max).length;
   // Khung bên phải dải đầu trang: vài câu chuyên sâu thật, hai câu mỗi cấp Junior → Senior, mỗi câu một chủ đề khác nhau.
   const samples: ProSample[] = [];
   for (const level of ["junior", "mid", "senior"] as const) {
     const topics = new Set(samples.map((item) => item.topic));
     for (const card of deck) {
-      if (card.access === "free" || card.level !== level || topics.has(card.topic)) continue;
+      if (card.access === "free" || card.max || card.level !== level || topics.has(card.topic)) continue;
       samples.push({ title: card.title, level, href: card.href, topic: card.topic });
       topics.add(card.topic);
       if (samples.filter((item) => item.level === level).length === 2) break;
@@ -38,7 +40,7 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   }
   return (
     <PageBody className="max-w-[72rem]">
-      <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free} initialPlans={plans} proof={proof} samples={samples} />
+      <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={plans} proof={proof} samples={samples} />
       <ProReferralLine locale={lang} />
     </PageBody>
   );

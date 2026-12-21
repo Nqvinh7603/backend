@@ -13,7 +13,7 @@ describe("applyViewAs", () => {
   });
 
   it("Given an admin session, When viewing as Pro Max, Then the session is a Pro without bypass (like a real Max member's session) marked max", () => {
-    expect(applyViewAs(admin, "max")).toEqual({ state: "valid", tier: "PRO", bypass: false, viewAs: "max" });
+    expect(applyViewAs(admin, "max")).toEqual({ state: "valid", tier: "PRO", bypass: false, viewAs: "max", maxQuestions: true });
   });
 
   it("Given a non-admin session, When it sets the cookie (even to pro), Then nothing changes (never escalates)", () => {

@@ -1,7 +1,7 @@
 ---
 title: "Thiết kế hệ thống chịu được một AZ sập trên AWS thế nào? Khi AZ sập thì cái gì hỏng?"
 level: senior
-access: pro_only
+access: max
 order: 1400
 subtopic: aws-ops
 tags: [aws, high-availability, multi-az]

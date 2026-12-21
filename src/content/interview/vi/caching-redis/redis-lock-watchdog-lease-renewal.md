@@ -1,7 +1,7 @@
 ---
 title: "Công việc dài hơn TTL lock Redis: gia hạn (watchdog) được không, bẫy gì?"
 level: senior
-access: pro_only
+access: max
 order: 450
 subtopic: redis-patterns
 tags: [distributed-lock, redis, lease, redisson]

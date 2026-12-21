@@ -1,7 +1,7 @@
 ---
 title: "How do you size a connection pool, and when do you need PgBouncer?"
 level: senior
-access: pro_only
+access: max
 order: 650
 subtopic: connection-pool
 tags: [connection-pool, hikaricp, pgbouncer, capacity]

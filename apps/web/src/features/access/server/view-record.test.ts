@@ -22,6 +22,11 @@ describe("view recorder", () => {
     expect(await record("abc", input)).toEqual({ kind: "pro_required" });
   });
 
+  it("given a Max-only question for a Pro member without it, when the API says max_required, then locked like pro_required", async () => {
+    const record = createViewRecorder({ origin: "http://api", token: "t", fetch: reply(403, { error: "max_required" }) });
+    expect(await record("abc", { ...input, access: "max" })).toEqual({ kind: "pro_required" });
+  });
+
   it.each([[500], [403], [429], [404]])("given an unexpected %s, then unavailable (fail closed)", async (status) => {
     const record = createViewRecorder({ origin: "http://api", token: "t", fetch: reply(status, { error: "other" }) });
     expect(await record("abc", input)).toEqual({ kind: "unavailable" });

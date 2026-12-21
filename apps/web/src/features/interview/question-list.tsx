@@ -16,7 +16,7 @@ import { interviewStrings } from "./strings";
 
 // Chỉ những gì danh sách cần (không tag, không đáp án): trang câu hỏi gửi cả chủ đề xuống trình duyệt.
 // access "pro": câu bí kíp, hiện ổ khoá nhỏ (đáp án chỉ mở cho Pro; Pro vẫn thấy khoá để biết câu nào tính vào hạn mức ngày).
-export type ListItem = { id: string; slug: string; title: string; level: QuestionLevel; access?: "free" | "pro"; subtopic?: string; href: string };
+export type ListItem = { id: string; slug: string; title: string; level: QuestionLevel; access?: "free" | "pro"; max?: true; subtopic?: string; href: string };
 
 const LEVEL_ORDER: QuestionLevel[] = ["junior", "mid", "senior"];
 
@@ -138,7 +138,7 @@ function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent:
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />
         <span className={cn(clamp, "min-w-0")}>
-          {item.access === "pro" && <ProBadge className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
+          {item.access === "pro" && <ProBadge max={item.max} className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
           {item.title}
         </span>
       </Link>

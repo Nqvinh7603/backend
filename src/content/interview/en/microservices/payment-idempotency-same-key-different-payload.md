@@ -1,7 +1,7 @@
 ---
 title: "The client sends the same idempotency key with a different body (amount, order_id). What should a payment API do?"
 level: senior
-access: pro_only
+access: max
 order: 360
 subtopic: resilience
 tags: [idempotency, payment, api-design, rest]

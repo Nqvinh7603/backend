@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { AnswerHtml } from "./answer-html";
 import type { Locale } from "@/lib/i18n";
 import { ProLockPanel } from "@/features/pro/lock-panel";
+import { MaxLockPanel } from "@/features/pro/max-lock-panel";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import { loadAnswers, loadProAnswer, type Answer, type ProAnswerResult, type QuestionCard } from "./deck";
 
@@ -43,7 +44,7 @@ export function useAnswer(locale: Locale, card: QuestionCard | undefined, canRea
   }, [locale, card, isPro, canReadPro, inMock]);
   if (!card) return undefined;
   if (isPro) {
-    if (!canReadPro) return "locked";
+    if (!canReadPro) return card.max ? "max" : "locked";
     return pro?.id === card.id ? pro.result : undefined;
   }
   if (answers?.slug !== card.topic) return undefined;
@@ -62,6 +63,7 @@ export function AnswerBody({ locale, answer, isPro, loadingLabel, emptyLabel, li
   if (answer === undefined) return <AnswerSkeleton label={loadingLabel} />;
   // Thẻ Pro giữa một bộ thẻ: người dùng không tự mở câu Pro này, nên bảng mời đi qua trần (proactive).
   if (answer === "locked") return <ProLockPanel locale={locale} variant={lockVariant} proactive />;
+  if (answer === "max") return <MaxLockPanel locale={locale} compact />;
   if (answer === "limit") return <p className="text-ui text-muted-foreground">{limitLabel}</p>;
   if (!answer || (!answer.short && !answer.details)) return <p className="text-ui text-muted-foreground">{emptyLabel}</p>;
   const body = <AnswerHtml answer={answer} labels={{ short: shortLabel, tips: tipsLabel, followUps: followUpsLabel }} />;

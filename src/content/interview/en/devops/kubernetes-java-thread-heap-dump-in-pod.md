@@ -1,7 +1,7 @@
 ---
 title: "A Java app in a Kubernetes pod hangs or eats memory. How do you get a thread dump and a heap dump, even when the image has no shell?"
 level: senior
-access: pro_only
+access: max
 order: 670
 subtopic: k8s-ops
 tags: [kubernetes, jvm, thread-dump, heap-dump, debugging]
