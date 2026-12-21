@@ -30,7 +30,16 @@ import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPl
 type Tier = "free" | "pro" | "max";
 type Cell = boolean | string;
 type Row = { label: string; hint?: string; cells: Cell[] };
-type Group = { title: string; rows: Row[] };
+// maxOnly: nhóm chỉ Pro Max có (Thực chiến), vẽ dòng tiêu đề khác các nhóm còn lại.
+type Group = { title: string; rows: Row[]; maxOnly?: boolean };
+
+// Số bài Max mở thêm, đếm từ nội dung API đang phục vụ (apps/api/src/main/resources/review-pr, incident-labs);
+// plans-compare.test.ts đếm lại thư mục để số trên thẻ không lệch khi thêm bài.
+export const MAX_CONTENT = { reviewPr: 30, incidentLabs: 5 } as const;
+// Số câu AI chấm mỗi ngày theo tầng (mặc định app.ai.answers-per-day trong application.yml của API).
+export const AI_ANSWERS_PER_DAY = { free: 2, pro: 10, max: 30 } as const;
+const AI = AI_ANSWERS_PER_DAY;
+const MC = MAX_CONTENT;
 
 function strings(locale: Locale, free: number, pro: number) {
   const community = communityStrings(locale);
@@ -49,12 +58,18 @@ function strings(locale: Locale, free: number, pro: number) {
         onTop: "Chạy trên Pro: Pro trả phí còn lại được trừ vào giá Max, Pro tặng được giữ và chạy tiếp khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
+        // Thẻ Max (20/12/2026, chủ dự án: Pro và Max trông như nhau): chỉ ghi phần Max thêm so với Pro, số thật.
+        maxPerks: ["Mọi thứ của Pro", `${MC.reviewPr} bài Review PR do AI viết`, `${MC.incidentLabs} lab xử lý sự cố production`, `AI chấm phỏng vấn thử ${AI.max} câu/ngày (Pro: ${AI.pro})`],
+        proToMax: "Cần thực chiến (Review PR, lab sự cố)?",
+        proToMaxLink: "Xem Pro Max",
+        maxOnly: "Chỉ có ở Pro Max",
         // Nhóm quyền lợi riêng của Max (ma trận chủ dự án duyệt 09/12/2026). Dự án thực chiến đầy đủ chưa có: ghi thật "Sắp có".
         maxGroup: {
           title: "Thực chiến",
+          maxOnly: true,
           rows: [
-            { label: "Review PR", hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", "Mọi bài"] },
-            { label: "Lab xử lý sự cố", cells: ["1 bài thử", "3 bài thử", "Mọi bài"] },
+            { label: "Review PR", hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
+            { label: "Lab xử lý sự cố", hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
             { label: "Dự án thực chiến", cells: [false, false, "Sắp có"] },
             { label: "Huy hiệu kỹ năng", hint: "Hiện trên hồ sơ", cells: [false, false, true] },
           ],
@@ -95,7 +110,7 @@ function strings(locale: Locale, free: number, pro: number) {
           {
             title: "Có AI hỗ trợ",
             rows: [
-              { label: "Phỏng vấn thử có AI chấm", hint: "Chấm điểm, chỉ ý còn thiếu; hỏi xoáy thêm cần Pro", cells: ["2 câu/ngày", "10 câu/ngày", "30 câu/ngày"] },
+              { label: "Phỏng vấn thử có AI chấm", hint: "Chấm điểm, chỉ ý còn thiếu; hỏi xoáy thêm cần Pro", cells: [`${AI.free} câu/ngày`, `${AI.pro} câu/ngày`, `${AI.max} câu/ngày`] },
               { label: "Hỏi Otto", hint: "Hỏi đáp dựa trên đáp án của SteelReed", cells: ["5 tin/ngày", "30 tin/ngày", "100 tin/ngày"] },
               { label: "Thẻ khoe điểm", hint: "Ảnh kết quả để đăng Threads, Facebook", cells: [true, true, true] },
             ],
@@ -145,11 +160,16 @@ function strings(locale: Locale, free: number, pro: number) {
         onTop: "Runs on top of Pro: remaining paid Pro comes off the Max price, gifted Pro is kept and resumes after Max.",
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
+        maxPerks: ["Everything in Pro", `${MC.reviewPr} Review PR exercises on AI-written code`, `${MC.incidentLabs} production incident labs`, `AI-graded mock interview: ${AI.max} answers/day (Pro: ${AI.pro})`],
+        proToMax: "Want hands-on practice (Review PR, incident labs)?",
+        proToMaxLink: "See Pro Max",
+        maxOnly: "Only in Pro Max",
         maxGroup: {
           title: "Hands-on",
+          maxOnly: true,
           rows: [
-            { label: "Review PR", hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", "Every one"] },
-            { label: "Incident labs", cells: ["1 trial", "3 trials", "Every one"] },
+            { label: "Review PR", hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
+            { label: "Incident labs", hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
             { label: "Real-world projects", cells: [false, false, "Coming soon"] },
             { label: "Skill badges", hint: "Shown on your profile", cells: [false, false, true] },
           ],
@@ -190,7 +210,7 @@ function strings(locale: Locale, free: number, pro: number) {
           {
             title: "With AI",
             rows: [
-              { label: "AI-graded mock interview", hint: "Score and missing points; follow-ups need Pro", cells: ["2 answers/day", "10 answers/day", "30 answers/day"] },
+              { label: "AI-graded mock interview", hint: "Score and missing points; follow-ups need Pro", cells: [`${AI.free} answers/day`, `${AI.pro} answers/day`, `${AI.max} answers/day`] },
               { label: "Ask Otto", hint: "Answers grounded in SteelReed's reference answers", cells: ["5 messages/day", "30 messages/day", "100 messages/day"] },
               { label: "Result cards", hint: "Shareable image for Threads, Facebook", cells: [true, true, true] },
             ],
@@ -443,10 +463,11 @@ export function PlansCompare({ locale, title, lead, free, pro, initialPlans, pro
           return (
             <li
               key={tier}
+              id={tier === "max" ? "pro-max" : undefined}
               data-tier={tier}
               style={{ "--tier": TIER_COLOR[tier] } as CSSProperties}
               className={cn(
-                "flex flex-col gap-4 border p-5 md:row-span-5 md:grid md:grid-rows-subgrid",
+                "flex scroll-mt-20 flex-col gap-4 border p-5 md:row-span-5 md:grid md:grid-rows-subgrid",
                 isFeatured ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_7%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card",
               )}
             >
@@ -488,7 +509,28 @@ export function PlansCompare({ locale, title, lead, free, pro, initialPlans, pro
                 )}
               </div>
               <div className="grid content-start gap-3">
-                {isPaid ? <p className="text-desc text-foreground">{info.body}</p> : <p className="text-desc text-muted-foreground">{t.guest}</p>}
+                {tier === "max" ? (
+                  <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
+                    {t.maxPerks.map((line, index) => (
+                      <li key={line} className={cn("flex gap-2", index === 0 && "font-semibold")}>
+                        <Check className="mt-1 size-4 shrink-0 text-(--tier)" aria-hidden />
+                        <span className="min-w-0">{line}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : isPaid ? (
+                  <p className="text-desc text-foreground">{info.body}</p>
+                ) : (
+                  <p className="text-desc text-muted-foreground">{t.guest}</p>
+                )}
+                {tier === "pro" && hasMax && (
+                  <p className="text-meta text-muted-foreground">
+                    {t.proToMax}{" "}
+                    <a href="#pro-max" className="font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+                      {t.proToMaxLink}
+                    </a>
+                  </p>
+                )}
                 {isPaid && (
                   <ul className="grid gap-1.5 text-meta text-muted-foreground">
                     {(tier === "max" ? [t.onTop, ...policy] : policy).map((line) => (
@@ -544,9 +586,17 @@ export function PlansCompare({ locale, title, lead, free, pro, initialPlans, pro
             </thead>
             {groups.map((group) => (
               <tbody key={group.title}>
-                <tr className="border-b border-border bg-muted">
+                <tr className="border-b border-border bg-muted" style={group.maxOnly ? ({ "--tier": TIER_COLOR.max } as CSSProperties) : undefined}>
                   <th scope="colgroup" colSpan={tiers.length + 1} className="px-3 py-2 text-label text-muted-foreground sm:px-4">
-                    <span className="sticky left-3 sm:left-4">{group.title}</span>
+                    {group.maxOnly ? (
+                      <span className="sticky left-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 sm:left-4">
+                        <Swords className="size-3.5 text-(--tier)" strokeWidth={1.75} aria-hidden="true" />
+                        <span className="text-foreground">{group.title}</span>
+                        <span className="font-semibold text-(--tier)">{t.maxOnly}</span>
+                      </span>
+                    ) : (
+                      <span className="sticky left-3 sm:left-4">{group.title}</span>
+                    )}
                   </th>
                 </tr>
                 {group.rows.map((row) => (
