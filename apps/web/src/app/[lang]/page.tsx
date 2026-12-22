@@ -44,13 +44,15 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const areas = groups.map((group) => ({ id: group.id, title: group.title, href: questionHref(lang, group.id), topics: group.topics.map(({ id, title }) => ({ id, title })), total: group.questionCount, packed: packSlugs(group.slugs) }));
 
   return (
+    <>
+    <div className="hide-for-guests">
+      <MemberHome locale={lang} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
+    </div>
+    <div className="guest-only">
     <PageBody>
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
       {/* Thành viên: một việc hôm nay (MemberHome). Khách: phần giới thiệu bên dưới. Cả hai có sẵn trong HTML, CSS ẩn một phần trước
           khi vẽ theo lần /api/me gần nhất (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
-      <div className="hide-for-guests">
-        <MemberHome locale={lang} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
-      </div>
       <section className="guest-only">
         <BreakIt locale={lang} questions={heroQuestions}>
           {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số câu, không chiếm thêm hàng trên màn hẹp khi trống. */}
@@ -79,5 +81,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </section>
       </div>
     </PageBody>
+    </div>
+    </>
   );
 }
