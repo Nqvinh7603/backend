@@ -61,6 +61,19 @@ export function cleanRef(ref: string | null | undefined): string | null {
   return value && SAFE.test(value) ? value : null;
 }
 
+/**
+ * ?ref của trang, hoặc ref nằm trong ?next= của trang đăng nhập. Link quà mở trong app Threads bị chuyển sang /login?next=…;
+ * mở tiếp bằng trình duyệt khác thì chỉ còn địa chỉ đó, không có ?ref ở ngoài (22/12/2026: hai người từ Threads bị ghi "direct").
+ */
+export function refFromUrl(params: URLSearchParams): string | null {
+  const own = params.get("ref");
+  if (own) return own;
+  const next = params.get("next");
+  if (!next?.startsWith("/")) return null;
+  const query = next.indexOf("?");
+  return query < 0 ? null : new URLSearchParams(next.slice(query + 1).split("#")[0]).get("ref");
+}
+
 /** @param selfHosts hosts of this site (steelreed.com, www.…, backend.vinhnq.com…): a referer from them is internal. */
 export function resolveSource(ref: string | null | undefined, referer: string | null | undefined, selfHosts: string[]): string | null {
   if (referralCode(ref)) return REFERRAL_SOURCE;

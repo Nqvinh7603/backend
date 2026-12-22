@@ -36,6 +36,21 @@ const plans = [{ code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 
 const base: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> = { paymentsEnabled: true, bypass: false, order: null, plans };
 const order = (status: ProOrder["status"]) => ({ code: "SRABCDE", plan: "PRO_3M", amountVnd: 79000, months: 3, status, createdAt: "", expiresAt: "" }) as ProOrder;
 
+describe("link quà (?gift=)", () => {
+  const now = Date.parse("2026-12-22T16:00:00+07:00");
+  const free = { paymentsEnabled: true, bypass: false, lifetime: false, order: null, entitlement: null, plans: [{ code: "PRO_3M" }] } as unknown as Parameters<typeof shouldAutoCreate>[0];
+  it("Given người chưa có Pro mở link quà, When trang tải, Then không tự tạo đơn", () => {
+    expect(shouldAutoCreate(free, "PRO_3M", false, false, now, true)).toBe(false);
+    expect(needsManualCreate(free, false, now, true)).toBe(true);
+  });
+  it("Given không có mã quà, When trang tải, Then vẫn tự tạo đơn như cũ", () => {
+    expect(shouldAutoCreate(free, "PRO_3M", false, false, now)).toBe(true);
+  });
+  it("Given link có cả ?plan=, When trang tải, Then tạo đơn gói đã chọn", () => {
+    expect(shouldAutoCreate(free, "PRO_3M", false, true, now, true)).toBe(true);
+  });
+});
+
 describe("shouldAutoCreate", () => {
   it("Given a member whose Pro is still active, When they open the Pro page, Then no order is created (renew by hand)", () => {
     const now = Date.parse("2026-12-11T09:00:00Z");

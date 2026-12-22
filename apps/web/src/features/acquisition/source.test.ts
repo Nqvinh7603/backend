@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanRef, isHumanNavigation, referralCode, resolveSource, returnSource } from "./source";
+import { cleanRef, isHumanNavigation, referralCode, refFromUrl, resolveSource, returnSource } from "./source";
 
 const SELF = ["steelreed.com", "www.steelreed.com"];
 
@@ -76,5 +76,20 @@ describe("member email links", () => {
     expect(returnSource("email-")).toBeNull();
     expect(returnSource("r-abcd2345")).toBeNull();
     expect(returnSource(null)).toBeNull();
+  });
+});
+
+describe("refFromUrl", () => {
+  const ref = (query: string) => refFromUrl(new URLSearchParams(query));
+  it("Given trang đăng nhập có ref trong next, When không có ref ngoài, Then lấy ref trong next", () => {
+    expect(ref("next=%2Fme%2Fpro%2F%3Fgift%3DTESTGIUM%26ref%3Dthreads")).toBe("threads");
+  });
+  it("Given có ref ngoài, Then ref ngoài thắng", () => {
+    expect(ref("ref=discord&next=%2F%3Fref%3Dthreads")).toBe("discord");
+  });
+  it("Given next không có ref hoặc là địa chỉ ngoài site, Then không có nguồn", () => {
+    expect(ref("next=%2Fme%2F")).toBeNull();
+    expect(ref("next=https%3A%2F%2Fx.com%2F%3Fref%3Dthreads")).toBeNull();
+    expect(ref("")).toBeNull();
   });
 });
