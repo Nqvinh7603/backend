@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowRight, BookOpen, Check, LockKeyhole, LockKeyholeOpen, Minus, Swords, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, LockKeyhole, Minus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { BandPanel, BandPulse, BandRow, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
@@ -61,6 +61,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         guest: "Chưa muốn đăng ký? Khách vẫn đọc được thẻ chốt của câu miễn phí và làm trắc nghiệm.",
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
+        reach: (open: number, total: number) => (open === total ? `Cả ${total} câu hỏi` : `${open} trong ${total} câu hỏi`),
         perMonth: "/tháng",
         onTop: "Đang có Pro thì Pro tạm dừng, chạy tiếp đủ ngày khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
@@ -165,6 +166,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         guest: "Not ready to sign up? Guests can still read the key cards of free questions and take the quiz.",
         tryGuest: "Try it without an account",
         from: "from",
+        reach: (open: number, total: number) => (open === total ? `All ${total} questions` : `${open} of ${total} questions`),
         perMonth: "/month",
         onTop: "Any Pro you have pauses and resumes with the same days left when Max ends.",
         plansLabel: (name: string) => `${name} plans`,
@@ -352,7 +354,7 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: De
 const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
 
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
-// (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả màu tầng + nhãn "Thử trước".
+// (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả xanh + nhãn "Thử trước".
 function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: DealPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
   const text = proStrings(locale);
   return (
@@ -361,11 +363,11 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
         const price = effectivePrice(plan);
         const isTry = plan.code === tryCode;
         return (
-          <li key={plan.code} className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--tier)_12%,transparent)] px-2")}>
+          <li key={plan.code} className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--primary)_9%,transparent)] px-2")}>
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
-              {isTry && <span className="inline-flex h-5 items-center bg-(--tier) px-1.5 text-meta font-semibold whitespace-nowrap text-card">{trustStrings(locale).weekTry}</span>}
+              {isTry && <span className="inline-flex h-5 items-center border border-primary px-1.5 text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
             </span>
             <span className="shrink-0 text-right tabular-nums">
               {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
@@ -382,12 +384,21 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
 // Một câu chuyên sâu thật cho khung bên phải dải đầu trang (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
 export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string };
 
-// Mỗi tầng một màu nhấn và một icon: Miễn phí xanh lá, Pro hổ phách (cùng màu nhãn khoá Pro khắp site), Max chàm.
-const TIER_COLOR: Record<Tier, string> = { free: "var(--success)", pro: "var(--pro-ink)", max: "var(--kind-project)" };
-const TIER_ICON: Record<Tier, LucideIcon> = { free: BookOpen, pro: LockKeyholeOpen, max: Swords };
+// Vạch mỏng: gói này mở bao nhiêu câu trên tổng số. Cùng một tổng ở mọi cột nên so được bằng mắt.
+function Reach({ open, total, label }: { open: number; total: number; label: string }) {
+  return (
+    <div>
+      <p className="text-meta text-muted-foreground tabular-nums">{label}</p>
+      <span className="mt-2 block h-1.5 bg-border" aria-hidden="true">
+        <span className="block h-full bg-primary" style={{ width: `${total ? (open / total) * 100 : 0}%` }} />
+      </span>
+    </div>
+  );
+}
+
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
-export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[] }) {
+export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [], notebooks }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode }) {
   const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
@@ -401,6 +412,8 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const all: DealPlan[] = plans ? [...plans].sort(planOrder) : [];
   const tierPlans: Record<Tier, DealPlan[]> = { free: [], pro: proPlansOnly(all), max: maxPlansOnly(all) };
   const hasMax = tierPlans.max.length > 0;
+  // Giá chưa về: giữ chỗ trống cho cột thứ ba (chưa nói gì về Max) để hai cột đầu không đổi bề ngang khi giá về.
+  const holdsMax = plans === null && max > 0;
   const tiers: Tier[] = hasMax ? ["free", "pro", "max"] : ["free", "pro"];
   const groups = compareGroups(t.groups, t.maxGroup, hasMax);
   const hasLifetime = tierPlans.pro.some((plan) => plan.lifetime);
@@ -426,6 +439,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
         : weekPlan
           ? { label: t.band.tryWeek, href: `${href.pro}?plan=${weekPlan.code}` }
           : { label: t.tiers.pro.cta, href: href.pro };
+  const reach: Record<Tier, number> = { free, pro: free + pro, max: free + pro + max };
   const monthly = tierPlans.pro.length ? fromPerMonth(tierPlans.pro) : null;
 
   return (
@@ -447,7 +461,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
               {/* Dải hẹp: chỉ ba câu đầu, để thẻ gói lên sớm. */}
               <ul className="@max-[40rem]:[&>li:nth-child(n+4)]:hidden">
                 {samples.map((item) => (
-                  <BandRow key={item.href} href={item.href} lead={<LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={LEVEL_LABEL[item.level]}>
+                  <BandRow key={item.href} href={item.href} lead={<LockKeyhole className="size-3.5 text-muted-foreground" aria-hidden="true" />} meta={LEVEL_LABEL[item.level]}>
                     {item.title}
                   </BandRow>
                 ))}
@@ -478,38 +492,34 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           </a>
         </div>
         {weekPlan && <p className="mt-4 max-w-prose text-meta text-muted-foreground">{trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd))}</p>}
+        {/* Giá chưa về (lượt xem đầu sau khi build): giữ sẵn đúng số dòng của câu trên để khung câu hỏi không bị đẩy. */}
+        {plans === null && (
+          <p className="invisible mt-4 max-w-prose text-meta" aria-hidden="true">
+            {trustStrings(locale).weekTryLine("00")}
+          </p>
+        )}
         {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): một đoạn chữ, xuống dòng không mở đầu bằng dấu chấm. */}
         {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-meta text-muted-foreground tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
       </HubBand>
 
-      {/* Từ md: lưới con (subgrid) để tên, giá, các gói, mô tả và nút của mọi thẻ nằm trên cùng một hàng. */}
-      <ul className={cn("grid gap-4 md:grid-rows-[repeat(5,auto)] md:gap-y-0", hasMax ? "md:grid-cols-3" : "md:grid-cols-2")}>
+      {/* Một khung chia cột. Từ md: lưới con (subgrid) để tên, giá, nút, số câu mở, các gói và mô tả của mọi cột nằm trên cùng một hàng. */}
+      <ul className={cn("grid divide-y divide-border border border-border bg-card md:grid-rows-[repeat(6,auto)] md:divide-x md:divide-y-0", hasMax || holdsMax ? "md:grid-cols-3" : "md:grid-cols-2")}>
         {tiers.map((tier) => {
           const info = t.tiers[tier];
           const isPaid = tier !== "free";
           const isCurrent = tier === current;
           const isFeatured = tier === "pro";
-          const Icon = TIER_ICON[tier];
           return (
             <li
               key={tier}
               id={tier === "max" ? "pro-max" : undefined}
               data-tier={tier}
-              style={{ "--tier": TIER_COLOR[tier] } as CSSProperties}
-              className={cn(
-                "flex scroll-mt-20 flex-col gap-4 border p-5 md:row-span-5 md:grid md:grid-rows-subgrid",
-                isFeatured ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_7%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card",
-              )}
+              className={cn("flex scroll-mt-20 flex-col gap-5 p-5 sm:p-6 md:row-span-6 md:grid md:grid-rows-subgrid", isFeatured && "bg-[color-mix(in_srgb,var(--primary)_4%,var(--card))]")}
             >
               <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className={cn("flex size-9 shrink-0 items-center justify-center text-(--tier)", isFeatured ? "bg-card" : "bg-[color-mix(in_srgb,var(--tier)_12%,transparent)]")} aria-hidden="true">
-                    <Icon className="size-[18px]" strokeWidth={1.75} />
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="text-subhead text-foreground">{info.name}</h2>
-                    <p className="text-meta text-muted-foreground">{info.tagline}</p>
-                  </div>
+                <div className="min-w-0">
+                  <h2 className="text-subhead text-foreground">{info.name}</h2>
+                  <p className="text-meta text-muted-foreground">{info.tagline}</p>
                 </div>
                 {isCurrent && <span className="shrink-0 bg-muted px-2 py-0.5 text-meta font-semibold text-foreground">{t.current}</span>}
               </div>
@@ -517,21 +527,48 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                 {!isPaid ? (
                   <p className="text-heading text-foreground tabular-nums">0đ</p>
                 ) : plans === null ? (
-                  <p className="text-ui text-muted-foreground">{t.loadingPrice}</p>
+                  <p className="flex items-center text-ui text-muted-foreground">
+                    {t.loadingPrice}
+                    {/* Cao đúng bằng dòng giá sẽ thay nó. */}
+                    <span className="invisible text-heading" aria-hidden="true">
+                      0
+                    </span>
+                  </p>
                 ) : tierPlans[tier].length ? (
                   <Headline locale={locale} plans={tierPlans[tier]} from={t.from} perMonth={t.perMonth} />
                 ) : null}
                 {/* Số người mở Pro tuần này chỉ về sau lần hỏi của trình duyệt: giữ sẵn một dòng để thẻ không cao thêm. */}
                 {tier === "pro" && <p className="mt-1 h-5 truncate text-meta text-muted-foreground">{proof}</p>}
               </div>
-              <div>
+              {/* Nút + một dòng dưới, cao cố định: /api/me về (khách → thành viên) chỉ đổi chữ, thẻ không co lại. */}
+              <div className="grid content-start gap-2 md:min-h-[4.5rem]">
+                {isCurrent ? (
+                  <Button variant="outline" className="w-full" disabled>
+                    {t.using}
+                  </Button>
+                ) : tier === "free" && !isGuest ? null : (
+                  <Button asChild variant={tier === primary ? "default" : "outline"} className="press w-full">
+                    <Link href={href[tier]} prefetch={false}>
+                      {info.cta}
+                    </Link>
+                  </Button>
+                )}
+                {tier === "free" && isGuest && (
+                  <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center justify-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
+                    {t.tryGuest}
+                  </Link>
+                )}
+              </div>
+              <Reach open={reach[tier]} total={free + pro + max} label={t.reach(reach[tier], free + pro + max)} />
+              {/* Giá chưa về: giữ chỗ cho năm dòng gói để phần dưới không bị đẩy. */}
+              <div className={cn(isPaid && plans === null && "min-h-56")}>
                 {isPaid ? (
                   tierPlans[tier].length > 0 && <PlanRows locale={locale} plans={tierPlans[tier]} label={t.plansLabel(info.name)} lifetime={t.lifetimeShort} tryCode={tier === "pro" ? tryCode : null} />
                 ) : (
                   <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
                     {t.freePerks.map((line) => (
                       <li key={line} className="flex gap-2">
-                        <Check className="mt-1 size-4 shrink-0 text-(--tier)" aria-hidden />
+                        <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
                         <span>{line}</span>
                       </li>
                     ))}
@@ -543,7 +580,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
                     {t.maxPerks.map((line, index) => (
                       <li key={line} className={cn("flex gap-2", index === 0 && "font-semibold")}>
-                        <Check className="mt-1 size-4 shrink-0 text-(--tier)" aria-hidden />
+                        <Check className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
                         <span className="min-w-0">{line}</span>
                       </li>
                     ))}
@@ -565,36 +602,19 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   <ul className="grid gap-1.5 text-meta text-muted-foreground">
                     {(tier === "max" ? [t.onTop, ...policy] : policy).map((line) => (
                       <li key={line} className="flex gap-2">
-                        <Check className="mt-0.5 size-3.5 shrink-0 text-(--tier)" aria-hidden />
+                        <Check className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden />
                         <span>{line}</span>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
-              {/* Nút + một dòng dưới, cao cố định: /api/me về (khách → thành viên) chỉ đổi chữ, thẻ không co lại. */}
-              <div className="mt-auto grid min-h-[4.75rem] content-start gap-2 pt-2">
-                {isCurrent ? (
-                  <Button variant="outline" className="w-full" disabled>
-                    {t.using}
-                  </Button>
-                ) : tier === "free" && !isGuest ? null : (
-                  <Button asChild variant={tier === primary ? "default" : "outline"} className="press w-full">
-                    <Link href={href[tier]} prefetch={false}>
-                      {info.cta}
-                    </Link>
-                  </Button>
-                )}
-                {tier === "free" && isGuest && (
-                  <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center justify-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
-                    {t.tryGuest}
-                  </Link>
-                )}
-              </div>
             </li>
           );
         })}
+        {holdsMax && <li className="hidden md:row-span-6 md:block" aria-hidden="true" />}
       </ul>
+      {notebooks}
       <section aria-labelledby="compare-title" className="min-w-0">
         <h2 id="compare-title" className="scroll-mt-20 text-subhead text-foreground">
           {t.tableTitle}
@@ -608,7 +628,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   {t.feature}
                 </th>
                 {tiers.map((tier) => (
-                  <th key={tier} scope="col" style={{ "--tier": TIER_COLOR[tier] } as CSSProperties} className={cn("min-w-[5rem] px-2 py-3 text-center text-ui font-semibold sm:min-w-[6.5rem] sm:px-4", tier === "free" ? "text-foreground" : "text-(--tier)")}>
+                  <th key={tier} scope="col" className="min-w-[5rem] px-2 py-3 text-center text-ui font-semibold text-foreground sm:min-w-[6.5rem] sm:px-4">
                     {t.tiers[tier].name}
                   </th>
                 ))}
@@ -616,13 +636,12 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             </thead>
             {groups.map((group) => (
               <tbody key={group.title}>
-                <tr className="border-b border-border bg-muted" style={group.maxOnly ? ({ "--tier": TIER_COLOR.max } as CSSProperties) : undefined}>
+                <tr className="border-b border-border bg-muted">
                   <th scope="colgroup" colSpan={tiers.length + 1} className="px-3 py-2 text-label text-muted-foreground sm:px-4">
                     {group.maxOnly ? (
                       <span className="sticky left-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 sm:left-4">
-                        <Swords className="size-3.5 text-(--tier)" strokeWidth={1.75} aria-hidden="true" />
                         <span className="text-foreground">{group.title}</span>
-                        <span className="font-semibold text-(--tier)">{t.maxOnly}</span>
+                        <span className="font-semibold text-primary">{t.maxOnly}</span>
                       </span>
                     ) : (
                       <span className="sticky left-3 sm:left-4">{group.title}</span>
@@ -646,7 +665,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             ))}
           </table>
         </div>
-        <dl className="mt-6 grid gap-4">
+        <dl className="mt-8 grid gap-x-10 gap-y-6 md:grid-cols-2 min-[75rem]:grid-cols-3">
           {hasLifetime && (
             <div>
               <dt className="text-ui font-semibold text-foreground">{t.lifetimeQ}</dt>
