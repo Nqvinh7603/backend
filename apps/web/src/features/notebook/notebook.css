@@ -1,78 +1,11 @@
+@import "./book-colors.css";
+
 /* Sổ tay (features/notebook): trang giấy ngà, dải lò xo bên trái, tiêu đề viết tay, hai cột khối đánh số, chân trang hai khung
    nét đứt. Ngoại lệ có chủ ý của DESIGN.md (chủ dự án chọn dáng "trang sổ" 09/12/2026, đổi màu 10/12/2026: "sặc sỡ", mỗi cuốn
-   một màu nhận ra ngay): chỉ dùng trong .nb-sheet / .nb-cover / thẻ mục lục Sổ tay, không đem ra màn khác.
+   một màu nhận ra ngay): dáng giấy chỉ dùng trong .nb-sheet / .nb-cover / thẻ mục lục Sổ tay. Riêng màu (book-colors.css) dùng cho
+   cả tám nhóm chủ đề từ 22/12/2026 (features/interview/group-cover.ts).
    Bản xuất ảnh ([data-export]) luôn sáng, rộng 1080px. */
 
-/* Màu riêng từng cuốn: token ở MỘT chỗ này. Gắn data-nb-book="<id>" lên phần tử, mọi thứ bên trong lấy theo.
-   --nb-c     màu chính: nền bìa, dải đầu trang sổ, số khối (chữ trắng trên nó ≥ 4.5:1)
-   --nb-deep  gáy bìa, chi tiết đậm trong hình
-   --nb-light / --nb-pale  hai sắc nhạt cho hình phẳng trên bìa (cùng --nb-cream)
-   --nb-soft  nền vùng bìa trên thẻ mục lục và khung đầu trang một cuốn
-   --nb-tint  chữ / nét màu trên giấy và trên card (≥ 4.5:1 trên --card, giấy ngà và --nb-soft) */
-[data-nb-book] {
-  --nb-cream: #fffaf0;
-  --nb-soft: var(--nb-pale);
-}
-[data-nb-book="java-core"] {
-  --nb-c: #c2410c;
-  --nb-deep: #7c2d12;
-  --nb-light: #fdba74;
-  --nb-pale: #ffedd5;
-  --nb-tint: #9a3412;
-}
-[data-nb-book="java-concurrency"] {
-  --nb-c: #6d28d9;
-  --nb-deep: #3b0f7a;
-  --nb-light: #c4b5fd;
-  --nb-pale: #ede9fe;
-  --nb-tint: #5b21b6;
-}
-[data-nb-book="database"] {
-  --nb-c: #0f766e;
-  --nb-deep: #0b3f3b;
-  --nb-light: #5eead4;
-  --nb-pale: #ccfbf1;
-  --nb-tint: #115e59;
-}
-[data-nb-book="spring"] {
-  --nb-c: #15803d;
-  --nb-deep: #0f3d20;
-  --nb-light: #86efac;
-  --nb-pale: #dcfce7;
-  --nb-tint: #166534;
-}
-[data-nb-book="system-design"] {
-  --nb-c: #be185d;
-  --nb-deep: #6b0f3a;
-  --nb-light: #f9a8d4;
-  --nb-pale: #fce7f3;
-  --nb-tint: #9d174d;
-}
-[data-nb-book="docker-devops"] {
-  --nb-c: #0369a1;
-  --nb-deep: #0a3b5c;
-  --nb-light: #7dd3fc;
-  --nb-pale: #e0f2fe;
-  --nb-tint: #075985;
-}
-[data-nb-book="automation-testing"] {
-  --nb-c: #b91c1c;
-  --nb-deep: #5f1010;
-  --nb-light: #fca5a5;
-  --nb-pale: #fee2e2;
-  --nb-tint: #991b1b;
-}
-[data-nb-book="all"] {
-  --nb-c: #1e40af;
-  --nb-deep: #172554;
-  --nb-light: #93c5fd;
-  --nb-pale: #dbeafe;
-  --nb-tint: #1e3a8a;
-}
-/* Nền tối: bìa giữ màu chính; chữ / nét màu sang sắc sáng, nền nhạt pha màu chính vào --card. Bản xuất ảnh không đổi. */
-.dark [data-nb-book]:not([data-export]):not([data-export] *) {
-  --nb-soft: color-mix(in oklab, var(--nb-c) 22%, var(--card));
-}
 .dark [data-nb-book="java-core"]:not([data-export]):not([data-export] *) {
   --nb-tint: #fdba74;
 }
