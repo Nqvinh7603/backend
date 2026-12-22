@@ -202,13 +202,18 @@ public class EntitlementRepository {
 			.list();
 	}
 
-	/** Live entitlements ending within the window whose holder was not told yet. */
-	public List<Entitlement> expiringBetween(Instant from, Instant to, int limit) {
+	/**
+	 * Live entitlements that end soon and whose holder was not told yet. Soon is 7 days for periods of 4 weeks and more;
+	 * for shorter ones (gifts, trials) about 2 days, never more than half the period, so a 7-day gift is not announced
+	 * as ending on the day it starts.
+	 */
+	public List<Entitlement> endingSoon(Instant now, int limit) {
 		return jdbc.sql("select " + COLUMNS + " from entitlement x where x.revoked_at is null"
-				+ " and x.expiry_notified_at is null and x.expires_at > :from and x.expires_at <= :to"
+				+ " and x.expiry_notified_at is null and x.expires_at > :now"
+				+ " and x.expires_at <= cast(:now as timestamptz) + case when x.expires_at - x.starts_at >= interval '28 days'"
+				+ " then interval '7 days' else least(interval '60 hours', (x.expires_at - x.starts_at) / 2) end"
 				+ " order by x.expires_at limit :limit")
-			.param("from", Rows.ts(from))
-			.param("to", Rows.ts(to))
+			.param("now", Rows.ts(now))
 			.param("limit", limit)
 			.query(EntitlementRepository::entitlement)
 			.list();

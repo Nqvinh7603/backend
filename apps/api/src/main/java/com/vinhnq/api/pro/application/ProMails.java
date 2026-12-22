@@ -182,7 +182,7 @@ class ProMails {
 	void expiring(AppUser user, Instant expiresAt) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		mail.enqueue(composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, user.email(), user.name(),
-				"/pro/", List.of(composer.text("proDiscord.leave", locale)), date(expiresAt.minusSeconds(1))));
+				"/me/pro/?plan=PRO_3M", List.of(composer.text("proDiscord.leave", locale)), date(expiresAt.minusSeconds(1))));
 	}
 
 	void paid(AppUser user, PaymentOrder order, Plan plan, Instant expiresAt) {

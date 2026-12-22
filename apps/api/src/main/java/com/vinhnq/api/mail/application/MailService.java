@@ -2,10 +2,13 @@ package com.vinhnq.api.mail.application;
 
 import com.vinhnq.api.mail.domain.BulkQuota;
 import com.vinhnq.api.mail.domain.DeliveryStats;
+import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.mail.persistence.MailOutboxRepository;
 import com.vinhnq.api.mail.persistence.MarketingSendRepository;
+import com.vinhnq.api.mail.persistence.MemberMailDayRepository;
+import com.vinhnq.api.shared.domain.VnDay;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
@@ -30,37 +33,67 @@ public class MailService {
 
 	private final MarketingSendRepository marketing;
 
+	private final MemberMailDayRepository days;
+
+	private final MailQuota quota;
+
+	/** Account, payment and admin mail: always sent, first. Study and marketing mail has its own ways in, below. */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void enqueue(MailMessage message) {
+		if (MailKinds.MARKETING.contains(message.kind())) {
+			throw new IllegalArgumentException(message.kind() + " is study or marketing mail: use enqueueStudy or "
+					+ "enqueueMarketing");
+		}
 		outbox.add(message);
 	}
 
-	/** A bulk mail of a campaign: sent after transactional mail and within the daily cap. */
+	/**
+	 * Study mail (starter questions, review reminder, weekly digest) to a member: carries no offer, so it leaves
+	 * {@link MarketingCap} alone, but it is the member's one study / marketing mail of the Vietnam day of {@code now}.
+	 * Who may get it is the caller's recipient query.
+	 *
+	 * @return false when the member already had one today (nothing queued)
+	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public void enqueueBulk(long campaignId, MailMessage message) {
-		outbox.addBulk(campaignId, message);
+	public boolean enqueueStudy(long userId, Instant now, MailMessage message) {
+		requireOneClickUnsubscribe(message);
+		if (!days.claim(userId, VnDay.of(now), message.kind(), null, now)) {
+			return false;
+		}
+		outbox.addFor(userId, null, message);
+		return true;
 	}
 
 	/**
-	 * The one way to queue marketing mail (newsletter, re-engagement, offers) to a member: enforces
-	 * {@link MarketingCap} centrally. Consent is the caller's check (its recipient query).
+	 * The one way to queue marketing mail (campaigns, re-engagement, offers) to a member: enforces {@link MarketingCap}
+	 * and one study / marketing mail a day. Automated mail takes its day here; a campaign row takes it when it is sent
+	 * ({@link OutboxDispatcher}), which may be days later. The opt-out is the caller's check (its recipient query),
+	 * repeated for campaigns at sending time.
 	 *
-	 * @param campaignId the newsletter campaign (bulk, under the daily cap), or null for a single mail
-	 * @return false when the member already had {@link MarketingCap#PER_MONTH} marketing mails this month (nothing
-	 * queued)
+	 * @param campaignId the campaign (bulk, under the daily cap), or null for a single mail
+	 * @return false when the member already had {@link MarketingCap#PER_MONTH} marketing mails this month, or an
+	 * automated mail finds the day taken (nothing queued)
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public boolean enqueueMarketing(long userId, String kind, Long campaignId, MailMessage message) {
-		if (!marketing.claim(userId, kind, campaignId, MarketingCap.monthStart(Instant.now()), MarketingCap.PER_MONTH)) {
+	public boolean enqueueMarketing(long userId, String kind, Long campaignId, Instant now, MailMessage message) {
+		requireOneClickUnsubscribe(message);
+		if (campaignId == null && !days.claim(userId, VnDay.of(now), kind, null, now)) {
 			return false;
 		}
-		if (campaignId == null) {
-			outbox.add(message);
+		if (!marketing.claim(userId, kind, campaignId, MarketingCap.monthStart(now), MarketingCap.PER_MONTH)) {
+			if (campaignId == null) {
+				days.release(userId, VnDay.of(now));
+			}
+			return false;
 		}
-		else {
-			outbox.addBulk(campaignId, message);
-		}
+		outbox.addFor(userId, campaignId, message);
 		return true;
+	}
+
+	private static void requireOneClickUnsubscribe(MailMessage message) {
+		if (message.listUnsubscribe() == null) {
+			throw new IllegalArgumentException(message.kind() + " mail needs a one-click unsubscribe");
+		}
 	}
 
 	/** Stops a campaign: its rows still waiting are deleted (sent ones stay). @return rows removed */
@@ -75,11 +108,10 @@ public class MailService {
 		return outbox.statsByCampaign(campaignIds);
 	}
 
-	/** Bulk mails sent in the last 24 hours and the cap they count against. */
+	/** Study and marketing mail of the 24 hours before {@code now} and the room it leaves. */
 	@Transactional(readOnly = true)
-	public BulkQuota bulkQuota() {
-		return new BulkQuota(outbox.countBulkSentSince(Instant.now().minus(OutboxDispatcher.BULK_WINDOW)),
-				properties.bulkDailyCap());
+	public BulkQuota bulkQuota(Instant now) {
+		return quota.at(now);
 	}
 
 	/**

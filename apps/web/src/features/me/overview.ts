@@ -1,4 +1,4 @@
-import { DAY_MS, dayKey } from "../progress/leitner";
+import { DAY_MS, dayKey, isDue } from "../progress/leitner";
 import { isQuestionCardId } from "../progress/question-ids";
 import type { Store } from "../progress/schema";
 import { dayLog, streak } from "../progress/store";
@@ -29,7 +29,7 @@ export function overview(store: Store, catalog: OverviewCatalog, now: number) {
 
   const schedules = Object.entries(store.cards ?? {}).filter(([id]) => isQuestionCardId(id));
   const learned = Math.min(schedules.length, catalog.questionTotal);
-  const due = schedules.filter(([, schedule]) => schedule.due <= now).length;
+  const due = schedules.filter(([, schedule]) => isDue(schedule, now)).length;
 
   const scores = Object.values(store.interview ?? {}).map((item) => item.score);
   const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : 0;

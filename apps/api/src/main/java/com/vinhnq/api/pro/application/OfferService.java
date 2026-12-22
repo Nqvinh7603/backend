@@ -21,6 +21,7 @@ import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -91,6 +92,27 @@ public class OfferService {
 		return running(0L, clock.instant());
 	}
 
+	/**
+	 * The lowest price of {@code planCode} everyone can have now: a voucher applied by itself at checkout, the banner's
+	 * voucher or the launch promo. Ignores the member's own trial-expiry price.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<LaunchOffer> publicOffer(String planCode, long userId, Instant now) {
+		List<Plan> plans = payments.plans(now).stream().filter(p -> p.code().equals(planCode) && p.onSale(now)).toList();
+		Stream<LaunchOffer> auto = PaymentService.AUTO_VOUCHERS.stream()
+			.flatMap(code -> vouchers.findByCode(code).stream())
+			.flatMap(v -> voucherOffer(v, v.endsAt(), plans, userId, now).stream());
+		Stream<LaunchOffer> banner = BannerService.showingTo(banners.activeBanners(), BannerAudience.FREE, now)
+			.stream()
+			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode)
+				.flatMap(v -> voucherOffer(v, v.endsAt() != null ? v.endsAt() : b.endsAt(), plans, userId, now))
+				.stream());
+		return Stream.of(auto, banner, promoOffer(payments.promo(), plans, now).stream())
+			.flatMap(o -> o)
+			.filter(o -> o.planCode().equals(planCode))
+			.min(Comparator.comparingInt(LaunchOffer::priceVnd));
+	}
+
 	/** The X on the Today card: hidden for this offer only; a new offer shows again. */
 	@Transactional
 	public void dismiss(long userId, String key) {
@@ -101,8 +123,8 @@ public class OfferService {
 		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now) && !p.isNotebook()).toList();
 		// Offers are for members without Pro: the banner free members see.
 		Optional<LaunchOffer> fromBanner = BannerService.showingTo(banners.activeBanners(), BannerAudience.FREE, now)
-			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode).flatMap(v -> voucherOffer(v, b, plans,
-					userId, now)));
+			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode).flatMap(v -> voucherOffer(v,
+					v.endsAt() != null ? v.endsAt() : b.endsAt(), plans, userId, now)));
 		return fromBanner.or(() -> promoOffer(payments.promo(), plans, now));
 	}
 
@@ -117,7 +139,7 @@ public class OfferService {
 					offer.proEndsAt()));
 	}
 
-	private Optional<LaunchOffer> voucherOffer(Voucher voucher, SiteBanner banner, List<Plan> plans, long userId,
+	private Optional<LaunchOffer> voucherOffer(Voucher voucher, Instant endsAt, List<Plan> plans, long userId,
 			Instant now) {
 		if (voucher.problem(now, vouchers.userRedemptions(voucher.code(), userId)) != null) {
 			return Optional.empty();
@@ -126,7 +148,6 @@ public class OfferService {
 		Optional<Plan> plan = voucher.planCodes() != null && !voucher.planCodes().isEmpty()
 				? voucher.planCodes().stream().flatMap(c -> plans.stream().filter(p -> p.code().equals(c))).findFirst()
 				: plans.stream().filter(voucher::coversPlan).max(Comparator.comparingInt(p -> p.priceVnd() - voucher.priceFor(p.priceVnd())));
-		Instant endsAt = voucher.endsAt() != null ? voucher.endsAt() : banner.endsAt();
 		return plan.map(p -> new LaunchOffer("voucher:" + voucher.code(), voucher.code(), p.code(), p.months(), p.days(),
 				p.lifetime(), voucher.priceFor(p.priceVnd()), p.priceVnd(), endsAt,
 				LaunchOffer.daysLeft(endsAt, now, zone), false));

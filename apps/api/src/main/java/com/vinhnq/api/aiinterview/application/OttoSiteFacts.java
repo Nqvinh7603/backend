@@ -4,7 +4,10 @@ import com.vinhnq.api.access.application.FeatureFlags;
 import com.vinhnq.api.access.domain.Audience;
 import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.aiinterview.domain.AiTier;
+import com.vinhnq.api.coderun.application.CodeRunProperties;
+import com.vinhnq.api.content.application.ContentStatusService;
 import com.vinhnq.api.pro.application.PaymentService;
+import com.vinhnq.api.pro.application.ProProperties;
 import com.vinhnq.api.pro.domain.Plan;
 import java.text.NumberFormat;
 import java.time.Clock;
@@ -40,13 +43,23 @@ public class OttoSiteFacts {
 
 	private final OttoProperties otto;
 
+	private final ProProperties pro;
+
+	private final CodeRunProperties codeRuns;
+
+	private final ContentStatusService content;
+
 	private final Clock clock;
 
-	OttoSiteFacts(PaymentService payments, FeatureFlags flags, AiProperties ai, OttoProperties otto, Clock clock) {
+	OttoSiteFacts(PaymentService payments, FeatureFlags flags, AiProperties ai, OttoProperties otto,
+			ProProperties pro, CodeRunProperties codeRuns, ContentStatusService content, Clock clock) {
 		this.payments = payments;
 		this.flags = flags;
 		this.ai = ai;
 		this.otto = otto;
+		this.pro = pro;
+		this.codeRuns = codeRuns;
+		this.content = content;
 		this.clock = clock;
 	}
 
@@ -102,16 +115,26 @@ public class OttoSiteFacts {
 				+ "review, quizzes on free questions, roadmap, simulations, posts, SQL exercises.\n"
 				: "- Miễn phí (đăng ký bằng Google hoặc email): đáp án đầy đủ câu miễn phí, lưu tiến độ, ôn lại theo lịch, "
 						+ "trắc nghiệm câu miễn phí, lộ trình, mô phỏng, bài viết, bài tập SQL.\n");
-		b.append(en ? "- Pro: every in-depth question with answers and sample code, quizzes and review on every "
-				+ "question, timed mock interview, run code with auto-grading.\n"
-				: "- Pro: mọi câu chuyên sâu kèm đáp án và code mẫu, trắc nghiệm và ôn lại mọi câu, phỏng vấn thử bấm "
-						+ "giờ, chạy code chấm tự động.\n");
+		int maxOnly = content.maxQuestionCount(clock.instant());
+		b.append(en ? "- Pro: all Pro questions with answers and sample code, quizzes and review on them, timed mock "
+				+ "interview, run code with auto-grading. Up to " + pro.dailyLimit() + " Pro answers and "
+				+ codeRuns.perDay() + " code runs a day.\n"
+				: "- Pro: tất cả câu Pro kèm đáp án và code mẫu, trắc nghiệm và ôn lại các câu đó, phỏng vấn thử bấm giờ, "
+						+ "chạy code chấm tự động. Mỗi ngày mở tối đa " + pro.dailyLimit() + " đáp án Pro và chạy code "
+						+ codeRuns.perDay() + " lượt.\n");
+		if (maxOnly > 0) {
+			b.append(en ? "- Not in Pro: " + maxOnly + " senior questions are for Pro Max only. Members who paid for Pro "
+					+ "before 22/12/2026 can still read them.\n"
+					: "- Không nằm trong Pro: " + maxOnly + " câu senior chỉ có ở Pro Max. Ai trả phí mua Pro trước "
+							+ "22/12/2026 vẫn đọc được.\n");
+		}
 		if (launched(Flag.PRO_MAX)) {
-			b.append(en ? "- Pro Max: everything in Pro plus every Review PR exercise, every incident lab and skill "
-					+ "badges on the public profile. Buying Max with paid Pro left: the remaining Pro value comes off "
-					+ "the Max price.\n"
-					: "- Pro Max: mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên "
-							+ "hồ sơ. Đang có Pro trả phí mà mua Max: phần Pro còn lại được trừ vào giá Max.\n");
+			b.append(en ? "- Pro Max: everything in Pro, the Max-only questions, every Review PR exercise, every incident "
+					+ "lab, skill badges on the public profile, and more AI grading a day. What happens to a Pro plan "
+					+ "that is still running when you buy Max: see " + p + "/pro/policy/.\n"
+					: "- Pro Max: mọi thứ của Pro, thêm các câu chỉ có ở Max, mọi bài Review PR, mọi lab xử lý sự cố, huy "
+							+ "hiệu kỹ năng trên hồ sơ và nhiều lượt AI chấm hơn mỗi ngày. Đang còn Pro mà mua Max thì tính "
+							+ "thế nào: xem /pro/chinh-sach/.\n");
 		}
 
 		b.append(en ? "\nDaily AI quotas (Vietnam day, reset at midnight):\n" : "\nHạn mức AI mỗi ngày (theo giờ Việt Nam):\n");

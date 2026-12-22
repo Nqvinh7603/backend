@@ -1,4 +1,3 @@
-import { ConsentPrompt } from "@/features/account/consent-prompt";
 import { MaxUpgradeCard } from "@/features/pro/max-upgrade-card";
 import { OfferCard } from "@/features/pro/offer-card";
 import { notFound } from "next/navigation";
@@ -82,7 +81,6 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       >
         <div className="mt-8">
           <TodayPlan locale={lang} decks={planDecks} />
-          <ConsentPrompt locale={lang} />
           <OfferCard locale={lang} />
           <MaxUpgradeCard locale={lang} />
           <DailyChallengeCard locale={lang} />

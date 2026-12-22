@@ -2,16 +2,12 @@
 
 import { ArrowRight, Check, Flame, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { CheckDraw } from "@/components/ui/check-draw";
 import { DURATION, prefersReducedMotion } from "@/lib/motion";
-import { shouldShowPrompt } from "@/features/account/marketing";
+import { MailNotice, useMailNotice } from "@/features/account/mail-notice";
 import { api } from "@/features/api/client";
-import { useCurrentUser } from "@/features/auth/current-user";
 import { AnswerBody, useAnswer } from "@/features/interview/card-parts";
 import { loadQuizzes, optionOrder, type QuestionCard, type QuestionLevel, type Quiz } from "@/features/interview/deck";
 import { getProgress, gradeCard, streak } from "@/features/progress/store";
@@ -64,8 +60,7 @@ function useSessionQuiz(locale: Locale, cards: QuestionCard[]) {
 }
 
 // /welcome/session/: buổi học đầu sau đăng ký. 3 thẻ chốt (câu free, đúng level đã chọn, không thì Junior) → 1 câu trắc
-// nghiệm → màn "Bạn vừa học 3 câu, mai ôn tiếp" kèm chuỗi ngày và ô "nhắc ôn qua email" (không tích sẵn, đồng ý qua
-// PUT /api/me/marketing nguồn prompt, chỉ hiện khi API bảo được hỏi). Mỗi thẻ chấm bằng gradeCard (vào lịch Leitner, tính
+// nghiệm → màn "Bạn vừa học 3 câu, mai ôn tiếp" kèm chuỗi ngày và dòng báo email nhắc ôn (tắt được ngay tại chỗ). Mỗi thẻ chấm bằng gradeCard (vào lịch Leitner, tính
 // vào hôm nay) và đồng bộ lên /api/progress (user_progress) như mọi màn ôn khác. Bỏ qua được ở mọi bước.
 // Phễu: activation_started / activation_completed (chi tiết = level).
 export function FirstSession({ locale, decks }: { locale: Locale; decks: Decks }) {
@@ -239,29 +234,12 @@ function QuizCard({ locale, card, quiz, onDone }: { locale: Locale; card: Questi
 
 function SessionDone({ locale, count }: { locale: Locale; count: number }) {
   const text = sessionStrings(locale);
-  const { user, realUser } = useCurrentUser();
+  const notice = useMailNotice();
   // Đọc kho một lần lúc xong buổi (thẻ vừa chấm đã tính vào hôm nay).
   const [days] = useState(() => streak(getProgress()));
-  const canAsk = Boolean(user && user.id === realUser?.id && shouldShowPrompt(realUser));
-  const [wantsReminder, setWantsReminder] = useState(false);
-  const [isBusy, setBusy] = useState(false);
-  const router = useRouter();
-
-  async function leave(href: string) {
-    if (canAsk && wantsReminder) {
-      setBusy(true);
-      try {
-        await api("/me/marketing", { method: "PUT", body: { consent: true, source: "prompt" } });
-        toast.success(text.reminderOn);
-      } catch {
-        toast.error(text.reminderFailed);
-      }
-    }
-    router.push(href);
-  }
 
   return (
-    <section role="status" aria-labelledby="session-done" className="mx-auto w-full max-w-[44rem] border border-border bg-card">
+    <section aria-labelledby="session-done" className="mx-auto w-full max-w-[44rem] border border-border bg-card">
       <div className="p-6 sm:p-8">
         <p className="flex items-center gap-2 text-ui font-semibold text-brand-accent">
           <Flame className="size-5" aria-hidden="true" />
@@ -270,30 +248,26 @@ function SessionDone({ locale, count }: { locale: Locale; count: number }) {
         <h1 id="session-done" className="mt-3 text-title-sm text-foreground">
           {text.doneTitle(count)}
         </h1>
-        <p className="mt-2 text-lead text-muted-foreground">{text.doneBody}</p>
+        <p className="mt-2 text-lead text-muted-foreground">{text.doneBody(notice.isOn)}</p>
         <p className="mt-2 flex items-center gap-1.5 text-meta text-success">
           <Check className="size-3.5" aria-hidden="true" />
           {text.saved}
         </p>
       </div>
-      {canAsk && (
+      {notice.canControl && (
         <div className="border-t border-border px-6 py-4 sm:px-8">
-          <label className="flex cursor-pointer items-start gap-3 text-ui text-foreground">
-            <Checkbox checked={wantsReminder} onCheckedChange={(checked) => setWantsReminder(checked === true)} className="mt-0.5" />
-            <span>
-              {text.reminder}
-              <span className="mt-0.5 block text-meta text-muted-foreground">{text.reminderHint}</span>
-            </span>
-          </label>
+          <MailNotice locale={locale} notice={notice} />
         </div>
       )}
       <div className="flex flex-wrap gap-3 border-t border-border px-6 py-4 sm:px-8">
-        <Button disabled={isBusy} onClick={() => void leave(localePath(locale, "/"))}>
-          {text.toHome}
-          <ArrowRight />
+        <Button asChild>
+          <Link href={localePath(locale, "/")}>
+            {text.toHome}
+            <ArrowRight />
+          </Link>
         </Button>
-        <Button variant="outline" disabled={isBusy} onClick={() => void leave(localePath(locale, "/interview/review/"))}>
-          {text.more}
+        <Button asChild variant="outline">
+          <Link href={localePath(locale, "/interview/review/")}>{text.more}</Link>
         </Button>
       </div>
     </section>

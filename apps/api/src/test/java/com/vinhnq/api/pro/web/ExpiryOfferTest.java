@@ -138,25 +138,51 @@ class ExpiryOfferTest extends ProSupport {
 	}
 
 	@Test
-	void givenFreshlyExpiredMembers_whenTheMailRuns_thenOneOfferMailOnlyToThoseWhoConsented() throws Exception {
+	void givenFreshlyExpiredMembers_whenTheMailRuns_thenOneOfferMailToEveryoneWhoDidNotOptOut() throws Exception {
 		Instant now = LocalDate.now(VN).atTime(10, 0).atZone(VN).toInstant();
-		AppUser consented = freePro(now.minus(Duration.ofHours(3)));
-		users.setMarketingConsent(consented, true, ConsentSource.SETTINGS);
 		AppUser silent = freePro(now.minus(Duration.ofHours(3)));
+		AppUser optedOut = freePro(now.minus(Duration.ofHours(3)));
+		users.setMarketingConsent(optedOut, false, null);
 
 		offerMails.run(now, 100);
 
-		assertThat(outbox(consented)).isEqualTo(1);
-		assertThat(outbox(silent)).isZero();
+		assertThat(outbox(silent)).isEqualTo(1);
+		assertThat(outbox(optedOut)).isZero();
 		offerMails.run(now.plusSeconds(1800), 100);
-		assertThat(outbox(consented)).isEqualTo(1);
+		assertThat(outbox(silent)).isEqualTo(1);
 		// Quiet at night, and near the provider's daily limit.
 		AppUser night = freePro(now.minus(Duration.ofHours(1)));
-		users.setMarketingConsent(night, true, ConsentSource.SETTINGS);
 		assertThat(offerMails.run(LocalDate.now(VN).atTime(23, 0).atZone(VN).toInstant(), 100)).isZero();
 		assertThat(offerMails.run(now, 20)).isZero();
 		assertThat(outbox(night)).isZero();
 	}
+
+	@Test
+	void givenAPublicPriceOf69k_whenTheMailRuns_thenItNamesThatPriceAndNever79k() {
+		Instant now = LocalDate.now(VN).atTime(10, 0).atZone(VN).toInstant();
+		jdbc.update("update pro_promo set active = true, plan_code = 'PRO_3M', price_vnd = 69000, cap = 100000,"
+				+ " starts_on = null, ends_on = null");
+		AppUser cheaper = freePro(now.minus(Duration.ofHours(3)));
+		offerMails.run(now, 100);
+		assertThat(subject(cheaper)).isEqualTo("Pro 3 tháng đang có giá 69k");
+		assertThat(body(cheaper)).contains("69.000").doesNotContain("79").doesNotContain("chỉ dành cho bạn");
+
+		jdbc.update("update pro_promo set price_vnd = 89000");
+		AppUser personal = freePro(now.minus(Duration.ofHours(3)));
+		offerMails.run(now, 100);
+		assertThat(subject(personal)).contains("79k");
+	}
+
+	private String subject(AppUser user) {
+		return jdbc.queryForObject("select subject from mail_outbox where kind = 'pro_expiry_offer' and recipient = ?",
+				String.class, user.email());
+	}
+
+	private String body(AppUser user) {
+		return jdbc.queryForObject("select text_body from mail_outbox where kind = 'pro_expiry_offer' and recipient = ?",
+				String.class, user.email());
+	}
+
 
 	/** A member whose only Pro was granted for free and ends at {@code end}. */
 	private AppUser freePro(Instant end) {

@@ -5,7 +5,6 @@ import Link from "next/link";
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "@/features/api/client";
-import { OptInLine } from "@/features/account/optin-prompt";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { challengePath, challengeTitle } from "@/features/challenge/challenge";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -307,7 +306,6 @@ export function AskOttoChat({ locale, onClose, isExpanded, onToggleExpand, menu,
               </p>
             </form>
           )}
-          {user && <OptInLine locale={locale} />}
         </div>
       </div>
     </TooltipProvider>

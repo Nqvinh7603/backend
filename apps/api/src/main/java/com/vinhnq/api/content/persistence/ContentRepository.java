@@ -380,6 +380,20 @@ public class ContentRepository {
 			.list();
 	}
 
+	/** Published questions only Pro Max opens (access {@code max}). */
+	public int maxQuestionCount(Instant now) {
+		return jdbc.sql("""
+				select count(*)
+				from content_item i
+				left join content_status s on s.content_type = i.content_type and s.slug = i.slug and s.lang = '*'
+				where i.content_type = 'question' and coalesce(s.access, i.fm_access, 'pro') = 'max'
+				  and %s in ('published', 'members') and (%s is null or %s <= :now)
+				""".formatted(EFF_STATUS, EFF_PUBLISH, EFF_PUBLISH))
+			.param("now", Timestamp.from(now))
+			.query(Integer.class)
+			.single();
+	}
+
 	/**
 	 * Questions a member may be shown in the interview prep plan: titled in both languages, not hidden or scheduled
 	 * (published or members-only, same per-language rules as {@link #freeQuestions}), whatever their access. Ordered by

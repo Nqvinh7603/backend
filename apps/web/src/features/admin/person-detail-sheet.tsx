@@ -9,7 +9,7 @@ import { canImpersonate } from "@/features/access/impersonation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, type Person, type PersonDetail } from "@/features/api/client";
-import { consentStatus } from "@/features/account/marketing";
+import { isMailOn } from "@/features/account/marketing";
 import { AvatarWithPresence } from "@/features/presence/presence-dot";
 import { presenceLabel, presenceStrings } from "@/features/presence/presence-format";
 import type { Locale } from "@/lib/i18n";
@@ -233,7 +233,7 @@ function RowSummary({ locale, person }: { locale: Locale; person: Person }) {
         {roleLabel(admin, person.role, person.roleName)}
         {person.status === "DISABLED" && <span className="ml-2 border border-border px-1.5 text-meta text-muted-foreground">{people.disabled}</span>}
       </Row>
-      <Row label={people.sheet.email}>{consentStatus(person) === "consented" ? people.consentYes : people.consentNo}</Row>
+      <Row label={people.sheet.email}>{isMailOn(person) ? people.consentYes : people.consentNo}</Row>
     </dl>
   );
 }
