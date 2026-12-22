@@ -34,7 +34,7 @@ export async function ensureStarter(root: string, slug: string, starter: string)
     await fs.writeFile(file, starter, { flag: "wx" });
     return { file, created: true };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     if (starter && !(await fs.readFile(file, "utf8")).trim()) {
       await fs.writeFile(file, starter);
       return { file, created: true };
