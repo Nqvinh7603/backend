@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TweenNumber } from "@/components/ui/tween-number";
 import { Mascot } from "@/features/companion/mascot";
-import { OptInCard } from "@/features/account/optin-prompt";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { ShareButton } from "@/features/share/share-button";
@@ -102,8 +101,6 @@ export function ResultScreen({ locale }: { locale: Locale }) {
         </section>
 
         <PlanCta locale={locale} />
-
-        <OptInCard locale={locale} source="level_test" />
 
         {review.full ? <FullReport locale={locale} review={review} /> : <ProUpsell locale={locale} />}
       </div>

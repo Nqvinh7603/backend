@@ -121,13 +121,8 @@ class ProMails {
 	void maxPaid(AppUser user, PaymentOrder order, Plan plan, AccessTimeline timeline) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
-		List<String> lines = new ArrayList<>();
-		if (order.creditVnd() > 0) {
-			lines.add(composer.text("maxPaid.credit", locale, order.creditDays(), composer.vnd(locale, order.creditVnd())));
-		}
-		lines.addAll(maxLines(locale, timeline));
 		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "maxPaid", locale, user.email(), user.name(),
-				"/me/pro/", lines, planName, maxUntil(timeline), order.code()));
+				"/me/pro/", maxLines(locale, timeline), planName, maxUntil(timeline), order.code()));
 	}
 
 	/** An admin gave Max directly ({@code message}: their words, may be null). */
@@ -187,7 +182,7 @@ class ProMails {
 	void expiring(AppUser user, Instant expiresAt) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		mail.enqueue(composer.notice(MailKinds.PRO_EXPIRING, "proExpiring", locale, user.email(), user.name(),
-				"/pro/", List.of(composer.text("proDiscord.leave", locale)), date(expiresAt.minusSeconds(1))));
+				"/me/pro/?plan=PRO_3M", List.of(composer.text("proDiscord.leave", locale)), date(expiresAt.minusSeconds(1))));
 	}
 
 	void paid(AppUser user, PaymentOrder order, Plan plan, Instant expiresAt) {

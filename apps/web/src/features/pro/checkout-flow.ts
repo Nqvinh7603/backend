@@ -26,17 +26,31 @@ export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order"
 // cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
 // sau thay bằng đơn có mã, mỗi lượt vào từ link Threads để lại một đơn "Đã huỷ" (replaced) trong bảng quản trị.
 // Pro trọn đời: không mua thêm gói Pro, nhưng gói Max (chạy trên Pro) vẫn tự tạo đơn như thường.
-// Đang có Pro còn hạn (11/12/2026): không tự tạo đơn. Trước đây trả xong 39k, trang tải lại tự tạo thêm đơn giá thường
-// (mã RAMAT mỗi người một lần), bảng quản trị đầy đơn "chưa trả" ảo. Gia hạn thì bấm tay; gói Max (nâng cấp) và link
-// ?plan= (người dùng tự chọn gói) vẫn tự tạo như cũ.
+// Đang có Pro (hay Max) còn hạn, vào không có link ?plan=: không tự tạo đơn (11/12/2026: trả xong 39k, trang tải lại tự tạo
+// thêm đơn giá thường, bảng quản trị đầy đơn "chưa trả" ảo). Trang hiện gói đang chọn, hạn mới và nút tạo mã (payView
+// "ready"); trước 22/12/2026 chỗ đó là khung chờ mãi không xong. Gói nào đang chọn cũng vậy, kể cả Max.
 export function hasActivePro(entitlement: ProStatus["entitlement"], now = Date.now()) {
   return !!entitlement && (!entitlement.expiresAt || Date.parse(entitlement.expiresAt) > now);
 }
 
+// Người đang có Pro còn hạn tự bấm nút tạo mã (gia hạn hay lên Max), trừ khi link ?plan= đã chọn gói hộ hoặc có Pro trọn đời
+// (chỉ mua được Max).
+export function needsManualCreate(status: Partial<Pick<ProStatus, "entitlement" | "lifetime">>, requested: boolean, now = Date.now()) {
+  return hasActivePro(status.entitlement, now) && status.lifetime !== true && !requested;
+}
+
+// Khối "Quét mã và chuyển khoản" vẽ gì. loading chỉ khi trang đang (hoặc sắp) tự tạo đơn; mọi trường hợp khác không có đơn mở
+// (gia hạn bấm tay, tạo đơn lỗi, đơn vừa huỷ) là ready: gói, giá, hạn mới và nút tạo mã, không bao giờ kẹt ở khung chờ.
+export type PayView = "qr" | "expired" | "loading" | "ready";
+
+export function payView({ hasOpenOrder, isExpired, willAutoCreate, hasTried, isBusy, hasError }: { hasOpenOrder: boolean; isExpired: boolean; willAutoCreate: boolean; hasTried: boolean; isBusy: boolean; hasError: boolean }): PayView {
+  if (hasOpenOrder) return isExpired ? "expired" : "qr";
+  return willAutoCreate && !hasError && (isBusy || !hasTried) ? "loading" : "ready";
+}
+
 export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> & Partial<Pick<ProStatus, "entitlement">>, plan: string | undefined, isVoucherPending = false, requested = false, now = Date.now()) {
   const picked = status.plans.find((item) => item.code === plan);
-  const renewing = hasActivePro(status.entitlement, now) && picked?.tier !== "MAX" && !requested;
-  return !isVoucherPending && !renewing && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
+  return !isVoucherPending && !needsManualCreate(status, requested, now) && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
 }
 
 // Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động

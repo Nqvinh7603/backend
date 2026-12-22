@@ -23,11 +23,16 @@ const strings = {
     heroLead: "Mỗi câu có đáp án chuẩn. AI chấm theo đáp án đó, chỉ ra ý còn thiếu và hỏi xoáy thêm một câu như người phỏng vấn.",
     tryGrading: "Thử chấm một câu",
     levelTest: "Làm bài test 20 phút",
+    // Khách: bài thử không cần đăng nhập là nút chính, AI chấm là link phụ.
+    quickTest: "Thử 8 câu trắc nghiệm",
+    quickTestNote: "Khoảng 3 phút, không cần đăng nhập, có kết quả ngay.",
+    tryGradingGuest: "Để AI chấm một câu (cần tài khoản)",
+    needsAccount: "cần tài khoản",
     // Phiếu chấm ở hero: lấy nguyên từ một lượt Phỏng vấn với AI chấm thật (câu ci-cd, 12/12/2026).
     sheet: {
       label: "Phiếu chấm mẫu của Phỏng vấn với AI chấm",
       where: "ci-cd · câu 1/5",
-      quota: "còn 27/30 lượt",
+      quota: (perDay: number) => `còn ${perDay - 1}/${perDay} lượt hôm nay`,
       question: "Làm sao để một PR làm hỏng build không thể merge vào main?",
       answer: "bật branch protection cho main, bắt buộc CI xanh mới được merge, cấm push thẳng lên main",
       score: "8/10",
@@ -72,10 +77,14 @@ const strings = {
     heroLead: "Every question has a reference answer. The AI grades against it, points out what you missed and asks one follow-up, like an interviewer would.",
     tryGrading: "Try grading one answer",
     levelTest: "Take the 20-minute test",
+    quickTest: "Try 8 quick questions",
+    quickTestNote: "About 3 minutes, no login, result right away.",
+    tryGradingGuest: "Have the AI grade an answer (account needed)",
+    needsAccount: "account needed",
     sheet: {
       label: "Sample grading from the AI-graded mock interview",
       where: "ci-cd · question 1/5",
-      quota: "27/30 gradings left",
+      quota: (perDay: number) => `${perDay - 1} of ${perDay} left today`,
       question: "How do you stop a PR that breaks the build from being merged into main?",
       answer: "turn on branch protection for main, require green CI before merging, block direct pushes to main",
       score: "8/10",

@@ -15,8 +15,8 @@ describe("legal pages", () => {
     for (const kind of ["terms", "privacy"] as const) {
       const vi = legalDoc("vi", kind);
       const en = legalDoc("en", kind);
-      expect(vi.updated).toBe("Cập nhật: 12/12/2026");
-      expect(en.updated).toContain("12 December 2026");
+      expect(vi.updated).toBe("Cập nhật: 22/12/2026");
+      expect(en.updated).toContain("22 December 2026");
       expect(vi.body.match(/^## /gm)?.length).toBe(en.body.match(/^## /gm)?.length);
     }
   });
@@ -40,11 +40,22 @@ describe("legal pages", () => {
     for (const key of ["vinhnq-progress", "SESSION", "XSRF-TOKEN", "sob_next", "sr_mc", "sr-banner-dismissed", "book-reading", "RFC 8058", "Cloudflare"]) expect(body).toContain(key);
   });
 
-  it("Given the privacy page, Then it explains prior consent for offer emails, the 2-a-month cap and how to withdraw, without a personal name", () => {
+  it("Given the privacy page, Then it says study, news and offer mail is sent to verified addresses and how to stop it, and promises no prior consent or monthly cap", () => {
     const vi = legalDoc("vi", "privacy").body;
     const en = legalDoc("en", "privacy").body;
-    for (const text of ["đồng ý trước", "Tối đa 2 email ưu đãi mỗi tháng", "Rút lại đồng ý", "Không, cảm ơn", "đội ngũ SteelReed"]) expect(vi).toContain(text);
-    for (const text of ["prior consent", "At most 2 offer emails a month", "Withdraw any time", "No, thanks"]) expect(en).toContain(text);
+    for (const text of ["email của bạn đã được xác nhận", "Bạn không cần bật mới nhận được", "ưu đãi Pro", "huỷ nhận bằng một cú bấm", "Sau khi bạn tắt, SteelReed không gửi", "Resend", "đội ngũ SteelReed"]) expect(vi).toContain(text);
+    for (const text of ["your email address is verified", "You do not have to turn these on", "Pro offers", "one-click unsubscribe", "After you turn them off, SteelReed sends no more", "Resend"]) expect(en).toContain(text);
+    expect(vi).not.toMatch(/đồng ý trước|email ưu đãi mỗi tháng|Rút lại đồng ý|Gmail SMTP/);
+    expect(en).not.toMatch(/prior consent|offer emails a month|withdraw consent|sends email/i);
+  });
+
+  it("Given the terms, Then they cover Max, the combo and notebooks, the pause rule, early buyers with the date, real limits and automatic confirmation", () => {
+    const vi = legalDoc("vi", "terms").body;
+    const en = legalDoc("en", "terms").body;
+    for (const text of ["Pro Max", "Combo", "Sổ tay", "tạm dừng khi Pro Max chạy", "trước 00:00 ngày 22/12/2026", "60 đáp án Pro", "200 lượt chạy code", "xác nhận tự động", "không cam kết hoàn tiền"]) expect(vi).toContain(text);
+    for (const text of ["Pro Max", "combo", "notebooks", "pauses while Pro Max runs", "before 00:00 on 22 December 2026", "60 different Pro answers", "200 code runs", "confirmed automatically", "does not promise refunds"]) expect(en).toContain(text);
+    expect(vi).not.toMatch(/không giới hạn/);
+    expect(en).not.toMatch(/unlimited/i);
   });
 
   it("Given an English page, Then its internal links stay under /en", () => {

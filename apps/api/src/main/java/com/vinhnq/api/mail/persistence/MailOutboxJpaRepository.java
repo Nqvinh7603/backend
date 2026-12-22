@@ -11,11 +11,12 @@ interface MailOutboxJpaRepository extends Repository<MailOutboxEntity, Long> {
 
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into mail_outbox (kind, recipient, subject, html_body, text_body, list_unsubscribe, campaign_id)
-			values (:kind, :recipient, :subject, :html, :text, :listUnsubscribe, :campaignId)
+			insert into mail_outbox (kind, recipient, subject, html_body, text_body, list_unsubscribe, campaign_id,
+			                         user_id)
+			values (:kind, :recipient, :subject, :html, :text, :listUnsubscribe, :campaignId, :userId)
 			""")
 	int insert(String kind, String recipient, String subject, String html, String text, String listUnsubscribe,
-			Long campaignId);
+			Long campaignId, Long userId);
 
 	/**
 	 * Due transactional rows, locked for this transaction; rows another sender holds are skipped, so several
@@ -63,6 +64,14 @@ interface MailOutboxJpaRepository extends Repository<MailOutboxEntity, Long> {
 			where id = :id
 			""")
 	int markRetry(long id, Instant nextAttemptAt, String error);
+
+	@Modifying
+	@Query(nativeQuery = true, value = "update mail_outbox set next_attempt_at = :until where id = :id")
+	int postpone(long id, Instant until);
+
+	@Modifying
+	@Query(nativeQuery = true, value = "delete from mail_outbox where id = :id")
+	int delete(long id);
 
 	@Modifying
 	@Query(nativeQuery = true, value = """

@@ -4,6 +4,7 @@ import { ArrowRight, Check, Flame } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { safeNext } from "@/features/access/gate";
+import { MailNotice, useMailNotice } from "@/features/account/mail-notice";
 import { api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { QuestionCard, QuestionLevel } from "@/features/interview/deck";
@@ -32,7 +33,7 @@ function readNext() {
 // /welcome/: bước làm quen 60 giây BẮT BUỘC của tài khoản mới (09/12/2026; 68% người mới đăng ký xong không làm gì):
 //   1  chọn level (Junior / Middle / Senior) + mục tiêu (phỏng vấn trong 2 tuần / 1–2 tháng / chỉ học thêm)
 //   2  học MỘT thẻ chốt 30 giây ngay tại chỗ (câu free đúng level), "Nhớ rồi" / "Chưa" (vào lịch ôn như mọi thẻ)
-//   3  "Hôm nay của bạn: 3 câu" + chuỗi ngày bắt đầu, rồi về ĐÚNG trang định mở (?next=)
+//   3  "Hôm nay của bạn: 3 câu" + chuỗi ngày bắt đầu + dòng báo email nhắc ôn (tắt được ngay), rồi về ĐÚNG trang định mở (?next=)
 // "Bỏ qua" nhỏ ở mọi bước, nhưng đường mặc định là đi hết. Xong hay bỏ qua: POST /api/welcome/done (onboarding_done), nhớ ở
 // máy + cookie 1 ngày để proxy và OnboardingGate thôi chuyển hướng. Phễu: welcome_shown, welcome_level (API),
 // first_card_learned (chi tiết remembered | again).
@@ -40,6 +41,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
   const text = welcomeStrings(locale);
   useProgressSync();
   const { user } = useCurrentUser();
+  const notice = useMailNotice();
   const [step, setStep] = useState<Step>(1);
   const [level, setLevel] = useState<Level | null>(null);
   const [goal, setGoal] = useState<Goal | null>(null);
@@ -196,7 +198,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
             <h1 id="welcome-plan" className="mt-3 text-title-sm text-foreground">
               {text.planTitle(PLAN_SIZE)}
             </h1>
-            <p className="mt-2 text-lead text-muted-foreground tabular-nums">{text.planLead(done, PLAN_SIZE)}</p>
+            <p className="mt-2 text-lead text-muted-foreground tabular-nums">{text.planLead(done, PLAN_SIZE, notice.isOn)}</p>
           </div>
           <ol className="border-t border-border">
             {plan.map((item, index) => {
@@ -218,6 +220,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
               <ArrowRight />
             </Button>
           </div>
+          <MailNotice locale={locale} notice={notice} className="border-t border-border px-5 py-4 sm:px-6" />
         </section>
       )}
     </div>

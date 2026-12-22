@@ -65,6 +65,9 @@ class MeController {
 	record PreferencesBody(@NotNull Boolean notifyNewPosts, @Pattern(regexp = "vi|en") String locale) {
 	}
 
+	/** Consent prompts are gone (22/12/2026, mail is opt-out): an older web build still open must not show one. */
+	private static final boolean PROMPT = false;
+
 	/** {@code source}: prompt (the home card), checkout (/me/pro), paywall (a Pro lock) or settings (/me); defaults to settings. */
 	record MarketingBody(@NotNull Boolean consent, @Pattern(regexp = "prompt|checkout|paywall|settings|level_test|ai_grade|otto|daily") String source) {
 	}
@@ -74,12 +77,12 @@ class MeController {
 
 		static MarketingResponse of(AppUser user) {
 			return new MarketingResponse(user.marketingConsentAt(), user.marketingConsentSource(),
-					user.marketingOptOutAt(), user.notifyNewPosts(), user.shouldPromptMarketing(Instant.now()));
+					user.marketingOptOutAt(), user.notifyNewPosts(), PROMPT);
 		}
 
 	}
 
-	/** Gives or withdraws consent to marketing email (vouchers, Pro offers, new posts). */
+	/** Opts out of study and marketing email (reminders, vouchers, new posts), or back in. */
 	@PutMapping("/api/me/marketing")
 	MarketingResponse updateMarketing(@AuthenticationPrincipal SessionUser principal,
 			@Valid @RequestBody MarketingBody body) {
@@ -88,7 +91,7 @@ class MeController {
 		return MarketingResponse.of(users.setMarketingConsent(currentUser.of(principal), body.consent(), source));
 	}
 
-	/** "Later" on any consent prompt: none of them is shown again for {@link AppUser#PROMPT_SNOOZE} (7 days). */
+	/** "No" / "Later" on a consent prompt of an older web build: recorded as an opt-out. */
 	@PostMapping("/api/me/marketing/dismiss")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void dismissMarketingPrompt(@AuthenticationPrincipal SessionUser principal) {
@@ -120,8 +123,7 @@ class MeController {
 					new RoleBody(r.key(), r.name(), r.rank()), permissions, user.status(), user.hasPassword(),
 					user.hasGoogle(), user.notifyNewPosts(), user.locale(), tier.tier(), tier.bypass(), tier.max(),
 					tier.expiresAt(), tier.source(), user.marketingConsentAt(), user.marketingConsentSource(),
-					// The owner signed in as this member never answers the consent prompt for them.
-					user.marketingOptOutAt(), impersonation == null && user.shouldPromptMarketing(Instant.now()),
+					user.marketingOptOutAt(), PROMPT,
 					impersonation, features, tier.maxQuestions());
 		}
 

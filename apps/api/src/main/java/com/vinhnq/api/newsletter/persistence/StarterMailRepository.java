@@ -1,7 +1,9 @@
 package com.vinhnq.api.newsletter.persistence;
 
+import com.vinhnq.api.shared.domain.VnDay;
 import java.sql.Date;
 import java.sql.Timestamp;
+import java.sql.Types;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -26,9 +28,10 @@ public class StarterMailRepository {
 	}
 
 	/**
-	 * Active plain members (no staff role) with a verified email, consent to marketing email and no opt-out, who signed
-	 * up in {@code [signupStart, signupEnd)}, never got this mail, and have not studied today: no question read, no
-	 * daily challenge, no progress sync and no code run since {@code dayStart}. Keyset by user id.
+	 * Plain members (no staff role) {@link MailAudience#REACHABLE study mail reaches}, who signed up in
+	 * {@code [signupStart, signupEnd)}, never got this mail, and have not studied since {@code idleSince} (start of the
+	 * Vietnam day {@code idleDay}): no question read, no daily challenge, no progress sync, no code run. {@code heldOn}
+	 * set: only members whose mail found no room that day. Keyset by user id.
 	 */
 	static final String ELIGIBLE = """
 			select u.id, u.email, u.locale, o.level
@@ -36,21 +39,19 @@ public class StarterMailRepository {
 			join role r on r.id = u.role_id and r.key = 'MEMBER'
 			left join onboarding o on o.user_id = u.id
 			where u.id > :after
-			  and u.status = 'ACTIVE'
-			  and u.email is not null
-			  and u.marketing_consent_at is not null
-			  and u.marketing_opt_out_at is null
-			  and (u.google_sub is not null
-			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			  and %s
 			  and u.created_at >= :signupStart and u.created_at < :signupEnd
 			  and not exists (select 1 from starter_mail_sent s where s.user_id = u.id and s.mail = :mail)
-			  and not exists (select 1 from question_read q where q.user_id = u.id and q.day = :today)
-			  and not exists (select 1 from daily_challenge_done c where c.user_id = u.id and c.day = :today)
-			  and not exists (select 1 from user_progress p where p.user_id = u.id and p.updated_at >= :dayStart)
-			  and not exists (select 1 from code_job j where j.user_id = u.id and j.created_at >= :dayStart)
+			  and (cast(:heldOn as date) is null
+			       or exists (select 1 from starter_mail_held h
+			                  where h.user_id = u.id and h.mail = :mail and h.day = cast(:heldOn as date)))
+			  and not exists (select 1 from question_read q where q.user_id = u.id and q.day >= :idleDay)
+			  and not exists (select 1 from daily_challenge_done c where c.user_id = u.id and c.day >= :idleDay)
+			  and not exists (select 1 from user_progress p where p.user_id = u.id and p.updated_at >= :idleSince)
+			  and not exists (select 1 from code_job j where j.user_id = u.id and j.created_at >= :idleSince)
 			order by u.id
 			limit :limit
-			""";
+			""".formatted(MailAudience.REACHABLE);
 
 	private final JdbcClient jdbc;
 
@@ -59,19 +60,44 @@ public class StarterMailRepository {
 		jdbc.sql("select 1 from (select pg_advisory_xact_lock(hashtext('starter-mail'))) l").query(Integer.class).single();
 	}
 
-	public List<Candidate> eligible(int mail, LocalDate today, Instant dayStart, Instant signupStart, Instant signupEnd,
-			long after, int limit) {
+	/**
+	 * @param signupDay the Vietnam day they signed up
+	 * @param idleDay not studied since the start of this Vietnam day
+	 * @param heldOn only mails held on this day, or null for everyone of {@code signupDay}
+	 */
+	public List<Candidate> eligible(int mail, LocalDate signupDay, LocalDate idleDay, LocalDate heldOn, long after,
+			int limit) {
 		return jdbc.sql(ELIGIBLE)
 			.param("mail", mail)
-			.param("today", Date.valueOf(today))
-			.param("dayStart", Timestamp.from(dayStart))
-			.param("signupStart", Timestamp.from(signupStart))
-			.param("signupEnd", Timestamp.from(signupEnd))
+			.param("idleDay", Date.valueOf(idleDay))
+			.param("idleSince", Timestamp.from(VnDay.startOf(idleDay)))
+			.param("heldOn", heldOn == null ? null : Date.valueOf(heldOn), Types.DATE)
+			.param("signupStart", Timestamp.from(VnDay.startOf(signupDay)))
+			.param("signupEnd", Timestamp.from(VnDay.startOf(signupDay.plusDays(1))))
 			.param("after", after)
 			.param("limit", limit)
 			.query((rs, n) -> new Candidate(rs.getLong("id"), rs.getString("email"), rs.getString("locale"),
 					rs.getString("level")))
 			.list();
+	}
+
+	/** Found no room on {@code day}: may go once more the day after. The first held day stays. */
+	public void hold(long userId, int mail, LocalDate day) {
+		jdbc.sql("""
+				insert into starter_mail_held (user_id, mail, day) values (:u, :m, :d) on conflict do nothing
+				""").param("u", userId).param("m", mail).param("d", Date.valueOf(day)).update();
+	}
+
+	public int purgeHeldBefore(LocalDate day) {
+		return jdbc.sql("delete from starter_mail_held where day < :d").param("d", Date.valueOf(day)).update();
+	}
+
+	/** Undoes {@link #claim} when the mail could not be queued after all. */
+	public void unclaim(long userId, int mail) {
+		jdbc.sql("delete from starter_mail_sent where user_id = :u and mail = :m")
+			.param("u", userId)
+			.param("m", mail)
+			.update();
 	}
 
 	/** Card keys in the member's synced progress store ({@code kb-<slug>} for interview questions). */
@@ -94,14 +120,6 @@ public class StarterMailRepository {
 			.param("level", level)
 			.param("at", Timestamp.from(at))
 			.update() == 1;
-	}
-
-	/** Mails recorded after {@code since} (they count against the daily bulk cap). */
-	public long sentSince(Instant since) {
-		return jdbc.sql("select count(*) from starter_mail_sent where sent_at > :since")
-			.param("since", Timestamp.from(since))
-			.query(Long.class)
-			.single();
 	}
 
 }

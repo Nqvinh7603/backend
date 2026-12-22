@@ -79,7 +79,7 @@ function ContinueCard({ locale, text, stages, progress }: { locale: Locale; text
           {hasStarted && <span>{text.learnedSummary(progress.learned, progress.total)}</span>}
         </p>
         {/* Có sẵn trong HTML tĩnh và ẩn với thành viên trước khi vẽ: trước đây hiện sau /api/me nên đẩy cả lộ trình xuống 24px. */}
-        <p className="hide-for-members mt-2 text-meta text-muted-foreground">
+        <p className="guest-only mt-2 text-meta text-muted-foreground">
           {text.guest}{" "}
           <a href={signupHref} className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
             {text.guestAction}

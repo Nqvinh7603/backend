@@ -49,8 +49,8 @@ describe("self-service account deletion", () => {
   it("Given the privacy page, Then it describes self-service deletion, what is kept and links the delete box, in both languages", () => {
     const vi = legalDoc("vi", "privacy").body;
     const en = legalDoc("en", "privacy").body;
-    for (const text of ["/me/#delete-account", "gõ XOA", "10 phút", "Thời hạn Pro còn lại bị huỷ", "đơn thanh toán", "email xác nhận"]) expect(vi).toContain(text);
-    for (const text of ["/en/me/#delete-account", "type DELETE", "10 minutes", "remaining Pro time is forfeited", "payment orders", "email confirming"]) expect(en).toContain(text);
+    for (const text of ["/me/#delete-account", "gõ XOA", "10 phút", "Thời hạn Pro, Pro Max còn lại (kể cả trọn đời) và sổ tay đã mua bị huỷ", "đơn thanh toán", "email xác nhận"]) expect(vi).toContain(text);
+    for (const text of ["/en/me/#delete-account", "type DELETE", "10 minutes", "the notebooks you bought are forfeited", "payment orders", "email confirming"]) expect(en).toContain(text);
     expect(vi).not.toContain("site chưa có nút tự xoá");
     expect(en).not.toContain("no self-service delete button");
   });

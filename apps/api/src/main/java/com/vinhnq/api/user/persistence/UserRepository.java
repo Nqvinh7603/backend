@@ -68,9 +68,13 @@ public class UserRepository {
 		return jpa.updatePreferences(id, notifyNewPosts, locale) == 1;
 	}
 
-	/** @param source consent source key; ignored when withdrawing */
-	public boolean setMarketingConsent(long id, boolean consent, String source, boolean notify) {
-		return jpa.setMarketingConsent(id, consent, consent ? source : null, notify) == 1;
+	/** @param reopen the member switches mail back on themselves: also clears an opt-out */
+	public boolean consentToMarketing(long id, String source, boolean notify, boolean reopen) {
+		return jpa.consentToMarketing(id, source, notify, reopen) == 1;
+	}
+
+	public boolean optOutOfMarketing(long id) {
+		return jpa.optOutOfMarketing(id) == 1;
 	}
 
 	public boolean dismissMarketingPrompt(long id) {

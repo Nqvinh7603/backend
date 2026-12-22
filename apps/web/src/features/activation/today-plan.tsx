@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TweenNumber } from "@/components/ui/tween-number";
+import { isMailOn } from "@/features/account/marketing";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { QuestionCard, QuestionLevel } from "@/features/interview/deck";
 import { streak } from "@/features/progress/store";
@@ -61,7 +62,7 @@ export function TodayPlan({ locale, decks }: { locale: Locale; decks: Record<Que
           <h2 id="today-plan-title" className="mt-1 text-subhead text-foreground">
             {next ? copy.planTitle(PLAN_SIZE) : text.allDone}
           </h2>
-          <p className="mt-1 text-desc text-muted-foreground tabular-nums">{next ? copy.planLead(done, PLAN_SIZE) : text.allDoneLead}</p>
+          <p className="mt-1 text-desc text-muted-foreground tabular-nums">{next ? copy.planLead(done, PLAN_SIZE, isMailOn(user)) : text.allDoneLead}</p>
         </div>
         <p className="flex items-center gap-1.5 text-ui font-semibold text-brand-accent tabular-nums">
           <Flame className="size-5" aria-hidden="true" />

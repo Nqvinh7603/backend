@@ -7,7 +7,6 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { TweenNumber } from "@/components/ui/tween-number";
-import { OptInCard } from "@/features/account/optin-prompt";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { groupTopicOptions } from "@/features/interview/groups";
@@ -248,7 +247,6 @@ function SessionView({ locale, t, session, tier, maxChars, onItem, onError, onFi
             </Button>
             <ResultShareDialog key={`s-${item.position}`} locale={locale} source={{ kind: "ai_grade", session: session.id, position: item.position }} className="h-9" />
           </div>
-          <OptInCard locale={locale} source="ai_grade" />
         </>
       )}
     </section>

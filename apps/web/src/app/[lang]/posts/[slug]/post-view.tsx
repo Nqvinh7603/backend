@@ -11,6 +11,7 @@ import { PostMini, StageBadge } from "@/features/posts/components/post-card";
 import { PostCover } from "@/features/posts/components/post-cover";
 import { postCoverSrc, postOgImage } from "@/features/posts/cover-src";
 import { cutTeaser, stripPaywallMarker } from "@/features/posts/paywall";
+import { PostSignupCard } from "@/features/posts/components/signup-card";
 import { PostPaywall } from "@/features/posts/components/post-paywall";
 import { TrialNote } from "@/features/pro/trial-note";
 import { relatedPosts } from "@/features/posts/related";
@@ -22,6 +23,7 @@ import { PostContributions } from "@/features/contribute/post-contributions";
 import { PostInterviewLinks } from "@/features/interview/post-interview-links";
 import { ContentPreviewBanner } from "@/features/content/preview-banner";
 import { getPostInterviewLinks } from "@/features/interview/server/catalog";
+import { getQuickTest } from "@/features/level-test/server/quick";
 import { getPost, getPostAccess, getPosts } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { SeriesBar, SeriesPager } from "@/features/posts/components/series-nav";
@@ -53,10 +55,11 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   const series = post.seriesNav;
   const source = series ? splitSeriesLine(post.body, slug).body : post.body;
   const cut = access === "free" ? null : cutTeaser(source, access);
-  const [main, gated, interviewLinks] = await Promise.all([
+  const [main, gated, interviewLinks, quickTest] = await Promise.all([
     renderMarkdown(cut ? cut.teaser : stripPaywallMarker(source)),
     cut && mode === "full" ? renderMarkdown(cut.rest) : null,
     getPostInterviewLinks(lang, slug),
+    isPaywalled ? null : getQuickTest(lang),
   ]);
   const html = main.html;
   const headings = gated ? [...main.headings, ...gated.headings] : main.headings;
@@ -131,6 +134,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           )}
           <ContributorCredit locale={lang} name={post.contributor} className="mt-8" />
           <PostInterviewLinks locale={lang} links={interviewLinks} />
+          {!isPaywalled && <PostSignupCard locale={lang} topic={interviewLinks.topics[0]?.title} questions={interviewLinks.questions.length} hasQuick={quickTest !== null} className="mt-6" />}
           {series && <SeriesPager locale={lang} series={series} className="mt-12" />}
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           <CommentSection locale={lang} target={commentTarget("post", slug)} />

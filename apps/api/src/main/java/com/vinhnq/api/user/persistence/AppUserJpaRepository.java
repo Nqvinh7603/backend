@@ -73,38 +73,55 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 	int insertPasswordUser(String email, String name, String locale, boolean consent);
 
 	/**
-	 * /me preferences. Switching the newsletter on is an explicit opt-in, so it also records consent (source
-	 * settings) when there is none; switching it off only stops new-post mail.
+	 * /me preferences. Switching the newsletter on also records consent (source settings) when there is none; switching
+	 * it off only stops new-post mail. An opt-out from all mail is stronger: the newsletter stays off until the member
+	 * switches mail back on ({@link #consentToMarketing}).
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			update app_user set notify_new_posts = :notify, locale = coalesce(:locale, locale),
-			    marketing_consent_at = case when :notify then coalesce(marketing_consent_at, now()) else marketing_consent_at end,
-			    marketing_consent_source = case when :notify then coalesce(marketing_consent_source, 'settings')
-			                                    else marketing_consent_source end,
-			    marketing_opt_out_at = case when :notify then null else marketing_opt_out_at end
+			update app_user set notify_new_posts = (:notify and marketing_opt_out_at is null),
+			    locale = coalesce(:locale, locale),
+			    marketing_consent_at = case when :notify and marketing_opt_out_at is null
+			                                then coalesce(marketing_consent_at, now()) else marketing_consent_at end,
+			    marketing_consent_source = case when :notify and marketing_opt_out_at is null
+			                                    then coalesce(marketing_consent_source, 'settings')
+			                                    else marketing_consent_source end
 			where id = :id
 			""")
 	int updatePreferences(long id, boolean notify, String locale);
 
 	/**
-	 * Consent to marketing email. Giving it keeps an earlier consent's time and source, clears the opt-out and turns
-	 * the newsletter on when {@code notify}; withdrawing it records the opt-out and turns every marketing mail off,
-	 * the newsletter included.
+	 * Agreed to marketing email: keeps an earlier consent's time and source and turns the newsletter on when
+	 * {@code notify}. After an opt-out it changes nothing, unless the member is switching mail back on themselves
+	 * ({@code reopen}), which clears the opt-out.
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
 			update app_user set
-			    marketing_consent_at = case when :consent then coalesce(marketing_consent_at, now()) end,
-			    marketing_consent_source = case when :consent then coalesce(marketing_consent_source, cast(:source as varchar)) end,
-			    marketing_opt_out_at = case when :consent then null else now() end,
-			    notify_new_posts = case when :consent then (notify_new_posts or :notify) else false end
+			    marketing_consent_at = coalesce(marketing_consent_at, now()),
+			    marketing_consent_source = coalesce(marketing_consent_source, cast(:source as varchar)),
+			    marketing_opt_out_at = null,
+			    notify_new_posts = (notify_new_posts or :notify)
+			where id = :id and (:reopen or marketing_opt_out_at is null)
+			""")
+	int consentToMarketing(long id, String source, boolean notify, boolean reopen);
+
+	/** No more study or marketing mail, the newsletter included. An earlier opt-out keeps its time. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			update app_user set marketing_consent_at = null, marketing_consent_source = null,
+			    marketing_opt_out_at = coalesce(marketing_opt_out_at, now()), notify_new_posts = false
 			where id = :id
 			""")
-	int setMarketingConsent(long id, boolean consent, String source, boolean notify);
+	int optOutOfMarketing(long id);
 
+	/** "No" / "Later" on a consent prompt of an older web build: an opt-out, unless they had agreed. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query(nativeQuery = true, value = "update app_user set marketing_prompt_dismissed_at = now() where id = :id")
+	@Query(nativeQuery = true, value = """
+			update app_user set marketing_prompt_dismissed_at = now(),
+			    marketing_opt_out_at = coalesce(marketing_opt_out_at, case when marketing_consent_at is null then now() end)
+			where id = :id
+			""")
 	int dismissMarketingPrompt(long id);
 
 	/**

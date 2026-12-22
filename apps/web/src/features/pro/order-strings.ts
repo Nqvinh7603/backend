@@ -12,6 +12,7 @@ const strings = {
     firstUntil: (next: string) => `Sau khi mua, Pro dùng tới hết ${next}`,
     loadFailed: "Chưa tải được trang thanh toán. Kiểm tra mạng rồi thử lại.",
     retry: "Thử lại",
+    createQr: "Tạo mã QR",
     history: {
       title: "Lịch sử đơn",
       empty: "Bạn chưa có đơn nào.",
@@ -35,6 +36,7 @@ const strings = {
     firstUntil: (next: string) => `After this purchase, Pro runs until ${next}`,
     loadFailed: "Could not load checkout. Check your connection and try again.",
     retry: "Try again",
+    createQr: "Create the QR",
     history: {
       title: "Order history",
       empty: "You have no orders yet.",

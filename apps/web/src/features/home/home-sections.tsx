@@ -1,5 +1,7 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, FileCode2 } from "lucide-react";
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
+import { AI_ANSWERS_PER_DAY } from "@/features/pro/limits";
 import { GroupLogoTile } from "@/features/interview/topic-icon";
 import { localePath, type Locale } from "@/lib/i18n";
 import { GradeDiff } from "@/features/ai-interview/grade-diff";
@@ -36,7 +38,7 @@ export function GradeSheet({ locale }: { locale: Locale }) {
     <figure aria-label={text.label} className="sheet-in m-0 min-w-0 border border-border bg-background">
       <figcaption className="flex h-10 items-center justify-between gap-3 border-b border-border px-4 font-mono text-meta whitespace-nowrap text-muted-foreground">
         <span className="truncate">{text.where}</span>
-        <span>{text.quota}</span>
+        <span>{text.quota(AI_ANSWERS_PER_DAY.free)}</span>
       </figcaption>
       <div className="grid gap-4 p-4 sm:p-5">
         <p className="text-item text-pretty text-foreground">{text.question}</p>
@@ -55,13 +57,13 @@ export function GradeSheet({ locale }: { locale: Locale }) {
   );
 }
 
-// Dòng yên dưới hero: ba việc khác của SteelReed, mỗi việc một link chữ. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
+// Dòng yên dưới hero: ba việc khác của SteelReed, mỗi việc một link chữ; việc cần tài khoản thì ghi rõ cho khách. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
 export function HomeStrip({ locale, notebookFrom }: { locale: Locale; notebookFrom: string | null }) {
-  const strip = todayStrings(locale).strip;
+  const { strip, needsAccount } = todayStrings(locale);
   const items = [
-    { href: "/interview/duel/", parts: strip.duel },
-    { href: "/notebooks/", parts: strip.notebook(notebookFrom) },
-    { href: "/me/plan/", parts: strip.plan },
+    { href: "/interview/duel/", parts: strip.duel, isGated: true },
+    { href: "/notebooks/", parts: strip.notebook(notebookFrom), isGated: false },
+    { href: "/me/plan/", parts: strip.plan, isGated: true },
   ];
   return (
     <ul className="flex flex-wrap gap-x-6 gap-y-2 border-t border-border px-5 py-4 text-desc text-muted-foreground sm:px-8 xl:px-10">
@@ -69,6 +71,7 @@ export function HomeStrip({ locale, notebookFrom }: { locale: Locale; notebookFr
         <li key={item.href}>
           <Link href={localePath(locale, item.href)} className="group hover:text-foreground">
             <span className="font-medium text-foreground group-hover:underline group-hover:underline-offset-4">{item.parts[0]}</span> {item.parts[1]}
+            {item.isGated && <span className="guest-only"> ({needsAccount})</span>}
           </Link>
         </li>
       ))}
@@ -94,12 +97,17 @@ export function TopicTiles({ locale, groups }: { locale: Locale; groups: HomeGro
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-desc text-muted-foreground">
-        {tryStrings(locale).homeLine}{" "}
-        <Link href={localePath(locale, TRY_PATH)} className="font-semibold text-primary hover:underline">
-          {tryStrings(locale).homeLink}
-        </Link>
-      </p>
+      {/* Làm được ngay không cần tài khoản (/projects/try/): một hàng riêng có nút, trước đây chỉ là một dòng chữ nhỏ. */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 border border-border bg-card p-4">
+        <FileCode2 className="size-5 shrink-0 text-primary max-sm:hidden" strokeWidth={1.75} aria-hidden="true" />
+        <div className="min-w-0 flex-1 basis-64">
+          <h3 className="text-ui font-semibold text-foreground">{tryStrings(locale).homeTitle}</h3>
+          <p className="mt-0.5 text-desc text-pretty text-muted-foreground">{tryStrings(locale).homeLine}</p>
+        </div>
+        <Button asChild variant="outline">
+          <Link href={localePath(locale, TRY_PATH)}>{tryStrings(locale).homeLink}</Link>
+        </Button>
+      </div>
     </section>
   );
 }

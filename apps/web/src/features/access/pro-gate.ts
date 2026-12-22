@@ -44,7 +44,7 @@ export function isPrefetch(headers: Headers) {
 //   open    trả bản đầy đủ, không ghi gì (câu free, quản trị bypass, "xem với vai trò" Pro / Max)
 //   locked  trả trang khoá ngay, không hỏi API, không trừ lượt
 //   ask     hỏi API (ghi lượt xem / hạn mức của Pro, hay một lượt thử với câu pro)
-// Câu max (21/12/2026): chỉ phiên đọc được câu Max (maxQuestions: Max, quản trị, Pro trả phí mua trước 22/12/2026; API
+// Câu max (21/12/2026): chỉ phiên đọc được câu Max (maxQuestions: Max, quản trị, người đặt mua Pro trước 22/12/2026 đang có Pro; API
 // tính) qua tiếp; Pro thường, lượt thử và "xem với vai trò" Pro đều bị khoá. Câu pro_only và max không lượt thử nào mở.
 export type QuestionGate = "open" | "locked" | "ask";
 export function questionGate({ access, isPro, bypass, viewAs, maxQuestions }: { access: "free" | "pro" | "pro_only" | "max"; isPro: boolean; bypass: boolean; viewAs: boolean; maxQuestions: boolean }): QuestionGate {

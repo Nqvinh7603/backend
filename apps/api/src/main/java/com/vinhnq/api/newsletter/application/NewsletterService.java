@@ -13,6 +13,7 @@ import com.vinhnq.api.newsletter.domain.PostAnnouncement;
 import com.vinhnq.api.newsletter.persistence.MailCampaignRepository;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalLong;
@@ -23,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The new-post newsletter (now the POST type of {@link CampaignService}) and the one-click unsubscribe every
- * consent-based mail carries.
+ * study or marketing mail carries.
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
@@ -46,7 +47,7 @@ public class NewsletterService {
 
 	@Transactional(readOnly = true)
 	public Summary summary() {
-		return new Summary(users.countSubscribers(), mail.bulkQuota(), repository.announced());
+		return new Summary(users.countSubscribers(), mail.bulkQuota(Instant.now()), repository.announced());
 	}
 
 	/** The mail exactly as a subscriber in {@code locale} would get it, addressed to the admin. */

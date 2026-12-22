@@ -167,6 +167,8 @@ app:
     batch-size: 10
     max-attempts: 8
     bulk-daily-cap: ${MAIL_BULK_DAILY_CAP:400} # bulk mails per rolling 24h (Resend free: 100/day, 3000/month)
+    study-reserve: ${MAIL_STUDY_RESERVE:15} # part of the bulk cap campaigns leave free for starter and review mail
+    provider-headroom: ${MAIL_PROVIDER_HEADROOM:20} # mails a day kept for account and payment mail
     provider-daily-limit: ${MAIL_PROVIDER_DAILY_LIMIT:100} # Resend free tier, all mail; shown on the admin Email screen
     provider-monthly-limit: ${MAIL_PROVIDER_MONTHLY_LIMIT:3000}
   login:
@@ -233,18 +235,20 @@ app:
   referral:
     cron: "0 */15 * * * *" # pays referrals whose friend studied, expires the ones past their 14 days
   reengage: # one email, ever, to a verified member without Pro who went quiet after signing up
-    enabled: ${REENGAGE_ENABLED:true} # only members who consented to marketing mail (V22)
+    enabled: ${REENGAGE_ENABLED:true}
     inactive-days: ${REENGAGE_INACTIVE_DAYS:3} # since sign-up and since the last activity
     hourly-cap: ${REENGAGE_HOURLY_CAP:50} # rolling hour; also never past what is left of mail.bulk-daily-cap
     window-start: "08:00" # Vietnam time
     window-end: "21:00" # exclusive
+    daily-cap: ${REENGAGE_DAILY_CAP:10} # rolling 24 hours; only sign-ups of the last 14 days
     cron: "0 */15 * * * *"
-  review-reminder: # evening "N câu đến hạn ôn" email; only members who consented to email (V22), one a day (V33)
+  review-reminder: # evening "N câu đến hạn ôn" email, one a day (V33), stops after 3 unanswered
     enabled: ${REVIEW_REMINDER_ENABLED:true}
+    daily-cap: ${REVIEW_REMINDER_DAILY_CAP:20}
     window-start: "19:30" # Vietnam time
     window-end: "21:00" # exclusive; also never past what is left of mail.bulk-daily-cap
     cron: "0 */10 * * * *"
-  starter-mail: # Day-1 / Day-3 "3 câu hôm nay cho level X"; consented new members only, never on a day they studied (V50)
+  starter-mail: # Day-1 / Day-3 "3 câu hôm nay cho level X"; new members only, never on a day they studied (V50)
     enabled: ${STARTER_MAIL_ENABLED:true}
     window-start: "11:30" # Vietnam time
     window-end: "20:00" # exclusive; also never past what is left of mail.bulk-daily-cap

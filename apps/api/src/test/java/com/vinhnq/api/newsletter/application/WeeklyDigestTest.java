@@ -8,7 +8,6 @@ import com.vinhnq.api.mail.application.MailAutomations;
 import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.ConsentSource;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -19,7 +18,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** The Monday digest: off by default, once a week, only to consented members with something to say. */
+/** The Monday digest: off by default, once a week, only to members with something to say. */
 class WeeklyDigestTest extends IntegrationTestSupport {
 
 	@Autowired
@@ -39,19 +38,23 @@ class WeeklyDigestTest extends IntegrationTestSupport {
 		awaitEvents();
 		jdbc.update("insert into weekly_digest_sent (user_id, week, sent_at) select id, ?, '2000-01-01' from app_user "
 				+ "on conflict do nothing", java.sql.Date.valueOf(monday));
+		jdbc.update("update member_mail_day set claimed_at = '2000-01-01'");
+		// Campaign mail of other tests counts against the same daily bulk cap.
+		jdbc.update("update mail_outbox set sent_at = '2000-01-01' where campaign_id is not null and status = 'SENT'");
 	}
 
 	@Test
 	void givenDigestSwitchedOn_whenMondayEvening_thenOneMailWithLastWeekStreakAndDue_onceAWeek_andNothingToSaySkipped() {
-		AppUser active = consented();
+		AppUser active = member();
 		progress(active, """
 				{"days": {"%s": {"cards": 4}, "%s": {"cards": 3}, "%s": {"cards": 1}, "%s": {"cards": 2}},
 				 "cards": {"kb-a": {"box": 1, "due": 1}, "kb-b": {"box": 1, "due": 2}}}
 				""".formatted(monday.minusDays(7), monday.minusDays(2), monday.minusDays(1), monday));
-		AppUser quiet = consented();
+		AppUser quiet = member();
 		progress(quiet, "{\"days\": {}, \"cards\": {}}");
-		AppUser notConsented = existingUser();
-		progress(notConsented, "{\"days\": {\"%s\": {\"cards\": 5}}}".formatted(monday.minusDays(3)));
+		AppUser optedOut = existingUser();
+		users.setMarketingConsent(optedOut, false, null);
+		progress(optedOut, "{\"days\": {\"%s\": {\"cards\": 5}}}".formatted(monday.minusDays(3)));
 		AppUser owner = existingUser(SystemRole.OWNER);
 
 		assertThat(digests.run(now)).as("off until the owner switches it on").isZero();
@@ -72,7 +75,7 @@ class WeeklyDigestTest extends IntegrationTestSupport {
 			.contains("Đang có 2 câu đến hạn ôn.")
 			.contains("/interview/review/?ref=email-digest")
 			.contains("/unsubscribe/?token=");
-		for (AppUser other : List.of(quiet, notConsented)) {
+		for (AppUser other : List.of(quiet, optedOut)) {
 			assertThat(mailbox.sentTo(other.email())).isEmpty();
 		}
 		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ?", Integer.class,
@@ -87,10 +90,8 @@ class WeeklyDigestTest extends IntegrationTestSupport {
 		assertThat(WeeklyDigestService.streak(List.of("2026-12-04"), today)).isZero();
 	}
 
-	private AppUser consented() {
-		AppUser user = existingUser();
-		users.setMarketingConsent(user, true, ConsentSource.PROMPT);
-		return users.requireById(user.id());
+	private AppUser member() {
+		return existingUser();
 	}
 
 	private void progress(AppUser user, String json) {
