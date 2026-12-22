@@ -10,15 +10,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
- * Counts the guest quick level test (22/12/2026): started, finished, shared. Same protection as the landing beacon: bots
- * by User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
+ * Counts what guests do without an account: the quick level test (22/12/2026) and the "Christmas Eve on call" game
+ * (24/12/2026), each started, finished and shared. Same protection as the landing beacon: bots by User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
  * most {@value #IP_DAILY_CAP} rows per address, event and day). Only a keyed day hash of the address is stored.
  */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class GuestFunnelService {
 
-	/** One run sends three events, so this allows ten runs an hour from one address. */
+	/** One run sends three events, so this allows ten runs (test and game together) an hour from one address. */
 	static final RateLimiter.Limit LIMIT = new RateLimiter.Limit("guest-funnel", 30, Duration.ofHours(1));
 
 	static final int IP_DAILY_CAP = 20;

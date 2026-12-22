@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
  * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
  * checkout steps, the two daily-challenge views, the two first-session steps, the Discord click, the first key card and
- * the starter-mail click may come from the browser (and the quick-test events from guests); the rest
+ * the starter-mail click may come from the browser (and the quick-test and night-shift events from guests); the rest
  * are recorded by the API itself.
  */
 public enum FunnelEvent {
@@ -81,6 +81,12 @@ public enum FunnelEvent {
 	QUICK_TEST_FINISHED,
 	/** Guests only: the share button of the quick result was used. */
 	QUICK_TEST_SHARED,
+	/** Not a funnel step (24/12/2026), guests only: the first PR of the "Christmas Eve on call" game was decided. */
+	NIGHT_SHIFT_STARTED,
+	/** Guests only: a shift of that game was finished. */
+	NIGHT_SHIFT_FINISHED,
+	/** Guests only: the share button of that game was used. */
+	NIGHT_SHIFT_SHARED,
 	/** The new member finished (detail = done) or skipped (detail = skipped) the mandatory onboarding flow (09/12/2026). */
 	ONBOARDING_DONE,
 	/** From the browser: the first key card was graded in the onboarding flow (detail = remembered | again). */
@@ -126,7 +132,8 @@ public enum FunnelEvent {
 
 	/** May be reported without a session ({@code POST /api/funnel/guest}). */
 	public boolean fromGuestBrowser() {
-		return this == QUICK_TEST_STARTED || this == QUICK_TEST_FINISHED || this == QUICK_TEST_SHARED;
+		return this == QUICK_TEST_STARTED || this == QUICK_TEST_FINISHED || this == QUICK_TEST_SHARED
+				|| this == NIGHT_SHIFT_STARTED || this == NIGHT_SHIFT_FINISHED || this == NIGHT_SHIFT_SHARED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationLines, communityLine, exitReasonLines, funnelLines, lastDays, levelTestLines, quickTestLines, rate, type FunnelReport } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, lastDays, levelTestLines, nightShiftLines, quickTestLines, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
   it("Given exit-survey answers, Then one line per reason in a fixed order, zero when nobody chose it", () => {
@@ -141,5 +141,15 @@ describe("level test lines", () => {
       ["quick_test_shared", 3, 10, 25],
     ]);
     expect(lines[1].details).toEqual([{ detail: "middle", last30: 12 }]);
+  });
+
+  it("Given guest night shifts, Then started, finished and shared in order, apart from the quick test", () => {
+    const step = (event: string, last7: number, last30: number) => ({ event, detail: null, last7, last30 });
+    const lines = nightShiftLines({ steps: [step("night_shift_started", 200, 200), step("quick_test_started", 40, 80), step("night_shift_finished", 150, 150), step("night_shift_shared", 30, 30)], details: [], daily: [] }, "2026-12-25");
+    expect(lines.map((line) => [line.event, line.last7, line.rate7])).toEqual([
+      ["night_shift_started", 200, null],
+      ["night_shift_finished", 150, 75],
+      ["night_shift_shared", 30, 20],
+    ]);
   });
 });
