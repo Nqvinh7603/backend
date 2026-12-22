@@ -62,7 +62,8 @@ export function BreakIt({ locale, questions, children }: { locale: Locale; quest
             </span>
           ))}
         </figcaption>
-        <div className="p-4 sm:p-6">
+        {/* Lề phải để trống chỗ Otto và nút báo lỗi nổi ở góc màn, không che khối Worker. */}
+        <div className="p-4 sm:p-6 sm:max-[112rem]:pr-24">
           <SystemMap locale={locale} scene={active} />
         </div>
       </figure>
