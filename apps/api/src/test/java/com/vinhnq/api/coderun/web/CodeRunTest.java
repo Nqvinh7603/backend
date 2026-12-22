@@ -203,6 +203,28 @@ class CodeRunTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAProOnlyExercise_whenAFreeMemberReadsIt_thenNoStatementStarterExampleClaimOrHint() throws Exception {
+		Exercise exercise = catalog.find(PRO_ONLY).orElseThrow();
+		String body = mvc.perform(get("/api/code/exercises/" + PRO_ONLY).with(signedInAs(existingUser())))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.title").value(exercise.title("vi")))
+			.andExpect(jsonPath("$.statement").value(""))
+			.andExpect(jsonPath("$.starter").value(""))
+			.andExpect(jsonPath("$.examples").isEmpty())
+			.andExpect(jsonPath("$.hints").isEmpty())
+			.andExpect(jsonPath("$.aiClaim").doesNotExist())
+			.andReturn()
+			.getResponse()
+			.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+		exercise.meta().hints().forEach(hint -> assertThat(body).doesNotContain(hint.text("vi")));
+
+		mvc.perform(get("/api/code/exercises/" + PRO_ONLY).with(signedInAs(proUser())))
+			.andExpect(jsonPath("$.statement").value(exercise.statement("vi")))
+			.andExpect(jsonPath("$.starter").value(exercise.starter()))
+			.andExpect(jsonPath("$.hints.length()").value(exercise.meta().hints().size()));
+	}
+
+	@Test
 	void free_exercises_run_for_any_member() throws Exception {
 		AppUser member = existingUser();
 		mvc.perform(get("/api/code/exercises/" + FREE).with(signedInAs(member)))

@@ -4,6 +4,7 @@ import {
   BookMarked,
   CalendarCheck,
   Code2,
+  Crown,
   FileText,
   FolderGit2,
   Gauge,
@@ -44,6 +45,8 @@ export type NavItem = {
   icon: LucideIcon;
   // Tiền tố đường dẫn (đã bỏ /en) làm mục này sáng lên.
   match: string[];
+  // Trang nằm bên trong mục này nhưng không phải của riêng nó: quản trị bật lại mục riêng (vd. Sổ tay) thì mục đó thắng.
+  covers?: string[];
   // Chỉ sáng khi đúng trang đó (Tiến độ ở /me/), không cho trang con chưa có mục riêng (/me/pro, /me/ide).
   exact?: boolean;
   // Thanh dưới trên điện thoại: tối đa 4 mục + "Thêm".
@@ -105,31 +108,25 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
 
-// Menu tám mục theo việc người dùng đến làm (Lộ trình: trang riêng /roadmap/, lối vào chính của người mới, một mục menu là một trang, 06/12/2026; Kho tài nguyên thêm 05/12/2026; chủ dự án chốt 24/11/2026: "rối, không cô đọng"; Từ vựng thêm 26/11 theo yêu cầu
-// chủ dự án, ngoại lệ của luật "không thêm mục menu cho một loại nội dung"), rồi hai nhóm phụ:
-// Của tôi (tiến độ, đã lưu, bảng kanban riêng, hồ sơ dự án, mời bạn bè, đóng góp) và Quản trị (năm trang có tab, chỉ những trang người dùng có quyền). Sách tóm tắt nằm trong Bài viết ("Đọc theo chương"),
-// Ôn thẻ thành chế độ Ôn lại trong Phỏng vấn.
+// Menu sáu mục cho khách và thành viên (22/12/2026: 203 thành viên mà chỉ 70 người từng mở một câu hỏi, vì lạc chứ không vì
+// thiếu tính năng). Mọi trang khác giữ nguyên URL và nằm bên trong sáu mục: trắc nghiệm, phỏng vấn thử, AI chấm, đấu 1v1 trong
+// Phỏng vấn; sổ tay, từ vựng, đọc theo chương trong Bài viết; Java, SQL, mô phỏng, MiniWallet, AWS, Review PR, sự cố trong Luyện tập.
+// Kho tài nguyên và Đóng góp ở chân trang; mời bạn, bảng xếp hạng ở menu tài khoản. Ô tìm vẫn ra mọi trang (server/destinations.ts).
+// Của tôi chỉ hiện với thành viên. Khoá "exercises" giữ tên cũ để khớp bảng menu_item (V88 đổi nhãn và đường dẫn).
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
   const href = (path: string) => localePath(locale, path);
   return [
     {
       key: "main",
       items: [
-        { key: "today", label: menu.today, href: href("/"), icon: Sun, match: ["/"], inBottomBar: true },
         { key: "roadmap", label: menu.roadmap, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap"], inBottomBar: true },
-        { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags", "/book"], inBottomBar: true },
         { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], inBottomBar: true },
-        // Sổ tay (09/12/2026): lý thuyết 5 phút trước khi luyện câu phỏng vấn. Chưa ra mắt: cờ notebook (/admin/access, features/notebook/gate.ts).
-        { key: "notebook", label: menu.notebook, href: href("/notebooks/"), icon: NotebookPen, match: ["/notebooks"], feature: "notebook" },
-        // Kiểm tra trình độ (09/12/2026): chưa ra mắt (feature levelTest, chỉ chủ site / quản trị) nên không vào sitemap; trang khoe
-        // kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
-        { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"], feature: "levelTest" },
-        { key: "simulations", label: menu.simulations, href: href("/architecture/"), icon: Network, match: ["/architecture"] },
-        // Review PR (08/12/2026) và Sự cố production (11/12/2026) là tab của Bài tập (chỉ người qua cổng thấy), không có mục
-        // riêng; trang một bài vẫn sáng Bài tập.
-        { key: "exercises", label: menu.exercises, href: href("/project/"), icon: Code2, match: ["/project", "/practice", "/review-pr", "/incident-labs"] },
-        { key: "resources", label: menu.resources, href: href("/resources/"), icon: BookMarked, match: ["/resources"] },
-        { key: "vocab", label: menu.vocab, href: href("/vocab/"), icon: Languages, match: ["/vocab"] },
+        { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags"], covers: ["/book", "/notebooks", "/vocab"], inBottomBar: true },
+        { key: "exercises", label: menu.practice, href: href("/practice/"), icon: Code2, match: ["/practice"], covers: ["/project", "/architecture", "/review-pr", "/incident-labs", "/aws-labs", "/thu-thach", "/challenge"], inBottomBar: true },
+        // Đã mở cho mọi người, nên menu dự phòng luôn có (chờ cờ thì mục này chen vào sau và đẩy Gói Pro xuống). API vẫn lọc
+        // theo cờ level_test. Trang khoe kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
+        { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"] },
+        { key: "pro", label: menu.pro, href: href("/pro/"), icon: Crown, match: ["/pro"], covers: ["/me/pro"] },
       ],
     },
     {
@@ -142,9 +139,6 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
         { key: "boards", label: menu.boards, href: href("/me/boards/"), icon: SquareKanban, match: ["/me/boards"], requiresAuth: true },
         { key: "projects", label: menu.projects, href: href("/me/projects/"), icon: FolderGit2, match: ["/me/projects", "/projects"], requiresAuth: true },
-        { key: "invite", label: menu.invite, href: href("/me/invite/"), icon: Gift, match: ["/me/invite"], requiresAuth: true },
-        { key: "contributions", label: menu.contributions, href: href("/me/contributions/"), icon: HandHeart, match: ["/me/contributions", "/contribute"], requiresAuth: true },
-        { key: "leaderboard", label: menu.leaderboard, href: href("/leaderboard/"), icon: Trophy, match: ["/leaderboard", "/u"] },
       ],
     },
     {
@@ -179,6 +173,7 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   "calendar-check": CalendarCheck,
   "notebook-pen": NotebookPen,
   siren: Siren,
+  crown: Crown,
 };
 
 const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "proMax"] satisfies FeatureKey[];
@@ -211,13 +206,16 @@ export function groupsFromMenu(locale: Locale, menu: MenuLabels, items: readonly
 }
 
 // pathname đã bỏ tiền tố /en. Mục cụ thể hơn thắng (Đã lưu thắng Tiến độ ở /me/saved). So theo từng đoạn path:
-// "/project" (Bài tập) không khớp "/projects/try/" (bản thử Hồ sơ dự án).
+// "/project" (Luyện tập) không khớp "/projects/try/" (bản thử Hồ sơ dự án).
 export function activeKey(groups: NavGroup[], pathname: string): string | undefined {
   const candidates = groups
     .flatMap((group) => group.items)
-    .flatMap((item) => item.match.map((prefix) => ({ key: item.key, prefix, exact: item.exact || prefix === "/" })))
+    .flatMap((item) => [
+      ...item.match.map((prefix) => ({ key: item.key, prefix, exact: item.exact || prefix === "/", isOwn: true })),
+      ...(item.covers ?? []).map((prefix) => ({ key: item.key, prefix, exact: false, isOwn: false })),
+    ])
     .filter(({ prefix, exact }) => (exact ? pathname === prefix || pathname === `${prefix}/` : pathname === prefix || pathname.startsWith(prefix.endsWith("/") ? prefix : `${prefix}/`)));
-  return candidates.sort((a, b) => b.prefix.length - a.prefix.length)[0]?.key;
+  return candidates.sort((a, b) => b.prefix.length - a.prefix.length || Number(b.isOwn) - Number(a.isOwn))[0]?.key;
 }
 
 export { stripLocale } from "./strip-locale";

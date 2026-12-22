@@ -22,13 +22,17 @@ import org.springframework.test.web.servlet.ResultActions;
 /** The sidebar menu from the API: filtered per visitor, edited by menu.manage only, audited. */
 class MenuApiTest extends IntegrationTestSupport {
 
-	private static final List<String> MAIN = List.of("today", "roadmap", "posts", "interview", "notebook", "level-test",
-			"simulations", "exercises", "resources", "vocab");
+	/** The six shown entries first, then the ones V88 hid. */
+	private static final List<String> MAIN = List.of("roadmap", "interview", "posts", "exercises", "level-test", "pro",
+			"today", "notebook", "simulations", "resources", "vocab");
 
-	/** Back to the V56 seed: the menu is global state. */
+	private static final String HIDDEN = "('today', 'notebook', 'simulations', 'resources', 'vocab', 'invite', "
+			+ "'contributions', 'leaderboard')";
+
+	/** Back to the menu after V88: it is global state. */
 	@AfterEach
 	void resetMenu() {
-		jdbc.update("update menu_item set visible = true, badge = case key when 'plan' then 'NEW' end, "
+		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case key when 'plan' then 'NEW' end, "
 				+ "audience = case key when 'plan' then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
 				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' end");
 		for (int i = 0; i < MAIN.size(); i++) {
@@ -38,7 +42,7 @@ class MenuApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenAGuest_whenReadingTheMenu_thenEveryPublicItemInOrderButNotUnreleasedOnes() throws Exception {
+	void givenAGuest_whenReadingTheMenu_thenTheShortMenuInOrderWithoutUnreleasedOrHiddenItems() throws Exception {
 		String body = mvc.perform(get("/api/menu"))
 			.andExpect(status().isOk())
 			.andExpect(header().string("Cache-Control", "no-store"))
@@ -46,10 +50,11 @@ class MenuApiTest extends IntegrationTestSupport {
 			.getResponse()
 			.getContentAsString();
 		List<String> main = JsonPath.read(body, "$.items[?(@.group == 'main')].key");
-		assertThat(main).containsExactly("today", "roadmap", "posts", "interview", "simulations", "exercises",
-				"resources", "vocab");
-		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'mine')].key")).contains("progress",
-				"leaderboard");
+		assertThat(main).containsExactly("roadmap", "interview", "posts", "exercises", "pro");
+		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'mine')].key")).contains("progress")
+			.doesNotContain("leaderboard", "invite", "contributions");
+		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.key == 'exercises')].path"))
+			.containsExactly("/practice/");
 	}
 
 	@Test
@@ -73,16 +78,16 @@ class MenuApiTest extends IntegrationTestSupport {
 	@Test
 	void givenOwnerHidesAndBadgesItems_whenOthersReadNext_thenTheMenuFollowsAndChangesAreAudited() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
-		update(owner, "vocab", "{\"visible\":false,\"audience\":\"EVERYONE\"}").andExpect(status().isOk());
+		update(owner, "posts", "{\"visible\":false,\"audience\":\"EVERYONE\"}").andExpect(status().isOk());
 		update(owner, "resources", "{\"visible\":true,\"badge\":\"NEW\",\"audience\":\"EVERYONE\"}")
 			.andExpect(jsonPath("$.badge").value("NEW"));
 
 		mvc.perform(get("/api/menu"))
-			.andExpect(jsonPath("$.items[*].key", not(hasItem("vocab"))))
+			.andExpect(jsonPath("$.items[*].key", not(hasItem("posts"))))
 			.andExpect(jsonPath("$.items[?(@.key == 'resources')].badge").value("NEW"));
 		mvc.perform(get("/api/admin/menu").with(signedInAs(owner)))
-			.andExpect(jsonPath("$[?(@.key == 'vocab')].visible").value(false));
-		assertThat(auditRows("menu.update", "menu:vocab")).isEqualTo(1);
+			.andExpect(jsonPath("$[?(@.key == 'posts')].visible").value(false));
+		assertThat(auditRows("menu.update", "menu:posts")).isEqualTo(1);
 	}
 
 	@Test
@@ -101,16 +106,16 @@ class MenuApiTest extends IntegrationTestSupport {
 	@Test
 	void givenOwnerReorders_whenReadingNext_thenTheNewOrderAndIncompleteListsAreRefused() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
-		List<String> reordered = List.of("interview", "today", "roadmap", "posts", "notebook", "level-test",
-				"simulations", "exercises", "resources", "vocab");
+		List<String> reordered = List.of("interview", "roadmap", "posts", "exercises", "level-test", "pro", "today",
+				"notebook", "simulations", "resources", "vocab");
 		reorder(owner, "main", reordered).andExpect(status().isOk());
 
 		String body = mvc.perform(get("/api/menu")).andReturn().getResponse().getContentAsString();
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'main')].key")).startsWith("interview",
-				"today");
+				"roadmap");
 		assertThat(auditRows("menu.reorder", "menu:main")).isPositive();
 
-		reorder(owner, "main", List.of("today", "roadmap")).andExpect(status().isBadRequest());
+		reorder(owner, "main", List.of("interview", "roadmap")).andExpect(status().isBadRequest());
 		reorder(owner, "admin", reordered).andExpect(status().isBadRequest());
 	}
 

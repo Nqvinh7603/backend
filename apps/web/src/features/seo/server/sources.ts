@@ -9,6 +9,7 @@ import { getSqlExercises } from "@/features/sql-practice/server/catalog";
 import { orderedFlows } from "@/features/simulations/layout";
 import { VOCAB_PATHS } from "@/features/vocab/paths";
 import type { Locale } from "@/lib/i18n";
+import { PRACTICE_SAMPLES } from "@/features/access/gate";
 import { stages } from "@shared/data/roadmap";
 import type { SitemapSource } from "../sitemap";
 import { STATIC_PAGE_PATHS } from "../static-pages";
@@ -60,6 +61,7 @@ const learning: SitemapSource = {
       ...stages.map((stage) => ({ path: `/book/${stage.id}/` })),
       { path: "/architecture/" },
       ...orderedFlows.map((flow) => ({ path: `/architecture/${flow.id}/` })),
+      ...PRACTICE_SAMPLES.map((kind) => ({ path: `/practice/sample/${kind}/` })),
       { path: "/project/" },
       ...labs.map((lab) => ({ path: `/project/${lab.slug}/` })),
       ...practice.map((exercise) => ({ path: `/practice/${exercise.slug}/` })),

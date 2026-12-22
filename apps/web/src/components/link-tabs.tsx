@@ -4,7 +4,7 @@ import type { ComponentType } from "react";
 import { SlideIndicator } from "@/components/ui/slide-indicator";
 import { cn } from "@/lib/utils";
 
-export type LinkTab = { href: string; label: string; isActive: boolean; isLocked?: boolean; count?: number | string };
+export type LinkTab = { href: string; label: string; isActive: boolean; isLocked?: boolean; count?: number | string; className?: string };
 
 type LinkLike = ComponentType<React.ComponentProps<typeof Link>>;
 
@@ -24,6 +24,7 @@ export function LinkTabs({ tabs, label, className, linkAs: Anchor = Link, scroll
           className={cn(
             "-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 text-ui font-medium whitespace-nowrap transition-colors",
             tab.isActive ? "border-primary font-semibold text-foreground in-data-indicator:border-transparent" : "border-transparent text-muted-foreground hover:text-foreground",
+            tab.className,
           )}
         >
           {tab.label}

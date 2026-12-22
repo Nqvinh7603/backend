@@ -14,7 +14,7 @@ import { markSolved, saveCode } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { fetchExercise, fetchRun, fetchSolution, isFinished, startRun, type CodeExercise as Exercise, type CodeTrial, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
+import { fetchExercise, fetchRun, fetchSolution, isFinished, isLockedExercise, startRun, type CodeExercise as Exercise, type CodeTrial, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
 import type { JavaEditorHandle } from "./java-editor";
 import { pollDelay } from "./poll";
 import { InlineText, StatementView } from "./statement-view";
@@ -60,7 +60,7 @@ export function CodeExercise({ locale, slug }: { locale: Locale; slug: string })
       </h2>
       {exercise === null && <LoadingFrame label={text.loading} />}
       {exercise === "error" && <LoadError text={text.unavailable} retry={text.retry} onRetry={retry} />}
-      {exercise && typeof exercise === "object" && <LabWorkbench locale={locale} exercise={exercise} />}
+      {exercise && typeof exercise === "object" && (isLockedExercise(exercise) ? <ProLockPanel locale={locale} variant="runner" proOnly /> : <LabWorkbench locale={locale} exercise={exercise} />)}
     </section>
   );
 }

@@ -144,13 +144,19 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{pick(lab.summary, locale)}</p>
       </header>
 
+      {lab.locked ? (
+        // Bài khoá: API chỉ trả tên, tóm tắt và số phút (không đề, gợi ý, điểm chấm).
+        <div className="mt-8 max-w-[34rem]">
+          <ProCard t={t} locale={locale} />
+        </div>
+      ) : (
       <div className="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 @container xl:grid-cols-[minmax(0,34rem)_minmax(0,1fr)] xl:gap-10 2xl:grid-cols-[minmax(0,38rem)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-8">
           <section aria-labelledby="task-title">
             <h2 id="task-title" className="text-ui font-semibold text-foreground">
               {t.task}
             </h2>
-            <StatementView markdown={pick(lab.task, locale)} className="mt-3" />
+            {lab.task && <StatementView markdown={pick(lab.task, locale)} className="mt-3" />}
           </section>
           <section aria-labelledby="checks-title">
             <h2 id="checks-title" className="text-ui font-semibold text-foreground">
@@ -165,7 +171,7 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
               ))}
             </ol>
           </section>
-          {lab.hints.length > 0 && !lab.locked && (
+          {lab.hints.length > 0 && (
             <section aria-labelledby="hints-title">
               <h2 id="hints-title" className="text-ui font-semibold text-foreground">
                 {t.hints}
@@ -197,9 +203,6 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
         </div>
 
         <div className="min-w-0 space-y-6">
-          {lab.locked ? (
-            <ProCard t={t} locale={locale} />
-          ) : (
             <>
               <section aria-label={t.editorLabel(lab.mode)} className="border border-border bg-card">
                 <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
@@ -221,9 +224,9 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
               <ResultPanel lab={lab} state={state} now={now} t={t} locale={locale} />
               {(lab.passed || (state.status === "done" && state.run.solutionUnlocked)) && <Solution slug={lab.slug} t={t} />}
             </>
-          )}
         </div>
       </div>
+      )}
     </Frame>
   );
 }

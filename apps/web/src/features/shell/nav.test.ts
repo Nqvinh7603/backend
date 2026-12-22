@@ -51,66 +51,71 @@ describe("admin group of the main sidebar", () => {
   });
 });
 
-describe("main group", () => {
-  it("Resources sits in the learning group right after Exercises, public, with /en link", () => {
-    const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.map((item) => item.key)).toEqual(["today", "roadmap", "posts", "interview", "notebook", "level-test", "simulations", "exercises", "resources", "vocab"]);
-    expect(main.items.find((item) => item.key === "resources")).toMatchObject({ label: "Kho tài nguyên", href: "/resources/" });
-    expect(main.items.find((item) => item.key === "resources")?.requiresAuth).toBeUndefined();
+const MAIN = ["roadmap", "interview", "posts", "exercises", "level-test", "pro"];
+const itemsOf = (key: "main" | "mine") => groups.find((group) => group.key === key)!.items;
+
+describe("main group: six entries (22/12/2026)", () => {
+  it("Given a guest or a member, Then the same six entries in this order, with labels and links in both languages", () => {
+    expect(itemsOf("main").map((item) => [item.key, item.label, item.href])).toEqual([
+      ["roadmap", "Lộ trình", "/roadmap/"],
+      ["interview", "Phỏng vấn", "/interview/"],
+      ["posts", "Bài viết", "/posts/"],
+      ["exercises", "Luyện tập", "/practice/"],
+      ["level-test", "Kiểm tra trình độ", "/level-test/"],
+      ["pro", "Gói Pro", "/pro/"],
+    ]);
+    expect(itemsOf("main").some((item) => item.requiresAuth)).toBe(false);
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
-    expect(en.items.find((item) => item.key === "resources")).toMatchObject({ label: "Resources", href: "/en/resources/" });
+    expect(en.items.map((item) => item.key)).toEqual(MAIN);
+    expect(en.items[3]).toMatchObject({ label: "Practice", href: "/en/practice/" });
   });
 
-  it("Given /resources/, Then Resources lights up", () => {
-    expect(activeKey(groups, "/resources/")).toBe("resources");
+  it("Given a phone, Then the bottom bar has four entries and leaves room for More", () => {
+    expect(itemsOf("main").filter((item) => item.inBottomBar).map((item) => item.key)).toEqual(["roadmap", "interview", "posts", "exercises"]);
+    expect(itemsOf("mine").some((item) => item.inBottomBar)).toBe(false);
   });
 
-  it("Level test is a public main item right after Interview, lit on its share pages too", () => {
-    const main = groups.find((group) => group.key === "main")!;
-    expect(main.items.find((item) => item.key === "level-test")).toMatchObject({ label: "Kiểm tra trình độ", href: "/level-test/" });
-    expect(main.items.find((item) => item.key === "level-test")?.requiresAuth).toBeUndefined();
-    expect(activeKey(groups, "/level-test/r/abc234xyz9kq/")).toBe("level-test");
-    const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
-    expect(en.items.find((item) => item.key === "level-test")).toMatchObject({ label: "Level test", href: "/en/level-test/" });
+  it.each([
+    ["/interview/quiz/", "interview"],
+    ["/interview/ai/", "interview"],
+    ["/notebooks/java-core/", "posts"],
+    ["/vocab/phrases/", "posts"],
+    ["/book/database/", "posts"],
+    ["/tags/kafka/", "posts"],
+    ["/practice/", "exercises"],
+    ["/practice/sql/", "exercises"],
+    ["/practice/sample/review-pr/", "exercises"],
+    ["/project/", "exercises"],
+    ["/architecture/cache-aside/", "exercises"],
+    ["/review-pr/order-list-endpoint/", "exercises"],
+    ["/incident-labs/checkout-pool-exhaustion/", "exercises"],
+    ["/aws-labs/s3-versioning/", "exercises"],
+    ["/thu-thach/", "exercises"],
+    ["/level-test/r/abc234xyz9kq/", "level-test"],
+    ["/pro/", "pro"],
+    ["/me/pro/", "pro"],
+  ])("Given %s, which has no entry of its own, Then %s lights up", (path, key) => {
+    expect(activeKey(groups, path)).toBe(key);
   });
-});
 
-describe("notebook item", () => {
-  it("Given the notebook flag, Then Notebook shows right after Interview; otherwise it is hidden (reviewPr alone no longer opens it)", () => {
-    const item = groups.find((group) => group.key === "main")!.items.find((entry) => entry.key === "notebook")!;
-    expect(item).toMatchObject({ label: "Sổ tay", href: "/notebooks/", feature: "notebook" });
-    expect(canSee(item, [], { notebook: true })).toBe(true);
-    expect(canSee(item, [], { reviewPr: true })).toBe(false);
-    expect(canSee(item, [], {})).toBe(false);
-    expect(canSee(item, ["content.manage"], { levelTest: true })).toBe(false);
-    expect(activeKey(groups, "/notebooks/java-core/")).toBe("notebook");
+  it.each(["/", "/resources/", "/contribute/", "/leaderboard/", "/me/invite/", "/me/ide/"])("Given %s, reached from the footer, the logo or the account menu, Then no entry lights up", (path) => {
+    expect(activeKey(groups, path)).toBeUndefined();
   });
 });
 
 describe("mine group", () => {
-  it("My boards sits after Saved, members only, with /en link", () => {
-    const mine = groups.find((group) => group.key === "mine")!;
-    expect(mine.items.map((item) => item.key)).toEqual(["progress", "plan", "saved", "boards", "projects", "invite", "contributions", "leaderboard"]);
-    expect(mine.items.find((item) => item.key === "contributions")).toMatchObject({ label: "Đóng góp", href: "/me/contributions/", requiresAuth: true });
-    expect(mine.items.find((item) => item.key === "projects")).toMatchObject({ label: "Dự án của tôi", href: "/me/projects/", requiresAuth: true });
-    expect(mine.items.find((item) => item.key === "boards")).toMatchObject({ label: "Bảng của tôi", href: "/me/boards/", requiresAuth: true });
+  it("Given a member, Then only their own things, each behind sign-in", () => {
+    expect(itemsOf("mine").map((item) => item.key)).toEqual(["progress", "plan", "saved", "boards", "projects"]);
+    expect(itemsOf("mine").every((item) => item.requiresAuth)).toBe(true);
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "mine")!;
     expect(en.items.find((item) => item.key === "boards")).toMatchObject({ label: "My boards", href: "/en/me/boards/" });
   });
 
-  it("Given a board page, Then My boards lights up, not Progress", () => {
-    expect(activeKey(groups, "/me/boards/")).toBe("boards");
+  it("Given a board or dossier page, Then its own item lights up, not Progress or Practice", () => {
     expect(activeKey(groups, "/me/boards/42/")).toBe("boards");
     expect(activeKey(groups, "/me/projects/7/questions/")).toBe("projects");
-    // Bản thử cho khách không làm sáng "Bài tập" (/project) chỉ vì trùng tiền tố chữ.
+    // "/project" (Luyện tập) không khớp "/projects/try/" chỉ vì trùng tiền tố chữ.
     expect(activeKey(groups, "/projects/try/")).toBe("projects");
-    expect(activeKey(groups, "/project/")).not.toBe("projects");
-  });
-
-  it("Given the contributor pages, Then Contributions lights up", () => {
-    expect(activeKey(groups, "/me/contributions/")).toBe("contributions");
-    expect(activeKey(groups, "/me/contributions/new/")).toBe("contributions");
-    expect(activeKey(groups, "/contribute/")).toBe("contributions");
   });
 });
 
@@ -129,13 +134,11 @@ describe("activeKey", () => {
 
   it("Other routes keep their own item", () => {
     expect(activeKey(groups, "/me/saved/")).toBe("saved");
-    expect(activeKey(groups, "/")).toBe("today");
   });
 
   it("Given /me sub-pages without their own item, Then Progress lights only on /me itself", () => {
     expect(activeKey(groups, "/me/")).toBe("progress");
     expect(activeKey(groups, "/me")).toBe("progress");
-    expect(activeKey(groups, "/me/pro/")).toBeUndefined();
     expect(activeKey(groups, "/me/ide/")).toBeUndefined();
   });
 });
@@ -160,31 +163,6 @@ describe("roadmap entry", () => {
   });
 });
 
-describe("unreleased features", () => {
-  it("Given Review PR (a tab inside Exercises), Then the sidebar has no item of its own and its pages light up Exercises", () => {
-    const items = groups.flatMap((group) => group.items);
-    expect(items.some((item) => item.href.includes("/review-pr"))).toBe(false);
-    expect(activeKey(groups, "/review-pr/order-list-endpoint/")).toBe("exercises");
-    expect(activeKey(groups, "/project/")).toBe("exercises");
-  });
-
-  it("Given Incident labs (a tab inside Exercises since 11/12/2026), Then the sidebar has no item of its own and its pages light up Exercises", () => {
-    for (const locale of ["vi", "en"] as const) {
-      const items = navGroups(locale, getStrings(locale).web.menu).flatMap((group) => group.items);
-      expect(items.some((item) => item.key === "incident-labs" || item.href.includes("/incident-labs"))).toBe(false);
-    }
-    expect(activeKey(groups, "/incident-labs/checkout-pool-exhaustion/")).toBe("exercises");
-    expect(activeKey(groups, "/incident-labs/")).toBe("exercises");
-  });
-
-  it("Given an old API menu that still lists incident-labs, When the sidebar is built, Then that row does not reuse Exercises' highlight", () => {
-    const fromApi = groupsFromMenu("vi", getStrings("vi").web.menu, [
-      { key: "exercises", group: "main", labelVi: "Bài tập", labelEn: "Exercises", path: "/project/", icon: "code", audience: "EVERYONE" },
-    ]);
-    expect(activeKey(fromApi, "/incident-labs/checkout-pool-exhaustion/")).toBe("exercises");
-  });
-});
-
 describe("menu from the API", () => {
   const api: MenuApiItem[] = [
     { key: "interview", group: "main", labelVi: "Phỏng vấn", labelEn: "Interview", path: "/interview/", icon: "messages-square", audience: "EVERYONE" },
@@ -197,9 +175,24 @@ describe("menu from the API", () => {
   it("Given the API order and labels, Then the sidebar follows them and keeps how each item lights up", () => {
     const main = fromApi.find((group) => group.key === "main")!;
     expect(main.items.map((item) => item.key)).toEqual(["interview", "today", "level-test"]);
-    expect(main.items[1]).toMatchObject({ label: "Hôm nay", href: "/", badge: "NEW", inBottomBar: true });
+    expect(main.items[1]).toMatchObject({ label: "Hôm nay", href: "/", badge: "NEW" });
     expect(activeKey(fromApi, "/review/")).toBe("interview");
     expect(fromApi.find((group) => group.key === "mine")!.items[0]).toMatchObject({ label: "Bảng", requiresAuth: true });
+  });
+
+  it("Given an admin shows Notebooks again, Then its pages light up that item instead of Posts", () => {
+    const shown = groupsFromMenu("vi", getStrings("vi").web.menu, [
+      { key: "posts", group: "main", labelVi: "Bài viết", labelEn: "Posts", path: "/posts/", icon: "library-big", audience: "EVERYONE" },
+      { key: "notebook", group: "main", labelVi: "Sổ tay", labelEn: "Notebooks", path: "/notebooks/", icon: "notebook-pen", audience: "EVERYONE", flag: "notebook" },
+    ]);
+    expect(activeKey(shown, "/notebooks/java-core/")).toBe("notebook");
+    expect(activeKey(shown, "/vocab/")).toBe("posts");
+  });
+
+  it("Given the menu before V88 (web deployed first), Then Practice keeps the row's label and link and still lights up", () => {
+    const old = groupsFromMenu("vi", getStrings("vi").web.menu, [{ key: "exercises", group: "main", labelVi: "Bài tập", labelEn: "Exercises", path: "/project/", icon: "code", audience: "EVERYONE" }]);
+    expect(old[0].items[0]).toMatchObject({ label: "Bài tập", href: "/project/" });
+    expect(activeKey(old, "/practice/")).toBe("exercises");
   });
 
   it("Given English, Then English labels and /en links", () => {

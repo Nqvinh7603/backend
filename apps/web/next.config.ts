@@ -79,11 +79,6 @@ const nextConfig: NextConfig = {
       { source: "/en/review/:path*", destination: "/en/interview/review/", permanent: true },
       // Lộ trình là trang riêng /roadmap/ (06/12/2026): /interview/roadmap/ cũ 308 về đây, #chặng đi theo.
       ...LEGACY_ROADMAP_REDIRECTS,
-      // Luyện code không có trang danh sách riêng: danh sách nằm ở đầu Bài tập.
-      { source: "/practice", destination: "/project/#practice", permanent: false },
-      { source: "/practice/", destination: "/project/#practice", permanent: false },
-      { source: "/en/practice", destination: "/en/project/#practice", permanent: false },
-      { source: "/en/practice/", destination: "/en/project/#practice", permanent: false },
       // Link cũ / gõ nhầm tới Luyện SQL: danh sách SQL nằm ở tab SQL của Bài tập.
       { source: "/sql-practice", destination: "/project/?track=sql#practice", permanent: false },
       { source: "/sql-practice/", destination: "/project/?track=sql#practice", permanent: false },

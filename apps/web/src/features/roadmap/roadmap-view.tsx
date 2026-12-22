@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { MemberLink } from "@/features/access/member-link";
-import { useCurrentUser } from "@/features/auth/current-user";
 import { isLearned } from "@/features/interview/deck";
 import { stepTally, stepWindow, studyProgress, type StageTally, type StudyProgress, type StudyStage, type StudyStep } from "@/features/interview/study-path";
 import { questionCardId } from "@/features/progress/question-ids";
@@ -28,7 +27,6 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
   const text = roadmapStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
-  const { user, isLoading } = useCurrentUser();
   const hash = useSyncExternalStore(subscribeHash, readHash, () => "");
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
@@ -40,7 +38,7 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
 
   return (
     <>
-      <ContinueCard locale={locale} text={text} stages={stages} progress={progress} isGuest={isHydrated && !isLoading && !user} />
+      <ContinueCard locale={locale} text={text} stages={stages} progress={progress} />
       <ol aria-label={text.path} className="mt-8">
         {stages.map((stage, index) => (
           <StageItem
@@ -64,7 +62,7 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
 }
 
 // Thẻ Tiếp tục: một việc, một nút. Chưa học câu nào: bước đầu của chặng 1. Học hết: sang Ôn lại.
-function ContinueCard({ locale, text, stages, progress, isGuest }: { locale: Locale; text: Text; stages: StudyStage[]; progress: StudyProgress; isGuest: boolean }) {
+function ContinueCard({ locale, text, stages, progress }: { locale: Locale; text: Text; stages: StudyStage[]; progress: StudyProgress }) {
   const next = progress.next;
   const hasStarted = progress.learned > 0;
   const stageTitle = next ? (stages.find((stage) => stage.id === next.stageId)?.title ?? "") : "";
@@ -80,14 +78,13 @@ function ContinueCard({ locale, text, stages, progress, isGuest }: { locale: Loc
           {next && hasStarted && <span aria-hidden="true">·</span>}
           {hasStarted && <span>{text.learnedSummary(progress.learned, progress.total)}</span>}
         </p>
-        {isGuest && (
-          <p className="mt-2 text-meta text-muted-foreground">
-            {text.guest}{" "}
-            <a href={signupHref} className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
-              {text.guestAction}
-            </a>
-          </p>
-        )}
+        {/* Có sẵn trong HTML tĩnh và ẩn với thành viên trước khi vẽ: trước đây hiện sau /api/me nên đẩy cả lộ trình xuống 24px. */}
+        <p className="guest-only mt-2 text-meta text-muted-foreground">
+          {text.guest}{" "}
+          <a href={signupHref} className="font-medium text-foreground underline underline-offset-4 hover:text-primary">
+            {text.guestAction}
+          </a>
+        </p>
       </div>
       <Button asChild size="lg" className="h-12 w-full gap-3 px-6 md:w-auto">
         <MemberLink href={href}>

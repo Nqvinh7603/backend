@@ -33,18 +33,17 @@ const MOCK_PLANS = [
 
 const menuItem = (key, group, labelVi, labelEn, path, icon) => ({ key, group, labelVi, labelEn, path, icon, badge: null, audience: "ALL", flag: null });
 export const GUEST_MENU = [
-  menuItem("today", "main", "Hôm nay", "Today", "/", "sun"),
   menuItem("roadmap", "main", "Lộ trình", "Roadmap", "/roadmap/", "map"),
-  menuItem("posts", "main", "Bài viết", "Posts", "/posts/", "library-big"),
   menuItem("interview", "main", "Phỏng vấn", "Interview", "/interview/", "messages-square"),
-  menuItem("notebook", "main", "Sổ tay", "Notebooks", "/notebooks/", "notebook-pen"),
+  menuItem("posts", "main", "Bài viết", "Posts", "/posts/", "library-big"),
+  menuItem("exercises", "main", "Luyện tập", "Practice", "/practice/", "code"),
   menuItem("level-test", "main", "Kiểm tra trình độ", "Level test", "/level-test/", "gauge"),
-  menuItem("simulations", "main", "Mô phỏng", "Simulations", "/architecture/", "network"),
-  menuItem("exercises", "main", "Bài tập", "Exercises", "/project/", "code-2"),
-  menuItem("resources", "main", "Kho tài nguyên", "Resources", "/resources/", "book-marked"),
+  menuItem("pro", "main", "Gói Pro", "Pro plans", "/pro/", "crown"),
   menuItem("progress", "mine", "Tiến độ", "Progress", "/me/", "trending-up"),
+  menuItem("plan", "mine", "Lộ trình ôn", "Prep plan", "/me/plan/", "calendar-check"),
   menuItem("saved", "mine", "Đã lưu", "Saved", "/me/saved/", "bookmark"),
-  menuItem("leaderboard", "mine", "Bảng xếp hạng", "Leaderboard", "/leaderboard/", "trophy"),
+  menuItem("boards", "mine", "Bảng của tôi", "My boards", "/me/boards/", "square-kanban"),
+  menuItem("projects", "mine", "Dự án của tôi", "My projects", "/me/projects/", "folder-git"),
 ];
 
 const port = Number(process.argv[2] ?? process.env.MOCK_API_PORT ?? 4790);
