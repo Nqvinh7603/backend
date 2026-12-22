@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { localePath } from "@/lib/i18n";
+import { AI_ANSWERS_PER_DAY } from "@/features/pro/limits";
 import { tryGradingHref } from "./hero";
 import { todayStrings } from "./strings";
 
@@ -19,6 +20,11 @@ describe("home hero", () => {
     expect(todayStrings("vi").strip.notebook("19.000đ")).toEqual(["Sổ tay", "từ 19.000đ"]);
     expect(todayStrings("vi").strip.notebook(null)).toEqual(["Sổ tay", "theo chủ đề"]);
     expect(todayStrings("en").strip.notebook(null)[1]).not.toMatch(/\d/);
+  });
+
+  it("given the free daily quota, when rendering the sample grading, then it shows that quota and not the Max one", () => {
+    expect(todayStrings("vi").sheet.quota(AI_ANSWERS_PER_DAY.free)).toBe("còn 1/2 lượt hôm nay");
+    expect(todayStrings("en").sheet.quota(AI_ANSWERS_PER_DAY.free)).toBe("1 of 2 left today");
   });
 
   it("given both locales, when reading the sample grading, then it has covered and missing lines and a follow-up question", () => {

@@ -375,6 +375,10 @@ html[data-banner-audience="MAX"] [data-site-banner][data-for~="MAX"] { display: 
 html[data-banner-audience="FREE"] .member-reserve,
 html[data-banner-audience="PRO"] .member-reserve,
 html[data-banner-audience="MAX"] .member-reserve { display: block; }
+/* Bản cho khách của một chỗ có hai bản (features/auth/audience.tsx): ẩn với người lần trước là thành viên. */
+html[data-banner-audience="FREE"] .guest-only,
+html[data-banner-audience="PRO"] .guest-only,
+html[data-banner-audience="MAX"] .guest-only { display: none; }
 .today-plan-reserve { display: none; }
 html[data-today-plan] .today-plan-reserve { display: block; }
 /* Nhóm Quản trị: mở thì đủ các mục, thu gọn thì chỉ một icon Quản trị (menu trượt không bao giờ thu gọn nên luôn đủ mục). */

@@ -11,13 +11,15 @@ import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { parseDeals, runningDeals, withDeals, type AutoDeal, type DealPlan } from "./auto-deal";
 import { paidThisWeekLine } from "./checkout-hints";
+import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
-import { discountLine, maxPlansOnly } from "./max";
+import { discountLine, formatDeadline, maxPlansOnly } from "./max";
 import { DEFAULT_TRIAL_PER_DAY } from "./upsell";
 import { proofItems, trustStrings, WEEK_PLAN } from "./trust";
 import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan, type SiteProof } from "./types";
@@ -37,8 +39,6 @@ type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 // Số bài Max mở thêm, đếm từ nội dung API đang phục vụ (apps/api/src/main/resources/review-pr, incident-labs);
 // plans-compare.test.ts đếm lại thư mục để số trên thẻ không lệch khi thêm bài.
 export const MAX_CONTENT = { reviewPr: 30, incidentLabs: 5 } as const;
-// Số câu AI chấm mỗi ngày theo tầng (mặc định app.ai.answers-per-day trong application.yml của API).
-export const AI_ANSWERS_PER_DAY = { free: 2, pro: 10, max: 30 } as const;
 const AI = AI_ANSWERS_PER_DAY;
 // Giới hạn mỗi ngày của Pro và Max (mặc định PRO_DAILY_LIMIT, CODE_RUNS_PER_DAY của API; test đối chiếu application.yml).
 export const DAILY_LIMITS = { proAnswers: 60, codeRuns: 200 } as const;
@@ -262,16 +262,19 @@ const CHECKOUT = "/me/pro/";
 
 // Giá đã có sẵn trong HTML (initial, server lấy từ API, làm mới 5 phút một lần); trình duyệt chỉ hỏi lại để số suất ưu đãi
 // còn lại là số mới nhất. Server không lấy được giá (initial null) thì trình duyệt tải như cũ; lỗi thì giữ giá đang có.
+// deals: giá server tự áp khi tạo đơn (features/pro/auto-deal.ts), gộp vào gói; hết giờ thì tự biến mất dù trang đang mở.
 // paidThisWeek: số người đã trả Pro 7 ngày qua (API, null khi dưới 3); chỉ có sau lần hỏi của trình duyệt.
-function usePlans(locale: Locale, initial: ProPlan[] | null) {
+function usePlans(locale: Locale, initial: ProPlan[] | null, initialDeals: AutoDeal[]) {
   const [plans, setPlans] = useState<ProPlan[] | null>(initial);
+  const [deals, setDeals] = useState<AutoDeal[]>(initialDeals);
   const [paidThisWeek, setPaidThisWeek] = useState<number | null>(null);
   useEffect(() => {
     let isCancelled = false;
-    api<{ plans: ProPlan[]; paidThisWeek?: number | null }>(`/pro/plans?locale=${locale}`)
+    api<{ plans: ProPlan[]; deals?: unknown; paidThisWeek?: number | null }>(`/pro/plans?locale=${locale}`)
       .then((value) => {
         if (isCancelled) return;
         setPlans(value.plans);
+        setDeals(parseDeals(value.deals));
         setPaidThisWeek(value.paidThisWeek ?? null);
       })
       .catch(() => !isCancelled && setPlans((previous) => previous ?? []));
@@ -279,7 +282,20 @@ function usePlans(locale: Locale, initial: ProPlan[] | null) {
       isCancelled = true;
     };
   }, [locale]);
-  return { plans, paidThisWeek };
+  // HTML có thể cũ vài phút: bỏ ưu đãi đã hết ngay khi trang chạy, rồi hẹn giờ cho lúc ưu đãi gần nhất kết thúc.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drop = () => {
+      const now = Date.now();
+      const running = runningDeals(deals, now);
+      if (running.length < deals.length) return setDeals(running);
+      const next = Math.min(...running.flatMap((deal) => (deal.endsAt ? [Date.parse(deal.endsAt) - now] : [])));
+      if (Number.isFinite(next)) timer = setTimeout(drop, Math.min(next, 86_400_000));
+    };
+    drop();
+    return () => clearTimeout(timer);
+  }, [deals]);
+  return { plans: plans && withDeals(plans, deals), paidThisWeek };
 }
 
 // Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm "Thực chiến" chỉ có khi có Max.
@@ -302,12 +318,12 @@ function lengthLabel(locale: Locale, plan: ProPlan, lifetime: string) {
   return isDayPlan(plan) ? text.perDays(plan.days!) : text.perMonths(plan.months);
 }
 
-// Giá in to và một dòng ưu đãi (nếu có, lấy ưu đãi thật đầu tiên): không lặp lại ở từng gói.
-function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: ProPlan[]; from: string; perMonth: string }) {
+// Giá in to và một dòng ưu đãi (nếu có, lấy ưu đãi thật đầu tiên): không lặp lại ở từng gói. Giá tự áp (deal) thì ghi ngay ở dòng gói.
+function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: DealPlan[]; from: string; perMonth: string }) {
   const text = proStrings(locale);
   const monthly = fromPerMonth(plans);
   const cheapest = [...plans].sort((a, b) => effectivePrice(a).price - effectivePrice(b).price)[0];
-  const promo = plans.map((plan) => ({ plan, price: effectivePrice(plan) })).find((item) => item.price.isPromo);
+  const promo = plans.map((plan) => ({ plan, price: effectivePrice(plan) })).find((item) => item.price.isPromo && !item.plan.deal);
   const maxDeal = plans.find((plan) => plan.maxDiscount && effectivePrice(plan).price === plan.maxDiscount.priceVnd);
   return (
     <div>
@@ -333,9 +349,11 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: Pr
   );
 }
 
+const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
+
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
 // (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả màu tầng + nhãn "Thử trước".
-function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: ProPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
+function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: DealPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
   const text = proStrings(locale);
   return (
     <ul aria-label={label} className="divide-y divide-border border-y border-border">
@@ -343,7 +361,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
         const price = effectivePrice(plan);
         const isTry = plan.code === tryCode;
         return (
-          <li key={plan.code} className={cn("flex min-h-10 items-center justify-between gap-3 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--tier)_12%,transparent)] px-2")}>
+          <li key={plan.code} className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--tier)_12%,transparent)] px-2")}>
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
@@ -353,6 +371,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
               {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
               <span className="text-ui font-semibold text-foreground">{formatVnd(price.price)}</span>
             </span>
+            {plan.deal?.endsAt && <span className="basis-full text-right text-meta font-semibold text-primary tabular-nums">{dealUntil(locale, plan.deal.endsAt)}</span>}
           </li>
         );
       })}
@@ -368,19 +387,19 @@ const TIER_COLOR: Record<Tier, string> = { free: "var(--success)", pro: "var(--p
 const TIER_ICON: Record<Tier, LucideIcon> = { free: BookOpen, pro: LockKeyholeOpen, max: Swords };
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
-export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; proof?: SiteProof | null; samples?: ProSample[] }) {
+export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[] }) {
   const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
   const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
-  const { plans, paidThisWeek } = usePlans(locale, initialPlans);
+  const { plans, paidThisWeek } = usePlans(locale, initialPlans, initialDeals);
   const proof = paidThisWeekLine(paidThisWeek, locale);
   const current: Tier | null = isLoading || !user ? null : isProUser(user) ? "pro" : "free";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
   const isGuest = !user;
-  const all = plans ? [...plans].sort(planOrder) : [];
-  const tierPlans: Record<Tier, ProPlan[]> = { free: [], pro: proPlansOnly(all), max: maxPlansOnly(all) };
+  const all: DealPlan[] = plans ? [...plans].sort(planOrder) : [];
+  const tierPlans: Record<Tier, DealPlan[]> = { free: [], pro: proPlansOnly(all), max: maxPlansOnly(all) };
   const hasMax = tierPlans.max.length > 0;
   const tiers: Tier[] = hasMax ? ["free", "pro", "max"] : ["free", "pro"];
   const groups = compareGroups(t.groups, t.maxGroup, hasMax);
