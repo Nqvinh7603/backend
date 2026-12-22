@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, ChevronsUpDown, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsUpDown, SlidersHorizontal, X } from "lucide-react";
 import { Popover as PopoverPrimitive } from "radix-ui";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadio
 import { SearchInput } from "@/components/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { TableCell, TableRow } from "@/components/ui/table";
+import { TableCell, TableHead, TableRow } from "@/components/ui/table";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { adminStrings } from "./strings";
@@ -46,6 +46,20 @@ export function ToolbarSearch({ locale, id, className, ...props }: ComponentProp
         </kbd>
       )}
     </div>
+  );
+}
+
+// --- Đầu cột bấm được để sắp xếp. direction = null khi bảng đang theo cột khác (mũi tên mờ, giữ chỗ để cột không nhảy).
+
+export function SortableHead({ label, direction, onSort, align = "left", className }: { label: string; direction: "asc" | "desc" | null; onSort: () => void; align?: "left" | "right"; className?: string }) {
+  const Icon = direction === "asc" ? ArrowUp : direction === "desc" ? ArrowDown : ArrowUpDown;
+  return (
+    <TableHead aria-sort={direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none"} className={cn(align === "right" && "text-right", className)}>
+      <button type="button" onClick={onSort} className={cn("inline-flex h-10 cursor-pointer items-center gap-1 outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline", direction && "text-foreground")}>
+        {label}
+        <Icon aria-hidden className={cn("size-3.5 shrink-0", !direction && "opacity-50")} />
+      </button>
+    </TableHead>
   );
 }
 

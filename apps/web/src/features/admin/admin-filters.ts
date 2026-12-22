@@ -5,7 +5,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_DEFAULTS, pagingQuery, readPageSize, readPaging
 
 type Params = { get(name: string): string | null };
 
-// --- Người dùng: ?q=&plan=&source=&consent=&role=&activity=&page=&size=&user=
+// --- Người dùng: ?q=&plan=&source=&consent=&role=&activity=&sort=&page=&size=&user=
 
 // Gói (16/12/2026, chủ dự án: "có nhiều gói Pro, Max với cả plan khác nhau"): active = có gói (Pro hoặc Max); max / pro =
 // gói đang chạy hôm nay (Pro còn dư nằm chờ sau Max nên người đang dùng Max chỉ ở max); lifetime = gói không hết hạn;
@@ -20,6 +20,11 @@ export const CONSENT_FILTERS = ["all", "yes", "no"] as const;
 // online = chỉ người có nhịp "đang online" trong 2 phút, nhịp mới nhất trước (API sắp xếp).
 export const ACTIVITY_FILTERS = ["all", "online"] as const;
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number];
+// Cột bấm được để sắp xếp (22/12/2026). Không có ?sort= thì API theo mặc định: tài khoản mới nhất trước, hoặc vừa hoạt động
+// trước khi lọc online.
+export const PEOPLE_SORTS = ["joined_desc", "joined_asc", "active_desc", "active_asc", "learned_desc", "learned_asc"] as const;
+export type PeopleSort = (typeof PEOPLE_SORTS)[number];
+export type PeopleSortColumn = "joined" | "active" | "learned";
 export type PlanFilter = (typeof PLAN_FILTERS)[number];
 export type SourceFilter = (typeof SOURCE_FILTERS)[number];
 export type ConsentFilter = (typeof CONSENT_FILTERS)[number];
@@ -28,7 +33,7 @@ export const STAFF_ROLE = "staff";
 export const PEOPLE_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export const PEOPLE_DEFAULTS = { plan: "all", source: "all", consent: "all", role: "all", activity: "all", page: "1" };
 
-export type PeopleView = { query: string; plan: PlanFilter; source: SourceFilter; consent: ConsentFilter; role: string; activity?: ActivityFilter; size: PageSize; page: number };
+export type PeopleView = { query: string; plan: PlanFilter; source: SourceFilter; consent: ConsentFilter; role: string; activity?: ActivityFilter; sort?: PeopleSort | null; size: PageSize; page: number };
 
 export function readPeopleView(params: Params): PeopleView {
   const size = readPageSize(params, PEOPLE_PAGE_SIZE);
@@ -40,6 +45,7 @@ export function readPeopleView(params: Params): PeopleView {
     consent: readEnum(params, "consent", CONSENT_FILTERS, "all"),
     role: params.get("role")?.trim() || "all",
     activity: readEnum(params, "activity", ACTIVITY_FILTERS, "all"),
+    sort: PEOPLE_SORTS.find((value) => value === params.get("sort")) ?? null,
     size,
     page: readTablePage(params, size),
   };
@@ -49,7 +55,7 @@ function legacySource(plan: string | null): SourceFilter {
   return plan === "paid" || plan === "gifted" ? plan : "all";
 }
 
-// Query của GET /api/admin/people: offset theo trang (‹ 1 2 3 ›), mới nhất trước.
+// Query của GET /api/admin/people: offset theo trang (‹ 1 2 3 ›).
 export function peopleRequest(view: PeopleView): URLSearchParams {
   const request = new URLSearchParams();
   if (view.query.trim()) request.set("query", view.query.trim());
@@ -59,10 +65,21 @@ export function peopleRequest(view: PeopleView): URLSearchParams {
   if (view.role === STAFF_ROLE) request.set("filter", "admins");
   else if (view.role !== "all") request.set("role", view.role);
   if (view.activity === "online") request.set("online", "true");
+  if (view.sort) request.set("sort", view.sort);
   const size = view.size === "all" ? 1000 : view.size;
   request.set("size", String(size));
   if (view.size !== "all") request.set("offset", String((view.page - 1) * size));
   return request;
+}
+
+// Thứ tự bảng đang theo, kể cả khi URL không ghi, để mũi tên ở đầu cột luôn đúng.
+export function currentPeopleSort(view: Pick<PeopleView, "sort" | "activity">): PeopleSort {
+  return view.sort ?? (view.activity === "online" ? "active_desc" : "joined_desc");
+}
+
+// Bấm một cột: lần đầu nhiều nhất / mới nhất trước, bấm lại thì đảo chiều.
+export function nextPeopleSort(current: PeopleSort, column: PeopleSortColumn): PeopleSort {
+  return current === `${column}_desc` ? `${column}_asc` : `${column}_desc`;
 }
 
 // --- Đơn hàng: ?kind=&status=&q=&noise=

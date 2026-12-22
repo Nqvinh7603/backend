@@ -6,6 +6,7 @@ import com.vinhnq.api.admin.domain.PeopleCounts;
 import com.vinhnq.api.admin.domain.PeopleFilter;
 import com.vinhnq.api.admin.domain.PeopleQuery;
 import com.vinhnq.api.admin.domain.PeopleQuery.PeopleSearch;
+import com.vinhnq.api.admin.domain.PeopleSort;
 import com.vinhnq.api.admin.domain.PeoplePage;
 import com.vinhnq.api.admin.domain.Person;
 import com.vinhnq.api.admin.domain.PersonDetail;
@@ -43,7 +44,8 @@ class AdminPeopleController {
 	 * filter; {@code counts} has every tab for the same search. {@code plan} (pro = any live plan, max, pro_tier,
 	 * lifetime, notebook, free; paid / gifted for old links), {@code source} (paid, gifted, earned) and {@code consent}
 	 * (yes, no) narrow the search like {@code role}, so they scope the counts too. {@code online=true} keeps people with a
-	 * heartbeat in the last 2 minutes, most recent first (page with {@code offset}).
+	 * heartbeat in the last 2 minutes, most recent first (page with {@code offset}). {@code sort}
+	 * (joined, active or learned + _desc / _asc) orders by a column; it pages with {@code offset} only, so a cursor is a 400.
 	 */
 	@GetMapping("/api/admin/people")
 	@PreAuthorize("hasAuthority('PERM_users.read')")
@@ -51,10 +53,14 @@ class AdminPeopleController {
 			@RequestParam(required = false) String role, @RequestParam(required = false) String status,
 			@RequestParam(required = false) String plan, @RequestParam(required = false) String consent,
 			@RequestParam(required = false) String source, @RequestParam(defaultValue = "false") boolean online,
-			@RequestParam(required = false) String cursor, @RequestParam(defaultValue = "0") @Min(0) int offset,
+			@RequestParam(required = false) String sort, @RequestParam(required = false) String cursor, @RequestParam(defaultValue = "0") @Min(0) int offset,
 			@RequestParam(defaultValue = "200") @Min(1) @Max(1000) int size) {
+		PeopleSort order = sort(sort);
+		if (order != null && cursor != null && !cursor.isBlank()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A sorted list pages with offset");
+		}
 		PeoplePage page = people.page(new PeopleQuery(new PeopleSearch(query, roleKey(role),
-				status(status), plan(plan), consent(consent), online, source(source)), PeopleFilter.parse(filter), afterId(cursor), offset, size));
+				status(status), plan(plan), consent(consent), online, source(source)), PeopleFilter.parse(filter), order, afterId(cursor), offset, size));
 		return new PeopleResponse(page.items(), page.nextAfterId() == null ? null : page.nextAfterId().toString(),
 				page.total(), page.counts());
 	}
@@ -115,6 +121,15 @@ class AdminPeopleController {
 			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid plan");
 		}
 		return value;
+	}
+
+	/** See {@link PeopleSort}; blank = default order, anything else is a 400. */
+	private static PeopleSort sort(String sort) {
+		if (sort == null || sort.isBlank()) {
+			return null;
+		}
+		return PeopleSort.parse(sort)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid sort"));
 	}
 
 	/** yes or no; blank = both, anything else is a 400. */

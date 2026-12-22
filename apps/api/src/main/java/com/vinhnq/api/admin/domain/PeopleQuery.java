@@ -1,12 +1,13 @@
 package com.vinhnq.api.admin.domain;
 
 /**
- * One page of the people table, newest account first. {@code afterId} (keyset, from {@code next}) wins over
- * {@code offset} (a numbered page).
+ * One page of the people table. {@code afterId} (keyset, from {@code next}) wins over {@code offset} (a numbered page)
+ * and only works in the default order.
  *
  * @param search name/email substring, role key and status; they also scope the tab counts
+ * @param sort column order, or null for the default: newest account first, or most recently seen first when online
  */
-public record PeopleQuery(PeopleSearch search, PeopleFilter filter, Long afterId, int offset, int size) {
+public record PeopleQuery(PeopleSearch search, PeopleFilter filter, PeopleSort sort, Long afterId, int offset, int size) {
 
 	/**
 	 * @param query case-insensitive substring of name or email, or null

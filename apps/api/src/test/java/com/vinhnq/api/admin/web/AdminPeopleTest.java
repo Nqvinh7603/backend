@@ -77,6 +77,35 @@ class AdminPeopleTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenSort_whenListing_thenOrderedByThatColumn() throws Exception {
+		AppUser seenNow = tagged("seen");
+		AppUser signedInYesterday = tagged("login");
+		AppUser studiedLastWeek = tagged("study");
+		AppUser idle = tagged("idle");
+		jdbc.update("update app_user set last_login_at = now() - interval '30 days' where name like ?", "%" + tag);
+		jdbc.update("update app_user set last_login_at = now() - interval '1 day' where id = ?", signedInYesterday.id());
+		jdbc.update("insert into user_presence (user_id, last_seen_at) values (?, now())", seenNow.id());
+		jdbc.update("""
+				insert into profile_stats (user_id, progress_version, streak, longest_streak, active_days_week,
+				  questions_learned, questions_week, vocab_learned, last_active_day)
+				values (?, 1, 0, 1, 0, 9, 0, 0, current_date - 7)""", studiedLastWeek.id());
+
+		assertThat(ids(list("query=" + tag + "&sort=active_desc")))
+			.containsExactly(seenNow.id(), signedInYesterday.id(), studiedLastWeek.id(), idle.id());
+		assertThat(ids(list("query=" + tag + "&sort=active_asc")))
+			.containsExactly(idle.id(), studiedLastWeek.id(), signedInYesterday.id(), seenNow.id());
+		assertThat(ids(list("query=" + tag + "&sort=learned_desc")).getFirst()).isEqualTo(studiedLastWeek.id());
+		assertThat(ids(list("query=" + tag + "&sort=joined_asc")))
+			.containsExactly(seenNow.id(), signedInYesterday.id(), studiedLastWeek.id(), idle.id());
+		String second = list("query=" + tag + "&sort=active_desc&size=2&offset=2");
+		assertThat(ids(second)).containsExactly(studiedLastWeek.id(), idle.id());
+		assertThat((Object) JsonPath.read(list("query=" + tag + "&sort=active_desc&size=2"), "$.next")).isNull();
+		mvc.perform(get("/api/admin/people?sort=nope").with(signedInAs(owner))).andExpect(status().isBadRequest());
+		mvc.perform(get("/api/admin/people?sort=active_desc&cursor=5").with(signedInAs(owner)))
+			.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	void givenStackedPaidPeriods_whenListing_thenProEndsAtTheLastPeriod() throws Exception {
 		AppUser user = tagged("stacked");
 		pro(user.id(), "PAYMENT", "now() - interval '5 days'", "now() + interval '25 days'", false);

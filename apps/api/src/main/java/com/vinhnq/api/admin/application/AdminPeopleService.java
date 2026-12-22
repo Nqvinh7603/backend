@@ -25,7 +25,8 @@ public class AdminPeopleService {
 		boolean hasMore = rows.size() > query.size();
 		List<Person> items = hasMore ? rows.subList(0, query.size()) : rows;
 		PeopleCounts counts = people.counts(query.search());
-		return new PeoplePage(List.copyOf(items), hasMore ? items.getLast().id() : null, counts.of(query.filter()),
+		boolean hasCursor = hasMore && query.sort() == null;
+		return new PeoplePage(List.copyOf(items), hasCursor ? items.getLast().id() : null, counts.of(query.filter()),
 				counts);
 	}
 

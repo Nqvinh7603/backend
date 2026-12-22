@@ -36,7 +36,7 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 
 ## Tests
 
-- Tests must not depend on today's date, list order or live prices: find items by code/slug, not by index (a `plans[0]` assertion broke when a new plan was added).
+- Tests must not depend on today's date, the hour they run (a reminder test failed every evening after 19:40), list order or live prices: find items by code/slug, not by index (a `plans[0]` assertion broke when a new plan was added).
 - Stub the Claude client in tests; never call the real API in CI.
 - Integration tests share one DB/Redis per JVM: scope data and keys to the test (unique ids/keywords), never assert on global counts or relative rankings across shared tables. Redis tests call `awaitRedis` (cached contexts reconnect when reused).
 
