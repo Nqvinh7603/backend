@@ -10,11 +10,13 @@ import com.vinhnq.api.user.domain.AppUser;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** POST /api/funnel/guest: the quick level test counted for visitors without an account. */
+/** POST /api/funnel/guest: the quick level test and the on-call game counted for visitors without an account. */
 class GuestFunnelTest extends IntegrationTestSupport {
 
 	@Autowired
@@ -99,6 +101,33 @@ class GuestFunnelTest extends IntegrationTestSupport {
 			counted += guests.record("quick_test_shared", "", ip, browser()) ? 1 : 0;
 		}
 		assertThat(counted).isEqualTo(20);
+	}
+
+	/** Given a guest playing the on-call game, when each step is reported twice, then one row per step, detail dropped. */
+	@ParameterizedTest
+	@ValueSource(strings = { "night_shift_started", "night_shift_finished", "night_shift_shared" })
+	void givenGuest_whenPlayingTheNightShift_thenEachStepCountedOnceWithoutDetail(String event) throws Exception {
+		String ip = randomIp();
+		String agent = browser();
+		int before = rows(event);
+		for (int i = 0; i < 2; i++) {
+			mvc.perform(report(event, "middle", ip, agent)).andExpect(status().isNoContent());
+		}
+		assertThat(rows(event)).isEqualTo(before + 1);
+		assertThat(jdbc.queryForObject("select count(*) from funnel_event where event = ? and (detail <> '' or user_id is not null)",
+				Integer.class, event)).isZero();
+	}
+
+	/** Given a member or a bot, when the on-call game is reported, then nothing is counted. */
+	@Test
+	void givenMemberOrBot_whenPlayingTheNightShift_thenNotCounted() throws Exception {
+		AppUser member = existingUser();
+		int before = rows("night_shift_finished");
+		mvc.perform(report("night_shift_finished", "", randomIp(), browser()).with(signedInAs(member)))
+			.andExpect(status().isNoContent());
+		mvc.perform(report("night_shift_finished", "", randomIp(), "facebookexternalhit/1.1"))
+			.andExpect(status().isNoContent());
+		assertThat(rows("night_shift_finished")).isEqualTo(before);
 	}
 
 }
