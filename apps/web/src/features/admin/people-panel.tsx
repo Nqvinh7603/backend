@@ -16,8 +16,8 @@ import { AvatarWithPresence } from "@/features/presence/presence-dot";
 import { presenceLabel, presenceStrings } from "@/features/presence/presence-format";
 import { useSearchField } from "@/lib/use-search-field";
 import { cn } from "@/lib/utils";
-import { ACTIVITY_FILTERS, CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, SOURCE_FILTERS, STAFF_ROLE, peopleRequest, readPeopleView, type ActivityFilter, type ConsentFilter, type PlanFilter, type SourceFilter } from "./admin-filters";
-import { EmptyRow, FilterSelect, SkeletonRows, TablePagination, ToolbarSearch } from "./data-table";
+import { ACTIVITY_FILTERS, CONSENT_FILTERS, PEOPLE_DEFAULTS, PLAN_FILTERS, SOURCE_FILTERS, STAFF_ROLE, currentPeopleSort, nextPeopleSort, peopleRequest, readPeopleView, type ActivityFilter, type ConsentFilter, type PeopleSortColumn, type PlanFilter, type SourceFilter } from "./admin-filters";
+import { EmptyRow, FilterSelect, SkeletonRows, SortableHead, TablePagination, ToolbarSearch } from "./data-table";
 import { ImpersonateDialog } from "./impersonate-dialog";
 import { LoadError } from "./list-states";
 import { formatDay, lastActiveDay, proKind } from "./people-format";
@@ -35,7 +35,7 @@ const COLUMNS = 6;
 
 type Dialog = { kind: "grant"; email: string } | { kind: "views" | "revoke"; user: ProUser } | { kind: "impersonate"; person: { id: number; name?: string | null; email: string } };
 
-// Bảng Người dùng (06/12/2026, phương án A): một bảng, mặc định Tất cả, mới nhất trước, phân trang ‹ 1 2 3 ›. Lọc bằng ô tìm
+// Bảng Người dùng (06/12/2026, phương án A): một bảng, mặc định Tất cả, mới nhất trước (bấm đầu cột để sắp xếp), phân trang ‹ 1 2 3 ›. Lọc bằng ô tìm
 // (tên, email) và ba ô chọn Gói / Nhận email / Vai trò; tab Pro, Nhận email, Quản trị viên cũ thành giá trị của các ô này.
 // Bấm một dòng mở ngăn chi tiết bên phải (?user=<id>). Bộ lọc, trang và người đang mở nằm trong URL để gửi link được.
 // Thao tác (vai trò cần roles.assign, khoá tài khoản users.manage, Pro members.approve; chỉ với người xếp dưới mình) nằm
@@ -47,6 +47,7 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
   const view = readPeopleView(params);
   const { query, plan, source, consent, role, size, page: pageParam } = view;
   const activity = view.activity ?? "all";
+  const sort = currentPeopleSort(view);
   const presence = presenceStrings(locale);
   const search = useSearchField(query, (q, mode) => setParams({ q, page: null }, mode));
   const [page, setPage] = useState<{ items: Person[]; total: number } | null>(null);
@@ -95,6 +96,10 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
   }
 
   const setFilter = (change: Record<string, string>) => setParams({ ...change, page: null }, "push", PEOPLE_DEFAULTS);
+  const sortHead = (column: PeopleSortColumn) => ({
+    direction: sort === `${column}_desc` ? ("desc" as const) : sort === `${column}_asc` ? ("asc" as const) : null,
+    onSort: () => setFilter({ sort: nextPeopleSort(sort, column) }),
+  });
   const roleOptions = [{ value: "all", label: people.allRoles }, { value: STAFF_ROLE, label: people.staff }, ...byRankDesc(roles).map((item) => ({ value: item.key, label: roleLabel(text, item.key, item.name) }))];
   const hasFilters = Boolean(query.trim()) || plan !== "all" || source !== "all" || consent !== "all" || role !== "all" || activity !== "all";
   function clearFilters() {
@@ -128,10 +133,10 @@ export function PeoplePanel({ locale, actor, roles }: { locale: Locale; actor: A
             <TableRow className="hover:bg-transparent">
               <TableHead className="pl-4">{people.columns.user}</TableHead>
               <TableHead>{people.columns.plan}</TableHead>
-              <TableHead className="text-right">{people.columns2.learned}</TableHead>
+              <SortableHead label={people.columns2.learned} align="right" {...sortHead("learned")} />
               <TableHead>{people.columns.newsletter}</TableHead>
-              <TableHead>{people.columns.joined}</TableHead>
-              <TableHead className="pr-4">{people.columns.active}</TableHead>
+              <SortableHead label={people.columns.joined} {...sortHead("joined")} />
+              <SortableHead label={people.columns.active} className="pr-4" {...sortHead("active")} />
             </TableRow>
           </TableHeader>
           <TableBody aria-busy={isLoading} className={cn("transition-opacity", isLoading && page && "opacity-60")}>

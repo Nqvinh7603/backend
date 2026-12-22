@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { inboxPath, mergePinned, moderationSources, peopleRequest, readModerationView, readOrdersView, readPeopleView, statusesFor } from "./admin-filters";
+import { currentPeopleSort, inboxPath, nextPeopleSort, mergePinned, moderationSources, peopleRequest, readModerationView, readOrdersView, readPeopleView, statusesFor } from "./admin-filters";
 
 const params = (query: string) => new URLSearchParams(query);
 
 describe("People table URL state", () => {
   it("Given no query, Then All everywhere, page 1 of 50, newest first", () => {
     const view = readPeopleView(params(""));
-    expect(view).toEqual({ query: "", plan: "all", source: "all", consent: "all", role: "all", activity: "all", size: 50, page: 1 });
+    expect(view).toEqual({ query: "", plan: "all", source: "all", consent: "all", role: "all", activity: "all", sort: null, size: 50, page: 1 });
     expect(peopleRequest(view).toString()).toBe("size=50&offset=0");
   });
 
@@ -38,6 +38,21 @@ describe("People table URL state", () => {
     const gifted = peopleRequest(readPeopleView(params("plan=gifted&page=2")));
     expect(Object.fromEntries(gifted)).toEqual({ source: "GIFTED", size: "50", offset: "50" });
     expect(readPeopleView(params("plan=paid&source=earned")).source).toBe("earned");
+  });
+
+  it("Given a column header is clicked, Then it sorts descending first, flips on the next click and reaches the API", () => {
+    const view = readPeopleView(params("sort=active_desc&page=2"));
+    expect(Object.fromEntries(peopleRequest(view))).toEqual({ sort: "active_desc", size: "50", offset: "50" });
+    expect(nextPeopleSort(currentPeopleSort(view), "active")).toBe("active_asc");
+    expect(nextPeopleSort("active_asc", "active")).toBe("active_desc");
+    expect(nextPeopleSort("active_asc", "learned")).toBe("learned_desc");
+  });
+
+  it("Given no sort or an unknown one, Then the API default applies and the arrow still names it", () => {
+    const unknown = readPeopleView(params("sort=email_desc"));
+    expect(peopleRequest(unknown).has("sort")).toBe(false);
+    expect(currentPeopleSort(unknown)).toBe("joined_desc");
+    expect(currentPeopleSort(readPeopleView(params("activity=online")))).toBe("active_desc");
   });
 
   it("Given activity=online, Then only people online now are asked for (API sorts most recent first)", () => {

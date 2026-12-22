@@ -83,6 +83,11 @@ public class PeopleRepository {
 	/** Online = a heartbeat in the last 2 minutes (PresenceService.ONLINE_WINDOW); needs {@code up} = user_presence. */
 	static final String ONLINE = "coalesce(up.last_seen_at > now() - interval '2 minutes', false)";
 
+	/** Latest of heartbeat, sign-in and study day (a Vietnam date); needs {@code up} and {@code ps}. */
+	private static final String LAST_ACTIVE = """
+			greatest(up.last_seen_at, u.last_login_at,
+			         ps.last_active_day::timestamp at time zone 'Asia/Ho_Chi_Minh')""";
+
 	private static final String FROM = "from app_user u join role r on r.id = u.role_id\n"
 			+ "left join user_presence up on up.user_id = u.id\n" + LIVE_PRO;
 
@@ -137,11 +142,25 @@ public class PeopleRepository {
 				left join entitlement ce on ce.id = p.current_id
 				left join signup_source ss on ss.user_id = u.id
 				left join profile_stats ps on ps.user_id = u.id
-				where true""" + where + "\norder by " + (query.search().online() ? "up.last_seen_at desc, " : "") + """
-				u.id desc
+				where true""" + where + "\norder by " + orderBy(query) + """
+
 				limit :limit offset :offset
 				""";
 		return jdbc.sql(sql).params(params).query(PeopleRepository::person).list();
+	}
+
+	private static String orderBy(PeopleQuery query) {
+		if (query.sort() == null) {
+			return query.search().online() ? "up.last_seen_at desc, u.id desc" : "u.id desc";
+		}
+		return switch (query.sort()) {
+			case JOINED_DESC -> "u.created_at desc, u.id desc";
+			case JOINED_ASC -> "u.created_at, u.id";
+			case ACTIVE_DESC -> LAST_ACTIVE + " desc, u.id desc";
+			case ACTIVE_ASC -> LAST_ACTIVE + ", u.id";
+			case LEARNED_DESC -> "learned desc, u.id desc";
+			case LEARNED_ASC -> "learned, u.id";
+		};
 	}
 
 	public PeopleCounts counts(PeopleQuery.PeopleSearch search) {

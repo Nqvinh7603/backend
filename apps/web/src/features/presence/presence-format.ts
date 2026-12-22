@@ -20,7 +20,7 @@ const strings = {
     filter: "Hoạt động",
     filterOptions: { all: "Tất cả", online: "Đang online" },
     onlineCount: (n: string) => `Đang online: ${n}`,
-    summaryOnline: (n: string) => `${n} người đang online · vừa hoạt động trước`,
+    summaryOnline: (n: string) => `${n} người đang online`,
   },
   en: {
     online: "Online now",
@@ -32,7 +32,7 @@ const strings = {
     filter: "Activity",
     filterOptions: { all: "All", online: "Online now" },
     onlineCount: (n: string) => `Online now: ${n}`,
-    summaryOnline: (n: string) => `${n} online · most recent first`,
+    summaryOnline: (n: string) => `${n} online`,
   },
 };
 
