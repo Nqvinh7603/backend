@@ -825,8 +825,13 @@ public class PaymentService implements PaymentConfirmation {
 	 * always delivers what was paid for. The admin's plain Confirm button keeps refusing cancelled orders (409).
 	 */
 	private Confirmed confirm(String code, Long by, String providerRef, boolean paidLate) {
-		// Voucher row before the order row, the same order as createOrder (no lock cycle between the two).
-		payments.findByCode(code).map(PaymentOrder::voucherCode).ifPresent(vouchers::lock);
+		// Member, then voucher row, then order row: the same order as createOrder (no lock cycle between the two).
+		payments.findByCode(code).ifPresent(o -> {
+			locks.lockUser(o.userId());
+			if (o.voucherCode() != null) {
+				vouchers.lock(o.voucherCode());
+			}
+		});
 		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
 		if (order.status() == OrderStatus.CONFIRMED) {
 			return new Confirmed(order, false);
@@ -1099,8 +1104,17 @@ public class PaymentService implements PaymentConfirmation {
 			return Result.UNMATCHED;
 		}
 		// Any status but CONFIRMED: PENDING / PAID_CLAIMED as usual, EXPIRED / CANCELLED (replaced) paid late.
-		if (order.get().status() != OrderStatus.CONFIRMED && confirm(code, null, providerRef, true).changed()) {
-			return Result.CONFIRMED;
+		PaymentOrder paid = order.get();
+		if (paid.status() != OrderStatus.CONFIRMED) {
+			Confirmed confirmed = confirm(code, null, providerRef, true);
+			if (confirmed.changed()) {
+				return Result.CONFIRMED;
+			}
+			paid = confirmed.order();
+		}
+		if (providerRef != null && providerRef.equals(paid.providerRef())) {
+			// The same transfer delivered twice at once: the other delivery confirmed the order while this one ran.
+			return Result.DUPLICATE;
 		}
 		// The order was already paid by another transfer: this money is a second payment, kept for the admin.
 		park(providerRef, amountVnd, memo, code, BankTransfer.Reason.ALREADY_PAID);
