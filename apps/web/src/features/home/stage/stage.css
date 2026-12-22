@@ -56,10 +56,11 @@
   .stage-head h1 { font-size: min(34px, 8.1cqw); line-height: 1.2; }
 }
 @container (min-width: 900px) {
-  .stage-inner { display: block; height: clamp(41rem, calc(100svh - 7.5rem), 52rem); max-width: none; padding: 0; }
+  /* Bề rộng cảnh bị chặn theo cả chiều cao: thu sidebar thì sân khấu rộng thêm nhưng không cao thêm. */
+  .stage-inner { --stage-h: clamp(41rem, calc(100svh - 7.5rem), 52rem); display: block; height: var(--stage-h); max-width: none; padding: 0; }
   .stage-head { position: absolute; top: 40px; left: max(32px, calc(50cqw - 44rem)); width: 38rem; max-width: 58%; pointer-events: none; }
   .stage-head :is(a, button) { pointer-events: auto; }
-  .stage-scene[data-plan="wide"] { --scene: min(86cqw, 76rem); display: block; position: absolute; right: max(0px, calc(50cqw - 44rem)); bottom: 116px; width: var(--scene); max-width: none; margin: 0; }
+  .stage-scene[data-plan="wide"] { --scene: min(86cqw, 76rem, calc((var(--stage-h) - 116px) * 1.54)); display: block; position: absolute; right: max(0px, calc(50cqw - 44rem)); bottom: 116px; width: var(--scene); max-width: none; margin: 0; }
   .stage-scene[data-plan="tall"] { display: none; }
   [data-plan="wide"] .stage-label { top: calc(100% + 4px); }
   [data-plan="wide"] :is([data-part="client"], [data-part="redis"], [data-part="db"]) .stage-label { top: auto; bottom: calc(100% + 4px); }
@@ -97,6 +98,8 @@
   .stage-chart { height: 32px; }
 }
 
+/* Cửa sổ thấp (laptop 13 inch): bỏ đồ thị nhỏ để bảng số không chạm trụ PostgreSQL. */
+@media (max-height: 799px) { .stage-chart { display: none !important; } }
 @media (scripting: none) {
   .stage-tabs, .stage-hint, .stage-lead { display: none; }
   .stage-node { pointer-events: none; }
