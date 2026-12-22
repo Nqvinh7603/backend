@@ -37,7 +37,7 @@ const strings = {
     learnedOf: (learned: number, total: number) => `${learned}/${total} câu`,
     deck: {
       dueUnit: "câu đến hạn",
-      todayUnit: (goal: number) => `/ ${goal} câu hôm nay`,
+      todayUnit: (count: number, goal: number) => (count > goal ? "câu hôm nay" : `/ ${goal} câu hôm nay`),
       doneWord: "Xong",
       todo: "Lật thẻ, nói thử 3 ý rồi tự chấm.",
       week: "Bảy ngày qua",
@@ -100,7 +100,7 @@ const strings = {
     learnedOf: (learned: number, total: number) => `${learned} of ${total}`,
     deck: {
       dueUnit: "questions due",
-      todayUnit: (goal: number) => `/ ${goal} questions today`,
+      todayUnit: (count: number, goal: number) => (count > goal ? "questions today" : `/ ${goal} questions today`),
       doneWord: "Done",
       todo: "Flip the card, say the 3 points, then grade yourself.",
       week: "Last seven days",

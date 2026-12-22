@@ -21,7 +21,7 @@ export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck:
   // Xong việc hôm nay nhờ đọc bài hay nộp bài tập thì chưa có thẻ nào để đếm.
   const isWord = isDone && today === 0;
   const big = isReview ? String(deck.count) : isWord ? text.doneWord : String(today);
-  const unit = isReview ? text.dueUnit : isWord ? "" : text.todayUnit(DAILY_CARDS);
+  const unit = isReview ? text.dueUnit : isWord ? "" : text.todayUnit(today, DAILY_CARDS);
   const note = !deck ? "" : isReview ? taskCopy(locale, { kind: "review", count: deck.count }).note : isDone ? strings.tomorrow(dueTomorrow(store, now)) : text.todo;
   return (
     <div className="mh-lead">
