@@ -248,9 +248,12 @@ class ReviewReminderTest extends IntegrationTestSupport {
 		return users.requireById(user.id());
 	}
 
+	/** Studied just before {@link #now}, not at the real clock: run after 19:40 it would count as an answer to that reminder. */
 	private void progress(AppUser user, String json) {
-		jdbc.update("insert into user_progress (user_id, data, version) values (?, ?::jsonb, 1) on conflict (user_id) "
-				+ "do update set data = excluded.data, updated_at = now()", user.id(), json);
+		jdbc.update("""
+				insert into user_progress (user_id, data, version, updated_at) values (?, ?::jsonb, 1, ?)
+				on conflict (user_id) do update set data = excluded.data, updated_at = excluded.updated_at""", user.id(),
+				json, java.sql.Timestamp.from(now.minus(Duration.ofMinutes(1))));
 	}
 
 	private List<Long> remindedToday() {
