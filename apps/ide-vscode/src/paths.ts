@@ -25,7 +25,8 @@ export function slugOf(root: string, file: string): string | null {
   return parts.length === 2 && parts[1] === "Main.java" && SLUG.test(parts[0]) ? parts[0] : null;
 }
 
-// Writes the starter only when the file does not exist yet: the user's code is never overwritten.
+// Writes the starter only when the file does not exist yet, or is still blank (a Pro exercise opened before Pro has no
+// starter): the user's code is never overwritten.
 export async function ensureStarter(root: string, slug: string, starter: string): Promise<{ file: string; created: boolean }> {
   const file = mainFile(root, slug);
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -33,7 +34,11 @@ export async function ensureStarter(root: string, slug: string, starter: string)
     await fs.writeFile(file, starter, { flag: "wx" });
     return { file, created: true };
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return { file, created: false };
-    throw error;
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") throw error;
+    if (starter && !(await fs.readFile(file, "utf8")).trim()) {
+      await fs.writeFile(file, starter);
+      return { file, created: true };
+    }
+    return { file, created: false };
   }
 }

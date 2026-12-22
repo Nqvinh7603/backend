@@ -375,6 +375,13 @@ html[data-banner-audience="MAX"] [data-site-banner][data-for~="MAX"] { display: 
 html[data-banner-audience="FREE"] .member-reserve,
 html[data-banner-audience="PRO"] .member-reserve,
 html[data-banner-audience="MAX"] .member-reserve { display: block; }
+/* Phần chỉ dành cho khách / chỉ dành cho thành viên trong HTML tĩnh: ẩn trước khi vẽ, nên không đẩy bố cục sau /api/me.
+   Không có JS hay chưa biết là ai thì coi như khách. */
+html:not([data-banner-audience]) .hide-for-guests,
+html[data-banner-audience="GUEST"] .hide-for-guests { display: none; }
+html[data-banner-audience="FREE"] .hide-for-members,
+html[data-banner-audience="PRO"] .hide-for-members,
+html[data-banner-audience="MAX"] .hide-for-members { display: none; }
 .today-plan-reserve { display: none; }
 html[data-today-plan] .today-plan-reserve { display: block; }
 /* Nhóm Quản trị: mở thì đủ các mục, thu gọn thì chỉ một icon Quản trị (menu trượt không bao giờ thu gọn nên luôn đủ mục). */

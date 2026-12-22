@@ -55,13 +55,12 @@ const COPYRIGHT: Record<Locale, string> = {
   en: "© 2026 SteelReed. When quoting, please credit SteelReed and link to the source.",
 };
 const FOOTER_NAV: Record<Locale, string> = { vi: "Liên kết chân trang", en: "Footer links" };
-const PLANS_LABEL: Record<Locale, string> = { vi: "Gói Pro", en: "Pro plans" };
 const POLICY_LABEL: Record<Locale, string> = { vi: "Chính sách gói", en: "Plan policy" };
 const CONTRIBUTE_LABEL: Record<Locale, string> = { vi: "Đóng góp", en: "Contribute" };
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
-// bảy mục chính rồi nhóm Của tôi và Quản trị (mọi mục của khu quản trị, kèm số việc đang chờ); thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
+// sáu mục chính rồi nhóm Của tôi và Quản trị (mọi mục của khu quản trị, kèm số việc đang chờ); thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
@@ -174,11 +173,14 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
             <Link href={localePath(locale, "/about/")} aria-current={pathname.startsWith("/about") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {labels.menu.about}
             </Link>
+            <Link href={localePath(locale, "/resources/")} aria-current={pathname.startsWith("/resources") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
+              {labels.menu.resources}
+            </Link>
             <Link href={localePath(locale, "/contribute/")} aria-current={pathname.startsWith("/contribute") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {CONTRIBUTE_LABEL[locale]}
             </Link>
             <Link href={localePath(locale, "/pro/")} aria-current={pathname.startsWith("/pro") ? "page" : undefined} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
-              {PLANS_LABEL[locale]}
+              {labels.menu.pro}
             </Link>
             <Link href={policyPath(locale)} className="inline-flex min-h-6 items-center underline-offset-4 hover:text-foreground hover:underline">
               {POLICY_LABEL[locale]}

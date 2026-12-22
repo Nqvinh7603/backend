@@ -178,6 +178,30 @@ class AwsLabApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenALockedLab_whenAMemberWithoutProOpensIt_thenOnlyItsNameAndSummaryLeaveTheApi() throws Exception {
+		setFlag("aws_labs", "MEMBER");
+		AppUser member = existingUser();
+		mvc.perform(get("/api/aws-labs/" + FREE).with(signedInAs(member)))
+			.andExpect(jsonPath("$.locked").value(false))
+			.andExpect(jsonPath("$.task.vi").isNotEmpty())
+			.andExpect(jsonPath("$.hints").isNotEmpty());
+		for (AwsLab lab : catalog.all().stream().filter(l -> l.access() == AwsLab.Access.PRO).toList()) {
+			String body = mvc.perform(get("/api/aws-labs/" + lab.slug()).with(signedInAs(member)))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.summary.vi").value(lab.summary().vi()))
+				.andExpect(jsonPath("$.task").doesNotExist())
+				.andExpect(jsonPath("$.starter").value(""))
+				.andExpect(jsonPath("$.hints").isEmpty())
+				.andExpect(jsonPath("$.checks").isEmpty())
+				.andExpect(jsonPath("$.lastRun").doesNotExist())
+				.andReturn()
+				.getResponse()
+				.getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+			lab.hints().forEach(hint -> assertThat(body).doesNotContain(hint.en()));
+		}
+	}
+
+	@Test
 	void givenNoRunnerWithAnAwsSlot_whenAMemberRuns_then503() throws Exception {
 		jdbc.update("update code_runner set aws_slots = 0");
 		AppUser owner = existingUser(SystemRole.OWNER);

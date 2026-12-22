@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Code2, Crown, Gift, LogOut, SquareKanban, TrendingUp, type LucideIcon } from "lucide-react";
+import { Code2, Crown, Gift, LogOut, Sun, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -22,9 +22,9 @@ export type UserMenuLabels = { signIn: string; signUp: string; signUpShort: stri
 const STRINGS = {
   vi: {
     account: "Tài khoản",
+    today: "Việc hôm nay",
     progress: "Tiến độ",
-    saved: "Đã lưu",
-    boards: "Bảng của tôi",
+    leaderboard: "Bảng xếp hạng",
     pro: "Gói Pro của tôi",
     upgrade: "Nâng cấp",
     invite: "Mời bạn bè",
@@ -34,9 +34,9 @@ const STRINGS = {
   },
   en: {
     account: "Account",
+    today: "Today",
     progress: "Progress",
-    saved: "Saved",
-    boards: "My boards",
+    leaderboard: "Leaderboard",
     pro: "My Pro plan",
     upgrade: "Upgrade",
     invite: "Invite friends",
@@ -89,14 +89,14 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
         <AccountHeader user={user} status={status} locale={locale} />
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
+          <MenuLink href={localePath(locale, "/")} icon={Sun}>
+            {t.today}
+          </MenuLink>
           <MenuLink href={localePath(locale, "/me/")} icon={TrendingUp} trailing={<StreakMeta locale={locale} />}>
             {t.progress}
           </MenuLink>
-          <MenuLink href={localePath(locale, "/me/saved/")} icon={Bookmark}>
-            {t.saved}
-          </MenuLink>
-          <MenuLink href={localePath(locale, "/me/boards/")} icon={SquareKanban}>
-            {t.boards}
+          <MenuLink href={localePath(locale, "/leaderboard/")} icon={Trophy}>
+            {t.leaderboard}
           </MenuLink>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />

@@ -46,6 +46,10 @@ export function isGuestInterviewPath(path: string) {
 // luồng / một bài. Trang một mục: proxy.ts viết lại ngầm sang /<lang>/preview/<loại>/<slug>/ cho người chưa đăng nhập
 // (tên, đề, sơ đồ tĩnh, vài bước đầu; không chạy code, không lời giải, không gợi ý), thành viên nhận trang đầy đủ như cũ.
 // Khách và máy tìm kiếm nhận cùng một bản (không cloaking). Dữ liệu chấm / lời giải SQL vẫn cần đăng nhập.
+// Bài mẫu mở cho mọi người (22/12/2026): Review PR, sự cố production và AWS lab chỉ có bài sau cổng đăng nhập, nên mỗi loại có
+// một bài mẫu viết riêng, tĩnh, giống nhau cho mọi người (features/practice/samples). Không phải bài thật của gói nào.
+export const PRACTICE_SAMPLES = ["review-pr", "incident-labs", "aws-labs"] as const;
+export type PracticeSample = (typeof PRACTICE_SAMPLES)[number];
 export type GuestPreview = { kind: "list" } | { kind: "architecture" | "project" | "practice" | "sql"; slug: string };
 export const PREVIEW_MEMBER_PREFIXES = ["/practice/sql/data", "/practice/sql/solution"] as const;
 // Route của bản xem trước: chỉ proxy viết lại vào đây; gõ thẳng thì proxy đưa về URL chuẩn.
@@ -56,6 +60,8 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,119}$/;
 export function classifyGuestPreview(path: string): GuestPreview | null {
   const parts = path.split("/").filter(Boolean);
   if (parts.length === 1 && (parts[0] === "architecture" || parts[0] === "project")) return { kind: "list" };
+  // Trang gom Luyện tập (/practice/) và các bài mẫu.
+  if (parts[0] === "practice" && (parts.length === 1 || (parts.length === 3 && parts[1] === "sample" && (PRACTICE_SAMPLES as readonly string[]).includes(parts[2])))) return { kind: "list" };
   if (parts[0] === "practice" && parts[1] === "sql") {
     if (parts.length === 2) return { kind: "list" };
     if (parts.length === 3 && parts[2] !== "data" && parts[2] !== "solution" && SLUG.test(parts[2])) return { kind: "sql", slug: parts[2] };

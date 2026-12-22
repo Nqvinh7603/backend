@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isFinished, type CodeExercise, type GradedRun, type GradedTest, type Run, type RunMode } from "@/features/coderun/api";
+import { isFinished, isLockedExercise, type CodeExercise, type GradedRun, type GradedTest, type Run, type RunMode } from "@/features/coderun/api";
 import { CodeTrialNote, Hints, LoadError, SolutionPanel, SolvedMark, useExercise, useWorkbench, type Bench } from "@/features/coderun/code-exercise";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { codeStrings, verdictLabel } from "@/features/coderun/strings";
@@ -40,6 +40,13 @@ type Props = {
 export function PracticeWorkspace(props: Props) {
   const text = codeStrings(props.locale);
   const { exercise, retry } = useExercise(props.slug, props.locale);
+  if (exercise && typeof exercise === "object" && isLockedExercise(exercise)) {
+    return (
+      <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8">
+        <ProLockPanel locale={props.locale} variant="runner" proOnly />
+      </div>
+    );
+  }
   if (exercise && typeof exercise === "object") return <LoadedWorkspace {...props} exercise={exercise} />;
   const placeholder = exercise === null ? <Skeleton className="h-24 w-full" /> : <LoadError text={text.unavailable} retry={text.retry} onRetry={retry} />;
   return (

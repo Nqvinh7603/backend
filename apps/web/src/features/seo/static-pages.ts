@@ -10,4 +10,4 @@ const menu = (navGroups("vi", getStrings("vi").web.menu).find((group) => group.k
 
 // /practice/sql/: mục lục Luyện SQL, mở cho khách cùng bản xem trước của bài tập (05/12/2026).
 // /contribute/: chương trình đóng góp câu hỏi (07/12/2026), công khai. /pro/: bảng so sánh gói, công khai. /projects/try/: bản thử Hồ sơ dự án cho khách (07/12/2026). /interview/quiz/: tab Trắc nghiệm mở cho khách (01/12/2026), là trang đích cho link chia sẻ nên vào sitemap.
-export const STATIC_PAGE_PATHS: string[] = [...menu.map((item) => item.href), "/interview/quiz/", "/practice/sql/", "/pro/", "/projects/try/", "/about/", "/contribute/", ...Object.values(LEGAL_PATHS)];
+export const STATIC_PAGE_PATHS: string[] = [...menu.map((item) => item.href), "/", "/project/", "/architecture/", "/resources/", "/interview/quiz/", "/practice/sql/", "/projects/try/", "/about/", "/contribute/", ...Object.values(LEGAL_PATHS)];

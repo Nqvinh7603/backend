@@ -115,6 +115,15 @@ describe("paths", () => {
     expect(() => mainFile(root, "../evil")).toThrow();
   });
 
+  it("fills a blank file left by a locked exercise once the starter arrives", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "steelreed-"));
+    await ensureStarter(root, "sum", "");
+    const { file, created } = await ensureStarter(root, "sum", "class Main {}");
+    expect(created).toBe(true);
+    expect(await fs.readFile(file, "utf8")).toBe("class Main {}");
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
   it("writes the starter once and never overwrites the user's code", async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "steelreed-"));
     const first = await ensureStarter(root, "sum", "class Main {}");

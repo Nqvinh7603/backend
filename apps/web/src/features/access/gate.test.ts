@@ -18,7 +18,8 @@ describe("members-only gate: URL variants", () => {
     "/vi/book.segments/_tree.segment.rsc",
     "/practice/sql/data/top-users/",
     "/en/practice/sql/solution/top-users/",
-    "/practice/",
+    "/practice/sample/order-list-endpoint/",
+    "/practice/sample/review-pr/solution/",
     "/vi/book/database.prefetch.rsc",
     "/book/index.rsc",
     "/en/review/answers/some-post/",
@@ -75,6 +76,10 @@ describe("guest previews of simulations and exercises", () => {
   it.each([
     ["/architecture", { kind: "list" }],
     ["/project", { kind: "list" }],
+    ["/practice", { kind: "list" }],
+    ["/practice/sample/review-pr", { kind: "list" }],
+    ["/practice/sample/incident-labs", { kind: "list" }],
+    ["/practice/sample/aws-labs", { kind: "list" }],
     ["/practice/sql", { kind: "list" }],
     ["/architecture/kafka-consumer-group", { kind: "architecture", slug: "kafka-consumer-group" }],
     ["/project/exception-trong-java", { kind: "project", slug: "exception-trong-java" }],
@@ -87,7 +92,7 @@ describe("guest previews of simulations and exercises", () => {
     expect(isIndexable(`${path}/`)).toBe(true);
   });
 
-  it.each(["/practice", "/practice/sql/data/top-users", "/practice/sql/solution/top-users", "/practice/sql/data", "/architecture/a/b", "/project/x/y", "/practice/Bad_Slug", "/book/database"])(
+  it.each(["/practice/sample/other", "/practice/sample/review-pr/solution", "/practice/sql/data/top-users", "/practice/sql/solution/top-users", "/practice/sql/data", "/architecture/a/b", "/project/x/y", "/practice/Bad_Slug", "/book/database"])(
     "Given %s, When a guest opens it, Then it still needs a session and is not indexable",
     (path) => {
       expect(classifyGuestPreview(path)).toBeNull();

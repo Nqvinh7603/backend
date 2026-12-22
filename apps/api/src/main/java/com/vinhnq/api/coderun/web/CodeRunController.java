@@ -86,7 +86,8 @@ class CodeRunController {
 	/**
 	 * Public part only: hidden tests are counted, never sent; the solution has its own endpoint. {@code canRun}: the
 	 * member may queue runs (free exercise, Pro, or a Pro trial use left / spent on it today). {@code trial}: null
-	 * unless a pro exercise is opened by a member without Pro.
+	 * unless a pro exercise is opened by a member without Pro. A {@code pro_only} exercise opened without Pro is
+	 * {@link #locked}: name and numbers only.
 	 */
 	record ExerciseView(String slug, String title, String statement, String starter, List<Example> examples,
 			int hiddenTests, int timeLimitMs, int memoryMb, boolean solved, String kind, String difficulty, int minutes,
@@ -100,6 +101,14 @@ class CodeRunController {
 					e.timeLimitMs(), e.memoryMb(), p.solved(), m.kind().key(), m.difficulty().key(), m.minutes(),
 					m.topic(), m.access().key(), m.lab(), m.aiClaim(locale),
 					m.hints().stream().map(h -> h.text(locale)).toList(), Progress.of(p), canRun, trial);
+		}
+
+		/** Same shape for older clients (IDE plugins), without anything the member would pay for. */
+		static ExerciseView locked(Exercise e, String locale, ExerciseProgress p) {
+			Exercise.Meta m = e.meta();
+			return new ExerciseView(e.slug(), e.title(locale), "", "", List.of(), e.hidden().size(), e.timeLimitMs(),
+					e.memoryMb(), p.solved(), m.kind().key(), m.difficulty().key(), m.minutes(), m.topic(),
+					m.access().key(), m.lab(), null, List.of(), Progress.of(p), false, null);
 		}
 
 	}
@@ -157,8 +166,12 @@ class CodeRunController {
 		Trial trial = null;
 		boolean canRun = true;
 		if (exercise.meta().access() == Exercise.Access.PRO_ONLY) {
-			// No trial for the hardest exercises: Pro runs them, everyone else gets the Pro panel.
-			canRun = pro.isPro(userId);
+			// No trial for the hardest exercises: without Pro neither the text, the starter nor the hints leave the API.
+			if (!pro.isPro(userId)) {
+				return ResponseEntity.ok()
+					.cacheControl(CacheControl.noStore())
+					.body(ExerciseView.locked(exercise, locale, runs.progress(userId, slug)));
+			}
 		}
 		else if (exercise.meta().access() == Exercise.Access.PRO) {
 			TrialUsage usage = pro.trial(userId);

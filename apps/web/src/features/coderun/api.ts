@@ -36,6 +36,9 @@ export type CodeExercise = {
   // null / thiếu: bài free, đã Pro, hoặc API bản cũ.
   trial?: CodeTrial | null;
 };
+// Bài pro_only mở khi chưa có Pro: API chỉ trả tên và số liệu (không đề, code mẫu, gợi ý), nên không có gì để dựng editor.
+// Dựng thì code rỗng còn bị lưu làm bản nháp và che mất code mẫu sau khi mua Pro.
+export const isLockedExercise = (exercise: CodeExercise) => exercise.access === "pro_only" && !exercise.canRun;
 export type CodeTrial = { used: number; limit: number; remaining: number; unlocked: boolean };
 export type ExerciseSummary = { slug: string; title: string; kind: ExerciseKind; difficulty: Difficulty; minutes: number; topic: string; access: "free" | "pro" | "pro_only"; lab: string | null; solved: boolean; progress: ExerciseProgress };
 export type RunMode = "RUN" | "SUBMIT";

@@ -34,10 +34,13 @@ object Workspace {
         return parent.fileName?.toString()?.takeIf { SLUG.matches(it) }
     }
 
-    /** Writes the starter only when the file does not exist yet: a member's work is never overwritten. */
+    /**
+     * Writes the starter only when the file does not exist yet, or is still blank (a Pro exercise opened before Pro has
+     * no starter): a member's work is never overwritten.
+     */
     fun ensureFile(dir: Path, slug: String, starter: String): Path {
         val file = fileFor(dir, slug)
-        if (!Files.exists(file)) {
+        if (!Files.exists(file) || (starter.isNotEmpty() && Files.readString(file).isBlank())) {
             Files.createDirectories(file.parent)
             Files.writeString(file, starter)
         }

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { BandPanel, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { Button } from "@/components/ui/button";
+import { PostsTabs } from "@/features/posts/components/posts-tabs";
 import type { NotebookId } from "@/features/pro/notebooks";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -89,6 +90,7 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
         )}
         <p className="mt-4 text-meta text-muted-foreground">{text.lifetime}</p>
       </HubBand>
+      <PostsTabs locale={locale} active="notebooks" className="mt-8" />
       <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {cards.map((card) => {
           const body = (

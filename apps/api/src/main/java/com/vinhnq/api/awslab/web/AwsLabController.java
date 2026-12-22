@@ -104,20 +104,28 @@ class AwsLabController {
 	record CheckBody(String id, Text title, Text explain) {
 	}
 
-	/** Never the probes; the takeaway and the solution flag only matter once passed. */
+	/**
+	 * Never the probes; the takeaway and the solution flag only matter once passed. A locked lab is its name, summary
+	 * and numbers: no task, hints, starter, checks or earlier run.
+	 */
 	record DetailResponse(String slug, int order, String mode, String access, String level, int minutes, Text title,
 			Text summary, Text task, List<Text> hints, Text takeaway, String starter, List<CheckBody> checks,
 			boolean locked, boolean passed, String lastScript, RunBody lastRun) {
 
 		static DetailResponse of(AwsLabService.Detail d) {
 			AwsLab lab = d.lab();
+			if (d.locked()) {
+				return new DetailResponse(lab.slug(), lab.order(), lab.mode().name(), lab.access().name(), lab.level(),
+						lab.minutes(), lab.title(), lab.summary(), null, List.of(), null, "", List.of(), true, d.passed(),
+						null, null);
+			}
 			LabRun last = d.lastRun();
 			RunBody lastRun = last == null || last.result() == null ? null
 					: new RunBody(last.id(), lab.slug(), "DONE", 0, 0, ResultBody.of(last.result()), null, d.passed());
 			return new DetailResponse(lab.slug(), lab.order(), lab.mode().name(), lab.access().name(), lab.level(),
 					lab.minutes(), lab.title(), lab.summary(), lab.task(), lab.hints(), d.passed() ? lab.takeaway() : null,
 					lab.starter(), lab.checks().stream().map(c -> new CheckBody(c.id(), c.title(), c.explain())).toList(),
-					d.locked(), d.passed(), d.locked() ? null : d.lastScript(), lastRun);
+					false, d.passed(), d.lastScript(), lastRun);
 		}
 
 	}

@@ -21,7 +21,8 @@ export type AwsLabDetail = {
   minutes: number;
   title: Text;
   summary: Text;
-  task: Text;
+  // null khi bài khoá (cần Pro): API chỉ gửi tên, tóm tắt và số phút.
+  task: Text | null;
   hints: Text[];
   // Chỉ có khi đã qua bài.
   takeaway?: Text | null;
