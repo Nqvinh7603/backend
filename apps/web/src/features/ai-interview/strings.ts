@@ -46,7 +46,7 @@ const strings = {
     historyRow: (answered: number, total: number, avg: number) => `${answered}/${total} câu · ${avg}/10`,
     delete: "Xoá",
     open: "Mở",
-    upsellFree: "Hết lượt chấm hôm nay. Pro có 10 lượt mỗi ngày, được trả lời câu hỏi nối tiếp và đọc mọi câu Pro.",
+    upsellFree: "Hết lượt chấm hôm nay. Pro có 10 lượt mỗi ngày, được trả lời câu hỏi nối tiếp và mở câu Pro.",
     upsellPro: "Hết lượt chấm hôm nay. Pro Max có 30 lượt mỗi ngày.",
     upsellAction: "Xem gói",
     card: {
@@ -112,7 +112,7 @@ const strings = {
     historyRow: (answered: number, total: number, avg: number) => `${answered}/${total} answered · ${avg}/10`,
     delete: "Delete",
     open: "Open",
-    upsellFree: "No gradings left today. Pro gets 10 a day, follow-up answers and all Pro questions.",
+    upsellFree: "No gradings left today. Pro gets 10 a day, follow-up answers and Pro questions.",
     upsellPro: "No gradings left today. Pro Max gets 30 a day.",
     upsellAction: "See plans",
     card: {
