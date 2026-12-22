@@ -34,7 +34,7 @@ public class GiftCodeRepository {
 
 	private static final String REDEMPTION_SELECT = """
 			select r.id, r.code_id, g.code, g.campaign, g.days, g.unlock_after_cards, r.user_id, r.status,
-			       r.redeemed_at, r.hold_until, r.unlocked_at, r.pro_until, r.expired_at, g.tier
+			       r.redeemed_at, r.hold_until, r.unlocked_at, r.pro_until, r.expired_at, g.tier, g.new_members_only
 			from pro_gift_redemption r join pro_gift_code g on g.id = r.code_id
 			""";
 
@@ -232,6 +232,17 @@ public class GiftCodeRepository {
 			.single();
 	}
 
+	/** The member got Pro days without paying at or after {@code since} (another gift, a reward, a manual grant). */
+	public boolean gotProWithoutPaying(long userId, Instant since) {
+		return jdbc.sql("""
+				select exists (select 1 from entitlement
+				               where user_id = :u and source <> 'PAYMENT' and created_at >= :since)""")
+			.param("u", userId)
+			.param("since", Rows.ts(since))
+			.query(Boolean.class)
+			.single();
+	}
+
 	private static GiftCode code(ResultSet rs, int n) throws SQLException {
 		return new GiftCode(rs.getLong("id"), rs.getString("code"), rs.getInt("days"), rs.getInt("max_redemptions"),
 				Rows.instant(rs, "valid_from"), Rows.instant(rs, "valid_until"), rs.getInt("unlock_after_cards"),
@@ -245,7 +256,8 @@ public class GiftCodeRepository {
 				rs.getString("campaign"), rs.getInt("days"), rs.getInt("unlock_after_cards"), rs.getLong("user_id"),
 				GiftRedemption.Status.valueOf(rs.getString("status")), Rows.instant(rs, "redeemed_at"),
 				Rows.instant(rs, "hold_until"), Rows.instant(rs, "unlocked_at"),
-				Rows.instant(rs, "pro_until"), Rows.instant(rs, "expired_at"), PlanTier.of(rs.getString("tier")));
+				Rows.instant(rs, "pro_until"), Rows.instant(rs, "expired_at"), PlanTier.of(rs.getString("tier")),
+				rs.getBoolean("new_members_only"));
 	}
 
 

@@ -50,16 +50,17 @@ class GiftCodeController {
 	/**
 	 * The member's newest redemption. {@code status} reserved | unlocked | expired; {@code learned} of {@code needed}
 	 * distinct learning items recorded by the server since the redemption; {@code holdUntil}: a reservation expires then; {@code proUntil}: end of Pro after the unlock (null
-	 * when the member already had Pro with no end).
+	 * when the member already had Pro with no end); {@code closedEarly}: expired because the member got Pro another way.
 	 */
 	record GiftBody(String code, String campaign, int days, String status, int needed, int learned,
-			Instant redeemedAt, Instant holdUntil, Instant unlockedAt, Instant proUntil, String tier) {
+			Instant redeemedAt, Instant holdUntil, Instant unlockedAt, Instant proUntil, String tier,
+			boolean closedEarly) {
 
 		static GiftBody of(GiftCodeService.Progress progress) {
 			GiftRedemption r = progress.redemption();
 			return new GiftBody(r.code(), r.campaign(), r.days(), r.status().name().toLowerCase(Locale.ROOT),
 					r.unlockAfterCards(), progress.learned(), r.redeemedAt(), r.holdUntil(), r.unlockedAt(),
-					r.proUntil(), r.tier().name());
+					r.proUntil(), r.tier().name(), r.closedEarly());
 		}
 
 	}

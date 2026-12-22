@@ -129,9 +129,10 @@ export async function getPost(locale: Locale, slug: string): Promise<Post | unde
 // Cố ý KHÔNG "use cache": mục cache của Cache Components được chép vào dữ liệu prerender của từng trang gọi tới,
 // và một giá trị cỡ này nhân với ~1.200 trang làm build hết bộ nhớ. Bộ nhớ đệm trong tiến trình (readLocale) là đủ;
 // hàm gọi nó tự cache phần kết quả nhỏ của mình (và nhận tag "content-status" qua visibilitySets).
-export async function getPostsWithBody(locale: Locale): Promise<Post[]> {
+// Kèm access đã tính: thân bài ở đây là cả bài, trang mở cho mọi người phải tự cắt theo access.
+export async function getPostsWithBody(locale: Locale): Promise<(Post & { access: Access })[]> {
   const [posts, vis] = await Promise.all([readLocale(locale), visibilitySets("post", locale)]);
-  return vis.hidden.size ? posts.filter((post) => !vis.hidden.has(post.slug)) : posts;
+  return posts.filter((post) => !vis.hidden.has(post.slug)).map((post) => ({ ...post, access: accessOf(vis, post.slug) }));
 }
 
 // Mọi slug (kể cả bài ẩn): generateStaticParams dựng sẵn cả bài ẩn để bật lại là có ngay, không cần build.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildSheet } from "./sheet";
+import { buildSheet, publicSheet } from "./sheet";
 
 // Khung bài v2 (src/content/posts/README.md): "## Tóm tắt" / "## Summary" thay cho "## Ghi nhớ" ở cuối bài.
 const post = (closing: string) => `---
@@ -34,5 +34,30 @@ describe("buildSheet", () => {
   it("vẫn giữ mục có tên bắt đầu bằng Summary nhưng dài hơn", () => {
     const sheet = buildSheet(post("Summary of trade-offs"));
     expect(sheet.sections.map((section) => section.title)).toContain("Summary of trade-offs");
+  });
+});
+
+describe("publicSheet", () => {
+  const body = `Mở bài.
+
+## 1. Phần ai cũng đọc được
+
+Ý đầu tiên.
+
+<!-- paywall -->
+
+## 2. Phần của Pro
+
+Ý chỉ có trong bài đủ.
+`;
+
+  it("bài miễn phí: cả bài vào sách", () => {
+    expect(publicSheet({ body, access: "free" }).sections.map((section) => section.title)).toEqual(["Phần ai cũng đọc được", "Phần của Pro"]);
+  });
+
+  it.each(["pro", "pro_only"] as const)("bài %s: chỉ phần xem trước vào sách", (access) => {
+    const sheet = publicSheet({ body, access });
+    expect(sheet.sections.map((section) => section.title)).toEqual(["Phần ai cũng đọc được"]);
+    expect(JSON.stringify(sheet)).not.toContain("Ý chỉ có trong bài đủ");
   });
 });
