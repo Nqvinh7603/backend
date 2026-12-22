@@ -100,7 +100,7 @@ public class MailComposer {
 
 	/**
 	 * The evening review reminder: how many interview cards are due today and roughly how long they take, one button
-	 * to the review screen. Sent only with consent, so it carries the one-click unsubscribe (footer + header). No
+	 * to the review screen. It carries the one-click unsubscribe (footer + header). No
 	 * offers in it: it does not count toward the monthly marketing cap.
 	 *
 	 * @param reviewUrl absolute link to the review screen, already in the member's language
@@ -154,7 +154,7 @@ public class MailComposer {
 
 	/**
 	 * Monday evening digest: questions learned last week, the streak, cards due, one next step (review when cards are
-	 * due, else learn). Consent-based, with the one-click unsubscribe.
+	 * due, else learn). It carries the one-click unsubscribe.
 	 *
 	 * @param url absolute link of the next step, already in the member's language and tagged
 	 */

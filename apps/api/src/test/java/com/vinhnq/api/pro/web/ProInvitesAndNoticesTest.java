@@ -10,6 +10,7 @@ import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.pro.application.ProNotices;
 import com.vinhnq.api.rbac.domain.SystemRole;
+import com.vinhnq.api.shared.domain.VnDay;
 import com.vinhnq.api.user.domain.AppUser;
 import java.time.Duration;
 import java.time.Instant;
@@ -69,6 +70,9 @@ class ProInvitesAndNoticesTest extends ProSupport {
 		grant(renewed, Instant.now().plus(Duration.ofDays(5)));
 		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) select user_id, 'PAYMENT', expires_at, expires_at + interval '90 days' from entitlement where user_id = ?", renewed.id());
 
+		// Both are month-long periods: 7 days' notice.
+		jdbc.update("update entitlement set starts_at = starts_at - interval '30 days' where user_id in (?, ?)",
+				ending.id(), renewed.id());
 		notices.sendExpiring();
 		deliverMail();
 		assertThat(mailbox.sentTo(ending.email())).hasSize(1);
@@ -77,6 +81,42 @@ class ProInvitesAndNoticesTest extends ProSupport {
 		notices.sendExpiring();
 		deliverMail();
 		assertThat(mailbox.sentTo(ending.email())).hasSize(1);
+	}
+
+	@Test
+	void givenSevenDayGift_whenNoticesRunEveryMorning_thenOneMailAboutTwoDaysBeforeTheEnd_linkedToRenew() {
+		Instant start = VnDay.startOf(VnDay.of(Instant.now()));
+		AppUser gift = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) values (?, 'GIFT', ?, ?)", gift.id(),
+				java.sql.Timestamp.from(start), java.sql.Timestamp.from(start.plus(Duration.ofDays(7))));
+		AppUser month = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) values (?, 'PAYMENT', ?, ?)",
+				month.id(), java.sql.Timestamp.from(start.minus(Duration.ofDays(22))),
+				java.sql.Timestamp.from(start.plus(Duration.ofDays(8))));
+
+		java.util.List<Integer> giftDays = new java.util.ArrayList<>();
+		java.util.List<Integer> monthDays = new java.util.ArrayList<>();
+		for (int day = 0; day <= 7; day++) {
+			int giftBefore = expiringMails(gift);
+			int monthBefore = expiringMails(month);
+			notices.sendExpiring(start.plus(Duration.ofHours(9)).plus(Duration.ofDays(day))); // 9:00
+			if (expiringMails(gift) > giftBefore) {
+				giftDays.add(day);
+			}
+			if (expiringMails(month) > monthBefore) {
+				monthDays.add(day);
+			}
+		}
+
+		assertThat(giftDays).as("39 hours before the end; the morning before it is still too early").containsExactly(5);
+		assertThat(monthDays).as("7 days before").containsExactly(1);
+		assertThat(jdbc.queryForObject("select text_body from mail_outbox where kind = 'pro_expiring' and recipient = ?",
+				String.class, gift.email())).contains("/me/pro/?plan=PRO_3M");
+	}
+
+	private int expiringMails(AppUser user) {
+		return jdbc.queryForObject("select count(*) from mail_outbox where kind = 'pro_expiring' and recipient = ?",
+				Integer.class, user.email());
 	}
 
 	@Test

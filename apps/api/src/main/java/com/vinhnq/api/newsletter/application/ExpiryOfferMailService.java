@@ -7,7 +7,9 @@ import com.vinhnq.api.mail.domain.CampaignMail;
 import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.newsletter.persistence.MailAudience;
 import com.vinhnq.api.pro.application.ExpiryOfferService;
+import com.vinhnq.api.pro.application.OfferService;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.domain.ExpiryOffer;
 import com.vinhnq.api.pro.domain.LaunchOffer;
@@ -26,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The one trial-expiry offer mail ({@link ExpiryOffer}): to a member whose free Pro just ended, who never paid and who
- * consented to marketing mail (not opted out). Marketing mail: one-click unsubscribe, counted in the monthly marketing
+ * did not opt out. While the public price of the plan is as low or lower, the mail names that price instead. Marketing mail: one-click unsubscribe, counted in the monthly marketing
  * cap. Queued only {@link #FROM}–{@link #UNTIL} Vietnam time, at most {@link #DAILY_CAP} in any rolling 24 hours, never
  * beyond what is left of the bulk daily cap ({@code MAIL_BULK_DAILY_CAP}, 40 in prod) and never when the provider's
  * daily allowance is down to {@link #PROVIDER_RESERVE} (sign-in and payment mail first). A member the window or the
@@ -53,6 +55,10 @@ public class ExpiryOfferMailService {
 
 	private final ExpiryOfferService offers;
 
+	private final OfferService site;
+
+	private final MailAudience audience;
+
 	private final PaymentService payments;
 
 	private final UserService users;
@@ -67,9 +73,12 @@ public class ExpiryOfferMailService {
 
 	private final String baseUrl;
 
-	ExpiryOfferMailService(ExpiryOfferService offers, PaymentService payments, UserService users, MailService mail,
+	ExpiryOfferMailService(ExpiryOfferService offers, OfferService site, MailAudience audience,
+			PaymentService payments, UserService users, MailService mail,
 			MailComposer composer, NewsletterService newsletter, MailAutomations automations, AppProperties app) {
 		this.offers = offers;
+		this.site = site;
+		this.audience = audience;
 		this.payments = payments;
 		this.users = users;
 		this.mail = mail;
@@ -93,7 +102,7 @@ public class ExpiryOfferMailService {
 			return 0;
 		}
 		long room = Math.min(DAILY_CAP - offers.mailedSince(now.minus(Duration.ofDays(1))),
-				mail.bulkQuota().remaining());
+				mail.bulkQuota(now).remaining());
 		room = Math.min(room, providerRoom - PROVIDER_RESERVE);
 		if (room <= 0) {
 			return 0;
@@ -103,13 +112,12 @@ public class ExpiryOfferMailService {
 			return 0;
 		}
 		int sent = 0;
-		// A few extra candidates: some have no consent and are skipped.
+		// A few extra candidates: some opted out or already had a mail today and are skipped.
 		for (long userId : offers.mailCandidates(now, (int) room * 4)) {
 			if (sent >= room) {
 				break;
 			}
-			Optional<AppUser> user = users.findById(userId)
-				.filter(u -> u.isActive() && u.email() != null && u.hasMarketingConsent() && u.marketingOptOutAt() == null);
+			Optional<AppUser> user = audience.reaches(userId) ? users.findById(userId) : Optional.empty();
 			if (user.isEmpty()) {
 				continue;
 			}
@@ -117,7 +125,7 @@ public class ExpiryOfferMailService {
 			if (offer.isEmpty()) {
 				continue;
 			}
-			if (!mail.enqueueMarketing(userId, KIND, null, message(user.get(), offer.get(), plan.get(), now))) {
+			if (!mail.enqueueMarketing(userId, KIND, null, now, message(user.get(), offer.get(), plan.get(), now))) {
 				offers.releaseMail(userId);
 				continue;
 			}
@@ -133,13 +141,30 @@ public class ExpiryOfferMailService {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String cta = baseUrl + (locale == MailLocale.EN ? "/en" : "") + "/me/pro/?plan=" + ExpiryOffer.PLAN + "&ref="
 				+ REF;
-		CampaignMail body = new CampaignMail(composer.text("expiryOffer.subject", locale),
-				composer.text("expiryOffer.heading", locale), composer.text("expiryOffer.body", locale), cta,
-				composer.text("expiryOffer.cta", locale),
-				new CampaignMail.Offer(null, plan.name(locale.tag()), ExpiryOffer.PRICE_VND, plan.priceVnd(),
-						offer.offerEndsAt(), LaunchOffer.daysLeft(offer.offerEndsAt(), now, ZONE)));
+		// A public price at or below the member's own: advertise that one, and do not call it theirs only.
+		CampaignMail body = site.publicOffer(ExpiryOffer.PLAN, user.id(), now)
+			.filter(o -> o.priceVnd() <= ExpiryOffer.PRICE_VND)
+			.map(o -> {
+				String price = thousands(o.priceVnd());
+				return new CampaignMail(composer.text("expiryOffer.public.subject", locale, price),
+						composer.text("expiryOffer.heading", locale), composer.text("expiryOffer.public.body", locale, price),
+						o.code() == null ? cta : cta + "&voucher=" + o.code(),
+						composer.text("expiryOffer.public.cta", locale, price),
+						new CampaignMail.Offer(o.code(), plan.name(locale.tag()), o.priceVnd(), o.regularVnd(), o.endsAt(),
+								o.daysLeft()));
+			})
+			.orElseGet(() -> new CampaignMail(composer.text("expiryOffer.subject", locale),
+					composer.text("expiryOffer.heading", locale), composer.text("expiryOffer.body", locale), cta,
+					composer.text("expiryOffer.cta", locale),
+					new CampaignMail.Offer(null, plan.name(locale.tag()), ExpiryOffer.PRICE_VND, plan.priceVnd(),
+							offer.offerEndsAt(), LaunchOffer.daysLeft(offer.offerEndsAt(), now, ZONE))));
 		return composer.campaign(MailKinds.PRO_EXPIRY_OFFER, locale, user.email(), body,
 				newsletter.unsubscribePageUrl(user.id(), locale), newsletter.oneClickUrl(user.id()));
+	}
+
+	/** 69000 → "69k". */
+	private static String thousands(int vnd) {
+		return vnd % 1000 == 0 ? vnd / 1000 + "k" : Integer.toString(vnd);
 	}
 
 }

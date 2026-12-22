@@ -1,6 +1,8 @@
 package com.vinhnq.api.newsletter.persistence;
 
 import com.vinhnq.api.mail.domain.MarketingCap;
+import com.vinhnq.api.shared.domain.VnDay;
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -24,8 +26,9 @@ public class ReengageRepository {
 	}
 
 	/**
-	 * Verified, active plain members (no staff role) without Pro now, signed up before {@code cutoff}, never mailed,
-	 * with consent to marketing email (not opted out), under this month's marketing cap ({@code monthStart}), and with no activity after {@code cutoff}: no login, no request on a live
+	 * Plain members (no staff role) without Pro now {@link MailAudience#REACHABLE mail reaches}, signed up after
+	 * {@code signupAfter} and before {@code cutoff}, never mailed, not mailed anything today, under this month's
+	 * marketing cap ({@code monthStart}), and with no activity after {@code cutoff}: no login, no request on a live
 	 * session, no progress sync, no code run, no Pro answer or trial use, no funnel event. Oldest accounts first.
 	 */
 	static final String ELIGIBLE = """
@@ -40,16 +43,12 @@ public class ReengageRepository {
 			from app_user u
 			join role r on r.id = u.role_id and r.key = 'MEMBER'
 			left join onboarding o on o.user_id = u.id
-			where u.status = 'ACTIVE'
-			  and u.email is not null
-			  and u.marketing_consent_at is not null
-			  and u.marketing_opt_out_at is null
+			where %s
+			  and %s
 			  and (select count(*) from marketing_send ms where ms.user_id = u.id and ms.queued_at >= :monthStart) < :monthCap
 			  and u.created_at <= :cutoff
 			  and u.last_login_at <= :cutoff
-			  and (u.google_sub is not null
-			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
-			       or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
+			  and u.created_at > :signupAfter
 			  and not exists (select 1 from reengage_mail m where m.user_id = u.id)
 			  and not exists (select 1 from entitlement e where e.user_id = u.id and e.revoked_at is null
 			                  and e.starts_at <= :now and (e.expires_at is null or e.expires_at > :now))
@@ -64,7 +63,7 @@ public class ReengageRepository {
 			                  and f.event <> 'reengage_sent')
 			order by u.created_at, u.id
 			limit :limit
-			""";
+			""".formatted(MailAudience.REACHABLE, MailAudience.NOT_MAILED_TODAY);
 
 	private final JdbcClient jdbc;
 
@@ -76,11 +75,13 @@ public class ReengageRepository {
 		jdbc.sql("select 1 from (select pg_advisory_xact_lock(hashtext('reengage-mail'))) l").query(Integer.class).single();
 	}
 
-	public List<Candidate> eligible(Instant now, Instant cutoff, int limit) {
+	public List<Candidate> eligible(Instant now, Instant signupAfter, Instant cutoff, int limit) {
 		return jdbc.sql(ELIGIBLE)
 			.param("monthStart", Timestamp.from(MarketingCap.monthStart(now)))
 			.param("monthCap", MarketingCap.PER_MONTH)
 			.param("now", Timestamp.from(now))
+			.param("today", Date.valueOf(VnDay.of(now)))
+			.param("signupAfter", Timestamp.from(signupAfter))
 			.param("cutoff", Timestamp.from(cutoff))
 			.param("cutoffMillis", cutoff.toEpochMilli())
 			.param("limit", limit)

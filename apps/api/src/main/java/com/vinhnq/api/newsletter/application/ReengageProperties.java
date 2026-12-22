@@ -13,16 +13,18 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * pass it
  * @param windowStart first Vietnam wall-clock time a mail may be queued (default 08:00)
  * @param windowEnd Vietnam wall-clock time from which nothing is queued (default 21:00, exclusive)
+ * @param dailyCap most mails in any rolling 24 hours (REENGAGE_DAILY_CAP, default 10)
  */
 @ConfigurationProperties("app.reengage")
 public record ReengageProperties(Boolean enabled, Integer inactiveDays, Integer hourlyCap, LocalTime windowStart,
-		LocalTime windowEnd) {
+		LocalTime windowEnd, Integer dailyCap) {
 
 	public ReengageProperties {
 		enabled = enabled == null || enabled;
 		inactiveDays = inactiveDays == null ? 3 : Math.max(1, inactiveDays);
 		hourlyCap = hourlyCap == null ? 50 : Math.max(0, hourlyCap);
 		windowStart = windowStart == null ? LocalTime.of(8, 0) : windowStart;
+		dailyCap = dailyCap == null ? 10 : Math.max(0, dailyCap);
 		windowEnd = windowEnd == null ? LocalTime.of(21, 0) : windowEnd;
 	}
 

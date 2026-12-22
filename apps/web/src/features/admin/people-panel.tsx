@@ -1,6 +1,6 @@
 "use client";
 
-import { consentStatus } from "@/features/account/marketing";
+import { isMailOn } from "@/features/account/marketing";
 import { History, Lock, LockOpen, MailCheck, UserMinus, UserPlus } from "lucide-react";
 import { memo, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -214,7 +214,7 @@ const PersonRow = memo(function PersonRow({ person, locale, actor, people, isSel
         <PlanBadge locale={locale} person={person} people={people} />
       </TableCell>
       <TableCell className={cn("text-right text-ui tabular-nums", learned > 0 ? "text-foreground" : "text-muted-foreground")}>{learned}</TableCell>
-      <TableCell>{consentStatus(person) === "consented" ? <MailCheck className="size-4 text-success" aria-label={people.consentYes} /> : <span className="text-muted-foreground" aria-label={people.consentNo}>—</span>}</TableCell>
+      <TableCell>{isMailOn(person) ? <MailCheck className="size-4 text-success" aria-label={people.consentYes} /> : <span className="text-muted-foreground" aria-label={people.consentNo}>—</span>}</TableCell>
       <TableCell className="text-ui text-muted-foreground tabular-nums whitespace-nowrap">{formatDay(locale, person.createdAt)}</TableCell>
       {/* Đang online (chữ xanh), hoặc "5 phút trước" từ nhịp cuối; chưa có nhịp hay quá 7 ngày thì ngày hoạt động như cũ. */}
       <TableCell className={cn("pr-4 text-ui tabular-nums whitespace-nowrap", isOnline ? "text-success" : "text-muted-foreground")} title={person.presenceAt ?? undefined}>

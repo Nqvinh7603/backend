@@ -53,7 +53,7 @@ class MailComposerTest {
 			.contains("vừa được dùng để đăng ký")
 			.contains("max-width:600px")
 			.doesNotContain(" th:").doesNotContain("xmlns:th")
-			.doesNotContain("Hủy nhận email");
+			.doesNotContain("Tắt email nhắc ôn");
 		assertThat(m.text()).contains("Xác nhận email của bạn")
 			.contains("Chào Nguyễn Văn A,")
 			.contains(link)
@@ -129,14 +129,14 @@ class MailComposerTest {
 			.contains(">Đọc bài</a>")
 			.contains("href=\"" + BASE + "/posts/kafka-eos/\"")
 			.contains("href=\"" + BASE + "/unsubscribe/?token=t\"")
-			.contains("Hủy nhận email bài mới")
+			.contains("Tắt email nhắc ôn, bài mới và ưu đãi")
 			.contains("href=\"" + BASE + "/me/\"")
 			.contains("Nhận email khi có bài mới");
 		assertThat(vi.text()).contains(BASE + "/unsubscribe/?token=t").contains(BASE + "/posts/kafka-eos/");
 		assertThat(vi.listUnsubscribe()).isEqualTo(BASE + "/api/newsletter/unsubscribe?token=t");
 		assertThat(en.html()).contains("<html lang=\"en\"")
 			.contains("Read the post")
-			.contains("Stop new-post emails")
+			.contains("Turn off reminder, new-post and offer emails")
 			.contains("href=\"" + BASE + "/en/me/\"")
 			.doesNotContain("/email/covers/");
 	}
@@ -160,13 +160,13 @@ class MailComposerTest {
 			.contains("Bước bạn chưa làm: trả lời 1 câu phỏng vấn")
 			.contains("Mỗi ngày bạn có 3 lượt dùng thử Pro miễn phí")
 			.contains("href=\"" + BASE + "/unsubscribe/?token=t\"")
-			.contains("Hủy nhận email bài mới và email nhắc học")
+			.contains("Tắt email nhắc ôn, bài mới và ưu đãi")
 			.contains("chỉ gửi một lần")
 			.doesNotContain(" th:")
 			.doesNotContain("Vinh");
 		assertThat(vi.text()).contains(BASE + q)
 			.contains("Bước bạn chưa làm")
-			.contains("Hủy nhận email bài mới và email nhắc học: " + BASE + "/unsubscribe/?token=t")
+			.contains("Tắt email nhắc ôn, bài mới và ưu đãi: " + BASE + "/unsubscribe/?token=t")
 			.doesNotContain("<");
 		assertThat(vi.listUnsubscribe()).isEqualTo(BASE + "/api/newsletter/unsubscribe?token=t");
 
@@ -176,7 +176,7 @@ class MailComposerTest {
 			.contains("href=\"" + BASE + "/en" + q + "\"")
 			.contains(">See the answer</a>")
 			.contains("Every day you get 3 free Pro trial uses")
-			.contains("Stop new-post and reminder emails")
+			.contains("Turn off reminder, new-post and offer emails")
 			.doesNotContain("A step you have not done yet")
 			.doesNotContain("Vinh");
 		assertThat(en.text()).doesNotContain("A step you have not done yet").contains(BASE + "/en" + q);

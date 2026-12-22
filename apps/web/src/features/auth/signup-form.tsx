@@ -4,7 +4,7 @@ import { MailCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { NewsletterOptIn, optInQuery } from "@/features/account/newsletter-opt-in";
+import { SignupMailLine } from "@/features/account/mail-notice";
 import { NEXT_COOKIE, safeNext } from "@/features/access/gate";
 import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -29,8 +29,6 @@ export function SignupForm({ locale }: { locale: Locale }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isSending, setSending] = useState(false);
-  // Ô đồng ý nhận email ưu đãi + bài mới: mặc định trống. Gửi cả notifyNewPosts để API cũ vẫn bật bản tin như trước.
-  const [consent, setConsent] = useState(false);
   const turnstile = useTurnstile();
 
   async function submit(event: FormEvent) {
@@ -46,7 +44,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
     setSending(true);
     setProblem(null);
     try {
-      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, marketingConsent: consent, notifyNewPosts: consent, turnstileToken: turnstile.token ?? undefined } });
+      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, turnstileToken: turnstile.token ?? undefined } });
       // Đăng ký từ một trang cụ thể (?next=): nhớ trang đó 1 ngày, để bấm link xác nhận trong email xong là quay về đúng chỗ.
       const next = safeNext(new URLSearchParams(window.location.search).get("next"));
       if (next) document.cookie = `${NEXT_COOKIE}=${encodeURIComponent(next)}; Path=/; Max-Age=${NEXT_MAX_AGE_SIGNUP}; SameSite=Lax`;
@@ -78,10 +76,14 @@ export function SignupForm({ locale }: { locale: Locale }) {
       {/* Nút Google / GitHub đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
       <Suspense>
         <div className="flex flex-col gap-3">
-          <GoogleButton label={text.google} query={optInQuery(consent, locale)} consent={consent} />
-          <GithubButton label={text.github} query={optInQuery(consent, locale)} consent={consent} />
+          <GoogleButton label={text.google} />
+          <GithubButton label={text.github} />
         </div>
       </Suspense>
+      {/* Báo trước cho mọi cách đăng ký, nên nằm ngay dưới nút Google / GitHub (phần lớn người mới chỉ dùng hai nút này). */}
+      <div className="mt-3">
+        <SignupMailLine locale={locale} />
+      </div>
       <OrDivider label={text.or} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         {problem && (
@@ -104,8 +106,6 @@ export function SignupForm({ locale }: { locale: Locale }) {
         <PasswordField label={text.fields.password} name="password" autoComplete="new-password" placeholder={text.fields.newPasswordPlaceholder} value={password} onChange={(event) => setPassword(event.target.value)} hint={text.fields.passwordHint} error={errors.password} showLabel={text.fields.show} hideLabel={text.fields.hide} />
         {/* Chỉ hiện ô kiểm tra khi Cloudflare cần người dùng bấm: nút gửi nằm ngay dưới các ô nhập, không bị đẩy xuống. */}
         <TurnstileWidget control={turnstile} action="signup" locale={locale} appearance="interaction-only" />
-        {/* Ô đồng ý ngay cạnh nút gửi, để quyết định nằm sát hành động tạo tài khoản. */}
-        <NewsletterOptIn locale={locale} id="signup-consent" kind="marketing" checked={consent} onChange={setConsent} />
         <Button type="submit" disabled={isSending} className="h-12 text-lead font-semibold">
           {isSending ? text.signup.submitting : text.signup.submit}
         </Button>

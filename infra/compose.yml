@@ -84,6 +84,7 @@ x-api: &api
     MAIL_FROM: ${MAIL_FROM:-}
     MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
     MAIL_BULK_DAILY_CAP: ${MAIL_BULK_DAILY_CAP:-60} # Resend miễn phí 100 mail/ngày gồm cả mail giao dịch
+    MAIL_STUDY_RESERVE: ${MAIL_STUDY_RESERVE:-15} # phần của hạn mức trên để dành cho mail 3 câu hôm nay và nhắc ôn
     COOKIE_SECURE: "true"
     CONTENT_TOKEN: ${CONTENT_TOKEN:-}
     # Khoá HMAC của tên ẩn danh trên bảng xếp hạng; trống = suy từ CONTENT_TOKEN. Đổi khoá là đổi mọi tên ẩn danh.

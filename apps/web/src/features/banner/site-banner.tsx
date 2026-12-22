@@ -3,7 +3,6 @@
 import { ArrowRight, Check, Copy, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
-import { DailyOptInBar } from "@/features/account/optin-prompt";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
 import { useCopy } from "@/lib/use-copy";
@@ -24,14 +23,7 @@ function dismiss(id: number) {
   } catch {
     // Bỏ qua: thuộc tính trên <html> vẫn giữ trạng thái đã đóng.
   }
-  dismissListeners.forEach((notify) => notify());
 }
-const dismissListeners = new Set<() => void>();
-function subscribeDismissed(onChange: () => void) {
-  dismissListeners.add(onChange);
-  return () => void dismissListeners.delete(onChange);
-}
-const readDismissed = () => document.documentElement.dataset.bannerDismissed ?? null;
 // Đối tượng thật sau /api/me: đổi thuộc tính (CSS đổi banner nếu lần trước đoán sai) và nhớ cho lần vẽ đầu sau.
 function rememberAudience(audience: BannerAudience) {
   document.documentElement.dataset.bannerAudience = audience;
@@ -48,18 +40,15 @@ const loadedAt = typeof window === "undefined" ? null : Date.now();
 // Dải thông báo trên đầu mọi trang, nội dung do quản trị đặt, mỗi đối tượng một banner (khách, thành viên chưa Pro, Pro, Max).
 // HTML (cache chung) chứa sẵn mọi banner; CSS chỉ hiện banner của html[data-banner-audience] trừ cái đã đóng
 // (BANNER_HEAD_SCRIPT đặt trước khi vẽ), nên không dải nào chen vào sau khi trang chạy và đẩy cả trang xuống (CLS).
-// Sau /api/me (đã áp "xem với vai trò") mới đặt đối tượng thật. Người xem không có banner nào đang hiện (không có, hay đã đóng):
-// chỗ này nhường cho dải mời nhận email (lần ghé đầu tiên trong ngày, optin-prompt.tsx), nên hai dải không bao giờ chồng nhau.
+// Sau /api/me (đã áp "xem với vai trò") mới đặt đối tượng thật.
 export function SiteBannerBar({ banners, locale }: { banners: readonly SiteBanner[]; locale: Locale }) {
   const { user, isLoading } = useCurrentUser();
   const now = useSyncExternalStore(noop, () => loadedAt, () => null);
-  const dismissed = useSyncExternalStore(subscribeDismissed, readDismissed, () => null);
   const audience = isLoading ? null : bannerAudienceOf(user);
   useEffect(() => {
     if (audience) rememberAudience(audience);
   }, [audience]);
   const live = banners.filter((banner) => isBannerVisible(banner, null, now));
-  const hasOwn = live.some((banner) => isBannerVisible(banner, dismissed, now) && (banner.audiences ?? BANNER_AUDIENCES).includes(audience ?? "GUEST"));
   return (
     <>
       {live.map((banner) => (
@@ -67,7 +56,6 @@ export function SiteBannerBar({ banners, locale }: { banners: readonly SiteBanne
           <BannerStrip banner={banner} locale={locale} onDismiss={() => dismiss(banner.id)} />
         </div>
       ))}
-      {audience && !hasOwn && <DailyOptInBar locale={locale} />}
     </>
   );
 }

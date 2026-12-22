@@ -110,9 +110,10 @@ public class UserService {
 	}
 
 	/**
-	 * Gives ({@code source} required) or withdraws consent to marketing email. Giving it from sign-up or settings also
-	 * turns the newsletter on (the box and the toggle name new posts); from the home prompt it does not. Withdrawing
-	 * turns every marketing mail off, the newsletter included.
+	 * Agrees to ({@code source} required) or opts out of study and marketing email. Mail is on until the opt-out
+	 * (22/12/2026); agreeing is still recorded. From sign-up or settings it also turns the newsletter on (the box and the
+	 * switch name new posts). Only settings, or the undo of the unsubscribe page, reopens mail after an opt-out. Opting
+	 * out turns all of it off, the newsletter included.
 	 */
 	@Transactional
 	public AppUser setMarketingConsent(AppUser user, boolean consent, ConsentSource source) {
@@ -120,24 +121,27 @@ public class UserService {
 		return users.findById(user.id()).orElseThrow();
 	}
 
-	/** {@link #setMarketingConsent(AppUser, boolean, ConsentSource)} by id; false if the user no longer exists. */
+	/** {@link #setMarketingConsent(AppUser, boolean, ConsentSource)} by id; false if nothing changed (no such user). */
 	@Transactional
 	public boolean setMarketingConsent(long userId, boolean consent, ConsentSource source) {
-		if (consent && source == null) {
+		if (!consent) {
+			return users.optOutOfMarketing(userId);
+		}
+		if (source == null) {
 			throw new IllegalArgumentException("A consent needs its source");
 		}
-		return users.setMarketingConsent(userId, consent, consent ? source.key() : null,
-				consent && (source == ConsentSource.SIGNUP || source == ConsentSource.SETTINGS));
+		return users.consentToMarketing(userId, source.key(),
+				source == ConsentSource.SIGNUP || source == ConsentSource.SETTINGS, source == ConsentSource.SETTINGS);
 	}
 
-	/** The X on the home consent card: hidden for {@link AppUser#PROMPT_SNOOZE}. */
+	/** "No" on a consent prompt of an older web build: opts out, unless the member had agreed. */
 	@Transactional
 	public void dismissMarketingPrompt(AppUser user) {
 		users.dismissMarketingPrompt(user.id());
 	}
 
 	/**
-	 * One-click unsubscribe link of a marketing mail (or its undo): consent withdrawn and every marketing mail off,
+	 * One-click unsubscribe link of a study or marketing mail (or its undo): opted out of all of it,
 	 * or consent (source settings) and the newsletter back on. False if the user no longer exists.
 	 */
 	@Transactional

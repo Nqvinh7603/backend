@@ -39,7 +39,6 @@ import { useLiveEvent } from "@/features/realtime/live-events";
 import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
-import { OfferOptIn } from "@/features/account/offer-opt-in";
 
 function requestedPlan() {
   if (typeof window === "undefined") return null;
@@ -674,7 +673,6 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
           {state.error}
         </p>
       )}
-      {!hasOpenOrder && !status.bypass && !status.entitlement && <OfferOptIn locale={locale} source="checkout" />}
       {!status.bypass && !status.entitlement && (
         <details id="pro-request-toggle" className="border-t border-border pt-4" open={status.request?.status === "PENDING" || window.location.hash === "#pro-request" || undefined}>
           <summary className="cursor-pointer text-ui font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:underline">{t.requestToggle}</summary>

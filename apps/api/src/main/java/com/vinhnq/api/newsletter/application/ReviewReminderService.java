@@ -5,11 +5,9 @@ import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
-import com.vinhnq.api.newsletter.persistence.ReengageRepository;
 import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
-import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
-import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.shared.domain.VnDay;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,11 +18,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The evening review reminder: "Hôm nay có N câu đến hạn ôn, khoảng M phút" to members who consented to email and have
- * at least one interview card due (the Today page's rule, computed in SQL over the synced progress store). At most
- * one per member per Vietnam day ({@code review_reminder_sent}), queued only inside the evening window, and never past
- * what is left of the daily mail cap once newsletter and re-engagement mails are counted. Members are read in keyset
- * pages by id. Only progress synced to the account counts: cards kept only in a browser are invisible here.
+ * The evening review reminder: "Hôm nay có N câu đến hạn ôn, khoảng M phút" to members who did not opt out and have at
+ * least one interview card due today (the Today page's rule, computed in SQL over the synced progress store). At most
+ * one per member per Vietnam day, queued only inside the evening window, within the daily caps. It stops after
+ * {@link #MAX_UNANSWERED} reminders without any studying in between and starts again once the member studies; members
+ * idle longer than {@link #ACTIVE} get none (the re-engagement mail is for them), so turning it on for more members
+ * never wakes up old accounts. Only progress synced to the account counts: cards kept only in a browser are invisible
+ * here.
  */
 @Slf4j
 @Service
@@ -35,9 +35,13 @@ public class ReviewReminderService {
 
 	static final int KEEP_DAYS = 60;
 
-	private final ReviewReminderRepository repository;
+	/** Reminders in a row without studying after which they stop. */
+	static final int MAX_UNANSWERED = 3;
 
-	private final ReengageRepository reengage;
+	/** Longer than the longest review interval (16 days), so someone who finished their reviews is still reminded. */
+	static final Duration ACTIVE = Duration.ofDays(21);
+
+	private final ReviewReminderRepository repository;
 
 	private final MailService mail;
 
@@ -49,25 +53,17 @@ public class ReviewReminderService {
 
 	private final MailAutomations automations;
 
-	private final WeeklyDigestRepository digests;
-
-	private final StarterMailRepository starters;
-
 	private final String baseUrl;
 
-	ReviewReminderService(ReviewReminderRepository repository, ReengageRepository reengage, MailService mail,
+	ReviewReminderService(ReviewReminderRepository repository, MailService mail,
 			MailComposer composer, NewsletterService newsletter, ReviewReminderProperties properties,
-			MailAutomations automations, WeeklyDigestRepository digests, AppProperties app,
-			StarterMailRepository starters) {
+			MailAutomations automations, AppProperties app) {
 		this.repository = repository;
-		this.starters = starters;
-		this.reengage = reengage;
 		this.mail = mail;
 		this.composer = composer;
 		this.newsletter = newsletter;
 		this.properties = properties;
 		this.automations = automations;
-		this.digests = digests;
 		this.baseUrl = app.baseUrl();
 	}
 
@@ -85,31 +81,25 @@ public class ReviewReminderService {
 			return 0;
 		}
 		repository.lockSender();
-		Instant dayAgo = now.minus(Duration.ofDays(1));
-		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - repository.sentSince(dayAgo)
-				- digests.sentSince(dayAgo) - starters.sentSince(dayAgo);
-		LocalDate day = LocalDate.ofInstant(now, ReengageService.ZONE);
-		repository.purgeBefore(day.minusDays(KEEP_DAYS));
+		LocalDate day = VnDay.of(now);
+		repository.purgeAnsweredBefore(day.minusDays(KEEP_DAYS));
+		long room = Math.min(mail.bulkQuota(now).studyRoom(), settings.dailyCap() - repository.sentOn(day));
+		if (room <= 0) {
+			return 0;
+		}
 		int sent = 0;
-		long after = 0;
-		while (sent < room) {
-			List<ReviewReminderRepository.Candidate> page = repository.due(now, day, after, settings.pageSize());
-			for (ReviewReminderRepository.Candidate c : page) {
-				if (sent >= room) {
-					break;
-				}
-				if (!repository.claim(c.userId(), day, c.due(), now)) {
-					continue;
-				}
-				MailLocale locale = MailLocale.ofTag(c.locale());
-				mail.enqueue(composer.reviewReminder(locale, c.email(), c.due(), minutes(c.due()), reviewUrl(locale),
-						newsletter.unsubscribePageUrl(c.userId(), locale), newsletter.oneClickUrl(c.userId())));
-				sent++;
+		for (ReviewReminderRepository.Candidate c : repository.due(now, now.minus(ACTIVE), MAX_UNANSWERED, (int) room)) {
+			if (!repository.claim(c.userId(), day, c.due(), now)) {
+				continue;
 			}
-			if (page.size() < settings.pageSize()) {
-				break;
+			MailLocale locale = MailLocale.ofTag(c.locale());
+			if (!mail.enqueueStudy(c.userId(), now, composer.reviewReminder(locale, c.email(), c.due(), minutes(c.due()),
+					reviewUrl(locale), newsletter.unsubscribePageUrl(c.userId(), locale),
+					newsletter.oneClickUrl(c.userId())))) {
+				repository.unclaim(c.userId(), day);
+				continue;
 			}
-			after = page.getLast().userId();
+			sent++;
 		}
 		if (sent > 0) {
 			log.info("review reminder queued for {} members", sent);

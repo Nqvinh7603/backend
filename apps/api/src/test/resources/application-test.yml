@@ -15,6 +15,7 @@ CONTENT_TOKEN: test-content-token
 app:
   mail:
     poll-interval: 1h # tests drive the outbox explicitly
+    provider-daily-limit: 100000 # every test mails into one shared outbox; BulkQuotaTest covers the real limit
   leaderboard:
     cron: "-" # tests rebuild the leaderboard explicitly
   referral:

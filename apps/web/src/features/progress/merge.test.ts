@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildQueue, DAY_MS, nextSchedule } from "./leitner";
+import { buildQueue, DAY_MS, isDue, nextSchedule, startOfVnDay } from "./leitner";
 import { mergeStores, sameStore } from "./merge";
 import { emptyStore, type Store } from "./schema";
 
@@ -139,23 +139,36 @@ describe("mergeStores", () => {
 });
 
 describe("Leitner scheduling", () => {
-  it("Given a new card, When remembered, Then it goes to box 1 due in 1 day", () => {
-    expect(nextSchedule(undefined, true, 0)).toEqual({ box: 1, due: DAY_MS, at: 0 });
+  const vn = (iso: string) => Date.parse(`${iso}+07:00`);
+
+  it("Given a new card, When remembered late in the evening, Then it goes to box 1, due from 00:00 the next day in Vietnam", () => {
+    const now = vn("2027-03-01T23:59:59");
+    expect(nextSchedule(undefined, true, now)).toEqual({ box: 1, due: vn("2027-03-02T00:00:00"), at: now });
+    expect(nextSchedule(undefined, true, now + 1000).due).toBe(vn("2027-03-03T00:00:00"));
+  });
+
+  it("Given progress saved with the hour of the study session, When its due day starts in Vietnam, Then the card is already due", () => {
+    const saved = { box: 1, due: vn("2027-03-02T22:15:00") };
+    expect(isDue(saved, vn("2027-03-01T23:59:59"))).toBe(false);
+    expect(isDue(saved, vn("2027-03-02T00:00:00"))).toBe(true);
+    expect(isDue(undefined, vn("2027-03-02T00:00:00"))).toBe(false);
+    expect(buildQueue([{ id: "a" }], { a: saved }, vn("2027-03-02T07:00:00"), 5)).toHaveLength(1);
+    expect(buildQueue([{ id: "a" }], { a: saved }, vn("2027-03-01T23:00:00"), 5)).toHaveLength(0);
   });
 
   it("Given a card in box 4, When remembered twice, Then it caps at box 5 with 16 days", () => {
     const once = nextSchedule({ box: 4, due: 0 }, true, 0);
-    expect(once).toMatchObject({ box: 5, due: 16 * DAY_MS });
+    expect(once).toMatchObject({ box: 5, due: startOfVnDay(0) + 16 * DAY_MS });
     expect(nextSchedule(once, true, 0).box).toBe(5);
   });
 
   it("Given a card in box 5, When forgotten, Then it goes back to box 1", () => {
-    expect(nextSchedule({ box: 5, due: 0 }, false, 10)).toEqual({ box: 1, due: 10 + DAY_MS, at: 10 });
+    expect(nextSchedule({ box: 5, due: 0 }, false, 10)).toEqual({ box: 1, due: startOfVnDay(10) + DAY_MS, at: 10 });
   });
 
   it("Given due, future and unseen cards, When a queue is built, Then due cards come first by due date, then unseen, and future ones are skipped", () => {
     const cards = ["future", "unseen1", "dueLate", "dueEarly", "unseen2"].map((id) => ({ id }));
-    const schedules = { future: { box: 1, due: 500 }, dueLate: { box: 1, due: 90 }, dueEarly: { box: 1, due: 10 } };
+    const schedules = { future: { box: 1, due: DAY_MS }, dueLate: { box: 1, due: 90 }, dueEarly: { box: 1, due: 10 } };
     expect(buildQueue(cards, schedules, 100, 10).map((card) => card.id)).toEqual(["dueEarly", "dueLate", "unseen1", "unseen2"]);
     expect(buildQueue(cards, schedules, 100, 3)).toHaveLength(3);
   });

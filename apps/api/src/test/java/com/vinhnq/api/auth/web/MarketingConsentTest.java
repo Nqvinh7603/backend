@@ -29,8 +29,8 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.test.web.servlet.ResultActions;
 
 /**
- * Consent to marketing email: given only by an explicit act (the unticked sign-up box, password or Google; the home
- * prompt; the /me toggle), withdrawn by any opt-out (prompt "no", /me, the one-click unsubscribe link).
+ * Study and marketing mail is on until the member says no (22/12/2026). Every "no" (the switch in /me, the one-click
+ * link, a declined prompt of an older web build) is an opt-out that only the member's own switch-on clears.
  */
 class MarketingConsentTest extends IntegrationTestSupport {
 
@@ -79,47 +79,54 @@ class MarketingConsentTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenNewMember_whenAnsweringTheHomePrompt_thenYesConsentsNoOptsOutAndLaterSnoozes7Days() throws Exception {
-		AppUser yes = existingUser();
-		AppUser no = existingUser();
-		AppUser later = existingUser();
-		mvc.perform(get("/api/me").with(signedInAs(yes)))
-			.andExpect(jsonPath("$.marketingPrompt").value(true))
-			.andExpect(jsonPath("$.marketingConsentAt").doesNotExist());
-
-		marketing(yes, "{\"consent\":true,\"source\":\"prompt\"}").andExpect(status().isOk())
-			.andExpect(jsonPath("$.marketingConsentSource").value("prompt"))
-			.andExpect(jsonPath("$.marketingConsentAt").isNotEmpty())
-			.andExpect(jsonPath("$.notifyNewPosts").value(false)) // the prompt asks about offers, not new posts
-			.andExpect(jsonPath("$.marketingPrompt").value(false));
-		marketing(no, "{\"consent\":false,\"source\":\"prompt\"}").andExpect(status().isOk())
+	void givenAnyMember_whenLoadingMe_thenNoConsentPromptIsAskedAnyMore() throws Exception {
+		mvc.perform(get("/api/me").with(signedInAs(existingUser())))
+			.andExpect(jsonPath("$.marketingPrompt").value(false))
 			.andExpect(jsonPath("$.marketingConsentAt").doesNotExist())
-			.andExpect(jsonPath("$.marketingOptOutAt").isNotEmpty())
-			.andExpect(jsonPath("$.marketingPrompt").value(false));
-		mvc.perform(get("/api/me").with(signedInAs(no))).andExpect(jsonPath("$.marketingPrompt").value(false));
+			.andExpect(jsonPath("$.marketingOptOutAt").doesNotExist());
+	}
 
-		// Given the offer line on the checkout page or under a Pro lock, Then consent is stored with that source, offers only.
-		AppUser offer = existingUser();
-		marketing(offer, "{\"consent\":true,\"source\":\"checkout\"}").andExpect(status().isOk())
+	@Test
+	void givenAnOlderWebBuild_whenAPromptIsAnswered_thenYesIsRecorded_andNoOrLaterOptsOut() throws Exception {
+		AppUser yes = existingUser();
+		marketing(yes, "{\"consent\":true,\"source\":\"checkout\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.marketingConsentSource").value("checkout"))
 			.andExpect(jsonPath("$.notifyNewPosts").value(false));
-		AppUser locked = existingUser();
-		marketing(locked, "{\"consent\":true,\"source\":\"paywall\"}").andExpect(status().isOk())
-			.andExpect(jsonPath("$.marketingConsentSource").value("paywall"));
-		marketing(offer, "{\"consent\":true,\"source\":\"banner\"}").andExpect(status().isBadRequest());
-
-		mvc.perform(post("/api/me/marketing/dismiss").with(signedInAs(later)).with(xsrf()))
-			.andExpect(status().isNoContent());
-		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(false));
-		assertThat(consent(later.email())).containsEntry("marketing_consent_at", null).containsEntry("marketing_opt_out_at", null);
-		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '6 days' where id = ?", later.id());
-		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(false));
-		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '8 days' where id = ?", later.id());
-		mvc.perform(get("/api/me").with(signedInAs(later))).andExpect(jsonPath("$.marketingPrompt").value(true));
-
-		marketing(yes, "{\"consent\":true,\"source\":\"email\"}").andExpect(status().isBadRequest());
+		marketing(yes, "{\"consent\":true,\"source\":\"banner\"}").andExpect(status().isBadRequest());
 		marketing(yes, "{}").andExpect(status().isBadRequest());
+
+		AppUser no = existingUser();
+		dismiss(no);
+		assertThat(consent(no.email()).get("marketing_opt_out_at")).isNotNull();
+		dismiss(yes);
+		assertThat(consent(yes.email())).as("a stale tab does not undo a yes").containsEntry("marketing_opt_out_at", null);
 	}
+
+	@Test
+	void givenAnOptOut_whenAnythingButTheMailSwitchIsUsed_thenItStaysWithItsTime() throws Exception {
+		AppUser member = existingUser();
+		marketing(member, "{\"consent\":false,\"source\":\"settings\"}").andExpect(status().isOk());
+		jdbc.update("update app_user set marketing_opt_out_at = '2026-12-01T00:00:00Z' where id = ?", member.id());
+		Object optedOutAt = consent(member.email()).get("marketing_opt_out_at");
+
+		marketing(member, "{\"consent\":false,\"source\":\"settings\"}").andExpect(status().isOk());
+		dismiss(member);
+		marketing(member, "{\"consent\":true,\"source\":\"checkout\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.marketingOptOutAt").isNotEmpty());
+		mvc.perform(put("/api/me/preferences").with(signedInAs(member)).with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"notifyNewPosts\":true,\"locale\":\"en\"}"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.notifyNewPosts").value(false));
+		googleSignIn(member.googleSub(), member.email(), true);
+		assertThat(consent(member.email())).containsEntry("marketing_opt_out_at", optedOutAt)
+			.containsEntry("marketing_consent_at", null)
+			.containsEntry("notify_new_posts", false);
+
+		marketing(member, "{\"consent\":true,\"source\":\"settings\"}").andExpect(status().isOk());
+		assertThat(consent(member.email())).containsEntry("marketing_opt_out_at", null);
+	}
+
 
 	@Test
 	void givenWeeklyQuestionLine_whenAgreedFromEachPlacement_thenConsentStoredWithThatSourceAndPromptGone()
@@ -132,20 +139,6 @@ class MarketingConsentTest extends IntegrationTestSupport {
 			assertThat(consent(member.email())).containsEntry("marketing_consent_source", source)
 				.containsEntry("marketing_opt_out_at", null);
 		}
-	}
-
-	@Test
-	void givenOptedOutOrConsentedMember_thenNoPlacementAsksAgain() throws Exception {
-		AppUser optedOut = existingUser();
-		marketing(optedOut, "{\"consent\":false,\"source\":\"settings\"}").andExpect(status().isOk());
-		jdbc.update("update app_user set marketing_prompt_dismissed_at = now() - interval '60 days' where id = ?",
-				optedOut.id());
-		mvc.perform(get("/api/me").with(signedInAs(optedOut))).andExpect(jsonPath("$.marketingPrompt").value(false));
-		assertThat(consent(optedOut.email())).containsEntry("marketing_consent_at", null);
-
-		AppUser consented = existingUser();
-		marketing(consented, "{\"consent\":true,\"source\":\"otto\"}").andExpect(status().isOk());
-		mvc.perform(get("/api/me").with(signedInAs(consented))).andExpect(jsonPath("$.marketingPrompt").value(false));
 	}
 
 	@Test
@@ -162,13 +155,6 @@ class MarketingConsentTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.marketingConsentSource").doesNotExist())
 			.andExpect(jsonPath("$.notifyNewPosts").value(false))
 			.andExpect(jsonPath("$.marketingOptOutAt").isNotEmpty());
-
-		// Switching the newsletter on is an explicit opt-in: consent from settings, the opt-out cleared.
-		mvc.perform(put("/api/me/preferences").with(signedInAs(member)).with(xsrf())
-			.contentType(MediaType.APPLICATION_JSON)
-			.content("{\"notifyNewPosts\":true}")).andExpect(status().isOk());
-		assertThat(consent(member.email())).containsEntry("marketing_consent_source", "settings")
-			.containsEntry("marketing_opt_out_at", null);
 	}
 
 	@Test
@@ -198,6 +184,10 @@ class MarketingConsentTest extends IntegrationTestSupport {
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"email\":\"" + email + "\",\"password\":\"correct horse battery\",\"name\":\"Trần Minh An\""
 					+ extra + "}"));
+	}
+
+	private void dismiss(AppUser user) throws Exception {
+		mvc.perform(post("/api/me/marketing/dismiss").with(signedInAs(user)).with(xsrf())).andExpect(status().isNoContent());
 	}
 
 	private ResultActions marketing(AppUser user, String json) throws Exception {
