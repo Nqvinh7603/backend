@@ -76,7 +76,7 @@ class MaxRulesTest {
 		AccessTimeline t = AccessTimeline.of(withMax(life, 90), NOW);
 		assertThat(t.proAfterMaxLifetime()).isTrue();
 		assertThat(t.proLifetime()).isTrue();
-		assertThat(t.keepFor(1, 0).lifetime()).isTrue();
+		assertThat(AccessTimeline.keepFor(life, NOW, 1, 0).lifetime()).isTrue();
 	}
 
 	@Test
@@ -90,11 +90,10 @@ class MaxRulesTest {
 
 	@Test
 	void givenProOnly_whenPreviewingMax_thenKeepSaysDaysAndResumeDate() {
-		AccessTimeline t = AccessTimeline.of(List.of(row(PlanTier.PRO, days(-1), days(50))), NOW);
-		AccessTimeline.Keep keep = t.keepFor(1, 0);
+		AccessTimeline.Keep keep = AccessTimeline.keepFor(List.of(row(PlanTier.PRO, days(-1), days(50))), NOW, 1, 0);
 		assertThat(keep.days()).isEqualTo(50);
 		assertThat(keep.resumesAt()).isEqualTo(NOW.atOffset(java.time.ZoneOffset.UTC).plusMonths(1).toInstant());
-		assertThat(AccessTimeline.of(List.of(), NOW).keepFor(1, 0)).isNull();
+		assertThat(AccessTimeline.keepFor(List.of(), NOW, 1, 0)).isNull();
 	}
 
 	@Test

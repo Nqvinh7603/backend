@@ -3,6 +3,7 @@ package com.vinhnq.api.pro.persistence;
 import com.vinhnq.api.pro.domain.AdminMember;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
+import com.vinhnq.api.pro.domain.MaxQuestions;
 import com.vinhnq.api.pro.domain.PlanTier;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -113,7 +114,8 @@ public class EntitlementRepository {
 
 	/**
 	 * Moves one Pro row for a Max grant ({@code maxId}) and logs the move in entitlement_shift (old and new period),
-	 * so every end date stays explainable.
+	 * so every end date stays explainable. The member was never told about the new end, so a "Pro is ending" mail already
+	 * sent for the old one does not count.
 	 */
 	public void shift(Entitlement row, Instant newStartsAt, Instant newExpiresAt, long maxId) {
 		jdbc.sql("""
@@ -129,7 +131,7 @@ public class EntitlementRepository {
 			.param("newStart", Rows.ts(newStartsAt))
 			.param("newEnd", Rows.ts(newExpiresAt))
 			.update();
-		jdbc.sql("update entitlement set starts_at = :start, expires_at = :end where id = :id")
+		jdbc.sql("update entitlement set starts_at = :start, expires_at = :end, expiry_notified_at = null where id = :id")
 			.param("start", Rows.ts(newStartsAt))
 			.param("end", Rows.ts(newExpiresAt))
 			.param("id", row.id())
@@ -137,17 +139,27 @@ public class EntitlementRepository {
 	}
 
 	/**
-	 * Ends a Pro row early at {@code at} (its time after that was credited to a Max order, {@code MaxCredit}); marks it
-	 * notified so no "Pro is ending" mail goes out for it. @return whether the row was live and changed
+	 * A confirmed order that included Pro (combo too), placed before {@code cutoff}, whose grant no admin revoked. A
+	 * grant that lifetime Pro replaced ({@link MaxQuestions#REPLACED_BY_LIFETIME}) lives on in that lifetime Pro: it
+	 * counts until the lifetime Pro itself is revoked.
 	 */
-	public boolean endAt(long id, Instant at) {
+	public boolean hasProOrderedBefore(long userId, Instant cutoff) {
 		return jdbc.sql("""
-				update entitlement set expires_at = :at, expiry_notified_at = coalesce(expiry_notified_at, :at)
-				where id = :id and revoked_at is null and starts_at < :at and expires_at > :at
+				select exists (
+				  select 1 from entitlement x join payment_order o on o.id = x.order_id
+				  where x.user_id = :userId and x.plan = 'PRO' and x.source = 'PAYMENT'
+				    and o.user_id = :userId and o.status = 'CONFIRMED' and o.created_at < :cutoff
+				    and (x.revoked_at is null
+				         or (x.revoke_reason like :replaced
+				             and exists (select 1 from entitlement l where l.user_id = :userId and l.plan = 'PRO'
+				                           and l.source = 'PAYMENT' and l.expires_at is null and l.revoked_at is null)))
+				)
 				""")
-			.param("at", Rows.ts(at))
-			.param("id", id)
-			.update() == 1;
+			.param("userId", userId)
+			.param("cutoff", Rows.ts(cutoff))
+			.param("replaced", MaxQuestions.REPLACED_BY_LIFETIME + "%")
+			.query(Boolean.class)
+			.single();
 	}
 
 	/** Every entitlement of the user (live or past), newest start first: the admin timeline. */

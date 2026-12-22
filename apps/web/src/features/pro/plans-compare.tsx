@@ -20,6 +20,7 @@ import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
 import { discountLine, formatDeadline, maxPlansOnly } from "./max";
+import { DEFAULT_TRIAL_PER_DAY } from "./upsell";
 import { proofItems, trustStrings, WEEK_PLAN } from "./trust";
 import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan, type SiteProof } from "./types";
 
@@ -39,6 +40,11 @@ type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 // plans-compare.test.ts đếm lại thư mục để số trên thẻ không lệch khi thêm bài.
 export const MAX_CONTENT = { reviewPr: 30, incidentLabs: 5 } as const;
 const AI = AI_ANSWERS_PER_DAY;
+// Giới hạn mỗi ngày của Pro và Max (mặc định PRO_DAILY_LIMIT, CODE_RUNS_PER_DAY của API; test đối chiếu application.yml).
+export const DAILY_LIMITS = { proAnswers: 60, codeRuns: 200 } as const;
+const DL = DAILY_LIMITS;
+// Lượt thử mỗi ngày của tài khoản miễn phí (app.pro.trial.* của API).
+const TRIAL = DEFAULT_TRIAL_PER_DAY;
 const MC = MAX_CONTENT;
 
 // max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
@@ -56,7 +62,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
         perMonth: "/tháng",
-        onTop: "Chạy trên Pro: Pro trả phí còn lại được trừ vào giá Max, Pro tặng được giữ và chạy tiếp khi Max hết.",
+        onTop: "Đang có Pro thì Pro tạm dừng, chạy tiếp đủ ngày khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
         // Thẻ Max (20/12/2026, chủ dự án: Pro và Max trông như nhau): chỉ ghi phần Max thêm so với Pro, số thật.
@@ -77,7 +83,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           ],
         } satisfies Group,
         maxQ: "Đang có Pro mà mua Max thì sao?",
-        maxA: "Đang có Pro trả phí: phần Pro còn lại được quy ra tiền và trừ vào giá Max (combo: chỉ phần Pro; Pro tặng không được quy đổi). Có Pro trọn đời: giảm 20%. Không tự gia hạn, không hoàn tiền.",
+        maxA: "Pro còn lại (mua, trong combo hay được tặng) tạm dừng khi Max chạy, Max hết thì chạy tiếp đủ số ngày. Tiền Pro không trừ vào giá Max. Có Pro trọn đời: giữ nguyên và được giảm 20% giá Max.",
         current: "Gói hiện tại",
         using: "Đang dùng",
         loadingPrice: "Đang tải giá…",
@@ -88,20 +94,21 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "Phỏng vấn",
             rows: [
               { label: `${free} câu miễn phí`, cells: ["Đáp án đầy đủ", "Đáp án đầy đủ"] },
-              { label: `${pro} câu chuyên sâu`, cells: [false, "Đáp án, code mẫu"] },
-              { label: "Trắc nghiệm", cells: ["Câu miễn phí", max > 0 ? "Câu Pro" : "Mọi câu", "Mọi câu"] },
+              { label: `${pro} câu chuyên sâu`, hint: "Vài câu khó nhất không mở bằng lượt thử", cells: [`Thử ${TRIAL.answers} câu/ngày`, `Tới ${DL.proAnswers} câu/ngày`] },
+              { label: "Trắc nghiệm", cells: ["Câu miễn phí", "Cả câu Pro", ...(max > 0 ? ["Cả câu Pro và Max"] : [])] },
               { label: "Lướt nhanh thẻ chốt", cells: [true, true] },
-              { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", max > 0 ? "Câu Pro" : "Mọi câu", "Mọi câu"] },
-              { label: "Phỏng vấn thử", hint: "Bấm giờ, tự chấm", cells: [false, true] },
+              { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", "Cả câu Pro", ...(max > 0 ? ["Cả câu Pro và Max"] : [])] },
+              { label: "Phỏng vấn thử", hint: "Bấm giờ, tự chấm", cells: [`${TRIAL.mock} buổi/ngày`, true] },
             ],
           },
           {
             title: "Học và luyện",
             rows: [
-              { label: "Bài viết, từ vựng", cells: [true, true] },
+              { label: "Bài viết", hint: "Vài bài khó nhất không mở bằng lượt đọc thử", cells: [`Bài miễn phí, thử ${TRIAL.posts} bài Pro/ngày`, "Cả bài Pro"] },
+              { label: "Từ vựng", cells: [true, true] },
               { label: "Lộ trình, mô phỏng", cells: [true, true] },
-              { label: "Bài tập, chạy SQL", cells: [true, true] },
-              { label: "Chạy code, chấm tự động", hint: "Kèm lời giải", cells: [false, true] },
+              { label: "Bài tập SQL", hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
+              { label: "Chạy code, chấm tự động", hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
               { label: "Kiểm tra trình độ", hint: "20 câu, biết mình hổng phần nào", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
               { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
@@ -159,7 +166,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         tryGuest: "Try it without an account",
         from: "from",
         perMonth: "/month",
-        onTop: "Runs on top of Pro: remaining paid Pro comes off the Max price, gifted Pro is kept and resumes after Max.",
+        onTop: "Any Pro you have pauses and resumes with the same days left when Max ends.",
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
         maxPerks: ["Everything in Pro", ...(max > 0 ? [`+${max} questions only in Pro Max`] : []), `${MC.reviewPr} Review PR exercises on AI-written code`, `${MC.incidentLabs} production incident labs`, `AI-graded mock interview: ${AI.max} answers/day (Pro: ${AI.pro})`],
@@ -178,7 +185,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           ],
         } satisfies Group,
         maxQ: "I already have Pro. What happens if I buy Max?",
-        maxA: "Paid Pro: whatever is left of it is turned into money and taken off the Max price (combo: its Pro part only; gifted Pro is not converted). Lifetime Pro: 20% off. No auto-renewal, no refunds.",
+        maxA: "The Pro you have left (bought, part of a combo or gifted) pauses while Max runs and resumes with the same number of days when Max ends. It does not lower the Max price. Lifetime Pro stays as it is and gets 20% off Max.",
         current: "Your plan",
         using: "Current plan",
         loadingPrice: "Loading price…",
@@ -189,20 +196,21 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "Interview",
             rows: [
               { label: `${free} free questions`, cells: ["Full answer", "Full answer"] },
-              { label: `${pro} in-depth questions`, cells: [false, "Answer, sample code"] },
-              { label: "Quiz", cells: ["Free questions", max > 0 ? "Pro questions" : "Every question", "Every question"] },
+              { label: `${pro} in-depth questions`, hint: "Trials do not open a few of the hardest", cells: [`Try ${TRIAL.answers} a day`, `Up to ${DL.proAnswers} a day`] },
+              { label: "Quiz", cells: ["Free questions", "Pro questions too", ...(max > 0 ? ["Pro and Max questions too"] : [])] },
               { label: "Skim key cards", cells: [true, true] },
-              { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", max > 0 ? "Pro questions" : "Every question", "Every question"] },
-              { label: "Mock interview", hint: "Timed, self-graded", cells: [false, true] },
+              { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", "Pro questions too", ...(max > 0 ? ["Pro and Max questions too"] : [])] },
+              { label: "Mock interview", hint: "Timed, self-graded", cells: [`${TRIAL.mock} a day`, true] },
             ],
           },
           {
             title: "Learn and practise",
             rows: [
-              { label: "Posts, vocabulary", cells: [true, true] },
+              { label: "Posts", hint: "Trial reads do not open a few of the hardest", cells: [`Free posts, try ${TRIAL.posts} Pro posts a day`, "Pro posts too"] },
+              { label: "Vocabulary", cells: [true, true] },
               { label: "Roadmap, simulations", cells: [true, true] },
-              { label: "Exercises, run SQL", cells: [true, true] },
-              { label: "Run code, auto-grading", hint: "With solutions", cells: [false, true] },
+              { label: "SQL exercises", hint: "Everyone can run SQL on the sample data", cells: ["Free ones graded", "Pro ones graded too, with solutions"] },
+              { label: "Run code, auto-grading", hint: "With solutions", cells: [`Try ${TRIAL.code} exercises a day`, `${DL.codeRuns} runs a day`] },
               { label: "Hands-on AWS labs", hint: "Graded on your own emulated AWS", cells: ["First lab", "Every lab"] },
               { label: "Level test", hint: "20 questions, find your gaps", cells: ["Weakest topic", "Score per topic"] },
               { label: "Crash study plan", hint: "Built around your interview date", cells: [true, true] },

@@ -126,12 +126,12 @@ class ProController {
 	 * (launch week), 0 = none.
 	 */
 	record PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, CreditBody credit,
+			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep,
 			Integer weekCreditVnd) {
 
 		PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-				int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, CreditBody credit) {
-			this(code, name, priceVnd, months, days, promo, lifetime, bonusMonths, tier, maxDiscount, keep, credit, null);
+				int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep) {
+			this(code, name, priceVnd, months, days, promo, lifetime, bonusMonths, tier, maxDiscount, keep, null);
 		}
 
 	}
@@ -144,26 +144,6 @@ class ProController {
 
 		static ProofBody of(com.vinhnq.api.pro.application.SiteProof.Stats s) {
 			return new ProofBody(s.members(), s.gradedThisWeek(), s.passedThisWeek(), s.paidMembers());
-		}
-
-	}
-
-	/**
-	 * Paid Pro credited to this Max plan (owner decision 12/12/2026, {@code MaxCredit}): {@code days} of paid Pro worth
-	 * {@code valueVnd}; {@code usedVnd} of it comes off {@code priceVnd} (the Max price after its best discount), so the
-	 * member pays {@code payVnd}; {@code forfeitedVnd} is lost to the minimum price ("phần dư không hoàn"). The credited
-	 * Pro is used up when the order is paid. {@code combo}: some of it is the Pro portion of a Pro + notebooks combo
-	 * (the notebooks stay). Null when there is nothing to credit (no paid Pro, lifetime Pro, Pro plans).
-	 */
-	record CreditBody(long days, int valueVnd, int priceVnd, int usedVnd, int payVnd, int forfeitedVnd,
-			boolean combo) {
-
-		static CreditBody of(PaymentService.MaxUpgrade u) {
-			if (u == null || u.credit().isEmpty()) {
-				return null;
-			}
-			return new CreditBody(u.credit().days(), u.credit().valueVnd(), u.priceVnd(), u.usedVnd(), u.payVnd(),
-					u.credit().valueVnd() - u.usedVnd(), u.credit().fromCombo());
 		}
 
 	}
@@ -200,11 +180,13 @@ class ProController {
 	 * {@code combo}: Pro 3 months + every notebook in one order, when this member may buy it (null otherwise).
 	 * {@code paidThisWeek}: members who paid for Pro in the last 7 days (null below 3, see CheckoutSignals);
 	 * {@code interviewSoon}: the member's prep plan has an interview within 10 days (badge on the 7-day plan only).
+	 * {@code earlyBuyer}: keeps the Max-only questions with any Pro, so checkout never sells them as a Max extra.
 	 */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
 			boolean lifetime, MaxBody max, boolean maxVisible, ComboBody combo, Integer paidThisWeek,
-			boolean interviewSoon, ExpiryOfferBody expiryOffer, boolean neverPaid, ProofBody proof) {
+			boolean interviewSoon, ExpiryOfferBody expiryOffer, boolean neverPaid, ProofBody proof,
+			boolean earlyBuyer) {
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -256,7 +238,7 @@ class ProController {
 		List<PaymentService.AutoDeal> deals = (principal == null ? payments.publicAutoDeals()
 				: payments.autoDeals(principal.id())).stream().filter(d -> d.runs(now)).toList();
 		return noStore(new PlansResponse(offers.stream()
-			.map(o -> planBody(o, lang, today, payments.zone(), payments.launchDiscount(o.plan()).orElse(null), null, null))
+			.map(o -> planBody(o, lang, today, payments.zone(), payments.launchDiscount(o.plan()).orElse(null), null))
 			.toList(), payments.paymentsEnabled(), trials.allowance(),
 				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null), signals.paidThisWeek(),
 				ProofBody.of(proof.stats()), deals));
@@ -268,8 +250,8 @@ class ProController {
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
 		String lang = Views.locale(locale, acceptLanguage);
 		AppUser user = currentUser.of(principal);
-		// An open Max order priced with a Pro credit that no longer matches the member's Pro is replaced first (a write,
-		// in its own transaction, before the read-only snapshot below).
+		// An open Max order still priced with the old Pro credit is replaced first (a write, in its own transaction,
+		// before the read-only snapshot below).
 		payments.repriceMaxOrder(user);
 		ProStatusQuery.Snapshot s = statusQuery.load(user.id());
 		ProStatus status = s.status();
@@ -279,7 +261,7 @@ class ProController {
 		List<PlanBody> plans = s.offers()
 			.stream()
 			.map(o -> planBody(o, lang, s.today(), payments.zone(), s.discounts().get(o.plan().code()),
-					keep(upgrades.get(o.plan().code())), CreditBody.of(upgrades.get(o.plan().code()))))
+					keep(upgrades.get(o.plan().code()))))
 			.map(p -> withExpiryOffer(p, expiry))
 			.map(p -> withWeekCredit(p, s.weekUpgrades().get(p.code())))
 			.toList();
@@ -297,7 +279,7 @@ class ProController {
 				s.latestRequest() == null ? null : RequestBody.of(s.latestRequest()), plans, s.paymentsEnabled(),
 				s.autoConfirm(), order, trial, timeline.proLifetime(), max, s.maxLaunchVisible(),
 				s.combo() == null ? null : ComboBody.of(s.combo(), lang), signals.paidThisWeek(),
-				signals.interviewSoon(user.id()), expiryBody, s.neverPaid(), ProofBody.of(proof.stats())));
+				signals.interviewSoon(user.id()), expiryBody, s.neverPaid(), ProofBody.of(proof.stats()), s.earlyBuyer()));
 	}
 
 	/**
@@ -312,12 +294,11 @@ class ProController {
 	}
 
 	private static PlanBody planBody(PlanOffer offer, String lang, LocalDate today, java.time.ZoneId zone,
-			PaymentService.MaxDiscount discount, KeepBody keep, CreditBody credit) {
+			PaymentService.MaxDiscount discount, KeepBody keep) {
 		Plan p = offer.plan();
 		PromoBody promo = offer.activePromo(today).map(pr -> PromoBody.of(pr, zone)).orElse(null);
 		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
-				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep,
-				credit);
+				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep);
 	}
 
 	/**
@@ -332,7 +313,7 @@ class ProController {
 		}
 		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(),
 				PromoBody.of(offer, payments.zone()), plan.lifetime(), plan.bonusMonths(), plan.tier(),
-				plan.maxDiscount(), plan.keep(), plan.credit());
+				plan.maxDiscount(), plan.keep());
 	}
 
 	/**
@@ -352,11 +333,11 @@ class ProController {
 		PromoBody promo = new PromoBody(price, 1, LocalDate.ofInstant(week.until().minusMillis(1), payments.zone()), null,
 				week.until(), false, true);
 		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(), promo,
-				plan.lifetime(), plan.bonusMonths(), plan.tier(), plan.maxDiscount(), plan.keep(), plan.credit(),
+				plan.lifetime(), plan.bonusMonths(), plan.tier(), plan.maxDiscount(), plan.keep(),
 				plan.priceVnd() - price);
 	}
 
-	/** The unpaid Pro kept while this Max runs (credited paid Pro is used up, so it is not counted). */
+	/** The Pro (of any kind) kept while this Max runs. */
 	private static KeepBody keep(PaymentService.MaxUpgrade upgrade) {
 		AccessTimeline.Keep keep = upgrade == null ? null : upgrade.keep();
 		return keep == null ? null : new KeepBody(keep.days(), keep.lifetime(), keep.resumesAt());

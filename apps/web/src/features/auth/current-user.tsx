@@ -27,7 +27,7 @@ export type CurrentUser = {
   bypass?: boolean;
   // Pro Max đang còn (tier vẫn là PRO); quản trị bypass luôn true. API cũ không có.
   max?: boolean;
-  // Đọc được câu chỉ có ở Pro Max (Max, quản trị, hay Pro trả phí mua trước 22/12/2026; API tính). API cũ không có.
+  // Đọc được câu chỉ có ở Pro Max (Max, quản trị, hay người đặt mua Pro trước 22/12/2026 và đang có Pro bất kỳ; API tính). API cũ không có.
   maxQuestions?: boolean;
   proExpiresAt?: string | null;
   // Chủ site đang đăng nhập hộ tài khoản này (features/access/impersonation.ts): dải báo trên cùng mọi trang.

@@ -368,8 +368,16 @@ class AiInterviewApiTest extends IntegrationTestSupport {
 		verify(model, never()).grade(any(), anyString());
 
 		AppUser earlyPaid = existingUser();
-		jdbc.update("insert into entitlement (user_id, source, note, created_at) values (?, 'PAYMENT', 'test', ?)",
-				earlyPaid.id(), java.sql.Timestamp.from(com.vinhnq.api.pro.domain.MaxQuestions.PAID_PRO_CUTOFF.minusSeconds(86_400)));
+		java.sql.Timestamp ordered = java.sql.Timestamp
+			.from(com.vinhnq.api.pro.domain.MaxQuestions.EARLY_BUYER_CUTOFF.minusSeconds(86_400));
+		long order = jdbc.queryForObject("""
+				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, status, created_at,
+				                           expires_at, confirmed_at)
+				values (?, ?, 'PRO_1M', 39000, 39000, 1, 'CONFIRMED', ?, ?, ?) returning id""", Long.class,
+				com.vinhnq.api.pro.domain.MemoCode.generate(new java.security.SecureRandom()), earlyPaid.id(), ordered, ordered,
+				ordered);
+		jdbc.update("insert into entitlement (user_id, source, note, order_id) values (?, 'PAYMENT', 'test', ?)",
+				earlyPaid.id(), order);
 		gradeQuestion(earlyPaid, topic + "-max", "Một câu trả lời.").andExpect(status().isOk());
 		AppUser max = existingUser();
 		jdbc.update("insert into entitlement (user_id, source, note, plan, expires_at) values (?, 'MANUAL', 'test', 'MAX', ?)",

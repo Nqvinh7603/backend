@@ -43,7 +43,7 @@ export function checkoutHref(plan: ProPlan | undefined) {
 }
 
 // Nhãn "Pro" trên thẻ / dòng của mục cần Pro (access pro hay pro_only): ẩn với người đã Pro hoặc quản trị (đọc được hết).
-// Câu chỉ có ở Pro Max (max): nhãn "Pro Max", ẩn với người đọc được câu Max (Max, quản trị, Pro trả phí trước 22/12/2026).
+// Câu chỉ có ở Pro Max (max): nhãn "Pro Max", ẩn với người đọc được câu Max (Max, quản trị, người mua Pro trước 22/12/2026 đang có Pro).
 export function showsProBadge(access: string | undefined | null, user: { tier?: string; bypass?: boolean; max?: boolean; maxQuestions?: boolean } | null | undefined, isMax = false) {
   if (!access || access === "free") return false;
   if (isMax) return !(user && (user.bypass || user.max || user.maxQuestions));
