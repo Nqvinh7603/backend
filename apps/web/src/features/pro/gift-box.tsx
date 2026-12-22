@@ -87,8 +87,8 @@ export function ProGiftBox({ locale }: { locale: Locale }) {
   if (gift?.status === "expired" && !isOpen) {
     return (
       <section className="mb-6 border border-border bg-card p-5 sm:p-6">
-        <h2 className="text-item text-foreground">{t.expiredTitle}</h2>
-        <p className="mt-1 text-ui text-muted-foreground">{t.expiredBody(gift.code)}</p>
+        <h2 className="text-item text-foreground">{gift.closedEarly ? t.closedTitle : t.expiredTitle}</h2>
+        <p className="mt-1 text-ui text-muted-foreground">{gift.closedEarly ? t.closedBody(gift.code) : t.expiredBody(gift.code)}</p>
         <OpenLink label={t.another} onOpen={() => setOpen(true)} />
       </section>
     );

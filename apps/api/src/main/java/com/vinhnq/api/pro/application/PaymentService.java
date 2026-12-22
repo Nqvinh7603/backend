@@ -825,14 +825,7 @@ public class PaymentService implements PaymentConfirmation {
 	 * always delivers what was paid for. The admin's plain Confirm button keeps refusing cancelled orders (409).
 	 */
 	private Confirmed confirm(String code, Long by, String providerRef, boolean paidLate) {
-		// Member, then voucher row, then order row: the same order as createOrder (no lock cycle between the two).
-		payments.findByCode(code).ifPresent(o -> {
-			locks.lockUser(o.userId());
-			if (o.voucherCode() != null) {
-				vouchers.lock(o.voucherCode());
-			}
-		});
-		PaymentOrder order = payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
+		PaymentOrder order = lockForConfirm(code);
 		if (order.status() == OrderStatus.CONFIRMED) {
 			return new Confirmed(order, false);
 		}
@@ -935,6 +928,45 @@ public class PaymentService implements PaymentConfirmation {
 		// The "payment received" mail goes out after the commit (ProEventHandlers).
 		events.publishEvent(new ProOrderPaid(order.userId(), order.code(), end));
 		return new Confirmed(confirmed, true);
+	}
+
+	/** Member, then voucher row, then order row: the same order as createOrder (no lock cycle between the two). */
+	private PaymentOrder lockForConfirm(String code) {
+		payments.findByCode(code).ifPresent(o -> {
+			locks.lockUser(o.userId());
+			if (o.voucherCode() != null) {
+				vouchers.lock(o.voucherCode());
+			}
+		});
+		return payments.lockByCode(code).orElseThrow(() -> new NotFoundException("No order " + code));
+	}
+
+	/** An order paid later than this after it expired waits for the admin; earlier it activates by itself. */
+	static final Duration LATE_WINDOW = Duration.ofDays(14);
+
+	/**
+	 * Why a transfer with the right code and amount still waits for the admin instead of confirming its order: the
+	 * order's price rests on a once-only discount another paid order already used, or it expired too long ago. Empty =
+	 * confirm now. The caller holds the locks of {@link #lockForConfirm}.
+	 */
+	private Optional<String> holdNote(PaymentOrder order, Instant now) {
+		if (order.voucherCode() != null) {
+			int used = vouchers.userRedemptions(order.voucherCode(), order.userId());
+			Optional<Voucher> voucher = vouchers.findByCode(order.voucherCode());
+			if (voucher.isPresent() && used >= voucher.get().perUserLimit()) {
+				return Optional.of(BankTransfer.voucherUsed(order.voucherCode()));
+			}
+		}
+		if (order.creditOrderId() != null) {
+			Optional<String> other = payments.paidWithCredit(order.creditOrderId());
+			if (other.isPresent()) {
+				return other.map(BankTransfer::creditUsed);
+			}
+		}
+		if (now.isAfter(order.expiresAt().plus(LATE_WINDOW))) {
+			return Optional.of(BankTransfer.late(Duration.between(order.expiresAt(), now).toDays()));
+		}
+		return Optional.empty();
 	}
 
 	private static String bonusNote(PaymentOrder order) {
@@ -1095,37 +1127,44 @@ public class PaymentService implements PaymentConfirmation {
 		String code = order.map(PaymentOrder::code).orElse(codes.isEmpty() ? "" : codes.getFirst());
 		if (order.isEmpty()) {
 			park(providerRef, amountVnd, memo, code,
-					code.isEmpty() ? BankTransfer.Reason.NO_CODE : BankTransfer.Reason.UNKNOWN_CODE);
+					code.isEmpty() ? BankTransfer.Reason.NO_CODE : BankTransfer.Reason.UNKNOWN_CODE, null);
 			return Result.UNMATCHED;
 		}
 		if (order.get().amountVnd() != amountVnd) {
 			// Under- or over-payment: never granted automatically; the admin matches it (or refunds) from the queue.
-			park(providerRef, amountVnd, memo, code, BankTransfer.Reason.AMOUNT);
+			park(providerRef, amountVnd, memo, code, BankTransfer.Reason.AMOUNT, null);
 			return Result.UNMATCHED;
 		}
-		// Any status but CONFIRMED: PENDING / PAID_CLAIMED as usual, EXPIRED / CANCELLED (replaced) paid late.
-		PaymentOrder paid = order.get();
+		// Any status but CONFIRMED: PENDING / PAID_CLAIMED as usual, EXPIRED / CANCELLED (replaced) paid late, unless
+		// holdNote keeps it for the admin.
+		PaymentOrder paid = lockForConfirm(code);
 		if (paid.status() != OrderStatus.CONFIRMED) {
-			Confirmed confirmed = confirm(code, null, providerRef, true);
-			if (confirmed.changed()) {
-				return Result.CONFIRMED;
+			Optional<String> hold = holdNote(paid, clock.instant());
+			if (hold.isPresent()) {
+				// The money is kept in the queue with its reason, and the admin is alerted: match it to the order, or refund.
+				park(providerRef, amountVnd, memo, code, BankTransfer.Reason.AMOUNT, hold.get());
+				alerts.addAlert(paid.userId(), AlertKind.DUPLICATE_PAY, today(), "order " + code + ": " + hold.get());
+				return Result.UNMATCHED;
 			}
-			paid = confirmed.order();
+			confirm(code, null, providerRef, true);
+			return Result.CONFIRMED;
 		}
 		if (providerRef != null && providerRef.equals(paid.providerRef())) {
 			// The same transfer delivered twice at once: the other delivery confirmed the order while this one ran.
 			return Result.DUPLICATE;
 		}
 		// The order was already paid by another transfer: this money is a second payment, kept for the admin.
-		park(providerRef, amountVnd, memo, code, BankTransfer.Reason.ALREADY_PAID);
+		park(providerRef, amountVnd, memo, code, BankTransfer.Reason.ALREADY_PAID, null);
 		return Result.DUPLICATE;
 	}
 
-	private void park(String providerRef, long amountVnd, String memo, String code, BankTransfer.Reason reason) {
+	private void park(String providerRef, long amountVnd, String memo, String code, BankTransfer.Reason reason,
+			String note) {
 		// Only the order code we found (if any): the memo is the payer's free text from their bank.
-		log.warn("Unmatched transfer {} ({} VND, order code '{}', {})", providerRef, amountVnd, code, reason);
+		log.warn("Unmatched transfer {} ({} VND, order code '{}', {})", providerRef, amountVnd, code,
+				note == null ? reason : note);
 		if (providerRef != null) {
-			transfers.record(providerRef, amountVnd, memo, code, reason, clock.instant());
+			transfers.record(providerRef, amountVnd, memo, code, reason, note, clock.instant());
 		}
 	}
 

@@ -9,7 +9,9 @@ const vi = {
   lead: "Bảy loại bài, xếp từ dễ đến khó. Chưa biết bắt đầu từ đâu thì làm từ trên xuống.",
   sample: "Mở bài mẫu",
   open: "Mở danh sách",
+  count: (total: number) => `${total} bài`,
   all: (total: number) => `Xem cả ${total} bài`,
+  specimen: { task: "Đề bài", sqlEmpty: "Viết truy vấn để có kết quả ở đây.", aiSays: "Lời của AI viết đoạn code này", pass: "Đạt", notYet: "Chưa đạt", firstLabs: "Các bài đầu tiên" },
   challenge: "Chỉ có vài phút?",
   challengeLink: "Làm thử thách hôm nay",
   rows: {
@@ -29,7 +31,9 @@ const en: PracticeHubStrings = {
   lead: "Seven kinds of exercise, easy to hard. Not sure where to start? Go from the top.",
   sample: "Open a sample",
   open: "Open the list",
+  count: (total) => `${total}`,
   all: (total) => `See all ${total}`,
+  specimen: { task: "Task", sqlEmpty: "Write a query to fill this in.", aiSays: "What the AI said about this code", pass: "Passed", notYet: "Not yet", firstLabs: "The first labs" },
   challenge: "Only have a few minutes?",
   challengeLink: "Do today's challenge",
   rows: {

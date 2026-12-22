@@ -17,6 +17,7 @@ import com.vinhnq.api.contribution.persistence.ContributionRepository;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.shared.domain.ConflictException;
+import com.vinhnq.api.shared.domain.ForbiddenException;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.shared.domain.PageResult;
@@ -99,7 +100,8 @@ public class ContributionService {
 	/**
 	 * Accepts or rejects a PENDING contribution, once. Rejecting a program item needs a reason (the author sees it).
 	 * Accepting a program item grants the Pro days and queues the mail in the same transaction; the
-	 * {@code rewarded_at} mark makes the grant happen at most once.
+	 * {@code rewarded_at} mark makes the grant happen at most once. Someone else accepts a reviewer's own item, except
+	 * for the OWNER; rejecting one's own is fine.
 	 */
 	@Transactional
 	public Contribution review(long reviewerId, UUID id, ContributionStatus decision, String note) {
@@ -108,6 +110,10 @@ public class ContributionService {
 		}
 		Contribution current = contributions.findById(id)
 			.orElseThrow(() -> new NotFoundException("No contribution " + id));
+		if (decision == ContributionStatus.ACCEPTED && current.authorId() == reviewerId
+				&& !users.requireById(reviewerId).role().isOwner()) {
+			throw new ForbiddenException("Another reviewer has to accept your own contribution");
+		}
 		String reason = note == null || note.isBlank() ? null : note.strip();
 		if (current.isProgram() && decision == ContributionStatus.REJECTED && reason == null) {
 			throw new InvalidInputException("A reason is required to reject a contribution");

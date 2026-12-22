@@ -63,7 +63,7 @@ ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest 
 
 ## 3. Which codes can be retried?
 
-- **Yes**: `502`, `503`, `504`, `429` (honour `Retry-After`), network errors.
+- **Yes**: `502`, `503`, `504`, `429` (honour `Retry-After`), network errors. For a `POST`, retry `502`, `504` and network errors only with an idempotency key: the server may have done the work.
 - **No**: `400`, `401`, `403`, `404`, `422`.
 - **`500`**: only if the operation is idempotent.
 

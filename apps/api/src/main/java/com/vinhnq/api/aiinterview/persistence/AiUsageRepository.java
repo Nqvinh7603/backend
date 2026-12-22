@@ -41,6 +41,18 @@ public class AiUsageRepository {
 	}
 
 	/**
+	 * Ends the hold a running call put on the rate row ({@code heldUntil}, set with {@link #touchRate}): the last call
+	 * is {@code at} again. Does nothing when a newer call holds the row.
+	 */
+	public void releaseRate(long userId, Instant heldUntil, Instant at) {
+		jdbc.sql("update ai_rate set last_at = :at where user_id = :u and last_at = :held")
+			.param("at", Timestamp.from(at))
+			.param("u", userId)
+			.param("held", Timestamp.from(heldUntil))
+			.update();
+	}
+
+	/**
 	 * What a call belongs to: the session question a grading call graded (null for chat) and the member's tier at the
 	 * call.
 	 */
@@ -111,9 +123,18 @@ public class AiUsageRepository {
 			.update();
 	}
 
-	/** The member's answered chat messages of the day (OK CHAT calls): the "Hỏi Otto" quota. */
+	/** {@link #releaseRate} for chat. */
+	public void releaseChatRate(long userId, Instant heldUntil, Instant at) {
+		jdbc.sql("update ai_rate set chat_last_at = :at where user_id = :u and chat_last_at = :held")
+			.param("at", Timestamp.from(at))
+			.param("u", userId)
+			.param("held", Timestamp.from(heldUntil))
+			.update();
+	}
+
+	/** The member's answered chat messages of the day (OK CHAT calls, and TRUNCATED: part of an answer was shown): the "Hỏi Otto" quota. */
 	public int chatsOn(long userId, LocalDate day) {
-		return jdbc.sql("select count(*) from ai_call where user_id = :u and local_day = :d and outcome = 'OK' and kind = 'CHAT'")
+		return jdbc.sql("select count(*) from ai_call where user_id = :u and local_day = :d and outcome in ('OK', 'TRUNCATED') and kind = 'CHAT'")
 			.param("u", userId)
 			.param("d", day)
 			.query(Integer.class)

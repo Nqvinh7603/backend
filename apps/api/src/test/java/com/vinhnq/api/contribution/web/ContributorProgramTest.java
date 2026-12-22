@@ -161,6 +161,22 @@ class ContributorProgramTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAReviewersOwnItem_whenTheyAcceptIt_then403_butAnotherReviewerOrTheOwnerCan() throws Exception {
+		String own = idOf(submit(editor, question("Outbox pattern dùng khi nào?")));
+		review(editor, own, "ACCEPTED", null).andExpect(status().isForbidden());
+		assertThat(jdbc.queryForObject("select status from contribution where id = ?::uuid", String.class, own))
+			.isEqualTo("PENDING");
+		review(existingUser(SystemRole.EDITOR), own, "ACCEPTED", null).andExpect(status().isOk());
+
+		String withdrawn = idOf(submit(editor, question("Saga và 2PC khác nhau ở đâu?")));
+		review(editor, withdrawn, "REJECTED", "Trùng câu khác").andExpect(status().isOk());
+
+		AppUser owner = existingUser(SystemRole.OWNER);
+		String ofOwner = idOf(submit(owner, question("Idempotency key lưu bao lâu?")));
+		review(owner, ofOwner, "ACCEPTED", null).andExpect(status().isOk());
+	}
+
+	@Test
 	void givenActivePro_whenAccepted_thenDaysStackAfterCurrentPeriod() throws Exception {
 		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) values (?, 'PAYMENT', now(), now() + interval '10 days')",
 				member.id());
@@ -303,9 +319,13 @@ class ContributorProgramTest extends IntegrationTestSupport {
 	}
 
 	private ResultActions review(String id, String status, String note) throws Exception {
+		return review(editor, id, status, note);
+	}
+
+	private ResultActions review(AppUser reviewer, String id, String status, String note) throws Exception {
 		String json = note == null ? "{\"status\":\"" + status + "\"}"
 				: "{\"status\":\"" + status + "\",\"note\":\"" + note + "\"}";
-		return mvc.perform(patch("/api/admin/contributions/" + id).with(signedInAs(editor))
+		return mvc.perform(patch("/api/admin/contributions/" + id).with(signedInAs(reviewer))
 			.with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(json));

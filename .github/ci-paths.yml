@@ -35,3 +35,21 @@ aws-sandbox:
   - "apps/aws-sandbox/worker.sh"
   - "apps/aws-sandbox/config.toml"
   - "apps/aws-sandbox/tf/**"
+# Phần của web mà typecheck, eslint và check:arch đọc: PR chỉ đổi nội dung Markdown thì ba bước đó cho kết quả y như main.
+web-code:
+  - "apps/web/**"
+  - "src/data/**"
+  - "src/lib/**"
+  - ".github/workflows/platform.yml"
+  - ".github/ci-paths.yml"
+  - ".github/scripts/**"
+# Đổi các file này thì main vẫn chạy test dù PR đã xanh: cache npm / Maven của PR chỉ PR đó đọc được, bản dùng chung do main ghi.
+web-seed:
+  - "apps/web/package-lock.json"
+  - ".github/workflows/platform.yml"
+api-seed:
+  - "apps/api/pom.xml"
+  - ".github/workflows/platform.yml"
+runner-seed:
+  - "apps/runner/pom.xml"
+  - ".github/workflows/platform.yml"

@@ -15,6 +15,8 @@ export type GiftRedemption = {
   holdUntil: string;
   unlockedAt?: string | null;
   proUntil?: string | null;
+  // expired vì mã chỉ dành cho người chưa có Pro mà thành viên đã nhận Pro từ quà khác (22/12/2026). API cũ không có.
+  closedEarly?: boolean;
 };
 
 export type GiftError = "notFound" | "expired" | "usedUp" | "alreadyUsed" | "membersOnly" | "holdExpired" | "rateLimited" | "unknown";

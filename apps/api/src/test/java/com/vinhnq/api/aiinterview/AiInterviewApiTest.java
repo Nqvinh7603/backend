@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -24,6 +25,11 @@ import com.vinhnq.api.user.domain.AppUser;
 import com.jayway.jsonpath.JsonPath;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -154,6 +160,53 @@ class AiInterviewApiTest extends IntegrationTestSupport {
 		answer(member, id, 0, "Một câu trả lời.").andExpect(status().isOk());
 		answer(member, id, 1, "Câu thứ hai.").andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.error").value("ai_rate_limited"));
+	}
+
+	@Test
+	void givenAnAnswerStillBeingGraded_whenAnotherIsSent_thenItWaits_andOnlyOneCallRuns() throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		AppUser member = existingUser();
+		String id = sessionId(member);
+		ModelReply graded = model.grade(null, "");
+		org.mockito.Mockito.clearInvocations(model);
+		CountDownLatch started = new CountDownLatch(1);
+		CountDownLatch finish = new CountDownLatch(1);
+		doAnswer(i -> {
+			started.countDown();
+			assertThat(finish.await(30, TimeUnit.SECONDS)).isTrue();
+			return graded;
+		}).when(model).grade(any(), anyString());
+
+		try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+			Future<Integer> first = pool
+				.submit(() -> answer(member, id, 0, "Một câu trả lời.").andReturn().getResponse().getStatus());
+			assertThat(started.await(30, TimeUnit.SECONDS)).isTrue();
+			try {
+				// Longer than the minimum gap has passed, the first answer is still with the grader.
+				jdbc.update("update ai_rate set last_at = last_at - interval '10 seconds' where user_id = ?", member.id());
+				answer(member, id, 1, "Câu thứ hai.").andExpect(status().isTooManyRequests())
+					.andExpect(jsonPath("$.error").value("ai_rate_limited"));
+			}
+			finally {
+				finish.countDown();
+			}
+			assertThat(first.get(30, TimeUnit.SECONDS)).isEqualTo(200);
+		}
+		verify(model, org.mockito.Mockito.times(1)).grade(any(), anyString());
+	}
+
+	@Test
+	void givenAGradingCallThatFails_whenTheGapHasPassed_thenTheMemberCanAnswerAgain() throws Exception {
+		setFlag("ai_interview", "MEMBER");
+		AppUser member = existingUser();
+		String id = sessionId(member);
+		ModelReply graded = model.grade(null, "");
+		when(model.grade(any(), anyString())).thenThrow(new IllegalStateException("boom")).thenReturn(graded);
+
+		answer(member, id, 0, "Một câu trả lời.").andExpect(status().is5xxServerError());
+		jdbc.update("update ai_rate set last_at = last_at - interval '6 seconds' where user_id = ?", member.id());
+
+		answer(member, id, 0, "Một câu trả lời.").andExpect(status().isOk());
 	}
 
 	@Test

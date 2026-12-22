@@ -23,10 +23,10 @@ public class BankTransferRepository {
 
 	/** Idempotent on the provider's transaction id: a webhook retry adds nothing. @return true when inserted now */
 	public boolean record(String providerRef, long amountVnd, String memo, String orderCode, BankTransfer.Reason reason,
-			Instant at) {
+			String note, Instant at) {
 		return jdbc.sql("""
-				insert into bank_transfer (provider_ref, amount_vnd, memo, order_code, reason, received_at)
-				values (:ref, :amount, :memo, :code, :reason, :at)
+				insert into bank_transfer (provider_ref, amount_vnd, memo, order_code, reason, note, received_at)
+				values (:ref, :amount, :memo, :code, :reason, :note, :at)
 				on conflict (provider_ref) do nothing
 				""")
 			.param("ref", providerRef)
@@ -34,6 +34,7 @@ public class BankTransferRepository {
 			.param("memo", memo == null ? null : memo.strip().substring(0, Math.min(500, memo.strip().length())))
 			.param("code", orderCode == null || orderCode.isEmpty() ? null : orderCode)
 			.param("reason", reason.name())
+			.param("note", note)
 			.param("at", Rows.ts(at))
 			.update() == 1;
 	}
@@ -56,7 +57,7 @@ public class BankTransferRepository {
 	public boolean close(long id, BankTransfer.Status status, long by, String matchedOrder, String note, Instant at) {
 		return jdbc.sql("""
 				update bank_transfer set status = :status, handled_at = :at, handled_by = :by, matched_order = :order,
-				  note = :note
+				  note = coalesce(:note, note)
 				where id = :id and status = 'OPEN'
 				""")
 			.param("status", status.name())

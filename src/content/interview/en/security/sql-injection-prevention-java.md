@@ -53,7 +53,7 @@ ps.setString(1, name);                                  // safe: the value is on
 - MyBatis `${}` (concatenation) instead of `#{}` (parameter).
 
 ```java
-String column = Set.of("name", "created_at").contains(sort) ? sort : "created_at";
+String column = sort != null && Set.of("name", "created_at").contains(sort) ? sort : "created_at";
 ```
 
 ## 3. What does defense in depth include?

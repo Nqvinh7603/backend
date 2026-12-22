@@ -110,7 +110,24 @@ const TRANSFER_REASONS = {
   en: { NO_CODE: "No order code", UNKNOWN_CODE: "Unknown order code", AMOUNT: "Amount differs", ALREADY_PAID: "Order already paid (paid twice)" },
 } satisfies Record<Locale, Record<BankTransferReason, string>>;
 
-export const transferReason = (reason: BankTransferReason, locale: Locale) => TRANSFER_REASONS[locale][reason];
+// Giao dịch đúng mã, đúng số tiền nhưng giá của đơn không còn áp dụng: API ghi lý do vào note (BankTransfer.java).
+const HOLD_NOTES = {
+  vi: {
+    VOUCHER_USED: (voucher: string) => `Mã ${voucher} đã dùng ở đơn khác đã trả`,
+    CREDIT_USED: (order: string) => `Tiền gói 7 ngày đã trừ ở đơn ${order}`,
+    LATE: (days: string) => `Trả sau khi đơn hết hạn ${days} ngày`,
+  },
+  en: {
+    VOUCHER_USED: (voucher: string) => `Code ${voucher} was used on another paid order`,
+    CREDIT_USED: (order: string) => `The 7-day credit was used on order ${order}`,
+    LATE: (days: string) => `Paid ${days} days after the order expired`,
+  },
+} satisfies Record<Locale, Record<string, (value: string) => string>>;
+
+export function transferReason(reason: BankTransferReason, locale: Locale, note?: string | null) {
+  const held = /^(VOUCHER_USED|CREDIT_USED|LATE):(.+)$/.exec(note ?? "");
+  return held ? HOLD_NOTES[locale][held[1] as keyof (typeof HOLD_NOTES)["vi"]](held[2]) : TRANSFER_REASONS[locale][reason];
+}
 
 // Ghép giao dịch vào một đơn: chênh bao nhiêu (dương = trả thừa, âm = trả thiếu, 0 = khớp). Hộp xác nhận cảnh báo khi khác 0.
 export const amountGap = (transferVnd: number, orderVnd: number) => transferVnd - orderVnd;

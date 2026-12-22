@@ -3,8 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { AiGradeCard } from "@/features/ai-interview/ai-grade-card";
-import { AnswerHtml } from "@/features/interview/answer-html";
 import { FocusReader } from "@/features/interview/focus-reader";
+import { KeyCard } from "@/features/interview/key-card";
 import { QuestionHeader } from "@/features/interview/question-header";
 import { getInterviewTopics, getQuestionPage, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
@@ -83,32 +83,36 @@ export default async function QuestionPreviewPage({ params }: PageProps<"/[lang]
       index={index}
       prev={prev && { href: href(prev.slug), title: prev.title }}
       next={next ? { href: href(next.slug), title: next.title } : nextTopic && { href: questionHref(lang, nextTopic.id), title: nextTopic.title, isTopic: true }}
+      isWide
     >
       <article>
-        <QuestionHeader locale={lang} question={question} minutes={undefined} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
-        <div className="mt-10">
-          {answer.short ? <AnswerHtml variant="page" answer={{ short: answer.short, details: "", tips: "" }} labels={{ short: text.short }} /> : <p className="text-ui text-muted-foreground">{text.noAnswer}</p>}
+        <QuestionHeader locale={lang} topic={topic} question={question} minutes={undefined} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
+        <div className="mt-8">
+          {answer.short ? <KeyCard locale={lang} topic={topic.id} slug={question.slug} html={answer.short} /> : <p className="text-ui text-muted-foreground">{text.noAnswer}</p>}
         </div>
-        {/* "Thử AI chấm câu này": khách thấy lời mời đăng nhập, quay lại đúng câu (khi AI chấm đã mở cho thành viên). */}
-        <AiGradeCard locale={lang} slug={question.slug} access={question.access} variant="guest" backHref={href(question.slug)} className="mt-10" />
-        <section aria-labelledby="guest-more" className="mt-10 border border-border bg-card p-5 sm:p-6">
-          <h2 id="guest-more" className="text-subhead text-foreground">
-            {text.guestTitle}
-          </h2>
-          <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{text.guestBody}</p>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button asChild>
-              <Link href={`${localePath(lang, "/signup/")}?next=${back}`} prefetch={false}>
-                {text.guestSignup}
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href={`${localePath(lang, "/login/")}?next=${back}`} prefetch={false}>
-                {text.guestLogin}
-              </Link>
-            </Button>
-          </div>
-        </section>
+        {/* Lời mời tạo tài khoản đứng trước: đó là bước kế tiếp để đọc hết câu này; AI chấm đứng cạnh. */}
+        <div className="mt-8 grid grid-cols-1 gap-6 min-[75rem]:grid-cols-2 min-[75rem]:[&>:only-child]:col-span-full">
+          <section aria-labelledby="guest-more" className="border border-border bg-card p-5 sm:p-6">
+            <h2 id="guest-more" className="text-subhead text-foreground">
+              {text.guestTitle}
+            </h2>
+            <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{text.guestBody}</p>
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Button asChild>
+                <Link href={`${localePath(lang, "/signup/")}?next=${back}`} prefetch={false}>
+                  {text.guestSignup}
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={`${localePath(lang, "/login/")}?next=${back}`} prefetch={false}>
+                  {text.guestLogin}
+                </Link>
+              </Button>
+            </div>
+          </section>
+          {/* "Thử AI chấm câu này": khách thấy lời mời đăng nhập, quay lại đúng câu (khi AI chấm đã mở cho thành viên). */}
+          <AiGradeCard locale={lang} slug={question.slug} access={question.access} variant="guest" backHref={href(question.slug)} />
+        </div>
       </article>
     </FocusReader>
   );

@@ -5,7 +5,7 @@ import { getPostsWithBody } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import type { Locale } from "@/lib/i18n";
 import { coreSlugs, isCoreNode, stages } from "@shared/data/roadmap";
-import { buildSheet, escapeMarkdown, isEmptySheet, type Sheet } from "./sheet";
+import { escapeMarkdown, isEmptySheet, publicSheet, type Sheet } from "./sheet";
 
 // Sách tóm tắt: mỗi chặng lộ trình là một chương, mỗi bài in lại trang "Tóm tắt 1 trang" của nó.
 // Bài nằm ở nhiều chủ đề chỉ hiện ở chỗ đầu tiên; chặng chưa có bài nào thì bỏ, số chương đánh lại.
@@ -34,7 +34,7 @@ export async function getBookChapters(locale: Locale): Promise<BookChapter[]> {
           isCore: isCoreNode(node),
           posts: node.posts.flatMap((slug) => {
             const post = posts.get(slug);
-            if (!post || seen.has(slug) || isEmptySheet(buildSheet(post.body))) return [];
+            if (!post || seen.has(slug) || isEmptySheet(publicSheet(post))) return [];
             seen.add(slug);
             return [{ slug, title: post.title, isCore: coreSlugs.has(slug) }];
           }),
@@ -74,7 +74,7 @@ export async function getChapterSheets(locale: Locale, chapterId: string): Promi
   const chapter = (await getBookChapters(locale)).find((item) => item.id === chapterId);
   if (!chapter) return {};
   const posts = new Map((await getPostsWithBody(locale)).map((post) => [post.slug, post]));
-  const slugs = chapter.nodes.flatMap((node) => node.posts.map((post) => post.slug));
-  const sheets = await Promise.all(slugs.map(async (slug) => [slug, await renderSheet(await withInterview(locale, slug, buildSheet(posts.get(slug)?.body ?? "")))] as const));
+  const chapterPosts = chapter.nodes.flatMap((node) => node.posts.flatMap(({ slug }) => posts.get(slug) ?? []));
+  const sheets = await Promise.all(chapterPosts.map(async (post) => [post.slug, await renderSheet(await withInterview(locale, post.slug, publicSheet(post)))] as const));
   return Object.fromEntries(sheets);
 }

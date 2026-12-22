@@ -223,13 +223,17 @@ public class GiftCodeService {
 				settleLocked(gifts.lockRedemption(redemption.id()).orElseThrow(), now);
 				GiftRedemption fresh = gifts.findRedemption(redemption.codeId(), redemption.userId()).orElseThrow();
 				if (fresh.status() == Status.EXPIRED) {
-					throw GiftCode.exception(GiftCode.HOLD_EXPIRED);
+					throw closed(fresh);
 				}
 				yield progressOf(fresh);
 			}
 			case UNLOCKED -> throw GiftCode.exception(GiftCode.ALREADY_USED);
-			case EXPIRED -> throw GiftCode.exception(GiftCode.HOLD_EXPIRED);
+			case EXPIRED -> throw closed(redemption);
 		};
+	}
+
+	private static ProException closed(GiftRedemption redemption) {
+		return GiftCode.exception(redemption.closedEarly() ? GiftCode.MEMBERS_ONLY : GiftCode.HOLD_EXPIRED);
 	}
 
 	/** The member's newest redemption, settled first (so coming back after learning unlocks at once). */
@@ -278,22 +282,33 @@ public class GiftCodeService {
 		}
 		int learned = gifts.learnedSince(r.userId(), r.redeemedAt());
 		if (learned >= r.unlockAfterCards()) {
+			entitlementRows.lockUser(r.userId());
+			if (r.newMembersOnly() && gifts.gotProWithoutPaying(r.userId(), r.redeemedAt())) {
+				// Still for new members only when it opens. Paying while learning keeps the gift.
+				close(r, now, learned);
+				return Outcome.EXPIRED;
+			}
 			unlock(r, now);
 			return Outcome.UNLOCKED;
 		}
 		if (!now.isBefore(r.holdUntil())) {
-			gifts.markExpired(r.id(), now);
-			gifts.releaseSlot(r.codeId());
-			audit.record(null, "pro.gift.expire", "pro_gift:" + r.codeId(),
-					Map.of("code", r.code(), "userId", r.userId(), "learned", learned));
-			events.publishEvent(new ProGiftChanged(r.userId(), r.code(), ProGiftChanged.Change.EXPIRED));
+			close(r, now, learned);
 			return Outcome.EXPIRED;
 		}
 		return Outcome.WAITING;
 	}
 
+	/** Ends a reservation without giving Pro; its slot goes back to the code. */
+	private void close(GiftRedemption r, Instant now, int learned) {
+		gifts.markExpired(r.id(), now);
+		gifts.releaseSlot(r.codeId());
+		audit.record(null, "pro.gift.expire", "pro_gift:" + r.codeId(),
+				Map.of("code", r.code(), "userId", r.userId(), "learned", learned));
+		events.publishEvent(new ProGiftChanged(r.userId(), r.code(), ProGiftChanged.Change.EXPIRED));
+	}
+
+	/** The caller holds the member's lock. */
 	private void unlock(GiftRedemption r, Instant now) {
-		entitlementRows.lockUser(r.userId());
 		ProStatus before = entitlements.ownStatus(r.userId());
 		Instant end = entitlements.grantDays(r.userId(), r.tier(), EntitlementSource.GIFT, r.days(), "gift " + r.code());
 		gifts.markUnlocked(r.id(), now, end);

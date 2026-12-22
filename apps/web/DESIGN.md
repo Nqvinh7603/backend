@@ -33,6 +33,12 @@ Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc c�
 - **Ngoại lệ: Bảng của tôi** (`/me/boards`, `features/boards`, chủ dự án chốt 05/12/2026: bản phẳng góc vuông nền màu đặc "nhìn UI lỏ"). Riêng màn kanban được bo góc và nổi nhẹ như một công cụ làm việc: danh sách bo 12px nền trung tính đậm hơn nền trang 5%, thẻ bo 8px viền kẻ tóc + bóng 1px, nổi 1px khi trỏ; tên thẻ `text-board` 13/18; nhãn và hạn là pill nhỏ `text-tag` (nền pha 12–18% sắc, chữ cùng sắc); nền bảng chỉ pha 7% màu bảng vào `--background`, bìa thẻ 32px pha 38%. Sắc gốc và các phép pha ở `features/boards/colors.ts`. Không đem kiểu này ra màn khác.
 - **Cấm (mùi AI):** vạch màu đầu card, pill khắp nơi, viền trái màu dày cho khối chú thích, chuỗi meta nối bằng `·`, card bo góc giống hệt nhau cùng một bóng mờ, gradient trang trí. Không chữ nhấn màu gạch chân trong tiêu đề, không nhãn HOT/NEW.
 
+## Bản đồ hệ thống (làm mới giao diện 22/12/2026)
+- **Dấu nhận ra SteelReed:** một hệ thống bán hàng nhỏ (load balancer, hai máy Order API, Redis, PostgreSQL, Kafka, worker, CI/CD) vẽ cùng một bố cục ở mọi nơi (`features/system-map`). Chủ đề đang học là một vị trí trên đó.
+- **Ký hiệu** `SystemLocator` (64×28): khối của chủ đề tô đặc màu nhấn, còn lại chỉ có nét. Đứng cạnh tên chủ đề, không đứng một mình. Chủ đề ngoài hệ thống (AI, hành vi): không khối nào tô.
+- **Bản lớn** `SystemMap`: chạy từng tình huống trong `scenes.ts`. Quá tải là viền cảnh báo, đã tắt là viền đứt gạch chéo, đang nói tới là khối đặc. Số liệu lấy từ đáp án câu miễn phí, không bịa. Thêm tình huống thì chỉ thêm dữ liệu.
+- **Nhẹ:** HTML và CSS, gói tin chạy bằng `transform`, dừng khi ra khỏi tầm nhìn, đứng yên khi giảm chuyển động. Mỗi màn tối đa một bản lớn.
+
 ## Token
 - **Màu nhấn:** navy `#1e40af` (tối `#60a5fa`). Chủ dự án không thích tím.
 - **Amber brand (`--brand-accent`, bảng màu Forged 26/11/2026):** `#b45309` (5.0:1 trên card trắng) / tối `#f59e0b`, class `text-brand-accent`. Dùng hiếm: số chuỗi ngày ở Tiến độ. Không cho link, chữ thân, nút. Trùng giá trị với `--warning` nên đừng đặt cạnh cảnh báo.
@@ -43,6 +49,8 @@ Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc c�
 - **Thang chữ riêng của SteelReed (chủ dự án chốt 26/11/2026 sau đợt soát chữ: thang của riêng SteelReed, không chép kiểu site khác):** Inter một họ, không font thứ hai. Bậc cỡ 12 · 14 · 16 · 18 · 24 · 30 · 40 (nhịp ~1.25), **bốn weight**: 400 thân, 500 nhãn/tag và mục đang chọn, 600 nút, tên thẻ, tiêu đề khối, 700 tiêu đề trang và số. Không 800/900, **không chữ IN HOA** cho nhãn (dấu tiếng Việt chồng trên chữ hoa 11px khó đọc), không chữ dưới 12px. Bốn mức mực: 100% tiêu đề, 85% thân bài và đáp án (`prose.css`), 72% menu và dòng danh sách (`text-nav-foreground` = `color-mix(fg 72%, bg)`, #515765 7.0:1 / tối #a9adb6 8.5:1), `text-muted-foreground` cho meta. Token ở `@theme` (`globals.css`, `--text-*`, mang sẵn line-height/weight/letter-spacing), khai trong `cn` (`src/lib/utils.ts`, `TEXT_SIZES`) để không bị gộp nhầm với màu:
   | Class | Cỡ / dòng, độ đậm | Dùng cho |
   | --- | --- | --- |
+  | `text-hero`, `text-hero-sm` | 52/58, 34/40 600 | hero trang chủ của khách (từ lg, điện thoại); mỗi site một chỗ |
+  | `text-question` | 36/44 600 | tên câu phỏng vấn từ sm (điện thoại `text-title-sm`) |
   | `text-display` | 40/48 700, -0.02em | hero trang hub từ lg: Bài viết (Thư viện, Đọc theo chương), Phỏng vấn (`PageHeader isHub`); phần cuối tô màu nhấn khi có (`accent`) |
   | `text-title` | 30/38 700, -0.015em | tên trang, tên bài, chương, bài tập, chủ đề, câu hỏi từ sm (trang làm việc: Hôm nay, Lộ trình, Tiến độ, Từ vựng, pháp lý, Giới thiệu không lên display); số kết quả phiên ôn |
   | `text-title-sm` | 26/34 700, -0.01em | các tên trang trên ở điện thoại: `text-title-sm sm:text-title` |
@@ -197,3 +205,7 @@ Chủ dự án: "hiểu lý thuyết trước thì câu phỏng vấn mới vào
 - Bản xem trước (chưa mua): proxy viết lại ngầm sang `/notebooks/<id>/preview/`; dữ liệu cắt trên server (3 khối đầu của trang đã viết đầu tiên, còn lại chỉ số + tiêu đề), test `preview.test.ts` dò chữ khoá trong HTML.
 - Chế độ "Che đáp án" (`recall-mode.tsx`): chỉ còn tiêu đề khối, chạm để mở; Ôn nhanh thành thẻ lật; nhớ ở localStorage, mặc định tắt.
 - Trang chủ đề Phỏng vấn có dải ba bước ① Sổ tay (5 phút) → ② Ôn nhanh → ③ Câu phỏng vấn (`study-steps.tsx`), chỉ khi chủ đề có trang sổ đã viết.
+- **Trang câu hỏi:** dòng vị trí, tên câu `text-question`, rồi thẻ chốt (`features/interview/key-card.tsx`): câu nói đầu tiên và 3 ý bên trái, sơ đồ bên phải từ 1200px; màn hẹp thì 3 ý đứng trước hình; bảng luôn đứng dưới chữ. Câu có `QUESTION_SCENES` thì mỗi ý là một nút chạy tình huống. Ảnh chia sẻ dùng cùng ký hiệu và ba ô trống, không có đáp án.
+- **Trang chủ thành viên:** việc hôm nay vẫn là thẻ lớn nhất và có nút chính duy nhất; sổ tay là một thẻ bên cạnh; bên dưới là tám nhóm chủ đề với số câu đã học.
+- **Luyện tập:** danh sách bảy loại bên trái, một mẩu thật của loại đang chọn bên phải (`features/practice/hub-specimens.tsx`), một nút chính. Mẩu lấy từ bài mẫu miễn phí, không có gợi ý hay lời giải.
+- **Trang giá:** một khung chia cột, một màu nhấn (navy), nút ngay dưới giá. Không vẽ vạch "bao nhiêu câu trên tổng số": Pro gần đầy vạch làm Pro Max trông như không thêm gì. Sổ tay bán riêng nên có khối riêng dưới các gói.
