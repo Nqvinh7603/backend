@@ -16,9 +16,11 @@ import com.vinhnq.api.shared.domain.InvalidInputException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
@@ -83,7 +85,8 @@ public class OttoChatService {
 	 * {@link #MAX_SHOWN}, each scoring at least {@link #MIN_SHOWN_SCORE}; none for a question about SteelReed itself,
 	 * where matching interview questions are noise). The model still gets every source in {@code request}.
 	 */
-	public record Prepared(long userId, AiTier tier, OttoPrompt.Request request, List<OttoPrompt.Source> shown) {
+	public record Prepared(long userId, AiTier tier, OttoPrompt.Request request, List<OttoPrompt.Source> shown,
+			Instant askedAt, Instant heldUntil) {
 	}
 
 	/** At most this many sources are listed under an answer. */
@@ -117,7 +120,9 @@ public class OttoChatService {
 		List<OttoPrompt.Turn> turns = OttoPrompt.history(history, props.historyTurns(), props.maxQuestionChars() * 3);
 		AiReader reader = reader(userId);
 		AiTier tier = reader.tier();
-		Instant now = clock.instant();
+		// Postgres keeps microseconds: the hold below is compared with what was stored.
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		Instant heldUntil = now.plus(props.timeout());
 		tx.executeWithoutResult(t -> {
 			Instant last = usage.lockChatRate(userId);
 			if (!model.configured()) {
@@ -133,12 +138,20 @@ public class OttoChatService {
 			if (usage.chatsOn(userId, today()) >= limit) {
 				throw AiInterviewException.chatQuota(limit);
 			}
-			usage.touchChatRate(userId, now);
+			// Held until the answer ends (or the timeout, after a crash): one answer at a time per member.
+			usage.touchChatRate(userId, heldUntil);
 		});
-		List<Scored> found = sources(reader, language, question, turns);
-		List<OttoPrompt.Source> sources = found.stream().map(Scored::source).toList();
-		return new Prepared(userId, tier, new OttoPrompt.Request(language, turns, sources, question, facts.text(language)),
-				shown(question, found));
+		try {
+			List<Scored> found = sources(reader, language, question, turns);
+			List<OttoPrompt.Source> sources = found.stream().map(Scored::source).toList();
+			return new Prepared(userId, tier,
+					new OttoPrompt.Request(language, turns, sources, question, facts.text(language)), shown(question, found),
+					now, heldUntil);
+		}
+		catch (RuntimeException e) {
+			release(userId, heldUntil, now);
+			throw e;
+		}
 	}
 
 	record Scored(OttoPrompt.Source source, double score) {
@@ -153,6 +166,24 @@ public class OttoChatService {
 	}
 
 	public Result answer(Prepared p, Consumer<String> onText) {
+		try {
+			return stream(p, onText);
+		}
+		finally {
+			release(p);
+		}
+	}
+
+	/** Lets the member ask again (the minimum gap runs from when this question was sent). Safe to call twice. */
+	public void release(Prepared p) {
+		release(p.userId(), p.heldUntil(), p.askedAt());
+	}
+
+	private void release(long userId, Instant heldUntil, Instant askedAt) {
+		tx.executeWithoutResult(t -> usage.releaseChatRate(userId, heldUntil, askedAt));
+	}
+
+	private Result stream(Prepared p, Consumer<String> onText) {
 		OttoPrompt.Request request = p.request();
 		int limit = props.messagesPerDay(p.tier());
 		String sourceList = request.sources().stream().map(OttoPrompt.Source::href).collect(Collectors.joining(" "));
@@ -167,7 +198,15 @@ public class OttoChatService {
 					reply, "", "NO_SOURCE", clock.instant()));
 			return new Result(ModelReply.Outcome.OK, true, used(p.userId()), limit);
 		}
-		ModelReply reply = model.stream(request, onText);
+		AtomicBoolean shown = new AtomicBoolean();
+		ModelReply streamed = model.stream(request, text -> {
+			onText.accept(text);
+			shown.set(shown.get() || !text.isBlank());
+		});
+		// Cut short before any text reached the member: billed like every call, but not one of their questions.
+		ModelReply reply = streamed.outcome() == ModelReply.Outcome.TRUNCATED && !shown.get()
+				? new ModelReply(ModelReply.Outcome.FAILED, streamed.json(), streamed.usage(), null, streamed.model())
+				: streamed;
 		BigDecimal cost = reply.usage().cost(props.prices());
 		tx.executeWithoutResult(t -> {
 			usage.record(p.userId(), reply.model() == null ? props.model() : reply.model(), "CHAT",

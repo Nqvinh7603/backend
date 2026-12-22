@@ -59,7 +59,7 @@ const strings = {
     },
     errors: {
       ai_quota: "Bạn đã dùng hết lượt chấm hôm nay. Mai quay lại nhé.",
-      ai_rate_limited: "Chậm lại một chút: đợi vài giây rồi gửi lại.",
+      ai_rate_limited: "Câu trước đang được chấm hoặc vừa gửi xong. Đợi một chút rồi gửi lại.",
       ai_paused: "AI chấm đang tạm dừng. Các phần khác của SteelReed vẫn dùng bình thường.",
       ai_not_configured: "AI chấm chưa được cài đặt xong.",
       ai_refused: "AI không chấm được câu trả lời này. Thử diễn đạt lại; lượt này không bị tính.",
@@ -125,7 +125,7 @@ const strings = {
     },
     errors: {
       ai_quota: "You have used today's gradings. Come back tomorrow.",
-      ai_rate_limited: "Slow down a little: wait a few seconds and send again.",
+      ai_rate_limited: "Your last answer is being graded or was just sent. Wait a moment and send again.",
       ai_paused: "AI grading is paused for now. The rest of SteelReed works as usual.",
       ai_not_configured: "AI grading is not set up yet.",
       ai_refused: "The AI could not grade this answer. Try rewording it; this one was not counted.",

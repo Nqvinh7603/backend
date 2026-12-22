@@ -30,7 +30,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * {@code POST /api/otto/ask} checks everything first (errors are plain ProblemDetails: 429 {@code otto_quota} /
  * {@code ai_rate_limited}, 503 {@code ai_paused} / {@code ai_not_configured}, 400), then streams Server-Sent Events:
  * {@code sources} (title, href, locked: at most 3 strong matches, none for a question about the site itself), {@code delta} ({@code {"t": "..."}}) as text arrives, then {@code done}
- * (outcome, noSource, used, limit). A refused or failed reply ends with {@code done} too, and is not counted.
+ * (outcome, noSource, used, limit). A refused or failed reply ends with {@code done} too, and is not counted; one cut
+ * short counts when part of it was shown. One answer at a time per member: asking again before it ends is
+ * {@code ai_rate_limited}.
  */
 @RestController
 @Tag(name = "Ask Otto", description = "Short answers grounded in SteelReed's own interview answers")
@@ -84,6 +86,10 @@ class OttoChatController {
 			catch (RuntimeException e) {
 				log.info("Otto stream ended early: {}", e.getClass().getSimpleName());
 				emitter.completeWithError(e);
+			}
+			finally {
+				// Also when the reader left before the answer started.
+				service.release(prepared);
 			}
 		});
 		return emitter;

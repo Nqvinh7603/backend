@@ -52,7 +52,7 @@ public class AiInterviewException extends RuntimeException {
 	}
 
 	public static AiInterviewException rateLimited() {
-		return new AiInterviewException(429, "ai_rate_limited", "Wait a few seconds before the next answer");
+		return new AiInterviewException(429, "ai_rate_limited", "Your last message is still being handled or was just sent; wait a moment and try again");
 	}
 
 	public static AiInterviewException paused() {

@@ -2,8 +2,10 @@ package com.vinhnq.api.aiinterview.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.anthropic.core.ObjectMappers;
 import com.anthropic.models.messages.MessageCreateParams;
 import com.anthropic.models.messages.MessageParam;
+import com.anthropic.models.messages.RawMessageStreamEvent;
 import com.vinhnq.api.aiinterview.domain.ModelReply;
 import com.vinhnq.api.aiinterview.domain.OttoPrompt;
 import com.vinhnq.api.aiinterview.domain.TokenUsage;
@@ -64,6 +66,30 @@ class ClaudeOttoModelTest {
 		});
 		assertThat(reply.outcome()).isEqualTo(ModelReply.Outcome.FAILED);
 		assertThat(reply.usage()).isEqualTo(TokenUsage.NONE);
+	}
+
+	@Test
+	void givenAStreamThatEndsEarly_whenMeasured_thenBilledForTheInputAndTheTextReceived() throws Exception {
+		ClaudeOttoModel.Measured measured = new ClaudeOttoModel.Measured();
+		assertThat(measured.reply("m")).isEqualTo(ModelReply.failed("m"));
+
+		measured.see(event("""
+				{"type":"message_start","message":{"id":"m1","type":"message","role":"assistant","model":"claude-haiku-5-5",
+				 "content":[],"stop_reason":null,"stop_sequence":null,
+				 "usage":{"input_tokens":3000,"output_tokens":1,"cache_read_input_tokens":900}}}"""));
+		measured.see(event("""
+				{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ACID gives four promises."}}"""));
+
+		ModelReply reply = measured.reply("claude-haiku-5-5");
+		assertThat(reply.outcome()).isEqualTo(ModelReply.Outcome.TRUNCATED);
+		assertThat(reply.json()).isEqualTo("ACID gives four promises.");
+		assertThat(reply.usage()).isEqualTo(new TokenUsage(3000, 9, 0, 900));
+		assertThat(measured.failed("claude-haiku-5-5")).isEqualTo(new ModelReply(ModelReply.Outcome.FAILED, null,
+				new TokenUsage(3000, 9, 0, 900), null, "claude-haiku-5-5"));
+	}
+
+	private static RawMessageStreamEvent event(String json) throws Exception {
+		return ObjectMappers.jsonMapper().readValue(json, RawMessageStreamEvent.class);
 	}
 
 	@Test
