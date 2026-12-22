@@ -104,7 +104,7 @@ const vi = {
     upsellAction: "Xem gói Pro",
     errors: {
       quota: "Bạn đã dùng hết câu hỏi hôm nay.",
-      rate: "Chậm lại chút: mỗi câu cách nhau vài giây.",
+      rate: "Otto đang trả lời câu trước hoặc bạn vừa gửi xong. Đợi một chút rồi hỏi tiếp.",
       paused: "Otto đang nghỉ một lúc, phần còn lại của site vẫn chạy bình thường.",
       notConfigured: "Otto chưa sẵn sàng trả lời.",
       refused: "Otto không trả lời được câu này. Thử hỏi theo cách khác nhé (không bị trừ lượt).",
@@ -219,7 +219,7 @@ const en: CompanionStrings = {
     upsellAction: "See Pro",
     errors: {
       quota: "You have used today's questions.",
-      rate: "Slow down a little: a few seconds between questions.",
+      rate: "Otto is still answering your last question, or you just sent one. Wait a moment and ask again.",
       paused: "Otto is taking a short break; the rest of the site works as usual.",
       notConfigured: "Otto is not ready to answer yet.",
       refused: "Otto can't answer this one. Try asking another way (not counted).",

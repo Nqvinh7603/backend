@@ -22,6 +22,7 @@ import com.vinhnq.api.shared.domain.NotFoundException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -247,7 +248,9 @@ public class AiInterviewService {
 	// --- grading -------------------------------------------------------------------------------------------------
 
 	private Grade grade(long userId, AiSession session, AiSession.Item item, GradingPrompt.Mode mode, String answer) {
-		Instant now = clock.instant();
+		// Postgres keeps microseconds: the hold below is compared with what was stored.
+		Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+		Instant heldUntil = now.plus(props.timeout());
 		// The tier of today, not the session's: a member who just bought Pro gets Pro's quota at once.
 		AiTier tierNow = tier(userId);
 		tx.executeWithoutResult(t -> {
@@ -260,8 +263,19 @@ public class AiInterviewService {
 			if (usage.gradedOn(userId, today()) >= limit) {
 				throw AiInterviewException.quota(limit);
 			}
-			usage.touchRate(userId, now);
+			// Held until the call ends (or its timeout, after a crash): one call at a time per member.
+			usage.touchRate(userId, heldUntil);
 		});
+		try {
+			return callAndSave(userId, session, item, mode, answer, tierNow);
+		}
+		finally {
+			tx.executeWithoutResult(t -> usage.releaseRate(userId, heldUntil, now));
+		}
+	}
+
+	private Grade callAndSave(long userId, AiSession session, AiSession.Item item, GradingPrompt.Mode mode, String answer,
+			AiTier tierNow) {
 		String reference = references.reference(item.slug(), session.lang())
 			.orElseThrow(() -> new NotFoundException("This question has no reference answer yet"));
 		String effort = mode == GradingPrompt.Mode.ANSWER ? props.effort() : props.followUpEffort();

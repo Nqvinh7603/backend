@@ -352,6 +352,57 @@ class OttoChatApiTest extends IntegrationTestSupport {
 		assertThat(jdbc.queryForObject("select count(*) from otto_message", Integer.class)).isZero();
 	}
 
+	@Test
+	void givenAnAnswerCutShort_whenSomeTextWasShown_thenItCounts_andWithoutTextItDoesNot_butBothAreBilled()
+			throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+
+		answerWith(ModelReply.Outcome.TRUNCATED, "ACID là");
+		assertThat(stream(member, "Giải thích " + keyword)).contains("\"outcome\":\"TRUNCATED\"", "\"used\":1");
+
+		freeRate(member);
+		org.mockito.Mockito.doReturn(new ModelReply(ModelReply.Outcome.TRUNCATED, "", USAGE, null, "claude-haiku-5-5"))
+			.when(model)
+			.stream(any(), any());
+		assertThat(stream(member, "Giải thích " + keyword)).contains("\"outcome\":\"FAILED\"", "\"used\":1");
+
+		assertThat(jdbc.queryForObject("select count(*) from ai_call where user_id = ? and cost_usd > 0", Integer.class,
+				member.id()))
+			.isEqualTo(2);
+	}
+
+	@Test
+	void givenAnAnswerStillRunning_whenAskingAgain_thenItWaits_andAfterItEndsTheNextOneGoes() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+		java.util.concurrent.CountDownLatch finish = new java.util.concurrent.CountDownLatch(1);
+		org.mockito.Mockito.doAnswer(i -> {
+			assertThat(finish.await(30, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+			throw new IllegalStateException("boom");
+		}).when(model).stream(any(), any());
+
+		MvcResult first = mvc.perform(ask(member, "Giải thích " + keyword)).andExpect(request().asyncStarted()).andReturn();
+		try {
+			// Longer than the minimum gap has passed, the first answer is still running.
+			jdbc.update("update ai_rate set chat_last_at = chat_last_at - interval '10 seconds' where user_id = ?",
+					member.id());
+			mvc.perform(ask(member, "Giải thích " + keyword)).andExpect(status().isTooManyRequests())
+				.andExpect(jsonPath("$.error").value("ai_rate_limited"));
+			jdbc.update("update ai_rate set chat_last_at = chat_last_at + interval '10 seconds' where user_id = ?",
+					member.id());
+		}
+		finally {
+			finish.countDown();
+		}
+		first.getAsyncResult(30_000);
+
+		// The failed answer let go: once the minimum gap has passed the member asks again.
+		assertThat(jdbc.queryForObject("select chat_last_at <= now() from ai_rate where user_id = ?", Boolean.class,
+				member.id()))
+			.isTrue();
+	}
+
 	// --- helpers ---------------------------------------------------------------------------------------------------
 
 	private void answerWith(ModelReply.Outcome outcome, String text) {
