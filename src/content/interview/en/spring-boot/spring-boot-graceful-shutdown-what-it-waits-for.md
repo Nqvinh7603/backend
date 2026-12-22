@@ -25,8 +25,9 @@ The web server **stops accepting new requests** and waits for running ones up to
 ```mermaid
 flowchart TD
   S["SIGTERM"] --> R["Readiness: REFUSING_TRAFFIC"]
-  R --> W["Web server stops accepting,<br/>waits for requests ≤ 30 s"]
-  W --> L["Kafka listeners, executors:<br/>wait for running work"]
+  R --> K["Kafka listeners stop"]
+  K --> W["Web server stops accepting,<br/>waits for requests ≤ 30 s"]
+  W --> L["Executors:<br/>wait for running work"]
   L --> B["Destroy beans: clear queues,<br/>close DB pool"]
   B --> E["JVM exits"]
 ```
@@ -41,7 +42,7 @@ flowchart TD
 
 Like a restaurant closing: lock the door first, serve the guests already seated, then turn off the kitchen and send staff home.
 
-- Spring closes the context: `SmartLifecycle` beans stop by phase, the web server **first**.
+- `SmartLifecycle` beans stop by phase: Kafka listeners, then **the web server**, then executors.
 - Requests past `spring.lifecycle.timeout-per-shutdown-phase` are **cut** and shutdown carries on.
 - Only then are beans destroyed: background work still running is interrupted, queues are cleared, the DB pool closes.
 

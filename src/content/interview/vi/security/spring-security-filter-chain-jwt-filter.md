@@ -39,7 +39,7 @@ flowchart TD
 
 ## 1. Request đi qua những gì?
 
-Giống vào sân bay: qua cổng an ninh (filter) trước, rồi mới tới quầy làm thủ tục (controller). Bị giữ ở an ninh thì quầy thủ tục không bao giờ biết.
+Giống vào sân bay: qua cổng an ninh (filter) trước, rồi mới tới cửa lên máy bay (controller). Bị giữ ở an ninh thì cửa lên máy bay không bao giờ biết.
 
 - `DelegatingFilterProxy` → `FilterChainProxy` → `SecurityFilterChain` khớp URL.
 - Hết chuỗi filter mới tới `DispatcherServlet` và controller.

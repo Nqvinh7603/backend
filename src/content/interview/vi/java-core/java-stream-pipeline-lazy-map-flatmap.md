@@ -53,7 +53,7 @@ List<String> emails = orders.stream()
 
 - Không tạo list tạm cho mỗi bước.
 - `limit`, `findFirst`, `anyMatch` là short-circuit: đủ kết quả là dừng.
-- `sorted`, `distinct` là stateful operation: phải đọc hết dữ liệu trước rồi mới đi tiếp.
+- `sorted` là ngoại lệ: phải đọc hết dữ liệu trước. `distinct` chỉ nhớ các phần tử đã gặp.
 
 ## 3. Stream khác Collection ở đâu?
 

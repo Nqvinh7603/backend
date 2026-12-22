@@ -46,14 +46,14 @@ Like buying a hotpot ingredient kit (starter) and a chef looking at the ingredie
 |---|---|---|
 | What | A pom bundling dependencies | A conditional class |
 | Job | Puts libraries on the classpath | Creates beans if conditions match |
-| Example | `spring-boot-starter-web` | Creates `DispatcherServlet`, Tomcat |
+| Example | `spring-boot-starter-webmvc` (Boot 3: `spring-boot-starter-web`) | Creates `DispatcherServlet`, Tomcat |
 
 ## 2. How do you switch Tomcat to Jetty?
 
 Exclude `spring-boot-starter-tomcat`, add `spring-boot-starter-jetty`:
 
 ```xml
-<artifactId>spring-boot-starter-web</artifactId>
+<artifactId>spring-boot-starter-webmvc</artifactId>
 <exclusions><exclusion>
   <groupId>org.springframework.boot</groupId>
   <artifactId>spring-boot-starter-tomcat</artifactId>

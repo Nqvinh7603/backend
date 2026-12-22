@@ -25,8 +25,9 @@ Web server **ngừng nhận request mới**, chờ request cũ tối đa **`time
 ```mermaid
 flowchart TD
   S["SIGTERM"] --> R["Readiness: REFUSING_TRAFFIC"]
-  R --> W["Web server ngừng nhận,<br/>chờ request cũ ≤ 30 s"]
-  W --> L["Listener Kafka, executor:<br/>chờ việc đang chạy"]
+  R --> K["Listener Kafka dừng"]
+  K --> W["Web server ngừng nhận,<br/>chờ request cũ ≤ 30 s"]
+  W --> L["Executor:<br/>chờ việc đang chạy"]
   L --> B["Huỷ bean: xoá hàng đợi,<br/>đóng pool DB"]
   B --> E["JVM thoát"]
 ```
@@ -41,7 +42,7 @@ flowchart TD
 
 Giống quán ăn đóng cửa: khoá cửa trước, phục vụ nốt khách đang ngồi, rồi mới tắt bếp và cho nhân viên về.
 
-- Spring đóng context: các bean `SmartLifecycle` dừng theo phase, web server dừng **đầu tiên**.
+- Các bean `SmartLifecycle` dừng theo phase: listener Kafka, rồi **web server**, rồi executor.
 - Request quá `spring.lifecycle.timeout-per-shutdown-phase` bị **cắt**, context tắt tiếp.
 - Rồi huỷ bean: ngắt task nền còn chạy, xoá hàng đợi, đóng pool DB.
 

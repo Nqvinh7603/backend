@@ -41,8 +41,10 @@ flowchart TD
 Giống đặt món "món đặc biệt hôm nay": tên không đổi mà món mỗi ngày một khác. Không ai đổi prompt hay code mà điểm giảm, trace lại hiện model có ngày phát hành mới, nghĩa là `-latest` đã trỏ sang bản khác.
 
 ```yaml
-spring.ai.openai.chat.options.model: your-model-2026-10-15   # ghim bản có ngày, không dùng -latest
+spring.ai.openai.chat.model: your-model-2026-10-15   # ghim bản có ngày, không dùng -latest
 ```
+
+ID của Claude từ 4.6, như `claude-opus-5-6`, không có ngày nhưng đã là bản ghim, không phải alias.
 
 ## 2. Cổng CI thiết kế thế nào?
 

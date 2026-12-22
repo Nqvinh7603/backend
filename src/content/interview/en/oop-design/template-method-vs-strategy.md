@@ -70,5 +70,5 @@ public abstract class ImportJob {
 ## Follow-up questions
 
 - **When do you drop Template Method?** When steps vary independently (source × format) and classes multiply; switch to composition.
-- **Examples in the JDK?** `HttpServlet.service` calling `doGet`, `doPost`.
+- **Examples in the JDK?** `InputStream.read(byte[])` calls the abstract `read()`. In the Servlet API: `HttpServlet.service` calls `doGet`, `doPost`.
 - **Trap:** "`@Transactional` on one step of the template takes effect." An internal call through `this` bypasses the proxy, so it's ignored.

@@ -38,7 +38,7 @@ flowchart TD
 
 ## 1. Hai chuỗi này có phải cùng thời điểm?
 
-Giống cùng một khoảnh khắc pháo hoa: người Hà Nội ghi 16:20, người London ghi 09:20, nhưng chỉ có một lần nổ.
+Giống cùng một khoảnh khắc pháo hoa: người Hà Nội ghi 16:20, người London (giờ mùa hè, UTC+1) ghi 10:20, nhưng chỉ có một lần nổ.
 
 ```java
 Instant a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00").toInstant();

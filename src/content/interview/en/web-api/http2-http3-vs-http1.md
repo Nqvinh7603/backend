@@ -49,7 +49,7 @@ Like a one-lane road, a multi-lane road sharing one toll booth, and multiple lan
 
 ## 2. Where does HTTP/2 still block?
 
-TCP delivers bytes **strictly in order**: one lost packet makes **every stream** on the connection wait for the resend. QUIC numbers packets per stream, so a loss **blocks only that stream**.
+TCP delivers bytes **strictly in order**: one lost packet makes **every stream** on the connection wait for the resend. QUIC keeps data order per stream, so a loss **blocks only that stream**.
 
 ## 3. What does a backend engineer need to know?
 

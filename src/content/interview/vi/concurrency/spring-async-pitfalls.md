@@ -46,7 +46,7 @@ public void placeOrder() { this.sendEmail(); }   // không qua proxy: chạy đ�
 // sửa: tách sendEmail sang EmailService và inject vào
 ```
 
-Ngoài ra method phải `public`, bean do Spring tạo, và có `@EnableAsync`.
+Ngoài ra method không được `private`, `static` hay `final`, bean do Spring tạo, và có `@EnableAsync`.
 
 ## 2. Exception đi đâu?
 

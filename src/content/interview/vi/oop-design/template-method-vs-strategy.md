@@ -70,5 +70,5 @@ public abstract class ImportJob {
 ## Câu hỏi nối tiếp
 
 - **Khi nào bỏ Template Method?** Các bước biến thiên độc lập (nguồn × định dạng) làm số lớp nhân lên; chuyển sang composition.
-- **Ví dụ trong JDK?** `HttpServlet.service` gọi `doGet`, `doPost`.
+- **Ví dụ trong JDK?** `InputStream.read(byte[])` gọi `read()` trừu tượng. Ở Servlet API: `HttpServlet.service` gọi `doGet`, `doPost`.
 - **Bẫy:** "`@Transactional` trên một bước của template sẽ có hiệu lực." Gọi nội bộ qua `this` không qua proxy nên bị bỏ qua.

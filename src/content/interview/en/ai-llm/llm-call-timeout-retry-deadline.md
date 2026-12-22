@@ -8,7 +8,7 @@ tags: [llm, timeout, retry-backoff, spring-ai]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-retry-backoff-jitter]
 quiz:
-  question: "A request has a 15 s deadline. Spring AI retries 10 times by default, and `@Retryable` adds 3 more on top. The problem and the fix?"
+  question: "A request has a 15 s deadline. The provider SDK already makes up to 3 calls, and `@Retryable` with 3 attempts wraps it. The problem and the fix?"
   options:
     - "None; more retry layers means fewer errors for users"
     - "Just raise the deadline to 60 s so all the retries have time to run"
@@ -34,22 +34,22 @@ flowchart TD
 **3 points to say:**
 
 1. Stacked retry layers multiply the calls.
-2. Don't retry 4xx errors.
+2. Don't retry 4xx errors, except 429.
 3. Every attempt pays for tokens again.
 
 ## 1. Why are the defaults dangerous?
 
 Like three people each told "if the call fails, call again": each redials 3 times, making 9 calls, all costing money.
 
-- The provider SDK retries by itself.
-- Spring AI retries up to 10 times by default.
-- Add `@Retryable` with 3 more: up to 30 calls, each 1–60 seconds and costing tokens.
+- The provider SDK retries by itself: Anthropic's retries twice, so 3 calls.
+- Spring AI 2 uses the SDK's retries for OpenAI and Anthropic; for Ollama or Mistral it retries 10 times by default (`spring.ai.retry`).
+- Wrap that in `@Retryable` with 3 attempts: up to 9 calls, each 1–60 seconds and costing tokens.
 
 ## 2. What does a lean configuration look like?
 
 ```yaml
-spring.ai.retry.max-attempts: 2          # keep a single retry layer
-spring.ai.retry.on-client-errors: false  # don't retry 4xx
+spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
+# no @Retryable on top: a single retry layer
 # per-call timeout 6 s × 2 attempts < 15 s deadline
 ```
 

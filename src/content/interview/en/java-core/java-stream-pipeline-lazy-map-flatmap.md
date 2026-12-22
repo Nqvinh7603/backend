@@ -53,7 +53,7 @@ List<String> emails = orders.stream()
 
 - No intermediate list for each step.
 - `limit`, `findFirst`, `anyMatch` stop early once satisfied.
-- `sorted` and `distinct` are exceptions: they must gather everything first.
+- `sorted` is the exception: it must gather everything first. `distinct` only remembers what it has already seen.
 
 ## 3. How does a stream differ from a collection?
 

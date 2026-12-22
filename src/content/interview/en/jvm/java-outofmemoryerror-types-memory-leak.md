@@ -48,7 +48,7 @@ Like dashboard lights in a car: the oil light differs from the temperature light
 |---|---|
 | `Java heap space` | heap full of live objects |
 | `Metaspace` | old classes never released (redeploys) |
-| `Direct buffer memory` | off-heap buffers (Netty) over the limit |
+| `Cannot reserve ... bytes of direct buffer memory` | off-heap buffers (Netty) over the limit |
 | `unable to create native thread` | too many threads |
 
 ## 2. How do you investigate a leak?

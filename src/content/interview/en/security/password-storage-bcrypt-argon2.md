@@ -39,7 +39,7 @@ flowchart TD
 
 ## 1. Why must it be slow?
 
-Like a combination lock: if each try takes a second a thief can try millions of codes; if each try takes seconds, guessing is nearly hopeless. A GPU computes SHA-256 billions of times a second, while Argon2id is slow and memory-hungry.
+Like a combination lock: if each try takes a millisecond a thief can try millions of codes; if each try takes seconds, guessing is nearly hopeless. A GPU computes SHA-256 billions of times a second, while Argon2id is slow and memory-hungry.
 
 ## 2. What are salt and pepper?
 

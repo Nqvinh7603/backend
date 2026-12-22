@@ -55,7 +55,7 @@ new Order().new LineView();      // needs an Order first
 | Kind | Holds `Outer.this` | Use when |
 |---|---|---|
 | Static nested | No | Builder, helper class |
-| Inner | Yes | it reads the outer's data |
+| Inner | Yes (since JDK 18, only if it uses the outer) | it reads the outer's data |
 | Anonymous | Yes (in an instance method) | one-off callback |
 
 ## 3. Why is `Builder` static nested?

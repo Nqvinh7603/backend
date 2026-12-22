@@ -65,4 +65,4 @@ Six fields: `second minute hour day month weekday`. `0 0/15 9-17 * * MON-FRI` is
 
 - **Why set `zone`?** Servers usually run UTC; without it a 2 a.m. job runs at 9 a.m. Vietnam time.
 - **Weekdays as numbers?** Use names (`MON`, `SUN`) to avoid Spring vs Quartz confusion.
-- **Trap:** "A Linux crontab line works as is." It lacks the seconds field, so Spring misreads it.
+- **Trap:** "A Linux crontab line works as is." It lacks the seconds field, so Spring rejects it and the app fails at startup.

@@ -20,20 +20,24 @@ quiz:
 
 ## Trả lời ngắn
 
-`@Async` dùng pool có **queue giới hạn**; đầy thì **`RejectedExecutionException`** nếu không đổi policy.
+Mặc định pool `@Async` có **queue không giới hạn**: không đầy mà ăn dần bộ nhớ. Đã **giới hạn queue** thì pool đầy sẽ ném **`RejectedExecutionException`**.
 
 ```mermaid
 flowchart TD
-  A["submit"] --> Q{"Queue đầy?"}
-  Q -->|"có"| R["Reject / CallerRuns"]
-  Q -->|"không"| W["Chạy hoặc xếp hàng"]
+  A["@Async submit"] --> P{"Ít hơn core thread?"}
+  P -->|"có"| W["Thread mới chạy luôn"]
+  P -->|"không"| Q{"Queue còn chỗ?"}
+  Q -->|"còn"| W2["Xếp hàng"]
+  Q -->|"đầy"| M{"Ít hơn max thread?"}
+  M -->|"có"| W
+  M -->|"không"| R["RejectedExecutionException<br/>hoặc policy khác"]
 ```
 
 **3 ý phải nói:**
 
-1. Mặc định Boot: pool giới hạn + queue; không phải thread vô hạn.
-2. Queue đầy → reject hoặc chạy trên thread gọi tùy policy.
-3. Tách executor (email, báo cáo…) để một luồng nghẽn không kéo sập cả app.
+1. Boot mặc định 8 thread; phải tự đặt `queue-capacity`.
+2. Đầy queue và đủ max thread mới reject.
+3. Tách executor cho từng loại việc.
 
 ## 1. Cấu hình thực tế?
 
@@ -46,7 +50,7 @@ spring.task.execution.pool.queue-capacity: 200
 ```
 
 ```java
-@Bean(name = "mailExecutor")
+@Bean(name = "mailExecutor", defaultCandidate = false)
 Executor mailExecutor() {
   ThreadPoolTaskExecutor ex = new ThreadPoolTaskExecutor();
   ex.setCorePoolSize(2);
@@ -60,11 +64,13 @@ Executor mailExecutor() {
 public void sendReceipt(...) { ... }
 ```
 
+Thiếu `defaultCandidate = false` thì khai báo `Executor` riêng làm Boot bỏ pool mặc định, các dòng `spring.task.execution.pool.*` không còn tác dụng.
+
 Proxy/`this` và transaction: xem [bẫy @Async](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
 
 ## 2. Chọn rejection policy thế nào?
 
-| Policy | Khi queue đầy |
+| Policy | Khi pool đầy |
 |---|---|
 | `AbortPolicy` (mặc định) | Ném `RejectedExecutionException` |
 | `CallerRunsPolicy` | Thread gọi tự chạy task (làm chậm request) |
@@ -80,6 +86,6 @@ Thanh toán / gửi mail: **không discard**; log + metric + fallback (queue b�
 
 ## Câu hỏi nối tiếp
 
-- **`@Async` trên virtual thread?** Spring 6.1+ có thể gắn `SimpleAsyncTaskScheduler`/VT executor; vẫn cần giới hạn **đồng thời**, không chỉ số thread.
+- **`@Async` trên virtual thread?** `spring.threads.virtual.enabled=true` làm Boot dùng `SimpleAsyncTaskExecutor`, không có pool hay queue; vẫn cần **giới hạn số task đồng thời**.
 - **Queue vô hạn (`Integer.MAX_VALUE`)?** OOM khi producer nhanh hơn consumer.
 - **Bẫy:** “Thêm `@Async` là không block request.” Request return sớm, nhưng task vẫn có thể bị reject hoặc chết im nếu pool cạn.

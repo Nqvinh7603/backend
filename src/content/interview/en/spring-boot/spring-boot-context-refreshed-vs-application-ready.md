@@ -8,49 +8,50 @@ tags: [spring-boot, startup, lifecycle, component-scan]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, spring-boot-auto-configuration-how-it-works, spring-component-scan-base-package, spring-bean-lifecycle-beanpostprocessor]
 quiz:
-  question: "You need to call an internal HTTP health check after Tomcat has bound its port. Which listener fits?"
+  question: "You need to run code once, after Tomcat is listening and every `ApplicationRunner` has finished. Which hook fits?"
   options:
     - "`ContextRefreshedEvent`, because every bean is ready then"
-    - "`ApplicationReadyEvent`, because the web server finished its startup phase"
+    - "`ApplicationReadyEvent`, because it fires after the web server and the runners"
     - "`BeanPostProcessor.postProcessAfterInitialization`, because that is the last bean step"
     - "`@PostConstruct` on `@Configuration`, because it runs before auto-configuration"
   answer: 1
-  why: "Ready fires after `SmartLifecycle` beans (including the embedded server) have started. ContextRefreshed only means the container finished refresh; the port may not be listening yet."
+  why: "`ApplicationReadyEvent` fires last, after the web server and the runners. At `ContextRefreshedEvent` the port is already open, but no runner has run, and it may fire again for a child context."
 ---
 
 ## Short answer
 
-Spring Boot startup: **refresh the context** (scan + auto-config + create beans), then **start the embedded server**. `ContextRefreshedEvent` means the container is done; `ApplicationReadyEvent` means the app can **take traffic**.
+Spring Boot startup: **refresh the context** (scan + auto-config + create beans + start the embedded server), then **run the runners**. `ContextRefreshedEvent` means the container is done; `ApplicationReadyEvent` means the app can **take traffic**.
 
 ```mermaid
 flowchart TD
   M["main()"] --> R["refresh(): scan @Component,<br/>@EnableAutoConfiguration"]
   R --> B["Create beans, @Transactional proxies..."]
-  B --> C["ContextRefreshedEvent"]
-  C --> L["SmartLifecycle.start()<br/>Tomcat binds port"]
-  L --> D["ApplicationReadyEvent"]
+  B --> L["SmartLifecycle.start()<br/>Tomcat binds port"]
+  L --> C["ContextRefreshedEvent"]
+  C --> N["ApplicationRunner,<br/>CommandLineRunner"]
+  N --> D["ApplicationReadyEvent"]
 ```
 
 **3 points to say:**
 
 1. `@ComponentScan` and auto-configuration run during **refresh**, not when `main` returns.
-2. `ContextRefreshed` does not guarantee the port is open.
+2. At `ContextRefreshed` the port is open, but the runners have not run.
 3. Post-startup init: `ApplicationRunner` / `ApplicationReadyEvent`, not heavy network calls in `@PostConstruct`.
 
 ## 1. In what order are beans “found”?
 
 Like opening a shop: stock your own shelves (`@Component` in the scan package) first; automatic suppliers (`AutoConfiguration`) only fill gaps.
 
-- **Component scan**: picks up `@Service`, `@Repository`, etc. under the `@SpringBootApplication` package; see [component scan](https://steelreed.com/interview/spring-boot/spring-component-scan-base-package/).
-- **Auto-configuration**: runs after application beans, creates defaults only with `@ConditionalOnMissingBean`; see [auto-configuration](https://steelreed.com/interview/spring-boot/spring-boot-auto-configuration-how-it-works/).
+- **Component scan**: picks up `@Service`, `@Repository`, etc. under the `@SpringBootApplication` package; see [component scan](https://steelreed.com/en/interview/spring-boot/spring-component-scan-base-package/).
+- **Auto-configuration**: runs after application beans, creates defaults only with `@ConditionalOnMissingBean`; see [auto-configuration](https://steelreed.com/en/interview/spring-boot/spring-boot-auto-configuration-how-it-works/).
 - **`@SpringBootApplication`** only enables both mechanisms; it does not register each bean by hand.
 
 ## 2. How do the two events differ?
 
 | Event | At this point |
 |---|---|
-| `ContextRefreshedEvent` | All singleton beans are initialized; may fire again on child context refresh |
-| `ApplicationReadyEvent` | `SpringApplication.run` is almost done; web server has **started** |
+| `ContextRefreshedEvent` | All singleton beans are initialized and the web server has **started**; may fire again on child context refresh |
+| `ApplicationReadyEvent` | `SpringApplication.run` is almost done; the runners have **finished** |
 
 `CommandLineRunner` / `ApplicationRunner` run **between** the two: after refresh, **before** ready.
 
@@ -64,4 +65,4 @@ Like opening a shop: stock your own shelves (`@Component` in the scan package) f
 
 - **Which event signals a scan failure?** `ApplicationFailedEvent` with `ConditionEvaluationReport` when using `--debug`.
 - **What about lazy init (`spring.main.lazy-initialization=true`)?** Beans are created on **first use**, not at refresh; faster startup, slower first request.
-- **Trap:** “`ContextRefreshed` means the app is running.” It only means the IoC container finished; ports and background jobs may not have started.
+- **Trap:** “`ContextRefreshed` means the app is ready.” The port is open, but runners have not finished and readiness does not accept traffic yet.

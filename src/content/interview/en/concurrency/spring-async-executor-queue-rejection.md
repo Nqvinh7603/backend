@@ -20,22 +20,24 @@ quiz:
 
 ## Short answer
 
-`@Async` uses a **`TaskExecutor`**. The pool has **core/max threads and a bounded queue**; when full you get **`RejectedExecutionException`** by default. Give each workload its **own executor** with queue limits and metrics.
+By default the `@Async` pool has an **unbounded queue**: it never fills up, it just eats memory. Once you **bound the queue**, a full pool throws **`RejectedExecutionException`**.
 
 ```mermaid
 flowchart TD
-  A["@Async submit"] --> P{"Free thread?"}
-  P -->|"yes"| W["Run task"]
+  A["@Async submit"] --> P{"Fewer than core threads?"}
+  P -->|"yes"| W["New thread runs it"]
   P -->|"no"| Q{"Queue space?"}
   Q -->|"yes"| W2["Enqueue"]
-  Q -->|"full"| R["RejectedExecutionException<br/>or other policy"]
+  Q -->|"full"| M{"Fewer than max threads?"}
+  M -->|"yes"| W
+  M -->|"no"| R["RejectedExecutionException<br/>or other policy"]
 ```
 
 **3 points to say:**
 
-1. Boot’s default: bounded pool + queue; not unlimited threads.
-2. Full queue → reject or run on caller depending on policy.
-3. Separate executors (mail, reports…) so one backlog does not stall the whole app.
+1. Boot defaults to 8 threads; set `queue-capacity` yourself.
+2. Rejection needs a full queue and max threads.
+3. Separate executors per kind of work.
 
 ## 1. What does real configuration look like?
 
@@ -48,7 +50,7 @@ spring.task.execution.pool.queue-capacity: 200
 ```
 
 ```java
-@Bean(name = "mailExecutor")
+@Bean(name = "mailExecutor", defaultCandidate = false)
 Executor mailExecutor() {
   ThreadPoolTaskExecutor ex = new ThreadPoolTaskExecutor();
   ex.setCorePoolSize(2);
@@ -62,11 +64,13 @@ Executor mailExecutor() {
 public void sendReceipt(...) { ... }
 ```
 
-For proxy/`this` and transactions, see [@Async pitfalls](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
+Without `defaultCandidate = false`, declaring your own `Executor` makes Boot drop its default pool, and the `spring.task.execution.pool.*` settings no longer apply.
+
+For proxy/`this` and transactions, see [@Async pitfalls](https://steelreed.com/en/interview/concurrency/spring-async-pitfalls/).
 
 ## 2. How do you pick a rejection policy?
 
-| Policy | When the queue is full |
+| Policy | When the pool is full |
 |---|---|
 | `AbortPolicy` (default) | Throws `RejectedExecutionException` |
 | `CallerRunsPolicy` | Caller thread runs the task (slows the request) |
@@ -77,11 +81,11 @@ Payments or mail: **do not discard**; log, metric, and durable fallback.
 ## 3. What do you watch in production?
 
 - Active count, queue size, reject count (Micrometer on `ThreadPoolTaskExecutor`).
-- Graceful shutdown: queued tasks may be dropped unless `await-termination` is enabled; see [graceful shutdown](https://steelreed.com/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
-- Exceptions on async threads: [where they go](https://steelreed.com/interview/concurrency/exception-in-executor-and-async-thread/).
+- Graceful shutdown: queued tasks may be dropped unless `await-termination` is enabled; see [graceful shutdown](https://steelreed.com/en/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
+- Exceptions on async threads: [where they go](https://steelreed.com/en/interview/concurrency/exception-in-executor-and-async-thread/).
 
 ## Follow-ups
 
-- **`@Async` on virtual threads?** Spring 6.1+ can use VT executors; you still need **concurrency limits**, not just thread count.
+- **`@Async` on virtual threads?** `spring.threads.virtual.enabled=true` switches Boot to `SimpleAsyncTaskExecutor`, with no pool and no queue; you still need a **concurrency limit**.
 - **Unbounded queue (`Integer.MAX_VALUE`)?** OOM when producers outpace consumers.
 - **Trap:** “`@Async` never blocks the request.” The HTTP thread returns early, but tasks can still be rejected or fail silently if the pool is saturated.

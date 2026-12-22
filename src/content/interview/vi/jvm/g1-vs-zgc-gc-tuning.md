@@ -50,7 +50,7 @@ Giống dọn nhà: G1 bắt cả nhà ra ngoài vài phút để dọn, ZGC d�
 | Dừng (pause) | vài chục tới vài trăm ms | thường dưới 1 ms |
 | CPU | tốt | tốn thêm khoảng 5–15% |
 | Heap hợp | vài GB tới ~32 GB | tới nhiều TB |
-| Bật | mặc định khi JVM thấy ≥ 2 CPU và ≥ 1792 MB; nhỏ hơn là Serial | `-XX:+UseZGC` |
+| Bật | từ JDK 27 luôn mặc định; tới JDK 26 chỉ khi có ≥ 2 CPU và ≥ 1792 MB, nhỏ hơn là Serial | `-XX:+UseZGC` |
 
 Pause của G1 tăng theo lượng object còn sống phải chép.
 

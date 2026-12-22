@@ -21,9 +21,9 @@ quiz:
 
 ## Short answer
 
-Every object has a **header** (mark word plus class pointer). **Compact object headers** (JEP 519, Java 25) fold it into **8 bytes instead of 12**. **Off by default**.
+Every object has a **header** (mark word plus class pointer). **Compact object headers** (JEP 519, Java 25) fold it into **8 bytes instead of 12**. **Off** by default in JDK 25, **on** from JDK 27.
 
-| | Default | Compact |
+| | JDK 25 default | Compact |
 | --- | --- | --- |
 | Header | 12 bytes | 8 bytes |
 | `record Point(int x, int y)` | 24 bytes | 16 bytes |
@@ -51,6 +51,6 @@ Like packaging: a thinner box helps small items the most.
 
 ## Follow-up questions
 
-- **Why isn't it on by default?** JDK 25 still leaves it to you to turn on after measuring.
+- **Is it on by default?** Not in JDK 25; from JDK 27 (JEP 534) it is, and `-XX:-UseCompactObjectHeaders` turns it off.
 - **Does it affect `hashCode` or `synchronized`?** Behavior is the same; only the bit layout inside the header changes.
 - **Trap:** "Smaller headers cut the heap by a third." Only small objects gain that much; an app full of large arrays saves little.

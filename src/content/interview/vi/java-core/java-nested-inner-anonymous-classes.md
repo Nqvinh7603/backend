@@ -55,7 +55,7 @@ new Order().new LineView();      // phải có Order trước
 | Loại | Giữ `Outer.this` | Dùng khi |
 |---|---|---|
 | Static nested | Không | Builder, class phụ trợ |
-| Inner | Có | cần đọc dữ liệu của outer |
+| Inner | Có (từ JDK 18: chỉ khi có dùng outer) | cần đọc dữ liệu của outer |
 | Anonymous | Có (trong method thường) | callback một lần |
 
 ## 3. Vì sao `Builder` là static nested?

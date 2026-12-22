@@ -51,7 +51,7 @@ Giống đường một làn, đường nhiều làn chung một trạm thu phí
 
 ## 2. HTTP/2 còn chặn nhau ở đâu?
 
-TCP giao dữ liệu **đúng thứ tự byte**: mất một gói thì **mọi luồng** trên kết nối chờ gửi lại. QUIC đánh số theo từng luồng nên mất gói **chỉ chặn luồng đó**.
+TCP giao dữ liệu **đúng thứ tự byte**: mất một gói thì **mọi luồng** trên kết nối chờ gửi lại. QUIC giữ thứ tự dữ liệu riêng cho từng luồng nên mất gói **chỉ chặn luồng đó**.
 
 ## 3. Backend cần biết gì?
 

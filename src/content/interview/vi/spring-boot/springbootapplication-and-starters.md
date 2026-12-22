@@ -48,14 +48,14 @@ Giống mua bộ nguyên liệu nấu lẩu (starter) và đầu bếp nhìn ngu
 |---|---|---|
 | Là gì | File pom gom dependency | Class có điều kiện |
 | Việc | Mang thư viện vào classpath | Tạo bean nếu điều kiện khớp |
-| Ví dụ | `spring-boot-starter-web` | Tạo `DispatcherServlet`, Tomcat |
+| Ví dụ | `spring-boot-starter-webmvc` (Boot 3: `spring-boot-starter-web`) | Tạo `DispatcherServlet`, Tomcat |
 
 ## 2. Đổi Tomcat sang Jetty thế nào?
 
 Loại `spring-boot-starter-tomcat`, thêm `spring-boot-starter-jetty`:
 
 ```xml
-<artifactId>spring-boot-starter-web</artifactId>
+<artifactId>spring-boot-starter-webmvc</artifactId>
 <exclusions><exclusion>
   <groupId>org.springframework.boot</groupId>
   <artifactId>spring-boot-starter-tomcat</artifactId>
