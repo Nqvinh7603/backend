@@ -65,6 +65,9 @@ describe("orders tabs, transfers, timeline, CSV", () => {
 
   it("labels transfer reasons and timeline kinds; unknown kinds stay readable", () => {
     expect(transferReason("AMOUNT", "vi")).toBe("Lệch số tiền");
+    expect(transferReason("AMOUNT", "vi", "LATE:20")).toBe("Trả sau khi đơn hết hạn 20 ngày");
+    expect(transferReason("AMOUNT", "en", "CREDIT_USED:SRABCDE")).toBe("The 7-day credit was used on order SRABCDE");
+    expect(transferReason("AMOUNT", "en", "VOUCHER_USED:TET")).toBe("Code TET was used on another paid order");
     expect(timelineLabel("funnel.checkout_copied", "vi")).toBe("Chép thông tin");
     expect(timelineLabel("audit.something.new", "en")).toBe("audit.something.new");
   });

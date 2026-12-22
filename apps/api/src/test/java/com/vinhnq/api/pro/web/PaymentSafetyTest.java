@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.vinhnq.api.pro.domain.MemoCode;
 import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.user.domain.AppUser;
 import java.security.SecureRandom;
@@ -289,6 +290,86 @@ class PaymentSafetyTest extends ProSupport {
 		assertThat(paymentGrants(member)).isEqualTo(1);
 	}
 
+	// --- orders whose price no longer applies -----------------------------------------------------------------
+
+	/**
+	 * Given a once-per-member voucher on an order replaced by another one, when both are paid, then the first is
+	 * confirmed and the second waits in the queue with its reason and an alert; the admin can still match it.
+	 */
+	@Test
+	void givenVoucherUsedByAPaidOrder_whenAnotherOrderWithItIsPaid_thenKeptForTheAdmin() throws Exception {
+		AppUser member = existingUser();
+		String voucher = "V" + id();
+		jdbc.update("insert into pro_voucher (code, percent_off, per_user_limit) values (?, 50, 1)", voucher);
+		String old = read(order(member, "PRO_3M", voucher), "$.code");
+		String current = read(order(member, "PRO_12M", voucher), "$.code");
+		long later = id();
+
+		sepay(id(), amount(old), old).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		sepay(later, amount(current), current).andExpect(jsonPath("$.result").value("UNMATCHED"));
+		sepay(later, amount(current), current).andExpect(jsonPath("$.result").value("DUPLICATE"));
+
+		assertThat(orderStatus(current)).isEqualTo("PENDING");
+		assertThat(paymentGrants(member)).isEqualTo(1);
+		assertThat(transfer(later)).containsEntry("status", "OPEN")
+			.containsEntry("order_code", current)
+			.containsEntry("reason", "AMOUNT")
+			.containsEntry("note", "VOUCHER_USED:" + voucher);
+		assertThat(alerts(member)).isEqualTo(1);
+
+		postJson(admin(), "/api/admin/pro/transfers/" + transferId(later) + "/match", "{\"orderCode\":\"" + current + "\"}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("MATCHED"));
+		assertThat(orderStatus(current)).isEqualTo("CONFIRMED");
+		assertThat(paymentGrants(member)).isEqualTo(2);
+	}
+
+	/** Given two orders priced with the same 7-day credit, when both are paid, then the second waits for the admin. */
+	@Test
+	void givenWeekCreditUsedByAPaidOrder_whenAnotherOrderWithItIsPaid_thenKeptForTheAdmin() throws Exception {
+		AppUser member = existingUser();
+		String week = MemoCode.generate(RANDOM);
+		jdbc.update("""
+				insert into payment_order (code, user_id, plan_code, amount_vnd, regular_vnd, months, days, status,
+				                           created_at, expires_at, confirmed_at)
+				values (?, ?, 'PRO_7D', 19000, 19000, 0, 7, 'CONFIRMED', now() - interval '2 days', now() - interval '1 day',
+				        now() - interval '1 day')""", week, member.id());
+		String first = read(order(member, "PRO_3M").andExpect(jsonPath("$.weekCredit").value(true)), "$.code");
+		String second = read(order(member, "PRO_12M").andExpect(jsonPath("$.weekCredit").value(true)), "$.code");
+		long later = id();
+
+		sepay(id(), amount(first), first).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		sepay(later, amount(second), second).andExpect(jsonPath("$.result").value("UNMATCHED"));
+
+		assertThat(orderStatus(second)).isEqualTo("PENDING");
+		assertThat(transfer(later)).containsEntry("status", "OPEN").containsEntry("note", "CREDIT_USED:" + first);
+		assertThat(alerts(member)).isEqualTo(1);
+	}
+
+	/** Given orders that expired 13 and 15 days ago, when paid, then the first activates and the second waits. */
+	@Test
+	void givenOrdersExpiredLongAgo_whenPaid_thenOnlyWithin14DaysTheyActivateByThemselves() throws Exception {
+		AppUser recent = existingUser();
+		AppUser old = existingUser();
+		String recentCode = expired(recent, 13);
+		String oldCode = expired(old, 15);
+		long late = id();
+
+		sepay(id(), 79000, recentCode).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		sepay(late, 79000, oldCode).andExpect(jsonPath("$.result").value("UNMATCHED"));
+
+		getAs(recent, "/api/me").andExpect(jsonPath("$.tier").value("PRO"));
+		assertThat(alerts(recent)).isZero();
+		getAs(old, "/api/me").andExpect(jsonPath("$.tier").value("MEMBER"));
+		assertThat(transfer(late)).containsEntry("status", "OPEN").containsEntry("note", "LATE:15");
+		assertThat(alerts(old)).isEqualTo(1);
+
+		// Handled with a note: the admin's words replace the reason.
+		postJson(admin(), "/api/admin/pro/transfers/" + transferId(late) + "/dismiss", "{\"note\":\"refunded\"}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.note").value("refunded"));
+	}
+
 	// --- A5: already Pro ------------------------------------------------------------------------------------
 
 	/** Given a member with Pro for 10 more days, when they buy 3 months, then Pro runs to 10 days + 3 months. */
@@ -338,6 +419,22 @@ class PaymentSafetyTest extends ProSupport {
 
 	private ResultActions order(AppUser user, String plan) throws Exception {
 		return postJson(user, "/api/pro/orders", "{\"plan\":\"" + plan + "\"}");
+	}
+
+	private ResultActions order(AppUser user, String plan, String voucher) throws Exception {
+		return postJson(user, "/api/pro/orders", "{\"plan\":\"" + plan + "\",\"voucher\":\"" + voucher + "\"}");
+	}
+
+	private String expired(AppUser user, int daysAgo) throws Exception {
+		String code = read(order(user, "PRO_3M"), "$.code");
+		jdbc.update("update payment_order set status = 'EXPIRED', created_at = now() - make_interval(days => ?),"
+				+ " expires_at = now() - make_interval(days => ?) - interval '1 minute' where code = ?", daysAgo + 1, daysAgo,
+				code);
+		return code;
+	}
+
+	private int amount(String code) {
+		return jdbc.queryForObject("select amount_vnd from payment_order where code = ?", Integer.class, code);
 	}
 
 	private static long id() {

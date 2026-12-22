@@ -423,6 +423,14 @@ public class PaymentRepository {
 			.optional();
 	}
 
+	/** The paid order that already used the credit of {@code weekOrderId}, if any. */
+	public Optional<String> paidWithCredit(long weekOrderId) {
+		return jdbc.sql("select code from payment_order where credit_order_id = :id and status = 'CONFIRMED' order by id limit 1")
+			.param("id", weekOrderId)
+			.query(String.class)
+			.optional();
+	}
+
 	/** Whether the member ever had an order confirmed (any plan). */
 	public boolean hasPaid(long userId) {
 		return jdbc.sql("select exists (select 1 from payment_order where user_id = :userId and status = 'CONFIRMED')")
