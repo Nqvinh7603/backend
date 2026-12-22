@@ -33,7 +33,8 @@ export function ReviewDeck({ locale, areas, items }: { locale: Locale; areas: To
   const top = ordered[0];
 
   function focusTop(name: "front" | "back") {
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-pos="0"] [data-focus="${name}"]`)?.focus({ preventScroll: true }));
+    // Mặt vừa lật tới chỉ nhận focus được sau khi nó hiện ra (90 ms, member.css).
+    window.setTimeout(() => root.current?.querySelector<HTMLElement>(`[data-pos="0"] [data-focus="${name}"]`)?.focus({ preventScroll: true }), 120);
   }
   function flip() {
     if (top?.type !== "question") return;

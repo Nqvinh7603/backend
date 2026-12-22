@@ -15,6 +15,7 @@ export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck:
   const strings = todayCardStrings(locale);
   const text = strings.deck;
   const today = dayLog(store, 0, now).cards;
+  const days = isKnown ? streak(store, now) : 0;
   const isReview = deck?.state === "review";
   const isDone = deck?.state === "done";
   // Xong việc hôm nay nhờ đọc bài hay nộp bài tập thì chưa có thẻ nào để đếm.
@@ -24,6 +25,7 @@ export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck:
   const note = !deck ? "" : isReview ? taskCopy(locale, { kind: "review", count: deck.count }).note : isDone ? strings.tomorrow(dueTomorrow(store, now)) : text.todo;
   return (
     <div className="mh-lead">
+      <div className="mh-lead-top">
       <h1 className="mh-title">{strings.heading}</h1>
       <p className="mh-big" data-word={isWord || undefined}>
         <span key={deck ? big : "wait"} className="mh-big-number" data-wait={!deck || undefined} aria-hidden={!deck || undefined}>
@@ -35,12 +37,17 @@ export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck:
         {isDone && <Check className="size-5 shrink-0" aria-hidden="true" />}
         <span>{isDone && !isWord ? `${strings.done}. ${note}` : note}</span>
       </p>
+      </div>
       <div className="mh-week-row">
         <Week locale={locale} store={store} now={now} isKnown={isKnown} />
-        <Link href={localePath(locale, "/me/")} className="mh-streak">
-          <Flame className="size-5" aria-hidden="true" />
-          {strings.streak(isKnown ? streak(store, now) : 0)}
-        </Link>
+        <span className="min-h-8">
+          {days > 0 && (
+            <Link href={localePath(locale, "/me/")} className="mh-streak">
+              <Flame className="size-5" aria-hidden="true" />
+              {strings.streak(days)}
+            </Link>
+          )}
+        </span>
       </div>
     </div>
   );

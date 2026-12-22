@@ -206,6 +206,12 @@ Chủ dự án: "hiểu lý thuyết trước thì câu phỏng vấn mới vào
 - Chế độ "Che đáp án" (`recall-mode.tsx`): chỉ còn tiêu đề khối, chạm để mở; Ôn nhanh thành thẻ lật; nhớ ở localStorage, mặc định tắt.
 - Trang chủ đề Phỏng vấn có dải ba bước ① Sổ tay (5 phút) → ② Ôn nhanh → ③ Câu phỏng vấn (`study-steps.tsx`), chỉ khi chủ đề có trang sổ đã viết.
 - **Trang câu hỏi:** dòng vị trí, tên câu `text-question`, rồi thẻ chốt (`features/interview/key-card.tsx`): câu nói đầu tiên và 3 ý bên trái, sơ đồ bên phải từ 1200px; màn hẹp thì 3 ý đứng trước hình; bảng luôn đứng dưới chữ. Câu có `QUESTION_SCENES` thì mỗi ý là một nút chạy tình huống. Ảnh chia sẻ dùng cùng ký hiệu và ba ô trống, không có đáp án.
-- **Trang chủ thành viên:** việc hôm nay vẫn là thẻ lớn nhất và có nút chính duy nhất; sổ tay là một thẻ bên cạnh; bên dưới là tám nhóm chủ đề với số câu đã học.
+- **Trang chủ thành viên** (dựng lại 22/12/2026, chủ dự án: bản cũ "chán", "xấu"; `features/home/member`): sân khấu navy tràn ngang. Trái: một con số thật lớn (câu còn phải ôn, hoặc số câu đã làm hôm nay), bảy ngày qua. Phải: chồng thẻ thật của hôm nay; Space hay chạm để lật ra 3 ý, 1 / 2 để chấm, chấm ngay tại chỗ bằng `gradeCard`. Câu người xem không đọc được thì không hiện và không đếm. Dưới: "Hệ thống của bạn", tám nhóm chủ đề nối vào một trục; chưa học là nét đứt, đã học là mảng đặc, mực màu dâng đúng tỉ lệ thật (tối thiểu 5% khi vừa bắt đầu), gói tin chỉ chạy giữa các phần đã bắt đầu. Cuối: kệ sổ tay và ba lối đi.
+- **Dải thị giác rộng hơn cho màn của người học** (22/12/2026, chủ dự án: "nhìn nhạt", muốn mọi mục trong menu có kiểu này; trang quản trị giữ nguyên):
+  - Màu: mỗi nhóm chủ đề một màu đặc lấy từ bìa sổ tay (`coverOfGroup`, `data-nb-book`), dùng cho phần, thẻ và tiến độ của nhóm. Navy vẫn là thương hiệu và là nền sân khấu. Không chép mã màu ra chỗ khác.
+  - Bề mặt: mảng màu đặc thay cho hộp trắng viền xám; kẻ tóc chỉ để ngăn các dòng.
+  - Cỡ: mỗi màn một phần tử thật lớn (số, thẻ, hình), chênh cỡ rõ, bớt chữ nhỏ màu xám.
+  - Hình: vẽ phẳng cùng kiểu bìa sổ (máy chủ, database, hàng đợi, container…). Trạng thái trống dùng đúng hình đó ở nét đứt.
+  - Vẫn cấm: phát sáng, chữ gradient, lấp lánh, pháo giấy, dấu chấm than. Chữ dài luôn nằm trên nền giấy, không nằm trên màu.
 - **Luyện tập:** danh sách bảy loại bên trái, một mẩu thật của loại đang chọn bên phải (`features/practice/hub-specimens.tsx`), một nút chính. Mẩu lấy từ bài mẫu miễn phí, không có gợi ý hay lời giải.
 - **Trang giá:** một khung chia cột, một màu nhấn (navy), nút ngay dưới giá. Không vẽ vạch "bao nhiêu câu trên tổng số": Pro gần đầy vạch làm Pro Max trông như không thêm gì. Sổ tay bán riêng nên có khối riêng dưới các gói.
