@@ -25,7 +25,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
+    paths: ["apps/**", "projects/miniwallet/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml", ".github/ci-paths.yml", ".github/scripts/**"]
   workflow_dispatch:
     inputs:
       api_only:
