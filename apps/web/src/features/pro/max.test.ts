@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shouldAutoCreate } from "./checkout-flow";
 import { accessLink, accessNote, canWork, featureAccessPath, guestTrialNote, spendsTrial, type FeatureAccess } from "./entitlements";
-import { defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines } from "./max";
+import { defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines, oldCreditLine } from "./max";
 import { cheapestPlan, effectivePrice, proPlansOnly, type ProPlan, type ProStatus } from "./types";
 import { orderNote, planPrice, type VoucherQuote } from "./voucher";
 
@@ -111,5 +111,13 @@ describe("feature access helper (Entitlements.canUse on the web)", () => {
     expect(accessNote("vi", proLocked, true)).toBe("Bạn đã dùng hết 3 lượt thử. Mở Pro Max để làm mọi bài.");
     expect(accessNote("vi", access({ allowed: false, reason: "LOCKED", trialsLimit: 0, trialsLeft: 0 }))).toBe("Phần này dành cho Pro Max.");
     expect(accessNote("vi", access({ reason: "MAX" }))).toBeNull();
+  });
+});
+
+describe("Max orders created under the old credit rule", () => {
+  it("given an old order with Pro money taken off, then the order still says so; new orders and 7-day credits do not", () => {
+    expect(oldCreditLine("vi", { tier: "MAX", creditVnd: 52000, creditDays: 80 })).toBe("Đơn này đã trừ 52.000đ (Pro còn lại 80 ngày lúc tạo đơn).");
+    expect(oldCreditLine("en", { tier: "MAX", creditVnd: 0, creditDays: 0 })).toBeNull();
+    expect(oldCreditLine("vi", { tier: "PRO", creditVnd: 19000, weekCredit: true })).toBeNull();
   });
 });

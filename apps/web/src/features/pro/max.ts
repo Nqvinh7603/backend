@@ -4,7 +4,7 @@
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { isMaxPlan, type MaxDiscount, type ProKeep, type ProPlan, type ProStatus } from "./types";
+import { formatVnd, isMaxPlan, type MaxDiscount, type ProKeep, type ProPlan, type ProStatus, type ProOrder } from "./types";
 
 export const maxPlansOnly = (plans: ProPlan[]) => plans.filter(isMaxPlan);
 
@@ -96,4 +96,11 @@ export function maxStatusLines(locale: Locale, max: ProStatus["max"]) {
 export function defaultPlan(plans: ProPlan[], popular: string, hasLifetime: boolean) {
   const pool = hasLifetime ? maxPlansOnly(plans) : plans.filter((plan) => !isMaxPlan(plan));
   return (pool.find((plan) => plan.code === popular) ?? pool[0] ?? plans[0])?.code;
+}
+
+// Đơn Max tạo trước 22/12/2026 (luật cũ) đã trừ tiền Pro còn lại: vẫn ghi rõ để số tiền trên QR không khó hiểu.
+export function oldCreditLine(locale: Locale, order: Pick<ProOrder, "tier" | "creditVnd" | "creditDays" | "weekCredit">): string | null {
+  if (order.tier !== "MAX" || order.weekCredit || !order.creditVnd) return null;
+  const amount = formatVnd(order.creditVnd);
+  return locale === "vi" ? `Đơn này đã trừ ${amount} (Pro còn lại ${order.creditDays ?? 0} ngày lúc tạo đơn).` : `${amount} is already taken off this order (${order.creditDays ?? 0} days of Pro left when it was created).`;
 }

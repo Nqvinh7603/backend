@@ -31,7 +31,7 @@ import type { ExitReason } from "./trust";
 import { weekCreditLine, weekHighlight } from "./trust";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
-import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings } from "./max";
+import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings, oldCreditLine } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
@@ -600,6 +600,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                         {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
                       </p>
                     )}
+                    {oldCreditLine(locale, order) && <p className="mt-0.5 text-meta text-muted-foreground tabular-nums">{oldCreditLine(locale, order)}</p>}
                     {order.weekCredit && weekCreditLine(order.creditVnd, locale) && <p className="mt-0.5 text-meta font-medium text-primary">{weekCreditLine(order.creditVnd, locale)}</p>}
                     {afterPurchase && (
                       <p className="mt-0.5 text-meta font-medium text-foreground">
