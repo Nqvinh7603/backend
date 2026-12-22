@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { ByAudience } from "@/features/auth/audience";
-import { useCurrentUser } from "@/features/auth/current-user";
 import { quickTestPath } from "@/features/level-test/quick";
 import { localePath, type Locale } from "@/lib/i18n";
 import { tryGradingHref } from "./hero";
@@ -43,21 +41,4 @@ export function HomeHeroActions({ locale, hasQuick }: { locale: Locale; hasQuick
       />
     </div>
   );
-}
-
-// Phần chỉ thành viên thấy (bảng ba việc, thử thách hôm nay, lời mời nhận tin): khách không vẽ gì.
-// Lúc đang hỏi /api/me: giữ chỗ bằng `reserve` (thẻ thử thách đang tải + bảng ba việc), chỉ hiện cho người lần trước là
-// thành viên (html[data-banner-audience] khác GUEST, đặt trước khi vẽ: features/banner). Khi /api/me về, phần thật thay
-// đúng chỗ đó thay vì chen vào và đẩy hàng chủ đề xuống (CLS ~0.05 trên màn rộng). Khách không thấy, không bị co lại.
-export function HomeStart({ reserve, children }: { reserve?: ReactNode; children: ReactNode }) {
-  const { user, isLoading } = useCurrentUser();
-  if (user) return children;
-  if (isLoading && reserve) {
-    return (
-      <div className="member-reserve" aria-hidden="true" inert>
-        {reserve}
-      </div>
-    );
-  }
-  return null;
 }

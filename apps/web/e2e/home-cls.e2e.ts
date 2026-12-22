@@ -16,19 +16,12 @@ type Shift = { value: number; sources: string[] };
 async function measure(page: Page, baseURL: string, signedIn: boolean) {
   if (signedIn) {
     await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL }]);
-    // Thành viên quay lại, còn ít tiến độ (thẻ "Hôm nay của bạn" hiện, vì kho tiến độ trống): lần trước trang đã ghi đối tượng
-    // banner (features/banner) và cờ thẻ đó (today-plan-model.ts); head script đọc cả hai trước khi vẽ.
-    await page.addInitScript(() => {
-      localStorage.setItem("sr-banner-audience", "FREE");
-      localStorage.setItem("sr-today-plan", "1");
-    });
+    // Thành viên quay lại: lần trước trang đã ghi đối tượng banner (features/banner), head script đọc trước khi vẽ.
+    await page.addInitScript(() => localStorage.setItem("sr-banner-audience", "FREE"));
   }
   await page.route("**/api/**", async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 400));
-    const path = new URL(route.request().url()).pathname;
-    // Thử thách hôm nay có dữ liệu như prod (API giả ở server không có): thẻ tải xong phải giữ đúng chiều cao lúc đang tải.
-    if (path === "/api/challenge/today") return route.fulfill({ json: { day: "2026-12-13", kind: "quiz", item: "jvm/gc-basics", titleVi: "GC trong JVM dọn những vùng nhớ nào?", titleEn: "Which memory areas does the JVM GC clean?", easy: false, tomorrowKind: "code", endsAt: "2026-12-13T17:00:00Z" } });
-    if (path === "/api/challenge/me") return route.fulfill({ json: { day: "2026-12-13", done: false, correct: false, firstCorrect: false, streak: 3, week: { rank: 12, score: 40, days: 3, listed: true } } });
+    if (new URL(route.request().url()).pathname === "/api/welcome") return route.fulfill({ json: { level: "junior", goal: "two_weeks" } });
     await route.continue();
   });
   await page.addInitScript(() => {

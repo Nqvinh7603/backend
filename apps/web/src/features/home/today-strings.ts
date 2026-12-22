@@ -1,0 +1,88 @@
+import type { Locale } from "@/lib/i18n";
+import type { TaskSource, TodayTask } from "./today-task";
+
+type Copy = { title: string; note: string; action: string };
+
+const strings = {
+  vi: {
+    heading: "Việc hôm nay",
+    sources: { post: "bài viết", code: "bài Java", sql: "bài SQL", simulation: "mô phỏng", lab: "bài MiniWallet" } satisfies Record<TaskSource, string>,
+    review: (count: number): Copy => ({ title: `Ôn ${count} câu đến hạn`, note: `Khoảng ${Math.max(1, Math.ceil(count / 2))} phút. Ôn đúng hạn thì nhớ lâu.`, action: "Bắt đầu ôn" }),
+    continueNote: (source: string, percent?: number, step?: number, total?: number) =>
+      percent !== undefined ? `Bạn đã đọc ${percent}% ${source} này.` : step !== undefined ? `Bạn đã xong ${step}/${total} bước của ${source} này.` : `Bạn đang làm dở ${source} này.`,
+    continueAction: (source: TaskSource): string => (source === "post" ? "Đọc tiếp" : "Làm tiếp"),
+    firstQuestion: "Câu đầu tiên của bạn. Khoảng 2 phút.",
+    planQuestion: (day: number) => `Ngày ${day} trong lộ trình ôn của bạn. Khoảng 5 phút.`,
+    question: "Đúng level của bạn. Khoảng 5 phút.",
+    questionAction: "Mở câu hỏi",
+    startNote: { post: "Bài tiếp theo trong lộ trình.", code: "Thử viết code một lần.", sql: "Thử viết một câu SQL.", simulation: "Xem hệ thống chạy từng bước.", lab: "Bài tiếp theo của MiniWallet." } satisfies Record<TaskSource, string>,
+    minutes: (minutes: number) => `Khoảng ${minutes} phút.`,
+    startAction: { post: "Đọc bài", code: "Làm bài", sql: "Làm bài", simulation: "Mở mô phỏng", lab: "Làm bài" } satisfies Record<TaskSource, string>,
+    roadmap: { title: "Chọn chủ đề tiếp theo", note: "Bạn đã làm hết phần gợi ý cho level này.", action: "Mở lộ trình" } satisfies Copy,
+    done: "Xong việc hôm nay",
+    tomorrow: (count: number) => (count ? `Mai có ${count} câu quay lại để ôn.` : "Mai quay lại học tiếp nhé."),
+    more: "Còn sức thì làm thêm:",
+    progressLabel: "Tiến độ của bạn",
+    streak: (days: number) => `Chuỗi ${days} ngày`,
+    learned: (count: number) => `${count} câu đã học`,
+    today: (count: number) => `Hôm nay ${count} câu`,
+    seeProgress: "Xem tiến độ",
+    also: "Việc khác",
+    planNew: "Lập lộ trình theo ngày phỏng vấn",
+    planOpen: "Mở lộ trình ôn",
+    challenge: "Thử thách hôm nay",
+    practice: "Luyện tập",
+  },
+  en: {
+    heading: "Today",
+    sources: { post: "post", code: "Java exercise", sql: "SQL exercise", simulation: "simulation", lab: "MiniWallet exercise" } satisfies Record<TaskSource, string>,
+    review: (count: number): Copy => ({ title: `Review ${count} due ${count === 1 ? "question" : "questions"}`, note: `About ${Math.max(1, Math.ceil(count / 2))} min. Reviewing on time is what makes it stick.`, action: "Start review" }),
+    continueNote: (source: string, percent?: number, step?: number, total?: number) =>
+      percent !== undefined ? `You have read ${percent}% of this ${source}.` : step !== undefined ? `You finished ${step} of ${total} steps in this ${source}.` : `You started this ${source}.`,
+    continueAction: (source: TaskSource): string => (source === "post" ? "Keep reading" : "Continue"),
+    firstQuestion: "Your first question. About 2 min.",
+    planQuestion: (day: number) => `Day ${day} of your study plan. About 5 min.`,
+    question: "Picked for your level. About 5 min.",
+    questionAction: "Open question",
+    startNote: { post: "The next post on the roadmap.", code: "Try writing some code.", sql: "Try writing a SQL query.", simulation: "Watch a system run step by step.", lab: "The next MiniWallet exercise." } satisfies Record<TaskSource, string>,
+    minutes: (minutes: number) => `About ${minutes} min.`,
+    startAction: { post: "Read post", code: "Start exercise", sql: "Start exercise", simulation: "Open simulation", lab: "Start exercise" } satisfies Record<TaskSource, string>,
+    roadmap: { title: "Pick your next topic", note: "You have finished what we suggest for this level.", action: "Open the roadmap" } satisfies Copy,
+    done: "Done for today",
+    tomorrow: (count: number) => (count ? `${count} ${count === 1 ? "question comes" : "questions come"} back for review tomorrow.` : "Come back tomorrow for the next one."),
+    more: "Got more in you? Next up:",
+    progressLabel: "Your progress",
+    streak: (days: number) => `${days}-day streak`,
+    learned: (count: number) => `${count} studied`,
+    today: (count: number) => `${count} today`,
+    seeProgress: "See progress",
+    also: "More to do",
+    planNew: "Plan around your interview date",
+    planOpen: "Open your study plan",
+    challenge: "Today's challenge",
+    practice: "Practice",
+  },
+};
+
+export type TodayCardStrings = (typeof strings)["vi"];
+
+export function todayCardStrings(locale: Locale): TodayCardStrings {
+  return strings[locale];
+}
+
+// Tên việc, một dòng nói vì sao là việc này và mất bao lâu, chữ trên nút.
+export function taskCopy(locale: Locale, task: TodayTask): Copy {
+  const text = strings[locale];
+  switch (task.kind) {
+    case "review":
+      return text.review(task.count);
+    case "continue":
+      return { title: task.title, note: text.continueNote(text.sources[task.source], task.percent, task.step, task.total), action: text.continueAction(task.source) };
+    case "question":
+      return { title: task.title, note: task.day ? text.planQuestion(task.day) : task.isFirst ? text.firstQuestion : text.question, action: text.questionAction };
+    case "start":
+      return { title: task.title, note: `${text.startNote[task.source]} ${text.minutes(task.minutes)}`, action: text.startAction[task.source] };
+    case "roadmap":
+      return text.roadmap;
+  }
+}

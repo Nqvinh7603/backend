@@ -1,21 +1,15 @@
-import { MaxUpgradeCard } from "@/features/pro/max-upgrade-card";
-import { OfferCard } from "@/features/pro/offer-card";
 import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { todayStrings } from "@/features/home/strings";
-import { HomeHeroActions, HomeStart } from "@/features/home/home-start";
+import { HomeHeroActions } from "@/features/home/home-start";
+import { MemberHome } from "@/features/home/member-home";
+import { getTodayCatalog } from "@/features/home/server/today-catalog";
 import { GradeSheet, HomeStrip, LearningWays, SectionHead, TopicTiles } from "@/features/home/home-sections";
-import { OnboardingChecklist } from "@/features/activation/onboarding-checklist";
-import { pickSessionCards } from "@/features/activation/session-plan";
-import { TodayPlan, TodayPlanSkeleton } from "@/features/activation/today-plan";
-import { DailyChallengeCard, DailyChallengeSkeleton } from "@/features/challenge/daily-challenge-card";
-import { TodayBoard } from "@/features/home/today";
 import { StudyingNow } from "@/features/presence/studying-now";
-import { getGroupSummaries, getQuestionDeck, interviewTotal, questionHref } from "@/features/interview/server/catalog";
-import { getQuickTest } from "@/features/level-test/server/quick";
-import { getAllLabs } from "@/features/labs/server/labs";
+import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
 import { PostCard } from "@/features/posts/components/post-card";
 import { featuredFirst } from "@/features/content/status";
+import { getQuickTest } from "@/features/level-test/server/quick";
 import { getPosts } from "@/features/posts/server/content";
 import { getNotebookFromPrice } from "@/features/pro/server/notebook-price";
 import { formatVnd } from "@/features/pro/types";
@@ -33,29 +27,27 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
   return pageMetadata({ locale: lang, path: "/", title: `${strings.siteTitle} · ${strings.web.hero.eyebrow}`, absoluteTitle: true, description: todayStrings(lang).lead(await interviewTotal(lang)), siteName: strings.siteTitle });
 }
 
-// Hôm nay (phương án A "bớt chữ, thêm hình", 06/12/2026): hero hai cột (thông điệp chính + phiếu chấm AI mẫu dạng diff, làm mới
-// bản A 13/12/2026) kèm một dòng yên ba việc khác (đấu nhanh, sổ tay, lộ trình), với thành viên
-// bảng ba việc (đọc tiếp, câu cần ôn, bước bài tập hôm nay), hàng bảy ô chủ đề có logo, "Ba cách học" có ảnh,
+// Trang chủ. Thành viên: thẻ "Việc hôm nay" (features/home/member-home.tsx). Khách (phương án A "bớt chữ, thêm hình", 06/12/2026):
+// hero hai cột (thông điệp chính + phiếu chấm AI mẫu dạng diff) kèm một dòng ba việc khác, hàng bảy ô chủ đề, "Ba cách học",
 // ba bài mới (thẻ Discord gỡ 10/12/2026: chỉ còn link ở chân trang và trang Pro).
 // Câu dẫn dài (lead) vẫn là mô tả trang cho máy tìm kiếm; trên trang là một câu ngắn.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, labs, questionTotal, groups, deck, notebookFrom, quickTest] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang), getGroupSummaries(lang), getQuestionDeck(lang), getNotebookFromPrice(lang), getQuickTest(lang)]);
-  // "Hôm nay của bạn: 3 câu" (thành viên ít tiến độ): vài câu free mỗi level, chỉ tiêu đề; trình duyệt bỏ câu đã học.
-  const planDecks = { junior: pickSessionCards(deck, "junior", 12), mid: pickSessionCards(deck, "mid", 12), senior: pickSessionCards(deck, "senior", 12) };
-  const postTitles = Object.fromEntries(posts.map((post) => [post.slug, post.title]));
-  const todayLabs = labs.map((lab) => ({ slug: lab.slug, title: lab.title, steps: lab.steps }));
+  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest] = await Promise.all([getPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang)]);
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
 
   return (
     <PageBody>
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
-      {/* Thành viên mới (7 ngày đầu): thẻ "Bắt đầu" trên cùng, trên cả tiêu đề; người khác thẻ không vẽ gì. */}
-      <OnboardingChecklist locale={lang} />
-      <section className="border border-border bg-card">
+      {/* Thành viên: một việc hôm nay (MemberHome). Khách: phần giới thiệu bên dưới. Cả hai có sẵn trong HTML, CSS ẩn một phần trước
+          khi vẽ theo lần /api/me gần nhất (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
+      <div className="hide-for-guests">
+        <MemberHome locale={lang} catalog={todayCatalog} />
+      </div>
+      <section className="guest-only border border-border bg-card">
         <div className="grid grid-cols-1 items-center gap-8 p-5 sm:p-8 min-[75rem]:grid-cols-2 xl:gap-10 xl:p-10">
           <div className="min-w-0">
             {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số câu, không chiếm thêm hàng trên màn hẹp khi trống. */}
@@ -71,23 +63,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         </div>
         <HomeStrip locale={lang} notebookFrom={notebookFrom === null ? null : formatVnd(notebookFrom)} />
       </section>
-      <HomeStart
-        reserve={
-          <div className="mt-8">
-            <TodayPlanSkeleton />
-            <DailyChallengeSkeleton locale={lang} />
-            <TodayBoard locale={lang} postTitles={postTitles} labs={todayLabs} questionTotal={questionTotal} />
-          </div>
-        }
-      >
-        <div className="mt-8">
-          <TodayPlan locale={lang} decks={planDecks} />
-          <OfferCard locale={lang} />
-          <MaxUpgradeCard locale={lang} />
-          <DailyChallengeCard locale={lang} />
-          <TodayBoard locale={lang} postTitles={postTitles} labs={todayLabs} questionTotal={questionTotal} />
-        </div>
-      </HomeStart>
+      <div className="guest-only">
       <TopicTiles locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id) }))} />
       <LearningWays locale={lang} questionTotal={questionTotal} />
       <section className="mt-10" aria-labelledby="latest-posts">
@@ -100,6 +76,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           ))}
         </ul>
       </section>
+      </div>
     </PageBody>
   );
 }
