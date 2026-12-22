@@ -57,7 +57,7 @@ export function statementBody(exercise: Exercise, t: Translate, isMac: boolean) 
   const chips = [
     `<span class="chip">${escapeHtml(exercise.difficulty)}</span>`,
     `<span class="chip">${escapeHtml(t("{0} min", exercise.minutes))}</span>`,
-    exercise.access === "pro" ? `<span class="chip pro">Pro</span>` : "",
+    exercise.access !== "free" ? `<span class="chip pro">Pro</span>` : "",
     exercise.solved ? `<span class="chip solved">${escapeHtml(t("Solved"))}</span>` : "",
     `<span class="chip">${escapeHtml(t("{0} hidden tests", exercise.hiddenTests))}</span>`,
     `<span class="chip">${escapeHtml(t("Time limit {0} ms · memory {1} MB", exercise.timeLimitMs, exercise.memoryMb))}</span>`,

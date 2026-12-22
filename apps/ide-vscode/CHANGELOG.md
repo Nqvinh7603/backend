@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- Opening a Pro-only exercise without Pro now says so and links to the plans, instead of creating an empty Main.java.
+- An empty Main.java left by a locked exercise gets its starter code once you have Pro. Your own code is never overwritten.
+- Pro-only exercises show the lock and the Pro label in the list.
+
 ## 0.2.1
 
 - Choose Vietnamese or English independently of VS Code's display language: new setting `steelreed.language` (auto / vi / en) and a 🌐 button on the SteelReed view. Tasks (from the server), messages, the tree and the results/task panels switch immediately; open panels are redrawn.

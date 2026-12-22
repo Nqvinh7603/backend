@@ -27,7 +27,7 @@ data class ExerciseSummary(
     val solved: Boolean = false,
     val progress: Progress? = null,
 ) {
-    val isPro: Boolean get() = access == "pro"
+    val isPro: Boolean get() = access != "free"
 }
 
 data class Example(val input: String = "", val output: String = "")
@@ -52,7 +52,12 @@ data class ExerciseDetail(
     val hints: List<String>? = null,
     val progress: Progress? = null,
     val canRun: Boolean = false,
-)
+) {
+    val isPro: Boolean get() = access != "free"
+
+    /** A `pro_only` exercise opened without Pro: the server sends its name and numbers only, no text and no starter. */
+    val isLocked: Boolean get() = access == "pro_only" && !canRun && starter.isEmpty()
+}
 
 data class Solution(val slug: String = "", val source: String = "")
 

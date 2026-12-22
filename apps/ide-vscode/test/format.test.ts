@@ -2,10 +2,10 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { Exercise, ExerciseSummary, RunResponse } from "../src/api";
+import { isLocked, type Exercise, type ExerciseSummary, type RunResponse } from "../src/api";
 import { editorDiagnostics, escapeHtml, groupByTopic, identity as t, resultBody, summarize } from "../src/format";
 import { page, renderMarkdown, statementBody } from "../src/pages";
-import { ensureStarter, mainFile, resolveRoot, slugOf } from "../src/paths";
+import { ensureStarter, hasCode, mainFile, resolveRoot, slugOf } from "../src/paths";
 
 const run = (over: Partial<RunResponse> = {}, result: Partial<NonNullable<RunResponse["result"]>> = {}): RunResponse => ({
   id: "r",
@@ -113,6 +113,23 @@ describe("paths", () => {
     expect(slugOf(root, path.join(root, "a", "b", "Main.java"))).toBeNull();
     expect(slugOf(root, "/elsewhere/sum/Main.java")).toBeNull();
     expect(() => mainFile(root, "../evil")).toThrow();
+  });
+
+  it("knows whether the member already wrote code", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "steelreed-"));
+    expect(await hasCode(root, "sum")).toBe(false);
+    await ensureStarter(root, "sum", "");
+    expect(await hasCode(root, "sum")).toBe(false);
+    await ensureStarter(root, "sum", "class Main {}");
+    expect(await hasCode(root, "sum")).toBe(true);
+    await fs.rm(root, { recursive: true, force: true });
+  });
+
+  it("locks only a Pro-only exercise sent without its text", () => {
+    expect(isLocked({ access: "pro_only", canRun: false, starter: "" })).toBe(true);
+    expect(isLocked({ access: "pro_only", canRun: true, starter: "class Main {}" })).toBe(false);
+    expect(isLocked({ access: "pro", canRun: false, starter: "class Main {}" })).toBe(false);
+    expect(isLocked({ access: "free", canRun: true, starter: "" })).toBe(false);
   });
 
   it("fills a blank file left by a locked exercise once the starter arrives", async () => {

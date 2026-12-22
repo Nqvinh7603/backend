@@ -77,7 +77,7 @@ object Html {
         val meta = listOfNotNull(
             d.difficulty?.let { m("difficulty.$it", emptyArray()) },
             d.minutes.takeIf { it > 0 }?.let { m("statement.minutes", arrayOf(it)) },
-            if (d.access == "pro") "Pro" else m("statement.free", emptyArray()),
+            if (d.isPro) "Pro" else m("statement.free", emptyArray()),
             if (d.solved) m("statement.solved", emptyArray()) else null,
         )
         b.append("<p class='muted'>").append(escape(meta.joinToString(" · "))).append("</p>")

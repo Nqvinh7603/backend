@@ -79,6 +79,12 @@ class SteelReedProject(private val project: Project) {
                 val api = apiOrAskSignIn() ?: return
                 val detail = api.exercise(slug, SteelReedSettings.get().contentLocale)
                 details[slug] = detail
+                if (detail.isLocked && !Workspace.hasCode(SteelReedSettings.get().workspace, slug)) {
+                    // Nothing to write in yet: no blank Main.java, just say why and where to go.
+                    notify(message("error.exerciseLocked", detail.title), NotificationType.INFORMATION,
+                        message("error.seePlans") to { BrowserUtil.browse(SteelReedSettings.get().baseUrl + "/pro/") })
+                    return
+                }
                 val path = Workspace.ensureFile(SteelReedSettings.get().workspace, slug, detail.starter)
                 ApplicationManager.getApplication().invokeLater({
                     val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path) ?: return@invokeLater

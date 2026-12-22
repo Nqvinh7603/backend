@@ -58,6 +58,11 @@ kotlin {
 intellijPlatform {
     pluginConfiguration {
         changeNotes = """
+            <h3>0.2.2</h3>
+            <ul>
+              <li>Opening a Pro-only exercise without Pro says so and links to the plans, instead of creating an empty Main.java. An empty file left behind gets its starter code once you have Pro; your own code is never overwritten.</li>
+              <li>Mở bài chỉ dành cho Pro khi chưa có Pro: báo rõ và dẫn tới các gói, không tạo file Main.java trống. File trống còn sót được điền code mẫu khi bạn có Pro; code của bạn không bao giờ bị ghi đè.</li>
+            </ul>
             <h3>0.2.1</h3>
             <ul>
               <li>Supports IntelliJ IDEA 2024.1 and newer; one-click Vietnamese/English switch (VI/EN in the SteelReed toolbar).</li>

@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { MemberLink } from "@/features/access/member-link";
 import { isEmptyStore } from "@/features/progress/schema";
-import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
+import { useHydrated, useNow, useProgress, useProgressSettled } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { overview, type OverviewCatalog } from "./overview";
@@ -17,14 +17,16 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
   const text = meStrings(locale).progress;
   const store = useProgress();
   const isHydrated = useHydrated();
+  const isSettled = useProgressSettled();
   const now = useNow();
   const href = (path: string) => localePath(locale, path);
 
-  if (!isHydrated) return <div className="mt-8 h-96 border-t border-border" aria-busy="true" />;
+  // Chưa đọc xong (máy mới còn đợi số liệu từ tài khoản): giữ chỗ cao bằng bảng thật, không nháy "Chưa có tiến độ".
+  if (!isHydrated || (isEmptyStore(store) && !isSettled)) return <div key="pending" className="mt-8 h-[58rem] border-t border-border sm:h-[44rem]" aria-busy="true" />;
 
   if (isEmptyStore(store)) {
     return (
-      <div className="mt-8 border-t border-border pt-6">
+      <div key="empty" className="mt-8 border-t border-border pt-6">
         <h2 className="text-item text-foreground">{text.emptyTitle}</h2>
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{text.emptyBody}</p>
         <div className="mt-5 flex flex-wrap gap-3">
@@ -49,7 +51,7 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
   const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", { day: "numeric", month: "short" });
 
   return (
-    <div className="mt-8 border-t border-border">
+    <div key="ready" className="mt-8 border-t border-border">
       <Section title={text.streak}>
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
           <div>
