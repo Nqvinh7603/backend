@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PARTS } from "@/features/system-map/topology";
-import { shapesOf } from "./draw";
+import { shapesOf, SKINS } from "./draw";
 import { byDepth, hitBox, routesOf, TALL, WIDE } from "./plan";
 import { ALL_ALIVE, errorRate, settled, START, step, without } from "./sim";
 import { Stage } from "./stage";
@@ -56,6 +58,12 @@ describe("stage simulation", () => {
 });
 
 describe("stage drawing and words", () => {
+  it("given the canvas cannot read CSS variables, when a block is painted, then its colours are the ones of a notebook cover", () => {
+    const css = readFileSync(join(process.cwd(), "src/features/notebook/book-colors.css"), "utf8");
+    const hex = (color: readonly number[]) => `#${color.map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+    for (const { main, deep, light } of Object.values(SKINS)) expect(css).toContain(`--nb-c: ${hex(main)};\n  --nb-deep: ${hex(deep)};\n  --nb-light: ${hex(light)};`);
+  });
+
   it.each([WIDE, TALL])("given the $id plan, when laying out blocks, then every block stays inside the frame and is big enough to press", (plan) => {
     for (const part of PARTS) {
       const box = hitBox(plan, part);

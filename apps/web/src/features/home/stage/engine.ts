@@ -179,7 +179,7 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
     if (!context) return;
     context.setTransform(scale, 0, 0, scale, 0, 0);
     context.clearRect(0, 0, plan.w, plan.h);
-    const size = plan.id === "wide" ? 3.6 : 3.2;
+    const size = plan.id === "wide" ? 4.6 : 3.4;
     for (const isOrder of [false, true]) {
       const color = isOrder ? "#fcd34d" : "#bfdbfe";
       const spots = packets.filter((packet) => packet.order === isOrder).map((packet) => [pointOn(packet.route, packet.at), pointOn(packet.route, Math.max(0, packet.at - 22))] as const);
@@ -209,7 +209,7 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
     for (const part of order) {
       const level = part === "client" ? errors : levelOf(part, sim);
       const shake = part !== "client" && alive[part] && level > 0.96 ? Math.sin(clock * 46) * 1.3 : 0;
-      for (const shape of shapesOf(plan, part, { rise: rise[part], level, lift: lift[part], shake })) draw(shape);
+      for (const shape of shapesOf(plan, part, { rise: rise[part], level, lift: lift[part], shake, time: part === "worker" && level > 0.5 ? clock * 2 : clock })) draw(shape);
     }
     context.fillStyle = "#f87171";
     for (const { x, y, age } of fallers) {

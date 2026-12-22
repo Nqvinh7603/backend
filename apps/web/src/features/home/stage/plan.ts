@@ -4,7 +4,7 @@ import { PARTS, type PartId } from "@/features/system-map/topology";
 // xuống khung w × h bằng hai vectơ; `wide` nhìn chéo từ góc, `tall` (điện thoại) nhìn gần thẳng để khối đủ to cho ngón tay.
 export type Point = readonly [number, number];
 type Block = { at: Point; half: Point; height: number; round?: boolean };
-export type Plan = { id: "wide" | "tall"; w: number; h: number; origin: Point; u: Point; v: Point; blocks: Record<PartId, Block>; bus: { in: (to: Point) => Point[]; out: (from: Point, to: Point) => Point[] } };
+export type Plan = { id: "wide" | "tall"; w: number; h: number; origin: Point; u: Point; v: Point; floor: readonly [number, number, number, number]; blocks: Record<PartId, Block>; bus: { in: (to: Point) => Point[]; out: (from: Point, to: Point) => Point[] } };
 
 export const WIDE: Plan = {
   id: "wide",
@@ -13,16 +13,17 @@ export const WIDE: Plan = {
   origin: [-6, 464],
   u: [94, -41],
   v: [48, 42],
+  floor: [-0.85, -1.05, 10.2, 5.2],
   blocks: {
-    client: { at: [0.1, 2], half: [0.55, 0.55], height: 22 },
-    lb: { at: [2.1, 2], half: [0.2, 0.62], height: 66 },
-    api1: { at: [4.2, 0], half: [0.5, 0.5], height: 78 },
-    ci: { at: [4.45, 2.1], half: [0.4, 0.4], height: 20 },
-    api2: { at: [4.2, 4], half: [0.5, 0.5], height: 78 },
-    redis: { at: [6.7, 0], half: [0.62, 0.5], height: 46 },
-    db: { at: [7.05, 2.1], half: [0.6, 0.6], height: 104, round: true },
-    kafka: { at: [7.1, 4], half: [0.85, 0.34], height: 52 },
-    worker: { at: [9.6, 4], half: [0.42, 0.42], height: 44 },
+    client: { at: [0.3, 1.75], half: [0.72, 0.72], height: 40 },
+    lb: { at: [2.1, 2], half: [0.26, 0.8], height: 84 },
+    api1: { at: [4.3, 0], half: [0.64, 0.58], height: 88 },
+    ci: { at: [4.98, 1.75], half: [0.46, 0.44], height: 48 },
+    api2: { at: [4.2, 4], half: [0.64, 0.58], height: 88 },
+    redis: { at: [6.75, 0], half: [0.76, 0.58], height: 62 },
+    db: { at: [7.05, 2.1], half: [0.76, 0.76], height: 108, round: true },
+    kafka: { at: [7.1, 4], half: [1.05, 0.46], height: 58 },
+    worker: { at: [9.2, 4], half: [0.56, 0.52], height: 54 },
   },
   bus: {
     in: (to) => [[3.15, 2], [3.15, to[1]]],
@@ -37,8 +38,9 @@ export const TALL: Plan = {
   origin: [76, 98],
   u: [115, -13],
   v: [8, 108],
+  floor: [-0.55, -0.42, 2.52, 3.32],
   blocks: {
-    client: { at: [0.02, -0.04], half: [0.36, 0.29], height: 11 },
+    client: { at: [0.02, -0.02], half: [0.36, 0.27], height: 26 },
     lb: { at: [2, 0], half: [0.43, 0.13], height: 46 },
     api1: { at: [0, 1], half: [0.43, 0.15], height: 46 },
     ci: { at: [1, 1], half: [0.43, 0.15], height: 46 },

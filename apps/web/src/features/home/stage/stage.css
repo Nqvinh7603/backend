@@ -19,6 +19,9 @@
 .stage-node[data-dead] .stage-metric { color: #fca5a5; }
 /* Điện thoại: chữ nằm ngay trên mặt trước của khối; người dùng thì chữ ở trên đầu. */
 [data-plan="tall"] .stage-label { bottom: 11px; }
+/* Trụ PostgreSQL màu kem và đổi màu theo mức đầy: chữ nằm trên nhãn kem, như nhãn bìa sổ. */
+[data-plan="tall"] [data-part="db"]:not([data-dead]) .stage-label { bottom: 6px; background: #fffaf0; padding: 0 6px; }
+[data-plan="tall"] [data-part="db"]:not([data-dead]) :is(.stage-name, .stage-metric) { color: #0a1230; }
 [data-plan="tall"] [data-part="client"] .stage-label { bottom: calc(100% + 4px); }
 
 .stage-meters { order: 1; display: flex; gap: 0; margin-top: 8px; border-block: 1px solid var(--border); padding: 8px 0; }
@@ -56,15 +59,19 @@
   .stage-inner { display: block; height: clamp(41rem, calc(100svh - 7.5rem), 52rem); max-width: none; padding: 0; }
   .stage-head { position: absolute; top: 40px; left: max(32px, calc(50cqw - 44rem)); width: 38rem; max-width: 58%; pointer-events: none; }
   .stage-head :is(a, button) { pointer-events: auto; }
-  .stage-scene[data-plan="wide"] { --scene: min(88cqw, 78rem); display: block; position: absolute; right: max(0px, calc(50cqw - 44rem)); bottom: 116px; width: var(--scene); max-width: none; margin: 0; }
+  .stage-scene[data-plan="wide"] { --scene: min(86cqw, 76rem); display: block; position: absolute; right: max(0px, calc(50cqw - 44rem)); bottom: 116px; width: var(--scene); max-width: none; margin: 0; }
   .stage-scene[data-plan="tall"] { display: none; }
   [data-plan="wide"] .stage-label { top: calc(100% + 4px); }
-  [data-plan="wide"] :is([data-part="api1"], [data-part="redis"]) .stage-label { margin-left: -14px; }
-  [data-plan="wide"] [data-part="ci"] .stage-label { top: auto; bottom: calc(100% + 2px); }
-  [data-plan="wide"] [data-part="db"] .stage-label { top: auto; bottom: 22px; }
+  [data-plan="wide"] :is([data-part="client"], [data-part="redis"], [data-part="db"]) .stage-label { top: auto; bottom: calc(100% + 4px); }
+  [data-plan="wide"] [data-dead]:is([data-part="redis"], [data-part="db"]) .stage-label { bottom: 22%; }
+  /* CI/CD nằm giữa các khối khác: chỉ còn tên, in lên nắp container màu kem. */
+  [data-plan="wide"] [data-part="ci"] .stage-label { top: 20%; }
+  [data-plan="wide"] [data-part="ci"]:not([data-dead]) .stage-name { font-size: 13px; color: #0a1230; }
+  [data-plan="wide"] [data-part="ci"]:not([data-dead]) .stage-metric { display: none; }
   .stage-name { font-size: 14px; line-height: 18px; }
   .stage-metric { font-size: 12px; line-height: 16px; }
-  .stage-meters { position: absolute; top: 40px; right: max(32px, calc(50cqw - 42rem)); display: block; width: 17rem; margin: 0; border: 0; padding: 0; pointer-events: none; }
+  .stage-lead { max-width: 22rem; }
+  .stage-meters { position: absolute; top: 24px; right: max(24px, calc(50cqw - 43rem)); display: block; width: 17rem; margin: 0; border: 0; padding: 14px 20px 16px; background: #0a1230; pointer-events: none; }
   .stage-big { font-size: 44px; line-height: 52px; }
   .stage-chart { display: block; width: 100%; height: 48px; }
   .stage-pair { margin-top: 12px; gap: 24px; }
