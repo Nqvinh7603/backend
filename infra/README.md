@@ -21,7 +21,7 @@ Cloudflare ─ tunnel ─► traefik (alias "web":3000, "api":8080) ─► web-b
 
 Bản mới không healthy trong hạn: `deploy.sh` dừng nó, route không đổi, màu cũ vẫn phục vụ, job đỏ.
 
-RAM lúc đổi: chỉ một app có hai bản cùng lúc (api trước, web sau). Đỉnh là lúc đổi api: thêm tối đa 512m (thực tế ~350–450m) trong 1–3 phút; trần cộng lại ~2.3 GB > 2 GB RAM, phần dư vào swap 3 GB. Web đổi sau khi api cũ đã dừng (thêm tối đa 448m).
+RAM lúc đổi: chỉ một app có hai bản cùng lúc (api trước, web sau). Đỉnh là lúc đổi api: thêm tối đa 512m (thực tế ~350–450m) trong 1–3 phút; trần cộng lại ~2.3 GB > 2 GB RAM, phần dư vào swap 3 GB. Web đổi sau khi api cũ đã dừng (thêm tối đa 640m).
 
 ## Web: chế độ rsync (`WEB_DEPLOY_MODE`)
 
