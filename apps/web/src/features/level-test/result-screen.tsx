@@ -12,7 +12,7 @@ import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { ShareButton } from "@/features/share/share-button";
 import { SimulationLinks } from "@/features/simulations/simulation-links";
-import { QuizText } from "@/features/interview/quiz-screen";
+import { QuizText } from "@/features/interview/quiz-text";
 import { planStrings } from "@/features/plan/strings";
 import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";

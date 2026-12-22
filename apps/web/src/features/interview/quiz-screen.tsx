@@ -2,7 +2,7 @@
 
 import { ArrowRight, BookOpen, Check, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckDraw } from "@/components/ui/check-draw";
 import { Progress } from "@/components/ui/progress";
@@ -17,6 +17,7 @@ import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
 import { loadQuizzes, matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
+import { QuizText } from "./quiz-text";
 import { interviewStrings } from "./strings";
 
 // Trắc nghiệm (01/12/2026, chủ dự án: "làm mới nhớ, đỡ chán hơn là đọc"): mỗi câu phỏng vấn một câu hỏi 4 lựa chọn
@@ -46,23 +47,6 @@ function writeSaved(key: string, saved: Saved) {
   } catch {
     // Trình duyệt chặn lưu trữ: chỉ mất tiến độ khi tải lại trang.
   }
-}
-
-// Chữ thường với `code` trong dấu backtick; không dựng HTML từ nội dung.
-export function QuizText({ text }: { text: string }) {
-  return (
-    <>
-      {text.split(/(`[^`]+`)/).map((part, index) =>
-        part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
-          <code key={index} className="bg-muted px-1 py-0.5 font-mono text-[0.9em]">
-            {part.slice(1, -1)}
-          </code>
-        ) : (
-          <Fragment key={index}>{part}</Fragment>
-        ),
-      )}
-    </>
-  );
 }
 
 export function QuizScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: TopicOption[] }) {

@@ -12,7 +12,7 @@ import { JavaEditor } from "@/features/coderun/java-editor";
 import { pollDelay } from "@/features/coderun/poll";
 import { StatementView } from "@/features/coderun/statement-view";
 import { isTypingTarget } from "@/features/interview/card-parts";
-import { QuizText } from "@/features/interview/quiz-screen";
+import { QuizText } from "@/features/interview/quiz-text";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";

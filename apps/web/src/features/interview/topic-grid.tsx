@@ -2,7 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { SearchInput } from "@/components/ui/search-input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,14 +11,16 @@ import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { slugify } from "@/lib/slug";
 import { useUrlParams } from "@/lib/url-state";
-import { cn } from "@/lib/utils";
 import { useSearchField } from "@/lib/use-search-field";
 import { isLearned, type QuestionLevel } from "./deck";
-import { levelSplit, wideCards } from "./group-visual";
+import { artOfGroup, coverOfGroup } from "./group-cover";
+import { levelSplit } from "./group-visual";
+import { TopicTile } from "./topic-tile";
+import "./hub.css";
 
 // Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con (và bộ câu), để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán,
 // dù tên chủ đề con không còn in trên thẻ (06/12/2026, phương án A: bìa màu chặng + mô tả 2 dòng + một thanh cấp độ).
-export type GridTopic = { id: string; title: string; description: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[]; color?: string; topicLabel?: string };
+export type GridTopic = { id: string; title: string; description: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
 type Labels = { search: string; clear: string; results: string; questions: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
@@ -35,9 +37,8 @@ function loadQuestionIndex(locale: Locale) {
 }
 
 // Trang Phỏng vấn: ô tìm (lọc nhóm, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới bảy thẻ nhóm.
-// Thẻ gọn (14/12/2026): ô icon màu chặng (GroupChip, vẽ trên server), tên + số câu, mô tả 2 dòng, thanh cấp độ màu chặng,
-// dòng "đã học" giữ chỗ sẵn.
-type GridProps = { locale: Locale; topics: GridTopic[]; covers: Record<string, ReactNode>; labels: Labels; title: string };
+// Ô đặc màu bìa (23/12/2026): mỗi nhóm một màu và một hình, tên, mô tả hai dòng, số câu thật lớn, thanh cấp độ; dòng "đã học" giữ chỗ sẵn.
+type GridProps = { locale: Locale; topics: GridTopic[]; labels: Labels; title: string };
 
 // Ô tìm ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts): link chia sẻ được, Back về lúc chưa tìm.
 export function TopicGrid(props: GridProps) {
@@ -48,7 +49,7 @@ export function TopicGrid(props: GridProps) {
 }
 
 // Khung tĩnh (Suspense của useSearchParams) và màn thật dùng chung phần này.
-export function TopicGridView({ locale, topics, covers, labels, title, query = "", search }: GridProps & { query?: string; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
+export function TopicGridView({ locale, topics, labels, title, query = "", search }: GridProps & { query?: string; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
   const store = useProgress();
   const isHydrated = useHydrated();
   const [index, setIndex] = useState<IndexEntry[] | null>(null);
@@ -69,15 +70,11 @@ export function TopicGridView({ locale, topics, covers, labels, title, query = "
   const visibleTopics = useMemo(() => (needle ? topics.filter((topic) => slugify(`${topic.title} ${topic.description} ${topic.keywords ?? ""}`).includes(needle)) : topics), [topics, needle]);
   const questionHits = useMemo(() => (wantsQuestions && index ? index.filter((entry) => slugify(entry.title).includes(needle)).slice(0, 8) : []), [wantsQuestions, index, needle]);
   const isSearchingQuestions = wantsQuestions && !index;
-  // Không để thẻ lẻ một mình ở hàng cuối (2 cột từ sm, 3 cột từ lg): vài thẻ chiếm 2 cột (group-visual.ts wideCards).
-  const wideOnTwo = new Set(wideCards(visibleTopics.length, 2));
-  const wideOnThree = new Set(wideCards(visibleTopics.length, 3));
-
   return (
     <>
-      <section id="topics" className="mt-8 scroll-mt-20">
+      <section id="topics" className="mt-10 scroll-mt-20">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-subhead font-bold text-foreground">{title}</h2>
+          <h2 className="text-title-sm font-semibold text-foreground">{title}</h2>
           <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="sm:w-80" inputClassName="h-11 bg-card pl-10" />
         </div>
         {/* Số kết quả cho trình đọc màn hình; mắt thường thấy lưới đổi ngay bên dưới. */}
@@ -121,69 +118,37 @@ export function TopicGridView({ locale, topics, covers, labels, title, query = "
           </div>
         )}
 
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visibleTopics.map((topic, position) => {
+        <ul className="hub-tiles">
+          {visibleTopics.map((topic) => {
             const learned = isHydrated ? topic.slugs.filter((slug) => isLearned(store.cards, questionCardId(slug))).length : 0;
+            const split = levelSplit(topic.levels);
             return (
-              <li key={topic.id} className={cn("min-w-0", wideOnTwo.has(position) && "sm:col-span-2", wideOnThree.has(position) ? "lg:col-span-2" : "lg:col-span-1")}>
-                <Link href={topic.href} style={{ "--tone": topic.color ?? "var(--primary)" } as CSSProperties} className="tone kind-card lift group flex h-full flex-col border border-border bg-card p-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    {covers[topic.id]}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-item text-foreground group-hover:text-(--kind)">{topic.title}</h3>
-                      <p className="text-meta text-muted-foreground tabular-nums">
-                        {topic.questionCount} {labels.questions}
-                        {topic.topicLabel ? ` · ${topic.topicLabel}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                  <p className="mt-3 line-clamp-2 text-desc text-muted-foreground">{topic.description}</p>
-                  <div className="mt-auto pt-4">
-                    <LevelBar levels={topic.levels} labels={labels.levels} />
-                    {/* Dòng "đã học" luôn giữ chỗ: tiến độ đọc từ máy sau khi hydrate, thẻ không cao thêm. */}
-                    <div className="mt-3 flex h-4 items-center gap-3" aria-label={learned > 0 ? `${labels.learned} ${learned}/${topic.questionCount}` : undefined}>
-                      {learned > 0 && (
-                        <>
-                          <div className="h-1 flex-1 bg-muted" aria-hidden="true">
-                            <div className="h-full bg-success" style={{ width: `${(learned / topic.questionCount) * 100}%` }} />
-                          </div>
-                          <span className="text-meta text-muted-foreground tabular-nums">
-                            {labels.learned} {learned}/{topic.questionCount}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Link>
+              <li key={topic.id} className="min-w-0">
+                <TopicTile href={topic.href} cover={coverOfGroup(topic.id)} art={artOfGroup(topic.id)} title={topic.title} className="hub-tile">
+                  <span className="hub-desc">{topic.description}</span>
+                  <span className="tt-count">
+                    <span className="tt-number">{topic.questionCount}</span>
+                    <span className="tt-unit">{labels.questions}</span>
+                  </span>
+                  <span className="hub-learned">{learned > 0 && `${labels.learned} ${learned}/${topic.questionCount}`}</span>
+                  <span className="hub-levels" aria-hidden="true">
+                    {split.map((item) => (
+                      <span key={item.level} style={{ width: `${item.percent}%` }} />
+                    ))}
+                  </span>
+                  <span className="hub-level-names">
+                    {split.map((item) => (
+                      <span key={item.level}>
+                        {labels.levels[item.level]} {item.count}
+                      </span>
+                    ))}
+                  </span>
+                </TopicTile>
               </li>
             );
           })}
         </ul>
       </div>
     </>
-  );
-}
-
-// Ba bậc của màu nhấn thẻ (--kind): nhạt → đậm theo Junior → Senior.
-const LEVEL_TONES: Record<QuestionLevel, string> = { junior: "bg-[color-mix(in_srgb,var(--kind)_35%,transparent)]", mid: "bg-[color-mix(in_srgb,var(--kind)_65%,transparent)]", senior: "bg-(--kind)" };
-
-// Một thanh cấp độ: ba đoạn theo tỉ lệ câu Junior / Mid / Senior (đậm dần), số câu từng cấp ngay dưới.
-function LevelBar({ levels, labels }: { levels: Record<QuestionLevel, number>; labels: Record<QuestionLevel, string> }) {
-  const split = levelSplit(levels);
-  return (
-    <div>
-      <div className="flex h-1.5 w-full gap-px" aria-hidden="true">
-        {split.map((item) => (
-          <span key={item.level} className={LEVEL_TONES[item.level]} style={{ width: `${item.percent}%` }} />
-        ))}
-      </div>
-      <div className="mt-2 flex justify-between text-meta text-muted-foreground tabular-nums">
-        {split.map((item) => (
-          <span key={item.level}>
-            {labels[item.level]} {item.count}
-          </span>
-        ))}
-      </div>
-    </div>
   );
 }
