@@ -1,0 +1,52 @@
+/* Sân khấu đầu trang (23/12/2026): mảng navy tràn hết bề ngang nội dung, một thứ thật lớn bên trái, hình hay điều khiển bên phải. Cùng
+   khung với trang chủ thành viên (features/home/member/member.css). Token chữ / kẻ / nút đặt lại cho nền navy ở cả hai chế độ. */
+.ps { container-type: inline-size; }
+.ps-stage {
+  --foreground: #f1f5ff;
+  --muted-foreground: #b6c2e0;
+  --muted: rgb(255 255 255 / 0.09);
+  --border: rgb(255 255 255 / 0.12);
+  --border-strong: rgb(255 255 255 / 0.3);
+  --primary: #ffffff;
+  --primary-foreground: #0f1d47;
+  --ring: #ffffff;
+  --success: #86efac;
+  --pro-ink: #fcd34d;
+  overflow: clip;
+  background: var(--band);
+  color: var(--foreground);
+}
+.ps-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 104rem; margin-inline: auto; padding: 24px 16px 36px; }
+.ps-body { max-width: 104rem; margin-inline: auto; padding: 32px 16px 48px; }
+.ps-lead { display: flex; min-width: 0; flex-direction: column; }
+.ps-title { font-size: 30px; font-weight: 600; line-height: 38px; letter-spacing: -0.02em; text-wrap: balance; }
+.ps-text { max-width: 40rem; margin-top: 8px; font-size: 16px; line-height: 26px; color: #dbe4fb; text-wrap: pretty; }
+.ps-big { font-size: 96px; font-weight: 600; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+.ps-unit { font-size: 22px; font-weight: 600; line-height: 28px; }
+/* Nút trên mảng màu: kem trên màu của khối. */
+.ps-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 12px; background: #fffaf0; padding: 0 20px; font-size: 16px; font-weight: 700; color: #0f1d47; }
+
+/* Ô chủ đề đặc: màu lấy từ data-nb-book, hình đứng ở đáy phải. */
+.tt { position: relative; display: flex; min-width: 0; min-height: 148px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 14px; color: #fff; outline-offset: -4px; --ring: #fff; }
+.tt-title { position: relative; z-index: 1; font-size: 16px; font-weight: 700; line-height: 22px; text-wrap: balance; }
+.tt-count { position: relative; z-index: 1; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
+.tt-number { font-size: 36px; font-weight: 600; line-height: 44px; letter-spacing: -0.03em; }
+.tt-unit { font-size: 14px; font-weight: 500; line-height: 20px; }
+.tt-art { position: absolute; right: 8px; bottom: 10px; width: min(112px, 62%); transition: transform var(--dur-slow) var(--ease-out); }
+.tt[aria-current="true"] { background: var(--nb-deep); box-shadow: inset 0 0 0 4px var(--nb-light); }
+@media (hover: hover) { .tt:hover .tt-art { transform: translateY(-6px); } }
+
+@container (min-width: 640px) {
+  .ps-in { padding: 32px 32px 48px; }
+  .ps-body { padding: 40px 32px 64px; }
+  .ps-title { font-size: 40px; line-height: 48px; }
+}
+@container (min-width: 860px) {
+  .ps-in[data-split] { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: 48px; }
+  .ps-big { font-size: clamp(140px, 16cqw, 240px); line-height: 0.92; margin-left: -0.05em; }
+  .ps-unit { font-size: 30px; line-height: 40px; letter-spacing: -0.015em; }
+}
+@container (min-width: 1200px) {
+  .ps-in { gap: 64px; padding-block: 48px 64px; }
+  .ps-title { font-size: 48px; line-height: 56px; }
+}
