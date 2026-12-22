@@ -35,7 +35,7 @@
 .stage-pair { display: flex; flex: 2; }
 .stage-pair > div { flex: 1; border-left: 1px solid var(--border); padding-left: 12px; }
 
-.stage-hint { order: 3; position: relative; z-index: 2; width: 58%; margin-top: -76px; font-size: 14px; font-weight: 500; line-height: 20px; color: #fff; }
+.stage-hint { order: 3; position: relative; z-index: 2; width: 38%; margin-top: -84px; font-size: 14px; font-weight: 500; line-height: 20px; color: #fff; }
 .stage-panel { order: 5; position: relative; z-index: 2; margin-top: 16px; border: 1px solid var(--border); background: var(--band-panel); }
 .stage-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border); padding-right: 44px; }
 .stage-tab { min-height: 44px; padding: 0 12px; text-align: left; font-size: 13px; font-weight: 500; color: var(--muted-foreground); transition: color var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out); }
@@ -49,7 +49,7 @@
 .stage-questions { display: grid; border-top: 1px solid var(--border); }
 .stage-question { display: grid; min-width: 0; grid-area: 1 / 1; align-content: start; gap: 8px 16px; padding: 12px 16px 16px; }
 .stage-read { min-height: 24px; }
-.stage-note { order: 4; position: relative; z-index: 2; width: 58%; margin: 4px 0 24px; font-size: 12px; line-height: 16px; color: var(--muted-foreground); }
+.stage-note { order: 4; position: relative; z-index: 2; width: 38%; margin: 4px 0 24px; font-size: 12px; line-height: 16px; color: var(--muted-foreground); }
 
 /* Điện thoại: tiêu đề vừa hai dòng, để hệ thống lên sớm trong màn đầu. */
 @container (max-width: 639px) {
@@ -70,8 +70,9 @@
   [data-plan="wide"] [data-part="ci"]:not([data-dead]) .stage-metric { display: none; }
   .stage-name { font-size: 14px; line-height: 18px; }
   .stage-metric { font-size: 12px; line-height: 16px; }
-  .stage-lead { max-width: 22rem; }
-  .stage-meters { position: absolute; top: 24px; right: max(24px, calc(50cqw - 43rem)); display: block; width: 17rem; margin: 0; border: 0; padding: 14px 20px 16px; background: #0a1230; pointer-events: none; }
+  .stage-lead { max-width: 26rem; }
+  .stage-head :is(.quick-note, .ai-link) { max-width: 17rem; }
+  .stage-meters { position: absolute; top: 24px; right: max(24px, calc(50cqw - 51rem)); display: block; width: 14rem; margin: 0; border: 0; padding: 14px 20px 16px; background: #0a1230; pointer-events: none; }
   .stage-big { font-size: 44px; line-height: 52px; }
   .stage-chart { display: block; width: 100%; height: 48px; }
   .stage-pair { margin-top: 12px; gap: 24px; }
@@ -90,8 +91,8 @@
 }
 @container (min-width: 900px) and (max-width: 1100px) {
   .stage-head .stage-lead { display: none; }
-  .stage-head .quick-note { max-width: 15rem; }
   .stage-meters { width: 13rem; }
+  .stage-question > :first-child > svg:first-child { display: none; }
   .stage-big { font-size: 34px; line-height: 40px; }
   .stage-chart { height: 32px; }
 }
@@ -100,6 +101,7 @@
   .stage-tabs, .stage-hint, .stage-lead { display: none; }
   .stage-node { pointer-events: none; }
 }
+@media (prefers-reduced-motion: reduce) { .stage-chart { display: none !important; } }
 @media (prefers-reduced-motion: no-preference) {
   .stage-swap { animation: fade-up var(--dur-slow) var(--ease-out) both; }
   .stage-question[data-active] { animation: fade-up var(--dur-slow) var(--ease-out) both; }

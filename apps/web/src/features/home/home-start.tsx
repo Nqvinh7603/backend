@@ -23,7 +23,7 @@ export function HomeHeroActions({ locale, hasQuick }: { locale: Locale; hasQuick
               <Link href={hasQuick ? quickTestPath(locale) : localePath(locale, "/level-test/")}>{hasQuick ? text.quickTest : text.levelTest}</Link>
             </Button>
             {hasQuick && <p className="quick-note mt-2 text-desc text-muted-foreground">{text.quickTestNote}</p>}
-            <Link href={tryGradingHref(locale, false)} prefetch={false} className={`${link} mt-1 max-sm:hidden`}>
+            <Link href={tryGradingHref(locale, false)} prefetch={false} className={`${link} ai-link mt-1 max-sm:hidden`}>
               {text.tryGradingGuest}
             </Link>
           </>

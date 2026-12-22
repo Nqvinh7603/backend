@@ -96,7 +96,7 @@ const strings = {
       kill: (name: string) => `Kill ${name}`,
       revive: (name: string) => `Bring ${name} back`,
       latency: "Response time (p95)",
-      errors: "Failed requests",
+      errors: "Failed",
       backlog: "Orders waiting",
       pick: "Pick a failure",
       pause: "Pause the simulation",

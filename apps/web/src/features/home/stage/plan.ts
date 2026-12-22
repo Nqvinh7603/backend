@@ -13,7 +13,7 @@ export const WIDE: Plan = {
   origin: [-6, 464],
   u: [94, -41],
   v: [48, 42],
-  floor: [-0.85, -1.05, 10.2, 5.2],
+  floor: [-0.85, -0.85, 10.2, 5.2],
   blocks: {
     client: { at: [0.3, 1.75], half: [0.72, 0.72], height: 40 },
     lb: { at: [2.1, 2], half: [0.26, 0.8], height: 84 },
@@ -48,7 +48,7 @@ export const TALL: Plan = {
     redis: { at: [0, 2], half: [0.43, 0.15], height: 46 },
     db: { at: [1, 2], half: [0.43, 0.19], height: 52, round: true },
     kafka: { at: [2, 2], half: [0.43, 0.15], height: 46 },
-    worker: { at: [2, 3], half: [0.43, 0.15], height: 46 },
+    worker: { at: [1, 3], half: [0.43, 0.15], height: 46 },
   },
   bus: {
     in: (to) => [[2, 0.33], [to[0], 0.33]],
@@ -58,11 +58,11 @@ export const TALL: Plan = {
 
 export const project = (plan: Plan, u: number, v: number, z = 0): Point => [plan.origin[0] + u * plan.u[0] + v * plan.v[0], plan.origin[1] + u * plan.u[1] + v * plan.v[1] - z];
 
-// Chân khối theo vòng: hình chữ nhật, hoặc bát giác mịn cho PostgreSQL (hình trụ).
+// Chân khối theo vòng: hình chữ nhật, hoặc đa giác 44 cạnh cho PostgreSQL (hình trụ).
 export function footprint({ at: [u, v], half: [a, b], round }: Pick<Block, "at" | "half" | "round">): Point[] {
   if (!round) return [[u - a, v - b], [u + a, v - b], [u + a, v + b], [u - a, v + b]];
-  return Array.from({ length: 24 }, (_, index) => {
-    const angle = (index / 24) * 2 * Math.PI;
+  return Array.from({ length: 44 }, (_, index) => {
+    const angle = (index / 44) * 2 * Math.PI;
     return [u + Math.cos(angle) * a, v + Math.sin(angle) * b] as const;
   });
 }
@@ -76,7 +76,7 @@ export function routesOf(plan: Plan) {
     ROUTES.map(([from, to]) => {
       const a = plan.blocks[from].at;
       const b = plan.blocks[to].at;
-      const middle = from === "lb" ? plan.bus.in(b) : from === "client" || from === "kafka" ? [] : plan.bus.out(a, b);
+      const middle = from === "lb" ? plan.bus.in(b) : from === "client" ? [] : from === "kafka" ? (a[1] === b[1] ? [] : [[a[0], b[1]] as const]) : plan.bus.out(a, b);
       const points = [a, ...middle, b];
       let length = 0;
       // Đo theo điểm ảnh của khung chứ không theo ô sàn, để gói tin chạy đều ở mọi hướng.
