@@ -45,7 +45,7 @@ flowchart LR
 - **Fallback** to another model or a default answer
 
 ### Interview points
-- Why not keep the default retries? → Spring AI defaults to up to 10 attempts with waits up to 3 minutes.
+- Why not keep the default retries? → The OpenAI and Anthropic SDKs retry twice on their own; Spring AI with Ollama or Mistral tries up to 10 times, waiting up to 3 minutes.
 - When do you switch to an async job? → When one call exceeds ~30 s or the proxy's timeout.
 ::::
 
@@ -105,7 +105,7 @@ class OrderSummaryService {
 Other languages: Go `context.WithTimeout`, Node.js `AbortSignal.timeout()`. Official SDKs usually retry by default.
 
 ::::deep[Spring AI retries, truncated output and streaming]
-- Spring AI has its own retry (`spring.ai.retry.*`), by default many attempts with backoff up to minutes: fine for background jobs, wrong for a user waiting on a request. Lower it to 2 attempts with short backoff, and keep the HTTP client timeout below the deadline.
+- For OpenAI and Anthropic, Spring AI 2 uses the SDK's retries: set `spring.ai.openai.max-retries` or `spring.ai.anthropic.max-retries`. `spring.ai.retry.*` only applies to other providers (Ollama, Mistral) and tries up to 10 times by default: fine for background jobs, wrong for a user waiting on a request. Keep at most 2 calls, with a timeout below the deadline.
 - An answer cut off at the token limit still returns HTTP 200: Anthropic reports `stop_reason: "max_tokens"`, OpenAI `finish_reason: "length"`. Truncated is not success, especially when you expect JSON.
 - An SSE stream needs a timeout **between chunks** (e.g. `Flux.timeout(Duration.ofSeconds(10))`) and a total cap; an error after HTTP 200 must reach the client as an error event.
 - A circuit breaker (Resilience4j) opens when the error or slow-call rate crosses a threshold, so you stop burning threads and money on a provider that's down.
@@ -137,11 +137,11 @@ public String classify(String ticket) {
 ```
 
 ::::deep[Solution to Exercise 1]
-- Two stacked retry layers: `@Retryable` 3 times × Spring AI's default retries. One ticket can hold a thread for tens of minutes.
+- Two stacked retry layers: `@Retryable` 3 times × the SDK's 3 calls makes 9 calls. One ticket can hold a thread for tens of minutes.
 - `retryFor = Exception.class` retries 400s too: paying for tokens 3 times for an error that will certainly repeat.
 - No deadline: nothing stops the waiting after the user has left.
 - Proof: WireMock returning 429 forever, count requests reaching the stub and measure the time; return 400 and assert exactly 1 request.
-- Fix: drop `@Retryable`, lower `spring.ai.retry` to 2 attempts with short backoff, a 10 s timeout, a bulkhead and a fallback.
+- Fix: drop `@Retryable`, set `max-retries: 1` (2 calls), a 10 s timeout, a bulkhead and a fallback.
 ::::
 
 ### Exercise 2: Read an incident

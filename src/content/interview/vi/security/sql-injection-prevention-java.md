@@ -53,7 +53,7 @@ ps.setString(1, name);                                  // an toàn: giá trị 
 - MyBatis `${}` (nối chuỗi) thay vì `#{}` (tham số).
 
 ```java
-String column = Set.of("name", "created_at").contains(sort) ? sort : "created_at";
+String column = sort != null && Set.of("name", "created_at").contains(sort) ? sort : "created_at";
 ```
 
 ## 3. Phòng thủ nhiều lớp gồm gì?

@@ -45,7 +45,7 @@ flowchart LR
 - **Fallback** model khác hoặc câu trả lời mặc định
 
 ### Điểm phỏng vấn
-- Vì sao không để mặc định retry? → Spring AI mặc định thử tới 10 lần, chờ tới 3 phút.
+- Vì sao không để mặc định retry? → SDK của OpenAI, Anthropic tự gọi lại 2 lần; Spring AI với Ollama, Mistral thử tới 10 lần, chờ tới 3 phút.
 - Lúc nào chuyển sang job bất đồng bộ? → Khi một lần gọi vượt ~30 s hoặc vượt timeout của proxy.
 ::::
 
@@ -105,7 +105,7 @@ class OrderSummaryService {
 Ngôn ngữ khác: Go `context.WithTimeout`, Node.js `AbortSignal.timeout()`. SDK chính thức thường đã có retry mặc định.
 
 ::::deep[Retry của Spring AI, output bị cắt và stream]
-- Spring AI có retry của framework (`spring.ai.retry.*`), mặc định nhiều lần thử với backoff tới vài phút: hợp với job nền, không hợp với request người dùng đang chờ. Hạ còn 2 lần, backoff ngắn, và đặt timeout của HTTP client nhỏ hơn deadline.
+- Với OpenAI và Anthropic, Spring AI 2 dùng retry của SDK: chỉnh bằng `spring.ai.openai.max-retries`, `spring.ai.anthropic.max-retries`. `spring.ai.retry.*` chỉ áp dụng cho provider khác (Ollama, Mistral), mặc định thử tới 10 lần: hợp job nền, không hợp request người dùng đang chờ. Giữ tối đa 2 lần gọi, timeout nhỏ hơn deadline.
 - Câu trả lời bị cắt vì chạm giới hạn token vẫn trả HTTP 200: Anthropic có `stop_reason: "max_tokens"`, OpenAI có `finish_reason: "length"`. Bị cắt thì không coi là thành công, nhất là khi chờ JSON.
 - Stream qua SSE cần timeout **giữa hai chunk** (ví dụ `Flux.timeout(Duration.ofSeconds(10))`) và tổng thời gian tối đa; lỗi tới sau HTTP 200 phải gửi thành một sự kiện lỗi cho client.
 - Circuit breaker (Resilience4j) mở khi tỉ lệ lỗi hoặc gọi chậm vượt ngưỡng, để không đốt thread và tiền vào provider đang sập.
@@ -137,11 +137,11 @@ public String classify(String ticket) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- Hai lớp retry chồng nhau: `@Retryable` 3 lần × retry mặc định của Spring AI. Một ticket có thể giữ thread hàng chục phút.
+- Hai lớp retry chồng nhau: `@Retryable` 3 lần × 3 lần gọi của SDK là 9 lần gọi. Một ticket có thể giữ thread hàng chục phút.
 - `retryFor = Exception.class` thử lại cả 400: trả tiền token 3 lần cho một lỗi chắc chắn lặp lại.
 - Không có deadline: không gì dừng chuỗi chờ khi người dùng đã bỏ đi.
 - Chứng minh: WireMock trả 429 liên tục, đếm số request tới stub và đo thời gian; trả 400 và kiểm chỉ có 1 request.
-- Sửa: bỏ `@Retryable`, hạ `spring.ai.retry` còn 2 lần với backoff ngắn, timeout 10 s, bulkhead và fallback.
+- Sửa: bỏ `@Retryable`, đặt `max-retries: 1` (2 lần gọi), timeout 10 s, bulkhead và fallback.
 ::::
 
 ### Bài 2: Đọc sự cố

@@ -65,7 +65,7 @@ ResponseEntity<BookingResponse> create(@Valid @RequestBody CreateBookingRequest 
 
 ## 3. Code nào retry được?
 
-- **Được**: `502`, `503`, `504`, `429` (theo `Retry-After`), lỗi mạng.
+- **Được**: `502`, `503`, `504`, `429` (theo `Retry-After`), lỗi mạng. Với `POST`, `502`, `504` và lỗi mạng chỉ retry khi có idempotency key: server có thể đã xử lý.
 - **Không**: `400`, `401`, `403`, `404`, `422`.
 - **`500`**: chỉ retry nếu thao tác idempotent.
 
