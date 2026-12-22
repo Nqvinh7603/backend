@@ -308,7 +308,9 @@ jobs:
         run: node scripts/build-post-covers.mjs
       # Gồm cả kiểm sơ đồ Mermaid đã vẽ và commit cùng PR (diagrams-present.test.ts chạy build-diagrams.mjs --check): thiếu là
       # đỏ ngay ở PR, vì web-release trên main không cài được Chromium để vẽ (PR #409 → #411, 14/12/2026).
-      - run: npm run test
+      # Mặc định vitest dùng CPU - 1 worker = 1 trên máy 2 vCPU.
+      - name: vitest
+        run: npm run test -- --maxWorkers="$(nproc)"
       # PR: next build để bắt lỗi prerender trước khi merge. Trên main, next build chạy ở web-release vì bản đó được giao lên prod.
       # Không giữ .next/cache: chỉ lần push thứ hai của cùng PR dùng được, mà mỗi bản ~220 MB đẩy cache của main ra khỏi 10 GB.
       - name: next build
