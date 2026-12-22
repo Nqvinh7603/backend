@@ -63,5 +63,5 @@ Giống quầy giao dịch: mỗi khách một phiếu riêng, dù cùng một q
 ## Câu hỏi nối tiếp
 
 - **Dùng chung với JPA trong một transaction?** Được, nếu chung `DataSource` và dùng `JpaTransactionManager`.
-- **Kiểm transaction có chạy?** Bật log `org.springframework.jdbc.datasource` mức `DEBUG`.
+- **Kiểm transaction có chạy?** Bật log `org.springframework.jdbc` mức `DEBUG` (Spring Boot dùng `JdbcTransactionManager`, nằm trong package `jdbc.support`).
 - **Bẫy:** "Mapper tự quản transaction." Spring quản; mapper chỉ mượn connection.

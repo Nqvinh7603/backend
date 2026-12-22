@@ -44,7 +44,7 @@ Like extending a hotel stay: only extend while you are still in the room (thread
 - Process crash → no renewal → lock frees after TTL.
 - **Do not renew forever** on jobs without a business deadline.
 
-Basics with `SET NX PX`: [distributed lock basics](https://steelreed.com/interview/caching-redis/redis-distributed-lock-basics/).
+Basics with `SET NX PX`: [distributed lock basics](https://steelreed.com/en/interview/caching-redis/redis-distributed-lock-basics/).
 
 ## 2. Common pitfalls?
 
@@ -55,7 +55,7 @@ Basics with `SET NX PX`: [distributed lock basics](https://steelreed.com/intervi
 | Renew after work finished (forgot unlock) | Lock lives another full TTL |
 | Redis lock only, plain DB writes | GC pause: two workers write |
 
-Pause/failover: [fencing token](https://steelreed.com/interview/caching-redis/redis-lock-fencing-token/).
+Pause/failover: [fencing token](https://steelreed.com/en/interview/caching-redis/redis-lock-fencing-token/).
 
 ## 3. When skip renewal?
 
@@ -66,5 +66,5 @@ Pause/failover: [fencing token](https://steelreed.com/interview/caching-redis/re
 ## Follow-ups
 
 - **Does Redlock replace a watchdog?** Redlock reduces multi-master risk; it does not stop pause issues or replace fencing.
-- **Renew every second?** Extra Redis load; usually renew around ~1/3 TTL remaining.
+- **Renew every second?** Extra Redis load; usually renew every 1/3 of the TTL (Redisson: every 10 s for a 30 s TTL).
 - **Trap:** “A watchdog makes locks perfectly safe.” You still need fencing or DB locks for critical data.

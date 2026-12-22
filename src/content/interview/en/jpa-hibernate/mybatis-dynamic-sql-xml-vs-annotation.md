@@ -48,7 +48,7 @@ Like a search form: only the boxes the user filled in add a condition.
 </where>
 ```
 
-`<foreach>` builds `IN (...)`; an empty list produces `IN ()`, a syntax error, so check it first.
+`<foreach>` builds `IN (...)`; an empty list outputs nothing after `IN`, a syntax error, so check it first.
 
 ## 2. How does `#{}` differ from `${}`?
 

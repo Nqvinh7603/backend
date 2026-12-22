@@ -52,7 +52,7 @@ END $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_price AFTER UPDATE ON product FOR EACH ROW EXECUTE FUNCTION log_price();
 ```
 
-Gọi procedure từ Java: `CallableStatement` với `{call archive_orders(?)}` hoặc `SimpleJdbcCall` của Spring.
+Gọi procedure từ Java: `CallableStatement` với `{call archive_orders(?)}` hoặc `SimpleJdbcCall` của Spring. Với PostgreSQL, driver mặc định đổi `{call}` thành `SELECT` nên gọi procedure bị lỗi: dùng `CALL archive_orders(?)` hoặc đặt `escapeSyntaxCallMode=callIfNoReturn`.
 
 ## 2. Vì sao không dồn logic vào database?
 

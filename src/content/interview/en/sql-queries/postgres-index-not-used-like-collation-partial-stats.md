@@ -61,7 +61,7 @@ The planner must know **at plan time** that the query's condition falls inside t
 
 ## 3. Freshly loaded table, stale statistics
 
-Load 3 million rows and query right away: autovacuum has not run `ANALYZE` yet, and the planner still thinks the table is small.
+Load 3 million rows and query right away: autovacuum has not run `ANALYZE` yet, so the statistics know nothing about the new values. The planner sees the new file size but guesses wrong on how many rows match.
 
 ```sql
 EXPLAIN ANALYZE ...;       -- rows=120 but actual rows=2800000: stale statistics

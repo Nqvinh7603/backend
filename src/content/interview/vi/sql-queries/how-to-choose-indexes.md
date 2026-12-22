@@ -68,5 +68,5 @@ Chi tiết thứ tự cột xem câu [composite index và leftmost prefix](https
 ## Câu hỏi nối tiếp
 
 - **Bao nhiêu index là đủ?** Không có số cố định; bảng ghi nhiều giữ ít, và xoá index có `idx_scan = 0`.
-- **Truy vấn có `OR` giữa hai cột?** Hai index riêng, hoặc viết lại thành `UNION ALL`.
+- **Truy vấn có `OR` giữa hai cột?** Hai index riêng, hoặc viết lại thành `UNION` (`UNION ALL` trả hai lần dòng khớp cả hai vế).
 - **Bẫy:** "Cột nào có trong `WHERE` thì đánh một index riêng." Nhiều index một cột hiếm khi bằng một index nhiều cột khớp truy vấn.

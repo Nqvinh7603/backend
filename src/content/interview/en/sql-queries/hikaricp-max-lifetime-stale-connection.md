@@ -46,12 +46,12 @@ spring.datasource.hikari:
   connection-timeout: 30000
 ```
 
-For pool exhaustion: [connection is not available](https://steelreed.com/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/). For sizing: [pool sizing](https://steelreed.com/interview/sql-queries/hikaricp-pool-sizing/).
+For pool exhaustion: [connection is not available](https://steelreed.com/en/interview/sql-queries/hikaricp-connection-timeout-pool-exhaustion/). For sizing: [pool sizing](https://steelreed.com/en/interview/sql-queries/hikaricp-pool-sizing/).
 
 ## 2. When do you need validation?
 
 - Failover or flaky networks: shorten `max-lifetime` temporarily (minutes) or enable `keepalive`.
-- `connectionTestQuery` / JDBC4 `isValid()`: Hikari runs checks on **checkout** after long idle periods.
+- `connectionTestQuery` / JDBC4 `isValid()`: Hikari runs checks on **checkout** when the connection has been idle for more than 500 ms.
 - Do not confuse with **leak detection**: logs when a borrow exceeds `leakDetectionThreshold`.
 
 ## 3. How interviewers contrast symptoms?
@@ -64,6 +64,6 @@ For pool exhaustion: [connection is not available](https://steelreed.com/intervi
 
 ## Follow-ups
 
-- **PgBouncer transaction mode?** The app sees short server connections; `maxLifetime` must match pooler policy.
+- **PgBouncer transaction mode?** The app keeps its connection to PgBouncer, which lends a server connection per transaction. Keep `maxLifetime` below `client_idle_timeout` if that is set (off by default).
 - **Raise `maxLifetime` to hours?** More silent dead sockets after LB idle timeouts.
 - **Trap:** “Raise `maximumPoolSize` to fix connection closed.” A bigger pool does not repair dead sockets; it can hide real leaks.

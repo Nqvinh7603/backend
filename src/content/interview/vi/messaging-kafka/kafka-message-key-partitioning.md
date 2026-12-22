@@ -26,7 +26,7 @@ Record **có key** vào partition **`murmur2(key) % N`**: cùng key cùng partit
 flowchart LR
   A["order-7: created"] -->|"murmur2 mod 3 = 1"| P1
   B["order-7: paid"] -->|"cùng key"| P1
-  C["order-9: created"] -->|"mod 3 = 0"| P0
+  C["order-6: created"] -->|"mod 3 = 0"| P0
   N["Record không key"] -->|"sticky, dồn batch"| P2
   subgraph T["Topic orders, 3 partition"]
     P0["P0"]

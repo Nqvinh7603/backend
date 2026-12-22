@@ -51,7 +51,7 @@ WHERE created_at >= '2024-05-01'
 ## 2. What patterns lose the index?
 
 - **Math or functions on the column**: `amount * 1.1 > 100`, `lower(email) = ?`.
-- **Implicit casts**: `phone = 0912...` when `phone` is `varchar`.
+- **Implicit casts**: `phone = 0912...` when `phone` is `varchar` (MySQL; PostgreSQL raises an error instead).
 - **Leading wildcard**: `LIKE '%abc'`.
 - If you must use a function: create an **expression index**, like `CREATE INDEX ON users (lower(email))`.
 

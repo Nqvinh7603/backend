@@ -26,7 +26,7 @@ A record **with a key** goes to partition **`murmur2(key) % N`**: same key, same
 flowchart LR
   A["order-7: created"] -->|"murmur2 mod 3 = 1"| P1
   B["order-7: paid"] -->|"same key"| P1
-  C["order-9: created"] -->|"mod 3 = 0"| P0
+  C["order-6: created"] -->|"mod 3 = 0"| P0
   N["Record without key"] -->|"sticky, fills a batch"| P2
   subgraph T["Topic orders, 3 partitions"]
     P0["P0"]

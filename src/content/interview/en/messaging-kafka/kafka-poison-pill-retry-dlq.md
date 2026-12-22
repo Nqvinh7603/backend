@@ -49,7 +49,7 @@ Consumers read a partition **sequentially**. A broken JSON record never passes h
 ## 2. How do you configure Spring Kafka?
 
 ```java
-var recoverer = new DeadLetterPublishingRecoverer(template);   // publish to the .DLT topic
+var recoverer = new DeadLetterPublishingRecoverer(template);   // publish to <topic>-dlt
 var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
 handler.addNotRetryableExceptions(ValidationException.class);  // permanent: straight to DLT
 ```

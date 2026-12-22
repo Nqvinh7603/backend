@@ -52,7 +52,7 @@ END $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_price AFTER UPDATE ON product FOR EACH ROW EXECUTE FUNCTION log_price();
 ```
 
-Call a procedure from Java with a `CallableStatement` and `{call archive_orders(?)}`, or Spring's `SimpleJdbcCall`.
+Call a procedure from Java with a `CallableStatement` and `{call archive_orders(?)}`, or Spring's `SimpleJdbcCall`. On PostgreSQL the driver turns `{call}` into a `SELECT` by default, which fails for a procedure: use `CALL archive_orders(?)` or set `escapeSyntaxCallMode=callIfNoReturn`.
 
 ## 2. Why not push all logic into the database?
 

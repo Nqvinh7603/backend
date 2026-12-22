@@ -11,11 +11,11 @@ quiz:
   question: "A Spring Boot API returns `LocalDate` as `[2023,10,1]` instead of the string `2023-10-01`. What is the most common cause?"
   options:
     - "The database stores the date column as an array of numbers"
-    - "Someone did `new ObjectMapper()`, losing Spring Boot's Jackson configuration"
+    - "Someone built their own Jackson 2 `ObjectMapper`, losing Spring Boot's configuration"
     - "`LocalDate` cannot be serialized as an ISO 8601 string"
     - "Missing `@JsonFormat`, since Spring Boot writes dates as arrays by default"
   answer: 1
-  why: "Spring Boot's `ObjectMapper` disables writing dates as timestamps, so you get ISO strings. A hand-made `ObjectMapper` drops that config; no per-field `@JsonFormat` is needed."
+  why: "Spring Boot's mapper writes dates as ISO strings. A hand-made Jackson 2 `ObjectMapper` with only `JavaTimeModule` added writes arrays, because Jackson 2 writes dates as timestamps by default. No per-field `@JsonFormat` is needed."
 ---
 
 ## Short answer
@@ -48,7 +48,9 @@ Like telling apart "9:20 this morning in Hanoi" (a moment) and "1 October" (a sq
 
 ## 2. Why does `LocalDate` come out as `[2023,10,1]`?
 
-Spring Boot configures Jackson to write dates as ISO strings. Usually someone **did `new ObjectMapper()`** and lost that configuration.
+Spring Boot configures Jackson to write dates as ISO strings. Usually someone **built their own Jackson 2 `ObjectMapper`** and lost that configuration.
+- Jackson 2: with `JavaTimeModule` registered you get an array; without it, an exception.
+- Jackson 3 (Boot 4) writes ISO strings by default.
 - Inject Spring's mapper, or customize via Boot's customizer (Boot 4 uses Jackson 3: `JsonMapperBuilderCustomizer`).
 - Add a serialization test for DTOs with dates.
 

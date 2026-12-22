@@ -51,7 +51,7 @@ WHERE created_at >= '2024-05-01'
 ## 2. Những dạng nào làm mất index?
 
 - **Phép tính hoặc hàm trên cột**: `amount * 1.1 > 100`, `lower(email) = ?`.
-- **Ép kiểu ngầm**: `phone = 0912...` khi `phone` là `varchar`.
+- **Ép kiểu ngầm**: `phone = 0912...` khi `phone` là `varchar` (MySQL; PostgreSQL thì báo lỗi luôn).
 - **Wildcard đầu**: `LIKE '%abc'`.
 - Buộc phải dùng hàm: tạo **index theo biểu thức**, như `CREATE INDEX ON users (lower(email))`.
 

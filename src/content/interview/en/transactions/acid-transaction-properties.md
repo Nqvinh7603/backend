@@ -35,7 +35,7 @@ flowchart TD
 
 1. The four letters: A, C, I, D.
 2. Durability comes from the **WAL**: log on disk before data.
-3. All-or-nothing comes from the **undo log**.
+3. All-or-nothing comes from the **undo log** (InnoDB).
 
 ## 1. What do the four letters mean?
 
@@ -56,6 +56,8 @@ The database uses a **write-ahead log (WAL)**: before changing the data files, i
 |---|---|---|
 | Stores | New values | Old values |
 | Used for | Crash recovery | Rollback, reading old versions |
+
+PostgreSQL has no undo log: old row versions stay in the table until `VACUUM` cleans them.
 
 ## Follow-up questions
 

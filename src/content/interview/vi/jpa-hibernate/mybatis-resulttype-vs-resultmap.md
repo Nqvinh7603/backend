@@ -64,7 +64,7 @@ JOIN trả nhiều dòng cho một user; `<id>` giúp MyBatis gộp thành một
 ## 3. Hay sai ở đâu?
 
 - Thiếu `<id>`: MyBatis phải so mọi cột, chậm và dễ gộp sai.
-- Hai bảng trùng tên cột (`id`, `name`): phải đặt alias, nếu không bảng sau ghi đè bảng trước.
+- Hai bảng trùng tên cột (`id`, `name`): phải đặt alias, nếu không cả hai object đều nhận giá trị của bảng đầu (JDBC trả cột đầu tiên trùng tên).
 - Sửa schema quên sửa mapping: không lỗi lúc biên dịch, cần test với DB thật.
 
 ## Câu hỏi nối tiếp

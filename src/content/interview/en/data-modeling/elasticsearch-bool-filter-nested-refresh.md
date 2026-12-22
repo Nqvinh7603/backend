@@ -63,4 +63,4 @@ The new document sits in a buffer; a **refresh** (every 1 second by default) mak
 
 - **Does `GET` by `_id` wait for refresh?** No, only search is affected.
 - **Bulk loading?** Set `refresh_interval: -1`, then turn it back on.
-- **Trap:** "`refresh` is `flush`." Refresh makes data searchable; flush makes it durable on disk.
+- **Trap:** "`refresh` is `flush`." Refresh makes data searchable; flush commits it to Lucene and starts a new translog. Durability does not wait for flush: by default the translog is synced before a write is acknowledged.

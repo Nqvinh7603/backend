@@ -63,5 +63,5 @@ Like a bank counter: every customer gets their own ticket, even at the same coun
 ## Follow-up questions
 
 - **Share a transaction with JPA?** Yes, with the same `DataSource` and a `JpaTransactionManager`.
-- **Check that the transaction runs?** Log `org.springframework.jdbc.datasource` at `DEBUG`.
+- **Check that the transaction runs?** Log `org.springframework.jdbc` at `DEBUG` (Spring Boot uses `JdbcTransactionManager`, in the `jdbc.support` package).
 - **Trap:** "Mappers manage their own transactions." Spring does; a mapper only borrows the connection.

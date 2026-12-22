@@ -49,10 +49,16 @@ Like clearing a warehouse by closing it all day: it gets cleared, but nobody can
 ## 2. What does a safe batch look like?
 
 ```sql
+-- PostgreSQL
 DELETE FROM audit_log WHERE id IN (
   SELECT id FROM audit_log
   WHERE created_at < now() - interval '180 days'
   ORDER BY id LIMIT 5000);
+
+-- MySQL: no LIMIT inside an IN subquery, so put it on the DELETE
+DELETE FROM audit_log
+WHERE created_at < now() - INTERVAL 180 DAY
+ORDER BY id LIMIT 5000;
 ```
 
 - Keep each batch under about a second; start at 1,000–5,000 rows and shrink when replicas lag.
@@ -65,6 +71,6 @@ Partition log and audit tables by month from the start, and 180-day retention is
 
 ## Follow-up questions
 
-- **Deleting 90% of a table?** Create a new table with the 10% to keep and swap names; with live writes use `gh-ost` (MySQL) or `pg_repack` (PostgreSQL).
+- **Deleting 90% of a table?** Create a new table with the 10% to keep and swap names; with live writes, keep the new table in sync (trigger or CDC) until the swap. `gh-ost` and `pg_repack` copy every row, so they cannot filter for you.
 - **Does disk space come back by itself?** No. PostgreSQL: `VACUUM` only makes the space reusable; returning disk needs `pg_repack` or `VACUUM FULL` (locks the table). MySQL needs `OPTIMIZE TABLE`.
 - **Trap:** "Delete with `OFFSET`." Each later batch rescans what's already passed; always walk the key (`id > :last`) or an indexed column.
