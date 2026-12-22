@@ -10,14 +10,14 @@ import { activationStrings, TRY_PRO_PATH } from "./strings";
 import { useChecklist } from "./use-checklist";
 import { dismissOnboarding } from "./use-onboarding";
 
-// Ô nhỏ "Bắt đầu 1/3" ở đầu sidebar (thành viên mới): dẫn về bảng ở trang Hôm nay. Sidebar thu gọn: chỉ còn vòng tiến độ.
+// Ô nhỏ "Bắt đầu 1/3" ở đầu sidebar (thành viên mới): dẫn về bảng ở trang Tiến độ. Sidebar thu gọn: chỉ còn vòng tiến độ.
 export function OnboardingChip({ locale }: { locale: Locale }) {
   const text = activationStrings(locale);
   const view = useChecklist();
   if (!view.isShown || view.isComplete) return null;
   return (
     <a
-      href={`${localePath(locale, "/")}#${CHECKLIST_ID}`}
+      href={`${localePath(locale, "/me/")}#${CHECKLIST_ID}`}
       aria-label={text.chipLabel(view.done, view.total)}
       title={text.chipLabel(view.done, view.total)}
       className="mb-3 flex h-10 items-center gap-3 border border-border bg-card px-3 text-ui transition-colors hover:bg-item-hover"

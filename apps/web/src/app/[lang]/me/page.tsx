@@ -7,9 +7,11 @@ import { GithubConnection } from "@/features/account/github-connection";
 import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { LevelHistoryCard } from "@/features/level-test/history-card";
+import { TodayBoard } from "@/features/home/today";
 import { ProgressOverview } from "@/features/me/progress-overview";
 import { ProAccount } from "@/features/pro/pro-account";
 import { ProfileSettings } from "@/features/profile/profile-settings";
+import { StartChecklist } from "@/features/me/start-checklist";
 import { meStrings } from "@/features/me/strings";
 import { getPosts } from "@/features/posts/server/content";
 import { stages } from "@/features/roadmap/stages";
@@ -40,7 +42,9 @@ export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) 
     <>
       <PageBody className="max-w-[44rem]">
         <PageHeader title={getStrings(lang).web.menu.progress} lead={meStrings(lang).progress.lead} />
+        <TodayBoard locale={lang} postTitles={Object.fromEntries(posts.map((post) => [post.slug, post.title]))} labs={labs.map(({ slug, title, steps }) => ({ slug, title, steps }))} questionTotal={questionTotal} />
         <ProgressOverview locale={lang} catalog={catalog} />
+        <StartChecklist locale={lang} />
         <LevelHistoryCard locale={lang} />
       </PageBody>
       <ProAccount locale={lang} />
