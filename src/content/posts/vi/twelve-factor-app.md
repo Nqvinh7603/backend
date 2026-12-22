@@ -140,7 +140,8 @@ server:
   shutdown: graceful
 ---
 # Dockerfile
-ENTRYPOINT ["java", "-jar", "/app/app.jar"] # exec: JVM là PID 1, nhận SIGTERM
+# exec: JVM là PID 1, nhận SIGTERM. Ghi chú phải ở dòng riêng
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
 ---
 # deployment.yaml (trích)
 terminationGracePeriodSeconds: 40           # > preStop 5s + drain 20s
