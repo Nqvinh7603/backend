@@ -8,10 +8,10 @@ import java.time.Instant;
  * It lasts {@code months} + {@code days} (one of them is 0: the plan's duration when ordered).
  * {@code bonusMonths}: extra months granted on top of {@code months} (launch week), 0 = none. {@code tier}: the plan's
  * tier when ordered; {@code lifetimeDiscount}: a Max order priced with the lifetime-Pro member discount.
- * {@code creditVnd} / {@code creditDays} / {@code creditEntitlements}: the paid Pro credited to a Max order
- * ({@link MaxCredit}): đồng taken off the amount, paid Pro days, and the entitlement rows used up when it is paid (0 / 0
- * / empty = no credit). {@code creditOrderId}: the PRO_7D order whose price came off this one ({@link WeekUpgrade}; its
- * {@code creditVnd} is that price, with no days and no entitlements), null = none.
+ * {@code creditOrderId}: the PRO_7D order whose price {@code creditVnd} came off this one ({@link WeekUpgrade}), null =
+ * none. Max orders created from 12/12 to 22/12/2026 could also carry {@code creditVnd} / {@code creditDays} /
+ * {@code creditEntitlements}: paid Pro taken off the Max price. That rule is gone (Max now pauses all Pro), new orders
+ * never have it; the values stay readable for those old orders.
  */
 public record PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd,
 		int months, boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,

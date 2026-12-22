@@ -38,10 +38,10 @@ public class ProStatusQuery {
 	private final ExpiryOfferService expiryOffers;
 
 	/**
-	 * {@code discounts}: Max price offers by plan code (absent = none); {@code upgrades}: Max upgrade credit by plan
-	 * code; {@code trial} null for Pro members; {@code expiryOffer} the trial-expiry reminder / offer, null when none;
+	 * {@code discounts}: Max price offers by plan code (absent = none); {@code upgrades}: what each Max plan does to
+	 * the member's Pro, by plan code; {@code trial} null for Pro members; {@code expiryOffer} the trial-expiry reminder / offer, null when none;
 	 * {@code weekUpgrades}: the 7-day upgrade credit by plan code (absent = none); {@code neverPaid}: no order of this
-	 * member was ever confirmed.
+	 * member was ever confirmed; {@code earlyBuyer}: keeps the Max-only questions with any Pro ({@code MaxQuestions}).
 	 * Callers reprice an open Max order BEFORE this (that is a write).
 	 */
 	public record Snapshot(ProStatus status, List<PaymentService.PlanOffer> offers, LocalDate today,
@@ -49,7 +49,7 @@ public class ProStatusQuery {
 			Map<String, PaymentService.MaxUpgrade> upgrades, PaymentOrder current,
 			TrialUsage trial, ProRequest latestRequest, PaymentService.ComboOffer combo, boolean maxLaunchVisible,
 			boolean paymentsEnabled, boolean autoConfirm, com.vinhnq.api.pro.domain.ExpiryOffer expiryOffer,
-			Map<String, WeekUpgrade> weekUpgrades, boolean neverPaid) {
+			Map<String, WeekUpgrade> weekUpgrades, boolean neverPaid, boolean earlyBuyer) {
 	}
 
 	@Transactional(readOnly = true)
@@ -72,7 +72,7 @@ public class ProStatusQuery {
 				payments.current(userId).orElse(null), status.isPro() ? null : trials.usage(userId),
 				requests.latest(userId).orElse(null), payments.combo(userId).orElse(null), maxLaunch.visibleTo(userId),
 				payments.paymentsEnabled(), payments.autoConfirm(), expiryOffers.current(userId).orElse(null),
-				weekUpgrades, !payments.hasPaid(userId));
+				weekUpgrades, !payments.hasPaid(userId), entitlements.keepsMaxQuestions(userId));
 	}
 
 }
