@@ -33,17 +33,17 @@ export function ProComboCard({ locale }: { locale: Locale }) {
   const checkout = `${localePath(locale, "/me/pro/")}?plan=${combo.code}`;
   const href = user ? checkout : `${localePath(locale, "/login/")}?next=${encodeURIComponent(checkout)}`;
   return (
-    <section aria-labelledby="pro-combo" className="mt-6 flex flex-col gap-4 border border-primary bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+    <section aria-labelledby="pro-combo" className="ps-stage mt-12 flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-8">
       <div className="min-w-0">
-        <h2 id="pro-combo" className="flex flex-wrap items-center gap-2 text-item text-foreground">
+        <h2 id="pro-combo" className="flex flex-wrap items-center gap-2 text-heading text-foreground">
           {combo.name}
-          {combo.savingVnd > 0 && <span className="border border-success/40 bg-success/10 px-1.5 py-0.5 text-tag font-semibold text-success">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
+          {combo.savingVnd > 0 && <span className="bg-[#e8962e] px-2 py-0.5 text-ui font-semibold text-[#2a1700]">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
         </h2>
-        <p className="mt-1 text-desc text-muted-foreground">{text.proComboLead}</p>
+        <p className="mt-2 max-w-prose text-lead text-foreground">{text.proComboLead}</p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <span className="text-ui">
-          <span className="font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd, locale)}</span>
+          <span className="text-title font-semibold text-foreground tabular-nums">{formatVnd(combo.priceVnd, locale)}</span>
           {combo.separateVnd != null && combo.separateVnd > combo.priceVnd && <s className="ml-2 text-muted-foreground tabular-nums">{formatVnd(combo.separateVnd, locale)}</s>}
         </span>
         <Link href={href} className={cn(buttonVariants({ size: "lg" }))}>

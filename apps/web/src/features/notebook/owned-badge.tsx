@@ -13,7 +13,7 @@ function loadOnce() {
   return pending;
 }
 
-export function PriceOrOwned({ id, price, ownedLabel }: { id: NotebookId | "all"; price: string; ownedLabel: string }) {
+export function useOwnsNotebook(id: NotebookId | "all") {
   const { user } = useCurrentUser();
   const [entitlements, setEntitlements] = useState<NotebookEntitlements | null>(null);
   useEffect(() => {
@@ -24,13 +24,26 @@ export function PriceOrOwned({ id, price, ownedLabel }: { id: NotebookId | "all"
       isLive = false;
     };
   }, [user]);
-  const isOwned = id === "all" ? entitlements?.all === true : ownsNotebook(entitlements, id);
+  return id === "all" ? entitlements?.all === true : ownsNotebook(entitlements, id);
+}
+
+export function PriceOrOwned({ id, price, ownedLabel }: { id: NotebookId | "all"; price: string; ownedLabel: string }) {
+  const isOwned = useOwnsNotebook(id);
   if (isOwned)
     return (
-      <span className="inline-flex items-center gap-1 text-tag text-success">
-        <Check className="size-3.5" aria-hidden />
-        {ownedLabel}
+      <span className="text-tag text-success">
+        <OwnedLabel label={ownedLabel} />
       </span>
     );
   return <span className="text-item tabular-nums text-foreground">{price}</span>;
+}
+
+// Dấu tích + "Đã sở hữu", cỡ và màu theo chỗ đặt.
+export function OwnedLabel({ label }: { label: string }) {
+  return (
+    <span className="inline-flex items-center gap-[0.25em]">
+      <Check className="size-[1em] shrink-0" aria-hidden />
+      {label}
+    </span>
+  );
 }

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody } from "@/components/page-header";
 import { NotebookIndex } from "@/features/notebook/index-view";
 import { notebookStrings } from "@/features/notebook/strings";
 import { isLocale } from "@/lib/i18n";
@@ -19,9 +18,5 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/notebooks"
 export default async function NotebookIndexPage({ params }: PageProps<"/[lang]/notebooks">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  return (
-    <PageBody className="max-w-[80rem]">
-      <NotebookIndex locale={lang} />
-    </PageBody>
-  );
+  return <NotebookIndex locale={lang} />;
 }

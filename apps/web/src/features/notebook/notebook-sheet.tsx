@@ -95,7 +95,7 @@ function Art({ art }: { art: LocalArt }) {
   }
 }
 
-function Block({ block, text }: { block: LocalBlock; text: NotebookStrings }) {
+export function NotebookBlock({ block, text }: { block: LocalBlock; text: NotebookStrings }) {
   return (
     <li className="nb-block" data-nb-block={block.locked ? undefined : block.id} data-locked={block.locked ? "" : undefined}>
       <h3 className="nb-block-head">
@@ -179,7 +179,7 @@ export function NotebookSheet({
         </header>
         <ol className="nb-grid">
           {page.blocks.map((block) => (
-            <Block key={block.id} block={block} text={text} />
+            <NotebookBlock key={block.id} block={block} text={text} />
           ))}
         </ol>
         {hasFooter && (
