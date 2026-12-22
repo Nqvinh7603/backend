@@ -1,4 +1,5 @@
 import "server-only";
+import { connection } from "next/server";
 import type { Access } from "@/features/content/status";
 import { getTopic } from "@/features/interview/server/catalog";
 import { getPostAccess, getPosts } from "@/features/posts/server/content";
@@ -26,7 +27,12 @@ export async function nextCopy(locale: Locale, next: string | string[] | undefin
     const post = (await getPosts(locale)).find((item) => item.slug === intent.slug);
     return post ? text.post(post.title, LOCKS[await getPostAccess(locale, intent.slug)]) : null;
   }
-  if (intent.kind === "checkout") return checkoutCopy(locale, intent, await getPublicPricing(locale), Date.now());
+  if (intent.kind === "checkout") {
+    const pricing = await getPublicPricing(locale);
+    // Giá theo giờ hiện tại: chỉ tính khi có người mở trang, không lúc Next dựng sẵn (Date.now() lúc đó là lỗi).
+    await connection();
+    return checkoutCopy(locale, intent, pricing, Date.now());
+  }
   return text.sections[intent.kind];
 }
 
