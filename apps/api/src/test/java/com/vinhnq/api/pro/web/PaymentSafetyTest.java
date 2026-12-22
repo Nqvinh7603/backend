@@ -6,17 +6,26 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.user.domain.AppUser;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Money safety of the bank feed (08/12/2026): money received always delivers what was paid for (late payments of
@@ -26,6 +35,12 @@ import org.springframework.test.web.servlet.ResultActions;
 class PaymentSafetyTest extends ProSupport {
 
 	private static final SecureRandom RANDOM = new SecureRandom();
+
+	@Autowired
+	PlatformTransactionManager transactions;
+
+	@Autowired
+	EntitlementRepository locks;
 
 	@BeforeEach
 	void promoOff() {
@@ -223,6 +238,57 @@ class PaymentSafetyTest extends ProSupport {
 			.isZero();
 	}
 
+	/**
+	 * Given a transfer the bank feed delivers twice at the same moment, when both deliveries are handled, then one
+	 * confirms the order, the other is a DUPLICATE, and nothing lands in the queue as a second payment.
+	 */
+	@Test
+	void givenSameTransferDeliveredTwiceAtOnce_whenHandled_thenOneGrant_andNothingQueued() throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+		long transfer = id();
+
+		List<String> results;
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			List<Future<String>> calls = holdingMember(member, () -> {
+				List<Future<String>> started = List.of(pool.submit(() -> read(sepay(transfer, 79000, code), "$.result")),
+						pool.submit(() -> read(sepay(transfer, 79000, code), "$.result")));
+				awaitBlocked(2);
+				return started;
+			});
+			results = List.of(calls.get(0).get(30, TimeUnit.SECONDS), calls.get(1).get(30, TimeUnit.SECONDS));
+		}
+
+		assertThat(results).containsExactlyInAnyOrder("CONFIRMED", "DUPLICATE");
+		assertThat(paymentGrants(member)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from bank_transfer where provider_ref = ?", Integer.class,
+				"sepay:" + transfer))
+			.isZero();
+	}
+
+	/**
+	 * Given a member busy at checkout (their lock is held), when their transfer arrives, then the confirmation waits
+	 * without holding the order row, so checkout can still replace that order: the two never deadlock.
+	 */
+	@Test
+	void givenMemberAtCheckout_whenTransferArrives_thenConfirmWaitsWithoutHoldingTheOrder() throws Exception {
+		AppUser member = existingUser();
+		String code = read(order(member, "PRO_3M"), "$.code");
+
+		try (ExecutorService pool = Executors.newSingleThreadExecutor()) {
+			Future<String> call = holdingMember(member, () -> {
+				Future<String> started = pool.submit(() -> read(sepay(id(), 79000, code), "$.result"));
+				awaitBlocked(1);
+				assertThat(jdbc.queryForList("select code from payment_order where code = ? for update skip locked",
+						String.class, code))
+					.containsExactly(code);
+				return started;
+			});
+			assertThat(call.get(30, TimeUnit.SECONDS)).isEqualTo("CONFIRMED");
+		}
+		assertThat(paymentGrants(member)).isEqualTo(1);
+	}
+
 	// --- A5: already Pro ------------------------------------------------------------------------------------
 
 	/** Given a member with Pro for 10 more days, when they buy 3 months, then Pro runs to 10 days + 3 months. */
@@ -240,6 +306,35 @@ class PaymentSafetyTest extends ProSupport {
 	}
 
 	// --- helpers --------------------------------------------------------------------------------------------
+
+	/** Runs {@code work} while a transaction of this thread holds the member's entitlement lock (as checkout does). */
+	private <T> T holdingMember(AppUser member, Callable<T> work) {
+		return new TransactionTemplate(transactions).execute(t -> {
+			locks.lockUser(member.id());
+			try {
+				return work.call();
+			}
+			catch (Exception e) {
+				throw new IllegalStateException(e);
+			}
+		});
+	}
+
+	/** Waits until {@code sessions} other database sessions wait for a lock this transaction started. */
+	private void awaitBlocked(int sessions) throws InterruptedException {
+		Instant deadline = Instant.now().plusSeconds(20);
+		while (jdbc.queryForObject("""
+				with recursive blocked(pid) as (
+				  select pg_backend_pid()
+				  union
+				  select l.pid from (select pid from pg_locks where not granted) l
+				    join blocked b on b.pid = any(pg_blocking_pids(l.pid)))
+				select count(*) - 1 from blocked
+				""", Integer.class) < sessions) {
+			assertThat(Instant.now()).as("%d sessions waiting for the member's lock", sessions).isBefore(deadline);
+			Thread.sleep(20);
+		}
+	}
 
 	private ResultActions order(AppUser user, String plan) throws Exception {
 		return postJson(user, "/api/pro/orders", "{\"plan\":\"" + plan + "\"}");
