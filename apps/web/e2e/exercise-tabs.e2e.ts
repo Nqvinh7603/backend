@@ -25,12 +25,13 @@ async function mock(page: Page, baseURL: string) {
   return state;
 }
 
-// Toạ độ trong trang (cộng scrollY): bấm thẻ có thể cuộn tới danh sách, nhưng bố cục phía trên không được xê dịch.
-const docBox = async (l: Locator) => {
-  const b = (await l.boundingBox())!;
-  const y = await l.page().evaluate(() => window.scrollY);
-  return { x: Math.round(b.x), y: Math.round(b.y + y), width: Math.round(b.width), height: Math.round(b.height) };
-};
+// Toạ độ trong trang (cộng scrollY): bấm thẻ có thể cuộn tới danh sách, nhưng bố cục phía trên không được xê dịch. Đọc khung và
+// scrollY trong cùng một lần evaluate: trang đang cuộn mượt thì đọc hai lần riêng cho ra số lệch dù bố cục đứng yên.
+const docBox = (l: Locator) =>
+  l.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return { x: Math.round(b.x), y: Math.round(b.y + window.scrollY), width: Math.round(b.width), height: Math.round(b.height) };
+  });
 const box = async (page: Page, selector: string) => docBox(page.locator(selector).first());
 
 test("Given the owner on Bài tập at 1600 wide, When switching Viết code ↔ Review PR, Then the header and tab bar never move and the underline stays on the active tab", async ({ page, baseURL }) => {

@@ -3,12 +3,14 @@ import type { Locale } from "@/lib/i18n";
 // Chữ của trang Giới thiệu (/about): nói về SteelReed trước, người xây dựng ở cuối (chủ dự án chốt 26/11/2026).
 // Số bài và số câu hỏi đếm lúc build, không ghi cứng. Hồ sơ người xây dựng nằm ở profile.ts.
 export type AboutStep = { title: string; body: string; path: string };
+// Ai mở được gì: khớp với Điều khoản (features/legal/content.ts) và Chính sách gói (features/pro/policy.ts).
+export type AboutTier = { title: string; body: string };
 
 const strings = {
   vi: {
     title: "Giới thiệu SteelReed",
     lead: (posts: number, questions: number) =>
-      `SteelReed là nơi ôn Java backend để đi phỏng vấn: ${posts} bài viết đi thẳng vào bản chất, ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc, mô phỏng hệ thống và một dự án thật để tự tay làm. Miễn phí, tiếng Việt và tiếng Anh.`,
+      `SteelReed là nơi ôn Java backend để đi phỏng vấn: ${posts} bài viết đi thẳng vào bản chất, ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc, mô phỏng hệ thống và một dự án thật để tự tay làm. Có phần miễn phí và gói trả phí, bằng tiếng Việt và tiếng Anh.`,
     metaDescription: "SteelReed là gì, dành cho ai, học theo cách nào và ai đứng sau: bài viết, câu hỏi phỏng vấn ôn theo lịch nhắc, mô phỏng và dự án thật.",
     forWhoTitle: "Dành cho ai",
     forWho: [
@@ -31,8 +33,16 @@ const strings = {
       { title: "Từ việc thật", body: "Nhiều bài bắt đầu từ một sự cố ở dự án thanh toán, chữ ký số, SaaS đang chạy." },
       { title: "Học xong là nhớ", body: "Đọc, ôn theo lịch, làm tay: ba lần gặp cùng một ý ở ba dạng khác nhau." },
     ],
-    freeTitle: "Miễn phí",
-    free: "Mọi bài viết đọc được không cần tài khoản. Tạo tài khoản (miễn phí) để mở phần luyện và lưu tiến độ trên mọi máy. Không quảng cáo, không bán dữ liệu.",
+    freeTitle: "Miễn phí và trả phí",
+    free: [
+      { title: "Không cần tài khoản", body: "Đọc trọn bài viết miễn phí, phần đầu bài Pro và trả lời ngắn của câu hỏi miễn phí." },
+      { title: "Tài khoản miễn phí", body: "Đọc đủ đáp án câu miễn phí, chạy mọi mô phỏng, làm bài tập miễn phí, dùng thử vài nội dung Pro mỗi ngày và lưu tiến độ trên mọi máy." },
+      { title: "Pro", body: "Thêm đáp án câu Pro, bài viết Pro, phỏng vấn thử và bài tập Pro." },
+      { title: "Pro Max", body: "Mọi thứ của Pro, thêm câu chỉ có ở Pro Max, mọi bài Review PR và mọi sự cố production." },
+      { title: "Sổ tay", body: "Mua từng cuốn, trọn bộ hoặc trong combo. Gói Pro và Pro Max không gồm sổ tay." },
+    ] satisfies AboutTier[],
+    noAds: "Không quảng cáo, không bán dữ liệu.",
+    policyLink: "Xem chính sách gói & nâng cấp",
     contactTitle: "Liên hệ",
     contactBody: "Góp ý nội dung, báo lỗi hay hợp tác, gửi email cho SteelReed.",
     open: "Mở",
@@ -40,7 +50,7 @@ const strings = {
   en: {
     title: "About SteelReed",
     lead: (posts: number, questions: number) =>
-      `SteelReed is a place to prepare Java backend interviews: ${posts} focused articles, ${questions} interview questions with spaced repetition, system simulations and a real project to build. Free, in English and Vietnamese.`,
+      `SteelReed is a place to prepare Java backend interviews: ${posts} focused articles, ${questions} interview questions with spaced repetition, system simulations and a real project to build. Part of it is free, the rest is in paid plans, all in English and Vietnamese.`,
     metaDescription: "What SteelReed is, who it is for, how it works and who builds it: articles, spaced-repetition interview questions, simulations and a real project.",
     forWhoTitle: "Who it's for",
     forWho: [
@@ -63,8 +73,16 @@ const strings = {
       { title: "From real work", body: "Many articles start from an incident in payment, digital-signature and SaaS systems running in production." },
       { title: "Built to stick", body: "Read, review on a schedule, build by hand: the same idea three times, in three forms." },
     ],
-    freeTitle: "Free",
-    free: "Every article can be read without an account. Create a free account to unlock practice and keep your progress on every device. No ads, no selling your data.",
+    freeTitle: "Free and paid",
+    free: [
+      { title: "No account", body: "Read free articles in full, the opening of Pro articles and the short answer of free questions." },
+      { title: "Free account", body: "Read free answers in full, run every simulation, do the free exercises, try a few Pro items each day and keep your progress on every device." },
+      { title: "Pro", body: "Adds Pro answers, Pro articles, mock interviews and Pro exercises." },
+      { title: "Pro Max", body: "Everything in Pro, plus the questions only in Pro Max, every Review PR exercise and every production incident." },
+      { title: "Notebooks", body: "Bought one by one, as a full set or in the combo. Pro and Pro Max do not include them." },
+    ] satisfies AboutTier[],
+    noAds: "No ads, no selling your data.",
+    policyLink: "See the plan & upgrade policy",
     contactTitle: "Contact",
     contactBody: "Content feedback, bug reports or partnerships: email SteelReed.",
     open: "Open",

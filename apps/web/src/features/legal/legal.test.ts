@@ -37,7 +37,9 @@ describe("legal pages", () => {
 
   it("Given the privacy page, Then it names the real storage keys and cookies", () => {
     const body = legalDoc("en", "privacy").body;
-    for (const key of ["vinhnq-progress", "SESSION", "XSRF-TOKEN", "sob_next", "sr_mc", "sr-banner-dismissed", "book-reading", "RFC 8058", "Cloudflare"]) expect(body).toContain(key);
+    for (const key of ["vinhnq-progress", "SESSION", "XSRF-TOKEN", "sob_next", "sr_src", "sr_land", "sr_ret", "sr_rf", "sr_ltby", "sr_rr", "sr-banner-dismissed", "book-reading", "RFC 8058", "Cloudflare", "GitHub"]) expect(body).toContain(key);
+    // The sign-up tick box is gone (22/12/2026), so the web no longer sets sr_mc; the site runs on several servers.
+    for (const locale of ["vi", "en"] as const) expect(legalDoc(locale, "privacy").body).not.toMatch(/sr_mc|VPS/);
   });
 
   it("Given the privacy page, Then it says study, news and offer mail is sent to verified addresses and how to stop it, and promises no prior consent or monthly cap", () => {
