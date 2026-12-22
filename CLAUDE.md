@@ -7,9 +7,10 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 - Run what CI runs for the parts you touched: `npx tsc --noEmit -p apps/web`, `npx eslint <changed paths>`, `npm run check:arch` (apps/web); targeted `./mvnw test -Dtest=...` plus `ModularityTest` for the API. A red PR is not "done".
 - PRs merge only through the required check `ci-ok`. Enable `gh pr merge <N> --auto --merge`; if GitHub says the PR is already clean, merge it directly once CI is green. Never merge red.
 - Every `pull_request` job runs on GitHub-hosted runners. Never add a self-hosted runner to a PR job (the repo is public; self-hosted runners hold the prod deploy key).
+- Hosted minutes are limited while the repo is private (each job is billed as whole minutes). Add steps to an existing job rather than a new one, keep small jobs on `ubuntu-slim`, and don't push half-done work to an open PR. Main skips a test only when the same git tree already passed in a PR (`.github/scripts/tested-tree.mjs`); don't loosen that check.
 - In deploy steps, never give a workflow `env:` variable the same name as a compose variable from `~/sob/.env` (e.g. `WEB_RELEASE`): an empty process env value overrides the env file and breaks `docker compose`.
 - Self-hosted build runners share one Docker daemon: CI cleanup steps must prune by age (`--filter until=…`), never `docker rmi` by name, or one job deletes another job's just-built image before its push ("found but does not provide any platform").
-- Changed a Mermaid block in `src/content`? Run `cd apps/web && node scripts/build-diagrams.mjs` and commit `public/diagrams` in the same PR. `web-test` fails when a diagram is missing; the prod build runner cannot install a browser (no sudo), so a missing diagram blocked every deploy from #409 to #411.
+- Changed a Mermaid block in `src/content`? Run `cd apps/web && node scripts/build-diagrams.mjs` and commit `public/diagrams` in the same PR. `web-check` fails when a diagram is missing; the prod build runner cannot install a browser (no sudo), so a missing diagram blocked every deploy from #409 to #411.
 - Never commit `node_modules` (or a symlink to it), `.env*`, generated screenshots or scratch configs.
 
 ## Database migrations (Flyway, strictly in order)
