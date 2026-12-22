@@ -100,7 +100,7 @@ export function UnmatchedTransfers({ locale, onChanged }: { locale: Locale; onCh
             <div className="min-w-0 flex-1 basis-56">
               <p className="truncate font-mono text-meta text-foreground" title={transfer.memo ?? undefined}>{transfer.memo || t.noMemo}</p>
               <p className="text-meta text-muted-foreground">
-                {transferReason(transfer.reason, locale)}
+                {transferReason(transfer.reason, locale, transfer.note)}
                 {transfer.orderCode && <> · {t.code(transfer.orderCode)}</>}
               </p>
             </div>
