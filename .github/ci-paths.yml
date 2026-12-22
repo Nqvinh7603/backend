@@ -5,6 +5,8 @@ web:
   - "apps/web/**"
   # Trang Luyện code đọc metadata + đề bài của API lúc build.
   - "apps/api/src/main/resources/exercises/**"
+  # Zip mã khởi đầu MiniWallet (/downloads/miniwallet/*.zip) đóng từ đây lúc build.
+  - "projects/miniwallet/**"
   - "src/content/**"
   - "src/data/**"
   - "src/lib/i18n.ts"

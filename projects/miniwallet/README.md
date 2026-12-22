@@ -17,13 +17,14 @@ phase-N/
 
 Cần **JDK 25**. Chặng 1, 2, 3, 6 cần **Docker** chạy sẵn: test dựng PostgreSQL, Redis, Kafka bằng Testcontainers. Maven không cần cài, `./mvnw` tự tải.
 
+Tải zip của chặng ở trang **Bài tập** (`https://steelreed.com/downloads/miniwallet/miniwallet-phase-1.zip`), giải nén rồi chạy:
+
 ```bash
-git clone https://github.com/Nqvinh7603/backend.git
-cd backend/projects/miniwallet/phase-1/starter
+cd miniwallet-phase-1/starter
 ./mvnw verify
 ```
 
-Muốn để code trong repo của mình: chép cả thư mục `phase-N` (giữ `starter/` và `acceptance/` nằm cạnh nhau, vì `pom.xml` đọc test từ `../acceptance`), rồi `git init` trong đó. Sửa code trong `starter/`, không sửa `acceptance/`.
+Muốn để code trong repo của mình: dùng cả thư mục vừa giải nén (giữ `starter/` và `acceptance/` nằm cạnh nhau, vì `pom.xml` đọc test từ `../acceptance`), rồi `git init` trong đó. Sửa code trong `starter/`, không sửa `acceptance/`.
 
 ### Thế nào là xong một chặng
 
@@ -58,13 +59,14 @@ phase-N/
 
 You need **JDK 25**. Stages 1, 2, 3 and 6 also need **Docker** running: the tests start PostgreSQL, Redis and Kafka with Testcontainers. No Maven install needed, `./mvnw` downloads it.
 
+Download the stage's zip from the **Exercises** page (`https://steelreed.com/downloads/miniwallet/miniwallet-phase-1.zip`), unzip it, then run:
+
 ```bash
-git clone https://github.com/Nqvinh7603/backend.git
-cd backend/projects/miniwallet/phase-1/starter
+cd miniwallet-phase-1/starter
 ./mvnw verify
 ```
 
-To keep the code in your own repo: copy the whole `phase-N` folder (keep `starter/` next to `acceptance/`, because `pom.xml` reads the tests from `../acceptance`), then `git init` inside it. Change code in `starter/`, never in `acceptance/`.
+To keep the code in your own repo: use the whole unzipped folder (keep `starter/` next to `acceptance/`, because `pom.xml` reads the tests from `../acceptance`), then `git init` inside it. Change code in `starter/`, never in `acceptance/`.
 
 ### What "done" means
 
