@@ -55,7 +55,7 @@ export class ExerciseTree implements vscode.TreeDataProvider<Node> {
       return item;
     }
     const exercise = node.exercise;
-    const locked = exercise.access === "pro" && !this.isPro;
+    const locked = exercise.access !== "free" && !this.isPro;
     const item = new vscode.TreeItem(exercise.title);
     item.description = `${exercise.difficulty} · ${exercise.minutes}′`;
     item.iconPath = exercise.solved
@@ -63,7 +63,7 @@ export class ExerciseTree implements vscode.TreeDataProvider<Node> {
       : locked
         ? new vscode.ThemeIcon("lock")
         : new vscode.ThemeIcon(exercise.progress?.attempted ? "circle-large-outline" : "circle-outline");
-    const status = exercise.solved ? t("Solved") : locked ? t("Pro: try it on your machine with Run, submitting needs Pro") : t("Not solved yet");
+    const status = exercise.solved ? t("Solved") : locked && exercise.access === "pro_only" ? t("Pro: opening this exercise needs Pro") : locked ? t("Pro: try it on your machine with Run, submitting needs Pro") : t("Not solved yet");
     item.tooltip = new vscode.MarkdownString(`**${exercise.title}**\n\n${exercise.difficulty} · ${exercise.minutes}′ · ${status}`);
     item.contextValue = locked ? "exercise-locked" : "exercise";
     item.command = { command: "steelreed.openExercise", title: t("Open exercise"), arguments: [exercise.slug] };

@@ -34,6 +34,12 @@ object Workspace {
         return parent.fileName?.toString()?.takeIf { SLUG.matches(it) }
     }
 
+    /** The member already wrote something for this exercise (for example while Pro was active). */
+    fun hasCode(dir: Path, slug: String): Boolean {
+        val file = fileFor(dir, slug)
+        return Files.exists(file) && Files.readString(file).isNotBlank()
+    }
+
     /**
      * Writes the starter only when the file does not exist yet, or is still blank (a Pro exercise opened before Pro has
      * no starter): a member's work is never overwritten.

@@ -8,6 +8,7 @@ import { interviewTotal } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { LevelHistoryCard } from "@/features/level-test/history-card";
 import { TodayBoard } from "@/features/home/today";
+import { AfterProgress } from "@/features/me/after-progress";
 import { ProgressOverview } from "@/features/me/progress-overview";
 import { ProAccount } from "@/features/pro/pro-account";
 import { ProfileSettings } from "@/features/profile/profile-settings";
@@ -47,11 +48,13 @@ export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) 
         <StartChecklist locale={lang} />
         <LevelHistoryCard locale={lang} />
       </PageBody>
-      <ProAccount locale={lang} />
-      <ProfileSettings locale={lang} />
-      <GithubConnection locale={lang} />
-      <EmailSettings locale={lang} />
-      <DeleteAccountSection locale={lang} />
+      <AfterProgress>
+        <ProAccount locale={lang} />
+        <ProfileSettings locale={lang} />
+        <GithubConnection locale={lang} />
+        <EmailSettings locale={lang} />
+        <DeleteAccountSection locale={lang} />
+      </AfterProgress>
     </>
   );
 }

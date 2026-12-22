@@ -75,5 +75,7 @@
   "Ran on your machine · JDK {0} · not a submission": "Chạy trên máy bạn · JDK {0} · không tính lượt nộp",
   "Local time limit: {0} ms (machines differ; the server limit is {1} ms).": "Giới hạn thời gian trên máy: {0} ms (máy mỗi người một khác; server giới hạn {1} ms).",
   "The server grades with Java {0}.": "Server chấm bằng Java {0}.",
-  "Pro: try it on your machine with Run, submitting needs Pro": "Chạy thử được trên máy bạn, nộp bài cần Pro"
+  "Pro: try it on your machine with Run, submitting needs Pro": "Chạy thử được trên máy bạn, nộp bài cần Pro",
+  "Pro: opening this exercise needs Pro": "Pro: mở bài này cần gói Pro",
+  "“{0}” is for Pro members. Free exercises have no lock in the list.": "“{0}” dành cho thành viên Pro. Bài miễn phí không có hình khoá trong danh sách."
 }

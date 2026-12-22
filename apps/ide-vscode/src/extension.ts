@@ -1,10 +1,10 @@
 import { randomBytes } from "node:crypto";
 import * as vscode from "vscode";
-import { ApiError, RunTimeoutError, SteelReedClient, TOKEN_PATTERN, type Exercise, type Locale, type RunMode, type RunResponse, type Session } from "./api";
+import { ApiError, isLocked, RunTimeoutError, SteelReedClient, TOKEN_PATTERN, type Exercise, type Locale, type RunMode, type RunResponse, type Session } from "./api";
 import { editorDiagnostics, resultBody, summarize } from "./format";
 import { findJdk, localTimeLimit, runLocally, SERVER_JAVA, type JdkLookup } from "./local";
 import { page, statementBody } from "./pages";
-import { ensureStarter, resolveRoot, slugOf } from "./paths";
+import { ensureStarter, hasCode, resolveRoot, slugOf } from "./paths";
 import { currentLanguage, otherLanguage, resolveLanguage, setLanguage, t, type Language } from "./i18n";
 import { ExerciseTree } from "./tree";
 
@@ -239,7 +239,7 @@ class SteelReed {
       if (!slug) {
         if (!this.tree.all().length) await this.refresh();
         const pick = await vscode.window.showQuickPick(
-          this.tree.all().map((e) => ({ label: `${e.solved ? "$(pass-filled) " : e.access === "pro" && !this.session?.pro ? "$(lock) " : ""}${e.title}`, description: `${e.topic} · ${e.difficulty} · ${e.minutes}′`, slug: e.slug })),
+          this.tree.all().map((e) => ({ label: `${e.solved ? "$(pass-filled) " : e.access !== "free" && !this.session?.pro ? "$(lock) " : ""}${e.title}`, description: `${e.topic} · ${e.difficulty} · ${e.minutes}′`, slug: e.slug })),
           { placeHolder: t("Choose an exercise"), matchOnDescription: true },
         );
         if (!pick) return;
@@ -247,6 +247,11 @@ class SteelReed {
       }
       const exercise = await this.loadExercise(slug, true);
       if (!exercise) return;
+      if (isLocked(exercise) && !(await hasCode(this.root, exercise.slug))) {
+        // Nothing to write in yet: no blank Main.java, just say why and where to go.
+        void vscode.window.showInformationMessage(t("“{0}” is for Pro members. Free exercises have no lock in the list.", exercise.title), t("Unlock Pro")).then((pick) => { if (pick) this.openPro(); });
+        return;
+      }
       const { file, created } = await ensureStarter(this.root, exercise.slug, exercise.starter);
       const document = await vscode.workspace.openTextDocument(file);
       await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One, preview: false });

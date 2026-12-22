@@ -2,7 +2,7 @@
 // No `vscode` import here, so it runs (and is tested) in plain Node.
 
 export type Locale = "vi" | "en";
-export type Access = "free" | "pro";
+export type Access = "free" | "pro" | "pro_only";
 export type RunMode = "RUN" | "SUBMIT";
 export type RunStatus = "QUEUED" | "RUNNING" | "DONE" | "FAILED";
 export type Verdict = "PASSED" | "WRONG_ANSWER" | "TIME_LIMIT" | "MEMORY_LIMIT" | "OUTPUT_LIMIT" | "RUNTIME_ERROR" | "NOT_RUN";
@@ -43,6 +43,9 @@ export type Exercise = ExerciseSummary & {
   hints: string[];
   canRun: boolean;
 };
+
+// A `pro_only` exercise opened without Pro: the server sends its name and numbers only, no statement and no starter.
+export const isLocked = (exercise: Pick<Exercise, "access" | "canRun" | "starter">) => exercise.access === "pro_only" && !exercise.canRun && !exercise.starter;
 
 export type Diagnostic = { line: number; severity: string; message: string };
 

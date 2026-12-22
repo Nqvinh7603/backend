@@ -1,5 +1,6 @@
 package com.steelreed.ide
 
+import com.steelreed.ide.api.ExerciseDetail
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -21,6 +22,25 @@ class WorkspaceAndBundleTest {
 
         assertEquals("my solution", Files.readString(file))
         assertEquals(dir.resolve("two-sum/Main.java"), file)
+    }
+
+    @Test
+    fun `a blank file left by a locked exercise gets the starter later`() {
+        val file = Workspace.ensureFile(dir, "two-sum", "")
+        assertEquals(false, Workspace.hasCode(dir, "two-sum"))
+
+        Workspace.ensureFile(dir, "two-sum", "starter")
+
+        assertEquals("starter", Files.readString(file))
+        assertEquals(true, Workspace.hasCode(dir, "two-sum"))
+    }
+
+    @Test
+    fun `only a pro_only exercise sent without its text is locked`() {
+        assertEquals(true, ExerciseDetail(access = "pro_only").isLocked)
+        assertEquals(false, ExerciseDetail(access = "pro_only", canRun = true, starter = "x").isLocked)
+        assertEquals(false, ExerciseDetail(access = "pro", starter = "x").isLocked)
+        assertEquals(false, ExerciseDetail(access = "free", canRun = true).isLocked)
     }
 
     @Test

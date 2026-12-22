@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api, ApiError } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
-import type { Store } from "./schema";
+import { isEmptyStore, type Store } from "./schema";
 import { getProgress, getServerProgress, onLocalWrite, replaceProgress, subscribeProgress } from "./store";
 import { createSyncEngine, type Remote, type SyncStatus } from "./sync-engine";
 
@@ -58,6 +58,14 @@ export function useSyncStatus(): SyncStatus {
     () => syncEngine().status(),
     () => "local",
   );
+}
+
+// Đã biết chắc có tiến độ hay không: khách và máy đã có số liệu thì biết ngay; máy mới của thành viên phải đợi lần đồng bộ đầu.
+export function useProgressSettled() {
+  const { user, isLoading } = useCurrentUser();
+  const status = useSyncStatus();
+  const store = useProgress();
+  return !isLoading && (!user || !isEmptyStore(store) || status === "synced" || status === "error");
 }
 
 // Đã chạy trên trình duyệt chưa (để không hiện số 0 nhấp nháy trước khi đọc localStorage).

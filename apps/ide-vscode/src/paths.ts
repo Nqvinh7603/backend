@@ -25,6 +25,11 @@ export function slugOf(root: string, file: string): string | null {
   return parts.length === 2 && parts[1] === "Main.java" && SLUG.test(parts[0]) ? parts[0] : null;
 }
 
+// The member already wrote something for this exercise (for example while Pro was active).
+export async function hasCode(root: string, slug: string): Promise<boolean> {
+  return fs.readFile(mainFile(root, slug), "utf8").then((text) => text.trim() !== "", () => false);
+}
+
 // Writes the starter only when the file does not exist yet, or is still blank (a Pro exercise opened before Pro has no
 // starter): the user's code is never overwritten.
 export async function ensureStarter(root: string, slug: string, starter: string): Promise<{ file: string; created: boolean }> {
