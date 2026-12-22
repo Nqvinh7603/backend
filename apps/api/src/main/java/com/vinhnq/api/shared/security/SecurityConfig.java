@@ -74,7 +74,7 @@ class SecurityConfig {
 
 	private static final String LANDING_BEACON_PATH = "/api/landings";
 
-	/** Anonymous counter of the guest quick level test; changes no account state, so no session and no CSRF. */
+	/** Anonymous counter of the guest quick level test and the on-call game; changes no account state, so no session and no CSRF. */
 	private static final String GUEST_FUNNEL_PATH = "/api/funnel/guest";
 
 	/** Web app → API calls, authorized by the shared CONTENT_TOKEN (never by a session, so no CSRF). */
