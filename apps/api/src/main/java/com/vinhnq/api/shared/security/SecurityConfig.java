@@ -74,6 +74,9 @@ class SecurityConfig {
 
 	private static final String LANDING_BEACON_PATH = "/api/landings";
 
+	/** Anonymous counter of the guest quick level test; changes no account state, so no session and no CSRF. */
+	private static final String GUEST_FUNNEL_PATH = "/api/funnel/guest";
+
 	/** Web app → API calls, authorized by the shared CONTENT_TOKEN (never by a session, so no CSRF). */
 	private static final String INTERNAL_PATHS = "/api/internal/**";
 
@@ -93,7 +96,7 @@ class SecurityConfig {
 			.permitAll()
 			.requestMatchers(TOKEN_PATHS)
 			.permitAll()
-			.requestMatchers(READ_COUNT_PATH, LANDING_BEACON_PATH)
+			.requestMatchers(READ_COUNT_PATH, LANDING_BEACON_PATH, GUEST_FUNNEL_PATH)
 			.permitAll()
 			.requestMatchers(INTERNAL_PATHS)
 			.access(new InternalAccess(internal))
@@ -104,7 +107,7 @@ class SecurityConfig {
 			.authenticated())
 			.cors(Customizer.withDefaults())
 			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS).ignoringRequestMatchers(INTERNAL_PATHS)
-				.ignoringRequestMatchers(READ_COUNT_PATH, LANDING_BEACON_PATH)
+				.ignoringRequestMatchers(READ_COUNT_PATH, LANDING_BEACON_PATH, GUEST_FUNNEL_PATH)
 				// IDE plugins: a bearer header is not sent by browsers on their own, so it cannot be forged cross-site.
 				.ignoringRequestMatchers(BearerTokenFilter::isBearerRequest))
 			.addFilterBefore(new BearerTokenFilter(bearerTokens, problems), CsrfFilter.class)

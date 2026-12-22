@@ -2,6 +2,7 @@ package com.vinhnq.api.activation.web;
 
 import com.vinhnq.api.activation.application.CommunityClickService;
 import com.vinhnq.api.activation.application.FunnelService;
+import com.vinhnq.api.activation.application.GuestFunnelService;
 import com.vinhnq.api.activation.application.OnboardingService;
 import com.vinhnq.api.activation.application.UpsellService;
 import com.vinhnq.api.activation.application.WelcomeService;
@@ -58,6 +59,8 @@ class ActivationController {
 	private final CommunityClickService communityClicks;
 
 	private final UpsellService upsells;
+
+	private final GuestFunnelService guestFunnel;
 
 	record Steps(boolean answer, boolean code, boolean simulation) {
 	}
@@ -182,6 +185,21 @@ class ActivationController {
 	void event(@AuthenticationPrincipal SessionUser principal, @RequestBody EventBody body) {
 		FunnelEvent event = browserEvent(body.event());
 		funnel.record(currentUser.of(principal).id(), event, body.detail());
+	}
+
+	/** {@code detail}: the estimated level for quick_test_finished, otherwise ignored. */
+	record QuickTestBody(String event, String detail) {
+	}
+
+	@Operation(summary = "Public: the guest quick level test was started, finished or shared (quick_test_started | quick_test_finished, detail junior | middle | quick_test_shared). Always 204; signed-in members, bots, repeats and unknown events are not counted")
+	@PostMapping("/api/funnel/guest")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void quickTest(@AuthenticationPrincipal SessionUser principal, @RequestBody QuickTestBody body,
+			HttpServletRequest request) {
+		if (principal == null) {
+			guestFunnel.record(body.event(), body.detail(), ClientIp.of(request),
+					request.getHeader(HttpHeaders.USER_AGENT));
+		}
 	}
 
 	/** {@code guest}: what the proxy knows of the browser (IP and user agent); hashed with a secret, never stored. */

@@ -1,0 +1,46 @@
+package com.vinhnq.api.activation.application;
+
+import com.vinhnq.api.activation.domain.FunnelEvent;
+import com.vinhnq.api.shared.domain.ReaderAgent;
+import com.vinhnq.api.shared.ratelimit.RateLimiter;
+import java.time.Duration;
+import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+/**
+ * Counts the guest quick level test (22/12/2026): started, finished, shared. Same protection as the landing beacon: bots
+ * by User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
+ * most {@value #IP_DAILY_CAP} rows per address, event and day). Only a keyed day hash of the address is stored.
+ */
+@Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+public class GuestFunnelService {
+
+	/** One run sends three events, so this allows ten runs an hour from one address. */
+	static final RateLimiter.Limit LIMIT = new RateLimiter.Limit("guest-funnel", 30, Duration.ofHours(1));
+
+	static final int IP_DAILY_CAP = 20;
+
+	private static final Set<String> LEVELS = Set.of("junior", "middle");
+
+	private final FunnelService funnel;
+
+	private final RateLimiter rateLimiter;
+
+	/** @return true when a new row was written (false: unknown event, bot, repeat or limit) */
+	public boolean record(String event, String detail, String ip, String userAgent) {
+		FunnelEvent known = FunnelEvent.fromKey(event).filter(FunnelEvent::fromGuestBrowser).orElse(null);
+		if (known == null || !ReaderAgent.isReader(userAgent)) {
+			return false;
+		}
+		String address = ip == null || ip.isBlank() ? "none" : ip.strip();
+		if (!rateLimiter.take(LIMIT, address, true).allowed()) {
+			return false;
+		}
+		String level = known == FunnelEvent.QUICK_TEST_FINISHED && detail != null && LEVELS.contains(detail) ? detail : "";
+		return funnel.recordGuest(address, userAgent, known, level, IP_DAILY_CAP);
+	}
+
+}

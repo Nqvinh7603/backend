@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
  * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
  * checkout steps, the two daily-challenge views, the two first-session steps, the Discord click, the first key card and
- * the starter-mail click may come from the browser; the rest
+ * the starter-mail click may come from the browser (and the quick-test events from guests); the rest
  * are recorded by the API itself.
  */
 public enum FunnelEvent {
@@ -75,6 +75,12 @@ public enum FunnelEvent {
 	LEVEL_TEST_SHARED,
 	/** Not a funnel step: a new account came from a shared level test result (detail = shared_link), by the API. */
 	LEVEL_TEST_SIGNUP,
+	/** Not a funnel step (22/12/2026), guests only: the first question of the 8-question quick test was answered. */
+	QUICK_TEST_STARTED,
+	/** Guests only: the quick test was finished (detail = junior | middle, the estimated level). */
+	QUICK_TEST_FINISHED,
+	/** Guests only: the share button of the quick result was used. */
+	QUICK_TEST_SHARED,
 	/** The new member finished (detail = done) or skipped (detail = skipped) the mandatory onboarding flow (09/12/2026). */
 	ONBOARDING_DONE,
 	/** From the browser: the first key card was graded in the onboarding flow (detail = remembered | again). */
@@ -116,6 +122,11 @@ public enum FunnelEvent {
 				|| this == CHECKOUT_MAX_STEER_CLICKED || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
 				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED
 				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED;
+	}
+
+	/** May be reported without a session ({@code POST /api/funnel/guest}). */
+	public boolean fromGuestBrowser() {
+		return this == QUICK_TEST_STARTED || this == QUICK_TEST_FINISHED || this == QUICK_TEST_SHARED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

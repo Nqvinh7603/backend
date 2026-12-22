@@ -6,25 +6,24 @@ import { useEffect, useState } from "react";
 import { BandPanel, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
-import type { Quiz } from "@/features/interview/deck";
-import { QuizText } from "@/features/interview/quiz-screen";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { fetchEligibility, fetchLaunch } from "./api";
 import { LevelHistory } from "./level-history";
+import { quickTestPath } from "./quick";
+import { quickStrings } from "./quick-strings";
 import { currentPlan, eligibilityAs, levelLabel, waitUntil, type Eligibility } from "./scoring";
 import { levelTestStrings } from "./strings";
 import { TierCards } from "./tier-cards";
 
-export type SampleQuestion = { title: string; quiz: Quiz };
-
 // Trang giới thiệu (09/12/2026, phương án A "giới thiệu + thẻ hành động"): trái là hai vòng thi, luật phòng thi và so sánh
-// gói; phải (từ lg) là thẻ hành động. Khách: một câu mẫu làm thử ngay (không tính điểm) + mời đăng ký. Thành viên: gói của
+// gói; phải (từ lg) là thẻ hành động. Khách: bài thử nhanh 8 câu không cần đăng nhập + mời đăng ký. Thành viên: gói của
 // họ, nút vào phòng thi (hay làm tiếp / ngày được làm lại), kết quả gần nhất, biểu đồ cấp độ (Pro).
 // Dải navy đầu trang (14/12/2026, cùng ngôn ngữ trang Bài tập): tên, một câu, 3 con số của đề, nút tới thẻ hành động, và khung
-// "Hai vòng" bên phải. Không có gì trong dải đổi sau /api/me.
-export function LevelTestHome({ locale, sample }: { locale: Locale; sample: SampleQuestion | null }) {
+// "Hai vòng" bên phải. Sau /api/me chỉ nút của dải đổi (khách: vào thẳng bài thử nhanh; thành viên: tới thẻ hành động), cao như
+// nhau nên không đẩy gì. HTML server vẽ nút của khách: người từ link Threads bấm được ngay, chưa cần chờ JS.
+// hasQuick = false (kho câu free không đủ 8 câu): như trước, chỉ mời đăng ký.
+export function LevelTestHome({ locale, hasQuick }: { locale: Locale; hasQuick: boolean }) {
   const t = levelTestStrings(locale);
   const { user, isLoading, viewAs } = useCurrentUser();
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
@@ -87,10 +86,17 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
         </BandStats>
         <div className="mt-6">
           <Button asChild className="press">
-            <a href="#lt-start">
-              {t.band.start}
-              <ArrowRight data-icon="inline-end" aria-hidden="true" />
-            </a>
+            {hasQuick && !user ? (
+              <Link href={quickTestPath(locale)}>
+                {quickStrings(locale).start}
+                <ArrowRight data-icon="inline-end" aria-hidden="true" />
+              </Link>
+            ) : (
+              <a href="#lt-start">
+                {t.band.start}
+                <ArrowRight data-icon="inline-end" aria-hidden="true" />
+              </a>
+            )}
           </Button>
         </div>
       </HubBand>
@@ -133,7 +139,7 @@ export function LevelTestHome({ locale, sample }: { locale: Locale; sample: Samp
         {isLoading ? (
           <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.loading}</div>
         ) : !user ? (
-          <GuestCard locale={locale} sample={sample} />
+          <GuestCard locale={locale} hasQuick={hasQuick} />
         ) : failed ? (
           <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.error}</div>
         ) : !eligibility ? (
@@ -213,60 +219,32 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
   );
 }
 
-// Khách: một câu mẫu chọn được ngay (đáp án câu free vốn công khai), rồi mời đăng ký để làm bài thật.
-function GuestCard({ locale, sample }: { locale: Locale; sample: SampleQuestion | null }) {
+// Khách: vào bài thử nhanh ngay, hoặc đăng ký để làm bài 20 câu có tính giờ.
+function GuestCard({ locale, hasQuick }: { locale: Locale; hasQuick: boolean }) {
   const t = levelTestStrings(locale);
-  const [pick, setPick] = useState<number | null>(null);
+  const quick = quickStrings(locale);
   const next = encodeURIComponent(localePath(locale, "/level-test/"));
   return (
     <section className="border border-border bg-card p-5">
-      <p className="text-meta font-semibold text-primary">{t.guestTitle}</p>
-      {sample && (
-        <div className="mt-3">
-          <p className="text-meta text-muted-foreground">{t.guestSample}</p>
-          <p className="mt-1 text-body font-semibold text-foreground">
-            <QuizText text={sample.quiz.question} />
-          </p>
-          <div className="mt-3 grid gap-2">
-            {sample.quiz.options.map((option, index) => {
-              const isAnswer = index === sample.quiz.answer;
-              const isPick = pick === index;
-              return (
-                <button
-                  key={index}
-                  type="button"
-                  disabled={pick !== null}
-                  onClick={() => setPick(index)}
-                  className={cn(
-                    "border px-3 py-2 text-left text-ui transition-colors",
-                    pick === null && "border-border-strong hover:border-primary hover:bg-primary/5",
-                    pick !== null && isAnswer && "border-success bg-success-bg",
-                    pick !== null && isPick && !isAnswer && "border-destructive bg-destructive/10",
-                    pick !== null && !isAnswer && !isPick && "border-border text-muted-foreground",
-                  )}
-                >
-                  <QuizText text={option} />
-                </button>
-              );
-            })}
-          </div>
-          {pick !== null && (
-            <p className="mt-3 text-meta text-foreground" aria-live="polite">
-              <span className={cn("font-semibold", pick === sample.quiz.answer ? "text-success" : "text-destructive")}>{pick === sample.quiz.answer ? t.sampleRight : t.sampleWrong}</span> <QuizText text={sample.quiz.why} />
-            </p>
-          )}
-        </div>
+      {hasQuick && (
+        <>
+          <h2 className="text-ui font-semibold text-foreground">{quick.cardTitle}</h2>
+          <p className="mt-1 text-body text-muted-foreground">{quick.cardBody}</p>
+          <Button asChild size="lg" className="mt-4 mb-5 w-full">
+            <Link href={quickTestPath(locale)}>
+              {quick.cardStart}
+              <ArrowRight />
+            </Link>
+          </Button>
+        </>
       )}
-      <Button asChild size="lg" className="mt-5 w-full">
-        <Link href={`${localePath(locale, "/signup/")}?next=${next}`}>
-          {t.guestCta}
-          <ArrowRight />
-        </Link>
+      <Button asChild size="lg" variant={hasQuick ? "outline" : "default"} className="w-full">
+        <Link href={`${localePath(locale, "/signup/")}?next=${next}`}>{t.guestCta}</Link>
       </Button>
+      <p className="mt-2 text-meta text-muted-foreground">{t.guestNote}</p>
       <Button asChild variant="ghost" className="mt-2 w-full text-muted-foreground">
         <Link href={`${localePath(locale, "/login/")}?next=${next}`}>{t.guestLogin}</Link>
       </Button>
-      <p className="mt-3 text-meta text-muted-foreground">{t.guestNote}</p>
     </section>
   );
 }
