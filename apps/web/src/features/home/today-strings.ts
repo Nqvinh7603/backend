@@ -32,6 +32,10 @@ const strings = {
     planOpen: "Mở lộ trình ôn",
     challenge: "Thử thách hôm nay",
     practice: "Luyện tập",
+    areas: "Bạn đã học tới đâu",
+    areasAll: "Mở kho câu hỏi",
+    learnedOf: (learned: number, total: number) => `${learned}/${total} câu`,
+    notebook: { title: "Sổ tay", line: "Lý thuyết cốt lõi của từng chủ đề, đọc trong 5 phút.", from: (price: string) => `Mỗi cuốn từ ${price}`, open: "Mở sổ tay" },
   },
   en: {
     heading: "Today",
@@ -61,6 +65,10 @@ const strings = {
     planOpen: "Open your study plan",
     challenge: "Today's challenge",
     practice: "Practice",
+    areas: "How far you have got",
+    areasAll: "Open the question bank",
+    learnedOf: (learned: number, total: number) => `${learned} of ${total}`,
+    notebook: { title: "Notebook", line: "The core theory of each topic, a 5-minute read.", from: (price: string) => `From ${price} each`, open: "Open the notebooks" },
   },
 };
 

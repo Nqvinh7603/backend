@@ -3,7 +3,7 @@
 /* clip: khung của gói tin dài bằng cả đoạn dây nên đi quá mép bản đồ, không được tạo cuộn ngang. */
 .sysmap-wide, .sysmap-tall { position: relative; overflow: clip; }
 .sysmap-wide { display: none; }
-@container (min-width: 640px) {
+@container (min-width: 744px) {
   .sysmap-wide { display: block; }
   .sysmap-tall { display: none; }
 }
