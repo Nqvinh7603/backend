@@ -3,7 +3,7 @@ status: hidden
 title: "How does STS AssumeRole work? How do you let another account, or a GitHub/GitLab pipeline, into AWS with roles and OIDC?"
 level: senior
 access: pro
-order: 1470
+order: 1490
 subtopic: aws-deep
 tags: [aws, iam, sts, oidc, security]
 posts: []
@@ -51,7 +51,7 @@ Like a visitor badge at another company: their reception must have your name, an
 ## 2. OIDC for GitHub and GitLab
 
 - Create an **OIDC identity provider** in IAM: `token.actions.githubusercontent.com` or `gitlab.com`.
-- The trust policy checks `aud` and **`sub`**: GitHub `repo:acme/api:ref:refs/heads/main`; GitLab `project_path:acme/api:ref_type:branch:ref:main`.
+- The trust policy checks `aud` and **`sub`**: GitHub `repo:acme/api:ref:refs/heads/main` (repos created after 15 July 2026 add IDs: `repo:acme@123/api@456:…`); GitLab `project_path:acme/api:ref_type:branch:ref:main`.
 - GitHub needs `permissions: id-token: write`; GitLab declares `id_tokens` in the job.
 
 ## 3. Limits to remember

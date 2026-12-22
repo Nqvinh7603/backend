@@ -2,7 +2,7 @@
 title: "App trên EC2 không kết nối được RDS thì kiểm tra theo thứ tự nào?"
 level: senior
 access: max
-order: 1330
+order: 1360
 subtopic: aws
 tags: [aws, rds, vpc, troubleshooting]
 related: [aws-vpc-subnet-security-group, aws-rds-multi-az-vs-read-replica]
@@ -19,7 +19,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đi từ ngoài vào trong: DNS, route, security group, rồi mới tới database. Timeout là mạng chặn; connection refused hoặc auth failed là đã tới DB.
+Đi từ ngoài vào trong: DNS, route, security group, rồi mới tới database. Timeout: mạng chặn. Refused: port đó không ai nghe. Auth failed: đã tới DB.
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,7 @@ flowchart LR
 **3 ý phải nói:**
 
 1. Timeout thì nghi security group, NACL, route.
-2. Refused hoặc auth failed: đã tới được DB.
+2. Refused thì nghi sai port, DB chưa chạy.
 3. Mỗi bước kiểm bằng một lệnh.
 
 ## 1. DNS và vị trí mạng

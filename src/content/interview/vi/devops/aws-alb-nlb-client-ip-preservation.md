@@ -41,7 +41,8 @@ flowchart LR
 Giống thư đi qua bưu điện trung gian: phong bì mới ghi địa chỉ bưu điện, người gửi thật ghi ở trong thư.
 
 ```properties
-server.forward-headers-strategy=native   # Tomcat RemoteIpValve, tin dải IP nội bộ
+# Tomcat RemoteIpValve, tin dải IP nội bộ
+server.forward-headers-strategy=native
 ```
 
 Sau đó `getRemoteAddr()` trả IP client. Đọc header **từ phải sang**, bỏ các IP proxy của mình; phần tử đầu tiên client tự giả được.

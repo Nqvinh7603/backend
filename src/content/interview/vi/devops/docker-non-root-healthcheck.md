@@ -43,8 +43,10 @@ Giống phát thẻ nhân viên thay vì chìa khoá tổng: mất thẻ thì ch
 
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home app
-USER 10001                       # dùng số, Kubernetes kiểm được
-EXPOSE 8080                      # cổng từ 1024 trở lên: user thường nghe được ở mọi runtime
+# dùng số, Kubernetes kiểm được
+USER 10001
+# cổng từ 1024 trở lên: user thường nghe được ở mọi runtime
+EXPOSE 8080
 ```
 
 ## 2. Kubernetes khoá thêm gì?

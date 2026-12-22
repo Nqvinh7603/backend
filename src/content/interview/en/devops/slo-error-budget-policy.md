@@ -2,7 +2,7 @@
 title: "What are SLIs, SLOs and error budgets? What must the team do when the error budget runs out?"
 level: senior
 access: pro
-order: 880
+order: 890
 subtopic: sre
 tags: [sre, slo, error-budget, alerting]
 posts: [spring-boot-actuator-va-giam-sat-production]

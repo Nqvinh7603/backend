@@ -1,0 +1,71 @@
+---
+title: "Chia CIDR cho VPC và subnet thế nào? Subnet /24 trên AWS dùng được bao nhiêu IP?"
+level: junior
+order: 1230
+subtopic: aws
+access: pro
+tags: [aws, vpc, network, cidr]
+related: [aws-vpc-subnet-security-group, aws-multi-az-high-availability, aws-site-to-site-vpn-vs-client-vpn-direct-connect]
+quiz:
+  question: "Một subnet `10.0.1.0/26` trên AWS gán được tối đa bao nhiêu IP cho EC2, ALB, RDS?"
+  options:
+    - "64"
+    - "59"
+    - "62"
+    - "26"
+  answer: 1
+  why: "/26 còn 32 − 26 = 6 bit, tức 2^6 = 64 địa chỉ. AWS giữ 5 địa chỉ mỗi subnet (4 đầu, 1 cuối) nên còn 59. 62 là cách tính của mạng thường, chỉ trừ địa chỉ mạng và broadcast."
+---
+
+## Trả lời ngắn
+
+Số sau dấu `/` là số bit cố định. Số IP = 2^(32 − số đó), rồi **trừ 5** IP AWS giữ trong mỗi subnet.
+
+| CIDR | Tổng IP | Dùng được trên AWS |
+|---|---|---|
+| /28 (nhỏ nhất) | 16 | 11 |
+| /26 | 64 | 59 |
+| /24 | 256 | 251 |
+| /20 | 4.096 | 4.091 |
+| /16 (lớn nhất) | 65.536 | 65.531 |
+
+**3 ý phải nói:**
+
+1. 2^(32 − prefix), trừ 5.
+2. Mỗi AZ có subnet riêng.
+3. Không trùng dải với VPC khác hay văn phòng.
+
+## 1. Năm IP bị giữ là gì?
+
+Với `10.0.0.0/24`: `.0` là địa chỉ mạng, `.1` là router của VPC, `.2` dành cho DNS, `.3` để dành, `.255` là broadcast (AWS không hỗ trợ broadcast nhưng vẫn giữ).
+
+## 2. Chia một VPC /16 thế nào?
+
+Như chia một toà nhà thành tầng: chừa tầng trống để sau này thuê thêm.
+
+```text
+VPC             10.0.0.0/16
+public  AZ a    10.0.0.0/24     ALB, NAT gateway
+public  AZ b    10.0.1.0/24
+private AZ a    10.0.16.0/20    app: cần nhiều IP
+private AZ b    10.0.32.0/20
+DB      AZ a    10.0.48.0/24    RDS
+DB      AZ b    10.0.49.0/24
+```
+
+`/20` nhảy 16 ở số thứ ba: 0, 16, 32, 48. Kiểm nhanh bằng Python:
+
+```bash
+python3 -c "import ipaddress as i; print(i.ip_network('10.0.16.0/20')[-1])"   # 10.0.31.255
+```
+
+## 3. Vì sao dải trùng là lỗi khó sửa?
+
+- Hai VPC trùng CIDR không tạo được VPC peering; VPN về văn phòng trùng dải thì route mơ hồ.
+- Subnet tạo rồi không đổi CIDR được. VPC hết chỗ thì gắn thêm CIDR phụ và tạo subnet mới.
+
+## Câu hỏi nối tiếp
+
+- **Thứ gì ăn IP ngoài EC2?** ALB, RDS, NAT gateway, interface endpoint, mỗi task Fargate một IP.
+- **Subnet hết IP thì thấy gì?** Tạo instance hay task mới báo lỗi thiếu địa chỉ; Auto Scaling không thêm máy được.
+- **Bẫy:** trả lời `/24` có 254 IP. Trên AWS là 251.

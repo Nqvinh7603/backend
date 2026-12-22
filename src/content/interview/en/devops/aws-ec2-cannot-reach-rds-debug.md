@@ -2,7 +2,7 @@
 title: "An app on EC2 cannot connect to RDS. In what order do you check things?"
 level: senior
 access: max
-order: 1330
+order: 1360
 subtopic: aws
 tags: [aws, rds, vpc, troubleshooting]
 related: [aws-vpc-subnet-security-group, aws-rds-multi-az-vs-read-replica]
@@ -19,7 +19,7 @@ quiz:
 
 ## Short answer
 
-Go from the outside in: DNS, route, security group, then the database. A timeout means the network blocks you; connection refused or auth failed means you reached the DB.
+Go from the outside in: DNS, route, security group, then the database. A timeout means the network blocks you; connection refused means you reached the host but nothing listens on that port; auth failed means you reached the DB.
 
 ```mermaid
 flowchart LR
@@ -29,7 +29,7 @@ flowchart LR
 **3 points to say:**
 
 1. Timeout: suspect security group, NACL, route.
-2. Refused or auth failed: you reached the DB.
+2. Refused: wrong port or DB down. Auth failed: you reached the DB.
 3. Verify each step with one command.
 
 ## 1. DNS and network location

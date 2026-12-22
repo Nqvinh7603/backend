@@ -16,24 +16,24 @@ quiz:
     - "The instance has no SSH key pair"
     - "The SSM Agent can't reach the SSM endpoints: it needs NAT or interface endpoints"
   answer: 3
-  why: "The agent calls out to ssm, ssmmessages and ec2messages over HTTPS 443. With no way out (NAT or VPC endpoint) the instance never registers. Session Manager needs no port 22, public IP or SSH key."
+  why: "The agent calls out to ssm and ssmmessages over HTTPS 443. With no way out (NAT or VPC endpoint) the instance never registers. Session Manager needs no port 22, public IP or SSH key."
 ---
 
 ## Short answer
 
-**Session Manager** (part of AWS Systems Manager) opens a shell through the **SSM Agent** on the machine, which **calls out** to AWS. No port 22, no bastion (jump host), no SSH keys; **IAM** decides who gets in and every session is **logged**.
+**Session Manager** (part of AWS Systems Manager) opens a shell through the **SSM Agent** on the machine, which **calls out** to AWS. No port 22, no bastion (jump host), no SSH keys; **IAM** decides who gets in, and **CloudTrail** records who opened each session.
 
 | | Bastion + SSH | Session Manager |
 |---|---|---|
 | Inbound port | 22 on the bastion | none |
 | Who gets in | whoever holds a key | IAM policy |
-| Audit | your problem | CloudTrail, S3/CloudWatch logs |
+| Audit | your problem | CloudTrail; command logs to S3/CloudWatch if enabled |
 | Extra box to patch | the bastion | none |
 
 **3 points to say:**
 
 1. No port 22, no SSH keys.
-2. IAM access, logged sessions.
+2. IAM access, CloudTrail audit.
 3. The agent needs a way out on 443.
 
 ## 1. What does it need?
@@ -42,7 +42,7 @@ Like a receptionist who calls you, instead of a back door left open.
 
 - The SSM Agent (preinstalled on Amazon Linux and Ubuntu AMIs).
 - An instance profile with `AmazonSSMManagedInstanceCore`.
-- Outbound HTTPS to `ssm`, `ssmmessages`, `ec2messages`: NAT or **interface VPC endpoints**.
+- Outbound HTTPS to `ssm` and `ssmmessages`: NAT or **interface VPC endpoints**. Agents before 3.3.40 also need `ec2messages`.
 - Your laptop: the AWS CLI plus the **Session Manager plugin**, or `start-session` fails.
 
 ## 2. How do you tunnel to RDS?
@@ -62,5 +62,5 @@ psql -h localhost -p 5432 -U app    # the DB stays private, nothing opened
 ## Follow-up questions
 
 - **Limit who reaches which machine?** IAM policy on instance tags, e.g. only `Env=dev`.
-- **Can session logs leak secrets?** Yes; encrypt session logs with KMS.
+- **Can session logs leak secrets?** Yes; encrypt them with KMS. Port forwarding and SSH sessions have no content log, only the CloudTrail event.
 - **Trap:** attaching the SSM role but forgetting the agent's way out, so the machine never comes online.

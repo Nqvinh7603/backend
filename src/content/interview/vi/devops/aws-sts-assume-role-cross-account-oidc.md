@@ -3,7 +3,7 @@ status: hidden
 title: "STS AssumeRole hoạt động thế nào? Cho account khác hay pipeline GitHub/GitLab vào AWS bằng role và OIDC ra sao?"
 level: senior
 access: pro
-order: 1470
+order: 1490
 subtopic: aws-deep
 tags: [aws, iam, sts, oidc, security]
 posts: []
@@ -51,7 +51,7 @@ Như thẻ khách vào công ty bạn: lễ tân bên đó phải có tên bạn
 ## 2. OIDC cho GitHub và GitLab
 
 - Tạo **OIDC identity provider** trong IAM: `token.actions.githubusercontent.com` hoặc `gitlab.com`.
-- Trust policy kiểm `aud` và **`sub`**: GitHub `repo:acme/api:ref:refs/heads/main`; GitLab `project_path:acme/api:ref_type:branch:ref:main`.
+- Trust policy kiểm `aud` và **`sub`**: GitHub `repo:acme/api:ref:refs/heads/main` (repo tạo sau 15/7/2026 có thêm ID: `repo:acme@123/api@456:…`); GitLab `project_path:acme/api:ref_type:branch:ref:main`.
 - GitHub cần `permissions: id-token: write`; GitLab khai `id_tokens` trong job.
 
 ## 3. Giới hạn cần nhớ

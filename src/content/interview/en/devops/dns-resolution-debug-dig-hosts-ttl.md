@@ -9,14 +9,14 @@ tags: [dns, linux, networking, troubleshooting]
 posts: [go-loi-mang-dig-curl-ss-openssl]
 related: [route53-records-ttl-server-migration, linux-server-troubleshooting-disk-cpu-port]
 quiz:
-  question: "`dig +short api.example.com` returns the new IP, but `curl` on the same server still hits the old one. First suspect?"
+  question: "`dig +short api.example.com @8.8.8.8` returns the new IP, but `curl` on the same server still hits the old one. First suspect?"
   options:
     - "Route 53 has not finished propagating the new record"
     - "`curl` uses its own DNS-over-HTTPS, so it lags behind `dig`"
     - "The record's TTL is too low, so the resolver ignores it"
-    - "An `/etc/hosts` line overrides it; `dig` asks DNS directly and misses it"
+    - "An `/etc/hosts` line overrides it; `dig @8.8.8.8` asks that server and misses it"
   answer: 3
-  why: "`dig` sends the query to a DNS server and skips `/etc/hosts`; `curl` and apps use the system resolver, which reads `/etc/hosts` first. Compare `dig` with `getent hosts` to see it."
+  why: "`dig @server` asks that DNS server and skips `/etc/hosts`; `curl` and apps use the system resolver, which reads `/etc/hosts` first. Compare it with `getent hosts`."
 ---
 
 ## Short answer
@@ -29,12 +29,12 @@ flowchart TD
   H -->|"not found"| L["Machine cache: systemd-resolved"]
   L --> R["ISP / VPC resolver"]
   R --> N["Authoritative NS (Route 53)"]
-  D["dig"] -.->|"skips /etc/hosts"| L
+  D["dig @8.8.8.8"] -.->|"skips /etc/hosts"| R
 ```
 
 **3 points to say:**
 
-1. `dig` ignores `/etc/hosts`; `getent hosts` does not.
+1. `dig @server` skips `/etc/hosts`; `getent hosts` reads it.
 2. Ask the authoritative server for the real record.
 3. Caches keep the old IP until the TTL ends.
 
@@ -44,7 +44,7 @@ Like asking for directions: ask the nearest person first, and if they are wrong,
 
 ```bash
 getent hosts api.example.com            # what the app sees, incl. /etc/hosts
-dig +short api.example.com              # via the configured resolver
+dig +short api.example.com              # via the configured resolver (on Ubuntu: systemd-resolved, which also reads /etc/hosts)
 dig api.example.com @ns-123.awsdns-15.com  # authoritative: the real record
 dig +trace api.example.com              # walk down from the root
 ```
@@ -66,4 +66,4 @@ dig +trace api.example.com              # walk down from the root
 
 - **Before changing an IP?** Lower the TTL to 60 seconds, wait out the old TTL, then switch.
 - **Why "failed once, works later"?** "Does not exist" answers are cached too (negative caching).
-- **Trap:** seeing `dig` correct and concluding "DNS is fine", forgetting the app reads `/etc/hosts` first.
+- **Trap:** seeing `dig @8.8.8.8` correct and concluding "DNS is fine", forgetting the app reads `/etc/hosts` first.

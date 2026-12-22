@@ -3,7 +3,7 @@ status: hidden
 title: "An S3 bucket for temporary files (pending uploads, exports): how do you keep it private, set up CORS and auto-delete after 1 day?"
 level: mid
 access: pro
-order: 1300
+order: 1330
 subtopic: aws
 tags: [aws, s3, lifecycle, cors]
 posts: []
@@ -54,13 +54,13 @@ Apply it with `aws s3api put-bucket-lifecycle-configuration --bucket my-uploads 
 Browsers only let JavaScript call S3 directly when the bucket returns CORS headers for your domain.
 
 ```json
-[ { "AllowedOrigins": ["https://app.example.com"],
-    "AllowedMethods": ["PUT", "GET"],
-    "AllowedHeaders": ["*"],
-    "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ]
+{ "CORSRules": [ { "AllowedOrigins": ["https://app.example.com"],
+  "AllowedMethods": ["PUT", "GET"],
+  "AllowedHeaders": ["*"],
+  "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ] }
 ```
 
-Apply it with `aws s3api put-bucket-cors`. For URL signing and file checks see [the presigned upload checklist](https://steelreed.com/en/interview/devops/s3-presigned-upload-security-checklist/).
+Apply it with `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. The console editor takes only the inner array. For URL signing and file checks see [the presigned upload checklist](https://steelreed.com/en/interview/devops/s3-presigned-upload-security-checklist/).
 
 ## 3. What else is easy to forget?
 

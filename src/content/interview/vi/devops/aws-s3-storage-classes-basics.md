@@ -3,7 +3,7 @@ status: hidden
 title: "S3 là gì? Chọn storage class thế nào, S3 có strongly consistent không?"
 level: junior
 access: pro
-order: 1230
+order: 1260
 subtopic: aws
 tags: [aws, s3, storage]
 related: [docker-volumes-bind-mounts]
@@ -53,6 +53,6 @@ Lifecycle rule tự chuyển class hoặc xoá object sau N ngày. IA và Glacie
 
 ## Câu hỏi nối tiếp
 
-- **Bucket có tên trùng không?** Tên bucket là duy nhất trên toàn cầu.
+- **Bucket có tên trùng không?** Trong namespace chung thì không: tên là duy nhất giữa mọi account. Còn namespace riêng theo account và Region thì tên có thêm hậu tố account và Region, người khác không lấy được.
 - **Dữ liệu bền cỡ nào?** Lưu nhiều bản qua nhiều AZ, thiết kế cho độ bền 11 số chín.
 - **Bẫy:** coi S3 như ổ đĩa, ghi nối vào file log liên tục. Mỗi lần ghi là một object mới.

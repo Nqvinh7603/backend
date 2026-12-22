@@ -2,7 +2,7 @@
 title: "Serving private files from S3: presigned URL, CloudFront signed URL/cookies or a public bucket? What fits a video course?"
 level: senior
 access: pro_only
-order: 1350
+order: 1380
 subtopic: aws
 tags: [aws, s3, cloudfront, presigned-url, cdn]
 related: [aws-s3-presigned-url-bucket-security, s3-presigned-upload-security-checklist]
@@ -49,6 +49,6 @@ An S3 presigned URL suits a few files per user; for many files or caching, put C
 
 ## Follow-up questions
 
-- **How do you revoke access?** Short expiry and re-signing per session; to block immediately, remove the key from the key group or delete the object.
+- **How do you revoke access?** Short expiry and re-signing per session; to block one file now, delete it **and invalidate** the CloudFront copy. Removing the key from the key group cuts off everyone signed with it.
 - **What about shared links?** A signed URL can bind an IP in its policy, but do not treat that as DRM.
 - **Trap:** leaving the bucket public "because CloudFront is in front", or using S3 presigned URLs for HLS and then wondering why nothing is cached.

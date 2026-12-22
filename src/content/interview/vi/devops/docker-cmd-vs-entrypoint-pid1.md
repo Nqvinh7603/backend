@@ -38,8 +38,10 @@ quiz:
 Giống gọi điện cho người nhận trực tiếp hay qua lễ tân: lễ tân (shell) nghe máy nhưng không chuyển lời "tắt máy đi" cho người trong phòng (JVM).
 
 ```dockerfile
-ENTRYPOINT java -jar app.jar           # dạng shell: /bin/sh -c ..., sh là PID 1
-ENTRYPOINT ["java", "-jar", "app.jar"]  # dạng exec: java là PID 1
+# dạng shell: /bin/sh -c ..., sh là PID 1
+ENTRYPOINT java -jar app.jar
+# dạng exec: java là PID 1 (viết comment cùng dòng là thành dạng shell)
+ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
 ## 2. Không nhận SIGTERM thì hỏng gì?

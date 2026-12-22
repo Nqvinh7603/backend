@@ -50,7 +50,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- cột seria
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14 trở xuống: ai cũng tạo bảng được
 ```
 
-Dòng cuối để bảng Flyway tạo sau này cũng tự cấp quyền cho app.
+`ALTER DEFAULT PRIVILEGES` để bảng Flyway tạo sau này (bằng user `migrator`) cũng tự cấp quyền cho app.
 
 ## 2. MySQL khác gì?
 

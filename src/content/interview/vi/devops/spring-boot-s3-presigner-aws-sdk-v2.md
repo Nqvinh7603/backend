@@ -3,7 +3,7 @@ status: hidden
 title: "Tạo presigned URL trong Spring Boot bằng AWS SDK v2 thế nào? Vì sao hạn URL bị cắt ngắn khi ký bằng IAM role?"
 level: mid
 access: pro
-order: 1310
+order: 1340
 subtopic: aws
 tags: [aws, s3, presigned-url, spring-boot, sdk-v2]
 related: [aws-iam-role-for-ec2-no-access-keys, s3-direct-upload-presigned-put-flow]

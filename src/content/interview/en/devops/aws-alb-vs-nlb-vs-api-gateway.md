@@ -27,7 +27,7 @@ An **ALB** balances HTTP at layer 7 (reads path and host). An **NLB** forwards T
 |---|---|---|---|
 | Layer | 7, HTTP | 4, TCP/UDP | API, HTTP |
 | Static IP | no | yes, Elastic IP | no |
-| Timeout | idle 60 s, tunable | idle 350 s, tunable | 29–30 s |
+| Timeout | idle 60 s, tunable | idle 350 s, tunable for TCP | 29–30 s |
 | Cost | hourly + load | hourly + load | per request |
 
 **3 points to say:**
@@ -57,5 +57,5 @@ Yes: CloudFront → ALB, or NLB → ALB when you need both a static IP and HTTP 
 ## Follow-up questions
 
 - **Which supports WebSocket?** ALB and API Gateway (WebSocket API) both do; long-lived connections usually fit ALB better.
-- **How do health checks differ?** ALB checks an HTTP path; an NLB can check only that the TCP port is open.
+- **How do health checks differ?** ALB checks an HTTP path; an NLB checks TCP by default (port open) and can also use HTTP or HTTPS.
 - **Trap:** routing large file uploads through API Gateway and hitting the 10 MB payload limit.

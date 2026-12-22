@@ -3,7 +3,7 @@ status: hidden
 title: "Bucket S3 cho file tạm (upload chờ xử lý, file export): giữ private, cấu hình CORS và tự xoá sau 1 ngày thế nào?"
 level: mid
 access: pro
-order: 1300
+order: 1330
 subtopic: aws
 tags: [aws, s3, lifecycle, cors]
 posts: []
@@ -54,13 +54,13 @@ Giống tủ đồ thất lạc của toà nhà: quá hạn thì bảo vệ dọ
 Trình duyệt chỉ cho JavaScript gọi thẳng S3 khi bucket trả header CORS đúng domain.
 
 ```json
-[ { "AllowedOrigins": ["https://app.example.com"],
-    "AllowedMethods": ["PUT", "GET"],
-    "AllowedHeaders": ["*"],
-    "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ]
+{ "CORSRules": [ { "AllowedOrigins": ["https://app.example.com"],
+  "AllowedMethods": ["PUT", "GET"],
+  "AllowedHeaders": ["*"],
+  "ExposeHeaders": ["ETag"], "MaxAgeSeconds": 3000 } ] }
 ```
 
-Áp bằng `aws s3api put-bucket-cors`. Phần ký URL và kiểm file xem [checklist upload presigned](https://steelreed.com/interview/devops/s3-presigned-upload-security-checklist/).
+Áp bằng `aws s3api put-bucket-cors --bucket my-uploads --cors-configuration file://cors.json`. Dán trên console thì chỉ dán mảng bên trong. Phần ký URL và kiểm file xem [checklist upload presigned](https://steelreed.com/interview/devops/s3-presigned-upload-security-checklist/).
 
 ## 3. Còn gì hay quên?
 
