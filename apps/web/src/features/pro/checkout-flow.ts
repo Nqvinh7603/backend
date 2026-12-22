@@ -35,7 +35,9 @@ export function hasActivePro(entitlement: ProStatus["entitlement"], now = Date.n
 
 // Người đang có Pro còn hạn tự bấm nút tạo mã (gia hạn hay lên Max), trừ khi link ?plan= đã chọn gói hộ hoặc có Pro trọn đời
 // (chỉ mua được Max).
-export function needsManualCreate(status: Partial<Pick<ProStatus, "entitlement" | "lifetime">>, requested: boolean, now = Date.now()) {
+export function needsManualCreate(status: Partial<Pick<ProStatus, "entitlement" | "lifetime">>, requested: boolean, now = Date.now(), fromGift = false) {
+  // Vào bằng link quà (?gift=, 22/12/2026): người ta tới nhận Pro miễn phí. Tự tạo đơn thì họ bị nhắc trả tiền và bảng đơn đầy đơn ảo.
+  if (fromGift && !requested) return true;
   return hasActivePro(status.entitlement, now) && status.lifetime !== true && !requested;
 }
 
@@ -48,9 +50,9 @@ export function payView({ hasOpenOrder, isExpired, willAutoCreate, hasTried, isB
   return willAutoCreate && !hasError && (isBusy || !hasTried) ? "loading" : "ready";
 }
 
-export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> & Partial<Pick<ProStatus, "entitlement">>, plan: string | undefined, isVoucherPending = false, requested = false, now = Date.now()) {
+export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> & Partial<Pick<ProStatus, "entitlement">>, plan: string | undefined, isVoucherPending = false, requested = false, now = Date.now(), fromGift = false) {
   const picked = status.plans.find((item) => item.code === plan);
-  return !isVoucherPending && !needsManualCreate(status, requested, now) && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
+  return !isVoucherPending && !needsManualCreate(status, requested, now, fromGift) && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
 }
 
 // Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động
