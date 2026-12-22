@@ -19,7 +19,7 @@ const throwing = {
 };
 
 describe("isHiddenRoute: Otto never covers checkout, admin, exams or the mock interview", () => {
-  it.each(["/admin", "/admin/content/feedback/", "/pro/", "/me/pro/", "/level-test/exam/", "/level-test/q/12/", "/interview/mock/", "/interview/ai/", "/login/"])("Given %s, Then hidden", (path) => {
+  it.each(["/admin", "/admin/content/feedback/", "/pro/", "/me/pro/", "/level-test/exam/", "/level-test/q/12/", "/interview/mock/", "/interview/ai/", "/night-shift/", "/login/"])("Given %s, Then hidden", (path) => {
     expect(isHiddenRoute(path)).toBe(true);
   });
 
