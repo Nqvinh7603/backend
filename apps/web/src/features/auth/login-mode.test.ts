@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authMode, authModeHref } from "./login-mode";
+import { authMode, authModeHref, giftInNext } from "./login-mode";
 
 describe("authMode", () => {
   it("Given a guest sent from a locked page (?next=), Then sign-up is the default", () => {
@@ -33,5 +33,23 @@ describe("authModeHref", () => {
 
   it("Drops an unsafe next", () => {
     expect(authModeHref("/en/login/", "signup", "//evil.com")).toBe("/en/login/?mode=signup");
+  });
+});
+
+describe("giftInNext", () => {
+  it("Given a gift link from a post, Then the clean code is read from next", () => {
+    expect(giftInNext("/me/pro/?gift=TESTGIUM&ref=threads")).toBe("TESTGIUM");
+    expect(giftInNext("/en/me/pro/?gift=testgium")).toBe("TESTGIUM");
+  });
+
+  it("Given no gift, another page or a broken code, Then there is no gift", () => {
+    expect(giftInNext(undefined)).toBeNull();
+    expect(giftInNext("/me/pro/?voucher=NOEL69K")).toBeNull();
+    expect(giftInNext("/roadmap/?gift=TESTGIUM")).toBeNull();
+    expect(giftInNext("/me/pro/?gift=a")).toBeNull();
+  });
+
+  it("Given an unsafe next, Then there is no gift", () => {
+    expect(giftInNext("//evil.com/me/pro/?gift=TESTGIUM")).toBeNull();
   });
 });
