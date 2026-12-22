@@ -229,6 +229,38 @@ class GiftCodeTest extends ProSupport {
 				member.id())).isEqualTo(1);
 	}
 
+	/**
+	 * Given two reserved codes for new members, when the first one opens, then the second closes, gives its slot back
+	 * and says why; a member who pays while learning still gets their gift.
+	 */
+	@Test
+	void givenNewMembersOnlyReserved_whenTheMemberGotAnotherGiftMeanwhile_thenOnlyOneOpens_butPayingKeepsIt()
+			throws Exception {
+		String first = gift("\"maxRedemptions\":5,\"days\":7,\"unlockAfterCards\":1");
+		String second = gift("\"maxRedemptions\":5,\"days\":7,\"unlockAfterCards\":1");
+		AppUser member = existingUser();
+		redeem(member, first).andExpect(jsonPath("$.status").value("reserved"));
+		redeem(member, second).andExpect(jsonPath("$.status").value("reserved"));
+		questionRead(member, "java/q1", Instant.now().plusSeconds(1));
+
+		redeem(member, first).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("unlocked"));
+		redeem(member, second).andExpect(status().isUnprocessableEntity())
+			.andExpect(jsonPath("$.error").value("gift_new_members_only"));
+		getAs(member, "/api/pro/gift").andExpect(jsonPath("$.status").value("expired"))
+			.andExpect(jsonPath("$.closedEarly").value(true));
+		redeem(member, second).andExpect(jsonPath("$.error").value("gift_new_members_only"));
+		assertThat(giftGrants(member)).isEqualTo(1);
+		assertThat(slotsTaken(second)).isZero();
+
+		AppUser buyer = existingUser();
+		redeem(buyer, first).andExpect(jsonPath("$.status").value("reserved"));
+		tx.executeWithoutResult(s -> entitlements.grant(buyer.id(), EntitlementSource.PAYMENT, Instant.now(),
+				Instant.now().plus(Duration.ofDays(90)), null, "paid", null));
+		questionRead(buyer, "java/q1", Instant.now().plusSeconds(1));
+		redeem(buyer, first).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("unlocked"));
+		assertThat(giftGrants(buyer)).isEqualTo(1);
+	}
+
 	// --- concurrency ------------------------------------------------------------------------------------------
 
 	@Test
@@ -362,6 +394,11 @@ class GiftCodeTest extends ProSupport {
 		postJson(admin, "/api/admin/pro/gifts", "{\"code\":\"" + code + "\"," + fields + "}")
 			.andExpect(status().isCreated());
 		return code;
+	}
+
+	private int giftGrants(AppUser member) {
+		return jdbc.queryForObject("select count(*) from entitlement where user_id = ? and source = 'GIFT'",
+				Integer.class, member.id());
 	}
 
 	private Instant redeemedAt(String code, AppUser member) {

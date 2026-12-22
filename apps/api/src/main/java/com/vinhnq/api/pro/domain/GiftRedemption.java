@@ -8,7 +8,12 @@ import java.time.Instant;
  */
 public record GiftRedemption(long id, long codeId, String code, String campaign, int days, int unlockAfterCards,
 		long userId, Status status, Instant redeemedAt, Instant holdUntil,
-		Instant unlockedAt, Instant proUntil, Instant expiredAt, PlanTier tier) {
+		Instant unlockedAt, Instant proUntil, Instant expiredAt, PlanTier tier, boolean newMembersOnly) {
+
+	/** Closed before its hold ran out: the member got Pro another way first (a code for new members only). */
+	public boolean closedEarly() {
+		return status == Status.EXPIRED && expiredAt != null && expiredAt.isBefore(holdUntil);
+	}
 
 	public enum Status {
 

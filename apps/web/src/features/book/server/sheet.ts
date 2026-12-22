@@ -3,6 +3,9 @@
 // cuối trang ba hộp Ghi nhớ / Điểm phỏng vấn / Lỗi thường gặp. Dựng từ Markdown gốc, không cần viết thêm.
 // buildSheet trả Markdown thô (hàm thuần); trang render ra HTML bằng renderSheet (book.ts).
 
+import { cutTeaser } from "@/features/posts/paywall";
+import type { Access } from "@/features/content/status";
+
 export type SheetSection = { title: string; lead?: string; visual?: string };
 export type SheetQuestion = { question: string; answer?: string };
 export type Sheet = { sections: SheetSection[]; remember: string[]; interview: SheetQuestion[]; pitfalls: string[] };
@@ -192,4 +195,9 @@ export function escapeMarkdown(text: string) {
 
 export function isEmptySheet(sheet: Sheet) {
   return sheet.sections.length + sheet.remember.length + sheet.interview.length + sheet.pitfalls.length === 0;
+}
+
+// Sách mở cho mọi người, nên bài Pro chỉ góp phần đầu mà ai cũng đọc được ở trang bài.
+export function publicSheet(post: { body: string; access: Access }): Sheet {
+  return buildSheet(post.access === "free" ? post.body : cutTeaser(post.body, post.access).teaser);
 }
