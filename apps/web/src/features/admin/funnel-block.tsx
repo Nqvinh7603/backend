@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vietnamDate } from "@/features/pro/protected-answer";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { activationLines, communityLine, exitReasonLines, funnelLines, levelTestLines, quickTestLines, shareLines, type ExitReasonKey, type ExitReasonLine, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep, type QuickTestLine, type QuickTestStep, type ShareLine, type ShareStep } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, levelTestLines, nightShiftLines, quickTestLines, shareLines, type ExitReasonKey, type ExitReasonLine, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type LevelTestStep, type NightShiftLine, type NightShiftStep, type QuickTestLine, type QuickTestStep, type ShareLine, type ShareStep } from "./funnel";
 import { LoadError } from "./list-states";
 import { pageHref } from "./sections";
 import { useResource } from "./use-resource";
@@ -37,6 +37,8 @@ const TEXT = {
     shares: "Thẻ kết quả (/s/)",
     quickTest: "Thử nhanh 8 câu (khách)",
     quickTestSteps: { quick_test_started: "Trả lời câu đầu", quick_test_finished: "Làm xong", quick_test_shared: "Bấm chia sẻ" } satisfies Record<QuickTestStep, string>,
+    nightShift: "Ca trực đêm Noel (khách)",
+    nightShiftSteps: { night_shift_started: "Quyết PR đầu tiên", night_shift_finished: "Hết ca", night_shift_shared: "Bấm chia sẻ" } satisfies Record<NightShiftStep, string>,
     exitReasons: "Vì sao rời trang thanh toán (sau khi thấy QR)",
     exitReasonLabels: { expensive: "Đắt", not_now: "Chưa cần ngay", no_trust: "Chưa tin", payment_error: "Lỗi thanh toán", other: "Khác" } satisfies Record<ExitReasonKey, string>,
     shareSteps: { share_created: "Tạo thẻ kết quả", share_viewed: "Lượt mở thẻ" } satisfies Record<ShareStep, string>,
@@ -80,6 +82,8 @@ const TEXT = {
     shares: "Result cards (/s/)",
     quickTest: "Quick 8-question check (guests)",
     quickTestSteps: { quick_test_started: "Answered the first question", quick_test_finished: "Finished", quick_test_shared: "Used the share button" } satisfies Record<QuickTestStep, string>,
+    nightShift: "Christmas Eve on call (guests)",
+    nightShiftSteps: { night_shift_started: "Decided the first PR", night_shift_finished: "Finished the shift", night_shift_shared: "Used the share button" } satisfies Record<NightShiftStep, string>,
     exitReasons: "Why people left checkout (after seeing the QR)",
     exitReasonLabels: { expensive: "Too expensive", not_now: "Not needed yet", no_trust: "Not sure I trust it", payment_error: "Payment problem", other: "Something else" } satisfies Record<ExitReasonKey, string>,
     shareSteps: { share_created: "Created a result card", share_viewed: "Card opened" } satisfies Record<ShareStep, string>,
@@ -110,6 +114,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   const levelTest = funnel.data ? levelTestLines(funnel.data, vietnamDate()) : null;
   const activation = funnel.data ? activationLines(funnel.data, vietnamDate()) : null;
   const quickTest = funnel.data ? quickTestLines(funnel.data, vietnamDate()) : null;
+  const nightShift = funnel.data ? nightShiftLines(funnel.data, vietnamDate()) : null;
   const shares = funnel.data ? shareLines(funnel.data, vietnamDate()) : null;
   const exitReasons = funnel.data ? exitReasonLines(funnel.data) : null;
 
@@ -196,6 +201,19 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
                 </ol>
               </div>
             )}
+            {/* Trò chơi Ca trực đêm Noel (khách): quyết PR đầu tiên → hết ca → chia sẻ. */}
+            {nightShift && (
+              <div className="border-t border-border">
+                <p className="px-5 pt-3 text-caption font-semibold text-muted-foreground">{text.nightShift}</p>
+                <ol className="divide-y divide-border">
+                  {nightShift.map((line) => (
+                    <li key={line.event}>
+                      <LineRow line={line} label={text.nightShiftSteps[line.event]} text={text} number={number} />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             {/* Thẻ kết quả /s/: tạo thẻ → lượt mở, % lượt mở so với số người tạo. */}
             {shares && (
               <div className="border-t border-border">
@@ -232,7 +250,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   );
 }
 
-function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine | ActivationLine | LevelTestLine | QuickTestLine | ShareLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
+function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine | ActivationLine | LevelTestLine | NightShiftLine | QuickTestLine | ShareLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
   const rate7 = "rate7" in line ? line.rate7 : null;
   const rate30 = "rate30" in line ? line.rate30 : null;
   return (

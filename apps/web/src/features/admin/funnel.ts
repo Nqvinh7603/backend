@@ -85,10 +85,24 @@ export type QuickTestStep = (typeof QUICK_TEST_STEPS)[number];
 export type QuickTestLine = Omit<FunnelLine, "event"> & { event: QuickTestStep };
 
 export function quickTestLines(report: FunnelReport, today: string): QuickTestLine[] {
+  return stepLines(QUICK_TEST_STEPS, report, today);
+}
+
+// Trò chơi Ca trực đêm Noel (24/12/2026), cùng endpoint và cách đếm: quyết PR đầu tiên → hết ca → bấm chia sẻ.
+export const NIGHT_SHIFT_STEPS = ["night_shift_started", "night_shift_finished", "night_shift_shared"] as const;
+export type NightShiftStep = (typeof NIGHT_SHIFT_STEPS)[number];
+export type NightShiftLine = Omit<FunnelLine, "event"> & { event: NightShiftStep };
+
+export function nightShiftLines(report: FunnelReport, today: string): NightShiftLine[] {
+  return stepLines(NIGHT_SHIFT_STEPS, report, today);
+}
+
+// Mỗi bước kèm % so với bước ngay trên (bước đầu: không có).
+function stepLines<T extends string>(steps: readonly T[], report: FunnelReport, today: string): (Omit<FunnelLine, "event"> & { event: T })[] {
   const days = lastDays(today);
-  return QUICK_TEST_STEPS.map((event, index) => {
+  return steps.map((event, index) => {
     const line = counts(report, event, days);
-    const previous = index > 0 ? report.steps.find((item) => item.event === QUICK_TEST_STEPS[index - 1]) : undefined;
+    const previous = index > 0 ? report.steps.find((item) => item.event === steps[index - 1]) : undefined;
     return { event, ...line, rate7: index > 0 ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: index > 0 ? rate(line.last30, previous?.last30 ?? 0) : null };
   });
 }
