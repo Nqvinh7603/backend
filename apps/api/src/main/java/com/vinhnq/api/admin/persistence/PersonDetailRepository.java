@@ -124,19 +124,19 @@ public class PersonDetailRepository {
 			.orElse(null);
 	}
 
-	/** Learned / due interview cards and live saved marks of the synced Store (one row by primary key). */
-	public int[] progressCounts(long userId, long nowMillis) {
+	/** Learned interview cards, those due before {@code dueBefore}, and live saved marks of the synced Store (one row by primary key). */
+	public int[] progressCounts(long userId, long dueBefore) {
 		String cards = object("up.data->'cards'");
 		String saved = object("up.data->'saved'");
 		String sql = "select (select count(*) from jsonb_each(" + cards + ") c where c.key like 'kb-%') as learned,"
 				+ " (select count(*) from jsonb_each(" + cards + ") c where c.key like 'kb-%' and "
-				+ number("c.value->'due'") + " <= :now) as due,"
+				+ number("c.value->'due'") + " < :dueBefore) as due,"
 				+ " (select count(*) from jsonb_each(" + saved + ") s where jsonb_typeof(s.value) = 'object'"
 				+ " and s.value->'off' is null) as saved"
 				+ " from user_progress up where up.user_id = :id";
 		return jdbc.sql(sql)
 			.param("id", userId)
-			.param("now", nowMillis)
+			.param("dueBefore", dueBefore)
 			.query((rs, n) -> new int[] { rs.getInt("learned"), rs.getInt("due"), rs.getInt("saved") })
 			.optional()
 			.orElse(new int[] { 0, 0, 0 });

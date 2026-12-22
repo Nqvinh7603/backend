@@ -35,7 +35,7 @@ const strings = {
     github: "Tiếp tục với GitHub",
     locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập.",
     giftLogin: (code: string) => `Link của bạn có mã tặng Pro ${code}. Đăng nhập xong, bấm “Dùng mã” ở trang Pro.`,
-    terms: "Tài khoản chỉ dùng để đăng nhập và lưu tiến độ học của bạn.",
+    terms: "Tài khoản dùng để đăng nhập và lưu tiến độ học của bạn.",
     results: {
       invalid: "Email hoặc mật khẩu không đúng.",
       unverifiedTitle: "Email này chưa được xác nhận",
@@ -119,7 +119,7 @@ const strings = {
     github: "Continue with GitHub",
     locked: "This part is for members. Sign in free to unlock the roadmap, interview practice, simulations and exercises.",
     giftLogin: (code: string) => `Your link has a Pro gift code, ${code}. Sign in, then press “Apply” on the Pro page.`,
-    terms: "Your account is only used to sign you in and save your progress.",
+    terms: "Your account signs you in and saves your progress.",
     results: {
       invalid: "Wrong email or password.",
       unverifiedTitle: "This email isn't confirmed yet",

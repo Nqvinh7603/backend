@@ -2,10 +2,16 @@ package com.vinhnq.api.mail.application;
 
 import com.vinhnq.api.mail.domain.OutboxMail;
 import com.vinhnq.api.mail.domain.RetryPolicy;
+import com.vinhnq.api.mail.domain.BulkQuota;
 import com.vinhnq.api.mail.persistence.MailOutboxRepository;
+import com.vinhnq.api.mail.persistence.MemberMailDayRepository;
+import com.vinhnq.api.shared.domain.VnDay;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +36,14 @@ public class OutboxDispatcher {
 	/** The bulk cap counts sends in a rolling window, like Gmail's own daily limit. */
 	static final Duration BULK_WINDOW = Duration.ofHours(24);
 
+	/** When a campaign mail postponed by the one-a-day rule may go out, Vietnam time. */
+	static final LocalTime MORNING = LocalTime.of(8, 0);
+
 	private final MailOutboxRepository outbox;
+
+	private final MemberMailDayRepository days;
+
+	private final MailQuota quota;
 
 	private final MailTransport transport;
 
@@ -41,29 +54,61 @@ public class OutboxDispatcher {
 	}
 
 	/**
-	 * Transactional mail first; the rest of the batch goes to bulk mail while the rolling 24-hour count of sent
-	 * bulk mail is under the cap. Bulk rows over the cap simply stay PENDING (no attempt is spent) and go out once
-	 * older sends leave the window, so a campaign larger than the cap finishes over several days.
+	 * Transactional mail first; the rest of the batch goes to bulk mail while {@link BulkQuota#remaining()} has room.
+	 * Bulk rows over the cap simply stay PENDING (no attempt is spent) and go out once older sends leave the window, so
+	 * a campaign larger than the cap finishes over several days.
 	 *
-	 * @return number of rows processed (sent or rescheduled)
+	 * @return number of rows processed (sent, rescheduled, postponed or dropped)
 	 */
 	@Transactional
 	public int deliverDue() {
+		return deliverDue(Instant.now());
+	}
+
+	@Transactional
+	public int deliverDue(Instant now) {
 		int batch = properties.batchSize();
 		List<OutboxMail> due = new ArrayList<>(outbox.claimDue(batch));
+		int handled = due.size();
 		int room = batch - due.size();
 		if (room > 0) {
-			long allowance = properties.bulkDailyCap()
-					- outbox.countBulkSentSince(Instant.now().minus(BULK_WINDOW));
-			due.addAll(outbox.claimDueBulk((int) Math.min(room, Math.max(0, allowance))));
+			List<OutboxMail> bulk = outbox.claimDueBulk((int) Math.min(room, quota.at(now).remaining()));
+			handled += bulk.size();
+			// Every day row is taken before the first SMTP call: a conflict that aborts the transaction sends nothing twice.
+			bulk.stream()
+				.sorted(Comparator.comparing(OutboxMail::userId, Comparator.nullsFirst(Comparator.naturalOrder())))
+				.filter(mail -> admit(mail, now))
+				.forEach(due::add);
 		}
 		due.forEach(this::deliver);
-		return due.size();
+		return handled;
+	}
+
+	/**
+	 * Whether a campaign mail may go out now. The member said no since it was queued: dropped. They already had a study or
+	 * marketing mail today: postponed to {@link #MORNING} tomorrow (never the middle of the night).
+	 */
+	private boolean admit(OutboxMail mail, Instant now) {
+		if (mail.userId() == null) {
+			return true;
+		}
+		if (!days.accepts(mail.userId(), mail.message().kind())) {
+			outbox.delete(mail.id());
+			return false;
+		}
+		LocalDate today = VnDay.of(now);
+		if (!days.claim(mail.userId(), today, mail.message().kind(), mail.id(), now)) {
+			outbox.postpone(mail.id(), today.plusDays(1).atTime(MORNING).atZone(VnDay.ZONE).toInstant());
+			return false;
+		}
+		return true;
 	}
 
 	@Transactional
 	public int purgeFinished() {
-		return outbox.deleteFinishedBefore(Instant.now().minus(RETENTION));
+		Instant before = Instant.now().minus(RETENTION);
+		days.purgeBefore(before);
+		return outbox.deleteFinishedBefore(before);
 	}
 
 	private void deliver(OutboxMail mail) {

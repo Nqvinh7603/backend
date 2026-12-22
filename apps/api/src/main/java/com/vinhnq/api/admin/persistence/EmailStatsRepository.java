@@ -42,18 +42,6 @@ public class EmailStatsRepository {
 			.single();
 	}
 
-	/** What the bulk daily cap counts: newsletter mails sent, re-engagement and reminders queued, since {@code since}. */
-	public long bulkUsedSince(Instant since) {
-		return jdbc.sql("""
-				select (select count(*) from mail_outbox
-				          where campaign_id is not null and status = 'SENT' and sent_at > :since)
-				     + (select count(*) from reengage_mail where sent_at > :since)
-				     + (select count(*) from review_reminder_sent where sent_at > :since)
-				     + (select count(*) from weekly_digest_sent where sent_at > :since)
-				     + (select count(*) from starter_mail_sent where sent_at > :since)
-				""").param("since", Timestamp.from(since)).query(Long.class).single();
-	}
-
 	public long pending() {
 		return jdbc.sql("select count(*) from mail_outbox where status = 'PENDING'").query(Long.class).single();
 	}

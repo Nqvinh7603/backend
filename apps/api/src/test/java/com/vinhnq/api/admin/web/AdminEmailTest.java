@@ -46,7 +46,7 @@ class AdminEmailTest extends IntegrationTestSupport {
 
 			assertThat(quota.today()).isEqualTo(new EmailOverview.Usage(1, 1));
 			assertThat(quota.month()).isEqualTo(new EmailOverview.Usage(2, 2));
-			assertThat(quota.dailyLimit()).isEqualTo(100);
+			assertThat(quota.dailyLimit()).isEqualTo(100_000); // application-test.yml
 			assertThat(quota.monthlyLimit()).isEqualTo(3000);
 		}
 		finally {

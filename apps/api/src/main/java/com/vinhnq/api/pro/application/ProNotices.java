@@ -9,7 +9,6 @@ import com.vinhnq.api.pro.persistence.EntitlementRepository;
 import com.vinhnq.api.pro.persistence.PaymentRepository;
 import com.vinhnq.api.pro.persistence.ViewRepository;
 import com.vinhnq.api.user.application.UserService;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import lombok.AccessLevel;
@@ -17,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Scheduled mail: the hourly admin digest and "Pro ends in 7 days" notices. */
+/** Scheduled mail: the hourly admin digest and "Pro ends soon" notices. */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProNotices {
@@ -56,20 +55,24 @@ public class ProNotices {
 	}
 
 	/**
-	 * Tells holders whose Pro period ends within 7 days, once per entitlement; skipped when a later grant
-	 * continues the period (the user does not actually lose Pro then).
+	 * Tells holders whose Pro period ends soon ({@link EntitlementRepository#endingSoon}), once per entitlement; skipped
+	 * when a later grant continues the period (the user does not actually lose Pro then).
 	 * @return mails queued
 	 */
 	@Transactional
 	public int sendExpiring() {
+		return sendExpiring(Instant.now());
+	}
+
+	@Transactional
+	public int sendExpiring(Instant now) {
 		// Switched off on the admin Email screen: nothing is marked notified, so switching it back on still reaches
-		// everyone whose Pro ends within the next 7 days.
+		// everyone whose Pro has not ended by then.
 		if (!automations.isEnabled(MailAutomation.PRO_EXPIRING)) {
 			return 0;
 		}
-		Instant now = Instant.now();
 		int sent = 0;
-		for (Entitlement e : entitlements.expiringBetween(now, now.plus(Duration.ofDays(7)), BATCH)) {
+		for (Entitlement e : entitlements.endingSoon(now, BATCH)) {
 			if (!entitlements.markNotified(e.id(), now)) {
 				continue;
 			}

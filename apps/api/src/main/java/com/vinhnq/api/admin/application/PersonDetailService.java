@@ -5,6 +5,7 @@ import com.vinhnq.api.admin.domain.PersonDetail.Account;
 import com.vinhnq.api.admin.persistence.PersonDetailRepository;
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.shared.domain.VnDay;
 import java.time.Clock;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -32,7 +33,7 @@ public class PersonDetailService {
 	@Transactional
 	public PersonDetail view(long actorId, long userId, String lang) {
 		Account account = detail.account(userId).orElseThrow(() -> new NotFoundException("User not found"));
-		int[] progress = detail.progressCounts(userId, clock.millis());
+		int[] progress = detail.progressCounts(userId, VnDay.dueBefore(clock.instant()));
 		PersonDetail result = new PersonDetail(account, detail.onboarding(userId),
 				new PersonDetail.Interview(progress[0], progress[1], detail.recentViews(userId, lang)),
 				detail.code(userId), detail.trial(userId),

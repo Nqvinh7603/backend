@@ -303,6 +303,8 @@ class NewsletterTest extends IntegrationTestSupport {
 
 	/** Pretends {@code cap - left} bulk mails went out in the last hour; returns the filler campaign id. */
 	private long fillBulkQuotaLeaving(int left) {
+		jdbc.update("update member_mail_day set claimed_at = '2000-01-01'");
+		com.vinhnq.api.mail.domain.BulkQuota quota = mail.bulkQuota(java.time.Instant.now());
 		Long sent = jdbc.queryForObject("""
 				select count(*) from mail_outbox
 				where campaign_id is not null and status = 'SENT' and sent_at > now() - interval '24 hours'""",
@@ -313,7 +315,7 @@ class NewsletterTest extends IntegrationTestSupport {
 		jdbc.update("""
 				insert into mail_outbox (kind, recipient, subject, html_body, text_body, status, sent_at, campaign_id)
 				select 'new_post', 'filler@example.com', 's', 'h', 't', 'SENT', now() - interval '1 hour', ?
-				from generate_series(1, ?)""", campaignId, 400 - sent - left);
+				from generate_series(1, ?)""", campaignId, quota.dailyCap() - quota.studyReserve() - sent - left);
 		jdbc.update("update mail_campaign set finished_at = now(), sent_count = 0, failed_count = 0 where id = ?",
 				campaignId);
 		return campaignId;

@@ -8,9 +8,6 @@ import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.ReengageMail;
 import com.vinhnq.api.newsletter.domain.ReengageSent;
 import com.vinhnq.api.newsletter.persistence.ReengageRepository;
-import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
-import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
-import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.pro.application.ProTrialProperties;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.Duration;
@@ -23,11 +20,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * One email, ever, to a verified member without Pro who consented to marketing mail, signed up and then went quiet for
- * {@link ReengageProperties#inactiveDays()} days: one interview question as the hook (linked with
+ * One email, ever, to a member without Pro who did not opt out, signed up in the last {@link #RECENT} and then went
+ * quiet for {@link ReengageProperties#inactiveDays()} days: one interview question as the hook (linked with
  * {@code ?ref=email-reengage}, so visits show up in the acquisition sources), the first onboarding step not done yet,
  * and the daily Pro trial. Queued only inside the Vietnam send window, at most {@code hourlyCap} in any rolling hour
- * and never beyond what is left of the bulk daily cap.
+ * and {@code dailyCap} in 24 hours, never beyond what is left of the bulk daily cap. Older accounts are never picked, so
+ * widening the audience (22/12/2026: everyone who did not opt out) does not mail the whole back catalogue.
  */
 @Slf4j
 @Service
@@ -39,6 +37,8 @@ public class ReengageService {
 	public static final String QUESTION = "transactions/transactional-self-invocation-rollback-rules";
 
 	public static final String REF = "email-reengage";
+
+	static final Duration RECENT = Duration.ofDays(14);
 
 	/** marketing_send kind; counts toward the monthly marketing cap. */
 	static final String KIND = "reengage";
@@ -55,12 +55,6 @@ public class ReengageService {
 
 	private final MailAutomations automations;
 
-	private final ReviewReminderRepository reminders;
-
-	private final WeeklyDigestRepository digests;
-
-	private final StarterMailRepository starters;
-
 	private final ProTrialProperties trial;
 
 	private final ApplicationEventPublisher events;
@@ -69,17 +63,14 @@ public class ReengageService {
 
 	ReengageService(ReengageRepository repository, MailService mail, MailComposer composer, NewsletterService newsletter,
 			ReengageProperties properties, ProTrialProperties trial, ApplicationEventPublisher events,
-			MailAutomations automations, ReviewReminderRepository reminders, WeeklyDigestRepository digests,
-			AppProperties app, StarterMailRepository starters) {
+			MailAutomations automations,
+			AppProperties app) {
 		this.repository = repository;
-		this.starters = starters;
 		this.mail = mail;
 		this.composer = composer;
 		this.newsletter = newsletter;
 		this.properties = properties;
 		this.automations = automations;
-		this.reminders = reminders;
-		this.digests = digests;
 		this.trial = trial;
 		this.events = events;
 		this.baseUrl = app.baseUrl();
@@ -100,21 +91,19 @@ public class ReengageService {
 		}
 		repository.lockSender();
 		long room = Math.min(settings.hourlyCap() - repository.sentSince(now.minus(Duration.ofHours(1))),
-				mail.bulkQuota().remaining() - repository.sentSince(now.minus(Duration.ofDays(1)))
-						- reminders.sentSince(now.minus(Duration.ofDays(1)))
-						- digests.sentSince(now.minus(Duration.ofDays(1)))
-						- starters.sentSince(now.minus(Duration.ofDays(1))));
+				Math.min(settings.dailyCap() - repository.sentSince(now.minus(Duration.ofDays(1))),
+						mail.bulkQuota(now).remaining()));
 		if (room <= 0) {
 			return 0;
 		}
 		Instant cutoff = now.minus(Duration.ofDays(settings.inactiveDays()));
 		int sent = 0;
-		for (ReengageRepository.Candidate c : repository.eligible(now, cutoff, (int) room)) {
+		for (ReengageRepository.Candidate c : repository.eligible(now, now.minus(RECENT), cutoff, (int) room)) {
 			if (!repository.claim(c.userId(), now, QUESTION, c.pendingStep())) {
 				continue;
 			}
 			MailLocale locale = MailLocale.ofTag(c.locale());
-			if (!mail.enqueueMarketing(c.userId(), KIND, null, composer.reengage(locale, c.email(),
+			if (!mail.enqueueMarketing(c.userId(), KIND, null, now, composer.reengage(locale, c.email(),
 					new ReengageMail(questionUrl(locale), c.pendingStep(), trial.answersPerDay()),
 					newsletter.unsubscribePageUrl(c.userId(), locale), newsletter.oneClickUrl(c.userId())))) {
 				repository.unclaim(c.userId());

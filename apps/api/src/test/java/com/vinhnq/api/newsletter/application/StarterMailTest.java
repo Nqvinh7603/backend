@@ -6,9 +6,10 @@ import com.vinhnq.api.FakeMailConfiguration;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.content.domain.FreeQuestion;
 import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.application.MailProperties;
 import com.vinhnq.api.mail.domain.MailAutomation;
+import com.vinhnq.api.shared.domain.VnDay;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.ConsentSource;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -19,12 +20,13 @@ import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Day-1 / Day-3 "3 câu hôm nay" mail against real Postgres: consent, skip-if-studied, one per member and mail,
+ * Day-1 / Day-3 "3 câu hôm nay" mail against real Postgres: opt-out, skip-if-studied, one retry, one per member and mail,
  * questions for the member's level without cards they already learned, the unsubscribe link, the daily window.
  */
 class StarterMailTest extends IntegrationTestSupport {
@@ -34,6 +36,9 @@ class StarterMailTest extends IntegrationTestSupport {
 
 	@Autowired
 	MailAutomations automations;
+
+	@Autowired
+	MailProperties mailProperties;
 
 	/** 12:00 Vietnam time today: inside the default 11:30–20:00 window. */
 	private final Instant now = at(LocalTime.NOON);
@@ -49,9 +54,10 @@ class StarterMailTest extends IntegrationTestSupport {
 		// Members left over from other tests already "got" both mails long ago: each test sees only its own members,
 		// and nothing counts against today's cap.
 		jdbc.update("update starter_mail_sent set sent_at = '2000-01-01'");
-		jdbc.update("update reengage_mail set sent_at = '2000-01-01'");
-		jdbc.update("update review_reminder_sent set sent_at = '2000-01-01'");
-		jdbc.update("update weekly_digest_sent set sent_at = '2000-01-01'");
+		jdbc.update("delete from starter_mail_held");
+		jdbc.update("update member_mail_day set claimed_at = '2000-01-01'");
+		// Campaign mail of other tests counts against the same daily bulk cap.
+		jdbc.update("update mail_outbox set sent_at = '2000-01-01' where campaign_id is not null and status = 'SENT'");
 		jdbc.update("""
 				insert into starter_mail_sent (user_id, mail, day, level, sent_at)
 				select id, m, '2000-01-01', 'junior', '2000-01-01' from app_user cross join (values (1), (3)) v(m)
@@ -67,7 +73,7 @@ class StarterMailTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenConsentedMemberOnDayOne_whenRun_thenOneMailWithThreeLinksForTheirLevel_andRerunSendsNothing() {
+	void givenMemberOnDayOne_whenRun_thenOneMailWithThreeLinksForTheirLevel_andRerunSendsNothing() {
 		AppUser member = newMember("vi", 1, "middle");
 
 		assertThat(starter.run(now)).isEqualTo(1);
@@ -91,10 +97,15 @@ class StarterMailTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenNoConsentOptedOutOrStudiedToday_whenRun_thenOnlyTheConsentedIdleMemberIsMailed() {
-		AppUser yes = newMember("vi", 1, "middle");
-		AppUser neverAsked = existingUser();
-		jdbc.update("update app_user set created_at = created_at - interval '1 day' where id = ?", neverAsked.id());
+	void givenMembersWithoutAnyConsent_whenRun_thenAllButTheOptedOutStudiedOrUnverifiedAreMailed() {
+		AppUser google = newMember("vi", 1, "middle");
+		AppUser github = newMember("vi", 1, "middle");
+		jdbc.update("update app_user set google_sub = null where id = ?", github.id());
+		jdbc.update("""
+				insert into user_identity (user_id, provider, provider_user_id, username, email_verified)
+				values (?, 'github', ?, 'dev', true)""", github.id(), UUID.randomUUID().toString());
+		AppUser unverified = newMember("vi", 1, "middle");
+		jdbc.update("update app_user set google_sub = null where id = ?", unverified.id());
 		AppUser optedOut = newMember("vi", 1, "middle");
 		users.setMarketingConsent(optedOut, false, null);
 		AppUser studied = newMember("vi", 1, "middle");
@@ -104,12 +115,79 @@ class StarterMailTest extends IntegrationTestSupport {
 		jdbc.update("""
 				insert into daily_challenge_done (user_id, day, kind, correct, first_correct) values (?, ?, 'quiz', true, true)
 				""", challenge.id(), Date.valueOf(today()));
-		AppUser today = newMember("vi", 0, "middle");
+		newMember("vi", 0, "middle");
+
+		assertThat(starter.run(now)).isEqualTo(2);
+		assertThat(mailed()).containsExactly(google.id(), github.id());
+	}
+
+	@Test
+	void givenMembersWhoSignedUpBeforeTheDeploy_whenRun_thenOnlyDayOneAndDayThreeAreMailed() {
+		AppUser dayOne = newMember("vi", 1, null);
+		AppUser dayThree = newMember("vi", 3, null);
+		for (int days : new int[] { 0, 2, 4, 5, 30, 200 }) {
+			newMember("vi", days, null);
+		}
+
+		assertThat(starter.run(now)).isEqualTo(2);
+
+		assertThat(mailed()).containsExactly(dayOne.id(), dayThree.id());
+	}
+
+	@Test
+	void givenSignUpJustBeforeAndAfterVietnamMidnight_whenRun_thenTheVietnamDayDecides() {
+		AppUser before = newMember("vi", 1, null);
+		jdbc.update("update app_user set created_at = ? where id = ?",
+				Timestamp.from(VnDay.startOf(today()).minusSeconds(1)), before.id());
+		AppUser after = newMember("vi", 1, null);
+		jdbc.update("update app_user set created_at = ? where id = ?", Timestamp.from(VnDay.startOf(today())), after.id());
 
 		assertThat(starter.run(now)).isEqualTo(1);
-		assertThat(mailed()).containsExactly(yes.id());
-		assertThat(today).isNotNull();
+		assertThat(mailed()).containsExactly(before.id());
+		assertThat(starter.run(now.plus(Duration.ofDays(1)))).isEqualTo(1);
+		assertThat(mailed()).containsExactly(before.id(), after.id());
 	}
+
+	@Test
+	void givenTheDailyCapIsFull_whenRunAgainTheNextDay_thenTheHeldMailGoesOnceOnly_andNeverTwoDaysLate() {
+		AppUser held = newMember("vi", 1, "middle");
+		AppUser studiedSince = newMember("vi", 1, "middle");
+		fillBulkCap();
+		assertThat(starter.run(now)).isZero();
+		assertThat(heldOn(held)).isEqualTo(today());
+		jdbc.update("insert into question_read (user_id, day, question) values (?, ?, 'java-core/x')", studiedSince.id(),
+				Date.valueOf(today()));
+
+		emptyBulkCap();
+		Instant tomorrow = now.plus(Duration.ofDays(1));
+		assertThat(starter.run(tomorrow)).isEqualTo(1);
+		assertThat(starter.run(tomorrow.plus(Duration.ofMinutes(10)))).isZero();
+		assertThat(mailed()).containsExactly(held.id());
+		assertThat(lastMailTo(held.email()).html()).contains("?ref=email-day1").contains("chỉ gửi hai email như thế này");
+
+		// Blocked on the retry day as well: that mail is given up, not carried further.
+		AppUser unlucky = newMember("vi", 1, "middle");
+		fillBulkCap();
+		starter.run(now);
+		starter.run(tomorrow);
+		emptyBulkCap();
+		starter.run(now.plus(Duration.ofDays(2)));
+		assertThat(jdbc.queryForObject("select count(*) from starter_mail_sent where user_id = ? and mail = 1",
+				Integer.class, unlucky.id())).isZero();
+	}
+
+	@Test
+	void givenACampaignMailTheSameDay_whenRun_thenTheStarterMailWaitsForTomorrow() {
+		AppUser member = newMember("vi", 3, "middle");
+		jdbc.update("insert into member_mail_day (user_id, day, kind, outbox_id, claimed_at) values (?, ?, 'offer', 1, ?)",
+				member.id(), Date.valueOf(today()), Timestamp.from(now));
+
+		assertThat(starter.run(now)).isZero();
+		assertThat(mailed()).isEmpty();
+		assertThat(starter.run(now.plus(Duration.ofDays(1)))).isEqualTo(1);
+		assertThat(lastMailTo(member.email()).subject()).isEqualTo("Thêm 3 câu cho level Middle");
+	}
+
 
 	@Test
 	void givenDayThreeMember_whenRun_thenDayThreeMail_withoutCardsAlreadyLearned_inEnglish() {
@@ -122,7 +200,7 @@ class StarterMailTest extends IntegrationTestSupport {
 		assertThat(starter.run(now)).isEqualTo(1);
 
 		FakeMailConfiguration.SentMail mail = lastMailTo(member.email());
-		assertThat(mail.subject()).isEqualTo("Day 3: 3 more questions for Middle level");
+		assertThat(mail.subject()).isEqualTo("3 more questions for Middle level");
 		assertThat(mail.html()).doesNotContain("/" + mid.getFirst() + "/")
 			.contains("/en/interview/topic-" + tag + "-1/" + mid.get(1) + "/?ref=email-day3")
 			.contains("/en/interview/topic-" + tag + "-0/" + tag + "-d/?ref=email-day3");
@@ -162,11 +240,29 @@ class StarterMailTest extends IntegrationTestSupport {
 		assertThat(StarterMailService.pick(pool, "middle", Set.of())).containsExactly(m1, j1);
 	}
 
+	private void fillBulkCap() {
+		AppUser filler = existingUser();
+		jdbc.update("update app_user set created_at = '2000-01-01' where id = ?", filler.id());
+		jdbc.update("""
+				insert into member_mail_day (user_id, day, kind, claimed_at)
+				select ?, date '2001-01-01' + g, 'starter_plan', ? from generate_series(1, ?) g
+				on conflict (user_id, day) do update set claimed_at = excluded.claimed_at""", filler.id(),
+				Timestamp.from(now.plus(Duration.ofDays(1))), mailProperties.bulkDailyCap());
+	}
+
+	@AfterEach
+	void emptyBulkCap() {
+		jdbc.update("update member_mail_day set claimed_at = '2000-01-01'");
+	}
+
+	private LocalDate heldOn(AppUser user) {
+		return jdbc.queryForObject("select day from starter_mail_held where user_id = ?", LocalDate.class, user.id());
+	}
+
 	// --- helpers --------------------------------------------------------------------------------------------
 
 	private AppUser newMember(String locale, int daysAgo, String level) {
 		AppUser user = existingUser();
-		users.setMarketingConsent(user, true, ConsentSource.SIGNUP);
 		jdbc.update("update app_user set locale = ?, created_at = ? where id = ?", locale,
 				Timestamp.from(now.minus(Duration.ofDays(daysAgo))), user.id());
 		if (level != null) {

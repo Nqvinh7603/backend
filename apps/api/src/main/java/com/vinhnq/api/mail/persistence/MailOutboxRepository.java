@@ -21,11 +21,12 @@ public class MailOutboxRepository {
 	private final MailOutboxJpaRepository jpa;
 
 	public void add(MailMessage message) {
-		insert(message, null);
+		insert(message, null, null);
 	}
 
-	public void addBulk(long campaignId, MailMessage message) {
-		insert(message, campaignId);
+	/** Study / marketing mail to a member; {@code campaignId} set = bulk, null = automated. */
+	public void addFor(long userId, Long campaignId, MailMessage message) {
+		insert(message, campaignId, userId);
 	}
 
 	/** Transactional mail only. Must run inside a transaction: the row locks keep two senders apart. */
@@ -61,9 +62,9 @@ public class MailOutboxRepository {
 		return stats;
 	}
 
-	private void insert(MailMessage message, Long campaignId) {
+	private void insert(MailMessage message, Long campaignId, Long userId) {
 		jpa.insert(message.kind(), message.to(), message.subject(), message.html(), message.text(),
-				message.listUnsubscribe(), campaignId);
+				message.listUnsubscribe(), campaignId, userId);
 	}
 
 	public void markSent(long id) {
@@ -72,6 +73,15 @@ public class MailOutboxRepository {
 
 	public void markRetry(long id, Instant nextAttemptAt, String error) {
 		jpa.markRetry(id, nextAttemptAt, truncate(error));
+	}
+
+	/** Not today: back in the queue, no attempt spent. */
+	public void postpone(long id, Instant until) {
+		jpa.postpone(id, until);
+	}
+
+	public void delete(long id) {
+		jpa.delete(id);
 	}
 
 	public void markFailed(long id, String error) {

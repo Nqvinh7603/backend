@@ -200,6 +200,12 @@ public class ContentStatusService {
 		return content.studyQuestions(now);
 	}
 
+	/** Published questions only Pro Max opens. */
+	@Transactional(readOnly = true)
+	public int maxQuestionCount(Instant now) {
+		return content.maxQuestionCount(now);
+	}
+
 	@Transactional(readOnly = true)
 	public Optional<FreeQuestion> question(String slug) {
 		return content.question(slug);

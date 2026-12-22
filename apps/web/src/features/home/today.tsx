@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { ReactNode } from "react";
 import { PostCover } from "@/features/posts/components/post-cover";
 import { postCoverSrc } from "@/features/posts/cover-src";
+import { isDue } from "@/features/progress/leitner";
 import { isQuestionCardId } from "@/features/progress/question-ids";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -28,7 +29,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
     : undefined;
 
   const schedules = Object.entries(store.cards ?? {}).filter(([id]) => isQuestionCardId(id));
-  const due = isHydrated ? schedules.filter(([, schedule]) => schedule.due <= now).length : 0;
+  const due = isHydrated ? schedules.filter(([, schedule]) => isDue(schedule, now)).length : 0;
   const unseen = Math.max(0, questionTotal - (isHydrated ? schedules.length : 0));
 
   const lab = labs.find((item) => (store.labs?.[item.slug]?.length ?? 0) < item.steps.length);

@@ -8,7 +8,6 @@ import com.vinhnq.api.FakeMailConfiguration;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.ConsentSource;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
@@ -55,6 +54,9 @@ class ReengageTest extends IntegrationTestSupport {
 				insert into reengage_mail (user_id, sent_at, question) select id, '2000-01-01', 'test' from app_user
 				on conflict (user_id) do update set sent_at = '2000-01-01'
 				""");
+		jdbc.update("update member_mail_day set claimed_at = '2000-01-01'");
+		// Campaign mail of other tests counts against the same daily bulk cap.
+		jdbc.update("update mail_outbox set sent_at = '2000-01-01' where campaign_id is not null and status = 'SENT'");
 	}
 
 	@Test
@@ -72,7 +74,7 @@ class ReengageTest extends IntegrationTestSupport {
 					+ "?ref=email-reengage")
 			.contains("A step you have not done yet: run 1 code exercise")
 			.contains("Every day you get 3 free Pro trial uses")
-			.contains("Stop new-post and reminder emails")
+			.contains("Turn off reminder, new-post and offer emails")
 			.contains("/en/unsubscribe/?token=");
 		assertThat(mail.text()).contains("?ref=email-reengage").doesNotContain("<");
 		assertThat(mail.listUnsubscribe()).startsWith("<http://localhost:3000/api/newsletter/unsubscribe?token=v1.");
@@ -185,7 +187,7 @@ class ReengageTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenUnsubscribedMembers_whenRun_thenSkippedButConsentedMembersStillGetIt() {
+	void givenUnsubscribedMembers_whenRun_thenSkippedButEveryoneElseStillGetsIt() {
 		AppUser viaLink = inactiveMember("vi");
 		users.setNotifyNewPosts(viaLink.id(), false);
 		AppUser viaSettings = inactiveMember("vi");
@@ -197,7 +199,7 @@ class ReengageTest extends IntegrationTestSupport {
 		users.updatePreferences(languageOnly, false, "en"); // a language change is not an opt-out
 		AppUser newsletterOff = inactiveMember("vi");
 		users.updatePreferences(newsletterOff, true, null);
-		users.updatePreferences(newsletterOff, false, null); // only new-post mail stops; consent stays
+		users.updatePreferences(newsletterOff, false, null); // only new-post mail stops
 
 		reengage.run(now);
 
@@ -207,20 +209,35 @@ class ReengageTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenMemberWithoutConsent_whenRun_thenNoMail() {
+	void givenMemberWhoDeclinedAPrompt_whenRun_thenNoMail_andOneNeverAskedGetsIt() {
 		AppUser neverAsked = inactiveMember("vi");
-		jdbc.update("update app_user set marketing_consent_at = null, marketing_consent_source = null where id = ?",
-				neverAsked.id());
-		AppUser dismissed = inactiveMember("vi");
-		jdbc.update("update app_user set marketing_consent_at = null, marketing_consent_source = null where id = ?",
-				dismissed.id());
-		users.dismissMarketingPrompt(users.requireById(dismissed.id()));
-		AppUser consented = inactiveMember("vi");
+		AppUser declined = inactiveMember("vi");
+		users.dismissMarketingPrompt(users.requireById(declined.id()));
 
 		reengage.run(now);
 
-		assertThat(mailed()).containsExactly(consented.id());
+		assertThat(mailed()).containsExactly(neverAsked.id());
 	}
+
+	@Test
+	void givenManyQuietMembersAfterTheDeploy_whenRunAllDay_thenOnlyRecentSignUpsWithinTheDailyCap() {
+		AppUser old = inactiveMember("vi");
+		jdbc.update("update app_user set created_at = ? where id = ?",
+				java.sql.Timestamp.from(now.minus(Duration.ofDays(14))), old.id());
+		for (int i = 0; i < 4; i++) {
+			inactiveMember("vi");
+		}
+		ReengageProperties three = new ReengageProperties(true, 3, 50, null, null, 3);
+
+		int sent = 0;
+		for (int hour = 0; hour < 10; hour++) {
+			sent += reengage.run(now.plus(Duration.ofHours(hour)), three);
+		}
+
+		assertThat(sent).isEqualTo(3);
+		assertThat(mailed()).hasSize(3).doesNotContain(old.id());
+	}
+
 
 	@Test
 	void givenMemberAtTheMonthlyMarketingCap_whenRun_thenSkippedUntilNextMonth() {
@@ -303,10 +320,9 @@ class ReengageTest extends IntegrationTestSupport {
 		}
 	}
 
-	/** A verified (Google) member who signed up 10 days ago, consented to marketing mail, and has done nothing since. */
+	/** A verified (Google) member who signed up 10 days ago, never asked for consent, and has done nothing since. */
 	private AppUser inactiveMember(String locale) {
 		AppUser user = existingUser();
-		users.setMarketingConsent(user, true, ConsentSource.PROMPT);
 		jdbc.update("update app_user set locale = ? where id = ?", locale, user.id());
 		backdate(user);
 		return users.requireById(user.id());
@@ -329,7 +345,7 @@ class ReengageTest extends IntegrationTestSupport {
 	}
 
 	private static ReengageProperties settings(boolean enabled, int hourlyCap) {
-		return new ReengageProperties(enabled, 3, hourlyCap, null, null);
+		return new ReengageProperties(enabled, 3, hourlyCap, null, null, null);
 	}
 
 	private static Instant at(LocalTime time) {

@@ -8,7 +8,7 @@ import { CheckDraw } from "@/components/ui/check-draw";
 import { Progress } from "@/components/ui/progress";
 import { TweenNumber } from "@/components/ui/tween-number";
 import { LevelMeter } from "@/features/posts/components/level-meter";
-import { BOX_DAYS, buildQueue } from "@/features/progress/leitner";
+import { BOX_DAYS, buildQueue, isDue } from "@/features/progress/leitner";
 import { dayLog, gradeCard, logActivity, streak } from "@/features/progress/store";
 import { refreshNow, useHydrated, useNow, useProgress, useSyncStatus } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
@@ -46,7 +46,7 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
       const schedule = store.cards?.[item.id];
       const pile = schedule ? list[Math.min(Math.max(schedule.box, 1), BOX_DAYS.length)] : list[0];
       pile.total++;
-      if (schedule && schedule.due <= now) pile.due++;
+      if (isDue(schedule, now)) pile.due++;
     }
     return list;
   }, [matching, store.cards, now, text]);
