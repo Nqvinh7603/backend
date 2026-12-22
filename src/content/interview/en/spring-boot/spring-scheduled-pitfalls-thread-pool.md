@@ -15,7 +15,7 @@ quiz:
     - "B is cancelled for good and never runs again"
     - "B still runs, and A is paused to free the thread"
   answer: 1
-  why: "`spring.task.scheduling.pool.size` defaults to 1, so a slow job blocks every other job. Raise the pool size or enable virtual threads so jobs do not wait on each other."
+  why: "`spring.task.scheduling.pool.size` defaults to 1, so a slow job blocks every other job. Raise the pool size so jobs do not wait on each other; virtual threads also work, except that `fixedDelay` jobs still share one thread."
 ---
 
 ## Short answer
@@ -42,7 +42,7 @@ Like one employee doing every task: while on a 5-minute report, the 1-minute tas
 
 - Raise the pool: `spring.task.scheduling.pool.size=5`.
 - Or hand heavy work to a separate executor (`@Async`).
-- Enable `spring.threads.virtual.enabled=true`: each run uses a virtual thread.
+- Enable `spring.threads.virtual.enabled=true`: each `cron` or `fixedRate` run gets a virtual thread, so a job can **overlap itself**. `fixedDelay` jobs **still share one thread**, and `pool.size` no longer applies.
 
 ## 2. What if a run is missed?
 

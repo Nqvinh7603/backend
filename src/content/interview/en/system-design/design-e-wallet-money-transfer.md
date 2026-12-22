@@ -50,8 +50,8 @@ A→B locks A then waits for B, B→A locks B then waits for A: **deadlock**. Lo
 @Transactional
 public Transfer transfer(String key, long from, long to, long amount) {
     var existing = transferRepo.findByIdempotencyKey(key);
-    if (existing.isPresent()) return existing.get();          // resend → old result
-    var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));
+    if (existing.isPresent()) return existing.get().requireSame(from, to, amount); // different content → 422
+    var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));   // Map id → Account
     if (acc.get(from).balance() < amount) throw new InsufficientFunds();
     ledger.debit(acc.get(from), amount); ledger.credit(acc.get(to), amount);
     var t = transferRepo.save(new Transfer(key, from, to, amount));
@@ -64,7 +64,7 @@ public Transfer transfer(String key, long from, long to, long amount) {
 
 ## 3. Where does idempotency live?
 
-A **unique constraint** in the DB, so the DB itself blocks two parallel requests. Same key with different content returns **422**.
+A **unique constraint** in the DB, so the DB itself blocks two parallel requests: the loser rolls back, and its retry gets the stored result. Validate first: `amount > 0`, `from != to`. Same key with different content returns **422**.
 
 ## Follow-up questions
 

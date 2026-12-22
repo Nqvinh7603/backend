@@ -53,9 +53,9 @@ Every `RUN` and `COPY` creates a read-only **layer**. Change one and every later
 The build stage has the JDK and Maven; the run stage has only the **JRE** and the jar split by `extract --layers`. A code edit pushes a 4 KB `application` layer, not 21 MB of dependencies.
 
 ```dockerfile
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 # ... mvnw package + extract --layers
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/application/ ./
 USER app
@@ -68,8 +68,8 @@ The base image sets the size, how many vulnerabilities you patch, and how you de
 
 | Base image | Size | Watch out |
 | --- | --- | --- |
-| `21-jre` | 116 MB | glibc, the safe default |
-| `21-jre-alpine` | 74 MB | musl: native library, DNS issues |
+| `25-jre` | 117 MB | glibc, the safe default |
+| `25-jre-alpine` | 78 MB | musl: native library, DNS issues |
 | distroless | Close to Alpine | glibc, no shell |
 
 ### JVM memory in a container
@@ -81,7 +81,7 @@ The JVM reads the cgroup limit and uses 25% for heap by default. Set **`MaxRAMPe
 - `-Xmx` equal to the limit: the pod restarts in cycles
 
 ### Shutting down cleanly on deploy
-Docker and Kubernetes send **SIGTERM** to PID 1, wait, then SIGKILL. Use the **exec** form of `ENTRYPOINT` so Java is PID 1, and enable `server.shutdown=graceful`.
+Docker and Kubernetes send **SIGTERM** to PID 1, wait, then SIGKILL. Use the **exec** form of `ENTRYPOINT` so Java is PID 1; Spring Boot 3.4+ shuts down gracefully by default, older versions need `server.shutdown=graceful`.
 
 ```mermaid
 flowchart TD
@@ -117,10 +117,10 @@ A container isn't a VM: the kernel gives a process its own world with **namespac
 
 | Base image | Compressed (amd64) | Shell | Notes |
 | --- | --- | --- | --- |
-| `eclipse-temurin:21-jdk` | 225 MB | yes | build only |
-| `eclipse-temurin:21-jre` | 116 MB | yes | glibc, the safe default |
-| `eclipse-temurin:21-jre-alpine` | 74 MB | yes | musl: native libraries may hit `UnsatisfiedLinkError` |
-| `gcr.io/distroless/java21-debian12` | small | **no** | glibc, `:nonroot` tag |
+| `eclipse-temurin:25-jdk` | 151 MB | yes | build only |
+| `eclipse-temurin:25-jre` | 117 MB | yes | glibc, the safe default |
+| `eclipse-temurin:25-jre-alpine` | 78 MB | yes | musl: native libraries may hit `UnsatisfiedLinkError` |
+| `gcr.io/distroless/java25-debian13` | 73 MB | **no** | glibc, `:nonroot` tag |
 
 ### 2.1 What builds the image?
 
@@ -134,7 +134,7 @@ A container isn't a VM: the kernel gives a process its own world with **namespac
 ## 3. Dockerfile
 
 ```dockerfile
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
@@ -143,7 +143,7 @@ COPY src src
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp package -DskipTests \
  && java -Djarmode=tools -jar target/*.jar extract --layers --destination /extracted
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=build /extracted/dependencies/ ./
@@ -155,13 +155,13 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 ```
 
-`extract --layers` (Spring Boot 3.3+) splits the jar into four layers. Measured on Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB. Add `server.shutdown=graceful` and a `.dockerignore` excluding `target/` and `.git`.
+`extract --layers` (Spring Boot 3.3+) splits the jar into four layers. Measured on Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB. Add a `.dockerignore` excluding `target/` and `.git`.
 
 ::::deep[PID 1, healthchecks, Compose and vulnerability scans]
 - **PID 1**: a shell-form `ENTRYPOINT java -jar app.jar` makes `sh` PID 1, which swallows SIGTERM; Java gets SIGKILLed after the grace period and in-flight requests are cut. Exec form (a JSON array) makes Java PID 1.
 - The JVM reads `JAVA_TOOL_OPTIONS` itself, so no shell expansion of `$JAVA_OPTS` is needed.
 - **OOMKilled (137)** is the kernel killing the process for RSS above `memory.max`, with no stack trace; `OutOfMemoryError` is thrown by the JVM and shows in logs.
-- `HEALTHCHECK CMD curl ...` silently fails in images without `curl` (distroless). Kubernetes ignores `HEALTHCHECK` and uses probes.
+- `HEALTHCHECK CMD curl ...` silently fails in images without `curl` (distroless, `eclipse-temurin:25-jre`). Kubernetes ignores `HEALTHCHECK` and uses probes.
 - **Compose for dev**: PostgreSQL and Redis at production versions, `depends_on` with `condition: service_healthy`.
 - Pin tags (and digests); scan images with Trivy in CI and block fixable critical CVEs.
 ::::
@@ -174,7 +174,7 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 
 - [ ] Multiple stages; the runtime stage has only a JRE and the layered jar.
 - [ ] `COPY pom.xml` and dependency download happen before `COPY src`.
-- [ ] `ENTRYPOINT` is exec form; `server.shutdown=graceful` is set.
+- [ ] `ENTRYPOINT` is exec form; Spring Boot below 3.4 sets `server.shutdown=graceful`.
 - [ ] It runs as a non-root user; the base image tag is pinned.
 - [ ] No `-Xmx` equal to the memory limit; `MaxRAMPercentage` instead.
 

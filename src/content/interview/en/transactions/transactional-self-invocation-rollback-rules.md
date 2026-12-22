@@ -54,17 +54,17 @@ Fix: **move it to another bean** or use `TransactionTemplate`. `private` methods
 ## 2. What are the rollback rules?
 
 - **RuntimeException, Error**: roll back.
-- **Checked exception** (like `IOException`): commits, unless `rollbackFor = Exception.class`.
+- **Checked exception** (like `IOException`): commits, unless `rollbackFor = Exception.class`. App-wide (Spring 6.2+): `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`.
 - **Catching and swallowing the exception**: no rollback.
 
 ## 3. What do readOnly and timeout do?
 
-- **`readOnly = true`**: Hibernate skips change checks; it can route to a replica.
+- **`readOnly = true`**: Hibernate skips change checks; it does **not** route to a replica by itself, you configure that.
 - **`timeout`**: applies only to SQL statements, it **doesn't stop** a Java loop.
 - Both only take effect where **the transaction starts**.
 
 ## Follow-up questions
 
 - **Can I put `@Transactional` on a controller?** You can, but don't; put it on the service for a clear boundary.
-- **Calling Kafka/HTTP after saving?** Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or an outbox.
+- **Calling Kafka/HTTP after saving?** `@TransactionalEventListener(phase = AFTER_COMMIT)` if losing it is acceptable; otherwise an outbox.
 - **Trap:** "Any exception means rollback." Checked exceptions commit by default.

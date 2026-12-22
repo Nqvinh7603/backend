@@ -42,7 +42,7 @@ flowchart TD
 
 Giống tập lái trên xe số tự động rồi đi thi xe số sàn: kỹ năng gần giống nhưng chỗ khác nhau mới làm rớt.
 
-- Khác kiểu dữ liệu, cú pháp, cách khoá dòng.
+- Khác kiểu dữ liệu, cú pháp (không có `ON CONFLICT DO UPDATE`), cách khoá dòng.
 - Migration viết cho PostgreSQL thường không chạy trên H2.
 
 ## 2. Cấu hình Testcontainers thế nào?
@@ -52,11 +52,11 @@ Giống tập lái trên xe số tự động rồi đi thi xe số sàn: kỹ n
 @Testcontainers
 class OrderFlowIT {
   @Container @ServiceConnection   // tự cấu hình DataSource
-  static PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:18-alpine");
+  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:18-alpine");
 }
 ```
 
-Ghim đúng phiên bản production; `static` để cả class dùng chung.
+Ghim đúng phiên bản production; `static` để cả class dùng chung. Testcontainers 2 dùng `org.testcontainers.postgresql.PostgreSQLContainer`, không còn `<?>`; class cũ ở `org.testcontainers.containers` đã deprecated.
 
 ## 3. Vì sao `@Transactional` trên test nguy hiểm?
 
@@ -70,6 +70,6 @@ Thay bằng `TRUNCATE` trong `@BeforeEach` hoặc dữ liệu có ID ngẫu nhi�
 
 ## Câu hỏi nối tiếp
 
-- **Ngoài DB còn dùng cho gì?** Kafka, Redis, LocalStack: test với đúng thứ chạy production.
+- **Ngoài DB còn dùng cho gì?** Kafka, Redis: test với đúng thứ chạy production. AWS thì LocalStack; từ 3/2026 image mới cần auth token.
 - **CI chậm vì khởi động container?** Dùng chung container, image `-alpine`, chạy song song.
 - **Bẫy:** "Pass trên H2 là đúng trên PostgreSQL." Khác biệt về chuỗi, timezone, lock thường chỉ lộ ở production.

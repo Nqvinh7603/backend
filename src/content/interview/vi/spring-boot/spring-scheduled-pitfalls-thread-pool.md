@@ -15,7 +15,7 @@ quiz:
     - "B bị huỷ vĩnh viễn và không bao giờ chạy lại"
     - "B vẫn chạy, còn A bị tạm dừng để nhường thread"
   answer: 1
-  why: "`spring.task.scheduling.pool.size` mặc định là 1 nên job chậm chặn mọi job khác. Tăng pool size hoặc bật virtual thread để các job không phải chờ nhau."
+  why: "`spring.task.scheduling.pool.size` mặc định là 1 nên job chậm chặn mọi job khác. Tăng pool size để các job không phải chờ nhau; bật virtual thread cũng được, trừ các job `fixedDelay` vẫn chung một thread."
 ---
 
 ## Trả lời ngắn
@@ -44,7 +44,7 @@ Giống một nhân viên làm mọi việc: đang làm báo cáo 5 phút thì v
 
 - Tăng pool: `spring.task.scheduling.pool.size=5`.
 - Hoặc job nặng đẩy việc sang executor riêng (`@Async`).
-- Bật `spring.threads.virtual.enabled=true`: mỗi lần chạy dùng một virtual thread.
+- Bật `spring.threads.virtual.enabled=true`: mỗi lần chạy `cron`, `fixedRate` dùng một virtual thread, nên một job có thể **chạy chồng** chính nó. Riêng `fixedDelay` **vẫn chung một thread**, và `pool.size` hết tác dụng.
 
 ## 2. Lỡ một lần chạy thì sao?
 

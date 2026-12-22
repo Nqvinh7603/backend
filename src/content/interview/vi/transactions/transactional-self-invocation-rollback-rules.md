@@ -58,17 +58,17 @@ Sửa: **tách sang bean khác** hoặc dùng `TransactionTemplate`. Method `pri
 ## 2. Quy tắc rollback ra sao?
 
 - **RuntimeException, Error**: rollback.
-- **Checked exception** (như `IOException`): commit, trừ khi `rollbackFor = Exception.class`.
+- **Checked exception** (như `IOException`): commit, trừ khi `rollbackFor = Exception.class`. Đổi cho cả app (Spring 6.2+): `@EnableTransactionManagement(rollbackOn = ALL_EXCEPTIONS)`.
 - **Bắt exception rồi nuốt**: không rollback.
 
 ## 3. readOnly, timeout làm gì?
 
-- **`readOnly = true`**: Hibernate bỏ kiểm tra thay đổi, có thể route sang replica.
+- **`readOnly = true`**: Hibernate bỏ kiểm tra thay đổi; **không tự** sang replica, phải tự cấu hình định tuyến.
 - **`timeout`**: chỉ áp lên câu SQL, **không dừng** vòng lặp Java.
 - Cả hai chỉ có tác dụng ở nơi **transaction bắt đầu**.
 
 ## Câu hỏi nối tiếp
 
 - **Đặt `@Transactional` ở controller được không?** Được nhưng không nên; đặt ở service cho ranh giới rõ.
-- **Gọi Kafka/HTTP sau khi lưu?** Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc outbox.
+- **Gọi Kafka/HTTP sau khi lưu?** `@TransactionalEventListener(phase = AFTER_COMMIT)` nếu mất được; không được mất thì outbox.
 - **Bẫy:** "Có exception là rollback." Checked exception mặc định vẫn commit.
