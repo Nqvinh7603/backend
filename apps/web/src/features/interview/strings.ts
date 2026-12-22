@@ -85,6 +85,7 @@ const strings = {
       keys: "Phím ← → chuyển câu, / mở danh sách câu",
       pager: "Chuyển câu",
       short: "Trả lời ngắn",
+      diagram: "Xem sơ đồ luồng",
       details: "Giải thích sâu",
       tips: "Mẹo trả lời",
       followUps: "Câu hỏi nối tiếp",
@@ -116,6 +117,7 @@ const strings = {
       proOnly: (count: number) => `${count} câu Pro được ẩn. Có Pro thì lướt được cả các câu này.`,
     },
     share: {
+      questionSlots: "3 ý phải nói",
       questionFooter: "Thẻ chốt 30 giây · đọc miễn phí tại steelreed.com",
       quizEyebrow: "Trắc nghiệm phỏng vấn Java",
       quizTitle: (area: string) => `câu đúng · ${area}`,
@@ -304,6 +306,7 @@ const strings = {
       learnedOf: (learned: number, total: number) => `${learned}/${total} studied`,
       keys: "← → to switch questions, / to open the list",
       pager: "Question navigation",
+      diagram: "See the flow diagram",
       short: "Short answer",
       details: "Deep dive",
       tips: "Tips & follow-ups",
@@ -336,6 +339,7 @@ const strings = {
       proOnly: (count: number) => `${count} Pro questions are hidden. With Pro you can skim them too.`,
     },
     share: {
+      questionSlots: "3 points to say",
       questionFooter: "30-second key card · free to read at steelreed.com",
       quizEyebrow: "Java interview quiz",
       quizTitle: (area: string) => `correct · ${area}`,

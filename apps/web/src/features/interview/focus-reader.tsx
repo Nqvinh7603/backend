@@ -17,7 +17,7 @@ import { isTypingTarget } from "./card-parts";
 
 type NavLink = { href: string; title: string };
 
-// Trình đọc câu hỏi "Focus" (chủ dự án chọn phương án A, 27/11/2026): một cột đọc giữa ~720px ở mọi khổ màn,
+// Trình đọc câu hỏi "Focus" (chủ dự án chọn phương án A, 27/11/2026): một cột đọc giữa ~720px (thẻ chốt và cột phụ dùng khung 65rem, 22/12/2026),
 // danh sách câu cất vào ngăn kéo trái. Khung gồm:
 // - thanh trên dính ngay dưới header app: "← chủ đề" · "Câu N / M" + vạch đã học/tổng · "Danh sách câu" (phím /) · câu trước / sau;
 // - children: đầu câu (meta, H1, hàng nút), đáp án hoặc bảng khoá Pro, bình luận;
@@ -34,6 +34,7 @@ export function FocusReader({
   prev,
   next,
   learnId,
+  isWide,
   children,
 }: {
   locale: Locale;
@@ -44,6 +45,8 @@ export function FocusReader({
   prev?: NavLink;
   next?: NavLink & { isTopic?: boolean };
   learnId?: string;
+  // Trang có thẻ chốt hai cột: khung 65rem thay cho một cột đọc 45rem (trang khoá).
+  isWide?: boolean;
   children: ReactNode;
 }) {
   const text = interviewStrings(locale).reader;
@@ -80,7 +83,7 @@ export function FocusReader({
 
   return (
     <div data-focus-reader="" className="flex min-h-[calc(100dvh-3.5rem)] flex-col">
-      <div className="sticky top-14 z-20 border-b border-border bg-background/95 backdrop-blur">
+      <div className="sticky top-14 z-20 border-b border-border bg-background">
         <div className="grid h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:px-6">
           <div className="flex min-w-0 items-center gap-1">
             <Link
@@ -133,12 +136,12 @@ export function FocusReader({
       </Sheet>
 
       <div className="w-full flex-1 px-4 pt-8 pb-12 sm:px-6 sm:pt-10">
-        <div className="mx-auto max-w-180">{children}</div>
+        <div className={cn("mx-auto", isWide ? "max-w-[65rem]" : "max-w-180")}>{children}</div>
       </div>
 
-      <nav aria-label={text.pager} className="sticky bottom-0 z-20 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <nav aria-label={text.pager} className="sticky bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]">
         <div className="px-4 sm:px-6">
-          <div className="mx-auto flex h-16 max-w-180 items-center gap-2">
+          <div className={cn("mx-auto flex h-16 items-center gap-2", isWide ? "max-w-[65rem]" : "max-w-180")}>
             <BottomLink link={prev} label={text.prev} rel="prev" side="prev" />
             <div className="ml-auto flex items-center gap-2">
               {learnId && <LearnButton id={learnId} labels={{ markLearned: text.markLearned, learned: text.learned }} />}

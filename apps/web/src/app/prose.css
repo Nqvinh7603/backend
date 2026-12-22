@@ -149,6 +149,20 @@
 .prose details.callout > summary::-webkit-details-marker { display: none; }
 .prose details.callout > .callout-body { margin: 0; padding: 1.25rem; border-top: 1px solid var(--border); }
 
+/* Thẻ chốt ở trang câu hỏi (features/interview/key-card.tsx): chữ trái, hình phải từ 1200px; màn hẹp hình xuống dưới. */
+.key-lead { font-size: 1.125rem; line-height: 1.875rem; text-wrap: pretty; }
+.key-lead strong { font-weight: 600; }
+.key-lead code, .key-point code { font-family: var(--font-mono); font-size: 0.86em; background: var(--muted); padding: 0.1em 0.3em; overflow-wrap: anywhere; }
+.key-side { min-width: 0; border-top: 1px solid var(--border); }
+.key-visual > :first-child { margin-block: 0; }
+.prose.key-visual > .diagram { border: 0; }
+.key-visual:not(:has(> .diagram)) { padding: 1.25rem 1.5rem; }
+/* Bảng cần bề ngang nên luôn đứng dưới chữ; chỉ sơ đồ mới đứng cạnh. */
+@media (min-width: 75rem) {
+  .key-grid:not(:has(.key-visual > table)) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); }
+  .key-grid:not(:has(.key-visual > table)) > .key-side { display: flex; flex-direction: column; justify-content: center; border-top: 0; border-left: 1px solid var(--border); }
+}
+
 /* Sơ đồ Mermaid: SVG vẽ sẵn lúc build (scripts/build-diagrams.mjs), chữ là <text> SVG thuần nên không phụ thuộc
    trình duyệt đo font. Trong khung kẻ tóc như một hình; không phóng quá cỡ tự nhiên (--dg-w) và co vừa bề ngang cột, giữ tỉ lệ,
    nhưng không co dưới 80% (chữ 15px → ≥ 12px; đổi 05/12/2026: co hết cỡ thì sơ đồ rộng chỉ còn chữ 3–7px). Rộng hơn thế thì

@@ -205,3 +205,4 @@ Chủ dự án: "hiểu lý thuyết trước thì câu phỏng vấn mới vào
 - Bản xem trước (chưa mua): proxy viết lại ngầm sang `/notebooks/<id>/preview/`; dữ liệu cắt trên server (3 khối đầu của trang đã viết đầu tiên, còn lại chỉ số + tiêu đề), test `preview.test.ts` dò chữ khoá trong HTML.
 - Chế độ "Che đáp án" (`recall-mode.tsx`): chỉ còn tiêu đề khối, chạm để mở; Ôn nhanh thành thẻ lật; nhớ ở localStorage, mặc định tắt.
 - Trang chủ đề Phỏng vấn có dải ba bước ① Sổ tay (5 phút) → ② Ôn nhanh → ③ Câu phỏng vấn (`study-steps.tsx`), chỉ khi chủ đề có trang sổ đã viết.
+- **Trang câu hỏi:** dòng vị trí, tên câu `text-question`, rồi thẻ chốt (`features/interview/key-card.tsx`): câu nói đầu tiên và 3 ý bên trái, sơ đồ bên phải từ 1200px; màn hẹp thì 3 ý đứng trước hình; bảng luôn đứng dưới chữ. Câu có `QUESTION_SCENES` thì mỗi ý là một nút chạy tình huống. Ảnh chia sẻ dùng cùng ký hiệu và ba ô trống, không có đáp án.
