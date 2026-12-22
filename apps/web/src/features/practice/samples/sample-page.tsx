@@ -40,7 +40,7 @@ export function SamplePage({ locale, kind }: { locale: Locale; kind: PracticeSam
         </h2>
         <p className="mt-1 max-w-prose text-desc text-muted-foreground">{next.body}</p>
         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Button asChild className="hide-for-members">
+          <Button asChild className="guest-only">
             <Link href={withNextHref(localePath(locale, "/signup/"), real)} prefetch={false}>
               {next.guest}
             </Link>

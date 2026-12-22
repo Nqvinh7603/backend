@@ -20,8 +20,8 @@ function readDismissed(): string | null {
   }
 }
 
-// Thẻ "Lên Pro Max" ở Hôm nay, chỉ ở trình duyệt, chỉ cho chính tài khoản đang có Pro: số phải trả sau khi trừ Pro trả phí
-// còn lại (server tính), nút tới trang thanh toán đúng gói Max. Là bảng mời chủ động nên qua trần bảng mời (upsell-slot).
+// Thẻ "Lên Pro Max" ở Hôm nay, chỉ ở trình duyệt, chỉ cho chính tài khoản đang có Pro: giá Max đang bán, Pro còn lại
+// tạm dừng bao nhiêu ngày (server tính), nút tới trang thanh toán đúng gói Max. Là bảng mời chủ động nên qua trần bảng mời (upsell-slot).
 // Đóng = ẩn trên máy này cho đúng số tiền đó (localStorage, tiện ích riêng của người xem); số tiền đổi thì hiện lại.
 export function MaxUpgradeCard({ locale }: { locale: Locale }) {
   const { user, realUser } = useCurrentUser();

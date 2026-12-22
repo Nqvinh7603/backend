@@ -339,8 +339,8 @@ class AdminProController {
 	 * One order row; {@code providerRef} is the bank feed's transaction id, null until matched; {@code bonusMonths} the
 	 * launch bonus granted with it; {@code intentStage} how far the buyer got at checkout: OPENED (only opened the page,
 	 * which creates the order), QR (saw the VietQR), COPIED (copied memo / amount / account), CLAIMED (pressed "Tôi đã
-	 * chuyển"); null on the confirm / cancel answers. {@code creditVnd} / {@code creditDays}: paid Pro credited to a Max
-	 * order (đồng off the amount, days used up on payment; 0 = none).
+	 * chuyển"); null on the confirm / cancel answers. {@code creditVnd}: đồng taken off the amount (the 7-day
+	 * upgrade, or paid Pro on Max orders created before 22/12/2026, then with {@code creditDays}; 0 = none).
 	 */
 	record AdminOrderBody(long id, String code, UserBody user, String plan, int amountVnd, int regularPriceVnd,
 			boolean promo, int months, int days, String status, Instant createdAt, Instant expiresAt, Instant claimedAt,

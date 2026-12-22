@@ -9,6 +9,7 @@ import { StudyingNow } from "@/features/presence/studying-now";
 import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
 import { PostCard } from "@/features/posts/components/post-card";
 import { featuredFirst } from "@/features/content/status";
+import { getQuickTest } from "@/features/level-test/server/quick";
 import { getPosts } from "@/features/posts/server/content";
 import { getNotebookFromPrice } from "@/features/pro/server/notebook-price";
 import { formatVnd } from "@/features/pro/types";
@@ -34,7 +35,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, questionTotal, groups, notebookFrom, todayCatalog] = await Promise.all([getPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang)]);
+  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest] = await Promise.all([getPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang)]);
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
 
@@ -46,7 +47,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       <div className="hide-for-guests">
         <MemberHome locale={lang} catalog={todayCatalog} />
       </div>
-      <section className="hide-for-members border border-border bg-card">
+      <section className="guest-only border border-border bg-card">
         <div className="grid grid-cols-1 items-center gap-8 p-5 sm:p-8 min-[75rem]:grid-cols-2 xl:gap-10 xl:p-10">
           <div className="min-w-0">
             {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số câu, không chiếm thêm hàng trên màn hẹp khi trống. */}
@@ -56,13 +57,13 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             </div>
             <h1 className="mt-3 max-w-[36rem] text-title-sm font-semibold text-balance text-foreground sm:text-title">{text.title}</h1>
             <p className="mt-4 max-w-xl text-lead text-pretty text-muted-foreground">{text.heroLead}</p>
-            <HomeHeroActions locale={lang} />
+            <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
           </div>
           <GradeSheet locale={lang} />
         </div>
         <HomeStrip locale={lang} notebookFrom={notebookFrom === null ? null : formatVnd(notebookFrom)} />
       </section>
-      <div className="hide-for-members">
+      <div className="guest-only">
       <TopicTiles locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id) }))} />
       <LearningWays locale={lang} questionTotal={questionTotal} />
       <section className="mt-10" aria-labelledby="latest-posts">

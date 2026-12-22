@@ -370,20 +370,18 @@ html[data-banner-audience="GUEST"] [data-site-banner][data-for~="GUEST"],
 html[data-banner-audience="FREE"] [data-site-banner][data-for~="FREE"],
 html[data-banner-audience="PRO"] [data-site-banner][data-for~="PRO"],
 html[data-banner-audience="MAX"] [data-site-banner][data-for~="MAX"] { display: block; }
-/* Chỗ giữ sẵn cho phần thành viên ở Hôm nay (HomeStart) trong lúc hỏi /api/me: chỉ người lần trước là thành viên mới thấy. */
+/* Chỗ giữ sẵn cho phần thành viên (features/auth/audience.tsx) trong lúc hỏi /api/me: chỉ người lần trước là thành viên mới thấy. */
 .member-reserve { display: none; }
 html[data-banner-audience="FREE"] .member-reserve,
 html[data-banner-audience="PRO"] .member-reserve,
 html[data-banner-audience="MAX"] .member-reserve { display: block; }
-/* Phần chỉ dành cho khách / chỉ dành cho thành viên trong HTML tĩnh: ẩn trước khi vẽ, nên không đẩy bố cục sau /api/me.
-   Không có JS hay chưa biết là ai thì coi như khách. */
+/* Phần chỉ dành cho thành viên trong HTML tĩnh (mục menu, tab): ẩn với khách trước khi vẽ. Không có JS hay chưa biết là ai: như khách. */
 html:not([data-banner-audience]) .hide-for-guests,
 html[data-banner-audience="GUEST"] .hide-for-guests { display: none; }
-html[data-banner-audience="FREE"] .hide-for-members,
-html[data-banner-audience="PRO"] .hide-for-members,
-html[data-banner-audience="MAX"] .hide-for-members { display: none; }
-.today-plan-reserve { display: none; }
-html[data-today-plan] .today-plan-reserve { display: block; }
+/* Phần chỉ dành cho khách (features/auth/audience.tsx, Lộ trình): ẩn với người lần trước là thành viên. */
+html[data-banner-audience="FREE"] .guest-only,
+html[data-banner-audience="PRO"] .guest-only,
+html[data-banner-audience="MAX"] .guest-only { display: none; }
 /* Nhóm Quản trị: mở thì đủ các mục, thu gọn thì chỉ một icon Quản trị (menu trượt không bao giờ thu gọn nên luôn đủ mục). */
 .shell-collapsed-only { display: none; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-collapsed-only { display: block; }

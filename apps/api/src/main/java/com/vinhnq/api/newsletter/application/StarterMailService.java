@@ -9,12 +9,9 @@ import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.StarterPlanMail;
 import com.vinhnq.api.newsletter.domain.StarterMailSent;
-import com.vinhnq.api.newsletter.persistence.ReengageRepository;
-import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
 import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
-import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.shared.config.AppProperties;
-import java.time.Duration;
+import com.vinhnq.api.shared.domain.VnDay;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -29,12 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Day-1 and Day-3 "3 câu hôm nay cho level X" (09/12/2026; 68% of new members did nothing after sign-up): on the first
- * and the third Vietnam day after the sign-up day, a member who consented to email and has not studied that day gets
+ * and the third Vietnam day after the sign-up day, a member who did not opt out and has not studied that day gets
  * three free questions for the level picked in the onboarding flow (Junior when none), skipping cards already learned,
  * each link tagged {@code ?ref=email-day1|email-day3}. One mail per member and mail ({@code starter_mail_sent}), queued
- * through the outbox inside the send window and never past what is left of the daily bulk cap once newsletter,
- * re-engagement, review reminders and weekly digests are counted. Like the review reminder it carries no offer, so it
- * leaves the monthly marketing cap alone. Funnel: {@link StarterMailSent} → starter_mail_sent (detail day1 | day3).
+ * through the outbox inside the send window, within {@link com.vinhnq.api.mail.domain.BulkQuota#studyRoom()} and the
+ * one-mail-a-day rule. A mail one of those two stops is held and tried again the next day only, if the member still has
+ * not studied ({@code starter_mail_held}). Only those sign-up days are ever looked at, so a deploy or a switch turned
+ * back on never mails older members. Like the review reminder it carries no offer, so it leaves the monthly marketing
+ * cap alone. Funnel: {@link StarterMailSent} → starter_mail_sent (detail day1 | day3).
  */
 @Slf4j
 @Service
@@ -42,13 +41,10 @@ public class StarterMailService {
 
 	public static final int SIZE = 3;
 
+	/** The mails, by days after the sign-up day. */
+	private static final int[] DAYS = { 1, 3 };
+
 	private final StarterMailRepository repository;
-
-	private final ReengageRepository reengage;
-
-	private final ReviewReminderRepository reminders;
-
-	private final WeeklyDigestRepository digests;
 
 	private final MailService mail;
 
@@ -66,14 +62,10 @@ public class StarterMailService {
 
 	private final String baseUrl;
 
-	StarterMailService(StarterMailRepository repository, ReengageRepository reengage,
-			ReviewReminderRepository reminders, WeeklyDigestRepository digests, MailService mail, MailComposer composer,
+	StarterMailService(StarterMailRepository repository, MailService mail, MailComposer composer,
 			NewsletterService newsletter, MailAutomations automations, ContentStatusService content,
 			StarterMailProperties properties, ApplicationEventPublisher events, AppProperties app) {
 		this.repository = repository;
-		this.reengage = reengage;
-		this.reminders = reminders;
-		this.digests = digests;
 		this.mail = mail;
 		this.composer = composer;
 		this.newsletter = newsletter;
@@ -98,49 +90,76 @@ public class StarterMailService {
 			return 0;
 		}
 		repository.lockSender();
-		Instant dayAgo = now.minus(Duration.ofDays(1));
-		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - reminders.sentSince(dayAgo)
-				- digests.sentSince(dayAgo) - repository.sentSince(dayAgo);
-		if (room <= 0) {
-			return 0;
+		LocalDate today = VnDay.of(now);
+		repository.purgeHeldBefore(today.minusDays(1));
+		Run run = new Run(now, today, mail.bulkQuota(now).studyRoom(), content.freeQuestions(now), settings.pageSize());
+		// Yesterday's held mails first: today is their last chance.
+		for (int day : DAYS) {
+			sendAll(run, day, today.minusDays(day + 1), today.minusDays(1));
 		}
-		LocalDate today = LocalDate.ofInstant(now, ReengageService.ZONE);
-		Instant dayStart = today.atStartOfDay(ReengageService.ZONE).toInstant();
-		List<FreeQuestion> pool = content.freeQuestions(now);
-		int sent = 0;
-		for (int day : new int[] { 1, 3 }) {
-			LocalDate signupDay = today.minusDays(day);
-			Instant signupStart = signupDay.atStartOfDay(ReengageService.ZONE).toInstant();
-			Instant signupEnd = signupDay.plusDays(1).atStartOfDay(ReengageService.ZONE).toInstant();
-			long after = 0;
-			while (sent < room) {
-				List<StarterMailRepository.Candidate> page = repository.eligible(day, today, dayStart, signupStart,
-						signupEnd, after, settings.pageSize());
-				for (StarterMailRepository.Candidate c : page) {
-					if (sent >= room) {
-						break;
-					}
-					if (send(c, day, today, now, pool)) {
-						sent++;
-					}
-				}
-				if (page.size() < settings.pageSize()) {
-					break;
-				}
-				after = page.getLast().userId();
-			}
+		for (int day : DAYS) {
+			sendAll(run, day, today.minusDays(day), null);
 		}
-		if (sent > 0) {
-			log.info("starter-plan mail queued for {} members", sent);
+		if (run.sent > 0) {
+			log.info("starter-plan mail queued for {} members", run.sent);
 		}
-		return sent;
+		return run.sent;
 	}
 
-	private boolean send(StarterMailRepository.Candidate c, int day, LocalDate today, Instant now,
-			List<FreeQuestion> pool) {
+	/** State of one run. */
+	private static final class Run {
+
+		final Instant now;
+
+		final LocalDate today;
+
+		final long room;
+
+		final List<FreeQuestion> pool;
+
+		final int pageSize;
+
+		int sent;
+
+		Run(Instant now, LocalDate today, long room, List<FreeQuestion> pool, int pageSize) {
+			this.now = now;
+			this.today = today;
+			this.room = room;
+			this.pool = pool;
+			this.pageSize = pageSize;
+		}
+
+	}
+
+	/**
+	 * Mail {@code day} to the members who signed up on {@code signupDay}. {@code heldOn} null: today is the mail's own
+	 * day, and whoever finds no room is held for tomorrow. Otherwise only the mails held that day, which are not held
+	 * again.
+	 */
+	private void sendAll(Run run, int day, LocalDate signupDay, LocalDate heldOn) {
+		LocalDate idleDay = heldOn == null ? run.today : heldOn;
+		long after = 0;
+		List<StarterMailRepository.Candidate> page;
+		do {
+			page = repository.eligible(day, signupDay, idleDay, heldOn, after, run.pageSize);
+			for (StarterMailRepository.Candidate c : page) {
+				after = c.userId();
+				if (run.sent < run.room && send(c, day, run)) {
+					run.sent++;
+				}
+				else if (heldOn == null) {
+					repository.hold(c.userId(), day, run.today);
+				}
+			}
+		}
+		while (page.size() == run.pageSize);
+	}
+
+	/** @return false when nothing was queued: no questions left for them, or they already had a mail today */
+	private boolean send(StarterMailRepository.Candidate c, int day, Run run) {
 		String level = c.level() == null ? "junior" : c.level();
-		List<FreeQuestion> picks = pick(pool, level, repository.cardKeys(c.userId()));
-		if (picks.isEmpty() || !repository.claim(c.userId(), day, today, level, now)) {
+		List<FreeQuestion> picks = pick(run.pool, level, repository.cardKeys(c.userId()));
+		if (picks.isEmpty() || !repository.claim(c.userId(), day, run.today, level, run.now)) {
 			return false;
 		}
 		MailLocale locale = MailLocale.ofTag(c.locale());
@@ -149,8 +168,12 @@ public class StarterMailService {
 			.map(q -> new StarterPlanMail.Question(locale == MailLocale.EN ? q.titleEn() : q.titleVi(),
 					questionUrl(locale, q, ref)))
 			.toList();
-		mail.enqueue(composer.starterPlan(locale, c.email(), new StarterPlanMail(day, levelName(level), questions),
-				newsletter.unsubscribePageUrl(c.userId(), locale), newsletter.oneClickUrl(c.userId())));
+		if (!mail.enqueueStudy(c.userId(), run.now, composer.starterPlan(locale, c.email(),
+				new StarterPlanMail(day, levelName(level), questions), newsletter.unsubscribePageUrl(c.userId(), locale),
+				newsletter.oneClickUrl(c.userId())))) {
+			repository.unclaim(c.userId(), day);
+			return false;
+		}
 		events.publishEvent(new StarterMailSent(c.userId(), day));
 		return true;
 	}

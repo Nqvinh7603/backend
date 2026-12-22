@@ -19,7 +19,7 @@ const LOOK: Record<HubRowKey, { icon: LucideIcon; color: string }> = {
 
 // Luyện tập (/practice/, 22/12/2026): một trang gom bảy loại bài, xếp dễ → khó, mỗi loại một dòng nói làm gì, mất bao lâu và
 // phần nào miễn phí. Khách thấy nút mở bài mẫu, thành viên thấy nút mở danh sách: cả hai có sẵn trong HTML tĩnh và được chọn
-// trước khi vẽ (globals.css .hide-for-guests / .hide-for-members), nên trang không nhảy sau /api/me.
+// trước khi vẽ (globals.css .hide-for-guests / .guest-only), nên trang không nhảy sau /api/me.
 export function PracticeHub({ locale, rows, counts, challengeHref }: { locale: Locale; rows: HubRow[]; counts: HubCounts; challengeHref: string }) {
   const text = practiceHubStrings(locale);
   return (
@@ -45,7 +45,7 @@ export function PracticeHub({ locale, rows, counts, challengeHref }: { locale: L
               </div>
               <div className="col-start-2 flex flex-col items-start gap-1 lg:col-start-3 lg:items-stretch">
                 {/* Khách: bài mẫu. Loại bài khách xem được cả danh sách thì có thêm link chữ tới danh sách. */}
-                <Button asChild variant="outline" className="hide-for-members lg:w-full">
+                <Button asChild variant="outline" className="guest-only lg:w-full">
                   <Link href={localePath(locale, row.samplePath)}>{text.sample}</Link>
                 </Button>
                 <Button asChild variant="outline" className="hide-for-guests lg:w-full">
@@ -55,7 +55,7 @@ export function PracticeHub({ locale, rows, counts, challengeHref }: { locale: L
                   </Link>
                 </Button>
                 {row.isListOpen && (
-                  <Link href={localePath(locale, row.listPath)} className="hide-for-members inline-flex min-h-8 items-center self-start text-ui font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:self-center">
+                  <Link href={localePath(locale, row.listPath)} className="guest-only inline-flex min-h-8 items-center self-start text-ui font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:self-center">
                     {text.all(counts[row.key].total)}
                   </Link>
                 )}

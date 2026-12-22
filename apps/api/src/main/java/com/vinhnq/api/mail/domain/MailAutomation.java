@@ -18,7 +18,7 @@ public enum MailAutomation {
 
 	REENGAGE("reengage", Mode.TOGGLEABLE, true, List.of(MailKinds.REENGAGE)),
 
-	/** Day-1 / Day-3 "3 câu hôm nay" to new members who consented. */
+	/** Day-1 / Day-3 "3 câu hôm nay" to new members. */
 	STARTER_PLAN("starter_plan", Mode.TOGGLEABLE, true, List.of(MailKinds.STARTER_PLAN)),
 
 	/** Off until the owner switches it on. */
@@ -26,7 +26,7 @@ public enum MailAutomation {
 
 	PRO_EXPIRING("pro_expiring", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_EXPIRING)),
 
-	/** Free Pro just ended: the 48-hour Pro 3 months 79k offer, once, to members who consented. */
+	/** Free Pro just ended: the 48-hour Pro 3 months 79k offer, once. */
 	PRO_EXPIRY_OFFER("pro_expiry_offer", Mode.TOGGLEABLE, true, List.of(MailKinds.PRO_EXPIRY_OFFER)),
 
 	/** Unpaid Pro order about to expire: transactional (no consent needed), but the owner may pause it. */

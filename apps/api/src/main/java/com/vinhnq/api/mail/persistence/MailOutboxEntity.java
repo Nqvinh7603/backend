@@ -36,8 +36,12 @@ class MailOutboxEntity {
 	@Column(name = "list_unsubscribe")
 	private String listUnsubscribe;
 
+	@Column(name = "user_id")
+	private Long userId;
+
 	OutboxMail toDomain() {
-		return new OutboxMail(id, new MailMessage(kind, recipient, subject, htmlBody, textBody, listUnsubscribe), attempts);
+		return new OutboxMail(id, new MailMessage(kind, recipient, subject, htmlBody, textBody, listUnsubscribe), attempts,
+				userId);
 	}
 
 }

@@ -34,7 +34,7 @@ public final class MailKinds {
 	public static final String PRO_EXPIRING = "pro_expiring";
 
 	/**
-	 * Marketing (consent only): a never-paying member's free Pro just ended, Pro 3 months at 79k for 48 hours (one per
+	 * Marketing: a never-paying member's free Pro just ended, Pro 3 months at 79k for 48 hours (one per
 	 * member, 13/12/2026).
 	 */
 	public static final String PRO_EXPIRY_OFFER = "pro_expiry_offer";
@@ -60,13 +60,13 @@ public final class MailKinds {
 
 	public static final String REENGAGE = "reengage";
 
-	/** The evening review reminder: only to members who consented to email, at most one a day. */
+	/** The evening review reminder: at most one a day, stops after a few unanswered ones. */
 	public static final String REVIEW_REMINDER = "review_reminder";
 
-	/** Day 1 and day 3 after sign-up, with consent: three free questions for the member's level. */
+	/** Day 1 and day 3 after sign-up: three free questions for the member's level. */
 	public static final String STARTER_PLAN = "starter_plan";
 
-	/** Transactional, once per member after sign-up: not marketing (no consent check, no monthly cap). */
+	/** Transactional, once per member after sign-up: not marketing (sent whatever the opt-out, no monthly cap). */
 	public static final String WELCOME = "welcome";
 
 	/** Transactional: the member deleted their own account (sent to the address that account had). */
@@ -84,7 +84,7 @@ public final class MailKinds {
 	/** A sample an admin sends to their own address from the admin Email screen ("Gửi thử cho tôi"). */
 	public static final String ADMIN_TEST = "admin_test";
 
-	/** Consent-based mail (campaigns, re-engagement, review reminder, weekly digest); every other kind is transactional. */
+	/** Study and marketing mail (opt-out, one a day per member, one-click unsubscribe); every other kind is transactional. */
 	public static final Set<String> MARKETING = Set.of(NEW_POST, OFFER, ANNOUNCEMENT, REENGAGE, REVIEW_REMINDER,
 			WEEKLY_DIGEST, STARTER_PLAN, PRO_EXPIRY_OFFER);
 

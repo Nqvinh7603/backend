@@ -50,7 +50,7 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
   const filterKey = `${filters.area}:${filters.level}`;
   const inFilter = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic)), [questions, filters, topics]);
-  // Câu chỉ có ở Pro Max: chỉ lướt khi đọc được câu Max (Max, quản trị, Pro trả phí trước 22/12/2026); với Pro thường thì bỏ khỏi bộ thẻ.
+  // Câu chỉ có ở Pro Max: chỉ lướt khi đọc được câu Max (Max, quản trị, người mua Pro trước 22/12/2026 đang có Pro); với Pro thường thì bỏ khỏi bộ thẻ.
   const canReadMax = Boolean(user && (user.bypass || user.max || user.maxQuestions));
   const deck = useMemo(() => inFilter.filter((item) => item.access === "free" || (canReadPro && (!item.max || canReadMax))), [inFilter, canReadPro, canReadMax]);
   const hiddenPro = canReadPro ? 0 : inFilter.length - deck.length;

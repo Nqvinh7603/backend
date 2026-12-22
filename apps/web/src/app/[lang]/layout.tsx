@@ -6,7 +6,6 @@ import { BANNER_HEAD_SCRIPT } from "@/features/banner/banner";
 import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
 import { LandingBeacon } from "@/features/acquisition/landing-beacon-client";
 import { OnboardingGate } from "@/features/activation/onboarding-gate";
-import { TODAY_PLAN_HEAD_SCRIPT } from "@/features/activation/today-plan-model";
 import { CodeCopy } from "@/features/posts/components/code-copy";
 import { MediaZoom } from "@/features/posts/components/media-zoom";
 import { CODE_COPY_LABEL_ID } from "@/features/posts/server/code-window";
@@ -52,7 +51,7 @@ export const viewport: Viewport = { themeColor: "#1e40af" };
 
 // Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy (màn làm bài mặc định thu gọn, nhớ riêng: workspace-state.ts), và banner nào
 // hiện cho người xem này (đối tượng lần trước, id đã đóng: features/banner) để dải không chen vào sau khi trang chạy.
-const headScript = `${SIDEBAR_HEAD_SCRIPT};${BANNER_HEAD_SCRIPT};${TODAY_PLAN_HEAD_SCRIPT}`;
+const headScript = `${SIDEBAR_HEAD_SCRIPT};${BANNER_HEAD_SCRIPT}`;
 
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[lang]">) {
   const { lang } = await params;

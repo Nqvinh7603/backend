@@ -37,7 +37,7 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
           <Link href={localePath(locale, "/")} aria-label={text.brand.name} className="mb-4 inline-flex sm:mb-6 lg:hidden">
             <BrandBadge />
           </Link>
-          {title && <h1 className="text-title-sm sm:text-title text-foreground">{title}</h1>}
+          {title && <h1 className="text-title-sm text-balance sm:text-title text-foreground">{title}</h1>}
           {lead && <p className="mt-2 text-lead text-pretty text-muted-foreground">{lead}</p>}
           <div className={title ? "mt-6 sm:mt-8" : undefined}>{children}</div>
           {footer && <div className="mt-8 text-ui text-muted-foreground">{footer}</div>}

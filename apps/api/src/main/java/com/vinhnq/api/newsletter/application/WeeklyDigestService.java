@@ -5,9 +5,6 @@ import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.mail.domain.MailLocale;
-import com.vinhnq.api.newsletter.persistence.ReengageRepository;
-import com.vinhnq.api.newsletter.persistence.ReviewReminderRepository;
-import com.vinhnq.api.newsletter.persistence.StarterMailRepository;
 import com.vinhnq.api.newsletter.persistence.WeeklyDigestRepository;
 import com.vinhnq.api.shared.config.AppProperties;
 import java.time.DayOfWeek;
@@ -23,7 +20,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The Monday evening digest (19:30–21:00 Vietnam time), off until an admin switches it on: to members who consented,
+ * The Monday evening digest (19:30–21:00 Vietnam time), off until an admin switches it on: to members who did not opt out,
  * were active in the last 30 days and have something to hear (cards learned last week or cards due now): questions
  * learned, streak, cards due, one next step. Once a member a week ({@code weekly_digest_sent}). Counts toward the bulk
  * daily cap together with re-engagement and the review reminder, not toward the monthly marketing cap (no offers).
@@ -42,12 +39,6 @@ public class WeeklyDigestService {
 
 	private final WeeklyDigestRepository repository;
 
-	private final ReengageRepository reengage;
-
-	private final ReviewReminderRepository reminders;
-
-	private final StarterMailRepository starters;
-
 	private final MailService mail;
 
 	private final MailComposer composer;
@@ -58,13 +49,9 @@ public class WeeklyDigestService {
 
 	private final String baseUrl;
 
-	WeeklyDigestService(WeeklyDigestRepository repository, ReengageRepository reengage,
-			ReviewReminderRepository reminders, MailService mail, MailComposer composer, MailAutomations automations,
-			UnsubscribeLinks links, AppProperties app, StarterMailRepository starters) {
+	WeeklyDigestService(WeeklyDigestRepository repository, MailService mail, MailComposer composer, MailAutomations automations,
+			UnsubscribeLinks links, AppProperties app) {
 		this.repository = repository;
-		this.starters = starters;
-		this.reengage = reengage;
-		this.reminders = reminders;
 		this.mail = mail;
 		this.composer = composer;
 		this.automations = automations;
@@ -82,9 +69,7 @@ public class WeeklyDigestService {
 			return 0;
 		}
 		repository.lockSender();
-		Instant dayAgo = now.minus(Duration.ofDays(1));
-		long room = mail.bulkQuota().remaining() - reengage.sentSince(dayAgo) - reminders.sentSince(dayAgo)
-				- repository.sentSince(dayAgo) - starters.sentSince(dayAgo);
+		long room = mail.bulkQuota(now).remaining();
 		int sent = 0;
 		long after = 0;
 		while (sent < room) {
@@ -98,10 +83,13 @@ public class WeeklyDigestService {
 				}
 				MailLocale locale = MailLocale.ofTag(c.locale());
 				String path = c.due() > 0 ? "/interview/review/" : "/interview/";
-				mail.enqueue(composer.weeklyDigest(locale, c.email(), c.learned(), streak(c.activeDays(), today),
-						c.due(), ReviewReminderService.minutes(c.due()),
+				if (!mail.enqueueStudy(c.userId(), now, composer.weeklyDigest(locale, c.email(), c.learned(),
+						streak(c.activeDays(), today), c.due(), ReviewReminderService.minutes(c.due()),
 						baseUrl + (locale == MailLocale.EN ? "/en" : "") + path + "?ref=" + REF,
-						links.pageUrl(c.userId(), locale), links.oneClickUrl(c.userId())));
+						links.pageUrl(c.userId(), locale), links.oneClickUrl(c.userId())))) {
+					repository.unclaim(c.userId(), today);
+					continue;
+				}
 				sent++;
 			}
 			if (page.size() < PAGE) {

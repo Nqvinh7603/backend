@@ -1,5 +1,6 @@
 package com.vinhnq.api.newsletter.persistence;
 
+import com.vinhnq.api.shared.domain.VnDay;
 import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -23,10 +24,10 @@ public class ReviewReminderRepository {
 	}
 
 	/**
-	 * Same rule as "N câu đến hạn hôm nay" on the Today page (web {@code features/home/today.tsx}): Leitner cards whose
-	 * key starts with {@code kb-} (interview questions) and whose {@code due} (epoch millis) is at or before now.
-	 * Active, verified members with an email, consent to marketing email and no opt-out, not reminded on {@code day}
-	 * yet. Keyset by user id.
+	 * Interview cards ({@code kb-} keys) of the synced progress store due by the end of today (Vietnam), the web app's
+	 * {@code isDue}. Members {@link MailAudience#REACHABLE study mail reaches}, with progress synced since
+	 * {@code :activeSince}, not mailed today, and with fewer than {@code :maxUnanswered} reminders since they last
+	 * studied. Most recent learners first, so a full cap leaves out the ones least likely to come back.
 	 */
 	static final String DUE = """
 			select u.id, u.email, u.locale, d.due
@@ -37,21 +38,18 @@ public class ReviewReminderRepository {
 			    from jsonb_each(p.data -> 'cards') c
 			    where left(c.key, 3) = 'kb-'
 			      and jsonb_typeof(c.value -> 'due') = 'number'
-			      and (c.value ->> 'due')::numeric <= :nowMillis
+			      and (c.value ->> 'due')::numeric < :dueBefore
 			) d
-			where u.id > :after
-			  and u.status = 'ACTIVE'
-			  and u.email is not null
-			  and u.marketing_consent_at is not null
-			  and u.marketing_opt_out_at is null
-			  and (u.google_sub is not null
-			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null)
-			       or exists (select 1 from user_identity ui where ui.user_id = u.id and ui.email_verified))
-			  and not exists (select 1 from review_reminder_sent r where r.user_id = u.id and r.day = :day)
+			where %s
+			  and %s
+			  and p.updated_at >= :activeSince
+			  and not exists (select 1 from review_reminder_sent r where r.user_id = u.id and r.day = :today)
+			  and (select count(*) from review_reminder_sent r
+			       where r.user_id = u.id and r.sent_at > p.updated_at) < :maxUnanswered
 			  and d.due > 0
-			order by u.id
+			order by p.updated_at desc, u.id
 			limit :limit
-			""";
+			""".formatted(MailAudience.REACHABLE, MailAudience.NOT_MAILED_TODAY);
 
 	private final JdbcClient jdbc;
 
@@ -62,12 +60,12 @@ public class ReviewReminderRepository {
 			.single();
 	}
 
-	/** One keyset page: members with id above {@code after}, in id order. */
-	public List<Candidate> due(Instant now, LocalDate day, long after, int limit) {
+	public List<Candidate> due(Instant now, Instant activeSince, int maxUnanswered, int limit) {
 		return jdbc.sql(DUE)
-			.param("nowMillis", now.toEpochMilli())
-			.param("day", Date.valueOf(day))
-			.param("after", after)
+			.param("dueBefore", VnDay.dueBefore(now))
+			.param("today", Date.valueOf(VnDay.of(now)))
+			.param("activeSince", Timestamp.from(activeSince))
+			.param("maxUnanswered", maxUnanswered)
 			.param("limit", limit)
 			.query((rs, n) -> new Candidate(rs.getLong("id"), rs.getString("email"), rs.getString("locale"),
 					rs.getInt("due")))
@@ -87,16 +85,27 @@ public class ReviewReminderRepository {
 			.update() == 1;
 	}
 
-	/** Reminders recorded after {@code since} (they count against the daily mail cap). */
-	public long sentSince(Instant since) {
-		return jdbc.sql("select count(*) from review_reminder_sent where sent_at > :since")
-			.param("since", Timestamp.from(since))
+	/** Undoes {@link #claim} when the mail could not be queued after all. */
+	public void unclaim(long userId, LocalDate day) {
+		jdbc.sql("delete from review_reminder_sent where user_id = :u and day = :day")
+			.param("u", userId)
+			.param("day", Date.valueOf(day))
+			.update();
+	}
+
+	public long sentOn(LocalDate day) {
+		return jdbc.sql("select count(*) from review_reminder_sent where day = :day")
+			.param("day", Date.valueOf(day))
 			.query(Long.class)
 			.single();
 	}
 
-	public int purgeBefore(LocalDate day) {
-		return jdbc.sql("delete from review_reminder_sent where day < :day").param("day", Date.valueOf(day)).update();
+	/** Old rows the member answered by studying since; unanswered ones stay, or the reminders would start over. */
+	public int purgeAnsweredBefore(LocalDate day) {
+		return jdbc.sql("""
+				delete from review_reminder_sent r using user_progress p
+				where p.user_id = r.user_id and r.day < :day and r.sent_at <= p.updated_at
+				""").param("day", Date.valueOf(day)).update();
 	}
 
 }

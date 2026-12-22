@@ -5,7 +5,8 @@ import java.time.ZoneId;
 
 /**
  * At most {@link #PER_MONTH} marketing mails (newsletter, re-engagement, offers) per member per calendar month,
- * Vietnam time: the promise made where consent is asked ("ưu đãi tối đa 2 email/tháng").
+ * Vietnam time. Study mail (starter questions, review reminder, weekly digest) carries no offer and is
+ * not counted.
  * <p>
  * Launch announcements ({@link #UNCAPPED_KIND}) are outside the cap: owner decision 18/12/2026, something new ships
  * and every member who did not opt out hears about it. They neither wait on the cap nor count toward it.

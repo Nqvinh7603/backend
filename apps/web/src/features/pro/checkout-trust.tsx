@@ -57,7 +57,7 @@ export function PaymentFacts({ locale, autoConfirm, email }: { locale: Locale; a
   );
 }
 
-// Bốn câu hỏi hay gặp trước khi trả tiền. Câu cuối dẫn tới câu hỏi và bài viết miễn phí.
+// Các câu hỏi hay gặp trước khi trả tiền. Câu cuối dẫn tới câu hỏi và bài viết miễn phí.
 export function CheckoutFaq({ locale, email }: { locale: Locale; email: string }) {
   const t = trustStrings(locale);
   return (

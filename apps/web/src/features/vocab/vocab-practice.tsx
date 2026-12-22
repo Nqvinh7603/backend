@@ -4,7 +4,7 @@ import { Check, CloudCheck, CloudOff, HardDrive, Layers, LoaderCircle, RotateCcw
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { BOX_DAYS, buildQueue } from "@/features/progress/leitner";
+import { BOX_DAYS, buildQueue, isDue } from "@/features/progress/leitner";
 import { gradeCard, logActivity } from "@/features/progress/store";
 import { refreshNow, useHydrated, useNow, useProgress, useSyncStatus } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
@@ -55,7 +55,7 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
     for (const card of cards) {
       const schedule = store.cards?.[card.cardId];
       if (!schedule) unseen++;
-      else if (schedule.due <= now) due++;
+      else if (isDue(schedule, now)) due++;
       else learning++;
     }
     return { unseen, due, learning };

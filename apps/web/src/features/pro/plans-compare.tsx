@@ -11,13 +11,16 @@ import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { parseDeals, runningDeals, withDeals, type AutoDeal, type DealPlan } from "./auto-deal";
 import { paidThisWeekLine } from "./checkout-hints";
+import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
-import { discountLine, maxPlansOnly } from "./max";
+import { discountLine, formatDeadline, maxPlansOnly } from "./max";
+import { DEFAULT_TRIAL_PER_DAY } from "./upsell";
 import { proofItems, trustStrings, WEEK_PLAN } from "./trust";
 import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan, type SiteProof } from "./types";
 
@@ -36,9 +39,12 @@ type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 // Số bài Max mở thêm, đếm từ nội dung API đang phục vụ (apps/api/src/main/resources/review-pr, incident-labs);
 // plans-compare.test.ts đếm lại thư mục để số trên thẻ không lệch khi thêm bài.
 export const MAX_CONTENT = { reviewPr: 30, incidentLabs: 5 } as const;
-// Số câu AI chấm mỗi ngày theo tầng (mặc định app.ai.answers-per-day trong application.yml của API).
-export const AI_ANSWERS_PER_DAY = { free: 2, pro: 10, max: 30 } as const;
 const AI = AI_ANSWERS_PER_DAY;
+// Giới hạn mỗi ngày của Pro và Max (mặc định PRO_DAILY_LIMIT, CODE_RUNS_PER_DAY của API; test đối chiếu application.yml).
+export const DAILY_LIMITS = { proAnswers: 60, codeRuns: 200 } as const;
+const DL = DAILY_LIMITS;
+// Lượt thử mỗi ngày của tài khoản miễn phí (app.pro.trial.* của API).
+const TRIAL = DEFAULT_TRIAL_PER_DAY;
 const MC = MAX_CONTENT;
 
 // max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
@@ -56,7 +62,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
         perMonth: "/tháng",
-        onTop: "Chạy trên Pro: Pro trả phí còn lại được trừ vào giá Max, Pro tặng được giữ và chạy tiếp khi Max hết.",
+        onTop: "Đang có Pro thì Pro tạm dừng, chạy tiếp đủ ngày khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
         lifetimeShort: "Trọn đời",
         // Thẻ Max (20/12/2026, chủ dự án: Pro và Max trông như nhau): chỉ ghi phần Max thêm so với Pro, số thật.
@@ -77,7 +83,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           ],
         } satisfies Group,
         maxQ: "Đang có Pro mà mua Max thì sao?",
-        maxA: "Đang có Pro trả phí: phần Pro còn lại được quy ra tiền và trừ vào giá Max (combo: chỉ phần Pro; Pro tặng không được quy đổi). Có Pro trọn đời: giảm 20%. Không tự gia hạn, không hoàn tiền.",
+        maxA: "Pro còn lại (mua, trong combo hay được tặng) tạm dừng khi Max chạy, Max hết thì chạy tiếp đủ số ngày. Tiền Pro không trừ vào giá Max. Có Pro trọn đời: giữ nguyên và được giảm 20% giá Max.",
         current: "Gói hiện tại",
         using: "Đang dùng",
         loadingPrice: "Đang tải giá…",
@@ -88,20 +94,21 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "Phỏng vấn",
             rows: [
               { label: `${free} câu miễn phí`, cells: ["Đáp án đầy đủ", "Đáp án đầy đủ"] },
-              { label: `${pro} câu chuyên sâu`, cells: [false, "Đáp án, code mẫu"] },
-              { label: "Trắc nghiệm", cells: ["Câu miễn phí", max > 0 ? "Câu Pro" : "Mọi câu", "Mọi câu"] },
+              { label: `${pro} câu chuyên sâu`, hint: "Vài câu khó nhất không mở bằng lượt thử", cells: [`Thử ${TRIAL.answers} câu/ngày`, `Tới ${DL.proAnswers} câu/ngày`] },
+              { label: "Trắc nghiệm", cells: ["Câu miễn phí", "Cả câu Pro", ...(max > 0 ? ["Cả câu Pro và Max"] : [])] },
               { label: "Lướt nhanh thẻ chốt", cells: [true, true] },
-              { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", max > 0 ? "Câu Pro" : "Mọi câu", "Mọi câu"] },
-              { label: "Phỏng vấn thử", hint: "Bấm giờ, tự chấm", cells: [false, true] },
+              { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", "Cả câu Pro", ...(max > 0 ? ["Cả câu Pro và Max"] : [])] },
+              { label: "Phỏng vấn thử", hint: "Bấm giờ, tự chấm", cells: [`${TRIAL.mock} buổi/ngày`, true] },
             ],
           },
           {
             title: "Học và luyện",
             rows: [
-              { label: "Bài viết, từ vựng", cells: [true, true] },
+              { label: "Bài viết", hint: "Vài bài khó nhất không mở bằng lượt đọc thử", cells: [`Bài miễn phí, thử ${TRIAL.posts} bài Pro/ngày`, "Cả bài Pro"] },
+              { label: "Từ vựng", cells: [true, true] },
               { label: "Lộ trình, mô phỏng", cells: [true, true] },
-              { label: "Bài tập, chạy SQL", cells: [true, true] },
-              { label: "Chạy code, chấm tự động", hint: "Kèm lời giải", cells: [false, true] },
+              { label: "Bài tập SQL", hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
+              { label: "Chạy code, chấm tự động", hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
               { label: "Kiểm tra trình độ", hint: "20 câu, biết mình hổng phần nào", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
               { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
@@ -159,7 +166,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         tryGuest: "Try it without an account",
         from: "from",
         perMonth: "/month",
-        onTop: "Runs on top of Pro: remaining paid Pro comes off the Max price, gifted Pro is kept and resumes after Max.",
+        onTop: "Any Pro you have pauses and resumes with the same days left when Max ends.",
         plansLabel: (name: string) => `${name} plans`,
         lifetimeShort: "Lifetime",
         maxPerks: ["Everything in Pro", ...(max > 0 ? [`+${max} questions only in Pro Max`] : []), `${MC.reviewPr} Review PR exercises on AI-written code`, `${MC.incidentLabs} production incident labs`, `AI-graded mock interview: ${AI.max} answers/day (Pro: ${AI.pro})`],
@@ -178,7 +185,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           ],
         } satisfies Group,
         maxQ: "I already have Pro. What happens if I buy Max?",
-        maxA: "Paid Pro: whatever is left of it is turned into money and taken off the Max price (combo: its Pro part only; gifted Pro is not converted). Lifetime Pro: 20% off. No auto-renewal, no refunds.",
+        maxA: "The Pro you have left (bought, part of a combo or gifted) pauses while Max runs and resumes with the same number of days when Max ends. It does not lower the Max price. Lifetime Pro stays as it is and gets 20% off Max.",
         current: "Your plan",
         using: "Current plan",
         loadingPrice: "Loading price…",
@@ -189,20 +196,21 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             title: "Interview",
             rows: [
               { label: `${free} free questions`, cells: ["Full answer", "Full answer"] },
-              { label: `${pro} in-depth questions`, cells: [false, "Answer, sample code"] },
-              { label: "Quiz", cells: ["Free questions", max > 0 ? "Pro questions" : "Every question", "Every question"] },
+              { label: `${pro} in-depth questions`, hint: "Trials do not open a few of the hardest", cells: [`Try ${TRIAL.answers} a day`, `Up to ${DL.proAnswers} a day`] },
+              { label: "Quiz", cells: ["Free questions", "Pro questions too", ...(max > 0 ? ["Pro and Max questions too"] : [])] },
               { label: "Skim key cards", cells: [true, true] },
-              { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", max > 0 ? "Pro questions" : "Every question", "Every question"] },
-              { label: "Mock interview", hint: "Timed, self-graded", cells: [false, true] },
+              { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", "Pro questions too", ...(max > 0 ? ["Pro and Max questions too"] : [])] },
+              { label: "Mock interview", hint: "Timed, self-graded", cells: [`${TRIAL.mock} a day`, true] },
             ],
           },
           {
             title: "Learn and practise",
             rows: [
-              { label: "Posts, vocabulary", cells: [true, true] },
+              { label: "Posts", hint: "Trial reads do not open a few of the hardest", cells: [`Free posts, try ${TRIAL.posts} Pro posts a day`, "Pro posts too"] },
+              { label: "Vocabulary", cells: [true, true] },
               { label: "Roadmap, simulations", cells: [true, true] },
-              { label: "Exercises, run SQL", cells: [true, true] },
-              { label: "Run code, auto-grading", hint: "With solutions", cells: [false, true] },
+              { label: "SQL exercises", hint: "Everyone can run SQL on the sample data", cells: ["Free ones graded", "Pro ones graded too, with solutions"] },
+              { label: "Run code, auto-grading", hint: "With solutions", cells: [`Try ${TRIAL.code} exercises a day`, `${DL.codeRuns} runs a day`] },
               { label: "Hands-on AWS labs", hint: "Graded on your own emulated AWS", cells: ["First lab", "Every lab"] },
               { label: "Level test", hint: "20 questions, find your gaps", cells: ["Weakest topic", "Score per topic"] },
               { label: "Crash study plan", hint: "Built around your interview date", cells: [true, true] },
@@ -254,16 +262,19 @@ const CHECKOUT = "/me/pro/";
 
 // Giá đã có sẵn trong HTML (initial, server lấy từ API, làm mới 5 phút một lần); trình duyệt chỉ hỏi lại để số suất ưu đãi
 // còn lại là số mới nhất. Server không lấy được giá (initial null) thì trình duyệt tải như cũ; lỗi thì giữ giá đang có.
+// deals: giá server tự áp khi tạo đơn (features/pro/auto-deal.ts), gộp vào gói; hết giờ thì tự biến mất dù trang đang mở.
 // paidThisWeek: số người đã trả Pro 7 ngày qua (API, null khi dưới 3); chỉ có sau lần hỏi của trình duyệt.
-function usePlans(locale: Locale, initial: ProPlan[] | null) {
+function usePlans(locale: Locale, initial: ProPlan[] | null, initialDeals: AutoDeal[]) {
   const [plans, setPlans] = useState<ProPlan[] | null>(initial);
+  const [deals, setDeals] = useState<AutoDeal[]>(initialDeals);
   const [paidThisWeek, setPaidThisWeek] = useState<number | null>(null);
   useEffect(() => {
     let isCancelled = false;
-    api<{ plans: ProPlan[]; paidThisWeek?: number | null }>(`/pro/plans?locale=${locale}`)
+    api<{ plans: ProPlan[]; deals?: unknown; paidThisWeek?: number | null }>(`/pro/plans?locale=${locale}`)
       .then((value) => {
         if (isCancelled) return;
         setPlans(value.plans);
+        setDeals(parseDeals(value.deals));
         setPaidThisWeek(value.paidThisWeek ?? null);
       })
       .catch(() => !isCancelled && setPlans((previous) => previous ?? []));
@@ -271,7 +282,20 @@ function usePlans(locale: Locale, initial: ProPlan[] | null) {
       isCancelled = true;
     };
   }, [locale]);
-  return { plans, paidThisWeek };
+  // HTML có thể cũ vài phút: bỏ ưu đãi đã hết ngay khi trang chạy, rồi hẹn giờ cho lúc ưu đãi gần nhất kết thúc.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const drop = () => {
+      const now = Date.now();
+      const running = runningDeals(deals, now);
+      if (running.length < deals.length) return setDeals(running);
+      const next = Math.min(...running.flatMap((deal) => (deal.endsAt ? [Date.parse(deal.endsAt) - now] : [])));
+      if (Number.isFinite(next)) timer = setTimeout(drop, Math.min(next, 86_400_000));
+    };
+    drop();
+    return () => clearTimeout(timer);
+  }, [deals]);
+  return { plans: plans && withDeals(plans, deals), paidThisWeek };
 }
 
 // Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm "Thực chiến" chỉ có khi có Max.
@@ -294,12 +318,12 @@ function lengthLabel(locale: Locale, plan: ProPlan, lifetime: string) {
   return isDayPlan(plan) ? text.perDays(plan.days!) : text.perMonths(plan.months);
 }
 
-// Giá in to và một dòng ưu đãi (nếu có, lấy ưu đãi thật đầu tiên): không lặp lại ở từng gói.
-function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: ProPlan[]; from: string; perMonth: string }) {
+// Giá in to và một dòng ưu đãi (nếu có, lấy ưu đãi thật đầu tiên): không lặp lại ở từng gói. Giá tự áp (deal) thì ghi ngay ở dòng gói.
+function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: DealPlan[]; from: string; perMonth: string }) {
   const text = proStrings(locale);
   const monthly = fromPerMonth(plans);
   const cheapest = [...plans].sort((a, b) => effectivePrice(a).price - effectivePrice(b).price)[0];
-  const promo = plans.map((plan) => ({ plan, price: effectivePrice(plan) })).find((item) => item.price.isPromo);
+  const promo = plans.map((plan) => ({ plan, price: effectivePrice(plan) })).find((item) => item.price.isPromo && !item.plan.deal);
   const maxDeal = plans.find((plan) => plan.maxDiscount && effectivePrice(plan).price === plan.maxDiscount.priceVnd);
   return (
     <div>
@@ -325,9 +349,11 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: Pr
   );
 }
 
+const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
+
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
 // (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả màu tầng + nhãn "Thử trước".
-function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: ProPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
+function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: DealPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
   const text = proStrings(locale);
   return (
     <ul aria-label={label} className="divide-y divide-border border-y border-border">
@@ -335,7 +361,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
         const price = effectivePrice(plan);
         const isTry = plan.code === tryCode;
         return (
-          <li key={plan.code} className={cn("flex min-h-10 items-center justify-between gap-3 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--tier)_12%,transparent)] px-2")}>
+          <li key={plan.code} className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--tier)_12%,transparent)] px-2")}>
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
@@ -345,6 +371,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
               {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
               <span className="text-ui font-semibold text-foreground">{formatVnd(price.price)}</span>
             </span>
+            {plan.deal?.endsAt && <span className="basis-full text-right text-meta font-semibold text-primary tabular-nums">{dealUntil(locale, plan.deal.endsAt)}</span>}
           </li>
         );
       })}
@@ -360,19 +387,19 @@ const TIER_COLOR: Record<Tier, string> = { free: "var(--success)", pro: "var(--p
 const TIER_ICON: Record<Tier, LucideIcon> = { free: BookOpen, pro: LockKeyholeOpen, max: Swords };
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
-export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; proof?: SiteProof | null; samples?: ProSample[] }) {
+export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [] }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[] }) {
   const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
   const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
-  const { plans, paidThisWeek } = usePlans(locale, initialPlans);
+  const { plans, paidThisWeek } = usePlans(locale, initialPlans, initialDeals);
   const proof = paidThisWeekLine(paidThisWeek, locale);
   const current: Tier | null = isLoading || !user ? null : isProUser(user) ? "pro" : "free";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
   const isGuest = !user;
-  const all = plans ? [...plans].sort(planOrder) : [];
-  const tierPlans: Record<Tier, ProPlan[]> = { free: [], pro: proPlansOnly(all), max: maxPlansOnly(all) };
+  const all: DealPlan[] = plans ? [...plans].sort(planOrder) : [];
+  const tierPlans: Record<Tier, DealPlan[]> = { free: [], pro: proPlansOnly(all), max: maxPlansOnly(all) };
   const hasMax = tierPlans.max.length > 0;
   const tiers: Tier[] = hasMax ? ["free", "pro", "max"] : ["free", "pro"];
   const groups = compareGroups(t.groups, t.maxGroup, hasMax);

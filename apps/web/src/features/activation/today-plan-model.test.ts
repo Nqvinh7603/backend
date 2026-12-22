@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { QuestionCard } from "@/features/interview/deck";
-import { hasLittleProgress, starterMailDay, todayPlan } from "./today-plan-model";
+import { starterMailDay, todayPlan } from "./today-plan-model";
 
 const card = (slug: string): QuestionCard => ({ id: `kb-${slug}`, title: slug, level: "junior", access: "free", topic: "java-core", href: `/interview/java-core/${slug}/` });
 const deck = ["a", "b", "c", "d", "e"].map(card);
@@ -28,13 +28,6 @@ describe("today's 3 questions", () => {
   it("Given everything learned before today, Then an empty plan", () => {
     const schedules = Object.fromEntries(deck.map((item) => [item.id, { box: 1, due: NOW, at: YESTERDAY }]));
     expect(todayPlan(deck, schedules, NOW)).toEqual([]);
-  });
-
-  it("Little progress means fewer than 10 interview questions learned (other cards do not count)", () => {
-    const nine = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`kb-q${index}`, { box: 1, due: 1 }]));
-    expect(hasLittleProgress(undefined)).toBe(true);
-    expect(hasLittleProgress({ ...nine, "vocab-x": { box: 1, due: 1 } })).toBe(true);
-    expect(hasLittleProgress({ ...nine, "kb-q9": { box: 1, due: 1 } })).toBe(false);
   });
 });
 

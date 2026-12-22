@@ -235,7 +235,10 @@ class CampaignTest extends IntegrationTestSupport {
 		List<AppUser> members = List.of(consented("vi"), consented("vi"), consented("vi"));
 		long filler = campaigns.create(owner, CampaignType.ANNOUNCEMENT, "filler", announcement(),
 				CampaignAudience.EVERYONE).id();
-		int cap = mailProperties.bulkDailyCap();
+		int cap = mailProperties.bulkDailyCap() - mailProperties.studyReserve();
+		jdbc.update("update member_mail_day set claimed_at = '2000-01-01'");
+		// Campaign mail of other tests counts against the same daily bulk cap.
+		jdbc.update("update mail_outbox set sent_at = '2000-01-01' where campaign_id is not null and status = 'SENT'");
 		long already = jdbc.queryForObject("""
 				select count(*) from mail_outbox where campaign_id is not null and status = 'SENT'
 				  and sent_at > now() - interval '24 hours'""", Long.class);

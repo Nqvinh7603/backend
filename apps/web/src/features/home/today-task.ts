@@ -66,8 +66,7 @@ export function learnedCount(store: Store) {
 
 // Số câu quay lại vào ngày mai (chưa đến hạn lúc này, đến hạn trước hết ngày mai).
 export function dueTomorrow(store: Store, now: number) {
-  const tomorrow = dayKey(now + DAY_MS);
-  return questionSchedules(store).filter(([, schedule]) => !isDue(schedule, now) && dayKey(schedule.due) <= tomorrow).length;
+  return questionSchedules(store).filter(([, schedule]) => !isDue(schedule, now) && isDue(schedule, now + DAY_MS)).length;
 }
 
 // Đủ phần hôm nay: 3 thẻ, hoặc đọc xong một bài, một lượt phỏng vấn thử, một bài tập nộp đúng.

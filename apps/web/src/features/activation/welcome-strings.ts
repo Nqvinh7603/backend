@@ -30,7 +30,8 @@ const strings = {
     forgot: "Chưa",
     gradeHint: "Chưa thì mai câu này quay lại sớm hơn.",
     planTitle: (count: number) => `Hôm nay của bạn: ${count} câu`,
-    planLead: (done: number, total: number) => (done > 0 ? `Xong ${done}/${total}. Mỗi câu còn lại khoảng 30 giây, mai SteelReed nhắc ôn đúng lúc.` : `Mỗi câu khoảng 30 giây, mai SteelReed nhắc ôn đúng lúc.`),
+    // isReminded: chỉ hứa nhắc với người thật sự sẽ nhận email nhắc ôn (chưa tắt).
+    planLead: (done: number, total: number, isReminded: boolean) => `${done > 0 ? `Xong ${done}/${total}. Mỗi câu còn lại khoảng 30 giây` : "Mỗi câu khoảng 30 giây"}, ${isReminded ? "mai SteelReed nhắc ôn đúng lúc" : "mai các câu này quay lại để ôn"}.`,
     streakStart: "Chuỗi ngày học bắt đầu từ hôm nay",
     streak: (days: number) => `Chuỗi ${days} ngày học`,
     doneMark: "Đã học",
@@ -66,7 +67,7 @@ const strings = {
     forgot: "Not yet",
     gradeHint: "Not yet brings this card back sooner tomorrow.",
     planTitle: (count: number) => `Your day: ${count} questions`,
-    planLead: (done: number, total: number) => (done > 0 ? `${done}/${total} done. About 30 seconds for each one left; SteelReed brings them back right before you forget.` : `About 30 seconds each; SteelReed brings them back right before you forget.`),
+    planLead: (done: number, total: number, isReminded: boolean) => `${done > 0 ? `${done}/${total} done. About 30 seconds for each one left` : "About 30 seconds each"}; ${isReminded ? "SteelReed emails you when they are due again" : "they come back for review tomorrow"}.`,
     streakStart: "Your study streak starts today",
     streak: (days: number) => `${days}-day study streak`,
     doneMark: "Done",

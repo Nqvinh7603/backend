@@ -75,7 +75,7 @@ public class AdminEmailService {
 		EmailOverview.Usage day = stats.usage(start(today), start(today.plusDays(1)), MailKinds.MARKETING);
 		EmailOverview.Usage monthUsage = stats.usage(start(month), start(month.plusMonths(1)), MailKinds.MARKETING);
 		return new EmailOverview.Quota(day, monthUsage, properties.providerDailyLimit(),
-				properties.providerMonthlyLimit(), stats.bulkUsedSince(now.minus(Duration.ofHours(24))),
+				properties.providerMonthlyLimit(), mail.bulkQuota(now).sentLast24h(),
 				properties.bulkDailyCap(), stats.pending());
 	}
 

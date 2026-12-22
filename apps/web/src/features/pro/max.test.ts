@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shouldAutoCreate } from "./checkout-flow";
 import { accessLink, accessNote, canWork, featureAccessPath, guestTrialNote, spendsTrial, type FeatureAccess } from "./entitlements";
-import { creditBreakdown, creditLine, defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines } from "./max";
+import { defaultPlan, discountLine, keepLine, maxPlansOnly, maxStatusLines, oldCreditLine } from "./max";
 import { cheapestPlan, effectivePrice, proPlansOnly, type ProPlan, type ProStatus } from "./types";
 import { orderNote, planPrice, type VoucherQuote } from "./voucher";
 
@@ -114,25 +114,10 @@ describe("feature access helper (Entitlements.canUse on the web)", () => {
   });
 });
 
-describe("Max upgrade credit (12/12/2026): paid Pro left comes off the Max price", () => {
-  const credit = { days: 80, valueVnd: 70222, priceVnd: 174000, usedVnd: 70222, payVnd: 103778, forfeitedVnd: 0 };
-  it("given paid Pro worth 70.222đ and Max at 174.000đ after the launch offer, then the member pays 103.778đ", () => {
-    expect(creditBreakdown(credit, 174000)).toEqual({ price: 174000, days: 80, used: 70222, pay: 103778, forfeited: 0, combo: false });
-    expect(creditLine("vi", creditBreakdown(credit, 174000))).toBe("Giá Max 174.000đ → trừ Pro còn lại 80 ngày (−70.222đ) → Bạn trả 103.778đ.");
-    expect(creditLine("en", creditBreakdown(credit, 174000))).toBe("Max price 174.000đ → minus your remaining Pro, 80 days (−70.222đ) → You pay 103.778đ.");
-  });
-  it("given a credit above the price, then the price floors at 1.000đ and the rest is not refunded", () => {
-    expect(creditBreakdown(credit, 50000)).toEqual({ price: 50000, days: 80, used: 49000, pay: 1000, forfeited: 21222, combo: false });
-    expect(creditLine("vi", creditBreakdown(credit, 50000))).toBe("Giá Max 50.000đ → trừ Pro còn lại 80 ngày (−49.000đ) → Bạn trả 1.000đ. Phần dư không hoàn.");
-  });
-  it("given the credit comes from a Pro + notebooks combo, then the line says only its Pro part is taken off", () => {
-    const combo = { ...credit, valueVnd: 83379, usedVnd: 83379, payVnd: 90621, combo: true };
-    expect(creditLine("vi", creditBreakdown(combo, 174000))).toBe("Giá Max 174.000đ → trừ phần Pro trong combo còn lại 80 ngày (−83.379đ) → Bạn trả 90.621đ.");
-    expect(creditLine("en", creditBreakdown(combo, 174000))).toBe("Max price 174.000đ → minus the Pro part of your combo left, 80 days (−83.379đ) → You pay 90.621đ.");
-  });
-  it("given no credit (gifted or lifetime Pro, older API), then no line", () => {
-    expect(creditBreakdown(null, 99000)).toBeNull();
-    expect(creditBreakdown(undefined, 99000)).toBeNull();
-    expect(creditLine("vi", creditBreakdown({ ...credit, valueVnd: 0, days: 0 }, 99000))).toBeNull();
+describe("Max orders created under the old credit rule", () => {
+  it("given an old order with Pro money taken off, then the order still says so; new orders and 7-day credits do not", () => {
+    expect(oldCreditLine("vi", { tier: "MAX", creditVnd: 52000, creditDays: 80 })).toBe("Đơn này đã trừ 52.000đ (Pro còn lại 80 ngày lúc tạo đơn).");
+    expect(oldCreditLine("en", { tier: "MAX", creditVnd: 0, creditDays: 0 })).toBeNull();
+    expect(oldCreditLine("vi", { tier: "PRO", creditVnd: 19000, weekCredit: true })).toBeNull();
   });
 });
