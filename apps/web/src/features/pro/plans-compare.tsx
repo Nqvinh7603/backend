@@ -61,7 +61,6 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         guest: "Chưa muốn đăng ký? Khách vẫn đọc được thẻ chốt của câu miễn phí và làm trắc nghiệm.",
         tryGuest: "Đọc thử không cần tài khoản",
         from: "từ",
-        reach: (open: number, total: number) => (open === total ? `Cả ${total} câu hỏi` : `${open} trong ${total} câu hỏi`),
         perMonth: "/tháng",
         onTop: "Đang có Pro thì Pro tạm dừng, chạy tiếp đủ ngày khi Max hết.",
         plansLabel: (name: string) => `Các gói ${name}`,
@@ -166,7 +165,6 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         guest: "Not ready to sign up? Guests can still read the key cards of free questions and take the quiz.",
         tryGuest: "Try it without an account",
         from: "from",
-        reach: (open: number, total: number) => (open === total ? `All ${total} questions` : `${open} of ${total} questions`),
         perMonth: "/month",
         onTop: "Any Pro you have pauses and resumes with the same days left when Max ends.",
         plansLabel: (name: string) => `${name} plans`,
@@ -384,18 +382,6 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
 // Một câu chuyên sâu thật cho khung bên phải dải đầu trang (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
 export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string };
 
-// Vạch mỏng: gói này mở bao nhiêu câu trên tổng số. Cùng một tổng ở mọi cột nên so được bằng mắt.
-function Reach({ open, total, label }: { open: number; total: number; label: string }) {
-  return (
-    <div>
-      <p className="text-meta text-muted-foreground tabular-nums">{label}</p>
-      <span className="mt-2 block h-1.5 bg-border" aria-hidden="true">
-        <span className="block h-full bg-primary" style={{ width: `${total ? (open / total) * 100 : 0}%` }} />
-      </span>
-    </div>
-  );
-}
-
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
 export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [], notebooks }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode }) {
@@ -439,7 +425,6 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
         : weekPlan
           ? { label: t.band.tryWeek, href: `${href.pro}?plan=${weekPlan.code}` }
           : { label: t.tiers.pro.cta, href: href.pro };
-  const reach: Record<Tier, number> = { free, pro: free + pro, max: free + pro + max };
   const monthly = tierPlans.pro.length ? fromPerMonth(tierPlans.pro) : null;
 
   return (
@@ -503,7 +488,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
       </HubBand>
 
       {/* Một khung chia cột. Từ md: lưới con (subgrid) để tên, giá, nút, số câu mở, các gói và mô tả của mọi cột nằm trên cùng một hàng. */}
-      <ul className={cn("grid divide-y divide-border border border-border bg-card md:grid-rows-[repeat(6,auto)] md:divide-x md:divide-y-0", hasMax || holdsMax ? "md:grid-cols-3" : "md:grid-cols-2")}>
+      <ul className={cn("grid divide-y divide-border border border-border bg-card md:grid-rows-[repeat(5,auto)] md:divide-x md:divide-y-0", hasMax || holdsMax ? "md:grid-cols-3" : "md:grid-cols-2")}>
         {tiers.map((tier) => {
           const info = t.tiers[tier];
           const isPaid = tier !== "free";
@@ -514,7 +499,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
               key={tier}
               id={tier === "max" ? "pro-max" : undefined}
               data-tier={tier}
-              className={cn("flex scroll-mt-20 flex-col gap-5 p-5 sm:p-6 md:row-span-6 md:grid md:grid-rows-subgrid", isFeatured && "bg-[color-mix(in_srgb,var(--primary)_4%,var(--card))]")}
+              className={cn("flex scroll-mt-20 flex-col gap-5 p-5 sm:p-6 md:row-span-5 md:grid md:grid-rows-subgrid", isFeatured && "bg-[color-mix(in_srgb,var(--primary)_4%,var(--card))]")}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -559,7 +544,6 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   </Link>
                 )}
               </div>
-              <Reach open={reach[tier]} total={free + pro + max} label={t.reach(reach[tier], free + pro + max)} />
               {/* Giá chưa về: giữ chỗ cho năm dòng gói để phần dưới không bị đẩy. */}
               <div className={cn(isPaid && plans === null && "min-h-56")}>
                 {isPaid ? (
@@ -612,7 +596,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             </li>
           );
         })}
-        {holdsMax && <li className="hidden md:row-span-6 md:block" aria-hidden="true" />}
+        {holdsMax && <li className="hidden md:row-span-5 md:block" aria-hidden="true" />}
       </ul>
       {notebooks}
       <section aria-labelledby="compare-title" className="min-w-0">
