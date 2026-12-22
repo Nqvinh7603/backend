@@ -31,7 +31,7 @@ Mỗi object có **header** (mark word và con trỏ class). **Compact object he
 
 **3 ý phải nói:**
 
-1. Lợi nhiều với object nhỏ như DTO.
+1. Lợi nhất với object nhỏ.
 2. JDK 25: hết experimental.
 3. Bật trên canary, đo heap và p99.
 
