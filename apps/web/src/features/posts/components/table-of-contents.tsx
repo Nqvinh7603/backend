@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 // Dưới xl: một khối gập "Trong bài này" ở đầu bài (variant="inline").
 export function TableOfContents({ headings, title, variant = "aside" }: { headings: Heading[]; title: string; variant?: "aside" | "inline" }) {
   const active = useActiveHeading(headings);
-  const progress = useReadingProgress(variant === "aside");
+  const percent = useReadingPercent(variant === "aside");
   if (headings.length < 2) return null;
 
   const list = (
@@ -51,7 +51,9 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
     <nav aria-label={title}>
       <p className="text-label text-muted-foreground">{title}</p>
       <div className="mt-3 h-1 bg-muted" aria-hidden="true">
-        <div className="h-1 bg-primary transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
+        {/* scaleX và không transition: thanh đổi liên tục khi cuộn (mỗi nấc 1%); width bắt tính lại bố cục, còn transition thì
+            chạy lại từ đầu ở mỗi khung hình, WebKit phải vẽ lại suốt lúc cuộn. */}
+        <div className="h-1 origin-left bg-primary" style={{ transform: `scaleX(${percent / 100})` }} />
       </div>
       <div className="mt-4">{list}</div>
     </nav>
@@ -76,8 +78,9 @@ function useActiveHeading(headings: Heading[]) {
   return active;
 }
 
-function useReadingProgress(isEnabled: boolean) {
-  const [progress, setProgress] = useState(0);
+// Phần trăm nguyên: cuộn trong cùng một phần trăm thì mục lục không render lại.
+function useReadingPercent(isEnabled: boolean) {
+  const [percent, setPercent] = useState(0);
   useEffect(() => {
     if (!isEnabled) return;
     const article = document.querySelector<HTMLElement>("[data-reading]");
@@ -88,7 +91,7 @@ function useReadingProgress(isEnabled: boolean) {
       frame = requestAnimationFrame(() => {
         const box = article.getBoundingClientRect();
         const total = box.height - window.innerHeight * 0.6;
-        setProgress(Math.min(1, Math.max(0, (-box.top + 80) / Math.max(total, 1))));
+        setPercent(Math.round(Math.min(1, Math.max(0, (-box.top + 80) / Math.max(total, 1))) * 100));
       });
     };
     update();
@@ -100,5 +103,5 @@ function useReadingProgress(isEnabled: boolean) {
       window.removeEventListener("resize", update);
     };
   }, [isEnabled]);
-  return progress;
+  return percent;
 }

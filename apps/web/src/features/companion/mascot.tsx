@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 // cọng sậy trên đỉnh đầu (reed). Đọc rõ ở 40–64px; nền tối dùng navy sáng hơn một nấc như ô logo (.brand-mark).
 // Biểu cảm: idle (nút nổi), happy (vui, lời chào), thinking (suy nghĩ, mẹo trong ngày), cheer (chúc mừng, đã gửi góp ý).
 // live (nút nổi, 13/12/2026): chia nhóm để CSS (globals.css, .otto-*) thở, nháy mắt, giật tai, nghiêng đầu; mắt nhìn theo con
-// trỏ qua biến --otto-px / --otto-py đặt trên <svg>. Không có live thì vẽ y như trước.
+// trỏ (otto-life.ts đặt transform trên .otto-eyes). Không có live thì vẽ y như trước.
 export type MascotMood = "idle" | "happy" | "thinking" | "cheer";
 
 const FUR = "#c9d4e4";
