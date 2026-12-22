@@ -39,7 +39,7 @@ flowchart TD
 
 ## 1. Vì sao phải chậm?
 
-Giống khoá số: khoá mở trong 1 giây thì trộm thử được cả triệu mã; khoá mở mất vài giây mỗi lần thì đoán thử gần như vô vọng. GPU tính SHA-256 hàng tỉ lần mỗi giây, Argon2id thì chậm và tốn RAM.
+Giống khoá số: khoá mở trong một phần nghìn giây thì trộm thử được cả triệu mã; khoá mở mất vài giây mỗi lần thì đoán thử gần như vô vọng. GPU tính SHA-256 hàng tỉ lần mỗi giây, Argon2id thì chậm và tốn RAM.
 
 ## 2. Salt và pepper là gì?
 

@@ -8,33 +8,34 @@ tags: [spring-boot, startup, lifecycle, component-scan]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, spring-boot-auto-configuration-how-it-works, spring-component-scan-base-package, spring-bean-lifecycle-beanpostprocessor]
 quiz:
-  question: "Bạn cần gọi HTTP health check nội bộ sau khi Tomcat đã bind port. Listener nào phù hợp?"
+  question: "Bạn cần chạy một đoạn code đúng một lần, sau khi Tomcat đã lắng nghe và mọi `ApplicationRunner` đã chạy xong. Chọn chỗ nào?"
   options:
     - "`ContextRefreshedEvent`, vì lúc đó mọi bean đã sẵn sàng"
-    - "`ApplicationReadyEvent`, vì server web đã chạy xong pha khởi động"
+    - "`ApplicationReadyEvent`, vì nó bắn sau web server và các runner"
     - "`BeanPostProcessor.postProcessAfterInitialization`, vì đó là bước cuối tạo bean"
     - "`@PostConstruct` trên `@Configuration`, vì chạy trước auto-configuration"
   answer: 1
-  why: "Ready xảy ra sau khi các `SmartLifecycle` (gồm embedded server) đã start. ContextRefreshed chỉ có nghĩa container refresh xong; port có thể chưa lắng nghe."
+  why: "`ApplicationReadyEvent` bắn cuối cùng, sau web server và các runner. Ở `ContextRefreshedEvent` port đã mở nhưng chưa runner nào chạy, và nó có thể bắn lại khi có context con."
 ---
 
 ## Trả lời ngắn
 
-Khởi động Spring Boot: **refresh context** (scan + auto-config + tạo bean) rồi mới **start embedded server**. `ContextRefreshedEvent` = container xong; `ApplicationReadyEvent` = app **sẵn sàng nhận traffic**.
+Spring Boot **refresh context** (scan, auto-config, tạo bean, start web server) rồi **chạy runner**. `ContextRefreshedEvent` = container xong; `ApplicationReadyEvent` = app **sẵn sàng nhận traffic**.
 
 ```mermaid
 flowchart TD
   M["main()"] --> R["refresh(): scan @Component,<br/>@EnableAutoConfiguration"]
   R --> B["Tạo bean, proxy @Transactional..."]
-  B --> C["ContextRefreshedEvent"]
-  C --> L["SmartLifecycle.start()<br/>Tomcat bind port"]
-  L --> D["ApplicationReadyEvent"]
+  B --> L["SmartLifecycle.start()<br/>Tomcat bind port"]
+  L --> C["ContextRefreshedEvent"]
+  C --> N["ApplicationRunner,<br/>CommandLineRunner"]
+  N --> D["ApplicationReadyEvent"]
 ```
 
 **3 ý phải nói:**
 
 1. `@ComponentScan` và auto-config chạy trong **refresh**, không phải lúc `main` return.
-2. `ContextRefreshed` chưa đảm bảo port đã mở.
+2. Ở `ContextRefreshed` port đã mở, runner chưa chạy.
 3. Init sau startup: `ApplicationRunner` / `ApplicationReadyEvent`, không `@PostConstruct` gọi mạng nặng.
 
 ## 1. Bean được “tìm” theo thứ tự nào?
@@ -49,8 +50,8 @@ Giống mở cửa hàng: kê kho hàng tay (`@Component` trong package scan) tr
 
 | Event | Lúc này |
 |---|---|
-| `ContextRefreshedEvent` | Mọi singleton bean đã khởi tạo; có thể refresh lại nếu có context con |
-| `ApplicationReadyEvent` | `SpringApplication.run` sắp xong; web server đã **start** |
+| `ContextRefreshedEvent` | Mọi singleton bean đã khởi tạo, web server đã **start**; có thể bắn lại nếu có context con |
+| `ApplicationReadyEvent` | `SpringApplication.run` sắp xong; các runner đã **chạy xong** |
 
 `CommandLineRunner` / `ApplicationRunner` chạy **giữa** hai mốc: sau refresh, **trước** ready.
 
@@ -64,4 +65,4 @@ Giống mở cửa hàng: kê kho hàng tay (`@Component` trong package scan) tr
 
 - **Failed event nào báo lỗi scan?** `ApplicationFailedEvent` kèm báo cáo `ConditionEvaluationReport` với `--debug`.
 - **Lazy init (`spring.main.lazy-initialization=true`) thì sao?** Bean tạo lười lúc **dùng lần đầu**, không phải lúc refresh; startup nhanh hơn, request đầu chậm.
-- **Bẫy:** "`ContextRefreshed` là lúc app đã chạy." Chỉ có nghĩa IoC container xong; port và job nền có thể chưa start.
+- **Bẫy:** "`ContextRefreshed` là lúc app đã sẵn sàng." Port đã mở nhưng runner chưa chạy, readiness chưa nhận traffic.

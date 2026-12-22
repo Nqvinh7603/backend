@@ -36,7 +36,7 @@ flowchart TD
 
 ## 1. How is an offset different from a ZoneId?
 
-An offset is like writing "one hour ahead of London"; a ZoneId is like writing "Paris time", which knows when Paris changes its clocks.
+An offset is like writing "one hour ahead of UTC"; a ZoneId is like writing "Paris time", which knows when Paris changes its clocks.
 
 | | Offset `+01:00` | ZoneId `Europe/Paris` |
 |---|---|---|

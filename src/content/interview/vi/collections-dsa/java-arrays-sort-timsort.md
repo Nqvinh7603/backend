@@ -60,6 +60,6 @@ Thường không: nó dùng chung `ForkJoinPool.commonPool()` với stream song 
 
 ## Câu hỏi nối tiếp
 
-- **`Collections.sort(list)` dùng gì?** Chuyển list thành mảng rồi dùng TimSort.
+- **`Collections.sort(list)` dùng gì?** Gọi `list.sort`, dùng TimSort; `ArrayList` sort ngay trên mảng của nó, list khác thì chép ra mảng trước.
 - **Worst case quicksort có là O(n²) không?** Quicksort thuần thì có; `Arrays.sort` của JDK hiện nay chuyển sang heap sort khi đệ quy quá sâu nên vẫn O(n log n).
 - **Bẫy:** "Java dùng cùng một thuật toán cho mọi mảng." Primitive và object dùng hai thuật toán khác nhau.

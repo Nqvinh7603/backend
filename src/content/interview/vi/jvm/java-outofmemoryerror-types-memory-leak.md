@@ -48,7 +48,7 @@ Giống đèn báo trên xe: đèn dầu khác đèn nhiệt, phải đọc đú
 |---|---|
 | `Java heap space` | heap đầy object còn sống |
 | `Metaspace` | class cũ không được giải phóng (redeploy) |
-| `Direct buffer memory` | buffer ngoài heap (Netty) quá giới hạn |
+| `Cannot reserve ... bytes of direct buffer memory` | buffer ngoài heap (Netty) quá giới hạn |
 | `unable to create native thread` | quá nhiều thread |
 
 ## 2. Điều tra leak thế nào?

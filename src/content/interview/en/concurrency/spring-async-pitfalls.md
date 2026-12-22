@@ -46,7 +46,7 @@ public void placeOrder() { this.sendEmail(); }   // skips the proxy: runs synchr
 // fix: move sendEmail into an injected EmailService
 ```
 
-The method must also be `public`, the bean created by Spring, and `@EnableAsync` on.
+The method must also not be `private`, `static` or `final`, the bean must be created by Spring, and `@EnableAsync` must be on.
 
 ## 2. Where do exceptions go?
 

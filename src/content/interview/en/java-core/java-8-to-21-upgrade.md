@@ -44,7 +44,7 @@ Like moving house: the old furniture (libraries) is more likely not to fit than 
 |---|---|---|
 | 9 | hides JDK internals | illegal-access warnings |
 | 11 | removes JAXB, JAX-WS | missing classes, add dependencies |
-| 14 | removes the CMS GC | JVM won't start with the old flag |
+| 14 | removes the CMS GC | JDK 14 warns and ignores the old flag; JDK 17, 21 won't start with it |
 | 17 | locks down internals | `InaccessibleObjectException` |
 
 ## 2. Which libraries usually break?

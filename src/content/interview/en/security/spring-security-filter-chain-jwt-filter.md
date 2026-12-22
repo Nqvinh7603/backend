@@ -39,7 +39,7 @@ flowchart TD
 
 ## 1. What does a request pass through?
 
-Like an airport: security screening (filters) comes before check-in (controller). If you're stopped at security, check-in never knows.
+Like an airport: security screening (filters) comes before the boarding gate (controller). If you're stopped at security, the gate never knows.
 
 - `DelegatingFilterProxy` → `FilterChainProxy` → the `SecurityFilterChain` matching the URL.
 - Only after the filters does it reach `DispatcherServlet` and the controller.

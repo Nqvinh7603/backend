@@ -62,7 +62,7 @@ Comparator<Integer> good = Integer::compare;
 var set = new TreeSet<>(Comparator.comparing(Employee::dept));
 set.add(new Employee("IT", "An"));
 set.add(new Employee("IT", "Bình"));
-set.size();   // 1 → thêm .thenComparing(Employee::id)
+set.size();   // 1 → thêm .thenComparing(Employee::name)
 ```
 
 ## Câu hỏi nối tiếp

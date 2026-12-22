@@ -67,4 +67,4 @@ Sáu field: `giây phút giờ ngày tháng thứ`. `0 0/15 9-17 * * MON-FRI` l�
 
 - **Vì sao phải đặt `zone`?** Server thường chạy UTC; không đặt thì job 2 giờ sáng thành 9 giờ sáng giờ Việt Nam.
 - **Thứ trong tuần ghi số được không?** Nên ghi tên (`MON`, `SUN`) để khỏi nhầm giữa Spring và Quartz.
-- **Bẫy:** "Copy cron từ crontab Linux là chạy." Thiếu field giây nên Spring hiểu sai.
+- **Bẫy:** "Copy cron từ crontab Linux là chạy." Thiếu field giây nên Spring từ chối và app lỗi ngay lúc khởi động.

@@ -36,7 +36,7 @@ flowchart TD
 
 ## 1. Offset khác ZoneId thế nào?
 
-Offset giống ghi "đi trước London 1 tiếng"; ZoneId giống ghi "theo giờ Paris", tự biết lúc nào Paris đổi giờ.
+Offset giống ghi "đi trước UTC 1 tiếng"; ZoneId giống ghi "theo giờ Paris", tự biết lúc nào Paris đổi giờ.
 
 | | Offset `+01:00` | ZoneId `Europe/Paris` |
 |---|---|---|

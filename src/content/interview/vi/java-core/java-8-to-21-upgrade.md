@@ -44,7 +44,7 @@ Giống chuyển nhà: đồ đạc cũ (thư viện) hay không vừa nhà mớ
 |---|---|---|
 | 9 | che API nội bộ JDK | cảnh báo truy cập trái phép |
 | 11 | xoá JAXB, JAX-WS | thiếu class, phải thêm dependency |
-| 14 | xoá bộ GC CMS | JVM không chạy với flag cũ |
+| 14 | xoá bộ GC CMS | JDK 14 cảnh báo rồi bỏ qua flag cũ; JDK 17, 21 không chạy với flag đó |
 | 17 | khoá chặt API nội bộ | `InaccessibleObjectException` |
 
 ## 2. Thư viện nào hay vỡ?

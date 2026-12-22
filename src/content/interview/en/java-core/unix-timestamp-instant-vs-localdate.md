@@ -38,7 +38,7 @@ flowchart TD
 
 ## 1. Are these two strings the same moment?
 
-Like one firework going off: someone in Hanoi writes 16:20, someone in London writes 09:20, but it burst only once.
+Like one firework going off: someone in Hanoi writes 16:20, someone in London (summer time, UTC+1) writes 10:20, but it burst only once.
 
 ```java
 Instant a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00").toInstant();

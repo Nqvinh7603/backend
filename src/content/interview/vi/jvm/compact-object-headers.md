@@ -21,9 +21,9 @@ quiz:
 
 ## Trả lời ngắn
 
-Mỗi object có **header** (mark word và con trỏ class). **Compact object headers** (JEP 519, Java 25) gộp lại còn **8 byte thay vì 12**. **Mặc định tắt**.
+Mỗi object có **header** (mark word và con trỏ class). **Compact object headers** (JEP 519, Java 25) gộp lại còn **8 byte thay vì 12**. JDK 25 mặc định **tắt**, từ JDK 27 mặc định **bật**.
 
-| | Mặc định | Compact |
+| | Mặc định JDK 25 | Compact |
 | --- | --- | --- |
 | Header | 12 byte | 8 byte |
 | `record Point(int x, int y)` | 24 byte | 16 byte |
@@ -31,8 +31,8 @@ Mỗi object có **header** (mark word và con trỏ class). **Compact object he
 
 **3 ý phải nói:**
 
-1. Lợi nhiều với object nhỏ: DTO, entry của map.
-2. JDK 25: cờ thường, hết experimental.
+1. Lợi nhất với object nhỏ.
+2. JDK 25: hết experimental.
 3. Bật trên canary, đo heap và p99.
 
 ## 1. Tiết kiệm bao nhiêu?
@@ -51,6 +51,6 @@ Giống hộp đựng: đổi vỏ hộp mỏng hơn, món nhỏ được lợi 
 
 ## Câu hỏi nối tiếp
 
-- **Sao không bật mặc định?** JDK 25 vẫn để người dùng chủ động bật sau khi đo.
+- **Có bật mặc định không?** JDK 25 thì không; từ JDK 27 (JEP 534) thì có, muốn tắt dùng `-XX:-UseCompactObjectHeaders`.
 - **Có ảnh hưởng `hashCode` hay `synchronized` không?** Hành vi không đổi; JVM chỉ đổi cách xếp bit trong header.
 - **Bẫy:** "Header nhỏ hơn thì heap giảm 1/3." Chỉ object nhỏ mới được lợi nhiều; app nhiều mảng lớn giảm ít.

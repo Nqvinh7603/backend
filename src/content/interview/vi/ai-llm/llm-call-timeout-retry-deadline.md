@@ -8,7 +8,7 @@ tags: [llm, timeout, retry-backoff, spring-ai]
 posts: [goi-llm-tu-backend, timeout-retry-va-circuit-breaker]
 related: [llm-streaming-sse-vs-async-job, llm-provider-outage-fallback, timeout-retry-backoff-jitter]
 quiz:
-  question: "Request có deadline 15 s. Spring AI retry mặc định 10 lần, trên đó còn `@Retryable` 3 lần. Vấn đề và cách sửa?"
+  question: "Request có deadline 15 s. SDK của nhà cung cấp đã tự gọi tới 3 lần, bên ngoài còn bọc `@Retryable` 3 lần. Vấn đề và cách sửa?"
   options:
     - "Không sao, càng nhiều lớp retry thì càng ít lỗi cho người dùng"
     - "Chỉ cần tăng deadline lên 60 s để các lần retry có đủ thời gian"
@@ -33,23 +33,23 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Nhiều lớp retry chồng nhau là nhân số lần gọi.
-2. Lỗi 4xx thì không retry.
+1. Nhiều lớp retry là nhân số lần gọi.
+2. Không retry 4xx, trừ 429.
 3. Mỗi lần thử là trả tiền token lại.
 
 ## 1. Vì sao cấu hình mặc định nguy hiểm?
 
 Giống ba người cùng được dặn "gọi không được thì gọi lại": mỗi người gọi lại 3 lần, tổng thành 9 cuộc gọi, ai cũng tốn tiền.
 
-- SDK của nhà cung cấp tự retry.
-- Spring AI mặc định retry tới 10 lần.
-- Thêm `@Retryable` 3 lần nữa: tới 30 lần gọi, mỗi lần 1–60 giây và tốn token.
+- SDK của nhà cung cấp tự retry: SDK Anthropic retry 2 lần, thành 3 lần gọi.
+- Spring AI 2 dùng retry của SDK cho OpenAI và Anthropic; với Ollama, Mistral thì mặc định retry 10 lần (`spring.ai.retry`).
+- Bọc thêm `@Retryable` 3 lần: tới 9 lần gọi, mỗi lần 1–60 giây và tốn token.
 
 ## 2. Cấu hình gọn thế nào?
 
 ```yaml
-spring.ai.retry.max-attempts: 2          # chỉ giữ một lớp retry
-spring.ai.retry.on-client-errors: false  # 4xx không retry
+spring.ai.anthropic.max-retries: 1   # OpenAI: spring.ai.openai.max-retries
+# không bọc thêm @Retryable: chỉ một lớp retry
 # timeout mỗi call 6 s × 2 lần < deadline 15 s
 ```
 
