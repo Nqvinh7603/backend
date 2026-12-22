@@ -93,6 +93,18 @@
   /* Thang chữ riêng của SteelReed (chủ dự án chốt 26/11/2026): Inter một họ, bậc 12 · 14 · 16 · 18 · 24 · 30 · 40,
      chỉ bốn weight 400/500/600/700, không nhãn IN HOA. Mỗi cỡ mang sẵn line-height (và weight, letter-spacing khi cố định);
      muốn đậm hơn thì thêm font-* sau. Không viết cỡ px tay (`text-[14px]`): lint chặn, xem DESIGN.md. */
+  --text-hero: 52px;             /* câu lớn nhất của site: hero trang chủ khách từ lg (22/12/2026) */
+  --text-hero--line-height: 58px;
+  --text-hero--font-weight: 600;
+  --text-hero--letter-spacing: -0.03em;
+  --text-hero-sm: 34px;          /* hero trang chủ khách ở điện thoại */
+  --text-hero-sm--line-height: 40px;
+  --text-hero-sm--font-weight: 600;
+  --text-hero-sm--letter-spacing: -0.02em;
+  --text-question: 36px;         /* tên câu phỏng vấn từ sm: chữ lớn nhất trang câu hỏi */
+  --text-question--line-height: 44px;
+  --text-question--font-weight: 600;
+  --text-question--letter-spacing: -0.02em;
   --text-display: 40px;          /* hero trang hub (Thư viện, Phỏng vấn) từ lg */
   --text-display--line-height: 48px;
   --text-display--font-weight: 700;

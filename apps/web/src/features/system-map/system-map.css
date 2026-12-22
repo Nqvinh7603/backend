@@ -1,0 +1,47 @@
+/* Bản đồ hệ thống (system-map.tsx). Chỉ transform và opacity chuyển động; khung hẹp hơn 640px dùng bố cục đứng. */
+.sysmap { container-type: inline-size; width: 100%; }
+/* clip: khung của gói tin dài bằng cả đoạn dây nên đi quá mép bản đồ, không được tạo cuộn ngang. */
+.sysmap-wide, .sysmap-tall { position: relative; overflow: clip; }
+.sysmap-wide { display: none; }
+@container (min-width: 640px) {
+  .sysmap-wide { display: block; }
+  .sysmap-tall { display: none; }
+}
+
+.sysmap-node { position: absolute; display: flex; min-width: 0; flex-direction: column; justify-content: center; border: 1px solid var(--border-strong); background: var(--card); padding: 0 2px; text-align: center; transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
+.sysmap-name { overflow: hidden; font-size: 12px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground); }
+.sysmap-metric { overflow: hidden; font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+@container (min-width: 880px) {
+  .sysmap-name { font-size: 14px; line-height: 20px; }
+  .sysmap-metric { font-size: 12px; line-height: 16px; }
+}
+
+/* Quá tải: viền và số màu cảnh báo. Đã tắt: viền đứt, gạch chéo như bản vẽ kỹ thuật. Đang nói tới: tô đặc màu nhấn. */
+.sysmap-node[data-state="hot"] { border-color: var(--warning); background: var(--warning-bg); }
+.sysmap-node[data-state="hot"] .sysmap-metric { color: var(--foreground); font-weight: 600; }
+.sysmap-node[data-focus] { border-color: var(--primary); background: var(--primary); }
+.sysmap-node[data-focus] :is(.sysmap-name, .sysmap-metric) { color: var(--primary-foreground); }
+.sysmap-node[data-state="down"] { border: 1px dashed var(--muted-foreground); background: repeating-linear-gradient(135deg, var(--card) 0 5px, var(--muted) 5px 10px); }
+.sysmap-node[data-state="down"] .sysmap-name { color: var(--muted-foreground); text-decoration: line-through; }
+.sysmap-node[data-state="down"] .sysmap-metric { color: var(--foreground); }
+.sysmap-node[data-state="down"][data-focus] { border: 2px dashed var(--primary); }
+.sysmap-node[data-state="down"][data-focus] .sysmap-name { color: var(--primary); }
+
+.sysmap-wire { position: absolute; background: var(--border-strong); }
+.sysmap-wire[data-axis="x"] { height: 1px; }
+.sysmap-wire[data-axis="y"] { width: 1px; }
+.sysmap-wire[data-cut] { background: none; }
+.sysmap-wire[data-cut][data-axis="x"] { border-top: 1px dashed var(--border-strong); }
+.sysmap-wire[data-cut][data-axis="y"] { border-left: 1px dashed var(--border-strong); }
+
+/* Gói tin: khung dài bằng cả đoạn dây, ô vuông nằm ở đầu khung, nên dịch 100% là đi hết dây ở mọi bề rộng. */
+.sysmap-packet { position: absolute; inset: 0; display: none; }
+.sysmap-packet::before { content: ""; position: absolute; top: -3px; left: -3px; width: 6px; height: 6px; background: var(--primary); }
+@media (prefers-reduced-motion: no-preference) {
+  .sysmap-packet { display: block; animation: sysmap-x 1.5s linear infinite; }
+  .sysmap-wire[data-axis="y"] .sysmap-packet { animation-name: sysmap-y; }
+  .sysmap-packet[data-reversed] { animation-direction: reverse; }
+  .sysmap[data-paused] .sysmap-packet { animation-play-state: paused; }
+}
+@keyframes sysmap-x { to { transform: translateX(100%); } }
+@keyframes sysmap-y { to { transform: translateY(100%); } }
