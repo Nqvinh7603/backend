@@ -15,7 +15,7 @@ import { practiceExerciseAccess } from "@/features/practice/server/access";
 import { IMPERSONATION_COOKIE } from "@/features/access/impersonation";
 import { contentApi, fetchSnapshot } from "@/features/content/server/api";
 import { shareIdOf } from "@/features/share/result-card";
-import { isHumanNavigation, LAND_MARKER_COOKIE, LAND_MARKER_MAX_AGE, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
+import { isHumanNavigation, LAND_MARKER_COOKIE, LAND_MARKER_MAX_AGE, REFERRAL_COOKIE, REFERRAL_MAX_AGE, referralCode, refFromUrl, resolveSource, RETURN_COOKIE, RETURN_MAX_AGE, returnSource, SOURCE_COOKIE, SOURCE_MAX_AGE } from "@/features/acquisition/source";
 import { contentTarget, createPreviewAccess, postTeaserTarget } from "@/features/content/server/preview-access";
 import { createPostReader, isDocumentRequest } from "@/features/access/server/post-read";
 import type { Access } from "@/features/content/status";
@@ -115,7 +115,7 @@ function withSource(request: NextRequest, response: Response): Response {
     }
     if (request.cookies.has(SOURCE_COOKIE)) return response;
     const selfHosts = [(request.headers.get("host") ?? "").replace(/:\d+$/, ""), request.nextUrl.hostname, "steelreed.com", "backend.vinhnq.com"].filter(Boolean);
-    const source = resolveSource(ref, request.headers.get("referer"), selfHosts);
+    const source = resolveSource(refFromUrl(request.nextUrl.searchParams), request.headers.get("referer"), selfHosts);
     if (!source) return response;
     response.headers.append("Set-Cookie", `${SOURCE_COOKIE}=${source}; Path=/; Max-Age=${SOURCE_MAX_AGE}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`);
     response.headers.append("Set-Cookie", `${LAND_MARKER_COOKIE}=${source}; Path=/; Max-Age=${LAND_MARKER_MAX_AGE}; SameSite=Lax${secure ? "; Secure" : ""}`);

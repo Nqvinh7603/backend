@@ -33,6 +33,7 @@ import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings, oldCreditLine } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
+import { giftFromSearch } from "./gift";
 import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { useLiveEvent } from "@/features/realtime/live-events";
@@ -227,7 +228,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
 
   // Vào trang là có QR: tạo (hoặc lấy lại) đơn của gói mặc định ngay, không chờ thêm một cú bấm.
   const autoCreated = useRef(false);
-  const canAutoCreate = (voucherPending: boolean) => !!status && !isSteerPrimary && shouldAutoCreate({ ...status, plans: buyable }, plan, voucherPending, Boolean(requestedPlan()), now ?? undefined);
+  const [fromGift] = useState(() => typeof window !== "undefined" && giftFromSearch(window.location.search) !== "");
+  const canAutoCreate = (voucherPending: boolean) => !!status && !isSteerPrimary && shouldAutoCreate({ ...status, plans: buyable }, plan, voucherPending, Boolean(requestedPlan()), now ?? undefined, fromGift);
   const autoCreate = useEffectEvent(() => {
     if (autoCreated.current || !canAutoCreate(isVoucherPending)) return;
     autoCreated.current = true;
@@ -334,7 +336,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     reportFunnel("checkout_plan_selected", planDetail(code));
     // Quản trị viên chỉ tạo đơn thử khi bấm nút, không tự tạo khi đổi gói. Đang có Pro mà chưa có đơn: chọn gói chỉ là chọn,
     // trước khi tạo QR thấy rõ giá và hạn mới (gia hạn cộng nối tiếp, Max thì Pro tạm dừng).
-    const isManual = !hasOpenOrder && (steer !== null || needsManualCreate(status, Boolean(requestedPlan()), now));
+    const isManual = !hasOpenOrder && (steer !== null || needsManualCreate(status, Boolean(requestedPlan()), now, fromGift));
     if (!status.bypass && !isManual) void createOrder(code, voucher.quote?.code);
     else setState({ isBusy: false });
   };
