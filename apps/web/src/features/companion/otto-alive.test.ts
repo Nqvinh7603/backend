@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { between, canNudge, CHALLENGE_SEEN_KEY, hasNewChallenge, markAiNudged, markChallengeSeen, markNudged, nudgeLine, pickNudge } from "./companion";
+import { gaze } from "./otto-life";
 
 function memory() {
   const data = new Map<string, string>();
@@ -77,5 +78,17 @@ describe("between", () => {
     expect(between(4000, 7000, 0)).toBe(4000);
     expect(between(4000, 7000, 0.999)).toBeLessThanOrEqual(7000);
     expect(between(12_000, 20_000, 0.5)).toBe(16_000);
+  });
+});
+
+describe("gaze", () => {
+  it("given a far pointer, when it moves a little, then the eyes stay put, so there is nothing to repaint", () => {
+    expect(gaze(-900, -400)).toBe("translate(-1.8px, -0.8px)");
+    expect(gaze(-904, -401)).toBe(gaze(-900, -400));
+  });
+
+  it("given a pointer on or near Otto, when looking, then the eyes move less", () => {
+    expect(gaze(0, 0)).toBe("translate(0.0px, 0.0px)");
+    expect(gaze(120, 0)).toBe("translate(1.0px, 0.0px)");
   });
 });

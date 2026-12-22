@@ -414,13 +414,13 @@ body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + en
 @keyframes companion-enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 
 /* Otto "sống" (13/12/2026, mascot.tsx live + otto-life.ts): thở, nháy mắt (data-blink), giật tai / nghiêng đầu / rung ria
-   (data-twitch), mắt nhìn theo con trỏ (--otto-px/--otto-py), rê chuột nảy, bấm bẹp, lời nhắc và bảng bật ra từ gốc nút.
+   (data-twitch), mắt nhìn theo con trỏ (otto-life.ts đặt transform), rê chuột nảy, bấm bẹp, lời nhắc và bảng bật ra từ gốc nút.
    Chỉ transform/opacity (GPU, không đổi bố cục). Tab ẩn: data-paused dừng hoạt ảnh. prefers-reduced-motion: không chuyển động. */
 .otto-head, .otto-ear, .otto-lids, .otto-whiskers { transform-box: fill-box; }
 @media (prefers-reduced-motion: no-preference) {
   .otto-live { transform-origin: 50% 62%; animation: otto-breathe 3.6s ease-in-out infinite; }
   .otto-live[data-paused], .otto-live[data-paused] * { animation-play-state: paused; }
-  .otto-eyes { transform: translate(var(--otto-px, 0px), var(--otto-py, 0px)); transition: transform 0.12s ease-out; }
+  .otto-eyes { transition: transform 0.12s ease-out; }
   .otto-lids { transform-origin: center; transition: transform 0.07s ease-in; }
   .otto-live[data-blink] .otto-lids { transform: scaleY(0.12); }
   .otto-head { transform-origin: 50% 80%; }
@@ -618,7 +618,7 @@ body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + en
   100% { opacity: 0; transform: translate(var(--cx), var(--cy)) rotate(var(--cr)); }
 }
 
-/* Chuyển trang (app/[lang]/template.tsx, <ViewTransition> của React): mờ chéo 120 ms, không trượt. Trình duyệt chưa có
+/* Chuyển trang (app/[lang]/template.tsx, <ViewTransition> của React): mờ chéo 120 ms, không trượt. Safari và trình duyệt chưa có
    View Transitions API thì đổi trang tức thì như cũ. Lớp phủ không ăn cú bấm. */
 ::view-transition { pointer-events: none; }
 .slide-indicator { transform-origin: 0 0; pointer-events: none; }
