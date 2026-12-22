@@ -1,4 +1,5 @@
 import { safeNext } from "@/features/access/gate";
+import { giftFromSearch, isGiftCode } from "@/features/pro/gift";
 
 export type AuthMode = "login" | "signup";
 type Param = string | string[] | undefined;
@@ -20,4 +21,15 @@ export function authModeHref(loginPath: string, mode: AuthMode, next: Param) {
   if (target) query.set("next", target);
   query.set("mode", mode);
   return `${loginPath}?${query.toString()}`;
+}
+
+// Mã tặng Pro nằm trong trang định mở (/me/pro/?gift=…, link trong bài đăng), hoặc null. Khách bấm link quà bị đưa tới màn
+// đăng ký chung, không thấy nhắc gì tới quà thì dễ tưởng nhầm link và thoát (22/12/2026: 3 người xin mã, 0 người nhận).
+export function giftInNext(next: Param): string | null {
+  const target = safeNext(first(next));
+  if (!target) return null;
+  const { pathname, search } = new URL(target, "https://steelreed.com");
+  if (!/^(\/en)?\/me\/pro\/?$/.test(pathname)) return null;
+  const code = giftFromSearch(search);
+  return isGiftCode(code) ? code : null;
 }

@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     login: { title: "Đăng nhập", lead: "Học tiếp từ chỗ bạn dừng lần trước.", switchText: "Chưa có tài khoản?", switchLink: "Tạo tài khoản", submit: "Đăng nhập", submitting: "Đang đăng nhập…" },
-    signup: { title: "Tạo tài khoản", lead: "Miễn phí. Tiến độ học được lưu cho bạn trên mọi thiết bị.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập", submit: "Tạo tài khoản", submitting: "Đang tạo tài khoản…", freeTitle: "Tạo tài khoản miễn phí", lockedLead: "Phần này dành cho thành viên. Tạo tài khoản miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập." },
+    signup: { title: "Tạo tài khoản", lead: "Miễn phí. Tiến độ học được lưu cho bạn trên mọi thiết bị.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập", submit: "Tạo tài khoản", submitting: "Đang tạo tài khoản…", freeTitle: "Tạo tài khoản miễn phí", lockedLead: "Phần này dành cho thành viên. Tạo tài khoản miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập.", giftTitle: "Tạo tài khoản để nhận Pro", giftLead: (code: string) => `Link của bạn có mã tặng Pro ${code}. Tạo tài khoản miễn phí, qua bước làm quen ngắn, rồi bấm “Dùng mã” ở trang Pro.` },
     forgot: { title: "Quên mật khẩu", lead: "Nhập email đã đăng ký, liên kết đặt lại mật khẩu sẽ được gửi tới đó.", submit: "Gửi liên kết", submitting: "Đang gửi…", back: "Quay lại đăng nhập" },
     reset: { title: "Đặt mật khẩu mới", lead: "Mật khẩu mới có hiệu lực ngay khi bạn lưu.", submit: "Lưu mật khẩu", submitting: "Đang lưu…" },
     fields: {
@@ -34,6 +34,7 @@ const strings = {
     google: "Tiếp tục với Google",
     github: "Tiếp tục với GitHub",
     locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập.",
+    giftLogin: (code: string) => `Link của bạn có mã tặng Pro ${code}. Đăng nhập xong, bấm “Dùng mã” ở trang Pro.`,
     terms: "Tài khoản chỉ dùng để đăng nhập và lưu tiến độ học của bạn.",
     results: {
       invalid: "Email hoặc mật khẩu không đúng.",
@@ -88,7 +89,7 @@ const strings = {
   },
   en: {
     login: { title: "Sign in", lead: "Continue where you left off.", switchText: "No account yet?", switchLink: "Create one", submit: "Sign in", submitting: "Signing in…" },
-    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…", freeTitle: "Create a free account", lockedLead: "This part is for members. Create a free account to unlock the roadmap, interview practice, simulations and exercises." },
+    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…", freeTitle: "Create a free account", lockedLead: "This part is for members. Create a free account to unlock the roadmap, interview practice, simulations and exercises.", giftTitle: "Create an account to get Pro", giftLead: (code: string) => `Your link has a Pro gift code, ${code}. Create a free account, finish the short intro, then press “Apply” on the Pro page.` },
     forgot: { title: "Forgot password", lead: "Enter the email you signed up with and we'll send a reset link there.", submit: "Send link", submitting: "Sending…", back: "Back to sign in" },
     reset: { title: "Set a new password", lead: "Your new password works as soon as you save it.", submit: "Save password", submitting: "Saving…" },
     fields: {
@@ -117,6 +118,7 @@ const strings = {
     google: "Continue with Google",
     github: "Continue with GitHub",
     locked: "This part is for members. Sign in free to unlock the roadmap, interview practice, simulations and exercises.",
+    giftLogin: (code: string) => `Your link has a Pro gift code, ${code}. Sign in, then press “Apply” on the Pro page.`,
     terms: "Your account is only used to sign you in and save your progress.",
     results: {
       invalid: "Wrong email or password.",

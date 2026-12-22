@@ -5,7 +5,7 @@ import { AuthError } from "@/features/auth/auth-error";
 import { AuthScreen, LegalNote, SwitchLink } from "@/features/auth/auth-screen";
 import { LockedNotice } from "@/features/auth/locked-notice";
 import { LoginForm } from "@/features/auth/login-form";
-import { authMode, authModeHref } from "@/features/auth/login-mode";
+import { authMode, authModeHref, giftInNext } from "@/features/auth/login-mode";
 import { SignupForm } from "@/features/auth/signup-form";
 import { authStrings } from "@/features/auth/strings";
 import { VerifiedNotice } from "@/features/auth/verified-notice";
@@ -37,10 +37,11 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
   const mode = authMode(query);
   const loginPath = localePath(lang, "/login/");
   const hasNext = authMode({ next: query.next }) === "signup";
+  const gift = giftInNext(query.next);
 
   if (mode === "signup") {
     return (
-      <AuthScreen locale={lang} title={text.signup.freeTitle} lead={hasNext ? text.signup.lockedLead : text.signup.lead} note={<LegalNote locale={lang} />}>
+      <AuthScreen locale={lang} title={gift ? text.signup.giftTitle : text.signup.freeTitle} lead={gift ? text.signup.giftLead(gift) : hasNext ? text.signup.lockedLead : text.signup.lead} note={<LegalNote locale={lang} />}>
         <p className="mb-5 text-ui text-muted-foreground">
           <SwitchLink text={text.signup.switchText} link={text.signup.switchLink} href={authModeHref(loginPath, "login", query.next)} />
         </p>
@@ -58,14 +59,14 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
     <AuthScreen
       locale={lang}
       title={text.login.title}
-      lead={text.login.lead}
+      lead={gift ? text.giftLogin(gift) : text.login.lead}
       footer={<SwitchLink text={text.login.switchText} link={text.login.switchLink} href={hasNext ? authModeHref(loginPath, "signup", query.next) : localePath(lang, "/signup/")} />}
       note={<LegalNote locale={lang} />}
     >
       <Suspense>
         <div className="mb-6 flex flex-col gap-4 empty:hidden">
           <VerifiedNotice message={text.verified} />
-          <LockedNotice text={text.locked} />
+          {!gift && <LockedNotice text={text.locked} />}
           <AuthError messages={text.errors} />
         </div>
         <LoginForm locale={lang} />
