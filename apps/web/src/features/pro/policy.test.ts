@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { notebookPrices, policyPath, policyStrings, priceRows, showAiInterview } from "./policy";
 import type { ProPlan } from "./types";
+import { DAILY_LIMITS } from "./plans-compare";
 
 describe("Plan policy page (/pro/chinh-sach/, /en/pro/policy/)", () => {
   it("given each language, then the page has its own slug", () => {
@@ -42,7 +45,25 @@ describe("Plan policy page (/pro/chinh-sach/, /en/pro/policy/)", () => {
     expect(vi.title).toBe("Chính sách gói & nâng cấp");
     expect(vi.sections("a@b").length).toBe(en.sections("a@b").length);
     expect(vi.examples.length).toBe(en.examples.length);
-    expect(vi.examples[0][1]).toContain("103.778đ");
-    expect(en.sections("a@b").find((s) => s.id === "refunds")?.items[0]).toContain("do not promise refunds");
+    expect(vi.examples[0]).toEqual(["Pro 12 tháng vừa mua → Max 1 tháng", "Trả giá Max. Max chạy 1 tháng, rồi đủ 12 tháng Pro chạy tiếp"]);
+    expect(en.sections("a@b").find((s) => s.id === "refunds")?.items.join(" ")).toContain("does not promise refunds");
+  });
+
+  it("given the pause rule and early buyers, then both languages state them with the date and promise no Pro money off Max", () => {
+    const vi = JSON.stringify(policyStrings("vi").sections("a@b"));
+    const en = JSON.stringify(policyStrings("en").sections("a@b"));
+    for (const text of ["tạm dừng khi Max chạy", "Tiền Pro không trừ vào giá Max", "trước 00:00 ngày 22/12/2026", "không cam kết hoàn tiền"]) expect(vi).toContain(text);
+    for (const text of ["pauses while Max runs", "No Pro value is taken off the Max price", "before 00:00 on 22 December 2026"]) expect(en).toContain(text);
+  });
+
+  it("given the daily limits in the copy, then they are the API's defaults", () => {
+    const config = readFileSync(join(process.cwd(), "../api/src/main/resources/application.yml"), "utf8");
+    expect(config).toContain(`\${PRO_DAILY_LIMIT:${DAILY_LIMITS.proAnswers}}`);
+    expect(config).toMatch(new RegExp(`per-day: [^\n]*${DAILY_LIMITS.codeRuns}`));
+    for (const locale of ["vi", "en"] as const) {
+      const text = JSON.stringify(policyStrings(locale).sections("a@b"));
+      expect(text).toContain(String(DAILY_LIMITS.proAnswers));
+      expect(text).toContain(String(DAILY_LIMITS.codeRuns));
+    }
   });
 });

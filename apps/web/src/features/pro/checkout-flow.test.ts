@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow } from "./checkout-flow";
+import { CLAIM_DELAY_MS, claimWaitMs, formatCountdown, furtherStage, planDetail, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, proEndAfter, isPaidNow, needsManualCreate, payView } from "./checkout-flow";
 import type { ProOrder, ProStatus } from "./types";
 
 describe("isPaidNow (màn Pro đã mở)", () => {
@@ -46,6 +46,15 @@ describe("shouldAutoCreate", () => {
     expect(shouldAutoCreate(expired, "PRO_3M", false, false, now)).toBe(true);
   });
 
+  it("Given gifted Pro and a Max plan preselected, When there is no ?plan= link, Then nothing is created either", () => {
+    const now = Date.parse("2026-12-22T09:00:00Z");
+    const gifted = { ...base, plans: [...plans, { ...plans[0], code: "MAX_1M", tier: "MAX" as const }], entitlement: { source: "INVITE" as const, expiresAt: "2026-12-29T09:00:00Z" } };
+    expect(shouldAutoCreate(gifted, "MAX_1M", false, false, now)).toBe(false);
+    expect(needsManualCreate(gifted, false, now)).toBe(true);
+    expect(needsManualCreate(gifted, true, now)).toBe(false);
+    expect(needsManualCreate({ entitlement: { source: "PAYMENT", expiresAt: null }, lifetime: true }, false, now)).toBe(false);
+  });
+
   it("given a member with no open order, when the page loads, then the QR is created right away", () => {
     expect(shouldAutoCreate(base, "PRO_3M")).toBe(true);
   });
@@ -62,6 +71,26 @@ describe("shouldAutoCreate", () => {
     expect(shouldAutoCreate({ ...base, lifetime: true }, "PRO_3M")).toBe(false);
     expect(shouldAutoCreate(base, "PRO_99M")).toBe(false);
     expect(shouldAutoCreate(base, undefined)).toBe(false);
+  });
+});
+
+describe("payView (never a skeleton that cannot finish)", () => {
+  const view = (patch: Partial<Parameters<typeof payView>[0]>) => payView({ hasOpenOrder: false, isExpired: false, willAutoCreate: true, hasTried: false, isBusy: false, hasError: false, ...patch });
+  it("Given an active-Pro member without ?plan=, Then the ready panel shows, also while their click creates the order", () => {
+    expect(view({ willAutoCreate: false })).toBe("ready");
+    expect(view({ willAutoCreate: false, hasTried: true, isBusy: true })).toBe("ready");
+  });
+  it("Given an order about to be created or being created by the page, Then the skeleton shows", () => {
+    expect(view({})).toBe("loading");
+    expect(view({ hasTried: true, isBusy: true })).toBe("loading");
+  });
+  it("Given order creation failed or its order was cancelled, Then the ready panel with a button, never the skeleton", () => {
+    expect(view({ hasTried: true, hasError: true })).toBe("ready");
+    expect(view({ hasTried: true })).toBe("ready");
+  });
+  it("Given an open order, Then the QR, or the expired panel once its time is up", () => {
+    expect(view({ hasOpenOrder: true })).toBe("qr");
+    expect(view({ hasOpenOrder: true, isExpired: true })).toBe("expired");
   });
 });
 

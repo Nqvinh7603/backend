@@ -74,7 +74,6 @@ const strings = {
       oneTime: "Trả một lần, dùng suốt thời gian SteelReed còn hoạt động",
       lifetimeOwned: "Bạn đã có Pro trọn đời",
       lifetimeOwnedBody: "Pro của bạn không có ngày hết hạn, không cần mua thêm gói nào.",
-      createOrder: "Tạo mã thanh toán",
       stepPlan: "1. Chọn gói",
       stepPay: "2. Quét mã và chuyển khoản",
       // Combo Pro 3 tháng + trọn bộ 7 sổ tay (11/12/2026): thẻ riêng dưới lưới gói Pro.
@@ -224,7 +223,6 @@ const strings = {
       oneTime: "Pay once, use it for as long as SteelReed runs",
       lifetimeOwned: "You already have Lifetime Pro",
       lifetimeOwnedBody: "Your Pro has no end date; there is no plan left to buy.",
-      createOrder: "Create payment code",
       stepPlan: "1. Pick a plan",
       stepPay: "2. Scan and transfer",
       combo: {

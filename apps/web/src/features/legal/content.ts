@@ -15,7 +15,7 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 12/12/2026", en: "Updated: 12 December 2026" };
+const UPDATED = { vi: "Cập nhật: 22/12/2026", en: "Updated: 22 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
@@ -34,7 +34,7 @@ ${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội
 
 - **Đăng nhập Google:** site nhận từ Google mã định danh tài khoản, email, tên và địa chỉ ảnh đại diện. Site không đọc Gmail, Drive hay danh bạ của bạn.
 - **Email và mật khẩu:** site lưu email, họ tên và mật khẩu đã băm bằng bcrypt. Không ai, kể cả người vận hành, đọc được mật khẩu gốc.
-- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ, lựa chọn nhận email bài mới, và việc bạn đồng ý hay từ chối nhận email ưu đãi (thời điểm và nơi bạn chọn: lúc đăng ký, lời hỏi trên trang hay trang cài đặt).
+- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ, và lựa chọn của bạn về email (bật hay tắt email bài mới, thời điểm và nơi bạn bật, thời điểm bạn tắt email nhắc học và ưu đãi).
 
 Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ và gửi những email nói ở dưới. Site không bán, không cho thuê, không chia sẻ dữ liệu của bạn để quảng cáo.
 
@@ -46,11 +46,11 @@ Khi bạn đăng nhập, dữ liệu trong \`vinhnq-progress\` được đồng 
 
 ## Pro
 
-Tài khoản có ba mức: **khách** (chưa đăng nhập), **thành viên** (mọi tài khoản) và **Pro**. Mỗi câu hỏi phỏng vấn được đánh dấu **miễn phí** hoặc **Pro**. Câu miễn phí (kiến thức phổ biến) hiện đầy đủ đáp án cho mọi thành viên. Câu Pro là bí kíp riêng của người vận hành (tình huống, kinh nghiệm dự án thật, số đo thực tế, đánh đổi, câu hỏi nối tiếp khó, bài thiết kế hệ thống): người chưa có Pro chỉ thấy tiêu đề và chủ đề. Đáp án câu Pro, phỏng vấn thử và chạy code bài tập cần Pro; ôn thẻ thì ai cũng ôn được câu miễn phí, câu Pro chỉ dành cho Pro. Quản trị viên có quyền tương ứng xem được tất cả.
+Có bốn mức: **khách** (chưa đăng nhập), **thành viên** (mọi tài khoản), **Pro** và **Pro Max**. Mỗi câu hỏi phỏng vấn được đánh dấu **miễn phí**, **Pro** hoặc **Pro Max**. Câu miễn phí (kiến thức phổ biến) hiện đầy đủ đáp án cho mọi thành viên. Câu Pro là bí kíp riêng của người vận hành (tình huống, kinh nghiệm dự án thật, số đo thực tế, đánh đổi, câu hỏi nối tiếp khó, bài thiết kế hệ thống): người chưa có Pro chỉ thấy tiêu đề và chủ đề, trừ vài câu mở bằng lượt thử mỗi ngày. Câu Pro Max chỉ mở với Pro Max và người mua sớm (xem [Điều khoản](/terms/)). Đáp án câu Pro, phỏng vấn thử và chạy code bài tập cần Pro hoặc một lượt thử trong ngày; ôn thẻ thì ai cũng ôn được câu miễn phí, câu Pro chỉ dành cho Pro. Quản trị viên có quyền tương ứng xem được tất cả.
 
 **Xin mở Pro (miễn phí).** Bạn có thể gửi yêu cầu kèm mục tiêu và link LinkedIn hay GitHub (đều không bắt buộc, tối đa 500 ký tự). Người vận hành đọc và duyệt bằng tay. Mỗi tài khoản chỉ có một yêu cầu đang chờ, và số lần gửi mỗi ngày có giới hạn. Site lưu nội dung yêu cầu, link, trạng thái, ghi chú khi duyệt hay từ chối, ai duyệt và các mốc thời gian. Pro cũng có thể được quản trị viên tặng trực tiếp hoặc đi kèm lời mời.
 
-**Mua Pro.** Khi bạn tạo đơn, site lưu mã đơn (cũng là nội dung chuyển khoản), gói, số tiền, trạng thái, các mốc thời gian (tạo, báo đã chuyển, xác nhận, huỷ) và người xác nhận. Bạn chuyển khoản trong ứng dụng ngân hàng hoặc MoMo của mình bằng mã VietQR; site không thu, không thấy và không lưu thẻ, số tài khoản hay mật khẩu ngân hàng của bạn. Đơn được giữ chừng nào còn cần cho việc đối soát, kế toán và giải quyết khiếu nại, tối đa 5 năm. Quyền Pro (nguồn, ngày bắt đầu, ngày hết hạn, người cấp, ghi chú) được giữ cùng tài khoản.
+**Mua Pro, Pro Max, combo hay sổ tay.** Khi bạn tạo đơn, site lưu mã đơn (cũng là nội dung chuyển khoản), gói, số tiền, trạng thái, các mốc thời gian (tạo, báo đã chuyển, xác nhận, huỷ) và cách xác nhận (tự động hay người xác nhận). Bạn chuyển khoản trong ứng dụng ngân hàng hoặc MoMo của mình bằng mã VietQR; site không thu thẻ hay mật khẩu ngân hàng của bạn. Khi tiền về, dịch vụ báo giao dịch SePay gửi cho site số tiền, nội dung chuyển khoản và mã giao dịch để tự xác nhận đơn. Giao dịch không khớp đơn nào được lưu lại (số tiền, nội dung, mã giao dịch, thời điểm) để quản trị viên đối soát. Đơn được giữ chừng nào còn cần cho việc đối soát, kế toán và giải quyết khiếu nại, tối đa 5 năm. Quyền Pro, Pro Max (nguồn, ngày bắt đầu, ngày hết hạn, người cấp, ghi chú) và sổ tay đã mua được giữ cùng tài khoản.
 
 **Nhật ký xem đáp án Pro.** Mỗi khi bạn mở đáp án của một câu Pro, máy chủ ghi: tài khoản, câu hỏi, ngày và giờ, mã băm có khoá của địa chỉ IP, quốc gia do Cloudflare báo (\`cf-ipcountry\`), mã băm của trình duyệt (user-agent) và của phiên đăng nhập. Site không lưu IP gốc. Nhật ký dùng để:
 
@@ -71,7 +71,7 @@ Site chỉ dùng cookie cần cho đăng nhập và bảo mật, không dùng co
 | \`XSRF-TOKEN\` | Chống giả mạo yêu cầu (CSRF) khi bạn gửi form. |
 | \`sob_next\` | Nhớ trang bạn định mở trước khi đi đăng nhập Google, tự hết hạn sau 10 phút. |
 | \`sr_onb\` | Ghi nhận bạn vừa xong (hoặc bỏ qua) bước làm quen, để không bị đưa lại bước đó; tự hết hạn sau 1 ngày. |
-| \`sr_mc\` | Chỉ khi bạn tích ô nhận email ưu đãi rồi đăng ký bằng Google: mang lựa chọn đó qua bước Google, tự hết hạn sau 10 phút và bị xoá ngay khi tài khoản được tạo. |
+| \`sr_mc\` | Chỉ khi bạn tích ô nhận email lúc đăng ký bằng Google: mang lựa chọn đó qua bước Google, tự hết hạn sau 10 phút và bị xoá ngay khi tài khoản được tạo. |
 | localStorage \`sr-banner-dismissed\` | Banner thông báo trên đầu trang bạn đã đóng, để không hiện lại. |
 | localStorage \`vinhnq-progress\` | Tiến độ học. |
 | localStorage \`book-reading\` | Chương sách đang đọc dở và vị trí cuộn. |
@@ -82,13 +82,11 @@ Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie
 
 ## Email
 
-- **Thư về tài khoản:** xác nhận email, đặt lại mật khẩu, lời mời tham gia. Những thư này luôn được gửi khi bạn yêu cầu.
-- **Thư về Pro:** yêu cầu Pro được duyệt hay bị từ chối, Pro bị thu hồi, Pro sắp hết hạn (7 ngày trước) và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
-- **Email ưu đãi (voucher, ưu đãi Pro, bài mới) chỉ gửi khi bạn đồng ý trước.** Bạn đồng ý bằng cách tự tích ô "Nhận voucher, ưu đãi Pro và bài mới qua email" lúc đăng ký (ô luôn để trống sẵn), bấm "Nhận ưu đãi" ở lời hỏi trên trang Hôm nay, hoặc bật ở trang [Tiến độ](/me/). Không trả lời, hay đóng lời hỏi, không bao giờ được tính là đồng ý. Site lưu thời điểm và nơi bạn đồng ý.
-- **Tối đa 2 email ưu đãi mỗi tháng** cho mỗi người (tính theo tháng dương lịch), kể cả thư nhắc học. Thư về tài khoản và về Pro ở trên không tính vào số này.
-- **Rút lại đồng ý bất cứ lúc nào:** bấm link hủy nhận ở cuối mỗi thư (hỗ trợ hủy một chạm theo chuẩn RFC 8058 ngay trong ứng dụng email), tắt "Email ưu đãi" ở trang [Tiến độ](/me/), hoặc bấm "Không, cảm ơn" ở lời hỏi. Sau đó site không gửi email ưu đãi nào nữa và không hỏi lại.
-- **Thư báo bài mới:** chỉ khi bạn tự bật; bật nó cũng là đồng ý nhận email ưu đãi. Bạn tắt riêng được ở trang [Tiến độ](/me/).
-- Thư đi qua máy chủ gửi thư của Gmail (Google). Bản sao mỗi thư nằm trong hàng đợi gửi 30 ngày rồi bị xoá.
+- **Thư về tài khoản:** xác nhận email, đặt lại mật khẩu, lời mời tham gia, một thư chào khi email được xác nhận, và thư báo đã xoá tài khoản.
+- **Thư về gói và đơn hàng:** yêu cầu Pro được duyệt hay bị từ chối, Pro được tặng hay bị thu hồi, Pro sắp hết hạn (7 ngày trước), nhắc đơn chưa thanh toán và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
+- **Thư nhắc học, tin mới và ưu đãi:** nếu email của bạn đã được xác nhận, SteelReed gửi cho bạn email nhắc học và nhắc lịch ôn, bài viết mới, tính năng mới và ưu đãi Pro, kể cả mã giảm giá. Bạn không cần bật mới nhận được các thư này. Riêng thư báo từng bài mới gửi khi mục đó đang bật ở trang [Tiến độ](/me/).
+- **Tắt bất cứ lúc nào:** mỗi thư nhắc học, tin mới và ưu đãi đều có link huỷ nhận bằng một cú bấm (theo chuẩn RFC 8058, huỷ được ngay trong ứng dụng email), hoặc tắt ở mục Email trên trang [Tiến độ](/me/). Sau khi bạn tắt, SteelReed không gửi các thư này nữa. Thư về tài khoản, gói và đơn hàng ở trên vẫn được gửi.
+- Thư đi qua dịch vụ gửi thư Resend, nên Resend xử lý địa chỉ email của bạn và nội dung thư. Bản sao mỗi thư nằm trong hàng đợi gửi 30 ngày rồi bị xoá.
 
 ## Đóng góp
 
@@ -114,7 +112,9 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 
 - Site chạy trên một máy chủ ảo (VPS): Next.js, Spring Boot và cơ sở dữ liệu PostgreSQL. Máy chủ không mở cổng ra Internet, mà nhận truy cập qua Cloudflare Tunnel.
 - **Cloudflare** đứng trước site (CDN, chống tấn công), nên xử lý địa chỉ IP và thông tin của mọi lượt truy cập theo chính sách của Cloudflare.
-- **Google** xử lý việc đăng nhập Google và gửi email. Ảnh đại diện Google của bạn được tải thẳng từ máy chủ của Google.
+- **Google** xử lý việc đăng nhập Google. Ảnh đại diện Google của bạn được tải thẳng từ máy chủ của Google.
+- **Resend** gửi email của site (mục Email ở trên).
+- **SePay** báo cho site khi có tiền chuyển vào tài khoản nhận thanh toán (mục [Pro](#pro) ở trên).
 - **Anthropic** (Claude): khi bạn dùng Phỏng vấn với AI chấm, câu hỏi, đáp án của SteelReed và câu trả lời bạn gõ được gửi tới API của Anthropic để chấm. Site không gửi tên, email hay mã tài khoản của bạn. Câu trả lời và kết quả chấm được lưu trong lịch sử của bạn; bạn tự xoá được từng lượt ở trang Phỏng vấn với AI chấm (xoá tài khoản cũng xoá hết).
 - **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày để quản trị viên xem mẫu ẩn danh nhằm cải thiện chất lượng, rồi tự xoá (xoá tài khoản cũng xoá ngay).
 
@@ -125,7 +125,7 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 - Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
 - Mã trong link xác nhận và đặt lại mật khẩu: chỉ lưu dạng băm, xoá 7 ngày sau khi hết hạn.
 - Thư đã gửi: 30 ngày.
-- Yêu cầu Pro và quyền Pro: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm; khi tài khoản bị xoá, đơn chỉ còn mã đơn, gói, số tiền, ngày và trạng thái, không còn gắn với bạn.
+- Yêu cầu Pro, quyền Pro và Pro Max, sổ tay đã mua: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm; khi tài khoản bị xoá, đơn chỉ còn mã đơn, gói, số tiền, ngày và trạng thái, không còn gắn với bạn.
 - Nhật ký xem đáp án Pro: 90 ngày.
 - Câu hỏi đã đọc khi đăng nhập: 90 ngày.
 - Thao tác quản trị (đổi vai trò, duyệt hay thu hồi Pro, xác nhận đơn, khoá tài khoản, duyệt đóng góp…) được ghi nhật ký để kiểm tra lại khi cần.
@@ -135,14 +135,14 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 ## Quyền của bạn
 
 - **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
-- **Sửa:** bật hay tắt email ưu đãi và email bài mới ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
+- **Sửa:** tắt hay bật lại email nhắc học, tin mới và ưu đãi ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
 - **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
-  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, mã giới thiệu, khoá IDE, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
-  - Thời hạn Pro còn lại bị huỷ, không hoàn tiền.
+  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, mã giới thiệu, khoá IDE, sổ tay đã mua, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
+  - Thời hạn Pro, Pro Max còn lại (kể cả trọn đời) và sổ tay đã mua bị huỷ, không hoàn tiền. Tạo lại tài khoản cũng không lấy lại được.
   - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó).
   - Bạn nhận một email xác nhận đã xoá. Chủ site và quản trị viên phải được hạ vai trò trước khi tự xoá.
   - Không tự xoá được thì gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}). Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
-- Bạn có thể rút lại sự đồng ý bất cứ lúc nào bằng cách hủy nhận email hoặc xoá tài khoản.
+- **Từ chối email:** tắt email nhắc học, tin mới và ưu đãi bất cứ lúc nào như ở mục Email.
 
 ## Luật áp dụng
 
@@ -170,7 +170,7 @@ ${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by the 
 
 - **Sign in with Google:** the site receives your Google account ID, email, name and profile picture URL. It cannot read your Gmail, Drive or contacts.
 - **Email and password:** the site stores your email, name and a bcrypt hash of your password. Nobody, the operator included, can read the original password.
-- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language, whether you want new-post emails, and whether you agreed to or declined offer emails (when, and where you chose: at sign-up, from the on-site prompt or in settings).
+- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language, and your email choices (new-post emails on or off, when and where you turned emails on, and when you turned study and offer emails off).
 
 This data is used only to sign you in, save your progress and send the emails below. It is never sold, rented or shared for advertising.
 
@@ -182,11 +182,11 @@ When you are signed in, the data in \`vinhnq-progress\` syncs to the server so y
 
 ## Pro
 
-Accounts come in three tiers: **guest** (signed out), **member** (any account) and **Pro**. Each interview question is marked **free** or **Pro**. Free questions (common knowledge) show the full answer to every member. Pro questions are the operator's own playbook (scenarios, real-project experience, measured numbers, trade-offs, tricky follow-ups, system-design cases): without Pro you see only the title and topic. Pro answers, mock interviews and running exercise code need Pro; card review covers free questions for everyone and Pro questions for Pro members. Admins with the matching permission can see everything.
+There are four tiers: **guest** (signed out), **member** (any account), **Pro** and **Pro Max**. Each interview question is marked **free**, **Pro** or **Pro Max**. Free questions (common knowledge) show the full answer to every member. Pro questions are the operator's own playbook (scenarios, real-project experience, measured numbers, trade-offs, tricky follow-ups, system-design cases): without Pro you see only the title and topic, except for a few you can open with daily trials. Pro Max questions open only with Pro Max and for early buyers (see the [Terms](/en/terms/)). Pro answers, mock interviews and running exercise code need Pro or a trial of the day; card review covers free questions for everyone and Pro questions for Pro members. Admins with the matching permission can see everything.
 
 **Request Pro (free).** You can send a request with a goal and a LinkedIn or GitHub link (both optional, 500 characters at most). The operator reads and decides by hand. Each account has at most one pending request, and the number of requests per day is limited. The site stores the request text, the link, its status, the note given on approval or rejection, who decided and the timestamps. Pro can also be gifted directly by an admin or come with an invitation.
 
-**Buy Pro.** When you create an order, the site stores the order code (which is also the transfer memo), the plan, the amount, the status, the timestamps (created, marked as paid, confirmed, cancelled) and who confirmed it. You pay in your own banking app or MoMo with a VietQR code; the site never collects, sees or stores your card, account number or banking password. Orders are kept as long as needed for reconciliation, accounting and disputes, at most 5 years. Your Pro entitlement (source, start date, end date, who granted it, note) is kept with your account.
+**Buying Pro, Pro Max, the combo or notebooks.** When you create an order, the site stores the order code (which is also the transfer memo), the plan, the amount, the status, the timestamps (created, marked as paid, confirmed, cancelled) and how it was confirmed (automatically or by whom). You pay in your own banking app or MoMo with a VietQR code; the site never collects your card or banking password. When the money arrives, the transaction-notice service SePay sends the site the amount, the transfer memo and the transaction reference so the order is confirmed automatically. A transfer that matches no order is stored (amount, memo, reference, time) for an admin to reconcile. Orders are kept as long as needed for reconciliation, accounting and disputes, at most 5 years. Your Pro and Pro Max periods (source, start date, end date, who granted them, note) and the notebooks you bought are kept with your account.
 
 **Pro answer view log.** Each time you open the answer of a Pro question, the server records: your account, the question, the day and time, a keyed hash of your IP address, the country reported by Cloudflare (\`cf-ipcountry\`), a hash of your browser's user-agent and a hash of your session. The raw IP is not stored. The log is used to:
 
@@ -207,7 +207,7 @@ The site only uses cookies needed for signing in and security, no advertising co
 | \`XSRF-TOKEN\` | Protects forms against cross-site request forgery (CSRF). |
 | \`sob_next\` | Remembers the page you were opening before signing in with Google; expires after 10 minutes. |
 | \`sr_onb\` | Notes that you just finished (or skipped) the onboarding steps, so you are not sent back to them; expires after 1 day. |
-| \`sr_mc\` | Only when you tick the offer-email box and sign up with Google: carries that choice through the Google step, expires after 10 minutes and is deleted as soon as the account is created. |
+| \`sr_mc\` | Only when you tick the email box and sign up with Google: carries that choice through the Google step, expires after 10 minutes and is deleted as soon as the account is created. |
 | localStorage \`sr-banner-dismissed\` | The top-of-page notice you closed, so it does not come back. |
 | localStorage \`vinhnq-progress\` | Learning progress. |
 | localStorage \`book-reading\` | The book chapter you are reading and your scroll position. |
@@ -218,13 +218,11 @@ Cloudflare, which every request passes through, may set its own technical cookie
 
 ## Email
 
-- **Account emails:** email confirmation, password reset and invitations. These are sent whenever you ask for them.
-- **Pro emails:** your Pro request approved or rejected, Pro revoked, Pro expiring (7 days before) and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
-- **Offer emails (vouchers, Pro offers, new posts) are sent only with your prior consent.** You agree by ticking "Get vouchers, Pro offers and new posts by email" at sign-up (the box is always unticked), pressing "Get offers" on the prompt on the Today page, or turning it on on the [Progress](/en/me/) page. Not answering, or closing the prompt, never counts as consent. The site records when and where you agreed.
-- **At most 2 offer emails a month** per person (calendar month), study reminders included. Account and Pro emails above do not count toward this.
-- **Withdraw any time:** use the unsubscribe link at the end of every email (RFC 8058 one-click unsubscribe works from your mail app), turn "Offer emails" off on the [Progress](/en/me/) page, or press "No, thanks" on the prompt. After that the site sends no offer emails and does not ask again.
-- **New-post emails:** only if you turn them on; turning them on also counts as agreeing to offer emails. You can turn them off on their own on the [Progress](/en/me/) page.
-- Mail goes out through Gmail's mail servers (Google). A copy of each email stays in the send queue for 30 days, then is deleted.
+- **Account emails:** email confirmation, password reset, invitations, one welcome email once your address is confirmed, and a notice when your account is deleted.
+- **Plan and order emails:** your Pro request approved or rejected, Pro gifted or revoked, Pro expiring (7 days before), a reminder of an unpaid order and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
+- **Study reminders, news and offers:** if your email address is verified, SteelReed emails you study and review reminders, new posts, new features and Pro offers, discount codes included. You do not have to turn these on to receive them. Only the email announcing a single new post depends on its own switch on the [Progress](/en/me/) page.
+- **Turn them off any time:** every study, news and offer email has a one-click unsubscribe link (RFC 8058, so it works from your mail app), or turn them off under Email on the [Progress](/en/me/) page. After you turn them off, SteelReed sends no more of them. The account, plan and order emails above are still sent.
+- Mail goes out through the email service Resend, so Resend processes your email address and the content of the email. A copy of each email stays in the send queue for 30 days, then is deleted.
 
 ## Contributions
 
@@ -250,7 +248,9 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 
 - The site runs on one virtual private server (VPS): Next.js, Spring Boot and a PostgreSQL database. The server opens no ports to the Internet; traffic reaches it through a Cloudflare Tunnel.
 - **Cloudflare** sits in front of the site (CDN, attack protection), so it processes the IP address and request details of every visit under Cloudflare's own policies.
-- **Google** handles Google sign-in and sends email. Your Google profile picture loads directly from Google's servers.
+- **Google** handles Google sign-in. Your Google profile picture loads directly from Google's servers.
+- **Resend** sends the site's email (see Email above).
+- **SePay** tells the site when money arrives in the payment account (see [Pro](#pro) above).
 - **Anthropic** (Claude): when you use the AI-graded mock interview, the question, SteelReed's answer and the answer you type are sent to Anthropic's API for grading. The site sends no name, email or account ID. Your answers and their grading are kept in your history; you can delete each interview on the AI-graded mock interview page (deleting your account removes them all).
 - **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days so admins can review anonymous samples to improve quality, then deleted automatically (deleting your account deletes them at once).
 
@@ -261,7 +261,7 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 - Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
 - Codes in confirmation and password-reset links: stored only as hashes, deleted 7 days after they expire.
 - Sent emails: 30 days.
-- Pro requests and entitlements: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years; once the account is deleted an order keeps only its code, plan, amount, dates and status, no longer linked to you.
+- Pro requests, Pro and Pro Max periods, and notebooks you bought: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years; once the account is deleted an order keeps only its code, plan, amount, dates and status, no longer linked to you.
 - Pro answer view log: 90 days.
 - Questions read while signed in: 90 days.
 - Admin actions (role changes, approving or revoking Pro, confirming orders, disabling accounts, reviewing contributions…) are logged so they can be checked later.
@@ -271,14 +271,14 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 ## Your rights
 
 - **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
-- **Correct it:** turn offer emails and new-post emails on or off on the [Progress](/en/me/) page. To change your name or email, email the operator.
+- **Correct it:** turn study, news and offer emails off, or back on, on the [Progress](/en/me/) page. To change your name or email, email the operator.
 - **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google within the 10 minutes before. Deletion takes effect at once and cannot be undone:
-  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, your referral code, IDE tokens, every sign-in session and the session cookies in the browser you use.
-  - Any remaining Pro time is forfeited, with no refund.
+  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, your referral code, IDE tokens, notebooks you bought, every sign-in session and the session cookies in the browser you use.
+  - Any remaining Pro or Pro Max time (lifetime included) and the notebooks you bought are forfeited, with no refund. Signing up again does not bring them back.
   - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed).
   - You get one email confirming the deletion. Site owners and admins must be demoted before they can delete themselves.
   - If you cannot do it yourself, email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address. Progress kept in your browser you can clear yourself by clearing the site's data.
-- You can withdraw consent at any time by unsubscribing or deleting your account.
+- **Refuse emails:** turn study, news and offer emails off at any time, as described under Email.
 
 ## Applicable law
 
@@ -296,23 +296,28 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 
 ## Tài khoản
 
-- Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí). Một số phần cần Pro (xem dưới).
+- Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí). Một số phần cần Pro, Pro Max hoặc sổ tay mua riêng (xem dưới).
 - Mỗi người một tài khoản, dùng email thật của bạn. Giữ mật khẩu cho riêng mình.
 - Có lúc site chỉ nhận người được mời.
 - Người vận hành có thể khoá tài khoản dùng site sai mục đích (xem dưới).
 
-## Pro
+## Pro, Pro Max và sổ tay
 
-- Mỗi câu hỏi phỏng vấn là **miễn phí** (đáp án đầy đủ cho mọi thành viên) hoặc **Pro** (chưa có Pro chỉ thấy tiêu đề và chủ đề). Đáp án câu Pro, phỏng vấn thử, chạy code bài tập và ôn thẻ câu Pro cần **Pro**.
+- **Miễn phí:** câu hỏi miễn phí hiện đáp án đầy đủ cho mọi thành viên. Mỗi ngày, tài khoản miễn phí thử được một số câu Pro, bài viết Pro, bài code Pro và phỏng vấn thử; số lượt ghi ở [Chính sách gói & nâng cấp](/pro/chinh-sach/).
+- **Pro:** mở đáp án câu Pro và bài viết Pro, phỏng vấn thử, chạy code và chấm bài tập, ôn thẻ câu Pro. Mỗi ngày tối đa 60 đáp án Pro khác nhau, và tối đa 200 lượt chạy code trong 24 giờ. Pro không gồm câu chỉ có ở Pro Max và sổ tay.
+- **Pro Max:** mọi thứ của Pro, cộng câu chỉ có ở Pro Max, mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng. Giới hạn mỗi ngày ở trên cũng áp dụng cho Pro Max.
+- **Sổ tay:** mua một lần từng cuốn hoặc trọn bộ, dùng vĩnh viễn trong tài khoản đã mua. **Combo** gồm 3 tháng Pro và trọn bộ sổ tay.
 - Có Pro bằng ba cách: gửi **Xin mở Pro** (miễn phí, người vận hành duyệt bằng tay, có thể từ chối mà không cần nêu lý do), được quản trị viên tặng hay kèm lời mời, hoặc mua.
-- **Giá:** từ 00:00 ngày 13/12/2026 (giờ Việt Nam): gói 7 ngày 19.000đ, 1 tháng 45.000đ, 3 tháng 109.000đ, 12 tháng 199.000đ, trọn đời 299.000đ. Trước đó, giá và ưu đãi ra mắt ghi ở trang [Gói và quyền lợi](/pro/); gói 3 tháng trả tiền trước 13/12/2026 được tặng thêm 1 tháng. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
-- **Thanh toán:** chuyển khoản qua mã VietQR (mọi ứng dụng ngân hàng hoặc MoMo) tới tài khoản NGUYEN QUANG VINH, ghi đúng mã đơn ở nội dung chuyển khoản. Đơn chưa trả hết hạn sau 24 giờ. Pro bắt đầu sau khi người vận hành xác nhận đã nhận tiền (bằng tay, thường trong ngày); đang có Pro thì thời hạn được cộng nối tiếp.
+- **Giá:** từ 00:00 ngày 13/12/2026 (giờ Việt Nam), giá niêm yết của Pro là: gói 7 ngày 19.000đ, 1 tháng 45.000đ, 3 tháng 109.000đ, 12 tháng 199.000đ, trọn đời 299.000đ. Giá Pro Max, combo, sổ tay và ưu đãi đang chạy ghi ở [Chính sách gói & nâng cấp](/pro/chinh-sach/) và trang thanh toán. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
+- **Thanh toán:** chuyển khoản qua mã VietQR (mọi ứng dụng ngân hàng hoặc MoMo) tới tài khoản NGUYEN QUANG VINH, ghi đúng mã đơn ở nội dung chuyển khoản. Đơn chưa trả hết hạn sau 24 giờ. Khi ngân hàng báo tiền về đúng số tiền và nội dung, đơn được xác nhận tự động và gói mở, thường trong khoảng một phút. Chuyển sai số tiền hay nội dung thì người vận hành đối soát bằng tay.
+- **Đang có Pro mà mua Pro Max:** phần Pro còn lại, dù mua, trong combo, được tặng hay được cấp, tạm dừng khi Pro Max chạy và chạy tiếp đủ số ngày khi Pro Max hết. Tiền Pro không trừ vào giá Pro Max. Pro trọn đời giữ nguyên.
+- **Mua thêm Pro:** thời hạn mới cộng nối tiếp sau Pro và Pro Max đang có.
+- **Người mua sớm:** từ 22/12/2026, một số câu chỉ mở với Pro Max. Nếu bạn đặt mua Pro hay combo trước 00:00 ngày 22/12/2026 (giờ Việt Nam) và đơn đó đã được thanh toán, bạn giữ quyền đọc các câu này mỗi khi đang có Pro, kể cả khi gia hạn, lên trọn đời hay dùng Pro được tặng. Quyền này không còn nếu Pro đó bị thu hồi.
 - **Hoàn tiền:** thanh toán là cuối cùng, site không cam kết hoàn tiền. Chuyển trùng hay chuyển nhầm (sai số tiền, sai nội dung): gửi email tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) kèm mã đơn trong 7 ngày kể từ khi chuyển; mỗi trường hợp được xem xét riêng.
-- **Gia hạn, nâng cấp, mã giảm giá:** xem [Chính sách gói & nâng cấp](/pro/chinh-sach/).
-- **Không tự gia hạn:** trả một lần cho cả kỳ, không trừ tiền định kỳ. Hết kỳ, tài khoản trở về thành viên thường.
-- **Pro là của riêng bạn:** không cho người khác dùng chung tài khoản, không tải hàng loạt, chép lại hay đăng lại đáp án ở nơi khác. Mỗi ngày mở được tối đa 60 câu Pro khác nhau. Đáp án câu Pro hiện mờ email của bạn và chặn chép chữ, để truy được nguồn khi nội dung bị đăng lại.
+- **Không tự gia hạn:** trả một lần cho cả kỳ, không trừ tiền định kỳ. Hết kỳ, tài khoản trở về thành viên thường (hoặc về Pro đang tạm dừng, nếu có).
+- **Gói là của riêng bạn:** không cho người khác dùng chung tài khoản, không tải hàng loạt, chép lại hay đăng lại đáp án và sổ tay ở nơi khác. Đáp án câu Pro hiện mờ email của bạn và chặn chép chữ, để truy được nguồn khi nội dung bị đăng lại.
 - Site ghi nhật ký xem đáp án Pro như ở trang [Quyền riêng tư](/privacy/). Khi có dấu hiệu dùng chung hay tải hàng loạt, người vận hành có thể thu hồi Pro; thu hồi vì lạm dụng thì không hoàn tiền.
-- Site gửi email khi yêu cầu Pro được duyệt hay bị từ chối, khi Pro bị thu hồi, 7 ngày trước khi Pro hết hạn và khi xác nhận đã nhận tiền.
+- Site gửi email về gói và đơn hàng, email nhắc học, tin mới và ưu đãi như ở trang [Quyền riêng tư](/privacy/); các email nhắc học, tin mới và ưu đãi tắt được bất cứ lúc nào.
 
 ## Dùng site cho đúng
 
@@ -366,7 +371,7 @@ Bài viết có link tới site khác. Site không kiểm soát và không chị
 
 ## Ngừng dùng
 
-Bạn ngừng dùng site bất cứ lúc nào, và có thể tự xoá tài khoản (thời hạn Pro còn lại bị huỷ) như ở trang [Quyền riêng tư](/privacy/).
+Bạn ngừng dùng site bất cứ lúc nào, và có thể tự xoá tài khoản (thời hạn Pro, Pro Max còn lại và sổ tay đã mua bị huỷ, không hoàn tiền) như ở trang [Quyền riêng tư](/privacy/).
 
 ## Luật áp dụng và thay đổi
 
@@ -384,23 +389,28 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 
 ## Accounts
 
-- Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account. Some parts need Pro (see below).
+- Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account. Some parts need Pro, Pro Max or notebooks bought separately (see below).
 - One account per person, with your real email. Keep your password to yourself.
 - At times the site only accepts invited people.
 - The operator may disable accounts that misuse the site (see below).
 
-## Pro
+## Pro, Pro Max and notebooks
 
-- Each interview question is either **free** (full answer for every member) or **Pro** (without Pro you see only the title and topic). Pro answers, mock interviews, running exercise code and reviewing Pro cards need **Pro**.
+- **Free:** free questions show the full answer to every member. Each day a free account can try some Pro questions, Pro posts, Pro code exercises and a mock interview; the numbers are in the [Plan & upgrade policy](/en/pro/policy/).
+- **Pro:** opens Pro answers and Pro posts, mock interviews, running and grading exercise code, and reviewing Pro cards. At most 60 different Pro answers a day, and at most 200 code runs in 24 hours. Pro does not include the questions only in Pro Max, or notebooks.
+- **Pro Max:** everything in Pro, plus the questions only in Pro Max, every Review PR exercise, every incident lab and skill badges. The daily limits above apply to Pro Max too.
+- **Notebooks:** bought once, one by one or as a full set, yours for good in the account that bought them. The **combo** is 3 months of Pro plus all notebooks.
 - You get Pro in one of three ways: send a **Request Pro** (free; the operator decides by hand and may decline without giving a reason), receive it from an admin or with an invitation, or buy it.
-- **Prices:** from 00:00 on 13 December 2026 (Vietnam time): 7 days for 19,000 VND, 1 month for 45,000 VND, 3 months for 109,000 VND, 12 months for 199,000 VND, lifetime for 299,000 VND. Before then, prices and the launch offer are on the [Plans](/en/pro/) page; a 3-month plan paid before 13 December 2026 gets 1 extra month. Prices may change; an order keeps the price it was created with.
-- **Payment:** bank transfer with a VietQR code (any banking app or MoMo) to the account NGUYEN QUANG VINH, with the order code exactly as the transfer memo. Unpaid orders expire after 24 hours. Pro starts once the operator confirms the money arrived (by hand, usually the same day); if you already have Pro, the new period is added on top.
+- **Prices:** from 00:00 on 13 December 2026 (Vietnam time), the list prices of Pro are: 7 days for 19,000 VND, 1 month for 45,000 VND, 3 months for 109,000 VND, 12 months for 199,000 VND, lifetime for 299,000 VND. Prices of Pro Max, the combo and notebooks, and any running offer, are in the [Plan & upgrade policy](/en/pro/policy/) and at checkout. Prices may change; an order keeps the price it was created with.
+- **Payment:** bank transfer with a VietQR code (any banking app or MoMo) to the account NGUYEN QUANG VINH, with the order code exactly as the transfer memo. Unpaid orders expire after 24 hours. When the bank reports the transfer with the right amount and memo, the order is confirmed automatically and the plan opens, usually within a minute. A transfer with a wrong amount or memo is matched by hand.
+- **Buying Pro Max when you have Pro:** the Pro you have left, whether bought, part of a combo, gifted or granted, pauses while Pro Max runs and resumes with the same number of days when Pro Max ends. No Pro value is taken off the Pro Max price. Lifetime Pro stays as it is.
+- **Buying more Pro:** the new period is added after the Pro and Pro Max you already have.
+- **Early buyers:** since 22 December 2026, some questions open only with Pro Max. If you ordered Pro or the combo before 00:00 on 22 December 2026 (Vietnam time) and that order was paid, you keep access to these questions whenever you have any active Pro: after renewing, after moving to Lifetime Pro, or while gifted Pro runs. This ends if that Pro is revoked.
 - **Refunds:** payments are final; the site does not promise refunds. Paid twice or by mistake (wrong amount or memo): email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) with the order code within 7 days of the transfer; each case is handled individually.
-- **Renewals, upgrades, discount codes:** see the [Plan & upgrade policy](/en/pro/policy/).
-- **No auto-renewal:** one payment per period, no recurring charge. When the period ends, the account goes back to a regular membership.
-- **Pro is personal:** do not share your account, bulk-download, copy or republish answers elsewhere. You can open at most 60 different Pro questions per day. Pro answers carry a faint overlay of your email and block text copying, so republished content can be traced.
+- **No auto-renewal:** one payment per period, no recurring charge. When the period ends, the account goes back to a regular membership (or to your paused Pro, if any).
+- **Your plan is personal:** do not share your account, bulk-download, copy or republish answers or notebooks elsewhere. Pro answers carry a faint overlay of your email and block text copying, so republished content can be traced.
 - The site keeps a Pro answer view log as described in the [Privacy policy](/en/privacy/). When there are signs of account sharing or bulk downloading, the operator may revoke Pro; Pro revoked for abuse is not refunded.
-- The site emails you when your Pro request is approved or rejected, when Pro is revoked, 7 days before Pro expires and when a payment is confirmed.
+- The site sends plan and order emails, and study, news and offer emails, as described in the [Privacy policy](/en/privacy/); the study, news and offer emails can be turned off at any time.
 
 ## Fair use
 
@@ -454,7 +464,7 @@ Posts link to other sites. This site does not control and is not responsible for
 
 ## Stopping
 
-You can stop using the site at any time, and delete your account yourself (any remaining Pro time is forfeited) as described on the [Privacy policy](/en/privacy/) page.
+You can stop using the site at any time, and delete your account yourself (any remaining Pro or Pro Max time and the notebooks you bought are forfeited, with no refund) as described on the [Privacy policy](/en/privacy/) page.
 
 ## Governing law and changes
 

@@ -36,6 +36,8 @@ const strings = {
     faq: (email: string) => [
       { q: "Có tự gia hạn không?", a: "Không. Trả một lần cho cả kỳ, không lưu thẻ, không trừ tiền định kỳ." },
       { q: "Hết hạn thì sao?", a: "Tài khoản về gói miễn phí, tiến độ và mục đã lưu giữ nguyên. Muốn dùng tiếp thì mua gói mới." },
+      { q: "Đang có Pro mà mua Max thì sao?", a: "Phần Pro còn lại tạm dừng, Max hết thì chạy tiếp đủ số ngày. Không mất ngày Pro nào." },
+      { q: "Có hoàn tiền không?", a: `Thanh toán là cuối cùng, site không cam kết hoàn tiền. Chuyển trùng hay chuyển nhầm: email ${email} kèm mã đơn trong 7 ngày, mỗi trường hợp được xem xét riêng.` },
       { q: "Thanh toán xong chưa thấy Pro thì làm gì?", a: `Tải lại trang này. Vẫn chưa có thì bấm Báo lỗi hoặc email ${email} kèm nội dung chuyển khoản.` },
       { q: "Xem được gì trước khi mua?", a: "Câu hỏi và bài viết miễn phí đọc được ngay, không cần trả tiền:", links: true },
     ],
@@ -72,6 +74,8 @@ const strings = {
     faq: (email: string) => [
       { q: "Does it renew automatically?", a: "No. You pay once for the whole period; no card is stored and nothing is charged again." },
       { q: "What happens when it ends?", a: "Your account goes back to the free plan; your progress and saved items stay. Buy a new plan to continue." },
+      { q: "I have Pro. What if I buy Max?", a: "The Pro you have left pauses and resumes when Max ends, with the same number of days. No Pro day is lost." },
+      { q: "Are there refunds?", a: `Payments are final; the site does not promise refunds. Paid twice or by mistake: email ${email} with the order code within 7 days, each case is looked at individually.` },
       { q: "Paid but Pro hasn't opened?", a: `Reload this page. If it still hasn't, use Report it or email ${email} with the transfer memo.` },
       { q: "What can I see before buying?", a: "Free questions and posts are open right now, no payment needed:", links: true },
     ],

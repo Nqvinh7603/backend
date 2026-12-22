@@ -1,5 +1,5 @@
 // Chính sách gói & nâng cấp (/pro/chinh-sach/, /en/pro/policy/): phần thuần cho trang. Viết theo đúng hành vi của API
-// (PaymentService, MaxCredit, EntitlementService, 12/12/2026); giá luôn đọc từ cấu hình (GET /api/pro/plans,
+// (PaymentService, EntitlementService, AccessTimeline, MaxQuestions, 22/12/2026); giá luôn đọc từ cấu hình (GET /api/pro/plans,
 // /api/notebooks/catalog), không chép cứng vào chữ.
 import type { LaunchedFeatures } from "@/features/access/server/launched-features";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -61,8 +61,8 @@ export function policyStrings(locale: Locale) {
     return {
       title: "Plan & upgrade policy",
       lead: "How plans, renewals, upgrades, discounts and payments work. Short version, matching what the site actually does.",
-      meta: "SteelReed plan policy: Pro, Pro Max, combo and notebooks, renewals, upgrading Pro to Max with credit, discount codes and payments.",
-      updated: "Updated: 12 December 2026",
+      meta: "SteelReed plan policy: Pro, Pro Max, combo and notebooks, renewals, what happens to Pro when you buy Max, daily limits, discount codes and payments.",
+      updated: "Updated: 22 December 2026",
       pricesTitle: "Plans and current prices",
       pricesEmpty: "Prices could not be loaded right now; see the Plans page.",
       plansLink: "Plans page",
@@ -80,11 +80,12 @@ export function policyStrings(locale: Locale) {
       exCase: "Situation",
       exResult: "What you pay / get",
       examples: [
-        ["Paid Pro 3 months 79,000đ 10 days ago → Max 3 months at the launch price 174,000đ", "Credit 79,000 × 80 ÷ 90 = 70,222đ → you pay 103,778đ"],
-        ["Paid the combo 179,000đ 10 days ago → Max 3 months at 174,000đ (list prices Pro 3 months 109,000đ, all notebooks 99,000đ)", "Pro part 179,000 × 109 ÷ 208 = 93,802đ; credit 93,802 × 80 ÷ 90 = 83,379đ → you pay 90,621đ; notebooks stay"],
-        ["Gifted Pro, 50 days left → Max 1 month 99,000đ", "You pay 99,000đ; the 50 days resume when Max ends"],
-        ["Lifetime Pro → Max 3 months 249,000đ", "−20% = 199,000đ (during the launch offer the lower price, 174,000đ, applies)"],
-        ["Credit larger than the Max price", "You pay 1,000đ; the rest is not refunded"],
+        ["Pro 12 months, just bought → Max 1 month", "You pay the Max price. Max runs 1 month, then all 12 months of Pro resume"],
+        ["Pro 3 months, 80 days left → Max 3 months with a discount code", "You pay the Max price after the code. The 80 days resume when Max ends"],
+        ["Combo, 80 days of Pro left → Max 1 month", "You pay the Max price. The 80 days resume when Max ends; the notebooks stay yours"],
+        ["Gifted Pro 20 days, then paid Pro 60 days → Max 1 month", "All 80 days pause and resume in the same order when Max ends"],
+        ["Max with 10 days left → Max 1 month more", "The new month starts when the current Max ends. Paused Pro waits until both are over"],
+        ["Lifetime Pro → Max 3 months", "20% off the list price (or the launch offer or code price, if lower). Lifetime Pro stays"],
       ] as [string, string][],
       aiTitle: "AI mock interview",
       sections: (email: string): PolicySection[] => [
@@ -100,13 +101,31 @@ export function policyStrings(locale: Locale) {
         },
         {
           id: "upgrade",
-          title: "Upgrading Pro → Max",
+          title: "Buying Max when you have Pro",
           items: [
-            "Paid Pro left is turned into money and taken off the Max price: amount paid × days left ÷ days bought, rounded down. The Pro credited this way is used up when Max starts.",
-            "Pro + notebooks combo: only its Pro part counts, combo price × Pro 3-month list price ÷ (Pro 3-month list price + all-notebooks list price), using today's list prices (orders do not store them). Then the same days-left rule. The notebooks stay yours.",
-            "Gifted, invite, referral, contributor or admin-granted Pro (and bonus months) is not credited. It is paused while Max runs and resumes right after.",
-            "Lifetime Pro: no credit, 20% off Max instead.",
-            "The credit comes off after the discount, and the price never goes below 1,000đ. Any credit left over is not refunded.",
+            "The Pro you have left pauses while Max runs and resumes when Max ends, with the same number of days. This holds for every kind of Pro: bought, part of a combo, gifted or granted.",
+            "No Pro value is taken off the Max price. You pay the Max price shown, after any discount.",
+            "Max includes everything in Pro, so nothing closes while your Pro is paused.",
+            "Lifetime Pro stays as it is, and you get 20% off Max.",
+            "Buying Max while Max is running adds the new period after the current one.",
+          ],
+        },
+        {
+          id: "max-questions",
+          title: "Questions only in Pro Max",
+          items: [
+            "Since 22 December 2026, some hands-on senior questions open only with Pro Max. Pro does not include them.",
+            "If you ordered Pro or the combo before 00:00 on 22 December 2026 (Vietnam time) and that order was paid, you keep these questions whenever you have any active Pro: after renewing, after moving to Lifetime Pro, or while gifted Pro runs.",
+            "This does not apply if that Pro was revoked by the operator, or to Pro that was only ever gifted or granted.",
+          ],
+        },
+        {
+          id: "limits",
+          title: "Daily limits",
+          items: [
+            "Pro and Max: up to 60 different Pro answers a day. Reopening one you already opened that day does not count again.",
+            "Up to 200 code runs in 24 hours, lab runs included. AWS labs also have their own limit.",
+            "Free account: each day it can try 3 Pro questions, 3 Pro posts, 3 Pro code exercises and 1 mock interview. The hardest items do not open with a trial.",
           ],
         },
         {
@@ -119,7 +138,7 @@ export function policyStrings(locale: Locale) {
           title: "Discount codes and offers",
           items: [
             "One code per order. Discounts do not stack: the order takes the lowest of list price, promo, your code and the lifetime-member price.",
-            "Upgrade credit is taken off after that discount.",
+            "Bought the 7-day plan? For 7 days after paying, what you paid for it counts as a discount on a longer Pro plan, once.",
             "The combo never takes a code or promo.",
             "Launch offers show their end date in the price table above and at checkout.",
           ],
@@ -130,16 +149,17 @@ export function policyStrings(locale: Locale) {
           items: [
             "An unpaid order stays open for 24 hours and keeps the price it was created with.",
             "Paid an older QR code (an order that was replaced or expired) with its exact amount? It is honoured for that order's plan and price; nothing is lost. A different amount is matched by hand.",
-            "An open Max order with upgrade credit is re-priced when your Pro changes or a day goes by (fewer days left). Always pay the QR code currently shown.",
+            "Always pay the QR code currently shown.",
           ],
         },
         {
           id: "refunds",
           title: "Payments and refunds",
           items: [
-            "Payments are final: we do not promise refunds.",
+            "When your bank reports the transfer with the right amount and memo, the order is confirmed automatically, usually within a minute, and you get an email.",
+            "Payments are final; the site does not promise refunds.",
             `Paid twice or by mistake (wrong amount or memo)? Email ${email} with the order code within 7 days; each case is looked at individually.`,
-            "Pro revoked for abuse (account sharing, bulk copying) is not refunded. Deleting your account forfeits any time left.",
+            "Pro revoked for abuse (account sharing, bulk copying) is not refunded. Deleting your account forfeits any Pro or Max time left and your notebooks, with no refund.",
           ],
         },
         {
@@ -150,7 +170,7 @@ export function policyStrings(locale: Locale) {
         {
           id: "notebooks",
           title: "Notebooks",
-          items: ["Bought once, yours for good. Not included in Pro or Max and never affected by upgrades or by Pro ending."],
+          items: ["Bought once, yours for good. Deleting your account deletes them too. Not included in Pro or Max, and not affected by buying Max or by Pro ending."],
         },
       ],
       aiItems: [
@@ -165,8 +185,8 @@ export function policyStrings(locale: Locale) {
   return {
     title: "Chính sách gói & nâng cấp",
     lead: "Gói, gia hạn, nâng cấp, mã giảm giá và thanh toán hoạt động thế nào. Bản ngắn, đúng như site đang chạy.",
-    meta: "Chính sách gói SteelReed: Pro, Pro Max, combo và sổ tay, gia hạn, nâng Pro lên Max được trừ tiền, mã giảm giá và thanh toán.",
-    updated: "Cập nhật: 12/12/2026",
+    meta: "Chính sách gói SteelReed: Pro, Pro Max, combo và sổ tay, gia hạn, Pro tạm dừng khi mua Max, giới hạn mỗi ngày, mã giảm giá và thanh toán.",
+    updated: "Cập nhật: 22/12/2026",
     pricesTitle: "Các gói và giá hiện tại",
     pricesEmpty: "Chưa tải được giá, xem ở trang Gói.",
     plansLink: "trang Gói",
@@ -184,11 +204,12 @@ export function policyStrings(locale: Locale) {
     exCase: "Trường hợp",
     exResult: "Bạn trả / nhận",
     examples: [
-      ["Pro 3 tháng 79.000đ mua 10 ngày trước → Max 3 tháng giá ra mắt 174.000đ", "Trừ 79.000 × 80 ÷ 90 = 70.222đ → trả 103.778đ"],
-      ["Combo 179.000đ mua 10 ngày trước → Max 3 tháng 174.000đ (giá niêm yết Pro 3 tháng 109.000đ, trọn bộ sổ 99.000đ)", "Phần Pro 179.000 × 109 ÷ 208 = 93.802đ; trừ 93.802 × 80 ÷ 90 = 83.379đ → trả 90.621đ; sổ tay giữ nguyên"],
-      ["Pro được tặng còn 50 ngày → Max 1 tháng 99.000đ", "Trả 99.000đ; 50 ngày Pro chạy tiếp khi Max hết"],
-      ["Pro trọn đời → Max 3 tháng 249.000đ", "−20% còn 199.000đ (đang có ưu đãi ra mắt thì lấy giá thấp hơn, 174.000đ)"],
-      ["Tiền trừ lớn hơn giá Max", "Trả 1.000đ; phần dư không hoàn"],
+      ["Pro 12 tháng vừa mua → Max 1 tháng", "Trả giá Max. Max chạy 1 tháng, rồi đủ 12 tháng Pro chạy tiếp"],
+      ["Pro 3 tháng còn 80 ngày → Max 3 tháng có mã giảm giá", "Trả giá Max sau khi áp mã. 80 ngày Pro chạy tiếp khi Max hết"],
+      ["Combo còn 80 ngày Pro → Max 1 tháng", "Trả giá Max. 80 ngày Pro chạy tiếp khi Max hết; sổ tay vẫn là của bạn"],
+      ["Pro được tặng 20 ngày, nối tiếp Pro đã mua 60 ngày → Max 1 tháng", "Cả 80 ngày tạm dừng, chạy tiếp đúng thứ tự khi Max hết"],
+      ["Max còn 10 ngày → mua thêm Max 1 tháng", "Tháng mới bắt đầu khi Max hiện tại hết. Pro đang tạm dừng chờ tới khi hết cả hai"],
+      ["Pro trọn đời → Max 3 tháng", "Giảm 20% giá niêm yết (hoặc giá ra mắt, giá theo mã nếu thấp hơn). Pro trọn đời giữ nguyên"],
     ] as [string, string][],
     aiTitle: "AI phỏng vấn thử",
     sections: (email: string): PolicySection[] => [
@@ -204,13 +225,31 @@ export function policyStrings(locale: Locale) {
       },
       {
         id: "nang-cap",
-        title: "Nâng Pro → Max",
+        title: "Đang có Pro mà mua Max",
         items: [
-          "Pro trả phí còn lại được quy ra tiền và trừ vào giá Max: số tiền đã trả × số ngày còn lại ÷ số ngày đã mua, làm tròn xuống. Pro đã quy đổi thì dùng hết khi Max bắt đầu.",
-          "Combo Pro + sổ tay: chỉ tính phần Pro, = giá combo × giá niêm yết Pro 3 tháng ÷ (giá niêm yết Pro 3 tháng + giá niêm yết trọn bộ sổ), theo giá niêm yết hiện tại (đơn không lưu giá này). Sau đó tính theo ngày còn lại như trên. Sổ tay vẫn là của bạn.",
-          "Pro được tặng, mời bạn, giới thiệu, đóng góp hay quản trị cấp (và tháng thưởng) không được quy đổi. Phần đó tạm dừng trong lúc Max chạy và chạy tiếp ngay khi Max hết.",
-          "Pro trọn đời: không quy đổi, thay vào đó được giảm 20% giá Max.",
-          "Tiền quy đổi trừ sau khi đã giảm giá, và giá không xuống dưới 1.000đ. Phần dư không hoàn.",
+          "Phần Pro còn lại tạm dừng khi Max chạy, Max hết thì chạy tiếp đủ số ngày. Áp dụng cho mọi loại Pro: tự mua, trong combo, được tặng hay được cấp.",
+          "Tiền Pro không trừ vào giá Max. Bạn trả đúng giá Max đang hiện, sau giảm giá nếu có.",
+          "Max gồm mọi thứ của Pro, nên trong lúc Pro tạm dừng không có gì bị đóng lại.",
+          "Pro trọn đời giữ nguyên, và bạn được giảm 20% giá Max.",
+          "Mua thêm Max khi Max đang chạy: kỳ mới nối sau kỳ hiện tại.",
+        ],
+      },
+      {
+        id: "cau-max",
+        title: "Câu chỉ có ở Pro Max",
+        items: [
+          "Từ 22/12/2026, một số câu thực chiến senior chỉ mở với Pro Max. Pro không gồm các câu này.",
+          "Bạn đặt mua Pro hay combo trước 00:00 ngày 22/12/2026 (giờ Việt Nam) và đơn đó đã được thanh toán: bạn giữ quyền đọc các câu này mỗi khi đang có Pro, kể cả khi gia hạn, lên trọn đời hay dùng Pro được tặng.",
+          "Không áp dụng nếu Pro đó bị người vận hành thu hồi, hoặc nếu bạn chỉ có Pro được tặng hay được cấp.",
+        ],
+      },
+      {
+        id: "gioi-han",
+        title: "Giới hạn mỗi ngày",
+        items: [
+          "Pro và Max: tối đa 60 đáp án Pro khác nhau mỗi ngày. Mở lại câu đã mở trong ngày không tính thêm.",
+          "Tối đa 200 lượt chạy code trong 24 giờ, tính cả lab. Lab AWS có thêm giới hạn riêng.",
+          "Tài khoản miễn phí: mỗi ngày thử được 3 câu Pro, 3 bài viết Pro, 3 bài code Pro và 1 buổi phỏng vấn thử. Các bài khó nhất không mở bằng lượt thử.",
         ],
       },
       {
@@ -223,7 +262,7 @@ export function policyStrings(locale: Locale) {
         title: "Mã giảm giá và ưu đãi",
         items: [
           "Mỗi đơn một mã. Giảm giá không cộng dồn: đơn lấy giá thấp nhất trong giá niêm yết, khuyến mãi, mã của bạn và giá cho thành viên trọn đời.",
-          "Tiền quy đổi khi nâng cấp trừ sau mức giảm đó.",
+          "Đã mua gói 7 ngày: trong 7 ngày từ lúc trả, số tiền đó được tính là một mức giảm khi mua gói Pro dài hơn, dùng một lần.",
           "Combo không nhận mã hay khuyến mãi.",
           "Ưu đãi ra mắt ghi ngày hết ở bảng giá trên và ở trang thanh toán.",
         ],
@@ -234,16 +273,17 @@ export function policyStrings(locale: Locale) {
         items: [
           "Đơn chưa trả mở trong 24 giờ và giữ giá lúc tạo.",
           "Lỡ chuyển đúng số tiền theo QR cũ (đơn đã bị thay hay hết hạn)? Vẫn được ghi nhận cho gói và giá của đơn đó, không mất. Chuyển lệch số tiền thì được đối soát bằng tay.",
-          "Đơn Max có trừ tiền Pro được tính lại khi Pro của bạn thay đổi hoặc qua ngày (còn ít ngày hơn). Luôn chuyển theo QR đang hiện.",
+          "Luôn chuyển theo QR đang hiện.",
         ],
       },
       {
         id: "hoan-tien",
         title: "Thanh toán và hoàn tiền",
         items: [
-          "Thanh toán là cuối cùng: site không cam kết hoàn tiền.",
+          "Khi ngân hàng báo tiền về đúng số tiền và nội dung, đơn được xác nhận tự động, thường trong khoảng một phút, và bạn nhận email.",
+          "Thanh toán là cuối cùng, site không cam kết hoàn tiền.",
           `Chuyển trùng hay chuyển nhầm (sai số tiền, sai nội dung)? Gửi email tới ${email} kèm mã đơn trong 7 ngày; mỗi trường hợp được xem xét riêng.`,
-          "Pro bị thu hồi vì lạm dụng (dùng chung tài khoản, chép hàng loạt) không được hoàn. Xoá tài khoản thì thời gian còn lại bị huỷ.",
+          "Pro bị thu hồi vì lạm dụng (dùng chung tài khoản, chép hàng loạt) không được hoàn. Xoá tài khoản thì thời hạn Pro, Max còn lại và sổ tay đã mua bị huỷ, không hoàn tiền.",
         ],
       },
       {
@@ -254,7 +294,7 @@ export function policyStrings(locale: Locale) {
       {
         id: "so-tay",
         title: "Sổ tay",
-        items: ["Mua một lần, dùng vĩnh viễn. Không nằm trong Pro hay Max, không bị ảnh hưởng khi nâng gói hay khi Pro hết."],
+        items: ["Mua một lần, dùng vĩnh viễn. Xoá tài khoản thì mất cả sổ tay. Không nằm trong Pro hay Max, không bị ảnh hưởng khi mua Max hay khi Pro hết."],
       },
     ],
     aiItems: [

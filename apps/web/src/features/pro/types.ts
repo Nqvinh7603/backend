@@ -11,20 +11,16 @@ export type ExpiryOffer = { stage: "REMINDER" | "OFFER"; proEndsAt: string; offe
 // lifetime: Pro trọn đời (không ngày hết; months khi đó vô nghĩa). API trước 05/12/2026 không có trường này.
 // bonusMonths: tháng tặng thêm nếu trả tiền bây giờ (tuần ra mắt, chỉ gói 3 tháng); 0 hoặc thiếu (API cũ) = không có.
 // days > 0: gói tính theo ngày (Pro 7 ngày, từ 13/12/2026), months khi đó là 0. Thiếu (API cũ) = gói theo tháng.
-// tier MAX: gói Pro Max · Thực chiến (chạy trên Pro). Từ 12/12/2026: Pro trả phí còn lại được quy ra tiền trừ vào giá Max và
-// dùng hết khi Max mở (credit); Pro tặng / được cấp được giữ và chạy tiếp khi Max hết. Thiếu (API cũ) = PRO.
+// tier MAX: gói Pro Max · Thực chiến (chạy trên Pro). Từ 22/12/2026: mọi Pro còn lại (trả phí, combo, tặng, được cấp) tạm
+// dừng khi Max chạy và chạy tiếp khi Max hết; không trừ tiền Pro vào giá Max. Thiếu (API cũ) = PRO.
 // maxDiscount: giá Max không cần nhập mã (ưu đãi ra mắt có ngày hết thật, hoặc -20% cho Pro trọn đời; lấy cái thấp hơn).
-// keep: mua gói Max này bây giờ thì Pro (không trả phí) của bạn được giữ bao nhiêu ngày, chạy tiếp từ lúc nào (null = không có).
-// credit: Pro trả phí còn days ngày, trị giá valueVnd; usedVnd trừ vào priceVnd (giá Max sau ưu đãi) nên trả payVnd;
-// forfeitedVnd: phần dư mất vì giá không xuống dưới 1.000đ (không hoàn). null = không có gì để trừ (API cũ cũng vậy).
+// keep: mua gói Max này bây giờ thì Pro của bạn được giữ bao nhiêu ngày, chạy tiếp từ lúc nào (null = không có Pro).
 export type PlanTier = "PRO" | "MAX";
 export type MaxDiscount = { kind: "launch" | "lifetime"; priceVnd: number; percentOff?: number | null; endsAt?: string | null };
 export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
-// combo: có phần là Pro của combo Pro + sổ tay (chỉ phần Pro được quy đổi; API cũ không có trường này).
-export type MaxCredit = { days: number; valueVnd: number; priceVnd: number; usedVnd: number; payVnd: number; forfeitedVnd: number; combo?: boolean };
 // weekCreditVnd: đã mua gói 7 ngày trong 7 ngày qua nên số tiền đó trừ vào gói này (promo khi ấy là giá đã trừ, personal);
 // null / thiếu = không có (API trước 13/12/2026 cũng vậy).
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; credit?: MaxCredit | null; weekCreditVnd?: number | null };
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; weekCreditVnd?: number | null };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -53,7 +49,8 @@ export type ProOrder = {
   // Đơn sổ tay (tier NOTEBOOK): id sổ tay, hoặc "all" = trọn bộ. Không có thời hạn (months = days = 0).
   // Đơn combo (tier COMBO, notebook "all"): months tháng Pro + trọn bộ sổ tay, một lần trả.
   notebook?: string | null;
-  // Đơn Max của người đang có Pro trả phí: creditVnd đồng đã trừ (Pro còn lại creditDays ngày), amountVnd là số sau khi trừ.
+  // Tiền đã trừ vào đơn, amountVnd là số sau khi trừ: gói 7 ngày (weekCredit), hoặc Pro còn lại creditDays ngày ở đơn Max tạo
+  // trước 22/12/2026 (luật cũ, đơn mới không còn).
   creditVnd?: number;
   creditDays?: number;
   // creditVnd là tiền gói 7 ngày đã trả, trừ vào đơn này (nâng cấp trong 7 ngày, 13/12/2026).
@@ -93,6 +90,8 @@ export type ProStatus = {
   expiryOffer?: ExpiryOffer | null;
   // Chưa từng có đơn nào được xác nhận: gói 7 ngày được làm nổi ("Thử 7 ngày trước"). Thiếu (API cũ) = không biết.
   neverPaid?: boolean;
+  // Người mua sớm (đặt đơn có Pro trước 22/12/2026): có Pro là đọc được câu chỉ có ở Max, nên không mời Max bằng số câu đó.
+  earlyBuyer?: boolean;
   proof?: SiteProof | null;
 };
 

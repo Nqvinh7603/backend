@@ -1,10 +1,10 @@
 // Pro Max · Thực chiến (chủ dự án duyệt 09/12/2026): phần thuần cho web. Server (API) mới là nơi quyết quyền và giá;
-// ở đây chỉ đọc đúng dữ liệu API trả để hiện chữ: Max chạy trên Pro. Từ 12/12/2026 Pro trả phí còn lại được quy ra tiền
-// trừ vào giá Max (và dùng hết), Pro tặng được giữ và chạy tiếp khi Max hết.
+// ở đây chỉ đọc đúng dữ liệu API trả để hiện chữ: Max chạy trên Pro. Từ 22/12/2026 mọi Pro còn lại (trả phí hay tặng) tạm
+// dừng khi Max chạy và chạy tiếp khi Max hết; không trừ tiền Pro vào giá Max.
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { formatVnd, isMaxPlan, type MaxCredit, type MaxDiscount, type ProKeep, type ProPlan, type ProStatus } from "./types";
+import { formatVnd, isMaxPlan, type MaxDiscount, type ProKeep, type ProPlan, type ProStatus, type ProOrder } from "./types";
 
 export const maxPlansOnly = (plans: ProPlan[]) => plans.filter(isMaxPlan);
 
@@ -29,9 +29,6 @@ export function maxStrings(locale: Locale) {
         proTagline: "Câu chuyên sâu, phỏng vấn thử bấm giờ, chấm bài tự động.",
         compare: "So sánh Pro và Max",
         tagline: "Mọi bài Review PR, mọi lab xử lý sự cố, huy hiệu kỹ năng trên hồ sơ. Gồm luôn mọi thứ của Pro.",
-        onTop: "Chạy trên Pro: Pro trả phí còn lại được trừ vào giá Max; Pro tặng được giữ, chạy tiếp khi Max hết.",
-        credit: (price: string, days: number, used: string, pay: string, combo = false) => `Giá Max ${price} → trừ ${combo ? "phần Pro trong combo còn lại" : "Pro còn lại"} ${days} ngày (−${used}) → Bạn trả ${pay}.`,
-        creditForfeited: "Phần dư không hoàn.",
         keep: (days: number, from: string) => `Pro còn ${days} ngày của bạn được giữ, chạy tiếp từ ${from}.`,
         keepLifetime: (from: string) => `Pro trọn đời của bạn được giữ nguyên, chạy tiếp từ ${from}.`,
         launch: (percent: number, until: string) => `Ưu đãi ra mắt -${percent}%, đến ${until}`,
@@ -41,7 +38,7 @@ export function maxStrings(locale: Locale) {
         thenLifetime: "Sau đó Pro trọn đời chạy tiếp.",
         maxUntilAfter: (day: string) => `Sau khi trả, Pro Max dùng đến hết ngày ${day}.`,
         lifetimeProOnly: "Bạn đã có Pro trọn đời, không cần mua thêm gói Pro. Pro Max vẫn mua được, giảm 20%.",
-        noRefund: "Không tự gia hạn, không hoàn tiền: hết hạn là thôi, không trừ tiền gì thêm.",
+        noRefund: "Không tự gia hạn, không trừ tiền gì thêm. Thanh toán là cuối cùng, site không cam kết hoàn tiền.",
         cta: "Chọn Pro Max",
         soon: "Sắp có",
       }
@@ -54,9 +51,6 @@ export function maxStrings(locale: Locale) {
         proTagline: "In-depth questions, timed mock interviews, automatic grading.",
         compare: "Compare Pro and Max",
         tagline: "Every Review PR exercise, every incident lab, skill badges on your profile. Includes everything in Pro.",
-        onTop: "Runs on top of Pro: your remaining paid Pro comes off the Max price; gifted Pro is kept and resumes when Max ends.",
-        credit: (price: string, days: number, used: string, pay: string, combo = false) => `Max price ${price} → minus ${combo ? "the Pro part of your combo left" : "your remaining Pro"}, ${days === 1 ? "1 day" : `${days} days`} (−${used}) → You pay ${pay}.`,
-        creditForfeited: "The rest is not refunded.",
         keep: (days: number, from: string) => `Your remaining ${days === 1 ? "1 day" : `${days} days`} of Pro are kept and resume on ${from}.`,
         keepLifetime: (from: string) => `Your lifetime Pro is kept and resumes on ${from}.`,
         launch: (percent: number, until: string) => `Launch offer -${percent}%, until ${until}`,
@@ -66,7 +60,7 @@ export function maxStrings(locale: Locale) {
         thenLifetime: "Then your lifetime Pro continues.",
         maxUntilAfter: (day: string) => `Once paid, Pro Max runs through ${day}.`,
         lifetimeProOnly: "You already have Lifetime Pro, so there is no Pro plan to buy. Pro Max is still available, 20% off.",
-        noRefund: "No auto-renewal, no refunds: it simply ends, nothing more is charged.",
+        noRefund: "No auto-renewal, nothing more is charged. Payments are final; the site does not promise refunds.",
         cta: "Choose Pro Max",
         soon: "Coming soon",
       };
@@ -78,26 +72,6 @@ export function keepLine(locale: Locale, keep: ProKeep | null | undefined) {
   const m = maxStrings(locale);
   const from = formatDay(locale, keep.resumesAt);
   return keep.lifetime ? m.keepLifetime(from) : keep.days > 0 ? m.keep(keep.days, from) : null;
-}
-
-// Giá Max sau khi trừ Pro trả phí còn lại, theo đúng luật của API (MaxCredit): giá sau ưu đãi (price) trừ giá trị Pro,
-// không dưới 1.000đ; phần dư mất. price lấy từ giá đang hiện (có thể đã áp mã người dùng nhập), nên khớp đơn API sẽ tạo.
-export const MIN_PRICE_VND = 1000;
-
-export function creditBreakdown(credit: MaxCredit | null | undefined, price: number) {
-  if (!credit || credit.valueVnd <= 0 || credit.days <= 0) return null;
-  const pay = price <= MIN_PRICE_VND ? price : Math.max(MIN_PRICE_VND, price - credit.valueVnd);
-  const used = price - pay;
-  return used > 0 ? { price, days: credit.days, used, pay, forfeited: credit.valueVnd - used, combo: credit.combo === true } : null;
-}
-
-// "Giá Max 174.000đ → trừ Pro còn lại 80 ngày (−70.222đ) → Bạn trả 103.778đ." (+ "Phần dư không hoàn." khi có dư).
-// Pro đến từ combo Pro + sổ tay (credit.combo): "trừ phần Pro trong combo còn lại…" (chỉ phần Pro được quy đổi, sổ tay giữ nguyên).
-export function creditLine(locale: Locale, breakdown: ReturnType<typeof creditBreakdown>) {
-  if (!breakdown) return null;
-  const m = maxStrings(locale);
-  const line = m.credit(formatVnd(breakdown.price), breakdown.days, formatVnd(breakdown.used), formatVnd(breakdown.pay), breakdown.combo);
-  return breakdown.forfeited > 0 ? `${line} ${m.creditForfeited}` : line;
 }
 
 // Dòng giảm giá Max không cần mã: ưu đãi ra mắt (có ngày hết thật) hoặc -20% cho Pro trọn đời.
@@ -122,4 +96,11 @@ export function maxStatusLines(locale: Locale, max: ProStatus["max"]) {
 export function defaultPlan(plans: ProPlan[], popular: string, hasLifetime: boolean) {
   const pool = hasLifetime ? maxPlansOnly(plans) : plans.filter((plan) => !isMaxPlan(plan));
   return (pool.find((plan) => plan.code === popular) ?? pool[0] ?? plans[0])?.code;
+}
+
+// Đơn Max tạo trước 22/12/2026 (luật cũ) đã trừ tiền Pro còn lại: vẫn ghi rõ để số tiền trên QR không khó hiểu.
+export function oldCreditLine(locale: Locale, order: Pick<ProOrder, "tier" | "creditVnd" | "creditDays" | "weekCredit">): string | null {
+  if (order.tier !== "MAX" || order.weekCredit || !order.creditVnd) return null;
+  const amount = formatVnd(order.creditVnd);
+  return locale === "vi" ? `Đơn này đã trừ ${amount} (Pro còn lại ${order.creditDays ?? 0} ngày lúc tạo đơn).` : `${amount} is already taken off this order (${order.creditDays ?? 0} days of Pro left when it was created).`;
 }

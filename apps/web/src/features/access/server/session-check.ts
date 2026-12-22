@@ -13,7 +13,7 @@ export type Tier = "MEMBER" | "PRO";
 // incidentLabs: cùng kiểu, cho "Sự cố production" (features/incident-labs/gate.ts).
 // notebook: cùng kiểu, cho Sổ tay (features/notebook/gate.ts). Mọi cờ đặt ở /admin/access (bảng feature_flag).
 // onboarding: tài khoản mới chưa qua bước làm quen bắt buộc (API, 09/12/2026); chỉ có mặt khi true.
-// maxQuestions: đọc được câu chỉ có ở Pro Max (access max): Max, quản trị, hay Pro trả phí mua trước 22/12/2026 (API
+// maxQuestions: đọc được câu chỉ có ở Pro Max (access max): Max, quản trị, hay người mua Pro trước 22/12/2026 đang có Pro (API
 // MaxQuestions, 21/12/2026); chỉ có mặt khi true. Thiếu (API cũ) thì coi như không: câu max bị khoá.
 export type SessionInfo = { state: SessionState; tier?: Tier; bypass?: boolean; reviewPr?: boolean; levelTest?: boolean; incidentLabs?: boolean; notebook?: boolean; onboarding?: boolean; maxQuestions?: boolean };
 
