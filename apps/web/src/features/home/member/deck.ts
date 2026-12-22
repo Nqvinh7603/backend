@@ -66,3 +66,6 @@ export function buildDeck(input: TodayInput, cards: readonly QuestionCard[] | nu
 export function nextInTopics(cards: readonly QuestionCard[], topics: readonly string[], store: Store, reader: Reader) {
   return cards.find((card) => topics.includes(card.topic) && !store.cards?.[card.id] && canRead(card, reader));
 }
+
+// "--rebase" không được gãy sau dấu gạch: chèn ký tự nối không rộng (U+2060) giữa các gạch và chữ.
+export const keepFlags = (title: string) => title.replace(/(^|\s)(-{1,2})(?=\w)/g, (_, before: string, dashes: string) => before + [...dashes].map((dash) => dash + "\u2060").join(""));

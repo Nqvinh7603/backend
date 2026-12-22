@@ -13,7 +13,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { prefersReducedMotion } from "@/lib/motion";
 import { taskCopy, todayCardStrings } from "../today-strings";
 import { areaLook, areaOfTopic, sourceLook, type TopicArea } from "./areas";
-import type { DeckItem } from "./deck";
+import { keepFlags, type DeckItem } from "./deck";
 import { PartDrawing } from "./part-art";
 import { useCardAnswer } from "./use-card-answer";
 
@@ -118,7 +118,7 @@ function QuestionFace({ locale, areas, position, way, item, isFlipped, onFlip, o
             <span className="mh-topic">{topic}</span>
             <span>{strings.levels[card.level]}</span>
           </p>
-          <h2 className="mh-question">{card.title}</h2>
+          <h2 className="mh-question">{keepFlags(card.title)}</h2>
           <p className="mh-reason">{item.reason === "plan" && item.day ? strings.planQuestion(item.day) : text.reason[item.reason]}</p>
           <button type="button" data-focus="front" className="mh-action" onClick={onFlip}>
             {text.flip}
@@ -126,7 +126,7 @@ function QuestionFace({ locale, areas, position, way, item, isFlipped, onFlip, o
           </button>
         </div>
         <div className="mh-face mh-back" inert={!isFlipped}>
-          <p className="mh-back-title">{card.title}</p>
+          <p className="mh-back-title">{keepFlags(card.title)}</p>
           <div className="mh-answer" aria-live="polite">
             {isFlipped && <AnswerPoints locale={locale} answer={answer} isPro={card.access === "pro"} />}
           </div>

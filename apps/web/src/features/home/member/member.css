@@ -86,8 +86,8 @@
 .mh-part[data-started]::before { background: var(--nb-c); }
 .mh-box { position: absolute; inset: 0; overflow: hidden; background: var(--nb-soft); color: var(--nb-tint); }
 .mh-part:not([data-started]) .mh-box { outline: 2px dashed var(--nb-tint); outline-offset: -2px; }
-.mh-part[data-started] .mh-box { background: color-mix(in srgb, var(--nb-c) 62%, var(--nb-deep)); color: #fff; --ring: #fff; }
-.mh-level { position: absolute; inset: 0; background: var(--nb-c); transform-origin: bottom; transition: transform var(--dur-slow) var(--ease-out); }
+.mh-part[data-started] .mh-box { background: color-mix(in srgb, var(--nb-c) 30%, var(--nb-deep)); color: #fff; --ring: #fff; }
+.mh-level { position: absolute; inset: 0; border-top: 3px solid var(--nb-light); background: var(--nb-c); transition: transform var(--dur-slow) var(--ease-out); }
 .mh-part-art { position: absolute; right: 8px; bottom: 10px; width: min(124px, 78%); transition: transform var(--dur-slow) var(--ease-out); }
 .mh-part:not([data-started]) .mh-part-art [class*="nb-f-"] { fill: var(--nb-soft); stroke: var(--nb-tint); stroke-width: 2; stroke-dasharray: 5 4; }
 .mh-part:not([data-started]) .mh-part-art [class*="nb-s-"] { stroke: var(--nb-tint); stroke-width: 2; stroke-dasharray: 5 4; }
@@ -161,6 +161,8 @@
   .mh-part[data-area="oop"] { grid-area: 2 / 6 / auto / span 5; }
   .mh-part[data-area="java"] { grid-area: 2 / 11 / auto / span 7; }
   .mh-part[data-area="distributed"] { grid-area: 2 / 18 / auto / span 7; }
+  /* Otto và nút báo lỗi nổi ở mép phải: hình của cột cuối đứng lùi vào. */
+  .mh-part:is([data-area="database"], [data-area="distributed"]) .mh-part-art { right: 72px; width: min(168px, 60%); }
   .mh-foot { grid-template-columns: minmax(0, 1fr) minmax(16rem, 0.36fr); }
   .mh-shelf { grid-template-columns: 15rem minmax(0, 1fr); padding: 32px 32px 0; }
   .mh-shelf-text { padding-bottom: 28px; }
@@ -179,6 +181,7 @@
   .mh-part-number { font-size: 64px; line-height: 72px; }
   .mh-part-total { font-size: 16px; line-height: 24px; }
   .mh-part-art { right: 16px; bottom: 16px; width: min(216px, 72%); }
+  .mh-part:is([data-area="database"], [data-area="distributed"]) .mh-part-art { right: 88px; width: min(216px, 60%); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .mh-big-number, .mh-part-number { display: inline-block; }

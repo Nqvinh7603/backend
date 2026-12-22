@@ -10,9 +10,12 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { countLearned, slugCode } from "../coverage";
 import { todayCardStrings } from "../today-strings";
 import { areaLook, type TopicArea } from "./areas";
-import { nextInTopics, type Reader } from "./deck";
+import { keepFlags, nextInTopics, type Reader } from "./deck";
 import { startFlow } from "./flow";
 import { PartDrawing } from "./part-art";
+
+// Mực màu dâng đúng tỉ lệ đã học; phần vừa bắt đầu vẫn thấy một vạch mỏng.
+export const levelOf = (count: number, total: number) => (count > 0 ? Math.max(0.05, Math.min(1, count / total)) : 0);
 
 type Props = { locale: Locale; areas: TopicArea[]; store: Store; isReady: boolean; cards: readonly QuestionCard[] | null; reader: Reader; suggested?: string };
 
@@ -58,7 +61,7 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
             return (
               <li key={area.id} className="mh-part" data-area={area.id} data-nb-book={look.cover} data-started={count > 0 || undefined}>
                 <div className="mh-box">
-                  <span className="mh-level" style={{ transform: `scaleY(${count ? Math.max(0.08, count / area.total) : 0})` }} aria-hidden="true" />
+                  <span className="mh-level" style={{ transform: `translateY(${(1 - levelOf(count, area.total)) * 100}%)` }} aria-hidden="true" />
                   <PartDrawing art={look.art} className="mh-part-art" />
                   <Link href={area.href} prefetch={false} className="mh-part-link" aria-label={text.part(area.title, count, area.total)}>
                     <span className="mh-part-title">{area.title}</span>
@@ -78,7 +81,7 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
                   {next && (
                     <Link href={next.href} prefetch={false} className="mh-next">
                       <span className="mh-next-label">{text.next}</span>
-                      <span className="mh-next-title">{next.title}</span>
+                      <span className="mh-next-title">{keepFlags(next.title)}</span>
                     </Link>
                   )}
                 </div>
