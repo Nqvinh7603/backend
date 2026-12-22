@@ -27,7 +27,7 @@ quiz:
 |---|---|---|---|
 | Tầng | 7, HTTP | 4, TCP/UDP | API, HTTP |
 | IP tĩnh | không | có, Elastic IP | không |
-| Timeout | idle 60 s, chỉnh được | idle 350 s, chỉnh được | 29–30 s |
+| Timeout | idle 60 s, chỉnh được | idle 350 s, TCP chỉnh được | 29–30 s |
 | Tiền | theo giờ + tải | theo giờ + tải | theo request |
 
 **3 ý phải nói:**
@@ -57,5 +57,5 @@ Như cổng toà nhà: lễ tân đọc giấy tờ (ALB), cửa quay chỉ đ�
 ## Câu hỏi nối tiếp
 
 - **WebSocket?** ALB và API Gateway đều được; kết nối giữ lâu thường hợp ALB hơn.
-- **Health check khác gì?** ALB kiểm HTTP path; NLB có thể chỉ kiểm TCP mở port.
+- **Health check khác gì?** ALB kiểm HTTP path; NLB mặc định kiểm TCP, chọn được HTTP/HTTPS.
 - **Bẫy:** đưa API upload file lớn qua API Gateway, đụng giới hạn payload 10 MB.

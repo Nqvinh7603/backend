@@ -1,7 +1,7 @@
 ---
 title: "Silence khác inhibition thế nào? Karma dashboard giúp gì khi có nhiều Alertmanager, và cắt alert fatigue ra sao?"
 level: mid
-order: 860
+order: 870
 subtopic: sre
 access: pro
 tags: [alertmanager, karma, alerting, on-call, observability]

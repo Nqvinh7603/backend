@@ -2,7 +2,7 @@
 title: "What does Alertmanager do? How do routing, grouping, inhibition and silences cut alert storms?"
 level: mid
 access: pro
-order: 850
+order: 860
 subtopic: sre
 tags: [prometheus, alertmanager, alerting, on-call]
 posts: [spring-boot-actuator-va-giam-sat-production]

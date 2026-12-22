@@ -27,7 +27,7 @@ subtopics:
     description: "Log levels, trace IDs, distributed tracing, Loki, central logging and EFK, Tempo, OpenTelemetry, slow APIs."
   - id: sre
     title: "Prometheus, alerting and SRE"
-    description: "RED and USE, how Prometheus pulls and cardinality, PromQL rate and p99, Grafana and SLOs, Alertmanager, silences and Karma, on-call, error budgets."
+    description: "RED and USE, writing runbooks, how Prometheus pulls and cardinality, PromQL rate and p99, Grafana and SLOs, Alertmanager, silences and Karma, on-call, error budgets."
   - id: delivery
     title: "CI/CD and deployment"
     description: "Pipelines, blocking broken PRs, secrets leaked to the repo, 12-factor, GitHub Actions, merge queues, security scans in CI, canary, blue-green on one VPS, zero-downtime deploys and migrations."
@@ -39,13 +39,13 @@ subtopics:
     description: "Helm charts and values, Helm vs Kustomize, safe helm upgrades, Argo CD, App of Apps and sync waves, prune, drift and secrets, automated canary with Argo Rollouts."
   - id: aws
     title: "AWS basics"
-    description: "IAM, VPC, the AWS CLI, EC2 with Auto Scaling and a load balancer, S3 (including a temp-file bucket), RDS."
+    description: "IAM, VPC, CIDR sizing, EBS disks, the AWS CLI, EC2 with Auto Scaling and a load balancer, S3 (including a temp-file bucket), RDS."
   - id: aws-ops
     title: "Running apps on AWS"
     description: "ECS vs EKS vs Lambda, SQS and SNS, CloudWatch, high availability, cost, deploying Spring Boot, resizing EC2 and instance refresh, moving servers with Route 53, load testing with k6."
   - id: aws-deep
     title: "AWS in depth"
-    description: "Session Manager instead of a bastion, ALB vs NLB vs API Gateway, client IPs behind a load balancer, Auto Scaling policies, CloudFront, KMS, STS and OIDC, how IAM evaluates access, disaster recovery."
+    description: "Session Manager instead of a bastion, ALB vs NLB vs API Gateway, client IPs behind a load balancer, Auto Scaling policies, CloudFront, WAF, VPN, KMS, STS and OIDC, how IAM evaluates access, disaster recovery."
   - id: iac
     title: "Terraform and IaC"
     description: "State and plan, Ansible (roles, Vault), Rundeck, remote state and locking, count vs for_each, modules, environments, drift and refactoring, Terraform in CI, choosing an IaC tool."

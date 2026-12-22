@@ -1,0 +1,61 @@
+---
+title: "EBS là gì, khác instance store, EFS và S3 ra sao? Chọn gp3 hay gp2, snapshot hoạt động thế nào?"
+level: junior
+order: 1240
+subtopic: aws
+access: pro
+tags: [aws, ebs, ec2, storage]
+related: [aws-ebs-grow-volume-filesystem, aws-s3-storage-classes-basics, aws-ec2-resize-instance-safely, backup-3-2-1-restore-drill]
+quiz:
+  question: "Volume EBS thường nằm ở AZ a. Cần dùng dữ liệu đó cho một EC2 ở AZ b. Làm thế nào?"
+  options:
+    - "Gắn thẳng volume sang EC2 ở AZ b"
+    - "Đổi AZ của volume bằng `modify-volume`"
+    - "Tạo snapshot, rồi tạo volume mới từ snapshot ở AZ b"
+    - "Không được, EBS không sao chép được"
+  answer: 2
+  why: "Volume thường chỉ gắn được vào EC2 cùng AZ, và `modify-volume` không đổi AZ. Snapshot thuộc về Region, nên tạo được volume mới từ nó ở AZ bất kỳ trong Region."
+---
+
+## Trả lời ngắn
+
+**EBS** là ổ đĩa mạng gắn vào EC2, dữ liệu còn khi stop máy. Volume thường nằm trong **một AZ**.
+
+| | Là gì | Stop máy thì |
+|---|---|---|
+| EBS | ổ đĩa cho một EC2 | còn |
+| Instance store | đĩa gắn sẵn trên máy vật lý | mất |
+| EFS | thư mục NFS nhiều máy dùng chung | còn |
+| S3 | kho object, gọi qua API | còn |
+
+**3 ý phải nói:**
+
+1. EC2 và volume phải cùng AZ.
+2. Mặc định chọn gp3.
+3. Snapshot để sao lưu và chuyển AZ.
+
+## 1. gp3 hay gp2?
+
+- **gp3**: sẵn 3.000 IOPS và 125 MiB/s ở mọi dung lượng; cần thêm thì mua riêng.
+- **gp2**: 3 IOPS mỗi GiB, muốn nhanh phải mua ổ to hơn.
+- **io2**: database cần IOPS cao và độ trễ ổn định.
+
+IOPS là số lần đọc ghi mỗi giây; throughput là số MiB mỗi giây.
+
+## 2. Snapshot hoạt động thế nào?
+
+Như bản sao lưu ghi thêm: lần đầu chép hết, lần sau chỉ chép block đã đổi.
+
+- Xoá snapshot cũ không làm hỏng snapshot mới.
+- Chép được sang Region hoặc account khác.
+- Tự động hoá bằng Data Lifecycle Manager hoặc AWS Backup.
+
+## 3. Terminate EC2 thì ổ đĩa còn không?
+
+Theo cờ `DeleteOnTermination`: ổ root mặc định **bị xoá**, ổ gắn thêm sau khi tạo máy thì được giữ và **vẫn tính tiền**.
+
+## Câu hỏi nối tiếp
+
+- **Một volume gắn nhiều EC2?** Chỉ io1, io2 có Multi-Attach, và cần filesystem dạng cluster. Dùng chung file thì chọn EFS.
+- **EBS chịu được mất AZ không?** Volume thường thì không. gp3 và io2 có tuỳ chọn Multi-AZ, phải chọn lúc tạo.
+- **Bẫy:** để dữ liệu quan trọng trên instance store. Reboot còn, stop là mất.

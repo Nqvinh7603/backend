@@ -43,8 +43,10 @@ Like handing out staff badges instead of a master key: lose a badge and only a f
 
 ```dockerfile
 RUN useradd --uid 10001 --no-create-home app
-USER 10001                       # numeric, so Kubernetes can verify it
-EXPOSE 8080                      # ports from 1024 up: a normal user can bind them on any runtime
+# numeric, so Kubernetes can verify it
+USER 10001
+# ports from 1024 up: a normal user can bind them on any runtime
+EXPOSE 8080
 ```
 
 ## 2. What else does Kubernetes lock down?

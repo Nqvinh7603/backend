@@ -2,7 +2,7 @@
 title: "PromQL: `rate` khác `irate` thế nào? Tính p99 latency từ histogram ra sao?"
 level: mid
 access: pro
-order: 830
+order: 840
 subtopic: sre
 tags: [prometheus, promql, observability, latency]
 posts: [spring-boot-actuator-va-giam-sat-production]

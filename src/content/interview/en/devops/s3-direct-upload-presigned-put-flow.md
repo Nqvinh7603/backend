@@ -3,7 +3,7 @@ status: hidden
 title: "How does uploading straight from the browser to S3 work? Why not stream the file through Spring Boot?"
 level: junior
 access: pro
-order: 1240
+order: 1270
 subtopic: aws
 tags: [aws, s3, presigned-url, upload]
 related: [aws-s3-presigned-url-bucket-security, aws-s3-storage-classes-basics]
@@ -51,7 +51,7 @@ sequenceDiagram
 ## 2. Why not stream through the server
 
 - A 200 MB upload holds a thread and a connection for tens of seconds; a few dozen users exhaust the thread pool.
-- Your server bandwidth is paid twice (in, then out to S3).
+- Every file crosses your server's network twice (in, then out to S3).
 - Scaling the API just to carry files is wasteful; S3 absorbs the load for you.
 
 ## Follow-up questions

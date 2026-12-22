@@ -13,7 +13,7 @@ quiz:
   options:
     - "Run `terraform apply -refresh-only` first"
     - "Add `prevent_destroy` to the DB and apply"
-    - "Add `moved { from = aws_db_instance.main, to = module.db.aws_db_instance.this }`"
+    - "Add a `moved` block from `aws_db_instance.main` to `module.db.aws_db_instance.this`"
     - "Remove the DB from state with `state rm`, then apply"
   answer: 2
   why: "Terraform sees the new address as a different resource, so it plans to delete the old DB. `moved` says it's the same resource at a new address; the plan only shows a move. `prevent_destroy` just fails the plan; `state rm` makes the module create a new DB."

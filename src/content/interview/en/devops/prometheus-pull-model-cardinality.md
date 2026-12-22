@@ -2,7 +2,7 @@
 title: "How does Prometheus pull metrics? What is high cardinality and why does it take Prometheus down?"
 level: mid
 access: pro
-order: 820
+order: 830
 subtopic: sre
 tags: [prometheus, observability, metrics]
 posts: [spring-boot-actuator-va-giam-sat-production]

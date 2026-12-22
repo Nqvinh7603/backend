@@ -2,7 +2,7 @@
 title: "Alertmanager làm gì? Route, group, inhibit và silence giúp giảm bão cảnh báo thế nào?"
 level: mid
 access: pro
-order: 850
+order: 860
 subtopic: sre
 tags: [prometheus, alertmanager, alerting, on-call]
 posts: [spring-boot-actuator-va-giam-sat-production]

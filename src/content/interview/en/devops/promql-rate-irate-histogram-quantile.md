@@ -2,7 +2,7 @@
 title: "PromQL: how do `rate` and `irate` differ? How do you get p99 latency from a histogram?"
 level: mid
 access: pro
-order: 830
+order: 840
 subtopic: sre
 tags: [prometheus, promql, observability, latency]
 posts: [spring-boot-actuator-va-giam-sat-production]

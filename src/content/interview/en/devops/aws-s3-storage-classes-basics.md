@@ -3,7 +3,7 @@ status: hidden
 title: "What is S3? How do you choose a storage class, and is S3 strongly consistent?"
 level: junior
 access: pro
-order: 1230
+order: 1260
 subtopic: aws
 tags: [aws, s3, storage]
 related: [docker-volumes-bind-mounts]
@@ -53,6 +53,6 @@ A lifecycle rule moves objects to another class or deletes them after N days. IA
 
 ## Follow-up questions
 
-- **Can two buckets share a name?** No, bucket names are globally unique.
+- **Can two buckets share a name?** Not in the shared global namespace: names there are unique across accounts. In your account's regional namespace the name carries an account and Region suffix, so nobody else can take it.
 - **How durable is it?** Data is stored across multiple AZs, designed for 11 nines of durability.
 - **Trap:** treating S3 like a disk and appending to a log file constantly. Every write is a new object.

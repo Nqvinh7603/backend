@@ -13,7 +13,7 @@ quiz:
   options:
     - "Chạy `terraform apply -refresh-only` trước"
     - "Thêm `prevent_destroy` cho DB rồi apply"
-    - "Thêm `moved { from = aws_db_instance.main, to = module.db.aws_db_instance.this }`"
+    - "Thêm block `moved` từ `aws_db_instance.main` sang `module.db.aws_db_instance.this`"
     - "Xoá DB khỏi state bằng `state rm` rồi apply"
   answer: 2
   why: "Terraform hiểu địa chỉ mới là resource khác nên định xoá DB cũ. `moved` báo đây là cùng một resource đổi địa chỉ, plan chỉ còn dòng move. `prevent_destroy` chỉ làm plan lỗi; `state rm` làm module tạo DB mới."

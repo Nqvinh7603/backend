@@ -3,7 +3,7 @@ status: hidden
 title: "Upload file lên S3 trực tiếp từ browser hoạt động thế nào? Vì sao không cho file đi qua Spring Boot?"
 level: junior
 access: pro
-order: 1240
+order: 1270
 subtopic: aws
 tags: [aws, s3, presigned-url, upload]
 related: [aws-s3-presigned-url-bucket-security, aws-s3-storage-classes-basics]
@@ -51,7 +51,7 @@ sequenceDiagram
 ## 2. Vì sao không stream qua server
 
 - Upload 200 MB giữ một thread và một connection hàng chục giây; vài chục user là hết thread pool.
-- Băng thông của server bị tính hai lần (vào rồi ra S3).
+- Mỗi file đi qua mạng của server hai lần (vào rồi ra S3).
 - Scale API chỉ để chở file là tốn tiền; S3 tự gánh tải.
 
 ## Câu hỏi nối tiếp

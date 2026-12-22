@@ -38,8 +38,10 @@ quiz:
 Like calling someone directly versus through a receptionist: the receptionist (shell) takes the call but never passes "please hang up" to the person in the room (the JVM).
 
 ```dockerfile
-ENTRYPOINT java -jar app.jar           # shell form: /bin/sh -c ..., sh is PID 1
-ENTRYPOINT ["java", "-jar", "app.jar"]  # exec form: java is PID 1
+# shell form: /bin/sh -c ..., sh is PID 1
+ENTRYPOINT java -jar app.jar
+# exec form: java is PID 1 (a comment on the same line turns it into shell form)
+ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
 ## 2. What breaks if SIGTERM never arrives?

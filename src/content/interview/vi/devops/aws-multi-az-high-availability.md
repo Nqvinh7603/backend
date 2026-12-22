@@ -14,7 +14,7 @@ quiz:
     - "ALB tự nhân đôi số instance ngay lập tức"
     - "RDS tự chuyển sang region khác"
   answer: 0
-  why: "Chạy Multi-AZ chưa đủ: còn phải dự phòng công suất. Với 2 AZ, mỗi AZ nên dưới 50% tải bình thường. ASG cần thời gian tạo thêm, và RDS không tự chuyển region."
+  why: "Chạy Multi-AZ chưa đủ: còn phải dự phòng công suất. Với 2 AZ, mỗi AZ chỉ nên dùng dưới 50% công suất. ASG cần thời gian tạo thêm, và RDS không tự chuyển region."
 ---
 
 ## Trả lời ngắn
@@ -38,7 +38,7 @@ flowchart TD
 - ALB và ASG hoặc ECS: subnet ở nhiều AZ.
 - RDS Multi-AZ failover. S3 và DynamoDB đã trải nhiều AZ sẵn.
 - ElastiCache cần replica ở AZ khác.
-- NAT gateway: mỗi AZ một cái, nếu không, AZ còn lại mất đường ra internet.
+- NAT gateway: mỗi AZ một cái (hoặc một regional NAT gateway), nếu không, AZ còn lại mất đường ra internet.
 
 ## 2. Khi một AZ sập
 

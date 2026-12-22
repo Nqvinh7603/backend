@@ -2,7 +2,7 @@
 title: "Prometheus kéo metric thế nào? Cardinality cao là gì và vì sao làm sập Prometheus?"
 level: mid
 access: pro
-order: 820
+order: 830
 subtopic: sre
 tags: [prometheus, observability, metrics]
 posts: [spring-boot-actuator-va-giam-sat-production]

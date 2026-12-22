@@ -3,7 +3,7 @@ status: hidden
 title: "KMS và envelope encryption hoạt động thế nào? SSE-KMS cho S3, mã hoá RDS và những sự cố hay gặp với key?"
 level: senior
 access: pro
-order: 1460
+order: 1480
 subtopic: aws-deep
 tags: [aws, kms, encryption, s3, rds, security]
 posts: []

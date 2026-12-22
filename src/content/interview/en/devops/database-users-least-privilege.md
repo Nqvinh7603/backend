@@ -50,7 +50,7 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_rw;  -- serial colu
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;                     -- PostgreSQL 14 and older: anyone can create tables
 ```
 
-The last statement makes tables Flyway creates later grant the app its rights automatically.
+`ALTER DEFAULT PRIVILEGES` makes tables Flyway creates later (as `migrator`) grant the app its rights automatically.
 
 ## 2. How is MySQL different?
 

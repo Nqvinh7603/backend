@@ -14,7 +14,7 @@ quiz:
     - "The ALB instantly doubles the instance count"
     - "RDS automatically moves to another region"
   answer: 0
-  why: "Multi-AZ is not enough: you must also reserve capacity. With 2 AZs, each should stay under 50% of normal load. The ASG needs time to add instances, and RDS does not move region by itself."
+  why: "Multi-AZ is not enough: you must also reserve capacity. With 2 AZs, each should stay under 50% of its capacity. The ASG needs time to add instances, and RDS does not move region by itself."
 ---
 
 ## Short answer
@@ -38,7 +38,7 @@ flowchart TD
 - ALB and ASG or ECS: subnets in several AZs.
 - RDS Multi-AZ fails over. S3 and DynamoDB already span AZs.
 - ElastiCache needs a replica in another AZ.
-- NAT gateway: one per AZ, otherwise the surviving AZs lose internet access.
+- NAT gateway: one per AZ (or one regional NAT gateway), otherwise the surviving AZs lose internet access.
 
 ## 2. When one AZ fails
 

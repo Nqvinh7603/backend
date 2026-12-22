@@ -2,7 +2,7 @@
 title: "Phục vụ file private từ S3: dùng presigned URL, CloudFront signed URL/cookie hay bucket public? Khoá học video chọn gì?"
 level: senior
 access: pro_only
-order: 1350
+order: 1380
 subtopic: aws
 tags: [aws, s3, cloudfront, presigned-url, cdn]
 related: [aws-s3-presigned-url-bucket-security, s3-presigned-upload-security-checklist]
@@ -49,6 +49,6 @@ Presigned URL của S3 hợp với vài file cho từng user; nhiều file hoặ
 
 ## Câu hỏi nối tiếp
 
-- **Thu hồi quyền thế nào?** Hạn ngắn và ký lại theo phiên; muốn chặn ngay thì gỡ key khỏi key group hoặc xoá object.
+- **Thu hồi quyền thế nào?** Hạn ngắn và ký lại theo phiên; muốn chặn ngay một file thì xoá object **và invalidate** bản cache trên CloudFront. Gỡ key khỏi key group thì mọi URL ký bằng key đó đều hỏng.
 - **Chia sẻ link?** Signed URL có thể ràng buộc IP trong policy, nhưng đừng coi đó là DRM.
 - **Bẫy:** để bucket public vì "đã có CloudFront", hoặc dùng presigned S3 URL cho video HLS rồi hỏi vì sao không cache.

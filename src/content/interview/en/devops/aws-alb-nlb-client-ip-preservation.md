@@ -41,7 +41,8 @@ flowchart LR
 Like a letter forwarded by a post office: the new envelope shows the post office, the real sender is written inside.
 
 ```properties
-server.forward-headers-strategy=native   # Tomcat RemoteIpValve, trusts internal IP ranges
+# Tomcat RemoteIpValve, trusts internal IP ranges
+server.forward-headers-strategy=native
 ```
 
 Then `getRemoteAddr()` returns the client IP. Read the header **from the right**, skipping your own proxies; the first entry can be forged by the client.

@@ -9,14 +9,14 @@ tags: [dns, linux, networking, troubleshooting]
 posts: [go-loi-mang-dig-curl-ss-openssl]
 related: [route53-records-ttl-server-migration, linux-server-troubleshooting-disk-cpu-port]
 quiz:
-  question: "`dig +short api.example.com` trả IP mới, nhưng `curl` trên cùng server vẫn tới IP cũ. Nghi ngờ đầu tiên?"
+  question: "`dig +short api.example.com @8.8.8.8` trả IP mới, nhưng `curl` trên cùng server vẫn tới IP cũ. Nghi ngờ đầu tiên?"
   options:
     - "Route 53 chưa lan truyền xong bản ghi mới"
     - "`curl` dùng DNS-over-HTTPS riêng nên luôn chậm hơn `dig`"
     - "TTL của bản ghi quá thấp nên resolver bỏ qua"
-    - "`/etc/hosts` có dòng ghi đè; `dig` hỏi thẳng DNS nên không thấy"
+    - "`/etc/hosts` có dòng ghi đè; `dig @8.8.8.8` hỏi thẳng server đó nên không thấy"
   answer: 3
-  why: "`dig` gửi câu hỏi tới DNS server, bỏ qua `/etc/hosts`; còn `curl` và app đi qua resolver hệ thống, đọc `/etc/hosts` trước. So `dig` với `getent hosts` để thấy khác biệt."
+  why: "`dig @server` hỏi thẳng DNS server đó, bỏ qua `/etc/hosts`; còn `curl` và app đi qua resolver hệ thống, đọc `/etc/hosts` trước. So với `getent hosts` để thấy khác biệt."
 ---
 
 ## Trả lời ngắn
@@ -29,12 +29,12 @@ flowchart TD
   H -->|"không có"| L["Cache máy: systemd-resolved"]
   L --> R["Resolver nhà mạng / VPC"]
   R --> N["Name server gốc (Route 53)"]
-  D["dig"] -.->|"bỏ qua /etc/hosts"| L
+  D["dig @8.8.8.8"] -.->|"bỏ qua /etc/hosts"| R
 ```
 
 **3 ý phải nói:**
 
-1. `dig` không đọc `/etc/hosts`; `getent hosts` thì có.
+1. `dig @server` bỏ qua `/etc/hosts`; `getent hosts` đọc.
 2. Hỏi thẳng name server gốc.
 3. Cache giữ IP cũ tới hết TTL.
 
@@ -44,7 +44,7 @@ Giống hỏi đường: hỏi người gần nhất trước, sai thì hỏi t�
 
 ```bash
 getent hosts api.example.com            # đúng như app thấy, gồm /etc/hosts
-dig +short api.example.com              # qua resolver đang cấu hình
+dig +short api.example.com              # qua resolver đang cấu hình (Ubuntu: systemd-resolved, cũng đọc /etc/hosts)
 dig api.example.com @ns-123.awsdns-15.com  # name server gốc: bản ghi thật
 dig +trace api.example.com              # đi từ root xuống
 ```
@@ -66,4 +66,4 @@ dig +trace api.example.com              # đi từ root xuống
 
 - **Sắp đổi IP thì làm gì trước?** Hạ TTL xuống 60 giây, chờ hết TTL cũ, rồi mới đổi.
 - **Vì sao "lần đầu lỗi, chờ lại được"?** Kết quả không tồn tại cũng bị cache (negative cache).
-- **Bẫy:** thấy `dig` đúng là kết luận "DNS ổn", quên app đọc `/etc/hosts` trước.
+- **Bẫy:** thấy `dig @8.8.8.8` đúng là kết luận "DNS ổn", quên app đọc `/etc/hosts` trước.

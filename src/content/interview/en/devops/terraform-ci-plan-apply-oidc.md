@@ -9,7 +9,7 @@ tags: [terraform, ci-cd, aws, oidc, security]
 posts: [terraform-thuc-chien-state-module-moi-truong]
 related: [aws-sts-assume-role-cross-account-oidc, terraform-remote-state-locking-s3, secrets-management-ci-kubernetes]
 quiz:
-  question: "The prod apply role's trust policy checks only `aud = sts.amazonaws.com`, not `sub`. What follows?"
+  question: "An old prod apply role has a trust policy that checks only `aud = sts.amazonaws.com`, not `sub`. What follows?"
   options:
     - "Nothing: only GitHub can issue this token"
     - "Any GitHub repository can assume the prod role"
@@ -44,7 +44,7 @@ Like a ticket that expires instead of a key anyone can copy. A key in CI secrets
 ## 2. What protects prod?
 
 - A **`prod` environment** with required reviewers; only `main` may deploy to it.
-- The trust policy pins `sub = repo:acme/infra:environment:prod`.
+- The trust policy pins `sub = repo:acme/infra:environment:prod` (repos created after 15 July 2026: `repo:acme@123/infra@456:environment:prod`).
 - `concurrency` allows one prod job at a time, plus the state lock.
 - PRs from forks never get a role.
 - The "read-only" plan role must still write the state lock file (`.tflock`); without that, plan fails at the lock step.
@@ -62,4 +62,4 @@ A PR plan can be stale once main moves. The safe path: re-plan on `main`, the ap
 
 - **Does plan need secrets?** The plan role can still read state, so state must be encrypted and restricted.
 - **Do you need Atlantis or HCP Terraform?** When many teams need per-PR locks and an approval UI.
-- **Trap:** an apply role with `AdministratorAccess` and no `sub` condition.
+- **Trap:** an apply role with `AdministratorAccess` and no `sub` condition. IAM now rejects new GitHub trust policies like that, but older roles keep working.

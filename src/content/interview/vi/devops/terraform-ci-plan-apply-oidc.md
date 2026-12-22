@@ -9,7 +9,7 @@ tags: [terraform, ci-cd, aws, oidc, security]
 posts: [terraform-thuc-chien-state-module-moi-truong]
 related: [aws-sts-assume-role-cross-account-oidc, terraform-remote-state-locking-s3, secrets-management-ci-kubernetes]
 quiz:
-  question: "Trust policy của role apply prod chỉ kiểm `aud = sts.amazonaws.com`, không kiểm `sub`. Hậu quả?"
+  question: "Role apply prod tạo từ lâu có trust policy chỉ kiểm `aud = sts.amazonaws.com`, không kiểm `sub`. Hậu quả?"
   options:
     - "Không sao: chỉ GitHub mới phát được token này"
     - "Mọi repo GitHub nào cũng có thể assume role prod"
@@ -44,7 +44,7 @@ Như vé vào cổng có giờ hết hạn thay chìa khoá photo được. Key 
 ## 2. Bảo vệ prod gồm gì?
 
 - **Environment `prod`** có người duyệt bắt buộc; chỉ nhánh `main` vào được.
-- Trust policy khoá `sub = repo:acme/infra:environment:prod`.
+- Trust policy khoá `sub = repo:acme/infra:environment:prod` (repo tạo sau 15/7/2026: `repo:acme@123/infra@456:environment:prod`).
 - `concurrency` một job prod mỗi lúc, cộng state lock.
 - PR từ fork không bao giờ nhận role.
 - Role plan "chỉ đọc" vẫn phải ghi được file lock của state (`.tflock`); thiếu quyền thì plan lỗi ngay ở bước lock.
@@ -62,4 +62,4 @@ Plan trên PR có thể cũ khi main đã đổi. Cách an toàn: plan lại tr�
 
 - **Plan cần đọc secret?** Role plan vẫn đọc được state, nên state phải mã hoá và hạn chế.
 - **Có cần Atlantis hay HCP Terraform?** Khi nhiều team, cần lock theo PR và UI duyệt.
-- **Bẫy:** role apply có `AdministratorAccess` và không khoá `sub`.
+- **Bẫy:** role apply có `AdministratorAccess` và không khoá `sub`. IAM nay từ chối tạo mới trust policy GitHub kiểu này, nhưng role cũ vẫn chạy.
