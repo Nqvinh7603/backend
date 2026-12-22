@@ -1,14 +1,15 @@
 name: CI/CD
 
-# Site Astro cũ (backend.vinhnq.com trên Cloudflare Workers): PR thì kiểm tra và build, push lên main thì build rồi deploy.
-# Chạy trên máy GitHub: VPS 2 GB giờ còn chạy nền tảng mới, build Astro ở đó dễ hết RAM.
-# Bỏ qua thay đổi chỉ nằm trong nền tảng mới (apps/, infra/, workflow của Platform): site Astro không đọc các thư mục đó.
+# Site Astro cũ (bản lưu ở old.backend.vinhnq.com, Cloudflare Workers; backend.vinhnq.com đã chuyển hướng về steelreed.com).
+# - PR đổi file mà site này đọc: kiểm bài viết (check:posts), build, kiểm link. Đây vẫn là chỗ duy nhất kiểm hai thứ đó.
+# - Deploy: mỗi tuần một lần (hoặc bấm Run workflow), không phải mỗi lần merge: không ai đọc bản lưu theo giờ, mà mỗi lần tốn
+#   phút máy GitHub.
+# Chạy ở ubuntu-slim (1 vCPU, 5 GB, giá 1/3): việc nhẹ. PR (kể cả từ fork) không bao giờ được chạy trên máy tự host.
 on:
   pull_request:
-    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**", ".githooks/**"]
-  push:
-    branches: [main]
-    paths-ignore: ["apps/**", "infra/**", "projects/**", ".github/workflows/platform.yml", ".github/workflows/miniwallet.yml", ".github/ci-paths.yml", ".github/scripts/**", ".githooks/**"]
+    paths: ["src/**", "public/**", "scripts/**", "package.json", "package-lock.json", "astro.config.mjs", "tsconfig.json", "wrangler.jsonc", ".github/workflows/ci-cd.yml"]
+  schedule:
+    - cron: "20 20 * * 0"
   workflow_dispatch:
 
 permissions:
@@ -21,9 +22,8 @@ concurrency:
 
 jobs:
   build-deploy:
-    # Luôn máy GitHub: PR (kể cả từ fork khi repo công khai) không bao giờ được chạy trên máy tự host.
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-slim
+    timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

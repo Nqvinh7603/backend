@@ -7,7 +7,7 @@ import { withSetup, type SqlOutcome } from "./run-sql";
 // Bộ bài SQL (src/content/sql-practice) chạy thật trên PGlite: lời giải của mọi bài khớp kết quả đúng đã commit, câu SQL
 // lỗi của bài "Sửa SQL của AI" không qua, các bẫy kinh điển nêu trong đề cũng không qua, và file sinh ra không cũ.
 type Exercise = { slug: string; access: string; kind: string; orderMatters: boolean; solution: string; buggy: string | null };
-type Sandbox = { run: (sql: string) => Promise<SqlOutcome> };
+type Sandbox = Awaited<ReturnType<typeof createSandbox>> & { run: (sql: string) => Promise<SqlOutcome> };
 
 const exercises = readExercises() as Exercise[];
 const committed = JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8")) as { exercises: { slug: string; expected: ResultSet }[] };
@@ -15,7 +15,18 @@ const expectedOf = (slug: string) => committed.exercises.find((item) => item.slu
 let sandbox: Sandbox;
 
 beforeAll(async () => {
-  sandbox = await createSandbox(readSeed());
+  const base = await createSandbox(readSeed());
+  // Mỗi câu SQL chạy trên một database mới từ cùng một bản dump nên kết quả luôn như nhau: nhớ lại thay vì chạy lần hai khi
+  // dựng lại catalog ở cuối file.
+  const seen = new Map<string, Promise<SqlOutcome>>();
+  sandbox = {
+    ...base,
+    run(sql) {
+      const outcome = seen.get(sql) ?? base.run(sql);
+      seen.set(sql, outcome);
+      return outcome;
+    },
+  };
 }, 60_000);
 
 async function verdict(slug: string, sql: string) {
@@ -58,7 +69,7 @@ describe("SQL practice content", () => {
   });
 
   it("the generated catalog and seed are up to date (run node scripts/build-sql-practice.mjs)", async () => {
-    const { catalog, seed, samples } = await buildSqlPractice();
+    const { catalog, seed, samples } = await buildSqlPractice(undefined, sandbox);
     expect(JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8"))).toEqual(catalog);
     expect(JSON.parse(fs.readFileSync(SEED_FILE, "utf8"))).toEqual(seed);
     expect(JSON.parse(fs.readFileSync(SAMPLES_FILE, "utf8"))).toEqual(samples);

@@ -2,14 +2,18 @@ name: Platform
 
 # Nền tảng (apps/web Next.js + apps/api Spring Boot + apps/runner/apps/sandbox chạy bài tập code).
 # - Chỉ chạy app có thay đổi (paths-filter, đường dẫn ở .github/ci-paths.yml); app còn lại giữ image / release đang chạy.
-# - Test / lint LUÔN chạy trên máy GitHub (ubuntu-latest), song song từng job, kể cả trên main. Không job nào của
-#   pull_request chạy trên máy tự host: repo công khai thì PR từ fork chạy được code tuỳ ý, mà máy build giữ khoá deploy prod.
-#   · PR và main giống nhau (từ 13/12): api `verify -Pintegration` (cả Testcontainers), runner `verify` (cả *IT với image
-#     sandbox), web typecheck + eslint + check:arch | vitest (PR thêm next build). Trước đây PR chỉ chạy unit nên lỗi
-#     integration chỉ lộ ra sau khi merge, main đỏ (VoucherTest 13/12). Máy GitHub của repo công khai: không tốn tiền.
+# - Test LUÔN chạy trên máy GitHub, không job nào của pull_request chạy trên máy tự host (máy build giữ khoá deploy prod):
+#   api `verify -Pintegration` (cả Testcontainers), runner `verify` (cả *IT với image sandbox), web-check = typecheck + eslint +
+#   check:arch + vitest (PR thêm next build).
+# - Phút máy GitHub có hạn khi repo riêng tư (mỗi job tính tròn lên phút), nên:
+#   · push main không test lại app mà ĐÚNG cây file này đã xanh ở lần chạy PR (.github/scripts/tested-tree.mjs: ci-ok của PR lưu
+#     artifact theo id cây git). Không chắc (main đã đi tiếp, hết hạn, API lỗi, workflow_dispatch) thì chạy test. Deploy cần
+#     từng test "xanh" hoặc "proven".
+#   · việc nhẹ của PR (changes, ci-ok) ở ubuntu-slim (1 vCPU, giá 1/3), của main ở máy build; test web / api ở máy arm64 (rẻ hơn
+#     1/6 và nhanh hơn khi chỉ có 2 vCPU). Biến repo CI_X64=true đưa test về ubuntu-latest nếu máy arm64 có vấn đề.
 # - Build + giao bản (image GHCR, release web rsync) chạy trên máy tự host (biến repo BUILD_RUNS_ON, mặc định
 #   ["self-hosted","build"]), chỉ khi push main / workflow_dispatch của chính repo này:
-#   · api-image / runner-image: sau khi test của app đó xanh, đóng jar (bỏ test) rồi build + đẩy image.
+#   · api-image / runner-image: sau khi test của app đó xanh (hoặc proven), đóng jar (bỏ test) rồi build + đẩy image.
 #   · web-release: chạy SONG SONG với test web (next build ~10 phút là đường găng); bản build chỉ được đẩy lên GHCR /
 #     thư mục release (chưa chạy). Deploy (bật bản mới) chỉ chạy khi MỌI job test + build đều xanh.
 # - API không bao giờ bị bỏ lỡ: image API còn được gắn tag theo nội dung apps/api (src-<khoá>). Job changes kiểm tra image
@@ -29,7 +33,7 @@ on:
         type: boolean
         default: false
       api_test_forks:
-        description: "Số JVM chạy test API song song (trống = 2 nếu máy ≥ 4 vCPU, không thì 1)"
+        description: "Số JVM chạy test API song song (trống = 2)"
         default: ""
       api_test_jvm_args:
         description: "Cờ JVM cho các JVM test API (argLine); để trống = mặc định của CI"
@@ -59,17 +63,26 @@ env:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    # PR: luôn máy GitHub. main / dispatch: máy build (chỉ đọc git và hỏi API, không chạy test nào).
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || fromJSON(vars.BUILD_RUNS_ON || '["self-hosted","build"]') }}
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
       packages: read
     outputs:
-      # true = phải chạy app này trong lần chạy này.
+      # true = app có thay đổi (main: build và giao). <app>_tests: run | proven | none (.github/scripts/ci-plan.sh).
       web: ${{ steps.plan.outputs.web }}
+      web_tests: ${{ steps.plan.outputs.web_tests }}
+      # PR chỉ đổi Markdown thì typecheck / eslint / check:arch cho kết quả y như main: bỏ qua.
+      web_code: ${{ steps.filter.outputs.web-code == 'true' || github.event_name == 'workflow_dispatch' }}
       api: ${{ steps.plan.outputs.api }}
+      api_tests: ${{ steps.plan.outputs.api_tests }}
       runner: ${{ steps.plan.outputs.runner }}
+      runner_tests: ${{ steps.plan.outputs.runner_tests }}
+      # Id cây git đang được test (PR: của merge commit).
+      tree: ${{ steps.tree.outputs.tree }}
       # Tag image API (src-<khoá nội dung apps/api>) mà prod phải chạy; trống = không đụng API_TAG (PR / image chưa có và
       # lần này không build API).
       api_image_tag: ${{ steps.plan.outputs.api_image_tag }}
@@ -87,46 +100,59 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           tag="src-$(.github/scripts/tree-key.sh apps/api)"
+          # Cấu hình docker riêng: logout không đụng phiên đăng nhập của job khác trên cùng máy.
+          DOCKER_CONFIG=$(mktemp -d); export DOCKER_CONFIG
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
           if docker manifest inspect "ghcr.io/nqvinh7603/sob-api:$tag" >/dev/null 2>&1; then exists=true; else exists=false; fi
-          docker logout ghcr.io >/dev/null 2>&1 || true
+          rm -rf "$DOCKER_CONFIG"
           echo "sob-api:$tag on GHCR: $exists"
           { echo "tag=$tag"; echo "exists=$exists"; } >> "$GITHUB_OUTPUT"
+      - name: Tree id
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+      # Chỉ push main: app nào đã xanh ở PR trên đúng cây này. Bước này hỏng thì mọi app đều phải test.
+      - name: Tests already green on this exact tree
+        id: proven
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/github-script@v9
+        env:
+          TREE: ${{ steps.tree.outputs.tree }}
+        with:
+          script: |
+            const { provenApps } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/tested-tree.mjs`);
+            const proven = await provenApps({ github, repo: context.repo, repositoryId: context.payload.repository.id, tree: process.env.TREE, log: core.info });
+            for (const [app, isProven] of Object.entries(proven)) core.setOutput(app, String(isProven));
       - name: Plan
         id: plan
         env:
-          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          EVENT: ${{ github.event_name }}
           API_ONLY: ${{ inputs.api_only == true }}
           WEB_ONLY: ${{ inputs.web_only == true }}
           WEB: ${{ steps.filter.outputs.web }}
           API: ${{ steps.filter.outputs.api }}
           RUNNER: ${{ steps.filter.outputs.runner }}
+          WEB_SEED: ${{ steps.filter.outputs.web-seed }}
+          API_SEED: ${{ steps.filter.outputs.api-seed }}
+          RUNNER_SEED: ${{ steps.filter.outputs.runner-seed }}
+          WEB_PROVEN: ${{ steps.proven.outputs.web }}
+          API_PROVEN: ${{ steps.proven.outputs.api }}
+          RUNNER_PROVEN: ${{ steps.proven.outputs.runner }}
           API_TAG_WANT: ${{ steps.apiimg.outputs.tag }}
           API_IMAGE_EXISTS: ${{ steps.apiimg.outputs.exists }}
         run: |
-          # Image API của nội dung hiện tại chưa có (main) = lần build API trước bị lỡ: build lại.
-          if [ -n "$API_TAG_WANT" ] && [ "$API_IMAGE_EXISTS" != true ] && [ "$API" != true ]; then
-            echo "::notice::sob-api:$API_TAG_WANT missing on GHCR: rebuilding API although apps/api did not change"
-            API=true
-          fi
-          plan() {
-            if [ "$API_ONLY" = true ]; then [ "$1" = api ] && echo "$1=true" || echo "$1=false"; return; fi
-            if [ "$WEB_ONLY" = true ]; then [ "$1" = web ] && echo "$1=true" || echo "$1=false"; return; fi
-            if [ "$DISPATCH" = true ] || [ "$2" = true ]; then echo "$1=true"; else echo "$1=false"; fi
-          }
-          out=$({ plan web "$WEB"; plan api "$API"; plan runner "$RUNNER"; })
-          echo "$out"
-          # Prod chỉ đổi sang tag này khi image đã có hoặc lần chạy này sẽ build nó.
-          tag=""
-          if [ -n "$API_TAG_WANT" ] && { [ "$API_IMAGE_EXISTS" = true ] || grep -qx 'api=true' <<<"$out"; }; then tag=$API_TAG_WANT; fi
-          { echo "$out"; echo "api_image_tag=$tag"; } >> "$GITHUB_OUTPUT"
+          plan=$(.github/scripts/ci-plan.sh)
+          echo "$plan"
+          echo "$plan" >> "$GITHUB_OUTPUT"
 
   # ───────────────────────────── Test (máy GitHub) ─────────────────────────────
 
   api-test:
     needs: changes
-    if: needs.changes.outputs.api == 'true'
-    runs-on: ubuntu-latest
+    if: needs.changes.outputs.api_tests == 'run'
+    runs-on: ${{ vars.CI_X64 == 'true' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 30
     defaults:
       run:
@@ -134,6 +160,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
+        id: java
         with:
           distribution: temurin
           java-version: 25
@@ -146,8 +173,9 @@ jobs:
           <settings><mirrors><mirror><id>google-maven-central</id><name>Google mirror of Maven Central</name>
           <url>https://maven-central.storage-download.googleapis.com/maven2/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>
           XML
-      # Mạng chập chờn: tải trước, thử lại tối đa 4 lần.
+      # Mạng chập chờn: tải trước, thử lại tối đa 4 lần. Cache Maven trúng (đúng pom.xml) thì đã đủ, khỏi quét lại (~25 s).
       - name: Resolve Maven dependencies (retry)
+        if: steps.java.outputs.cache-hit != 'true'
         run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
       # PR và main: verify -Pintegration = mọi test (cả @Tag("integration"): app thật + Postgres Testcontainers). Jar của
       # image đóng lại ở job api-image (máy tự host), không chuyển file giữa hai máy.
@@ -158,8 +186,8 @@ jobs:
           TEST_JVM_ARGS: ${{ inputs.api_test_jvm_args || '-XX:TieredStopAtLevel=1 -XX:+UseSerialGC' }}
         run: |
           start=$(date +%s)
-          # 2 JVM khi máy ≥ 4 vCPU (máy GitHub của repo công khai), 1 JVM khi 2 vCPU (thêm JVM chỉ thêm một lần dựng context).
-          forks=${TEST_FORKS:-$([ "$(nproc)" -ge 4 ] && echo 2 || echo 1)}
+          # 2 JVM cả khi chỉ có 2 vCPU: đo 22/12/2026 trên arm64 2 vCPU / 8 GB, 1 JVM 517 s, 2 JVM 227 s.
+          forks=${TEST_FORKS:-2}
           echo "vCPU $(nproc), test forks $forks"
           set +e
           args=(-B -q "-Dtest.forks=$forks")
@@ -180,7 +208,8 @@ jobs:
   # mạng, ghi 1 GB, đọc file máy).
   runner-test:
     needs: changes
-    if: needs.changes.outputs.runner == 'true'
+    if: needs.changes.outputs.runner_tests == 'run'
+    # x64 như máy chấm thật: *IT chạy bài độc hại trong image sandbox với cờ hardening của prod.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -189,6 +218,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
+        id: java
         with:
           distribution: temurin
           java-version: 25
@@ -201,19 +231,23 @@ jobs:
           <settings><mirrors><mirror><id>google-maven-central</id><name>Google mirror of Maven Central</name>
           <url>https://maven-central.storage-download.googleapis.com/maven2/</url><mirrorOf>central</mirrorOf></mirror></mirrors></settings>
           XML
-      # Mạng chập chờn: tải trước, thử lại tối đa 4 lần.
+      # Mạng chập chờn: tải trước, thử lại tối đa 4 lần. Cache Maven trúng (đúng pom.xml) thì đã đủ, khỏi quét lại (~25 s).
       - name: Resolve Maven dependencies (retry)
+        if: steps.java.outputs.cache-hit != 'true'
         run: for i in 1 2 3 4; do ./mvnw -B -q -ntp dependency:go-offline && exit 0; echo "lần $i lỗi, thử lại sau $((i*15))s"; sleep $((i*15)); done; exit 1
       - run: ./mvnw -B -q verify
 
-  web-lint:
+  # Mọi kiểm tra của web trong một job (một lần checkout + npm ci). Việc nhanh, hay lỗi chạy trước để PR đỏ sớm.
+  web-check:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    if: needs.changes.outputs.web_tests == 'run'
+    runs-on: ${{ vars.CI_X64 == 'true' && 'ubuntu-latest' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/web
+    env:
+      WEB_CODE: ${{ needs.changes.outputs.web_code }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -221,28 +255,43 @@ jobs:
           node-version: 26
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
+      - name: CI scripts
+        working-directory: .
+        run: node --test .github/scripts/ci-scripts.test.mjs
       - run: npm ci --prefer-offline --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run check:arch
-
-  web-test:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # Cache tăng dần của tsc và eslint, chỉ main ghi. Khoá eslint gồm danh sách trang: luật no-html-link-for-pages đọc nó.
+      - name: Lint cache key
+        id: lint
+        if: env.WEB_CODE == 'true'
+        run: |
+          pages=$(git ls-files 'src/app/**' | sha256sum | cut -c1-16)
+          echo "prefix=web-lint-${{ runner.arch }}-${{ hashFiles('apps/web/package-lock.json', 'apps/web/eslint.config.mjs', 'apps/web/tsconfig.json') }}-$pages-" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        if: env.WEB_CODE == 'true'
         with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci --prefer-offline --no-audit --no-fund
+          path: &lint-cache |
+            apps/web/.eslintcache
+            apps/web/tsconfig.tsbuildinfo
+          key: ${{ steps.lint.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.lint.outputs.prefix }}
+      - name: Typecheck, eslint (in parallel), then architecture rules
+        if: env.WEB_CODE == 'true'
+        run: |
+          npm run typecheck > "$RUNNER_TEMP/typecheck.log" 2>&1 &
+          typecheck=$!
+          rc=0
+          npm run lint -- --cache --cache-strategy content || rc=1
+          wait "$typecheck" || rc=1
+          cat "$RUNNER_TEMP/typecheck.log"
+          npm run check:arch || rc=1
+          exit $rc
+      - uses: actions/cache/save@v6
+        if: env.WEB_CODE == 'true' && github.event_name == 'push'
+        with:
+          path: *lint-cache
+          key: ${{ steps.lint.outputs.prefix }}${{ github.sha }}
       # Bìa bài viết (test covers-present đọc chúng). Cache theo khoá nội dung đầu vào: không đổi thì không vẽ lại.
+      # Bản dùng chung cho mọi PR do web-release (main) ghi.
       - name: Covers cache key
         id: covers
         run: |
@@ -257,70 +306,28 @@ jobs:
           key: ${{ steps.covers.outputs.key }}
       - if: steps.covers-cache.outputs.cache-hit != 'true'
         run: node scripts/build-post-covers.mjs
-      # Sơ đồ Mermaid vẽ sẵn thành SVG (public/diagrams, đã commit). Thường chỉ kiểm (~25 s); sơ đồ mới chưa commit thì cài
-      # Chromium và vẽ, rồi test diagrams-present chạy sau.
-      - name: Mermaid diagrams
-        # Sơ đồ phải được commit cùng PR. Trước đây bước này tự vẽ khi thiếu nên PR xanh, rồi web-release trên main (máy tự
-        # host, không có sudo để cài Chromium) đỏ và chặn deploy: PR #409 → #411, 14/12/2026. Giờ thiếu là đỏ ngay ở PR.
-        run: |
-          node scripts/build-diagrams.mjs --check && exit 0
-          echo "::error::Sơ đồ Mermaid chưa được vẽ lại. Chạy 'cd apps/web && node scripts/build-diagrams.mjs' rồi commit thư mục public/diagrams."
-          exit 1
-      - run: npm run test --if-present
-
-  # PR có đổi web: next build trên máy GitHub (cache .next/cache) để bắt lỗi prerender trước khi merge. Trên main, next build
-  # chạy ở web-release (máy tự host) vì bản build đó được giao lên prod.
-  web-build:
-    needs: changes
-    if: needs.changes.outputs.web == 'true' && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci --prefer-offline --no-audit --no-fund
-      - name: Covers cache key
-        id: covers
-        run: |
-          echo "key=covers-$(../../.github/scripts/tree-key.sh apps/web/scripts/build-post-covers.mjs apps/web/src/features/posts \
-            src/content/posts src/data src/lib apps/web/public/covers apps/web/package-lock.json)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v6
-        id: covers-cache
-        with:
-          path: |
-            apps/web/public/covers
-            apps/web/src/features/posts/cover-overrides.json
-          key: ${{ steps.covers.outputs.key }}
-      - if: steps.covers-cache.outputs.cache-hit != 'true'
-        run: node scripts/build-post-covers.mjs
-      # Cache của PR chỉ đọc được bởi chính PR đó và main; main không còn ghi cache này (build ở máy tự host), nên lần đầu của
-      # mỗi PR khôi phục bản gần nhất theo package-lock rồi chỉ biên dịch lại phần đổi.
-      - uses: actions/cache@v6
-        with:
-          path: apps/web/.next/cache
-          # Như web-release: đổi package-lock, next.config hay file .css nào thì không khôi phục cache cũ (CSS cũ lọt bản build).
-          key: next-${{ hashFiles('apps/web/package-lock.json', 'apps/web/next.config.ts', 'apps/web/src/**/*.css') }}-${{ hashFiles('apps/web/src/**', 'src/content/**', 'src/data/**', 'apps/api/src/main/resources/exercises/**') }}
-          restore-keys: next-${{ hashFiles('apps/web/package-lock.json', 'apps/web/next.config.ts', 'apps/web/src/**/*.css') }}-
+      # Gồm cả kiểm sơ đồ Mermaid đã vẽ và commit cùng PR (diagrams-present.test.ts chạy build-diagrams.mjs --check): thiếu là
+      # đỏ ngay ở PR, vì web-release trên main không cài được Chromium để vẽ (PR #409 → #411, 14/12/2026).
+      - run: npm run test
+      # PR: next build để bắt lỗi prerender trước khi merge. Trên main, next build chạy ở web-release vì bản đó được giao lên prod.
+      # Không giữ .next/cache: chỉ lần push thứ hai của cùng PR dùng được, mà mỗi bản ~220 MB đẩy cache của main ra khỏi 10 GB.
       - name: next build
+        if: github.event_name == 'pull_request'
         env:
           API_ORIGIN: http://api:8080
           SITE_URL: ${{ vars.SITE_URL || 'https://steelreed.com' }}
-          # typecheck đã chạy ở web-lint.
+          # typecheck đã chạy ở trên (PR chỉ đổi Markdown: code y như main).
           NEXT_SKIP_TYPECHECK: "1"
         run: |
           # Heap Node theo RAM máy: 16 GB (repo công khai) → 6 GB, 7–8 GB (repo riêng tư) → 4 GB.
           mem_mb=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
           heap=$([ "$mem_mb" -ge 14000 ] && echo 6144 || echo 4096)
-          echo "vCPU $(nproc), RAM ${mem_mb} MB, heap ${heap} MB"
+          # Mặc định Next dùng CPU - 1 worker = 1 trên máy 2 vCPU (173 s thay vì 126 s).
+          NEXT_BUILD_CPUS=$(nproc); export NEXT_BUILD_CPUS
+          echo "vCPU $NEXT_BUILD_CPUS, RAM ${mem_mb} MB, heap ${heap} MB"
           NODE_OPTIONS="--max-old-space-size=$heap" npx next build
       - name: Built CSS guard
+        if: github.event_name == 'pull_request'
         run: ../../.github/scripts/check-next-css.sh
 
   # ─────────────────────── Build + giao bản (máy tự host, chỉ main) ───────────────────────
@@ -328,8 +335,9 @@ jobs:
   api-image:
     needs: [changes, api-test]
     if: >-
-      github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
-      && needs.api-test.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
+      && needs.changes.outputs.api == 'true'
+      && (needs.api-test.result == 'success' || (needs.api-test.result == 'skipped' && needs.changes.outputs.api_tests == 'proven'))
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '["self-hosted","build"]') }}
     timeout-minutes: 20
     permissions:
@@ -347,7 +355,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-      # Test vừa xanh ở api-test (cùng commit): chỉ đóng jar.
+      # Test đã xanh (api-test, hoặc PR trên đúng cây này): chỉ đóng jar.
       - run: ./mvnw -B -q package -DskipTests
       - run: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
       - uses: docker/build-push-action@v7
@@ -382,8 +390,9 @@ jobs:
   runner-image:
     needs: [changes, runner-test]
     if: >-
-      github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
-      && needs.runner-test.result == 'success'
+      !cancelled() && github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
+      && needs.changes.outputs.runner == 'true'
+      && (needs.runner-test.result == 'success' || (needs.runner-test.result == 'skipped' && needs.changes.outputs.runner_tests == 'proven'))
     runs-on: ${{ fromJSON(vars.BUILD_RUNS_ON || '["self-hosted","build"]') }}
     timeout-minutes: 20
     permissions:
@@ -483,7 +492,7 @@ jobs:
           docker logout ghcr.io >/dev/null 2>&1 || true
           df -h / | tail -1
 
-  # next build + smoke test + giao bản web. Chạy song song với web-lint / web-test (đường găng của main): bản build chỉ được
+  # next build + smoke test + giao bản web. Chạy song song với web-check (đường găng của main): bản build chỉ được
   # đẩy vào GHCR (image) hoặc ~/sob/web-releases/<tên> (rsync), CHƯA chạy; job deploy (cần mọi test xanh) mới bật nó.
   web-release:
     needs: changes
@@ -537,16 +546,27 @@ jobs:
             echo "no local Next cache yet"
           fi
       - name: Post covers
+        id: covers
         run: |
           key=$(../../.github/scripts/tree-key.sh apps/web/scripts/build-post-covers.mjs apps/web/src/features/posts \
             src/content/posts src/data src/lib apps/web/public/covers apps/web/package-lock.json)
+          echo "key=covers-$key" >> "$GITHUB_OUTPUT"
           store="$CI_CACHE/covers"
           if [ -f "$store/$key.tar" ] && tar -xf "$store/$key.tar"; then echo "covers restored from cache ($key)"; exit 0; fi
           node scripts/build-post-covers.mjs
           mkdir -p "$store"
           tar -cf "$store/$key.tar.$$" public/covers src/features/posts/cover-overrides.json && mv -f "$store/$key.tar.$$" "$store/$key.tar"
           ls -1t "$store"/*.tar | tail -n +5 | xargs -r rm -f
-      # Sơ đồ chưa commit thì vẽ vào bản build (giống web-test). Nhớ khoá đầu vào của lần --check đã qua: không đổi thì bỏ qua.
+      # Cache chung của GitHub cho web-check của các PR (cache do PR ghi thì chỉ PR đó đọc được). Đã có thì bỏ qua, lỗi cũng kệ.
+      - name: Share covers with PR checks
+        uses: actions/cache/save@v6
+        continue-on-error: true
+        with:
+          path: |
+            apps/web/public/covers
+            apps/web/src/features/posts/cover-overrides.json
+          key: ${{ steps.covers.outputs.key }}
+      # Sơ đồ chưa commit thì vẽ vào bản build. Nhớ khoá đầu vào của lần --check đã qua: không đổi thì bỏ qua.
       - name: Mermaid diagrams
         run: |
           key=$(../../.github/scripts/tree-key.sh apps/web/scripts/build-diagrams.mjs apps/web/src/features/posts \
@@ -566,7 +586,7 @@ jobs:
           # Domain công khai: canonical, sitemap, og:image, hreflang đều lấy từ đây (apps/web/src/lib/seo.ts).
           SITE_URL: ${{ vars.SITE_URL || 'https://steelreed.com' }}
           NODE_OPTIONS: --max-old-space-size=6144
-          # typecheck chạy ở web-lint (máy GitHub).
+          # typecheck chạy ở web-check (máy GitHub).
           NEXT_SKIP_TYPECHECK: "1"
           # 2 worker dựng trang tĩnh (mặc định CPU - 1 = 1); biến repo NEXT_BUILD_CPUS để chỉnh.
           NEXT_BUILD_CPUS: ${{ vars.NEXT_BUILD_CPUS || '2' }}
@@ -721,8 +741,9 @@ jobs:
   # ───────────────────────────── Deploy (máy tự host trên prod, chỉ main) ─────────────────────────────
 
   deploy:
-    needs: [changes, api-test, runner-test, web-lint, web-test, api-image, runner-image, web-release]
-    # Chạy khi ít nhất một app vừa build xong, mọi test xanh và không job nào lỗi (job bị bỏ qua vì không đổi là bình thường).
+    needs: [changes, api-test, runner-test, web-check, api-image, runner-image, web-release]
+    # Chạy khi ít nhất một app vừa build xong, không job nào lỗi, và TỪNG app: test vừa xanh, hoặc đã xanh ở PR trên đúng cây này
+    # (proven), hoặc app không đổi (none). Kế hoạch trống (changes hỏng) thì không khớp vế nào: không deploy.
     # Mỗi lúc chỉ một deploy (concurrency), deploy sau đợi deploy trước xong, không huỷ giữa chừng.
     concurrency:
       group: deploy-production
@@ -731,6 +752,9 @@ jobs:
       always() && github.event_name != 'pull_request' && github.repository == 'Nqvinh7603/backend'
       && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.web-check.result == 'success' || contains(fromJSON('["proven","none"]'), needs.changes.outputs.web_tests))
+      && (needs.api-test.result == 'success' || contains(fromJSON('["proven","none"]'), needs.changes.outputs.api_tests))
+      && (needs.runner-test.result == 'success' || contains(fromJSON('["proven","none"]'), needs.changes.outputs.runner_tests))
       && (needs.web-release.result == 'success' || needs.api-image.result == 'success' || needs.runner-image.result == 'success'
           || github.event_name == 'workflow_dispatch')
     # Máy deploy chọn bằng biến repo DEPLOY_LABEL (mặc định "vps"); đổi máy = đổi biến rồi chạy workflow_dispatch.
@@ -981,17 +1005,53 @@ jobs:
 
   # Một check gom kết quả cho PR và main: xanh khi mọi job xanh hoặc được bỏ qua hợp lệ (app không đổi, job chỉ của main).
   # Dùng làm required status check khi bật branch protection (thay vì từng job, vì job bị bỏ qua đổi theo đường dẫn).
+  # PR xanh thì lưu "cây này đã test xanh" cho từng app, để lần push main của đúng cây đó khỏi test lại (tested-tree.mjs).
   ci-ok:
-    needs: [changes, api-test, runner-test, web-lint, web-test, web-build, api-image, runner-image, aws-sandbox-image, web-release, deploy, runner-host]
+    needs: [changes, api-test, runner-test, web-check, api-image, runner-image, aws-sandbox-image, web-release, deploy, runner-host]
     if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # PR: luôn máy GitHub. main / dispatch: máy build.
+    runs-on: ${{ github.event_name == 'pull_request' && 'ubuntu-slim' || fromJSON(vars.BUILD_RUNS_ON || '["self-hosted","build"]') }}
+    timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github
       - name: All jobs green or legitimately skipped
+        id: verdict
+        uses: actions/github-script@v9
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: |
-          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
-          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
-          [ -z "$bad" ] || { echo "::error::failed or cancelled: $bad"; exit 1; }
-          [ "$(echo "$RESULTS" | jq -r '.changes.result')" = success ] || { echo "::error::changes did not succeed"; exit 1; }
+        with:
+          script: |
+            const { verdict } = await import(`${process.env.GITHUB_WORKSPACE}/.github/scripts/ci-ok.mjs`);
+            const needs = JSON.parse(process.env.RESULTS);
+            for (const [job, { result }] of Object.entries(needs)) core.info(`${job}: ${result}`);
+            const { errors, tested } = verdict(needs);
+            for (const error of errors) core.error(error);
+            if (errors.length) return core.setFailed("ci-ok is red");
+            for (const app of tested) core.setOutput(app, "true");
+            require("fs").writeFileSync(`${process.env.RUNNER_TEMP}/tested.txt`, `${needs.changes.outputs.tree}\n`);
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' && steps.verdict.outputs.web == 'true'
+        continue-on-error: true
+        with:
+          name: tested-web-${{ needs.changes.outputs.tree }}
+          path: ${{ runner.temp }}/tested.txt
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' && steps.verdict.outputs.api == 'true'
+        continue-on-error: true
+        with:
+          name: tested-api-${{ needs.changes.outputs.tree }}
+          path: ${{ runner.temp }}/tested.txt
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'pull_request' && steps.verdict.outputs.runner == 'true'
+        continue-on-error: true
+        with:
+          name: tested-runner-${{ needs.changes.outputs.tree }}
+          path: ${{ runner.temp }}/tested.txt
+          retention-days: 7
+          overwrite: true

@@ -39,7 +39,7 @@ Muốn để code trong repo của mình: chép cả thư mục `phase-N` (giữ
 | 5 | Requirement thành test, probe, metric, shard | không | bốn requirement nạp tiền qua; liveness/readiness UP; metric trên `/actuator/prometheus`; consistent hashing chuyển ~1/3 key |
 | 6 | `bnpl-service`: hạn mức, lịch trả góp, job thu | PostgreSQL | tổng các kỳ đúng từng đồng; ngày đến hạn theo giờ Việt Nam; hai lượt job cùng lúc trừ một lần |
 
-CI (`.github/workflows/miniwallet.yml`) chạy cả 14 ô: `solution` phải xanh, `starter` phải biên dịch được nhưng đỏ test. Chạy y như CI ở máy mình: `scripts/check-phase.sh <N> <solution|starter>`.
+CI (`.github/workflows/miniwallet.yml`) chạy cả 7 chặng: `solution` phải xanh, `starter` phải biên dịch được nhưng đỏ test. Chạy y như CI ở máy mình: `scripts/check-phase.sh <N> <solution|starter>`.
 
 Phiên bản: Spring Boot 4.2, Java 25, JUnit Jupiter 6 (API giống JUnit 5), Testcontainers 2, Jackson 3. Các chặng độc lập nhau: chặng N không cần code của chặng N-1, nên làm từ chặng nào cũng được.
 
@@ -80,6 +80,6 @@ To keep the code in your own repo: copy the whole `phase-N` folder (keep `starte
 | 5 | Requirements as tests, probes, metrics, sharding | no | four topup requirements pass; liveness/readiness are UP; a metric on `/actuator/prometheus`; consistent hashing moves ~1/3 of keys |
 | 6 | `bnpl-service`: credit limit, installments, collection job | PostgreSQL | installments add up to the dong; due dates follow Vietnam time; two concurrent job runs debit once |
 
-CI (`.github/workflows/miniwallet.yml`) runs all 14 cells: `solution` must pass, `starter` must compile and fail its tests. Run exactly what CI runs: `scripts/check-phase.sh <N> <solution|starter>`.
+CI (`.github/workflows/miniwallet.yml`) runs all 7 stages: `solution` must pass, `starter` must compile and fail its tests. Run exactly what CI runs: `scripts/check-phase.sh <N> <solution|starter>`.
 
 Versions: Spring Boot 4.2, Java 25, JUnit Jupiter 6 (same API as JUnit 5), Testcontainers 2, Jackson 3. Stages are independent: stage N does not need your stage N-1 code, so you can start anywhere.
