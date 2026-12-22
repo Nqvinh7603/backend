@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { getQuestionDeck } from "@/features/interview/server/catalog";
 import { PlansCompare, type ProSample } from "@/features/pro/plans-compare";
+import { NotebookBlock } from "@/features/pro/notebook-block";
+import { getNotebookFromPrice } from "@/features/pro/server/notebook-price";
 import { getPublicPricing, getPublicProof } from "@/features/pro/server/plans";
+import { formatVnd } from "@/features/pro/types";
 import { ProReferralLine } from "@/features/referral/referral-banner";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { pageMetadata } from "@/lib/seo";
@@ -23,7 +26,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/pro">): Pr
 export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [deck, pricing, proof] = await Promise.all([getQuestionDeck(lang), getPublicPricing(lang), getPublicProof(lang)]);
+  const [deck, pricing, proof, notebookFrom] = await Promise.all([getQuestionDeck(lang), getPublicPricing(lang), getPublicProof(lang), getNotebookFromPrice(lang)]);
   const free = deck.filter((card) => card.access === "free").length;
   // Câu chỉ có ở Pro Max (21/12/2026): Pro ghi đúng số câu Pro mở, Max ghi phần thêm.
   const max = deck.filter((card) => card.max).length;
@@ -40,7 +43,7 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   }
   return (
     <PageBody className="max-w-[72rem]">
-      <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} proof={proof} samples={samples} />
+      <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} proof={proof} samples={samples} notebooks={<NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} />} />
       <ProReferralLine locale={lang} />
     </PageBody>
   );
