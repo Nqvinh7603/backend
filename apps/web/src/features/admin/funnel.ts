@@ -78,6 +78,21 @@ export function levelTestLines(report: FunnelReport, today: string): LevelTestLi
   });
 }
 
+// Bài thử nhanh 8 câu của khách (22/12/2026, POST /api/funnel/guest): trả lời câu đầu → làm xong (chi tiết junior | middle) →
+// bấm chia sẻ, % so với bước ngay trên. Chỉ đếm người chưa đăng nhập.
+export const QUICK_TEST_STEPS = ["quick_test_started", "quick_test_finished", "quick_test_shared"] as const;
+export type QuickTestStep = (typeof QUICK_TEST_STEPS)[number];
+export type QuickTestLine = Omit<FunnelLine, "event"> & { event: QuickTestStep };
+
+export function quickTestLines(report: FunnelReport, today: string): QuickTestLine[] {
+  const days = lastDays(today);
+  return QUICK_TEST_STEPS.map((event, index) => {
+    const line = counts(report, event, days);
+    const previous = index > 0 ? report.steps.find((item) => item.event === QUICK_TEST_STEPS[index - 1]) : undefined;
+    return { event, ...line, rate7: index > 0 ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: index > 0 ? rate(line.last30, previous?.last30 ?? 0) : null };
+  });
+}
+
 // Thẻ kết quả /s/<mã> (13/12/2026): tạo thẻ (thành viên, detail ai_grade | level_test) → lượt mở thẻ (khách lẫn thành viên,
 // mỗi người một lần mỗi loại mỗi ngày). % lượt mở so với số người tạo. Lượt vào kèm ?ref=share xem ở trang Nguồn.
 export const SHARE_STEPS = ["share_created", "share_viewed"] as const;
