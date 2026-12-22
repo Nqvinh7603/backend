@@ -16,14 +16,18 @@ import { MaxUpgradeCard } from "@/features/pro/max-upgrade-card";
 import { OfferCard } from "@/features/pro/offer-card";
 import { dayLog, streak } from "@/features/progress/store";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
+import { SystemLocator } from "@/features/system-map/locator";
+import { TOPIC_PARTS } from "@/features/system-map/topology";
 import { localePath, type Locale } from "@/lib/i18n";
+import { MemberTopics, type TopicArea } from "./member-topics";
+import { NotebookCard } from "./notebook-card";
 import { taskCopy, todayCardStrings } from "./today-strings";
 import { dueTomorrow, learnedCount, todayView, type TodayCatalog, type TodayTask } from "./today-task";
 
 // Trang chủ của thành viên (22/12/2026): một thẻ "Việc hôm nay" với đúng một nút, một dòng tiến độ, một hàng việc khác, rồi tối đa
 // một lời mời. Phần cũ (danh sách Bắt đầu, bảng ba việc) ở trang Tiến độ. Khung nằm sẵn trong HTML tĩnh (page.tsx bọc hide-for-guests),
 // cao bằng thẻ thật, nên không gì bị đẩy khi dữ liệu về.
-export function MemberHome({ locale, catalog }: { locale: Locale; catalog: TodayCatalog }) {
+export function MemberHome({ locale, catalog, areas, notebookFrom }: { locale: Locale; catalog: TodayCatalog; areas: TopicArea[]; notebookFrom: string | null }) {
   const text = todayCardStrings(locale);
   const { user } = useCurrentUser();
   const store = useProgress();
@@ -39,9 +43,12 @@ export function MemberHome({ locale, catalog }: { locale: Locale; catalog: Today
   return (
     <div>
       <h1 className="text-title-sm text-foreground sm:text-title">{text.heading}</h1>
-      <section aria-busy={!view} className="mt-5 flex min-h-[15.75rem] flex-col border border-primary bg-card p-5 sm:min-h-[14rem] sm:p-8">
-        {view ? <TaskBody locale={locale} task={view.task} isDone={view.state === "done"} tomorrow={dueTomorrow(store, now)} /> : <TaskSkeleton />}
-      </section>
+      <div className="mt-5 grid grid-cols-1 gap-6 min-[75rem]:grid-cols-[minmax(0,1fr)_19rem]">
+        <section aria-busy={!view} className="flex min-h-[18.75rem] flex-col border border-primary bg-card p-5 sm:min-h-[16.5rem] sm:p-8">
+          {view ? <TaskBody locale={locale} areas={areas} task={view.task} isDone={view.state === "done"} tomorrow={dueTomorrow(store, now)} /> : <TaskSkeleton />}
+        </section>
+        <NotebookCard locale={locale} from={notebookFrom} className="max-[75rem]:hidden" />
+      </div>
       <section aria-label={text.progressLabel} className="mt-4 flex min-h-11 flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground tabular-nums">
         {/* Điện thoại: các con số một hàng riêng, link hàng dưới, để số dài ngắn không đổi chiều cao. */}
         <div className="flex min-h-6 flex-wrap items-center gap-x-4 max-sm:w-full max-sm:gap-x-3">
@@ -69,8 +76,11 @@ export function MemberHome({ locale, catalog }: { locale: Locale; catalog: Today
           <AlsoLink href={localePath(locale, "/practice/")} icon={Code2} label={text.practice} />
         </ul>
       </nav>
+      {/* Màn hẹp: sổ tay đứng sau việc hôm nay và các việc khác, không chen vào giữa. */}
+      <NotebookCard locale={locale} from={notebookFrom} className="mt-6 min-[75rem]:hidden" />
+      <MemberTopics locale={locale} areas={areas} />
       {/* Tối đa một lời mời, luôn dưới việc hôm nay. Chỗ trống giữ sẵn để chân trang không bị đẩy; hai thẻ cùng hiện thì chỉ thẻ đầu. */}
-      <div className="mt-8 min-h-40 [&>*:not(:first-child)]:hidden">
+      <div className="mt-10 min-h-40 [&>*:not(:first-child)]:hidden">
         {user && <OfferCard locale={locale} />}
         {user && isProUser(user) && <MaxUpgradeCard locale={locale} />}
       </div>
@@ -78,12 +88,21 @@ export function MemberHome({ locale, catalog }: { locale: Locale; catalog: Today
   );
 }
 
-function TaskBody({ locale, task, isDone, tomorrow }: { locale: Locale; task: TodayTask; isDone: boolean; tomorrow: number }) {
+function TaskBody({ locale, areas, task, isDone, tomorrow }: { locale: Locale; areas: TopicArea[]; task: TodayTask; isDone: boolean; tomorrow: number }) {
   const text = todayCardStrings(locale);
   const copy = taskCopy(locale, task);
   const href = task.kind === "review" ? localePath(locale, "/interview/review/") : task.kind === "roadmap" ? localePath(locale, "/roadmap/") : task.href;
+  // Câu hỏi: chủ đề đọc từ đường dẫn, để ký hiệu bản đồ chỉ đúng chỗ của câu.
+  const topicId = task.kind === "question" ? task.href.split("/").filter(Boolean).at(-2) : undefined;
+  const topic = areas.flatMap((area) => area.topics).find((item) => item.id === topicId);
   return (
     <>
+      {topic && !isDone && (
+        <p className="mb-4 flex items-center gap-4 text-meta font-medium text-foreground">
+          <SystemLocator parts={TOPIC_PARTS[topic.id] ?? []} />
+          {topic.title}
+        </p>
+      )}
       {isDone ? (
         <>
           <h2 className="flex items-center gap-2.5 text-subhead text-foreground">
@@ -97,7 +116,7 @@ function TaskBody({ locale, task, isDone, tomorrow }: { locale: Locale; task: To
         </>
       ) : (
         <>
-          <h2 className="line-clamp-3 max-w-[44rem] text-subhead text-pretty text-foreground wrap-anywhere sm:line-clamp-2">{copy.title}</h2>
+          <h2 className="line-clamp-3 max-w-[40rem] text-subhead text-balance text-foreground wrap-anywhere sm:line-clamp-2 sm:text-title-sm">{copy.title}</h2>
           <p className="mt-2 text-lead text-muted-foreground tabular-nums">{copy.note}</p>
         </>
       )}
