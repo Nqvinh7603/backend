@@ -145,7 +145,7 @@ COPY app.jar /app/app.jar
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 ```
 
-Stopping a pod: SIGTERM to PID 1, wait `terminationGracePeriodSeconds` (30 s by default), then SIGKILL. Exit 143 is SIGTERM, 137 is SIGKILL. Spring Boot needs `server.shutdown=graceful`. To count a process's syscalls: `strace -c -f -p <pid>` (slows it badly, use briefly).
+Stopping a pod: SIGTERM to PID 1, wait `terminationGracePeriodSeconds` (30 s by default), then SIGKILL. Exit 143 is SIGTERM, 137 is SIGKILL. Spring Boot below 3.4 needs `server.shutdown=graceful`; it is the default since 3.4. To count a process's syscalls: `strace -c -f -p <pid>` (slows it badly, use briefly).
 
 ::::deep[Context switches, the scheduler, and sequential versus interleaved]
 - A **context switch** saves the old thread's registers and loads the new one: 1–5 µs directly, more indirectly because caches and the TLB go cold. Switching processes also swaps page tables.
@@ -162,7 +162,7 @@ Stopping a pod: SIGTERM to PID 1, wait `terminationGracePeriodSeconds` (30 s by 
 **Check in AI-written code:**
 
 - [ ] `ENTRYPOINT` is exec form or uses `exec`; Java is PID 1.
-- [ ] `server.shutdown=graceful` is set and the grace period exceeds the shutdown time.
+- [ ] Graceful shutdown is on (default since Spring Boot 3.4) and the grace period exceeds the shutdown time.
 - [ ] Latency-sensitive services have no tight CPU limit, or `nr_throttled` has been checked.
 - [ ] Thread counts are bounded; no new thread per request.
 

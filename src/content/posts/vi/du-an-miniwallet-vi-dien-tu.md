@@ -96,7 +96,7 @@ flowchart TD
 
 ## 1. Vấn đề
 
-Bạn có 20 demo rời, mỗi cái 200 dòng, không cái nào phải sống chung với quyết định cũ. Phỏng vấn hỏi "hai lệnh chuyển 500.000 đ cùng lúc thì sao" và bạn không có code thật để kể. Đây là **kế hoạch**, chưa có code nên chưa có số đo.
+Bạn có 20 demo rời, mỗi cái 200 dòng, không cái nào phải sống chung với quyết định cũ. Phỏng vấn hỏi "hai lệnh chuyển 500.000 đ cùng lúc thì sao" và bạn không có code thật để kể. Bài này là **kế hoạch**; code và số đo nằm ở từng bài thực hành.
 
 ## 2. Ý chính
 
@@ -148,7 +148,7 @@ BNPL cho mua khi **chưa có tiền**: nền tảng trả trước cho cửa hà
 
 Job hằng ngày lấy các kỳ `status = 'DUE' AND due_date <= hôm nay`, với từng kỳ:
 
-1. Gọi `wallet-service` trừ tiền với key cố định `installment-{id}`; chạy lại thì ví trả kết quả cũ.
+1. Gọi `wallet-service` trừ tiền với key cố định `installment-{id}`; chạy lại sau khi đã trừ thì ví trả kết quả cũ. Ví chỉ lưu key khi trừ **thành công**; lưu cả lỗi thiếu tiền thì những ngày sau vẫn nhận lại lỗi đó.
 2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`; 0 dòng nghĩa là lượt khác đã xử lý.
 3. Ví không đủ tiền thì giữ `DUE`; quá hạn thì chuyển `OVERDUE` và ghi phí trễ thành dòng sổ cái riêng.
 

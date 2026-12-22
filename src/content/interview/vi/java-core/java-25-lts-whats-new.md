@@ -10,7 +10,7 @@ related: [java-lts-versions-and-distributions, java-8-to-21-upgrade, stream-gath
 quiz:
   question: "Team đang chạy Java 21, hỏi nâng lên 25 thì phải sửa gì nhiều nhất. Câu trả lời đúng nhất?"
   options:
-    - "Đổi hết `javax.*` sang `jakarta.*` như khi lên Java 17"
+    - "Đổi hết `javax.*` sang `jakarta.*` như khi lên Spring Boot 3"
     - "Gần như không sửa cú pháp; lợi chính ở runtime, cần kiểm cờ JVM và thư viện cũ"
     - "Viết lại thread pool vì Java 25 bỏ `ExecutorService`"
     - "Bật `--enable-preview` vì mọi tính năng mới của 25 đều là preview"
@@ -20,11 +20,11 @@ quiz:
 
 ## Trả lời ngắn
 
-Java 25 (9/2025) là **LTS kế tiếp 21**. Code gần như không phải sửa; lợi chính ở **runtime**: hết pinning, khởi động nhanh hơn, heap nhỏ hơn.
+Java 25 (9/2025) là **LTS kế tiếp 21**. Code gần như không phải sửa; lợi chính ở **runtime**: hết pinning; khởi động nhanh hơn và heap nhỏ hơn **khi bật thêm cờ**.
 
 | Nhóm | Có gì (bản ra chính thức) |
 | --- | --- |
-| Runtime | hết pinning (24), AOT cache (24–25), compact object headers (25) |
+| Runtime | hết pinning (24), AOT cache (24–25), compact object headers (25, mặc định tắt) |
 | API | Stream Gatherers (24), ScopedValue (25), FFM API (22) |
 | Ngôn ngữ | biến `_` (22), code trước `super(...)` (25), `void main()` không cần class (25) |
 
@@ -49,12 +49,12 @@ Child(String s) {
 
 ## 2. Nâng lên thì vỡ ở đâu?
 
-- **Cờ JVM cũ**: `-XX:+ZGenerational` bị bỏ qua, Security Manager tắt hẳn từ 24.
+- **Cờ JVM cũ**: `-XX:+ZGenerational` bị bỏ qua; `-Djava.security.manager` làm JVM **không khởi động** (từ 24).
 - **Thư viện cũ** gọi `sun.misc.Unsafe`: JDK 24+ in cảnh báo; nâng thư viện.
-- **Preview**: `StructuredTaskScope` cần `--enable-preview`, API còn đổi.
+- **Preview**: `StructuredTaskScope` cần `--enable-preview`, tới Java 27 vẫn vậy.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao chờ LTS?** Bản không LTS chỉ được vá 6 tháng; LTS được vá nhiều năm.
+- **Vì sao chờ LTS?** Bản không LTS (26, 27) chỉ được vá 6 tháng; LTS được vá nhiều năm. LTS kế tiếp dự kiến là 29 (9/2027).
 - **Spring Boot 4 cần Java mấy?** Tối thiểu 17, chạy tốt trên 25.
 - **Bẫy:** "Java 25 thêm virtual thread." Virtual thread chính thức từ 21; JDK 24 bỏ pinning do `synchronized`.

@@ -52,11 +52,11 @@ Like learning to drive an automatic and taking the test in a manual: close enoug
 @Testcontainers
 class OrderFlowIT {
   @Container @ServiceConnection   // configures the DataSource for you
-  static PostgreSQLContainer<?> pg = new PostgreSQLContainer<>("postgres:18-alpine");
+  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:18-alpine");
 }
 ```
 
-Pin the production version; `static` shares it across the class.
+Pin the production version; `static` shares it across the class. Testcontainers 2 uses `org.testcontainers.postgresql.PostgreSQLContainer`, with no `<?>`; the old class in `org.testcontainers.containers` is deprecated.
 
 ## 3. Why is `@Transactional` on a test dangerous?
 
@@ -70,6 +70,6 @@ Use `TRUNCATE` in `@BeforeEach` or data with random IDs instead.
 
 ## Follow-up questions
 
-- **Besides the DB?** Kafka, Redis, LocalStack: test against what runs in production.
+- **Besides the DB?** Kafka, Redis: test against what runs in production. For AWS, LocalStack; new images need an auth token since 3/2026.
 - **CI slow because of container startup?** Share the container, use `-alpine` images, run in parallel.
 - **Trap:** "Passing on H2 means correct on PostgreSQL." Differences in strings, time zones and locks often show up only in production.

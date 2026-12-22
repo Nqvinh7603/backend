@@ -23,7 +23,7 @@ flowchart TD
 - Java 25 (9/2025) is the LTS after 21. The main gains are at runtime, with almost no code changes.
 - Since JDK 24 (JEP 491), `synchronized` no longer pins virtual threads; native calls still do.
 - **AOT cache** (JEP 483, 514): one training run, then every later start is faster; a different JDK or classpath means the cache is ignored.
-- **Compact object headers** (JEP 519): object headers shrink from 12 to 8 bytes; turn on with `-XX:+UseCompactObjectHeaders`, off by default.
+- **Compact object headers** (JEP 519): object headers shrink from 12 to 8 bytes; turn on with `-XX:+UseCompactObjectHeaders`, off by default in Java 25 (on by default only from Java 27, JEP 534).
 - What breaks is old JVM flags and libraries that call `sun.misc.Unsafe`, not syntax.
 
 **Read on if:** your service runs on Java 21 and you plan to move to 25, or AI just opened a "bump JDK" PR for you to review.
@@ -82,7 +82,7 @@ RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
 ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 ```
 - JDK 24 needs two steps (`-XX:AOTMode=record`, then `-XX:AOTMode=create`); JDK 25 folds them into one flag, `-XX:AOTCacheOutput` (JEP 514), and also stores method profiles for the JIT (JEP 515).
-- The cache works only with the **same JDK build** and the **same classpath** (jars only, same order). On a mismatch the JVM logs an error under `-Xlog:aot` and runs **without the cache**, saying nothing else.
+- The cache works only with the **same JDK build** and the **same classpath** (jars only, same order). On a mismatch the JVM prints a few `[aot]` lines at startup and carries on **without the cache**; it does not stop.
 - In a CI smoke test, run with `-XX:AOTMode=on`: if the cache can't be loaded, the JVM stops right away.
 - JEP 483 reports Spring PetClinic starting about 40% faster. Measure your own app.
 ::::
@@ -108,7 +108,7 @@ After adding an AOT cache, pods still take 9.0 seconds (9.1 before). The log sho
 ::::deep[Solution to Exercise 1]
 - The training classpath (a `target/classes` directory) differs from the runtime one (`app.jar`); the cache requires jars only, in the same order.
 - The JDK build may differ too: build and runtime are two images, and the `25-jre` tag moves every week.
-- By default the JVM ignores the cache and carries on, so nobody notices.
+- By default the JVM only logs it and carries on without the cache, so it is easy to miss.
 - Fix: train in the runtime stage itself with the same `java -jar app.jar` command; pin the base image by digest. Add a smoke test with `-XX:AOTMode=on` so CI goes red when the cache can't be loaded.
 ::::
 
@@ -116,7 +116,7 @@ After adding an AOT cache, pods still take 9.0 seconds (9.1 before). The log sho
 
 - Moving to 25 is mostly a runtime win; switch the JDK first, then turn on flags one at a time, each with numbers.
 - JDK 24+ ends pinning from `synchronized`; native calls still pin.
-- The AOT cache needs the same JDK build and classpath, or it is silently ignored.
+- The AOT cache needs the same JDK build and classpath, or the JVM just logs it and runs without the cache.
 - Compact object headers are off by default; turn them on when the heap holds many small objects.
 - Gatherers: `mapConcurrent`, `windowFixed` and `scan` replace hand-written `for` loops.
 

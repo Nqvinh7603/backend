@@ -23,7 +23,7 @@ flowchart TD
 - Java 25 (9/2025) là LTS kế tiếp 21. Lợi chính nằm ở runtime, gần như không phải sửa code.
 - Từ JDK 24 (JEP 491), `synchronized` không còn ghim virtual thread; native call vẫn ghim.
 - **AOT cache** (JEP 483, 514): chạy huấn luyện một lần, sau đó khởi động nhanh hơn; lệch JDK hay classpath thì cache bị bỏ qua.
-- **Compact object headers** (JEP 519): header object từ 12 xuống 8 byte; bật bằng `-XX:+UseCompactObjectHeaders`, mặc định tắt.
+- **Compact object headers** (JEP 519): header object từ 12 xuống 8 byte; bật bằng `-XX:+UseCompactObjectHeaders`, mặc định tắt ở Java 25 (Java 27 mới bật sẵn, JEP 534).
 - Hay vỡ ở cờ JVM cũ và thư viện gọi `sun.misc.Unsafe`, không ở cú pháp.
 
 **Đọc tiếp nếu:** service của bạn đang chạy Java 21 và có kế hoạch lên 25, hoặc AI vừa mở PR "bump JDK" cho bạn duyệt.
@@ -82,7 +82,7 @@ RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
 ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 ```
 - JDK 24 cần hai bước (`-XX:AOTMode=record`, rồi `-XX:AOTMode=create`); JDK 25 gộp thành một cờ `-XX:AOTCacheOutput` (JEP 514) và lưu thêm profile method cho JIT (JEP 515).
-- Cache chỉ dùng được với **cùng JDK build** và **cùng classpath** (chỉ jar, cùng thứ tự). Lệch thì JVM ghi lỗi ở `-Xlog:aot` rồi chạy **không cache**, không báo gì thêm.
+- Cache chỉ dùng được với **cùng JDK build** và **cùng classpath** (chỉ jar, cùng thứ tự). Lệch thì JVM in vài dòng `[aot]` lúc khởi động rồi chạy tiếp **không cache**, không dừng.
 - Trong CI smoke test, chạy với `-XX:AOTMode=on`: không nạp được cache thì JVM dừng ngay.
 - JEP 483 ghi Spring PetClinic khởi động nhanh hơn khoảng 40%. Đo lại trên app của bạn.
 ::::
@@ -108,7 +108,7 @@ Sau khi thêm AOT cache, pod vẫn mất 9,0 giây (trước là 9,1). Log có `
 ::::deep[Lời giải Bài 1]
 - Classpath lúc huấn luyện (thư mục `target/classes`) khác lúc chạy (`app.jar`); cache yêu cầu chỉ jar và cùng thứ tự.
 - JDK build cũng có thể lệch: stage build và stage chạy là hai image, tag `25-jre` đổi bản mỗi tuần.
-- JVM mặc định bỏ qua cache và chạy tiếp, nên không ai thấy.
+- JVM mặc định chỉ in log rồi chạy tiếp không cache, nên dễ bị bỏ sót.
 - Sửa: huấn luyện trong chính stage chạy, cùng lệnh `java -jar app.jar`; ghim base image theo digest. Thêm smoke test `-XX:AOTMode=on` để CI đỏ khi cache không nạp được.
 ::::
 
@@ -116,7 +116,7 @@ Sau khi thêm AOT cache, pod vẫn mất 9,0 giây (trước là 9,1). Log có `
 
 - Lên 25 chủ yếu là lợi runtime; nâng JDK trước, bật từng cờ sau, mỗi cờ có số đo.
 - JDK 24+ hết pinning do `synchronized`; native call vẫn ghim.
-- AOT cache cần cùng JDK build và cùng classpath, nếu không sẽ bị bỏ qua lặng lẽ.
+- AOT cache cần cùng JDK build và cùng classpath, nếu không JVM chỉ in log rồi chạy không cache.
 - Compact object headers mặc định tắt; bật khi heap nhiều object nhỏ.
 - Gatherers: `mapConcurrent`, `windowFixed`, `scan` thay vòng `for` tự viết.
 

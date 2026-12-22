@@ -96,7 +96,7 @@ flowchart TD
 
 ## 1. The problem
 
-You have 20 separate demos of 200 lines each, and none had to live with an earlier decision. An interviewer asks "what if two 500,000 VND transfers run at once" and you have no real code to talk about. This is a **plan**: no code yet, so no measurements yet.
+You have 20 separate demos of 200 lines each, and none had to live with an earlier decision. An interviewer asks "what if two 500,000 VND transfers run at once" and you have no real code to talk about. This post is the **plan**; the code and measurements live in each lab.
 
 ## 2. Key idea
 
@@ -148,7 +148,7 @@ BNPL lets people buy **before they have the money**: the platform pays the shop,
 
 A daily job picks instalments with `status = 'DUE' AND due_date <= today`. For each:
 
-1. Call `wallet-service` to debit with a fixed key `installment-{id}`; a rerun gets the old result back.
+1. Call `wallet-service` to debit with a fixed key `installment-{id}`; a rerun after a successful debit gets the old result back. The wallet stores the key only when the debit **succeeds**; if it also stored "not enough money", every later day would get that same error.
 2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`; 0 rows means another run already handled it.
 3. Not enough money keeps it `DUE`; past the grace period it becomes `OVERDUE` and the late fee is its own ledger row.
 

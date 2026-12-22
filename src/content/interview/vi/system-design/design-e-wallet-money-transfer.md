@@ -52,8 +52,8 @@ A→B khoá A rồi chờ B, B→A khoá B rồi chờ A: **deadlock**. Khoá th
 @Transactional
 public Transfer transfer(String key, long from, long to, long amount) {
     var existing = transferRepo.findByIdempotencyKey(key);
-    if (existing.isPresent()) return existing.get();          // gửi lại → kết quả cũ
-    var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));
+    if (existing.isPresent()) return existing.get().requireSame(from, to, amount); // khác nội dung → 422
+    var acc = accountRepo.lockAllByIdOrdered(List.of(Math.min(from, to), Math.max(from, to)));   // Map id → Account
     if (acc.get(from).balance() < amount) throw new InsufficientFunds();
     ledger.debit(acc.get(from), amount); ledger.credit(acc.get(to), amount);
     var t = transferRepo.save(new Transfer(key, from, to, amount));
@@ -66,7 +66,7 @@ public Transfer transfer(String key, long from, long to, long amount) {
 
 ## 3. Idempotency làm ở đâu?
 
-**Unique constraint** trong DB để chính DB chặn hai request song song. Cùng key nhưng nội dung khác trả **422**.
+**Unique constraint** trong DB để chính DB chặn hai request song song: bên thua bị rollback, gửi lại thì nhận kết quả cũ. Kiểm trước khi vào: `amount > 0`, `from != to`. Cùng key nhưng nội dung khác trả **422**.
 
 ## Câu hỏi nối tiếp
 

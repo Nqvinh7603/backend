@@ -11,7 +11,7 @@ quiz:
   question: "Lần 1: `Idempotency-Key: abc`, charge 100k cho order 42. Lần 2: cùng key, charge 200k cho order 42. Bạn trả gì?"
   options:
     - "200 OK và charge thêm 100k vì key chỉ chống trùng request"
-    - "409 Conflict hoặc 422: key đã gắn payload khác, không được đổi ý định thanh toán"
+    - "422: key đã gắn payload khác, không được đổi ý định thanh toán"
     - "200 OK trả kết quả lần 1, bỏ qua body mới im lặng"
     - "400 vì không được reuse key trong 24 giờ"
   answer: 1
@@ -20,13 +20,13 @@ quiz:
 
 ## Trả lời ngắn
 
-Key kèm **hash payload**: hash lệch → **422/409**; khớp → trả response đã lưu.
+Key kèm **hash payload**: hash lệch → **422**; khớp → trả response đã lưu; request đầu còn chạy → **409**.
 
 ```mermaid
 flowchart TD
   R["Key + hash"] --> L{"Đã có?"}
   L -->|"khớp"| S["Response cũ"]
-  L -->|"lệch"| E["422/409"]
+  L -->|"lệch"| E["422"]
 ```
 
 **3 ý phải nói:**
@@ -44,6 +44,7 @@ CREATE TABLE idempotency_keys (
   key TEXT PRIMARY KEY,
   request_hash BYTEA NOT NULL,
   status TEXT NOT NULL,
+  response_status INT,
   response_body JSONB,
   created_at TIMESTAMPTZ NOT NULL
 );
@@ -58,17 +59,18 @@ Hash chỉ gồm field **quyết định charge**: bỏ header trace, timestamp 
 | Tình huống | HTTP |
 |---|---|
 | Key mới | `201` / `200` sau charge |
-| Key cũ, body giống | `200` + body cũ (kể cả lỗi đã lưu) |
-| Key cũ, body khác | `422 Unprocessable Entity` hoặc `409` |
+| Key cũ, body giống | đúng status và body lần đầu (kể cả lỗi đã lưu) |
+| Key cũ, body khác | `422 Unprocessable Content` |
+| Key cũ, request đầu chưa xong | `409 Conflict`, client thử lại sau |
 
 ## 3. Mobile / SDK hay sai gì?
 
 - Tạo key theo **session** rồi đổi amount giữa chừng → mismatch; hướng dẫn key per **user action**.
-- Retry sau crash: body phải **byte-identical** cho phần hash.
+- Retry sau crash: các field đem hash phải giống lần đầu; chuẩn hoá trước khi hash (thứ tự field, `100` và `100.0`).
 - Webhook IPN: idempotency theo `transaction_id` cổng, không dùng chung header client.
 
 ## Câu hỏi nối tiếp
 
 - **Key do client random hay server cấp?** Random UUID ổn nếu lưu server-side; tránh key đoán được.
 - **GET có idempotency key không?** Không cần; safe method.
-- **Bẫy:** "Cùng key thì luôn 200." Chỉ đúng khi payload khớp; nếu không là bug bảo mật.
+- **Bẫy:** "Cùng key thì luôn 200." Payload khớp thì trả lại đúng status lần đầu; payload khác thì `422`.

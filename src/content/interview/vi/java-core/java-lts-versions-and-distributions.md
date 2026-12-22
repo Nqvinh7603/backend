@@ -43,7 +43,7 @@ LTS giống điện thoại còn được cập nhật bảo mật lâu năm.
 | Loại | Ví dụ | Được vá tới |
 |---|---|---|
 | LTS | 17, 21, 25 | nhiều năm |
-| Bản thường | 22, 23, 24 | chỉ tới khi bản sau ra |
+| Bản thường | 24, 26, 27 | chỉ tới khi bản sau ra |
 
 ## 2. Chọn bản phân phối nào?
 
@@ -60,6 +60,7 @@ Các bản build từ cùng mã nguồn OpenJDK nên chạy nhanh như nhau, kh�
 | 11 | `var`, `HttpClient` |
 | 17 | record, text block, sealed class |
 | 21 | virtual thread, pattern matching cho switch |
+| 25 | `ScopedValue`, Stream Gatherers, virtual thread hết bị ghim bởi `synchronized` |
 
 Nâng service cũ lên bản mới xem câu [Nâng service từ Java 8 lên Java 21](https://steelreed.com/interview/java-core/java-8-to-21-upgrade/).
 

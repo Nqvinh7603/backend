@@ -11,7 +11,7 @@ quiz:
   question: "Call 1: `Idempotency-Key: abc`, charge 100k for order 42. Call 2: same key, charge 200k for order 42. What do you return?"
   options:
     - "200 OK and charge another 100k because the key only prevents duplicate requests"
-    - "409 Conflict or 422: the key is bound to a different payload; the payment intent cannot change"
+    - "422: the key is bound to a different payload; the payment intent cannot change"
     - "200 OK with the first result, silently ignoring the new body"
     - "400 because keys cannot be reused within 24 hours"
   answer: 1
@@ -20,13 +20,13 @@ quiz:
 
 ## Short answer
 
-Idempotency key plus **payload hash**: mismatch is **422/409**, match returns the stored response.
+Idempotency key plus **payload hash**: mismatch is **422**, match returns the stored response, first request still running is **409**.
 
 ```mermaid
 flowchart TD
   R["Key + hash"] --> L{"Known key?"}
   L -->|"hash match"| S["Stored response"]
-  L -->|"hash differs"| E["422/409"]
+  L -->|"hash differs"| E["422"]
 ```
 
 **3 points to say:**
@@ -44,6 +44,7 @@ CREATE TABLE idempotency_keys (
   key TEXT PRIMARY KEY,
   request_hash BYTEA NOT NULL,
   status TEXT NOT NULL,
+  response_status INT,
   response_body JSONB,
   created_at TIMESTAMPTZ NOT NULL
 );
@@ -58,17 +59,18 @@ Hash only fields that **define the charge**; omit trace headers and client times
 | Case | HTTP |
 |---|---|
 | New key | `201` / `200` after charge |
-| Reused key, same body | `200` + stored body (including stored errors) |
-| Reused key, different body | `422 Unprocessable Entity` or `409` |
+| Reused key, same body | the first status and body (including stored errors) |
+| Reused key, different body | `422 Unprocessable Content` |
+| Reused key, first request still running | `409 Conflict`, client retries later |
 
 ## 3. What do mobile SDKs get wrong?
 
 - One key per **session** then change amount mid-flow → mismatch; document one key per **user action**.
-- Retry after crash: hashed portion must be **byte-identical**.
+- Retry after crash: the hashed fields must match the first call; normalise before hashing (field order, `100` vs `100.0`).
 - Payment webhooks: idempotency on gateway `transaction_id`, not the client header.
 
 ## Follow-ups
 
 - **Client-generated or server-issued keys?** Random UUID is fine with server-side storage; avoid guessable keys.
 - **Idempotency key on GET?** Not needed; safe methods.
-- **Trap:** “Same key always returns 200.” True only when the payload matches; otherwise it is a security bug.
+- **Trap:** “Same key always returns 200.” A matching payload replays the first status; a different payload gets `422`.

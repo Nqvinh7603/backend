@@ -43,7 +43,7 @@ LTS is like a phone that keeps getting security updates for years.
 | Type | Examples | Fixed until |
 |---|---|---|
 | LTS | 17, 21, 25 | several years |
-| Regular | 22, 23, 24 | only until the next release |
+| Regular | 24, 26, 27 | only until the next release |
 
 ## 2. Which distribution should you pick?
 
@@ -60,6 +60,7 @@ Builds from the same OpenJDK source run equally fast; they differ in licence.
 | 11 | `var`, `HttpClient` |
 | 17 | record, text block, sealed class |
 | 21 | virtual threads, pattern matching for switch |
+| 25 | `ScopedValue`, Stream Gatherers, virtual threads no longer pinned by `synchronized` |
 
 For upgrading an old service, see [Upgrading a service from Java 8 to Java 21](https://steelreed.com/en/interview/java-core/java-8-to-21-upgrade/).
 

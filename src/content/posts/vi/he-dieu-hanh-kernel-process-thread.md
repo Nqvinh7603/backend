@@ -145,7 +145,7 @@ COPY app.jar /app/app.jar
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar /app/app.jar"]
 ```
 
-Dừng pod: SIGTERM tới PID 1, chờ `terminationGracePeriodSeconds` (mặc định 30 s), rồi SIGKILL. Exit 143 là SIGTERM, 137 là SIGKILL. Spring Boot cần `server.shutdown=graceful`. Đếm syscall của một process: `strace -c -f -p <pid>` (làm chậm hẳn, chỉ dùng ngắn).
+Dừng pod: SIGTERM tới PID 1, chờ `terminationGracePeriodSeconds` (mặc định 30 s), rồi SIGKILL. Exit 143 là SIGTERM, 137 là SIGKILL. Spring Boot dưới 3.4 cần `server.shutdown=graceful`, từ 3.4 là mặc định. Đếm syscall của một process: `strace -c -f -p <pid>` (làm chậm hẳn, chỉ dùng ngắn).
 
 ::::deep[Context switch, scheduler và tuần tự hay xen kẽ]
 - **Context switch** lưu thanh ghi của thread cũ, nạp thread mới: trực tiếp 1–5 µs, gián tiếp lớn hơn vì cache và TLB nguội. Khác process thì đổi thêm bảng trang.
@@ -162,7 +162,7 @@ Dừng pod: SIGTERM tới PID 1, chờ `terminationGracePeriodSeconds` (mặc đ
 **Tự kiểm trong code AI viết:**
 
 - [ ] `ENTRYPOINT` dạng exec hoặc có `exec`; Java là PID 1.
-- [ ] Có `server.shutdown=graceful` và grace period lớn hơn thời gian shutdown.
+- [ ] Graceful shutdown bật (mặc định từ Spring Boot 3.4) và grace period lớn hơn thời gian shutdown.
 - [ ] Service nhạy độ trễ không đặt CPU limit chặt, hoặc đã xem `nr_throttled`.
 - [ ] Số thread có giới hạn; không tạo thread mới cho mỗi request.
 

@@ -53,9 +53,9 @@ Mỗi `RUN`, `COPY` tạo một **layer** chỉ đọc. Một layer đổi thì 
 Stage build có JDK và Maven; stage chạy chỉ có **JRE** và jar đã tách bằng `extract --layers`. Sửa code chỉ đẩy layer `application` 4 KB thay vì 21 MB dependency.
 
 ```dockerfile
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 # ... mvnw package + extract --layers
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 COPY --from=build /extracted/dependencies/ ./
 COPY --from=build /extracted/application/ ./
 USER app
@@ -68,8 +68,8 @@ Base image quyết định kích thước, số lỗ hổng phải vá và cách
 
 | Base image | Kích thước | Lưu ý |
 | --- | --- | --- |
-| `21-jre` | 116 MB | glibc, mặc định an toàn |
-| `21-jre-alpine` | 74 MB | musl: lỗi thư viện native, DNS |
+| `25-jre` | 117 MB | glibc, mặc định an toàn |
+| `25-jre-alpine` | 78 MB | musl: lỗi thư viện native, DNS |
 | distroless | Gần Alpine | glibc, không có shell |
 
 ### Memory của JVM trong container
@@ -81,7 +81,7 @@ JVM đọc limit từ cgroup, mặc định lấy 25% làm heap. Đặt **`MaxRA
 - `-Xmx` bằng đúng limit: pod restart theo chu kỳ
 
 ### Tắt êm khi deploy
-Docker và Kubernetes gửi **SIGTERM** tới PID 1, chờ rồi SIGKILL. `ENTRYPOINT` dạng **exec** để Java là PID 1; bật `server.shutdown=graceful`.
+Docker và Kubernetes gửi **SIGTERM** tới PID 1, chờ rồi SIGKILL. `ENTRYPOINT` dạng **exec** để Java là PID 1; Spring Boot 3.4+ mặc định tắt êm, bản cũ phải bật `server.shutdown=graceful`.
 
 ```mermaid
 flowchart TD
@@ -117,10 +117,10 @@ Container không phải máy ảo: kernel cho process một thế giới riêng 
 
 | Base image | Nén (amd64) | Có shell | Ghi chú |
 | --- | --- | --- | --- |
-| `eclipse-temurin:21-jdk` | 225 MB | có | chỉ để build |
-| `eclipse-temurin:21-jre` | 116 MB | có | glibc, mặc định an toàn |
-| `eclipse-temurin:21-jre-alpine` | 74 MB | có | musl: thư viện native có thể `UnsatisfiedLinkError` |
-| `gcr.io/distroless/java21-debian12` | nhỏ | **không** | glibc, tag `:nonroot` |
+| `eclipse-temurin:25-jdk` | 151 MB | có | chỉ để build |
+| `eclipse-temurin:25-jre` | 117 MB | có | glibc, mặc định an toàn |
+| `eclipse-temurin:25-jre-alpine` | 78 MB | có | musl: thư viện native có thể `UnsatisfiedLinkError` |
+| `gcr.io/distroless/java25-debian13` | 73 MB | **không** | glibc, tag `:nonroot` |
 
 ### 2.1 Build image bằng gì?
 
@@ -134,7 +134,7 @@ Container không phải máy ảo: kernel cho process một thế giới riêng 
 ## 3. Dockerfile
 
 ```dockerfile
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /src
 COPY mvnw pom.xml ./
 COPY .mvn .mvn
@@ -143,7 +143,7 @@ COPY src src
 RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -ntp package -DskipTests \
  && java -Djarmode=tools -jar target/*.jar extract --layers --destination /extracted
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN groupadd --system app && useradd --system --gid app --no-create-home app
 WORKDIR /app
 COPY --from=build /extracted/dependencies/ ./
@@ -155,13 +155,13 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 ```
 
-`extract --layers` (Spring Boot 3.3+) chia jar thành bốn layer. Đo với Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB. Kèm `server.shutdown=graceful` và `.dockerignore` loại `target/`, `.git`.
+`extract --layers` (Spring Boot 3.3+) chia jar thành bốn layer. Đo với Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB. Kèm `.dockerignore` loại `target/`, `.git`.
 
 ::::deep[PID 1, healthcheck, Compose và quét lỗ hổng]
 - **PID 1**: dạng shell `ENTRYPOINT java -jar app.jar` biến `sh` thành PID 1, nuốt SIGTERM; Java bị SIGKILL sau grace period, request đang chạy bị cắt. Dạng exec (mảng JSON) để Java là PID 1.
 - `JAVA_TOOL_OPTIONS` JVM tự đọc, không cần shell mở rộng `$JAVA_OPTS`.
 - **OOMKilled (137)** là kernel giết vì RSS vượt `memory.max`, không có stack trace; `OutOfMemoryError` là JVM ném, có trong log.
-- `HEALTHCHECK CMD curl ...` hỏng âm thầm trong image không có `curl` (distroless). Kubernetes bỏ qua `HEALTHCHECK`, dùng probe.
+- `HEALTHCHECK CMD curl ...` hỏng âm thầm trong image không có `curl` (distroless, `eclipse-temurin:25-jre`). Kubernetes bỏ qua `HEALTHCHECK`, dùng probe.
 - **Compose cho dev**: PostgreSQL, Redis đúng version production, `depends_on` với `condition: service_healthy`.
 - Ghim tag (và digest); quét image bằng Trivy trong CI, chặn CVE nghiêm trọng đã có bản vá.
 ::::
@@ -174,7 +174,7 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 
 - [ ] Nhiều stage; stage chạy chỉ có JRE và jar đã tách layer.
 - [ ] `COPY pom.xml` và tải dependency trước `COPY src`.
-- [ ] `ENTRYPOINT` dạng exec; có `server.shutdown=graceful`.
+- [ ] `ENTRYPOINT` dạng exec; Spring Boot dưới 3.4 có `server.shutdown=graceful`.
 - [ ] Chạy bằng user thường; tag base image được ghim.
 - [ ] Không có `-Xmx` bằng đúng memory limit; dùng `MaxRAMPercentage`.
 

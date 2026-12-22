@@ -140,7 +140,8 @@ server:
   shutdown: graceful
 ---
 # Dockerfile
-ENTRYPOINT ["java", "-jar", "/app/app.jar"] # exec: the JVM is PID 1 and receives SIGTERM
+# exec: the JVM is PID 1 and receives SIGTERM. Keep comments on their own line
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
 ---
 # deployment.yaml (excerpt)
 terminationGracePeriodSeconds: 40           # > preStop 5s + drain 20s
