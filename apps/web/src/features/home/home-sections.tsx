@@ -2,15 +2,17 @@ import { ArrowRight, FileCode2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { AI_ANSWERS_PER_DAY } from "@/features/pro/limits";
-import { GroupLogoTile } from "@/features/interview/topic-icon";
 import { localePath, type Locale } from "@/lib/i18n";
 import { GradeDiff } from "@/features/ai-interview/grade-diff";
 import { aiInterviewStrings } from "@/features/ai-interview/strings";
+import { SystemLocator } from "@/features/system-map/locator";
+import { partsOfTopics } from "@/features/system-map/topology";
+import { tryGradingHref } from "./hero";
 import { todayStrings } from "./strings";
 import { TRY_PATH, tryStrings } from "@/features/projects/try-strings";
 
-// Các khối của trang Hôm nay theo phương án A "bớt chữ, thêm hình" (06/12/2026; hero đổi sang phiếu chấm 13/12/2026), hàng bảy ô chủ đề
-// có logo, "Ba cách học" bằng ảnh bìa họ công nghệ. Vẽ trên server (trang được cache ở edge cho khách).
+// Các khối của trang chủ khách, dưới hero bản đồ hệ thống (break-it.tsx, 22/12/2026): mục lục chủ đề, AI chấm, các lối luyện khác.
+// Vẽ trên server (trang được cache ở edge cho khách).
 
 export function SectionHead({ id, title, link }: { id: string; title: string; link?: { href: string; label: string } }) {
   return (
@@ -57,89 +59,84 @@ export function GradeSheet({ locale }: { locale: Locale }) {
   );
 }
 
-// Dòng yên dưới hero: ba việc khác của SteelReed, mỗi việc một link chữ; việc cần tài khoản thì ghi rõ cho khách. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
-export function HomeStrip({ locale, notebookFrom }: { locale: Locale; notebookFrom: string | null }) {
-  const { strip, needsAccount } = todayStrings(locale);
-  const items = [
-    { href: "/interview/duel/", parts: strip.duel, isGated: true },
-    { href: "/notebooks/", parts: strip.notebook(notebookFrom), isGated: false },
-    { href: "/me/plan/", parts: strip.plan, isGated: true },
-  ];
+// "Gõ câu trả lời, xem mình thiếu ý nào": lời mời bên trái, một phiếu chấm thật bên phải.
+export function GradePitch({ locale }: { locale: Locale }) {
+  const text = todayStrings(locale);
   return (
-    <ul className="flex flex-wrap gap-x-6 gap-y-2 border-t border-border px-5 py-4 text-desc text-muted-foreground sm:px-8 xl:px-10">
-      {items.map((item) => (
-        <li key={item.href}>
-          <Link href={localePath(locale, item.href)} className="group hover:text-foreground">
-            <span className="font-medium text-foreground group-hover:underline group-hover:underline-offset-4">{item.parts[0]}</span> {item.parts[1]}
-            {item.isGated && <span className="guest-only"> ({needsAccount})</span>}
+    <section className="mt-16 grid grid-cols-1 items-center gap-x-12 gap-y-6 min-[75rem]:grid-cols-[minmax(0,1fr)_32rem]" aria-labelledby="home-grade">
+      <div className="min-w-0">
+        <h2 id="home-grade" className="max-w-xl text-title-sm font-semibold text-balance text-foreground sm:text-title">
+          {text.gradeTitle}
+        </h2>
+        <p className="mt-4 max-w-xl text-lead text-pretty text-muted-foreground">{text.gradeLead}</p>
+        <Button asChild variant="outline" className="mt-5">
+          <Link href={tryGradingHref(locale, false)} prefetch={false}>
+            {text.tryGradingGuest}
           </Link>
-        </li>
-      ))}
-    </ul>
+        </Button>
+      </div>
+      <GradeSheet locale={locale} />
+    </section>
   );
 }
 
-export type HomeGroup = { id: string; title: string; questionCount: number; href: string };
-
-export function TopicTiles({ locale, groups }: { locale: Locale; groups: HomeGroup[] }) {
-  const text = todayStrings(locale);
+// Các lối luyện còn lại, mỗi lối một ô kẻ tóc; việc cần tài khoản thì ghi rõ. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
+export function MoreWays({ locale, notebookFrom }: { locale: Locale; notebookFrom: string | null }) {
+  const { strip, ways, waysTitle, needsAccount } = todayStrings(locale);
+  const items = [
+    { href: "/architecture/", parts: ways[0], isGated: false },
+    { href: "/project/", parts: ways[1], isGated: false },
+    { href: "/notebooks/", parts: strip.notebook(notebookFrom), isGated: false },
+    { href: "/interview/duel/", parts: strip.duel, isGated: true },
+    { href: "/me/plan/", parts: strip.plan, isGated: true },
+  ];
   return (
-    <section className="mt-10" aria-labelledby="home-topics">
-      <SectionHead id="home-topics" title={text.topicsTitle} link={{ href: localePath(locale, "/interview/"), label: text.topicsAll(groups.length) }} />
-      <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
-        {groups.map((group) => (
-          <li key={group.id} className="min-w-0">
-            <Link href={group.href} className="group flex h-full flex-col items-start gap-3 border border-border bg-card p-4 transition-colors hover:border-border-strong">
-              <GroupLogoTile group={group.id} />
-              <span className="text-ui font-semibold text-pretty text-foreground group-hover:text-primary">{group.title}</span>
-              <span className="mt-auto text-meta text-muted-foreground tabular-nums">{text.questionCount(group.questionCount)}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {/* Làm được ngay không cần tài khoản (/projects/try/): một hàng riêng có nút, trước đây chỉ là một dòng chữ nhỏ. */}
-      <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 border border-border bg-card p-4">
+    <section className="mt-16" aria-labelledby="home-ways">
+      <SectionHead id="home-ways" title={waysTitle} />
+      {/* Làm được ngay không cần tài khoản (/projects/try/): đứng đầu và có nút. */}
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border border-border bg-card p-5">
         <FileCode2 className="size-5 shrink-0 text-primary max-sm:hidden" strokeWidth={1.75} aria-hidden="true" />
         <div className="min-w-0 flex-1 basis-64">
-          <h3 className="text-ui font-semibold text-foreground">{tryStrings(locale).homeTitle}</h3>
+          <h3 className="text-item text-foreground">{tryStrings(locale).homeTitle}</h3>
           <p className="mt-0.5 text-desc text-pretty text-muted-foreground">{tryStrings(locale).homeLine}</p>
         </div>
         <Button asChild variant="outline">
           <Link href={localePath(locale, TRY_PATH)}>{tryStrings(locale).homeLink}</Link>
         </Button>
       </div>
+      <ul className="grid grid-cols-1 border-x border-b border-border bg-card max-lg:divide-y max-lg:divide-border lg:grid-cols-5 lg:divide-x lg:divide-border">
+        {items.map((item) => (
+          <li key={item.href} className="min-w-0">
+            <Link href={localePath(locale, item.href)} className="group flex h-full min-h-14 flex-col justify-center px-5 py-3 transition-colors hover:bg-item-hover lg:justify-start lg:py-4">
+              <span className="text-ui font-semibold text-foreground group-hover:text-primary">{item.parts[0]}</span>
+              <span className="mt-0.5 text-desc text-pretty text-muted-foreground">
+                {item.parts[1]}
+                {item.isGated && ` (${needsAccount})`}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
 
-// Ảnh bìa họ công nghệ có sẵn (public/covers/families, bản sáng và tối). Điện thoại: hàng ngang ảnh nhỏ bên trái,
-// không xếp ba ảnh cao chồng nhau; từ md: ba card dọc ảnh trên.
-const WAYS = [
-  { image: "java", path: "/interview/" },
-  { image: "kafka", path: "/architecture/" },
-  { image: "docker", path: "/project/" },
-];
+export type HomeGroup = { id: string; title: string; questionCount: number; href: string; topics: readonly { id: string; title: string }[] };
 
-export function LearningWays({ locale, questionTotal }: { locale: Locale; questionTotal: number }) {
+// Mục lục chủ đề: một bảng kẻ tóc liền nhau, mỗi ô là một vùng của hệ thống (ký hiệu tô đúng khối), tên, các chủ đề con và số câu.
+export function TopicIndex({ locale, groups }: { locale: Locale; groups: HomeGroup[] }) {
   const text = todayStrings(locale);
   return (
-    <section className="mt-10" aria-labelledby="home-ways">
-      <SectionHead id="home-ways" title={text.waysTitle} />
-      <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-5">
-        {text.ways(questionTotal).map((way, index) => (
-          <li key={way.title} className="min-w-0">
-            <Link href={localePath(locale, WAYS[index].path)} className="group grid h-full grid-cols-[7.5rem_minmax(0,1fr)] border border-border bg-card transition-colors hover:border-border-strong md:flex md:flex-col">
-              <span className="relative overflow-hidden border-r border-border md:aspect-[2/1] md:border-r-0 md:border-b" aria-hidden="true">
-                {/* eslint-disable-next-line @next/next/no-img-element -- ảnh tĩnh nhỏ (~10 KB), không cần bộ tối ưu ảnh */}
-                <img src={`/covers/families/${WAYS[index].image}.webp`} alt="" width={1200} height={600} loading="lazy" decoding="async" className="absolute inset-0 size-full object-cover object-left dark:hidden" />
-                {/* eslint-disable-next-line @next/next/no-img-element -- như trên, bản nền tối */}
-                <img src={`/covers/families/${WAYS[index].image}-dark.webp`} alt="" width={1200} height={600} loading="lazy" decoding="async" className="absolute inset-0 hidden size-full object-cover object-left dark:block" />
-              </span>
-              <span className="min-w-0 p-4">
-                <span className="block text-meta text-muted-foreground">{way.kicker}</span>
-                <span className="mt-1 block text-item text-foreground group-hover:text-primary">{way.title}</span>
-                <span className="mt-1 block text-desc text-muted-foreground">{way.body}</span>
-              </span>
+    <section className="mt-16" aria-labelledby="home-topics">
+      <SectionHead id="home-topics" title={text.topicsTitle} link={{ href: localePath(locale, "/interview/"), label: text.topicsAll(groups.length) }} />
+      <ul className="mt-4 grid grid-cols-1 border-t border-l border-border bg-card sm:grid-cols-2 min-[75rem]:grid-cols-4">
+        {groups.map((group) => (
+          <li key={group.id} className="min-w-0 border-r border-b border-border">
+            <Link href={group.href} className="group grid h-full grid-cols-[minmax(0,1fr)_auto] content-start gap-x-4 p-4 sm:p-5 transition-colors hover:bg-item-hover">
+              <span className="text-item text-foreground group-hover:text-primary">{group.title}</span>
+              <SystemLocator parts={partsOfTopics(group.topics.map((topic) => topic.id))} />
+              <span className="mt-1 text-meta text-muted-foreground tabular-nums">{text.questionCount(group.questionCount)}</span>
+              {group.topics.length > 1 && <span className="col-span-2 mt-2 text-desc text-pretty text-muted-foreground max-sm:hidden">{group.topics.map((topic) => topic.title).join(", ")}</span>}
             </Link>
           </li>
         ))}

@@ -1,7 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { localePath } from "@/lib/i18n";
 import { AI_ANSWERS_PER_DAY } from "@/features/pro/limits";
-import { tryGradingHref } from "./hero";
+import { HERO_SCENES, tryGradingHref } from "./hero";
 import { todayStrings } from "./strings";
 
 describe("home hero", () => {
@@ -33,6 +35,15 @@ describe("home hero", () => {
       expect(sheet.covered.length).toBeGreaterThan(0);
       expect(sheet.missing.length).toBeGreaterThan(0);
       expect(sheet.follow).toMatch(/\?$/);
+    }
+  });
+
+  it("given the four failures in the hero, when a guest picks one, then its question exists in both languages and is free to read", () => {
+    const content = path.join(__dirname, "../../../../../src/content/interview");
+    for (const { topic, slug } of HERO_SCENES) {
+      for (const locale of ["vi", "en"]) {
+        expect(fs.readFileSync(path.join(content, locale, topic, `${slug}.md`), "utf8"), `${locale}/${topic}/${slug}`).toMatch(/^access: free$/m);
+      }
     }
   });
 });
