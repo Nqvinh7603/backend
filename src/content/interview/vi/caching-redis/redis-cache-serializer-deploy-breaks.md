@@ -49,8 +49,10 @@ RedisCacheConfiguration.defaultCacheConfig()
     .entryTtl(Duration.ofMinutes(10))
     .computePrefixWith(name -> "v2:" + name + "::")          // đổi DTO lớn thì lên v3
     .serializeValuesWith(SerializationPair.fromSerializer(
-        new Jackson2JsonRedisSerializer<>(mapper, ProductDto.class)));  // không lưu tên class
+        new JacksonJsonRedisSerializer<>(mapper, ProductDto.class)));  // không lưu tên class
 ```
+
+Đây là class của Boot 4 (Jackson 3). Boot 3 dùng `Jackson2JsonRedisSerializer`, nay đã deprecated.
 
 Mỗi cache một cấu hình riêng qua `RedisCacheManagerBuilderCustomizer`.
 

@@ -8,7 +8,7 @@ tags: [resilience, timeout, retry]
 posts: [timeout-retry-va-circuit-breaker]
 related: [circuit-breaker-bulkhead-cascading-failure, idempotency-key-external-call-timeout, idempotency-distributed-systems, timeout-budget-sync-service-calls]
 quiz:
-  question: "Ba tầng gọi nối tiếp, tầng nào cũng retry tối đa 3 lần. Tầng cuối lỗi thì nó có thể nhận bao nhiêu lời gọi cho một request, và sửa thế nào?"
+  question: "Ba tầng gọi nối tiếp, tầng nào cũng gọi tối đa 3 lần (tính cả lần đầu). Tầng cuối lỗi thì nó có thể nhận bao nhiêu lời gọi cho một request, và sửa thế nào?"
   options:
     - "3 lời gọi; retry ở nhiều tầng không sao cả"
     - "27 lời gọi; chỉ retry ở một tầng và đặt retry budget"
@@ -63,7 +63,7 @@ long sleep = ThreadLocalRandom.current().nextLong(exp + 1);  // full jitter: 0..
 ```
 
 - Không có jitter, nghìn client lỗi cùng lúc sẽ retry cùng lúc (thundering herd).
-- Retry nhiều tầng **nhân tải**: 3 tầng × 3 lần = **27 lời gọi** dồn vào dependency đang yếu.
+- Retry nhiều tầng **nhân tải**: 3 tầng × 3 lần gọi = **27 lời gọi** dồn vào dependency đang yếu.
 - Chỉ retry ở một tầng, kèm **retry budget** (ví dụ tối đa 10% lưu lượng là retry).
 
 ## Câu hỏi nối tiếp

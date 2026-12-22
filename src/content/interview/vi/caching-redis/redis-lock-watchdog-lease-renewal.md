@@ -66,5 +66,5 @@ Pause/failover: [fencing token](https://steelreed.com/interview/caching-redis/re
 ## Câu hỏi nối tiếp
 
 - **Redlock có thay watchdog?** Redlock giảm rủi ro multi-master; không chống pause, không thay fencing.
-- **Renew mỗi giây?** Tải Redis; thường renew khi còn ~1/3 TTL.
+- **Renew mỗi giây?** Tải Redis; thường renew sau mỗi 1/3 TTL (Redisson: 10 giây một lần với TTL 30 giây).
 - **Bẫy:** "Watchdog làm lock an toàn tuyệt đối." Vẫn cần fencing hoặc lock trong DB cho dữ liệu quan trọng.

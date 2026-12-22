@@ -55,7 +55,7 @@ Sai số nhỏ, nhưng cộng qua hàng triệu giao dịch thì **đối soát 
 ## 3. `varchar` hay `text`?
 
 - **PostgreSQL**: `varchar(n)` chỉ là `text` thêm giới hạn độ dài, không nhanh hơn.
-- **MySQL**: `TEXT` có hạn chế thật: chỉ index được phần đầu, sort dễ tạo bảng tạm trên đĩa; chuỗi ngắn dùng `VARCHAR`.
+- **MySQL**: `TEXT` có hạn chế thật: chỉ index được phần đầu, không đặt được `DEFAULT` là hằng số; chuỗi ngắn dùng `VARCHAR`.
 
 ## Câu hỏi nối tiếp
 

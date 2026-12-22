@@ -61,7 +61,7 @@ Planner phải biết **lúc lập plan** rằng điều kiện của câu nằm
 
 ## 3. Bảng vừa nạp, thống kê cũ
 
-Nạp 3 triệu dòng rồi query ngay: autovacuum chưa kịp `ANALYZE`, planner tưởng bảng còn nhỏ.
+Nạp 3 triệu dòng rồi query ngay: autovacuum chưa kịp `ANALYZE`, nên thống kê chưa biết các giá trị mới. Planner thấy được kích thước file mới nhưng đoán sai số dòng khớp điều kiện.
 
 ```sql
 EXPLAIN ANALYZE ...;       -- rows=120 nhưng actual rows=2 800 000: thống kê cũ

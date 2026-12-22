@@ -60,7 +60,7 @@ CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
 ```
 
-The table owner and superusers **bypass RLS**: connect the app as a different role, or set `FORCE ROW LEVEL SECURITY`.
+The table owner and superusers **bypass RLS**: connect the app as a different role, or set `FORCE ROW LEVEL SECURITY` (it does not stop superusers).
 
 ## 3. When do you separate?
 

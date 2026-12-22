@@ -68,5 +68,5 @@ For why this order works, see [composite index and leftmost prefix](https://stee
 ## Follow-up questions
 
 - **How many indexes are enough?** No fixed number; keep few on write-heavy tables and drop ones with `idx_scan = 0`.
-- **A query with `OR` across two columns?** Two separate indexes, or rewrite as `UNION ALL`.
+- **A query with `OR` across two columns?** Two separate indexes, or rewrite as `UNION` (`UNION ALL` returns a row twice when it matches both sides).
 - **Trap:** "Every column in `WHERE` gets its own index." Many single-column indexes rarely match one multi-column index built for the query.

@@ -55,7 +55,7 @@ The error is tiny, but across millions of transactions **reconciliation drifts**
 ## 3. `varchar` or `text`?
 
 - **PostgreSQL**: `varchar(n)` is just `text` with a length limit, no faster.
-- **MySQL**: `TEXT` has real limits: only a prefix can be indexed, sorting tends to use on-disk temp tables; use `VARCHAR` for short strings.
+- **MySQL**: `TEXT` has real limits: only a prefix can be indexed, and it takes no literal `DEFAULT`; use `VARCHAR` for short strings.
 
 ## Follow-up questions
 

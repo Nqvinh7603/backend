@@ -55,7 +55,7 @@ class RoutingDs extends AbstractRoutingDataSource {
 ## 2. Hay sai ở đâu?
 
 - **Thiếu `LazyConnectionDataSourceProxy`**: transaction lấy connection **trước** khi cờ `readOnly` được đặt, nên mọi truy vấn đi primary.
-- Quên `@Transactional`: routing không chạy.
+- Quên `@Transactional(readOnly = true)`: cờ `readOnly` không bật nên truy vấn đi primary.
 - Đọc để quyết định ghi (kiểm số dư rồi trừ) mà đánh `readOnly`: đọc dữ liệu cũ.
 - User DB của replica có quyền ghi: routing sai mà không ai biết. Dùng user chỉ đọc.
 

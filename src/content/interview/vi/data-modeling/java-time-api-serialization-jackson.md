@@ -11,11 +11,11 @@ quiz:
   question: "API Spring Boot trả `LocalDate` thành `[2023,10,1]` thay vì chuỗi `2023-10-01`. Nguyên nhân hay gặp nhất?"
   options:
     - "Database lưu cột ngày dưới dạng mảng số"
-    - "Ai đó tự `new ObjectMapper()`, mất cấu hình Jackson của Spring Boot"
+    - "Ai đó tự tạo `ObjectMapper` của Jackson 2, mất cấu hình của Spring Boot"
     - "`LocalDate` không serialize được thành chuỗi ISO 8601"
     - "Thiếu `@JsonFormat`, vì mặc định Spring Boot xuất ngày dạng mảng"
   answer: 1
-  why: "`ObjectMapper` của Spring Boot đã tắt ghi ngày dạng timestamp nên ra chuỗi ISO. Tự tạo `ObjectMapper` mới bỏ mất cấu hình đó; không cần `@JsonFormat` trên từng field."
+  why: "Mapper của Spring Boot ghi ngày thành chuỗi ISO. Tự tạo `ObjectMapper` Jackson 2 mà chỉ thêm `JavaTimeModule` thì ra mảng, vì Jackson 2 mặc định ghi ngày dạng timestamp. Không cần `@JsonFormat` trên từng field."
 ---
 
 ## Trả lời ngắn
@@ -48,7 +48,9 @@ Giống phân biệt "lúc 9:20 sáng nay ở Hà Nội" (một thời điểm) 
 
 ## 2. Vì sao `LocalDate` ra `[2023,10,1]`?
 
-Spring Boot đã cấu hình Jackson ghi ngày thành chuỗi ISO. Thường là ai đó **tự `new ObjectMapper()`** và mất cấu hình đó.
+Spring Boot đã cấu hình Jackson ghi ngày thành chuỗi ISO. Thường là ai đó **tự tạo `ObjectMapper` của Jackson 2** và mất cấu hình đó.
+- Jackson 2: có `JavaTimeModule` thì ra mảng, thiếu thì ném exception.
+- Jackson 3 (Boot 4) mặc định ghi chuỗi ISO.
 - Inject mapper của Spring, hoặc tuỳ biến qua customizer của Boot (Boot 4 dùng Jackson 3: `JsonMapperBuilderCustomizer`).
 - Thêm test serialize cho DTO có ngày giờ.
 

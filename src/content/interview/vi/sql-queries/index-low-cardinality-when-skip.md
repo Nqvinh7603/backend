@@ -11,11 +11,11 @@ quiz:
   question: "Bảng 10 triệu dòng, cột `status` chỉ có ACTIVE/INACTIVE (50/50). Query: `WHERE status = 'ACTIVE' AND created_at > now() - interval '7 days'`. Index nào hợp lý nhất?"
   options:
     - "Index riêng trên `status` vì lọc trước"
-    - "`(status, created_at)` vì thứ tự cột trong WHERE"
-    - "`(created_at, status)` hoặc index một phần chỉ ACTIVE"
+    - "`(created_at, status)`, vì cột nhiều giá trị phân biệt luôn phải đứng trước"
+    - "`(status, created_at)`, hoặc partial index trên `created_at` chỉ cho dòng ACTIVE"
     - "Không index: planner luôn sequential scan khi cardinality thấp"
   answer: 2
-  why: "Index riêng `status` gần như quét nửa bảng. Đặt `created_at` trước (hoặc partial index `WHERE status = 'ACTIVE'`) để thu hẹp theo thời gian; xem thêm composite và leftmost prefix."
+  why: "Index riêng `status` gần như quét nửa bảng. Với `(status, created_at)`, cột `=` đứng trước nên chỉ đọc một khoảng liền gồm các dòng ACTIVE mới; partial index cũng vậy. Đặt `created_at` trước thì phải đi qua cả entry INACTIVE của 7 ngày đó."
 ---
 
 ## Trả lời ngắn
@@ -32,7 +32,7 @@ flowchart LR
 **3 ý phải nói:**
 
 1. Selectivity: tỷ lệ dòng còn lại sau điều kiện, không phải “có index là nhanh”.
-2. Composite: `=` trước, cột có nhiều giá trị phân biệt trước cột ít giá trị (trừ khi partial).
+2. Composite: cột `=` trước, cột khoảng hoặc sort sau cùng; cardinality không quyết định thứ tự này.
 3. Đọc `EXPLAIN (ANALYZE, BUFFERS)` trước khi thêm index.
 
 ## 1. Vì sao index trên `gender` / `is_deleted` hay thất vọng?
@@ -41,11 +41,11 @@ Giống danh bạ chỉ chia Nam/Nữ: mở mục lục theo giới tính vẫn 
 
 - B-tree hữu ích khi predicate **loại được phần lớn** dòng.
 - Hai–ba giá trị chiếm đều → cost index + heap fetch có thể **cao hơn** seq scan.
-- Exception: bảng cực lớn + **partial index** (`WHERE is_deleted = false` khi 1% là deleted).
+- Exception: bảng cực lớn + **partial index** trên giá trị hiếm (`WHERE is_deleted = true` khi 1% là deleted).
 
 ## 2. Composite có cột cardinality thấp?
 
-Thứ tự chuẩn: **cột `=` selective trước**, rồi khoảng/sort; chi tiết [leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/).
+Thứ tự chuẩn: **cột `=` trước**, rồi khoảng/sort; chi tiết [leftmost prefix](https://steelreed.com/interview/sql-queries/composite-index-leftmost-prefix/).
 
 ```sql
 -- tenant_id selective, status ít giá trị
@@ -55,7 +55,7 @@ CREATE INDEX ON orders (tenant_id, status, created_at DESC);
 CREATE INDEX ON orders (created_at DESC) WHERE status = 'ACTIVE';
 ```
 
-`WHERE status = ?` một mình trên index `(tenant_id, status)` **chỉ dùng được `tenant_id`** nếu không có điều kiện tenant.
+`WHERE status = ?` một mình **không seek được** trong index `(tenant_id, status)`: cột đầu không có điều kiện. PostgreSQL 18 có skip scan, nhưng chỉ lợi khi `tenant_id` có ít giá trị phân biệt.
 
 ## 3. Phỏng vấn hay hỏi thêm?
 

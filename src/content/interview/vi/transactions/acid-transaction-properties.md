@@ -39,7 +39,7 @@ flowchart TD
 
 1. Bốn chữ: A, C, I, D.
 2. Bền nhờ **WAL**: ghi log xuống đĩa trước dữ liệu.
-3. Tất cả hoặc không nhờ **undo log** để hoàn tác.
+3. Tất cả hoặc không nhờ **undo log** (InnoDB).
 
 ## 1. Bốn chữ nghĩa là gì?
 
@@ -60,6 +60,8 @@ Database dùng **write-ahead log (WAL)**: trước khi sửa file dữ liệu, n
 |---|---|---|
 | Ghi gì | Giá trị mới | Giá trị cũ |
 | Dùng để | Phục hồi sau crash | Rollback, đọc bản cũ |
+
+PostgreSQL không có undo log: bản cũ nằm trong bảng, `VACUUM` dọn.
 
 ## Câu hỏi nối tiếp
 

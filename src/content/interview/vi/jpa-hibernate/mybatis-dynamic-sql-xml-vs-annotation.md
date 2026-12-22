@@ -48,7 +48,7 @@ Giống điền phiếu tìm kiếm: ô nào người dùng điền mới thêm 
 </where>
 ```
 
-`<foreach>` dựng `IN (...)`; danh sách rỗng sinh `IN ()` là lỗi cú pháp, phải kiểm trước.
+`<foreach>` dựng `IN (...)`; danh sách rỗng thì sau `IN` không có gì, lỗi cú pháp, phải kiểm trước.
 
 ## 2. `#{}` khác `${}` thế nào?
 

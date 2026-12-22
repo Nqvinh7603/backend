@@ -49,8 +49,10 @@ RedisCacheConfiguration.defaultCacheConfig()
     .entryTtl(Duration.ofMinutes(10))
     .computePrefixWith(name -> "v2:" + name + "::")          // big DTO change: go to v3
     .serializeValuesWith(SerializationPair.fromSerializer(
-        new Jackson2JsonRedisSerializer<>(mapper, ProductDto.class)));  // no class name stored
+        new JacksonJsonRedisSerializer<>(mapper, ProductDto.class)));  // no class name stored
 ```
+
+That is the Boot 4 class (Jackson 3). Boot 3 uses `Jackson2JsonRedisSerializer`, now deprecated.
 
 Give each cache its own configuration through a `RedisCacheManagerBuilderCustomizer`.
 

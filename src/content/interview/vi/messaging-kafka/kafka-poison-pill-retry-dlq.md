@@ -49,7 +49,7 @@ Consumer đọc **tuần tự** trong partition. Record JSON hỏng retry bao nh
 ## 2. Cấu hình trong Spring Kafka thế nào?
 
 ```java
-var recoverer = new DeadLetterPublishingRecoverer(template);   // gửi sang topic .DLT
+var recoverer = new DeadLetterPublishingRecoverer(template);   // gửi sang <topic>-dlt
 var handler = new DefaultErrorHandler(recoverer, new FixedBackOff(1000L, 3));
 handler.addNotRetryableExceptions(ValidationException.class);  // lỗi vĩnh viễn: sang DLT ngay
 ```

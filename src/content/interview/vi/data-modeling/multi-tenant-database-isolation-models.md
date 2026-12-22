@@ -60,7 +60,7 @@ CREATE POLICY tenant_isolation ON invoice
   USING (tenant_id = current_setting('app.tenant_id')::bigint);
 ```
 
-Owner của bảng và superuser **bỏ qua RLS**: app kết nối bằng role khác, hoặc bật `FORCE ROW LEVEL SECURITY`.
+Owner của bảng và superuser **bỏ qua RLS**: app dùng role khác, hoặc bật `FORCE ROW LEVEL SECURITY` (không chặn superuser).
 
 ## 3. Khi nào tách riêng?
 

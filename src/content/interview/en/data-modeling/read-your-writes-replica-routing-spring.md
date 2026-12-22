@@ -55,7 +55,7 @@ class RoutingDs extends AbstractRoutingDataSource {
 ## 2. Where does it usually go wrong?
 
 - **No `LazyConnectionDataSourceProxy`**: the transaction grabs a connection **before** the `readOnly` flag is set, so every query hits the primary.
-- Forgetting `@Transactional`: routing never runs.
+- Forgetting `@Transactional(readOnly = true)`: the `readOnly` flag is off, so the query goes to the primary.
 - Marking `readOnly` on a read that decides a write (check balance, then deduct): it reads stale data.
 - The replica's DB user can write: misrouting goes unnoticed. Use a read-only user.
 

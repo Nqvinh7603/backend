@@ -64,7 +64,7 @@ A JOIN returns many rows per user; `<id>` lets MyBatis merge them into one `User
 ## 3. Where does it usually go wrong?
 
 - No `<id>`: MyBatis compares every column, which is slow and merges wrongly.
-- Two tables sharing column names (`id`, `name`): alias them, or the second overwrites the first.
+- Two tables sharing column names (`id`, `name`): alias them, or both objects get the first table's value (JDBC returns the first column with that name).
 - Changing the schema but not the mapping: no compile error, so test against a real DB.
 
 ## Follow-up questions

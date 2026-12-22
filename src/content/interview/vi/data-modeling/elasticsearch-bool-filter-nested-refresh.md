@@ -63,4 +63,4 @@ Document mới nằm trong bộ đệm; **refresh** (mặc định 1 giây) mớ
 
 - **`GET` theo `_id` có phải chờ refresh không?** Không, chỉ search bị ảnh hưởng.
 - **Nạp dữ liệu lớn thì sao?** Đặt `refresh_interval: -1`, nạp xong bật lại.
-- **Bẫy:** "`refresh` là `flush`." Refresh làm dữ liệu tìm được; flush làm dữ liệu bền trên đĩa.
+- **Bẫy:** "`refresh` là `flush`." Refresh làm dữ liệu tìm được; flush commit dữ liệu vào Lucene và mở translog mới. Độ bền không chờ flush: mặc định translog được ghi xuống đĩa trước khi báo ghi thành công.

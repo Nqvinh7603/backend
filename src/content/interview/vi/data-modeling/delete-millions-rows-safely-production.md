@@ -49,10 +49,16 @@ Giống dọn kho bằng cách đóng cửa cả ngày: dọn xong thật, nhưn
 ## 2. Một lô an toàn trông thế nào?
 
 ```sql
+-- PostgreSQL
 DELETE FROM audit_log WHERE id IN (
   SELECT id FROM audit_log
   WHERE created_at < now() - interval '180 days'
   ORDER BY id LIMIT 5000);
+
+-- MySQL: không cho LIMIT trong subquery của IN, nên đặt ở DELETE
+DELETE FROM audit_log
+WHERE created_at < now() - INTERVAL 180 DAY
+ORDER BY id LIMIT 5000;
 ```
 
 - Mỗi lô dưới khoảng 1 giây; bắt đầu 1.000–5.000 dòng, tự giảm khi replica trễ.
@@ -65,6 +71,6 @@ Bảng log, audit chia partition theo tháng từ đầu thì giữ 180 ngày ch
 
 ## Câu hỏi nối tiếp
 
-- **Phải xoá 90% bảng?** Tạo bảng mới chứa 10% giữ lại rồi đổi tên; đang có ghi thì dùng `gh-ost` (MySQL) hay `pg_repack` (PostgreSQL).
+- **Phải xoá 90% bảng?** Tạo bảng mới chứa 10% giữ lại rồi đổi tên; đang có ghi thì đồng bộ sang bảng mới (trigger hoặc CDC) cho tới lúc đổi tên. `gh-ost` và `pg_repack` copy mọi dòng nên không lọc giúp được.
 - **Xoá xong dung lượng có tự về?** Không. PostgreSQL: `VACUUM` chỉ cho dùng lại chỗ trống, trả đĩa cần `pg_repack` hoặc `VACUUM FULL` (khoá bảng); MySQL cần `OPTIMIZE TABLE`.
 - **Bẫy:** "Xoá theo `OFFSET`." Mỗi lô sau phải quét lại phần đã qua; luôn đi theo khoá (`id > :last`) hoặc cột có index.

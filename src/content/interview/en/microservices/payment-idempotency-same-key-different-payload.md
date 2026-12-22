@@ -33,7 +33,7 @@ flowchart TD
 
 1. Compare payload hash, not just the key.
 2. Mismatch is a client error; do not “merge” a new body.
-3. The last line of defense is still UNIQUE on `order_id` / ledger; see [TTL and PROCESSING](https://steelreed.com/interview/microservices/payment-idempotency-key-failures-ttl/).
+3. The last line of defense is still UNIQUE on `order_id` / ledger; see [TTL and PROCESSING](https://steelreed.com/en/interview/microservices/payment-idempotency-key-failures-ttl/).
 
 ## 1. What do you persist?
 
@@ -54,7 +54,7 @@ Hash only fields that **define the charge**; omit trace headers and client times
 
 ## 2. How is this different from generic REST headers?
 
-[REST idempotency keys](https://steelreed.com/interview/web-api/idempotency-key-rest-api/) describe the general flow; payment APIs **must** check the payload because money cannot be undone by caching a response.
+[REST idempotency keys](https://steelreed.com/en/interview/web-api/idempotency-key-rest-api/) describe the general flow; payment APIs **must** check the payload because money cannot be undone by caching a response.
 
 | Case | HTTP |
 |---|---|

@@ -51,7 +51,7 @@ Chi tiết timeout khi pool cạn: [connection is not available](https://steelre
 ## 2. Khi nào cần validation?
 
 - Failover, mạng flaky: rút `max-lifetime` tạm (vài phút) hoặc bật `keepalive`.
-- `connectionTestQuery` / JDBC4 `isValid()`: Hikari dùng khi **checkout** nếu connection nằm idle lâu.
+- `connectionTestQuery` / JDBC4 `isValid()`: Hikari dùng khi **checkout** nếu connection đã idle quá 500 ms.
 - Không nhầm với **leak detection**: log khi giữ quá `leakDetectionThreshold`.
 
 ## 3. Phỏng vấn hay đối chiếu?
@@ -64,6 +64,6 @@ Chi tiết timeout khi pool cạn: [connection is not available](https://steelre
 
 ## Câu hỏi nối tiếp
 
-- **PgBouncer transaction mode?** App thấy connection ngắn; `maxLifetime` vẫn cần khớp policy pooler.
+- **PgBouncer transaction mode?** App giữ connection tới PgBouncer, còn PgBouncer cho mượn server connection theo từng transaction. Đặt `maxLifetime` dưới `client_idle_timeout` nếu có bật (mặc định tắt).
 - **Tăng `maxLifetime` lên vài giờ?** Dễ trúng connection chết im sau LB idle timeout.
 - **Bẫy:** "Tăng `maximumPoolSize` hết lỗi connection closed." Pool lớn không sửa socket chết; có thể che leak thật.
