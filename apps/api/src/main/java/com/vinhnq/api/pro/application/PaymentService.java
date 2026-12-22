@@ -340,14 +340,56 @@ public class PaymentService implements PaymentConfirmation {
 
 	/** The first auto-applied voucher usable now by this member for {@code plan}, else null. */
 	private Voucher autoVoucher(Plan plan, long userId, Instant now) {
-		for (String code : AUTO_VOUCHERS) {
-			Optional<Voucher> found = vouchers.findByCode(code)
-				.filter(v -> v.coversPlan(plan) && v.problem(now, vouchers.userRedemptions(code, userId)) == null);
-			if (found.isPresent()) {
-				return found.get();
-			}
+		return autoVouchers(userId, now).stream().filter(v -> v.coversPlan(plan)).findFirst().orElse(null);
+	}
+
+	/** The auto-applied vouchers this member can use now, in {@link #AUTO_VOUCHERS} order. */
+	private List<Voucher> autoVouchers(long userId, Instant now) {
+		return AUTO_VOUCHERS.stream()
+			.flatMap(code -> vouchers.findByCode(code).stream())
+			.filter(v -> v.problem(now, vouchers.userRedemptions(v.code(), userId)) == null)
+			.toList();
+	}
+
+	/** A plan's price with the voucher checkout applies by itself; the code stays out. {@code endsAt} null = no end. */
+	public record AutoDeal(String planCode, int priceVnd, Instant endsAt) {
+
+		public boolean runs(Instant now) {
+			return endsAt == null || now.isBefore(endsAt);
 		}
-		return null;
+
+	}
+
+	/**
+	 * The auto-applied deals as a guest sees them (cached with the price list, ≤ 60 s). Only {@link #AUTO_VOUCHERS}, the
+	 * codes the site itself gives to every buyer: a code handed out privately never shows up here.
+	 */
+	@Cacheable(cacheNames = PLANS_CACHE, key = "'auto-deals'")
+	@Transactional(readOnly = true)
+	public List<AutoDeal> publicAutoDeals() {
+		return autoDeals(0L);
+	}
+
+	/** The auto-applied deals this member would get at checkout (none for a voucher they already used up). */
+	@Transactional(readOnly = true)
+	public List<AutoDeal> autoDeals(long userId) {
+		Instant now = clock.instant();
+		LocalDate today = today();
+		List<Voucher> usable = autoVouchers(userId, now);
+		if (usable.isEmpty()) {
+			return List.of();
+		}
+		List<AutoDeal> deals = new java.util.ArrayList<>();
+		for (PlanOffer offer : offers(false)) {
+			Plan plan = offer.plan();
+			int best = offer.activePromo(today).map(p -> Math.min(p.priceVnd(), plan.priceVnd())).orElse(plan.priceVnd());
+			usable.stream()
+				.filter(v -> v.coversPlan(plan))
+				.findFirst()
+				.filter(v -> v.priceFor(plan.priceVnd()) < best)
+				.ifPresent(v -> deals.add(new AutoDeal(plan.code(), v.priceFor(plan.priceVnd()), v.endsAt())));
+		}
+		return List.copyOf(deals);
 	}
 
 	public LocalDate today() {

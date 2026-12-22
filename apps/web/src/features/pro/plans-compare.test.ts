@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AI_ANSWERS_PER_DAY, compareGroups, MAX_CONTENT } from "./plans-compare";
+import { AI_ANSWERS_PER_DAY } from "./limits";
+import { compareGroups, MAX_CONTENT } from "./plans-compare";
 
 // Thẻ Pro Max ghi số bài thật: đếm lại thư mục nội dung API đang phục vụ và hạn mức AI mặc định của API.
 const RESOURCES = path.resolve(__dirname, "../../../../api/src/main/resources");

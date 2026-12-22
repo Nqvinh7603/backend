@@ -231,10 +231,11 @@ class ProController {
 	/**
 	 * {@code paidThisWeek}: members who paid for Pro in the last 7 days, null below 3 (CheckoutSignals).
 	 * {@code trial}: the free member's daily Pro trial (config), quoted by the guest paywall. {@code combo}: the Pro +
-	 * notebooks combo once notebooks are open to everyone (null otherwise).
+	 * notebooks combo once notebooks are open to everyone (null otherwise). {@code deals}: plans that cost less at checkout
+	 * because the site applies a public voucher by itself, with the end of that price.
 	 */
 	record PlansResponse(List<PlanBody> plans, boolean paymentsEnabled, TrialAllowance trial, ComboBody combo,
-			Integer paidThisWeek, ProofBody proof) {
+			Integer paidThisWeek, ProofBody proof, List<PaymentService.AutoDeal> deals) {
 	}
 
 	/**
@@ -251,11 +252,14 @@ class ProController {
 		// Nhân sự (xem trước) thấy cả gói Max khi Max chưa ra mắt; khách và thành viên dùng danh sách công khai (cache).
 		List<PlanOffer> offers = principal != null && !maxLaunch.launched() && maxLaunch.visibleTo(principal.id())
 				? payments.offers() : payments.publicOffers();
+		Instant now = payments.now();
+		List<PaymentService.AutoDeal> deals = (principal == null ? payments.publicAutoDeals()
+				: payments.autoDeals(principal.id())).stream().filter(d -> d.runs(now)).toList();
 		return noStore(new PlansResponse(offers.stream()
 			.map(o -> planBody(o, lang, today, payments.zone(), payments.launchDiscount(o.plan()).orElse(null), null, null))
 			.toList(), payments.paymentsEnabled(), trials.allowance(),
 				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null), signals.paidThisWeek(),
-				ProofBody.of(proof.stats())));
+				ProofBody.of(proof.stats()), deals));
 	}
 
 	@GetMapping("/status")

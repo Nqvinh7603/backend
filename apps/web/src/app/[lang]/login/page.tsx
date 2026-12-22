@@ -6,6 +6,7 @@ import { AuthScreen, LegalNote, SwitchLink } from "@/features/auth/auth-screen";
 import { LockedNotice } from "@/features/auth/locked-notice";
 import { LoginForm } from "@/features/auth/login-form";
 import { authMode, authModeHref, giftInNext } from "@/features/auth/login-mode";
+import { nextCopy } from "@/features/auth/server/next-copy";
 import { SignupForm } from "@/features/auth/signup-form";
 import { authStrings } from "@/features/auth/strings";
 import { VerifiedNotice } from "@/features/auth/verified-notice";
@@ -38,10 +39,12 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
   const loginPath = localePath(lang, "/login/");
   const hasNext = authMode({ next: query.next }) === "signup";
   const gift = giftInNext(query.next);
+  // Nói đúng thứ khách sắp mở (features/auth/next-intent.ts); đích lạ thì câu chung như cũ. Mã tặng Pro được ưu tiên.
+  const copy = gift ? null : await nextCopy(lang, query.next);
 
   if (mode === "signup") {
     return (
-      <AuthScreen locale={lang} title={gift ? text.signup.giftTitle : text.signup.freeTitle} lead={gift ? text.signup.giftLead(gift) : hasNext ? text.signup.lockedLead : text.signup.lead} note={<LegalNote locale={lang} />}>
+      <AuthScreen locale={lang} title={gift ? text.signup.giftTitle : (copy?.title ?? text.signup.freeTitle)} lead={gift ? text.signup.giftLead(gift) : copy ? copy.lead : hasNext ? text.signup.lockedLead : text.signup.lead} note={<LegalNote locale={lang} />}>
         <p className="mb-5 text-ui text-muted-foreground">
           <SwitchLink text={text.signup.switchText} link={text.signup.switchLink} href={authModeHref(loginPath, "login", query.next)} />
         </p>
@@ -66,7 +69,7 @@ async function LoginByQuery({ lang, searchParams }: { lang: Locale; searchParams
       <Suspense>
         <div className="mb-6 flex flex-col gap-4 empty:hidden">
           <VerifiedNotice message={text.verified} />
-          {!gift && <LockedNotice text={text.locked} />}
+          {!gift && <LockedNotice text={copy?.login ?? text.locked} />}
           <AuthError messages={text.errors} />
         </div>
         <LoginForm locale={lang} />

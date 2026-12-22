@@ -13,6 +13,7 @@ import { DailyChallengeCard, DailyChallengeSkeleton } from "@/features/challenge
 import { TodayBoard } from "@/features/home/today";
 import { StudyingNow } from "@/features/presence/studying-now";
 import { getGroupSummaries, getQuestionDeck, interviewTotal, questionHref } from "@/features/interview/server/catalog";
+import { getQuickTest } from "@/features/level-test/server/quick";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { PostCard } from "@/features/posts/components/post-card";
 import { featuredFirst } from "@/features/content/status";
@@ -42,7 +43,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, labs, questionTotal, groups, deck, notebookFrom] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang), getGroupSummaries(lang), getQuestionDeck(lang), getNotebookFromPrice(lang)]);
+  const [posts, labs, questionTotal, groups, deck, notebookFrom, quickTest] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang), getGroupSummaries(lang), getQuestionDeck(lang), getNotebookFromPrice(lang), getQuickTest(lang)]);
   // "Hôm nay của bạn: 3 câu" (thành viên ít tiến độ): vài câu free mỗi level, chỉ tiêu đề; trình duyệt bỏ câu đã học.
   const planDecks = { junior: pickSessionCards(deck, "junior", 12), mid: pickSessionCards(deck, "mid", 12), senior: pickSessionCards(deck, "senior", 12) };
   const postTitles = Object.fromEntries(posts.map((post) => [post.slug, post.title]));
@@ -65,7 +66,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
             </div>
             <h1 className="mt-3 max-w-[36rem] text-title-sm font-semibold text-balance text-foreground sm:text-title">{text.title}</h1>
             <p className="mt-4 max-w-xl text-lead text-pretty text-muted-foreground">{text.heroLead}</p>
-            <HomeHeroActions locale={lang} />
+            <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
           </div>
           <GradeSheet locale={lang} />
         </div>
