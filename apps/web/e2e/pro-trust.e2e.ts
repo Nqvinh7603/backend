@@ -46,6 +46,8 @@ async function open(page: Page, baseURL: string, { theme, width, weekCredit }: {
       return route.fulfill({
         json: { tier: "MEMBER", bypass: false, entitlement: null, request: null, paymentsEnabled: true, autoConfirm: true, plans: plans(weekCredit), order: order(weekCredit), neverPaid: !weekCredit, proof: { members: 1250, gradedThisWeek: 340, passedThisWeek: 12, paidMembers: 64 } },
       });
+    // The running offer applies its code by itself; the real API always answers with a list of plans.
+    if (p.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: p.split("/").pop(), plans: [] } });
     if (p === "/api/pro/orders") return route.fulfill({ json: request.method() === "GET" ? [] : order(weekCredit) });
     if (p === "/api/funnel/events") {
       events.push(JSON.parse(request.postData() ?? "{}"));

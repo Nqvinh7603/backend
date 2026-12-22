@@ -33,10 +33,11 @@ ${SITE_NAME.vi} (${SITE_HOST}) là site ôn phỏng vấn Java backend do đội
 ## Khi bạn tạo tài khoản
 
 - **Đăng nhập Google:** site nhận từ Google mã định danh tài khoản, email, tên và địa chỉ ảnh đại diện. Site không đọc Gmail, Drive hay danh bạ của bạn.
+- **Đăng nhập GitHub:** site nhận từ GitHub mã định danh tài khoản, tên đăng nhập, tên, ảnh đại diện và email chính đã xác minh. Site không đọc kho code của bạn.
 - **Email và mật khẩu:** site lưu email, họ tên và mật khẩu đã băm bằng bcrypt. Không ai, kể cả người vận hành, đọc được mật khẩu gốc.
-- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ, và lựa chọn của bạn về email (bật hay tắt email bài mới, thời điểm và nơi bạn bật, thời điểm bạn tắt email nhắc học và ưu đãi).
+- Kèm theo tài khoản: thời điểm tạo, lần đăng nhập gần nhất, vai trò, trạng thái (đang dùng hay bị khoá), ngôn ngữ, lựa chọn của bạn về email (bật hay tắt email bài mới, thời điểm và nơi bạn bật, thời điểm bạn tắt email nhắc học và ưu đãi), và nơi bạn biết tới SteelReed (ví dụ threads, google hay link mời).
 
-Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ và gửi những email nói ở dưới. Site không bán, không cho thuê, không chia sẻ dữ liệu của bạn để quảng cáo.
+Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ, gửi những email nói ở dưới và biết kênh nào đưa người học tới site. Site không bán, không cho thuê, không chia sẻ dữ liệu của bạn để quảng cáo.
 
 ## Tiến độ học
 
@@ -63,30 +64,34 @@ Nhật ký tự xoá sau 90 ngày.
 
 ## Cookie và bộ nhớ trình duyệt
 
-Site chỉ dùng cookie cần cho đăng nhập và bảo mật, không dùng cookie quảng cáo.
+Site dùng cookie cho đăng nhập, bảo mật, ghi nhận lời mời và đếm lượt vào theo nguồn. Không có cookie quảng cáo.
 
 | Tên | Để làm gì |
 | --- | --- |
 | \`SESSION\` | Giữ bạn đăng nhập. HttpOnly, nên mã JavaScript không đọc được. Phiên hết hạn sau 30 ngày không dùng. |
 | \`XSRF-TOKEN\` | Chống giả mạo yêu cầu (CSRF) khi bạn gửi form. |
-| \`sob_next\` | Nhớ trang bạn định mở trước khi đi đăng nhập Google, tự hết hạn sau 10 phút. |
+| \`sob_next\` | Nhớ trang bạn định mở trước khi đăng nhập bằng Google hay GitHub, tự hết hạn sau 10 phút (1 ngày khi bạn đăng ký bằng email). |
 | \`sr_onb\` | Ghi nhận bạn vừa xong (hoặc bỏ qua) bước làm quen, để không bị đưa lại bước đó; tự hết hạn sau 1 ngày. |
-| \`sr_mc\` | Chỉ khi bạn tích ô nhận email lúc đăng ký bằng Google: mang lựa chọn đó qua bước Google, tự hết hạn sau 10 phút và bị xoá ngay khi tài khoản được tạo. |
+| \`sr_src\` | Nơi dẫn bạn tới site lần đầu (ví dụ threads, google), để đếm lượt vào theo nguồn và ghi vào tài khoản mới; tự hết hạn sau 30 ngày. |
+| \`sr_land\`, \`sr_ret\` | Để đếm mỗi lượt vào một lần: \`sr_land\` hết hạn sau 10 phút; \`sr_ret\` chỉ có khi bạn mở link trong email của SteelReed, hết hạn sau 1 ngày. |
+| \`sr_rf\`, \`sr_ltby\` | Chỉ khi bạn mở link mời hay link kết quả kiểm tra trình độ của người khác: nhớ mã của người đó để ghi nhận nếu bạn đăng ký; hết hạn sau 30 ngày. |
+| \`sr_rr\` | Mã mời của chính bạn, đặt khi trang của bạn tải link mời, để không tính thưởng khi mời tài khoản khác trên cùng trình duyệt; hết hạn sau 1 năm. |
 | localStorage \`sr-banner-dismissed\` | Banner thông báo trên đầu trang bạn đã đóng, để không hiện lại. |
 | localStorage \`vinhnq-progress\` | Tiến độ học. |
 | localStorage \`book-reading\` | Chương sách đang đọc dở và vị trí cuộn. |
 | localStorage \`sr-reader\` | Mã ngẫu nhiên để một lượt đọc bài chỉ được đếm một lần mỗi ngày. |
 | localStorage \`theme\`, \`sidebar\` | Giao diện sáng hay tối, menu bên đang thu gọn hay mở. |
+| Các khoá localStorage khác | Bảng mời hay gợi ý bạn đã đóng, bài làm dở, bài SQL đã thử, đoạn trò chuyện với Otto. Nằm trên máy bạn. |
 
 Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie kỹ thuật của họ để chống bot.
 
 ## Email
 
 - **Thư về tài khoản:** xác nhận email, đặt lại mật khẩu, lời mời tham gia, một thư chào khi email được xác nhận, và thư báo đã xoá tài khoản.
-- **Thư về gói và đơn hàng:** yêu cầu Pro được duyệt hay bị từ chối, Pro được tặng hay bị thu hồi, Pro sắp hết hạn (7 ngày trước), nhắc đơn chưa thanh toán và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
+- **Thư về gói và đơn hàng:** yêu cầu Pro được duyệt hay bị từ chối, Pro được tặng hay bị thu hồi, Pro sắp hết hạn (7 ngày trước; khoảng 2 ngày với kỳ dưới 4 tuần), nhắc đơn chưa thanh toán và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
 - **Thư nhắc học, tin mới và ưu đãi:** nếu email của bạn đã được xác nhận, SteelReed gửi cho bạn email nhắc học và nhắc lịch ôn, bài viết mới, tính năng mới và ưu đãi Pro, kể cả mã giảm giá. Bạn không cần bật mới nhận được các thư này. Riêng thư báo từng bài mới gửi khi mục đó đang bật ở trang [Tiến độ](/me/).
 - **Tắt bất cứ lúc nào:** mỗi thư nhắc học, tin mới và ưu đãi đều có link huỷ nhận bằng một cú bấm (theo chuẩn RFC 8058, huỷ được ngay trong ứng dụng email), hoặc tắt ở mục Email trên trang [Tiến độ](/me/). Sau khi bạn tắt, SteelReed không gửi các thư này nữa. Thư về tài khoản, gói và đơn hàng ở trên vẫn được gửi.
-- Thư đi qua dịch vụ gửi thư Resend, nên Resend xử lý địa chỉ email của bạn và nội dung thư. Bản sao mỗi thư nằm trong hàng đợi gửi 30 ngày rồi bị xoá.
+- Thư đi qua dịch vụ gửi thư Resend, nên Resend xử lý địa chỉ email của bạn và nội dung thư. Bản sao mỗi thư nằm trong hàng đợi gửi 40 ngày rồi bị xoá.
 
 ## Đóng góp
 
@@ -110,9 +115,9 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 
 ## Máy chủ và bên thứ ba
 
-- Site chạy trên một máy chủ ảo (VPS): Next.js, Spring Boot và cơ sở dữ liệu PostgreSQL. Máy chủ không mở cổng ra Internet, mà nhận truy cập qua Cloudflare Tunnel.
+- Site chạy trên nhiều máy chủ: một máy chạy web và API, cơ sở dữ liệu PostgreSQL ở máy riêng. Code bạn nộp được chạy trên máy khác, trong môi trường cách ly không có mạng. Một máy nữa chạy Redis, chỉ giữ dữ liệu tạm như bộ đếm chống lạm dụng và trận đấu đang diễn ra. Mọi lượt truy cập web đi qua Cloudflare Tunnel.
 - **Cloudflare** đứng trước site (CDN, chống tấn công), nên xử lý địa chỉ IP và thông tin của mọi lượt truy cập theo chính sách của Cloudflare.
-- **Google** xử lý việc đăng nhập Google. Ảnh đại diện Google của bạn được tải thẳng từ máy chủ của Google.
+- **Google** và **GitHub** xử lý việc đăng nhập bằng tài khoản của họ. Ảnh đại diện của bạn được tải thẳng từ máy chủ của bên đó.
 - **Resend** gửi email của site (mục Email ở trên).
 - **SePay** báo cho site khi có tiền chuyển vào tài khoản nhận thanh toán (mục [Pro](#pro) ở trên).
 - **Anthropic** (Claude): khi bạn dùng Phỏng vấn với AI chấm, câu hỏi, đáp án của SteelReed và câu trả lời bạn gõ được gửi tới API của Anthropic để chấm. Site không gửi tên, email hay mã tài khoản của bạn. Câu trả lời và kết quả chấm được lưu trong lịch sử của bạn; bạn tự xoá được từng lượt ở trang Phỏng vấn với AI chấm (xoá tài khoản cũng xoá hết).
@@ -124,7 +129,7 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 - Phiên đăng nhập: hết hạn sau 30 ngày không dùng.
 - Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
 - Mã trong link xác nhận và đặt lại mật khẩu: chỉ lưu dạng băm, xoá 7 ngày sau khi hết hạn.
-- Thư đã gửi: 30 ngày.
+- Thư đã gửi: 40 ngày.
 - Yêu cầu Pro, quyền Pro và Pro Max, sổ tay đã mua: cùng thời gian với tài khoản. Đơn thanh toán: chừng nào còn cần cho kế toán và khiếu nại, tối đa 5 năm; khi tài khoản bị xoá, đơn chỉ còn mã đơn, gói, số tiền, ngày và trạng thái, không còn gắn với bạn.
 - Nhật ký xem đáp án Pro: 90 ngày.
 - Câu hỏi đã đọc khi đăng nhập: 90 ngày.
@@ -136,10 +141,10 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 
 - **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
 - **Sửa:** tắt hay bật lại email nhắc học, tin mới và ưu đãi ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
-- **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
-  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, mã giới thiệu, khoá IDE, sổ tay đã mua, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
+- **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google hay GitHub trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
+  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, lịch sử phỏng vấn với AI chấm, câu đã hỏi Otto, kết quả kiểm tra trình độ, bài Review PR, sự cố và AWS lab đã làm, mã giới thiệu, khoá IDE, sổ tay đã mua, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
   - Thời hạn Pro, Pro Max còn lại (kể cả trọn đời) và sổ tay đã mua bị huỷ, không hoàn tiền. Tạo lại tài khoản cũng không lấy lại được.
-  - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó).
+  - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó), góp ý và báo lỗi bạn đã gửi. Nếu bạn tự điền email vào góp ý, gửi email cho người vận hành để xoá.
   - Bạn nhận một email xác nhận đã xoá. Chủ site và quản trị viên phải được hạ vai trò trước khi tự xoá.
   - Không tự xoá được thì gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}). Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
 - **Từ chối email:** tắt email nhắc học, tin mới và ưu đãi bất cứ lúc nào như ở mục Email.
@@ -169,10 +174,11 @@ ${SITE_NAME.en} (${SITE_HOST}) is a Java backend interview-prep site run by the 
 ## When you create an account
 
 - **Sign in with Google:** the site receives your Google account ID, email, name and profile picture URL. It cannot read your Gmail, Drive or contacts.
+- **Sign in with GitHub:** the site receives your GitHub account ID, username, name, profile picture and verified primary email. It does not read your repositories.
 - **Email and password:** the site stores your email, name and a bcrypt hash of your password. Nobody, the operator included, can read the original password.
-- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language, and your email choices (new-post emails on or off, when and where you turned emails on, and when you turned study and offer emails off).
+- Alongside the account: when it was created, your last sign-in, your role, its status (active or disabled), your language, your email choices (new-post emails on or off, when and where you turned emails on, and when you turned study and offer emails off), and where you found SteelReed (for example threads, google or an invite link).
 
-This data is used only to sign you in, save your progress and send the emails below. It is never sold, rented or shared for advertising.
+This data is used only to sign you in, save your progress, send the emails below and see which channels bring learners to the site. It is never sold, rented or shared for advertising.
 
 ## Learning progress
 
@@ -199,30 +205,34 @@ The log is deleted automatically after 90 days.
 
 ## Cookies and browser storage
 
-The site only uses cookies needed for signing in and security, no advertising cookies.
+The site uses cookies for signing in, security, crediting invites and counting visits by source. There are no advertising cookies.
 
 | Name | What it is for |
 | --- | --- |
 | \`SESSION\` | Keeps you signed in. HttpOnly, so JavaScript cannot read it. The session ends after 30 days without use. |
 | \`XSRF-TOKEN\` | Protects forms against cross-site request forgery (CSRF). |
-| \`sob_next\` | Remembers the page you were opening before signing in with Google; expires after 10 minutes. |
+| \`sob_next\` | Remembers the page you were opening before signing in with Google or GitHub; expires after 10 minutes (1 day when you sign up by email). |
 | \`sr_onb\` | Notes that you just finished (or skipped) the onboarding steps, so you are not sent back to them; expires after 1 day. |
-| \`sr_mc\` | Only when you tick the email box and sign up with Google: carries that choice through the Google step, expires after 10 minutes and is deleted as soon as the account is created. |
+| \`sr_src\` | Where your first visit came from (for example threads, google), to count visits by source and note it on a new account; expires after 30 days. |
+| \`sr_land\`, \`sr_ret\` | Count each visit once: \`sr_land\` expires after 10 minutes; \`sr_ret\` is set only when you open a link in a SteelReed email and expires after 1 day. |
+| \`sr_rf\`, \`sr_ltby\` | Only when you open someone's invite link or level test result link: remember that person's code to credit them if you sign up; expire after 30 days. |
+| \`sr_rr\` | Your own invite code, set when a page loads your invite link, so inviting another account in the same browser earns no reward; expires after 1 year. |
 | localStorage \`sr-banner-dismissed\` | The top-of-page notice you closed, so it does not come back. |
 | localStorage \`vinhnq-progress\` | Learning progress. |
 | localStorage \`book-reading\` | The book chapter you are reading and your scroll position. |
 | localStorage \`sr-reader\` | A random id so a post read counts once per day. |
 | localStorage \`theme\`, \`sidebar\` | Light or dark theme, and whether the side menu is collapsed. |
+| Other localStorage keys | Prompts and tips you closed, unfinished work, SQL attempts and your chat with Otto. Kept on your device. |
 
 Cloudflare, which every request passes through, may set its own technical cookies to fight bots.
 
 ## Email
 
 - **Account emails:** email confirmation, password reset, invitations, one welcome email once your address is confirmed, and a notice when your account is deleted.
-- **Plan and order emails:** your Pro request approved or rejected, Pro gifted or revoked, Pro expiring (7 days before), a reminder of an unpaid order and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
+- **Plan and order emails:** your Pro request approved or rejected, Pro gifted or revoked, Pro expiring (7 days before; about 2 days for periods under 4 weeks), a reminder of an unpaid order and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
 - **Study reminders, news and offers:** if your email address is verified, SteelReed emails you study and review reminders, new posts, new features and Pro offers, discount codes included. You do not have to turn these on to receive them. Only the email announcing a single new post depends on its own switch on the [Progress](/en/me/) page.
 - **Turn them off any time:** every study, news and offer email has a one-click unsubscribe link (RFC 8058, so it works from your mail app), or turn them off under Email on the [Progress](/en/me/) page. After you turn them off, SteelReed sends no more of them. The account, plan and order emails above are still sent.
-- Mail goes out through the email service Resend, so Resend processes your email address and the content of the email. A copy of each email stays in the send queue for 30 days, then is deleted.
+- Mail goes out through the email service Resend, so Resend processes your email address and the content of the email. A copy of each email stays in the send queue for 40 days, then is deleted.
 
 ## Contributions
 
@@ -246,9 +256,9 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 
 ## Hosting and third parties
 
-- The site runs on one virtual private server (VPS): Next.js, Spring Boot and a PostgreSQL database. The server opens no ports to the Internet; traffic reaches it through a Cloudflare Tunnel.
+- The site runs on several servers: one runs the web app and the API, and the PostgreSQL database has its own. Code you submit runs on another machine, in an isolated environment with no network. One more runs Redis, which holds only temporary data such as abuse counters and duels in progress. All web traffic goes through a Cloudflare Tunnel.
 - **Cloudflare** sits in front of the site (CDN, attack protection), so it processes the IP address and request details of every visit under Cloudflare's own policies.
-- **Google** handles Google sign-in. Your Google profile picture loads directly from Google's servers.
+- **Google** and **GitHub** handle sign-in with their accounts. Your profile picture loads directly from their servers.
 - **Resend** sends the site's email (see Email above).
 - **SePay** tells the site when money arrives in the payment account (see [Pro](#pro) above).
 - **Anthropic** (Claude): when you use the AI-graded mock interview, the question, SteelReed's answer and the answer you type are sent to Anthropic's API for grading. The site sends no name, email or account ID. Your answers and their grading are kept in your history; you can delete each interview on the AI-graded mock interview page (deleting your account removes them all).
@@ -260,7 +270,7 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 - Sign-in sessions: end after 30 days without use.
 - Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
 - Codes in confirmation and password-reset links: stored only as hashes, deleted 7 days after they expire.
-- Sent emails: 30 days.
+- Sent emails: 40 days.
 - Pro requests, Pro and Pro Max periods, and notebooks you bought: as long as the account. Payment orders: as long as needed for accounting and disputes, at most 5 years; once the account is deleted an order keeps only its code, plan, amount, dates and status, no longer linked to you.
 - Pro answer view log: 90 days.
 - Questions read while signed in: 90 days.
@@ -272,10 +282,10 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 
 - **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
 - **Correct it:** turn study, news and offer emails off, or back on, on the [Progress](/en/me/) page. To change your name or email, email the operator.
-- **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google within the 10 minutes before. Deletion takes effect at once and cannot be undone:
-  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, your referral code, IDE tokens, notebooks you bought, every sign-in session and the session cookies in the browser you use.
+- **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google or GitHub within the 10 minutes before. Deletion takes effect at once and cannot be undone:
+  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, AI-graded interview history, questions you asked Otto, level test results, Review PR, incident and AWS lab work, your referral code, IDE tokens, notebooks you bought, every sign-in session and the session cookies in the browser you use.
   - Any remaining Pro or Pro Max time (lifetime included) and the notebooks you bought are forfeited, with no refund. Signing up again does not bring them back.
-  - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed).
+  - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed), feedback and bug reports you sent. If you typed your email into a report, email the operator to have it removed.
   - You get one email confirming the deletion. Site owners and admins must be demoted before they can delete themselves.
   - If you cannot do it yourself, email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address. Progress kept in your browser you can clear yourself by clearing the site's data.
 - **Refuse emails:** turn study, news and offer emails off at any time, as described under Email.

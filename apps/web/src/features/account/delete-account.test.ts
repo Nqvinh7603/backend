@@ -43,6 +43,8 @@ describe("self-service account deletion", () => {
       expect(Object.keys(text.errors).sort()).toEqual(["confirmation_mismatch", "other", "rate_limited", "reauth_required", "staff_account", "wrong_password"]);
       // Irreversible and Pro forfeited are said up front, before any button.
       expect(`${text.lead} ${text.proNone} ${text.pro("1/1/2027")}`).toMatch(locale === "vi" ? /Không hoàn tác[\s\S]*huỷ[\s\S]*1\/1\/2027/ : /cannot be undone[\s\S]*forfeited[\s\S]*1\/1\/2027/);
+      // Max time and bought notebooks are lost too, whether or not an end date is shown.
+      for (const line of [text.proNone, text.pro("1/1/2027")]) expect(line).toMatch(locale === "vi" ? /Pro Max[\s\S]*sổ tay/ : /Pro Max[\s\S]*notebooks/);
     }
   });
 

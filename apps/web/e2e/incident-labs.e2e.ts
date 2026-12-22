@@ -73,8 +73,16 @@ async function shoot(page: Page, name: string, width: number, collapsed = false)
 test("Given the owner, When opening the list, Then every lab shows with its severity and the one in progress", async ({ page, baseURL }) => {
   await mock(page, baseURL!);
   await page.goto("/incident-labs/");
-  await expect(page.getByRole("heading", { level: 1, name: "Sự cố production" })).toBeVisible();
-  await expect(page.getByText(lab.title.vi)).toBeVisible();
+  // Từ 11/12/2026 danh sách nằm ở tab Sự cố production của Bài tập; URL cũ chuyển tới đó.
+  await expect(page).toHaveURL(/\/project\/\?tab=incident-labs$/);
+  const list = page.getByRole("region", { name: "Sự cố production" });
+  await expect(list.getByRole("list", { name: "Các sự cố" }).getByRole("listitem")).toHaveCount(slugs.length);
+  for (const slug of slugs) {
+    const item = JSON.parse(fs.readFileSync(path.join(LABS, slug, "lab.json"), "utf8"));
+    const row = list.getByRole("link").filter({ hasText: item.title.vi });
+    await expect(row).toContainText(item.alert.severity);
+    await expect(row).toContainText(slug === SLUG ? "Đang xử lý" : "Chưa trực");
+  }
   await shoot(page, "incident-list", 1600);
   await shoot(page, "incident-list", 390);
 });

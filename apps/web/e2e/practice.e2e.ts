@@ -70,9 +70,9 @@ test("Given the catalog, When filtering by kind and status from the Filters popo
   // Không qua cổng nào: thẻ loại bài dẫn tới mục trên cùng trang.
   await expect(page.getByRole("navigation", { name: "Loại bài tập" }).getByRole("link", { name: "Dự án MiniWallet", exact: true })).toHaveAttribute("href", "#miniwallet");
   await expect(practice.getByText(`Đã xong 1/${slugs.length}`)).toBeVisible();
-  // Từ 13/12/2026 khối "bài tiếp theo" đứng đầu: nút vào bài thấy ngay khi mở trang (1440×900, sidebar mở).
+  // Từ 14/12/2026 bài tiếp theo nằm trong dải đầu trang (HubHero, cùng section với tên trang); trước đó (13/12) là khối riêng đứng đầu: nút vào bài thấy ngay khi mở trang (1440×900, sidebar mở).
   await page.setViewportSize({ width: 1440, height: 900 });
-  const action = page.locator('section[aria-labelledby="hub-next-title"]:visible').getByRole("link", { name: /Làm tiếp|Bắt đầu/ });
+  const action = page.locator('section[aria-labelledby="hub-title"]:visible').getByRole("link", { name: /Làm tiếp|Bắt đầu/ });
   expect((await action.boundingBox())!.y + 40).toBeLessThanOrEqual(900);
 
   const pick = async (...options: string[]) => {
@@ -114,7 +114,7 @@ test("Given a member with one exercise in progress, When opening Bài tập wide
   await mock(page, baseURL!);
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto("/project/");
-  const hero = page.locator('section[aria-labelledby="hub-next-title"]:visible');
+  const hero = page.locator('section[aria-labelledby="hub-title"]:visible');
   await expect(hero).toContainText("Đang làm · Java");
   await expect(hero.getByRole("link", { name: /Làm tiếp/ })).toHaveAttribute("href", "/practice/sua-ai-bigdecimal-equals/");
   const codeCard = page.locator('[data-kind="code"]');
@@ -137,6 +137,9 @@ test("Given a fix-ai exercise, When revealing hints and failing three submission
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Phân trang");
   await expect(page.getByText("AI khẳng định")).toBeVisible();
   await expect(page.getByText(props(SLUG)["aiClaim.vi"])).toBeVisible();
+  // Màn làm bài chia tab (đề / gợi ý và lời giải / các lần chạy): gợi ý không hiện cho tới khi mở tab đó.
+  await expect(page.getByText("Đã mở 0/3")).toBeHidden();
+  await page.getByRole("tab", { name: "Gợi ý & lời giải" }).click();
   await expect(page.getByText("Đã mở 0/3")).toBeVisible();
   await page.getByRole("button", { name: "Xem gợi ý đầu tiên" }).click();
   await expect(page.getByText("Đã mở 1/3")).toBeVisible();

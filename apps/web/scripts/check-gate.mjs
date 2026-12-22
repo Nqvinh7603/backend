@@ -142,9 +142,17 @@ function answerSlugs() {
     .map((file) => file.replace(/\.body$/, ""));
 }
 
+// Trang có Suspense (khung chờ ở <main>) gửi nội dung thật SAU </main>, trong <div hidden id="S:0">…: chỉ đọc <main> thì chỉ
+// thấy khung chờ, không có chữ mẫu nào và mọi phép kiểm lộ của trang đó thành vô nghĩa (22/12/2026). Nên đọc cả hai phần.
+function contentHtml(html) {
+  const main = html.match(/<main[\s\S]*<\/main>/)?.[0];
+  if (!main) return html;
+  const streamed = html.indexOf('<div hidden id="S:');
+  return streamed < 0 ? main : `${main}\n${html.slice(streamed)}`;
+}
+
 function textChunks(html) {
-  const main = html.match(/<main[\s\S]*<\/main>/)?.[0] ?? html;
-  return main
+  return contentHtml(html)
     .replace(/<script[\s\S]*?<\/script>/g, " ")
     .replace(/<style[\s\S]*?<\/style>/g, " ")
     .split(/<[^>]+>/)
@@ -356,10 +364,12 @@ async function main() {
     expect(!res.body.includes(frontmatterLine), `raw markdown served at ${url}`);
   }
   // Chỉ mục câu hỏi của bảng tìm kiếm là công khai nhưng chỉ có tiêu đề + URL, không đáp án.
+  // Câu Pro / Pro Max có thêm cờ pro: true (bảng tìm kiếm hiện ổ khoá). Khoá nào khác, hay pro mang giá trị khác, là sai.
+  const isTitleOnly = ({ title, href, group, pro, ...others }) => [title, href, group].every((value) => typeof value === "string" && value) && (pro === undefined || pro === true) && Object.keys(others).length === 0;
   const questionIndex = await request("/search/questions/");
   try {
     const items = JSON.parse(questionIndex.body);
-    expect(Array.isArray(items) && items.length > 0 && items.every((item) => Object.keys(item).sort().join(",") === "group,href,title"), "search index should hold only title, href, group");
+    expect(Array.isArray(items) && items.length > 0 && items.every((item) => isTitleOnly(item)), "search index should hold only title, href, group (and pro: true on locked questions)");
   } catch {
     fail(`search index /search/questions/ is not JSON (${questionIndex.status})`);
   }
@@ -499,7 +509,14 @@ async function checkContentStatus(publicPages) {
   const question = sampleQuestion();
   const member = sessionCookie(memberSession);
   const admin = sessionCookie(adminSession);
-  const bodyMarkers = (html) => [...new Set(textChunks(html.match(/<div class="prose[\s\S]*?<\/div>/)?.[0] ?? html))].filter((text) => text.length >= 40).slice(0, 6);
+  // Chữ của thân bài: có nguyên văn trong file Markdown gốc (bỏ frontmatter: tiêu đề, mô tả được phép nằm ở danh sách khi
+  // bài chỉ cho thành viên), để không nhầm với tên bài liên quan hay chữ giao diện quanh bài.
+  const bodyMarkers = (html, file) => {
+    const source = fs.readFileSync(path.join(webDir, "../../src/content", file), "utf8");
+    const [, frontmatter = "", body = source] = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/) ?? [];
+    const plain = body.replace(/\s+/g, " ");
+    return [...new Set(textChunks(html))].filter((text) => text.length >= 40 && plain.includes(text) && !frontmatter.includes(text)).slice(0, 6);
+  };
 
   // Chữ mẫu lấy khi cả ba còn công khai.
   const hiddenPage = await request(`/posts/${hidden}/`);
@@ -508,11 +525,12 @@ async function checkContentStatus(publicPages) {
   const questionPage = question ? await request(`/interview/${question.topic}/${question.slug}/`, { headers: sessionCookie(`valid-pro-content-${Date.now()}`) }) : null;
   expect(hiddenPage.status === 200 && membersPage.status === 200, `content: sample posts should start public (${hiddenPage.status}, ${membersPage.status})`);
   const hiddenTitle = hiddenPage.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? hidden;
-  const hiddenMarkers = [...bodyMarkers(hiddenPage.body), hiddenTitle];
-  const membersMarkers = bodyMarkers(membersPage.body);
+  const hiddenMarkers = [...bodyMarkers(hiddenPage.body, `posts/vi/${files[2]}`), hiddenTitle];
+  const membersMarkers = bodyMarkers(membersPage.body, `posts/vi/${files[3]}`);
   const questionTitle = questionPage?.body.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1];
   // Chỉ tiêu đề và đáp án: khung đọc bên cạnh liệt kê cả các câu khác của chủ đề.
-  const questionMarkers = questionPage ? [...bodyMarkers(questionPage.body).slice(0, 4), ...(questionTitle ? [questionTitle] : [])] : [];
+  const questionMarkers = questionPage ? [...bodyMarkers(questionPage.body, `interview/vi/${question.topic}/${question.slug}.md`).slice(0, 4), ...(questionTitle ? [questionTitle] : [])] : [];
+  expect(hiddenMarkers.length >= 3 && membersMarkers.length >= 2 && (!question || questionMarkers.length >= 2), `content: too few body markers (${hiddenMarkers.length}/${membersMarkers.length}/${questionMarkers.length}); the check would be meaningless`);
   console.log(`content: hidden=${hidden} members=${members} question=${question?.slug} (${hiddenMarkers.length}/${membersMarkers.length}/${questionMarkers.length} markers)`);
 
   await setContent([
@@ -697,17 +715,20 @@ function sampleByAccess() {
   const dir = path.join(webDir, "../../src/content/interview/vi");
   const pro = [];
   let free = null;
+  let freeSource = "";
   for (const topic of fs.readdirSync(dir).sort()) {
     if (!fs.statSync(path.join(dir, topic)).isDirectory()) continue;
     const files = fs.readdirSync(path.join(dir, topic)).filter((name) => /^[^_].*\.md$/.test(name)).sort();
     for (const file of files) {
-      const access = fs.readFileSync(path.join(dir, topic, file), "utf8").match(/^access:\s*(\w+)/m)?.[1];
+      const source = fs.readFileSync(path.join(dir, topic, file), "utf8");
+      const access = source.match(/^access:\s*(\w+)/m)?.[1];
+      if (access === "free") freeSource += `${source}\n`;
       const item = { topic, slug: file.replace(/\.md$/, "") };
       if (access === "pro" && pro.filter((entry) => entry.topic === topic).length < 1 && pro.length < 4) pro.push(item);
       if (access === "free" && !free) free = item;
     }
   }
-  return { pro, free };
+  return { pro, free, freeSource };
 }
 
 async function checkProContent(publicText) {
@@ -716,7 +737,7 @@ async function checkProContent(publicText) {
   const member = sessionCookie(memberSession);
   const pro = sessionCookie(args["pro-session"] ?? `valid-pro-${Date.now()}`);
   const limited = sessionCookie(`valid-limit-${Date.now()}`);
-  const { pro: samples, free } = sampleByAccess();
+  const { pro: samples, free, freeSource } = sampleByAccess();
   expect(samples.length >= 2 && free, `pro: need sample pro and free questions (got ${samples.length} pro, free=${Boolean(free)})`);
   const proseMarkers = (html) => [...new Set([...html.matchAll(/<div class="prose[^"]*"[^>]*>([\s\S]*?)<\/div>/g)].flatMap((match) => textChunks(match[1])))].filter((text) => text.length >= 32 && !publicText.includes(text));
   const jsonMarkers = (body) => {
@@ -739,7 +760,8 @@ async function checkProContent(publicText) {
     expect(/no-store/.test(String(full.headers["cache-control"])), `pro: ${page} must be no-store for Pro`);
     const json = await request(`/interview/answers/${item.topic}/${item.slug}/`, { headers: pro, follow: 0 });
     expect(json.status === 200 && /json/.test(String(json.headers["content-type"])), `pro: Pro should get the answer JSON of ${item.slug}, got ${json.status}`);
-    const markers = [...new Set([...proseMarkers(full.body), ...jsonMarkers(json.body)])].slice(0, 10);
+    // Bỏ chữ mà một câu free cũng có (đề mục dùng chung như "2. Câu trả lời mẫu với MiniWallet"): thành viên được đọc chữ đó.
+    const markers = [...new Set([...proseMarkers(full.body), ...jsonMarkers(json.body)])].filter((text) => !freeSource.includes(text)).slice(0, 10);
     expect(markers.length >= 2, `pro: too few answer markers on ${page} (${markers.length})`);
     markersOf.set(item, markers);
   }
