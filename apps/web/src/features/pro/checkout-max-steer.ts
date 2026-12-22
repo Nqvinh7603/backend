@@ -1,12 +1,11 @@
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { isOpenOrder, proEndAfter } from "./checkout-flow";
-import { creditBreakdown } from "./max";
 import { pickMaxUpgrade, type MaxUpgrade } from "./max-upgrade";
 import { formatVnd, isLifetime, isMaxPlan, type ProPlan, type ProStatus } from "./types";
 
 // Người đang có Pro trả phí còn dài mở /me/pro (21/12/2026, chủ dự án): không chặn gia hạn (Pro cộng nối tiếp), nhưng mời
-// Pro Max trước. Max trừ phần Pro trả phí còn lại vào giá (server tính credit, xem max-upgrade.ts) và mở câu chỉ có ở Max.
+// Pro Max trước. Pro còn lại tạm dừng khi Max chạy, không trừ vào giá (22/12/2026, xem max-upgrade.ts).
 // primary: chưa có đơn, không đến từ link ?plan= gói Pro: Max là lựa chọn chính, gói Pro nằm dưới làm "Gia hạn Pro".
 // secondary: link ?plan=PRO_* (email nhắc) hoặc đơn Pro đang chờ trả: giữ đúng gói đó, Max chỉ là một thẻ gọn bên trên.
 // Pro tặng / cấp tay / dùng thử, Pro trọn đời, Max đang chạy, còn ≤ 30 ngày, quản trị: không mời (trang như cũ).
@@ -57,32 +56,23 @@ export function renewalEnd(currentEnd: string | null | undefined, now: number, p
   return proEndAfter(currentEnd, now, plan.months, plan.days ?? 0);
 }
 
-// Số phải trả cho gói Max mời: tính lại theo giá đang hiện (có thể đã áp mã) bằng đúng luật credit của trang, không có thì
-// lấy số server trả.
-export function steerPay(upgrade: MaxUpgrade, price: number) {
-  return creditBreakdown(upgrade.plan.credit, price)?.pay ?? upgrade.credit.payVnd;
-}
-
+// maxQuestions: số câu chỉ có ở Max để mời; người mua sớm đã đọc được các câu này nên trang truyền 0.
 const copy = {
   vi: {
-    title: (months: number, pay: string) => `Lên Pro Max ${months} tháng, trả ${pay}`,
-    why: (until: string, extra: number) => `Bạn còn Pro tới ${until}. Lên Pro Max: phần Pro còn lại được trừ vào giá, mở thêm ${extra > 0 ? `${extra} câu thực chiến senior, ` : ""}Review PR và lab sự cố.`,
+    title: (months: number, pay: string) => `Lên Pro Max ${months} tháng, ${pay}`,
+    why: (until: string, extra: number) => `Bạn còn Pro tới ${until}. Lên Pro Max: phần Pro còn lại tạm dừng, chạy tiếp khi Max hết; mở thêm ${extra > 0 ? `${extra} câu thực chiến senior, ` : ""}Review PR và lab sự cố.`,
     action: "Lên Pro Max",
     switchAction: "Đổi sang Pro Max",
-    compact: (months: number, pay: string) => `Hoặc lên Pro Max ${months} tháng, trả ${pay}.`,
+    compact: (months: number, pay: string) => `Hoặc lên Pro Max ${months} tháng, ${pay}.`,
     renewal: (until: string) => `Gia hạn Pro (cộng nối tiếp sau ${until})`,
-    pickHint: "Chọn Pro Max hoặc một gói gia hạn ở trên rồi tạo mã QR.",
-    create: "Tạo mã QR",
   },
   en: {
-    title: (months: number, pay: string) => `Move up to Pro Max for ${months} months, pay ${pay}`,
-    why: (until: string, extra: number) => `You have Pro until ${until}. With Pro Max the rest of your Pro comes off the price, and you also get ${extra > 0 ? `${extra} hands-on senior questions, ` : ""}Review PR and incident labs.`,
+    title: (months: number, pay: string) => `Move up to Pro Max for ${months} months, ${pay}`,
+    why: (until: string, extra: number) => `You have Pro until ${until}. With Pro Max the rest of your Pro pauses and resumes when Max ends, and you also get ${extra > 0 ? `${extra} hands-on senior questions, ` : ""}Review PR and incident labs.`,
     action: "Move up to Pro Max",
     switchAction: "Switch to Pro Max",
-    compact: (months: number, pay: string) => `Or move up to Pro Max for ${months} months, pay ${pay}.`,
+    compact: (months: number, pay: string) => `Or move up to Pro Max for ${months} months, ${pay}.`,
     renewal: (until: string) => `Renew Pro (added after ${until})`,
-    pickHint: "Pick Pro Max or a renewal plan above, then create the QR.",
-    create: "Create the QR",
   },
 };
 
@@ -97,7 +87,5 @@ export function maxSteerCopy(locale: Locale, steer: MaxSteer, pay: number, maxQu
     action: text.action,
     switchAction: text.switchAction,
     renewal: text.renewal(until),
-    pickHint: text.pickHint,
-    create: text.create,
   };
 }
