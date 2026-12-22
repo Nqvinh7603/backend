@@ -123,6 +123,9 @@ class ReviewReminderTest extends IntegrationTestSupport {
 	void givenThreeRemindersWithoutStudying_whenTheFourthIsDue_thenTheyStop_andStudyingStartsThemAgain() {
 		AppUser member = learner("vi");
 		progress(member, DUE);
+		// Last studied before the first reminder, whatever the wall clock says (progress() stamps the real time).
+		jdbc.update("update user_progress set updated_at = ? where user_id = ?",
+				java.sql.Timestamp.from(now.minus(Duration.ofHours(1))), member.id());
 		for (int day = 0; day < 5; day++) {
 			reminders.run(now.plus(Duration.ofDays(day)));
 		}
