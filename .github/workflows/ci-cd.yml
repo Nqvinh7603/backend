@@ -4,7 +4,7 @@ name: CI/CD
 # - PR đổi file mà site này đọc: kiểm bài viết (check:posts), build, kiểm link. Đây vẫn là chỗ duy nhất kiểm hai thứ đó.
 # - Deploy: mỗi tuần một lần (hoặc bấm Run workflow), không phải mỗi lần merge: không ai đọc bản lưu theo giờ, mà mỗi lần tốn
 #   phút máy GitHub.
-# Chạy ở ubuntu-slim (1 vCPU, 5 GB, giá 1/3): việc nhẹ. PR (kể cả từ fork) không bao giờ được chạy trên máy tự host.
+# Chạy ở máy arm64 (rẻ hơn 1/6, dưới 1 phút; ubuntu-slim 1 vCPU mất hơn 2 phút, không rẻ hơn). PR (kể cả từ fork) không bao giờ được chạy trên máy tự host.
 on:
   pull_request:
     paths: ["src/**", "public/**", "scripts/**", "package.json", "package-lock.json", "astro.config.mjs", "tsconfig.json", "wrangler.jsonc", ".github/workflows/ci-cd.yml"]
@@ -22,8 +22,8 @@ concurrency:
 
 jobs:
   build-deploy:
-    runs-on: ubuntu-slim
-    timeout-minutes: 14
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
