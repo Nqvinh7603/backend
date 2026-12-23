@@ -85,6 +85,10 @@ x-api: &api
     MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
     MAIL_BULK_DAILY_CAP: ${MAIL_BULK_DAILY_CAP:-60} # Resend miễn phí 100 mail/ngày gồm cả mail giao dịch
     MAIL_STUDY_RESERVE: ${MAIL_STUDY_RESERVE:-15} # phần của hạn mức trên để dành cho mail 3 câu hôm nay và nhắc ôn
+    # Hạn mức của dịch vụ gửi thư đang dùng (mặc định: Resend miễn phí). Đổi sang Amazon SES thì đặt cao hơn trong .env.
+    MAIL_PROVIDER_DAILY_LIMIT: ${MAIL_PROVIDER_DAILY_LIMIT:-100}
+    MAIL_PROVIDER_MONTHLY_LIMIT: ${MAIL_PROVIDER_MONTHLY_LIMIT:-3000}
+    MAIL_PROVIDER_HEADROOM: ${MAIL_PROVIDER_HEADROOM:-20} # số mail mỗi ngày chỉ dành cho tài khoản và thanh toán
     COOKIE_SECURE: "true"
     CONTENT_TOKEN: ${CONTENT_TOKEN:-}
     # Khoá HMAC của tên ẩn danh trên bảng xếp hạng; trống = suy từ CONTENT_TOKEN. Đổi khoá là đổi mọi tên ẩn danh.
