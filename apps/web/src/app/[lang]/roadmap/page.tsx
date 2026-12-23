@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { getStudyTopics, questionHref } from "@/features/interview/server/catalog";
 import { buildStudySteps, STAGE_INTERVIEW_TOPICS, type StudyStage } from "@/features/interview/study-path";
 import { coverTheme } from "@/features/posts/covers";
@@ -23,13 +22,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/roadmap">)
 export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const text = roadmapStrings(lang);
-  return (
-    <PageBody>
-      <PageHeader title={text.title} lead={text.lead} />
-      <RoadmapView locale={lang} stages={await studyPath(lang)} />
-    </PageBody>
-  );
+  return <RoadmapView locale={lang} stages={await studyPath(lang)} />;
 }
 
 async function studyPath(locale: Locale): Promise<StudyStage[]> {

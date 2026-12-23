@@ -8,14 +8,15 @@ export function StagePage({ children, className }: { children: ReactNode; classN
   return <div className={cn("ps", className)}>{children}</div>;
 }
 
-// aside có thì chia hai cột từ 860px; không có thì một cột (trang tự xếp).
-export function PageStage({ labelledBy, aside, children, className }: { labelledBy: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+// below: hàng thứ hai chạy hết bề ngang, vẫn trên mảng navy. aside có thì chia hai cột từ 860px; không có thì một cột (trang tự xếp).
+export function PageStage({ labelledBy, aside, below, children, className }: { labelledBy: string; aside?: ReactNode; below?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section aria-labelledby={labelledBy} className={cn("ps-stage", className)}>
       <div className="ps-in" data-split={aside ? true : undefined}>
         <div className="ps-lead">{children}</div>
         {aside}
       </div>
+      {below && <div className="ps-wide">{below}</div>}
     </section>
   );
 }
