@@ -26,6 +26,7 @@ export function isPaidNow(sawOpenOrder: boolean, status: Pick<ProStatus, "order"
 // cùng gói thì trả lại đơn cũ (idempotent). Chờ mã (08/12/2026): trước đây trang tạo đơn giá thường rồi vài trăm mili giây
 // sau thay bằng đơn có mã, mỗi lượt vào từ link Threads để lại một đơn "Đã huỷ" (replaced) trong bảng quản trị.
 // Pro trọn đời: không mua thêm gói Pro, nhưng gói Max (chạy trên Pro) vẫn tự tạo đơn như thường.
+// Khoá học cũng vậy, khi link ?plan= gọi đúng khoá học.
 // Đang có Pro (hay Max) còn hạn, vào không có link ?plan=: không tự tạo đơn (11/12/2026: trả xong 39k, trang tải lại tự tạo
 // thêm đơn giá thường, bảng quản trị đầy đơn "chưa trả" ảo). Trang hiện gói đang chọn, hạn mới và nút tạo mã (payView
 // "ready"); trước 22/12/2026 chỗ đó là khung chờ mãi không xong. Gói nào đang chọn cũng vậy, kể cả Max.
@@ -52,7 +53,7 @@ export function payView({ hasOpenOrder, isExpired, willAutoCreate, hasTried, isB
 
 export function shouldAutoCreate(status: Pick<ProStatus, "paymentsEnabled" | "bypass" | "lifetime" | "order" | "plans"> & Partial<Pick<ProStatus, "entitlement">>, plan: string | undefined, isVoucherPending = false, requested = false, now = Date.now(), fromGift = false) {
   const picked = status.plans.find((item) => item.code === plan);
-  return !isVoucherPending && !needsManualCreate(status, requested, now, fromGift) && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX") && !isOpenOrder(status.order) && !!picked;
+  return !isVoucherPending && !needsManualCreate(status, requested, now, fromGift) && status.paymentsEnabled && !status.bypass && (status.lifetime !== true || picked?.tier === "MAX" || (requested && !!picked?.course)) && !isOpenOrder(status.order) && !!picked;
 }
 
 // Mã giảm giá hợp lệ thì đổi giá đơn đang chờ chuyển (API thay đơn). Chưa có đơn mở thì không tạo ở đây: lần tạo tự động

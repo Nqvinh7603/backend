@@ -40,10 +40,12 @@ export function maxSteer({ status, now, requested }: Input): MaxSteer | null {
   if (!upgrade) return null;
   const order = status.order;
   if (isOpenOrder(order)) {
-    // Đã báo chuyển khoản thì không chen vào; đơn Max thì đã chọn Max rồi.
-    if (order.status !== "PENDING" || order.tier === "MAX") return null;
+    // Đã báo chuyển khoản thì không chen vào; đơn Max thì đã chọn Max rồi, đơn khoá học là món khác.
+    if (order.status !== "PENDING" || order.tier === "MAX" || order.tier === "COURSE") return null;
     return { mode: "secondary", upgrade, until };
   }
+  // Đến để mua khoá học: không chen lời mời Max vào.
+  if (requested && requested === status.course?.code) return null;
   const linked = requested ? status.plans.find((plan) => plan.code === requested) : undefined;
   if (linked) return isMaxPlan(linked) ? null : { mode: "secondary", upgrade, until };
   return { mode: "primary", upgrade, until };

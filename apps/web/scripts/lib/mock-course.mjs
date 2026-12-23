@@ -1,0 +1,67 @@
+// Khoá học giả cho e2e (mock-session-api.mjs). Chữ ở đây là chữ giả, không phải nội dung khoá học thật: repo công khai.
+// Phiên: "valid-course-member-…" thấy khoá học, chưa mua; "valid-course-buyer-…" đã mua; "valid-course-max-…" mở theo Max;
+// "valid-course-staff-…" quản trị nội dung (thấy cả chương nháp). Phiên khác không có cờ. Khách: khi MOCK_COURSE_LAUNCHED=1.
+import { diagramKey } from "../../src/features/posts/diagram-key.ts";
+
+const DIAGRAM = "flowchart LR\n  A[Mẫu A] --> B[Mẫu B]";
+const SVG = '<svg role="img" aria-label="Mẫu A, Mẫu B" style="--dg-w:320px" viewBox="0 0 320 80" xmlns="http://www.w3.org/2000/svg"><g class="node"><rect x="8" y="16" width="110" height="48" fill="var(--dg-node,#eaf0fd)" stroke="var(--dg-border,#1e40af)"></rect><text x="63" y="45" text-anchor="middle" font-size="15" fill="var(--dg-text,#131a2b)">Mẫu A</text></g><path d="M118 40H202" stroke="var(--dg-line,#576074)"></path><g class="node"><rect x="202" y="16" width="110" height="48" fill="var(--dg-node,#eaf0fd)" stroke="var(--dg-border,#1e40af)"></rect><text x="257" y="45" text-anchor="middle" font-size="15" fill="var(--dg-text,#131a2b)">Mẫu B</text></g></svg>';
+
+export const PAID_TEXT = "CHU-TRA-PHI-MAU";
+const body = (n) => `Đoạn mở đầu mẫu của chương ${n}. ${n > 1 ? PAID_TEXT : ""}
+
+\`\`\`mermaid
+${DIAGRAM}
+\`\`\`
+
+## 1. Mục mẫu
+
+${"Câu mẫu để trang có độ dài như thật, không phải chữ của khoá học. ".repeat(6)}
+
+\`\`\`java title="Mau.java"
+public record Mau(long id, String ten) {
+    static Mau of(long id) { return new Mau(id, "một dòng code mẫu rất dài để kiểm việc cuộn ngang trong khung code"); }
+}
+\`\`\`
+
+| Request | Trả về |
+| --- | --- |
+| \`POST /mau\` với \`{"ten": "a"}\` | \`201\` và một header \`Location: /mau/{id}\` |
+| \`GET /mau/abc\` | \`400\` |
+
+<script>window.__injected = true</script>
+
+[link lạ](javascript:window.__injected=true)
+
+## 2. Mục mẫu thứ hai
+
+${"Thêm một đoạn mẫu nữa cho đủ cao. ".repeat(12)}
+
+::::deep[Đáp án]
+Phần gập mẫu.
+::::
+`;
+
+const TITLES = ["Chương mẫu một", "Chương mẫu hai có tên dài hơn hẳn để kiểm việc xuống dòng ở màn hẹp", "Chương mẫu ba", "Chương nháp mẫu"];
+const files = [
+  { kind: "starter", name: "mau-start.zip", size: 21_400 },
+  { kind: "solution", name: "mau-solution.zip", size: 1_340_000 },
+];
+
+export function mockCourse(url, session) {
+  const role = /^valid-course-([a-z]+)/.exec(session ?? "")?.[1] ?? null;
+  const isVisible = role !== null || (!session && process.env.MOCK_COURSE_LAUNCHED === "1");
+  const match = /^\/api\/courses\/ewallet(?:\/chapters\/(\d+))?$/.exec(url.pathname);
+  if (!match) return null;
+  if (!isVisible) return { status: 404, body: { error: "not_found" } };
+  const isStaff = role === "staff";
+  const full = ["buyer", "max", "staff"].includes(role);
+  const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);
+  if (!match[1]) {
+    const access = { full, owned: role === "buyer", maxUntil: role === "max" ? "2027-03-14T17:00:00Z" : null, maxFrom: null, staff: isStaff };
+    return { status: 200, body: { slug: "ewallet", title: "Khoá học mẫu", plan: "COURSE_EWALLET", priceVnd: 99_000, listPriceVnd: 149_000, plannedChapters: 14, chapters, access } };
+  }
+  const chapter = chapters.find((item) => item.number === Number(match[1]));
+  if (!chapter) return { status: 404, body: { error: "not_found" } };
+  if (!chapter.readable) return { status: 403, body: { error: "course_required" } };
+  return { status: 200, body: { ...chapter, body: body(chapter.number), diagrams: { [diagramKey(DIAGRAM)]: SVG } } };
+}

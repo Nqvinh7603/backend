@@ -124,7 +124,11 @@ const HOLD_NOTES = {
   },
 } satisfies Record<Locale, Record<string, (value: string) => string>>;
 
+// Người này đã có khoá học: trả thừa một lần, cần hoàn tiền (API không cho ghép vào đơn).
+const COURSE_OWNED: Record<Locale, string> = { vi: "Đã có khoá học này (trả lần hai, cần hoàn tiền)", en: "Already owns this course (paid twice, refund it)" };
+
 export function transferReason(reason: BankTransferReason, locale: Locale, note?: string | null) {
+  if (note === "COURSE_OWNED") return COURSE_OWNED[locale];
   const held = /^(VOUCHER_USED|CREDIT_USED|LATE):(.+)$/.exec(note ?? "");
   return held ? HOLD_NOTES[locale][held[1] as keyof (typeof HOLD_NOTES)["vi"]](held[2]) : TRANSFER_REASONS[locale][reason];
 }

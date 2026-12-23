@@ -17,6 +17,8 @@ export default defineConfig({
       command: `node scripts/mock-session-api.mjs ${mockPort}`,
       url: `http://127.0.0.1:${mockPort}/__mock/up`,
       reuseExistingServer: true,
+      // Khách xem được khoá học giả (e2e/course.e2e.ts).
+      env: { MOCK_COURSE_LAUNCHED: "1" },
     },
     {
       command: `npx next dev -p ${port}`,

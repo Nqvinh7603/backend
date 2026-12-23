@@ -21,8 +21,11 @@
 //   POST /api/internal/pro/post-reads  đọc đủ bài Pro: Pro / admin 200; "valid-trial-…" có 3 lượt đọc thử / ngày (mỗi bài
 //                                 một lần, peek không trừ lượt), bài pro_only luôn 403; thành viên khác 403 pro_required
 //   GET  /__mock/post-reads       các lượt đọc thử đã trừ (check-gate kiểm prefetch / RSC không trừ lượt)
+//   GET  /api/courses/ewallet[/chapters/<n>]  khoá học giả theo phiên "valid-course-…" (scripts/lib/mock-course.mjs)
+//   GET  /api/features/launched   chỉ khi MOCK_COURSE_LAUNCHED=1: khoá học đã ra mắt cho Mọi người
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
+import { mockCourse } from "./lib/mock-course.mjs";
 
 const landings = [];
 
@@ -120,7 +123,16 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(401, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"unauthenticated"}');
       return;
     }
-    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true, incidentLabs: true } : {}) }));
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true, incidentLabs: true } : {}), ...(session.startsWith("valid-course-") ? { course: true } : {}) }));
+    return;
+  }
+  const course = mockCourse(url, session);
+  if (course) {
+    response.writeHead(course.status, { "Content-Type": "application/json", "Cache-Control": "private, no-store" }).end(JSON.stringify(course.body));
+    return;
+  }
+  if (url.pathname === "/api/features/launched" && process.env.MOCK_COURSE_LAUNCHED === "1") {
+    response.writeHead(200, { "Content-Type": "application/json" }).end('{"everyone":["course"],"members":[]}');
     return;
   }
   if (url.pathname === "/api/internal/pro/views" && request.method === "POST") {

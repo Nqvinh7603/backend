@@ -77,6 +77,7 @@ const strings = {
     // Sổ tay bán lẻ (đơn tier NOTEBOOK): mua một lần, không có thời hạn.
     notebookTier: "Sổ tay (vĩnh viễn)",
     // Combo (đơn tier COMBO): Pro theo tháng + trọn bộ sổ tay trong một đơn.
+    courseTier: "Khoá học, giữ mãi",
     comboTier: (months: number) => `Combo: Pro ${months} tháng + 7 sổ tay`,
     tierField: "Gói",
     tierPro: "Pro",
@@ -216,6 +217,7 @@ const strings = {
     maxTier: "MAX",
     creditOff: (amount: string) => `Pro credit −${amount}`,
     notebookTier: "Notebook (lifetime)",
+    courseTier: "Course, kept for good",
     comboTier: (months: number) => `Combo: Pro ${months} months + 7 notebooks`,
     tierField: "Plan",
     tierPro: "Pro",

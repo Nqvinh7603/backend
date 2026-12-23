@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CourseBlock } from "@/features/course/pro-block";
+import { getPublicCourse } from "@/features/course/server/api";
 import { groupLook } from "@/features/interview/group-look";
 import { getSiteBanners } from "@/features/banner/server";
 import { bannerOffers } from "@/features/pro/banner-offer";
@@ -28,7 +30,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/pro">): Pr
 export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const [deck, pricing, proof, notebookFrom, banners] = await Promise.all([getQuestionDeck(lang), getPublicPricing(lang), getPublicProof(lang), getNotebookFromPrice(lang), getSiteBanners()]);
+  const [deck, pricing, proof, notebookFrom, banners, course] = await Promise.all([getQuestionDeck(lang), getPublicPricing(lang), getPublicProof(lang), getNotebookFromPrice(lang), getSiteBanners(), getPublicCourse("ewallet")]);
   const free = freeQuestionCount(deck);
   // Câu chỉ có ở Pro Max (21/12/2026): Pro ghi đúng số câu Pro mở, Max ghi phần thêm.
   const max = deck.filter((card) => card.max).length;
@@ -44,7 +46,7 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
     }
   }
   return (
-    <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} offers={bannerOffers(banners)} proof={proof} samples={samples} notebooks={<NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} />}>
+    <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} offers={bannerOffers(banners)} proof={proof} samples={samples} notebooks={<><NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} /><CourseBlock locale={lang} launched={course !== null} priceVnd={course?.priceVnd ?? null} /></>}>
       <ProReferralLine locale={lang} />
     </PlansCompare>
   );
