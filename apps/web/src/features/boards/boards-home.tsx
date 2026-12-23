@@ -4,6 +4,7 @@ import { AlarmClock, CalendarClock, Clock, FileJson, LayoutGrid, Plus, Search, S
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { boardsApi } from "./api";
 import { failToast, InlineConfirm, Swatches } from "./bits";
-import { BOARD_COLORS, swatchStyle, tileStyle } from "./colors";
+import { BOARD_COLORS, boardCover, tileStyle } from "./colors";
 import { fold, todayIso } from "./filter";
 import { ImportDialog } from "./import-dialog";
 import { dayMonth, dueText, dueTone, openedText, type DueTone } from "./overview";
@@ -20,6 +21,9 @@ import { cardHref, SearchHits, useCardSearch } from "./search-dialog";
 import { boardStrings, type BoardStrings } from "./strings";
 import type { BoardSummary, DueCard } from "./types";
 import { LIMITS } from "./types";
+import "./boards-home.css";
+
+type BoardTemplate = "blank" | "study-6w";
 
 // Trang /me/boards: Sắp đến hạn (4 thẻ gần hạn nhất của mọi bảng), Tất cả bảng (gắn sao lên đầu; mỗi ô có số thẻ,
 // x/y xong, quá hạn hoặc hạn gần nhất, lần mở gần nhất), Bảng đã đóng; ô tìm lọc bảng theo tên và
@@ -30,7 +34,8 @@ export function BoardsHome({ locale }: { locale: Locale }) {
   const [boards, setBoards] = useState<BoardSummary[] | null>(null);
   const [due, setDue] = useState<DueCard[] | null>(null);
   const [query, setQuery] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
+  // Mẫu đang chọn khi mở hộp tạo bảng; null là đang đóng.
+  const [creating, setCreating] = useState<BoardTemplate | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const hits = useCardSearch(query);
 
@@ -60,11 +65,16 @@ export function BoardsHome({ locale }: { locale: Locale }) {
 
   if (!boards)
     return (
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-busy="true">
-        {[0, 1, 2, 3].map((index) => (
-          <Skeleton key={index} className="h-24" />
-        ))}
-      </div>
+      <StagePage>
+        <BoardsStage key="wait" t={t} left={null} count={0} overdue={0} aside={<div className="bh-aside" />} />
+        <StageBody>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+            {[0, 1, 2].map((index) => (
+              <Skeleton key={index} className="h-60" />
+            ))}
+          </div>
+        </StageBody>
+      </StagePage>
     );
 
   const open = boards.filter((board) => !board.archived);
@@ -76,70 +86,123 @@ export function BoardsHome({ locale }: { locale: Locale }) {
   const today = todayIso();
   const full = boards.length >= LIMITS.boards;
 
+  const left = open.reduce((sum, board) => sum + board.cardCount - board.doneCount, 0);
+  const overdue = open.reduce((sum, board) => sum + board.overdueCount, 0);
+
   return (
-    <div className="grid gap-8">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchBoards} aria-label={t.searchBoards} className="pl-9" />
-        </div>
-        <Button type="button" onClick={() => setCreateOpen(true)} disabled={full}>
-          <Plus />
+    <StagePage>
+      <BoardsStage key="boards" t={t} left={left} count={open.length} overdue={overdue} aside={open.length > 0 ? <DueStrip cards={due} today={today} locale={locale} t={t} /> : <EmptyBoard />}>
+        <button type="button" className="ps-action disabled:opacity-50" onClick={() => setCreating("blank")} disabled={full}>
+          <Plus className="size-5" aria-hidden="true" />
           {t.createBoard}
-        </Button>
-        <Button type="button" variant="outline" onClick={() => setImportOpen(true)} disabled={full}>
+        </button>
+        <Button type="button" variant="ghost" size="lg" className="h-12" onClick={() => setImportOpen(true)} disabled={full}>
           <FileJson />
           {t.importJson}
         </Button>
-        <span className="text-meta text-muted-foreground tabular-nums">{t.remaining(boards.length, LIMITS.boards)}</span>
-      </div>
+      </BoardsStage>
+      <StageBody className="grid gap-8">
+        {boards.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t.searchBoards} aria-label={t.searchBoards} className="pl-9" />
+            </div>
+            <span className="text-meta text-muted-foreground tabular-nums">{t.remaining(boards.length, LIMITS.boards)}</span>
+          </div>
+        )}
 
-      {hits && (
-        <section className="grid gap-2" aria-label={t.cardsFound}>
-          <h2 className="text-label text-muted-foreground">{t.cardsFound}</h2>
-          <SearchHits hits={hits} locale={locale} t={t} />
-        </section>
-      )}
+        {hits && (
+          <section className="grid gap-2" aria-label={t.cardsFound}>
+            <h2 className="text-label text-muted-foreground">{t.cardsFound}</h2>
+            <SearchHits hits={hits} locale={locale} t={t} />
+          </section>
+        )}
 
-      {open.length === 0 && !q && <p className="text-lead text-muted-foreground">{t.noBoards}</p>}
-      {q && shown.length === 0 && <p className="text-ui text-muted-foreground">{t.noMatch}</p>}
-
-      {open.length > 0 && !q && <DueStrip cards={due} today={today} locale={locale} t={t} />}
-      {shown.length > 0 && (
-        <Section icon={<LayoutGrid className="size-4" />} title={t.all} boards={ordered} today={today} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })}>
-          {!q && !full && (
-            <li>
-              <button type="button" className="flex h-full min-h-28 w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-border-strong text-ui text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground" onClick={() => setCreateOpen(true)}>
-                <Plus className="size-4" aria-hidden="true" />
-                {t.createBoard}
-              </button>
-            </li>
-          )}
-        </Section>
-      )}
-
-      {closed.length > 0 && (
-        <details className="group">
-          <summary className="cursor-pointer text-label text-muted-foreground">
-            {t.closed} ({closed.length})
-          </summary>
-          <ul className="mt-3 grid gap-2">
-            {closed.map((board) => (
-              <li key={board.id} className="flex flex-wrap items-center gap-3 border border-border bg-card p-3">
-                <span className="size-6 shrink-0 rounded-[6px]" style={tileStyle(board.color)} aria-hidden="true" />
-                <span className="min-w-0 flex-1 truncate text-ui font-semibold">{board.title}</span>
-                <Button type="button" variant="secondary" size="sm" onClick={() => update(board, { archived: false })}>
-                  {t.reopen}
-                </Button>
-                <InlineConfirm label={t.deleteBoard} question={t.deleteBoardConfirm} confirmLabel={t.confirmDelete} cancelLabel={t.cancel} onConfirm={() => remove(board)} />
+        {boards.length === 0 && (
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {([["study-6w", "blue"], ["blank", "teal"]] as const).map(([template, color]) => (
+              <li key={template}>
+                <button type="button" className="bh-start" style={boardCover(color)} onClick={() => setCreating(template)}>
+                  <span className="text-title-sm">{t.templates[template]}</span>
+                  <span className="max-w-md text-lead">{t.templateHint[template]}</span>
+                </button>
               </li>
             ))}
           </ul>
-        </details>
-      )}
+        )}
+        {q && shown.length === 0 && <p className="text-ui text-muted-foreground">{t.noMatch}</p>}
 
-      <CreateBoardDialog open={createOpen} onOpenChange={setCreateOpen} locale={locale} t={t} onCreated={(board) => router.push(localePath(locale, `/me/boards/${board.id}/`))} />
-      <ImportDialog open={importOpen} onOpenChange={setImportOpen} t={t} onImported={(board) => router.push(localePath(locale, `/me/boards/${board.id}/`))} />
+        {shown.length > 0 && (
+          <Section icon={<LayoutGrid className="size-6" aria-hidden="true" />} title={t.all} boards={ordered} today={today} locale={locale} t={t} onStar={(board) => update(board, { starred: !board.starred })}>
+            {!q && !full && (
+              <li>
+                <button type="button" className="flex h-full min-h-48 w-full items-center justify-center gap-2 rounded-[10px] border-2 border-dashed border-border-strong text-item text-foreground transition-colors hover:bg-item-hover hover:text-foreground" onClick={() => setCreating("blank")}>
+                  <Plus className="size-4" aria-hidden="true" />
+                  {t.createBoard}
+                </button>
+              </li>
+            )}
+          </Section>
+        )}
+
+        {closed.length > 0 && (
+          <details className="group">
+            <summary className="cursor-pointer text-label text-muted-foreground">
+              {t.closed} ({closed.length})
+            </summary>
+            <ul className="mt-3 grid gap-2">
+              {closed.map((board) => (
+                <li key={board.id} className="flex flex-wrap items-center gap-3 border border-border bg-card p-3">
+                  <span className="size-6 shrink-0 rounded-[6px]" style={tileStyle(board.color)} aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate text-ui font-semibold">{board.title}</span>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => update(board, { archived: false })}>
+                    {t.reopen}
+                  </Button>
+                  <InlineConfirm label={t.deleteBoard} question={t.deleteBoardConfirm} confirmLabel={t.confirmDelete} cancelLabel={t.cancel} onConfirm={() => remove(board)} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+
+        <CreateBoardDialog key={creating} open={creating !== null} initialTemplate={creating ?? "blank"} onOpenChange={(value) => !value && setCreating(null)} locale={locale} t={t} onCreated={(board) => router.push(localePath(locale, `/me/boards/${board.id}/`))} />
+        <ImportDialog open={importOpen} onOpenChange={setImportOpen} t={t} onImported={(board) => router.push(localePath(locale, `/me/boards/${board.id}/`))} />
+      </StageBody>
+    </StagePage>
+  );
+}
+
+// Sân khấu: số thẻ còn lại của mọi bảng đang mở. Bên phải là bốn thẻ gần hạn nhất; chưa có bảng nào thì là một bảng vẽ nét đứt.
+function BoardsStage({ t, left, count, overdue, aside, children }: { t: BoardStrings; left: number | null; count: number; overdue: number; aside: React.ReactNode; children?: React.ReactNode }) {
+  const isEmpty = left !== null && count === 0;
+  return (
+    <PageStage labelledBy="boards-title" aside={aside}>
+      <h1 id="boards-title" className={isEmpty ? "ps-title" : "text-subhead"}>
+        {t.title}
+      </h1>
+      {!isEmpty && (
+        <p className="bh-big">
+          <span className={cn("ps-big", left === null && "opacity-15")}>{left ?? 0}</span>
+          <span className="ps-unit">{left === null ? "" : t.cardsLeft(count)}</span>
+        </p>
+      )}
+      <p className="ps-text">{isEmpty ? t.noBoards : overdue > 0 ? `${t.overdueCount(overdue)}. ${t.lead}` : t.lead}</p>
+      <div className="mt-4 flex min-h-12 flex-wrap items-center gap-2">{children}</div>
+    </PageStage>
+  );
+}
+
+function EmptyBoard() {
+  return (
+    <div className="bh-aside bh-empty" aria-hidden="true">
+      {[3, 2, 1].map((cards) => (
+        <span key={cards}>
+          {Array.from({ length: cards }, (_, index) => (
+            <span key={index} />
+          ))}
+        </span>
+      ))}
     </div>
   );
 }
@@ -147,31 +210,28 @@ export function BoardsHome({ locale }: { locale: Locale }) {
 // Dải "Sắp đến hạn": tối đa 4 thẻ chưa xong của mọi bảng, quá hạn trước (đỏ), rồi hôm nay/ngày mai (vàng), rồi xa hơn.
 function DueStrip({ cards, today, locale, t }: { cards: DueCard[] | null; today: string; locale: Locale; t: BoardStrings }) {
   return (
-    <section className="grid gap-3" aria-labelledby="due-soon">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="due-soon" className="flex items-center gap-2 text-item text-foreground">
-          <CalendarClock className="size-4" aria-hidden="true" />
+    <section className="bh-aside" aria-labelledby="due-soon">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 id="due-soon" className="flex items-center gap-2 text-subhead">
+          <CalendarClock className="size-5" aria-hidden="true" />
           {t.dueSoon}
         </h2>
-        <span className="text-meta text-muted-foreground">{t.dueSoonHint}</span>
+        <span className="text-ui text-muted-foreground">{t.dueSoonHint}</span>
       </div>
-      {!cards ? (
-        <Skeleton className="h-[76px]" />
-      ) : cards.length === 0 ? (
-        <p className="text-ui text-muted-foreground">{t.nothingDue}</p>
+      {!cards ? null : cards.length === 0 ? (
+        <p className="mt-3 text-lead">{t.nothingDue}</p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <ul className="bh-due">
           {cards.map((card) => (
-            <li key={card.cardId}>
-              <Link
-                href={cardHref(locale, card)}
-                className="flex h-full flex-col justify-between gap-2 rounded-[10px] border border-border bg-card p-3 shadow-[0_1px_1px_rgb(15_23_42/0.06)] outline-none transition-colors hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <span className="line-clamp-2 text-ui font-medium break-words text-foreground">{card.title}</span>
-                <span className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
-                  <span className="size-2.5 shrink-0 rounded-[3px]" style={swatchStyle(card.boardColor)} aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate">{card.boardTitle}</span>
-                  <DuePill tone={dueTone(card.dueDate, today)}>{dueText(card.dueDate, today, locale)}</DuePill>
+            <li key={card.cardId} className="min-w-0">
+              <Link href={cardHref(locale, card)} className="bh-due-card">
+                <span className="w-3 shrink-0" style={boardCover(card.boardColor)} aria-hidden="true" />
+                <span className="flex min-w-0 flex-1 flex-col justify-between gap-2 p-3">
+                  <span className="line-clamp-2 text-item wrap-anywhere">{card.title}</span>
+                  <span className="flex min-w-0 items-center gap-2 text-ui">
+                    <span className="min-w-0 flex-1 truncate">{card.boardTitle}</span>
+                    <DuePill tone={dueTone(card.dueDate, today)}>{dueText(card.dueDate, today, locale)}</DuePill>
+                  </span>
                 </span>
               </Link>
             </li>
@@ -201,16 +261,17 @@ function DuePill({ tone, icon, children }: { tone: DueTone; icon?: React.ReactNo
 function Section({ icon, title, boards, today, locale, t, onStar, children }: { icon: React.ReactNode; title: string; boards: BoardSummary[]; today: string; locale: Locale; t: BoardStrings; onStar: (board: BoardSummary) => void; children?: React.ReactNode }) {
   return (
     <section className="grid gap-3">
-      <h2 className="flex items-center gap-2 text-item text-foreground">
+      <h2 className="flex items-center gap-2 text-title-sm text-foreground sm:text-title">
         {icon}
         {title}
       </h2>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 min-[110rem]:grid-cols-4">
         {boards.map((board) => (
           <li key={board.id} className="group/tile relative">
             <Link href={localePath(locale, `/me/boards/${board.id}/`)} className="flex h-full flex-col overflow-hidden rounded-[10px] border border-border bg-card text-foreground outline-none transition-colors hover:border-border-strong focus-visible:ring-3 focus-visible:ring-ring/50">
-              <span className="flex h-16 items-start p-3 text-ui font-semibold" style={tileStyle(board.color)}>
-                <span className="line-clamp-2 pr-7 break-words">{board.title}</span>
+              <span className="bh-cover" style={boardCover(board.color)}>
+                <span className="line-clamp-2 pr-8 text-subhead wrap-anywhere">{board.title}</span>
+                <BoardDrawing board={board} />
               </span>
               <BoardStats board={board} today={today} locale={locale} t={t} />
             </Link>
@@ -218,7 +279,7 @@ function Section({ icon, title, boards, today, locale, t, onStar, children }: { 
               type="button"
               aria-pressed={board.starred}
               aria-label={`${board.starred ? t.unstar : t.star}: ${board.title}`}
-              className={cn("absolute top-2 right-2 flex size-7 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-card/60 hover:text-foreground", !board.starred && "opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 max-lg:opacity-100")}
+              className={cn("absolute top-2 right-2 flex size-7 items-center justify-center rounded-[6px] text-white hover:bg-white/20", !board.starred && "opacity-0 group-hover/tile:opacity-100 focus-visible:opacity-100 max-lg:opacity-100")}
               onClick={() => onStar(board)}
             >
               <Star className={cn("size-4", board.starred && "fill-yellow-400 text-yellow-400")} />
@@ -228,6 +289,25 @@ function Section({ icon, title, boards, today, locale, t, onStar, children }: { 
         {children}
       </ul>
     </section>
+  );
+}
+
+// Hình thu nhỏ của chính bảng đó: cột còn lại và cột đã xong, năm thẻ chia theo tỉ lệ thật. Chưa xong hết thì luôn còn ít nhất một thẻ
+// ở cột trái, đã xong một việc thì có ít nhất một thẻ ở cột phải.
+function BoardDrawing({ board }: { board: BoardSummary }) {
+  if (board.cardCount === 0) return null;
+  const share = Math.round((board.doneCount / board.cardCount) * 5);
+  const done = board.doneCount === board.cardCount ? 5 : Math.min(4, Math.max(board.doneCount > 0 ? 1 : 0, share));
+  return (
+    <span className="bh-drawing" aria-hidden="true">
+      {[5 - done, done].map((cards, column) => (
+        <span key={column} data-done={column === 1 || undefined}>
+          {Array.from({ length: cards }, (_, index) => (
+            <span key={index} />
+          ))}
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -269,10 +349,10 @@ function BoardStats({ board, today, locale, t }: { board: BoardSummary; today: s
   );
 }
 
-function CreateBoardDialog({ open, onOpenChange, locale, t, onCreated }: { open: boolean; onOpenChange: (open: boolean) => void; locale: Locale; t: BoardStrings; onCreated: (board: BoardSummary) => void }) {
+function CreateBoardDialog({ open, initialTemplate, onOpenChange, locale, t, onCreated }: { open: boolean; initialTemplate: BoardTemplate; onOpenChange: (open: boolean) => void; locale: Locale; t: BoardStrings; onCreated: (board: BoardSummary) => void }) {
   const [title, setTitle] = useState("");
   const [color, setColor] = useState<string>("blue");
-  const [template, setTemplate] = useState<"blank" | "study-6w">("blank");
+  const [template, setTemplate] = useState<BoardTemplate>(initialTemplate);
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     if (!title.trim()) return;

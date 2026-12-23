@@ -1,44 +1,89 @@
 "use client";
 
 import { ArrowRight, RotateCw, X } from "lucide-react";
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MemberLink } from "@/features/access/member-link";
-import { Segmented } from "@/features/interview/card-parts";
+import { coverOfGroup } from "@/features/interview/group-cover";
+import { groupOfTopic } from "@/features/interview/groups";
+import { artOfGroup, TopicArt, type TopicArtId } from "@/features/interview/topic-art";
+import type { CoverId } from "@/features/notebook/notebook-cover";
+import { PostCover } from "@/features/posts/components/post-cover";
+import { postCoverSrc } from "@/features/posts/cover-src";
 import { setSaved } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { listSaved, savedKey, type SavedKind } from "./saved";
 import { meStrings } from "./strings";
+import "@/features/interview/fill-tile.css";
+import "@/features/notebook/book-colors.css";
+import "@/features/notebook/notebook.css";
+import "./me.css";
 
 const FILTERS = ["all", "post", "question"] as const;
-
-export function SavedSkeleton() {
-  return (
-    <div className="mt-8" aria-busy="true">
-      <div className="flex items-center justify-between">
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-4 w-12" />
-      </div>
-      <ul className="mt-4 border-t border-border" aria-hidden="true">
-        {Array.from({ length: 4 }, (_, index) => (
-          <li key={index} className="flex flex-col gap-2 border-b border-border py-4 sm:px-3">
-            <Skeleton className="h-5 w-3/4" />
-            <Skeleton className="h-4 w-40" />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 type QuestionIndex = Record<string, [title: string, href: string, topic: string]>;
 type Filter = "all" | SavedKind;
 type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; context?: string };
+
+const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "ai" } };
+
+type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; children: ReactNode };
+
+// Sân khấu của trang Đã lưu: tổng số mục thật lớn, bên phải là hai ô lọc đặc màu (bấm lần nữa thì bỏ lọc). `total` null là đang tải.
+function SavedFrame({ locale, total, counts, filter, onFilter, children }: FrameProps) {
+  const text = meStrings(locale).saved;
+  return (
+    <StagePage>
+      <PageStage
+        labelledBy="saved-title"
+        aside={
+          <div className="sv-kinds" role="group" aria-label={text.filterLabel}>
+            {(["post", "question"] as const).map((kind) => (
+              <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
+                <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
+                <span className="sv-kind-name">{text.filters[kind]}</span>
+                <span className="sv-kind-number">{total === null ? "" : counts[kind]}</span>
+              </button>
+            ))}
+          </div>
+        }
+      >
+        <h1 id="saved-title" className="text-subhead">
+          {text.title}
+        </h1>
+        <p className="me-big">
+          <span className="ps-big" data-wait={total === null || undefined}>
+            {total ?? 0}
+          </span>
+          <span className="ps-unit">{total === null ? "" : text.unit(total)}</span>
+        </p>
+        <p className="ps-text me-note">{total === 0 ? text.emptyBody : text.lead}</p>
+      </PageStage>
+      <StageBody>{children}</StageBody>
+    </StagePage>
+  );
+}
+
+// Khung chờ: cùng sân khấu, số mờ, nên lúc có số không gì xê dịch.
+export function SavedSkeleton({ locale }: { locale: Locale }) {
+  return (
+    <SavedFrame locale={locale} total={null} counts={{ post: 0, question: 0 }} filter="all">
+      <div className="mb-4 min-h-11" />
+      <ul className="sv-list" aria-hidden="true">
+        {Array.from({ length: 6 }, (_, index) => (
+          <li key={index}>
+            <Skeleton className="h-26" />
+          </li>
+        ))}
+      </ul>
+    </SavedFrame>
+  );
+}
 
 // Bảng tra câu hỏi tải một lần mỗi trang (JSON tĩnh), chỉ khi có câu đã lưu.
 const questionIndex = new Map<Locale, Promise<QuestionIndex>>();
@@ -100,7 +145,10 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
   });
   const visible = rows.filter((row) => filter === "all" || row.kind === filter);
 
-  if (isLoading) return <SavedSkeleton />;
+  if (isLoading) return <SavedSkeleton locale={locale} />;
+
+  const counts = { post: rows.filter((row) => row.kind === "post").length, question: rows.filter((row) => row.kind === "question").length };
+  const frame = { locale, total: rows.length, counts, filter, onFilter: setFilter };
 
   // Bỏ lưu có Hoàn tác: lỡ tay bấm × thì lấy lại ngay trong vài giây.
   const remove = (row: Row) => {
@@ -111,7 +159,7 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
 
   // Không tải được tên câu hỏi: báo và cho thử lại, phần bài viết vẫn hiện.
   const failure = questionsFailed && (
-    <div role="alert" className="mt-8 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
       <p className="text-ui text-destructive">{text.questionsFailed}</p>
       <Button variant="outline" size="sm" onClick={() => (setQuestionsFailed(false), setAttempt((value) => value + 1))}>
         <RotateCw />
@@ -120,68 +168,78 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
     </div>
   );
 
-  if (rows.length === 0) {
-    if (failure) return failure;
+  if (rows.length === 0)
     return (
-      <div className="mt-8 border-t border-border pt-6">
-        <h2 className="text-item text-foreground">{text.emptyTitle}</h2>
-        <p className="mt-2 max-w-prose text-lead text-muted-foreground">{text.emptyBody}</p>
-        <div className="mt-5 flex flex-wrap gap-3">
-          <Button asChild variant="outline">
-            <Link href={localePath(locale, "/posts/")}>
-              {text.posts}
-              <ArrowRight />
-            </Link>
-          </Button>
-          <Button asChild variant="outline">
-            <MemberLink href={localePath(locale, "/interview/")}>
-              {text.interview}
-              <ArrowRight />
-            </MemberLink>
-          </Button>
-        </div>
-      </div>
+      <SavedFrame {...frame}>
+        {failure || (
+          <div className="sv-list">
+            <EmptySlot {...KIND_LOOKS.post} href={localePath(locale, "/posts/")} label={text.posts} />
+            <EmptySlot {...KIND_LOOKS.question} href={localePath(locale, "/interview/")} label={text.interview} />
+          </div>
+        )}
+      </SavedFrame>
     );
-  }
 
   return (
-    <div className="mt-8">
-      {failure && <div className="-mt-8 mb-4">{failure}</div>}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          label={text.filters.all}
-          value={filter}
-          onChange={setFilter}
-          options={(["all", "post", "question"] as const).map((value) => ({ value, label: text.filters[value] }))}
-        />
-        <span className="text-ui text-muted-foreground tabular-nums" aria-live="polite">
-          {text.count(visible.length)}
-        </span>
+    <SavedFrame {...frame}>
+      {failure}
+      <div className="mb-4 flex min-h-11 flex-wrap items-center justify-between gap-3">
+        <h2 className="text-title-sm text-foreground sm:text-title" aria-live="polite">
+          {text.filters[filter]}
+        </h2>
+        {filter !== "all" && (
+          <Button variant="outline" onClick={() => setFilter("all")}>
+            <X />
+            {text.showAll}
+          </Button>
+        )}
       </div>
       {visible.length === 0 ? (
-        <p className="mt-4 border-t border-border pt-6 text-ui text-muted-foreground">{text.emptyFilter}</p>
+        <p className="text-lead text-foreground">{text.emptyFilter}</p>
       ) : (
-        <ul className="mt-4 border-t border-border">
+        <ul className="sv-list">
           {visible.map((row) => (
-            <li key={`${row.kind}:${row.id}`} className="flex items-center gap-2 border-b border-border">
-              <MemberLink href={row.href} className="group min-w-0 flex-1 py-4 transition-colors hover:bg-item-hover sm:px-3">
-                <span className="block text-item text-foreground group-hover:text-primary">{row.title}</span>
-                <span className="mt-1 block text-ui text-muted-foreground tabular-nums">
-                  {text.kind[row.kind]} · {text.savedOn(formatSavedDate(row.at, locale))}
-                </span>
-                {row.context && (
-                  <span className="mt-0.5 block truncate text-ui text-muted-foreground" title={row.context}>
-                    {row.context}
+            <li key={`${row.kind}:${row.id}`} className="sv-row">
+              <MemberLink href={row.href} className="group flex min-w-0 flex-1">
+                <RowPicture locale={locale} row={row} />
+                <span className="min-w-0 flex-1 self-center py-3 pl-4">
+                  <span className="line-clamp-2 text-item wrap-anywhere text-foreground group-hover:text-primary">{row.title}</span>
+                  <span className="mt-1 flex flex-wrap gap-x-3 text-ui text-muted-foreground tabular-nums">
+                    <span className="min-w-0 truncate">{row.context ?? text.kind[row.kind]}</span>
+                    <span>{text.savedOn(formatSavedDate(row.at, locale))}</span>
                   </span>
-                )}
+                </span>
               </MemberLink>
-              <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground hover:text-foreground" aria-label={text.removeLabel(row.title)} title={text.remove} onClick={() => remove(row)}>
+              <Button variant="ghost" size="icon" className="mx-1 shrink-0 self-center text-muted-foreground hover:text-foreground" aria-label={text.removeLabel(row.title)} title={text.remove} onClick={() => remove(row)}>
                 <X />
               </Button>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </SavedFrame>
+  );
+}
+
+// Bài viết dùng bìa của nó, câu hỏi dùng hình và màu của nhóm chủ đề (chủ đề đọc từ đường dẫn /interview/<chủ đề>/<câu>/).
+function RowPicture({ locale, row }: { locale: Locale; row: Row }) {
+  if (row.kind === "post") return <PostCover src={postCoverSrc(locale, row.id)} className="sv-picture" />;
+  const group = groupOfTopic(row.href.split("/").filter(Boolean).at(-2) ?? "")?.id ?? "";
+  return (
+    <span data-nb-book={coverOfGroup(group)} className="sv-picture sv-topic" aria-hidden="true">
+      <TopicArt art={artOfGroup(group)} className="w-20" />
+    </span>
+  );
+}
+
+function EmptySlot({ cover, art, href, label }: { cover: CoverId; art: TopicArtId; href: string; label: string }) {
+  return (
+    <MemberLink href={href} data-nb-book={cover} className="ft">
+      <TopicArt art={art} className="ft-art" />
+      <span className="ft-title flex items-center gap-2">
+        {label}
+        <ArrowRight className="size-5" aria-hidden="true" />
+      </span>
+    </MemberLink>
   );
 }

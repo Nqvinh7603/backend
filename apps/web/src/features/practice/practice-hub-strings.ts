@@ -6,7 +6,7 @@ type Row = { title: string; what: string; time: string; free: (count: Count) => 
 
 const vi = {
   title: "Luyện tập",
-  lead: "Bảy loại bài, xếp từ dễ đến khó. Chưa biết bắt đầu từ đâu thì làm từ trên xuống.",
+  lead: "Bảy loại bài, xếp từ dễ đến khó. Chưa biết bắt đầu từ đâu thì làm lần lượt.",
   sample: "Mở bài mẫu",
   open: "Mở danh sách",
   count: (total: number) => `${total} bài`,
@@ -28,10 +28,10 @@ export type PracticeHubStrings = typeof vi;
 
 const en: PracticeHubStrings = {
   title: "Practice",
-  lead: "Seven kinds of exercise, easy to hard. Not sure where to start? Go from the top.",
+  lead: "Seven kinds of exercise, easy to hard. Not sure where to start? Take them in order.",
   sample: "Open a sample",
   open: "Open the list",
-  count: (total) => `${total}`,
+  count: (total) => `${total} exercises`,
   all: (total) => `See all ${total}`,
   specimen: { task: "Task", sqlEmpty: "Write a query to fill this in.", aiSays: "What the AI said about this code", pass: "Passed", notYet: "Not yet", firstLabs: "The first labs" },
   challenge: "Only have a few minutes?",

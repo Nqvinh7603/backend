@@ -20,7 +20,7 @@ export function overview(store: Store, catalog: OverviewCatalog, now: number) {
   const days = Array.from({ length: 14 }, (_, index) => {
     const time = now - (13 - index) * DAY_MS;
     const log = store.days?.[dayKey(time)];
-    return { key: dayKey(time), time, isActive: Boolean(log && (log.cards ?? 0) + (log.topics ?? 0) + (log.code ?? 0) + (log.interviews ?? 0) > 0) };
+    return { key: dayKey(time), time, count: (log?.cards ?? 0) + (log?.topics ?? 0) + (log?.code ?? 0) + (log?.interviews ?? 0) };
   });
 
   const stages = catalog.stages.map((stage) => ({ id: stage.id, title: stage.title, total: stage.posts.length, read: stage.posts.filter((slug) => isPostRead(store, slug)).length }));
