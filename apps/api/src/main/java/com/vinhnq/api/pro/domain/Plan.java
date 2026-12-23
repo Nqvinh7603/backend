@@ -12,7 +12,18 @@ import java.time.Instant;
  */
 public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
 		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier,
-		String notebook) {
+		String notebook, String course) {
+
+	/**
+	 * A notebook plan. {@code course} (null here) marks a course plan: it sells that course for good (the course module
+	 * keeps who owns it), never Pro / Max time; like a notebook plan its {@code tier} is PRO only for older readers.
+	 */
+	public Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
+			boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier,
+			String notebook) {
+		this(code, nameVi, nameEn, priceVnd, months, days, active, lifetime, availableFrom, nextPriceVnd, nextPriceFrom,
+				tier, notebook, null);
+	}
 
 	/**
 	 * A Pro or Max plan. {@code notebook} (any other constructor: null) marks a notebook plan ({@link Notebook}): it
@@ -38,11 +49,11 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 			return this;
 		}
 		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, days, active, lifetime, availableFrom, null, null,
-				tier, notebook);
+				tier, notebook, course);
 	}
 
 	public boolean isMax() {
-		return tier == PlanTier.MAX && notebook == null;
+		return tier == PlanTier.MAX && notebook == null && course == null;
 	}
 
 	/** Sells notebooks ({@link Notebook}), not Pro / Max time. */
@@ -50,9 +61,14 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		return notebook != null;
 	}
 
-	/** Sells Pro time (not Max, not a notebook). */
+	/** Sells a course, not Pro / Max time. */
+	public boolean isCourse() {
+		return course != null;
+	}
+
+	/** Sells Pro time (not Max, not a notebook, not a course). */
 	public boolean isPro() {
-		return tier == PlanTier.PRO && notebook == null;
+		return tier == PlanTier.PRO && notebook == null && course == null;
 	}
 
 	/** The combo Pro 3 months + every notebook ({@link ProCombo}): a notebook plan that also grants Pro time. */
@@ -60,9 +76,9 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		return notebook != null && ProCombo.is(code);
 	}
 
-	/** PRO, MAX, NOTEBOOK or COMBO: what the API shows as the plan's kind. */
+	/** PRO, MAX, NOTEBOOK, COMBO or COURSE: what the API shows as the plan's kind. */
 	public String kind() {
-		return isCombo() ? "COMBO" : notebook != null ? "NOTEBOOK" : tier.name();
+		return course != null ? "COURSE" : isCombo() ? "COMBO" : notebook != null ? "NOTEBOOK" : tier.name();
 	}
 
 	/**

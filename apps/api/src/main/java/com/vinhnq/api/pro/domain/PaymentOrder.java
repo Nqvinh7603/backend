@@ -11,13 +11,15 @@ import java.time.Instant;
  * {@code creditOrderId}: the PRO_7D order whose price {@code creditVnd} came off this one ({@link WeekUpgrade}), null =
  * none. Max orders created from 12/12 to 22/12/2026 could also carry {@code creditVnd} / {@code creditDays} /
  * {@code creditEntitlements}: paid Pro taken off the Max price. That rule is gone (Max now pauses all Pro), new orders
- * never have it; the values stay readable for those old orders.
+ * never have it; the values stay readable for those old orders. {@code course}: the course this order buys
+ * ({@link Plan#course}), null = none.
  */
 public record PaymentOrder(long id, String code, long userId, String planCode, int amountVnd, int regularVnd,
 		int months, boolean promo, OrderStatus status, Instant createdAt, Instant expiresAt, Instant claimedAt,
 		Instant confirmedAt, Long confirmedBy, Instant cancelledAt, String cancelReason, String providerRef,
 		String voucherCode, int bonusMonths, int days, PlanTier tier, boolean lifetimeDiscount, String notebook,
-		int creditVnd, int creditDays, java.util.List<Long> creditEntitlements, Long creditOrderId) {
+		int creditVnd, int creditDays, java.util.List<Long> creditEntitlements, Long creditOrderId,
+		String course) {
 
 	public PaymentOrder {
 		creditEntitlements = creditEntitlements == null ? java.util.List.of() : java.util.List.copyOf(creditEntitlements);
@@ -31,7 +33,7 @@ public record PaymentOrder(long id, String code, long userId, String planCode, i
 			int creditVnd, int creditDays, java.util.List<Long> creditEntitlements) {
 		this(id, code, userId, planCode, amountVnd, regularVnd, months, promo, status, createdAt, expiresAt, claimedAt,
 				confirmedAt, confirmedBy, cancelledAt, cancelReason, providerRef, voucherCode, bonusMonths, days, tier,
-				lifetimeDiscount, notebook, creditVnd, creditDays, creditEntitlements, null);
+				lifetimeDiscount, notebook, creditVnd, creditDays, creditEntitlements, null, null);
 	}
 
 	/** What the member paid for a 7-day plan came off this order ({@link WeekUpgrade}). */
@@ -75,7 +77,7 @@ public record PaymentOrder(long id, String code, long userId, String planCode, i
 	}
 
 	public boolean isMax() {
-		return tier == PlanTier.MAX && notebook == null;
+		return tier == PlanTier.MAX && notebook == null && course == null;
 	}
 
 	/** Buys notebooks, not Pro / Max time. */
@@ -83,14 +85,19 @@ public record PaymentOrder(long id, String code, long userId, String planCode, i
 		return notebook != null;
 	}
 
+	/** Buys a course, not Pro / Max time. */
+	public boolean isCourse() {
+		return course != null;
+	}
+
 	/** The combo Pro 3 months + every notebook ({@link ProCombo}): grants notebooks and {@code months} of Pro. */
 	public boolean isCombo() {
 		return notebook != null && ProCombo.is(planCode);
 	}
 
-	/** PRO, MAX, NOTEBOOK or COMBO: what the API shows as the order's kind. */
+	/** PRO, MAX, NOTEBOOK, COMBO or COURSE: what the API shows as the order's kind. */
 	public String kind() {
-		return isCombo() ? "COMBO" : notebook != null ? "NOTEBOOK" : tier.name();
+		return course != null ? "COURSE" : isCombo() ? "COMBO" : notebook != null ? "NOTEBOOK" : tier.name();
 	}
 
 }

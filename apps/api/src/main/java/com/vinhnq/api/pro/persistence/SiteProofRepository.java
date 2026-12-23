@@ -56,10 +56,10 @@ public class SiteProofRepository {
 			.single();
 	}
 
-	/** Members who ever paid for Pro or Max (a CONFIRMED order with time; notebook-only orders left out). */
+	/** Members who ever paid for Pro or Max (a CONFIRMED order with time; notebook-only and course orders left out). */
 	public long paidMembers() {
 		return jdbc.sql("select count(distinct x.user_id) from payment_order x" + member("x")
-				+ " where x.status = 'CONFIRMED' and (x.notebook is null or x.months > 0 or x.days > 0)")
+				+ " where x.status = 'CONFIRMED' and ((x.notebook is null and x.course is null) or x.months > 0 or x.days > 0)")
 			.param("memberRank", OrderReminderRepository.MEMBER_RANK)
 			.query(Long.class)
 			.single();

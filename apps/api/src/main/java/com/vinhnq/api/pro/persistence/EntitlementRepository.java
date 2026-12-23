@@ -4,6 +4,7 @@ import com.vinhnq.api.pro.domain.AdminMember;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.pro.domain.MaxQuestions;
+import com.vinhnq.api.pro.domain.PaidMax;
 import com.vinhnq.api.pro.domain.PlanTier;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -160,6 +161,25 @@ public class EntitlementRepository {
 			.param("replaced", MaxQuestions.REPLACED_BY_LIFETIME + "%")
 			.query(Boolean.class)
 			.single();
+	}
+
+	/**
+	 * Max periods this member paid for that have not ended (running or still to come), soonest first, with the plan each
+	 * was bought as. Gifts, prizes and admin grants have no paid order, so they never appear here.
+	 */
+	public List<PaidMax> paidMax(long userId, Instant now) {
+		return jdbc.sql("""
+				select o.plan_code, x.starts_at, x.expires_at from entitlement x
+				join payment_order o on o.id = x.order_id and o.user_id = x.user_id and o.status = 'CONFIRMED'
+				where x.user_id = :userId and x.plan = 'MAX' and x.source = 'PAYMENT' and x.revoked_at is null
+				  and x.expires_at > :now
+				order by x.starts_at, x.id
+				""")
+			.param("userId", userId)
+			.param("now", Rows.ts(now))
+			.query((rs, n) -> new PaidMax(rs.getString("plan_code"), Rows.instant(rs, "starts_at"),
+					Rows.instant(rs, "expires_at")))
+			.list();
 	}
 
 	/** Every entitlement of the user (live or past), newest start first: the admin timeline. */

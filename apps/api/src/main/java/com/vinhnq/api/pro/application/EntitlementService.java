@@ -4,6 +4,7 @@ import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.pro.domain.MaxQuestions;
+import com.vinhnq.api.pro.domain.PaidMax;
 import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.pro.domain.ProPolicy;
 import com.vinhnq.api.pro.domain.ProStatus;
@@ -88,6 +89,12 @@ public class EntitlementService {
 		AccessTimeline timeline = AccessTimeline.of(live, now);
 		return new ProStatus(Tier.PRO, false, timeline.accessUntil(), current.source(), timeline.max(),
 				timeline.maxUntil(), timeline.max() || keepsMaxQuestions(userId));
+	}
+
+	/** Max periods the member bought (never gifts) that run now or start later, with the plan each was bought as. */
+	@Transactional(readOnly = true)
+	public List<PaidMax> paidMax(long userId) {
+		return entitlements.paidMax(userId, clock.instant());
 	}
 
 	/**

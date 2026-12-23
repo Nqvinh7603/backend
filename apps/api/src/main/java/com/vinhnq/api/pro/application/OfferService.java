@@ -98,7 +98,7 @@ public class OfferService {
 	 */
 	@Transactional(readOnly = true)
 	public Optional<LaunchOffer> publicOffer(String planCode, long userId, Instant now) {
-		List<Plan> plans = payments.plans(now).stream().filter(p -> p.code().equals(planCode) && p.onSale(now)).toList();
+		List<Plan> plans = payments.plans(now).stream().filter(p -> p.code().equals(planCode) && p.onSale(now) && !p.isCourse()).toList();
 		Stream<LaunchOffer> auto = PaymentService.AUTO_VOUCHERS.stream()
 			.flatMap(code -> vouchers.findByCode(code).stream())
 			.flatMap(v -> voucherOffer(v, v.endsAt(), plans, userId, now).stream());
@@ -120,7 +120,7 @@ public class OfferService {
 	}
 
 	private Optional<LaunchOffer> running(long userId, Instant now) {
-		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now) && !p.isNotebook()).toList();
+		List<Plan> plans = payments.plans(now).stream().filter(p -> p.onSale(now) && !p.isNotebook() && !p.isCourse()).toList();
 		// Offers are for members without Pro: the banner free members see.
 		Optional<LaunchOffer> fromBanner = BannerService.showingTo(banners.activeBanners(), BannerAudience.FREE, now)
 			.flatMap(b -> voucherCode(b.link()).flatMap(vouchers::findByCode).flatMap(v -> voucherOffer(v,
