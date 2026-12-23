@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { MemberLink } from "@/features/access/member-link";
+import { techStyle } from "@/features/interview/tech-logo";
 import { TopicArt } from "@/features/interview/topic-art";
 import { isLearned } from "@/features/interview/deck";
 import { stepTally, stepWindow, studyProgress, type StageTally, type StudyProgress, type StudyStage, type StudyStep } from "@/features/interview/study-path";
@@ -90,7 +91,7 @@ function NextStop({ locale, text, stages, progress }: { locale: Locale; text: Te
   const stageTitle = next ? (stages.find((stage) => stage.id === next.stageId)?.title ?? "") : "";
   const look = stageLook(next?.stageId);
   return (
-    <section className="rm-next" data-nb-book={look.cover}>
+    <section className="rm-next" data-nb-book={look.cover} style={techStyle(look.art)}>
       <p className="rm-next-label">{next ? (hasStarted ? text.continueAt(next.stageNumber, stageTitle) : text.startAt(stageTitle)) : text.next}</p>
       <p className="rm-next-title" key={next?.step.key ?? "done"}>
         {next ? next.step.title : text.allDone}
@@ -124,7 +125,7 @@ function StageItem({ locale, text, stage, number, tally, isCurrent, isOpen, onTo
   const look = stageLook(stage.id);
   const status = isCurrent ? text.status.doing : tally.status === "done" ? text.status.done : "";
   return (
-    <li id={stage.id} className="rm-stage" data-nb-book={look.cover}>
+    <li id={stage.id} className="rm-stage" data-nb-book={look.cover} style={techStyle(look.art)}>
       <h2>
         <button type="button" onClick={onToggle} aria-expanded={isOpen} aria-controls={panelId} className="rm-band">
           <span className="rm-band-number">

@@ -1,6 +1,6 @@
 // Vẽ sẵn logo công nghệ của bảy nhóm Phỏng vấn ra public/icons/logos/<tên>.svg (Iconify "logos", màu thương hiệu).
 // Chạy: node scripts/build-group-logos.mjs   (danh sách tên lấy từ src/features/interview/group-visual.ts và
-// src/features/projects/techs.ts: logo công nghệ của Hồ sơ dự án)
+// src/features/projects/techs.ts: logo công nghệ của Hồ sơ dự án, src/features/interview/tech-logo.tsx: ô chủ đề)
 // File tĩnh thay cho SVG nhúng trong HTML: trang chủ và trang Phỏng vấn lặp các logo này, trình duyệt tải một lần rồi giữ.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,9 +10,11 @@ import { createRequire } from "node:module";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const source = readFileSync(join(root, "src/features/interview/group-visual.ts"), "utf8");
 const techs = readFileSync(join(root, "src/features/projects/techs.ts"), "utf8");
+const plates = readFileSync(join(root, "src/features/interview/tech-logo.tsx"), "utf8");
 const names = [
   ...new Set([
     ...[...source.matchAll(/logos: \[([^\]]*)\]/g)].flatMap((match) => [...match[1].matchAll(/"([^"]+)"/g)].map((name) => name[1])),
+    ...[...plates.matchAll(/^  \w+: "([^"#]+)",$/gm)].map((match) => match[1]),
     ...[...techs.matchAll(/\blogo: "([^"]+)"/g)].map((match) => match[1]),
   ]),
 ];

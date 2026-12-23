@@ -196,7 +196,7 @@ function ProjectCard({ item, cover, total, locale, t }: { item: DossierSummary; 
 const STEP_LOOKS: { cover: CoverId; art: TopicArtId }[] = [
   { cover: "docker-devops", art: "devops" },
   { cover: "java-core", art: "java" },
-  { cover: "java-concurrency", art: "ai" },
+  { cover: "java-concurrency", art: "talk" },
 ];
 
 function EmptySteps({ locale, t }: { locale: Locale; t: ProjectStrings }) {

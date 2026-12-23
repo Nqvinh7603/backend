@@ -1,13 +1,28 @@
-/* Một tông xanh logo cho mọi ô ngoài sổ tay (23/12/2026, chủ dự án: "nhìn vẫn rối mắt"): các chủ đề phân biệt bằng HÌNH và TÊN, không bằng
-   màu. Chỉ bìa và trang sổ tay, và phần thưởng (cam) giữ màu riêng. */
+/* Ô ngoài sổ tay (23/12/2026, chủ dự án: "sao không lấy theo màu của tech stack"): mỗi chủ đề một LOGO thật
+   (interview/tech-logo.tsx); nền ô, con số và vạch tiến độ pha từ màu hãng (--tech), nút bấm vẫn xanh thương hiệu. Hình không gắn công nghệ vẽ bằng xanh thương hiệu.
+   Chỉ bìa và trang sổ tay, và phần thưởng (cam) giữ màu riêng. */
 [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward) {
   --nb-c: #1e40af;
   --nb-deep: #172554;
   --nb-light: #93c5fd;
   --nb-pale: #dbeafe;
-  --nb-soft: #eef4fe;
-  --nb-tint: #1e3a8a;
+  --nb-soft: color-mix(in srgb, var(--tech) 9%, #fff);
+  --nb-tint: color-mix(in srgb, var(--tech) 58%, #0f1b3d);
 }
+[data-nb-book] { --tech: #1e40af; }
+[data-nb-book="java-core"] { --tech: #e76f00; }
+[data-nb-book="spring"] { --tech: #5fa62f; }
+[data-nb-book="database"] { --tech: #336791; }
+[data-nb-book="system-design"] { --tech: #475569; }
+[data-nb-book="docker-devops"] { --tech: #2396ed; }
+[data-nb-book="automation-testing"] { --tech: #2cb134; }
+[data-nb-book="all"] { --tech: #d97757; }
+.dark [data-nb-book="java-concurrency"] { --tech: #60a5fa; }
+.dark [data-nb-book="system-design"] { --tech: #94a3b8; }
+.dark [data-nb-book="database"] { --tech: #5f9ac9; }
+.tech-plate { fill: transparent; }
+.dark .tech-plate, .ps-stage .tt .tech-plate, .rm-stop .tech-plate, .sv-kind .tech-plate, .kind:not([aria-expanded="true"]) .tech-plate { fill: #f1f4f9; }
+.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward) { --nb-soft: color-mix(in srgb, var(--tech) 16%, var(--card)); --nb-tint: color-mix(in srgb, var(--tech) 55%, #fff); }
 /* Nền của mọi ô, thẻ, dải có màu chủ đề (23/12/2026, chủ dự án: "giao diện chướng mắt"). Mỗi trang chỉ MỘT mảng đặc là sân khấu navy;
    ô bên dưới và thẻ nổi bật trên sân khấu dùng nền nhạt của chủ đề, chữ màu mực, màu nằm ở hình và con số. Đổi cách tô thì đổi ở đây. */
 [data-nb-book] {

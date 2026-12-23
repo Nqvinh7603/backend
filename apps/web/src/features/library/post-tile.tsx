@@ -1,5 +1,6 @@
 import { ArrowRight, Clock, Lock } from "lucide-react";
 import Link from "next/link";
+import { techStyle } from "@/features/interview/tech-logo";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { PostArt } from "@/features/posts/components/post-art";
 import type { PostCardLabels } from "@/features/posts/components/post-card-view";
@@ -17,7 +18,7 @@ import "./library.css";
 export function PostTile({ post, labels, locale, lead, area, className }: { post: LibraryPost; labels: PostCardLabels; locale: Locale; lead?: { read: string; kicker: string }; area?: string; className?: string }) {
   const topic = post.stage?.label ?? area;
   return (
-    <Link href={localePath(locale, `/posts/${post.slug}/`)} prefetch={false} data-nb-book={post.look.cover} className={cn("pt", lead && "pt-lead", className)}>
+    <Link href={localePath(locale, `/posts/${post.slug}/`)} prefetch={false} data-nb-book={post.look.cover} style={techStyle(post.look.art)} className={cn("pt", lead && "pt-lead", className)}>
       <span className="pt-top">
         <span className="min-w-0 truncate">{lead ? [lead.kicker, topic].filter(Boolean).join(" · ") : topic}</span>
         {/* Người đã có Pro không thấy nhãn; nhãn cao bằng dòng chữ nên ẩn đi không đổi chiều cao thẻ. */}

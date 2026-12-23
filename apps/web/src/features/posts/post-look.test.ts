@@ -9,11 +9,13 @@ describe("màu và hình của bài", () => {
   });
 
   it.each([
-    ["kafka-producer-ben-trong", "queue"],
+    ["kafka-producer-ben-trong", "distributed"],
+    ["rabbitmq-ack-prefetch", "queue"],
+    ["luong-mong-muon", "talk"],
     ["idempotency-kafka-va-ipn-thanh-toan", "money"],
     ["thiet-ke-news-feed-threads", "chat"],
     ["test-spring-boot-slice-va-testcontainers", "qa"],
-    ["phong-van-bi-hoi-transactional-khong-chay", "ai"],
+    ["phong-van-bi-hoi-transactional-khong-chay", "spring"],
     ["cte-de-quy-window-function-va-bang-tam", "database"],
   ])("%s → %s", (slug, art) => expect(postLook({ slug, area: "spring" }).art).toBe(art));
 
