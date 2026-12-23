@@ -23,7 +23,7 @@
 /* Cuốn đang mở: hai trang. */
 .ns-open { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .ns-open[data-closed] { display: none; }
-.ns-left { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; background: var(--nb-c); padding: 20px; color: #fff; --foreground: #fff; --ring: #fff; --primary: #fffaf0; --primary-foreground: var(--nb-deep); }
+.ns-left { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; padding: 20px; }
 .ns-left-title { font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; }
 .ns-left-text { margin-top: 8px; font-size: 16px; line-height: 25px; text-wrap: pretty; }
 .ns-left-price { margin-top: auto; padding-top: 20px; font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -0.035em; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -33,12 +33,12 @@
 .ns-right .nb-grid { display: block; columns: auto; }
 .ns-right.nb-sheet { height: 100%; }
 
-/* Bên trong từng cuốn: khối màu của cuốn + tên các trang. */
+/* Bên trong từng cuốn: khối nền nhạt của cuốn + tên các trang. */
 .ns-toc { display: grid; gap: 12px; }
 .ns-row { display: grid; grid-template-columns: minmax(0, 1fr); }
-.ns-row-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--nb-c); padding: 16px 20px; color: #fff; --foreground: #fff; --success: #fff; --ring: #fff; outline-offset: -4px; }
+.ns-row-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; outline-offset: -2px; }
 .ns-row-head > :last-child { flex: none; }
-.ns-row-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); align-content: center; gap: 6px 24px; background: var(--nb-soft); padding: 16px 20px; font-size: 16px; line-height: 26px; }
+.ns-row-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); align-content: center; gap: 6px 24px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); padding: 16px 20px; font-size: 16px; line-height: 26px; }
 .ns-row-pages > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
 @media (hover: hover) { .ns-row-head:hover .ns-row-title { text-decoration: underline; text-underline-offset: 4px; } }
 
@@ -78,11 +78,11 @@
 @container (min-width: 1080px) {
   .ns-in { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: 32px 48px; }
   .ns-left { padding: 28px; }
-  .ns-set-price { font-size: 88px; line-height: 92px; }
+  .ns-set-price { font-size: 76px; line-height: 80px; }
 }
 @container (min-width: 1500px) {
   .ns-in { gap: 40px 64px; padding-block: 48px 56px; }
-  .ns-set-price { font-size: 112px; line-height: 116px; }
+  .ns-set-price { font-size: 76px; line-height: 80px; }
   .ns-left { padding: 40px; }
   .ns-left-title { font-size: 40px; line-height: 50px; }
   .ns-left-text { font-size: 18px; line-height: 28px; }

@@ -6,31 +6,6 @@
    cả tám nhóm chủ đề từ 22/12/2026 (features/interview/group-cover.ts).
    Bản xuất ảnh ([data-export]) luôn sáng, rộng 1080px. */
 
-.dark [data-nb-book="java-core"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #fdba74;
-}
-.dark [data-nb-book="java-concurrency"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #c4b5fd;
-}
-.dark [data-nb-book="database"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #5eead4;
-}
-.dark [data-nb-book="spring"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #86efac;
-}
-.dark [data-nb-book="system-design"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #f9a8d4;
-}
-.dark [data-nb-book="docker-devops"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #7dd3fc;
-}
-.dark [data-nb-book="automation-testing"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #fca5a5;
-}
-.dark [data-nb-book="all"]:not([data-export]):not([data-export] *) {
-  --nb-tint: #93c5fd;
-}
-
 .nb-sheet {
   --nb-paper: #fbf8f0;
   --nb-ink: var(--nb-tint);

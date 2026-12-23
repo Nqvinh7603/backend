@@ -1,0 +1,39 @@
+/* Nền của mọi ô, thẻ, dải có màu chủ đề (23/12/2026, chủ dự án: "giao diện chướng mắt"). Mỗi trang chỉ MỘT mảng đặc là sân khấu navy;
+   ô bên dưới và thẻ nổi bật trên sân khấu dùng nền nhạt của chủ đề, chữ màu mực, màu nằm ở hình và con số. Đổi cách tô thì đổi ở đây. */
+[data-nb-book] {
+  --tile-ink: #14213f;
+  --tile-ink-2: #46556f;
+  --tile-action: var(--nb-c);
+  --tile-action-ink: #ffffff;
+  --tile-fill: color-mix(in srgb, var(--nb-light) 42%, var(--nb-soft));
+}
+.dark [data-nb-book]:not([data-export]):not([data-export] *) {
+  --nb-tint: var(--nb-light);
+  --tile-ink: #e6eaf3;
+  --tile-ink-2: #aab6cd;
+  --tile-action: var(--nb-light);
+  --tile-action-ink: var(--nb-deep);
+  --tile-fill: color-mix(in srgb, var(--nb-c) 34%, var(--nb-soft));
+}
+:is(.tt, .ft, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-topic) {
+  --foreground: var(--tile-ink);
+  --muted-foreground: var(--tile-ink-2);
+  --primary: var(--tile-action);
+  --primary-foreground: var(--tile-action-ink);
+  --border: color-mix(in srgb, var(--nb-tint) 16%, transparent);
+  --border-strong: color-mix(in srgb, var(--nb-tint) 38%, transparent);
+  --muted: color-mix(in srgb, var(--nb-tint) 9%, transparent);
+  --ring: var(--nb-tint);
+  --success: #15803d;
+  --pro-ink: #8a5a00;
+  background: var(--nb-soft);
+  color: var(--tile-ink);
+}
+.dark :is(.tt, .ft, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-topic) {
+  --success: #4ade80;
+  --pro-ink: #facc15;
+}
+:is(.tt, .pt, .try, .rm-next, .ns-left, .kind-panel) .ps-action { background: var(--tile-action); color: var(--tile-action-ink); }
+:is(.tt, .ft, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample, .kind[aria-expanded="true"], .sv-topic) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }
+/* Dải nhiều ô nhỏ đứng ngay trên sân khấu: chìm vào navy, chỉ hình và số có màu, để thẻ lớn bên cạnh là thứ nổi duy nhất. */
+.ps-stage .tt { background: rgb(255 255 255 / 0.07); color: #fff; --ring: #fff; --tile-ink-2: #c5d0ec; --nb-tint: #fff; }

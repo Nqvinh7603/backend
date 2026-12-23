@@ -24,17 +24,17 @@
 .ps-text { max-width: 40rem; margin-top: 8px; font-size: 16px; line-height: 26px; color: #dbe4fb; text-wrap: pretty; }
 .ps-big { font-size: 96px; font-weight: 600; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .ps-unit { font-size: 22px; font-weight: 600; line-height: 28px; }
-/* Nút trên mảng màu: kem trên màu của khối. */
-.ps-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 12px; background: #fffaf0; padding: 8px 20px; font-size: 16px; font-weight: 700; color: #0f1d47; }
+/* Nút trên navy: trắng. Trong thẻ nền nhạt: màu của chủ đề (tile-surface.css). */
+.ps-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 12px; background: #fff; padding: 8px 20px; font-size: 16px; font-weight: 600; color: #0f1d47; }
 
-/* Ô chủ đề đặc: màu lấy từ data-nb-book, hình đứng ở đáy phải. */
-.tt { position: relative; display: flex; min-width: 0; min-height: 148px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 14px; color: #fff; outline-offset: -4px; --ring: #fff; }
-.tt-title { position: relative; z-index: 1; font-size: 16px; font-weight: 700; line-height: 22px; text-wrap: balance; }
+/* Ô chủ đề: nền nhạt (features/notebook/tile-surface.css), hình đứng ở đáy phải. */
+.tt { position: relative; display: flex; min-width: 0; min-height: 148px; flex-direction: column; overflow: hidden; padding: 14px; outline-offset: -2px; }
+.tt-title { position: relative; z-index: 1; font-size: 16px; font-weight: 600; line-height: 22px; text-wrap: balance; }
 .tt-count { position: relative; z-index: 1; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
-.tt-number { font-size: 36px; font-weight: 600; line-height: 44px; letter-spacing: -0.03em; }
-.tt-unit { font-size: 14px; font-weight: 500; line-height: 20px; }
+.tt-number { font-size: 32px; font-weight: 600; line-height: 40px; letter-spacing: -0.03em; color: var(--nb-tint); }
+.tt-unit { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--tile-ink-2); }
 .tt-art { position: absolute; right: 8px; bottom: 10px; width: min(112px, 62%); transition: transform var(--dur-slow) var(--ease-out); }
-.tt[aria-current="true"] { background: var(--nb-deep); box-shadow: inset 0 0 0 4px var(--nb-light); }
+.tt[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--nb-tint); }
 @media (hover: hover) { .tt:hover .tt-art { transform: translateY(-6px); } }
 
 @container (min-width: 640px) {
@@ -45,10 +45,10 @@
 }
 @container (min-width: 860px) {
   .ps-in[data-split] { grid-template-columns: minmax(0, 0.62fr) minmax(0, 1fr); gap: 48px; }
-  .ps-big { font-size: clamp(140px, 16cqw, 240px); line-height: 0.92; margin-left: -0.05em; }
-  .ps-unit { font-size: 30px; line-height: 40px; letter-spacing: -0.015em; }
+  .ps-big { font-size: clamp(104px, 10cqw, 152px); line-height: 0.92; margin-left: -0.05em; }
+  .ps-unit { font-size: 24px; line-height: 32px; letter-spacing: -0.015em; }
 }
 @container (min-width: 1200px) {
-  .ps-in { gap: 64px; padding-block: 48px 64px; }
-  .ps-title { font-size: 48px; line-height: 56px; }
+  .ps-in { gap: 64px; padding-block: 40px 48px; }
+  .ps-title { font-size: 40px; line-height: 48px; }
 }

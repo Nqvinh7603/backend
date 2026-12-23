@@ -7,7 +7,7 @@ import "@/components/page-stage.css";
 import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 
-// Ô chủ đề đặc màu bìa, có hình: tên, số lớn, đơn vị. Là link thật (lọc, mở chủ đề); đang chọn thì aria-current.
+// Ô chủ đề nền nhạt (tile-surface.css), có hình: tên, số lớn, đơn vị. Là link thật (lọc, mở chủ đề); đang chọn thì aria-current.
 export function TopicTile({ cover, art, title, count, unit, className, children, ...link }: { cover: CoverId; art: TopicArtId; title: string; count?: number; unit?: string; children?: ReactNode } & ComponentProps<typeof Link>) {
   return (
     <Link prefetch={false} {...link} data-nb-book={cover} className={cn("tt", className)}>
