@@ -5,10 +5,9 @@ const strings = {
   vi: {
     lead: "Java backend từ nền tảng tới system design: mỗi bài một chủ đề, đi thẳng vào cơ chế, có ví dụ chạy được.",
     stats: { posts: "bài viết", topics: "chủ đề", hours: "giờ đọc" },
-    byStage: "Bài theo chặng",
     band: { featured: "Bài nổi bật", latest: "Bài mới nhất", read: "Đọc bài" },
     stage: "Chặng lộ trình",
-    allStages: "Tất cả",
+    unit: "bài",
     more: "Lọc thêm",
     allPosts: "Tất cả bài",
     search: "Tìm bài viết",
@@ -39,10 +38,9 @@ const strings = {
   en: {
     lead: "Java backend from the fundamentals to system design: one topic per post, straight to the mechanics, with runnable examples.",
     stats: { posts: "posts", topics: "topics", hours: "hours of reading" },
-    byStage: "Posts by stage",
     band: { featured: "Featured post", latest: "Latest post", read: "Read it" },
     stage: "Roadmap stage",
-    allStages: "All",
+    unit: "posts",
     more: "More filters",
     allPosts: "All posts",
     search: "Search posts",

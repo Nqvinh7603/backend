@@ -1,11 +1,14 @@
 // Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&stage=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
 // Hàm thuần, chạy được cả trên server lẫn trình duyệt.
 import type { PostCardData } from "@/features/posts/components/post-card-view";
+import type { PostLook } from "@/features/posts/post-look";
 
 // Một bài của Thư viện: đủ để lọc và để vẽ card ở trình duyệt (PostCardData), không gửi card dựng sẵn trong RSC.
 export type LibraryPost = PostCardData & {
   area?: string;
   date: string;
+  // Màu và hình của bìa (features/posts/post-look.ts).
+  look: PostLook;
   // Bài nổi bật (đặt ở tab Nội dung của quản trị) lên đầu khi xếp "mới nhất".
   featured?: boolean;
 };
@@ -123,20 +126,19 @@ export function pageWindow(page: number, pageCount: number): (number | "gap")[] 
   return [1, "gap", page - 1, page, page + 1, "gap", pageCount];
 }
 
-// Trang 1 khi không tìm bằng chữ: bài đầu là bài nổi bật (to), hai bài sau đứng cạnh, còn lại vào lưới. Ít hơn 7 bài
-// (lọc hẹp) hay đang tìm / ở trang sau thì cả trang là lưới, để vài kết quả không bị bày lệch.
-export function featuredSplit<T>(items: T[], page: number, query: string) {
-  if (page !== 1 || query.trim() || items.length < 7) return { featured: undefined, secondary: [] as T[], rest: items };
-  return { featured: items[0], secondary: items.slice(1, 3), rest: items.slice(3) };
+// Bài lớn đầu trang (leadSlug) luôn ở đó; trang 1 chưa lọc thì lưới bỏ bài ấy ra để không hiện hai lần. Đang lọc, tìm hay ở trang
+// sau thì lưới là đúng danh sách kết quả.
+export function gridPosts<T extends { slug: string }>(items: T[], filters: LibraryFilters, leadSlug: string | undefined) {
+  return filters.page > 1 || hasActiveFilters(filters) ? items : items.filter((item) => item.slug !== leadSlug);
 }
 
-// Chip chặng: chặng có bài, theo thứ tự lộ trình, kèm số bài.
+// Ô chặng: chặng có bài, theo thứ tự lộ trình, kèm số bài.
 export function stageCounts(posts: LibraryPost[], order: string[]) {
-  const counts = new Map<string, { value: string; label: string; color: string; count: number }>();
+  const counts = new Map<string, { value: string; label: string; count: number }>();
   for (const post of posts) {
     const stage = post.stage;
     if (!stage?.id) continue;
-    const entry = counts.get(stage.id) ?? { value: stage.id, label: stage.label, color: stage.color, count: 0 };
+    const entry = counts.get(stage.id) ?? { value: stage.id, label: stage.label, count: 0 };
     entry.count++;
     counts.set(stage.id, entry);
   }
