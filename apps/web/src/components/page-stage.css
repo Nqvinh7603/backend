@@ -17,6 +17,7 @@
   color: var(--foreground);
 }
 .ps-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 104rem; margin-inline: auto; padding: 24px 16px 36px; }
+.ps-wide { max-width: 104rem; margin-inline: auto; padding: 0 16px 36px; }
 .ps-body { max-width: 104rem; margin-inline: auto; padding: 32px 16px 48px; }
 .ps-lead { display: flex; min-width: 0; flex-direction: column; }
 .ps-title { font-size: 30px; font-weight: 600; line-height: 38px; letter-spacing: -0.02em; text-wrap: balance; }
@@ -38,6 +39,7 @@
 
 @container (min-width: 640px) {
   .ps-in { padding: 32px 32px 48px; }
+  .ps-wide { padding: 0 32px 48px; }
   .ps-body { padding: 40px 32px 64px; }
   .ps-title { font-size: 40px; line-height: 48px; }
 }
