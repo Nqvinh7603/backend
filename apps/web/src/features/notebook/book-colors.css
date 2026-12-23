@@ -1,3 +1,5 @@
+@import "./tile-surface.css";
+
 /* Bảng màu lấy từ logo: xanh thương hiệu (#1e40af) và các sắc lạnh cạnh nó, cộng MỘT màu ấm là cam "thép nung"
    (--brand-accent). Không thêm đỏ, hồng, tím, xanh lá tươi (chủ dự án 23/12/2026); đỏ / xanh lá chỉ để báo sai / đúng.
    Màu riêng từng cuốn: token ở MỘT chỗ này. Gắn data-nb-book="<id>" lên phần tử, mọi thứ bên trong lấy theo.

@@ -1,4 +1,4 @@
-/* Trang Tiến độ (23/12/2026), cùng ngôn ngữ với trang chủ thành viên: số lớn, cột ngày, ô đặc màu. */
+/* Trang Tiến độ (23/12/2026), cùng ngôn ngữ với trang chủ thành viên: số lớn, cột ngày, ô nền nhạt. */
 .me-big { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; }
 .me-big [data-wait] { opacity: 0.16; }
 .me-note { min-height: 52px; }
@@ -18,15 +18,15 @@
 @keyframes me-rise { from { transform: scaleY(0); } }
 
 .me-jobs { display: grid; gap: 12px; }
-.me-job { position: relative; display: flex; min-width: 0; min-height: 248px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 20px; color: #fff; outline-offset: -4px; --ring: #fff; }
-.me-job-name { font-size: 16px; font-weight: 700; line-height: 22px; }
+.me-job { position: relative; display: flex; min-width: 0; min-height: 248px; flex-direction: column; overflow: hidden; padding: 20px; outline-offset: -2px; }
+.me-job-name { font-size: 16px; font-weight: 600; line-height: 22px; color: var(--nb-tint); }
 .me-job-main { display: -webkit-box; overflow: hidden; margin-top: 10px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 20px; font-weight: 600; line-height: 27px; overflow-wrap: anywhere; }
-.me-job-number { font-size: 64px; font-weight: 600; line-height: 72px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.me-job-number { font-size: 48px; font-weight: 600; line-height: 56px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .me-job-more { display: -webkit-box; overflow: hidden; margin-top: 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 14px; line-height: 20px; }
-.me-job-go { display: inline-flex; min-height: 40px; align-items: center; align-self: flex-start; gap: 8px; margin-top: auto; background: var(--nb-cream); padding: 0 16px; font-size: 14px; font-weight: 700; color: var(--nb-deep); }
+.me-job-go { display: inline-flex; min-height: 40px; align-items: center; align-self: flex-start; gap: 8px; margin-top: auto; background: var(--tile-action); padding: 0 16px; font-size: 14px; font-weight: 600; color: var(--tile-action-ink); }
 .me-job-art { position: absolute; right: 12px; bottom: 14px; width: 116px; transition: transform var(--dur-slow) var(--ease-out); }
-.me-job-read { position: absolute; inset: auto 0 0; height: 6px; background: var(--nb-deep); }
-.me-job-read > span { display: block; height: 100%; background: var(--nb-light); }
+.me-job-read { position: absolute; inset: auto 0 0; height: 4px; background: var(--border); }
+.me-job-read > span { display: block; height: 100%; background: var(--nb-c); }
 @media (hover: hover) { .me-job:hover .me-job-art { transform: translateY(-6px); } }
 
 .me-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin-top: 48px; }
@@ -43,10 +43,10 @@
 
 /* Đã lưu */
 .sv-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; min-height: 196px; }
-.sv-kind { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; overflow: hidden; background: var(--nb-c); padding: 16px; text-align: left; color: #fff; outline-offset: -4px; }
+.sv-kind { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; overflow: hidden; background: rgb(255 255 255 / 0.08); padding: 16px; text-align: left; color: #fff; outline-offset: -4px; }
 .sv-kind:enabled { cursor: pointer; }
 .sv-kind[data-empty] { background: none; outline: 2px dashed rgb(255 255 255 / 0.35); outline-offset: -2px; }
-.sv-kind[aria-pressed="true"] { box-shadow: inset 0 0 0 4px #fff; }
+.sv-kind[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #fff; }
 .sv-kind-name { position: relative; font-size: 16px; font-weight: 700; line-height: 22px; }
 .sv-kind-number { position: relative; min-height: 56px; font-size: 48px; font-weight: 600; line-height: 56px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .sv-kind-art { position: absolute; right: 10px; bottom: 12px; width: min(180px, 66%); transition: transform var(--dur-slow) var(--ease-out); }
@@ -56,7 +56,7 @@
 .sv-row { display: flex; min-width: 0; min-height: 104px; background: var(--card); outline: 1px solid var(--border); outline-offset: -1px; }
 .sv-picture { width: 104px; flex: none; align-self: stretch; aspect-ratio: auto; }
 .sv-picture img { object-position: right; }
-.sv-topic { display: grid; place-items: center; background: var(--nb-c); }
+.sv-topic { display: grid; place-items: center; }
 .sv-row:has(a:hover) { background: var(--item-hover); }
 
 @container (min-width: 640px) {
@@ -68,7 +68,7 @@
   .sv-kinds { min-height: 340px; }
   .sv-kind { padding: 24px; }
   .sv-kind-name { font-size: 20px; line-height: 28px; }
-  .sv-kind-number { font-size: 88px; line-height: 96px; }
+  .sv-kind-number { font-size: 64px; line-height: 72px; }
   .sv-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sv-picture { width: 148px; }
   .me-big { flex-direction: column; align-items: flex-start; gap: 0; }

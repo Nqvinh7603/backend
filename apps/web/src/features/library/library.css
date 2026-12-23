@@ -1,15 +1,19 @@
-/* Thư viện bài viết (23/12/2026): mỗi bài một bìa đặc màu chặng, có gáy và hình. Chỉ transform chuyển động. */
-.pt { position: relative; display: flex; min-width: 0; height: 100%; min-height: 264px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 16px 16px 14px 28px; color: #fff; outline-offset: -4px; --ring: #fff; --primary: #fff; --muted-foreground: #fff; --border-strong: rgb(255 255 255 / 0.4); }
-.pt::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 12px; background: var(--nb-deep); }
-.pt-top { display: flex; min-height: 20px; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 500; line-height: 20px; }
-.pt-title { display: -webkit-box; overflow: hidden; margin-top: 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 19px; font-weight: 700; line-height: 26px; letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: pretty; }
+/* Thư viện bài viết (23/12/2026): mỗi bài một thẻ nền nhạt màu chặng (notebook/tile-surface.css), có hình. Chỉ transform chuyển động. */
+.pt { position: relative; display: flex; min-width: 0; height: 100%; min-height: 264px; flex-direction: column; overflow: hidden; padding: 16px 20px 16px; outline-offset: -2px; }
+.pt-top { display: flex; min-height: 20px; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--nb-tint); }
+.pt-title { display: -webkit-box; overflow: hidden; margin-top: 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 18px; font-weight: 600; line-height: 26px; letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: pretty; }
 .pt-art { width: 128px; align-self: flex-end; margin-top: auto; padding-top: 12px; transition: transform var(--dur-slow) var(--ease-out); }
-.pt-meta { display: flex; min-height: 20px; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 14px; line-height: 20px; }
+.pt-meta { display: flex; min-height: 20px; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--tile-ink-2); }
 @media (hover: hover) { .pt:hover .pt-art { transform: translateY(-6px); } .pt:hover .pt-title { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
 
+/* Lưới hai chục bài: thẻ trắng, màu chỉ ở dải hình. */
+.pt:not(.pt-lead) { background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
+.pt:not(.pt-lead) .pt-title { margin-bottom: 16px; }
+.pt:not(.pt-lead) .pt-art { width: auto; height: 120px; align-self: stretch; margin-inline: -19px; background: var(--nb-soft); padding: 14px 20px; transition: none; }
+@media (hover: hover) { .pt:not(.pt-lead):hover { box-shadow: inset 0 0 0 1px var(--nb-tint); } .pt:not(.pt-lead):hover .pt-art { transform: none; } }
+
 /* Bài lớn: trên sân khấu navy. */
-.pt-lead { min-height: 380px; padding: 20px 20px 20px 36px; }
-.pt-lead::before { width: 16px; }
+.pt-lead { min-height: 360px; padding: 20px; }
 .pt-lead .pt-title { -webkit-line-clamp: 5; font-size: 30px; font-weight: 600; line-height: 38px; letter-spacing: -0.025em; }
 .pt-desc { display: -webkit-box; overflow: hidden; max-width: 36rem; margin-top: 10px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; line-height: 24px; }
 .pt-lead .pt-art { width: 190px; }
@@ -46,18 +50,17 @@
   .lb-stages .tt { min-height: 148px; }
   .lb-stages .tt-art { width: 112px; }
   .lb-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .pt-lead { min-height: 420px; padding: 28px 28px 28px 48px; }
-  .pt-lead::before { width: 20px; }
+  .pt-lead { min-height: 380px; padding: 32px; }
   /* Tiêu đề chạy hết bề ngang; hình chỉ đứng cạnh mô tả và nút, nên tiêu đề dài mấy cũng không đè lên hình. */
   .pt-lead { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, auto) 1fr auto; column-gap: 32px; }
   .pt-lead > :nth-child(-n + 2) { grid-column: 1 / -1; }
-  .pt-lead .pt-title { align-self: start; -webkit-line-clamp: 4; font-size: clamp(34px, 3.6cqw, 56px); line-height: 1.14; }
+  .pt-lead .pt-title { align-self: start; -webkit-line-clamp: 4; font-size: clamp(30px, 2.8cqw, 42px); line-height: 1.2; }
   .pt-lead .pt-art { grid-area: 3 / 2 / 6 / 3; width: clamp(190px, 18cqw, 290px); align-self: end; }
   .pt-lead .pt-desc { grid-area: 3 / 1; }
   .pt-lead .pt-meta { grid-area: 4 / 1; align-self: end; padding-top: 16px; justify-content: flex-start; gap: 20px; }
   .pt-lead .pt-read { grid-area: 5 / 1; justify-self: start; }
   .lb-count { margin-top: auto; padding-top: 24px; }
-  .lb-count strong { font-size: 104px; line-height: 104px; }
+  .lb-count strong { font-size: 88px; line-height: 88px; }
 }
 @container (min-width: 1120px) {
   /* Một hàng tám: ô hẹp nên hình đứng dưới số, không đè lên nhau. */

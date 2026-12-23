@@ -12,7 +12,7 @@
 @media (hover: hover) { .dial-sector.cursor-pointer:hover { transform: translate(var(--dx), var(--dy)); } }
 
 .dial-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
-.dial-button { min-height: 48px; background: var(--nb-c); font-size: 16px; font-weight: 600; color: #fff; }
+.dial-button { min-height: 48px; background: rgb(255 255 255 / 0.1); font-size: 16px; font-weight: 600; color: #fff; }
 .dial-button[aria-pressed="true"] { background: #fffaf0; color: #0f1d47; }
 .dial-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .dial-notes { display: grid; margin-top: 16px; font-size: 16px; line-height: 25px; color: #dbe4fb; text-wrap: pretty; }
@@ -30,11 +30,11 @@
 
 /* Trang mở đầu: hai bài / hai vòng là hai mảng màu. */
 .lt-tests { display: grid; gap: 12px; }
-.lt-test { background: var(--nb-c); padding: 20px; color: #fff; }
+.lt-test { padding: 20px; }
 .lt-test h2 { font-size: 22px; font-weight: 600; line-height: 30px; letter-spacing: -0.01em; }
 .lt-test p { max-width: 36rem; margin-top: 8px; font-size: 16px; line-height: 25px; text-wrap: pretty; }
 .lt-test p:last-child { font-weight: 600; }
-@container (min-width: 760px) { .lt-tests { grid-template-columns: 1fr 1fr; } .lt-test { padding: 28px; } .lt-test h2 { font-size: 28px; line-height: 36px; } }
+@container (min-width: 760px) { .lt-tests { grid-template-columns: 1fr 1fr; } .lt-test { padding: 28px; } .lt-test h2 { font-size: 24px; line-height: 32px; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .dial-reveal .dial-needle { animation: dial-swing 1200ms var(--ease-out) both; }

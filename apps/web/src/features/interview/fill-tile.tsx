@@ -9,7 +9,7 @@ import "./fill-tile.css";
 // Mực dâng đúng tỉ lệ thật; phần vừa bắt đầu vẫn thấy một vạch mỏng.
 export const fillOf = (count: number, total: number) => (count > 0 && total > 0 ? Math.max(0.05, Math.min(1, count / total)) : 0);
 
-// Ô tiến độ có hình (cùng ngôn ngữ với "Hệ thống của bạn" ở trang chủ): chưa bắt đầu là nét đứt, đã bắt đầu là mảng đặc có mực dâng.
+// Ô tiến độ có hình (cùng ngôn ngữ với "Hệ thống của bạn" ở trang chủ): chưa bắt đầu là nét đứt, đã bắt đầu là nền nhạt có mực dâng.
 export function FillTile({ cover, art, title, count, total, unit, href, label, children }: { cover: CoverId; art: TopicArtId; title: string; count: number; total: number; unit: string; href: string; label: string; children?: ReactNode }) {
   return (
     <MemberLink href={href} aria-label={label} data-nb-book={cover} data-started={count > 0 || undefined} className="ft">

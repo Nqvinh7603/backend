@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils";
 // Lần đặt đầu không chạy hiệu ứng; từ lần sau trượt 200 ms. Khi đã gắn, khung chứa có data-indicator để CSS của mục bỏ
 // dấu tĩnh của nó (trước khi JS chạy, mục vẫn tự vẽ dấu đang chọn, nên trang tĩnh không mất gì).
 // Thanh tab nằm trong trang (gắn lại khi đổi trang) vẫn trượt: nhớ chỗ cũ theo `aria-label` của khung trong 1,5 giây.
+// Cỡ gốc 100px chứ không phải 1px: ở màn có dpr lẻ (1.6, 1.8, thu phóng trình duyệt) 1px bị làm tròn thành 2 điểm ảnh, giãn lên thì
+// dấu dài hơn mục 10–25% (nền mục sidebar đè xuống mục dưới).
+const BASE = 100;
 const lastPlacement = new Map<string, { transform: string; at: number }>();
 
 export function SlideIndicator({ selector = '[aria-current="page"]', axis = "x", className }: { selector?: string; axis?: "x" | "y"; className?: string }) {
@@ -27,10 +30,10 @@ export function SlideIndicator({ selector = '[aria-current="page"]', axis = "x",
       const rect = active.getBoundingClientRect();
       if (axis === "x") {
         const x = rect.left - box.left + container.scrollLeft;
-        indicator.style.transform = `translateX(${x}px) scaleX(${rect.width})`;
+        indicator.style.transform = `translateX(${x}px) scaleX(${rect.width / BASE})`;
       } else {
         const y = rect.top - box.top + container.scrollTop;
-        indicator.style.transform = `translateY(${y}px) scaleY(${rect.height})`;
+        indicator.style.transform = `translateY(${y}px) scaleY(${rect.height / BASE})`;
       }
       indicator.style.opacity = "1";
       if (key) lastPlacement.set(key, { transform: indicator.style.transform, at: Date.now() });
@@ -59,5 +62,5 @@ export function SlideIndicator({ selector = '[aria-current="page"]', axis = "x",
       delete container.dataset.indicator;
     };
   }, [selector, axis]);
-  return <span ref={ref} aria-hidden="true" className={cn("slide-indicator absolute left-0 opacity-0", axis === "x" ? "bottom-0 h-0.5 w-px" : "top-0 h-px w-full", className)} />;
+  return <span ref={ref} aria-hidden="true" className={cn("slide-indicator absolute left-0 opacity-0", axis === "x" ? "bottom-0 h-0.5 w-[100px]" : "top-0 h-[100px] w-full", className)} />;
 }

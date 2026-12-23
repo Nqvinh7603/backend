@@ -12,7 +12,7 @@ import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 import "./library.css";
 
-// Bìa một bài: mảng màu của chặng, gáy đậm bên trái, tiêu đề là chữ lớn, hình theo chủ đề. lead: bài lớn đầu trang, có mô tả và nút.
+// Bìa một bài: nền nhạt màu của chặng, tiêu đề là chữ lớn, hình theo chủ đề. lead: bài lớn đầu trang, có mô tả và nút.
 // area: tên khu vực, ghi thay tên chặng cho bài không thuộc lộ trình.
 export function PostTile({ post, labels, locale, lead, area, className }: { post: LibraryPost; labels: PostCardLabels; locale: Locale; lead?: { read: string; kicker: string }; area?: string; className?: string }) {
   const topic = post.stage?.label ?? area;
@@ -21,7 +21,7 @@ export function PostTile({ post, labels, locale, lead, area, className }: { post
       <span className="pt-top">
         <span className="min-w-0 truncate">{lead ? [lead.kicker, topic].filter(Boolean).join(" · ") : topic}</span>
         {/* Người đã có Pro không thấy nhãn; nhãn cao bằng dòng chữ nên ẩn đi không đổi chiều cao thẻ. */}
-        {post.access && post.access !== "free" && <ProBadge className="bg-white text-[var(--nb-deep)]" />}
+        {post.access && post.access !== "free" && <ProBadge className="bg-card text-[var(--nb-tint)]" />}
       </span>
       <span className="pt-title">{post.title}</span>
       {lead && <span className="pt-desc">{post.description}</span>}

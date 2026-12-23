@@ -37,7 +37,7 @@ function loadQuestionIndex(locale: Locale) {
 }
 
 // Trang Phỏng vấn: ô tìm (lọc nhóm, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới bảy thẻ nhóm.
-// Ô đặc màu bìa (23/12/2026): mỗi nhóm một màu và một hình, tên, mô tả hai dòng, số câu thật lớn, thanh cấp độ; dòng "đã học" giữ chỗ sẵn.
+// Ô nền nhạt màu bìa (23/12/2026): mỗi nhóm một màu và một hình, tên, mô tả hai dòng, số câu thật lớn, thanh cấp độ; dòng "đã học" giữ chỗ sẵn.
 type GridProps = { locale: Locale; topics: GridTopic[]; labels: Labels; title: string };
 
 // Ô tìm ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts): link chia sẻ được, Back về lúc chưa tìm.
