@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProPlan } from "./types";
-import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+import { voucherForPlan, autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 10, endsAt: null } };
 const plan12: ProPlan = { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null };
@@ -84,5 +84,19 @@ describe("autoVoucher", () => {
     expect(autoVoucher(Date.parse("2026-12-27T23:59:00+07:00"))).toBe("NOEL69K");
     expect(autoVoucher(Date.parse("2026-12-28T00:00:00+07:00"))).toBeNull();
     expect(autoVoucher(Date.parse("2026-12-13T23:59:00+07:00"))).toBeNull();
+  });
+});
+
+describe("Given a code filled in for one plan", () => {
+  const line = { regularVnd: 109000, promoVnd: null, voucherVnd: null, finalVnd: 59000, applied: "voucher" as const, error: null };
+  const quote = { code: "NOEL69K", plans: [{ ...line, plan: "PRO_3M" }, { ...line, plan: "MAX_3M", applied: "none" as const, error: "voucher_plan" as const }] };
+
+  it("When the plan is covered, Then the order carries the code", () => {
+    expect(voucherForPlan(quote, "PRO_3M")).toBe("NOEL69K");
+  });
+
+  it("When the buyer picks another plan, Then the order goes without the code instead of being refused", () => {
+    expect(voucherForPlan(quote, "MAX_3M")).toBeUndefined();
+    expect(voucherForPlan(null, "MAX_3M")).toBeUndefined();
   });
 });

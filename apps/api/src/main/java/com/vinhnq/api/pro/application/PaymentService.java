@@ -292,12 +292,18 @@ public class PaymentService implements PaymentConfirmation {
 	 * Mã giảm giá tự áp khi người mua không nhập mã (chủ dự án duyệt 10/12/2026: đơn 49k treo vì không biết có RAMAT).
 	 * Hết hạn, hết suất hay không phủ gói thì như không có; sau ngày kết thúc của mã thì danh sách này không còn tác dụng.
 	 * PRO59K: Pro 3 tháng 59.000đ tới hết 20/12 (chủ dự án duyệt 14/12/2026, V82).
+	 * NOEL69K: từ 23/12/2026 còn 59.000đ (V89), giữ tên mã vì link đã gửi. MAXNOEL49: Pro Max 1 tháng 49.000đ cho mọi
+	 * người (chủ dự án duyệt 23/12/2026). Cả hai tới hết 27/12.
 	 */
-	static final List<String> AUTO_VOUCHERS = List.of("NOEL69K", "PRO59K", "RAMAT");
+	static final List<String> AUTO_VOUCHERS = List.of("NOEL69K", "MAXNOEL49", "PRO59K", "RAMAT");
 
 	/** The first auto-applied voucher usable now by this member for {@code plan}, else null. */
 	private Voucher autoVoucher(Plan plan, long userId, Instant now) {
 		return autoVouchers(userId, now).stream().filter(v -> v.coversPlan(plan)).findFirst().orElse(null);
+	}
+
+	private boolean coversPlan(String code, Plan plan) {
+		return vouchers.findByCode(code).map(v -> v.coversPlan(plan)).orElse(true);
 	}
 
 	/** The auto-applied vouchers this member can use now, in {@link #AUTO_VOUCHERS} order. */
@@ -337,7 +343,7 @@ public class PaymentService implements PaymentConfirmation {
 			return List.of();
 		}
 		List<AutoDeal> deals = new java.util.ArrayList<>();
-		for (PlanOffer offer : offers(false)) {
+		for (PlanOffer offer : offers(maxLaunch.launched())) {
 			Plan plan = offer.plan();
 			int best = offer.activePromo(today).map(p -> Math.min(p.priceVnd(), plan.priceVnd())).orElse(plan.priceVnd());
 			usable.stream()
@@ -507,6 +513,10 @@ public class PaymentService implements PaymentConfirmation {
 		}
 		Instant now = clock.instant();
 		payments.expireDue(now);
+		// Mã trang thanh toán điền sẵn mà không phủ gói này: coi như không nhập mã, đừng chặn đơn (lỗi 14–23/12/2026).
+		if (voucherCode != null && AUTO_VOUCHERS.contains(voucherCode) && !coversPlan(voucherCode, plan)) {
+			voucherCode = null;
+		}
 		Optional<Voucher> voucher = voucherCode == null ? Optional.empty()
 				: Optional.of(usableVoucher(voucherCode, plan, user.id(), now, true));
 		// Ưu đãi ra mắt Max tự áp dụng (không cần nhập mã); vẫn là một voucher nên được đếm và khoá như mọi voucher.
@@ -692,7 +702,8 @@ public class PaymentService implements PaymentConfirmation {
 				Integer offerVnd = plan.isPro() ? expiryOffers.priceFor(user.id(), plan, at) : null;
 				return voucher.coversPlan(plan)
 						? new Quote(plan, price(plan, promo, voucher, lifetimeMember, offerVnd), null)
-						: new Quote(plan, price(plan, promo, null, lifetimeMember, offerVnd), Voucher.WRONG_PLAN);
+						: new Quote(plan, price(plan, promo, autoVoucher(plan, user.id(), at), lifetimeMember, offerVnd),
+								Voucher.WRONG_PLAN);
 			})
 			.toList();
 		if (quotes.stream().allMatch(q -> q.error() != null)) {

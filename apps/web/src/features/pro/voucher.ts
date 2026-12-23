@@ -29,6 +29,13 @@ export function voucherCheckError(code: string | undefined): VoucherError | "rat
 
 export type PlanPrice = { price: number; regular: number; applied: Applied; isPromo: boolean; remaining: number; error: VoucherError | null };
 
+// Mã gửi kèm khi tạo đơn: chỉ gửi khi mã áp được cho gói đó. Mã điền sẵn (NOEL69K) chỉ áp cho Pro 3 tháng; gửi nó cùng gói
+// khác thì API từ chối và người mua không có QR (lỗi 14–23/12/2026). Không gửi mã thì server tự áp giá tốt nhất của gói.
+export function voucherForPlan(quote: VoucherQuote | null | undefined, plan: string): string | undefined {
+  if (!quote) return undefined;
+  return quote.plans.find((item) => item.plan === plan)?.error ? undefined : quote.code;
+}
+
 // Giá hiển thị của một gói: có báo giá mã thì lấy đúng số của API (thấp hơn giữa giá ưu đãi và giá theo mã),
 // không thì giá đang áp như trước (ưu đãi ra mắt nếu còn).
 export function planPrice(plan: ProPlan, quote?: VoucherQuote | null, now?: number): PlanPrice {
