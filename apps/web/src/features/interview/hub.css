@@ -87,6 +87,7 @@
   .hub-level-names { position: relative; z-index: 1; display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums; }
 }
 @container (min-width: 960px) { .hub-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 960px) and (max-width: 1120px) { .hub-tile .tt-number { font-size: 44px; line-height: 48px; } .hub-tile .tt-art { width: 42%; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .try-body, .try-done { animation: fade-up var(--dur-slow) var(--ease-out) both; }

@@ -11,14 +11,14 @@ test("Phỏng vấn: trả lời ngay một câu, biết đúng sai, sang câu n
   await expect(card.getByText(/^(Chính xác|Chưa đúng)$/)).toBeVisible();
   // Chọn là khoá: đúng một đáp án đúng, bấm ô khác không đổi gì.
   await expect(card.locator('[data-state="right"].try-option')).toHaveCount(1);
-  await options.nth(2).click();
+  await options.nth(2).click({ force: true });
   await expect(options.first()).toHaveAttribute("aria-pressed", "true");
   expect(Math.abs((await card.boundingBox())!.height - height)).toBeLessThan(80);
   await card.getByRole("button", { name: "Câu tiếp" }).click();
   await expect(card.getByRole("heading")).not.toHaveText(question);
   await expect(card.getByRole("heading")).toBeFocused();
 
-  await page.getByRole("textbox", { name: "Tìm chủ đề hoặc câu hỏi…" }).fill("kafka");
+  await page.getByRole("searchbox", { name: "Tìm chủ đề hoặc câu hỏi…" }).fill("kafka");
   await expect(page.locator(".hub-tile")).toHaveCount(1);
 });
 
