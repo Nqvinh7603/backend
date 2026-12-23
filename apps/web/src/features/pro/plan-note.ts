@@ -7,6 +7,9 @@ import { effectivePrice, formatVnd, isDayPlan, isLifetime, type ProPlan } from "
 // Gói gắn nhãn "Phổ biến nhất", và gói dài nhất kèm câu so với ly trà sữa.
 export const POPULAR_PLAN = "PRO_3M";
 export const YEARLY_PLAN = "PRO_12M";
+// Câu so với ly trà sữa chỉ đúng khi mỗi tháng chưa tới giá một ly: 199.000đ là 17.000đ/tháng, còn 349.000đ (từ 01/01/2027) là
+// 29.000đ/tháng thì không nói nữa.
+const MILK_TEA_VND = 20_000;
 
 // Giá trung bình mỗi tháng, làm tròn tới nghìn gần nhất: 109.000đ / 3 → 36.000đ, 199.000đ / 12 → 17.000đ.
 export function perMonthVnd(price: number, months: number) {
@@ -33,6 +36,6 @@ export function planNote(plan: ProPlan, shownPrice: number, locale: Locale): Pla
   // Gói 1 tháng: giá đã là giá mỗi tháng, không nhắc lại.
   if (perMonth === null || plan.months <= 1) return { popular, lines: [] };
   const lines = [text.checkout.perMonth(formatVnd(perMonth))];
-  if (plan.code === YEARLY_PLAN) lines.push(text.cheaperThan);
+  if (plan.code === YEARLY_PLAN && perMonth <= MILK_TEA_VND) lines.push(text.cheaperThan);
   return { popular, lines };
 }

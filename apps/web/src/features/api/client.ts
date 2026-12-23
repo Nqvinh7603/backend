@@ -138,7 +138,8 @@ export type PaymentOrder = { id: number; code: string; user: ProUser; plan: stri
 export type IntentStage = "OPENED" | "QR" | "COPIED" | "CLAIMED";
 // lifetime: gói trọn đời (chỉ đọc; API cũ không có). months của gói này là giá trị giữ chỗ, giữ nguyên khi lưu.
 // days > 0: gói theo ngày (Pro 7 ngày), months khi đó là 0 và không sửa được.
-export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; days?: number; active: boolean; lifetime?: boolean };
+// nextPriceVnd từ nextPriceFrom, availableUntil (ngừng bán): lịch đặt trong database, chỉ đọc; lưu gói không làm mất.
+export type ProPlan = { code: string; nameVi: string; nameEn: string; priceVnd: number; months: number; days?: number; active: boolean; lifetime?: boolean; nextPriceVnd?: number | null; nextPriceFrom?: string | null; availableUntil?: string | null };
 // startsOn / endsAt: ngày đầu / ngày cuối (giờ Việt Nam, gồm cả hai ngày); null = áp ngay / không hết. cap 1.000.000 = không giới hạn suất.
 export type ProPromo = { planCode: string; priceVnd: number; cap: number; startsOn?: string | null; endsAt?: string | null; active: boolean; confirmedCount: number; remaining: number };
 export type CursorPage<T> = { items: T[]; nextCursor?: string | null };

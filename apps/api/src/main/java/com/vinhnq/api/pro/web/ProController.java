@@ -123,15 +123,17 @@ class ProController {
 	/**
 	 * {@code lifetime}: Pro with no end date ({@code months} is then meaningless). {@code days} > 0: the plan lasts that
 	 * many days and {@code months} is 0. {@code bonusMonths}: extra months an order of this plan gets if paid now
-	 * (launch week), 0 = none.
+	 * (launch week), 0 = none. {@code nextPriceVnd} is the price from {@code nextPriceFrom} on, {@code availableUntil} the
+	 * end of sale (announced ahead; null = nothing scheduled).
 	 */
 	record PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep,
-			Integer weekCreditVnd) {
+			int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep, Integer weekCreditVnd,
+			Integer nextPriceVnd, Instant nextPriceFrom, Instant availableUntil) {
 
-		PlanBody(String code, String name, int priceVnd, int months, int days, PromoBody promo, boolean lifetime,
-				int bonusMonths, String tier, MaxDiscountBody maxDiscount, KeepBody keep) {
-			this(code, name, priceVnd, months, days, promo, lifetime, bonusMonths, tier, maxDiscount, keep, null);
+		/** The same plan with the member's own promo; {@code creditVnd}: the 7-day credit behind it, or null. */
+		PlanBody withPromo(PromoBody own, Integer creditVnd) {
+			return new PlanBody(code, name, priceVnd, months, days, own, lifetime, bonusMonths, tier, maxDiscount, keep,
+					creditVnd, nextPriceVnd, nextPriceFrom, availableUntil);
 		}
 
 	}
@@ -248,7 +250,10 @@ class ProController {
 		Instant now = payments.now();
 		List<PaymentService.AutoDeal> deals = (principal == null ? payments.publicAutoDeals()
 				: payments.autoDeals(principal.id())).stream().filter(d -> d.runs(now)).toList();
+		// The list is cached (≤ 60 s): a scheduled price and an end of sale still switch on the second.
 		return noStore(new PlansResponse(offers.stream()
+			.map(o -> o.asOf(now))
+			.filter(o -> o.plan().onSale(now))
 			.map(o -> planBody(o, lang, today, payments.zone(), payments.launchDiscount(o.plan()).orElse(null), null))
 			.toList(), payments.paymentsEnabled(), trials.allowance(),
 				payments.publicCombo().map(c -> ComboBody.of(c, lang)).orElse(null), signals.paidThisWeek(),
@@ -310,7 +315,8 @@ class ProController {
 		Plan p = offer.plan();
 		PromoBody promo = offer.activePromo(today).map(pr -> PromoBody.of(pr, zone)).orElse(null);
 		return new PlanBody(p.code(), p.name(lang), p.priceVnd(), p.months(), p.days(), promo, p.lifetime(),
-				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep);
+				offer.bonusMonths(), p.tier().name(), discount == null ? null : MaxDiscountBody.of(discount), keep, null,
+				p.nextPriceVnd(), p.nextPriceFrom(), p.availableUntil());
 	}
 
 	/**
@@ -323,9 +329,7 @@ class ProController {
 				|| (plan.promo() != null && plan.promo().priceVnd() <= ExpiryOffer.PRICE_VND)) {
 			return plan;
 		}
-		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(),
-				PromoBody.of(offer, payments.zone()), plan.lifetime(), plan.bonusMonths(), plan.tier(),
-				plan.maxDiscount(), plan.keep());
+		return plan.withPromo(PromoBody.of(offer, payments.zone()), null);
 	}
 
 	/**
@@ -344,9 +348,7 @@ class ProController {
 		}
 		PromoBody promo = new PromoBody(price, 1, LocalDate.ofInstant(week.until().minusMillis(1), payments.zone()), null,
 				week.until(), false, true);
-		return new PlanBody(plan.code(), plan.name(), plan.priceVnd(), plan.months(), plan.days(), promo,
-				plan.lifetime(), plan.bonusMonths(), plan.tier(), plan.maxDiscount(), plan.keep(),
-				plan.priceVnd() - price);
+		return plan.withPromo(promo, plan.priceVnd() - price);
 	}
 
 	/** The Pro (of any kind) kept while this Max runs. */
