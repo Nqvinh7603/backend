@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProPlan } from "./types";
-import { voucherForPlan, autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+import { showsCodeError, voucherForPlan, autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 10, endsAt: null } };
 const plan12: ProPlan = { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null };
@@ -98,5 +98,16 @@ describe("Given a code filled in for one plan", () => {
   it("When the buyer picks another plan, Then the order goes without the code instead of being refused", () => {
     expect(voucherForPlan(quote, "MAX_3M")).toBeUndefined();
     expect(voucherForPlan(null, "MAX_3M")).toBeUndefined();
+  });
+});
+
+describe("Given a plan the code does not cover", () => {
+  const during = Date.parse("2026-12-23T10:00:00+07:00");
+  it("When the page filled the code in, Then no note says the code does not apply", () => {
+    expect(showsCodeError({ code: "NOEL69K", plans: [] }, "voucher_plan", during)).toBe(false);
+  });
+  it("When the buyer typed the code, Then the note is shown", () => {
+    expect(showsCodeError({ code: "TET20", plans: [] }, "voucher_plan", during)).toBe(true);
+    expect(showsCodeError({ code: "TET20", plans: [] }, null, during)).toBe(false);
   });
 });

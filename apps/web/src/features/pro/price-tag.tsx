@@ -4,7 +4,7 @@ import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
 import { discountLine } from "./max";
 import { formatVnd, isDayPlan, type ProPlan } from "./types";
-import { percentOff, planPrice, type VoucherQuote } from "./voucher";
+import { showsCodeError, percentOff, planPrice, type VoucherQuote } from "./voucher";
 
 // Giá một gói: giá đang áp (đậm), giá thường gạch ngang + "Ưu đãi ra mắt — còn N suất" khi còn ưu đãi.
 // quote (trang thanh toán, sau khi nhập mã): giá theo báo giá của API, kèm dòng mã đã giảm bao nhiêu hoặc ưu đãi tốt hơn.
@@ -30,7 +30,7 @@ export function PriceTag({ locale, plan, className, quote }: { locale: Locale; p
       ))}
       {plan.maxDiscount && price.price === plan.maxDiscount.priceVnd && price.price < price.regular && <span className="mt-0.5 block text-meta font-semibold text-primary">{discountLine(locale, plan.maxDiscount)}</span>}
       {(plan.bonusMonths ?? 0) > 0 && <span className="mt-0.5 block text-meta font-semibold text-primary">{text.bonus(plan.bonusMonths!)}</span>}
-      {price.error && <span className="mt-0.5 block text-meta text-muted-foreground">{v.errors[price.error]}</span>}
+      {showsCodeError(quote, price.error) && <span className="mt-0.5 block text-meta text-muted-foreground">{v.errors[price.error!]}</span>}
     </span>
   );
 }
