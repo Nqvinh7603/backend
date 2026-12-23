@@ -223,3 +223,6 @@ Chủ dự án: "hiểu lý thuyết trước thì câu phỏng vấn mới vào
 - **Nhóm "Của tôi" (23/12/2026):** mỗi trang một món lớn vẽ từ dữ liệu thật của người đó, phần làm việc bên dưới vẫn chữ trên nền giấy.
   - Tiến độ (`features/me/progress-stage.tsx`): số ngày liền, mười bốn ngày thành cột theo số việc đã làm; hôm nay chưa học thì mời học 1 câu. Chặng dùng `FillTile` (`features/interview/fill-tile.tsx`): mực dâng đúng tỉ lệ thật, chưa có gì là nét đứt.
   - Lộ trình ôn (`features/plan`): số ngày còn lại, đường chạy từng ngày tới lá cờ, hôm nay viền hổ phách. Ngày xa gập lại, mở sẵn hôm nay và hai ngày tới. Chưa lập thì đường chạy nét đứt cạnh form.
+  - Đã lưu (`features/me/saved-list.tsx`): tổng số mục, hai ô đặc màu là bộ lọc Bài viết / Câu hỏi. Hàng có bìa bài hoặc hình nhóm chủ đề.
+  - Bảng của tôi (`features/boards/boards-home.tsx`): số thẻ còn lại trên các bảng đang mở, bốn thẻ gần hạn. Nắp ô bảng là mảng đặc (`boardCover`) với hình thu nhỏ theo tỉ lệ đã xong; bên trong bảng vẫn dùng nền pha nhạt. Chưa có bảng thì hai ô mẫu mở thẳng hộp tạo bảng.
+  - Dự án của tôi (`features/projects/projects-home.tsx`): số câu đã trả lời được, thước bản nói với vạch 90 giây; ô chưa kể xong là nét đứt.
