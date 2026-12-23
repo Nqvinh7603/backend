@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
+import { StageBody, StagePage } from "@/components/page-stage";
 import { DeleteAccountSection } from "@/features/account/delete-account-section";
 import { EmailSettings } from "@/features/account/email-settings";
 import { GithubConnection } from "@/features/account/github-connection";
@@ -10,6 +10,7 @@ import { LevelHistoryCard } from "@/features/level-test/history-card";
 import { TodayBoard } from "@/features/home/today";
 import { AfterProgress } from "@/features/me/after-progress";
 import { ProgressOverview } from "@/features/me/progress-overview";
+import { ProgressStage } from "@/features/me/progress-stage";
 import { ProAccount } from "@/features/pro/pro-account";
 import { ProfileSettings } from "@/features/profile/profile-settings";
 import { StartChecklist } from "@/features/me/start-checklist";
@@ -40,21 +41,25 @@ export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) 
   };
 
   return (
-    <>
-      <PageBody className="max-w-[44rem]">
-        <PageHeader title={getStrings(lang).web.menu.progress} lead={meStrings(lang).progress.lead} />
+    <StagePage>
+      <ProgressStage locale={lang} title={getStrings(lang).web.menu.progress} />
+      <StageBody>
         <TodayBoard locale={lang} postTitles={Object.fromEntries(posts.map((post) => [post.slug, post.title]))} labs={labs.map(({ slug, title, steps }) => ({ slug, title, steps }))} questionTotal={questionTotal} />
         <ProgressOverview locale={lang} catalog={catalog} />
         <StartChecklist locale={lang} />
         <LevelHistoryCard locale={lang} />
-      </PageBody>
-      <AfterProgress>
-        <ProAccount locale={lang} />
-        <ProfileSettings locale={lang} />
-        <GithubConnection locale={lang} />
-        <EmailSettings locale={lang} />
-        <DeleteAccountSection locale={lang} />
-      </AfterProgress>
-    </>
+        <AfterProgress title={meStrings(lang).progress.settings}>
+          <div className="min-w-0">
+            <ProAccount locale={lang} />
+            <ProfileSettings locale={lang} />
+          </div>
+          <div className="min-w-0">
+            <GithubConnection locale={lang} />
+            <EmailSettings locale={lang} />
+            <DeleteAccountSection locale={lang} />
+          </div>
+        </AfterProgress>
+      </StageBody>
+    </StagePage>
   );
 }

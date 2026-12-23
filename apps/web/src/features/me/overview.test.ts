@@ -27,7 +27,7 @@ describe("progress overview", () => {
     expect(result.mock).toEqual({ count: 0, average: 0 });
     expect(result.labs).toEqual({ done: 0, doing: 0, total: 3 });
     expect(result.days).toHaveLength(14);
-    expect(result.days.every((day) => !day.isActive)).toBe(true);
+    expect(result.days.every((day) => day.count === 0)).toBe(true);
     expect(result.days[13].key).toBe(dayKey(NOW));
   });
 
@@ -57,6 +57,6 @@ describe("progress overview", () => {
     const result = overview(store({ days }), catalog, NOW);
     expect(result.streak).toBe(2);
     expect(result.today).toEqual({ cards: 3, topics: 1, interviews: 2 });
-    expect(result.days.slice(-2).map((day) => day.isActive)).toEqual([true, true]);
+    expect(result.days.slice(-2).map((day) => day.count)).toEqual([1, 6]);
   });
 });

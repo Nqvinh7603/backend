@@ -1,0 +1,63 @@
+/* Trang Tiến độ (23/12/2026), cùng ngôn ngữ với trang chủ thành viên: số lớn, cột ngày, ô đặc màu. */
+.me-big { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; }
+.me-big [data-wait] { opacity: 0.16; }
+.me-note { min-height: 52px; }
+.me-days { display: grid; grid-template-columns: repeat(14, minmax(0, 1fr)); gap: 4px; height: 220px; }
+.me-days li { position: relative; display: flex; min-width: 0; flex-direction: column; justify-content: flex-end; }
+.me-bar { display: flex; min-height: 0; justify-content: center; }
+.me-days li:not([data-active]) .me-bar { height: 14%; border: 2px dashed rgb(255 255 255 / 0.28); }
+.me-days li[data-active] .me-bar { background: #e8962e; color: #2a1700; }
+.me-days li[data-today]:not([data-active]) .me-bar { border-color: #e8962e; }
+.me-days li[data-today][data-active] .me-bar { background: #fcd34d; }
+.me-bar-number { padding-top: 6px; font-size: 14px; font-weight: 700; line-height: 18px; font-variant-numeric: tabular-nums; }
+.me-date { height: 24px; flex: none; padding-top: 8px; text-align: center; font-size: 12px; font-weight: 500; line-height: 16px; color: #b6c2e0; font-variant-numeric: tabular-nums; }
+.me-days li[data-today] .me-date { color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .me-days li[data-active] .me-bar { transform-origin: bottom; animation: me-rise var(--dur-slow) var(--ease-out) both; }
+}
+@keyframes me-rise { from { transform: scaleY(0); } }
+
+.me-jobs { display: grid; gap: 12px; }
+.me-job { position: relative; display: flex; min-width: 0; min-height: 248px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 20px; color: #fff; outline-offset: -4px; --ring: #fff; }
+.me-job-name { font-size: 16px; font-weight: 700; line-height: 22px; }
+.me-job-main { display: -webkit-box; overflow: hidden; margin-top: 10px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 20px; font-weight: 600; line-height: 27px; overflow-wrap: anywhere; }
+.me-job-number { font-size: 64px; font-weight: 600; line-height: 72px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.me-job-more { display: -webkit-box; overflow: hidden; margin-top: 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 14px; line-height: 20px; }
+.me-job-go { display: inline-flex; min-height: 40px; align-items: center; align-self: flex-start; gap: 8px; margin-top: auto; background: var(--nb-cream); padding: 0 16px; font-size: 14px; font-weight: 700; color: var(--nb-deep); }
+.me-job-art { position: absolute; right: 12px; bottom: 14px; width: 116px; transition: transform var(--dur-slow) var(--ease-out); }
+.me-job-read { position: absolute; inset: auto 0 0; height: 6px; background: var(--nb-deep); }
+.me-job-read > span { display: block; height: 100%; background: var(--nb-light); }
+@media (hover: hover) { .me-job:hover .me-job-art { transform: translateY(-6px); } }
+
+.me-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin-top: 48px; }
+.me-stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.me-totals { display: grid; gap: 12px; margin-top: 12px; }
+.me-total { display: grid; gap: 4px; background: var(--primary-light); padding: 24px 20px; }
+.me-total-number { font-size: 56px; font-weight: 600; line-height: 64px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.me-meter { display: block; height: 16px; overflow: hidden; margin-top: 8px; background: color-mix(in srgb, var(--primary) 18%, var(--card)); }
+.me-meter > span { display: block; height: 100%; background: var(--primary); }
+.me-settings { margin-top: 48px; }
+.me-settings section { padding-inline: 0; padding-bottom: 12px; }
+.me-settings section > * { max-width: none; }
+.me-settings-grid { display: grid; align-items: start; margin-top: 16px; }
+
+@container (min-width: 640px) {
+  .me-days { gap: 8px; height: 280px; }
+  .me-stages { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .me-total { padding: 28px; }
+}
+@container (min-width: 860px) {
+  .me-big { flex-direction: column; align-items: flex-start; gap: 0; }
+  .me-days { height: 380px; }
+  .me-jobs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .me-job { min-height: 256px; }
+  .me-totals { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  .me-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+}
+@container (min-width: 1200px) {
+  .me-days { gap: 12px; height: 420px; }
+  .me-bar-number { font-size: 18px; line-height: 24px; }
+  .me-date { font-size: 14px; }
+  .me-job { padding: 24px; }
+  .me-job-art { width: 150px; }
+}

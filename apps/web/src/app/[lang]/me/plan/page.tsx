@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { getInterviewTopics } from "@/features/interview/server/catalog";
 import { formatVnd, notebookForTopic } from "@/features/notebook/catalog";
 import { PlanScreen, type PageInfo } from "@/features/plan/plan-screen";
@@ -18,7 +17,6 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/me/plan">)
 export default async function PlanPage({ params }: PageProps<"/[lang]/me/plan">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  const text = planStrings(lang);
   const topics = await getInterviewTopics(lang);
   const notebookPages: NotebookPageRef[] = [];
   const pageInfo: Record<string, PageInfo> = {};
@@ -28,12 +26,5 @@ export default async function PlanPage({ params }: PageProps<"/[lang]/me/plan">)
     notebookPages.push({ topic: topic.id, notebook: match.notebook.id, page: match.page.id });
     pageInfo[`${match.notebook.id}/${match.page.id}`] = { notebook: match.notebook.title[lang], page: match.page.title[lang], priceLabel: formatVnd(match.notebook.priceVnd, lang) };
   }
-  return (
-    <PageBody className="max-w-[56rem]">
-      <PageHeader title={text.title} lead={text.lead} />
-      <div className="mt-8">
-        <PlanScreen locale={lang} topics={topics} notebookPages={notebookPages} pageInfo={pageInfo} />
-      </div>
-    </PageBody>
-  );
+  return <PlanScreen locale={lang} topics={topics} notebookPages={notebookPages} pageInfo={pageInfo} />;
 }
