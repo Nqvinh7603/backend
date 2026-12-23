@@ -1,0 +1,202 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { PAID_TEXT } from "../scripts/lib/mock-course.mjs";
+
+// Khoá học (features/course) với API giả: ai thấy trang, ai đọc được chữ của chương trả phí, mua qua trang thanh toán chung, và
+// bố cục (không cuộn ngang, CLS < 0.05) ở 390 / 1243 / 1440 / 1920, sáng và tối. SHOTS=<thư mục> thì chụp ảnh.
+const SHOTS = process.env.SHOTS;
+const LANDING = "/courses/ewallet/";
+const COURSE = { code: "COURSE_EWALLET", slug: "ewallet", name: "Khoá học mẫu", priceVnd: 99_000, listPriceVnd: 149_000 };
+const PLANS = [
+  { code: "PRO_1M", name: "Pro 1 tháng", priceVnd: 49_000, months: 1, tier: "PRO" },
+  { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 109_000, months: 3, tier: "PRO" },
+];
+const ORDER = { code: "SRMAU01", plan: COURSE.code, planName: COURSE.name, tier: "COURSE", amountVnd: 99_000, regularPriceVnd: 99_000, promo: false, months: 0, days: 0, status: "PENDING", createdAt: "2026-12-13T08:00:00Z", expiresAt: "2099-01-01T00:00:00Z", qrPayload: "00020101021238570010A000000727012700069704220113VQRQAABBCCDD0208QRIBFTTA53037045405990005802VN62110807SRMAU016304ABCD", accountName: "STEELREED", memo: "SRMAU01" };
+
+type Role = "guest" | "member" | "buyer" | "max" | "staff" | "noflag";
+type Shop = { order: typeof ORDER | null; owned: boolean; entitlement?: object | null; lifetime?: boolean };
+
+async function as(page: Page, baseURL: string, role: Role, shop: Shop = { order: null, owned: false }) {
+  const calls: { method: string; path: string; body: unknown }[] = [];
+  if (role !== "guest") await page.context().addCookies([{ name: "SESSION", value: role === "noflag" ? "valid-plain" : `valid-course-${role}-1`, url: baseURL }]);
+  await page.route("**/api/**", async (route: Route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== "GET") calls.push({ method: request.method(), path, body: request.postDataJSON() });
+    if (path === "/api/me") return role === "guest" ? route.fulfill({ status: 401, json: {} }) : route.fulfill({ json: { id: 9, email: "member@example.com", name: "Member", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: "MEMBER", features: role === "noflag" ? {} : { course: true } } });
+    if (path === "/api/pro/orders" && request.method() === "POST") {
+      if (role === "guest") return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
+      if (shop.owned) return route.fulfill({ status: 409, json: { error: "course_owned" } });
+      shop.order = ORDER;
+      return route.fulfill({ json: ORDER });
+    }
+    if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: shop.entitlement ?? null, lifetime: shop.lifetime, request: null, paymentsEnabled: true, autoConfirm: true, plans: PLANS, order: shop.order, course: shop.owned ? null : COURSE } });
+    // Ưu đãi đang chạy tự áp mã của nó; API thật luôn trả danh sách gói.
+    if (path.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: path.split("/").pop(), plans: [] } });
+    if (path.endsWith("/done")) return route.fulfill({ status: 204 });
+    return route.fulfill({ json: path.includes("/pro/orders") ? [] : {} });
+  });
+  return calls;
+}
+
+const html = async (page: Page, path: string) => (await page.request.get(path)).text();
+
+test("Given no launch flag, When a member opens any course page, Then it is a plain 404", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "noflag");
+  for (const path of [LANDING, `${LANDING}1/`, "/en/courses/ewallet/"]) {
+    const response = await page.request.get(path);
+    expect(response.status(), path).toBe(404);
+    expect(response.headers()["cache-control"]).toContain("no-store");
+  }
+});
+
+test("Given a visible course, Then unknown course URLs and file variants are 404", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "buyer");
+  for (const path of ["/courses/", "/courses/other/", `${LANDING}0/`, `${LANDING}01/`, `${LANDING}2/index.html`, `${LANDING}2/x/`]) expect((await page.request.get(path)).status(), path).toBe(404);
+});
+
+test("Given a guest or a member who has not bought, Then chapter 1 is readable and paid text is nowhere in the response", async ({ page, baseURL, context }) => {
+  for (const role of ["guest", "member"] as const) {
+    await context.clearCookies();
+    await page.unrouteAll();
+    await as(page, baseURL!, role);
+    expect(await html(page, `${LANDING}1/`)).toContain("Đoạn mở đầu mẫu của chương 1");
+    for (const path of [LANDING, `${LANDING}2/`]) expect(await html(page, path), `${role} ${path}`).not.toContain(PAID_TEXT);
+    for (const path of [`${LANDING}2/`, `${LANDING}2.rsc`]) expect(await (await page.request.get(path, { headers: { RSC: "1" } })).text(), path).not.toContain(PAID_TEXT);
+    await page.goto(`${LANDING}2/`);
+    await expect(page.getByRole("heading", { name: "Chương này nằm trong khoá học" })).toBeVisible();
+    await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/);
+  }
+});
+
+for (const role of ["buyer", "max", "staff"] as const)
+  test(`Given ${role}, Then a paid chapter opens, private and with its HTML made safe`, async ({ page, baseURL }) => {
+    await as(page, baseURL!, role);
+    const response = await page.goto(`${LANDING}2/`);
+    expect(response!.headers()["cache-control"]).toContain("no-store");
+    await expect(page.locator(".prose")).toContainText(PAID_TEXT);
+    await expect(page.locator(".prose .diagram-scroll > svg").first()).toBeVisible();
+    await expect(page.locator(".prose .code-window").first()).toBeVisible();
+    // HTML thô trong chữ của chương hiện thành chữ, link javascript: bị bỏ.
+    expect(await page.evaluate(() => (window as { __injected?: boolean }).__injected)).toBeUndefined();
+    await expect(page.locator(".prose script")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "link lạ" })).toHaveAttribute("href", "#");
+    await expect(page.getByRole("link", { name: /Lời giải/ })).toHaveAttribute("href", "/api/courses/ewallet/chapters/2/files/solution");
+  });
+
+test("Given a draft chapter, Then only staff see it", async ({ page, baseURL, context }) => {
+  await as(page, baseURL!, "buyer");
+  await page.goto(LANDING);
+  await expect(page.getByText("Chương nháp mẫu")).toHaveCount(0);
+  await context.clearCookies();
+  await page.unrouteAll();
+  await as(page, baseURL!, "staff");
+  await page.goto(LANDING);
+  await expect(page.getByText("Chương nháp mẫu")).toBeVisible();
+});
+
+test("Given a reader, When they mark a chapter done, Then it is saved", async ({ page, baseURL }) => {
+  const calls = await as(page, baseURL!, "buyer");
+  await page.goto(`${LANDING}2/`);
+  await page.getByRole("button", { name: "Đánh dấu đã xong" }).click();
+  await expect(page.getByRole("button", { name: "Đã xong, bấm để bỏ" })).toBeVisible();
+  expect(calls.find((call) => call.path.endsWith("/chapters/2/done"))).toMatchObject({ method: "PUT", body: { done: true } });
+});
+
+test("Given the wallet in the page, When a request is resent, Then only the missing key charges twice", async ({ page, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await as(page, baseURL!, "guest");
+  await page.goto(LANDING);
+  const status = page.getByRole("figure", { name: "Ví" }).getByRole("status");
+  await page.getByRole("button", { name: "Chuyển 50.000đ" }).click();
+  await expect(status).toContainText("cộng lại bằng 0");
+  await page.getByRole("button", { name: "Gửi lại lệnh vừa rồi" }).click();
+  await expect(status).toContainText("không ghi thêm dòng nào");
+  await page.getByRole("switch", { name: "Khoá idempotency" }).click();
+  await page.getByRole("button", { name: "Gửi lại lệnh vừa rồi" }).click();
+  await expect(status).toContainText("100.000đ cho một lần chuyển");
+});
+
+test("Given a guest, When they press buy, Then they sign in first and come back", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto(LANDING);
+  await page.getByRole("button", { name: "Mua 99.000đ" }).click();
+  await expect(page).toHaveURL(/\/login\/\?next=%2Fcourses%2Fewallet%2F$/);
+});
+
+test("Given a member, When they buy, Then checkout shows the course order without a voucher, and opens the course once paid", async ({ page, baseURL }) => {
+  const shop: Shop = { order: null, owned: false };
+  const calls = await as(page, baseURL!, "member", shop);
+  await page.goto(LANDING);
+  await page.getByRole("button", { name: "Mua 99.000đ" }).click();
+  await expect(page).toHaveURL(/\/me\/pro\//);
+  await expect(page.getByRole("radio", { name: /Khoá học mẫu/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Khoá học tự mở sau khoảng 10 giây khi tiền về.")).toBeVisible();
+  const orders = calls.filter((call) => call.path === "/api/pro/orders");
+  expect(orders.map((call) => call.body)).toEqual([{ plan: "COURSE_EWALLET", locale: "vi" }]);
+  shop.order = null;
+  shop.owned = true;
+  await expect(page.getByRole("heading", { name: "Khoá học đã mở" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("link", { name: "Vào khoá học" })).toHaveAttribute("href", LANDING);
+});
+
+test("Given a lifetime Pro member, When they open the course link, Then they can still buy the course", async ({ page, baseURL }) => {
+  const shop: Shop = { order: null, owned: false, lifetime: true, entitlement: { source: "PAYMENT", expiresAt: null } };
+  const calls = await as(page, baseURL!, "member", shop);
+  await page.goto("/me/pro/?plan=COURSE_EWALLET");
+  await expect(page.getByText("SRMAU01").first()).toBeVisible();
+  expect(calls.filter((call) => call.path === "/api/pro/orders")).toHaveLength(1);
+});
+
+test("Given the course was bought in another tab, When they press buy, Then they are told, not charged", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "member", { order: null, owned: true });
+  await page.goto(LANDING);
+  await page.getByRole("button", { name: "Mua 99.000đ" }).click();
+  await expect(page.getByText("Bạn đã có khoá học này. Tải lại trang để đọc.")).toBeVisible();
+});
+
+test("Given the English page, Then it says the chapters are Vietnamese only", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto("/en/courses/ewallet/");
+  await expect(page.getByText("The chapters are written in Vietnamese only.")).toBeVisible();
+});
+
+test("Given the plans page, Then the course block shows only with the flag before launch", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "member");
+  await page.goto("/pro/");
+  await expect(page.getByRole("link", { name: "Xem khoá học" })).toHaveAttribute("href", LANDING);
+});
+
+const VIEWS = [
+  { name: "landing-guest", role: "guest", path: LANDING },
+  { name: "landing-buyer", role: "buyer", path: LANDING },
+  { name: "landing-max-en", role: "max", path: "/en/courses/ewallet/" },
+  { name: "chapter", role: "buyer", path: `${LANDING}2/` },
+  { name: "locked", role: "member", path: `${LANDING}2/` },
+  { name: "checkout", role: "member", path: "/me/pro/?plan=COURSE_EWALLET" },
+] as const;
+for (const { width, dpr } of [{ width: 390, dpr: 2 }, { width: 1243, dpr: 1.8 }, { width: 1440, dpr: 1 }, { width: 1920, dpr: 1 }])
+  for (const theme of ["light", "dark"] as const)
+    test(`layout ${width} ${theme}: no horizontal scroll, CLS < 0.05`, async ({ browser, baseURL }) => {
+      test.setTimeout(120_000);
+      for (const view of VIEWS) {
+        const context = await browser.newContext({ baseURL, viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: dpr, locale: "vi-VN" });
+        const page = await context.newPage();
+        await as(page, baseURL!, view.role);
+        await page.addInitScript((value) => {
+          localStorage.setItem("theme", value);
+          const state = window as unknown as { __cls: number };
+          state.__cls = 0;
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries() as unknown as { value: number; hadRecentInput: boolean }[]) if (!entry.hadRecentInput) state.__cls += entry.value;
+          }).observe({ type: "layout-shift", buffered: true });
+        }, theme);
+        await page.goto(view.path);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await page.waitForTimeout(view.name.startsWith("landing") ? 4_200 : 1_200);
+        const { overflow, cls } = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, cls: (window as unknown as { __cls: number }).__cls }));
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/${view.name}-${width}-${theme}.png`, fullPage: true });
+        expect(overflow, `${view.name} overflow`).toBeLessThanOrEqual(0);
+        expect(cls, `${view.name} CLS`).toBeLessThan(0.05);
+        await context.close();
+      }
+    });

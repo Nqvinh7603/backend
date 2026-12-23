@@ -34,7 +34,8 @@ import { proStrings } from "./strings";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings, oldCreditLine } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { giftFromSearch } from "./gift";
-import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
+import { courseCopy, isCourseOrder, isCoursePaid, regularLine } from "./course-offer";
+import { comboAsPlan, courseAsPlan, formatThousands, formatVnd, planOrder, type CourseOffer, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { useLiveEvent } from "@/features/realtime/live-events";
 import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
@@ -115,9 +116,11 @@ function useClaimWait(code: string | null, createdAt: string | undefined) {
 // Pro trả phí còn hơn 30 ngày (21/12/2026): mời Pro Max trước, gia hạn Pro vẫn mua được (checkout-max-steer.ts);
 // checkout_max_steer_shown / checkout_max_steer_clicked, chi tiết primary | secondary. maxQuestions: số câu chỉ có ở Max.
 export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQuestions?: number }) {
-  const t = proStrings(locale).checkout;
   const o = orderStrings(locale);
+  const courseText = courseCopy(locale);
   const { status, error, setStatus, reload } = useProStatus(locale);
+  // Đơn khoá học: những câu "Pro tự mở…" thành "Khoá học tự mở…" (course-offer.ts).
+  const t = { ...proStrings(locale).checkout, ...(isOpenOrder(status?.order) && isCourseOrder(status.order) ? courseText.checkout : {}) };
   const now = useNow();
   const [qrSaveFailed, setQrSaveFailed] = useState(false);
   const order = status?.order;
@@ -149,8 +152,23 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   useLiveEvent(["order.paid", "pro.granted"], () => reload());
   // Đã trả khi đơn vừa thấy mở nay không còn mở mà có Pro. Trước 09/12/2026 chỉ xét "có Pro": người đang có Pro mở trang
   // để gia hạn thấy ngay màn "Pro đã mở" dù chưa trả gì.
+  // Đơn khoá học có dấu hiệu riêng: không mở Pro, nên không xét "có Pro".
+  const seenCourse = useRef<CourseOffer | null>(null);
+  const [paidCourse, setPaidCourse] = useState<string | null>(null);
   useEffect(() => {
-    if (status && isPaidNow(hadOpenOrder.current, status)) setPaid(true);
+    if (!status) return;
+    if (isOpenOrder(status.order)) {
+      seenCourse.current = isCourseOrder(status.order) ? (status.course ?? null) : null;
+      return;
+    }
+    if (seenCourse.current) {
+      if (isCoursePaid(seenCourse.current, false, status.course)) {
+        setPaidCourse(seenCourse.current.slug);
+        setPaid(true);
+      }
+      return;
+    }
+    if (isPaidNow(hadOpenOrder.current, status)) setPaid(true);
   }, [status]);
   // Đến từ bảng mời Pro: ?plan=<mã> mở sẵn gói đó (thường là gói đang ưu đãi). Lần vẽ đầu là khung chờ (chưa có status),
   // nên đọc URL ngay trong hàm khởi tạo không lệch với bản dựng trên server.
@@ -196,19 +214,21 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   // gói Pro không mua được nữa, chọn sẵn gói Max đầu tiên.
   const combo = status?.combo ?? null;
   // Combo Pro + sổ tay chọn được như một gói (thẻ riêng dưới lưới), nhưng không vào lưới gói, giá mỗi tháng hay công tắc tầng.
-  const buyable = combo ? [...plans, comboAsPlan(combo)] : plans;
+  // Khoá học: cũng một thẻ riêng, mua được cả khi đang có Pro trọn đời hay Max.
+  const course = status?.course ?? null;
+  const buyable = [...plans, ...(combo ? [comboAsPlan(combo)] : []), ...(course ? [courseAsPlan(course)] : [])];
   // Mời Pro Max (Pro trả phí còn > 30 ngày): primary thì gói Max được chọn sẵn (chưa tạo đơn), gói Pro nằm dưới để gia hạn.
   const steer = status && now !== null ? maxSteer({ status, now, requested: requestedPlan() }) : null;
   const isSteerPrimary = steer?.mode === "primary";
   // Pro trọn đời mở link ?plan= của gói Pro: gói đó không mua được nữa, bỏ qua link và chọn sẵn Max.
-  const plan = openPlan ?? (selected && buyable.some((item) => item.code === selected && (!ownsLifetime || tierOf(item) === "MAX")) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
+  const plan = openPlan ?? (selected && buyable.some((item) => item.code === selected && (!ownsLifetime || tierOf(item) === "MAX" || item.course)) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : ownsLifetime && course && maxPlansOnly(plans).length === 0 ? course.code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
 
   async function createOrder(code: string, voucherCode?: string) {
     setTried(true);
     setState({ isBusy: true });
     try {
-      // Combo không bao giờ áp mã (API từ chối voucher_plan): không gửi mã đang nhập theo.
-      const withVoucher = voucherCode && code !== combo?.code;
+      // Combo và khoá học không bao giờ áp mã (API từ chối voucher_plan): không gửi mã đang nhập theo.
+      const withVoucher = voucherCode && code !== combo?.code && code !== course?.code;
       const created = await api<ProOrder>("/pro/orders", { method: "POST", body: { plan: code, locale, ...(withVoucher ? { voucher: voucherCode } : {}) } });
       setStatus((previous) => (previous ? { ...previous, order: created } : previous));
       setState({ isBusy: false });
@@ -221,7 +241,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
         return setState({ isBusy: false, error: t.voucher.errors[errorCode] });
       }
       // Trạng thái trên trang đã cũ (đơn khác đã báo chuyển khoản, đã có Pro trọn đời): đọc lại để thấy đúng.
-      if (errorCode === "order_open" || errorCode === "already_lifetime") reload();
+      if (errorCode === "order_open" || errorCode === "already_lifetime" || errorCode === "course_owned") reload();
+      if (errorCode === "course_owned") return setState({ isBusy: false, error: courseText.owned });
       setState({ isBusy: false, error: errorCode && errorCode in t.errors ? t.errors[errorCode as keyof typeof t.errors] : t.errors.generic });
     }
   }
@@ -262,7 +283,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
       setVoucher({ quote });
       // Mã hợp lệ: đơn đang chờ chuyển đổi sang giá có mã (API thay đơn khi giá khác), QR cập nhật luôn. Chưa có đơn
       // thì lần tạo tự động sau đó mang mã luôn.
-      if (plan && shouldRepriceForVoucher(order)) await createOrder(plan, voucherForPlan(quote, plan));
+      if (plan && plan !== course?.code && shouldRepriceForVoucher(order)) await createOrder(plan, voucherForPlan(quote, plan));
     } catch (cause) {
       // Mã tự áp mà người này không dùng được (đã dùng, hết suất): lặng lẽ bỏ, giá thường như chưa có mã.
       if (!linkVoucher() && code === autoVoucher()) {
@@ -295,9 +316,11 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
         </Button>
       </div>
     );
-  // Chờ cả giờ máy (đo ngay sau lần gắn đầu): thẻ mời Max tính theo hạn Pro, vẽ cùng lúc với phần còn lại, không xô bố cục.
-  if (!status || now === null) return <div className="h-96 animate-pulse border border-border bg-card" />;
+  // Chờ cả giờ máy (đo ngay sau lần gắn đầu): thẻ mời Max tính theo hạn Pro, vẽ cùng lúc với phần còn lại, không xô bố cục. Khung chờ
+  // cao một màn để lịch sử đơn và chân trang không nhảy khi nội dung về; key: thay hẳn phần tử, không tính là xê dịch.
+  if (!status || now === null) return <div key="loading" className="h-dvh animate-pulse border border-border bg-card" />;
 
+  if (isPaid && paidCourse) return <CoursePaidPanel locale={locale} slug={paidCourse} />;
   if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} maxLines={maxStatusLines(locale, status.max)} />;
 
   const hasLifetime = ownsLifetime;
@@ -317,7 +340,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   // "Pro hiện tới X → sau khi mua tới Y": chỉ cho gói có hạn, khi đã biết giờ máy (sau lần vẽ đầu).
   const entitlementEnd = status.entitlement?.expiresAt;
   const isMaxOrder = hasOpenOrder && order.tier === "MAX";
-  const afterPurchase = hasOpenOrder && !isMaxOrder && !order.lifetime && now !== null && !(status.entitlement && !entitlementEnd) ? proEndAfter(entitlementEnd, now, order.months, order.days ?? 0) : null;
+  const isCourse = hasOpenOrder && isCourseOrder(order);
+  const afterPurchase = hasOpenOrder && !isMaxOrder && !isCourse && !order.lifetime && now !== null && !(status.entitlement && !entitlementEnd) ? proEndAfter(entitlementEnd, now, order.months, order.days ?? 0) : null;
   // Đơn Max: Max nối sau Max đang chạy (hoặc từ bây giờ); Pro (nếu có) được giữ và chạy tiếp sau đó.
   const maxEndAfter = isMaxOrder && now !== null ? (orderPlan?.keep?.resumesAt ?? proEndAfter(status.max?.until, now, order.months, order.days ?? 0)) : null;
   const saveQr = async () => {
@@ -355,10 +379,12 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   const pickedPlan = buyable.find((item) => item.code === plan);
   // Hạn mới nếu mua gói đang chọn (chưa tạo đơn): Pro nối tiếp sau hạn hiện tại, Max nối sau Max đang chạy hoặc từ bây giờ.
   const pickedIsMax = !!pickedPlan && tierOf(pickedPlan) === "MAX";
-  const proTo = pickedPlan && !pickedIsMax ? renewalEnd(entitlementEnd, now, pickedPlan) : null;
+  const proTo = pickedPlan && !pickedIsMax && !pickedPlan.course ? renewalEnd(entitlementEnd, now, pickedPlan) : null;
   const maxTo = pickedPlan && pickedIsMax ? (pickedPlan.keep?.resumesAt ?? proEndAfter(status.max?.until, now, pickedPlan.months, pickedPlan.days ?? 0)) : null;
   const pickedEnd = !pickedPlan
     ? null
+    : pickedPlan.course
+    ? courseText.kept
     : maxTo
       ? [m.maxUntilAfter(formatProLastDay(locale, maxTo)), keepLine(locale, pickedPlan.keep)].filter(Boolean).join(" ")
       : !proTo
@@ -437,7 +463,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
           }
         />
       )}
-      {hasLifetime && !hasOpenOrder && maxPlans.length === 0 ? (
+      {hasLifetime && !hasOpenOrder && maxPlans.length === 0 && !course ? (
         <section role="status" className="border border-primary bg-primary/5 p-5">
           <h2 className="text-item text-foreground">{t.lifetimeOwned}</h2>
           <p className="mt-1 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
@@ -473,7 +499,9 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                 </Button>
               </div>
             ))}
-            {tiers.length === 1 ? (
+            {tiers.length === 1 && hasLifetime ? (
+              <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
+            ) : tiers.length === 1 ? (
               <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
                 {plans.map((item) => (
                   <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={weekCreditLine(item.weekCreditVnd, locale)} />
@@ -529,10 +557,15 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                 </div>
               </>
             )}
+            {course && (
+              <div role="radiogroup" aria-label={courseText.group} className="mt-2 grid">
+                <CourseOption locale={locale} course={course} isActive={course.code === plan} disabled={isClaimed} onPick={pick} />
+              </div>
+            )}
             {week && activeTier === "PRO" && <p className="mt-2 text-meta text-muted-foreground">{week.line}</p>}
             {isClaimed ? (
               <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
-            ) : isVoucherOpen ? (
+            ) : plan === course?.code ? null : isVoucherOpen ? (
               <VoucherForm
                 text={v}
                 value={voucherInput}
@@ -595,7 +628,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                     <p className="text-ui text-muted-foreground">
                       {order.planName ?? order.plan}
                     </p>
-                    {paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
+                    {!isCourse && paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
+                    {isCourse && <p className="mt-0.5 text-meta font-medium text-foreground">{courseText.kept}</p>}
                     {maxEndAfter && (
                       <p className="mt-0.5 text-meta font-medium text-foreground">
                         {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
@@ -614,7 +648,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                       <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize onCopy={() => copied("memo")} />
                       {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("account")} />}
                     </div>
-                    <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} />
+                    <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} text={isCourse ? courseText.facts : undefined} />
                   </div>
                 </div>
                 {fallback && <CheaperPlanNote locale={locale} fallback={fallback} disabled={state.isBusy} onPick={pickFallback} />}
@@ -636,7 +670,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
               // nút tạo mã. Lỗi hiện ngay trên nút và nút thành "Thử lại".
               <div className="mt-4">
                 <p className="text-ui font-medium text-foreground">{pickedPlan.name}</p>
-                {pickedPlan.code === combo?.code ? <span className="mt-0.5 block text-ui font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd)}</span> : <PriceTag locale={locale} plan={pickedPlan} quote={voucher.quote} className="mt-0.5 block text-ui" />}
+                {pickedPlan.code === combo?.code || pickedPlan.course ? <span className="mt-0.5 block text-ui font-bold text-foreground tabular-nums">{formatVnd(pickedPlan.priceVnd)}</span> : <PriceTag locale={locale} plan={pickedPlan} quote={voucher.quote} className="mt-0.5 block text-ui" />}
                 <p className="mt-1 max-w-prose text-ui text-foreground tabular-nums">{pickedEnd}</p>
                 {state.error && (
                   <p role="alert" className="mt-3 text-ui text-destructive">
@@ -877,6 +911,41 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
       <span className="mt-1 block text-meta text-muted-foreground">{text.includes}</span>
       <span className="block text-meta text-muted-foreground">{text.noVoucher}</span>
     </button>
+  );
+}
+
+// Khoá học (23/12/2026): một hàng riêng dưới các gói, viền xanh thương hiệu, giá cố định. Giá thường chỉ hiện khi đang bán giá sớm.
+function CourseOption({ locale, course, isActive, disabled, onPick }: { locale: Locale; course: CourseOffer; isActive: boolean; disabled: boolean; onPick: (code: string) => void }) {
+  const text = courseCopy(locale);
+  const regular = regularLine(course, locale);
+  return (
+    <button type="button" role="radio" aria-checked={isActive} disabled={disabled} onClick={() => onPick(course.code)} style={{ "--tier": "var(--primary)" } as CSSProperties} className={optionClass(isActive)}>
+      <span className="text-ui font-semibold text-foreground wrap-anywhere">{course.name}</span>
+      <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 text-ui tabular-nums">
+        <span className="font-bold text-foreground">{formatVnd(course.priceVnd)}</span>
+        {regular && <span className="text-meta text-muted-foreground">{regular}</span>}
+      </span>
+      <span className="mt-1 block text-meta text-muted-foreground">{text.includes}</span>
+      <span className="block text-meta text-muted-foreground">{text.noVoucher}</span>
+    </button>
+  );
+}
+
+function CoursePaidPanel({ locale, slug }: { locale: Locale; slug: string }) {
+  const text = courseCopy(locale);
+  return (
+    <section role="status" aria-labelledby="course-paid" className="reveal border border-success bg-card p-6 sm:p-8">
+      <span className="flex size-10 items-center justify-center rounded-full border-2 border-success text-success" aria-hidden="true">
+        <CheckDraw className="size-5" delay={160} />
+      </span>
+      <h2 id="course-paid" className="mt-3 text-subhead text-foreground">
+        {text.paidTitle}
+      </h2>
+      <p className="mt-1 text-ui text-muted-foreground">{text.paidBody}</p>
+      <Button asChild className="mt-5">
+        <Link href={localePath(locale, `/courses/${slug}/`)}>{text.paidCta}</Link>
+      </Button>
+    </section>
   );
 }
 

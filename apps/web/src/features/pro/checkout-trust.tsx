@@ -31,8 +31,9 @@ export function ProofLine({ locale, proof, className }: { locale: Locale; proof:
 }
 
 // Ngay dưới QR: chuyển khoản thế nào, Pro mở khi nào, email xác nhận, lỗi thì làm gì (hộp Báo lỗi có sẵn hoặc email).
-export function PaymentFacts({ locale, autoConfirm, email }: { locale: Locale; autoConfirm: boolean; email: string }) {
-  const t = trustStrings(locale).facts;
+// text: đơn không phải Pro (khoá học) thay ba câu nói về Pro.
+export function PaymentFacts({ locale, autoConfirm, email, text }: { locale: Locale; autoConfirm: boolean; email: string; text?: { auto: string; manual: string; mail: string } }) {
+  const t = { ...trustStrings(locale).facts, ...text };
   return (
     <div className="mt-4 border-t border-border pt-3">
       <p className="text-meta font-semibold text-foreground">{t.title}</p>

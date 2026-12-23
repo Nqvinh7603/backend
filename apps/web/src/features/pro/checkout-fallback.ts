@@ -18,7 +18,7 @@ export type FallbackOption = { code: string; name: string; priceVnd: number };
 export type Fallback = { primary: FallbackOption; secondary: FallbackOption | null };
 
 type Input = {
-  order: Pick<ProOrder, "plan" | "amountVnd" | "status"> | null | undefined;
+  order: Pick<ProOrder, "plan" | "amountVnd" | "status" | "tier"> | null | undefined;
   plans: ProPlan[];
   entitlement?: ProStatus["entitlement"];
   lifetime?: boolean;
@@ -38,6 +38,8 @@ function option(plans: ProPlan[], code: string, quote: VoucherQuote | null | und
 // không gói Pro nào rẻ hơn đơn đang mở. Pro 3 tháng không bán thì thử Pro 1 tháng; gói phụ (7 ngày) chỉ đi kèm gói chính.
 export function cheaperFallback({ order, plans, entitlement, lifetime, bypass, quote, now }: Input): Fallback | null {
   if (!order || order.status !== "PENDING" || order.amountVnd < FALLBACK_MIN_VND) return null;
+  // Khoá học không có bản rẻ hơn: Pro là món khác.
+  if (order.tier === "COURSE") return null;
   if (bypass || lifetime === true || hasActivePro(entitlement, now)) return null;
   const primary = FALLBACK_PLANS.map((code) => option(plans, code, quote, now, order.amountVnd, order.plan)).find(Boolean) ?? null;
   if (!primary) return null;

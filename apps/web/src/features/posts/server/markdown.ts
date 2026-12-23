@@ -4,7 +4,7 @@ import { toString as hastToString } from "hast-util-to-string";
 import type { Root as MdastRoot, Paragraph, RootContent } from "mdast";
 import type { ContainerDirective } from "mdast-util-directive";
 import { cacheLife } from "next/cache";
-import rehypePrettyCode from "rehype-pretty-code";
+import rehypePrettyCode, { type Options as PrettyCodeOptions } from "rehype-pretty-code";
 import rehypeSlug from "rehype-slug";
 import rehypeStringify from "rehype-stringify";
 import remarkDirective from "remark-directive";
@@ -38,7 +38,7 @@ function directiveSource(node: { name: string; children?: RootContent[]; attribu
   return `${marker}${node.name}${label}${attributes.length ? `{${attributes.join(" ")}}` : ""}`;
 }
 
-function remarkBlocks() {
+export function remarkBlocks() {
   return (tree: MdastRoot) => {
     visit(tree, (node, index, parent) => {
       if (!parent || index === undefined) return;
@@ -88,13 +88,14 @@ function remarkBlocks() {
 // để nhãn Phóng to và vệt mờ mép phải đứng yên khi cuộn.
 // Chưa có SVG (sơ đồ mới, chưa chạy script): hiện mã nguồn trong khung để trang vẫn dựng được; test diagrams-present
 // (chạy ở CI sau bước vẽ) báo sơ đồ thiếu.
-function remarkMermaid() {
+// lookup: tìm SVG theo mã nguồn; mặc định là file vẽ sẵn trong repo, chương khoá học đưa SVG kèm trong dữ liệu của nó.
+export function remarkMermaid(lookup: (source: string) => string | null | undefined = readDiagramSvg) {
   return (tree: MdastRoot) => {
     visit(tree, "code", (node, index, parent) => {
       if (node.lang !== "mermaid" || !parent || index === undefined) return;
-      const svg = readDiagramSvg(node.value);
+      const svg = lookup(node.value);
       const value = svg
-        ? `<figure class="diagram" data-diagram="${diagramKey(node.value)}"><div class="diagram-scroll">${svg}</div></figure>`
+        ? `<figure class="diagram" data-diagram="${lookup === readDiagramSvg ? diagramKey(node.value) : ""}"><div class="diagram-scroll">${svg}</div></figure>`
         : `<figure class="diagram diagram-missing"><pre>${escapeHtml(node.value)}</pre></figure>`;
       parent.children[index] = { type: "html", value };
     });
@@ -107,7 +108,7 @@ function escapeHtml(value: string) {
 
 export type Heading = { id: string; text: string; depth: 2 | 3 };
 
-function rehypeCollectHeadings(headings: Heading[]) {
+export function rehypeCollectHeadings(headings: Heading[]) {
   return () => (tree: HastRoot) => {
     visit(tree, "element", (node: Element) => {
       if ((node.tagName === "h2" || node.tagName === "h3") && node.properties?.id) {
@@ -116,6 +117,8 @@ function rehypeCollectHeadings(headings: Heading[]) {
     });
   };
 }
+
+export const PRETTY_CODE: PrettyCodeOptions = { theme: { light: "github-light-default", dark: "github-dark-default" }, keepBackground: false, defaultLang: "plaintext" };
 
 export async function renderMarkdown(markdown: string): Promise<{ html: string; headings: Heading[] }> {
   "use cache";
@@ -131,7 +134,7 @@ export async function renderMarkdown(markdown: string): Promise<{ html: string; 
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeSlug)
     .use(rehypeCollectHeadings(headings))
-    .use(rehypePrettyCode, { theme: { light: "github-light-default", dark: "github-dark-default" }, keepBackground: false, defaultLang: "plaintext" })
+    .use(rehypePrettyCode, PRETTY_CODE)
     .use(rehypeCodeWindow)
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown);

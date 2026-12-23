@@ -4,7 +4,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 
 // Không che nút chính và không làm phiền khi đang tập trung: khu quản trị, trang mua / thanh toán, phòng thi Kiểm tra trình độ,
 // Phỏng vấn thử (cả bản AI), trò chơi Ca trực đêm Noel (nút Chặn / Merge nằm sát đáy). Màn làm bài code, trình đọc câu hỏi và bảng kanban tự ẩn bằng CSS (globals.css, .companion).
-export const HIDDEN_PREFIXES = ["/admin", "/pro", "/me/pro", "/level-test/exam", "/level-test/q", "/interview/mock", "/interview/ai", "/night-shift", "/login", "/signup", "/invite", "/forgot-password", "/reset-password", "/unsubscribe"] as const;
+export const HIDDEN_PREFIXES = ["/admin", "/pro", "/me/pro", "/courses", "/level-test/exam", "/level-test/q", "/interview/mock", "/interview/ai", "/night-shift", "/login", "/signup", "/invite", "/forgot-password", "/reset-password", "/unsubscribe"] as const;
 
 // path đã bỏ /en (stripLocale).
 export function isHiddenRoute(path: string): boolean {

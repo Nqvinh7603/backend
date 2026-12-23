@@ -43,7 +43,8 @@ function targetOf(el: HTMLElement): ZoomTarget | null {
   }
   const svg = el.querySelector("svg");
   if (!svg) return null;
-  const key = el.dataset.diagram || svg.id.replace(/^dg-/, "");
+  // data-diagram="" (chương khoá học): SVG chỉ có trong trang, không có file để mở ở tab mới.
+  const key = el.dataset.diagram ?? svg.id.replace(/^dg-/, "");
   return { kind: "diagram", origin: el, svg, href: key ? `/diagrams/${key}.svg` : "", caption };
 }
 

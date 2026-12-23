@@ -29,6 +29,7 @@ import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAcces
 import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTestAccess, sharerFrom } from "@/features/level-test/gate";
 import { createLaunchCheck } from "@/features/level-test/server/launch";
 import { createEntitlementChecker } from "@/features/notebook/server/entitlements";
+import { courseAccess, isCoursePath, isKnownCoursePath } from "@/features/course/gate";
 import { hasNotebook, isNotebookExportPath, isNotebookPath, notebookAccess, notebookBookTarget, notebookExportAccess } from "@/features/notebook/gate";
 import { needsLaunch } from "@/features/access/feature-gate";
 import { createLaunchedFeatures, launchOf } from "@/features/access/server/launched-features";
@@ -238,6 +239,18 @@ async function route(request: NextRequest): Promise<Response> {
       if (!hasNotebook(owned, book.id)) notebookRewrite = `/${locale}/notebooks/${book.id}/preview/`;
     }
   }
+  // Khoá học (features/course/gate.ts): chưa ra mắt thì 404 trừ người có cờ; ra mắt cho Mọi người thì khách xem trang giới thiệu
+  // và chương 1. Chữ của chương trả phí do API quyết ở từng lượt mở (không có quyền thì API không trả), nên không có bản dựng sẵn.
+  const isCourse = isCoursePath(normalized);
+  let courseAsGuest = false;
+  if (isCourse) {
+    if (hasFileSuffix(pathname) || !isKnownCoursePath(normalized)) return errorPage(404, locale, MEMBER_HEADERS);
+    const courseSession = await gateSession();
+    const access = courseAccess(courseSession, await launchFor(courseSession, "course"));
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access === "not_found") return errorPage(404, locale, MEMBER_HEADERS);
+    courseAsGuest = access === "open" && courseSession?.state !== "valid";
+  }
   // Sự cố production (features/incident-labs/gate.ts): cùng luật với Review PR, cờ incidentLabs riêng.
   const isIncidentLabs = isIncidentLabsPath(normalized);
   if (isIncidentLabs) {
@@ -249,7 +262,7 @@ async function route(request: NextRequest): Promise<Response> {
     // Danh sách đã gộp vào Bài tập (tab Sự cố production, 11/12/2026); trang một bài giữ nguyên URL.
     if (access === "open" && isIncidentLabsListPath(normalized)) return NextResponse.redirect(new URL(incidentLabsListHref(locale), request.url), { status: 307, headers: MEMBER_HEADERS });
   }
-  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isIncidentLabs || (isNotebook && !notebookAsGuest);
+  const isGated = isGatedRequest(pathname) || content?.status === "members" || isReviewPr || isIncidentLabs || (isNotebook && !notebookAsGuest) || (isCourse && !courseAsGuest);
 
   // Đuôi file của Next (/roadmap.rsc, /book/x.prefetch.rsc, .segments/…, .html, .txt, .json) trên route cần đăng nhập:
   // trình duyệt không bao giờ gọi kiểu này (RSC đi qua ?_rsc= trên URL trang), nên chặn hẳn thay vì đoán.
@@ -355,7 +368,7 @@ async function route(request: NextRequest): Promise<Response> {
   // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
   const pro = session?.state === "valid" ? proRoute : null;
   let rewriteTo: string | null = notebookRewrite;
-  let headers: Record<string, string> | null = isGated || isPreview || isLevelTest || isNotebook ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
+  let headers: Record<string, string> | null = isGated || isPreview || isLevelTest || isNotebook || isCourse ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
   if (isQuestionPage && proRoute?.kind === "question") {
     headers = MEMBER_HEADERS;
     if (session?.state !== "valid") {

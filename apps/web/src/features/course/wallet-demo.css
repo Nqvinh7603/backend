@@ -1,0 +1,9 @@
+/* Hình trung tâm trang Khoá học: đồng tiền chạy từ Lan sang Minh (hoặc quay lại khi lệnh gửi lại bị nhận ra). Chỉ transform và
+   opacity, một đường cong chung, một lần mỗi cú bấm. */
+.wallet-coin { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .wallet-coin[data-move="pass"] { animation: wallet-pass var(--dur-slow) var(--ease-out) both; }
+  .wallet-coin[data-move="back"] { animation: wallet-back calc(var(--dur-slow) * 1.5) var(--ease-out) both; }
+}
+@keyframes wallet-pass { 0% { opacity: 0; transform: translateX(-2.25rem); } 25% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; transform: translateX(2.25rem); } }
+@keyframes wallet-back { 0% { opacity: 0; transform: translateX(-2.25rem); } 30%, 60% { opacity: 1; transform: translateX(0.25rem); } 100% { opacity: 0; transform: translateX(-2.25rem); } }

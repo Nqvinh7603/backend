@@ -20,7 +20,8 @@ export type MaxDiscount = { kind: "launch" | "lifetime"; priceVnd: number; perce
 export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
 // weekCreditVnd: đã mua gói 7 ngày trong 7 ngày qua nên số tiền đó trừ vào gói này (promo khi ấy là giá đã trừ, personal);
 // null / thiếu = không có (API trước 13/12/2026 cũng vậy).
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; weekCreditVnd?: number | null };
+// course: slug khoá học (courseAsPlan); gói Pro / Max không có.
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; weekCreditVnd?: number | null; course?: string };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";
@@ -45,7 +46,8 @@ export type ProOrder = {
   voucherCode?: string | null;
   discount?: "promo" | "voucher" | "lifetime" | null;
   lifetime?: boolean;
-  tier?: PlanTier | "NOTEBOOK" | "COMBO";
+  tier?: PlanTier | "NOTEBOOK" | "COMBO" | "COURSE";
+  // tier COURSE: khoá học, mua một lần, giữ mãi (months = days = 0).
   // Đơn sổ tay (tier NOTEBOOK): id sổ tay, hoặc "all" = trọn bộ. Không có thời hạn (months = days = 0).
   // Đơn combo (tier COMBO, notebook "all"): months tháng Pro + trọn bộ sổ tay, một lần trả.
   notebook?: string | null;
@@ -93,7 +95,14 @@ export type ProStatus = {
   // Người mua sớm (đặt đơn có Pro trước 22/12/2026): có Pro là đọc được câu chỉ có ở Max, nên không mời Max bằng số câu đó.
   earlyBuyer?: boolean;
   proof?: SiteProof | null;
+  // Khoá học mình mua được: null khi chưa mở cho mình hoặc đã mua (23/12/2026). Thiếu (API cũ) = không có.
+  course?: CourseOffer | null;
 };
+
+// Khoá học bán ở trang thanh toán (API ProController.CourseBody): mua một lần, giữ mãi. listPriceVnd: giá thường.
+export type CourseOffer = { code: string; slug: string; name: string; priceVnd: number; listPriceVnd: number };
+
+export const courseAsPlan = (course: CourseOffer): ProPlan => ({ code: course.code, name: course.name, priceVnd: course.priceVnd, months: 0, tier: "PRO", course: course.slug });
 
 // Số thật từ cơ sở dữ liệu (API SiteProof, cache 10 phút); mỗi số null khi dưới 20 để không trông yếu.
 export type SiteProof = { members?: number | null; gradedThisWeek?: number | null; passedThisWeek?: number | null; paidMembers?: number | null };
