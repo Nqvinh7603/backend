@@ -36,7 +36,10 @@ public final class BugReportLimits {
 
 	public static final Duration WINDOW = Duration.ofHours(1);
 
-	/** The owner gets at most one mail per this window: the first report of a quiet hour (Resend free quota). */
+	/**
+	 * The owner gets at most one mail per this window: the first report of a quiet hour (Resend free quota). Mentor
+	 * requests have their own window, so a bug report never holds back the mail about one.
+	 */
 	public static final Duration MAIL_QUIET = Duration.ofHours(1);
 
 	private BugReportLimits() {

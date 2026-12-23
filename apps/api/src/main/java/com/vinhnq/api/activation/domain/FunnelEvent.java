@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
  * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
  * checkout steps, the two daily-challenge views, the two first-session steps, the Discord click, the first key card and
- * the starter-mail click may come from the browser (and the quick-test, night-shift and job-ad events from guests); the rest
- * are recorded by the API itself.
+ * the starter-mail click may come from the browser (and the quick-test, night-shift, job-ad and mentor-page events from
+ * guests); the rest are recorded by the API itself.
  */
 public enum FunnelEvent {
 
@@ -65,7 +65,7 @@ public enum FunnelEvent {
 	GIFT_UNLOCKED,
 	/** Not a funnel step: a gift-code reservation expired unlocked (detail = the code). */
 	GIFT_EXPIRED,
-	/** Not a funnel step, from the browser (08/12/2026): the Discord invite was clicked (detail = footer | home | pro). */
+	/** Not a funnel step, from the browser (08/12/2026): the Discord invite was clicked (detail = the surface, CommunityClick). */
 	COMMUNITY_CLICKED,
 	/** Not a funnel step (09/12/2026): a member started the level test (detail = free | pro), by the API. */
 	LEVEL_TEST_STARTED,
@@ -96,6 +96,10 @@ public enum FunnelEvent {
 	JD_SAVED,
 	/** From the browser: the link of such a plan was copied. */
 	JD_SHARED,
+	/** Not a funnel step, from the browser, guests and members (23/12/2026): the Mentor 1:1 page /mentor/ was opened. */
+	MENTOR_VIEWED,
+	/** From the browser: the request form of that page was sent (the request itself is a bug_report row, kind MENTOR). */
+	MENTOR_SENT,
 	/** The new member finished (detail = done) or skipped (detail = skipped) the mandatory onboarding flow (09/12/2026). */
 	ONBOARDING_DONE,
 	/** From the browser: the first key card was graded in the onboarding flow (detail = remembered | again). */
@@ -137,14 +141,16 @@ public enum FunnelEvent {
 				|| this == CHECKOUT_MAX_STEER_CLICKED || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
 				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED
 				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED
-				|| this == JD_READ || this == JD_SAVED || this == JD_SHARED;
+				|| this == JD_READ || this == JD_SAVED || this == JD_SHARED || this == MENTOR_VIEWED
+				|| this == MENTOR_SENT;
 	}
 
 	/** May be reported without a session ({@code POST /api/funnel/guest}). */
 	public boolean fromGuestBrowser() {
 		return this == QUICK_TEST_STARTED || this == QUICK_TEST_FINISHED || this == QUICK_TEST_SHARED
 				|| this == NIGHT_SHIFT_STARTED || this == NIGHT_SHIFT_FINISHED || this == NIGHT_SHIFT_SHARED
-				|| this == JD_READ || this == JD_SAVED || this == JD_SHARED;
+				|| this == JD_READ || this == JD_SAVED || this == JD_SHARED || this == MENTOR_VIEWED
+				|| this == MENTOR_SENT;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

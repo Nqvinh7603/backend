@@ -12,8 +12,9 @@ import org.springframework.stereotype.Service;
 
 /**
  * Counts what guests do without an account: the quick level test (22/12/2026) and the "Christmas Eve on call" game
- * (24/12/2026), each started, finished and shared, and the study plan made from a job ad (23/12/2026: read, saved,
- * shared). Same protection as the landing beacon: bots by User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
+ * (24/12/2026), each started, finished and shared, the study plan made from a job ad (23/12/2026: read, saved,
+ * shared), and the Mentor 1:1 page (23/12/2026: opened, request sent). Same protection as the landing beacon: bots by
+ * User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
  * most {@value #IP_DAILY_CAP} rows per address, event and day). Only a keyed day hash of the address is stored.
  */
 @Service

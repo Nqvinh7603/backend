@@ -22,17 +22,17 @@ import org.springframework.test.web.servlet.ResultActions;
 /** The sidebar menu from the API: filtered per visitor, edited by menu.manage only, audited. */
 class MenuApiTest extends IntegrationTestSupport {
 
-	/** The six shown entries first, then the ones V88 hid. */
+	/** The shown entries first (six from V88, Mentor 1:1 from V92), then the ones V88 hid. */
 	private static final List<String> MAIN = List.of("roadmap", "interview", "posts", "exercises", "level-test", "pro",
-			"today", "notebook", "simulations", "resources", "vocab");
+			"mentor", "today", "notebook", "simulations", "resources", "vocab");
 
 	private static final String HIDDEN = "('today', 'notebook', 'simulations', 'resources', 'vocab', 'invite', "
 			+ "'contributions', 'leaderboard')";
 
-	/** Back to the menu after V88: it is global state. */
+	/** Back to the menu after V92: it is global state. */
 	@AfterEach
 	void resetMenu() {
-		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case key when 'plan' then 'NEW' end, "
+		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case when key in ('plan', 'mentor') then 'NEW' end, "
 				+ "audience = case key when 'plan' then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
 				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' end");
 		for (int i = 0; i < MAIN.size(); i++) {
@@ -50,7 +50,7 @@ class MenuApiTest extends IntegrationTestSupport {
 			.getResponse()
 			.getContentAsString();
 		List<String> main = JsonPath.read(body, "$.items[?(@.group == 'main')].key");
-		assertThat(main).containsExactly("roadmap", "interview", "posts", "exercises", "pro");
+		assertThat(main).containsExactly("roadmap", "interview", "posts", "exercises", "pro", "mentor");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'mine')].key")).contains("progress")
 			.doesNotContain("leaderboard", "invite", "contributions");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.key == 'exercises')].path"))
@@ -106,8 +106,8 @@ class MenuApiTest extends IntegrationTestSupport {
 	@Test
 	void givenOwnerReorders_whenReadingNext_thenTheNewOrderAndIncompleteListsAreRefused() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
-		List<String> reordered = List.of("interview", "roadmap", "posts", "exercises", "level-test", "pro", "today",
-				"notebook", "simulations", "resources", "vocab");
+		List<String> reordered = List.of("interview", "roadmap", "posts", "exercises", "level-test", "pro", "mentor",
+				"today", "notebook", "simulations", "resources", "vocab");
 		reorder(owner, "main", reordered).andExpect(status().isOk());
 
 		String body = mvc.perform(get("/api/menu")).andReturn().getResponse().getContentAsString();

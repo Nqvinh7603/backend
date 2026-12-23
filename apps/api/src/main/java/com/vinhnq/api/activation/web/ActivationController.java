@@ -179,7 +179,7 @@ class ActivationController {
 	record EventBody(String event, String detail) {
 	}
 
-	@Operation(summary = "Funnel event from the browser: upsell_shown (older web; now POST /api/upsell), checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, checkout_exit_reason, checkout_fallback_shown, checkout_fallback_clicked, checkout_max_steer_shown, checkout_max_steer_clicked, challenge_viewed, ranking_viewed, activation_started, activation_completed, community_clicked, first_card_learned, starter_mail_clicked, ai_card_viewed, ai_card_submitted or ai_card_upsell_clicked (once per member, detail and day)")
+	@Operation(summary = "Funnel event from the browser: upsell_shown (older web; now POST /api/upsell), checkout_opened, checkout_plan_selected, checkout_qr_shown, checkout_copied, checkout_left, checkout_exit_reason, checkout_fallback_shown, checkout_fallback_clicked, checkout_max_steer_shown, checkout_max_steer_clicked, challenge_viewed, ranking_viewed, activation_started, activation_completed, community_clicked, first_card_learned, starter_mail_clicked, ai_card_viewed, ai_card_submitted, ai_card_upsell_clicked, jd_read, jd_saved, jd_shared, mentor_viewed or mentor_sent (once per member, detail and day)")
 	@PostMapping("/api/funnel/events")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void event(@AuthenticationPrincipal SessionUser principal, @RequestBody EventBody body) {
@@ -191,7 +191,7 @@ class ActivationController {
 	record GuestActionBody(String event, String detail) {
 	}
 
-	@Operation(summary = "Public: a guest started, finished or shared the quick level test (quick_test_started | quick_test_finished, detail junior | middle | quick_test_shared) or the on-call game (night_shift_started | night_shift_finished | night_shift_shared), or made a study plan from a job ad (jd_read, detail junior | middle | senior | jd_saved | jd_shared). Always 204; signed-in members, bots, repeats and unknown events are not counted")
+	@Operation(summary = "Public: a guest started, finished or shared the quick level test (quick_test_started | quick_test_finished, detail junior | middle | quick_test_shared) or the on-call game (night_shift_started | night_shift_finished | night_shift_shared), made a study plan from a job ad (jd_read, detail junior | middle | senior | jd_saved | jd_shared), or opened the Mentor 1:1 page and sent its form (mentor_viewed | mentor_sent). Always 204; signed-in members, bots, repeats and unknown events are not counted")
 	@PostMapping("/api/funnel/guest")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void guestAction(@AuthenticationPrincipal SessionUser principal, @RequestBody GuestActionBody body,
@@ -217,7 +217,7 @@ class ActivationController {
 		funnel.recordGuest(body.guest(), event, body.detail());
 	}
 
-	@Operation(summary = "Public: count a Discord invite click (community_clicked, detail = footer | home | pro | fab | sidebar, anything else = other) and redirect 302 to the invite. Members by session, guests as a keyed day hash; bots not counted; guests capped per address and day")
+	@Operation(summary = "Public: count a Discord invite click (community_clicked, detail = footer | home | pro | fab | sidebar | mentor, anything else = other) and redirect 302 to the invite. Members by session, guests as a keyed day hash; bots not counted; guests capped per address and day")
 	@GetMapping("/api/go/discord")
 	ResponseEntity<Void> discord(@AuthenticationPrincipal SessionUser principal,
 			@RequestParam(required = false) String from, HttpServletRequest request) {
