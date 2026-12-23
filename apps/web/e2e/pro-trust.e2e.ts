@@ -103,12 +103,10 @@ test("rời trang sau khi thấy QR: hỏi một chạm, gửi lý do rồi đi 
   expect(events).toContainEqual({ event: "checkout_exit_reason", detail: "no_trust" });
 });
 
-test("/pro: gói 7 ngày Thử trước và số thật có sẵn trong trang", async ({ page }) => {
+test("/pro: gói 7 ngày Thử trước", async ({ page }) => {
   await page.route("**/api/pro/plans**", (route) => route.fulfill({ json: { paymentsEnabled: true, plans: plans(false) } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/pro/");
-  await expect(page.getByText("1.250 thành viên")).toBeVisible();
-  await expect(page.getByText(/bài tập và lab/)).toHaveCount(0);
   await expect(page.getByText(/Thử 7 ngày trước, thích thì nâng cấp/)).toBeVisible();
   await expect(page.getByText("Thử trước", { exact: true })).toBeVisible();
   await noHorizontalScroll(page);

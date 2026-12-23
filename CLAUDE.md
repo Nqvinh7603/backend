@@ -22,7 +22,7 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 ## UI (apps/web)
 
 - Use the project's components in `apps/web/src/components/ui` (Button, Select, DropdownMenu, Dialog, Tabs, Input…). Never ship a native `<select>`, unstyled checkbox/radio, number spinner or date input on a member-facing page.
-- Style: navy brand, Inter, flat, hairline borders, weights 400–600, sentence case. No glows, gradient text, sparkles, emoji as icons, uppercase tracked labels or exclamation marks. Read the `unslop` skill (`.claude/skills/unslop`) before any visual work.
+- Style: light page, white rounded cards, logo blue for actions, Inter, hairline borders, weights 400–700, sentence case (see "Hướng thị giác" in `apps/web/DESIGN.md`). No solid navy panels, no square corners on boxes, tags or buttons. No glows, gradient text, sparkles, emoji as icons, uppercase tracked labels or exclamation marks. Read the `unslop` skill (`.claude/skills/unslop`) before any visual work.
 - Check every UI change at 390, 1243 (dpr 1.8), 1440 and 1920 wide, light and dark, and with reduced motion. No horizontal scroll; long text and code wrap inside their container (`min-w-0`, `wrap-anywhere`).
 - No layout shift: anything that appears after `/api/me` or a fetch must have its space reserved or not push content (CLS < 0.05). No `Date.now()`/`Math.random()` in render (prerender breaks).
 - Motion: one easing, 120/200/320 ms, transform/opacity only, paused when the tab is hidden, off under `prefers-reduced-motion`.

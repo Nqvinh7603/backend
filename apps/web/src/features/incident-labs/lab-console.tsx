@@ -373,7 +373,7 @@ export function LabConsole({ slug, locale }: { slug: string; locale: Locale }) {
           <AlertCard lab={lab} t={t} locale={locale} isFiring={!isFixed} />
           <RootCausePanel lab={lab} attempt={attempt} t={t} locale={locale} isBusy={busy === "answer"} onAnswer={answer} />
           {attempt.hints.length > 0 && (
-            <section aria-labelledby="hints-title" className="border border-border bg-card p-4">
+            <section aria-labelledby="hints-title" className="rounded-2xl border border-border bg-card p-4">
               <h2 id="hints-title" className="flex items-center gap-2 text-ui font-semibold text-foreground">
                 <Lightbulb className="size-4 text-warning" aria-hidden="true" />
                 {t.hints}
@@ -497,7 +497,7 @@ function Frame({ children }: { children: ReactNode }) {
 }
 
 function Count({ n }: { n: number }) {
-  return <span className="bg-muted px-1.5 text-meta font-medium text-muted-foreground tabular-nums">{n}</span>;
+  return <span className="rounded-md bg-muted px-1.5 text-meta font-medium text-muted-foreground tabular-nums">{n}</span>;
 }
 
 function TabPanel({ id, current, children }: { id: Tab; current: Tab; children: ReactNode }) {
@@ -512,7 +512,7 @@ function TelemetryGate({ telemetry, t, onRetry, children }: { telemetry: Telemet
   if (telemetry.status === "ready") return <>{children(telemetry.data)}</>;
   if (telemetry.status === "error") {
     return (
-      <div className="border border-border bg-card px-4 py-8">
+      <div className="rounded-2xl border border-border bg-card px-4 py-8">
         <p className="text-desc text-foreground">{t.telemetryError}</p>
         <Button variant="outline" onClick={onRetry} className="mt-3">
           {t.retryLoad}
@@ -527,7 +527,7 @@ function TelemetryGate({ telemetry, t, onRetry, children }: { telemetry: Telemet
       </p>
       <div className="grid gap-4 md:grid-cols-2">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-56 rounded-none" />
+          <Skeleton key={i} className="h-56" />
         ))}
       </div>
     </div>
@@ -581,7 +581,7 @@ function AlertCard({ lab, t, locale, isFiring }: { lab: LabDetail; t: IncidentSt
   const started = new Date(lab.alert.startedAt);
   const when = `${started.toISOString().slice(0, 10)} ${started.toISOString().slice(11, 16)} ${t.utc}`;
   return (
-    <section aria-labelledby="alert-title" className="border border-border bg-card">
+    <section aria-labelledby="alert-title" className="overflow-clip rounded-2xl border border-border bg-card">
       <div className="flex h-10 items-center gap-2 border-b border-border px-4">
         <span className={cn("size-2 rounded-full", isFiring ? "bg-destructive" : "bg-success")} aria-hidden="true" />
         <span className="text-ui font-semibold text-foreground">{t.alert}</span>
@@ -618,7 +618,7 @@ function RootCausePanel({ lab, attempt, t, locale, isBusy, onAnswer }: { lab: La
   const [choice, setChoice] = useState<string | null>(null);
   const answer = attempt.rootCause;
   return (
-    <section aria-labelledby="root-cause-title" className="border border-border bg-card p-4">
+    <section aria-labelledby="root-cause-title" className="rounded-2xl border border-border bg-card p-4">
       <h2 id="root-cause-title" className="text-ui font-semibold text-foreground">
         {t.rootCauseTitle}
       </h2>
@@ -692,12 +692,12 @@ function LoadState({ load, t, locale, access, maxLaunched, onRetry }: { load: Ex
         <p className="sr-only" role="status">
           {t.loading}
         </p>
-        <Skeleton className="h-5 w-36 rounded-none" />
-        <Skeleton className="mt-4 h-9 w-full max-w-2xl rounded-none" />
-        <Skeleton className="mt-3 h-5 w-full max-w-sm rounded-none" />
+        <Skeleton className="h-5 w-36" />
+        <Skeleton className="mt-4 h-9 w-full max-w-2xl" />
+        <Skeleton className="mt-3 h-5 w-full max-w-sm" />
         <div className="mt-8 grid gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
-          <Skeleton className="h-80 rounded-none" />
-          <Skeleton className="h-96 rounded-none" />
+          <Skeleton className="h-80" />
+          <Skeleton className="h-96" />
         </div>
       </Frame>
     );

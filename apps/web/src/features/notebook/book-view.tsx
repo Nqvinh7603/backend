@@ -15,7 +15,7 @@ import type { LocalNotebook, LocalPage } from "./types";
 export function BuyPanel({ notebook, text }: { notebook: LocalNotebook; text: NotebookStrings }) {
   const labels = { owned: text.ownedToast, failed: text.orderFailed };
   return (
-    <section className="border border-border bg-card p-5 sm:p-6" aria-labelledby={`${notebook.id}-buy`}>
+    <section className="rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6" aria-labelledby={`${notebook.id}-buy`}>
       <h2 id={`${notebook.id}-buy`} className="text-subhead text-foreground">
         {text.buyTitle(notebook.title)}
       </h2>
@@ -82,7 +82,7 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
         <ArrowLeft className="size-4" />
         {text.back}
       </Link>
-      <header className="nb-head-panel mt-3 flex max-w-3xl items-start gap-5 p-4 sm:p-5">
+      <header className="nb-head-panel mt-3 flex max-w-3xl items-start gap-5 p-4 sm:p-6">
         <NotebookCover id={notebook.id as CoverId} className="nb-cover-lift h-28 w-auto shrink-0 sm:h-36" />
         <div className="min-w-0">
           <h1 className="nb-tint text-title-sm sm:text-title">{notebook.title}</h1>

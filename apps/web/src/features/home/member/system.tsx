@@ -13,12 +13,12 @@ import { todayCardStrings } from "../today-strings";
 import { areaLook, type TopicArea } from "./areas";
 import { keepFlags, nextInTopics, type Reader } from "./deck";
 
-// Vạch tiến độ ở đáy ô, đúng tỉ lệ đã học; phần vừa bắt đầu vẫn thấy một đoạn ngắn.
+// Vạch tiến độ trong ô, đúng tỉ lệ đã học; phần vừa bắt đầu vẫn thấy một đoạn ngắn.
 export const levelOf = (count: number, total: number) => (count > 0 ? Math.max(0.05, Math.min(1, count / total)) : 0);
 
 type Props = { locale: Locale; areas: TopicArea[]; store: Store; isReady: boolean; cards: readonly QuestionCard[] | null; reader: Reader; suggested?: string };
 
-// "Hệ thống của bạn": tám nhóm chủ đề là lưới đều, một tông màu; phần chưa học thì hình mờ, đã học thì hình rõ và có vạch tiến độ ở đáy.
+// "Hệ thống của bạn": tám nhóm chủ đề là lưới đều, mỗi ô nền nhạt theo màu công nghệ của nó; phần đã học có thêm vạch tiến độ.
 // Khung và cỡ cố định trong CSS nên số về muộn không đẩy gì.
 export function MemberSystem({ locale, areas, store, isReady, cards, reader, suggested }: Props) {
   const strings = todayCardStrings(locale);
@@ -36,10 +36,10 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
     <section aria-labelledby="member-system">
       <div className="mh-system-head">
         <div>
-          <h2 id="member-system" className="text-title-sm text-foreground sm:text-title">
+          <h2 id="member-system" className="text-heading text-foreground">
             {text.title}
           </h2>
-          <p className="mt-1 text-lead text-muted-foreground tabular-nums">{isReady && sum === 0 ? text.empty : text.total(sum, total)}</p>
+          <p className="text-lead text-muted-foreground tabular-nums">{isReady && sum === 0 ? text.empty : text.total(sum, total)}</p>
         </div>
         <Link href={localePath(locale, "/interview/")} className="group inline-flex min-h-11 items-center gap-1.5 text-ui font-semibold text-primary">
           {strings.areasAll}
@@ -53,7 +53,6 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
             return (
               <li key={area.id} className="mh-part" data-area={area.id} data-nb-book={look.cover} data-started={count > 0 || undefined}>
                 <div className="mh-box">
-                  <span className="mh-level" style={{ transform: `scaleX(${levelOf(count, area.total)})` }} aria-hidden="true" />
                   <TopicArt art={look.art} className="mh-part-art" />
                   <Link href={area.href} prefetch={false} className="mh-part-link" aria-label={text.part(area.title, count, area.total)}>
                     <span className="mh-part-title">{area.title}</span>
@@ -62,6 +61,9 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
                         {count}
                       </span>
                       <span className="mh-part-total">{text.unit(area.total)}</span>
+                    </span>
+                    <span className="mh-level" aria-hidden="true">
+                      <span style={{ transform: `scaleX(${levelOf(count, area.total)})` }} />
                     </span>
                   </Link>
                   {isReady && sum === 0 && suggested === area.id && (

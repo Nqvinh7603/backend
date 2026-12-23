@@ -17,7 +17,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/practice/s
 }
 
 // Luyện SQL: mọi bài theo thứ tự dễ → khó, mỗi dòng một bài (độ khó, phút, Sửa SQL của AI, Pro), dấu tích khi đã làm đúng.
-// Neo trái, cùng khung với /project/: vùng nội dung từ 72rem có cột phải dính (đã làm đúng theo độ khó, "Tiếp tục",
+// Neo trái, cùng khung với /project/: vùng nội dung từ 64rem có cột phải dính (đã làm đúng theo độ khó, "Tiếp tục",
 // cách chấm bài); hẹp hơn thì hai khối đầu nằm trên danh sách, cách chấm bài ở cuối.
 export default async function SqlPracticePage({ params }: PageProps<"/[lang]/practice/sql">) {
   const { lang } = await params;
@@ -26,8 +26,8 @@ export default async function SqlPracticePage({ params }: PageProps<"/[lang]/pra
   const exercises = getSqlExercises(lang);
   return (
     <PageBody className="@container mx-0 max-w-[104rem]">
-      <div className="grid grid-cols-[minmax(0,1fr)] @min-[72rem]:grid-cols-[minmax(0,1fr)_19rem] @min-[72rem]:gap-x-12 @min-[96rem]:grid-cols-[minmax(0,1fr)_22rem] @min-[96rem]:gap-x-16">
-        <div className="@min-[72rem]:col-start-1">
+      <div className="grid grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_17rem] @min-[64rem]:gap-x-10 @min-[96rem]:grid-cols-[minmax(0,1fr)_22rem] @min-[96rem]:gap-x-16">
+        <div className="@min-[64rem]:col-start-1">
           <Link href={localePath(lang, "/project/")} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
             ← {labStrings(lang).title}
           </Link>
@@ -35,15 +35,15 @@ export default async function SqlPracticePage({ params }: PageProps<"/[lang]/pra
             <p className="mt-2 text-meta text-muted-foreground tabular-nums">{text.count(exercises.length, exercises.filter((item) => item.access === "free").length)}</p>
           </PageHeader>
         </div>
-        <aside aria-label={practiceStrings(lang).rail.label} className="mt-8 max-w-[60rem] @min-[72rem]:col-start-2 @min-[72rem]:row-span-2 @min-[72rem]:row-start-1 @min-[72rem]:mt-0 @min-[72rem]:max-w-none">
-          <div className="grid gap-3 @min-[40rem]:grid-cols-2 scrollbar-clean @min-[72rem]:sticky @min-[72rem]:top-20 @min-[72rem]:max-h-[calc(100dvh-6rem)] @min-[72rem]:grid-cols-1 @min-[72rem]:content-start @min-[72rem]:gap-4 @min-[72rem]:overflow-y-auto @min-[72rem]:pb-6">
+        <aside aria-label={practiceStrings(lang).rail.label} className="mt-8 max-w-[60rem] @min-[64rem]:col-start-2 @min-[64rem]:row-span-2 @min-[64rem]:row-start-1 @min-[64rem]:mt-0 @min-[64rem]:max-w-none">
+          <div className="grid gap-3 @min-[40rem]:grid-cols-2 scrollbar-clean @min-[64rem]:sticky @min-[64rem]:top-20 @min-[64rem]:max-h-[calc(100dvh-6rem)] @min-[64rem]:grid-cols-1 @min-[64rem]:content-start @min-[64rem]:gap-4 @min-[64rem]:overflow-y-auto @min-[64rem]:pb-6">
             <SqlRail locale={lang} exercises={exercises.map(({ slug, title, difficulty }) => ({ slug, title, difficulty }))} />
-            <GradingNote locale={lang} items={["sql", "solution"]} className="hidden @min-[72rem]:block" />
+            <GradingNote locale={lang} items={["sql", "solution"]} className="hidden @min-[64rem]:block" />
           </div>
         </aside>
-        <div className="mt-8 max-w-[60rem] min-w-0 @min-[72rem]:col-start-1 @min-[72rem]:max-w-none">
+        <div className="mt-8 max-w-[60rem] min-w-0 @min-[64rem]:col-start-1 @min-[64rem]:max-w-none">
           <SqlExerciseList locale={lang} exercises={exercises} />
-          <GradingNote locale={lang} items={["sql", "solution"]} className="mt-14 max-w-prose @min-[72rem]:hidden" />
+          <GradingNote locale={lang} items={["sql", "solution"]} className="mt-14 max-w-prose @min-[64rem]:hidden" />
         </div>
       </div>
     </PageBody>

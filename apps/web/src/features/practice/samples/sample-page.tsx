@@ -34,7 +34,7 @@ export function SamplePage({ locale, kind }: { locale: Locale; kind: PracticeSam
         </p>
       </PageHeader>
       {kind === "review-pr" ? <ReviewSample locale={locale} /> : kind === "incident-labs" ? <IncidentSample locale={locale} /> : <AwsSample locale={locale} />}
-      <section aria-labelledby="sample-next" className="mt-10 border-t border-border pt-6">
+      <section aria-labelledby="sample-next" className="mt-10 rounded-3xl bg-primary-light p-6 sm:p-8">
         <h2 id="sample-next" className="text-subhead text-foreground">
           {next.title}
         </h2>
@@ -77,7 +77,7 @@ function ReviewSample({ locale }: { locale: Locale }) {
           {text.diff}
         </h2>
         <p className="mt-1 text-desc text-pretty text-muted-foreground">{body[locale]}</p>
-        <figure className="mt-4 border border-border bg-card">
+        <figure className="mt-4 overflow-clip rounded-2xl border border-border bg-card shadow-card">
           <figcaption className="border-b border-border bg-muted px-3 py-2 font-mono text-meta text-foreground wrap-anywhere">{file}</figcaption>
           {/* Dòng dài cuộn ngang trong khung, trang không cuộn ngang. */}
           <div className="diff-code overflow-x-auto" tabIndex={0} role="region" aria-label={file}>
@@ -125,9 +125,9 @@ function IncidentSample({ locale }: { locale: Locale }) {
           <h2 id="sample-alert" className="text-subhead text-foreground">
             {text.alert}
           </h2>
-          <div className="mt-3 border border-border bg-card p-4">
+          <div className="mt-3 rounded-2xl border border-border bg-card p-5 shadow-card">
             <p className="flex flex-wrap items-center gap-3 text-meta text-muted-foreground">
-              <span className="inline-flex h-6 items-center bg-warning-bg px-1.5 font-mono text-tag font-semibold text-warning">{severity}</span>
+              <span className="inline-flex h-6 items-center rounded-md bg-warning-bg px-2 font-mono text-tag font-semibold text-warning">{severity}</span>
               <span className="font-mono">{service}</span>
               <span className="tabular-nums">{alertAt} UTC</span>
             </p>
@@ -139,7 +139,7 @@ function IncidentSample({ locale }: { locale: Locale }) {
           <h2 id="sample-metrics" className="text-subhead text-foreground">
             {text.metrics}
           </h2>
-          <div className="mt-3 overflow-x-auto border border-border bg-card" tabIndex={0} role="region" aria-labelledby="sample-metrics">
+          <div className="mt-3 overflow-x-auto rounded-2xl border border-border bg-card shadow-card" tabIndex={0} role="region" aria-labelledby="sample-metrics">
             <table className="w-full min-w-max border-collapse">
               <thead>
                 <tr className="border-b border-border text-meta text-muted-foreground">
@@ -174,7 +174,7 @@ function IncidentSample({ locale }: { locale: Locale }) {
           <h2 id="sample-logs" className="text-subhead text-foreground">
             {text.logs}
           </h2>
-          <ol className="mt-3 divide-y divide-border border border-border bg-card font-mono text-meta">
+          <ol className="mt-3 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card font-mono text-meta shadow-card">
             {logs.map((entry, index) => (
               <li key={index} className="grid gap-x-3 px-3 py-2 sm:grid-cols-[4.5rem_3.5rem_minmax(0,1fr)]">
                 <span className="text-muted-foreground tabular-nums">{entry.time}</span>
@@ -209,7 +209,7 @@ function AwsSample({ locale }: { locale: Locale }) {
           <h2 id="sample-starter" className="text-subhead text-foreground">
             {text.starter}
           </h2>
-          <pre className="mt-3 border border-border bg-card p-4 font-mono text-meta whitespace-pre-wrap text-foreground wrap-anywhere">{AWS_SAMPLE.starter.trimEnd()}</pre>
+          <pre className="mt-3 rounded-2xl border border-border bg-card p-5 shadow-card font-mono text-meta whitespace-pre-wrap text-foreground wrap-anywhere">{AWS_SAMPLE.starter.trimEnd()}</pre>
         </section>
       </div>
       <section aria-labelledby="sample-checks" className="min-w-0">
@@ -217,9 +217,9 @@ function AwsSample({ locale }: { locale: Locale }) {
           {text.checks}
         </h2>
         <p className="mt-1 text-desc text-muted-foreground">{text.checksLead}</p>
-        <ul className="mt-3 divide-y divide-border border-y border-border">
+        <ul className="mt-3 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
           {AWS_SAMPLE.checks.map((check) => (
-            <li key={check.title.en} className="flex items-start gap-2.5 py-2.5 text-desc text-foreground">
+            <li key={check.title.en} className="flex items-start gap-2.5 px-4 py-3 text-desc text-foreground">
               {check.passed ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" />}
               <span className="min-w-0 flex-1">{check.title[locale]}</span>
               <span className="text-meta text-muted-foreground">{check.passed ? text.pass : text.fail}</span>

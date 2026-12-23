@@ -6,7 +6,7 @@ import { SearchInput } from "@/components/ui/search-input";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { ExerciseStatus } from "@/features/practice/filters";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
-import { ActiveFilters, EmptyResult, ExerciseRow, FilterPopover, GroupHeader, ProgressSummary, Toolbar } from "@/features/practice/list-ui";
+import { ActiveFilters, EmptyResult, ExerciseRow, FilterPopover, GroupHeader, ProgressSummary, ROWS, Toolbar } from "@/features/practice/list-ui";
 import { groupItems, levelProgress, matchesSearch } from "@/features/practice/progress-groups";
 import { practiceStrings } from "@/features/practice/strings";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -78,7 +78,7 @@ export function SqlExerciseList({ locale, exercises }: { locale: Locale; exercis
         groups.map((group) => (
           <section key={group.key} className="mt-4" aria-labelledby={`sql-kind-${group.key}`}>
             <GroupHeader id={`sql-kind-${group.key}`} title={kindName(group.key as Kind)} tally={group} showProgress={isHydrated} text={isHydrated ? practice.list.group(group.done, group.total) : String(group.total)} />
-            <ol>
+            <ol className={ROWS}>
               {group.items.map((exercise) => {
                 const state = statusOf(exercise.slug);
                 return (

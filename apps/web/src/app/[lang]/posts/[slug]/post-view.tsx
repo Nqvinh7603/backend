@@ -7,9 +7,10 @@ import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ReadingTracker } from "@/features/posts/components/reading-tracker";
 import { ReadBeacon } from "@/features/posts/components/read-beacon";
 import { ReadCount } from "@/features/posts/components/read-count";
-import { PostMini, StageBadge } from "@/features/posts/components/post-card";
-import { PostCover } from "@/features/posts/components/post-cover";
-import { postCoverSrc, postOgImage } from "@/features/posts/cover-src";
+import { postCardData, PostMini } from "@/features/posts/components/post-card";
+import { PostHead } from "@/features/posts/components/post-head";
+import { postOgImage } from "@/features/posts/cover-src";
+import { postLook } from "@/features/posts/post-look";
 import { cutTeaser, stripPaywallMarker } from "@/features/posts/paywall";
 import { PostSignupCard } from "@/features/posts/components/signup-card";
 import { PostPaywall } from "@/features/posts/components/post-paywall";
@@ -65,13 +66,14 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
   const headings = gated ? [...main.headings, ...gated.headings] : main.headings;
   const restMinutes = cut ? Math.max(1, Math.round(((cut.words - cut.teaserWords) / cut.words) * post.minutes)) : 0;
   const stage = stageOfPost(slug);
+  const { topic } = postCardData(post, lang);
   const nextSlug = nextPostOnRoadmap(slug)?.slug;
   const posts = await getPosts(lang);
   // "Đọc tiếp trên lộ trình" chỉ hiện khi cụm bài không có bài sau và bài đó không nằm trong cụm (khỏi hai nút "tiếp" trùng nhau).
   const hasSeriesNext = series ? !!seriesNeighbors(series).next : false;
   const inSeries = (candidate: string) => !!series?.entries.some((entry) => entry.slug === candidate);
   const next = nextSlug && !hasSeriesNext && !inSeries(nextSlug) ? posts.find((item) => item.slug === nextSlug) : undefined;
-  const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4).map(({ slug: relatedSlug, title, minutes, access: relatedAccess }) => ({ slug: relatedSlug, title, minutes, access: relatedAccess }));
+  const related = relatedPosts(post, posts, (item) => stageOfPost(item)?.id, 4);
   const relatedTitle = strings.web.relatedPosts;
   const shareUrl = absoluteUrl(localePath(lang, `/posts/${slug}/`));
 
@@ -91,22 +93,20 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
             <ContentPreviewBanner locale={lang} type="post" slug={slug} />
-            <PostCover src={postCoverSrc(lang, slug)} className="aspect-[40/21] border border-border" priority />
-            {stage && (
-              <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-6 inline-flex underline-offset-4 hover:underline">
-                <StageBadge stageId={stage.id} label={stage.title[lang]} className="hover:text-foreground" />
-              </MemberLink>
-            )}
-            <h1 className="mt-3 text-title-sm sm:text-title text-balance text-foreground">{post.title}</h1>
-            <p className="mt-3 text-lead text-muted-foreground">{post.description}</p>
-            <div className="mt-5 flex items-center gap-4 border-t border-border pt-3">
+            <PostHead
+              look={postLook(post, stage?.id)}
+              topic={stage ? <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)}>{topic}</MemberLink> : topic && <Link href={localePath(lang, `/posts/?area=${post.area}`)}>{topic}</Link>}
+              title={post.title}
+              description={post.description}
+            />
+            <div className="mt-3 flex items-center gap-4 px-1">
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
                 <span className="flex items-center gap-1.5">
-                  <CalendarDays className="size-4" />
+                  <CalendarDays className="size-4 max-sm:hidden" />
                   {formatDate(new Date(post.updated ?? post.date), lang)}
                 </span>
                 <span className="flex items-center gap-1.5 tabular-nums">
-                  <Clock className="size-4" />
+                  <Clock className="size-4 max-sm:hidden" />
                   {strings.web.minutes(post.minutes)}
                 </span>
                 <ReadCount slug={slug} locale={lang} iconClassName="size-4" />
@@ -120,7 +120,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
             </div>
           </header>
           {series && <SeriesBar locale={lang} series={series} className="mt-6" />}
-          <div className={series ? "-mt-px xl:hidden" : "mt-6 xl:hidden"}>
+          <div className={series ? "mt-2 xl:hidden" : "mt-6 xl:hidden"}>
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
           <SimulationLinks locale={lang} posts={[slug]} className="mt-6" />
@@ -143,7 +143,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
               <h2 id="related-bottom" className="text-item text-foreground">
                 {relatedTitle}
               </h2>
-              <div className="mt-2 grid gap-x-6 border-t border-border sm:grid-cols-2">
+              <div className="mt-2 grid gap-x-6 sm:grid-cols-2">
                 {related.map((item) => (
                   <PostMini key={item.slug} post={item} locale={lang} />
                 ))}
@@ -151,7 +151,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
             </section>
           )}
           {next && (
-            <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-14 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
+            <Link href={localePath(lang, `/posts/${next.slug}/`)} className="lift group mt-14 flex items-center justify-between gap-6 rounded-2xl border border-border bg-card p-5">
               <span className="min-w-0">
                 <span className="block text-label text-muted-foreground">{strings.web.readNext}</span>
                 <span className="mt-1 block text-item text-foreground group-hover:text-primary">{next.title}</span>

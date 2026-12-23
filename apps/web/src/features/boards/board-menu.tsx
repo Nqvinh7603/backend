@@ -114,7 +114,7 @@ export function BoardMenu({ open, onOpenChange, state, actions, t }: { open: boo
           )}
           {view === "archived" && (
             <div className="grid gap-3">
-              <div role="tablist" className="grid grid-cols-2 border border-border text-ui">
+              <div role="tablist" className="grid grid-cols-2 overflow-clip rounded-lg border border-border text-ui">
                 {(["cards", "lists"] as const).map((tab) => (
                   <button key={tab} type="button" role="tab" aria-selected={archivedTab === tab} className={cn("py-1.5", archivedTab === tab ? "bg-secondary font-semibold" : "text-muted-foreground")} onClick={() => setArchivedTab(tab)}>
                     {tab === "cards" ? `${t.archivedCards} (${archivedCards.length})` : `${t.archivedLists} (${archivedLists.length})`}

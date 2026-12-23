@@ -66,7 +66,7 @@ const strings = {
     },
     topicsTitle: "Chọn chủ đề để bắt đầu",
     topicsAll: (groups: number) => `Xem cả ${groups} nhóm`,
-    questionCount: (count: number) => `${count} câu`,
+    questionUnit: "câu hỏi",
     waysTitle: "Cách luyện khác",
     ways: [
       ["Mô phỏng từng bước", "request đi qua cache, queue, DB"],
@@ -133,7 +133,7 @@ const strings = {
     },
     topicsTitle: "Pick a topic to start",
     topicsAll: (groups: number) => `See all ${groups} groups`,
-    questionCount: (count: number) => `${count} ${count === 1 ? "question" : "questions"}`,
+    questionUnit: "questions",
     waysTitle: "Other ways to practise",
     ways: [
       ["Step-by-step simulations", "a request through cache, queue and DB"],

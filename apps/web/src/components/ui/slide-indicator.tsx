@@ -33,7 +33,9 @@ export function SlideIndicator({ selector = '[aria-current="page"]', axis = "x",
         indicator.style.transform = `translateX(${x}px) scaleX(${rect.width / BASE})`;
       } else {
         const y = rect.top - box.top + container.scrollTop;
-        indicator.style.transform = `translateY(${y}px) scaleY(${rect.height / BASE})`;
+        // Dọc: chiều cao thật chứ không giãn, để góc bo của nền không méo.
+        indicator.style.height = `${rect.height}px`;
+        indicator.style.transform = `translateY(${y}px)`;
       }
       indicator.style.opacity = "1";
       if (key) lastPlacement.set(key, { transform: indicator.style.transform, at: Date.now() });
@@ -62,5 +64,5 @@ export function SlideIndicator({ selector = '[aria-current="page"]', axis = "x",
       delete container.dataset.indicator;
     };
   }, [selector, axis]);
-  return <span ref={ref} aria-hidden="true" className={cn("slide-indicator absolute left-0 opacity-0", axis === "x" ? "bottom-0 h-0.5 w-[100px]" : "top-0 h-[100px] w-full", className)} />;
+  return <span ref={ref} aria-hidden="true" className={cn("slide-indicator absolute left-0 opacity-0", axis === "x" ? "bottom-0 h-0.5 w-[100px]" : "top-0 w-full", className)} />;
 }

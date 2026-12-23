@@ -15,7 +15,7 @@ import { createEngine, type Engine } from "./engine";
 import { hitBox, TALL, WIDE, type Plan } from "./plan";
 import { ALL_ALIVE, errorRate, settled, START, type Alive } from "./sim";
 import { StillScene } from "./still";
-import { backlogText, explain, latencyText, metricOf, PART_SCENE, percentText, SCENE_ALIVE, sceneOf, SCRIPT } from "./words";
+import { backlogText, cueAfter, explain, FIRST_CUE, latencyText, metricOf, PART_SCENE, percentText, SCENE_ALIVE, sceneOf, SCRIPT } from "./words";
 import "./stage.css";
 
 export type HeroQuestion = { scene: HeroSceneId; href: string; title: string; topic: { id: string; title: string }; level: { id: QuestionLevel; label: string } };
@@ -28,19 +28,24 @@ const subscribeMotion = (listener: () => void) => {
 };
 
 // Sân khấu của trang chủ khách (23/12/2026): bản đồ hệ thống tự chạy, tự hỏng, và ai cũng tắt bật được từng khối. HTML từ server là
-// bản đứng yên đầy đủ (SVG, chữ, link); canvas chỉ thay phần hình khi chuyển động được phép. Tự chạy dừng ngay khi người xem chạm vào.
+// bản đứng yên đầy đủ (SVG, chữ, link); canvas chỉ thay phần hình khi chuyển động được phép. Tự chạy dừng ngay khi người xem chạm vào,
+// và mô hình không bao giờ chạy mãi (words.ts, cueAfter): "rest" là tự nghỉ, "pause" là người xem bấm dừng.
+type Halt = "none" | "rest" | "pause";
+
 export function Stage({ locale, questions, children }: { locale: Locale; questions: readonly HeroQuestion[]; children: ReactNode }) {
   const text = todayStrings(locale).stage;
   const root = useRef<HTMLElement>(null);
   const engine = useRef<Engine | null>(null);
-  const script = useRef({ index: 0, spent: 0 });
+  const cue = useRef(FIRST_CUE);
   const isAuto = useRef(true);
+  const halted = useRef<Halt>("none");
+  const sync = useRef(() => {});
   const aliveNow = useRef<Alive>(ALL_ALIVE);
   const [alive, setAlive] = useState<Alive>(ALL_ALIVE);
   const [active, setActive] = useState<HeroSceneId | undefined>(questions[0]?.scene);
   const [last, setLast] = useState<PartId>();
   const [isTouched, setTouched] = useState(false);
-  const [isPaused, setPaused] = useState(false);
+  const [halt, setHalt] = useState<Halt>("none");
   const [isLive, setLive] = useState(false);
   const isReduced = useSyncExternalStore(subscribeMotion, () => window.matchMedia(REDUCED).matches, () => false);
 
@@ -59,10 +64,23 @@ export function Stage({ locale, questions, children }: { locale: Locale; questio
     [questions],
   );
 
+  const hold = useCallback((next: Halt) => {
+    halted.current = next;
+    setHalt(next);
+    sync.current();
+  }, []);
+
+  // Chạy tiếp cảnh đang có, không theo kịch bản nữa.
+  const wake = () => {
+    isAuto.current = false;
+    cue.current = FIRST_CUE;
+    hold("none");
+  };
+
   const touch = (next: Alive, question?: HeroSceneId, part?: PartId) => {
     setLast(part);
-    isAuto.current = false;
     setTouched(true);
+    wake();
     apply(next, question);
   };
 
@@ -72,16 +90,18 @@ export function Stage({ locale, questions, children }: { locale: Locale; questio
     let isSeen = false;
     let plan: Plan | null = null;
     const run = () => {
-      if (isSeen && !isPaused && document.visibilityState === "visible") engine.current?.start();
+      if (isSeen && halted.current === "none" && document.visibilityState === "visible") engine.current?.start();
       else engine.current?.stop();
     };
+    sync.current = run;
     const onScriptTime = (seconds: number) => {
-      const now = script.current;
-      if (!isAuto.current || (now.spent += seconds) < SCRIPT[now.index].seconds) return;
-      now.spent = 0;
-      now.index = (now.index + 1) % SCRIPT.length;
-      const next = SCRIPT[now.index].scene;
-      apply(SCENE_ALIVE[next], next === "healthy" ? undefined : next);
+      const next = cueAfter(cue.current, seconds, isAuto.current);
+      const isNewScene = next !== "rest" && next.index !== cue.current.index;
+      cue.current = next === "rest" ? FIRST_CUE : next;
+      if (next === "rest") return hold("rest");
+      if (!isNewScene) return;
+      const { scene: now } = SCRIPT[next.index];
+      apply(SCENE_ALIVE[now], now === "healthy" ? undefined : now);
     };
     const build = () => {
       const next = element.clientWidth >= 900 ? WIDE : TALL;
@@ -106,11 +126,13 @@ export function Stage({ locale, questions, children }: { locale: Locale; questio
       seen.disconnect();
       sized.disconnect();
       document.removeEventListener("visibilitychange", run);
+      sync.current = () => {};
       engine.current?.destroy();
       engine.current = null;
       setLive(false);
     };
-  }, [apply, isPaused, isReduced, locale]);
+  }, [apply, hold, isReduced, locale]);
+
   const toggle = (part: PartId) => touch({ ...shown, [part]: !shown[part] }, PART_SCENE[part], part);
   const errors = errorRate(sim, shown);
   const caption = explain(shown, locale, last);
@@ -136,7 +158,11 @@ export function Stage({ locale, questions, children }: { locale: Locale; questio
                   aria-label={shown[part] ? text.kill(name) : text.revive(name)}
                   style={{ left: `${(box.left / plan.w) * 100}%`, top: `${(box.top / plan.h) * 100}%`, width: `${(box.width / plan.w) * 100}%`, height: `${(box.height / plan.h) * 100}%` }}
                   onClick={() => toggle(part)}
-                  onPointerEnter={(event) => event.pointerType === "mouse" && engine.current?.hover(part)}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType !== "mouse") return;
+                    if (halted.current === "rest") wake();
+                    engine.current?.hover(part);
+                  }}
                   onPointerLeave={() => engine.current?.hover(null)}
                 >
                   <span className="stage-label" aria-hidden="true">
@@ -187,18 +213,19 @@ export function Stage({ locale, questions, children }: { locale: Locale; questio
                 <button
                   type="button"
                   className="stage-pause"
-                  aria-label={isPaused ? text.play : text.pause}
+                  aria-label={halt === "none" ? text.pause : text.play}
                   onClick={() => {
-                    // Chạy tiếp sau khi tạm dừng là quay lại chế độ tự chạy.
-                    if (isPaused) {
-                      setLast(undefined);
-                      isAuto.current = true;
-                      setTouched(false);
-                    }
-                    setPaused(!isPaused);
+                    if (halt === "none") return hold("pause");
+                    // Chạy tiếp là quay lại chế độ tự chạy; người xem đã tắt bật khối nào thì chạy lại từ đầu.
+                    if (!isAuto.current) apply(ALL_ALIVE);
+                    if (!isAuto.current) cue.current = FIRST_CUE;
+                    isAuto.current = true;
+                    setLast(undefined);
+                    setTouched(false);
+                    hold("none");
                   }}
                 >
-                  {isPaused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
+                  {halt === "none" ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
                 </button>
               )}
             </div>

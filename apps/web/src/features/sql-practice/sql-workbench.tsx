@@ -299,7 +299,7 @@ export function SqlWorkbench({
             onChange={(event) => setCases((list) => list.map((value, index) => (index === activeCase - 1 ? event.target.value : value)))}
             spellCheck={false}
             rows={7}
-            className="w-full resize-y border border-border bg-card px-3 py-2 font-mono text-desc text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="w-full resize-y rounded-lg border border-border bg-card px-3 py-2 font-mono text-desc text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           />
           <p className="text-desc text-muted-foreground">{text.customCaseNote}</p>
         </>
@@ -313,7 +313,7 @@ export function SqlWorkbench({
       {run.kind === "idle" && <p className="text-ui text-muted-foreground">{ws.noRunYet}</p>}
       {run.kind === "busy" && (
         <div>
-          <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
+          <div className="coderun-progress h-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <span />
           </div>
           <p className="mt-2 flex items-center gap-2 text-ui text-muted-foreground">
@@ -405,7 +405,7 @@ function Notice({ children }: { children: ReactNode }) {
 function CheckError({ locale, onRetry }: { locale: Locale; onRetry: () => void }) {
   const text = sqlStrings(locale);
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+    <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-destructive/10 px-4 py-3">
       <p className="text-desc text-destructive">{text.checkUnavailable}</p>
       <Button variant="outline" size="sm" onClick={onRetry}>
         <RotateCcw />
@@ -431,7 +431,7 @@ function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; ru
     return (
       <div className="space-y-1.5">
         <VerdictLine tone="fail" title={inSetup ? text.setupError : text.error} />
-        <p className="bg-destructive/5 px-3 py-2 font-mono text-ui break-words text-destructive">{errorText(locale, outcome.error)}</p>
+        <p className="rounded-lg bg-destructive/5 px-3 py-2 font-mono text-ui break-words text-destructive">{errorText(locale, outcome.error)}</p>
         {where && <p className="text-meta text-muted-foreground">{text.position(where.line, where.column)}</p>}
         {outcome.error.detail && <p className="text-desc text-foreground">{`${text.detail}: ${outcome.error.detail}`}</p>}
         {outcome.error.hint && <p className="text-desc text-foreground">{`${text.hint}: ${outcome.error.hint}`}</p>}
@@ -531,7 +531,7 @@ function SolutionBlock({ locale, slug, isOpen, attempts, onUse }: { locale: Loca
       )}
       {state.kind === "loading" && <p className="mt-2 text-desc text-muted-foreground">{text.loadSolution}</p>}
       {state.kind === "error" && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-destructive/10 px-4 py-3">
           <p className="text-desc text-destructive">{text.checkUnavailable}</p>
           <Button variant="outline" size="sm" onClick={load}>
             <RotateCcw />
@@ -541,7 +541,7 @@ function SolutionBlock({ locale, slug, isOpen, attempts, onUse }: { locale: Loca
       )}
       {state.kind === "ready" && (
         <div className="mt-3">
-          <div className="border border-border bg-card">
+          <div className="overflow-clip rounded-2xl border border-border bg-card">
             <div className="flex h-9 items-center justify-between border-b border-border bg-muted pr-1.5 pl-3.5">
               <span className="font-mono text-meta text-muted-foreground">solution.sql</span>
               <Button type="button" variant="ghost" size="sm" onClick={() => onUse(state.solution.solution)}>
@@ -568,7 +568,7 @@ export function InlineMarkdown({ value }: { value: string }) {
     <>
       {parts.map((part, index) =>
         part.startsWith("`") && part.endsWith("`") && part.length > 1 ? (
-          <code key={index} className="bg-muted px-1 py-px font-mono text-[0.84em]">
+          <code key={index} className="rounded-sm bg-muted px-1 py-px font-mono text-[0.84em]">
             {part.slice(1, -1)}
           </code>
         ) : part.startsWith("**") && part.endsWith("**") ? (

@@ -43,7 +43,7 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
             <DoneButton key={chapter.number} slug={course.slug} chapter={chapter.number} initial={chapter.done} locale={locale} />
           </div>
           {next ? (
-            <Link href={localePath(locale, coursePath(course.slug, next.number))} prefetch={false} className="group mt-6 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
+            <Link href={localePath(locale, coursePath(course.slug, next.number))} prefetch={false} className="lift group mt-6 flex items-center justify-between gap-6 rounded-2xl border border-border bg-card p-5">
               <span className="min-w-0">
                 <span className="block text-label text-muted-foreground">{t.reader.next}</span>
                 <span className="mt-1 block text-item text-foreground wrap-anywhere group-hover:text-primary">
@@ -75,7 +75,7 @@ export function LockedChapter({ locale, course, chapter }: { locale: Locale; cou
     <PageBody className="max-w-[44rem]">
       <ChapterHeader locale={locale} course={course} chapter={chapter} />
       {chapter.summary && <p className="mt-4 text-lead text-foreground wrap-anywhere">{chapter.summary}</p>}
-      <section aria-labelledby="locked" className="mt-6 border border-border bg-card p-5 sm:p-6">
+      <section aria-labelledby="locked" className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
         <h2 id="locked" className="text-item text-foreground">
           {t.reader.lockedTitle}
         </h2>

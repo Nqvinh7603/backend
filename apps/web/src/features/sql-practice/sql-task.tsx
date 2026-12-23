@@ -16,7 +16,7 @@ export function SqlTask({ locale, exercise }: { locale: Locale; exercise: SqlExe
       <SqlMeta locale={locale} exercise={exercise} className="mt-2" />
       <h2 className="sr-only">{text.task}</h2>
       <StatementView markdown={exercise.prompt} className="mt-5 text-desc sm:text-lead" />
-      <p className="mt-4 inline-flex items-center gap-1.5 bg-muted px-2.5 py-1 text-meta text-foreground">
+      <p className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1 text-meta text-foreground">
         <ArrowDownUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
         {exercise.orderMatters ? text.orderMatters : text.orderFree}
       </p>
@@ -33,7 +33,7 @@ export function SqlMeta({ locale, exercise, className }: { locale: Locale; exerc
       <span className="inline-flex items-center gap-1.5">
         <span className="flex items-end gap-0.5" aria-hidden="true">
           {[1, 2, 3].map((bar) => (
-            <span key={bar} className={cn("w-1", bar === 1 ? "h-1.5" : bar === 2 ? "h-2.5" : "h-3.5", bar <= level ? "bg-primary" : "bg-border-strong")} />
+            <span key={bar} className={cn("w-1 rounded-full", bar === 1 ? "h-1.5" : bar === 2 ? "h-2.5" : "h-3.5", bar <= level ? "bg-primary" : "bg-border-strong")} />
           ))}
         </span>
         <span className="font-medium text-foreground">{text.difficulty[exercise.difficulty]}</span>
@@ -88,30 +88,32 @@ export function SqlSchema({ locale, tables, related, samples }: { locale: Locale
 function TableColumns({ locale, table }: { locale: Locale; table: SqlTable }) {
   const text = sqlStrings(locale);
   return (
-    <table className="w-full max-w-md border border-border text-desc">
-      <caption className="sr-only">{text.columnsOf(table.name)}</caption>
-      <thead className="bg-muted">
-        <tr>
-          <th scope="col" className="px-3 py-1 text-left text-label text-muted-foreground">
-            {text.column}
-          </th>
-          <th scope="col" className="px-3 py-1 text-left text-label text-muted-foreground">
-            {text.type}
-          </th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-border">
-        {table.columns.map((column) => (
-          <tr key={column.name}>
-            <td className="px-3 py-1 font-mono text-foreground">{column.name}</td>
-            <td className="px-3 py-1 font-mono text-muted-foreground">
-              {column.type}
-              {column.nullable && <span className="ml-1.5 font-sans text-meta">{text.nullable}</span>}
-            </td>
+    <div className="max-w-md overflow-clip rounded-xl border border-border">
+      <table className="w-full text-desc">
+        <caption className="sr-only">{text.columnsOf(table.name)}</caption>
+        <thead className="bg-muted">
+          <tr>
+            <th scope="col" className="px-3 py-1 text-left text-label text-muted-foreground">
+              {text.column}
+            </th>
+            <th scope="col" className="px-3 py-1 text-left text-label text-muted-foreground">
+              {text.type}
+            </th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {table.columns.map((column) => (
+            <tr key={column.name}>
+              <td className="px-3 py-1 font-mono text-foreground">{column.name}</td>
+              <td className="px-3 py-1 font-mono text-muted-foreground">
+                {column.type}
+                {column.nullable && <span className="ml-1.5 font-sans text-meta">{text.nullable}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 

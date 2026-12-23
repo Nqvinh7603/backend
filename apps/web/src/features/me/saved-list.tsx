@@ -10,17 +10,17 @@ import { MemberLink } from "@/features/access/member-link";
 import { coverOfGroup } from "@/features/interview/group-cover";
 import { groupOfTopic } from "@/features/interview/groups";
 import { techStyle } from "@/features/interview/tech-logo";
+import { TopicTile } from "@/features/interview/topic-tile";
 import { artOfGroup, TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
-import { PostCover } from "@/features/posts/components/post-cover";
-import { postCoverSrc } from "@/features/posts/cover-src";
+import { PostArt } from "@/features/posts/components/post-art";
+import type { PostLook } from "@/features/posts/post-look";
 import { setSaved } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { listSaved, savedKey, type SavedKind } from "./saved";
 import { meStrings } from "./strings";
-import "@/features/interview/fill-tile.css";
 import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 import "./me.css";
@@ -29,13 +29,14 @@ const FILTERS = ["all", "post", "question"] as const;
 
 type QuestionIndex = Record<string, [title: string, href: string, topic: string]>;
 type Filter = "all" | SavedKind;
-type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; context?: string };
+export type SavedPost = { title: string; look: PostLook };
+type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; look: PostLook; context?: string };
 
 const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "talk" } };
 
 type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; children: ReactNode };
 
-// Sân khấu của trang Đã lưu: tổng số mục thật lớn, bên phải là hai ô lọc đặc màu (bấm lần nữa thì bỏ lọc). `total` null là đang tải.
+// Đầu trang Đã lưu: tổng số mục, bên phải là hai ô lọc (bấm lần nữa thì bỏ lọc). `total` null là đang tải.
 function SavedFrame({ locale, total, counts, filter, onFilter, children }: FrameProps) {
   const text = meStrings(locale).saved;
   return (
@@ -70,7 +71,7 @@ function SavedFrame({ locale, total, counts, filter, onFilter, children }: Frame
   );
 }
 
-// Khung chờ: cùng sân khấu, số mờ, nên lúc có số không gì xê dịch.
+// Khung chờ: cùng đầu trang, số mờ, nên lúc có số không gì xê dịch.
 export function SavedSkeleton({ locale }: { locale: Locale }) {
   return (
     <SavedFrame locale={locale} total={null} counts={{ post: 0, question: 0 }} filter="all">
@@ -78,7 +79,7 @@ export function SavedSkeleton({ locale }: { locale: Locale }) {
       <ul className="sv-list" aria-hidden="true">
         {Array.from({ length: 6 }, (_, index) => (
           <li key={index}>
-            <Skeleton className="h-26" />
+            <Skeleton className="h-24 rounded-2xl" />
           </li>
         ))}
       </ul>
@@ -108,8 +109,8 @@ function formatSavedDate(at: number, locale: Locale) {
 }
 
 // Đã lưu: mới lưu trước, lọc theo loại, mỗi dòng có nút bỏ lưu. Mục không còn trong mục lục (bài/câu đã xoá) thì bỏ qua.
-// `postTitles` chỉ gồm slug → tiêu đề, để trang nhẹ; tiêu đề câu hỏi tải riêng khi cần.
-export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: Record<string, string> }) {
+// `posts` chỉ gồm slug → tiêu đề và hình, để trang nhẹ; tiêu đề câu hỏi tải riêng khi cần.
+export function SavedList({ locale, posts }: { locale: Locale; posts: Record<string, SavedPost> }) {
   const text = meStrings(locale).saved;
   const store = useProgress();
   const isHydrated = useHydrated();
@@ -138,11 +139,11 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
   const isLoading = !isHydrated || (hasQuestions && !questions && !questionsFailed);
   const rows: Row[] = entries.flatMap((entry): Row[] => {
     if (entry.kind === "post") {
-      const title = postTitles[entry.id];
-      return title ? [{ ...entry, title, href: localePath(locale, `/posts/${entry.id}/`) }] : [];
+      const post = posts[entry.id];
+      return post ? [{ ...entry, ...post, href: localePath(locale, `/posts/${entry.id}/`) }] : [];
     }
     const question = questions?.[entry.id];
-    return question ? [{ ...entry, title: question[0], href: question[1], context: question[2] || undefined }] : [];
+    return question ? [{ ...entry, title: question[0], href: question[1], look: lookOfQuestion(question[1]), context: question[2] || undefined }] : [];
   });
   const visible = rows.filter((row) => filter === "all" || row.kind === filter);
 
@@ -160,7 +161,7 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
 
   // Không tải được tên câu hỏi: báo và cho thử lại, phần bài viết vẫn hiện.
   const failure = questionsFailed && (
-    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+    <div role="alert" className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-destructive/10 px-4 py-3">
       <p className="text-ui text-destructive">{text.questionsFailed}</p>
       <Button variant="outline" size="sm" onClick={() => (setQuestionsFailed(false), setAttempt((value) => value + 1))}>
         <RotateCw />
@@ -185,7 +186,7 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
     <SavedFrame {...frame}>
       {failure}
       <div className="mb-4 flex min-h-11 flex-wrap items-center justify-between gap-3">
-        <h2 className="text-title-sm text-foreground sm:text-title" aria-live="polite">
+        <h2 className="text-heading text-foreground" aria-live="polite">
           {text.filters[filter]}
         </h2>
         {filter !== "all" && (
@@ -202,7 +203,9 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
           {visible.map((row) => (
             <li key={`${row.kind}:${row.id}`} className="sv-row">
               <MemberLink href={row.href} className="group flex min-w-0 flex-1">
-                <RowPicture locale={locale} row={row} />
+                <span data-nb-book={row.look.cover} style={techStyle(row.look.art)} className="sv-picture" aria-hidden="true">
+                  <PostArt art={row.look.art} className="w-20" />
+                </span>
                 <span className="min-w-0 flex-1 self-center py-3 pl-4">
                   <span className="line-clamp-2 text-item wrap-anywhere text-foreground group-hover:text-primary">{row.title}</span>
                   <span className="mt-1 flex flex-wrap gap-x-3 text-ui text-muted-foreground tabular-nums">
@@ -222,25 +225,16 @@ export function SavedList({ locale, postTitles }: { locale: Locale; postTitles: 
   );
 }
 
-// Bài viết dùng bìa của nó, câu hỏi dùng hình và màu của nhóm chủ đề (chủ đề đọc từ đường dẫn /interview/<chủ đề>/<câu>/).
-function RowPicture({ locale, row }: { locale: Locale; row: Row }) {
-  if (row.kind === "post") return <PostCover src={postCoverSrc(locale, row.id)} className="sv-picture" />;
-  const group = groupOfTopic(row.href.split("/").filter(Boolean).at(-2) ?? "")?.id ?? "";
-  return (
-    <span data-nb-book={coverOfGroup(group)} className="sv-picture sv-topic" aria-hidden="true">
-      <TopicArt art={artOfGroup(group)} className="w-20" />
-    </span>
-  );
+// Câu hỏi dùng hình và màu của nhóm chủ đề (chủ đề đọc từ đường dẫn /interview/<chủ đề>/<câu>/).
+function lookOfQuestion(href: string): PostLook {
+  const group = groupOfTopic(href.split("/").filter(Boolean).at(-2) ?? "")?.id ?? "";
+  return { cover: coverOfGroup(group), art: artOfGroup(group) };
 }
 
 function EmptySlot({ cover, art, href, label }: { cover: CoverId; art: TopicArtId; href: string; label: string }) {
   return (
-    <MemberLink href={href} data-nb-book={cover} style={techStyle(art)} className="ft">
-      <TopicArt art={art} className="ft-art" />
-      <span className="ft-title flex items-center gap-2">
-        {label}
-        <ArrowRight className="size-5" aria-hidden="true" />
-      </span>
-    </MemberLink>
+    <TopicTile href={href} cover={cover} art={art} title={label} style={techStyle(art)}>
+      <ArrowRight className="mt-1 size-5" aria-hidden="true" />
+    </TopicTile>
   );
 }

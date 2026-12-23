@@ -51,7 +51,7 @@ export function InvitePanel({ locale }: { locale: Locale }) {
     : null;
 
   return (
-    <div className="grid gap-6">
+    <div className="mt-8 grid gap-6">
       <section aria-labelledby="invite-link" className="border border-border bg-card p-5 sm:p-6">
         <h2 id="invite-link" className="text-subhead text-foreground">
           {t.linkLabel}
@@ -87,7 +87,7 @@ export function InvitePanel({ locale }: { locale: Locale }) {
             </div>
           </>
         ) : (
-          <div className="mt-3 h-10 animate-pulse border border-border bg-muted" />
+          <div className="mt-3 h-[154px] animate-pulse rounded-xl bg-muted motion-reduce:animate-none sm:h-[88px]" />
         )}
         <ul className="mt-5 grid gap-1.5 border-t border-border pt-4 text-ui text-muted-foreground">
           {t.how.map((line) => (
@@ -98,7 +98,7 @@ export function InvitePanel({ locale }: { locale: Locale }) {
 
       <section aria-label={t.title}>
         {stats ? (
-          <dl className="grid grid-cols-1 border border-border bg-card sm:grid-cols-3">
+          <dl className="grid grid-cols-1 overflow-clip rounded-2xl border border-border bg-card sm:grid-cols-3">
             {stats.map((stat) => (
               <div key={stat.label} className="border-b border-border px-5 py-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0">
                 <dd className="text-title font-bold text-foreground tabular-nums">{stat.value}</dd>
@@ -107,7 +107,7 @@ export function InvitePanel({ locale }: { locale: Locale }) {
             ))}
           </dl>
         ) : (
-          <div className="h-24 animate-pulse border border-border bg-card" />
+          <div className="h-[268px] animate-pulse rounded-2xl border border-border bg-card motion-reduce:animate-none sm:h-[90px]" />
         )}
         {referral && referral.pending > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.pending(referral.pending)}</p>}
       </section>

@@ -242,7 +242,7 @@ function PlanBadge({ locale, person, people }: { locale: Locale; person: Person;
   if (!person.pro)
     return (
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <span className="inline-flex h-6 items-center bg-muted px-2 text-meta font-medium text-muted-foreground">{people.planOptions.free}</span>
+        <span className="inline-flex h-6 items-center rounded-sm bg-muted px-2 text-meta font-medium text-muted-foreground">{people.planOptions.free}</span>
         {notebookChip}
       </span>
     );

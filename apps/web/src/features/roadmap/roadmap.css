@@ -1,94 +1,103 @@
-/* Lộ trình (23/12/2026): trạm kế tiếp là khối lớn nhất, con đường tám trạm nằm trên cùng mảng navy. Chỉ transform / opacity chuyển động. */
-.rm-next { position: relative; display: flex; min-width: 0; min-height: 320px; flex-direction: column; overflow: hidden; padding: 20px; }
+/* Lộ trình (23/12/2026, bản sáng): trạm kế tiếp là khối lớn nhất, ngay dưới là con đường tám trạm. Chỉ transform / opacity chuyển động. */
+.rm-next { position: relative; display: flex; min-width: 0; min-height: 280px; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-3xl); box-shadow: var(--elevation-card); padding: 20px; }
 .rm-next-label { position: relative; z-index: 1; color: var(--nb-tint); font-size: 15px; font-weight: 600; line-height: 24px; }
 .rm-next-title { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; max-width: 34rem; margin-top: 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; text-wrap: balance; }
 .rm-next-tally { position: relative; z-index: 1; min-height: 24px; margin-top: 10px; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
-.rm-next-art { position: absolute; right: 12px; bottom: 16px; width: 170px; }
+.rm-next-art { position: absolute; right: 12px; bottom: 16px; width: 150px; }
 .rm-next .ps-action { position: relative; z-index: 1; align-self: flex-start; margin-top: auto; }
 /* Chữ của khách nằm sẵn trong HTML; cao cố định theo hai trường hợp ở .guest-only. */
 .rm-total { display: flex; flex-direction: column; margin-top: 24px; font-variant-numeric: tabular-nums; }
 .rm-total-number { font-size: 72px; font-weight: 600; line-height: 76px; letter-spacing: -0.05em; }
 .rm-total-text { font-size: 18px; font-weight: 600; line-height: 28px; }
 
-.ps-in:has(+ .ps-wide) { padding-bottom: 24px; }
-.rm-route { position: relative; height: 760px; }
+/* Con đường: mỗi trạm là một nút trên đường, thẻ trắng của trạm (hình, tên, số câu) treo ngay dưới nút. --col: bề ngang một cột. */
+.ps-in:has(+ .ps-wide > .rm-route) { padding-bottom: 20px; }
+.ps-wide:has(> .rm-route) { padding-bottom: 12px; }
+.rm-route { --col: calc((100cqw - 32px) / 2); position: relative; height: 848px; }
 .rm-road { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.rm-road line { stroke-width: 8; vector-effect: non-scaling-stroke; }
-.rm-road-ahead { stroke: rgb(255 255 255 / 0.28); stroke-dasharray: 8 10; }
-.rm-road-done { stroke: #e8962e; }
+.rm-road line { stroke-width: 4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.rm-road-ahead { stroke: var(--border-strong); }
+.rm-road-done { stroke: var(--primary); }
 .rm-road-medium, .rm-road-wide { display: none; }
 .rm-stop, .rm-here { position: absolute; top: var(--y-narrow); left: var(--x-narrow); }
-.rm-stop a { position: absolute; top: -46px; left: -70px; display: flex; width: 140px; flex-direction: column; align-items: center; text-align: center; outline-offset: 4px; }
-.rm-stop-box { position: relative; display: block; width: 104px; height: 88px; overflow: hidden; background: color-mix(in srgb, #fff 11%, var(--band)); box-shadow: 0 0 0 6px var(--band); transition: transform var(--dur-base) var(--ease-out); }
-.rm-stop-art { position: absolute; right: 6px; bottom: 6px; width: 84px; }
-.rm-stop-number { position: absolute; top: 0; left: 0; display: grid; width: 28px; height: 28px; place-items: center; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.rm-stop-name { margin-top: 10px; background: var(--band); padding-inline: 4px; font-size: 14px; font-weight: 600; line-height: 20px; }
-.rm-stop-count { background: var(--band); padding-inline: 4px; font-size: 13px; line-height: 18px; color: #c5d0ec; font-variant-numeric: tabular-nums; }
-.rm-stop[data-here] .rm-stop-box { box-shadow: 0 0 0 4px #e8962e; }
+.rm-stop a { position: absolute; top: 24px; left: calc(var(--col) / -2 + 6px); display: flex; width: calc(var(--col) - 12px); min-height: 130px; flex-direction: column; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 10px 8px; text-align: center; outline-offset: 3px; transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+.rm-stop-box { display: grid; width: 100%; height: 44px; place-items: center; }
+.rm-stop-box svg { --nb-cream: #dfe8fb; --nb-pale: #c9dafb; }
+.rm-stop-art { width: 56px; }
+.rm-stop-number { position: absolute; top: -40px; left: calc(50% - 15px); display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid var(--border-strong); border-radius: 9999px; background: var(--card); font-size: 14px; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.rm-stop-number:has(svg) { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.rm-stop-name { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 19px; text-wrap: balance; }
+.rm-stop-count { margin-top: auto; padding-top: 2px; font-size: 13px; line-height: 18px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.rm-stop[data-here] a { border-color: var(--primary); }
+.rm-stop[data-here] .rm-stop-number { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .rm-here { z-index: 2; pointer-events: none; }
-.rm-flag { position: absolute; bottom: 50px; left: 0; background: #e8962e; padding: 4px 10px; font-size: 13px; font-weight: 700; line-height: 20px; white-space: nowrap; color: #2a1700; transform: translateX(-50%); }
-.rm-flag::after { content: ""; position: absolute; top: 100%; left: calc(50% - 6px); border: 6px solid transparent; border-top-color: #e8962e; border-bottom: 0; }
-@media (hover: hover) { .rm-stop a:hover .rm-stop-box { transform: translateY(-6px); } .rm-stop a:hover .rm-stop-name { text-decoration: underline; text-underline-offset: 3px; } }
+.rm-flag { position: absolute; bottom: 22px; left: 0; border-radius: var(--radius-md); background: var(--primary); padding: 3px 10px; font-size: 13px; font-weight: 600; line-height: 20px; white-space: nowrap; color: var(--primary-foreground); transform: translateX(-50%); }
+.rm-flag::after { content: ""; position: absolute; top: 100%; left: calc(50% - 6px); border: 6px solid transparent; border-top-color: var(--primary); border-bottom: 0; }
+@media (hover: hover) { .rm-stop a:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: var(--elevation-card-hover); } }
 
 /* Từng chặng: dải nền nhạt bấm được, bên dưới là các bước. */
 .rm-stage { scroll-margin-top: 80px; }
-.rm-band { position: relative; display: flex; width: 100%; min-height: 96px; align-items: center; gap: 16px; overflow: hidden; padding: 12px 16px 16px; text-align: left; cursor: pointer; outline-offset: -2px; }
+.rm-band { position: relative; display: flex; width: 100%; min-height: 96px; align-items: center; gap: 16px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-2xl); padding: 12px 16px 20px; text-align: left; cursor: pointer; outline-offset: 2px; transition: border-color var(--dur-fast) var(--ease-out); }
+@media (hover: hover) { .rm-band:hover { border-color: color-mix(in srgb, var(--tech) 45%, transparent); } }
 .rm-band-number { width: 44px; flex: none; font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -0.04em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 .rm-band-title { font-size: 19px; font-weight: 600; line-height: 26px; text-wrap: balance; }
 .rm-band-meta { margin-top: 2px; color: var(--tile-ink-2); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .rm-band-art { display: none; width: 104px; flex: none; }
-.rm-band-bar { position: absolute; inset: auto 0 0; height: 4px; background: var(--border); }
-.rm-band-bar > span { display: block; height: 100%; background: var(--nb-c); transform-origin: left; transition: transform var(--dur-slow) var(--ease-out); }
-.rm-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; background: var(--border); border: 1px solid var(--border); }
+.rm-band-bar { position: absolute; inset: auto 16px 10px; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--border); }
+.rm-band-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transform-origin: left; transition: transform var(--dur-slow) var(--ease-out); }
+.rm-steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--border); box-shadow: var(--elevation-card); }
 .rm-steps > li { background: var(--card); }
 .rm-steps > li[data-next] { background: var(--nb-soft); }
-.rm-step-number { display: grid; width: 32px; height: 32px; place-items: center; background: var(--nb-soft); font-size: 15px; font-weight: 700; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
+.rm-steps > li[data-next] .rm-step-number:not([data-done]) { background: var(--card); }
+.rm-step-number { display: grid; width: 32px; height: 32px; place-items: center; border-radius: var(--radius-lg); background: var(--nb-soft); font-size: 15px; font-weight: 700; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 .dark .rm-step-number { color: var(--nb-light); }
-.rm-step-number[data-done] { background: var(--nb-c); color: #fff; }
+.rm-step-number[data-done] { background: var(--primary); color: var(--primary-foreground); }
 .dark .rm-steps .nb-tint { color: var(--nb-light); }
-.rm-step-bar { display: block; width: 80px; height: 6px; flex: none; background: var(--border); }
-.rm-step-bar > span { display: block; height: 100%; background: var(--nb-c); }
+.rm-step-bar { display: block; width: 80px; height: 6px; flex: none; overflow: hidden; border-radius: 9999px; background: var(--border); }
+.rm-step-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+/* Bài kiểm tra cuối chặng: cùng màu nhạt của chặng, cách danh sách bước một khoảng. */
+.rm-check { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-2xl); background: var(--nb-soft); padding: 16px; }
 
 @container (min-width: 640px) {
-  .rm-next { padding: 32px; }
-  .rm-next-title { font-size: 34px; line-height: 43px; }
-  .rm-next-art { right: 28px; bottom: 28px; width: 240px; }
-  .rm-route { height: 380px; }
+  .rm-next { padding: 28px 32px 32px; }
+  .rm-next-title { font-size: 32px; line-height: 40px; }
+  .rm-next-art { right: 28px; bottom: 28px; width: 210px; }
+  .rm-route { --col: calc((100cqw - 64px) / 4); height: 424px; }
+  .rm-check { flex-direction: row; align-items: center; gap: 16px; padding: 16px 20px; }
   .rm-road-narrow { display: none; }
   .rm-road-medium { display: block; }
   .rm-stop, .rm-here { top: var(--y-medium); left: var(--x-medium); }
-  .rm-band { gap: 24px; padding: 14px 24px 20px; }
+  .rm-band { gap: 24px; padding: 14px 24px 24px; }
+  .rm-band-bar { inset-inline: 24px; }
   .rm-band-number { width: 56px; font-size: 48px; line-height: 56px; }
   .rm-band-title { font-size: 22px; line-height: 30px; }
   .rm-band-art { display: block; }
 }
 @container (min-width: 860px) {
-  .rm-total { margin-top: auto; padding-top: 24px; }
-  .rm-total-number { margin-left: -0.05em; font-size: 104px; line-height: 104px; }
-  .rm-next { min-height: 340px; }
+  .rm-total-number { margin-left: -0.05em; font-size: 88px; line-height: 88px; }
   .rm-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 1040px) {
-  .rm-route { height: 300px; }
+  .rm-route { --col: calc((min(100cqw, 104rem) - 64px) / 8); height: 212px; }
   .rm-road-medium { display: none; }
   .rm-road-wide { display: block; }
   .rm-stop, .rm-here { top: var(--y-wide); left: var(--x-wide); }
 }
 @container (min-width: 1200px) {
-  .rm-next { min-height: 360px; }
-  .rm-next-title { font-size: 36px; line-height: 46px; }
-  .rm-next-art { width: 260px; }
+  .rm-next { min-height: 300px; }
+  .rm-next-title { font-size: 34px; line-height: 44px; }
+  .rm-next-art { width: 230px; }
 }
 @container (min-width: 1500px) {
-  .rm-route { height: 350px; }
-  .rm-stop a { top: -58px; left: -90px; width: 180px; }
-  .rm-stop-box { width: 136px; height: 112px; }
-  .rm-stop-art { width: 112px; }
-  .rm-stop-name { font-size: 16px; line-height: 22px; }
-  .rm-flag { bottom: 62px; }
+  .rm-route { height: 232px; }
+  .rm-stop a { min-height: 146px; padding: 12px 12px 14px; }
+  .rm-stop-box { height: 58px; }
+  .rm-stop-art { width: 74px; }
+  .rm-stop-name { font-size: 16px; line-height: 21px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .rm-flag { animation: rm-bob 1.8s var(--ease-out) 3; }
   .rm-next-title, .rm-next-art { animation: fade-up var(--dur-slow) var(--ease-out) both; }
 }
 @keyframes rm-bob { 0%, 70%, 100% { transform: translate(-50%, 0); } 35% { transform: translate(-50%, -6px); } }
+

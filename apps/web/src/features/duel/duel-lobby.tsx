@@ -48,7 +48,7 @@ export function DuelLobby({ locale, topics }: { locale: Locale; topics: Topic[] 
   if (isLoading) return <p className="mt-8 text-ui text-muted-foreground">{t.loading}</p>;
   if (!user) {
     return (
-      <div className="mt-8 flex flex-wrap items-center gap-3 border border-border bg-card p-5">
+      <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-5">
         <p className="text-ui text-foreground">{t.signIn}</p>
         <Button asChild>
           <Link href={`${localePath(locale, "/login/")}?next=${encodeURIComponent(duelLobbyPath(locale))}`}>{t.signInAction}</Link>
@@ -105,7 +105,7 @@ export function DuelLobby({ locale, topics }: { locale: Locale; topics: Topic[] 
 
   return (
     <div className="mt-6 grid gap-6">
-      <section className="grid gap-5 border border-border bg-card p-5">
+      <section className="grid gap-5 rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-col gap-4 sm:flex-row">
           <div className="grid gap-1">
             <label htmlFor="duel-topic" className="text-meta text-muted-foreground">

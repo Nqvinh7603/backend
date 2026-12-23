@@ -106,7 +106,7 @@ function Question({ locale, question, index, total, hasMoved, onAnswer, onBack }
         <Progress value={(index / total) * 100} aria-label={exam.counter(index + 1, total)} className="h-1.5" />
         <LevelMeter level={question.level} label={questionLevelLabel(question.level)} className="shrink-0 text-meta" />
       </div>
-      <article className="mt-4 border border-border bg-card p-4 sm:p-7">
+      <article className="mt-4 rounded-2xl border border-border bg-card p-4 sm:p-7">
         <h1 ref={headingRef} tabIndex={-1} className="text-item text-pretty text-foreground outline-none wrap-anywhere sm:text-subhead">
           <QuizText text={question.quiz.question} />
         </h1>
@@ -166,7 +166,7 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
 
   return (
     <div ref={topRef} className="scroll-mt-20 space-y-6">
-      <section className="border border-border bg-card p-5 sm:p-8">
+      <section className="overflow-clip rounded-3xl border border-border bg-card p-5 sm:p-8">
         <QuickResultSummary locale={locale} result={result} />
         <p className="mt-5 max-w-prose text-body text-muted-foreground">
           {t.hint[result.level]} {t.limit}
@@ -188,7 +188,7 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
         <ShareRow locale={locale} result={result} />
       </section>
 
-      <section aria-labelledby="quick-missed" className="border border-border bg-card p-5 sm:p-8">
+      <section aria-labelledby="quick-missed" className="rounded-2xl border border-border bg-card p-5 sm:p-8">
         <h2 id="quick-missed" className="text-subhead text-foreground">
           {full.missedTitle}
         </h2>

@@ -325,7 +325,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
         {load.exercise.title[locale]} <span className="font-normal text-muted-foreground">#{pr.number}</span>
       </h1>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className={cn("inline-flex h-7 items-center gap-1.5 px-2.5 text-meta font-semibold", result ? "bg-muted text-foreground" : "bg-primary text-primary-foreground")}>
+        <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-meta font-semibold", result ? "bg-muted text-foreground" : "bg-primary text-primary-foreground")}>
           <GitPullRequest className="size-3.5" aria-hidden="true" />
           {result?.decision ? t.decisions[result.decision] : t.prOpen}
         </span>
@@ -336,7 +336,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
                 {part}
               </span>
             ) : i === 2 || i === 4 ? (
-              <code key={i} className="bg-muted px-1.5 py-0.5 font-mono text-meta break-all text-foreground">
+              <code key={i} className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-meta break-all text-foreground">
                 {part}
               </code>
             ) : (
@@ -355,14 +355,14 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-8">
           {result && (
-            <div className="border border-border bg-card p-4 lg:hidden">
+            <div className="rounded-2xl border border-border bg-card p-4 lg:hidden">
               <ScoreSummary result={result} t={t} />
             </div>
           )}
           {result && <SeniorReviewPanel result={result} summary={submittedSummary} t={t} locale={locale} />}
           {result && <IssueList result={result} t={t} locale={locale} onOpen={openIssue} />}
 
-          <article className="border border-border bg-card">
+          <article className="overflow-clip rounded-2xl border border-border bg-card">
             <header className="flex min-h-10 flex-wrap items-center gap-x-2 border-b border-border px-4 py-2 text-desc">
               <Bot className="size-4 text-muted-foreground" aria-hidden="true" />
               <span className="font-semibold text-foreground">{pr.author}</span>
@@ -383,7 +383,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
               <span className="font-mono text-meta tabular-nums">
                 <span className="text-diff-add-fg">+{additions}</span> <span className="text-diff-del-fg">−{deletions}</span>
               </span>
-              <div role="radiogroup" aria-label={t.viewMode} className="ml-auto hidden border border-border lg:flex">
+              <div role="radiogroup" aria-label={t.viewMode} className="ml-auto hidden gap-0.5 rounded-lg border border-border bg-card p-0.5 lg:flex">
                 {(["unified", "split"] as const).map((value) => (
                   <button
                     key={value}
@@ -391,7 +391,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
                     role="radio"
                     aria-checked={mode === value}
                     onClick={() => changeMode(value)}
-                    className={cn("h-8 cursor-pointer px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none", mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
+                    className={cn("h-7 cursor-pointer rounded-md px-3 text-meta font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none", mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
                   >
                     {t[value]}
                   </button>
@@ -400,7 +400,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
             </div>
             {/* Điện thoại / tablet: cây file gập lại trên diff (rail chỉ có từ lg). */}
             {load.exercise.files.length > 1 && (
-              <details className="border border-border bg-card lg:hidden">
+              <details className="overflow-clip rounded-2xl border border-border bg-card lg:hidden">
                 <summary className="flex min-h-11 cursor-pointer items-center px-3 text-ui font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-ring">{t.filesNav}</summary>
                 {tree("border-t border-border py-2")}
               </details>
@@ -438,12 +438,12 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
 
         <aside className="hidden scrollbar-clean lg:sticky lg:top-20 lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto lg:pb-6" aria-label={t.yourReview}>
           <div className="space-y-4">
-            <div className="border border-border bg-card py-2">
+            <div className="overflow-clip rounded-2xl border border-border bg-card py-2">
               <p className="px-3 pb-1 text-label text-muted-foreground">{t.filesNav}</p>
               {tree()}
             </div>
             {result ? (
-              <div className="border border-border bg-card p-4">
+              <div className="rounded-2xl border border-border bg-card p-4">
                 <ScoreSummary result={result} t={t} />
                 <ResultActions t={t} locale={locale} onRetry={retry} className="mt-5" />
               </div>
@@ -454,8 +454,8 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
         </aside>
       </div>
 
-      {/* Điện thoại: thanh nộp dính đáy, ngay trên thanh menu dưới (h-16). */}
-      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:hidden">
+      {/* Điện thoại: thanh nộp dính đáy, ngay trên thanh menu dưới (h-16). pr-20: chừa chỗ cho Otto ở góc phải, không che nút. */}
+      <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 py-3 pr-20 pl-4 backdrop-blur lg:hidden">
         {result ? (
           <div className="flex items-center gap-3">
             <p className="tabular-nums">
@@ -515,7 +515,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
 function ReviewRail({ t, marks, canFinish, note, onFinish, onPick }: { t: ReviewStrings; marks: Mark[]; canFinish: boolean; note: ReactNode; onFinish: () => void; onPick: (mark: Mark) => void }) {
   return (
     <>
-      <div className="border border-border bg-card p-4">
+      <div className="rounded-2xl border border-border bg-card p-4">
         <h2 className="text-subhead text-foreground">{t.yourReview}</h2>
         <p className="mt-1 text-ui text-muted-foreground" aria-live="polite">
           {t.marked(marks.length)}
@@ -547,7 +547,7 @@ function ReviewRail({ t, marks, canFinish, note, onFinish, onPick }: { t: Review
           {t.keys.map(([key, label]) => (
             <div key={key} className="contents">
               <dt>
-                <kbd className="inline-flex h-6 min-w-6 items-center justify-center border border-border-strong bg-background px-1.5 font-mono text-meta whitespace-nowrap text-foreground">{key}</kbd>
+                <kbd className="inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border-strong bg-background px-1.5 font-mono text-meta whitespace-nowrap text-foreground">{key}</kbd>
               </dt>
               <dd className="text-meta text-muted-foreground">{label}</dd>
             </div>
@@ -592,15 +592,15 @@ function LoadState({ load, t, locale, access, maxLaunched, onRetry }: { load: Ex
         <p className="sr-only" role="status">
           {t.loading}
         </p>
-        <Skeleton className="h-5 w-28 rounded-none" />
-        <Skeleton className="mt-4 h-9 w-full max-w-xl rounded-none" />
-        <Skeleton className="mt-3 h-5 w-full max-w-md rounded-none" />
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="mt-4 h-9 w-full max-w-xl" />
+        <Skeleton className="mt-3 h-5 w-full max-w-md" />
         <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_300px]">
           <div className="space-y-4">
-            <Skeleton className="h-40 rounded-none" />
-            <Skeleton className="h-96 rounded-none" />
+            <Skeleton className="h-40" />
+            <Skeleton className="h-96" />
           </div>
-          <Skeleton className="hidden h-72 rounded-none lg:block" />
+          <Skeleton className="hidden h-72 lg:block" />
         </div>
       </PageBody>
     );

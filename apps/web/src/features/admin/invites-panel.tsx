@@ -132,7 +132,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
           {text.invites.send}
         </Button>
         {created?.link && (
-          <div className="bg-success-bg p-3 text-sm">
+          <div className="rounded-lg bg-success-bg p-3 text-sm">
             <p className="text-success">{text.invites.created(created.email)}</p>
             <div className="mt-2 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate bg-card px-2 py-1 text-xs" title={created.link}>{created.link}</code>
@@ -177,7 +177,7 @@ export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: 
                 <TableRow key={invite.id}>
                   <TableCell className="pl-5 text-sm font-medium">
                     {invite.email}
-                    {invite.pro && <span className="ml-2 bg-primary-light px-1.5 py-0.5 text-meta font-semibold text-primary">{proText.proDaysBadge(invite.proDays)}</span>}
+                    {invite.pro && <span className="ml-2 rounded-sm bg-primary-light px-1.5 py-0.5 text-meta font-semibold text-primary">{proText.proDaysBadge(invite.proDays)}</span>}
                   </TableCell>
                   <TableCell className="text-sm">{roleLabel(text, invite.role, invite.roleName)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground tabular-nums">{dateFormat.format(new Date(invite.expiresAt))}</TableCell>

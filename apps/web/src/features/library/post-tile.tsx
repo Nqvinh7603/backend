@@ -1,9 +1,9 @@
 import { ArrowRight, Clock, Lock } from "lucide-react";
 import Link from "next/link";
 import { techStyle } from "@/features/interview/tech-logo";
+import type { PostCardLabels } from "@/features/posts/card-data";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { PostArt } from "@/features/posts/components/post-art";
-import type { PostCardLabels } from "@/features/posts/components/post-card-view";
 import { ReadCount } from "@/features/posts/components/read-count";
 import { ProBadge } from "@/features/pro/pro-badge";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -14,9 +14,8 @@ import "@/features/notebook/notebook.css";
 import "./library.css";
 
 // Bìa một bài: nền nhạt màu của chặng, tiêu đề là chữ lớn, hình theo chủ đề. lead: bài lớn đầu trang, có mô tả và nút.
-// area: tên khu vực, ghi thay tên chặng cho bài không thuộc lộ trình.
-export function PostTile({ post, labels, locale, lead, area, className }: { post: LibraryPost; labels: PostCardLabels; locale: Locale; lead?: { read: string; kicker: string }; area?: string; className?: string }) {
-  const topic = post.stage?.label ?? area;
+export function PostTile({ post, labels, locale, lead, className }: { post: LibraryPost; labels: PostCardLabels; locale: Locale; lead?: { read: string; kicker: string }; className?: string }) {
+  const { topic } = post;
   return (
     <Link href={localePath(locale, `/posts/${post.slug}/`)} prefetch={false} data-nb-book={post.look.cover} style={techStyle(post.look.art)} className={cn("pt", lead && "pt-lead", className)}>
       <span className="pt-top">

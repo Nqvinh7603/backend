@@ -27,7 +27,7 @@ export function AnswerHtml({ answer, labels, variant = "card" }: { answer: Secti
             <h2 id="answer-short" className="scroll-mt-32 text-heading text-foreground">
               {labels.short}
             </h2>
-            <div className="mt-4 bg-muted px-5 py-4">
+            <div className="mt-4 rounded-2xl bg-muted px-5 py-4">
               <div className="prose answer-short answer-prose max-w-none" dangerouslySetInnerHTML={{ __html: short }} />
             </div>
           </section>
@@ -47,7 +47,7 @@ export function AnswerHtml({ answer, labels, variant = "card" }: { answer: Secti
               <Lightbulb className="size-5 text-primary" aria-hidden="true" />
               {tipsLabel}
             </h2>
-            <div className="mt-4 border border-border bg-card px-5 py-4">
+            <div className="mt-4 rounded-2xl border border-border bg-card px-5 py-4 shadow-card">
               <div className="prose answer-tips answer-prose max-w-none" dangerouslySetInnerHTML={{ __html: tips }} />
             </div>
           </section>
@@ -58,7 +58,7 @@ export function AnswerHtml({ answer, labels, variant = "card" }: { answer: Secti
   return (
     <div>
       {short && (
-        <section className="bg-muted px-5 py-4" aria-label={labels.short}>
+        <section className="rounded-2xl bg-muted px-5 py-4" aria-label={labels.short}>
           {/* eslint-disable-next-line steelreed/no-arbitrary-text-size -- nhãn trong khung 13/20, cùng cỡ nhãn "Trả lời ngắn" của prose.css */}
           <p className="text-[13px] leading-5 font-semibold text-muted-foreground">{labels.short}</p>
           <div className="prose answer-short answer-prose mt-1 max-w-none" dangerouslySetInnerHTML={{ __html: short }} />
@@ -71,7 +71,7 @@ export function AnswerHtml({ answer, labels, variant = "card" }: { answer: Secti
         </section>
       )}
       {tips && tipsLabel && (
-        <section className="mt-8 border border-border bg-card px-5 py-4" aria-label={tipsLabel}>
+        <section className="mt-8 rounded-2xl border border-border bg-card px-5 py-4" aria-label={tipsLabel}>
           <h2 className="flex items-center gap-2 text-subhead text-foreground">
             <Lightbulb className="size-4 text-primary" aria-hidden="true" />
             {tipsLabel}

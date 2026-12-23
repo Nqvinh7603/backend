@@ -8,7 +8,7 @@ import { useSearchParams } from "next/navigation";
 export function VerifiedNotice({ message }: { message: string }) {
   if (useSearchParams().get("verified") !== "1") return null;
   return (
-    <p role="status" className="flex items-start gap-2.5 bg-success-bg px-3.5 py-3 text-desc text-foreground">
+    <p role="status" className="flex items-start gap-2.5 rounded-lg bg-success-bg px-3.5 py-3 text-desc text-foreground">
       <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
       {message}
     </p>

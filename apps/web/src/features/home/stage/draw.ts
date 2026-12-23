@@ -86,7 +86,7 @@ export function shapesOf(plan: Plan, part: PartId, { rise, level: fullness, lift
     const [x, y] = project(plan, u, v);
     return [x + shake, y] as const;
   });
-  const outline: Shape = { points: base, fill: "rgb(10 18 48 / 0.6)", stroke: "rgb(252 165 165 / 0.8)", dash: true };
+  const outline: Shape = { points: base, fill: "rgb(239 68 68 / 0.12)", stroke: "rgb(239 68 68 / 0.85)", dash: true };
   if (rise < 0.04) return [outline];
   if (part === "client") return people(plan, rise, fullness);
   const height = Math.max(3, block.height * rise);
@@ -94,7 +94,7 @@ export function shapesOf(plan: Plan, part: PartId, { rise, level: fullness, lift
   const { main, deep, light } = SKINS[part];
   const isWide = plan.id === "wide";
   // Bóng đặc dưới chân: khối đứng trên sàn chứ không trôi.
-  const shadow: Shape = { points: base.map(([x, y]) => [x + (isWide ? 12 : 5), y + (isWide ? 9 : 6)] as const), fill: "rgb(8 14 40 / 0.55)" };
+  const shadow: Shape = { points: base.map(([x, y]) => [x + (isWide ? 12 : 5), y + (isWide ? 9 : 6)] as const), fill: "rgb(18 38 100 / 0.24)" };
   const shapes: Shape[] = [rise < 0.9 ? outline : shadow];
   const [low, high] = [lift, lift + height];
   const slab = (from: number, to: number) => boxOf(base, low + height * from, low + height * to);

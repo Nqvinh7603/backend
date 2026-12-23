@@ -42,7 +42,7 @@ function FieldSection({ field, index, isFilled, locale, t }: { field: StoryField
   return (
     <section className="grid gap-3 py-6" aria-labelledby={`field-${field.key}`}>
       <div className="flex items-start gap-3">
-        <span className={cn("grid size-6 shrink-0 place-items-center text-tag font-semibold", isFilled ? "bg-success-bg text-success" : "bg-muted text-muted-foreground")} aria-hidden="true">
+        <span className={cn("grid size-6 shrink-0 place-items-center text-tag font-semibold rounded-md", isFilled ? "bg-success-bg text-success" : "bg-muted text-muted-foreground")} aria-hidden="true">
           {isFilled ? <Check className="size-3.5" /> : index + 1}
         </span>
         <div className="min-w-0 flex-1">
@@ -60,7 +60,7 @@ function FieldSection({ field, index, isFilled, locale, t }: { field: StoryField
               <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden="true" />
               {t.example}
             </summary>
-            <p className="mt-2 border-l-2 border-border-strong bg-muted px-3 py-2 text-desc text-foreground/85">{t.examples[field.key]}</p>
+            <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-desc text-foreground/85">{t.examples[field.key]}</p>
           </details>
           <Link href={localePath(locale, `/interview/${question.key}/`)} className="inline-flex min-h-6 items-center gap-1 text-meta font-medium text-primary hover:underline">
             <MessagesSquare className="size-3.5 shrink-0" aria-hidden="true" />

@@ -65,7 +65,7 @@ export function CodeView({ files, edits, selected, onSelect, onEdit, onReset, di
         const isOpen = !closed.has(node.path);
         return (
           <li key={node.path}>
-            <button type="button" onClick={() => toggle(node.path)} aria-expanded={isOpen} style={pad} className="flex h-8 w-full cursor-pointer items-center gap-1.5 pr-2 text-left text-meta text-muted-foreground hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+            <button type="button" onClick={() => toggle(node.path)} aria-expanded={isOpen} style={pad} className="flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-meta text-muted-foreground hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
               <ChevronRight className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", isOpen && "rotate-90")} aria-hidden="true" />
               <Folder className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="truncate font-mono">{node.name}</span>
@@ -86,8 +86,8 @@ export function CodeView({ files, edits, selected, onSelect, onEdit, onReset, di
             style={pad}
             title={node.path}
             className={cn(
-              "flex h-8 w-full cursor-pointer items-center gap-1.5 pr-2 text-left text-meta transition-colors hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none",
-              isCurrent ? "bg-primary-light font-medium text-foreground shadow-[inset_2px_0_0_var(--primary)]" : "text-nav-foreground",
+              "flex h-8 w-full cursor-pointer items-center gap-1.5 rounded-md pr-2 text-left text-meta transition-colors hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none",
+              isCurrent ? "bg-primary-light font-medium text-foreground" : "text-nav-foreground",
             )}
           >
             <span className="size-3.5 shrink-0" aria-hidden="true" />
@@ -102,9 +102,9 @@ export function CodeView({ files, edits, selected, onSelect, onEdit, onReset, di
   }
 
   return (
-    <div className="flex flex-col border border-border bg-card md:h-[min(72dvh,720px)] md:flex-row">
+    <div className="flex flex-col overflow-clip rounded-2xl border border-border bg-card md:h-[min(72dvh,720px)] md:flex-row">
       <nav aria-label={t.files} className="hidden w-60 shrink-0 overflow-y-auto border-r border-border py-1 md:block xl:w-64">
-        <ul>{renderNodes(tree, 0)}</ul>
+        <ul className="px-1.5">{renderNodes(tree, 0)}</ul>
       </nav>
       {/* Điện thoại: chọn file bằng một ô chọn thay cho cây. */}
       <div className="block border-b border-border p-2 md:hidden">

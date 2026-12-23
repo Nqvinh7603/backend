@@ -90,7 +90,7 @@ export function MarkComposer({ draft, t, showTitle = true, onSave, onCancel }: P
               )}
             >
               <input type="radio" name={`${id}-category`} value={value} checked={category === value} onChange={() => setCategory(value)} className="sr-only" />
-              <kbd className="mt-0.5 grid size-5 shrink-0 place-items-center border border-border-strong bg-background font-mono text-meta text-muted-foreground" aria-hidden="true">
+              <kbd className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-border-strong bg-background font-mono text-meta text-muted-foreground" aria-hidden="true">
                 {index + 1}
               </kbd>
               <span className="min-w-0">

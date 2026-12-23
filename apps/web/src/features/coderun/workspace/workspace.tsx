@@ -107,7 +107,7 @@ export function ExerciseWorkspace(props: Props) {
             role="tab"
             aria-selected={mobile === view}
             onClick={() => setMobile(view)}
-            className={cn("text-ui font-semibold transition-colors", mobile === view ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+            className={cn("rounded-lg text-ui font-semibold transition-colors", mobile === view ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
           >
             {text.mobile[view]}
           </button>
@@ -116,7 +116,7 @@ export function ExerciseWorkspace(props: Props) {
 
       <section aria-label={text.tabsLabel} className={cn("min-h-0 min-w-0 flex-col lg:flex lg:shrink-0 lg:grow-0 lg:basis-[var(--ws-left)]", mobile === "statement" ? "flex flex-1" : "hidden")}>
         <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-1.5 pl-2">
-          <Link href={nav.listHref} className="inline-flex h-8 min-w-0 items-center gap-1.5 px-2 text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
+          <Link href={nav.listHref} className="inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-ui font-semibold text-foreground transition-colors hover:bg-item-hover">
             <List className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="truncate">{text.list}</span>
           </Link>
@@ -201,7 +201,7 @@ function NavArrow({ href, label, rel, children }: { href?: string; label: string
       </span>
     );
   return (
-    <Link href={href} rel={rel} aria-label={label} title={label} className={cn(className, "transition-colors hover:bg-item-hover hover:text-foreground")}>
+    <Link href={href} rel={rel} aria-label={label} title={label} className={cn(className, "rounded-lg transition-colors hover:bg-item-hover hover:text-foreground")}>
       {children}
     </Link>
   );

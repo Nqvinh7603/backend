@@ -23,7 +23,7 @@ export function FlowDiagram({ diagram, label, fit, children }: { diagram: FlowPr
           const icon = nodeIcon({ id: node.id, label: { vi: node.label, en: node.labelEn }, sub: node.sub, col: 0, row: 0 });
           return (
             <g key={node.id} transform={`translate(${node.x - NODE / 2} ${node.y - NODE / 2})`}>
-              <rect width={NODE} height={NODE} className="fill-card stroke-border-strong dark:stroke-white/15" strokeWidth={1.25} />
+              <rect width={NODE} height={NODE} rx={12} className="fill-card stroke-border-strong dark:stroke-white/15" strokeWidth={1.25} />
               {"logo" in icon ? (
                 <svg x="14" y="14" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
                   <path d={icon.logo.path} fill={isDarkBrand(icon.logo.hex) ? "var(--foreground)" : `#${icon.logo.hex}`} />

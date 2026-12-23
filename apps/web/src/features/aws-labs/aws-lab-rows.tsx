@@ -14,7 +14,7 @@ import type { AwsLabListItem } from "./types";
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; items: AwsLabListItem[] };
 
-// Tab AWS lab của Bài tập (chỉ người có cờ awsLabs mới dựng component này; API tự 404 cho người khác). Dòng kẻ, dễ → khó:
+// Tab AWS lab của Bài tập (chỉ người có cờ awsLabs mới dựng component này; API tự 404 cho người khác). Các dòng trong một khung trắng bo góc, dễ → khó:
 // tên, một câu tóm tắt, cấp, phút, AWS CLI / Terraform; bên phải đã qua / cần Pro / số lượt chạy.
 export function AwsLabRows({ locale }: { locale: Locale }) {
   const t = awsStrings(locale);
@@ -24,33 +24,33 @@ export function AwsLabRows({ locale }: { locale: Locale }) {
 
   if (load.status === "loading")
     return (
-      <div className="mt-4 min-h-[24rem] divide-y divide-border border-y border-border" aria-busy="true">
+      <div className="mt-4 min-h-[24rem] divide-y divide-border overflow-clip rounded-2xl border border-border bg-card" aria-busy="true">
         <p className="sr-only" role="status">
           {t.loading}
         </p>
         {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="flex items-center gap-4 py-5">
+          <div key={i} className="flex items-center gap-4 px-4 py-5 sm:px-5">
             <div className="flex-1 space-y-2">
-              <Skeleton className="h-5 w-2/3 rounded-none" />
-              <Skeleton className="h-4 w-1/2 rounded-none" />
+              <Skeleton className="h-5 w-2/3" />
+              <Skeleton className="h-4 w-1/2" />
             </div>
-            <Skeleton className="h-6 w-16 rounded-none" />
+            <Skeleton className="h-6 w-16" />
           </div>
         ))}
       </div>
     );
   if (load.status === "error")
     return (
-      <div className="mt-4 border-y border-border py-8">
+      <div className="mt-4 rounded-2xl border border-border bg-card p-6">
         <p className="text-lead text-foreground">{t.loadError}</p>
         <Button variant="outline" className="mt-4" onClick={retry}>
           {t.retry}
         </Button>
       </div>
     );
-  if (load.items.length === 0) return <p className="mt-4 border-y border-border py-8 text-lead text-muted-foreground">{t.empty}</p>;
+  if (load.items.length === 0) return <p className="mt-4 rounded-2xl border border-border bg-card p-6 text-lead text-muted-foreground">{t.empty}</p>;
   return (
-    <ol aria-label={t.listLabel} className="mt-4 divide-y divide-border border-y border-border">
+    <ol aria-label={t.listLabel} className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
       {load.items.map((item) => (
         <li key={item.slug}>
           <AwsLabRow item={item} t={t} locale={locale} />
@@ -64,7 +64,7 @@ function AwsLabRow({ item, t, locale }: { item: AwsLabListItem; t: AwsStrings; l
   return (
     <Link
       href={awsLabHref(locale, item.slug)}
-      className="group flex items-start gap-3 py-5 transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:gap-4 sm:px-3"
+      className="group flex items-start gap-3 px-4 py-5 transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:gap-4 sm:px-5"
     >
       <span className="mt-0.5 w-6 shrink-0 text-meta text-muted-foreground tabular-nums">{item.order}</span>
       <span className="min-w-0 flex-1">

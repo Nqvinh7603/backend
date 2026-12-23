@@ -27,7 +27,7 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
   const percent = Math.round((view.done / view.total) * 100);
 
   return (
-    <section id={CHECKLIST_ID} aria-labelledby="onboarding-title" className="mb-8 scroll-mt-20 border border-primary bg-card">
+    <section id={CHECKLIST_ID} aria-labelledby="onboarding-title" className="mb-8 scroll-mt-20 overflow-clip rounded-2xl border border-primary bg-card">
       <header className="flex items-start gap-4 px-5 pt-5 sm:px-6">
         <div className="min-w-0 flex-1">
           <p className="text-meta font-semibold text-primary">{text.kicker}</p>
@@ -41,7 +41,7 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
         </Button>
       </header>
       <div className="mt-4 flex items-center gap-3 px-5 sm:px-6">
-        <span className="h-1.5 flex-1 bg-border" aria-hidden="true">
+        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
           <span className="block h-full bg-primary transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${percent}%` }} />
         </span>
         <span className="text-meta font-semibold text-foreground tabular-nums">{text.progress(view.done, view.total)}</span>
@@ -63,9 +63,9 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
             const isNext = step.key === view.next;
             if (isNext) {
               return (
-                <li key={step.key} aria-current="step" className="border-b border-l-2 border-b-border border-l-primary bg-primary/5 last:border-b-0">
+                <li key={step.key} aria-current="step" className="border-b border-border bg-primary/5 last:border-b-0">
                   <div className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3 px-5 py-4 sm:grid-cols-[1.75rem_minmax(0,1fr)_auto] sm:items-center sm:px-6">
-                    <span className="mt-0.5 flex size-7 items-center justify-center bg-primary text-meta font-semibold text-primary-foreground tabular-nums sm:mt-0" aria-hidden="true">
+                    <span className="mt-0.5 flex size-7 items-center justify-center rounded-md bg-primary text-meta font-semibold text-primary-foreground tabular-nums sm:mt-0" aria-hidden="true">
                       {index + 1}
                     </span>
                     <span className="min-w-0">
@@ -90,7 +90,7 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
                   className="group grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 px-5 py-3 transition-colors hover:bg-item-hover sm:px-6"
                 >
                   <span
-                    className={cn("flex size-7 items-center justify-center border text-meta font-semibold tabular-nums", step.isDone ? "border-success bg-success text-white" : "border-border-strong text-muted-foreground")}
+                    className={cn("flex size-7 items-center justify-center rounded-md border text-meta font-semibold tabular-nums", step.isDone ? "border-success bg-success text-white" : "border-border-strong text-muted-foreground")}
                     aria-hidden="true"
                   >
                     {step.isDone ? <Check className="size-4" strokeWidth={3} /> : index + 1}

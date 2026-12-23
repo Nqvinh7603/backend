@@ -30,7 +30,7 @@ const theme = EditorView.theme({
   "&.cm-focused": { outline: "none" },
   "&.cm-focused .cm-cursor": { borderLeftColor: "var(--foreground)" },
   ".cm-selectionBackground, &.cm-focused .cm-selectionBackground, ::selection": { backgroundColor: "color-mix(in srgb, var(--primary) 22%, transparent) !important" },
-  ".cm-tooltip": { border: "1px solid var(--border)", backgroundColor: "var(--popover)", color: "var(--popover-foreground)" },
+  ".cm-tooltip": { overflow: "hidden", border: "1px solid var(--border)", borderRadius: "var(--radius-lg)", backgroundColor: "var(--popover)", color: "var(--popover-foreground)" },
   ".cm-diagnostic-error": { borderLeft: "3px solid var(--destructive)" },
   ".cm-lintRange-error": { backgroundImage: "none", textDecoration: "underline wavy var(--destructive)", textUnderlineOffset: "3px" },
 });

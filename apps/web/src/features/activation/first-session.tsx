@@ -78,7 +78,7 @@ export function FirstSession({ locale, decks }: { locale: Locale; decks: Decks }
   }, [level]);
 
   const home = localePath(locale, "/");
-  if (!level || !cards.length) return <div className="mx-auto h-96 w-full max-w-[44rem] animate-pulse border border-border bg-card" />;
+  if (!level || !cards.length) return <div className="mx-auto h-96 w-full max-w-[44rem] animate-pulse rounded-3xl border border-border bg-card" />;
 
   const hasQuiz = Boolean(quiz);
   const position = stepPosition(step, cards.length, hasQuiz);
@@ -138,7 +138,7 @@ export function KeyCard({ locale, card, label, onGraded, labels }: { locale: Loc
     window.setTimeout(() => onGraded(true), DURATION.slow);
   };
   return (
-    <section aria-labelledby={`card-${card.id}`} className="mt-5 border border-border bg-card">
+    <section aria-labelledby={`card-${card.id}`} className="mt-5 overflow-clip rounded-2xl border border-border bg-card">
       <div className="p-5 sm:p-6">
         <p className="text-meta text-muted-foreground">{label}</p>
         <h2 id={`card-${card.id}`} className="mt-1 text-subhead text-foreground">
@@ -180,7 +180,7 @@ function QuizCard({ locale, card, quiz, onDone }: { locale: Locale; card: Questi
   const order = optionOrder(card.id);
   const isAnswered = picked !== null;
   return (
-    <section aria-labelledby="session-quiz" className="mt-5 border border-border bg-card">
+    <section aria-labelledby="session-quiz" className="mt-5 overflow-clip rounded-2xl border border-border bg-card">
       <div className="p-5 sm:p-6">
         <p className="text-meta text-muted-foreground">
           {text.quizLabel} · {text.quizHint}
@@ -239,7 +239,7 @@ function SessionDone({ locale, count }: { locale: Locale; count: number }) {
   const [days] = useState(() => streak(getProgress()));
 
   return (
-    <section aria-labelledby="session-done" className="mx-auto w-full max-w-[44rem] border border-border bg-card">
+    <section aria-labelledby="session-done" className="mx-auto w-full max-w-[44rem] overflow-clip rounded-3xl border border-border bg-card">
       <div className="p-6 sm:p-8">
         <p className="flex items-center gap-2 text-ui font-semibold text-brand-accent">
           <Flame className="size-5" aria-hidden="true" />

@@ -20,8 +20,8 @@ export function SeriesBar({ locale, series, className }: { locale: Locale; serie
   const t = strings[locale];
   const [open, setOpen] = useState(false);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className={cn("border-y border-border", className)}>
-      <CollapsibleTrigger className="group flex min-h-12 w-full cursor-pointer items-center gap-3 py-2 text-left text-ui">
+    <Collapsible open={open} onOpenChange={setOpen} className={cn("overflow-clip rounded-2xl border border-border bg-card", className)}>
+      <CollapsibleTrigger className="group flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left text-ui">
         <span className="min-w-0 flex-1">
           <span className="text-muted-foreground">{t.series} </span>
           <span className="font-semibold text-foreground">{series.name}</span>
@@ -30,19 +30,19 @@ export function SeriesBar({ locale, series, className }: { locale: Locale; serie
         <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <nav aria-label={`${t.series} ${series.name}`} className="pb-3">
+        <nav aria-label={`${t.series} ${series.name}`} className="px-2 pb-2">
           <ol className="flex flex-col">
             {series.entries.map((entry, i) => {
               const number = <span className="w-6 shrink-0 tabular-nums text-muted-foreground">{i + 1}.</span>;
               return (
                 <li key={entry.slug}>
                   {entry.isCurrent ? (
-                    <span aria-current="page" className="flex gap-1 border-l-2 border-primary bg-muted py-2 pr-2 pl-2.5 text-nav font-medium text-foreground">
+                    <span aria-current="page" className="flex gap-1 rounded-lg bg-primary-light px-2.5 py-2 text-nav font-medium text-foreground">
                       {number}
                       {entry.title}
                     </span>
                   ) : (
-                    <Link href={localePath(locale, `/posts/${entry.slug}/`)} className="flex gap-1 border-l-2 border-transparent py-2 pr-2 pl-2.5 text-nav text-nav-foreground transition-colors hover:bg-item-hover hover:text-foreground">
+                    <Link href={localePath(locale, `/posts/${entry.slug}/`)} className="flex gap-1 rounded-lg px-2.5 py-2 text-nav text-nav-foreground transition-colors hover:bg-item-hover hover:text-foreground">
                       {number}
                       {entry.title}
                     </Link>
@@ -61,9 +61,9 @@ export function SeriesPager({ locale, series, className }: { locale: Locale; ser
   const t = strings[locale];
   const { prev, next } = seriesNeighbors(series);
   if (!prev && !next) return null;
-  const cell = "group flex min-w-0 flex-col gap-1 py-5 transition-colors hover:bg-item-hover sm:px-4";
+  const cell = "lift group flex min-w-0 flex-col gap-1 rounded-2xl border border-border bg-card p-4";
   return (
-    <nav aria-label={`${t.series} ${series.name}`} className={cn("grid border-y border-border sm:grid-cols-2", className)}>
+    <nav aria-label={`${t.series} ${series.name}`} className={cn("grid gap-3 sm:grid-cols-2", className)}>
       {prev && (
         <Link href={localePath(locale, `/posts/${prev.slug}/`)} rel="prev" aria-label={`${t.prev}: ${prev.title}`} className={cell}>
           <span className="flex items-center gap-1.5 text-label text-muted-foreground">
@@ -78,7 +78,7 @@ export function SeriesPager({ locale, series, className }: { locale: Locale; ser
           href={localePath(locale, `/posts/${next.slug}/`)}
           rel="next"
           aria-label={`${t.next}: ${next.title}`}
-          className={cn(cell, "items-end text-right sm:col-start-2", prev && "border-t border-border sm:border-t-0 sm:border-l")}
+          className={cn(cell, "items-end text-right sm:col-start-2")}
         >
           <span className="flex items-center gap-1.5 text-label text-muted-foreground">
             {t.part(next.number)}

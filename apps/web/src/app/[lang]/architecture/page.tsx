@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { archCategories } from "@shared/data/architecture";
-import { PageBody } from "@/components/page-header";
+import { StageBody, StagePage } from "@/components/page-stage";
 import { FlowCard, ThumbLogoSprite } from "@/features/simulations/flow-card";
 import { SimulationsHero } from "@/features/simulations/hero";
 import { SimulationBrowser } from "@/features/simulations/index-client";
@@ -27,15 +27,17 @@ export default async function ArchitecturePage({ params }: PageProps<"/[lang]/ar
   const cards = Object.fromEntries(orderedFlows.map((flow) => [flow.id, <FlowCard key={flow.id} flow={flow} locale={lang} />]));
 
   return (
-    <PageBody>
+    <StagePage>
       <ThumbLogoSprite flows={orderedFlows} />
       <SimulationsHero locale={lang} flows={orderedFlows} />
-      <SimulationBrowser
-        locale={lang}
-        groups={groups.map((group) => ({ category: group.category, label: archCategories[group.category][lang], flows: group.flows.map((flow) => ({ id: flow.id, level: flow.level })) }))}
-        cards={cards}
-      />
+      <StageBody className="pt-0!">
+        <SimulationBrowser
+          locale={lang}
+          groups={groups.map((group) => ({ category: group.category, label: archCategories[group.category][lang], flows: group.flows.map((flow) => ({ id: flow.id, level: flow.level })) }))}
+          cards={cards}
+        />
+      </StageBody>
       <LegacyHashRedirect locale={lang} ids={orderedFlows.map((flow) => flow.id)} />
-    </PageBody>
+    </StagePage>
   );
 }

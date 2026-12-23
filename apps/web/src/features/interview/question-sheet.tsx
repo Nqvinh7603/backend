@@ -17,13 +17,13 @@ export function QuestionPlace({ topic, level, children, className }: { topic: { 
   );
 }
 
-// Ba ý phải nói: ô vuông đánh số, kẻ tóc giữa các ý. `points` là HTML đã render từ Markdown của site (có thể có <code>).
+// Ba ý phải nói: số trên phiến xanh nhạt, kẻ mảnh giữa các ý. `points` là HTML đã render từ Markdown của site (có thể có <code>).
 export function KeyPoints({ points, className }: { points: readonly string[]; className?: string }) {
   return (
-    <ol className={cn("divide-y divide-border border-y border-border", className)}>
+    <ol className={cn("divide-y divide-border", className)}>
       {points.map((point, index) => (
         <li key={index} className="flex gap-3 py-2.5 text-desc text-foreground">
-          <span className="flex size-6 shrink-0 items-center justify-center border border-primary text-meta font-semibold text-primary tabular-nums">{index + 1}</span>
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-primary-light text-meta font-semibold text-primary tabular-nums">{index + 1}</span>
           <span className="key-point min-w-0 pt-px wrap-anywhere" dangerouslySetInnerHTML={{ __html: point }} />
         </li>
       ))}

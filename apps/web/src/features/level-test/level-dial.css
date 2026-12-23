@@ -1,40 +1,46 @@
-/* Đồng hồ cấp độ (level-dial.tsx), luôn đứng trên mảng navy. */
-.dial-card { min-width: 0; }
-.dial-svg { display: block; width: 100%; max-width: 640px; margin-inline: auto; }
-.dial-sector path { fill: var(--nb-c); }
+/* Đồng hồ cấp độ (level-dial.tsx): thẻ trắng trên lớp xanh nhạt. Ba vùng là ba sắc xanh nhạt → đậm, số vạch và kim màu mực. */
+.dial-card { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); padding: 16px; box-shadow: var(--elevation-card); }
+.dial-svg { --dial-1: #93c5fd; --dial-2: #3b82f6; --dial-3: #1e3a8a; display: block; width: 100%; max-width: 560px; margin-inline: auto; }
+.dark .dial-svg { --dial-3: #1d4ed8; }
+.dial-sector path { stroke: var(--dial-gap, var(--card)); stroke-width: 6; stroke-linejoin: round; }
+.dial-sector:nth-of-type(1) path { fill: var(--dial-1); }
+.dial-sector:nth-of-type(2) path { fill: var(--dial-2); }
+.dial-sector:nth-of-type(3) path { fill: var(--dial-3); }
 .dial-sector { transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out); }
 .dial-sector[data-active] { transform: translate(var(--dx), var(--dy)); }
 .dial-name { fill: #fff; font-size: 27px; font-weight: 600; pointer-events: none; }
-.dial-mark { fill: #dbe4fb; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dial-sector:nth-of-type(1) .dial-name { fill: #14213f; }
+.dial-mark { fill: var(--muted-foreground); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .dial-needle { transform: rotate(var(--turn)); transform-origin: 0 0; pointer-events: none; transition: transform var(--dur-slow) var(--ease-out); }
-.dial-needle path, .dial-hub { fill: #fffaf0; }
-.dial-hub { stroke: var(--band); stroke-width: 8; }
+.dial-needle path { fill: var(--foreground); stroke: var(--foreground); stroke-width: 4; stroke-linejoin: round; }
+.dial-hub { fill: var(--foreground); stroke: var(--dial-gap, var(--card)); stroke-width: 8; }
 @media (hover: hover) { .dial-sector.cursor-pointer:hover { transform: translate(var(--dx), var(--dy)); } }
 
 .dial-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
-.dial-button { min-height: 48px; background: rgb(255 255 255 / 0.1); font-size: 16px; font-weight: 600; color: #fff; }
-.dial-button[aria-pressed="true"] { background: #fffaf0; color: #0f1d47; }
-.dial-button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-.dial-notes { display: grid; margin-top: 16px; font-size: 16px; line-height: 25px; color: #dbe4fb; text-wrap: pretty; }
+.dial-button { min-height: 44px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); font-size: 16px; font-weight: 600; color: var(--foreground); }
+@media (hover: hover) { .dial-button:hover { background: var(--item-hover); } }
+.dial-button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-light); color: var(--primary); }
+.dial-button:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+.dial-notes { display: grid; margin-top: 14px; padding-inline: 4px; font-size: 15px; line-height: 24px; color: var(--muted-foreground); text-wrap: pretty; }
 .dial-notes > p { grid-area: 1 / 1; opacity: 0; visibility: hidden; }
 .dial-notes > p[data-shown] { opacity: 1; visibility: visible; transition: opacity var(--dur-base) var(--ease-out); }
-.dial-notes strong { font-weight: 600; color: #fff; }
+.dial-notes strong { font-weight: 600; color: var(--foreground); }
 
-/* Kết quả: mảng navy ở đầu thẻ, tràn tới mép thẻ. */
-.level-result { container-type: inline-size; background: var(--band); padding: 24px 20px 28px; color: #fff; text-align: center; }
+/* Kết quả: lớp xanh nhạt ở đầu thẻ, tràn tới mép thẻ (thẻ cắt theo góc bo của nó). */
+.level-result { --dial-gap: color-mix(in srgb, var(--band) 60%, var(--card)); container-type: inline-size; background: linear-gradient(180deg, var(--band), var(--card)); padding: 24px 20px 20px; color: var(--foreground); text-align: center; }
 .level-result .dial-svg { max-width: 460px; }
 .level-name { margin-top: 4px; font-size: 64px; font-weight: 600; line-height: 1.05; letter-spacing: -0.04em; }
 .level-score { margin-top: 8px; font-size: 20px; font-weight: 600; line-height: 28px; font-variant-numeric: tabular-nums; }
 .dial-reveal .dial-sector:not([data-active]) { opacity: 0.4; }
 @container (min-width: 520px) { .level-name { font-size: 104px; } }
 
-/* Trang mở đầu: hai bài / hai vòng là hai mảng màu. */
+/* Trang mở đầu: hai bài / hai vòng là hai ô nhạt. */
 .lt-tests { display: grid; gap: 12px; }
-.lt-test { padding: 20px; }
+.lt-test { border: 1px solid var(--border); border-radius: var(--radius-2xl); padding: 20px; }
 .lt-test h2 { font-size: 22px; font-weight: 600; line-height: 30px; letter-spacing: -0.01em; }
 .lt-test p { max-width: 36rem; margin-top: 8px; font-size: 16px; line-height: 25px; text-wrap: pretty; }
 .lt-test p:last-child { font-weight: 600; }
-@container (min-width: 760px) { .lt-tests { grid-template-columns: 1fr 1fr; } .lt-test { padding: 28px; } .lt-test h2 { font-size: 24px; line-height: 32px; } }
+@container (min-width: 760px) { .lt-tests { grid-template-columns: 1fr 1fr; } .lt-test { padding: 24px 28px; } .lt-test h2 { font-size: 24px; line-height: 32px; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .dial-reveal .dial-needle { animation: dial-swing 1200ms var(--ease-out) both; }

@@ -14,7 +14,7 @@ import { stripLocale, type MenuLabels } from "./nav";
 const TEXT = {
   vi: {
     nav: "Liên kết chân trang",
-    payment: "Thanh toán bằng VietQR qua app ngân hàng hoặc MoMo. Tiền về là gói mở, không tự gia hạn.",
+    payment: "Quét mã QR bằng app ngân hàng hoặc MoMo. Chuyển xong là dùng được ngay, hết hạn không tự trừ tiền.",
     contact: "Liên hệ:",
     copyright: "© 2026 SteelReed. Khi trích dẫn nội dung, xin ghi nguồn SteelReed kèm liên kết.",
     about: "Về SteelReed",
@@ -24,7 +24,7 @@ const TEXT = {
   },
   en: {
     nav: "Footer links",
-    payment: "Pay by VietQR with a banking app or MoMo. Your plan opens when the transfer arrives and never renews on its own.",
+    payment: "Scan a QR code with your banking app or MoMo. Your plan opens right after the transfer, and you are never charged again when it ends.",
     contact: "Contact:",
     copyright: "© 2026 SteelReed. When quoting, please credit SteelReed and link to the source.",
     about: "About SteelReed",

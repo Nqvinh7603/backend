@@ -231,7 +231,7 @@ function ResultPane({ locale, bench, pending, proOnly, onLine }: { locale: Local
       {!bench.canRun && <ProLockPanel locale={locale} variant="runner" proOnly={proOnly} />}
       {pending && (
         <div>
-          <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
+          <div className="coderun-progress h-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
             <span />
           </div>
           <p className="mt-2 flex items-center gap-2 text-ui text-muted-foreground">
@@ -274,7 +274,7 @@ function GradedResult({ locale, result, mode, onLine }: { locale: Locale; result
             ))}
           </ul>
         )}
-        <pre className="mt-3 max-h-64 overflow-auto bg-muted px-3 py-2 font-mono text-meta whitespace-pre text-foreground">{result.compileOutput}</pre>
+        <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-meta whitespace-pre text-foreground">{result.compileOutput}</pre>
       </div>
     );
   const ms = result.tests.reduce((sum, test) => sum + test.timeMs, 0);
@@ -298,8 +298,8 @@ function GradedResult({ locale, result, mode, onLine }: { locale: Locale; result
             aria-pressed={active === index}
             onClick={() => setActive(index)}
             className={cn(
-              "inline-flex h-8 items-center gap-1.5 border px-3 text-ui transition-colors",
-              active === index ? "border-foreground/70 bg-muted font-semibold text-foreground" : "border-border text-muted-foreground hover:bg-item-hover hover:text-foreground",
+              "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-ui transition-colors",
+              active === index ? "border-primary bg-primary-light font-semibold text-primary" : "border-border text-muted-foreground hover:bg-item-hover hover:text-foreground",
             )}
           >
             <span className={cn("size-1.5 rounded-full", item.verdict === "PASSED" ? "bg-success" : item.verdict === "NOT_RUN" ? "bg-border-strong" : "bg-destructive")} aria-hidden="true" />
@@ -350,7 +350,7 @@ function OutputDiff({ locale, expected, actual }: { locale: Locale; expected: st
         <p className="text-label text-muted-foreground">{`${text.expected} / ${text.actual}`}</p>
         {diff.firstMismatch !== null && <p className="text-meta text-destructive">{locale === "vi" ? `Lệch từ dòng ${diff.firstMismatch}` : `Differs from line ${diff.firstMismatch}`}</p>}
       </div>
-      <div className="mt-1 max-h-72 overflow-auto border border-border">
+      <div className="mt-1 max-h-72 overflow-auto rounded-xl border border-border">
         <table className="w-full border-collapse font-mono text-desc">
           <thead className="sticky top-0 bg-muted">
             <tr>

@@ -64,7 +64,7 @@ export function ImpersonateDialog({ locale, person, onClose }: { locale: Locale;
             {person.email}
           </p>
           {error && (
-            <p role="alert" className="mt-4 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <p role="alert" className="mt-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
               {error}
             </p>
           )}

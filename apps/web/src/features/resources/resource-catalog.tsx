@@ -58,7 +58,7 @@ export function ResourceCatalog({ locale }: { locale: Locale }) {
       </div>
 
       {steps.length === 0 && (
-        <div className="mt-10 border-t border-border pt-6 text-desc text-muted-foreground">
+        <div className="mt-10 rounded-2xl border border-border bg-card p-6 text-desc text-muted-foreground">
           <p>{text.empty}</p>
           <Button
             variant="outline"
@@ -80,27 +80,27 @@ export function ResourceCatalog({ locale }: { locale: Locale }) {
         const headingId = `step-${step.id}`;
         return (
           <section key={step.id} aria-labelledby={headingId} className="mt-12">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b-2 border-foreground pb-3">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-meta font-semibold text-primary tabular-nums">{text.step(number)}</span>
               <h2 id={headingId} className="text-subhead text-foreground">
                 {step.title[locale]}
               </h2>
               <span className="ml-auto text-meta text-muted-foreground tabular-nums">{text.count(isFiltered ? matches.length : step.items.length)}</span>
             </div>
-            <p className="mt-3 max-w-3xl text-desc text-muted-foreground">{step.intro[locale]}</p>
+            <p className="mt-1.5 max-w-3xl text-desc text-muted-foreground">{step.intro[locale]}</p>
             {step.note && (
               <p className="mt-3 flex items-start gap-2 text-desc text-foreground">
                 <ShieldAlert className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                 {step.note[locale]}
               </p>
             )}
-            <ul className="mt-4 grid border-t border-border xl:grid-cols-2 xl:gap-x-10">
+            <ul className="mt-4 grid gap-3 xl:grid-cols-2">
               {shown.map((item) => (
                 <ResourceRow key={item.id} item={item} locale={locale} text={text} />
               ))}
             </ul>
             {hidden > 0 && (
-              <div className="flex flex-col gap-3 border-b border-border bg-primary-light px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-primary/15 bg-primary-light px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2 text-desc text-foreground">
                   <Lock className="size-4 shrink-0 text-primary" aria-hidden="true" />
                   {text.hidden(hidden)}
@@ -124,7 +124,7 @@ function Chip({ isActive, onClick, children }: { isActive: boolean; onClick: () 
       aria-pressed={isActive}
       onClick={onClick}
       className={cn(
-        "h-8 cursor-pointer border px-3 text-meta font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "h-8 cursor-pointer rounded-lg border px-3 text-meta font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         isActive ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-card text-foreground hover:bg-item-hover",
       )}
     >
@@ -147,15 +147,15 @@ function ResourceRow({ item, locale, text }: { item: Resource; locale: Locale; t
         <span className="mt-1 block text-desc text-muted-foreground">{item.why[locale]}</span>
         <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
           <span>{text.tags[item.tag]}</span>
-          {item.badge && <span className="border border-border-strong px-1.5 text-foreground">{text.badges[item.badge]}</span>}
+          {item.badge && <span className="rounded-sm border border-border-strong px-1.5 text-foreground">{text.badges[item.badge]}</span>}
           {!internal && <span className="min-w-0 truncate">{new URL(item.href).hostname.replace(/^www\./, "")}</span>}
         </span>
       </span>
     </>
   );
-  const className = "group grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 py-4 transition-colors hover:bg-item-hover sm:px-2";
+  const className = "lift group grid h-full grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 rounded-2xl border border-border bg-card p-4";
   return (
-    <li className="border-b border-border">
+    <li className="min-w-0">
       {internal ? (
         <Link href={localePath(locale, item.href)} className={className}>
           {body}
@@ -170,12 +170,12 @@ function ResourceRow({ item, locale, text }: { item: Resource; locale: Locale; t
   );
 }
 
-// Logo công nghệ nếu có (Simple Icons), không thì icon nét theo loại. Ô vuông phẳng, cùng cỡ để tên thẳng hàng.
+// Logo công nghệ nếu có (Simple Icons), không thì icon nét theo loại. Ô bo góc, cùng cỡ để tên thẳng hàng.
 function ResourceMark({ item }: { item: Resource }) {
   const logo = item.logo ? logoByKey(item.logo) : undefined;
   const Icon = TAG_ICONS[item.tag];
   return (
-    <span className="flex size-9 items-center justify-center border border-border bg-card" aria-hidden="true">
+    <span className="flex size-9 items-center justify-center rounded-lg border border-border bg-card" aria-hidden="true">
       {logo?.path ? (
         <svg viewBox="0 0 24 24" className="size-5" fill={isDarkBrand(logo.hex) ? "currentColor" : `#${logo.hex}`}>
           <path d={logo.path} />

@@ -74,7 +74,6 @@ const TILES = {
 const TILE_ORDER = Object.values(TILES) as NonNullable<Row["tile"]>[];
 
 function strings(locale: Locale, free: number, pro: number, max: number) {
-  const community = communityStrings(locale);
   return locale === "vi"
     ? {
         tiers: {
@@ -448,7 +447,7 @@ function PlanPitch({ locale, pitch, isPicked, lifetime }: { locale: Locale; pitc
     <div className="pb-pitch" data-picked={isPicked || undefined} aria-hidden={!isPicked} inert={!isPicked}>
       <p className="pb-price-name">
         {pitch.name}
-        {price && price.price < price.regular && <s className="ml-3 font-normal text-[#dbe4fb] tabular-nums">{formatVnd(price.regular)}</s>}
+        {price && price.price < price.regular && <s className="ml-3 font-normal text-muted-foreground tabular-nums">{formatVnd(price.regular)}</s>}
       </p>
       <p className="pb-price-number">{pitch.isFree ? "0đ" : price ? formatVnd(price.price) : <BandPulse className="h-16 w-60" />}</p>
       {offer?.deal && (
@@ -482,7 +481,7 @@ function PlanPitch({ locale, pitch, isPicked, lifetime }: { locale: Locale; pitc
         </a>
       </div>
       {/* Giá chưa về: câu có số tiền chỉ giữ chỗ, không hiện. */}
-      <p className={cn("mt-4 max-w-prose text-ui text-[#dbe4fb]", !pitch.isFree && !plan && "invisible")}>{pitch.note}</p>
+      <p className={cn("mt-4 max-w-prose text-ui text-muted-foreground", !pitch.isFree && !plan && "invisible")}>{pitch.note}</p>
     </div>
   );
 }
@@ -568,7 +567,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           </div>
         </div>
         {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): một đoạn chữ, xuống dòng không mở đầu bằng dấu chấm. */}
-        {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-ui text-[#dbe4fb] tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
+        {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-ui text-muted-foreground tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
       </PageStage>
       <StageBody className="grid min-w-0 grid-cols-1 gap-12 sm:gap-16">
 

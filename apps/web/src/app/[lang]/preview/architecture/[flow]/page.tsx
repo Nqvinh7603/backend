@@ -64,7 +64,7 @@ export default async function FlowPreviewPage({ params }: PageProps<"/[lang]/pre
         </p>
         <h1 className="mt-1 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
 
-        <section className="mt-5 border-l-2 border-primary bg-muted px-4 py-3" aria-labelledby="flow-teaches">
+        <section className="mt-5 rounded-2xl bg-muted px-5 py-4" aria-labelledby="flow-teaches">
           <h2 id="flow-teaches" className="text-meta font-semibold text-muted-foreground">
             {text.teaches}
           </h2>

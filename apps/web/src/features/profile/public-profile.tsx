@@ -10,7 +10,7 @@ import type { profileSummary } from "./summary";
 import type { PublicProfile } from "./types";
 import { VerifiedLevelBadge } from "./verified-level-badge";
 
-// Trang /u/<tên>: danh tính, bốn số chính, dải 14 ngày, tiến độ theo chặng. Khung kẻ tóc, không card nổi (DESIGN.md).
+// Trang /u/<tên>: danh tính, bốn số chính, dải 14 ngày, tiến độ theo chặng. Bốn số nằm chung một thẻ.
 export function PublicProfileView({ locale, profile, summary }: { locale: Locale; profile: PublicProfile; summary: ReturnType<typeof profileSummary> }) {
   const text = profileStrings(locale).profile;
   const { stats } = profile;
@@ -39,9 +39,9 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
         </div>
       </header>
 
-      <dl className="grid grid-cols-2 border-t border-l border-border lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-px overflow-clip rounded-2xl border border-border bg-border lg:grid-cols-4">
         {tiles.map(({ icon: Icon, label, value, note }) => (
-          <div key={label} className="flex flex-col gap-1 border-r border-b border-border p-4 sm:p-5">
+          <div key={label} className="flex flex-col gap-1 bg-card p-4 sm:p-5">
             <dt className="flex items-center gap-2 text-caption text-muted-foreground">
               <Icon className="size-3.5" aria-hidden="true" />
               {label}
@@ -58,7 +58,7 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
         </h2>
         <ol className="mt-3 grid grid-cols-14 gap-1" aria-label={text.activity}>
           {stats.activity.map((day) => (
-            <li key={day.day} title={`${day.day}: ${day.count}`} className={cn("aspect-square border border-border", day.count === 0 ? "bg-card" : "bg-primary")} style={day.count > 0 ? { opacity: 0.35 + 0.65 * (day.count / summary.maxActivity) } : undefined}>
+            <li key={day.day} title={`${day.day}: ${day.count}`} className={cn("aspect-square rounded-[3px] border border-border", day.count === 0 ? "bg-card" : "bg-primary")} style={day.count > 0 ? { opacity: 0.35 + 0.65 * (day.count / summary.maxActivity) } : undefined}>
               <span className="sr-only">
                 {day.day}: {day.count}
               </span>
@@ -80,8 +80,8 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
             .map((stage) => (
               <li key={stage.id} className="grid grid-cols-[minmax(0,1fr)_6rem_3.5rem] items-center gap-4 py-2.5">
                 <span className="truncate text-ui text-foreground" title={stage.title}>{stage.title}</span>
-                <span className="h-1.5 bg-muted" aria-hidden="true">
-                  <span className="block h-full bg-primary" style={{ width: `${Math.round((stage.read / stage.total) * 100)}%` }} />
+                <span className="h-1.5 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
+                  <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.round((stage.read / stage.total) * 100)}%` }} />
                 </span>
                 <span className="text-right text-meta text-muted-foreground tabular-nums">
                   {stage.read}/{stage.total}

@@ -65,7 +65,7 @@ export function DuelRoom({ locale, code }: { locale: Locale; code: string }) {
     const hostName = playerName(host, t.opponentFallback);
     const canJoin = room.phase === "WAITING" && room.players.length < 2 && !room.reserved;
     return (
-      <section className="mt-8 grid gap-4 border border-border bg-card p-5 sm:p-8">
+      <section className="mt-8 grid gap-4 rounded-2xl border border-border bg-card p-5 sm:p-8">
         <p className="text-subhead text-balance text-foreground">{t.guestInvite(hostName)}</p>
         {!user ? (
           <Button asChild size="lg" className="w-full sm:w-fit">
@@ -107,7 +107,7 @@ async function loadRoom(code: string, t: DuelStrings): Promise<Load> {
 
 function Missing({ locale, t, message }: { locale: Locale; t: DuelStrings; message: string }) {
   return (
-    <section className="mt-8 grid gap-4 border border-border bg-card p-5">
+    <section className="mt-8 grid gap-4 rounded-2xl border border-border bg-card p-5">
       <p className="text-ui text-foreground">{message}</p>
       <Button asChild className="w-full sm:w-fit">
         <Link href={duelLobbyPath(locale)}>{t.newRoom}</Link>
@@ -174,7 +174,7 @@ function Game({ locale, t, state, onAnswer }: { locale: Locale; t: DuelStrings; 
       {room.players.length === 2 && <Scoreboard t={t} room={room} mine={mine} theirs={theirs} />}
       {room.phase === "WAITING" && <Waiting locale={locale} t={t} room={room} left={left} />}
       {room.phase === "COUNTDOWN" && (
-        <section className="grid place-items-center gap-3 border border-border bg-card p-10 text-center">
+        <section className="grid place-items-center gap-3 overflow-clip rounded-2xl border border-border bg-card p-10 text-center">
           <p className="text-ui text-muted-foreground">{t.ready}</p>
           <p className="text-display font-bold tabular-nums text-primary" aria-live="assertive">
             {Math.max(1, Math.ceil(left / 1000))}
@@ -195,7 +195,7 @@ function Scoreboard({ t, room, mine, theirs }: { t: DuelStrings; room: DuelView;
     return player.answered ? t.opponentAnswered : t.thinking;
   };
   return (
-    <div className="grid grid-cols-2 border border-border bg-card">
+    <div className="grid grid-cols-2 overflow-clip rounded-2xl border border-border bg-card">
       {[mine, theirs].map((player, i) => {
         // Hết trận: bên thắng sáng lên (nền nhấn nhạt, số màu nhấn), chuyển màu 320 ms.
         const isWinner = room.phase === "FINISHED" && room.winner !== null && room.you !== null && (i === 0 ? room.winner === room.you : room.winner !== room.you);
@@ -215,7 +215,7 @@ function Waiting({ locale, t, room, left }: { locale: Locale; t: DuelStrings; ro
   const link = duelShareUrl(locale, room.code);
   const [copied, setCopied] = useState(false);
   if (room.players.length === 2) {
-    return <p className="border border-border bg-card p-5 text-ui text-foreground">{t.ready}</p>;
+    return <p className="rounded-2xl border border-border bg-card p-5 text-ui text-foreground">{t.ready}</p>;
   }
   async function copy() {
     try {
@@ -227,7 +227,7 @@ function Waiting({ locale, t, room, left }: { locale: Locale; t: DuelStrings; ro
     }
   }
   return (
-    <section className="grid gap-4 border border-border bg-card p-5 sm:p-6">
+    <section className="grid gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
       <h2 className="text-subhead text-foreground">{t.waitingFriend}</h2>
       <p className="text-ui text-muted-foreground">{t.shareInvite}</p>
       <div className="flex flex-col gap-2 sm:flex-row">
@@ -257,13 +257,13 @@ function QuestionCard({ t, state, texts, left, onAnswer }: { t: DuelStrings; sta
   const totalMs = room.phase === "QUESTION" ? 15_000 : 1;
   const seconds = Math.ceil(left / 1000);
   return (
-    <section className="grid gap-4 border border-border bg-card p-4 sm:p-6" aria-live="polite">
+    <section className="grid gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6" aria-live="polite">
       <div className="flex items-center justify-between text-meta text-muted-foreground">
         <span>{t.questionOf(index + 1, room.total)}</span>
         {room.phase === "QUESTION" && <span className={cn("tabular-nums font-semibold", seconds <= 5 ? "text-destructive" : "text-foreground")}>{t.seconds(seconds)}</span>}
       </div>
       {room.phase === "QUESTION" && (
-        <div className="h-1 w-full bg-muted" aria-hidden>
+        <div className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
           <div className="h-1 bg-primary transition-[width] duration-200 ease-linear motion-reduce:transition-none" style={{ width: `${Math.min(100, (100 * left) / totalMs)}%` }} />
         </div>
       )}
@@ -360,7 +360,7 @@ function LiveResult({ locale, t, room, texts }: { locale: Locale; t: DuelStrings
   const shareLink = duelShareUrl(locale, room.code);
   return (
     // Thẻ kết quả trượt lên; thắng thì thêm giấy hoa một giây, một lần (Confetti chỉ gắn khi thắng).
-    <section className="slide-up relative grid gap-5 overflow-hidden border border-border bg-card p-5 sm:p-6">
+    <section className="slide-up relative grid gap-5 overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-6">
       {finished && outcome(room) === "win" && <Confetti />}
       <h2 className={cn("text-title font-bold text-balance", outcome(room) === "win" ? "text-primary" : "text-foreground")}>{headline(t, room)}</h2>
       {finished && (
@@ -430,7 +430,7 @@ function StoredResult({ locale, t, result }: { locale: Locale; t: DuelStrings; r
   const names = [playerName(host, t.opponentFallback), playerName(guest, t.opponentFallback)];
   const line = result.winnerSeat === null ? t.draw : t.winnerLine(names[result.winnerSeat]);
   return (
-    <section className="slide-up mt-8 grid gap-4 border border-border bg-card p-5 text-center sm:p-8">
+    <section className="slide-up mt-8 grid gap-4 rounded-2xl border border-border bg-card p-5 text-center sm:p-8">
       <p className="text-meta font-semibold text-primary">{t.cardEyebrow}</p>
       <p className="text-display font-bold tabular-nums text-primary">
         {host?.score ?? 0} - {guest?.score ?? 0}

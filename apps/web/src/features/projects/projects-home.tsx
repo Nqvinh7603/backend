@@ -18,7 +18,6 @@ import { secondsFor, TARGET_SECONDS } from "./pitch";
 import { answerCounts, loadQuestionMap, type QuestionMap } from "./questions";
 import { projectStrings, type ProjectStrings } from "./strings";
 import { TRY_PATH, tryStrings } from "./try-strings";
-import "@/features/interview/fill-tile.css";
 import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 import "./projects-home.css";
@@ -57,7 +56,7 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
   const answered = items.reduce((sum, item) => sum + item.answeredOk, 0);
 
   return (
-    <StagePage>
+    <StagePage className="pj">
       <PageStage key={list ? "list" : "wait"} labelledBy="projects-title" aside={<PitchRuler items={items} isReady={Boolean(list)} t={t} />}>
         <h1 id="projects-title" className={isEmpty ? "ps-title" : "text-subhead"}>
           {t.title}
@@ -90,9 +89,9 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
           {list && !isEmpty && !list.pro && <span className="text-ui tabular-nums">{t.count(items.length, list.limit)}</span>}
         </div>
       </PageStage>
-      <StageBody>
+      <StageBody key={list ? "list-body" : "wait-body"}>
         {failed ? (
-          <div className="flex flex-col items-start gap-3 bg-primary-light p-6" role="alert">
+          <div className="flex flex-col items-start gap-3 rounded-2xl bg-primary-light p-6" role="alert">
             <p className="text-lead text-foreground">{t.loadError}</p>
             <Button variant="outline" onClick={load}>
               {t.retry}
@@ -101,13 +100,13 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
         ) : !list ? (
           <div className="pj-list" aria-busy="true">
             {[0, 1].map((index) => (
-              <Skeleton key={index} className="h-72" />
+              <Skeleton key={index} className="h-64 rounded-3xl" />
             ))}
           </div>
         ) : isEmpty ? (
           <EmptySteps locale={locale} t={t} />
         ) : (
-          <div className="grid gap-6">
+          <div className="grid gap-5">
             <ul className="pj-list">
               {items.map((item) => (
                 <ProjectCard key={item.id} item={item} cover={COVERS[item.id % COVERS.length]} total={map ? answerCounts(map, item.stack, {}).total : null} locale={locale} t={t} />
@@ -126,7 +125,7 @@ const COVERS: CoverId[] = ["java-core", "database", "java-concurrency", "docker-
 const RULER_MAX = 120;
 const pitchOf = (item: DossierSummary) => (item.storyFilled === 6 ? secondsFor(item.pitchWords) : 0);
 
-// Thước 120 giây: bản nói của từng dự án dài bao nhiêu so với vạch 90 giây. Chưa kể xong thì là vạch nét đứt, dài theo số ô đã điền.
+// Thước 120 giây: bản nói của từng dự án dài bao nhiêu so với vạch 90 giây. Chưa kể xong thì là thanh nhạt, dài theo số ô đã điền.
 function PitchRuler({ items, isReady, t }: { items: DossierSummary[]; isReady: boolean; t: ProjectStrings }) {
   const mark = (TARGET_SECONDS.max / RULER_MAX) * 100;
   const rows: (DossierSummary | null)[] = items.length ? items.slice(0, 4) : [null, null];
@@ -165,7 +164,7 @@ function ProjectCard({ item, cover, total, locale, t }: { item: DossierSummary; 
     <li className="min-w-0">
       <Link href={localePath(locale, `/me/projects/${item.id}/`)} data-nb-book={cover} className="pj-card">
         <span className="pj-card-top">
-          <span className="line-clamp-3 text-title-sm wrap-anywhere">{item.title}</span>
+          <span className="line-clamp-2 text-subhead text-pretty wrap-anywhere">{item.title}</span>
           <span className="text-ui">
             {t.edited(relativeTime(item.updatedAt, locale))}
             {item.readOnly && `, ${t.readOnlyTag}`}
@@ -204,12 +203,12 @@ function EmptySteps({ locale, t }: { locale: Locale; t: ProjectStrings }) {
     <>
       <ol className="pj-steps">
         {STEP_LOOKS.map(({ cover, art }, index) => (
-          <li key={art} data-nb-book={cover} className="ft">
-            <TopicArt art={art} className="ft-art" />
-            <span className="ft-number relative" aria-hidden="true">
+          <li key={art} data-nb-book={cover} className="tt pj-step">
+            <TopicArt art={art} className="tt-art" />
+            <span className="tt-number" aria-hidden="true">
               {index + 1}
             </span>
-            <span className="ft-title">{t.steps[index]}</span>
+            <span className="tt-title">{t.steps[index]}</span>
           </li>
         ))}
       </ol>

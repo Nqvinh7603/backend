@@ -62,15 +62,15 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
 
   if (hasLoadError || plan === undefined || !today || isForm || !plan) {
     return (
-      <StagePage>
-        {/* Đang tải thì đường chạy còn ẩn: hiện rồi mới dời xuống nhường chỗ cho số ngày là xê dịch. */}
+      <StagePage className="pl">
+        {/* Đang tải thì số trong ô ngày còn ẩn, thẻ đã đúng cỡ nên lúc có lộ trình không gì xê dịch. */}
         <PageStage key="blank" labelledBy="plan-title" aside={<Runway days={BLANK_DAYS} t={t} isHidden={!hasLoadError && !isForm} />} className="pl-stage">
           <h1 id="plan-title" className="ps-title">
             {t.title}
           </h1>
           <p className="ps-text">{t.lead}</p>
         </PageStage>
-        <StageBody>
+        <StageBody key="blank-body">
           {hasLoadError ? (
             <p role="alert" className="text-ui text-destructive">
               {t.loadError}
@@ -121,7 +121,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
   // Số lớn: còn mấy ngày. Đúng hôm phỏng vấn hoặc đã qua thì nói bằng chữ.
   const isCounting = left > 0;
   return (
-    <StagePage>
+    <StagePage className="pl">
       <PageStage key="plan" labelledBy="plan-title" aside={<Runway days={plan.plan} today={plan.today} t={t} label={t.dayLabel} total={plan.days} />} className="pl-stage">
         <h1 id="plan-title" className="text-subhead">
           {t.interviewOn(formatDay(plan.interviewDate, locale))}
@@ -136,7 +136,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
           {t.levels[plan.level]}. {t.progress(plan.done, plan.total)}.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => setEditing(true)} className="bg-transparent">
+          <Button type="button" variant="outline" onClick={() => setEditing(true)}>
             {t.change}
           </Button>
           <Button type="button" variant="ghost" onClick={() => void remove()}>
@@ -144,15 +144,15 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
           </Button>
         </div>
       </PageStage>
-      <StageBody>
+      <StageBody key="plan-body">
         <div className="pl-top">
           <section aria-labelledby="plan-today" className="pl-today">
             <div className="pl-today-head">
-              <h2 id="plan-today" className="text-title-sm sm:text-title">
+              <h2 id="plan-today" className="text-heading">
                 {t.today}
               </h2>
               {current && (
-                <p className="text-lead tabular-nums">
+                <p className="text-ui text-muted-foreground tabular-nums">
                   {t.dayLabel(current.day, plan.days)}
                   {current.items.length > 0 && `, ${t.minutes(dayMinutes(current))}`}
                 </p>
@@ -171,8 +171,8 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
               )}
             </div>
           </section>
-          <div className="grid content-start gap-4">
-            <section className="bg-primary-light p-6">
+          <div className="grid content-start gap-3.5">
+            <section className="pl-side">
               <p className="text-lead text-foreground">{plan.weakTopics.length > 0 ? t.weakFirst(plan.weakTopics.map((id) => titles[id] ?? id).join(", ")) : t.noLevelTest}</p>
               {plan.weakTopics.length === 0 && (
                 <Link href={localePath(locale, "/level-test/")} className="group mt-2 inline-flex min-h-11 items-center gap-1.5 text-ui font-semibold text-primary">
@@ -182,7 +182,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
               )}
             </section>
             {locked > 0 && (
-              <section aria-labelledby="plan-pro" className="bg-primary-light p-6">
+              <section aria-labelledby="plan-pro" className="pl-side" data-offer>
                 <h2 id="plan-pro" className="text-subhead text-foreground">
                   {t.proTitle(locked)}
                 </h2>
@@ -205,8 +205,8 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
           </div>
         </div>
 
-        <section aria-labelledby="plan-all" className="mt-12">
-          <h2 id="plan-all" className="text-title-sm text-foreground sm:text-title">
+        <section aria-labelledby="plan-all" className="mt-9">
+          <h2 id="plan-all" className="text-heading text-foreground">
             {t.wholePlan}
           </h2>
           <ol className="pl-days">
@@ -223,10 +223,10 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
 const BLANK_DAYS: PlanDay[] = Array.from({ length: 13 }, (_, index) => ({ day: index + 1, date: "", items: [] }));
 
 // Đường tới ngày phỏng vấn: mỗi ngày một ô, mực dâng theo phần đã xong, hôm nay viền amber, cuối đường là lá cờ. Chưa có lộ trình thì
-// cả đường là nét đứt.
+// các ô để nhạt.
 function Runway({ days, today, total, t, label, isHidden }: { days: PlanDay[]; isHidden?: boolean; today?: number; total?: number; t: PlanStrings; label?: PlanStrings["dayLabel"] }) {
   return (
-    <ol className={cn("pl-run", isHidden && "invisible")} aria-label={t.wholePlan} aria-hidden={!label || undefined}>
+    <ol className={cn("pl-run", isHidden && "[&>li]:invisible")} aria-label={t.wholePlan} aria-hidden={!label || undefined}>
       {days.map((day) => {
         const done = day.items.filter((item) => item.done).length;
         return (
@@ -276,9 +276,9 @@ function DayBlock({ day, plan, ...rowProps }: { day: PlanDay; plan: PlanView } &
   );
 }
 
-// Vuông màu của nhóm chủ đề, để thấy ngay mỗi ngày trộn những mảng nào.
+// Chấm màu của nhóm chủ đề, để thấy ngay mỗi ngày trộn những mảng nào.
 function TopicDot({ topic }: { topic: string }) {
-  return <span data-nb-book={coverOfGroup(groupOfTopic(topic)?.id ?? "")} className="mt-1 size-4 shrink-0 bg-(--nb-c)" aria-hidden="true" />;
+  return <span data-nb-book={coverOfGroup(groupOfTopic(topic)?.id ?? "")} className="mt-1.5 size-2.5 shrink-0 rounded-full bg-(--tech)" aria-hidden="true" />;
 }
 
 function PlanRow({ item, locale, t, titles, pageInfo, onToggle }: { item: PlanEntry } & RowProps) {
@@ -370,7 +370,7 @@ function PlanForm({ locale, t, today, topics, initial, notebookPages, onCancel, 
 
   return (
     <form onSubmit={(event) => void submit(event)} className="grid gap-8" noValidate>
-      <h2 className="text-title-sm text-foreground sm:text-title">{initial ? t.editTitle : t.formTitle}</h2>
+      <h2 className="text-heading text-foreground">{initial ? t.editTitle : t.formTitle}</h2>
       <div className="grid max-w-sm gap-2">
         <label htmlFor="plan-date" className="text-ui font-semibold text-foreground">
           {t.date}

@@ -45,9 +45,9 @@ export function AwsLabScreen({ slug, locale }: { slug: string; locale: Locale })
             <p className="sr-only" role="status">
               {t.loading}
             </p>
-            <Skeleton className="h-8 w-2/3 rounded-none" />
-            <Skeleton className="h-4 w-1/2 rounded-none" />
-            <Skeleton className="mt-6 h-72 w-full rounded-none" />
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="mt-6 h-72 w-full" />
           </div>
         )}
         {load.status === "missing" && <p className="mt-6 text-lead text-foreground">{t.notFound}</p>}
@@ -140,7 +140,7 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
             </span>
           )}
         </p>
-        <h1 className="mt-2 text-h1 font-semibold text-foreground wrap-anywhere">{pick(lab.title, locale)}</h1>
+        <h1 className="mt-2 text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{pick(lab.title, locale)}</h1>
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{pick(lab.summary, locale)}</p>
       </header>
 
@@ -163,9 +163,9 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
               {t.checks}
             </h2>
             <p className="mt-1 text-desc text-muted-foreground">{t.checksLead}</p>
-            <ol className="mt-3 divide-y divide-border border-y border-border">
+            <ol className="mt-3 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
               {lab.checks.map((check) => (
-                <li key={check.id} className="py-2 text-desc text-foreground">
+                <li key={check.id} className="px-4 py-2.5 text-desc text-foreground">
                   <InlineText text={pick(check.title, locale)} />
                 </li>
               ))}
@@ -191,7 +191,7 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
             </section>
           )}
           {lab.takeaway && (
-            <section aria-labelledby="takeaway-title" className="border border-border bg-card p-4">
+            <section aria-labelledby="takeaway-title" className="rounded-2xl border border-border bg-card p-4">
               <h2 id="takeaway-title" className="text-ui font-semibold text-foreground">
                 {t.takeaway}
               </h2>
@@ -204,7 +204,7 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
 
         <div className="min-w-0 space-y-6">
             <>
-              <section aria-label={t.editorLabel(lab.mode)} className="border border-border bg-card">
+              <section aria-label={t.editorLabel(lab.mode)} className="overflow-clip rounded-2xl border border-border bg-card">
                 <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-1.5">
                   <span className="font-mono text-meta text-muted-foreground">{lab.mode === "CLI" ? "main.sh" : "main.tf"}</span>
                   <Button variant="ghost" size="sm" onClick={resetStarter} disabled={busy}>
@@ -260,7 +260,7 @@ function ResultPanel({ lab, state, now, t, locale }: { lab: AwsLabDetail; state:
   const steps = runSteps(state, now);
   const result: AwsResult | null = state.status === "done" ? (state.run.result ?? null) : null;
   return (
-    <section aria-labelledby="result-title" className="border border-border bg-card">
+    <section aria-labelledby="result-title" className="overflow-clip rounded-2xl border border-border bg-card">
       <header className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-2">
         <h2 id="result-title" className="text-ui font-semibold text-foreground">
           {t.resultTitle}
@@ -284,7 +284,7 @@ function ResultPanel({ lab, state, now, t, locale }: { lab: AwsLabDetail; state:
         )}
         {state.status === "idle" && <p className="text-desc text-muted-foreground">{t.resultEmpty}</p>}
         {isBusy(state) && (
-          <div className="coderun-progress h-0.5 w-full overflow-hidden bg-border" aria-hidden="true">
+          <div className="coderun-progress h-0.5 w-full overflow-hidden rounded-full bg-border" aria-hidden="true">
             <span />
           </div>
         )}
@@ -303,7 +303,7 @@ function Graded({ lab, result, t, locale }: { lab: AwsLabDetail; result: AwsResu
         {result.passed ? <Check className="size-4" aria-hidden="true" /> : <X className="size-4 text-destructive" aria-hidden="true" />}
         {result.passed ? t.allPassed : t.somePassed(ok, result.checks.length)}
       </p>
-      <ul className="mt-3 divide-y divide-border border-y border-border">
+      <ul className="mt-3 divide-y divide-border border-t border-border">
         {lab.checks.map((check) => {
           const got = outcome.get(check.id);
           const passed = got?.passed === true;
@@ -354,7 +354,7 @@ function Solution({ slug, t }: { slug: string; t: AwsStrings }) {
     }
   }
   return (
-    <section aria-labelledby="solution-title" className="border border-border bg-card px-4 py-3">
+    <section aria-labelledby="solution-title" className="rounded-2xl border border-border bg-card px-4 py-3">
       <h2 id="solution-title" className="text-ui font-semibold text-foreground">
         {t.solution}
       </h2>
@@ -374,7 +374,7 @@ function Solution({ slug, t }: { slug: string; t: AwsStrings }) {
 
 function ProCard({ t, locale }: { t: AwsStrings; locale: Locale }) {
   return (
-    <section className="border border-border bg-card p-5">
+    <section className="rounded-2xl border border-border bg-card p-5">
       <p className="flex items-center gap-2 text-ui font-semibold text-foreground">
         <Lock className="size-4" aria-hidden="true" />
         {t.proTitle}

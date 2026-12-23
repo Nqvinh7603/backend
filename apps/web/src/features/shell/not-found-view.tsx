@@ -39,10 +39,10 @@ export function NotFoundView() {
         <p className="font-mono text-meta text-muted-foreground">{text.code}</p>
         <h1 className="mt-2 text-title-sm text-balance text-foreground sm:text-title">{text.title}</h1>
         <p className="mt-3 text-lead text-muted-foreground">{text.lead}</p>
-        <ul className="mt-8 border-t border-border">
+        <ul className="mt-8 grid gap-3">
           {text.links.map((link) => (
-            <li key={link.href} className="border-b border-border">
-              <Link href={localePath(locale, link.href)} className="group flex items-center gap-4 py-3.5 transition-colors hover:bg-item-hover sm:px-2">
+            <li key={link.href}>
+              <Link href={localePath(locale, link.href)} className="lift group flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4">
                 <span className="min-w-0 flex-1">
                   <span className="block text-ui font-semibold text-foreground group-hover:text-primary">{link.label}</span>
                   <span className="mt-0.5 block text-desc text-muted-foreground">{link.note}</span>

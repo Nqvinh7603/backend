@@ -146,7 +146,7 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
                 </div>
               </>
             )}
-            {result && <p className={cn("px-3 py-2.5 text-ui", result.ok ? "bg-success-bg text-success" : "bg-destructive/10 text-destructive")}>{result.message}</p>}
+            {result && <p className={cn("rounded-lg px-3 py-2.5 text-ui", result.ok ? "bg-success-bg text-success" : "bg-destructive/10 text-destructive")}>{result.message}</p>}
             <Button type="submit" disabled={isSending} className="h-11 md:h-10">
               {text.send}
             </Button>

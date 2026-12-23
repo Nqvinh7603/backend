@@ -475,7 +475,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
           <p className="mt-1 text-ui text-muted-foreground">{t.closedBody}</p>
         </section>
       ) : (
-        <section aria-labelledby="pro-plans" className="border border-border bg-card">
+        <section aria-labelledby="pro-plans" className="overflow-clip rounded-2xl border border-border bg-card shadow-card">
           <div className="p-5 sm:p-6">
             <h2 id="pro-plans" className="text-item text-foreground">
               {t.stepPlan}
@@ -513,7 +513,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
               // Có Max (09/12/2026, làm lại sau khi chủ dự án thấy hai cột lệch nhau): một công tắc tầng, dưới là một lưới gói
               // cùng kiểu thẻ. Max không bán thì không có công tắc, trang y như chỉ có Pro.
               <>
-                <div role="tablist" aria-label={m.tiers} className="mt-3 grid grid-cols-2 border border-border bg-muted p-0.5 sm:inline-grid">
+                <div role="tablist" aria-label={m.tiers} className="mt-3 grid grid-cols-2 border border-border bg-muted p-1 sm:inline-grid">
                   {tiers.map((tier) => (
                     <button
                       key={tier}
@@ -525,7 +525,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                       disabled={isClaimed || state.isBusy}
                       onClick={() => switchTier(tier)}
                       className={cn(
-                        "h-9 cursor-pointer px-4 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
+                        "h-9 cursor-pointer rounded-md px-4 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
                         tier === activeTier ? "bg-card font-semibold text-foreground ring-1 ring-border-strong" : "font-medium text-muted-foreground hover:text-foreground disabled:opacity-60",
                       )}
                     >
@@ -750,7 +750,7 @@ function MaxSteerCard({ text, keep, isActive, disabled, onTake }: { text: Return
   return (
     <div
       style={tierStyle("MAX")}
-      className={cn("mt-3 border px-4 py-4", isActive ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_8%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card")}
+      className={cn("mt-3 rounded-xl border px-4 py-4", isActive ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_8%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card")}
     >
       <h3 className="text-item text-foreground tabular-nums wrap-anywhere">{text.title}</h3>
       <p className="mt-1 text-ui text-muted-foreground">{text.why}</p>
@@ -862,12 +862,11 @@ function OrderNoteLine({ note, text }: { note: ReturnType<typeof orderNote>; tex
 
 // Một gói trong ô chọn: tên, giá (kèm ưu đãi / mã), giá mỗi tháng; extra là dòng riêng của gói Max (Pro được giữ).
 // badge: nhãn "Hợp cho buổi phỏng vấn sắp tới" (gói 7 ngày, lộ trình ôn có buổi phỏng vấn trong 10 ngày); chỉ để thấy.
-// Thẻ chọn gói theo màu của tầng (cùng /pro): Pro hổ phách, Max chàm. Đang chọn: nền ngả màu tầng + viền trong 2px màu tầng
-// (không vạch màu mép trên); chưa chọn: viền tóc, rê lên viền ngả màu tầng.
-const tierStyle = (tier: PlanTier) => ({ "--tier": tier === "MAX" ? "var(--kind-project)" : "var(--pro-ink)" }) as CSSProperties;
+// Đang chọn: nền ngả màu + viền trong 2px; chưa chọn: viền tóc, rê lên viền ngả màu. Pro theo xanh của nút, Max theo chàm của tầng.
+const tierStyle = (tier: PlanTier) => ({ "--tier": tier === "MAX" ? "var(--kind-project)" : "var(--primary)" }) as CSSProperties;
 const optionClass = (isActive: boolean) =>
   cn(
-    "flex cursor-pointer flex-col justify-start border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
+    "flex cursor-pointer flex-col justify-start rounded-xl border px-4 py-3 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
     isActive ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_8%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card hover:border-[color-mix(in_srgb,var(--tier)_45%,var(--border))] disabled:opacity-60",
   );
 
@@ -886,7 +885,7 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, ba
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {plan.name}
         {note.popular && <PopularBadge locale={locale} />}
-        {badge && <span className="inline-flex h-5 items-center bg-(--tier) px-1.5 text-meta font-semibold whitespace-nowrap text-card">{badge}</span>}
+        {badge && <span className="inline-flex h-5 items-center rounded-sm bg-(--tier) px-1.5 text-meta font-semibold whitespace-nowrap text-card">{badge}</span>}
       </span>
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />
@@ -911,7 +910,7 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {combo.name}
-        {combo.savingVnd > 0 && <span className="border border-success/40 bg-success/10 px-1.5 py-0.5 text-tag font-semibold text-success">{text.saving(formatThousands(combo.savingVnd))}</span>}
+        {combo.savingVnd > 0 && <span className="rounded-sm border border-success/40 bg-success/10 px-1.5 py-0.5 text-tag font-semibold text-success">{text.saving(formatThousands(combo.savingVnd))}</span>}
       </span>
       <span className="mt-0.5 block text-ui">
         <span className="font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd)}</span>

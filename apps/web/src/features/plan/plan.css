@@ -1,42 +1,59 @@
-/* Lộ trình ôn (23/12/2026): số ngày còn lại thật lớn, con đường từng ngày tới lá cờ; danh sách việc luôn nằm trên nền giấy. */
-.pl-big { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; }
-.pl-big [data-word] { font-size: 64px; letter-spacing: -0.03em; }
-.pl-run { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; align-content: start; }
-.pl-run li { position: relative; display: grid; height: 56px; place-items: center; overflow: hidden; background: rgb(255 255 255 / 0.12); }
-.pl-run li[data-blank] { background: none; outline: 2px dashed rgb(255 255 255 / 0.28); outline-offset: -2px; }
-.pl-run li[data-today]::after { content: ""; position: absolute; inset: 0; border: 4px solid #e8962e; }
-.pl-ink { position: absolute; inset: 0; background: #0369a1; transition: transform var(--dur-slow) var(--ease-out); }
-.pl-day { position: relative; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.pl-run .pl-goal { background: #e8962e; color: #2a1700; }
-.pl-goal svg { width: 28px; height: 28px; }
-.pl-top { display: grid; gap: 16px; }
-.pl-today { min-width: 0; background: var(--card); outline: 1px solid var(--border); }
-.pl-today-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; background: #0369a1; padding: 16px 20px; color: #fff; }
-.pl-today-body { padding: 8px 20px 12px; }
+/* Lộ trình ôn (23/12/2026, bản sáng): số ngày còn lại bên trái, thẻ con đường từng ngày tới lá cờ bên phải; dưới là việc hôm nay và cả lộ trình. */
+.pl { --day: #ffe0ad; --day-ink: #6b3500; --day-line: #d97706; }
+.dark .pl { --day: #e8962e; --day-ink: #2a1700; --day-line: #f5b866; }
+.pl .ps-in { padding-bottom: 20px; }
+/* Chân trang luôn nằm dưới màn đầu, nên lúc đang tải, trống hay đầy nó cũng không nhảy. */
+.pl .ps-body { min-height: calc(100dvh - 300px); padding-top: 16px; }
+.pl-big { display: flex; min-height: 64px; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 4px; }
+.pl-big .ps-big { margin-left: 0; font-size: 56px; font-weight: 700; line-height: 64px; letter-spacing: -0.04em; }
+.pl-big .ps-unit { font-size: 20px; line-height: 28px; }
+.pl-big [data-word] { font-size: 40px; line-height: 64px; letter-spacing: -0.02em; }
+
+/* Cao sẵn ba hàng ô: lộ trình tới 20 ngày về muộn cũng không đẩy phần dưới. */
+.pl-run { display: grid; min-width: 0; min-height: 178px; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-content: start; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); padding: 16px; }
+.pl-run li { position: relative; display: grid; height: 44px; place-items: center; overflow: hidden; border-radius: var(--radius-md); background: color-mix(in srgb, var(--primary) 9%, var(--card)); }
+.pl-run li[data-blank] { background: var(--muted); color: var(--muted-foreground); }
+.pl-run li[data-today]::after { content: ""; position: absolute; inset: 0; border: 2px solid var(--day-line); border-radius: inherit; }
+.pl-ink { position: absolute; inset: 0; background: color-mix(in srgb, var(--primary) 34%, var(--card)); transition: transform var(--dur-slow) var(--ease-out); }
+.pl-day { position: relative; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pl-run .pl-goal { background: var(--day); color: var(--day-ink); }
+.pl-goal svg { width: 20px; height: 20px; }
+
+.pl-top { display: grid; gap: 14px; }
+.pl-today { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); }
+.pl-today-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; padding: 18px 20px 0; }
+.pl-today-body { padding: 4px 20px 10px; }
 .pl-today-body > p { padding: 12px 0; }
-.pl-days { display: grid; align-items: start; gap: 16px; margin-top: 20px; }
-.pl-block { min-width: 0; background: var(--card); outline: 1px solid var(--border); }
-.pl-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; background: var(--primary-light); padding: 10px 16px; color: var(--foreground); cursor: pointer; list-style: none; }
+.pl-side { border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 20px; }
+.pl-side[data-offer] { border-color: color-mix(in srgb, var(--primary) 30%, transparent); background: var(--primary-light); box-shadow: none; }
+
+.pl-days { display: grid; align-items: start; gap: 12px; margin-top: 14px; }
+.pl-block { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
+.pl-block-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 10px 16px; color: var(--foreground); cursor: pointer; list-style: none; outline-offset: -3px; }
+.pl-block[open] .pl-block-head { border-bottom: 1px solid var(--border); }
 .pl-block-head::-webkit-details-marker { display: none; }
-.pl-block[data-today] .pl-block-head { background: #e8962e; color: #2a1700; }
-.pl-block[data-done] .pl-block-head { background: #0369a1; color: #fff; }
+.pl-block-head:hover { background: var(--item-hover); }
+.pl-block[data-today] { border-color: var(--day-line); }
+.pl-block[data-today] .pl-block-head { background: var(--day); color: var(--day-ink); }
+.pl-block[data-done] .pl-block-head { background: color-mix(in srgb, var(--primary) 9%, var(--card)); }
+
 .pl-groups { display: grid; gap: 12px; }
-.pl-group { background: var(--nb-soft); padding-bottom: 8px; }
-.pl-group-name { margin-bottom: 8px; background: var(--nb-c); padding: 10px 16px; font-size: 16px; font-weight: 700; line-height: 22px; color: #fff; }
+.pl-group { border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); padding: 14px 0 10px; }
+.pl-group-name { margin-bottom: 6px; padding: 0 16px; font-size: 16px; font-weight: 600; line-height: 22px; }
 .pl-group label { padding-inline: 16px; }
+.pl-group label:hover { background: var(--item-hover); }
 @media (prefers-reduced-motion: reduce) { .pl-ink { transition: none; } }
 @container (min-width: 640px) {
-  .pl-run { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
-  .pl-run li { height: 84px; }
-  .pl-days, .pl-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pl-run { min-height: 194px; gap: 8px; padding: 20px; }
+  .pl-run li { height: 46px; }
+  .pl-day { font-size: 16px; }
+  .pl-days, .pl-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 }
 @container (min-width: 860px) {
-  .pl-big { flex-direction: column; align-items: flex-start; gap: 0; }
-  .pl-big [data-word] { font-size: clamp(72px, 8cqw, 120px); line-height: 1.1; }
+  .pl-big .ps-big { font-size: 64px; line-height: 72px; }
+  .pl-big .ps-unit { font-size: 22px; line-height: 32px; }
+  .pl-big [data-word] { font-size: 48px; line-height: 72px; }
   .pl-top { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
-  .pl-day { font-size: 28px; }
-  .pl-run li { height: 116px; }
-  .pl-goal svg { width: 44px; height: 44px; }
 }
 @container (min-width: 1100px) {
   .pl-days { grid-template-columns: repeat(3, minmax(0, 1fr)); }

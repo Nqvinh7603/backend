@@ -4,7 +4,7 @@ import { FileDiff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/features/api/client";
-import { ExerciseRow, GroupHeader } from "@/features/practice/list-ui";
+import { ExerciseRow, GroupHeader, ROWS } from "@/features/practice/list-ui";
 import { groupItems } from "@/features/practice/progress-groups";
 import { useCachedResource } from "@/lib/cached-resource";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -32,20 +32,22 @@ export function ReviewRows({ locale }: { locale: Locale }) {
         <p className="sr-only" role="status">
           {t.loading}
         </p>
-        <Skeleton className="h-10 w-full rounded-none" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-3 border-b border-border py-3">
-            <Skeleton className="size-4 rounded-none" />
-            <Skeleton className="h-4 flex-1 rounded-none" />
-            <Skeleton className="h-4 w-16 rounded-none" />
-          </div>
-        ))}
+        <Skeleton className="h-10 w-full" />
+        <div className={`mt-2 ${ROWS}`}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="size-4" />
+              <Skeleton className="h-4 flex-1" />
+              <Skeleton className="h-4 w-16" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
   if (load.status === "error") {
     return (
-      <div role="alert" className="mt-4 border-y border-border py-6">
+      <div role="alert" className="mt-4 rounded-2xl border border-border bg-card p-5">
         <p className="text-ui text-foreground">{t.loadError}</p>
         <Button
           variant="outline"
@@ -57,7 +59,7 @@ export function ReviewRows({ locale }: { locale: Locale }) {
       </div>
     );
   }
-  if (!load.items.length) return <p className="mt-4 border-y border-border py-4 text-ui text-muted-foreground">{t.emptyList}</p>;
+  if (!load.items.length) return <p className="mt-4 rounded-2xl border border-border bg-card px-5 py-4 text-ui text-muted-foreground">{t.emptyList}</p>;
 
   const sorted = [...load.items].sort((a, b) => a.order - b.order);
   const groups = groupItems(sorted, (item) => item.topic, (item) => reviewStatus(item) === "done");
@@ -67,7 +69,7 @@ export function ReviewRows({ locale }: { locale: Locale }) {
       {groups.map((group) => (
         <section key={group.key} className="mt-4" aria-labelledby={`review-topic-${group.key}`}>
           <GroupHeader id={`review-topic-${group.key}`} title={t.topics[group.key] ?? group.key} tally={group} showProgress text={`${group.done}/${group.total}`} />
-          <ol>
+          <ol className={ROWS}>
             {group.items.map((item) => {
               const status = reviewStatus(item);
               return (

@@ -5,14 +5,15 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { ResumeAction, HeroPacket, type HeroHop } from "./index-client";
 import { edgeKey, flowDiagram, orderedFlows, placeFlow, toneOf, TONE_COLOR } from "./layout";
 import { simulationStrings } from "./strings";
+import "@/components/page-stage.css";
 import "./simulations.css";
 
 // Luồng chạy thử ở đầu trang: request đi client → service → Redis / DB, đúng sơ đồ và thứ tự bước của luồng cache-aside.
 export const HERO_FLOW = "cache-aside";
 
 // Đầu trang Mô phỏng: tên, một câu, ba con số đếm từ dữ liệu, nút Bắt đầu / Tiếp tục; từ md có sơ đồ thật của một luồng
-// với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Từ 14/12/2026 là dải navy (.hub-band, cùng ngôn
-// ngữ trang Bài tập): token chữ / kẻ / nút đặt lại cho nền tối, sơ đồ nằm trong khung --band-panel.
+// với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Lớp xanh nhạt hết bề ngang (page-stage.css), sơ đồ là
+// thẻ trắng bo góc bên phải.
 export function SimulationsHero({ locale, flows }: { locale: Locale; flows: ArchFlow[] }) {
   const text = simulationStrings(locale);
   const flow = orderedFlows.find((item) => item.id === HERO_FLOW) ?? orderedFlows[0];
@@ -31,14 +32,14 @@ export function SimulationsHero({ locale, flows }: { locale: Locale; flows: Arch
   ];
 
   return (
-    <header className="hub-band relative overflow-hidden">
-      <div className="relative grid lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] xl:grid-cols-[minmax(0,1fr)_34rem]">
-        <div className="flex min-w-0 flex-col justify-center p-6 sm:p-8 xl:p-10">
-          <h1 className="text-title-sm text-foreground sm:text-title">{text.title}</h1>
-          <p className="mt-3 max-w-[36rem] text-lead text-muted-foreground">{text.body}</p>
-          <dl className="mt-6 grid grid-cols-3 border-y border-border">
+    <header className="ps-stage">
+      <div className="ps-in" data-split>
+        <div className="ps-lead">
+          <h1 className="ps-title">{text.title}</h1>
+          <p className="ps-text">{text.body}</p>
+          <dl className="mt-5 grid max-w-[30rem] grid-cols-3 gap-3">
             {stats.map((stat) => (
-              <div key={stat.label} className="flex h-[4.5rem] min-w-0 flex-col-reverse justify-center gap-0.5 border-border not-first:border-l not-first:pl-3 sm:not-first:pl-5">
+              <div key={stat.label} className="flex min-w-0 flex-col-reverse">
                 <dt className="truncate text-meta text-muted-foreground">{stat.label}</dt>
                 <dd className="text-stat text-foreground tabular-nums">{stat.value}</dd>
               </div>
@@ -46,14 +47,14 @@ export function SimulationsHero({ locale, flows }: { locale: Locale; flows: Arch
           </dl>
           <ResumeAction locale={locale} flows={flows.map((item) => ({ id: item.id, title: item.title[locale], total: item.steps.length }))} />
         </div>
-        <figure className="m-5 hidden min-w-0 border border-border bg-(--band-panel) md:block sm:m-8 lg:ml-0">
-          <figcaption className="flex items-center justify-between gap-4 border-b border-border px-4 py-2.5">
+        <figure className="ps-card m-0 hidden overflow-hidden md:block">
+          <figcaption className="flex items-center justify-between gap-4 border-b border-border px-5 py-2.5">
             <span className="figure-label">{text.playing}</span>
             <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="truncate text-meta font-medium text-muted-foreground hover:text-primary">
               {flow.title[locale]}
             </Link>
           </figcaption>
-          <div className="mx-auto max-w-[34rem] px-4 py-5 lg:py-8">
+          <div className="mx-auto max-w-[30rem] px-5 py-4">
             <FlowDiagram diagram={flowDiagram(flow, locale)} label={flow.title[locale]} fit>
               <HeroPacket hops={hops} />
             </FlowDiagram>

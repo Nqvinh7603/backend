@@ -2,10 +2,9 @@ import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// Dải navy đầu trang hub (14/12/2026, theo trang Bài tập mà chủ dự án khen): tên trang, một câu dẫn, vài con số thật, một nút
-// chính, và bên phải một khung "nội dung thật" (code, câu hỏi, gói…) trên nền --band-panel. Token chữ / kẻ / nút được đặt lại
-// trong .hub-band (globals.css) nên component bên trong tự theo nền tối ở cả hai chế độ. Dải tự là container (@container):
-// bố cục theo bề ngang của chính dải, không theo màn hình. Không vạch màu ở mép trên, không gradient màu, không phát sáng.
+// Dải đầu trang hub: tên trang, một câu dẫn, vài con số thật, một nút chính, và bên phải một khung "nội dung thật" (code, câu hỏi,
+// gói…) là thẻ trắng bo góc. Nền là lớp xanh nhạt của .hub-band (globals.css), token chữ / kẻ / nút như phần còn lại của trang.
+// Dải tự là container (@container): bố cục theo bề ngang của chính dải, không theo màn hình.
 
 export function HubBand({ labelledBy, panel, children, className }: { labelledBy: string; panel?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -48,9 +47,9 @@ export function BandStat({ label, ariaLabel, children }: { label: string; ariaLa
 // Khung nội dung thật bên phải dải: thanh trên có một "tab" tên (mono khi là tên tệp) và nhãn phụ bên phải, thân tuỳ trang, chân tuỳ chọn.
 export function BandPanel({ tab, isMono, label, footer, children, className }: { tab: string; isMono?: boolean; label?: ReactNode; footer?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <figure aria-label={tab} className={cn("flex min-w-0 flex-col self-stretch border border-border bg-(--band-panel)", className)}>
+    <figure aria-label={tab} className={cn("flex min-w-0 flex-col self-stretch overflow-hidden rounded-3xl border border-border bg-(--band-panel) shadow-card", className)}>
       <figcaption className="flex h-10 items-stretch justify-between gap-3 border-b border-border pr-4 text-meta text-muted-foreground">
-        <span className={cn("flex min-w-0 items-center border-r border-border bg-white/[0.06] px-4 font-medium text-foreground", isMono && "font-mono font-normal")}>
+        <span className={cn("flex min-w-0 items-center border-r border-border bg-muted px-4 font-medium text-foreground", isMono && "font-mono font-normal")}>
           <span className="truncate">{tab}</span>
         </span>
         {label && <span className="flex min-w-0 items-center truncate">{label}</span>}
@@ -74,7 +73,7 @@ export function BandRow({ href, lead, meta, children }: { href?: string; lead?: 
   return (
     <li className="border-b border-border last:border-b-0">
       {href ? (
-        <Link href={href} prefetch={false} className={cn(row, "outline-none transition-colors hover:bg-white/[0.05] hover:text-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring")}>
+        <Link href={href} prefetch={false} className={cn(row, "outline-none transition-colors hover:bg-item-hover hover:text-foreground focus-visible:inset-ring-2 focus-visible:inset-ring-ring")}>
           {body}
         </Link>
       ) : (
@@ -85,5 +84,5 @@ export function BandRow({ href, lead, meta, children }: { href?: string; lead?: 
 }
 
 export function BandPulse({ className, style }: { className?: string; style?: CSSProperties }) {
-  return <span className={cn("inline-block animate-pulse bg-muted align-middle motion-reduce:animate-none", className)} style={style} aria-hidden="true" />;
+  return <span className={cn("inline-block animate-pulse rounded-md bg-muted align-middle motion-reduce:animate-none", className)} style={style} aria-hidden="true" />;
 }

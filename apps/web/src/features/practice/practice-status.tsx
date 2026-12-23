@@ -47,8 +47,13 @@ export function PracticeStatusProvider({ locale, children }: { locale: Locale; c
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 
+// Danh sách nằm trong <Suspense> nên được gắn JS sau khi /api/me đã về. Lượt vẽ đầu phải giống HTML của server (đang tải),
+// nếu không React báo lệch và dựng lại cả khối.
+const SERVER_STATUS: PracticeStatus = { statusOf: () => undefined, failed: false, ready: false, phase: "loading", isPro: false, retry: () => undefined };
+
 export function usePracticeStatus(): PracticeStatus {
   const value = useContext(Context);
+  const isHydrated = useHydrated();
   if (!value) throw new Error("usePracticeStatus needs <PracticeStatusProvider>");
-  return value;
+  return isHydrated ? value : SERVER_STATUS;
 }

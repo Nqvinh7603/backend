@@ -20,8 +20,8 @@ export function CaseChips({ count, active, onSelect, label, extra }: { count: nu
           aria-pressed={active === index}
           onClick={() => onSelect(index)}
           className={cn(
-            "inline-flex h-8 items-center border px-3 text-ui transition-colors",
-            active === index ? "border-foreground/70 bg-muted font-semibold text-foreground" : "border-border text-muted-foreground hover:bg-item-hover hover:text-foreground",
+            "inline-flex h-8 items-center rounded-lg border px-3 text-ui transition-colors",
+            active === index ? "border-primary bg-primary-light font-semibold text-primary" : "border-border text-muted-foreground hover:bg-item-hover hover:text-foreground",
           )}
         >
           {label(index)}
@@ -36,7 +36,7 @@ export function MonoBlock({ label, value, empty, tone }: { label: string; value:
   return (
     <div className="min-w-0">
       <p className="text-label text-muted-foreground">{label}</p>
-      <pre className={cn("mt-1 max-h-60 overflow-auto bg-muted px-3 py-2 font-mono text-desc whitespace-pre", tone === "error" ? "text-destructive" : "text-foreground")}>
+      <pre className={cn("mt-1 max-h-60 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-desc whitespace-pre", tone === "error" ? "text-destructive" : "text-foreground")}>
         {value ? value : <span className="text-muted-foreground">{empty}</span>}
       </pre>
     </div>
@@ -63,9 +63,9 @@ export function DataGrid({
   maxHeight?: string;
   caption?: string;
 }) {
-  if (!grid.rows.length && emptyLabel) return <p className="border border-border px-3 py-2.5 text-ui text-muted-foreground">{emptyLabel}</p>;
+  if (!grid.rows.length && emptyLabel) return <p className="rounded-xl border border-border px-3 py-2.5 text-ui text-muted-foreground">{emptyLabel}</p>;
   return (
-    <div className={cn("overflow-auto border border-border bg-card", maxHeight)}>
+    <div className={cn("overflow-auto rounded-xl border border-border bg-card", maxHeight)}>
       <table className="w-full border-collapse font-mono text-desc">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead className="sticky top-0 z-[1] bg-muted">

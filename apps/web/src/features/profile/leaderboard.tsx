@@ -121,7 +121,7 @@ export function Leaderboard({ locale }: { locale: Locale }) {
   const own = !isChallenge && viewer && !viewer.hidden ? standingOn(viewer, period === "all" ? "all" : "week", metric === "questions" ? "questions" : "streak") : null;
   const isOwnShown = Boolean(current?.rows.some((row) => isViewer(row, viewer)));
   const segment = <T extends string>(value: T, active: T, set: (value: T) => void, label: string) => (
-    <button key={value} type="button" role="tab" aria-selected={value === active} onClick={() => set(value)} className={cn("h-9 cursor-pointer px-3.5 text-ui font-medium transition-colors", value === active ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
+    <button key={value} type="button" role="tab" aria-selected={value === active} onClick={() => set(value)} className={cn("h-9 cursor-pointer rounded-md px-3.5 text-ui font-medium transition-colors", value === active ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
       {label}
     </button>
   );

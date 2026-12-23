@@ -42,7 +42,7 @@ export function QuestionsTab({ locale }: { locale: Locale }) {
 
   if (!map || !groups)
     return (
-      <div className="mt-8 grid gap-4" aria-busy="true">
+      <div className="mt-8 grid min-h-dvh content-start gap-4" aria-busy="true">
         <Skeleton className="h-28" />
         <Skeleton className="h-64" />
       </div>
@@ -193,7 +193,7 @@ function QuestionRow({ item, note, locale, t }: { item: QuestionItem; note?: str
         </Link>
         <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
           <LevelMeter level={item.level} label={t.levels[item.level]} />
-          {item.isPro && <span className="inline-flex h-5 shrink-0 items-center bg-primary-light px-1.5 text-tag text-primary">Pro</span>}
+          {item.isPro && <span className="inline-flex h-5 shrink-0 items-center rounded-sm bg-primary-light px-1.5 text-tag text-primary">Pro</span>}
           {meta && <span className="text-meta text-muted-foreground">{meta}</span>}
         </span>
       </span>

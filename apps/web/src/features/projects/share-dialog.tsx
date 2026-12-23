@@ -83,7 +83,7 @@ export function ShareStackButton({ locale, stack, count, className }: { locale: 
               role="radio"
               aria-checked={variant === option}
               onClick={() => setVariant(option)}
-              className={cn("h-9 flex-1 border px-3 text-tag", index > 0 && "-ml-px", variant === option ? "relative z-10 border-primary bg-primary-light text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground")}
+              className={cn("h-9 flex-1 rounded-none border px-3 text-tag first:rounded-l-lg last:rounded-r-lg", index > 0 && "-ml-px", variant === option ? "relative z-10 border-primary bg-primary-light text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground")}
             >
               {option === "wide" ? t.wide : t.tall}
             </button>

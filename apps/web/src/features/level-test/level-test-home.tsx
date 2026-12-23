@@ -21,7 +21,7 @@ import { TierCards } from "./tier-cards";
 // Trang giới thiệu (09/12/2026, phương án A "giới thiệu + thẻ hành động"): trái là hai vòng thi, luật phòng thi và so sánh
 // gói; phải (từ lg) là thẻ hành động. Khách: bài thử nhanh 8 câu không cần đăng nhập + mời đăng ký. Thành viên: gói của
 // họ, nút vào phòng thi (hay làm tiếp / ngày được làm lại), kết quả gần nhất, biểu đồ cấp độ (Pro).
-// Dải navy đầu trang (14/12/2026, cùng ngôn ngữ trang Bài tập) có hai bản (22/12/2026: khách làm 8 câu trong 3 phút mà trang
+// Đầu trang (14/12/2026) có hai bản (22/12/2026: khách làm 8 câu trong 3 phút mà trang
 // ghi "~45 phút cả hai vòng"). Khách: số liệu và nút của bài thử nhanh, khung phải so hai bài. Thành viên: bài 20 câu, hai
 // vòng, như cũ. HTML server có sẵn bản khách: người từ link Threads bấm được ngay, chưa cần chờ JS.
 // quickAreas: bài thử nhanh hỏi mấy mảng; 0 = không có bài thử (kho câu free không đủ 8 câu), khách chỉ được mời đăng ký.
@@ -91,7 +91,7 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
         <ByAudience guest={hasQuick ? <TestTiles title={quick.band.panel} items={quick.band.tests} /> : fullTests} member={fullTests} />
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
-        <section aria-labelledby="lt-rules" className="border border-border bg-card p-5">
+        <section aria-labelledby="lt-rules" className="rounded-2xl border border-border bg-card p-5">
           <h2 id="lt-rules" className="flex items-center gap-2 text-ui font-semibold text-foreground">
             <ShieldCheck className="size-4 text-primary" aria-hidden />
             <ByAudience as="span" guest={hasQuick ? quick.band.rulesTitle : t.rulesTitle} member={t.rulesTitle} />
@@ -115,7 +115,7 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
         </section>
 
         {eligibility && eligibility.history.length > 0 && (
-          <section aria-labelledby="lt-history" className="border border-border bg-card p-5">
+          <section aria-labelledby="lt-history" className="rounded-2xl border border-border bg-card p-5">
             <h2 id="lt-history" className="text-ui font-semibold text-foreground">
               {t.historyTitle}
             </h2>
@@ -125,11 +125,11 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
       </div>
 
       <aside id="lt-start" className="min-w-0 scroll-mt-20 space-y-4 lg:sticky lg:top-20 lg:self-start">
-        <ByAudience guest={<GuestCard locale={locale} hasQuick={hasQuick} />} member={isLoading && <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.loading}</div>} />
+        <ByAudience guest={<GuestCard locale={locale} hasQuick={hasQuick} />} member={isLoading && <div className="rounded-2xl border border-border bg-card p-5 text-ui text-muted-foreground">{t.loading}</div>} />
         {!user ? null : failed ? (
-          <div className="border border-border bg-card p-5 text-ui text-muted-foreground">{t.error}</div>
+          <div className="rounded-2xl border border-border bg-card p-5 text-ui text-muted-foreground">{t.error}</div>
         ) : !eligibility ? (
-          <div className="flex items-center gap-2 border border-border bg-card p-5 text-ui text-muted-foreground">
+          <div className="flex items-center gap-2 rounded-2xl border border-border bg-card p-5 text-ui text-muted-foreground">
             <Loader2 className="size-4 animate-spin" />
             {t.loading}
           </div>
@@ -160,7 +160,7 @@ function StageIntro({ lead, total, unit, facts, children }: { lead: string; tota
 
 // Hai vòng của bài đầy đủ, hay hai bài kiểm tra (khách).
 function TestTiles({ title, items }: { title: string; items: { title: string; body: string; meta: string }[] }) {
-  const covers = ["docker-devops", "spring"] as const;
+  const covers = ["docker-devops", "java-concurrency"] as const;
   return (
     <section aria-label={title} className="lt-tests">
       {items.map((item, index) => (
@@ -182,7 +182,7 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
   const latest = eligibility.latest?.status === "done" ? eligibility.latest : null;
   return (
     <>
-      <section className="border border-border bg-card p-5">
+      <section className="rounded-2xl border border-border bg-card p-5">
         <p className="text-meta font-semibold text-primary">{t.yourTier({ free: t.tierFree, pro: t.tierPro, max: t.tierMax }[currentPlan(eligibility) ?? "free"].name)}</p>
         {eligibility.openAttempt ? (
           <Button asChild size="lg" className="mt-4 h-12 w-full text-lead font-semibold">
@@ -216,7 +216,7 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
         )}
       </section>
       {latest?.result && (
-        <section className="border border-border bg-card p-5">
+        <section className="rounded-2xl border border-border bg-card p-5">
           <p className="text-meta text-muted-foreground">{t.latest}</p>
           <p className="mt-1 text-subhead text-foreground">
             {levelLabel(latest.result.level)} · <span className="tabular-nums">{latest.result.score}/100</span>
@@ -243,7 +243,7 @@ function GuestCard({ locale, hasQuick }: { locale: Locale; hasQuick: boolean }) 
   const quick = quickStrings(locale);
   const next = encodeURIComponent(localePath(locale, "/level-test/"));
   return (
-    <section className="border border-border bg-card p-5">
+    <section className="rounded-2xl border border-border bg-card p-5">
       {hasQuick && (
         <>
           <h2 className="text-ui font-semibold text-foreground">{quick.cardTitle}</h2>

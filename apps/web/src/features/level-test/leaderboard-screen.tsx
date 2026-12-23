@@ -36,9 +36,9 @@ export function LeaderboardScreen({ locale }: { locale: Locale }) {
   return (
     <div className="mt-6">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex border border-border" role="tablist">
+        <div className="inline-flex gap-0.5 rounded-lg border border-border bg-card p-0.5" role="tablist">
           {(["current", "previous"] as const).map((key) => (
-            <button key={key} type="button" role="tab" aria-selected={week === key} onClick={() => setWeek(key)} className={cn("px-4 py-2 text-ui font-semibold", week === key ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+            <button key={key} type="button" role="tab" aria-selected={week === key} onClick={() => setWeek(key)} className={cn("rounded-md px-4 py-1.5 text-ui font-semibold", week === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
               {key === "current" ? t.boardThisWeek : t.boardLastWeek}
             </button>
           ))}
@@ -49,7 +49,7 @@ export function LeaderboardScreen({ locale }: { locale: Locale }) {
           </span>
         )}
       </div>
-      <div className="mt-4 border border-border bg-card">
+      <div className="mt-4 overflow-clip rounded-2xl border border-border bg-card">
         {failed ? (
           <p className="p-5 text-ui text-muted-foreground">{t.error}</p>
         ) : !data ? (

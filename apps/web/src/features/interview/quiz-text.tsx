@@ -6,7 +6,7 @@ export function QuizText({ text }: { text: string }) {
     <>
       {text.split(/(`[^`]+`)/).map((part, index) =>
         part.startsWith("`") && part.endsWith("`") && part.length > 2 ? (
-          <code key={index} className="bg-muted px-1 py-0.5 font-mono text-[0.9em]">
+          <code key={index} className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">
             {part.slice(1, -1)}
           </code>
         ) : (

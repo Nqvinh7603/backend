@@ -110,7 +110,7 @@ export function NotebookSetOffer({ locale, name, price, separate, firstHref }: {
           <BuyNotebookButton id="all" locale={locale} label={text.buySet} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />
         )}
       </div>
-      <p className="mt-3 text-ui text-[#dbe4fb]">{text.lifetime}</p>
+      <p className="mt-3 text-ui text-muted-foreground">{text.lifetime}</p>
     </div>
   );
 }

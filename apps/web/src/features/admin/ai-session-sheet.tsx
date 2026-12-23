@@ -179,7 +179,7 @@ function Answer({ t, label, text, grade }: { t: AiText; label: string; text: str
           </span>
         )}
       </div>
-      <p className="bg-muted/40 px-3 py-2 whitespace-pre-wrap text-foreground wrap-anywhere">{text}</p>
+      <p className="rounded-lg bg-muted/40 px-3 py-2 whitespace-pre-wrap text-foreground wrap-anywhere">{text}</p>
       {grade && <GradeDiff covered={grade.covered} missing={grade.missing} labels={{ covered: t.covered, missing: t.missing }} />}
       {grade && grade.mistakes.length > 0 && (
         <div className="flex flex-col gap-1">

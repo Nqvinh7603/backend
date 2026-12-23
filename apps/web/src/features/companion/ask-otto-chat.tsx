@@ -243,7 +243,7 @@ export function AskOttoChat({ locale, onClose, isExpanded, onToggleExpand, menu,
           {!user && !isLoading ? (
             <div className="grid gap-3 border-t border-border pt-4">
               <p className="text-desc text-foreground">{t.signIn}</p>
-              <Link href={signInHref} onClick={onClose} className="inline-flex h-9 w-fit items-center bg-primary px-4 text-ui font-medium text-primary-foreground hover:bg-primary/90">
+              <Link href={signInHref} onClick={onClose} className="inline-flex h-9 w-fit items-center rounded-lg bg-primary px-4 text-ui font-medium text-primary-foreground hover:bg-primary/90">
                 {t.signInAction}
               </Link>
             </div>
@@ -251,7 +251,7 @@ export function AskOttoChat({ locale, onClose, isExpanded, onToggleExpand, menu,
             <div className="grid gap-3 border-t border-border pt-4">
               <p className="text-desc text-foreground">{status?.tier === "MAX" || status?.tier === "PRO" ? t.upsellMax : t.upsell}</p>
               {status?.tier === "FREE" && (
-                <Link href={`${localePath(locale, "/pro/")}?ref=ask-otto`} onClick={onClose} className="inline-flex h-9 w-fit items-center bg-primary px-4 text-ui font-medium text-primary-foreground hover:bg-primary/90">
+                <Link href={`${localePath(locale, "/pro/")}?ref=ask-otto`} onClick={onClose} className="inline-flex h-9 w-fit items-center rounded-lg bg-primary px-4 text-ui font-medium text-primary-foreground hover:bg-primary/90">
                   {t.upsellAction}
                 </Link>
               )}
@@ -354,7 +354,7 @@ function Welcome({ locale, isSignedIn, isLoading, name, tier, isOut, signInHref,
         </div>
       ) : (
         !isLoading && (
-          <Link href={signInHref} onClick={onClose} className="inline-flex h-9 w-fit items-center justify-self-center bg-primary px-4 text-ui font-medium text-primary-foreground hover:bg-primary/90">
+          <Link href={signInHref} onClick={onClose} className="inline-flex h-9 w-fit items-center justify-self-center rounded-lg bg-primary px-4 text-ui font-medium text-primary-foreground hover:bg-primary/90">
             {t.ask.signInAction}
           </Link>
         )

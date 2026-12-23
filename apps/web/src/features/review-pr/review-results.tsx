@@ -46,7 +46,7 @@ export function ScoreSummary({ result, t, className }: { result: GradedReview; t
 // Bài review mẫu của senior cho cả PR, cạnh tóm tắt người học đã viết (để tự so). Chi tiết từng lỗi nằm trong diff.
 export function SeniorReviewPanel({ result, summary, t, locale }: { result: GradedReview; summary: string; t: ReviewStrings; locale: Locale }) {
   return (
-    <section aria-labelledby="senior-review-title" className="grid gap-px border border-border bg-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+    <section aria-labelledby="senior-review-title" className="grid gap-px overflow-clip rounded-2xl border border-border bg-border md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
       <div className="bg-card p-4">
         <h2 className="text-label text-muted-foreground">{t.yourSummary}</h2>
         {result.decision && <p className="mt-2 text-ui font-semibold text-foreground">{t.decisions[result.decision]}</p>}
