@@ -49,8 +49,12 @@ class OrderReminders {
 
 	static final LocalTime QUIET_UNTIL = LocalTime.of(7, 30);
 
-	/** Provider mails kept free for sign-in, password and payment mail. */
-	static final long PROVIDER_RESERVE = 20;
+	/**
+	 * Provider mails kept free for sign-in and password mail. Below the headroom bulk mail leaves
+	 * ({@code MAIL_PROVIDER_HEADROOM}, 20): that headroom is for payment mail like this one. At 20 a running campaign
+	 * left exactly 20, and no buyer was reminded for as long as it lasted (23/12/2026).
+	 */
+	static final long PROVIDER_RESERVE = 5;
 
 	private static final int BATCH = 200;
 

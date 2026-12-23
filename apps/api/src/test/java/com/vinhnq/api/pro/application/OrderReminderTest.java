@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.vinhnq.api.FakeMailConfiguration;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.mail.application.MailAutomations;
+import com.vinhnq.api.mail.application.MailProperties;
 import com.vinhnq.api.mail.domain.MailAutomation;
 import com.vinhnq.api.pro.persistence.OrderReminderRepository;
 import com.vinhnq.api.rbac.domain.SystemRole;
@@ -45,6 +46,9 @@ class OrderReminderTest extends IntegrationTestSupport {
 
 	@Autowired
 	MailAutomations automations;
+
+	@Autowired
+	MailProperties mailProperties;
 
 	private Instant at(int plusDays, int hour, int minute) {
 		return LocalDateTime.of(day.plusDays(plusDays), java.time.LocalTime.of(hour, minute)).atZone(VN).toInstant();
@@ -238,6 +242,16 @@ class OrderReminderTest extends IntegrationTestSupport {
 		assertThat(reminders.run(at(0, 15, 1), OrderReminders.PROVIDER_RESERVE)).isZero();
 		assertThat(seqs(order)).isEmpty();
 		assertThat(reminders.run(at(0, 15, 11), OrderReminders.PROVIDER_RESERVE + 1)).isEqualTo(1);
+	}
+
+	@Test
+	void givenACampaignUsedAllBulkMail_whenDue_thenTheReminderStillGoesOut() {
+		AppUser buyer = existingUser();
+		Order order = qrOrder(buyer);
+
+		// What a campaign leaves of the provider's day: the headroom kept for account and payment mail.
+		assertThat(reminders.run(at(0, 15, 1), mailProperties.providerHeadroom())).isEqualTo(1);
+		assertThat(seqs(order)).containsExactly(1);
 	}
 
 	@Test
