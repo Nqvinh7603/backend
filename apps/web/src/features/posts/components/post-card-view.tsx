@@ -25,30 +25,22 @@ export type PostCardData = {
 };
 export type PostCardLabels = { minutes: string; level?: string; locked: string };
 
-// Card bài viết cho lưới (Thư viện, Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, phút đọc (+ lượt đọc khi đủ nhiều) và cấp độ.
+// Card bài viết cho lưới (Hôm nay): bìa 16:9, chặng, tiêu đề 2 dòng, phút đọc (+ lượt đọc khi đủ nhiều) và cấp độ.
 // Mô tả và tag bỏ (06/12/2026, phương án A "bớt chữ, thêm hình"): bìa đã nói chủ đề, tag tìm bằng ô tìm / Lọc thêm.
-// `size="feature"`: bài nổi bật đầu Thư viện, tiêu đề lớn và có mô tả. Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền.
-export function PostCardView({ post, labels, locale, priority, size, className }: { post: PostCardData; labels: PostCardLabels; locale: Locale; priority?: boolean; size?: "feature"; className?: string }) {
-  const isFeature = size === "feature";
+// Khung kẻ tóc, không bóng; rê chuột chỉ đậm viền.
+export function PostCardView({ post, labels, locale, priority, className }: { post: PostCardData; labels: PostCardLabels; locale: Locale; priority?: boolean; className?: string }) {
   return (
     <Link href={localePath(locale, `/posts/${post.slug}/`)} className={cn("lift group flex h-full flex-col border border-border bg-card", className)}>
       <PostCover src={postCoverSrc(locale, post.slug)} priority={priority} className="border-b border-border" />
-      <span className={cn("flex flex-1 flex-col p-4", isFeature && "sm:p-5")}>
+      <span className="flex flex-1 flex-col p-4">
         <span className="flex items-center justify-between gap-3">
           {post.stage ? <StageChip color={post.stage.color} label={post.stage.label} /> : <span />}
           {/* Bài cần Pro (khách / thành viên chỉ đọc được phần đầu bài): nhãn nhỏ góc phải, người đã Pro không thấy. */}
           {post.access && post.access !== "free" && <ProBadge />}
         </span>
-        {isFeature ? (
-          <>
-            <span className="mt-3 text-title-sm text-pretty text-foreground group-hover:text-primary sm:text-heading">{post.title}</span>
-            <span className="mt-2 line-clamp-2 text-desc text-muted-foreground">{post.description}</span>
-          </>
-        ) : (
-          <span className="mt-3 line-clamp-2 text-item text-foreground group-hover:text-primary" title={post.title}>
-            {post.title}
-          </span>
-        )}
+        <span className="mt-3 line-clamp-2 text-item text-foreground group-hover:text-primary" title={post.title}>
+          {post.title}
+        </span>
         <span className="min-h-3 flex-1" aria-hidden="true" />
         <span className="mt-3 flex items-center justify-between gap-3 text-meta font-medium text-muted-foreground">
           <span className="flex items-center gap-1.5 tabular-nums">

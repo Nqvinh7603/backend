@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, emptyFilters, featuredSplit, libraryResults, pageWindow, paginate, readFilters, stageCounts, writeFilters, type LibraryPost } from "./filters";
+import { applyFilters, emptyFilters, gridPosts, libraryResults, pageWindow, paginate, readFilters, stageCounts, writeFilters, type LibraryPost } from "./filters";
 
 describe("stage chips", () => {
-  const post = (slug: string, stage?: string): LibraryPost => ({ slug, title: slug, description: "", tags: [], minutes: 1, date: "2026-01-01", stage: stage ? { id: stage, label: stage.toUpperCase(), color: "#000" } : undefined });
+  const post = (slug: string, stage?: string): LibraryPost => ({ slug, title: slug, description: "", tags: [], minutes: 1, date: "2026-01-01", look: { cover: "all", art: "post" }, stage: stage ? { id: stage, label: stage.toUpperCase(), color: "#000" } : undefined });
   const posts = [post("a", "dsa"), post("b", "java-basics"), post("c", "dsa"), post("d")];
 
   it("given ?stage=, when read and written, then it round-trips next to the other filters", () => {
@@ -19,17 +19,15 @@ describe("stage chips", () => {
   });
 });
 
-describe("featuredSplit", () => {
-  const items = Array.from({ length: 10 }, (_, index) => index);
+describe("gridPosts", () => {
+  const items = [{ slug: "lead" }, { slug: "a" }, { slug: "b" }];
 
-  it("given page 1 without a text search, then the first item is featured, the next two are secondary, the rest is the grid", () => {
-    expect(featuredSplit(items, 1, "")).toEqual({ featured: 0, secondary: [1, 2], rest: [3, 4, 5, 6, 7, 8, 9] });
+  it("given page 1 without filters, then the lead post is not repeated in the grid", () => {
+    expect(gridPosts(items, emptyFilters, "lead").map((item) => item.slug)).toEqual(["a", "b"]);
   });
 
-  it("given a later page, a text search or fewer than 7 results, then everything stays in the grid", () => {
-    expect(featuredSplit(items, 2, "").featured).toBeUndefined();
-    expect(featuredSplit(items, 1, "kafka").rest).toHaveLength(10);
-    expect(featuredSplit(items.slice(0, 6), 1, "")).toEqual({ featured: undefined, secondary: [], rest: [0, 1, 2, 3, 4, 5] });
+  it("given a filter, a text search or a later page, then the grid is exactly the results", () => {
+    for (const change of [{ stage: "dsa" }, { q: "kafka" }, { page: 2 }]) expect(gridPosts(items, { ...emptyFilters, ...change }, "lead")).toEqual(items);
   });
 });
 
@@ -71,7 +69,7 @@ describe("library pagination", () => {
 });
 
 describe("libraryResults (page ships only the first 24 posts)", () => {
-  const post = (index: number): LibraryPost => ({ slug: `p${index}`, title: `Post ${index}`, description: "", tags: index % 2 ? ["java"] : ["sql"], minutes: index, date: `2026-01-${String(100 - index).padStart(3, "0")}` });
+  const post = (index: number): LibraryPost => ({ slug: `p${index}`, title: `Post ${index}`, description: "", tags: index % 2 ? ["java"] : ["sql"], minutes: index, date: `2026-01-${String(100 - index).padStart(3, "0")}`, look: { cover: "all", art: "post" } });
   const all = Array.from({ length: 60 }, (_, index) => post(index));
   const first = applyFilters(all, emptyFilters).slice(0, 24);
 
