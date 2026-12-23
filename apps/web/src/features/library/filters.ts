@@ -1,6 +1,6 @@
 // Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&stage=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
 // Hàm thuần, chạy được cả trên server lẫn trình duyệt.
-import type { PostCardData } from "@/features/posts/components/post-card-view";
+import type { PostCardData } from "@/features/posts/card-data";
 import type { PostLook } from "@/features/posts/post-look";
 
 // Một bài của Thư viện: đủ để lọc và để vẽ card ở trình duyệt (PostCardData), không gửi card dựng sẵn trong RSC.

@@ -1,7 +1,7 @@
 /* Trang Mô phỏng hệ thống (features/simulations/simulator.tsx). Chỉ chuyển động khi người dùng không xin giảm chuyển động. */
 .sim-label {
   paint-order: stroke;
-  stroke: var(--background);
+  stroke: var(--muted);
   stroke-width: 4px;
   stroke-linejoin: round;
 }

@@ -210,7 +210,7 @@ function LoadingFrame({ label }: { label: string }) {
 
 export function LoadError({ text, retry, onRetry }: { text: string; retry: string; onRetry: () => void }) {
   return (
-    <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3">
+    <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-destructive/10 px-4 py-3">
       <p className="text-desc text-destructive">{text}</p>
       <Button variant="outline" size="sm" onClick={onRetry}>
         <RotateCcw />
@@ -223,7 +223,7 @@ export function LoadError({ text, retry, onRetry }: { text: string; retry: strin
 function Examples({ locale, exercise, stacked, className }: { locale: Locale; exercise: Exercise; stacked?: boolean; className?: string }) {
   const text = codeStrings(locale);
   return (
-    <div className={cn("grid gap-px border border-border bg-border", exercise.examples.length > 1 && !stacked && "sm:grid-cols-2", className)} aria-label={text.examplesTitle}>
+    <div className={cn("grid gap-px overflow-clip rounded-2xl border border-border bg-border", exercise.examples.length > 1 && !stacked && "sm:grid-cols-2", className)} aria-label={text.examplesTitle}>
       {exercise.examples.map((example, index) => (
         <div key={index} className="min-w-0 bg-card">
           <p className="border-b border-border px-3 py-1.5 text-label text-muted-foreground">{text.example(index + 1)}</p>
@@ -242,7 +242,7 @@ function EditorWindow({ locale, exercise, bench, editor, className }: { locale: 
   const { busy, source, canRun, execute } = bench;
   const pending = bench.run && !isFinished(bench.run) ? bench.run : null;
   return (
-    <div className={cn("border border-border bg-card", className)}>
+    <div className={cn("overflow-clip rounded-2xl border border-border bg-card shadow-card", className)}>
       <div className="flex h-[2.375rem] items-center gap-3 border-b border-border bg-muted pr-1.5 pl-3.5">
         <span className="flex gap-1.5" aria-hidden="true">
           <span className="size-2.5 rounded-full bg-[#ff5f57]" />
@@ -287,7 +287,7 @@ function EditorWindow({ locale, exercise, bench, editor, className }: { locale: 
       <div aria-live="polite">
         {pending && (
           <div className="border-t border-border">
-            <div className="coderun-progress h-0.5 overflow-hidden bg-muted" aria-hidden="true">
+            <div className="coderun-progress h-0.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
               <span />
             </div>
             <p className="flex items-center gap-2 px-3 py-2.5 text-ui text-muted-foreground">
@@ -396,7 +396,7 @@ export function SolutionPanel({ locale, slug, progress, className }: { locale: L
             <p className="mt-2 flex items-center gap-2 text-meta text-muted-foreground tabular-nums">
               <span className="flex gap-1" aria-hidden="true">
                 {Array.from({ length: need }, (_, index) => (
-                  <span key={index} className={cn("size-2.5 border", index < failed ? "border-primary bg-primary" : "border-border-strong")} />
+                  <span key={index} className={cn("size-2.5 rounded-full border", index < failed ? "border-primary bg-primary" : "border-border-strong")} />
                 ))}
               </span>
               {text.failedSubmits(failed, need)}
@@ -418,7 +418,7 @@ export function SolutionPanel({ locale, slug, progress, className }: { locale: L
           )}
         </div>
       ) : (
-        <div className="mt-3 border border-border bg-card">
+        <div className="mt-3 overflow-clip rounded-2xl border border-border bg-card">
           <div className="flex h-[2.375rem] items-center gap-3 border-b border-border bg-muted px-3.5">
             <span className="flex gap-1.5" aria-hidden="true">
               <span className="size-2.5 rounded-full bg-border-strong" />
@@ -448,7 +448,7 @@ function Results({ locale, result, mode, onLine }: { locale: Locale; result: Gra
   let examples = 0;
   let hidden = 0;
   return (
-    <section className="mt-5 border border-border bg-card" aria-labelledby="code-results">
+    <section className="mt-5 overflow-clip rounded-2xl border border-border bg-card" aria-labelledby="code-results">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-3 py-2.5">
         <h3 id="code-results" className="text-label text-muted-foreground">
           {text.results}
@@ -473,7 +473,7 @@ function Results({ locale, result, mode, onLine }: { locale: Locale; result: Gra
               ))}
             </ul>
           )}
-          <pre className="mt-3 max-h-64 overflow-auto bg-muted px-3 py-2 font-mono text-meta whitespace-pre text-foreground">{result.compileOutput}</pre>
+          <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-meta whitespace-pre text-foreground">{result.compileOutput}</pre>
         </div>
       )}
       {result.compiled && (

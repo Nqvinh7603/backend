@@ -51,7 +51,7 @@ function Intro({ locale, onStart }: { locale: Locale; onStart: () => void }) {
     <div className="mx-auto max-w-[40rem] py-4 sm:py-8">
       <h1 className="text-title-sm text-balance text-foreground sm:text-title">{t.title}</h1>
       <p className="mt-3 text-lead text-pretty text-muted-foreground">{t.lead}</p>
-      <dl aria-label={t.logLabel} className="mt-6 border border-border bg-card px-4 py-3 font-mono text-meta leading-6">
+      <dl aria-label={t.logLabel} className="mt-6 rounded-2xl border border-border bg-card px-4 py-3 font-mono text-meta leading-6">
         {t.log.map(([time, text]) => (
           <div key={time} className="flex gap-4">
             <dt className="shrink-0 tabular-nums text-muted-foreground">{time}</dt>
@@ -130,7 +130,7 @@ function Desk({ locale, shift, onChoose, onNext }: { locale: Locale; shift: Shif
         key={pr.id}
         {...handlers}
         style={offset ? { transform: `translateX(${offset}px)` } : undefined}
-        className={cn("fade-up mt-3 touch-pan-y border bg-card", leaning === "merge" ? "border-success" : leaning === "block" ? "border-destructive" : "border-border")}
+        className={cn("fade-up mt-3 touch-pan-y overflow-clip rounded-2xl border bg-card", leaning === "merge" ? "border-success" : leaning === "block" ? "border-destructive" : "border-border")}
       >
         <div className="p-4">
           <p className="flex justify-between gap-3 text-meta text-muted-foreground">
@@ -178,7 +178,7 @@ function Desk({ locale, shift, onChoose, onNext }: { locale: Locale; shift: Shif
 
 function Key({ children }: { children: string }) {
   return (
-    <kbd aria-hidden className="ml-1 hidden border border-border px-1.5 font-mono text-meta font-normal text-muted-foreground pointer-fine:inline">
+    <kbd aria-hidden className="ml-1 hidden rounded-md border border-border px-1.5 font-mono text-meta font-normal text-muted-foreground pointer-fine:inline">
       {children}
     </kbd>
   );
@@ -189,13 +189,13 @@ function StatusLine({ locale, handled, result }: { locale: Locale; handled: numb
   const t = nightStrings(locale);
   const isDown = result.merged > 0;
   return (
-    <div className={cn("flex items-center gap-3 border bg-card px-4 py-2 font-mono text-meta transition-colors", isDown ? "border-destructive/50" : "border-border")}>
+    <div className={cn("flex items-center gap-3 rounded-2xl border bg-card px-4 py-2 font-mono text-meta transition-colors", isDown ? "border-destructive/50" : "border-border")}>
       <span className="tabular-nums text-foreground">
         <span className="sr-only">{t.clock} </span>
         {shiftClock(handled)}
       </span>
       <span className={cn("flex min-w-0 items-center gap-1.5", isDown ? "text-destructive" : "text-success")}>
-        <span aria-hidden className="size-1.5 shrink-0 bg-current" />
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
         <span className="truncate">{isDown ? t.prodDown(result.merged) : t.prodOk}</span>
       </span>
       <span className="ml-auto shrink-0 text-muted-foreground">
@@ -247,12 +247,12 @@ function Result({ locale, prs, choices, onRestart }: { locale: Locale; prs: Nigh
 
   return (
     <div className="mx-auto max-w-[44rem] space-y-6 py-1 sm:py-4">
-      <section ref={topRef} tabIndex={-1} aria-label={t.title} className="fade-up border border-border bg-card p-5 outline-none sm:p-8">
+      <section ref={topRef} tabIndex={-1} aria-label={t.title} className="fade-up rounded-2xl border border-border bg-card p-5 outline-none sm:p-8">
         <ShiftSummary locale={locale} result={result} />
         <ShareRow locale={locale} result={result} onRestart={onRestart} />
       </section>
 
-      <section aria-labelledby="night-missed" className="border border-border bg-card">
+      <section aria-labelledby="night-missed" className="overflow-clip rounded-2xl border border-border bg-card">
         <h2 id="night-missed" className="p-5 text-subhead text-foreground sm:px-8 sm:pt-7">
           {t.missedTitle}
         </h2>
@@ -278,7 +278,7 @@ function Result({ locale, prs, choices, onRestart }: { locale: Locale; prs: Nigh
         )}
       </section>
 
-      <section className="border border-border bg-card p-5 sm:p-8">
+      <section className="rounded-2xl border border-border bg-card p-5 sm:p-8">
         <h2 className="text-subhead text-foreground">{t.ctaTitle}</h2>
         <p className="mt-1 max-w-prose text-body text-pretty text-muted-foreground">{t.ctaBody}</p>
         <Button asChild size="lg" className="mt-4 max-sm:w-full">

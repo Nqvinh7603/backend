@@ -53,7 +53,7 @@ export function FormDialog({ locale, title, description, submitLabel, isDestruct
           <div className="scrollbar-clean flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
             {children}
             {error && (
-              <p role="alert" className="bg-destructive/10 px-4 py-3 text-ui text-destructive">
+              <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-ui text-destructive">
                 {error}
               </p>
             )}

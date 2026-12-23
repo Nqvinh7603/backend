@@ -38,7 +38,7 @@ export default async function IdePage({ params }: PageProps<"/[lang]/me/ide">) {
   return (
     <PageBody className="max-w-[48rem]">
       <PageHeader title={text.title} lead={text.lead} />
-      <ol className="mb-8 grid gap-2 text-ui text-foreground">
+      <ol className="mt-6 mb-8 grid gap-2 text-ui text-foreground">
         {text.steps.map((step, index) => (
           <li key={step} className="flex gap-2">
             <span className="font-semibold text-primary tabular-nums">{index + 1}.</span>

@@ -5,8 +5,9 @@ import { AI_ANSWERS_PER_DAY } from "@/features/pro/limits";
 import { localePath, type Locale } from "@/lib/i18n";
 import { GradeDiff } from "@/features/ai-interview/grade-diff";
 import { aiInterviewStrings } from "@/features/ai-interview/strings";
-import { SystemLocator } from "@/features/system-map/locator";
-import { partsOfTopics } from "@/features/system-map/topology";
+import { artOfGroup, coverOfGroup } from "@/features/interview/group-cover";
+import { TopicTile } from "@/features/interview/topic-tile";
+import "@/features/interview/hub.css";
 import { tryGradingHref } from "./hero";
 import { todayStrings } from "./strings";
 import { TRY_PATH, tryStrings } from "@/features/projects/try-strings";
@@ -37,12 +38,12 @@ export function GradeSheet({ locale }: { locale: Locale }) {
   const text = todayStrings(locale).sheet;
   const labels = aiInterviewStrings(locale);
   return (
-    <figure aria-label={text.label} className="sheet-in m-0 min-w-0 border border-border bg-background">
-      <figcaption className="flex h-10 items-center justify-between gap-3 border-b border-border px-4 font-mono text-meta whitespace-nowrap text-muted-foreground">
+    <figure aria-label={text.label} className="sheet-in m-0 min-w-0 overflow-clip rounded-3xl border border-border bg-card shadow-card">
+      <figcaption className="flex h-10 items-center justify-between gap-3 border-b border-border bg-muted px-5 font-mono text-meta whitespace-nowrap text-muted-foreground">
         <span className="truncate">{text.where}</span>
         <span>{text.quota(AI_ANSWERS_PER_DAY.free)}</span>
       </figcaption>
-      <div className="grid gap-4 p-4 sm:p-5">
+      <div className="grid gap-4 p-5 sm:p-6">
         <p className="text-item text-pretty text-foreground">{text.question}</p>
         <p className="border-l-2 border-border-strong pl-3 text-desc text-pretty text-muted-foreground">{text.answer}</p>
         <p className="flex items-baseline gap-2">
@@ -94,7 +95,7 @@ export function MoreWays({ locale, notebookFrom }: { locale: Locale; notebookFro
     <section className="mt-16" aria-labelledby="home-ways">
       <SectionHead id="home-ways" title={waysTitle} />
       {/* Làm được ngay không cần tài khoản (/projects/try/): đứng đầu và có nút. */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border border-border bg-card p-5">
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-border bg-card p-5 shadow-card">
         <FileCode2 className="size-5 shrink-0 text-primary max-sm:hidden" strokeWidth={1.75} aria-hidden="true" />
         <div className="min-w-0 flex-1 basis-64">
           <h3 className="text-item text-foreground">{tryStrings(locale).homeTitle}</h3>
@@ -104,10 +105,10 @@ export function MoreWays({ locale, notebookFrom }: { locale: Locale; notebookFro
           <Link href={localePath(locale, TRY_PATH)}>{tryStrings(locale).homeLink}</Link>
         </Button>
       </div>
-      <ul className="grid grid-cols-1 border-x border-b border-border bg-card max-lg:divide-y max-lg:divide-border lg:grid-cols-5 lg:divide-x lg:divide-border">
+      <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[75rem]:grid-cols-5">
         {items.map((item) => (
           <li key={item.href} className="min-w-0">
-            <Link href={localePath(locale, item.href)} className="group flex h-full min-h-14 flex-col justify-center px-5 py-3 transition-colors hover:bg-item-hover lg:justify-start lg:py-4">
+            <Link href={localePath(locale, item.href)} className="lift group flex h-full min-h-14 flex-col rounded-2xl border border-border bg-card px-5 py-4">
               <span className="text-ui font-semibold text-foreground group-hover:text-primary">{item.parts[0]}</span>
               <span className="mt-0.5 text-desc text-pretty text-muted-foreground">
                 {item.parts[1]}
@@ -123,21 +124,16 @@ export function MoreWays({ locale, notebookFrom }: { locale: Locale; notebookFro
 
 export type HomeGroup = { id: string; title: string; questionCount: number; href: string; topics: readonly { id: string; title: string }[] };
 
-// Mục lục chủ đề: một bảng kẻ tóc liền nhau, mỗi ô là một vùng của hệ thống (ký hiệu tô đúng khối), tên, các chủ đề con và số câu.
+// Mục lục chủ đề: cùng ô với trang Phỏng vấn (TopicTile): tên, vài chủ đề bên trong, số câu và logo thật.
 export function TopicIndex({ locale, groups }: { locale: Locale; groups: HomeGroup[] }) {
   const text = todayStrings(locale);
   return (
-    <section className="mt-16" aria-labelledby="home-topics">
+    <section className="ps mt-16" aria-labelledby="home-topics">
       <SectionHead id="home-topics" title={text.topicsTitle} link={{ href: localePath(locale, "/interview/"), label: text.topicsAll(groups.length) }} />
-      <ul className="mt-4 grid grid-cols-1 border-t border-l border-border bg-card sm:grid-cols-2 min-[75rem]:grid-cols-4">
+      <ul className="hub-tiles mt-4">
         {groups.map((group) => (
-          <li key={group.id} className="min-w-0 border-r border-b border-border">
-            <Link href={group.href} className="group grid h-full grid-cols-[minmax(0,1fr)_auto] content-start gap-x-4 p-4 sm:p-5 transition-colors hover:bg-item-hover">
-              <span className="text-item text-foreground group-hover:text-primary">{group.title}</span>
-              <SystemLocator parts={partsOfTopics(group.topics.map((topic) => topic.id))} />
-              <span className="mt-1 text-meta text-muted-foreground tabular-nums">{text.questionCount(group.questionCount)}</span>
-              {group.topics.length > 1 && <span className="col-span-2 mt-2 text-desc text-pretty text-muted-foreground max-sm:hidden">{group.topics.map((topic) => topic.title).join(", ")}</span>}
-            </Link>
+          <li key={group.id} className="min-w-0">
+            <TopicTile href={group.href} cover={coverOfGroup(group.id)} art={artOfGroup(group.id)} title={group.title} note={group.topics.length > 1 ? group.topics.map((topic) => topic.title).join(", ") : undefined} count={group.questionCount} unit={text.questionUnit} className="hub-tile" />
           </li>
         ))}
       </ul>

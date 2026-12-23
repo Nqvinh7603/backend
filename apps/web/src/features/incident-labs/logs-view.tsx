@@ -98,11 +98,11 @@ export function LogsView({ entries, metrics, t }: { entries: LogEntry[]; metrics
     setRange("all");
   }
 
-  const control = "h-9 border border-border-strong bg-background px-2 text-ui text-foreground focus-visible:outline-2 focus-visible:outline-ring";
+  const control = "h-9 rounded-lg border border-border-strong bg-card px-2 text-ui text-foreground focus-visible:outline-2 focus-visible:outline-ring";
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div role="group" aria-label={t.levelsLabel} className="flex">
+        <div role="group" aria-label={t.levelsLabel} className="flex flex-wrap gap-1">
           {LOG_LEVELS.map((level) => {
             const isOn = levels.has(level);
             return (
@@ -112,8 +112,8 @@ export function LogsView({ entries, metrics, t }: { entries: LogEntry[]; metrics
                 aria-pressed={isOn}
                 onClick={() => toggleLevel(level)}
                 className={cn(
-                  "-ml-px inline-flex h-9 cursor-pointer items-center gap-1.5 border border-border-strong px-2.5 font-mono text-meta font-medium transition-colors first:ml-0 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none",
-                  isOn ? "bg-primary-light text-foreground" : "bg-background text-muted-foreground line-through decoration-1 hover:bg-item-hover",
+                  "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 font-mono text-meta font-medium transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none",
+                  isOn ? "bg-primary-light text-foreground" : "bg-card text-muted-foreground line-through decoration-1 hover:bg-item-hover",
                 )}
               >
                 <span className={cn("font-semibold", isOn && LEVEL_TONE[level])}>{t.levelLabel[level]}</span>
@@ -126,7 +126,7 @@ export function LogsView({ entries, metrics, t }: { entries: LogEntry[]; metrics
         <SearchInput value={query} onValueChange={setQuery} onClear={() => setQuery("")} clearLabel={t.clearSearch} placeholder={t.searchPlaceholder} aria-label={t.search} className="w-full min-w-[12rem] flex-1 sm:w-auto" inputClassName="h-9" />
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div role="radiogroup" aria-label={t.range} className="flex">
+        <div role="radiogroup" aria-label={t.range} className="flex flex-wrap gap-1">
           {(["all", "incident", "custom"] as const).map((value) => (
             <button
               key={value}
@@ -135,8 +135,8 @@ export function LogsView({ entries, metrics, t }: { entries: LogEntry[]; metrics
               aria-checked={range === value}
               onClick={() => setRange(value)}
               className={cn(
-                "-ml-px inline-flex h-9 cursor-pointer items-center border border-border-strong px-3 text-ui transition-colors first:ml-0 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none",
-                range === value ? "bg-primary-light font-semibold text-foreground" : "bg-background text-muted-foreground hover:bg-item-hover",
+                "inline-flex h-9 cursor-pointer items-center rounded-lg border border-border px-3 text-ui transition-colors focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none",
+                range === value ? "border-primary bg-primary-light font-semibold text-primary" : "bg-card text-muted-foreground hover:bg-item-hover",
               )}
             >
               {value === "all" ? t.rangeAll : value === "incident" ? t.rangeIncident : t.rangeCustom}
@@ -165,7 +165,7 @@ export function LogsView({ entries, metrics, t }: { entries: LogEntry[]; metrics
         </span>
       </div>
 
-      <div className="mt-3 border border-border bg-card">
+      <div className="mt-3 overflow-clip rounded-2xl border border-border bg-card">
         <div ref={scroller} onScroll={(event) => setView({ top: event.currentTarget.scrollTop, height: event.currentTarget.clientHeight })} className="incident-log-scroll h-[min(68dvh,640px)] overflow-y-auto" role="list" aria-label={t.tabs.logs}>
           {shown.length === 0 ? (
             <div className="flex h-full flex-col items-start justify-center gap-3 px-4">

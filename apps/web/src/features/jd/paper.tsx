@@ -23,7 +23,7 @@ type Props = {
   onClear: () => void;
 };
 
-// Tờ JD: thứ sáng duy nhất trên sân khấu. Ô dán và bản đã tô cùng khung, cùng cỡ chữ, nên dán xong chữ đứng yên và nét bút chạy lên.
+// Tờ JD: thẻ trắng lớn nhất ở đầu trang. Ô dán và bản đã tô cùng khung, cùng cỡ chữ, nên dán xong chữ đứng yên và nét bút chạy lên.
 export function JdPaper({ t, text, reading, active, chosen, problem, onChange, onRead, onEdit, onClear }: Props) {
   if (reading) {
     return (

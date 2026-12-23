@@ -136,12 +136,12 @@ function QuestionFace({ locale, areas, position, way, item, isFlipped, onFlip, o
             {isFlipped && <AnswerPoints locale={locale} answer={answer} isPro={card.access === "pro"} />}
           </div>
           <div className="mh-grade">
-            <Button type="button" variant="outline" size="lg" data-focus="back" className="mh-forgot press" onClick={() => onGrade(false)}>
+            <Button type="button" variant="outline" size="lg" data-focus="back" className="press" onClick={() => onGrade(false)}>
               <RotateCcw />
               {text.forgot}
               <kbd className="mh-kbd">1</kbd>
             </Button>
-            <Button type="button" size="lg" className="mh-known press" onClick={() => onGrade(true)}>
+            <Button type="button" size="lg" className="press" onClick={() => onGrade(true)}>
               <Check />
               {text.known}
               <kbd className="mh-kbd">2</kbd>

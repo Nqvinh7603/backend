@@ -21,7 +21,7 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
   const start = continueChapter(chapters);
   return (
     <PageBody>
-      <HubBand labelledBy="course-title" panel={<WalletDemo locale={locale} />}>
+      <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<WalletDemo locale={locale} />}>
         <div className="my-auto">
           <BandTitle id="course-title" title={t.title} lead={t.lead} />
           {t.vietnameseOnly && <p className="mt-3 text-ui font-medium text-foreground">{t.vietnameseOnly}</p>}
@@ -51,7 +51,7 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
               {t.chapters.title}
             </h2>
             <p className="mt-1 text-ui text-muted-foreground">{chapters.length ? t.chapters.lead(chapters.length, course.plannedChapters) : t.chapters.empty}</p>
-            <ol className="mt-4 border-t border-border">
+            <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
               {chapters.map((chapter) => (
                 <ChapterRow key={chapter.number} chapter={chapter} href={localePath(locale, coursePath(course.slug, chapter.number))} t={t.chapters} />
               ))}
@@ -61,13 +61,13 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
             <h2 id="how" className="text-heading text-foreground">
               {t.how.title}
             </h2>
-            <ol className="mt-4 grid gap-6 sm:grid-cols-3">
+            <ol className="mt-4 grid gap-3 sm:grid-cols-3">
               {t.how.steps.map((step, index) => (
-                <li key={step.title} className="min-w-0 border-t-2 border-primary pt-3">
-                  <h3 className="text-item text-foreground">
-                    <span className="mr-2 text-primary tabular-nums">{index + 1}</span>
-                    {step.title}
-                  </h3>
+                <li key={step.title} className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card">
+                  <span className="grid size-8 place-items-center rounded-lg bg-primary-light text-ui font-semibold text-primary tabular-nums" aria-hidden="true">
+                    {index + 1}
+                  </span>
+                  <h3 className="mt-3 text-item text-foreground">{step.title}</h3>
                   <p className="mt-1 text-ui text-pretty text-muted-foreground">{step.body}</p>
                 </li>
               ))}
@@ -76,7 +76,7 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
           </section>
         </div>
         <aside aria-label={t.buy.title} className="order-first min-w-0 lg:order-none">
-          <div className="border border-border bg-card p-5 lg:sticky lg:top-20">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
             <BuyPanel locale={locale} course={course} />
           </div>
         </aside>
@@ -88,8 +88,8 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
 function ChapterRow({ chapter, href, t }: { chapter: ChapterInfo; href: string; t: ReturnType<typeof courseStrings>["chapters"] }) {
   const note = !chapter.published ? t.draft : chapter.done ? t.done : chapter.free ? t.free : null;
   return (
-    <li className="border-b border-border">
-      <Link href={href} prefetch={false} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-4 outline-none transition-colors hover:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:px-3">
+    <li>
+      <Link href={href} prefetch={false} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-4 outline-none transition-colors hover:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:px-5">
         <span className={cn("text-item tabular-nums", chapter.done ? "text-success" : "text-primary")}>{chapter.number}</span>
         <span className="min-w-0">
           <span className="block text-item text-foreground wrap-anywhere group-hover:text-primary">{chapter.title}</span>

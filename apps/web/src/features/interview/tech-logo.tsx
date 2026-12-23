@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 // Logo thật của công nghệ, một logo lớn cho mỗi chủ đề. File vẽ sẵn ở public/icons/logos (scripts/build-group-logos.mjs đọc bảng này).
-// Phiến trắng phía sau chỉ hiện trên nền tối và trên sân khấu navy (tile-surface.css), vì vài logo màu đen hoặc xanh sẫm.
+// Phiến trắng bo góc phía sau chỉ hiện trên nền tối (tile-surface.css), vì vài logo màu đen hoặc xanh sẫm.
 // Chủ đề không gắn với công nghệ nào (OOP, thuật toán, đa luồng) không có ở đây: chúng dùng hình vẽ màu thương hiệu.
 export const TECH_LOGOS = {
   java: "java",
@@ -44,13 +44,22 @@ const COLORS: Record<TechArtId, string> = {
   queue: "#f26a1b",
   memory: "#c6302b",
 };
-export const techStyle = (art: string) => ({ "--tech": isTechArt(art) ? COLORS[art] : "#1e40af" }) as CSSProperties;
+export const techStyle = (art: string) => ({ "--tech": isTechArt(art) ? COLORS[art] : "#1d4ed8" }) as CSSProperties;
+
+// Chỉ có logo, cho ô vuông nhỏ.
+export function TechMark({ art, className }: { art: TechArtId; className?: string }) {
+  return (
+    <svg viewBox="0 0 102 102" className={className} aria-hidden="true" focusable="false">
+      <image href={`/icons/logos/${TECH_LOGOS[art]}.svg`} width="102" height="102" />
+    </svg>
+  );
+}
 
 // Khung 200×160, đáy nằm trên y = 150 như mọi hình khác.
 export function TechLogo({ art, className }: { art: TechArtId; className?: string }) {
   return (
     <svg viewBox="0 0 200 160" className={className} aria-hidden="true" focusable="false">
-      <rect x="62" y="20" width="130" height="130" className="tech-plate" />
+      <rect x="62" y="20" width="130" height="130" rx="30" className="tech-plate" />
       <image href={`/icons/logos/${TECH_LOGOS[art]}.svg`} x="76" y="34" width="102" height="102" />
     </svg>
   );

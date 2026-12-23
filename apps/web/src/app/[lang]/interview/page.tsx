@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageStage, StageBody, StagePage } from "@/components/page-stage";
-import { HubLead } from "@/features/interview/hub-parts";
+import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
+import { HubNext } from "@/features/interview/hub-parts";
 import { InterviewTabs } from "@/features/interview/interview-header";
 import { questionTotal } from "@/features/interview/deck";
 import { freeQuestionCount, getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
-import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
+import { TopicGrid, TopicGridView, TopicSearch, TopicSearchView } from "@/features/interview/topic-grid";
 import { TryCard } from "@/features/interview/try-card";
 import { getTryQuestions } from "@/features/interview/server/try-questions";
 import { getQuickTest } from "@/features/level-test/server/quick";
@@ -19,8 +19,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
   return isLocale(lang) ? { title: interviewStrings(lang).hub.title, description: interviewStrings(lang).hub.lead } : {};
 }
 
-// Phỏng vấn, tầng 1 (23/12/2026): sân khấu navy với tổng số câu, câu tiếp theo và một câu trắc nghiệm lớn trả lời được ngay; hàng chế độ;
-// rồi tám ô chủ đề đặc màu (groups.ts) có ô tìm.
+// Phỏng vấn, tầng 1 (23/12/2026, chủ dự án: "khó dùng hơn javabuilder"): việc chính là chọn chủ đề, nên tám ô chủ đề nằm ngay màn đầu.
+// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: Dán JD, rồi một câu trắc nghiệm trả lời được ngay.
 export default async function InterviewPage({ params }: PageProps<"/[lang]/interview">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -33,26 +33,31 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   // Câu miễn phí đầu tiên theo thứ tự học, Junior trước.
   const rank = { junior: 0, mid: 1, senior: 2 } as const;
   const first = deck.filter((card) => card.access === "free").sort((a, b) => rank[a.level] - rank[b.level])[0];
-  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
+  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, note: (members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title).join(", "), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
 
   const gridProps = {
     locale: lang,
     topics,
-    title: text.groupsTitle(groups.length),
-    labels: { search: text.search, clear: text.clearSearch, results: text.results, questions: text.questionsLabel, noTopic: text.noTopic, matching: text.matchingQuestions, learned: text.topicStats.learned, levels: { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior } },
+    labels: { clear: text.clearSearch, results: text.results, questions: text.questionsLabel, noTopic: text.noTopic, matching: text.matchingQuestions, learned: text.topicStats.learned, levels: { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior } },
   };
+
+  const searchLabels = { search: text.search, clear: text.clearSearch };
 
   return (
     <StagePage>
-      <PageStage labelledBy="interview-title" className="hub-stage" aside={tryQuestions.length > 0 && <TryCard locale={lang} questions={tryQuestions} />}>
-        <HubLead locale={lang} title={text.title} lead={text.intro(groups.length, free)} total={total} first={first && { title: first.title, href: first.href }} />
+      <PageStage labelledBy="interview-title" className="hub-stage" aside={<HubNext locale={lang} total={total} first={first && { title: first.title, href: first.href }} />}>
+        <StageTitle id="interview-title" title={text.title} lead={text.intro(total, groups.length, free)} />
+        <Suspense fallback={<TopicSearchView labels={searchLabels} />}>
+          <TopicSearch labels={searchLabels} />
+        </Suspense>
       </PageStage>
-      <StageBody>
+      <StageBody className="hub-body">
         <InterviewTabs locale={lang} active="topics" />
-        <JdRow locale={lang} className="mt-6" />
         <Suspense fallback={<TopicGridView {...gridProps} />}>
           <TopicGrid {...gridProps} />
         </Suspense>
+        <JdRow locale={lang} className="mt-6" />
+        {tryQuestions.length > 0 && <TryCard locale={lang} questions={tryQuestions} />}
       </StageBody>
     </StagePage>
   );

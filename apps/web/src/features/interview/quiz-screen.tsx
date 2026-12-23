@@ -169,7 +169,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   };
 
   return (
-    <div ref={topRef} className="mt-8 scroll-mt-24">
+    <div ref={topRef} className="mt-8 min-h-[calc(100dvh-14rem)] scroll-mt-24">
       <div className="flex flex-col gap-3 sm:flex-row">
         <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
@@ -278,7 +278,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                             data-fresh={freshId === card.id || undefined}
                             data-result={picked ? (isAnswer ? "right" : isPick ? "wrong" : undefined) : undefined}
                             className={cn(
-                              "answer flex w-full items-start gap-3 border px-4 py-3 text-left text-body transition-colors",
+                              "answer flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-body transition-colors",
                               !picked && "border-border-strong bg-card hover:border-primary hover:bg-primary/5",
                               picked && isAnswer && "border-success text-foreground",
                               picked && isPick && !isAnswer && "border-destructive bg-destructive/10 text-foreground",
@@ -287,7 +287,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                           >
                             <span
                               className={cn(
-                                "answer-key flex size-6 shrink-0 items-center justify-center border text-meta font-semibold",
+                                "answer-key flex size-6 shrink-0 items-center justify-center rounded-md border text-meta font-semibold",
                                 picked && isAnswer ? "border-success bg-success text-white" : picked && isPick ? "border-destructive bg-destructive text-white" : "border-border-strong text-muted-foreground",
                               )}
                               aria-hidden

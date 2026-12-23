@@ -54,7 +54,7 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
   if (isLoading) return <ScreenSkeleton label={t.loading} />;
   if (!user) {
     return (
-      <div className="mt-8 flex flex-wrap items-center gap-3 border border-border bg-card p-5">
+      <div className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card p-5">
         <p className="text-ui text-foreground">{t.signIn}</p>
         <Button asChild>
           <Link href={`${localePath(locale, "/login/")}?next=${encodeURIComponent(localePath(locale, "/interview/ai/"))}`}>{t.signInAction}</Link>
@@ -131,7 +131,7 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
 
       {!session && !status && !error && <ScreenSkeleton label={t.loading} bare />}
       {!session && status && (
-        <section className="grid gap-4 border border-border bg-card p-5">
+        <section className="grid gap-4 rounded-2xl border border-border bg-card p-5">
           <div className="flex flex-wrap gap-4">
             <div className="grid w-full gap-1 sm:w-auto">
               <label htmlFor="ai-interview-level" className="text-meta text-muted-foreground">
@@ -159,7 +159,7 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
       {history.length > 0 && (
         <section className="grid gap-2">
           <h2 className="text-ui font-semibold text-foreground">{t.history}</h2>
-          <ul className="grid border border-border bg-card">
+          <ul className="grid overflow-clip rounded-2xl border border-border bg-card">
             {history.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 last:border-b-0">
                 <span className="text-ui text-foreground">
@@ -190,7 +190,7 @@ function Notice({ children }: { children: React.ReactNode }) {
 
 function Upsell({ locale, t, tier }: { locale: Locale; t: AiInterviewStrings; tier: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border border-primary/40 bg-card p-4">
+    <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/40 bg-card p-4">
       <p className="text-ui text-foreground">{tier === "FREE" ? t.upsellFree : t.upsellPro}</p>
       <Button asChild size="sm">
         <Link href={`${localePath(locale, "/pro/")}?ref=ai-interview`}>{t.upsellAction}</Link>
@@ -215,7 +215,7 @@ function SessionView({ locale, t, session, tier, maxChars, onItem, onError, onFi
           <p className="whitespace-pre-wrap border-l-2 border-border pl-3 text-ui text-muted-foreground">{item.answer}</p>
           <GradeView t={t} grade={item.grade} />
           {item.grade.followUp && (
-            <div className="grid gap-3 border border-border bg-card p-4">
+            <div className="grid gap-3 rounded-2xl border border-border bg-card p-4">
               <p className="text-ui font-semibold text-foreground">
                 {t.followUp}: <span className="font-normal">{item.grade.followUp}</span>
               </p>
@@ -290,7 +290,7 @@ export function GradeView({ t, grade, compact }: { t: AiInterviewStrings; grade:
       <GradeDiff covered={grade.covered} missing={grade.missing} labels={{ covered: t.covered, missing: t.missing }} animate={!compact} />
       <List title={t.mistakes} items={grade.mistakes} />
       {grade.betterAnswer && (
-        <div className={cn("grid gap-1", !compact && "border border-border bg-card p-4")}>
+        <div className={cn("grid gap-1", !compact && "rounded-2xl border border-border bg-card p-4")}>
           <p className="text-meta font-semibold text-muted-foreground">{t.better}</p>
           <p className="whitespace-pre-wrap text-ui text-foreground">{grade.betterAnswer}</p>
         </div>
@@ -318,7 +318,7 @@ function Summary({ locale, t, session, topics, onNew }: { locale: Locale; t: AiI
   const average = graded.length ? (graded.reduce((sum, item) => sum + (item.grade?.score ?? 0), 0) / graded.length).toFixed(1) : "0";
   const weak = weakestTopics(session.items);
   return (
-    <section className="grid gap-4 border border-border bg-card p-5" aria-label={t.summary}>
+    <section className="grid gap-4 rounded-2xl border border-border bg-card p-5" aria-label={t.summary}>
       <h2 className="text-subhead text-foreground">{t.summary}</h2>
       <p className="text-ui font-semibold text-foreground">{t.average(average)}</p>
       <ul className="grid gap-1">
@@ -364,7 +364,7 @@ function ScreenSkeleton({ label, bare }: { label: string; bare?: boolean }) {
   const body = (
     <>
       <Skeleton className="h-5 w-56" />
-      <div className="grid gap-4 border border-border bg-card p-5">
+      <div className="grid gap-4 rounded-2xl border border-border bg-card p-5">
         <div className="flex flex-wrap gap-4">
           <Skeleton className="h-14 w-40" />
           <Skeleton className="h-14 w-48" />
@@ -374,7 +374,7 @@ function ScreenSkeleton({ label, bare }: { label: string; bare?: boolean }) {
       </div>
       <div className="grid gap-2">
         <Skeleton className="h-5 w-24" />
-        <div className="grid border border-border bg-card">
+        <div className="grid overflow-clip rounded-2xl border border-border bg-card">
           {[0, 1].map((row) => (
             <div key={row} className="flex items-center justify-between gap-2 border-b border-border px-4 py-3 last:border-b-0">
               <Skeleton className="h-4 w-2/3" />

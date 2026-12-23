@@ -98,15 +98,15 @@ export function FocusReader({
           </div>
           <div className="hidden items-center gap-3 sm:flex">
             <span className="text-ui font-medium text-foreground tabular-nums">{text.counter(index + 1, items.length)}</span>
-            <div role="progressbar" aria-label={text.learnedOf(learned, items.length)} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={learned} title={text.learnedOf(learned, items.length)} className="h-0.5 w-30 bg-border">
-              <div className="h-full bg-primary transition-[width]" style={{ width: `${items.length ? (learned / items.length) * 100 : 0}%` }} />
+            <div role="progressbar" aria-label={text.learnedOf(learned, items.length)} aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={learned} title={text.learnedOf(learned, items.length)} className="h-1.5 w-30 overflow-hidden rounded-full bg-border">
+              <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${items.length ? (learned / items.length) * 100 : 0}%` }} />
             </div>
           </div>
           <div className="flex items-center justify-end gap-1.5">
             <Button variant="ghost" size="sm" onClick={() => setListOpen(true)} aria-haspopup="dialog" aria-keyshortcuts="/" title={text.keys} className="text-muted-foreground hover:text-foreground max-sm:size-9 max-sm:px-0">
               <ListOrdered className="size-4" />
               <span className="max-sm:sr-only">{text.openList}</span>
-              <kbd className="ml-1 hidden border border-border px-1.5 font-sans text-meta font-medium text-muted-foreground sm:inline">/</kbd>
+              <kbd className="ml-1 hidden rounded-sm border border-border px-1.5 font-sans text-meta font-medium text-muted-foreground sm:inline">/</kbd>
             </Button>
             <div className="hidden items-center gap-1.5 sm:flex">
               <NavButton link={prev} label={text.prev} rel="prev">

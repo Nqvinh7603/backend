@@ -10,7 +10,7 @@ import type { Deck } from "./deck";
 
 type Props = { locale: Locale; store: Store; now: number; isKnown: boolean };
 
-// Bên trái sân khấu: một con số thật lớn (câu còn phải ôn, hay số câu đã làm hôm nay), một câu nói, rồi bảy ngày qua.
+// Bên trái đầu trang: số lớn (câu còn phải ôn, hay số câu đã làm hôm nay), một câu nói, rồi thẻ bảy ngày qua kèm chuỗi ngày.
 export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck: Deck | null }) {
   const strings = todayCardStrings(locale);
   const text = strings.deck;
@@ -39,15 +39,16 @@ export function TodayLead({ locale, deck, store, now, isKnown }: Props & { deck:
       </p>
       </div>
       <div className="mh-week-row">
-        <Week locale={locale} store={store} now={now} isKnown={isKnown} />
-        <span className="min-h-8">
+        <div className="mh-week-head">
+          <span aria-hidden="true">{text.week}</span>
           {days > 0 && (
             <Link href={localePath(locale, "/me/")} className="mh-streak">
               <Flame className="size-5" aria-hidden="true" />
               {strings.streak(days)}
             </Link>
           )}
-        </span>
+        </div>
+        <Week locale={locale} store={store} now={now} isKnown={isKnown} />
       </div>
     </div>
   );

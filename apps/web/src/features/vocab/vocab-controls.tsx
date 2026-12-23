@@ -74,9 +74,9 @@ export function VocabSkeleton({ label, rows = 8 }: { label: string; rows?: numbe
       <div className="flex h-[37px] items-center border-b border-border">
         <Skeleton className="h-4 w-28" />
       </div>
-      <ul className="divide-y divide-border border-b border-border" aria-hidden="true">
+      <ul className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card" aria-hidden="true">
         {Array.from({ length: rows }, (_, index) => (
-          <li key={index} className="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+          <li key={index} className="grid gap-x-6 gap-y-2 px-4 py-4 sm:px-5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
             <Skeleton className="h-5 w-32" />
             <div className="flex flex-col gap-2">
               <Skeleton className="h-5 w-4/5" />
@@ -91,7 +91,7 @@ export function VocabSkeleton({ label, rows = 8 }: { label: string; rows?: numbe
 
 export function VocabError({ text, onRetry }: { text: VocabStrings; onRetry: () => void }) {
   return (
-    <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-y border-border py-5">
+    <div role="alert" className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card p-5">
       <p className="text-ui text-muted-foreground">{text.loadError}</p>
       <Button variant="outline" size="sm" onClick={onRetry}>
         <RotateCw />
@@ -103,7 +103,7 @@ export function VocabError({ text, onRetry }: { text: VocabStrings; onRetry: () 
 
 export function VocabEmpty({ message, text, onClear }: { message: string; text: VocabStrings; onClear?: () => void }) {
   return (
-    <div className="flex flex-col items-start gap-4 border-b border-border py-8">
+    <div className="mt-4 flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-6">
       <p className="text-ui text-muted-foreground">{message}</p>
       {onClear && (
         <Button variant="outline" size="sm" onClick={onClear}>

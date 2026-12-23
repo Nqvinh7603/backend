@@ -30,7 +30,7 @@ export function MyContributions({ locale }: { locale: Locale }) {
 
   const date = new Intl.DateTimeFormat(intlLocale(locale), { day: "2-digit", month: "2-digit", year: "numeric" });
 
-  if (hasError) return <p className="bg-destructive/10 px-3 py-2.5 text-ui text-destructive">{text.loadError}</p>;
+  if (hasError) return <p className="rounded-lg bg-destructive/10 px-3 py-2.5 text-ui text-destructive">{text.loadError}</p>;
   if (!items) return <div className="h-40 animate-pulse bg-muted" aria-busy="true" />;
   if (!items.length)
     return (

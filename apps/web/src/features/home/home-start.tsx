@@ -19,13 +19,17 @@ export function HomeHeroActions({ locale, hasQuick }: { locale: Locale; hasQuick
       <ByAudience
         guest={
           <>
-            <Button asChild size="lg" variant="cta" className="h-11 px-5">
-              <Link href={hasQuick ? quickTestPath(locale) : localePath(locale, "/level-test/")}>{hasQuick ? text.quickTest : text.levelTest}</Link>
-            </Button>
-            {hasQuick && <p className="quick-note mt-2 text-desc text-muted-foreground">{text.quickTestNote}</p>}
-            <Link href={localePath(locale, JD_PATH)} prefetch={false} className={`${link} ai-link mt-1`}>
-              {jdPitch(locale).hero}
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg" variant="cta" className="h-12 px-5">
+                <Link href={hasQuick ? quickTestPath(locale) : localePath(locale, "/level-test/")}>{hasQuick ? text.quickTest : text.levelTest}</Link>
+              </Button>
+              <Button asChild size="lg" variant="outline" className="h-12 px-5">
+                <Link href={localePath(locale, JD_PATH)} prefetch={false}>
+                  {jdPitch(locale).heroButton}
+                </Link>
+              </Button>
+            </div>
+            {hasQuick && <p className="quick-note mt-3 text-desc text-muted-foreground">{text.quickTestNote}</p>}
           </>
         }
         member={

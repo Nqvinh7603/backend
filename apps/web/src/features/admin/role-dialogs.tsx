@@ -169,7 +169,7 @@ export function RoleDialog({ locale, actor, role, roles, permissions, onClose, o
             </fieldset>
 
             {serverError && (
-              <p role="alert" className="bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
                 {serverError}
               </p>
             )}
@@ -228,9 +228,9 @@ export function DeleteRoleDialog({ locale, role, onClose, onDeleted }: { locale:
             <DialogDescription className="text-sm/6">
               <span className="font-medium text-foreground">{label}</span> ({role.key}) {t.deleteBody}
             </DialogDescription>
-            {hasMembers && <p className="mt-3 bg-warning-bg px-3 py-2 text-sm/6 text-foreground">{t.deleteMembers(role.members)}</p>}
+            {hasMembers && <p className="mt-3 rounded-lg bg-warning-bg px-3 py-2 text-sm/6 text-foreground">{t.deleteMembers(role.members)}</p>}
             {error && (
-              <p role="alert" className="mt-3 bg-destructive/10 px-3 py-2 text-sm/6 text-destructive">
+              <p role="alert" className="mt-3 rounded-lg bg-destructive/10 px-3 py-2 text-sm/6 text-destructive">
                 {error}
               </p>
             )}

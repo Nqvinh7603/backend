@@ -61,8 +61,8 @@ export function QuestionList({ locale, items, subtopics = [], current, topic, on
                 {onlyNew && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-auto min-w-44 rounded-none border border-border p-1">
-              <DropdownMenuCheckboxItem checked={onlyNew} onCheckedChange={(value) => setOnlyNew(value === true)} className="rounded-none py-1.5 text-ui">
+            <DropdownMenuContent align="end" className="w-auto min-w-44 border border-border p-1">
+              <DropdownMenuCheckboxItem checked={onlyNew} onCheckedChange={(value) => setOnlyNew(value === true)} className="py-1.5 text-ui">
                 {labels.filterNew}
               </DropdownMenuCheckboxItem>
             </DropdownMenuContent>
@@ -72,7 +72,7 @@ export function QuestionList({ locale, items, subtopics = [], current, topic, on
     >
       {groups.map((group) => (
         <section key={group.key} aria-label={group.label} className="pt-4 first:pt-0">
-          <h3 className="flex items-baseline justify-between gap-3 px-3 pb-1.5 text-label text-muted-foreground">
+          <h3 className="flex items-baseline justify-between gap-3 px-2 pb-1.5 text-label text-muted-foreground">
             {group.label}
             <span className="tabular-nums">{group.rows.length}</span>
           </h3>
@@ -108,12 +108,12 @@ function Panel({ topic, summary, percent, controls, onSelect, children }: { topi
       </div>
       <div className="mt-2 shrink-0 px-4">
         <p className="text-meta text-muted-foreground tabular-nums">{summary}</p>
-        <div className="mt-1.5 h-0.5 bg-border" aria-hidden="true">
-          <div className="h-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+          <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${percent}%` }} />
         </div>
         <div className="mt-4">{controls}</div>
       </div>
-      <div ref={listRef} className="relative mt-3 min-h-0 flex-1 overflow-y-auto border-t border-border px-1 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div ref={listRef} className="relative mt-3 min-h-0 flex-1 overflow-y-auto border-t border-border px-2 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         {children}
       </div>
     </div>
@@ -132,8 +132,8 @@ function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent:
         aria-current={isCurrent ? "page" : undefined}
         title={isCurrent ? undefined : item.title}
         className={cn(
-          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 py-1.5 pr-2 pl-3 text-nav transition-colors sm:py-[7px]",
-          isCurrent ? "bg-item-hover font-medium text-foreground before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-primary" : "text-nav-foreground hover:bg-item-hover hover:text-foreground",
+          "relative grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2.5 rounded-lg px-2 py-1.5 text-nav transition-colors sm:py-[7px]",
+          isCurrent ? "bg-primary-light font-medium text-foreground" : "text-nav-foreground hover:bg-item-hover hover:text-foreground",
         )}
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />

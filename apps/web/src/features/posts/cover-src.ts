@@ -13,7 +13,3 @@ export function postCoverSrc(locale: Locale, slug: string) {
 export function postOgImage(locale: Locale, slug: string) {
   return `/covers/og/${locale}/${slug}.png`;
 }
-
-export function stageCoverSrc(locale: Locale, stageId: string) {
-  return `/covers/stages/${locale}/${stageId}.svg`;
-}

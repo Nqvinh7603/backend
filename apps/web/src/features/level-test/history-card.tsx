@@ -29,7 +29,7 @@ export function LevelHistoryCard({ locale }: { locale: Locale }) {
   }, [isOn]);
   if (!isOn || !data || data.history.length === 0) return null;
   return (
-    <section aria-labelledby="lt-me-history" className="mt-8 border border-border bg-card p-5">
+    <section aria-labelledby="lt-me-history" className="mt-8 rounded-2xl border border-border bg-card p-5">
       <div className="flex items-center justify-between gap-3">
         <h2 id="lt-me-history" className="text-ui font-semibold text-foreground">
           {t.historyTitle}

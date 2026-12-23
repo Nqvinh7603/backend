@@ -30,7 +30,7 @@ export function TableSkeleton({ rows = 6, className }: { rows?: number; classNam
 export function LoadError({ locale, message, onRetry, className }: { locale: Locale; message?: string | null; onRetry?: () => void; className?: string }) {
   const text = TEXT[locale];
   return (
-    <div role="alert" className={cn("flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-3", className)}>
+    <div role="alert" className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg bg-destructive/10 px-4 py-3", className)}>
       <p className="text-ui text-destructive">
         {text.failed} {message}
       </p>

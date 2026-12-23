@@ -21,7 +21,7 @@ import { TodayLead } from "./member/today-lead";
 import type { TodayCatalog } from "./today-task";
 import "./member/member.css";
 
-// Trang chủ của thành viên (dựng lại 22/12/2026, chủ dự án: bản cũ "chán", "xấu"): sân khấu navy với chính chồng thẻ của hôm nay, hệ thống
+// Trang chủ của thành viên (dựng lại 22/12/2026, chủ dự án: bản cũ "chán", "xấu"): đầu trang là chính chồng thẻ của hôm nay, hệ thống
 // dựng từ tiến độ thật, rồi kệ sổ tay. Khung nằm sẵn trong HTML tĩnh (page.tsx bọc hide-for-guests), cỡ cố định, nên không gì bị đẩy khi
 // dữ liệu về.
 export function MemberHome({ locale, catalog, areas, notebookFrom }: { locale: Locale; catalog: TodayCatalog; areas: TopicArea[]; notebookFrom: string | null }) {

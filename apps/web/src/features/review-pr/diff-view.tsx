@@ -71,14 +71,14 @@ export function DiffView(props: Props) {
   const context: RowContext = { ...props, path: file.path, flagged, tokenOf };
 
   return (
-    <section id={fileId(file.path)} className="scroll-mt-20 border border-border bg-card" aria-label={file.path}>
+    <section id={fileId(file.path)} className="scroll-mt-20 overflow-clip rounded-2xl border border-border bg-card" aria-label={file.path}>
       <header className={cn("sticky top-14 z-10 flex min-h-10 items-center gap-2 bg-muted px-2 py-1.5", !isCollapsed && "border-b border-border")}>
         <button
           type="button"
           onClick={onToggleCollapsed}
           aria-expanded={!isCollapsed}
           aria-label={isCollapsed ? t.expandFile : t.collapseFile}
-          className="grid size-7 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
+          className="rounded-lg grid size-7 shrink-0 cursor-pointer place-items-center text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none"
         >
           {isCollapsed ? <ChevronRight className="size-4" aria-hidden="true" /> : <ChevronDown className="size-4" aria-hidden="true" />}
         </button>
@@ -87,7 +87,7 @@ export function DiffView(props: Props) {
           <span className="text-muted-foreground">{directory}</span>
           <span className="font-semibold text-foreground">{name}</span>
         </p>
-        {file.added && <span className="hidden border border-border px-1.5 text-tag text-muted-foreground sm:inline">{t.newFile}</span>}
+        {file.added && <span className="hidden rounded-md border border-border px-1.5 text-tag text-muted-foreground sm:inline">{t.newFile}</span>}
         <span className="shrink-0 pr-1 font-mono text-meta tabular-nums">
           <span className="text-diff-add-fg">+{file.additions}</span> <span className="text-diff-del-fg">−{file.deletions}</span>
         </span>
@@ -181,7 +181,7 @@ function NewLineNumber({ target, isReadOnly }: { target: LineTarget | null; isRe
     <td className="relative select-none px-2 text-right align-top text-muted-foreground tabular-nums">
       {target?.line ?? ""}
       {target && !isReadOnly && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0.5 my-auto grid size-5 place-items-center bg-primary text-primary-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0.5 my-auto grid size-5 place-items-center rounded-md bg-primary text-primary-foreground opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none">
           <Plus className="size-3.5" />
         </span>
       )}
@@ -308,11 +308,11 @@ function MyComment({ mark, context }: { mark: Mark; context: RowContext }) {
         <VerdictLabel verdict={verdict} t={t} />
       ) : (
         <div className="flex shrink-0 gap-1">
-          <button type="button" onClick={() => onEdit(mark)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 px-2 text-meta font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
+          <button type="button" onClick={() => onEdit(mark)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-meta font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
             <Pencil className="size-3.5" aria-hidden="true" />
             {t.edit}
           </button>
-          <button type="button" onClick={() => onRemove(mark)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 px-2 text-meta font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
+          <button type="button" onClick={() => onRemove(mark)} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-meta font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-destructive focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
             <Trash2 className="size-3.5" aria-hidden="true" />
             {t.remove}
           </button>
@@ -329,7 +329,7 @@ function SeniorComment({ issue, context }: { issue: GradedIssue; context: RowCon
   const first = issue.locations[0];
   const isPrimary = first.file === path;
   return (
-    <article id={isPrimary ? inlineIssueId(issue.id) : undefined} className="scroll-mt-28 border-l-2 border-primary bg-card px-3 py-3 sm:px-4" aria-label={`${t.seniorTag}: ${issue.title[locale]}`}>
+    <article id={isPrimary ? inlineIssueId(issue.id) : undefined} className="scroll-mt-28 border-l-2 border-primary bg-primary-light/50 px-3 py-3 sm:px-4" aria-label={`${t.seniorTag}: ${issue.title[locale]}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="text-meta font-semibold text-foreground">{t.seniorTag}</span>
         <StatusLabel status={issue.status} t={t} />

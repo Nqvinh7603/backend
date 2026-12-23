@@ -81,7 +81,7 @@ export function PasteWindow({ state, t, height = "h-[340px]" }: { state: PastedF
           </button>
         )}
       </div>
-      <div className="flex min-w-0 flex-col border border-border bg-card">
+      <div className="flex min-w-0 flex-col overflow-clip rounded-2xl border border-border bg-card">
         <div className="flex h-9 items-center gap-3 border-b border-border px-3">
           <span className="flex gap-1.5" aria-hidden="true">
             {[0, 1, 2].map((dot) => (

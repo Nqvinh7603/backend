@@ -48,7 +48,7 @@ export function ChallengePage({ locale }: { locale: Locale }) {
 
   return (
     <div className="mt-8 flex flex-col gap-6">
-      <article className="border border-border bg-card">
+      <article className="overflow-clip rounded-2xl border border-border bg-card">
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-5 py-3 sm:px-7">
           <KindLabel locale={locale} today={today} />
           {status && <StreakMark locale={locale} streak={status.streak} />}

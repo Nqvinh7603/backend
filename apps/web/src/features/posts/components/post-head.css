@@ -1,0 +1,21 @@
+/* Đầu bài viết (post-head.tsx): tấm thẻ của bài ở Thư viện, mở lớn ra. Nền nhạt màu hãng: notebook/tile-surface.css. */
+.post-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; border: 1px solid var(--border); border-radius: var(--radius-3xl); padding: 20px; }
+.post-head-topic { font-size: 14px; font-weight: 500; line-height: 20px; color: var(--nb-tint); }
+.post-head-topic a { border-radius: var(--radius-sm); text-underline-offset: 4px; }
+.post-head-topic a:hover { text-decoration: underline; }
+.post-head :is(h1, .text-lead) { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.post-head h1 { margin-top: 8px; }
+.post-head .text-lead { margin-top: 10px; }
+.post-head-art { grid-area: 1 / 2; width: 84px; margin: -4px -4px 0 0; }
+
+@media (min-width: 640px) {
+  .post-head { grid-template-rows: auto auto 1fr; column-gap: 28px; padding: 28px 32px; }
+  .post-head-topic { grid-column: 1 / -1; }
+  /* Tên bài chạy hết bề ngang, hình đứng cạnh mô tả: tên dài mấy cũng không đè lên hình. */
+  .post-head .text-lead { grid-column: 1; }
+  .post-head-art { grid-area: 3 / 2; width: 148px; margin: 0; align-self: end; }
+}
+
+/* Ô hình nhỏ của một bài (bài liên quan). Nền tối: logo thật đứng trên nền sáng vì vài logo màu đen. */
+.post-thumb { display: grid; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-lg); place-items: center; }
+.dark .post-thumb[data-logo] { background: #f1f4f9; }

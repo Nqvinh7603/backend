@@ -114,7 +114,7 @@ export function AiGradeCard({ locale, slug, access, variant, backHref, className
   const left = status ? answersLeft(status) : 0;
 
   return (
-    <section id={AI_CARD_ID} ref={ref} aria-labelledby="ai-grade-title" className={cn("scroll-mt-32 border border-border bg-card p-5 sm:p-6", className)}>
+    <section id={AI_CARD_ID} ref={ref} aria-labelledby="ai-grade-title" className={cn("scroll-mt-32 rounded-2xl border border-border bg-card p-5 sm:p-6", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="ai-grade-title" className="text-subhead text-foreground">
           {t.card.title}

@@ -61,7 +61,7 @@ export function WalletDemo({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => act({ type: "transfer" })}>{t.send(formatVnd(AMOUNT))}</Button>
-          <Button variant="outline" className="bg-transparent text-foreground" disabled={wallet.transfers === 0} onClick={() => act({ type: "resend", hasKey })}>
+          <Button variant="outline" disabled={wallet.transfers === 0} onClick={() => act({ type: "resend", hasKey })}>
             {t.resend}
           </Button>
           <Button variant="ghost" size="icon" aria-label={t.reset} title={t.reset} className="ml-auto text-muted-foreground" onClick={() => act({ type: "reset" })}>
@@ -108,7 +108,7 @@ export function WalletDemo({ locale }: { locale: Locale }) {
 
 function AccountCard({ name, balance, isLoss = false }: { name: string; balance: number; isLoss?: boolean }) {
   return (
-    <div className={cn("min-w-0 border bg-white/[0.06] px-3 py-2.5 transition-colors", isLoss ? "border-(--pro-ink)" : "border-border-strong")}>
+    <div className={cn("min-w-0 rounded-xl border bg-muted px-3 py-2.5 transition-colors", isLoss ? "border-(--pro-ink)" : "border-border")}>
       <p className="text-meta text-muted-foreground">{name}</p>
       <p className="mt-0.5 truncate text-ui font-semibold text-foreground sm:text-subhead">
         <TweenNumber value={balance} from={balance} duration={320} format={(value) => formatVnd(Math.round(value))} />

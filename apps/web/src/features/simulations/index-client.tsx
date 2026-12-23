@@ -77,7 +77,7 @@ export function SimulationBrowser({ locale, groups, cards }: { locale: Locale; g
   ];
 
   return (
-    <div className="mt-8">
+    <div>
       <div role="toolbar" aria-label={text.filters} className="sticky top-14 z-10 flex items-center gap-4 border-b border-border bg-background">
         <div className="scrollbar-clean -mb-px flex min-w-0 flex-1 gap-5 overflow-x-auto">
           {tabs.map((tab) => (
@@ -96,7 +96,7 @@ export function SimulationBrowser({ locale, groups, cards }: { locale: Locale; g
             </button>
           ))}
         </div>
-        <div className="flex shrink-0 border border-border-strong" role="group" aria-label={text.levelFilter}>
+        <div className="flex shrink-0 gap-0.5 rounded-lg border border-border bg-card p-0.5" role="group" aria-label={text.levelFilter}>
           {levels.map((item) => (
             <button
               key={item.value || "all"}
@@ -104,7 +104,7 @@ export function SimulationBrowser({ locale, groups, cards }: { locale: Locale; g
               onClick={() => setLevel(level === item.value ? "" : item.value)}
               aria-pressed={level === item.value}
               className={cn(
-                "h-8 cursor-pointer px-2.5 text-meta font-medium whitespace-nowrap transition-colors not-first:border-l not-first:border-border-strong sm:px-3",
+                "h-7 cursor-pointer rounded-md px-2.5 text-meta font-medium whitespace-nowrap transition-colors sm:px-3",
                 level === item.value ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
                 item.value === "" && "max-sm:hidden",
               )}
@@ -142,10 +142,11 @@ export function SimulationBrowser({ locale, groups, cards }: { locale: Locale; g
   );
 }
 
-// Gói tin chạy trên sơ đồ ở đầu trang: lần lượt theo các bước thật của luồng (chỉ toạ độ và màu, không chữ), lặp lại.
-// Giảm chuyển động: không chạy, sơ đồ đứng yên.
+// Gói tin chạy trên sơ đồ ở đầu trang: lần lượt theo các bước thật của luồng (chỉ toạ độ và màu, không chữ), hai vòng rồi thôi
+// để trang mở sẵn không tốn CPU. Giảm chuyển động: không chạy, sơ đồ đứng yên.
 export type HeroHop = { x1: number; y1: number; x2: number; y2: number; color: string; isLocal: boolean };
 const HOP_MS = 1300;
+const HOP_ROUNDS = 2;
 
 function subscribeMotion(onChange: () => void) {
   const query = matchMedia("(prefers-reduced-motion: reduce)");
@@ -155,18 +156,19 @@ function subscribeMotion(onChange: () => void) {
 
 export function HeroPacket({ hops }: { hops: HeroHop[] }) {
   const isReduced = useSyncExternalStore(subscribeMotion, () => matchMedia("(prefers-reduced-motion: reduce)").matches, () => true);
-  const [index, setIndex] = useState(0);
+  const [step, setStep] = useState(0);
+  const isStill = isReduced || step >= hops.length * HOP_ROUNDS;
   useEffect(() => {
-    if (isReduced) return;
-    const timer = setInterval(() => setIndex((value) => (value + 1) % hops.length), HOP_MS);
+    if (isStill) return;
+    const timer = setInterval(() => setStep((value) => value + 1), HOP_MS);
     return () => clearInterval(timer);
-  }, [isReduced, hops.length]);
-  if (isReduced) return null;
-  const hop = hops[index];
+  }, [isStill]);
+  if (isStill) return null;
+  const hop = hops[step % hops.length];
   return (
-    <g key={index} aria-hidden="true">
+    <g key={step} aria-hidden="true">
       {hop.isLocal ? (
-        <rect x={hop.x2 - 30} y={hop.y2 - 30} width={60} height={60} fill="none" stroke={hop.color} strokeWidth={2} className="sim-pulse" />
+        <rect x={hop.x2 - 30} y={hop.y2 - 30} width={60} height={60} rx={14} fill="none" stroke={hop.color} strokeWidth={2} className="sim-pulse" />
       ) : (
         <>
           <line x1={hop.x1} y1={hop.y1} x2={hop.x2} y2={hop.y2} stroke={hop.color} strokeWidth={2.5} />

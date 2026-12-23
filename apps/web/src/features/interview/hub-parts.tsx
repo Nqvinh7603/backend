@@ -4,7 +4,6 @@ import { ArrowRight, GalleryHorizontal, Layers, ListChecks } from "lucide-react"
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BandPulse } from "@/components/hub-band";
-import { StageTitle } from "@/components/page-stage";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { isDue } from "@/features/progress/leitner";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
@@ -33,15 +32,14 @@ function savedIndex(storageKey: string) {
   }
 }
 
-// Cột trái sân khấu trang Phỏng vấn (23/12/2026): tên, một câu, tổng số câu thật lớn, câu tiếp theo và chỗ làm dở. Khách / chưa học:
-// câu miễn phí đầu tiên + link tạo tài khoản; thành viên đã học: câu tiếp theo chưa học, rồi tối đa hai việc dở (đến hạn ôn, Trắc nghiệm,
+// Thẻ "câu tiếp theo" ở đầu trang Phỏng vấn (23/12/2026). Khách / chưa học: câu miễn phí đầu tiên + link tạo tài khoản; thành viên đã học: câu tiếp theo chưa học, rồi tối đa hai việc dở (đến hạn ôn, Trắc nghiệm,
 // Lướt nhanh). Mọi ô đổi sau /api/me giữ sẵn cỡ: chỉ chữ đổi. Danh sách câu (~110 KB nếu gửi kèm trang) chỉ tải khi thành viên đã học
 // ít nhất một câu, tức lúc khối này cần nó.
-type LeadProps = { locale: Locale; title: string; lead: string; total: number; first?: { title: string; href: string } };
+type NextProps = { locale: Locale; total: number; first?: { title: string; href: string } };
 
 const MORE_ROWS = 2;
 
-export function HubLead({ locale, title, lead, total, first }: LeadProps) {
+export function HubNext({ locale, total, first }: NextProps) {
   const hub = interviewStrings(locale).hub;
   const t = hub.band;
   const { user, isLoading } = useCurrentUser();
@@ -78,28 +76,18 @@ export function HubLead({ locale, title, lead, total, first }: LeadProps) {
   const signup = `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`;
 
   return (
-    <>
-      <div>
-        <StageTitle id="interview-title" title={title} />
-        <p className="hub-total">
-          <span className="ps-big">{total}</span>
-          <span className="ps-unit">{t.total}</span>
-        </p>
-        <p className="ps-text">{lead}</p>
-      </div>
-      <div className="hub-next">
-        <p className="h-5 text-meta text-muted-foreground">{pick ? pick.label : <BandPulse className="h-4 w-32" />}</p>
-        <h2 className="hub-next-title">{pick ? pick.title : <BandPulse className="h-6 w-4/5" />}</h2>
-        <div className="mt-4 h-12">
-          {pick ? (
-            <Link href={pick.href} prefetch={false} className="ps-action press">
-              {pick.action}
-              <ArrowRight className="size-5" aria-hidden="true" />
-            </Link>
-          ) : (
-            <BandPulse className="h-12 w-40" />
-          )}
-        </div>
+    <div className="hub-next ps-card">
+      <p className="h-5 text-meta text-muted-foreground">{pick ? pick.label : <BandPulse className="h-4 w-32" />}</p>
+      <h2 className="hub-next-title">{pick ? pick.title : <BandPulse className="h-6 w-4/5" />}</h2>
+      <div className="hub-next-actions">
+        {pick ? (
+          <Link href={pick.href} prefetch={false} className="ps-action press">
+            {pick.action}
+            <ArrowRight className="size-5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <BandPulse className="h-12 w-40" />
+        )}
         <div className="hub-more">
           {isReady && !user && (
             <Link href={signup} prefetch={false}>
@@ -114,6 +102,6 @@ export function HubLead({ locale, title, lead, total, first }: LeadProps) {
           ))}
         </div>
       </div>
-    </>
+    </div>
   );
 }

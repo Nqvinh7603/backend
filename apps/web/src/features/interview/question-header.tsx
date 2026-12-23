@@ -25,7 +25,7 @@ export function QuestionHeader({
   commentTarget?: string;
 }) {
   const strings = interviewStrings(locale);
-  const ghost = "h-9 gap-1.5 px-2.5 text-ui font-semibold text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground";
+  const ghost = "h-9 gap-1.5 rounded-lg px-2.5 text-ui font-semibold text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground";
   return (
     <header>
       <QuestionPlace topic={topic} level={{ id: question.level, label: strings.levels[question.level] }}>

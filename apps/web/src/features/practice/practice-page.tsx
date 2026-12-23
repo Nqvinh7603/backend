@@ -43,7 +43,7 @@ export function PracticePage({ locale, exercise, number, total, prev, next, topi
         )}
       </p>
       {exercise.aiClaim && (
-        <figure className="mt-4 border-l-2 border-primary bg-muted px-4 py-2.5">
+        <figure className="mt-4 rounded-xl bg-primary-light px-4 py-3">
           <figcaption className="flex items-center gap-1.5 text-label text-muted-foreground">
             <Bot className="size-3.5" aria-hidden="true" />
             {text.aiSays}

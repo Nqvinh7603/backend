@@ -29,7 +29,7 @@ export function DossierShell({ id, locale, children }: { id: number; locale: Loc
 
   if (loaded.status === "loading")
     return (
-      <div className="grid gap-4" aria-busy="true">
+      <div className="grid min-h-dvh content-start gap-4" aria-busy="true">
         <Skeleton className="h-5 w-48" />
         <Skeleton className="h-10 w-2/3" />
         <Skeleton className="h-5 w-1/2" />

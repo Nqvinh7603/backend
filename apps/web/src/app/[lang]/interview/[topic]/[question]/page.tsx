@@ -130,10 +130,10 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
                 {data.related.length > 0 && (
                   <section>
                     <h2 className="text-label text-muted-foreground">{text.relatedQuestions}</h2>
-                    <ul className="mt-2 border-t border-border">
+                    <ul className="mt-2 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
                       {data.related.map((link) => (
-                        <li key={link.href} className="border-b border-border">
-                          <Link href={link.href} prefetch={false} className="block py-2.5 text-desc text-foreground hover:text-primary">
+                        <li key={link.href}>
+                          <Link href={link.href} prefetch={false} className="block px-4 py-3 text-desc text-foreground transition-colors hover:bg-item-hover hover:text-primary">
                             {link.title}
                           </Link>
                         </li>
@@ -144,10 +144,10 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
                 {data.posts.length > 0 && (
                   <section>
                     <h2 className="text-label text-muted-foreground">{text.relatedPosts}</h2>
-                    <ul className="mt-2 border-t border-border">
+                    <ul className="mt-2 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
                       {data.posts.map((link) => (
-                        <li key={link.href} className="border-b border-border">
-                          <Link href={link.href} className="flex items-start gap-2 py-2.5 text-desc text-foreground hover:text-primary">
+                        <li key={link.href}>
+                          <Link href={link.href} className="flex items-start gap-2 px-4 py-3 text-desc text-foreground transition-colors hover:bg-item-hover hover:text-primary">
                             <BookOpen className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                             {link.title}
                           </Link>

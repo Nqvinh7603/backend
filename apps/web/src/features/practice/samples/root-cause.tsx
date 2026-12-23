@@ -45,7 +45,7 @@ export function RootCause({ locale }: { locale: Locale }) {
               <li>{fix.now[locale]}</li>
               <li>{fix.later[locale]}</li>
             </ul>
-            <pre className="mt-3 border border-border bg-background p-3 font-mono text-meta whitespace-pre-wrap text-foreground wrap-anywhere">{fix.config}</pre>
+            <pre className="mt-3 rounded-xl border border-border bg-muted p-3 font-mono text-meta whitespace-pre-wrap text-foreground wrap-anywhere">{fix.config}</pre>
           </>
         )}
       </div>

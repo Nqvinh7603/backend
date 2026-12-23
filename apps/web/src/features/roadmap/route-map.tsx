@@ -6,7 +6,7 @@ import { between, ROUTE_LAYOUTS, stopPoint } from "./route";
 import { stageLook } from "./stage-look";
 import type { roadmapStrings } from "./strings";
 
-// Con đường: tám trạm màu của chặng, đoạn đã đi là vạch cam đặc (dài đúng phần đã học của chặng), đoạn chưa đi là nét đứt; cờ "Bạn ở đây"
+// Con đường: tám trạm màu của chặng, đoạn đã đi là vạch xanh đặc (dài đúng phần đã học của chặng), đoạn chưa đi là hàng chấm; cờ "Bạn ở đây"
 // đứng trên trạm đang học. Bấm một trạm thì mở chặng đó ở danh sách bên dưới.
 export function RouteMap({ text, stages, progress, onOpen }: { text: ReturnType<typeof roadmapStrings>; stages: StudyStage[]; progress: StudyProgress; onOpen: (id: string) => void }) {
   const found = stages.findIndex((stage) => stage.id === progress.currentId);

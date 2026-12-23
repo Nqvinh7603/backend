@@ -1,39 +1,11 @@
-/* Màu của tờ JD và nét bút dạ quang: trang /jd/ (jd.css) và hình ở trang chủ (jd-pitch.tsx) dùng chung. */
-.jd-paper {
-  --foreground: #14213f;
-  --muted-foreground: #46556f;
-  --muted: #eef1f7;
-  --card: #ffffff;
-  --border: #dfe4ee;
-  --border-strong: #b9c3d6;
-  --item-hover: #eef1f7;
-  --primary: #1e40af;
-  --primary-foreground: #ffffff;
-  --ring: #1e40af;
-  --jd-must: #fddf8a;
-  --jd-plus: #c5dafc;
-  background: #ffffff;
-  color: var(--foreground);
-}
-.dark .jd-paper {
-  --foreground: #e6eaf3;
-  --muted-foreground: #aab6cd;
-  --muted: rgb(255 255 255 / 0.08);
-  --card: #10151f;
-  --border: rgb(170 182 210 / 0.16);
-  --border-strong: rgb(170 182 210 / 0.34);
-  --item-hover: rgb(255 255 255 / 0.07);
-  --primary: #60a5fa;
-  --primary-foreground: #0b0f19;
-  --ring: #60a5fa;
-  --jd-must: rgb(245 158 11 / 0.42);
-  --jd-plus: rgb(96 165 250 / 0.36);
-  background: #10151f;
-}
+/* Tờ JD (thẻ trắng, token chung của trang) và nét bút dạ quang: trang /jd/ (jd.css) và hình ở trang chủ (jd-pitch.tsx) dùng chung. */
+.jd-paper { --jd-must: #fddf8a; --jd-plus: #c5dafc; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); color: var(--foreground); }
+.dark .jd-paper { --jd-must: rgb(245 158 11 / 0.42); --jd-plus: rgb(96 165 250 / 0.36); }
 .jd-mark { position: relative; display: inline-block; max-width: 100%; background: none; color: inherit; line-height: inherit; vertical-align: baseline; }
-.jd-mark::before { content: ""; position: absolute; inset: 3px -2px; z-index: -1; background: var(--jd-must); transform-origin: 0 50%; animation: jd-stroke var(--dur-slow) var(--ease-out) backwards; animation-delay: calc(var(--i) * 24ms); transition: opacity var(--dur-base) var(--ease-out); }
+.jd-mark::before { content: ""; position: absolute; inset: 3px -2px; z-index: -1; border-radius: 4px; background: var(--jd-must); transform-origin: 0 50%; animation: jd-stroke var(--dur-slow) var(--ease-out) backwards; animation-delay: calc(var(--i) * 24ms); transition: opacity var(--dur-base) var(--ease-out); }
 .jd-mark[data-strength="plus"]::before { background: var(--jd-plus); }
 .jd-mark[data-off]::before { opacity: 0; }
 .jd-skipped { color: var(--muted-foreground); opacity: 0.62; }
 @keyframes jd-stroke { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .jd-mark::before { animation: none; transition: none; } }
+

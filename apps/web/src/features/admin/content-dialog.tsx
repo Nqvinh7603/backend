@@ -113,7 +113,7 @@ export function ContentDialog({ locale, row, onClose, onSaved }: { locale: Local
             </div>
           </fieldset>
           {error && (
-            <p role="alert" className="bg-destructive/10 px-4 py-3 text-ui text-destructive">
+            <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-ui text-destructive">
               {error}
             </p>
           )}

@@ -32,7 +32,7 @@ export function AdminTabs({ locale, tabs, current, label, counts }: { locale: Lo
               >
                 {text.pages[key].label}
                 {pending > 0 ? (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center bg-primary px-1.5 text-meta font-semibold text-primary-foreground tabular-nums">
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-primary px-1.5 text-meta font-semibold text-primary-foreground tabular-nums">
                     <span aria-hidden="true">{pending > 99 ? "99+" : pending}</span>
                     <span className="sr-only">{text.pending(pending)}</span>
                   </span>

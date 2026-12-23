@@ -12,11 +12,11 @@ export function SimulationLinks({ locale, posts, className }: { locale: Locale; 
   if (flows.length === 0) return null;
   const text = simulationStrings(locale);
   return (
-    <ul className={cn("divide-y divide-border border-y border-border", className)}>
+    <ul className={cn("divide-y divide-border overflow-clip rounded-2xl border border-border bg-card", className)}>
       {flows.map((flow) => (
         <li key={flow.id}>
-          <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="group flex items-center gap-3 py-3 transition-colors hover:bg-item-hover sm:px-2">
-            <span className="flex size-9 shrink-0 items-center justify-center border border-border-strong text-primary" aria-hidden="true">
+          <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="group flex items-center gap-3 px-4 py-3 transition-colors hover:bg-item-hover">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-light text-primary" aria-hidden="true">
               <Play className="size-4" />
             </span>
             <span className="min-w-0 flex-1">

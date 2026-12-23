@@ -14,7 +14,7 @@ export function PostPaywall({ locale, access, minutes, outline, trialHref, class
   const list = outline.length > 0 && (
     <div className="mt-5">
       <h3 className="text-label text-muted-foreground">{text.outline}</h3>
-      <ol className="mt-2 border-y border-border">
+      <ol className="mt-2 overflow-clip rounded-xl border border-border px-3">
         {outline.slice(0, 12).map((item, index) => (
           <li key={`${index}-${item.text}`} className={cn("flex items-center gap-2.5 border-b border-border py-2 text-ui text-muted-foreground last:border-b-0", item.depth === 3 && "pl-6")}>
             <LockKeyhole className="size-3.5 shrink-0 text-muted-foreground/70" aria-hidden="true" />

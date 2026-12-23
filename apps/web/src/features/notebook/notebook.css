@@ -28,7 +28,9 @@
     var(--nb-rule) 31px 32px
   );
   color: var(--nb-text);
+  overflow: clip;
   border: 1px solid var(--nb-line);
+  border-radius: var(--radius-2xl);
 }
 
 .dark .nb-sheet:not([data-export]) {
@@ -93,12 +95,14 @@
 .nb-cover-soon {
   filter: saturate(0.78);
 }
-/* Bìa trên thẻ / đầu trang: bóng cứng lệch, màu gáy (không bóng mờ). */
+/* Bìa trên thẻ / đầu trang: gáy bo nhẹ, mép mở bo nhiều hơn; bóng mềm màu gáy, như cuốn sổ đặt trên bàn. */
 .nb-cover-lift {
-  filter: drop-shadow(5px 5px 0 color-mix(in srgb, var(--nb-deep) 28%, transparent));
+  overflow: hidden;
+  border-radius: 4px 12px 12px 4px;
+  filter: drop-shadow(0 8px 10px color-mix(in srgb, var(--nb-deep) 24%, transparent));
 }
 .nb-cover-lift.nb-cover-soon {
-  filter: saturate(0.78) drop-shadow(5px 5px 0 color-mix(in srgb, var(--nb-deep) 22%, transparent));
+  filter: saturate(0.78) drop-shadow(0 8px 10px color-mix(in srgb, var(--nb-deep) 18%, transparent));
 }
 
 /* Thẻ mục lục và khung đầu trang một cuốn. */
@@ -121,11 +125,13 @@
   content: "";
   width: 0.625rem;
   height: 0.625rem;
+  border-radius: 3px;
   background: var(--nb-c);
 }
 .nb-head-panel {
   background: var(--nb-soft);
-  border: 1px solid color-mix(in srgb, var(--nb-c) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nb-c) 18%, transparent);
+  border-radius: var(--radius-3xl);
 }
 
 /* Dải lò xo: lỗ đục + vòng thép, lặp mỗi 28px. */
@@ -307,6 +313,7 @@
 }
 .nb-code {
   border: 1px solid var(--nb-line);
+  border-radius: var(--radius-md);
   background: var(--nb-box);
   padding: 0.4rem 0.55rem;
   overflow-x: auto;
@@ -327,6 +334,7 @@
 }
 .nb-flow-step {
   border: 1.5px solid var(--nb-ink);
+  border-radius: var(--radius-md);
   padding: 0.15rem 0.45rem;
   background: var(--nb-paper);
 }
@@ -335,6 +343,7 @@
 }
 .nb-layers > li {
   border: 1.5px solid var(--nb-ink);
+  border-radius: var(--radius-md);
   padding: 0.2rem 0.5rem;
   background: var(--nb-box);
 }
@@ -358,6 +367,7 @@
 .nb-locked-lines span {
   display: block;
   height: 0.55rem;
+  border-radius: 9999px;
   background: var(--nb-line);
 }
 .nb-locked-lines span:nth-child(2) {
@@ -375,6 +385,7 @@
 }
 .nb-box {
   border: 1.5px dashed var(--nb-ink);
+  border-radius: var(--radius-xl);
   padding: 0.75rem 0.9rem;
 }
 .nb-box-title {
@@ -438,6 +449,7 @@
 [data-recall="on"] [data-nb-recall] {
   margin-top: 0.35rem;
   border: 1px solid var(--nb-line);
+  border-radius: var(--radius-md);
   background: var(--nb-box);
   padding: 0.3rem 0.5rem 0.3rem 1.5rem;
 }
@@ -475,6 +487,7 @@
   width: 1080px;
   min-height: 1350px;
   border: none;
+  border-radius: 0;
 }
 .nb-sheet[data-export] {
   --nb-pad-y: 2.5rem;

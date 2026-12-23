@@ -17,7 +17,7 @@ export function KeyCard({ locale, topic, slug, html }: { locale: Locale; topic: 
   const lead = <div className="key-lead text-foreground" dangerouslySetInnerHTML={{ __html: short.lead }} />;
   const visual = <div className="prose answer-prose key-visual max-w-none" dangerouslySetInnerHTML={{ __html: short.visual }} />;
   return (
-    <section aria-labelledby="answer-short" className="border border-border bg-card">
+    <section aria-labelledby="answer-short" className="overflow-clip rounded-2xl border border-border bg-card shadow-card">
       <h2 id="answer-short" className="sr-only">
         {text.short}
       </h2>

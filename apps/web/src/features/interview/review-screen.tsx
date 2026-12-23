@@ -85,7 +85,7 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
       </div>
 
-      <section className="mt-5 grid border border-border bg-card lg:grid-cols-[minmax(0,1fr)_16rem]" aria-labelledby="boxes-title">
+      <section className="mt-5 grid overflow-clip rounded-2xl border border-border bg-card shadow-card lg:grid-cols-[minmax(0,1fr)_16rem]" aria-labelledby="boxes-title">
         <div className="min-w-0 p-5 sm:p-6">
           <h2 id="boxes-title" className="text-item text-foreground">
             {text.review.boxesTitle}
@@ -120,7 +120,7 @@ function LeitnerBoxes({ text, piles, isHydrated }: { text: InterviewStrings; pil
         return (
           <li key={pile.key} className="flex flex-col">
             <div className="flex h-24 items-end">
-              <div className="pile-rise relative w-full border border-border-strong bg-background" style={{ height, animationDelay: `${index * 70}ms` }}>
+              <div className="pile-rise relative w-full overflow-clip rounded-md border border-border-strong bg-background" style={{ height, animationDelay: `${index * 70}ms` }}>
                 {dueShare > 0 && <div className="absolute inset-x-0 bottom-0 bg-primary/85" style={{ height: `${dueShare * 100}%` }} />}
               </div>
             </div>
@@ -188,7 +188,7 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
           <X className="size-4" />
           {text.exit}
         </Button>
-        <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1 rounded-none" aria-label={text.review.progress(session.index, total)} />
+        <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1" aria-label={text.review.progress(session.index, total)} />
         <span className="w-12 text-right text-ui font-medium text-muted-foreground tabular-nums">{text.review.progress(Math.min(session.index, total), total)}</span>
         {/* Bấm "Nhớ": dấu tích vẽ lại một lần (key theo số câu nhớ), ô cố định nên không đẩy gì. */}
         <span className="flex size-4 shrink-0 items-center text-success" aria-hidden="true">
@@ -243,7 +243,7 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
 }
 
 function Kbd({ children, inverted }: { children: string; inverted?: boolean }) {
-  return <kbd className={cn("ml-1 hidden px-1.5 py-0.5 font-sans text-meta font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
+  return <kbd className={cn("ml-1 hidden rounded-sm px-1.5 py-0.5 font-sans text-meta font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
 }
 
 function Finished({ text, session, onRetry, onRestart, onExit }: { text: InterviewStrings; session: Session; onRetry: () => void; onRestart: () => void; onExit: () => void }) {

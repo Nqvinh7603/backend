@@ -12,12 +12,13 @@ export function StillScene({ plan, sim, alive, className }: { plan: Plan; sim: S
   const errors = errorRate(sim, alive);
   return (
     <svg viewBox={`0 0 ${plan.w} ${plan.h}`} className={className} aria-hidden="true" focusable="false">
+      {/* Mặt sàn: cạnh trái, cạnh phải, mặt trên. Màu ở stage.css, đổi theo nền sáng / tối. */}
       {floorOf(plan).map((shape, index) => (
-        <path key={index} d={pathOf(shape.points)} fill={shape.fill} />
+        <path key={index} d={pathOf(shape.points)} style={{ fill: `var(--st-floor-${index})` }} />
       ))}
-      <path d={wires} fill="none" stroke="#16307f" strokeWidth={plan.id === "wide" ? 14 : 9} strokeLinejoin="round" />
-      <path d={wires} fill="none" stroke="#4f74d6" strokeWidth={1.5} />
-      <path d={deploy} fill="none" stroke="#7dd3fc" strokeOpacity={0.6} strokeWidth={2} strokeDasharray="4 6" />
+      <path d={wires} fill="none" style={{ stroke: "var(--st-wire)" }} strokeWidth={plan.id === "wide" ? 14 : 9} strokeLinejoin="round" />
+      <path d={wires} fill="none" style={{ stroke: "var(--st-line)" }} strokeWidth={1.5} />
+      <path d={deploy} fill="none" style={{ stroke: "var(--st-deploy)" }} strokeWidth={2} strokeDasharray="4 6" />
       <g className="stage-still-blocks">
         {byDepth(plan).flatMap((part: PartId) =>
           shapesOf(plan, part, { rise: alive[part] ? 1 : 0, level: part === "client" ? errors : levelOf(part, sim) }).map((shape, index) => (

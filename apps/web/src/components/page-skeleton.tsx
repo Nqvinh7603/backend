@@ -1,14 +1,14 @@
 import { cn } from "@/lib/utils";
 
-// Khung chờ của loading.tsx (bấm link là thấy ngay dáng trang trong lúc chờ dữ liệu): khối phẳng màu muted, không bo, không
+// Khung chờ của loading.tsx (bấm link là thấy ngay dáng trang trong lúc chờ dữ liệu): khối phẳng màu muted, bo nhẹ, không
 // gradient, nháy nhẹ (tắt khi giảm chuyển động). Dáng bám theo trang thật: đầu trang rồi lưới thẻ, danh sách dòng hoặc bài đọc.
 function Bone({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse bg-muted motion-reduce:animate-none", className)} />;
+  return <div className={cn("animate-pulse rounded-md bg-muted motion-reduce:animate-none", className)} />;
 }
 
 function Frame({ wide, children }: { wide?: boolean; children: React.ReactNode }) {
   return (
-    <div className="px-4 py-8 sm:px-8 lg:py-10" role="status" aria-busy="true">
+    <div className="min-h-[calc(100dvh-4rem)] px-4 py-8 sm:px-8 lg:py-10" role="status" aria-busy="true">
       <span className="sr-only">Loading…</span>
       <div className={cn("mx-auto", wide ? "max-w-[1180px]" : "max-w-[52rem]")}>{children}</div>
     </div>
@@ -33,8 +33,8 @@ export function GridSkeleton() {
       <Bone className="mt-8 h-14 w-full" />
       <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, index) => (
-          <div key={index} className="border border-border bg-card">
-            <Bone className="aspect-video w-full" />
+          <div key={index} className="overflow-clip rounded-2xl border border-border bg-card">
+            <Bone className="aspect-video w-full rounded-none" />
             <div className="p-4 sm:p-5">
               <Bone className="h-5 w-4/5" />
               <Bone className="mt-3 h-4 w-full" />

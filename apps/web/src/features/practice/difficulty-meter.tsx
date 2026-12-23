@@ -10,7 +10,7 @@ export function DifficultyMeter({ difficulty, label, className, quiet }: { diffi
     <span className={cn("inline-flex items-center gap-1.5 text-meta text-muted-foreground", className)}>
       <span className="flex items-end gap-0.5" aria-hidden="true">
         {[0, 1, 2].map((index) => (
-          <span key={index} className={cn("w-[3px]", index < filled[difficulty] ? (quiet ? "bg-muted-foreground" : "bg-primary") : "bg-border-strong")} style={{ height: 6 + index * 3 }} />
+          <span key={index} className={cn("w-[3px] rounded-full", index < filled[difficulty] ? (quiet ? "bg-muted-foreground" : "bg-primary") : "bg-border-strong")} style={{ height: 6 + index * 3 }} />
         ))}
       </span>
       {label}

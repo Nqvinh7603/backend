@@ -19,7 +19,7 @@ export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { la
   const parts = (["rootCause", "fix", "time", "hints"] as const).map((key) => ({ key, label: t.breakdown[key], value: result.score[key], max: SCORE_MAX[key] }));
 
   const summary = (
-    <div className="border border-border bg-card p-5">
+    <div className="rounded-2xl border border-border bg-card p-5">
       <p className={cn("flex items-center gap-2 text-ui font-semibold", isResolved ? "text-success" : "text-muted-foreground")}>
         {isResolved ? <CircleCheck className="size-4" aria-hidden="true" /> : <Flag className="size-4" aria-hidden="true" />}
         {isResolved ? t.resolved : t.abandoned}
@@ -39,7 +39,7 @@ export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { la
                 <span className="font-normal text-muted-foreground">/{part.max}</span>
               </dd>
             </div>
-            <div className="mt-1.5 h-1 bg-muted" aria-hidden="true">
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted" aria-hidden="true">
               <div className="h-full bg-primary" style={{ width: `${(100 * part.value) / part.max}%` }} />
             </div>
           </div>

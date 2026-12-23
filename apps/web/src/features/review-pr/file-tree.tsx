@@ -23,11 +23,11 @@ export function FileTree({ files, marks, result, active, t, onPick, className }:
   return (
     <nav aria-label={t.filesNav} className={className}>
       {root && (
-        <p className="truncate px-2 pb-1 font-mono text-tag text-muted-foreground" title={root}>
+        <p className="truncate px-3 pb-1 font-mono text-tag text-muted-foreground" title={root}>
           {root}/
         </p>
       )}
-      <ul className="space-y-0.5">
+      <ul className="space-y-0.5 px-1.5">
         {groups.map((group) => (
           <li key={group.dir || "."}>
             {group.dir && (
@@ -49,9 +49,9 @@ export function FileTree({ files, marks, result, active, t, onPick, className }:
                       aria-current={isActive ? "location" : undefined}
                       title={path}
                       className={cn(
-                        "flex min-h-8 w-full cursor-pointer items-center gap-1.5 py-1 pr-2 text-left transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none",
-                        group.dir ? "pl-6" : "pl-2",
-                        isActive && "bg-item-hover shadow-[inset_2px_0_0_var(--primary)]",
+                        "flex min-h-8 w-full cursor-pointer items-center gap-1.5 rounded-lg py-1 pr-2 text-left transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none",
+                        group.dir ? "pl-6" : "pl-1.5",
+                        isActive && "bg-primary-light",
                       )}
                     >
                       <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -60,7 +60,7 @@ export function FileTree({ files, marks, result, active, t, onPick, className }:
                         summary.missed > 0 && <span className="shrink-0 text-tag font-semibold text-destructive">{t.fileMissed(summary.missed)}</span>
                       ) : (
                         summary.marks > 0 && (
-                          <span className="grid h-5 min-w-5 shrink-0 place-items-center bg-primary px-1 text-tag font-semibold text-primary-foreground tabular-nums" aria-label={t.fileMarks(summary.marks)}>
+                          <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1 text-tag font-semibold text-primary-foreground tabular-nums" aria-label={t.fileMarks(summary.marks)}>
                             {summary.marks}
                           </span>
                         )

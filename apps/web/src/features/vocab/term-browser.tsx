@@ -57,7 +57,7 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
               {LETTERS.map((letter) => {
                 const isPresent = groups.some((group) => group.letter === letter);
                 return isPresent ? (
-                  <a key={letter} href={`#letter-${letter}`} className="flex h-7 w-6 items-center justify-center text-meta font-semibold text-foreground transition-colors hover:bg-item-hover hover:text-primary">
+                  <a key={letter} href={`#letter-${letter}`} className="flex h-7 w-6 items-center rounded-md justify-center text-meta font-semibold text-foreground transition-colors hover:bg-item-hover hover:text-primary">
                     {letter}
                   </a>
                 ) : (
@@ -78,7 +78,7 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
                     {group.letter}
                   </h2>
                 )}
-                <ul className={cn("divide-y divide-border border-border", group.letter ? "mt-2 border-y" : "border-b")}>
+                <ul className={cn("divide-y divide-border overflow-clip rounded-2xl border border-border bg-card", group.letter ? "mt-2" : "mt-4")}>
                   {group.terms.map((term) => (
                     <TermRow key={term.id} locale={locale} text={text} term={term} titles={data.posts} />
                   ))}
@@ -95,7 +95,7 @@ export function TermBrowser({ locale, stages }: { locale: Locale; stages: StageO
 // memo: lọc lại chỉ gắn / gỡ dòng, không vẽ lại 1.200 dòng đang đứng yên.
 const TermRow = memo(function TermRow({ locale, text, term, titles }: { locale: Locale; text: VocabStrings; term: VocabTerm; titles: Record<string, string> }) {
   return (
-    <li className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
+    <li className="grid gap-x-6 gap-y-1 px-4 py-3.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:px-5">
       <div className="min-w-0">
         <p className="text-item break-words text-foreground" lang="en">
           {term.term}

@@ -100,8 +100,8 @@ export function InterviewScreen({ locale, questions, topicTitles, areas: groupAr
           <label className="inline-flex cursor-pointer items-center gap-3">
             <span>{text.sentence.timer}</span>
             <input type="checkbox" role="switch" className="peer sr-only" checked={setup.hasTimer} onChange={(event) => setSetup({ ...setup, hasTimer: event.target.checked })} />
-            <span aria-hidden="true" className="relative inline-flex h-6 w-11 shrink-0 items-center border border-border-strong bg-muted transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 [&>span]:translate-x-0.5 peer-checked:[&>span]:translate-x-[22px]">
-              <span className="size-[18px] bg-card transition-transform" />
+            <span aria-hidden="true" className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-border-strong bg-muted transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 [&>span]:translate-x-0.5 peer-checked:[&>span]:translate-x-[22px]">
+              <span className="size-[18px] rounded-full bg-card transition-transform" />
             </span>
           </label>
         </div>
@@ -184,7 +184,7 @@ function TalkTimer({ text }: { text: InterviewStrings }) {
           </Button>
         </div>
       </div>
-      <Progress value={(elapsed / TALK_MS) * 100} className="mt-3 h-1 rounded-none" aria-hidden="true" />
+      <Progress value={(elapsed / TALK_MS) * 100} className="mt-3 h-1" aria-hidden="true" />
       {isTimeUp && <p className="mt-3 text-sm font-medium text-warning">{text.timeUp}</p>}
     </div>
   );
@@ -251,7 +251,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
             <X className="size-4" />
             {text.exit}
           </Button>
-          <Progress value={(session.index / total) * 100} className="h-1 flex-1 rounded-none" aria-label={text.question(session.index + 1, total)} />
+          <Progress value={(session.index / total) * 100} className="h-1 flex-1" aria-label={text.question(session.index + 1, total)} />
           <span className="text-sm font-medium whitespace-nowrap text-muted-foreground tabular-nums">{text.question(session.index + 1, total)}</span>
         </div>
 
@@ -290,7 +290,7 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
                         aria-checked={isActive}
                         onClick={() => setScore(value)}
                         className={cn(
-                          "flex cursor-pointer flex-col items-center px-1 py-2.5 ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                          "flex cursor-pointer flex-col items-center rounded-xl px-1 py-2.5 ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                           isActive ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-foreground ring-border-strong hover:bg-item-hover",
                         )}
                       >

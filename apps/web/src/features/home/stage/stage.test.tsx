@@ -7,7 +7,7 @@ import { shapesOf, SKINS } from "./draw";
 import { byDepth, hitBox, routesOf, TALL, WIDE } from "./plan";
 import { ALL_ALIVE, errorRate, settled, START, step, without } from "./sim";
 import { Stage } from "./stage";
-import { explain, latencyText, metricOf, SCRIPT, sceneOf } from "./words";
+import { cueAfter, explain, FIRST_CUE, latencyText, metricOf, SCENE_ALIVE, SCRIPT, sceneOf, TOUCH_SECONDS, type Cue } from "./words";
 
 describe("stage simulation", () => {
   it("given a healthy system, when time passes, then nothing fails and nothing drifts", () => {
@@ -95,6 +95,36 @@ describe("stage drawing and words", () => {
     });
     expect(sceneOf(without("redis"))).toBe("redisDown");
     expect(sceneOf(without("redis", "db"))).toBeUndefined();
+  });
+
+  // Chạy đồng hồ của mô hình cho tới lúc nó tự nghỉ.
+  const playUntilRest = (isAuto: boolean, limit = 120) => {
+    const scenes = [SCRIPT[0].scene];
+    let cue: Cue = FIRST_CUE;
+    let sim = START;
+    for (let time = 0; time < limit; time += 0.05) {
+      sim = step(sim, SCENE_ALIVE[SCRIPT[cue.index].scene], 0.05);
+      const next = cueAfter(cue, 0.05, isAuto);
+      if (next === "rest") return { scenes, sim, seconds: time };
+      if (next.index !== cue.index) scenes.push(SCRIPT[next.index].scene);
+      cue = next;
+    }
+    return { scenes, sim, seconds: Infinity };
+  };
+
+  it("given nobody touches it, when every incident has played once, then it rests on a healthy system with nothing left waiting", () => {
+    const { scenes, sim, seconds } = playUntilRest(true);
+    expect(scenes).toEqual(SCRIPT.map(({ scene }) => scene));
+    expect(seconds).toBeLessThan(45);
+    expect(scenes.at(-1)).toBe("healthy");
+    expect(sim.backlog).toBe(0);
+    expect(Math.round(sim.p95)).toBe(Math.round(START.p95));
+  });
+
+  it("given someone switched a block off, when nobody touches it for a while, then it rests without playing the script", () => {
+    const { scenes, seconds } = playUntilRest(false);
+    expect(scenes).toEqual([SCRIPT[0].scene]);
+    expect(Math.round(seconds)).toBe(TOUCH_SECONDS);
   });
 
   it("given no JavaScript, when the page is served, then the still picture, the heading, the note and the question link are in the HTML", () => {

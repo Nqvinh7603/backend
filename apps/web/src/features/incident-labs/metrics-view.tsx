@@ -111,7 +111,7 @@ function PanelChart({ panel, metrics, t, locale, hover, onHover }: PanelProps) {
   });
 
   return (
-    <figure className="min-w-0 border border-border bg-card">
+    <figure className="flex min-w-0 flex-col overflow-clip rounded-2xl border border-border bg-card">
       <figcaption className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-3 py-2">
         <span className="min-w-0 flex-[1_1_14rem] text-ui font-semibold text-foreground">{title}</span>
         {panel.series.length > 1 && (
@@ -201,7 +201,7 @@ function PanelChart({ panel, metrics, t, locale, hover, onHover }: PanelProps) {
           </div>
         )}
       </div>
-      <div className="border-t border-border px-3">
+      <div className="mt-auto border-t border-border px-3">
         <button type="button" onClick={() => setTableOpen((open) => !open)} aria-expanded={isTableOpen} className="inline-flex min-h-8 cursor-pointer items-center text-meta font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
           {isTableOpen ? t.hideTable : t.showTable}
         </button>

@@ -103,7 +103,7 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
   return (
     <div className="mt-6">
       <p className="text-desc text-muted-foreground">{text.practice.lead}</p>
-      <section className="mt-5 border border-border bg-card p-5 sm:p-6" aria-label={text.tabs.practice}>
+      <section className="mt-5 rounded-2xl border border-border bg-card p-5 sm:p-6" aria-label={text.tabs.practice}>
         <StageSelect text={text} value={stage} onChange={setStage} stages={stages} />
         <dl className="mt-5 grid grid-cols-3 divide-x divide-border border-y border-border">
           {stats.map((stat) => (
@@ -180,12 +180,12 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
           <X className="size-4" />
           {t.exit}
         </Button>
-        <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1 rounded-none" aria-label={t.progress(session.index, total)} />
+        <Progress value={total ? (Math.min(session.index, total) / total) * 100 : 0} className="h-1 flex-1" aria-label={t.progress(session.index, total)} />
         <span className="w-12 text-right text-ui font-medium text-muted-foreground tabular-nums">{t.progress(Math.min(session.index, total), total)}</span>
       </div>
 
       {current ? (
-        <article className="mt-5 border border-border bg-card p-5 sm:p-7" aria-live="polite">
+        <article className="mt-5 rounded-2xl border border-border bg-card p-5 sm:p-7" aria-live="polite">
           <p className="text-meta text-muted-foreground">{schedule ? t.boxOf(Math.min(schedule.box, BOX_DAYS.length), BOX_DAYS.length) : t.newCard}</p>
           <h2 className="mt-1 text-heading break-words text-foreground sm:text-title-sm" lang="en">
             {current.term}
@@ -225,7 +225,7 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
           )}
         </article>
       ) : (
-        <section className="mt-5 border border-border bg-card p-6 sm:p-7" aria-labelledby="vocab-finished">
+        <section className="mt-5 rounded-2xl border border-border bg-card p-6 sm:p-7" aria-labelledby="vocab-finished">
           <h2 id="vocab-finished" className="text-heading text-foreground">
             {t.finished}
           </h2>
@@ -268,6 +268,6 @@ function SessionView({ locale, text, titles, session, setSession, onExit, onRest
 }
 
 function Kbd({ children, inverted }: { children: string; inverted?: boolean }) {
-  return <kbd className={cn("ml-1 hidden px-1.5 py-0.5 font-sans text-meta font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
+  return <kbd className={cn("ml-1 hidden rounded-md px-1.5 py-0.5 font-sans text-meta font-medium sm:inline", inverted ? "bg-primary-foreground/15 text-primary-foreground" : "bg-muted text-muted-foreground")}>{children}</kbd>;
 }
 

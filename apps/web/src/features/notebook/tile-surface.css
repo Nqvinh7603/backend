@@ -2,14 +2,14 @@
    (interview/tech-logo.tsx); nền ô, con số và vạch tiến độ pha từ màu hãng (--tech), nút bấm vẫn xanh thương hiệu. Hình không gắn công nghệ vẽ bằng xanh thương hiệu.
    Chỉ bìa và trang sổ tay, và phần thưởng (cam) giữ màu riêng. */
 [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward) {
-  --nb-c: #1e40af;
-  --nb-deep: #172554;
+  --nb-c: #1d4ed8;
+  --nb-deep: #1e3a8a;
   --nb-light: #93c5fd;
   --nb-pale: #dbeafe;
   --nb-soft: color-mix(in srgb, var(--tech) 9%, #fff);
   --nb-tint: color-mix(in srgb, var(--tech) 58%, #0f1b3d);
 }
-[data-nb-book] { --tech: #1e40af; }
+[data-nb-book] { --tech: #1d4ed8; }
 [data-nb-book="java-core"] { --tech: #e76f00; }
 [data-nb-book="spring"] { --tech: #5fa62f; }
 [data-nb-book="database"] { --tech: #336791; }
@@ -21,8 +21,9 @@
 .dark [data-nb-book="system-design"] { --tech: #94a3b8; }
 .dark [data-nb-book="database"] { --tech: #5f9ac9; }
 .tech-plate { fill: transparent; }
-.dark .tech-plate, .ps-stage .tt .tech-plate, .rm-stop .tech-plate, .sv-kind .tech-plate, .kind:not([aria-expanded="true"]) .tech-plate { fill: #f1f4f9; }
-.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward) { --nb-soft: color-mix(in srgb, var(--tech) 16%, var(--card)); --nb-tint: color-mix(in srgb, var(--tech) 55%, #fff); }
+.dark .tech-plate { fill: #f1f4f9; }
+/* Nền tối: vẫn ngả theo màu của từng công nghệ (hai :not cuối để thắng luật chung của book-colors.css). */
+.dark [data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward):not([data-export]):not([data-export] *) { --nb-soft: color-mix(in srgb, var(--tech) 13%, #121a2b); --nb-tint: color-mix(in srgb, var(--tech) 42%, #fff); }
 /* Nền của mọi ô, thẻ, dải có màu chủ đề (23/12/2026, chủ dự án: "giao diện chướng mắt"). Mỗi trang chỉ MỘT mảng đặc là sân khấu navy;
    ô bên dưới và thẻ nổi bật trên sân khấu dùng nền nhạt của chủ đề, chữ màu mực, màu nằm ở hình và con số. Đổi cách tô thì đổi ở đây. */
 [data-nb-book] {
@@ -40,7 +41,7 @@
   --tile-action-ink: var(--nb-deep);
   --tile-fill: color-mix(in srgb, var(--nb-c) 34%, var(--nb-soft));
 }
-:is(.tt, .ft, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-topic) {
+:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb) {
   --foreground: var(--tile-ink);
   --muted-foreground: var(--tile-ink-2);
   --primary: var(--tile-action);
@@ -54,11 +55,9 @@
   background: var(--nb-soft);
   color: var(--tile-ink);
 }
-.dark :is(.tt, .ft, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-topic) {
+.dark :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb) {
   --success: #4ade80;
   --pro-ink: #facc15;
 }
 :is(.tt, .pt, .try, .rm-next, .ns-left, .kind-panel) .ps-action { background: var(--tile-action); color: var(--tile-action-ink); }
-:is(.tt, .ft, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample, .kind[aria-expanded="true"], .sv-topic) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }
-/* Dải nhiều ô nhỏ đứng ngay trên sân khấu: chìm vào navy, chỉ hình và số có màu, để thẻ lớn bên cạnh là thứ nổi duy nhất. */
-.ps-stage .tt { background: rgb(255 255 255 / 0.07); color: #fff; --ring: #fff; --tile-ink-2: #c5d0ec; --nb-tint: #fff; }
+:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample, .kind[aria-expanded="true"], .sv-picture, .post-head, .post-thumb) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }

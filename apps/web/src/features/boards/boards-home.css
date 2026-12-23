@@ -1,24 +1,40 @@
-/* Trang Bảng của tôi (23/12/2026): màu nằm ở sân khấu và nắp ô bảng, phần đọc và làm việc vẫn trên nền giấy. Bo góc theo ngoại lệ của kanban. */
-.bh-big { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; }
-.bh-aside { min-width: 0; min-height: 220px; }
-.bh-due { display: grid; gap: 10px; margin-top: 12px; }
-.bh-due-card { display: flex; min-height: 92px; overflow: hidden; border-radius: 10px; background: #fffaf0; color: #1f2937; --secondary: #e5e7eb; --foreground: #1f2937; --destructive: #b91c1c; --warning: #92400e; --warning-bg: #fde68a; transition: transform var(--dur-base) var(--ease-out); }
-@media (hover: hover) { .bh-due-card:hover { transform: translateY(-3px); } }
-.bh-empty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.bh-empty > span { display: grid; align-content: start; gap: 10px; border: 2px dashed rgb(255 255 255 / 0.4); border-radius: 10px; padding: 12px; }
-.bh-empty > span > span { height: 56px; border: 2px dashed rgb(255 255 255 / 0.4); border-radius: 8px; }
-.bh-start { display: flex; width: 100%; min-height: 168px; flex-direction: column; align-items: flex-start; gap: 6px; border-radius: 10px; padding: 24px; text-align: left; color: #fff; cursor: pointer; transition: transform var(--dur-base) var(--ease-out); }
-@media (hover: hover) { .bh-start:hover { transform: translateY(-3px); } }
-.bh-cover { position: relative; display: flex; height: 132px; overflow: hidden; padding: 16px; color: #fff; }
+/* Trang Bảng của tôi (23/12/2026, bản sáng): số thẻ còn lại và thẻ sắp đến hạn ở đầu trang, dưới là các bảng, nắp pha nhạt màu người dùng chọn. */
+.bh .ps-in { padding-bottom: 20px; }
+/* Chân trang luôn nằm dưới màn đầu, nên lúc đang tải, trống hay đầy nó cũng không nhảy. */
+.bh .ps-body { min-height: calc(100dvh - 300px); padding-top: 16px; }
+.bh-big { display: flex; min-height: 64px; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 4px; }
+.bh-big .ps-big { margin-left: 0; font-size: 56px; font-weight: 700; line-height: 64px; letter-spacing: -0.04em; }
+.bh-big .ps-unit { font-size: 20px; line-height: 28px; }
+.bh-aside { min-width: 0; min-height: 148px; }
+/* Điện thoại: một hàng lướt ngang; rộng hơn thì hai hàng hai thẻ. Thẻ cao bằng nhau, chỗ dành sẵn, nên thẻ về sau không đẩy gì. */
+.bh-due { display: flex; gap: 10px; margin: 10px -16px 0; overflow-x: auto; overscroll-behavior-x: contain; padding-inline: 16px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.bh-due > li { flex: 0 0 82%; scroll-snap-align: start; }
+.bh-due-card { display: flex; height: 108px; flex-direction: column; justify-content: space-between; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 12px 16px; transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out); }
+.bh-dot { width: 10px; height: 10px; flex: none; border-radius: 3px; }
+/* Chưa có bảng nào: hình một bảng ba cột. */
+.bh-empty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.bh-empty > span { display: grid; align-content: start; gap: 8px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: color-mix(in srgb, var(--primary) 7%, var(--card)); padding: 12px; }
+.bh-empty > span > span { height: 44px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); }
+.bh-start { display: flex; width: 100%; height: 100%; min-height: 176px; flex-direction: column; align-items: flex-start; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-3xl); padding: 24px; text-align: left; color: var(--foreground); cursor: pointer; transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+.bh-start > svg { margin-top: auto; }
+.bh-board { display: flex; height: 100%; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); color: var(--foreground); transition: transform var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+.bh-cover { position: relative; display: flex; height: 112px; overflow: hidden; padding: 14px 16px; }
 .bh-drawing { position: absolute; right: 16px; bottom: 12px; display: flex; align-items: flex-end; gap: 6px; }
-.bh-drawing > span { display: grid; width: 44px; gap: 4px; }
-.bh-drawing > span > span { height: 9px; border-radius: 2px; background: rgb(255 255 255 / 0.38); }
-.bh-drawing > span[data-done] > span { background: #fffaf0; }
-@container (min-width: 640px) { .bh-due { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (min-width: 860px) {
-  .bh-big { flex-direction: column; align-items: flex-start; gap: 0; }
-  .bh-aside { min-height: 340px; }
-  .bh-due { gap: 14px; }
-  .bh-due-card { min-height: 132px; }
+.bh-drawing > span { display: grid; width: 40px; gap: 4px; }
+.bh-drawing > span > span { height: 8px; border-radius: 3px; background: color-mix(in srgb, var(--hue) 38%, var(--card)); }
+.bh-drawing > span[data-done] > span { background: var(--hue); }
+@media (hover: hover) {
+  :is(.bh-due-card, .bh-start, .bh-board):hover { border-color: var(--border-strong); box-shadow: var(--elevation-card-hover); transform: translateY(-3px); }
 }
-@media (prefers-reduced-motion: reduce) { .bh-due-card, .bh-start { transition: none; } }
+@container (min-width: 640px) {
+  .bh-aside { min-height: 264px; }
+  .bh-due { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-inline: 0; overflow: visible; padding-inline: 0; }
+}
+@container (min-width: 860px) {
+  .bh-big .ps-big { font-size: 64px; line-height: 72px; }
+  .bh-big .ps-unit { font-size: 22px; line-height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bh-due-card, .bh-start, .bh-board { transition: none; }
+  :is(.bh-due-card, .bh-start, .bh-board):hover { transform: none; }
+}

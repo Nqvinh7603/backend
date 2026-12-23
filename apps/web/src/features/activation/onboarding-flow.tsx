@@ -145,7 +145,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
             })}
           </div>
           <h2 className="mt-6 text-label text-muted-foreground">{text.goalLabel}</h2>
-          <div role="radiogroup" aria-label={text.goalLabel} className="mt-2 grid border border-border bg-card sm:grid-cols-3">
+          <div role="radiogroup" aria-label={text.goalLabel} className="mt-2 grid overflow-clip rounded-2xl border border-border bg-card sm:grid-cols-3">
             {GOALS.map((item, index) => {
               const isActive = item === goal;
               return (
@@ -189,7 +189,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
       )}
 
       {step === 3 && (
-        <section aria-labelledby="welcome-plan" className="mt-6 border border-border bg-card">
+        <section aria-labelledby="welcome-plan" className="mt-6 overflow-clip rounded-2xl border border-border bg-card">
           <div className="p-5 sm:p-6">
             <p className="flex items-center gap-2 text-ui font-semibold text-brand-accent">
               <Flame className="size-5" aria-hidden="true" />
@@ -205,7 +205,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
               const isDone = item.isDone || item.card.id === learnedId;
               return (
                 <li key={item.card.id} className="flex items-center gap-4 border-b border-border px-5 py-3.5 last:border-b-0 sm:px-6">
-                  <span className={cn("flex size-7 shrink-0 items-center justify-center text-meta font-semibold tabular-nums", isDone ? "bg-success/15 text-success" : "bg-primary-light text-primary")} aria-hidden="true">
+                  <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md text-meta font-semibold tabular-nums", isDone ? "bg-success/15 text-success" : "bg-primary-light text-primary")} aria-hidden="true">
                     {isDone ? <Check className="size-4" /> : index + 1}
                   </span>
                   <span className={cn("min-w-0 flex-1 text-ui", isDone ? "text-muted-foreground line-through" : "text-foreground")}>{item.card.title}</span>

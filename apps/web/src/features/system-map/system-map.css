@@ -8,7 +8,7 @@
   .sysmap-tall { display: none; }
 }
 
-.sysmap-node { position: absolute; display: flex; min-width: 0; flex-direction: column; justify-content: center; border: 1px solid var(--border-strong); background: var(--card); padding: 0 2px; text-align: center; transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
+.sysmap-node { position: absolute; display: flex; min-width: 0; flex-direction: column; justify-content: center; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--card); padding: 0 2px; text-align: center; transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out); }
 .sysmap-name { overflow: hidden; font-size: 12px; font-weight: 600; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; color: var(--foreground); }
 .sysmap-metric { overflow: hidden; font-size: 11px; line-height: 14px; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 @container (min-width: 880px) {
@@ -34,11 +34,11 @@
 .sysmap-wire[data-cut][data-axis="x"] { border-top: 1px dashed var(--border-strong); }
 .sysmap-wire[data-cut][data-axis="y"] { border-left: 1px dashed var(--border-strong); }
 
-/* Gói tin: khung dài bằng cả đoạn dây, ô vuông nằm ở đầu khung, nên dịch 100% là đi hết dây ở mọi bề rộng. */
+/* Gói tin: khung dài bằng cả đoạn dây, ô vuông nằm ở đầu khung, nên dịch 100% là đi hết dây ở mọi bề rộng. Chạy 30 giây rồi đứng yên. */
 .sysmap-packet { position: absolute; inset: 0; display: none; }
-.sysmap-packet::before { content: ""; position: absolute; top: -3px; left: -3px; width: 6px; height: 6px; background: var(--primary); }
+.sysmap-packet::before { content: ""; position: absolute; top: -3px; left: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
 @media (prefers-reduced-motion: no-preference) {
-  .sysmap-packet { display: block; animation: sysmap-x 1.5s linear infinite; }
+  .sysmap-packet { display: block; animation: sysmap-x 1.5s linear 20; }
   .sysmap-wire[data-axis="y"] .sysmap-packet { animation-name: sysmap-y; }
   .sysmap-packet[data-reversed] { animation-direction: reverse; }
   .sysmap[data-paused] .sysmap-packet { animation-play-state: paused; }

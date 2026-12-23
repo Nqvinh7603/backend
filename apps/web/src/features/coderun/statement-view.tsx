@@ -60,7 +60,7 @@ export function inlines(list: Inline[]): ReactNode {
   return list.map((item, index) => {
     if (item.kind === "code")
       return (
-        <code key={index} className="bg-muted px-1 py-px font-mono text-[0.84em]">
+        <code key={index} className="rounded-sm bg-muted px-1 py-px font-mono text-[0.84em]">
           {item.value}
         </code>
       );
