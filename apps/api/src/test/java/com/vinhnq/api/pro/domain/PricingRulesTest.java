@@ -34,6 +34,18 @@ class PricingRulesTest {
 	}
 
 	@Test
+	void givenAPlanWithAnEndOfSale_thenItIsSoldUntilThatInstant_andANewPriceKeepsTheEnd() {
+		Instant newYear = Instant.parse("2026-12-31T17:00:00Z");
+		Plan life = new Plan("PRO_LIFE", "Pro trọn đời", "Lifetime Pro", 299000, 36, 0, true, true, null, 399000, SWITCH,
+				PlanTier.PRO, null, null, newYear);
+		assertThat(life.onSale(newYear.minusMillis(1))).isTrue();
+		assertThat(life.onSale(newYear)).isFalse();
+		assertThat(life.asOf(SWITCH).priceVnd()).isEqualTo(399000);
+		assertThat(life.asOf(SWITCH).onSale(newYear)).as("folding the price keeps the end of sale").isFalse();
+		assertThat(THREE.onSale(newYear)).as("no end of sale").isTrue();
+	}
+
+	@Test
 	void givenTheLaunchWeek_thenOnly3MonthOrdersPaidInsideItGetTheBonus() {
 		assertThat(LaunchBonus.offeredFor("PRO_3M", LaunchBonus.FROM.minusMillis(1))).isZero();
 		assertThat(LaunchBonus.offeredFor("PRO_3M", LaunchBonus.FROM)).isEqualTo(1);

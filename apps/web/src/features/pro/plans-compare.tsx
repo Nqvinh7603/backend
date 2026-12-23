@@ -24,6 +24,7 @@ import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
 import { PlanBoard, PlanSwitch, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
+import { planChangeLine } from "./price-change";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
@@ -409,6 +410,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
       {plans.map((plan) => {
         const price = effectivePrice(plan);
         const isTry = plan.code === tryCode;
+        const change = planChangeLine(plan, locale);
         return (
           <li key={plan.code} className={cn("flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2", isTry && "-mx-2 bg-[color-mix(in_srgb,var(--primary)_9%,transparent)] px-2")}>
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground">
@@ -430,6 +432,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
                 )}
               </span>
             )}
+            {change && <span className="basis-full text-right text-meta text-muted-foreground tabular-nums">{change}</span>}
           </li>
         );
       })}

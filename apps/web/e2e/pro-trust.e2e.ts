@@ -114,3 +114,23 @@ test("/pro: gói 7 ngày Thử trước và số thật có sẵn trong trang", 
   await noHorizontalScroll(page);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/pro-page.png`, fullPage: true });
 });
+
+test("thanh toán: giá báo trước nằm dưới giá của gói sắp đổi, gói không đổi thì không có", async ({ page, baseURL }) => {
+  const from = "2026-12-31T17:00:00Z";
+  await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL! }]);
+  await page.route("**/api/**", (route: Route) => {
+    const p = new URL(route.request().url()).pathname;
+    const list = [...plans(false).map((plan) => (plan.code === "PRO_3M" ? { ...plan, nextPriceVnd: 149000, nextPriceFrom: from } : plan)), { code: "PRO_LIFE", name: "Pro trọn đời", priceVnd: 299000, months: 36, lifetime: true, tier: "PRO", availableUntil: from }];
+    if (p === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: null, request: null, paymentsEnabled: true, autoConfirm: true, plans: list, order: order(false) } });
+    if (p.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: p.split("/").pop(), plans: [] } });
+    if (p === "/api/pro/orders") return route.fulfill({ json: route.request().method() === "GET" ? [] : order(false) });
+    if (p === "/api/me") return route.fulfill({ json: { id: 9, email: "member@example.com", name: "Phạm Đọc", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: "MEMBER", features: {} } });
+    return route.fulfill({ json: {} });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/me/pro/");
+  await expect(page.getByRole("radio", { name: /Pro 3 tháng/ })).toContainText("Từ 01/01/2027: 149.000đ");
+  await expect(page.getByRole("radio", { name: /Pro trọn đời/ })).toContainText("Ngừng bán từ 01/01/2027");
+  await expect(page.getByRole("radio", { name: /Pro 7 ngày/ })).not.toContainText("01/01/2027");
+  await noHorizontalScroll(page);
+});

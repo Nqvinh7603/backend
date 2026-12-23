@@ -21,7 +21,8 @@ export type ProKeep = { days: number; lifetime: boolean; resumesAt: string };
 // weekCreditVnd: đã mua gói 7 ngày trong 7 ngày qua nên số tiền đó trừ vào gói này (promo khi ấy là giá đã trừ, personal);
 // null / thiếu = không có (API trước 13/12/2026 cũng vậy).
 // course: slug khoá học (courseAsPlan); gói Pro / Max không có.
-export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; weekCreditVnd?: number | null; course?: string };
+// nextPriceVnd từ nextPriceFrom, availableUntil (ngừng bán): thay đổi đã báo trước, xem price-change.ts. null / thiếu = không có.
+export type ProPlan = { code: string; name: string; priceVnd: number; months: number; days?: number; promo?: PlanPromo | null; lifetime?: boolean; bonusMonths?: number; tier?: PlanTier; maxDiscount?: MaxDiscount | null; keep?: ProKeep | null; weekCreditVnd?: number | null; course?: string; nextPriceVnd?: number | null; nextPriceFrom?: string | null; availableUntil?: string | null };
 export type ProRequestStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
 export type ProRequest = { id: number; status: ProRequestStatus; goal?: string | null; profileUrl?: string | null; createdAt: string; decidedAt?: string | null; decisionNote?: string | null };
 export type OrderStatus = "PENDING" | "PAID_CLAIMED" | "CONFIRMED" | "EXPIRED" | "CANCELLED";

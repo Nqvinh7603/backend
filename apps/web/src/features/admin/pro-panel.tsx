@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { api, type PaymentOrder, type ProPlan, type ProPromo, type ProRequest, type ProUser } from "@/features/api/client";
+import { planChangeLine } from "@/features/pro/price-change";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { BANK_REF_MAX, BANK_REF_MIN, canSubmitConfirm, normalizeBankRef } from "./confirm-order";
@@ -291,6 +292,8 @@ function PlanForm({ locale, plan, onSaved }: { locale: Locale; plan: ProPlan; on
   const save = useSave(text);
   const id = `plan-${plan.code}`;
   const isDayPlan = (plan.days ?? 0) > 0;
+  // Đã hẹn đổi giá hay ngừng bán: ô "Đang bán" vẫn bật sau ngày đó, dòng này nói vì sao gói không còn trên trang giá.
+  const change = planChangeLine(plan, locale);
 
   return (
     <form
@@ -311,6 +314,7 @@ function PlanForm({ locale, plan, onSaved }: { locale: Locale; plan: ProPlan; on
         <span className="font-mono text-ui font-semibold">{plan.code}</span>
         <span className="text-meta text-muted-foreground tabular-nums">{formatVnd(plan.priceVnd)} · {plan.lifetime ? text.lifetime : (plan.days ?? 0) > 0 ? text.days(plan.days!) : text.months(plan.months)}</span>
       </p>
+      {change && <p className="text-meta text-muted-foreground tabular-nums">{change}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField id={`${id}-vi`} label={text.nameVi} value={nameVi} onChange={setNameVi} isRequired maxLength={80} />
         <TextField id={`${id}-en`} label={text.nameEn} value={nameEn} onChange={setNameEn} isRequired maxLength={80} />
