@@ -16,6 +16,10 @@ quiz:
     - "Trên stack của thread đã nạp class, vì static sống cùng thread"
   answer: 2
   why: "Từ Java 7 static field chuyển vào heap (cùng object `Class`); metaspace chỉ chứa metadata class. PermGen đã bị bỏ từ Java 8."
+  wrong:
+    - "PermGen đã bị bỏ từ Java 8, nên Java 17 không có vùng này."
+    - "Metaspace chỉ giữ metadata của class, không giữ giá trị của static field."
+    - "Stack giữ biến cục bộ của từng lần gọi method. Biến static sống cùng class, không theo thread nào."
 ---
 
 ## Trả lời ngắn

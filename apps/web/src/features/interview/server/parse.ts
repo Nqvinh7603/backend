@@ -78,7 +78,8 @@ export function compareQuestions(a: { order: number; level: QuestionLevel; slug:
 // Câu trắc nghiệm của một câu phỏng vấn (frontmatter `quiz:`, README "Câu trắc nghiệm"): một câu hỏi, đúng 4 lựa chọn,
 // `answer` là vị trí (0–3) của lựa chọn đúng, `why` giải thích ngắn hiện sau khi chọn. Chữ thường, `code` trong dấu backtick.
 // Sai dạng thì trả null (câu đó không có trong tab Trắc nghiệm); content.test.ts chặn trường hợp này cho nội dung thật.
-export type Quiz = { question: string; options: string[]; answer: number; why: string };
+// `wrong` (không bắt buộc): ba dòng, vì sao từng lựa chọn sai là sai, theo thứ tự của `options` bỏ qua đáp án đúng.
+export type Quiz = { question: string; options: string[]; answer: number; why: string; wrong?: string[] };
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
@@ -92,5 +93,6 @@ export function parseQuiz(value: unknown): Quiz | null {
   if (!question || !why || options.length !== 4 || options.some((option) => !option)) return null;
   if (new Set(options.map((option) => option.toLowerCase())).size !== 4) return null;
   if (typeof answer !== "number" || !Number.isInteger(answer) || answer < 0 || answer > 3) return null;
-  return { question, options, answer, why };
+  const wrong = Array.isArray(raw.wrong) ? raw.wrong.map(text) : [];
+  return { question, options, answer, why, ...(wrong.length === 3 && wrong.every(Boolean) ? { wrong } : {}) };
 }

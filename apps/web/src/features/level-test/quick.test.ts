@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
 import { describe, expect, it } from "vitest";
+import { wrongReason } from "@/features/interview/deck";
 import { compareQuestions, isLevel, parseQuiz } from "@/features/interview/server/parse";
 import { formatQuickResult, gradeQuick, parseQuickResult, parseSavedPicks, pickQuickSet, QUICK_TOPICS, QUICK_TOTAL, quickResultPath, toQuickQuestion, type QuickCandidate, type QuickQuestion } from "./quick";
 import { LEVEL_TEST_AREAS } from "./scoring";
@@ -40,6 +41,16 @@ describe("quick test selection", () => {
     expect(set.map((item) => item.level)).toEqual(["junior", "junior", "junior", "mid", "mid", "mid", "mid", "mid"]);
     expect(new Set(set.map((item) => item.area)).size).toBe(LEVEL_TEST_AREAS.length);
     expect(realSet("en").map((item) => item.slug)).toEqual(set.map((item) => item.slug));
+  });
+
+  it("Given the questions a visitor gets, Then every wrong option says why it is wrong, in vi and en", () => {
+    for (const lang of ["vi", "en"] as const) {
+      for (const { slug, quiz } of realSet(lang)) {
+        const reasons = [0, 1, 2, 3].map((option) => wrongReason(quiz, option));
+        expect(reasons.map(Boolean), `${lang}/${slug}`).toEqual([0, 1, 2, 3].map((option) => option !== quiz.answer));
+        expect(new Set(reasons).size, `${lang}/${slug}`).toBe(4);
+      }
+    }
   });
 
   it("Given topics outside the seven areas, Then they are never asked", () => {

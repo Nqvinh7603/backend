@@ -16,6 +16,10 @@ quiz:
     - "Treo transaction tới khi hết timeout rồi rollback"
   answer: 1
   why: "Mặc định Spring chỉ rollback với unchecked exception (`RuntimeException`, `Error`); checked exception vẫn commit trừ khi khai báo `rollbackFor = Exception.class`."
+  wrong:
+    - "Mặc định chỉ `RuntimeException` và `Error` làm rollback. `IOException` không thuộc hai loại đó."
+    - "`public` liên quan tới việc proxy có chặn được method hay không, không đổi luật rollback."
+    - "Exception ra khỏi method là Spring kết thúc transaction ngay, không đợi timeout."
 ---
 
 ## Trả lời ngắn

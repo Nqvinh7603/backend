@@ -16,6 +16,10 @@ quiz:
     - "Unit test chỉ cần `new OrderService(mockClient)`, không cần container"
   answer: 3
   why: "DI đẩy việc chọn implementation ra ngoài class, nên test truyền mock thẳng qua constructor. Hiệu năng không phải lý do, và bean mặc định là singleton chứ không tạo mới mỗi lần gọi."
+  wrong:
+    - "Nhận object qua constructor không làm code chạy nhanh hơn."
+    - "Ngược lại: test tự truyền mock vào constructor nên không cần container."
+    - "`PaymentClient` được truyền một lần lúc tạo `OrderService`; mọi lần gọi sau dùng lại object đó."
 ---
 
 ## Trả lời ngắn

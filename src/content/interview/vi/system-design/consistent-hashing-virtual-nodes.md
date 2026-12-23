@@ -16,6 +16,10 @@ quiz:
     - "Node mới nằm trống cho tới khi các key cũ hết TTL"
   answer: 0
   why: "Với `% N`, đổi N từ 4 lên 5 làm phần lớn key (~4/5) đổi node, nên cache gần như trống lại. Chỉ dời ~1/N key là tính chất của consistent hashing, không phải của modulo."
+  wrong:
+    - "Đó là consistent hashing. Với `% N`, đổi N làm hầu hết key có số dư khác."
+    - "Hash không đổi, nhưng số chia đổi từ 4 sang 5 nên số dư đổi theo."
+    - "Công thức mới dùng ngay, nên khoảng 1/5 key trỏ tới node mới từ lượt đọc đầu tiên."
 ---
 
 ## Trả lời ngắn

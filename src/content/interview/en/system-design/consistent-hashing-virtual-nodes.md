@@ -16,6 +16,10 @@ quiz:
     - "The new node stays empty until the old keys expire"
   answer: 0
   why: "With `% N`, changing N from 4 to 5 moves most keys (~4/5), so the cache is nearly empty again. Moving only ~1/N of keys is a property of consistent hashing, not of modulo."
+  wrong:
+    - "That is consistent hashing. With `% N`, changing N gives most keys a different remainder."
+    - "The hash stays the same, but the divisor goes from 4 to 5, so the remainder changes."
+    - "The new formula applies at once, so about 1/5 of keys point to the new node from the first read."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Never; collisions just extend the bucket list"
   answer: 2
   why: "The threshold is 0.75 × 16 = 12; adding the 13th entry doubles the table to 32. The table does not wait until it is full, so buckets stay short."
+  wrong:
+    - "One collision only adds an entry to the same bucket; the table keeps its 16 slots."
+    - "It grows earlier, once past 12. And 16 entries may not fill 16 slots, since several keys can share one."
+    - "Extending the list only handles collisions. Once entries pass the threshold, the table still doubles."
 ---
 
 ## Short answer

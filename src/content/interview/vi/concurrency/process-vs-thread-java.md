@@ -16,6 +16,10 @@ quiz:
     - "Chung cả heap lẫn stack, nên biến cục bộ cũng phải đồng bộ"
   answer: 2
   why: "Thread nằm trong process nên dùng chung heap, còn stack (biến cục bộ, frame) là riêng. Vùng nhớ riêng do OS cô lập là đặc điểm của process, không phải thread."
+  wrong:
+    - "Đó là process. Các thread trong một process thấy cùng một vùng nhớ."
+    - "Ngược lại: heap là vùng dùng chung, còn stack là của riêng từng thread."
+    - "Biến cục bộ nằm trên stack riêng, thread khác không đụng tới. Object dùng chung trên heap mới cần đồng bộ."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Every write must go through the cache first"
   answer: 0
   why: "A cache is a temporary copy and the DB stays the source, so losing the cache loses no data; the cost is a copy that can be stale and needs invalidation. Writing through the cache is one strategy (write-through), not a requirement."
+  wrong:
+    - "The DB still takes writes as before. The cache only takes reads off it."
+    - "The source data is in the DB. After a clear, the next read loads it again."
+    - "That is write-through, one option among several. Cache-aside writes to the DB, then deletes the key."
 ---
 
 ## Short answer
