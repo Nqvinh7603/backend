@@ -45,7 +45,7 @@ export function NotebookIndex({ locale }: { locale: Locale }) {
       <section aria-labelledby="notebooks-title" className="ps-stage">
         <NotebookShelf locale={locale} books={books}>
           <StageTitle id="notebooks-title" title={text.title} lead={text.lead} />
-          <NotebookSetOffer locale={locale} name={text.comboTitle} price={formatVnd(NOTEBOOK_COMBO.priceVnd, locale)} separate={separate > NOTEBOOK_COMBO.priceVnd ? formatVnd(separate, locale) : undefined} />
+          <NotebookSetOffer locale={locale} firstHref={books[0].href} name={text.comboTitle} price={formatVnd(NOTEBOOK_COMBO.priceVnd, locale)} separate={separate > NOTEBOOK_COMBO.priceVnd ? formatVnd(separate, locale) : undefined} />
         </NotebookShelf>
       </section>
       <StageBody className="pt-4 sm:pt-6">

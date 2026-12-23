@@ -25,12 +25,12 @@ export function NotebookShelf({ locale, books, children }: { locale: Locale; boo
           const isOpen = book.id === openId;
           return (
             <li key={book.id} className="ns-slot" data-nb-book={book.id} data-open={isOpen || undefined}>
-              <button type="button" className="ns-book" aria-pressed={isOpen} aria-controls={`book-${book.id}`} aria-label={`${book.title}, ${book.price}`} onClick={() => setOpenId(book.id)}>
+              <button type="button" className="ns-book" aria-pressed={isOpen} aria-controls={`book-${book.id}`} aria-label={book.title} onClick={() => setOpenId(book.id)}>
                 <NotebookCover id={book.id} />
               </button>
               <span className="ns-plank" aria-hidden="true">
                 <span>{book.title}</span>
-                <span>{book.price}</span>
+                <PlankPrice book={book} ownedLabel={text.owned} />
               </span>
             </li>
           );
@@ -48,6 +48,11 @@ export function NotebookShelf({ locale, books, children }: { locale: Locale; boo
   );
 }
 
+function PlankPrice({ book, ownedLabel }: { book: ShelfBook; ownedLabel: string }) {
+  const isOwned = useOwnsNotebook(book.id as NotebookId);
+  return <span>{isOwned ? ownedLabel : book.price}</span>;
+}
+
 function OpenBook({ locale, book, hidden }: { locale: Locale; book: ShelfBook; hidden: boolean }) {
   const text = notebookStrings(locale);
   const isOwned = useOwnsNotebook(book.id as NotebookId);
@@ -59,7 +64,7 @@ function OpenBook({ locale, book, hidden }: { locale: Locale; book: ShelfBook; h
         </h2>
         <p className="ns-left-text">{book.summary}</p>
         <p className="mt-2 text-ui">{book.meta}</p>
-        <p className="ns-left-price">{isOwned ? <OwnedLabel label={text.owned} /> : <Price value={book.price} />}</p>
+        <p className="ns-left-price" data-owned={isOwned || undefined}>{isOwned ? <OwnedLabel label={text.owned} /> : <Price value={book.price} />}</p>
         <div className="ns-buy">
           {!isOwned && <BuyNotebookButton id={book.id as NotebookId} locale={locale} label={text.buyShort} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />}
           <Link href={book.href} className="ns-read">
@@ -84,7 +89,7 @@ function Price({ value }: { value: string }) {
 }
 
 // Giá và nút mua trọn bộ ở cột trái. Đã có cả bộ thì chỉ còn nhãn.
-export function NotebookSetOffer({ locale, name, price, separate }: { locale: Locale; name: string; price: string; separate?: string }) {
+export function NotebookSetOffer({ locale, name, price, separate, firstHref }: { locale: Locale; name: string; price: string; separate?: string; firstHref: string }) {
   const text = notebookStrings(locale);
   const isOwned = useOwnsNotebook("all");
   return (
@@ -93,12 +98,18 @@ export function NotebookSetOffer({ locale, name, price, separate }: { locale: Lo
         {name}
         {separate && !isOwned && <s className="ml-3 font-medium text-muted-foreground tabular-nums">{separate}</s>}
       </p>
-      <p className="ns-set-price">{isOwned ? <OwnedLabel label={text.owned} /> : <Price value={price} />}</p>
-      {!isOwned && (
-        <div className="ns-buy mt-3">
+      <p className="ns-set-price" data-owned={isOwned || undefined}>{isOwned ? <OwnedLabel label={text.owned} /> : <Price value={price} />}</p>
+      {/* Có hay chưa có đều là một nút cùng cỡ, nên kệ bên dưới không nhảy khi biết quyền sở hữu. */}
+      <div className="ns-buy mt-3">
+        {isOwned ? (
+          <Link href={firstHref} className="ps-action press">
+            {text.open}
+            <ArrowRight className="size-5" aria-hidden="true" />
+          </Link>
+        ) : (
           <BuyNotebookButton id="all" locale={locale} label={text.buySet} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />
-        </div>
-      )}
+        )}
+      </div>
       <p className="mt-3 text-ui text-[#dbe4fb]">{text.lifetime}</p>
     </div>
   );

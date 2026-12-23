@@ -31,7 +31,7 @@ export function PriceOrOwned({ id, price, ownedLabel }: { id: NotebookId | "all"
   const isOwned = useOwnsNotebook(id);
   if (isOwned)
     return (
-      <span className="text-tag text-success">
+      <span className="text-ui font-semibold text-success">
         <OwnedLabel label={ownedLabel} />
       </span>
     );

@@ -7,7 +7,7 @@
 .ns-set-price { font-size: 60px; font-weight: 600; line-height: 68px; letter-spacing: -0.045em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ns-currency { font-size: 0.45em; letter-spacing: 0; }
 .ns-buy { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.ns-buy button { min-height: 48px; }
+.ns-buy button, .ns-buy .ps-action { min-height: 48px; }
 
 .ns-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 28px; }
 .ns-slot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -41,6 +41,10 @@
 .ns-row-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); align-content: center; gap: 6px 24px; background: var(--nb-soft); padding: 16px 20px; font-size: 16px; line-height: 26px; }
 .ns-row-pages > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
 @media (hover: hover) { .ns-row-head:hover .ns-row-title { text-decoration: underline; text-underline-offset: 4px; } }
+
+/* Đã sở hữu: chữ nhỏ hơn số tiền, giữ nguyên chiều cao dòng. */
+.ns-set-price[data-owned] { font-size: 32px !important; letter-spacing: -0.02em; }
+.ns-left-price[data-owned] { font-size: 28px; letter-spacing: -0.02em; }
 
 @media (prefers-reduced-motion: no-preference) {
   .ns-open:not([data-closed]) .ns-left { animation: ns-from-right var(--dur-slow) var(--ease-out); }
