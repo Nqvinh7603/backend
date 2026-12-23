@@ -24,17 +24,19 @@ const strings = {
     },
     progress: {
       lead: "Tổng quan việc học, tính trên trình duyệt này và tài khoản của bạn.",
-      streak: "Chuỗi ngày học",
-      days: (count: number) => `${count} ngày`,
+      streakUnit: (count: number): string => (count ? "ngày liền" : "ngày liền, bắt đầu hôm nay"),
       today: "Hôm nay",
       todayParts: (cards: number, topics: number, interviews: number) => {
         const parts = [cards && `${cards} câu ôn`, topics && `${topics} bài`, interviews && `${interviews} câu phỏng vấn thử`].filter(Boolean);
-        return parts.length ? parts.join(" · ") : "Chưa học gì";
+        return parts.length ? parts.join(", ") : "Chưa học gì";
       },
       lastDays: "14 ngày gần đây",
-      dayActive: (date: string) => `${date}: có học`,
-      dayIdle: (date: string) => `${date}: không học`,
+      dayCount: (date: string, count: number) => `${date}: ${count ? `${count} việc` : "không học"}`,
       roadmap: "Bài đã đọc theo chặng",
+      stagePart: (title: string, read: number, total: number) => `${title}: đã đọc ${read} trên ${total} bài`,
+      unit: (total: number) => `/ ${total} bài`,
+      ofQuestions: (total: number) => `/ ${total} câu đã học`,
+      settings: "Tài khoản và cài đặt",
       roadmapSummary: (read: number, total: number) => `Đã đọc ${read}/${total} bài`,
       interview: "Phỏng vấn",
       learned: "Câu đã học",
@@ -45,7 +47,6 @@ const strings = {
       labsSummary: (done: number, total: number) => `Xong ${done}/${total} bài`,
       labsDoing: (count: number) => (count ? `${count} bài đang làm` : ""),
       open: "Mở",
-      emptyTitle: "Chưa có tiến độ",
       emptyBody: "Ôn vài câu hỏi theo lộ trình hay đọc một bài, số liệu sẽ hiện ở đây.",
       startRoadmap: "Mở lộ trình",
       startReview: "Ôn câu hỏi",
@@ -72,17 +73,19 @@ const strings = {
     },
     progress: {
       lead: "An overview of your study, from this browser and your account.",
-      streak: "Study streak",
-      days: (count: number) => `${count} ${count === 1 ? "day" : "days"}`,
+      streakUnit: (count: number): string => (count === 1 ? "day in a row" : count ? "days in a row" : "days in a row, starting today"),
       today: "Today",
       todayParts: (cards: number, topics: number, interviews: number) => {
         const parts = [cards && `${cards} reviewed`, topics && `${topics} ${topics === 1 ? "post" : "posts"}`, interviews && `${interviews} mock answers`].filter(Boolean);
-        return parts.length ? parts.join(" · ") : "Nothing yet";
+        return parts.length ? parts.join(", ") : "Nothing yet";
       },
       lastDays: "Last 14 days",
-      dayActive: (date: string) => `${date}: studied`,
-      dayIdle: (date: string) => `${date}: no study`,
+      dayCount: (date: string, count: number) => `${date}: ${count ? `${count} done` : "no study"}`,
       roadmap: "Posts read by stage",
+      stagePart: (title: string, read: number, total: number) => `${title}: ${read} of ${total} posts read`,
+      unit: (total: number) => `/ ${total}`,
+      ofQuestions: (total: number) => `/ ${total} questions learned`,
+      settings: "Account and settings",
       roadmapSummary: (read: number, total: number) => `${read} of ${total} posts read`,
       interview: "Interview",
       learned: "Learned",
@@ -93,7 +96,6 @@ const strings = {
       labsSummary: (done: number, total: number) => `${done} of ${total} done`,
       labsDoing: (count: number) => (count ? `${count} in progress` : ""),
       open: "Open",
-      emptyTitle: "No progress yet",
       emptyBody: "Study a few questions on the roadmap or read a post and your numbers show up here.",
       startRoadmap: "Open the roadmap",
       startReview: "Review questions",
