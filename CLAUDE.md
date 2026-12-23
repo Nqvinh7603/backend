@@ -26,6 +26,8 @@ These rules come from real bugs that reached CI or prod. Follow every one. If a 
 - Check every UI change at 390, 1243 (dpr 1.8), 1440 and 1920 wide, light and dark, and with reduced motion. No horizontal scroll; long text and code wrap inside their container (`min-w-0`, `wrap-anywhere`).
 - No layout shift: anything that appears after `/api/me` or a fetch must have its space reserved or not push content (CLS < 0.05). No `Date.now()`/`Math.random()` in render (prerender breaks).
 - Motion: one easing, 120/200/320 ms, transform/opacity only, paused when the tab is hidden, off under `prefers-reduced-motion`.
+- Nothing on a page moves forever: loops, canvases and `infinite` animations end within about 35 seconds unless someone touches them (an endless canvas kept Safari at 60% of a core and the owner reported lag twice). `src/app/idle-motion.test.ts` lists the few allowed ones.
+- One thing looks the same everywhere: a post, topic or notebook keeps its logo and tint from the card you click to the page it opens.
 - Fixed/floating UI (Otto, bug button, toasts) must stay inside the viewport and off checkout, exams and admin.
 
 ## Content (src/content)
