@@ -125,11 +125,11 @@ describe("Pro sections", () => {
     for (const text of ["## Pro", "Asking for a Pro trial", "(required)", "cf-ipcountry", "90 days", "60 different Pro questions", "at most 5 years", "VietQR"]) expect(en).toContain(text);
   });
 
-  it("Given both languages, Then the terms state the 13/12 prices, the 24-hour order expiry, no auto-renewal and the 7-day refund contact", () => {
+  it("Given both languages, Then the terms state the 24-hour order expiry, no auto-renewal and the 7-day refund contact", () => {
     const vi = legalDoc("vi", "terms").body;
     const en = legalDoc("en", "terms").body;
-    for (const text of ["13/12/2026", "19.000đ", "45.000đ", "109.000đ", "199.000đ", "299.000đ", "24 giờ", "7 ngày", "xem xét riêng", "không trừ tiền định kỳ", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
-    for (const text of ["13 December 2026", "19,000 VND", "45,000 VND", "109,000 VND", "199,000 VND", "299,000 VND", "24 hours", "7 days", "handled individually", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
+    for (const text of ["24 giờ", "7 ngày", "xem xét riêng", "không trừ tiền định kỳ", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(vi).toContain(text);
+    for (const text of ["24 hours", "7 days", "handled individually", "no recurring charge", "NGUYEN QUANG VINH", `mailto:${CONTACT_EMAIL}`]) expect(en).toContain(text);
     // Không hứa hoàn tiền vô điều kiện, không hứa thời gian trả lời.
     for (const body of [vi, en]) expect(body).not.toMatch(/24h|48h|48 giờ|48 hours|không cần lý do|no questions asked/);
     // Không cam kết hoàn tiền (chủ dự án 12/12/2026), và trỏ sang trang Chính sách gói.
@@ -137,5 +137,15 @@ describe("Pro sections", () => {
     expect(en).toContain("does not promise refunds");
     expect(vi).toContain("](/pro/chinh-sach/)");
     expect(en).toContain("](/en/pro/policy/)");
+  });
+
+  it("Given prices change by the clock (01/01/2027), Then the terms write none by hand and point to the pages that read them", () => {
+    const vi = legalDoc("vi", "terms").body;
+    const en = legalDoc("en", "terms").body;
+    for (const body of [vi, en]) expect(body).not.toMatch(/\d[.,]000 ?(đ|VND)/);
+    expect(vi).toContain("[Gói](/pro/)");
+    expect(en).toContain("[Plans](/en/pro/)");
+    expect(vi).toContain("giữ nguyên giá lúc tạo tới khi hết hạn");
+    expect(en).toContain("keeps the price it was created with until it expires");
   });
 });

@@ -113,6 +113,14 @@ public class OfferService {
 			.min(Comparator.comparingInt(LaunchOffer::priceVnd));
 	}
 
+	/** What {@code planCode} costs this member now without typing a code: its public offer, else its list price; empty when not on sale. */
+	@Transactional(readOnly = true)
+	public Optional<Integer> priceNow(String planCode, long userId) {
+		Instant now = clock.instant();
+		return publicOffer(planCode, userId, now).map(LaunchOffer::priceVnd)
+			.or(() -> payments.plan(planCode, now).filter(p -> p.onSale(now)).map(Plan::priceVnd));
+	}
+
 	/** The X on the Today card: hidden for this offer only; a new offer shows again. */
 	@Transactional
 	public void dismiss(long userId, String key) {

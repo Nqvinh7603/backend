@@ -60,11 +60,20 @@ class PricingTest extends ProSupport {
 
 		private final AtomicReference<Duration> offset = new AtomicReference<>(Duration.ZERO);
 
+		private final AtomicReference<Instant> stopped = new AtomicReference<>();
+
 		void setTo(Instant at) {
+			stopped.set(null);
 			offset.set(Duration.between(Instant.now(), at));
 		}
 
+		/** Stands still at {@code at}: a test of the last second before a switch must not tick past it. */
+		void stopAt(Instant at) {
+			stopped.set(at);
+		}
+
 		void reset() {
+			stopped.set(null);
 			offset.set(Duration.ZERO);
 		}
 
@@ -80,7 +89,8 @@ class PricingTest extends ProSupport {
 
 		@Override
 		public Instant instant() {
-			return Instant.now().plus(offset.get());
+			Instant at = stopped.get();
+			return at != null ? at : Instant.now().plus(offset.get());
 		}
 
 	}

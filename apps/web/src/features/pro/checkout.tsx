@@ -22,6 +22,7 @@ import { planNote, POPULAR_PLAN } from "./plan-note";
 import { PlanNoteLines, PopularBadge } from "./plan-note-view";
 import { expiryCopy, expiryStrings } from "./expiry-offer";
 import { ExpiryOfferNote } from "./expiry-offer-note";
+import { planChangeLine } from "./price-change";
 import { PriceTag } from "./price-tag";
 import { orderStrings } from "./order-strings";
 import { downloadQrPng, QrCode } from "./qr-code";
@@ -872,6 +873,7 @@ const optionClass = (isActive: boolean) =>
 
 function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, badge }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string | null; badge?: string | null }) {
   const note = planNote(plan, planPrice(plan, quote).price, locale);
+  const change = planChangeLine(plan, locale);
   return (
     <button
       type="button"
@@ -889,6 +891,7 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, ba
       </span>
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />
+      {change && <span className="mt-0.5 block text-meta text-muted-foreground tabular-nums">{change}</span>}
       {extra && <span className="mt-1 block text-meta font-medium text-foreground">{extra}</span>}
     </button>
   );

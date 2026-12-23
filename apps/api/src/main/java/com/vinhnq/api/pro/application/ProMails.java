@@ -231,9 +231,10 @@ class ProMails {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		Optional<String> runningVoucher = offers.advertised()
 			.flatMap(o -> Optional.ofNullable(o.code()).filter(code -> !code.isBlank()));
-		String checkout = OrderReminderCheckout.path(order, runningVoucher);
+		Optional<Integer> lighterVnd = offers.priceNow(OrderReminderCheckout.LIGHTER_PLAN, user.id());
+		String checkout = OrderReminderCheckout.path(order, lighterVnd, runningVoucher);
 		List<String> details = new ArrayList<>();
-		if (OrderReminderCheckout.suggestLighterPro3m(order)) {
+		if (OrderReminderCheckout.suggestLighterPro3m(order, lighterVnd)) {
 			details.add(composer.text("orderReminder.lighterPro3m", locale));
 		}
 		if (!claimed) {
@@ -269,7 +270,8 @@ class ProMails {
 		List<String> lines = offer ? List.of(composer.text("orderNudge.offer", locale)) : List.of();
 		Optional<String> runningVoucher = offers.advertised()
 			.flatMap(o -> Optional.ofNullable(o.code()).filter(code -> !code.isBlank()));
-		String checkout = OrderReminderCheckout.path(order, runningVoucher);
+		String checkout = OrderReminderCheckout.path(order,
+				offers.priceNow(OrderReminderCheckout.LIGHTER_PLAN, user.id()), runningVoucher);
 		mail.enqueue(composer.notice(MailKinds.PRO_ORDER_NUDGE, "orderNudge", locale, user.email(), null, checkout, lines,
 				name, planName, composer.vnd(locale, order.amountVnd())));
 	}

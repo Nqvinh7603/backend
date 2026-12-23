@@ -30,7 +30,7 @@ public class PaymentRepository {
 
 	// --- plans and promo ------------------------------------------------------------------------------------
 
-	private static final String PLAN_COLUMNS = "code, name_vi, name_en, price_vnd, months, days, active, lifetime, available_from, next_price_vnd, next_price_from, tier, notebook, course";
+	private static final String PLAN_COLUMNS = "code, name_vi, name_en, price_vnd, months, days, active, lifetime, available_from, next_price_vnd, next_price_from, tier, notebook, course, available_until";
 
 	/** Every plan (inactive too) as priced at {@code at}. */
 	public List<Plan> plans(Instant at) {
@@ -392,7 +392,7 @@ public class PaymentRepository {
 				rs.getInt("months"), rs.getInt("days"), rs.getBoolean("active"), rs.getBoolean("lifetime"),
 				(notebook == null && course == null) || ProCombo.is(code) ? Rows.instant(rs, "available_from") : null,
 				(Integer) rs.getObject("next_price_vnd"), Rows.instant(rs, "next_price_from"),
-				PlanTier.of(rs.getString("tier")), notebook, course);
+				PlanTier.of(rs.getString("tier")), notebook, course, Rows.instant(rs, "available_until"));
 	}
 
 	/** An admin row: the order, its buyer and when an admin nudged it (null = never). */

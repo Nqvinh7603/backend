@@ -36,3 +36,58 @@ test("trang giá: chọn gói nào thì giá và nút của gói đó", async ({
   await expect(pitch.getByRole("link", { name: "Tạo tài khoản" })).toHaveAttribute("href", /\/signup\//);
   expect((await cards.boundingBox())!.y).toBe(top);
 });
+
+// Giá báo trước (V91: từ 01/01/2027): một dòng dưới giá của gói sắp đổi, API thôi gửi lịch thì dòng tự mất. Giá về sau HTML
+// 400 ms như mạng thật, để đo cả phần xê dịch khi các dòng hiện ra.
+const FROM = "2026-12-31T17:00:00Z";
+const scheduled = [
+  { code: "PRO_7D", name: "Pro 7 ngày", priceVnd: 19_000, months: 0, days: 7, tier: "PRO" },
+  { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 109_000, months: 3, tier: "PRO", nextPriceVnd: 149_000, nextPriceFrom: FROM },
+  { code: "PRO_LIFE", name: "Pro trọn đời", priceVnd: 299_000, months: 36, lifetime: true, tier: "PRO", availableUntil: FROM },
+  { code: "MAX_1M", name: "Max 1 tháng", priceVnd: 99_000, months: 1, tier: "MAX", nextPriceVnd: 149_000, nextPriceFrom: FROM },
+];
+const changed = scheduled.filter((plan) => plan.code !== "PRO_LIFE").map((plan) => ({ ...plan, priceVnd: plan.nextPriceVnd ?? plan.priceVnd, nextPriceVnd: null, nextPriceFrom: null, availableUntil: null }));
+const CHANGE = /Từ 01\/01\/2027|Ngừng bán từ/;
+
+for (const width of [390, 1440]) {
+  test(`trang giá ${width}px: giá báo trước nằm dưới giá đang bán, CLS < 0.05, không cuộn ngang`, async ({ page }) => {
+    await page.route("**/api/pro/plans**", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      await route.fulfill({ json: { plans: scheduled, paymentsEnabled: true } });
+    });
+    await page.addInitScript(() => {
+      const total = window as unknown as { __cls: number };
+      total.__cls = 0;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as (PerformanceEntry & { value: number; hadRecentInput: boolean })[]) if (!entry.hadRecentInput) total.__cls += entry.value;
+      }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/pro/");
+    const pro = page.getByRole("list", { name: "Các gói Pro", exact: true });
+    await expect(pro.getByRole("listitem").filter({ hasText: "3 tháng" })).toContainText("109.000đTừ 01/01/2027: 149.000đ");
+    await expect(pro.getByRole("listitem").filter({ hasText: "Trọn đời" })).toContainText("299.000đNgừng bán từ 01/01/2027");
+    await expect(pro.getByRole("listitem").filter({ hasText: "7 ngày" })).not.toContainText(CHANGE);
+    await expect(page.getByRole("list", { name: "Các gói Pro Max" })).toContainText("99.000đTừ 01/01/2027: 149.000đ");
+    expect(await page.evaluate(() => (window as unknown as { __cls: number }).__cls)).toBeLessThan(0.05);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+  });
+}
+
+test("trang giá: API đã đổi giá thì chỉ còn giá mới, không còn dòng báo trước", async ({ page }) => {
+  await page.route("**/api/pro/plans**", (route) => route.fulfill({ json: { plans: changed, paymentsEnabled: true } }));
+  await page.goto("/pro/");
+  await expect(page.getByRole("list", { name: "Các gói Pro", exact: true })).toContainText("149.000đ");
+  await expect(page.getByRole("list", { name: "Các gói Pro", exact: true })).not.toContainText("Trọn đời");
+  await expect(page.locator(".pp-cards")).not.toContainText(CHANGE);
+});
+
+test("chính sách gói: bảng giá từ 01/01/2027, đơn cũ giữ giá, không cuộn ngang ở 390px", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/pro/chinh-sach/");
+  const section = page.getByRole("region", { name: "Giá từ 01/01/2027" });
+  await expect(section.getByRole("row", { name: "Pro 3 tháng 79.000đ 149.000đ" })).toBeVisible();
+  await expect(section.getByRole("row")).toHaveCount(2);
+  await expect(section).toContainText("Đơn tạo trước 01/01/2027 giữ giá lúc tạo tới khi hết hạn (24 giờ).");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+});
