@@ -3,26 +3,35 @@
 import { ArrowRight, Check, LockKeyhole, Minus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { BandPanel, BandPulse, BandRow, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
+import { BandPulse } from "@/components/hub-band";
+import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
+import { TopicArt, type TopicArtId } from "@/features/interview/topic-art";
+import type { CoverId } from "@/features/notebook/notebook-cover";
+import { exerciseTabHref } from "@/features/practice/exercise-tabs";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { parseDeals, runningDeals, withDeals, type AutoDeal, type DealPlan } from "./auto-deal";
 import { paidThisWeekLine } from "./checkout-hints";
 import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
+import type { PlanArtId } from "./plan-art";
+import { PlanBoard, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
 import { DealCountdown } from "./deal-countdown";
 import { discountLine, formatDeadline, maxPlansOnly } from "./max";
+import { TIER_COVERS, type Tier } from "./tier-covers";
 import { DEFAULT_TRIAL_PER_DAY } from "./upsell";
 import { proofItems, trustStrings, WEEK_PLAN } from "./trust";
 import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan, type SiteProof } from "./types";
+import "@/features/notebook/notebook.css";
+import "./plans.css";
 
 // Trang /pro (01/12/2026, làm lại 09/12/2026 khi thêm Pro Max: chủ dự án thấy bốn thẻ chật, giá chồng ba dòng, nhãn tràn
 // khỏi thẻ, cột Khách gần như toàn "—"). Giờ là hai hoặc ba thẻ cao bằng nhau: Miễn phí (gộp Khách và Thành viên), Pro,
@@ -30,9 +39,9 @@ import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPl
 // gói là dòng kẻ một hàng; bảng so sánh có cùng các cột đó, cột đầu dính khi cuộn ngang ở điện thoại.
 // Công khai và lập chỉ mục. Giá lấy từ GET /api/pro/plans; "Gói hiện tại" theo useCurrentUser.
 
-type Tier = "free" | "pro" | "max";
 type Cell = boolean | string;
-type Row = { label: string; hint?: string; cells: Cell[] };
+// tile: dòng này có một ô trên bảng "gói này mở gì" ở đầu trang (gói mở trọn, hình, nơi tới).
+type Row = { label: string; hint?: string; cells: Cell[]; tile?: { from: Tier; art: PlanArtId; path: string } };
 // maxOnly: nhóm chỉ Pro Max có (Thực chiến), vẽ dòng tiêu đề khác các nhóm còn lại.
 type Group = { title: string; rows: Row[]; maxOnly?: boolean };
 
@@ -48,6 +57,19 @@ const TRIAL = DEFAULT_TRIAL_PER_DAY;
 const MC = MAX_CONTENT;
 
 // max: số câu chỉ có ở Pro Max (access max, 21/12/2026); pro chỉ đếm câu Pro thường mở được.
+const TILES = {
+  freeQuestions: { from: "free", art: "cards", path: "/interview/" },
+  roadmap: { from: "free", art: "route", path: "/roadmap/" },
+  sql: { from: "free", art: "sql", path: "/practice/" },
+  deep: { from: "pro", art: "deep", path: "/interview/" },
+  mock: { from: "pro", art: "mock", path: "/interview/mock/" },
+  code: { from: "pro", art: "run", path: "/practice/" },
+  senior: { from: "max", art: "senior", path: "/interview/" },
+  reviewPr: { from: "max", art: "diff", path: "review-pr" },
+  incident: { from: "max", art: "incident", path: "incident-labs" },
+} as const satisfies Record<string, NonNullable<Row["tile"]>>;
+const TILE_ORDER = Object.values(TILES) as NonNullable<Row["tile"]>[];
+
 function strings(locale: Locale, free: number, pro: number, max: number) {
   const community = communityStrings(locale);
   return locale === "vi"
@@ -75,9 +97,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "Thực chiến",
           maxOnly: true,
           rows: [
-            ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
-            { label: "Review PR", hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
-            { label: "Lab xử lý sự cố", hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
+            ...(max > 0 ? [{ label: "Câu hỏi thực chiến senior", tile: TILES.senior, hint: "Sự cố production, hệ thống phân tán, hiệu năng", cells: [false, false, `${max} câu`] }] : []),
+            { label: "Review PR", tile: TILES.reviewPr, hint: "Tìm lỗi trong PR do AI viết", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.reviewPr} bài`] },
+            { label: "Lab xử lý sự cố", tile: TILES.incident, hint: "Sự cố production giả lập", cells: ["1 bài thử", "3 bài thử", `Cả ${MC.incidentLabs} lab`] },
             { label: "Dự án thực chiến", cells: [false, false, "Sắp có"] },
             { label: "Huy hiệu kỹ năng", hint: "Hiện trên hồ sơ", cells: [false, false, true] },
           ],
@@ -93,12 +115,12 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           {
             title: "Phỏng vấn",
             rows: [
-              { label: `${free} câu miễn phí`, cells: ["Đáp án đầy đủ", "Đáp án đầy đủ"] },
-              { label: `${pro} câu chuyên sâu`, hint: "Vài câu khó nhất không mở bằng lượt thử", cells: [`Thử ${TRIAL.answers} câu/ngày`, `Tới ${DL.proAnswers} câu/ngày`] },
+              { label: `${free} câu miễn phí`, tile: TILES.freeQuestions, cells: ["Đáp án đầy đủ", "Đáp án đầy đủ"] },
+              { label: `${pro} câu chuyên sâu`, tile: TILES.deep, hint: "Vài câu khó nhất không mở bằng lượt thử", cells: [`Thử ${TRIAL.answers} câu/ngày`, `Tới ${DL.proAnswers} câu/ngày`] },
               { label: "Trắc nghiệm", cells: ["Câu miễn phí", "Cả câu Pro", ...(max > 0 ? ["Cả câu Pro và Max"] : [])] },
               { label: "Lướt nhanh thẻ chốt", cells: [true, true] },
               { label: "Ôn lại theo lịch", hint: "Lặp lại ngắt quãng", cells: ["Câu miễn phí", "Cả câu Pro", ...(max > 0 ? ["Cả câu Pro và Max"] : [])] },
-              { label: "Phỏng vấn thử", hint: "Bấm giờ, tự chấm", cells: [`${TRIAL.mock} buổi/ngày`, true] },
+              { label: "Phỏng vấn thử", tile: TILES.mock, hint: "Bấm giờ, tự chấm", cells: [`${TRIAL.mock} buổi/ngày`, true] },
             ],
           },
           {
@@ -106,9 +128,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             rows: [
               { label: "Bài viết", hint: "Vài bài khó nhất không mở bằng lượt đọc thử", cells: [`Bài miễn phí, thử ${TRIAL.posts} bài Pro/ngày`, "Cả bài Pro"] },
               { label: "Từ vựng", cells: [true, true] },
-              { label: "Lộ trình, mô phỏng", cells: [true, true] },
-              { label: "Bài tập SQL", hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
-              { label: "Chạy code, chấm tự động", hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
+              { label: "Lộ trình, mô phỏng", tile: TILES.roadmap, cells: [true, true] },
+              { label: "Bài tập SQL", tile: TILES.sql, hint: "Ai cũng chạy được SQL trên dữ liệu mẫu", cells: ["Chấm bài miễn phí", "Chấm cả bài Pro, có lời giải"] },
+              { label: "Chạy code, chấm tự động", tile: TILES.code, hint: "Kèm lời giải", cells: [`Thử ${TRIAL.code} bài/ngày`, `${DL.codeRuns} lượt/ngày`] },
               { label: "Lab AWS gõ lệnh thật", hint: "Chấm trên máy AWS giả lập riêng", cells: ["Bài đầu", "Mọi bài"] },
               { label: "Kiểm tra trình độ", hint: "20 câu, biết mình hổng phần nào", cells: ["Phần yếu nhất", "Điểm từng chủ đề"] },
               { label: "Lộ trình ôn cấp tốc", hint: "Theo ngày phỏng vấn của bạn", cells: [true, true] },
@@ -177,9 +199,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           title: "Hands-on",
           maxOnly: true,
           rows: [
-            ...(max > 0 ? [{ label: "Hands-on senior questions", hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
-            { label: "Review PR", hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
-            { label: "Incident labs", hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
+            ...(max > 0 ? [{ label: "Hands-on senior questions", tile: TILES.senior, hint: "Production incidents, distributed systems, performance", cells: [false, false, `${max} questions`] }] : []),
+            { label: "Review PR", tile: TILES.reviewPr, hint: "Find bugs in AI-written PRs", cells: ["1 trial", "3 trials", `All ${MC.reviewPr}`] },
+            { label: "Incident labs", tile: TILES.incident, hint: "Simulated production incidents", cells: ["1 trial", "3 trials", `All ${MC.incidentLabs}`] },
             { label: "Real-world projects", cells: [false, false, "Coming soon"] },
             { label: "Skill badges", hint: "Shown on your profile", cells: [false, false, true] },
           ],
@@ -195,12 +217,12 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           {
             title: "Interview",
             rows: [
-              { label: `${free} free questions`, cells: ["Full answer", "Full answer"] },
-              { label: `${pro} in-depth questions`, hint: "Trials do not open a few of the hardest", cells: [`Try ${TRIAL.answers} a day`, `Up to ${DL.proAnswers} a day`] },
+              { label: `${free} free questions`, tile: TILES.freeQuestions, cells: ["Full answer", "Full answer"] },
+              { label: `${pro} in-depth questions`, tile: TILES.deep, hint: "Trials do not open a few of the hardest", cells: [`Try ${TRIAL.answers} a day`, `Up to ${DL.proAnswers} a day`] },
               { label: "Quiz", cells: ["Free questions", "Pro questions too", ...(max > 0 ? ["Pro and Max questions too"] : [])] },
               { label: "Skim key cards", cells: [true, true] },
               { label: "Scheduled review", hint: "Spaced repetition", cells: ["Free questions", "Pro questions too", ...(max > 0 ? ["Pro and Max questions too"] : [])] },
-              { label: "Mock interview", hint: "Timed, self-graded", cells: [`${TRIAL.mock} a day`, true] },
+              { label: "Mock interview", tile: TILES.mock, hint: "Timed, self-graded", cells: [`${TRIAL.mock} a day`, true] },
             ],
           },
           {
@@ -208,9 +230,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
             rows: [
               { label: "Posts", hint: "Trial reads do not open a few of the hardest", cells: [`Free posts, try ${TRIAL.posts} Pro posts a day`, "Pro posts too"] },
               { label: "Vocabulary", cells: [true, true] },
-              { label: "Roadmap, simulations", cells: [true, true] },
-              { label: "SQL exercises", hint: "Everyone can run SQL on the sample data", cells: ["Free ones graded", "Pro ones graded too, with solutions"] },
-              { label: "Run code, auto-grading", hint: "With solutions", cells: [`Try ${TRIAL.code} exercises a day`, `${DL.codeRuns} runs a day`] },
+              { label: "Roadmap, simulations", tile: TILES.roadmap, cells: [true, true] },
+              { label: "SQL exercises", tile: TILES.sql, hint: "Everyone can run SQL on the sample data", cells: ["Free ones graded", "Pro ones graded too, with solutions"] },
+              { label: "Run code, auto-grading", tile: TILES.code, hint: "With solutions", cells: [`Try ${TRIAL.code} exercises a day`, `${DL.codeRuns} runs a day`] },
               { label: "Hands-on AWS labs", hint: "Graded on your own emulated AWS", cells: ["First lab", "Every lab"] },
               { label: "Level test", hint: "20 questions, find your gaps", cells: ["Weakest topic", "Score per topic"] },
               { label: "Crash study plan", hint: "Built around your interview date", cells: [true, true] },
@@ -329,7 +351,7 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: De
     <div>
       <p className="flex flex-wrap items-baseline gap-x-1.5">
         <span className="text-ui text-muted-foreground">{from}</span>
-        <span className="text-heading text-foreground tabular-nums">{formatVnd(monthly ?? effectivePrice(cheapest).price)}</span>
+        <span className="pp-price">{formatVnd(monthly ?? effectivePrice(cheapest).price)}</span>
         {monthly !== null && <span className="text-ui text-muted-foreground">{perMonth}</span>}
       </p>
       {promo ? (
@@ -379,12 +401,12 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
   );
 }
 
-// Một câu chuyên sâu thật cho khung bên phải dải đầu trang (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
-export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string };
+// Một câu chuyên sâu thật (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
+export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string; cover: CoverId; art: TopicArtId };
 
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
-export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [], notebooks }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode }) {
+export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [], notebooks, children }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode; children?: ReactNode }) {
   const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
@@ -426,96 +448,77 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           ? { label: t.band.tryWeek, href: `${href.pro}?plan=${weekPlan.code}` }
           : { label: t.tiers.pro.cta, href: href.pro };
   const monthly = tierPlans.pro.length ? fromPerMonth(tierPlans.pro) : null;
+  // Ô của bảng "gói này mở gì" lấy thẳng từ các dòng của bảng so sánh (nhãn + ba ô), xếp theo gói mở trọn.
+  const tiles: BoardTile[] = compareGroups(t.groups, t.maxGroup, hasMax || holdsMax)
+    .flatMap((group) => group.rows)
+    .flatMap(({ tile, label, cells }) => (tile ? [{ key: label, label, cells, from: tile.from, art: tile.art, href: tile.path.startsWith("/") ? localePath(locale, tile.path) : exerciseTabHref(locale, tile.path as "review-pr"), order: TILE_ORDER.indexOf(tile) }] : []))
+    .sort((a, b) => a.order - b.order);
 
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-12">
-      <HubBand
+    <StagePage>
+      <PageStage
         labelledBy="pro-title"
-        panel={
-          samples.length > 0 && (
-            <BandPanel
-              tab={t.band.panel}
-              label={t.band.panelLabel(pro)}
-              footer={
-                <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex items-center gap-1 font-semibold text-foreground underline-offset-4 hover:underline">
-                  {t.band.more(free + pro + max)}
-                  <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              }
-            >
-              {/* Dải hẹp: chỉ ba câu đầu, để thẻ gói lên sớm. */}
-              <ul className="@max-[40rem]:[&>li:nth-child(n+4)]:hidden">
-                {samples.map((item) => (
-                  <BandRow key={item.href} href={item.href} lead={<LockKeyhole className="size-3.5 text-muted-foreground" aria-hidden="true" />} meta={LEVEL_LABEL[item.level]}>
-                    {item.title}
-                  </BandRow>
-                ))}
-              </ul>
-            </BandPanel>
-          )
-        }
+        aside={<PlanBoard locale={locale} tiers={(holdsMax ? (["free", "pro", "max"] as const) : tiers).map((id) => ({ id, name: t.tiers[id].name }))} tiles={tiles} initial={current === "pro" && hasMax ? "max" : "pro"} />}
       >
-        <BandTitle id="pro-title" title={title} lead={lead} />
-        <BandStats>
-          <BandStat label={t.band.free}>{free}</BandStat>
-          <BandStat label={t.band.pro}>{pro}</BandStat>
-          <BandStat label={weekPlan || plans === null ? t.band.week : t.band.month}>{plans === null ? <BandPulse className="h-6 w-20" /> : weekPlan ? formatVnd(weekPlan.priceVnd) : monthly !== null ? formatVnd(monthly) : "—"}</BandStat>
-        </BandStats>
-        <div className="mt-6 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-3">
+        <StageTitle id="pro-title" title={title} lead={lead} />
+        <div className="pb-price">
+          <p className="pb-price-name">{weekPlan || plans === null ? t.band.week : t.band.month}</p>
+          <p className="pb-price-number">{plans === null ? <BandPulse className="h-16 w-60" /> : weekPlan ? formatVnd(weekPlan.priceVnd) : monthly !== null ? formatVnd(monthly) : "—"}</p>
+        </div>
+        <div className="mt-4 flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
           {bandAction ? (
-            <Button asChild className="press">
-              <Link href={bandAction.href} prefetch={false}>
-                {bandAction.label}
-                <ArrowRight data-icon="inline-end" aria-hidden="true" />
-              </Link>
-            </Button>
+            <Link href={bandAction.href} prefetch={false} className="ps-action press">
+              {bandAction.label}
+              <ArrowRight className="size-5" aria-hidden="true" />
+            </Link>
           ) : (
-            <BandPulse className="h-10 w-40" />
+            <BandPulse className="h-12 w-44" />
           )}
           <a href="#compare-title" className="inline-flex min-h-6 items-center text-ui font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
             {t.band.compare}
           </a>
         </div>
-        {weekPlan && <p className="mt-4 max-w-prose text-meta text-muted-foreground">{trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd))}</p>}
-        {/* Giá chưa về (lượt xem đầu sau khi build): giữ sẵn đúng số dòng của câu trên để khung câu hỏi không bị đẩy. */}
+        {weekPlan && <p className="mt-4 max-w-prose text-ui text-[#dbe4fb]">{trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd))}</p>}
+        {/* Giá chưa về (lượt xem đầu sau khi build): giữ sẵn đúng số dòng của câu trên để phần dưới không bị đẩy. */}
         {plans === null && (
-          <p className="invisible mt-4 max-w-prose text-meta" aria-hidden="true">
+          <p className="invisible mt-4 max-w-prose text-ui" aria-hidden="true">
             {trustStrings(locale).weekTryLine("00")}
           </p>
         )}
         {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): một đoạn chữ, xuống dòng không mở đầu bằng dấu chấm. */}
-        {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-meta text-muted-foreground tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
-      </HubBand>
+        {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-ui text-[#dbe4fb] tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
+      </PageStage>
+      <StageBody className="grid min-w-0 grid-cols-1 gap-12 sm:gap-16">
 
-      {/* Một khung chia cột. Từ md: lưới con (subgrid) để tên, giá, nút, số câu mở, các gói và mô tả của mọi cột nằm trên cùng một hàng. */}
-      <ul className={cn("grid divide-y divide-border border border-border bg-card md:grid-rows-[repeat(5,auto)] md:divide-x md:divide-y-0", hasMax || holdsMax ? "md:grid-cols-3" : "md:grid-cols-2")}>
+      {/* Mỗi gói một thẻ, nửa trên là màu của gói. Khung rộng: lưới con (subgrid) để tên, giá, nút, số câu mở, các gói và mô tả của mọi cột nằm trên cùng một hàng. */}
+      <ul className="pp-cards" data-columns={hasMax || holdsMax ? 3 : 2}>
         {tiers.map((tier) => {
           const info = t.tiers[tier];
           const isPaid = tier !== "free";
           const isCurrent = tier === current;
-          const isFeatured = tier === "pro";
           return (
             <li
               key={tier}
               id={tier === "max" ? "pro-max" : undefined}
               data-tier={tier}
-              className={cn("flex scroll-mt-20 flex-col gap-5 p-5 sm:p-6 md:row-span-5 md:grid md:grid-rows-subgrid", isFeatured && "bg-[color-mix(in_srgb,var(--primary)_4%,var(--card))]")}
+              data-nb-book={TIER_COVERS[tier]}
+              className="pp-card"
             >
-              <div className="flex items-start justify-between gap-3">
+              <div className="pp-top flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h2 className="text-subhead text-foreground">{info.name}</h2>
-                  <p className="text-meta text-muted-foreground">{info.tagline}</p>
+                  <h2 className="pp-name">{info.name}</h2>
+                  <p className="text-ui">{info.tagline}</p>
                 </div>
-                {isCurrent && <span className="shrink-0 bg-muted px-2 py-0.5 text-meta font-semibold text-foreground">{t.current}</span>}
+                {isCurrent && <span className="shrink-0 bg-[var(--nb-cream)] px-2 py-0.5 text-meta font-semibold text-[var(--nb-deep)]">{t.current}</span>}
               </div>
-              <div>
+              <div className="pp-top">
                 {!isPaid ? (
-                  <p className="text-heading text-foreground tabular-nums">0đ</p>
+                  <p className="pp-price">0đ</p>
                 ) : plans === null ? (
                   <p className="flex items-center text-ui text-muted-foreground">
                     {t.loadingPrice}
                     {/* Cao đúng bằng dòng giá sẽ thay nó. */}
-                    <span className="invisible text-heading" aria-hidden="true">
+                    <span className="pp-price invisible" aria-hidden="true">
                       0
                     </span>
                   </p>
@@ -526,13 +529,13 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                 {tier === "pro" && <p className="mt-1 h-5 truncate text-meta text-muted-foreground">{proof}</p>}
               </div>
               {/* Nút + một dòng dưới, cao cố định: /api/me về (khách → thành viên) chỉ đổi chữ, thẻ không co lại. */}
-              <div className="grid content-start gap-2 md:min-h-[4.5rem]">
+              <div className="pp-top grid content-start gap-2 md:min-h-28">
                 {isCurrent ? (
-                  <Button variant="outline" className="w-full" disabled>
+                  <Button size="lg" variant="outline" className="pp-outline w-full" disabled>
                     {t.using}
                   </Button>
                 ) : tier === "free" && !isGuest ? null : (
-                  <Button asChild variant={tier === primary ? "default" : "outline"} className="press w-full">
+                  <Button asChild size="lg" variant={tier === primary ? "default" : "outline"} className={cn("press w-full", tier !== primary && "pp-outline")}>
                     <Link href={href[tier]} prefetch={false}>
                       {info.cta}
                     </Link>
@@ -545,7 +548,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                 )}
               </div>
               {/* Giá chưa về: giữ chỗ cho năm dòng gói để phần dưới không bị đẩy. */}
-              <div className={cn(isPaid && plans === null && "min-h-56")}>
+              <div className={cn("pp-plans", isPaid && plans === null && "min-h-56")}>
                 {isPaid ? (
                   tierPlans[tier].length > 0 && <PlanRows locale={locale} plans={tierPlans[tier]} label={t.plansLabel(info.name)} lifetime={t.lifetimeShort} tryCode={tier === "pro" ? tryCode : null} />
                 ) : (
@@ -559,7 +562,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   </ul>
                 )}
               </div>
-              <div className="grid content-start gap-3">
+              <div className="pp-more grid content-start gap-3">
                 {tier === "max" ? (
                   <ul aria-label={info.body} className="grid gap-2 text-desc text-foreground">
                     {t.maxPerks.map((line, index) => (
@@ -596,23 +599,51 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             </li>
           );
         })}
-        {holdsMax && <li className="hidden md:row-span-5 md:block" aria-hidden="true" />}
+        {holdsMax && <li className="pp-card max-md:hidden" aria-hidden="true" />}
       </ul>
+      {samples.length > 0 && (
+        <section aria-labelledby="pro-samples">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+            <h2 id="pro-samples" className="text-heading text-foreground">
+              {t.band.panel}
+            </h2>
+            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.band.more(free + pro + max)}
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
+          <p className="mt-1 text-lead text-foreground">{t.band.panelLabel(pro)}</p>
+          <ul className="pp-samples mt-5">
+            {samples.map((item) => (
+              <li key={item.href} data-nb-book={item.cover}>
+                <Link href={item.href} prefetch={false} className="pp-sample">
+                  <span className="pp-sample-title">{item.title}</span>
+                  <span className="pp-sample-meta">
+                    <LockKeyhole className="size-4" aria-hidden="true" />
+                    {LEVEL_LABEL[item.level]}
+                  </span>
+                  <TopicArt art={item.art} className="pp-sample-art" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {notebooks}
       <section aria-labelledby="compare-title" className="min-w-0">
-        <h2 id="compare-title" className="scroll-mt-20 text-subhead text-foreground">
+        <h2 id="compare-title" className="scroll-mt-20 text-heading text-foreground">
           {t.tableTitle}
         </h2>
         {/* Một bảng cho mọi bề rộng. Điện thoại: cột quyền lợi dính bên trái, các cột gói cuộn ngang khi không đủ chỗ. */}
         <div className="mt-4 overflow-x-auto border border-border bg-card">
-          <table className="w-full border-collapse text-left">
+          <table className="pp-table w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-border">
                 <th scope="col" className="sticky left-0 z-10 min-w-[7rem] border-r border-border bg-card px-3 py-3 text-label text-muted-foreground sm:w-[40%] sm:px-4">
                   {t.feature}
                 </th>
                 {tiers.map((tier) => (
-                  <th key={tier} scope="col" className="min-w-[5rem] px-2 py-3 text-center text-ui font-semibold text-foreground sm:min-w-[6.5rem] sm:px-4">
+                  <th key={tier} scope="col" data-nb-book={TIER_COVERS[tier]} className="min-w-[5rem] px-2 py-3 text-center text-ui font-semibold sm:min-w-[6.5rem] sm:px-4">
                     {t.tiers[tier].name}
                   </th>
                 ))}
@@ -685,6 +716,8 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           </CommunityLink>
         </p>
       </section>
-    </div>
+      {children}
+      </StageBody>
+    </StagePage>
   );
 }

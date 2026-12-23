@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody } from "@/components/page-header";
+import { groupLook } from "@/features/interview/group-look";
 import { getQuestionDeck } from "@/features/interview/server/catalog";
 import { PlansCompare, type ProSample } from "@/features/pro/plans-compare";
 import { NotebookBlock } from "@/features/pro/notebook-block";
@@ -30,21 +30,20 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
   const free = deck.filter((card) => card.access === "free").length;
   // Câu chỉ có ở Pro Max (21/12/2026): Pro ghi đúng số câu Pro mở, Max ghi phần thêm.
   const max = deck.filter((card) => card.max).length;
-  // Khung bên phải dải đầu trang: vài câu chuyên sâu thật, hai câu mỗi cấp Junior → Senior, mỗi câu một chủ đề khác nhau.
+  // Vài câu chuyên sâu thật, hai câu mỗi cấp Junior → Senior, mỗi câu một nhóm chủ đề (một màu) khác nhau.
   const samples: ProSample[] = [];
   for (const level of ["junior", "mid", "senior"] as const) {
-    const topics = new Set(samples.map((item) => item.topic));
     for (const card of deck) {
-      if (card.access === "free" || card.max || card.level !== level || topics.has(card.topic)) continue;
-      samples.push({ title: card.title, level, href: card.href, topic: card.topic });
-      topics.add(card.topic);
+      if (card.access === "free" || card.max || card.level !== level) continue;
+      const look = groupLook(card.topic);
+      if (samples.some((item) => item.cover === look.cover)) continue;
+      samples.push({ title: card.title.replaceAll("`", ""), level, href: card.href, topic: card.topic, ...look });
       if (samples.filter((item) => item.level === level).length === 2) break;
     }
   }
   return (
-    <PageBody className="max-w-[72rem]">
-      <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} proof={proof} samples={samples} notebooks={<NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} />} />
+    <PlansCompare locale={lang} title={TEXT[lang].title} lead={TEXT[lang].lead} free={free} pro={deck.length - free - max} max={max} initialPlans={pricing?.plans ?? null} initialDeals={pricing?.deals} proof={proof} samples={samples} notebooks={<NotebookBlock locale={lang} from={notebookFrom === null ? null : formatVnd(notebookFrom)} />}>
       <ProReferralLine locale={lang} />
-    </PageBody>
+    </PlansCompare>
   );
 }
