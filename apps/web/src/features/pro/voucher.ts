@@ -77,3 +77,8 @@ export const AUTO_VOUCHERS = [
 export function autoVoucher(now = Date.now()): string | null {
   return AUTO_VOUCHERS.find((item) => now >= Date.parse(item.startsAt) && now < Date.parse(item.endsAt))?.code ?? null;
 }
+
+// "Mã không áp dụng cho gói này" chỉ nói với người tự nhập mã. Mã trang điền sẵn thì họ đâu có nhập; gói đó vẫn bán bình thường.
+export function showsCodeError(quote: VoucherQuote | null | undefined, error: VoucherError | null, now = Date.now()): boolean {
+  return Boolean(error) && quote?.code !== autoVoucher(now);
+}
