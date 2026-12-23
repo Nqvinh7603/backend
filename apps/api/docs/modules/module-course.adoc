@@ -1,0 +1,14 @@
+[%autowidth.stretch, cols="h,a"]
+|===
+|Base package
+|`com.vinhnq.api.course`
+|Bean references
+|* `c.v.a.a.application.AuditService` (in Audit)
+* `c.v.a.a.application.FeatureFlags` (in Access)
+* `c.v.a.p.application.EntitlementService` (in Pro)
+* `c.v.a.p.application.PaymentService` (in Pro)
+* `c.v.a.u.application.UserService` (in User)
+* `c.v.a.u.application.CurrentUser` (in User)
+* `c.v.a.s.ratelimit.RateLimiter` (in Shared)
+* `c.v.a.s.error.ProblemWriter` (in Shared)
+|===

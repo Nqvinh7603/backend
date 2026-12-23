@@ -12,6 +12,7 @@ import com.vinhnq.api.FakeMailConfiguration.SentMail;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.newsletter.application.NewsletterService;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
@@ -90,10 +91,10 @@ class NewsletterTest extends IntegrationTestSupport {
 	void givenSubscriberAtTheMonthlyMarketingCap_whenAdminSends_thenTheySkipThisPostAndTheCampaignCountsTheRest()
 			throws Exception {
 		AppUser capped = subscriber("vi");
-		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'reengage'), (?, 'newsletter')", capped.id(),
-				capped.id());
-		AppUser once = subscriber("vi");
-		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'reengage')", once.id());
+		String earlier = "insert into marketing_send (user_id, kind) select ?, 'newsletter' from generate_series(1, ?)";
+		jdbc.update(earlier, capped.id(), MarketingCap.PER_MONTH);
+		AppUser oneLeft = subscriber("vi");
+		jdbc.update(earlier, oneLeft.id(), MarketingCap.PER_MONTH - 1);
 		String slug = uniqueSlug();
 
 		send(existingUser(SystemRole.ADMIN), slug).andExpect(status().isCreated())
@@ -102,8 +103,8 @@ class NewsletterTest extends IntegrationTestSupport {
 		assertThat(outboxRows(slug)).isEqualTo(1);
 		assertThat(jdbc.queryForObject("select recipients from mail_campaign where post_slug = ?", Integer.class,
 				slug)).isEqualTo(1);
-		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ?", Long.class, once.id()))
-			.isEqualTo(2);
+		assertThat(jdbc.queryForObject("select count(*) from marketing_send where user_id = ?", Integer.class,
+				oneLeft.id())).isEqualTo(MarketingCap.PER_MONTH);
 		send(existingUser(SystemRole.ADMIN), uniqueSlug()).andExpect(status().isCreated())
 			.andExpect(jsonPath("$.recipients").value(0));
 	}
