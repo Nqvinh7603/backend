@@ -1,4 +1,6 @@
-/* Màu riêng từng cuốn: token ở MỘT chỗ này. Gắn data-nb-book="<id>" lên phần tử, mọi thứ bên trong lấy theo.
+/* Bảng màu lấy từ logo: xanh thương hiệu (#1e40af) và các sắc lạnh cạnh nó, cộng MỘT màu ấm là cam "thép nung"
+   (--brand-accent). Không thêm đỏ, hồng, tím, xanh lá tươi (chủ dự án 23/12/2026); đỏ / xanh lá chỉ để báo sai / đúng.
+   Màu riêng từng cuốn: token ở MỘT chỗ này. Gắn data-nb-book="<id>" lên phần tử, mọi thứ bên trong lấy theo.
    --nb-c     màu chính: nền bìa, dải đầu trang sổ, số khối (chữ trắng trên nó ≥ 4.5:1)
    --nb-deep  gáy bìa, chi tiết đậm trong hình
    --nb-light / --nb-pale  hai sắc nhạt cho hình phẳng trên bìa (cùng --nb-cream)
@@ -9,60 +11,60 @@
   --nb-soft: var(--nb-pale);
 }
 [data-nb-book="java-core"] {
-  --nb-c: #c2410c;
-  --nb-deep: #7c2d12;
-  --nb-light: #fdba74;
-  --nb-pale: #ffedd5;
-  --nb-tint: #9a3412;
-}
-[data-nb-book="java-concurrency"] {
-  --nb-c: #6d28d9;
-  --nb-deep: #3b0f7a;
-  --nb-light: #c4b5fd;
-  --nb-pale: #ede9fe;
-  --nb-tint: #5b21b6;
-}
-[data-nb-book="database"] {
-  --nb-c: #0f766e;
-  --nb-deep: #0b3f3b;
-  --nb-light: #5eead4;
-  --nb-pale: #ccfbf1;
-  --nb-tint: #115e59;
-}
-[data-nb-book="spring"] {
-  --nb-c: #15803d;
-  --nb-deep: #0f3d20;
-  --nb-light: #86efac;
-  --nb-pale: #dcfce7;
-  --nb-tint: #166534;
-}
-[data-nb-book="system-design"] {
-  --nb-c: #be185d;
-  --nb-deep: #6b0f3a;
-  --nb-light: #f9a8d4;
-  --nb-pale: #fce7f3;
-  --nb-tint: #9d174d;
-}
-[data-nb-book="docker-devops"] {
-  --nb-c: #0369a1;
-  --nb-deep: #0a3b5c;
-  --nb-light: #7dd3fc;
-  --nb-pale: #e0f2fe;
-  --nb-tint: #075985;
-}
-[data-nb-book="automation-testing"] {
-  --nb-c: #b91c1c;
-  --nb-deep: #5f1010;
-  --nb-light: #fca5a5;
-  --nb-pale: #fee2e2;
-  --nb-tint: #991b1b;
-}
-[data-nb-book="all"] {
   --nb-c: #1e40af;
   --nb-deep: #172554;
   --nb-light: #93c5fd;
   --nb-pale: #dbeafe;
   --nb-tint: #1e3a8a;
+}
+[data-nb-book="java-concurrency"] {
+  --nb-c: #4338ca;
+  --nb-deep: #25207a;
+  --nb-light: #b4b9fb;
+  --nb-pale: #e6e8fe;
+  --nb-tint: #3730a3;
+}
+[data-nb-book="database"] {
+  --nb-c: #0e7490;
+  --nb-deep: #0a3f52;
+  --nb-light: #7fd6ea;
+  --nb-pale: #d6f3fa;
+  --nb-tint: #155e75;
+}
+[data-nb-book="spring"] {
+  --nb-c: #0f766e;
+  --nb-deep: #0b3f3b;
+  --nb-light: #7adfd0;
+  --nb-pale: #d3f5ef;
+  --nb-tint: #115e59;
+}
+[data-nb-book="system-design"] {
+  --nb-c: #2563eb;
+  --nb-deep: #17398f;
+  --nb-light: #a3c4fd;
+  --nb-pale: #deeafe;
+  --nb-tint: #1d4ed8;
+}
+[data-nb-book="docker-devops"] {
+  --nb-c: #0369a1;
+  --nb-deep: #0a3b5c;
+  --nb-light: #86cff8;
+  --nb-pale: #dff1fd;
+  --nb-tint: #075985;
+}
+[data-nb-book="automation-testing"] {
+  --nb-c: #475b80;
+  --nb-deep: #25324b;
+  --nb-light: #b9c7de;
+  --nb-pale: #e8edf5;
+  --nb-tint: #3b4c6c;
+}
+[data-nb-book="all"] {
+  --nb-c: #b45309;
+  --nb-deep: #6b2f06;
+  --nb-light: #fcc27a;
+  --nb-pale: #fdeed8;
+  --nb-tint: #92400e;
 }
 /* Nền tối: bìa giữ màu chính; chữ / nét màu sang sắc sáng, nền nhạt pha màu chính vào --card. Bản xuất ảnh không đổi. */
 .dark [data-nb-book]:not([data-export]):not([data-export] *) {

@@ -13,17 +13,18 @@ const HOT: Rgb = [245, 158, 11];
 const OVER: Rgb = [220, 38, 38];
 const PERSON: Skin = { main: [147, 197, 253], deep: [30, 64, 175], light: [219, 234, 254] };
 // Canvas không đọc được biến CSS, nên màu chép từ book-colors.css; stage.test.tsx canh hai nơi khớp nhau.
-const PINK: Skin = { main: [190, 24, 93], deep: [107, 15, 58], light: [249, 168, 212] };
-const GREEN: Skin = { main: [21, 128, 61], deep: [15, 61, 32], light: [134, 239, 172] };
+const BLUE: Skin = { main: [37, 99, 235], deep: [23, 57, 143], light: [163, 196, 253] };
+const TEAL: Skin = { main: [15, 118, 110], deep: [11, 63, 59], light: [122, 223, 208] };
 export const SKINS: Record<Exclude<PartId, "client">, Skin> = {
-  lb: PINK,
-  api1: GREEN,
-  api2: GREEN,
-  redis: PINK,
-  kafka: PINK,
-  db: { main: [15, 118, 110], deep: [11, 63, 59], light: [94, 234, 212] },
-  ci: { main: [3, 105, 161], deep: [10, 59, 92], light: [125, 211, 252] },
-  worker: { main: [194, 65, 12], deep: [124, 45, 18], light: [253, 186, 116] },
+  lb: BLUE,
+  api1: TEAL,
+  api2: TEAL,
+  redis: BLUE,
+  kafka: BLUE,
+  db: { main: [14, 116, 144], deep: [10, 63, 82], light: [127, 214, 234] },
+  ci: { main: [3, 105, 161], deep: [10, 59, 92], light: [134, 207, 248] },
+  // Không dùng màu cam ở đây: trên sơ đồ, hổ phách nghĩa là khối sắp đầy.
+  worker: { main: [67, 56, 202], deep: [37, 32, 122], light: [180, 185, 251] },
 };
 
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
