@@ -165,11 +165,19 @@ export function cheapestPlan(plans: ProPlan[]) {
   return proPlansOnly(plans).sort((a, b) => effectivePrice(a).price - effectivePrice(b).price)[0];
 }
 
-const LINKEDIN_GITHUB = /^https?:\/\/(www\.)?(linkedin\.com|github\.com)\/[^\s]{1,250}$/i;
+const LINKEDIN_GITHUB = /^https?:\/\/(?:(?:[a-z]{2,3}\.)?linkedin\.com|(?:www\.)?github\.com)\/[^\s]{1,250}$/i;
 
-// Form "Xin mở Pro": mục tiêu và link hồ sơ đều không bắt buộc, gộp lại tối đa 500 ký tự (API kiểm lại).
-export function validateRequest(goal: string, profileUrl: string): "too_long" | "bad_url" | null {
-  if (goal.length + profileUrl.length > 500) return "too_long";
-  if (profileUrl.trim() && !LINKEDIN_GITHUB.test(profileUrl.trim())) return "bad_url";
-  return null;
+// Link hồ sơ hay được dán thiếu https://, thêm hộ trước khi kiểm và gửi.
+export function profileLink(raw: string) {
+  const link = raw.trim();
+  return link && !/^https?:\/\//i.test(link) ? `https://${link}` : link;
+}
+
+// Form "Dùng thử Pro 1 ngày": cần link LinkedIn hoặc GitHub (23/12/2026), mục tiêu thì không bắt buộc; gộp lại tối đa 500 ký tự (API
+// kiểm lại).
+export function validateRequest(goal: string, profileUrl: string): "too_long" | "no_url" | "bad_url" | null {
+  const link = profileLink(profileUrl);
+  if (!link) return "no_url";
+  if (goal.length + link.length > 500) return "too_long";
+  return LINKEDIN_GITHUB.test(link) ? null : "bad_url";
 }

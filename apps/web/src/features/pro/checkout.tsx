@@ -37,6 +37,7 @@ import { giftFromSearch } from "./gift";
 import { courseCopy, isCourseOrder, isCoursePaid, regularLine } from "./course-offer";
 import { comboAsPlan, courseAsPlan, formatThousands, formatVnd, planOrder, type CourseOffer, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
+import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useLiveEvent } from "@/features/realtime/live-events";
 import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
@@ -715,7 +716,15 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
             </div>
           )}
 
-          <TrustList locale={locale} email={profile.links.email} terms={{ href: localePath(locale, "/terms/"), label: t.terms }} policy={{ href: policyPath(locale), label: t.policy }} />
+          <TrustList
+            locale={locale}
+            email={profile.links.email}
+            links={[
+              { href: policyPath(locale), label: t.policy },
+              { href: localePath(locale, LEGAL_PATHS.purchase), label: legalLabels(locale).purchase },
+              { href: localePath(locale, LEGAL_PATHS.terms), label: t.terms },
+            ]}
+          />
         </section>
       )}
       {state.error && view !== "ready" && (
@@ -950,17 +959,16 @@ function CoursePaidPanel({ locale, slug }: { locale: Locale; slug: string }) {
 }
 
 // Cuối khung thanh toán: câu hỏi thường gặp, rồi chính sách gói và điều khoản (chính sách đã nói hoàn tiền xét từng trường hợp).
-function TrustList({ locale, email, terms, policy }: { locale: Locale; email: string; terms: { href: string; label: string }; policy: { href: string; label: string } }) {
+function TrustList({ locale, email, links }: { locale: Locale; email: string; links: { href: string; label: string }[] }) {
   return (
     <div className="border-t border-border bg-muted/40 px-5 py-4 sm:px-6">
       <CheckoutFaq locale={locale} email={email} />
       <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
-        <Link href={policy.href} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          {policy.label}
-        </Link>
-        <Link href={terms.href} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
-          {terms.label}
-        </Link>
+        {links.map((link) => (
+          <Link key={link.href} href={link.href} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
+            {link.label}
+          </Link>
+        ))}
       </p>
     </div>
   );

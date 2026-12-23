@@ -30,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The free "Xin mở Pro" flow: members ask, admins with members.approve approve (MANUAL grant) or reject. */
+/** The "Dùng thử Pro 1 ngày" flow: members ask with a profile link, admins with members.approve approve (MANUAL grant) or reject. */
 @Service
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ProRequestService {

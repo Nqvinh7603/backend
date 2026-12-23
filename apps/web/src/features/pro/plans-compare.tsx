@@ -164,7 +164,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         policyA: "Tóm gọn trong một trang, kèm ví dụ tính sẵn.",
         policyLink: "Xem chính sách gói & nâng cấp",
         request: "Đang tìm việc, chưa tiện trả phí?",
-        requestAction: "Xin mở Pro miễn phí",
+        requestAction: "Xin dùng thử Pro 1 ngày",
         yes: "Có",
         no: "Không",
         band: {
@@ -264,7 +264,7 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         policyA: "All on one short page, with worked examples.",
         policyLink: "See the plan & upgrade policy",
         request: "Job hunting and can't pay right now?",
-        requestAction: "Ask for free Pro",
+        requestAction: "Ask for a 1-day Pro trial",
         yes: "Yes",
         no: "No",
         band: {

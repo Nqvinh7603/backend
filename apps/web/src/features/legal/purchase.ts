@@ -1,0 +1,107 @@
+import { profile } from "@/features/about/profile";
+import { SITE_HOST } from "@/lib/seo";
+
+// Chính sách mua và hoàn tiền (/purchase-policy/): gom vào một trang những điều người mua cần biết, đúng như PaymentService đang
+// chạy. Giá không chép vào đây (đổi trong admin), chỉ trỏ sang Chính sách gói. Quy tắc hoàn tiền giống hệt Điều khoản (content.ts).
+const EMAIL = profile.links.email;
+const MAIL = `[${EMAIL}](mailto:${EMAIL})`;
+
+export const purchaseVi = `
+## Người bán
+
+SteelReed (${SITE_HOST}), site ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Liên hệ: ${MAIL}.
+
+SteelReed chỉ bán quyền dùng nội dung trên site: Pro, Pro Max, combo và sổ tay. Không có hàng giao tận nơi.
+
+## Giá
+
+- Giá từng gói và ưu đãi đang chạy nằm ở [Chính sách gói](/pro/chinh-sach/) và ở trang thanh toán, tính bằng đồng Việt Nam.
+- Giá đang hiện là toàn bộ số tiền bạn trả cho SteelReed. Phí chuyển khoản, nếu có, do ngân hàng của bạn thu.
+- Đơn giữ nguyên giá lúc tạo trong 24 giờ. Quá 24 giờ chưa trả thì đơn hết hạn, bạn tạo đơn mới.
+
+## Cách mua
+
+1. Đăng nhập rồi chọn gói ở trang [Gói Pro](/pro/).
+2. Xem lại tên gói, thời hạn và số tiền, nhập mã giảm giá nếu có.
+3. Quét mã VietQR bằng app ngân hàng hoặc MoMo. Số tiền và nội dung đã điền sẵn, bạn giữ nguyên.
+
+Bạn trả một lần cho cả kỳ. SteelReed không lưu thẻ và không tự gia hạn.
+
+## Nhận gói
+
+- Tiền về đúng số tiền và nội dung thì gói mở ngay trong tài khoản đã mua, thường trong khoảng một phút, và bạn nhận email xác nhận.
+- Chưa thấy gói mở, hoặc lỡ sửa số tiền hay nội dung: gửi mã đơn tới ${MAIL}, người vận hành đối soát bằng tay.
+
+## Thời hạn và thiết bị
+
+- Pro và Pro Max chạy đủ thời hạn ghi trên gói, tính từ lúc đơn được xác nhận. Mua thêm khi gói còn hạn thì thời gian cộng nối tiếp.
+- Sổ tay mua một lần, dùng vĩnh viễn trong tài khoản đã mua.
+- Dùng trên trình duyệt của điện thoại, máy tính bảng hay máy tính. Bạn đăng nhập được trên nhiều thiết bị của mình, mỗi người một tài khoản.
+- Mỗi ngày tối đa 60 đáp án Pro khác nhau, và tối đa 200 lượt chạy code trong 24 giờ.
+
+## Ngừng dùng và hoàn tiền
+
+- Hết kỳ, gói tự dừng và tài khoản về thành viên miễn phí. Bạn không phải huỷ gì.
+- Muốn dừng sớm, bạn cứ ngừng dùng, hoặc tự xoá tài khoản ở cuối trang [Tiến độ](/me/#delete-account). Việc xoá có hiệu lực ngay; thời hạn còn lại và sổ tay đã mua bị huỷ, không hoàn tiền.
+- Thanh toán là cuối cùng, site không cam kết hoàn tiền.
+- Chuyển trùng hay chuyển nhầm (sai số tiền, sai nội dung): gửi email kèm mã đơn trong 7 ngày kể từ khi chuyển. Mỗi trường hợp được xem xét riêng.
+- Gói bị thu hồi vì dùng chung tài khoản hay chép hàng loạt thì không hoàn tiền.
+
+## Khiếu nại
+
+1. Gửi email tới ${MAIL}, hoặc bấm **Góp ý & báo lỗi** ở chân trang. Ghi mã đơn nếu có, chuyện đã xảy ra và cách bạn muốn được xử lý.
+2. Người vận hành đối chiếu đơn, giao dịch chuyển khoản và quyền đã mở trong tài khoản của bạn.
+3. Kết quả gửi về email của bạn. Chưa đồng ý thì trả lời ngay thư đó.
+
+Dữ liệu về đơn hàng được giữ thế nào, xem ở trang [Quyền riêng tư](/privacy/). Các điều còn lại nằm ở [Điều khoản](/terms/).
+`;
+
+export const purchaseEn = `
+## Seller
+
+SteelReed (${SITE_HOST}), a Java backend interview prep site run by the SteelReed team in Vietnam. Contact: ${MAIL}.
+
+SteelReed only sells access to content on the site: Pro, Pro Max, the combo and notebooks. Nothing is shipped.
+
+## Prices
+
+- The price of each plan and any running offer are on the [Plan policy](/en/pro/policy/) page and at checkout, in Vietnamese dong.
+- The price shown is all you pay SteelReed. A transfer fee, if any, is charged by your bank.
+- An order keeps the price it was created with for 24 hours. After 24 hours without payment it expires and you create a new one.
+
+## How to buy
+
+1. Sign in and choose a plan on the [Pro plans](/en/pro/) page.
+2. Check the plan, its length and the amount, and enter a discount code if you have one.
+3. Scan the VietQR code with your banking app or MoMo. The amount and memo are filled in; leave them as they are.
+
+You pay once for the whole period. SteelReed stores no card and never renews on its own.
+
+## Getting your plan
+
+- When the transfer arrives with the right amount and memo, the plan opens in the account that bought it, usually within a minute, and you get a confirmation email.
+- Plan not open yet, or the amount or memo was changed? Send the order code to ${MAIL} and the operator matches it by hand.
+
+## Length and devices
+
+- Pro and Pro Max run for the full period named on the plan, from the moment the order is confirmed. Buying more while a plan runs adds the new period after it.
+- Notebooks are bought once and stay in the account that bought them.
+- Works in the browser of a phone, tablet or computer. You can sign in on several devices of your own; one account per person.
+- Up to 60 different Pro answers a day, and up to 200 code runs in 24 hours.
+
+## Stopping and refunds
+
+- When the period ends the plan stops by itself and the account becomes a free member. There is nothing to cancel.
+- To stop early, just stop using it, or delete your account at the bottom of the [Progress](/en/me/#delete-account) page. Deletion takes effect at once; the time left and any notebooks are lost, with no refund.
+- Payments are final; the site does not promise refunds.
+- Paid twice or by mistake (wrong amount or memo)? Email the order code within 7 days of the transfer. Each case is looked at individually.
+- A plan revoked for account sharing or bulk copying is not refunded.
+
+## Complaints
+
+1. Email ${MAIL}, or use **Feedback & bugs** in the footer. Include the order code if there is one, what happened and what you would like done.
+2. The operator checks the order, the bank transfer and the access opened in your account.
+3. You get the result by email. If you disagree, reply to that same email.
+
+How order data is kept is on the [Privacy](/en/privacy/) page. Everything else is in the [Terms](/en/terms/).
+`;

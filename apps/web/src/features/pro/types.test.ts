@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { proStrings } from "./strings";
 import { trustStrings } from "./trust";
-import { cheapestPlan, comboAsPlan, effectivePrice, formatThousands, formatVnd, validateRequest, type ProPlan } from "./types";
+import { cheapestPlan, comboAsPlan, effectivePrice, formatThousands, formatVnd, profileLink, validateRequest, type ProPlan } from "./types";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 12 } };
 const plan12: ProPlan = { code: "PRO_12M", name: "12 tháng", priceVnd: 199000, months: 12 };
@@ -27,10 +27,18 @@ describe("pro pricing", () => {
 });
 
 describe("pro request form", () => {
-  it("accepts an empty form and LinkedIn / GitHub links", () => {
-    expect(validateRequest("", "")).toBeNull();
+  it("needs a LinkedIn or GitHub link; the goal is optional", () => {
+    expect(validateRequest("Phỏng vấn senior", " ")).toBe("no_url");
     expect(validateRequest("Phỏng vấn senior", "https://www.linkedin.com/in/someone")).toBeNull();
     expect(validateRequest("", "https://github.com/someone")).toBeNull();
+  });
+
+  it("takes links pasted without https:// and country hosts of LinkedIn", () => {
+    expect(profileLink(" linkedin.com/in/someone ")).toBe("https://linkedin.com/in/someone");
+    expect(validateRequest("", "github.com/someone")).toBeNull();
+    expect(validateRequest("", "https://vn.linkedin.com/in/someone")).toBeNull();
+    expect(validateRequest("", "https://github.com.evil.example/someone")).toBe("bad_url");
+    expect(validateRequest("", "https://github.com")).toBe("bad_url");
   });
 
   it("rejects other links and more than 500 characters in all", () => {

@@ -5,7 +5,7 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.Set;
 
-/** Validation of the "request Pro" form. */
+/** Validation of the "try Pro for 1 day" request form. */
 public final class ProRules {
 
 	public static final int MAX_GOAL = 500;
@@ -16,8 +16,10 @@ public final class ProRules {
 
 	public static final int MAX_GRANT_MESSAGE = 300;
 
-	private static final Set<String> PROFILE_HOSTS = Set.of("linkedin.com", "www.linkedin.com", "github.com",
-			"www.github.com");
+	private static final Set<String> GITHUB_HOSTS = Set.of("github.com", "www.github.com");
+
+	/** linkedin.com and its country hosts (vn.linkedin.com). */
+	private static final String LINKEDIN = "linkedin.com";
 
 	private ProRules() {
 	}
@@ -30,11 +32,11 @@ public final class ProRules {
 		return g;
 	}
 
-	/** Optional LinkedIn or GitHub profile URL (http or https). */
+	/** The LinkedIn or GitHub profile URL (http or https) every request needs. */
 	public static String profileUrl(String url) {
 		String u = blankToNull(url);
 		if (u == null) {
-			return null;
+			throw new InvalidInputException("profileUrl is required");
 		}
 		if (u.length() > MAX_URL) {
 			throw new InvalidInputException("profileUrl must be at most " + MAX_URL + " characters");
@@ -43,7 +45,7 @@ public final class ProRules {
 			URI uri = URI.create(u);
 			String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
 			String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-			if ((scheme.equals("https") || scheme.equals("http")) && PROFILE_HOSTS.contains(host)
+			if ((scheme.equals("https") || scheme.equals("http")) && isProfileHost(host)
 					&& uri.getUserInfo() == null) {
 				return u;
 			}
@@ -52,6 +54,10 @@ public final class ProRules {
 			// fall through
 		}
 		throw new InvalidInputException("profileUrl must be a LinkedIn or GitHub URL");
+	}
+
+	private static boolean isProfileHost(String host) {
+		return GITHUB_HOSTS.contains(host) || host.equals(LINKEDIN) || host.endsWith("." + LINKEDIN);
 	}
 
 	/** The admin's optional message to the user on a direct grant (plain text, shown in the mail). */

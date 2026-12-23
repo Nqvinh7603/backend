@@ -1,6 +1,5 @@
 "use client";
 
-import { Eye, MessageSquareWarning } from "lucide-react";
 import type { Locale } from "@/lib/i18n";
 import { openFeedback, setCompanionHidden, useCompanionState } from "./store";
 import { companionStrings } from "./strings";
@@ -13,12 +12,10 @@ export function FooterFeedbackLinks({ locale, className }: { locale: Locale; cla
   return (
     <>
       <button type="button" onClick={() => openFeedback("FEEDBACK")} className={className}>
-        <MessageSquareWarning className="size-3.5" aria-hidden="true" />
         {t.feedback}
       </button>
       {hidden && ready && (
         <button type="button" onClick={() => setCompanionHidden(false)} className={className}>
-          <Eye className="size-3.5" aria-hidden="true" />
           {t.show}
         </button>
       )}
