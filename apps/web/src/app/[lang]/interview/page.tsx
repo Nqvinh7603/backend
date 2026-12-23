@@ -5,7 +5,7 @@ import { PageBody } from "@/components/page-header";
 import { InterviewBand, type StarterQuestion } from "@/features/interview/hub-parts";
 import { InterviewTabs } from "@/features/interview/interview-header";
 import { questionTotal } from "@/features/interview/deck";
-import { getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
+import { freeQuestionCount, getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
 import { groupVisual } from "@/features/interview/group-visual";
@@ -26,7 +26,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   const text = strings.hub;
   const [groups, deck] = await Promise.all([getGroupSummaries(lang), getQuestionDeck(lang)]);
   const total = questionTotal(deck);
-  const free = deck.filter((card) => card.access === "free").length;
+  const free = freeQuestionCount(deck);
   // Dải đầu trang: câu đầu là "câu miễn phí đầu tiên", 6 câu sau vào khung bên phải; câu miễn phí theo thứ tự học, Junior trước (thứ tự ổn định trong từng cấp), mỗi câu một lần.
   const rank = { junior: 0, mid: 1, senior: 2 } as const;
   const seen = new Set<string>();

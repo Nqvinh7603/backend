@@ -16,11 +16,13 @@ import { exerciseTabHref } from "@/features/practice/exercise-tabs";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { parseDeals, runningDeals, withDeals, type AutoDeal, type DealPlan } from "./auto-deal";
+import { bannerAudienceOf } from "@/features/banner/banner";
+import { offerDeal, offerFor, type BannerOffer } from "./banner-offer";
 import { paidThisWeekLine } from "./checkout-hints";
 import { AI_ANSWERS_PER_DAY } from "./limits";
 import { fromPerMonth } from "./plan-note";
 import type { PlanArtId } from "./plan-art";
-import { PlanBoard, type BoardTile } from "./plan-board";
+import { PlanBoard, PlanSwitch, type BoardTile } from "./plan-board";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
 import { timedPromoUntil } from "./deal";
@@ -29,6 +31,7 @@ import { discountLine, formatDeadline, maxPlansOnly } from "./max";
 import { TIER_COVERS, type Tier } from "./tier-covers";
 import { DEFAULT_TRIAL_PER_DAY } from "./upsell";
 import { proofItems, trustStrings, WEEK_PLAN } from "./trust";
+import type { VoucherQuote } from "./voucher";
 import { effectivePrice, formatThousands, formatVnd, isDayPlan, planOrder, proPlansOnly, type ProPlan, type SiteProof } from "./types";
 import "@/features/notebook/notebook.css";
 import "./plans.css";
@@ -168,10 +171,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           free: "câu miễn phí",
           pro: "câu chuyên sâu",
           week: "Pro 7 ngày",
-          month: "Pro / tháng",
           tryWeek: "Thử Pro 7 ngày",
           renew: "Gia hạn Pro",
-          compare: "So sánh chi tiết",
+          readFree: "Đọc câu miễn phí",
           panel: "Câu chuyên sâu",
           panelLabel: (n: number) => `${n} câu mở bằng Pro`,
           more: (n: number) => `Xem cả ${n} câu`,
@@ -269,10 +271,9 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
           free: "free questions",
           pro: "in-depth questions",
           week: "Pro for 7 days",
-          month: "Pro / month",
           tryWeek: "Try Pro for 7 days",
           renew: "Renew Pro",
-          compare: "Compare in detail",
+          readFree: "Read free questions",
           panel: "In-depth questions",
           panelLabel: (n: number) => `${n} open with Pro`,
           more: (n: number) => `See all ${n} questions`,
@@ -286,7 +287,7 @@ const CHECKOUT = "/me/pro/";
 // còn lại là số mới nhất. Server không lấy được giá (initial null) thì trình duyệt tải như cũ; lỗi thì giữ giá đang có.
 // deals: giá server tự áp khi tạo đơn (features/pro/auto-deal.ts), gộp vào gói; hết giờ thì tự biến mất dù trang đang mở.
 // paidThisWeek: số người đã trả Pro 7 ngày qua (API, null khi dưới 3); chỉ có sau lần hỏi của trình duyệt.
-function usePlans(locale: Locale, initial: ProPlan[] | null, initialDeals: AutoDeal[]) {
+function usePlans(locale: Locale, initial: ProPlan[] | null, initialDeals: AutoDeal[], coded: AutoDeal | null) {
   const [plans, setPlans] = useState<ProPlan[] | null>(initial);
   const [deals, setDeals] = useState<AutoDeal[]>(initialDeals);
   const [paidThisWeek, setPaidThisWeek] = useState<number | null>(null);
@@ -317,7 +318,28 @@ function usePlans(locale: Locale, initial: ProPlan[] | null, initialDeals: AutoD
     drop();
     return () => clearTimeout(timer);
   }, [deals]);
-  return { plans: plans && withDeals(plans, deals), paidThisWeek };
+  return { plans: plans && withDeals(plans, coded ? [...deals, coded] : deals), paidThisWeek };
+}
+
+// Ưu đãi theo mã của banner dành cho đúng người xem này: hỏi API một lần để có giá thật. Mã hết lượt, hết hạn hay API lỗi: giữ giá thường.
+function useCodedDeal(locale: Locale, offers: BannerOffer[], audience: ReturnType<typeof bannerAudienceOf> | null) {
+  const [deal, setDeal] = useState<AutoDeal | null>(null);
+  useEffect(() => {
+    const now = Date.now();
+    const offer = audience && audience !== "GUEST" ? offerFor(offers, audience, now) : null;
+    if (!offer) return;
+    let isCancelled = false;
+    api<VoucherQuote>(`/pro/vouchers/${offer.code}?locale=${locale}`)
+      .then((quote) => !isCancelled && setDeal(offerDeal(offer, quote)))
+      .catch(() => {});
+    const timer = offer.endsAt ? setTimeout(() => setDeal(null), Math.min(Date.parse(offer.endsAt) - now, 86_400_000)) : undefined;
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+      setDeal(null);
+    };
+  }, [locale, offers, audience]);
+  return deal;
 }
 
 // Các cột của bảng: Miễn phí, Pro, rồi Max khi có. Dòng cũ thì Max giống Pro; nhóm "Thực chiến" chỉ có khi có Max.
@@ -371,6 +393,11 @@ function Headline({ locale, plans, from, perMonth }: { locale: Locale; plans: De
   );
 }
 
+// Link thanh toán mở sẵn một gói, kèm mã khi giá đang ghi cần mã.
+function planHref(locale: Locale, plan: DealPlan) {
+  return `${localePath(locale, CHECKOUT)}?plan=${plan.code}${plan.deal?.code ? `&voucher=${plan.deal.code}` : ""}`;
+}
+
 const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
 
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
@@ -393,7 +420,16 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
               {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
               <span className="text-ui font-semibold text-foreground">{formatVnd(price.price)}</span>
             </span>
-            {plan.deal?.endsAt && <span className="basis-full text-right text-meta font-semibold text-primary tabular-nums">{dealUntil(locale, plan.deal.endsAt)}</span>}
+            {plan.deal?.endsAt && (
+              <span className="basis-full text-right text-meta font-semibold text-primary tabular-nums">
+                {dealUntil(locale, plan.deal.endsAt)}
+                {plan.deal.code && (
+                  <Link href={planHref(locale, plan)} prefetch={false} className="ml-2 underline underline-offset-4">
+                    {locale === "vi" ? "Mã" : "Code"} {plan.deal.code}
+                  </Link>
+                )}
+              </span>
+            )}
           </li>
         );
       })}
@@ -401,18 +437,71 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
   );
 }
 
+type Pitch = { name: string; plan: DealPlan | null; isFree?: boolean; action: { label: string; href: string } | null; note: string; offer: DealPlan | null };
+
+// Tên, giá, ưu đãi đang chạy và nút của gói đang chọn. Cả ba gói nằm chồng trong một ô lưới nên đổi gói không làm trang xê dịch.
+function PlanPitch({ locale, pitch, isPicked, lifetime }: { locale: Locale; pitch: Pitch; isPicked: boolean; lifetime: string }) {
+  const { plan, offer } = pitch;
+  const price = plan && effectivePrice(plan);
+  const isOwnDeal = offer !== null && offer.code === plan?.code;
+  return (
+    <div className="pb-pitch" data-picked={isPicked || undefined} aria-hidden={!isPicked} inert={!isPicked}>
+      <p className="pb-price-name">
+        {pitch.name}
+        {price && price.price < price.regular && <s className="ml-3 font-normal text-[#dbe4fb] tabular-nums">{formatVnd(price.regular)}</s>}
+      </p>
+      <p className="pb-price-number">{pitch.isFree ? "0đ" : price ? formatVnd(price.price) : <BandPulse className="h-16 w-60" />}</p>
+      {offer?.deal && (
+        <p className="pb-offer">
+          <Link href={planHref(locale, offer)} prefetch={false}>
+            {!isOwnDeal && (
+              <span>
+                {lengthLabel(locale, offer, lifetime)} <s>{formatVnd(effectivePrice(offer).regular)}</s> <strong>{formatVnd(effectivePrice(offer).price)}</strong>
+              </span>
+            )}
+            {offer.deal.code && (
+              <span>
+                {locale === "vi" ? "Mã" : "Code"} <strong>{offer.deal.code}</strong>
+              </span>
+            )}
+            {offer.deal.endsAt && <span>{`${locale === "vi" ? "tới" : "until"} ${formatDeadline(locale, offer.deal.endsAt)}`}</span>}
+          </Link>
+        </p>
+      )}
+      <div className="mt-4 flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
+        {pitch.action ? (
+          <Link href={pitch.action.href} prefetch={false} className="ps-action press">
+            {pitch.action.label}
+            <ArrowRight className="size-5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <BandPulse className="h-12 w-44" />
+        )}
+        <a href="#compare-title" className="inline-flex min-h-6 items-center text-ui font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
+          {locale === "vi" ? "So sánh chi tiết" : "Compare in detail"}
+        </a>
+      </div>
+      {/* Giá chưa về: câu có số tiền chỉ giữ chỗ, không hiện. */}
+      <p className={cn("mt-4 max-w-prose text-ui text-[#dbe4fb]", !pitch.isFree && !plan && "invisible")}>{pitch.note}</p>
+    </div>
+  );
+}
+
 // Một câu chuyên sâu thật (server chọn: hai câu mỗi cấp, mỗi câu một chủ đề).
 export type ProSample = { title: string; level: "junior" | "mid" | "senior"; href: string; topic: string; cover: CoverId; art: TopicArtId };
 
+const NO_OFFERS: BannerOffer[] = [];
+
 const LEVEL_LABEL = { junior: "Junior", mid: "Mid", senior: "Senior" } as const;
 
-export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], proof: siteProof = null, samples = [], notebooks, children }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode; children?: ReactNode }) {
+export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialPlans, initialDeals = [], offers = NO_OFFERS, proof: siteProof = null, samples = [], notebooks, children }: { locale: Locale; title: string; lead: string; free: number; pro: number; max?: number; initialPlans: ProPlan[] | null; initialDeals?: AutoDeal[]; offers?: BannerOffer[]; proof?: SiteProof | null; samples?: ProSample[]; notebooks?: ReactNode; children?: ReactNode }) {
   const t = strings(locale, free, pro, max);
   const shared = proStrings(locale);
   const community = communityStrings(locale);
   const policy = [shared.noRenewal];
   const { user, isLoading } = useCurrentUser();
-  const { plans, paidThisWeek } = usePlans(locale, initialPlans, initialDeals);
+  const { plans, paidThisWeek } = usePlans(locale, initialPlans, initialDeals, useCodedDeal(locale, offers, isLoading ? null : bannerAudienceOf(user)));
+  const [picked, setPicked] = useState<Tier | null>(null);
   const proof = paidThisWeekLine(paidThisWeek, locale);
   const current: Tier | null = isLoading || !user ? null : isProUser(user) ? "pro" : "free";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
@@ -431,23 +520,32 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const tryCode = weekPlan && current !== "pro" ? weekPlan.code : null;
   // Nút chính: khách thì "Tạo tài khoản"; thành viên thì Pro; người có Pro thì Max (nếu có).
   const primary: Tier = isGuest ? "free" : current === "pro" ? "max" : "pro";
+  const maxPlan = tierPlans.max.find((plan) => plan.deal?.code) ?? tierPlans.max.find((plan) => plan.months === 3) ?? tierPlans.max[0];
   const href: Record<Tier, string> = {
     free: `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`,
     pro: localePath(locale, CHECKOUT),
-    max: `${localePath(locale, CHECKOUT)}?plan=${tierPlans.max.find((plan) => plan.months === 3)?.code ?? tierPlans.max[0]?.code ?? ""}`,
+    // Đang có ưu đãi theo mã cho một gói Max thì nút mở đúng gói đó (giá "từ" trên thẻ tính theo nó); không thì gói 3 tháng.
+    max: maxPlan ? planHref(locale, maxPlan) : localePath(locale, CHECKOUT),
   };
-  // Nút của dải đầu trang: chưa có Pro thì thử gói 7 ngày (mở sẵn gói đó ở trang thanh toán); có Pro thì Max, không có Max thì gia hạn.
-  const bandAction =
-    plans === null
-      ? null
-      : current === "pro"
-        ? hasMax
-          ? { label: t.tiers.max.cta, href: href.max }
-          : { label: t.band.renew, href: href.pro }
-        : weekPlan
-          ? { label: t.band.tryWeek, href: `${href.pro}?plan=${weekPlan.code}` }
-          : { label: t.tiers.pro.cta, href: href.pro };
-  const monthly = tierPlans.pro.length ? fromPerMonth(tierPlans.pro) : null;
+  // Đầu trang nói đúng gói đang chọn. Pro: gói 7 ngày cho người chưa có Pro, gói 1 tháng cho người gia hạn. Max: gói 1 tháng.
+  const byMonths = (list: DealPlan[], months: number) => list.find((plan) => plan.months === months && !isDayPlan(plan) && !plan.lifetime) ?? list[0] ?? null;
+  const proPlan = current !== "pro" && weekPlan ? weekPlan : byMonths(tierPlans.pro, 1);
+  const maxMonth = byMonths(tierPlans.max, 1);
+  const offerOf = (list: DealPlan[]) => list.find((plan) => plan.deal) ?? null;
+  const pitchName = (tier: "pro" | "max", plan: DealPlan | null) => (plan ? `${t.tiers[tier].name} ${lengthLabel(locale, plan, t.lifetimeShort).toLowerCase()}` : tier === "pro" ? t.band.week : t.tiers.max.name);
+  const pitches: Record<Tier, Pitch> = {
+    free: { name: t.tiers.free.name, plan: null, isFree: true, offer: null, note: t.tiers.free.body, action: isGuest ? { label: t.tiers.free.cta, href: href.free } : { label: t.band.readFree, href: localePath(locale, "/interview/") } },
+    pro: {
+      name: pitchName("pro", proPlan),
+      plan: proPlan,
+      offer: offerOf(tierPlans.pro),
+      note: current !== "pro" && (weekPlan || plans === null) ? trustStrings(locale).weekTryLine(weekPlan ? formatThousands(weekPlan.priceVnd) : "00") : t.tiers.pro.body,
+      action: proPlan && { label: current === "pro" ? t.band.renew : proPlan === weekPlan ? t.band.tryWeek : t.tiers.pro.cta, href: planHref(locale, proPlan) },
+    },
+    max: { name: pitchName("max", maxMonth), plan: maxMonth, offer: offerOf(tierPlans.max), note: current === "pro" ? t.onTop : t.tiers.max.body, action: maxMonth && { label: t.tiers.max.cta, href: planHref(locale, maxMonth) } },
+  };
+  const shownTiers: Tier[] = holdsMax ? ["free", "pro", "max"] : tiers;
+  const shown = picked ?? (current === "pro" && hasMax ? "max" : "pro");
   // Ô của bảng "gói này mở gì" lấy thẳng từ các dòng của bảng so sánh (nhãn + ba ô), xếp theo gói mở trọn.
   const tiles: BoardTile[] = compareGroups(t.groups, t.maxGroup, hasMax || holdsMax)
     .flatMap((group) => group.rows)
@@ -458,33 +556,17 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
     <StagePage>
       <PageStage
         labelledBy="pro-title"
-        aside={<PlanBoard locale={locale} tiers={(holdsMax ? (["free", "pro", "max"] as const) : tiers).map((id) => ({ id, name: t.tiers[id].name }))} tiles={tiles} initial={current === "pro" && hasMax ? "max" : "pro"} />}
+        aside={<PlanBoard locale={locale} tiers={shownTiers} tiles={tiles} tier={shown} />}
       >
         <StageTitle id="pro-title" title={title} lead={lead} />
         <div className="pb-price">
-          <p className="pb-price-name">{weekPlan || plans === null ? t.band.week : t.band.month}</p>
-          <p className="pb-price-number">{plans === null ? <BandPulse className="h-16 w-60" /> : weekPlan ? formatVnd(weekPlan.priceVnd) : monthly !== null ? formatVnd(monthly) : "—"}</p>
+          <PlanSwitch locale={locale} tiers={shownTiers.map((id) => ({ id, name: t.tiers[id].name }))} tier={shown} onPick={setPicked} />
+          <div className="pb-pitches">
+            {shownTiers.map((id) => (
+              <PlanPitch key={id} locale={locale} pitch={pitches[id]} isPicked={id === shown} lifetime={t.lifetimeShort} />
+            ))}
+          </div>
         </div>
-        <div className="mt-4 flex min-h-12 flex-wrap items-center gap-x-6 gap-y-3">
-          {bandAction ? (
-            <Link href={bandAction.href} prefetch={false} className="ps-action press">
-              {bandAction.label}
-              <ArrowRight className="size-5" aria-hidden="true" />
-            </Link>
-          ) : (
-            <BandPulse className="h-12 w-44" />
-          )}
-          <a href="#compare-title" className="inline-flex min-h-6 items-center text-ui font-semibold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground">
-            {t.band.compare}
-          </a>
-        </div>
-        {weekPlan && <p className="mt-4 max-w-prose text-ui text-[#dbe4fb]">{trustStrings(locale).weekTryLine(formatThousands(weekPlan.priceVnd))}</p>}
-        {/* Giá chưa về (lượt xem đầu sau khi build): giữ sẵn đúng số dòng của câu trên để phần dưới không bị đẩy. */}
-        {plans === null && (
-          <p className="invisible mt-4 max-w-prose text-ui" aria-hidden="true">
-            {trustStrings(locale).weekTryLine("00")}
-          </p>
-        )}
         {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): một đoạn chữ, xuống dòng không mở đầu bằng dấu chấm. */}
         {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-ui text-[#dbe4fb] tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
       </PageStage>
