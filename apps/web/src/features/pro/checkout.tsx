@@ -37,7 +37,7 @@ import { giftFromSearch } from "./gift";
 import { comboAsPlan, formatThousands, formatVnd, planOrder, type PlanTier, type ProCombo, type ProOrder, type ProPlan } from "./types";
 import { useProStatus } from "./use-pro-status";
 import { useLiveEvent } from "@/features/realtime/live-events";
-import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
 
@@ -233,7 +233,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   const autoCreate = useEffectEvent(() => {
     if (autoCreated.current || !canAutoCreate(isVoucherPending)) return;
     autoCreated.current = true;
-    void createOrder(plan!, voucher.quote?.code);
+    void createOrder(plan!, voucherForPlan(voucher.quote, plan!));
   });
   useEffect(() => {
     autoCreate();
@@ -262,7 +262,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
       setVoucher({ quote });
       // Mã hợp lệ: đơn đang chờ chuyển đổi sang giá có mã (API thay đơn khi giá khác), QR cập nhật luôn. Chưa có đơn
       // thì lần tạo tự động sau đó mang mã luôn.
-      if (plan && shouldRepriceForVoucher(order)) await createOrder(plan, quote.code);
+      if (plan && shouldRepriceForVoucher(order)) await createOrder(plan, voucherForPlan(quote, plan));
     } catch (cause) {
       // Mã tự áp mà người này không dùng được (đã dùng, hết suất): lặng lẽ bỏ, giá thường như chưa có mã.
       if (!linkVoucher() && code === autoVoucher()) {
@@ -337,7 +337,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     // Quản trị viên chỉ tạo đơn thử khi bấm nút, không tự tạo khi đổi gói. Đang có Pro mà chưa có đơn: chọn gói chỉ là chọn,
     // trước khi tạo QR thấy rõ giá và hạn mới (gia hạn cộng nối tiếp, Max thì Pro tạm dừng).
     const isManual = !hasOpenOrder && (steer !== null || needsManualCreate(status, Boolean(requestedPlan()), now, fromGift));
-    if (!status.bypass && !isManual) void createOrder(code, voucher.quote?.code);
+    if (!status.bypass && !isManual) void createOrder(code, voucherForPlan(voucher.quote, code));
     else setState({ isBusy: false });
   };
   const steerText = steer ? maxSteerCopy(locale, steer, planPrice(steer.upgrade.plan, voucher.quote).price, status.earlyBuyer ? 0 : maxQuestions) : null;
@@ -350,7 +350,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     setViewTier(null);
     setSelected(code);
     lastPick.current.MAX = code;
-    void createOrder(code, voucher.quote?.code);
+    void createOrder(code, voucherForPlan(voucher.quote, code));
   };
   const pickedPlan = buyable.find((item) => item.code === plan);
   // Hạn mới nếu mua gói đang chọn (chưa tạo đơn): Pro nối tiếp sau hạn hiện tại, Max nối sau Max đang chạy hoặc từ bây giờ.
@@ -622,7 +622,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
             ) : hasOpenOrder ? (
               <div role="status" className="mt-4 flex flex-wrap items-center gap-3 border border-border bg-muted px-4 py-3">
                 <p className="text-ui text-foreground">{t.expired}</p>
-                <Button size="sm" disabled={state.isBusy} onClick={() => void createOrder(order.plan, voucher.quote?.code)}>
+                <Button size="sm" disabled={state.isBusy} onClick={() => void createOrder(order.plan, voucherForPlan(voucher.quote, order.plan))}>
                   {t.renew}
                 </Button>
               </div>
@@ -643,7 +643,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                     {state.error}
                   </p>
                 )}
-                <Button className="mt-3" disabled={state.isBusy || isVoucherPending} onClick={() => void createOrder(pickedPlan.code, voucher.quote?.code)}>
+                <Button className="mt-3" disabled={state.isBusy || isVoucherPending} onClick={() => void createOrder(pickedPlan.code, voucherForPlan(voucher.quote, pickedPlan.code))}>
                   {state.isBusy ? t.creating : state.error ? o.retry : o.createQr}
                 </Button>
               </div>
