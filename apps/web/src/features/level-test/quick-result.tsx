@@ -1,9 +1,9 @@
 import { levelTestStrings } from "./strings";
+import { LevelReveal } from "./level-dial";
 import { quickStrings } from "./quick-strings";
 import { QUICK_TOTAL, type QuickResult } from "./quick";
 import { levelLabel } from "./scoring";
 import type { Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 
 // Phần số của kết quả thử nhanh, dùng chung cho màn kết quả và trang chia sẻ: nhãn "ước lượng", cấp độ, điểm với tám vạch, mảng
 // mạnh nhất và yếu nhất. `title`: h1 của trang chia sẻ (màn kết quả thì cấp độ là h1).
@@ -13,16 +13,15 @@ export function QuickResultSummary({ locale, result, title }: { locale: Locale; 
   const Level = title ? "p" : "h1";
   return (
     <>
-      <p className="text-meta font-semibold text-primary">{t.label}</p>
-      {title && <h1 className="mt-2 text-subhead text-balance text-foreground">{title}</h1>}
-      <Level className="mt-2 text-display font-semibold text-foreground">{levelLabel(result.level)}</Level>
-      <p className="mt-1 text-lead tabular-nums text-foreground">{t.score(result.score, QUICK_TOTAL)}</p>
-      <div className="mt-3 grid max-w-xs grid-cols-8 gap-1" aria-hidden>
-        {Array.from({ length: QUICK_TOTAL }, (_, index) => (
-          <span key={index} className={cn("h-1.5", index < result.score ? "bg-primary" : "bg-muted")} />
-        ))}
+      {/* Mảng navy tràn tới mép thẻ (thẻ đệm p-5 sm:p-8). */}
+      <div className="level-result -mx-5 -mt-5 sm:-mx-8 sm:-mt-8">
+        {title && <h1 className="mb-3 text-subhead text-balance">{title}</h1>}
+        <p className="mb-3 text-ui font-semibold">{t.label}</p>
+        <LevelReveal level={result.level} />
+        <Level className="level-name">{levelLabel(result.level)}</Level>
+        <p className="level-score">{t.score(result.score, QUICK_TOTAL)}</p>
       </div>
-      <dl className="mt-6 grid gap-4 border-t border-border pt-5 sm:grid-cols-2">
+      <dl className="mt-6 grid gap-4 sm:grid-cols-2">
         <div>
           <dt className="text-meta text-muted-foreground">{t.strong}</dt>
           <dd className="mt-1 text-ui font-semibold text-foreground">{result.strong ? areas[result.strong] : t.strongNone}</dd>

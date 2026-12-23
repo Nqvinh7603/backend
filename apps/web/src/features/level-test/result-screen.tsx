@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TweenNumber } from "@/components/ui/tween-number";
-import { Mascot } from "@/features/companion/mascot";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { ShareButton } from "@/features/share/share-button";
@@ -19,6 +18,7 @@ import { absoluteUrl } from "@/lib/seo";
 import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
 import { fetchReview, shareAttempt } from "./api";
+import { LevelReveal, LevelWaiting } from "./level-dial";
 import { barWidth, isResultId, levelLabel, pointsToNext, questionLevelLabel, sharePath, type AreaScore, type Review } from "./scoring";
 import { levelTestStrings } from "./strings";
 
@@ -52,6 +52,16 @@ export function ResultScreen({ locale }: { locale: Locale }) {
     <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-6">
         <section aria-labelledby="lt-result" className="border border-border bg-card p-6 sm:p-8">
+          {/* Khoảnh khắc thưởng: kim quay tới điểm, điểm đếm lên cùng nhịp, rồi cấp độ hiện ra (chỉ transform/opacity, chỗ có sẵn). */}
+          <div className="level-result -mx-6 -mt-6 mb-6 sm:-mx-8 sm:-mt-8">
+            <LevelReveal level={result.level} score={result.score} />
+            <h1 id="lt-result" className="level-name">
+              {level}
+            </h1>
+            <p className="level-score">
+              <TweenNumber value={result.score} format={(value) => t.scoreLine(Math.round(value))} duration={1000} />
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <p className="text-meta font-semibold text-primary">{t.resultEyebrow}</p>
             {result.verified ? (
@@ -72,21 +82,6 @@ export function ResultScreen({ locale }: { locale: Locale }) {
               </span>
             )}
           </div>
-          {/* Khoảnh khắc thưởng: điểm đếm lên, cấp độ lộ ra, Otto chúc mừng bên cạnh (chỉ transform/opacity, chỗ đứng có sẵn). */}
-          <div className="mt-3 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h1 id="lt-result" className="reveal text-title-sm text-foreground sm:text-display" style={{ animationDelay: "480ms" }}>
-                {level}
-              </h1>
-              <p className="mt-1 text-lead text-foreground">
-                <TweenNumber value={result.score} format={(value) => t.scoreLine(Math.round(value))} duration={720} />
-              </p>
-            </div>
-            <span className="reveal shrink-0" style={{ animationDelay: "640ms" }}>
-              <Mascot mood="cheer" className="size-14 sm:size-16" />
-            </span>
-          </div>
-          <ScoreScale score={result.score} />
           <div className="mt-4 space-y-1 text-body tabular-nums text-muted-foreground">
             <p>{t.mcqLine(result.mcqCorrect, review.attempt.total, result.mcqScore)}</p>
             {result.codeScore !== null && <p>{result.codeTotal ? t.codeLine(result.codePassed ?? 0, result.codeTotal, result.codeScore) : t.codeNone}</p>}
@@ -319,28 +314,6 @@ function ShareCard({ locale, id, level, score }: { locale: Locale; id: string; l
   );
 }
 
-// Thang 0–100 với hai vạch ngưỡng (45 Middle, 75 Senior).
-function ScoreScale({ score }: { score: number }) {
-  return (
-    <div className="mt-5 max-w-md" aria-hidden>
-      <div className="relative h-2 bg-muted">
-        <div className="bar-grow absolute inset-y-0 left-0 bg-primary" style={{ width: `${barWidth(score)}%` }} />
-        <span className="absolute inset-y-[-3px] w-px bg-foreground/40" style={{ left: "45%" }} />
-        <span className="absolute inset-y-[-3px] w-px bg-foreground/40" style={{ left: "75%" }} />
-      </div>
-      <div className="relative mt-1.5 h-4 text-caption text-muted-foreground">
-        <span className="absolute left-0">Junior</span>
-        <span className="absolute -translate-x-1/2" style={{ left: "45%" }}>
-          Middle
-        </span>
-        <span className="absolute -translate-x-1/2" style={{ left: "75%" }}>
-          Senior
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function AreaBar({ locale, area }: { locale: Locale; area: AreaScore }) {
   const t = levelTestStrings(locale);
   return (
@@ -360,14 +333,14 @@ function AreaBar({ locale, area }: { locale: Locale; area: AreaScore }) {
 
 // Khung chờ kết quả: cùng dáng thẻ kết quả (cấp độ, điểm, thang) và cột chia sẻ; cao ít nhất một màn hình để chân trang
 // không lọt vào khung nhìn rồi bị đẩy đi khi báo cáo (dài hơn) tới (CLS).
-function ResultSkeleton({ label }: { label: string }) {
+export function ResultSkeleton({ label }: { label: string }) {
   return (
     <div className="mt-8 grid min-h-dvh grid-cols-1 content-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" role="status" aria-label={label}>
       <div className="border border-border bg-card p-6 sm:p-8">
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="mt-4 h-10 w-48" />
-        <Skeleton className="mt-3 h-5 w-32" />
-        <Skeleton className="mt-6 h-2 max-w-md" />
+        <div className="-mx-6 -mt-6 mb-6 sm:-mx-8 sm:-mt-8">
+          <LevelWaiting />
+        </div>
+        <Skeleton className="h-5 w-40" />
         <Skeleton className="mt-6 h-4 w-3/4" />
         <Skeleton className="mt-2 h-4 w-1/2" />
       </div>
