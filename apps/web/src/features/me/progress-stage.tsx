@@ -57,7 +57,7 @@ export function ProgressStage({ locale, title }: { locale: Locale; title: string
         </span>
         <span className="ps-unit">{data ? text.streakUnit(data.streak) : ""}</span>
       </p>
-      <p className="ps-text me-note">{!data ? "" : isEmpty ? text.emptyBody : `${text.today}: ${text.todayParts(data.today.cards, data.today.topics, data.today.interviews)}`}</p>
+      <p className="ps-text me-note">{!data ? "" : isEmpty ? text.emptyBody : data.days.at(-1)?.count === 0 ? text.keepStreak(data.streak) : `${text.today}: ${text.todayParts(data.today.cards, data.today.topics, data.today.interviews)}`}</p>
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
         <Link href={localePath(locale, "/interview/review/")} prefetch={false} className="ps-action">
           {text.startReview}

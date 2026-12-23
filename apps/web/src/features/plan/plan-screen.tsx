@@ -56,7 +56,8 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
   if (hasLoadError || plan === undefined || !today || isForm || !plan) {
     return (
       <StagePage>
-        <PageStage labelledBy="plan-title" aside={<Runway days={BLANK_DAYS} t={t} />} className="pl-stage">
+        {/* Đang tải thì đường chạy còn ẩn: hiện rồi mới dời xuống nhường chỗ cho số ngày là xê dịch. */}
+        <PageStage key="blank" labelledBy="plan-title" aside={<Runway days={BLANK_DAYS} t={t} isHidden={!hasLoadError && !isForm} />} className="pl-stage">
           <h1 id="plan-title" className="ps-title">
             {t.title}
           </h1>
@@ -112,7 +113,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
   const isCounting = left > 0;
   return (
     <StagePage>
-      <PageStage labelledBy="plan-title" aside={<Runway days={plan.plan} today={plan.today} t={t} label={t.dayLabel} total={plan.days} />} className="pl-stage">
+      <PageStage key="plan" labelledBy="plan-title" aside={<Runway days={plan.plan} today={plan.today} t={t} label={t.dayLabel} total={plan.days} />} className="pl-stage">
         <h1 id="plan-title" className="text-subhead">
           {t.interviewOn(formatDay(plan.interviewDate, locale))}
         </h1>
@@ -207,9 +208,9 @@ const BLANK_DAYS: PlanDay[] = Array.from({ length: 13 }, (_, index) => ({ day: i
 
 // Đường tới ngày phỏng vấn: mỗi ngày một ô, mực dâng theo phần đã xong, hôm nay viền amber, cuối đường là lá cờ. Chưa có lộ trình thì
 // cả đường là nét đứt.
-function Runway({ days, today, total, t, label }: { days: PlanDay[]; today?: number; total?: number; t: PlanStrings; label?: PlanStrings["dayLabel"] }) {
+function Runway({ days, today, total, t, label, isHidden }: { days: PlanDay[]; isHidden?: boolean; today?: number; total?: number; t: PlanStrings; label?: PlanStrings["dayLabel"] }) {
   return (
-    <ol className="pl-run" aria-label={t.wholePlan} aria-hidden={!label || undefined}>
+    <ol className={cn("pl-run", isHidden && "invisible")} aria-label={t.wholePlan} aria-hidden={!label || undefined}>
       {days.map((day) => {
         const done = day.items.filter((item) => item.done).length;
         return (

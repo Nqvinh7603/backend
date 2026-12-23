@@ -25,6 +25,7 @@ const strings = {
     progress: {
       lead: "Tổng quan việc học, tính trên trình duyệt này và tài khoản của bạn.",
       streakUnit: (count: number): string => (count ? "ngày liền" : "ngày liền, bắt đầu hôm nay"),
+      keepStreak: (streak: number): string => (streak ? "Hôm nay học 1 câu để giữ chuỗi." : "Học 1 câu để bắt đầu chuỗi."),
       today: "Hôm nay",
       todayParts: (cards: number, topics: number, interviews: number) => {
         const parts = [cards && `${cards} câu ôn`, topics && `${topics} bài`, interviews && `${interviews} câu phỏng vấn thử`].filter(Boolean);
@@ -74,6 +75,7 @@ const strings = {
     progress: {
       lead: "An overview of your study, from this browser and your account.",
       streakUnit: (count: number): string => (count === 1 ? "day in a row" : count ? "days in a row" : "days in a row, starting today"),
+      keepStreak: (streak: number): string => (streak ? "Study 1 question today to keep your streak." : "Study 1 question to start a streak."),
       today: "Today",
       todayParts: (cards: number, topics: number, interviews: number) => {
         const parts = [cards && `${cards} reviewed`, topics && `${topics} ${topics === 1 ? "post" : "posts"}`, interviews && `${interviews} mock answers`].filter(Boolean);

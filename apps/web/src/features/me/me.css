@@ -29,7 +29,7 @@
 .me-job-read > span { display: block; height: 100%; background: var(--nb-light); }
 @media (hover: hover) { .me-job:hover .me-job-art { transform: translateY(-6px); } }
 
-.me-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 24px; margin-top: 48px; }
+.me-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 24px; margin-top: 48px; }
 .me-stages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .me-totals { display: grid; gap: 12px; margin-top: 12px; }
 .me-total { display: grid; gap: 4px; background: var(--primary-light); padding: 24px 20px; }
