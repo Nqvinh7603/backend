@@ -16,6 +16,10 @@ quiz:
     - "Không bao giờ; va chạm chỉ nối thêm vào list"
   answer: 2
   why: "Ngưỡng là 0,75 × 16 = 12; thêm entry thứ 13 thì table gấp đôi lên 32. Table không chờ đầy hẳn mới giãn, để giữ các bucket ngắn."
+  wrong:
+    - "Một va chạm chỉ thêm entry vào cùng bucket, table vẫn 16 ô."
+    - "Table giãn sớm hơn, ngay khi vượt 12. Và 16 entry cũng chưa chắc kín 16 ô, vì nhiều key có thể rơi chung một ô."
+    - "Nối vào list chỉ để xử lý va chạm. Số entry vượt ngưỡng thì table vẫn gấp đôi."
 ---
 
 ## Trả lời ngắn

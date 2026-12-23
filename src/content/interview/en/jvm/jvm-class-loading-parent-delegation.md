@@ -16,6 +16,10 @@ quiz:
     - "`Order`'s static block has not run, so it is not initialized"
   answer: 1
   why: "The JVM identifies a class by its full name plus the classloader that loaded it. Tomcat is child-first per webapp, so one class loaded in two places becomes two types that cannot be cast."
+  wrong:
+    - "Different packages would mean different full names, and here the names are identical."
+    - "Type erasure only drops generic arguments, like `Order` in `List<Order>`. The class `Order` itself is still there at runtime."
+    - "The JVM runs the static block before it creates the first object. A failure there gives `ExceptionInInitializerError`, not a cast error."
 ---
 
 ## Short answer

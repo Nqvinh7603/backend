@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, Download, RotateCcw, Share2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Download, RotateCcw, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { isTypingTarget } from "@/features/interview/card-parts";
-import { optionOrder } from "@/features/interview/deck";
+import { optionOrder, wrongReason } from "@/features/interview/deck";
 import { QuizText } from "@/features/interview/quiz-text";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { useHydrated } from "@/features/progress/use-progress";
@@ -156,7 +156,9 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
   const topRef = useRef<HTMLDivElement>(null);
   const home = localePath(locale, "/level-test/");
   const next = encodeURIComponent(home);
-  const missed = questions.flatMap((question, index) => (picks[index] === question.quiz.answer ? [] : [{ ...question, position: index + 1, pick: picks[index] }]));
+  const answered = questions.map((question, index) => ({ ...question, position: index + 1, pick: picks[index] }));
+  const missed = answered.filter((item) => item.pick !== item.quiz.answer);
+  const right = answered.filter((item) => item.pick === item.quiz.answer);
 
   useEffect(() => {
     if ((topRef.current?.getBoundingClientRect().top ?? 0) < 0) topRef.current?.scrollIntoView({ block: "start" });
@@ -202,27 +204,33 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
                 <p className="mt-1 text-body font-semibold text-foreground wrap-anywhere">
                   <QuizText text={item.quiz.question} />
                 </p>
-                <dl className="mt-3 grid gap-2 text-body wrap-anywhere">
-                  <div>
-                    <dt className="text-meta font-semibold text-destructive">{full.yourPick}</dt>
-                    <dd className="text-muted-foreground">{item.pick === SKIPPED ? full.skipped : <QuizText text={item.quiz.options[item.pick]} />}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-meta font-semibold text-success">{full.rightPick}</dt>
-                    <dd className="text-foreground">
-                      <QuizText text={item.quiz.options[item.quiz.answer]} />
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-3 text-body text-foreground wrap-anywhere">
-                  <QuizText text={item.quiz.why} />
-                </p>
-                <Link href={localePath(locale, `/interview/${item.topic}/${item.slug}/`)} prefetch={false} className="mt-2 inline-block text-ui font-semibold text-primary hover:underline">
-                  {full.readCard}
-                </Link>
+                <Explained locale={locale} item={item} />
               </li>
             ))}
           </ol>
+        )}
+        {right.length > 0 && (
+          <>
+            <h2 className="mt-8 border-t border-border pt-6 text-subhead text-foreground">{t.rightTitle}</h2>
+            <ul className="mt-3 divide-y divide-border">
+              {right.map((item) => (
+                <li key={item.id}>
+                  <details className="group">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-start gap-3 py-3 text-body text-foreground hover:text-primary [&::-webkit-details-marker]:hidden">
+                      <span className="font-semibold tabular-nums">#{item.position}</span>
+                      <span className="min-w-0 flex-1 wrap-anywhere">
+                        <QuizText text={item.quiz.question} />
+                      </span>
+                      <ChevronDown className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+                    </summary>
+                    <div className="pb-5">
+                      <Explained locale={locale} item={item} />
+                    </div>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
         <Button type="button" variant="outline" className="mt-6" onClick={onRestart}>
           <RotateCcw />
@@ -230,6 +238,44 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
         </Button>
       </section>
     </div>
+  );
+}
+
+// Bốn lựa chọn theo đúng thứ tự lúc làm, mỗi cái một dòng: đáp án đúng vì sao đúng, ba cái còn lại vì sao sai.
+function Explained({ locale, item }: { locale: Locale; item: QuickQuestion & { pick: number } }) {
+  const t = levelTestStrings(locale);
+  const { quiz, pick } = item;
+  return (
+    <>
+      {pick === SKIPPED && <p className="mt-2 text-meta text-muted-foreground">{t.skipped}</p>}
+      <ol className="mt-3 grid gap-2">
+        {optionOrder(item.id).map((option, slot) => {
+          const isRight = option === quiz.answer;
+          const isPicked = option === pick;
+          const reason = isRight ? quiz.why : wrongReason(quiz, option);
+          const tag = isRight ? t.rightPick : isPicked ? t.yourPick : null;
+          return (
+            <li key={option} className={cn("flex gap-3 border px-3 py-3 text-body sm:px-4", isRight ? "border-success" : isPicked ? "border-destructive" : "border-border")}>
+              <span className={cn("shrink-0 font-semibold", isRight ? "text-success" : isPicked ? "text-destructive" : "text-muted-foreground")}>{LETTERS[slot]}</span>
+              <span className="min-w-0 wrap-anywhere">
+                {tag && <span className={cn("block text-meta font-semibold", isRight ? "text-success" : "text-destructive")}>{tag}</span>}
+                <span className="block font-medium text-foreground">
+                  <QuizText text={quiz.options[option]} />
+                </span>
+                {reason && (
+                  <span className="mt-1 block text-desc text-muted-foreground">
+                    <QuizText text={reason} />
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <Link href={localePath(locale, `/interview/${item.topic}/${item.slug}/`)} prefetch={false} className="mt-3 inline-block text-ui font-semibold text-primary hover:underline">
+        {t.readCard}
+      </Link>
+    </>
   );
 }
 

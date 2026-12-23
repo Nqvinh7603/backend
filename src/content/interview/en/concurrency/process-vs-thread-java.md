@@ -16,6 +16,10 @@ quiz:
     - "Both heap and stack, so local variables need synchronization too"
   answer: 2
   why: "Threads live inside a process, so they share the heap, while the stack (local variables, frames) is private. Memory isolated by the OS describes a process, not a thread."
+  wrong:
+    - "That is a process. Threads inside one process see the same memory."
+    - "The other way round: the heap is shared and each thread has its own stack."
+    - "Local variables sit on a private stack that other threads cannot touch. Shared objects on the heap are what need synchronization."
 ---
 
 ## Short answer

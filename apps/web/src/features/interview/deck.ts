@@ -17,7 +17,11 @@ export function matchesArea(options: TopicOption[], area: string, topic: string)
   return area === "all" || Boolean(options.find((option) => option.id === area)?.topics.includes(topic));
 }
 // quiz: câu trắc nghiệm của câu (server/parse.ts), chỉ có ở JSON đáp án; trang câu hỏi không dùng.
-export type Quiz = { question: string; options: string[]; answer: number; why: string };
+export type Quiz = { question: string; options: string[]; answer: number; why: string; wrong?: string[] };
+// Vì sao một lựa chọn sai là sai (dòng tương ứng trong `wrong`); câu chưa có thì undefined.
+export function wrongReason(quiz: Quiz, option: number) {
+  return option === quiz.answer ? undefined : quiz.wrong?.[option < quiz.answer ? option : option - 1];
+}
 // Thứ tự hiện 4 lựa chọn: xáo cố định theo id câu (server và trình duyệt ra cùng thứ tự, tải lại không đổi chỗ).
 export function optionOrder(id: string) {
   const score = (index: number) => {

@@ -16,6 +16,10 @@ quiz:
     - "A unit test just does `new OrderService(mockClient)`, no container needed"
   answer: 3
   why: "DI moves the choice of implementation out of the class, so a test passes a mock straight into the constructor. Speed is not the point, and beans are singletons by default, not new per call."
+  wrong:
+    - "Receiving an object through the constructor does not make code run faster."
+    - "The other way round: a test passes a mock to the constructor, so it needs no container."
+    - "`PaymentClient` is passed once, when `OrderService` is created; every later call reuses it."
 ---
 
 ## Short answer

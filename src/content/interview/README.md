@@ -193,5 +193,7 @@ quiz:
   Không dùng "Tất cả đều đúng" / "Không đáp án nào". Bốn lựa chọn dài xấp xỉ nhau, cái đúng không được dài nhất một cách lộ liễu.
 - `answer` là vị trí 0–3 của lựa chọn đúng; rải đều vị trí trong một chủ đề (trang có xáo lại, nhưng nội dung cũng không được lệch).
 - `why`: 1–2 câu, nói vì sao đúng và vì sao cái sai hay bị chọn là sai.
-- Giới hạn: câu hỏi ≤ 200 ký tự, mỗi lựa chọn ≤ 140, `why` ≤ 320. Chữ thường, code trong dấu backtick; chuỗi đặt trong nháy kép.
+- `wrong` (không bắt buộc; bắt buộc với 8 câu của bài thử nhanh): đúng ba dòng, mỗi dòng nói vì sao một lựa chọn sai là sai, theo thứ tự
+  của `options` và bỏ qua đáp án đúng. Có ở vi thì phải có ở en.
+- Giới hạn: câu hỏi ≤ 200 ký tự, mỗi lựa chọn ≤ 140, `why` ≤ 320, mỗi dòng `wrong` ≤ 160. Chữ thường, code trong dấu backtick; chuỗi đặt trong nháy kép.
 - `content.test.ts` kiểm: đủ vi/en, đúng 4 lựa chọn khác nhau, `answer` giống nhau ở vi và en, độ dài, và không quá nửa số câu của một chủ đề có đáp án cùng vị trí.

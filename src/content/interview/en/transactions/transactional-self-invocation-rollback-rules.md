@@ -16,6 +16,10 @@ quiz:
     - "The transaction hangs until its timeout, then rolls back"
   answer: 1
   why: "By default Spring rolls back only on unchecked exceptions (`RuntimeException`, `Error`); a checked exception still commits unless you declare `rollbackFor = Exception.class`."
+  wrong:
+    - "By default only `RuntimeException` and `Error` roll back. `IOException` is neither."
+    - "`public` affects whether the proxy can intercept the method, not the rollback rule."
+    - "Spring ends the transaction as soon as the exception leaves the method; it does not wait for a timeout."
 ---
 
 ## Short answer

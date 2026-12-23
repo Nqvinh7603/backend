@@ -16,6 +16,10 @@ quiz:
     - "On the stack of the thread that loaded the class, like locals"
   answer: 2
   why: "Since Java 7 static fields live on the heap (with the `Class` object); metaspace only holds class metadata. PermGen has been gone since Java 8."
+  wrong:
+    - "PermGen was removed in Java 8, so Java 17 does not have it."
+    - "Metaspace holds class metadata only, not the values of static fields."
+    - "A stack holds the local variables of each method call. A static variable lives as long as its class, not a thread."
 ---
 
 ## Short answer

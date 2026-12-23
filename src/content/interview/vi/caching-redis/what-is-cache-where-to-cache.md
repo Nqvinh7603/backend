@@ -16,6 +16,10 @@ quiz:
     - "Mọi lệnh ghi phải đi qua cache trước"
   answer: 0
   why: "Cache là bản sao tạm, DB vẫn là nguồn gốc nên mất cache không mất dữ liệu; cái giá là bản sao có thể cũ và phải invalidation. Ghi qua cache trước chỉ là một chiến lược (write-through), không bắt buộc."
+  wrong:
+    - "DB vẫn nhận lệnh ghi như trước. Cache chỉ đỡ bớt lượt đọc."
+    - "Dữ liệu gốc nằm ở DB. Xoá cache thì lần đọc sau nạp lại từ DB."
+    - "Đó là write-through, một cách làm trong nhiều cách. Cache-aside ghi vào DB rồi xoá key."
 ---
 
 ## Trả lời ngắn

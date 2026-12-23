@@ -16,6 +16,10 @@ quiz:
     - "Static block của `Order` chưa chạy nên chưa khởi tạo xong"
   answer: 1
   why: "JVM nhận diện class bằng tên đầy đủ cộng classloader đã nạp nó. Tomcat dùng child-first cho mỗi webapp, nên cùng một class nạp ở hai nơi sẽ thành hai kiểu không cast được."
+  wrong:
+    - "Khác package thì tên đầy đủ đã khác, mà đề nói hai tên giống hệt."
+    - "Type erasure chỉ bỏ tham số generic, như `Order` trong `List<Order>`. Bản thân class `Order` vẫn còn lúc chạy."
+    - "JVM chạy static block trước khi tạo object đầu tiên. Lỗi ở bước đó báo `ExceptionInInitializerError`, không phải lỗi cast."
 ---
 
 ## Trả lời ngắn
