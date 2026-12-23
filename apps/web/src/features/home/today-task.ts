@@ -156,9 +156,9 @@ export function nextTask(input: TodayInput): TodayTask {
   return { kind: "roadmap" };
 }
 
-export function todayView(input: TodayInput): TodayView {
+// `due`: nơi gọi đã tự đếm câu đến hạn đọc được (chồng thẻ ở trang chủ) thì truyền vào.
+export function todayView(input: TodayInput, due = dueCount(input.store, input.now)): TodayView {
   const { store, now } = input;
-  const due = dueCount(store, now);
   const left = Math.min(due, Math.max(0, REVIEW_PER_DAY - dayLog(store, 0, now).cards));
   if (left > 0) return { state: "todo", task: { kind: "review", count: left } };
   const task = unfinishedTask(input) ?? nextTask(input);

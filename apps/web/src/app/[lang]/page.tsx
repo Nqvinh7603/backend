@@ -45,6 +45,11 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
 
   return (
     <>
+    {/* Thành viên và khách: cả hai có sẵn trong HTML, CSS ẩn một phần trước khi vẽ theo lần /api/me gần nhất
+        (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
+    <div className="hide-for-guests">
+      <MemberHome locale={lang} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
+    </div>
     <div className="guest-only">
       <Stage locale={lang} questions={heroQuestions}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -56,15 +61,8 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         <p className="stage-lead mt-4 max-w-lg text-lead text-pretty text-muted-foreground max-sm:hidden">{text.heroLead}</p>
         <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
       </Stage>
-    </div>
     <PageBody>
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
-      {/* Thành viên: một việc hôm nay (MemberHome). Khách: phần giới thiệu bên dưới. Cả hai có sẵn trong HTML, CSS ẩn một phần trước
-          khi vẽ theo lần /api/me gần nhất (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
-      <div className="hide-for-guests">
-        <MemberHome locale={lang} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
-      </div>
-      <div className="guest-only">
       <TopicIndex locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id), topics: group.topics }))} />
       <GradePitch locale={lang} />
       <MoreWays locale={lang} notebookFrom={notebookPrice} />
@@ -78,8 +76,8 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           ))}
         </ul>
       </section>
-      </div>
     </PageBody>
+    </div>
     </>
   );
 }
