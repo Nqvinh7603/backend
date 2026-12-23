@@ -1,0 +1,67 @@
+/* Trang Luyện tập (23/12/2026): bảy loại bài là bảy bậc thang màu đặc, dễ → khó. Bậc đang chọn chảy xuống thành khung cùng màu. */
+.kinds { container-type: inline-size; background: var(--band); color: #fff; }
+.kinds-in { max-width: 104rem; margin-inline: auto; padding: 24px 16px 28px; }
+.kinds-list { display: grid; margin-top: 20px; gap: 8px; }
+.kinds-list > li { min-width: 0; }
+.kind { display: grid; width: calc(76% + var(--i) * 4%); min-height: 84px; scroll-margin-top: 72px; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 0 12px; background: var(--nb-c); padding: 10px 14px 10px 10px; text-align: left; outline-offset: -4px; --ring: #fff; }
+.kind:focus-visible { outline: 3px solid #fff; }
+.kind[aria-expanded="true"] { width: 100%; }
+.kind-art { width: 84px; }
+.kind-text { display: block; min-width: 0; }
+.kind-title { display: block; font-size: 17px; font-weight: 600; line-height: 23px; }
+.kind-meta { display: flex; flex-wrap: wrap; margin-top: 2px; column-gap: 12px; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.kind-number { display: none; }
+.kind-panel { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 24px; background: var(--nb-c); padding: 12px 14px 16px; }
+.kind-panel[hidden] { display: none; }
+/* Màn hẹp: tên đã nằm ở bậc ngay trên, tiêu đề chỉ còn cho trình đọc màn hình. */
+.kind-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); font-weight: 600; letter-spacing: -0.02em; text-wrap: balance; }
+.kind-what { max-width: 34rem; margin-top: 10px; font-size: 18px; line-height: 27px; text-wrap: pretty; }
+.kind-free { margin-top: 10px; font-size: 15px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.kind-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 20px; }
+.kind-all { min-height: 44px; align-items: center; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.kinds-note { margin-top: 20px; font-size: 15px; line-height: 24px; color: #dbe4fb; }
+.kinds-note a { font-weight: 600; color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+
+@container (min-width: 640px) { .kinds-in { padding: 32px 32px 40px; } }
+@container (min-width: 900px) {
+  .kinds-in { padding-block: 40px 48px; }
+  .kinds-head { position: relative; z-index: 1; width: 42%; }
+  .kinds-list { grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: 436px auto; gap: 0 10px; margin-top: -148px; pointer-events: none; }
+  .kinds-list > li { display: contents; }
+  .kind, .kind-panel { pointer-events: auto; }
+  /* Bậc chưa chọn cách khung một khe navy; bậc đang chọn liền màu xuống khung. */
+  .kind { display: flex; width: auto; height: calc(210px + var(--i) * 31px); grid-row: 1; grid-column: calc(var(--i) + 1); align-self: end; flex-direction: column; align-items: stretch; margin-bottom: 12px; padding: 14px; }
+  .kind[aria-expanded="true"] { width: auto; height: calc(222px + var(--i) * 31px); margin-bottom: 0; }
+  .kind-art { width: 100%; max-width: 132px; }
+  .kind-text { margin-top: auto; }
+  .kind-number { display: block; font-size: 15px; font-weight: 600; line-height: 20px; }
+  .kind-panel { grid-row: 2; grid-column: 1 / -1; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr); align-items: start; gap: 48px; min-height: 26rem; padding: 36px; }
+  .kind-meta { display: block; }
+  .kind-meta > span { display: block; }
+  .kind-name { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: 52px; line-height: 58px; }
+  .kind-what { font-size: 20px; line-height: 30px; }
+}
+@container (min-width: 1300px) {
+  .kinds-list { grid-template-rows: 488px auto; }
+  .kind { height: calc(238px + var(--i) * 35px); padding: 18px; }
+  .kind[aria-expanded="true"] { height: calc(250px + var(--i) * 35px); }
+  .kind-art { max-width: 168px; }
+  .kind-title { font-size: 20px; line-height: 27px; }
+}
+
+@media (hover: hover) { .kind:hover .kind-art { transform: translateY(-6px); } }
+.kind-art { transition: transform var(--dur-slow) var(--ease-out); }
+@media (prefers-reduced-motion: no-preference) {
+  .kind-panel:not([hidden]) > * { animation: fade-up var(--dur-slow) var(--ease-out) both; }
+  .kinds-list[data-touched] [aria-expanded="true"] .kind-art { animation: kind-hop 560ms var(--ease-out); }
+  .kinds-list[data-touched] [aria-expanded="true"] :is(.pa-float, .pa-scan, .pa-slide, .pa-beam) { transform-box: fill-box; animation: 900ms var(--ease-out) 120ms both; }
+  .kinds-list[data-touched] [aria-expanded="true"] .pa-float { animation-name: pa-float; }
+  .kinds-list[data-touched] [aria-expanded="true"] .pa-scan { animation-name: pa-scan; }
+  .kinds-list[data-touched] [aria-expanded="true"] .pa-slide { animation-name: pa-slide; }
+  .kinds-list[data-touched] [aria-expanded="true"] .pa-beam { transform-origin: 0 50%; animation-name: pa-beam; }
+}
+@keyframes kind-hop { 35% { transform: translateY(-14px); } 70% { transform: translateY(0); } 85% { transform: translateY(-4px); } }
+@keyframes pa-float { 40% { transform: translateX(-12px); } 75% { transform: translateX(6px); } }
+@keyframes pa-scan { 30% { transform: translate(-44px, -18px); } 65% { transform: translate(-40px, 22px); } }
+@keyframes pa-slide { 40% { transform: translateY(-16px); } }
+@keyframes pa-beam { 25% { transform: scaleX(-1); } 50% { transform: scaleX(1); } 75% { transform: scaleX(-1); } }
