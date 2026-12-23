@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody } from "@/components/page-header";
 import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { labAccess } from "@/features/labs/access";
 import { getAllLabs } from "@/features/labs/server/labs";
@@ -34,9 +33,5 @@ export default async function PracticePage({ params }: PageProps<"/[lang]/practi
     ...API_COUNTS,
     miniwallet: freeOf(labs.map((lab) => ({ access: labAccess(lab.slug) }))),
   };
-  return (
-    <PageBody>
-      <PracticeHub locale={lang} rows={HUB_ROWS} counts={counts} specimens={specimens} challengeHref={localePath(lang, CHALLENGE_SLUGS[lang])} />
-    </PageBody>
-  );
+  return <PracticeHub locale={lang} rows={HUB_ROWS} counts={counts} specimens={specimens} challengeHref={localePath(lang, CHALLENGE_SLUGS[lang])} />;
 }
