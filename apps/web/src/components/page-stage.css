@@ -25,7 +25,7 @@
 .ps-big { font-size: 96px; font-weight: 600; line-height: 1; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .ps-unit { font-size: 22px; font-weight: 600; line-height: 28px; }
 /* Nút trên mảng màu: kem trên màu của khối. */
-.ps-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 12px; background: #fffaf0; padding: 0 20px; font-size: 16px; font-weight: 700; color: #0f1d47; }
+.ps-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 12px; background: #fffaf0; padding: 8px 20px; font-size: 16px; font-weight: 700; color: #0f1d47; }
 
 /* Ô chủ đề đặc: màu lấy từ data-nb-book, hình đứng ở đáy phải. */
 .tt { position: relative; display: flex; min-width: 0; min-height: 148px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 14px; color: #fff; outline-offset: -4px; --ring: #fff; }

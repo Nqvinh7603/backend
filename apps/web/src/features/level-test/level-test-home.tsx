@@ -1,15 +1,16 @@
 "use client";
 
-import { ArrowRight, Check, Clock, Code2, ListChecks, Loader2, ShieldCheck, Trophy } from "lucide-react";
+import { ArrowRight, Check, Loader2, ShieldCheck, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { BandPanel, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
+import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { ByAudience } from "@/features/auth/audience";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { fetchEligibility, fetchLaunch } from "./api";
+import { LevelPicker } from "./level-dial";
 import { LevelHistory } from "./level-history";
 import { QUICK_TOTAL, quickTestPath } from "./quick";
 import { quickStrings } from "./quick-strings";
@@ -55,37 +56,39 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
     };
   }, [user, viewAs]);
 
-  // Bài đầy đủ (hai vòng, 20 câu): dải đầu trang của thành viên, và của khách khi không có bài thử nhanh.
-  const fullPanel = <TestsPanel tab={t.band.rounds} label={t.band.total} items={t.rounds} />;
+  // Bài đầy đủ (hai vòng, 20 câu): sân khấu của thành viên, và của khách khi không có bài thử nhanh.
+  const fullTests = <TestTiles title={`${t.band.rounds}, ${t.band.total}`} items={t.rounds} />;
   const fullIntro = (
-    <BandIntro lead={t.lead} stats={[["20", t.band.questions], ["60", t.band.seconds], ["7", t.band.areas]]}>
-      <a href="#lt-start">
+    <StageIntro lead={t.lead} total={20} unit={t.band.questions} facts={`60 ${t.band.seconds}, 7 ${t.band.areas}.`}>
+      <a href="#lt-start" className="ps-action press">
         {t.band.start}
-        <ArrowRight data-icon="inline-end" aria-hidden="true" />
+        <ArrowRight className="size-5" aria-hidden="true" />
       </a>
-    </BandIntro>
+    </StageIntro>
   );
 
   return (
-    <>
-      <HubBand labelledBy="lt-title" panel={<ByAudience className="grid min-w-0" guest={hasQuick ? <TestsPanel tab={quick.band.panel} items={quick.band.tests} /> : fullPanel} member={fullPanel} />}>
-        <BandTitle id="lt-title" title={t.title} />
+    <StagePage>
+      <PageStage labelledBy="lt-title" aside={<LevelPicker locale={locale} />}>
+        <StageTitle id="lt-title" title={t.title} />
         <ByAudience
           guest={
             hasQuick ? (
-              <BandIntro lead={quick.band.lead} stats={[[String(QUICK_TOTAL), quick.band.questions], [quick.band.minutesValue, quick.band.minutes], [String(quickAreas), quick.band.areas]]}>
-                <Link href={quickTestPath(locale)}>
+              <StageIntro lead={quick.band.lead} total={QUICK_TOTAL} unit={quick.band.questions} facts={`${quick.band.minutesValue} ${quick.band.minutes}, ${quickAreas} ${quick.band.areas}.`}>
+                <Link href={quickTestPath(locale)} className="ps-action press">
                   {quick.start}
-                  <ArrowRight data-icon="inline-end" aria-hidden="true" />
+                  <ArrowRight className="size-5" aria-hidden="true" />
                 </Link>
-              </BandIntro>
+              </StageIntro>
             ) : (
               fullIntro
             )
           }
           member={fullIntro}
         />
-      </HubBand>
+      </PageStage>
+      <StageBody>
+        <ByAudience guest={hasQuick ? <TestTiles title={quick.band.panel} items={quick.band.tests} /> : fullTests} member={fullTests} />
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
         <section aria-labelledby="lt-rules" className="border border-border bg-card p-5">
@@ -135,53 +138,39 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
         )}
       </aside>
       </div>
-    </>
+      </StageBody>
+    </StagePage>
   );
 }
 
-// Câu dẫn, ba con số và nút của dải đầu trang. Con: một link (Button asChild).
-function BandIntro({ lead, stats, children }: { lead: string; stats: [value: string, label: string][]; children: ReactNode }) {
+// Cột trái sân khấu: số câu thật lớn, câu dẫn, vài con số phụ và một nút.
+function StageIntro({ lead, total, unit, facts, children }: { lead: string; total: number; unit: string; facts: string; children: ReactNode }) {
   return (
     <>
-      <p className="mt-2 max-w-prose text-lead text-muted-foreground">{lead}</p>
-      <BandStats>
-        {stats.map(([value, label]) => (
-          <BandStat key={label} label={label}>
-            {value}
-          </BandStat>
-        ))}
-      </BandStats>
-      <div className="mt-6">
-        <Button asChild className="press">
-          {children}
-        </Button>
-      </div>
+      <p className="mt-4 flex flex-wrap items-baseline gap-x-4">
+        <span className="ps-big">{total}</span>
+        <span className="ps-unit">{unit}</span>
+      </p>
+      <p className="ps-text">{lead}</p>
+      <p className="ps-text">{facts}</p>
+      <div className="mt-6">{children}</div>
     </>
   );
 }
 
-// Khung phải của dải: hai vòng của bài đầy đủ, hay hai bài kiểm tra (khách). Dòng đầu trắc nghiệm, dòng sau có code.
-function TestsPanel({ tab, label, items }: { tab: string; label?: string; items: { title: string; body: string; meta: string }[] }) {
+// Hai vòng của bài đầy đủ, hay hai bài kiểm tra (khách).
+function TestTiles({ title, items }: { title: string; items: { title: string; body: string; meta: string }[] }) {
+  const covers = ["docker-devops", "spring"] as const;
   return (
-    <BandPanel tab={tab} label={label}>
-      <ol>
-        {items.map((item, index) => (
-          <li key={item.title} className="flex gap-3 border-b border-border px-4 py-4 last:border-b-0">
-            <span className="flex size-8 shrink-0 items-center justify-center bg-white/[0.08] text-foreground" aria-hidden="true">
-              {index === 0 ? <ListChecks className="size-4" /> : <Code2 className="size-4" />}
-            </span>
-            <div className="min-w-0">
-              <h2 className="text-ui font-semibold text-foreground">{item.title}</h2>
-              <p className="mt-1 text-desc text-muted-foreground">{item.body}</p>
-              <p className="mt-2 flex items-center gap-1.5 text-meta font-semibold text-foreground">
-                <Clock className="size-3.5 text-muted-foreground" aria-hidden />
-                {item.meta}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </BandPanel>
+    <section aria-label={title} className="lt-tests">
+      {items.map((item, index) => (
+        <div key={item.title} data-nb-book={covers[index]} className="lt-test">
+          <h2>{item.title}</h2>
+          <p>{item.body}</p>
+          <p>{item.meta}</p>
+        </div>
+      ))}
+    </section>
   );
 }
 
