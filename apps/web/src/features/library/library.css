@@ -6,9 +6,10 @@
 .pt-meta { display: flex; min-height: 20px; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--tile-ink-2); }
 @media (hover: hover) { .pt:hover .pt-art { transform: translateY(-6px); } .pt:hover .pt-title { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; } }
 
-/* Lưới hai chục bài: hình nhỏ ở góc, để mắt đọc tiêu đề trước. */
-.pt:not(.pt-lead) { min-height: 216px; }
+/* Lưới hai chục bài: thẻ trắng viền mảnh, chỉ logo có màu, để mắt đọc tiêu đề trước. */
+.pt:not(.pt-lead) { min-height: 216px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); }
 .pt:not(.pt-lead) .pt-art { width: 84px; }
+.pt:not(.pt-lead) .pt-art.pt-art { --nb-cream: #dbeafe; --nb-pale: #bfdbfe; }
 .pt:not(.pt-lead) .pt-meta { margin-top: 8px; }
 
 /* Bài lớn: trên sân khấu navy. */

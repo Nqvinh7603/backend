@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { loadAnswers, type ProAnswerResult } from "@/features/interview/deck";
+import { TopicArt } from "@/features/interview/topic-art";
 import { splitShortAnswer } from "@/features/interview/short-answer";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import { gradeCard } from "@/features/progress/store";
@@ -14,7 +15,6 @@ import { prefersReducedMotion } from "@/lib/motion";
 import { taskCopy, todayCardStrings } from "../today-strings";
 import { areaLook, areaOfTopic, sourceLook, type TopicArea } from "./areas";
 import { keepFlags, type DeckItem } from "./deck";
-import { PartDrawing } from "./part-art";
 import { useCardAnswer } from "./use-card-answer";
 
 const SHOWN = 3;
@@ -118,7 +118,7 @@ function QuestionFace({ locale, areas, position, way, item, isFlipped, onFlip, o
     <article className="mh-card" data-nb-book={look.cover} data-pos={position} data-way={way} data-flipped={isFlipped || undefined} inert={!isTop} onPointerEnter={warm} onFocus={warm}>
       <div className="mh-flip">
         <div className="mh-face mh-front" inert={isFlipped}>
-          <PartDrawing art={look.art} className="mh-art" />
+          <TopicArt art={look.art} className="mh-art" />
           <p className="mh-where">
             <span className="mh-topic">{topic}</span>
             <span>{strings.levels[card.level]}</span>
@@ -195,7 +195,7 @@ function LinkFace({ locale, position, way, item, onSwap }: FaceProps & { item: E
   return (
     <article className="mh-card" data-nb-book={look.cover} data-pos={position} data-way={way} inert={position !== 0}>
       <div className="mh-face mh-front">
-        <PartDrawing art={look.art} className="mh-art" />
+        <TopicArt art={look.art} className="mh-art" />
         <h2 className="mh-question">{copy.title}</h2>
         <p className="mh-reason">{copy.note}</p>
         <div className="mh-actions">

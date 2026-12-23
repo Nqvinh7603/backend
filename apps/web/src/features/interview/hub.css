@@ -69,8 +69,8 @@
 /* Ô chủ đề: hai cột trên điện thoại, bốn cột khi rộng. Tên, số câu, đã học; vạch tiến độ ở đáy. */
 .hub-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .hub-tile { height: 100%; min-height: 176px; }
-.hub-progress { position: absolute; inset: auto 0 0; height: 4px; background: var(--nb-tint); transform-origin: 0 50%; }
-.hub-tile .tt-art { right: 12px; bottom: 44px; width: 34%; }
+.hub-progress { position: absolute; inset: auto 0 0; height: 4px; background: var(--tech); transform-origin: 0 50%; }
+.hub-tile .tt-art { right: 12px; bottom: 40px; width: 52%; }
 .hub-tile .tt-count { flex-direction: column; gap: 0; margin-top: auto; }
 .hub-learned { position: relative; z-index: 1; min-height: 18px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 @container (min-width: 640px) {
@@ -78,10 +78,13 @@
   .hub-tile { min-height: 208px; padding: 20px; }
   .hub-tile .tt-title { font-size: 19px; line-height: 26px; }
   .hub-tile .tt-number { font-size: 40px; line-height: 48px; }
-  .hub-tile .tt-art { right: 20px; bottom: 24px; width: min(128px, 46%); }
+  .hub-tile .tt-art { right: 20px; bottom: 24px; width: min(156px, 56%); }
 }
 @container (min-width: 960px) { .hub-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@container (min-width: 960px) and (max-width: 1120px) { .hub-tile .tt-number { font-size: 36px; line-height: 44px; } .hub-tile .tt-art { right: 14px; bottom: 44px; width: 36%; } }
+@container (min-width: 960px) and (max-width: 1120px) { .hub-tile .tt-number { font-size: 36px; line-height: 44px; } .hub-tile .tt-art { right: 10px; bottom: 40px; width: 48%; } }
+
+/* Hình vẽ (không phải logo) rộng hết khung nên nhỏ hơn một bậc để không chạm chữ. */
+.hub-tile .tt-art:not(:has(.tech-logo)) { width: 38%; }
 
 @media (prefers-reduced-motion: no-preference) {
   .try-body, .try-done { animation: fade-up var(--dur-slow) var(--ease-out) both; }

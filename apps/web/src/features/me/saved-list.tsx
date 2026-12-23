@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MemberLink } from "@/features/access/member-link";
 import { coverOfGroup } from "@/features/interview/group-cover";
 import { groupOfTopic } from "@/features/interview/groups";
+import { techStyle } from "@/features/interview/tech-logo";
 import { artOfGroup, TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { PostCover } from "@/features/posts/components/post-cover";
@@ -30,7 +31,7 @@ type QuestionIndex = Record<string, [title: string, href: string, topic: string]
 type Filter = "all" | SavedKind;
 type Row = { kind: SavedKind; id: string; at: number; title: string; href: string; context?: string };
 
-const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "ai" } };
+const KIND_LOOKS: Record<SavedKind, { cover: CoverId; art: TopicArtId }> = { post: { cover: "docker-devops", art: "post" }, question: { cover: "java-concurrency", art: "talk" } };
 
 type FrameProps = { locale: Locale; total: number | null; counts: Record<SavedKind, number>; filter: Filter; onFilter?: (value: Filter) => void; children: ReactNode };
 
@@ -234,7 +235,7 @@ function RowPicture({ locale, row }: { locale: Locale; row: Row }) {
 
 function EmptySlot({ cover, art, href, label }: { cover: CoverId; art: TopicArtId; href: string; label: string }) {
   return (
-    <MemberLink href={href} data-nb-book={cover} className="ft">
+    <MemberLink href={href} data-nb-book={cover} style={techStyle(art)} className="ft">
       <TopicArt art={art} className="ft-art" />
       <span className="ft-title flex items-center gap-2">
         {label}

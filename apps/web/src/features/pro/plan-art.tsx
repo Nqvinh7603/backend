@@ -73,7 +73,7 @@ const DRAWN: Partial<Record<PlanArtId, ReactNode>> = {
     </>
   ),
 };
-const TOPIC = { sql: "database", mock: "ai", senior: "distributed" } as const;
+const TOPIC = { sql: "database", mock: "talk", senior: "distributed" } as const;
 
 export function PlanArt({ art, className }: { art: PlanArtId; className?: string }) {
   if (art in TOPIC) return <TopicArt art={TOPIC[art as keyof typeof TOPIC]} className={className} />;

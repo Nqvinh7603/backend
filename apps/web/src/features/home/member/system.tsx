@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import type { QuestionCard } from "@/features/interview/deck";
+import { TopicArt } from "@/features/interview/topic-art";
 import { isQuestionCardId, QUESTION_ID_PREFIX } from "@/features/progress/question-ids";
 import type { Store } from "@/features/progress/schema";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -11,7 +12,6 @@ import { countLearned, slugCode } from "../coverage";
 import { todayCardStrings } from "../today-strings";
 import { areaLook, type TopicArea } from "./areas";
 import { keepFlags, nextInTopics, type Reader } from "./deck";
-import { PartDrawing } from "./part-art";
 
 // Vạch tiến độ ở đáy ô, đúng tỉ lệ đã học; phần vừa bắt đầu vẫn thấy một đoạn ngắn.
 export const levelOf = (count: number, total: number) => (count > 0 ? Math.max(0.05, Math.min(1, count / total)) : 0);
@@ -54,7 +54,7 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
               <li key={area.id} className="mh-part" data-area={area.id} data-nb-book={look.cover} data-started={count > 0 || undefined}>
                 <div className="mh-box">
                   <span className="mh-level" style={{ transform: `scaleX(${levelOf(count, area.total)})` }} aria-hidden="true" />
-                  <PartDrawing art={look.art} className="mh-part-art" />
+                  <TopicArt art={look.art} className="mh-part-art" />
                   <Link href={area.href} prefetch={false} className="mh-part-link" aria-label={text.part(area.title, count, area.total)}>
                     <span className="mh-part-title">{area.title}</span>
                     <span className="mh-part-count">

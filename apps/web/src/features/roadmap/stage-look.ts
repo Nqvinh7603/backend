@@ -13,7 +13,7 @@ const LOOKS: Record<string, StageLook> = {
   spring: { cover: "spring", art: "spring" },
   production: { cover: "docker-devops", art: "devops" },
   "system-design": { cover: "system-design", art: "distributed" },
-  "senior-skills": { cover: "all", art: "ai" },
+  "senior-skills": { cover: "all", art: "talk" },
 };
 const OTHER: StageLook = { cover: "all", art: "post" };
 
