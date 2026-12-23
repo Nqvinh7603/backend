@@ -18,11 +18,11 @@
 @keyframes me-rise { from { transform: scaleY(0); } }
 
 .me-jobs { display: grid; gap: 12px; }
-.me-job { position: relative; display: flex; min-width: 0; min-height: 212px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 20px; color: #fff; outline-offset: -4px; --ring: #fff; }
+.me-job { position: relative; display: flex; min-width: 0; min-height: 248px; flex-direction: column; overflow: hidden; background: var(--nb-c); padding: 20px; color: #fff; outline-offset: -4px; --ring: #fff; }
 .me-job-name { font-size: 16px; font-weight: 700; line-height: 22px; }
-.me-job-main { display: -webkit-box; overflow: hidden; margin-top: 10px; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 20px; font-weight: 600; line-height: 27px; overflow-wrap: anywhere; }
+.me-job-main { display: -webkit-box; overflow: hidden; margin-top: 10px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 20px; font-weight: 600; line-height: 27px; overflow-wrap: anywhere; }
 .me-job-number { font-size: 64px; font-weight: 600; line-height: 72px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.me-job-more { display: -webkit-box; overflow: hidden; margin-top: 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14px; line-height: 20px; }
+.me-job-more { display: -webkit-box; overflow: hidden; margin-top: 6px; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 14px; line-height: 20px; }
 .me-job-go { display: inline-flex; min-height: 40px; align-items: center; align-self: flex-start; gap: 8px; margin-top: auto; background: var(--nb-cream); padding: 0 16px; font-size: 14px; font-weight: 700; color: var(--nb-deep); }
 .me-job-art { position: absolute; right: 12px; bottom: 14px; width: 116px; transition: transform var(--dur-slow) var(--ease-out); }
 .me-job-read { position: absolute; inset: auto 0 0; height: 6px; background: var(--nb-deep); }
@@ -50,7 +50,7 @@
   .me-big { flex-direction: column; align-items: flex-start; gap: 0; }
   .me-days { height: 380px; }
   .me-jobs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .me-job { min-height: 232px; }
+  .me-job { min-height: 256px; }
   .me-totals { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
   .me-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 }
