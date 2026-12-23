@@ -1,5 +1,5 @@
 import "server-only";
-import type { HeroQuestion } from "@/features/home/break-it";
+import type { HeroQuestion } from "@/features/home/stage/stage";
 import { HERO_SCENES } from "@/features/home/hero";
 import { getQuestionPage, questionHref } from "@/features/interview/server/catalog";
 import { splitShortAnswer } from "@/features/interview/short-answer";
@@ -14,7 +14,7 @@ export async function getHeroQuestions(locale: Locale): Promise<HeroQuestion[]> 
       const short = data && data.question.access === "free" ? splitShortAnswer(data.answer.short) : null;
       if (!data || !short) return [];
       const level = data.question.level;
-      return [{ scene, href: questionHref(locale, topic, slug), title: data.question.title, topic: { id: data.topic.id, title: data.topic.title }, level: { id: level, label: interviewStrings(locale).levels[level] }, label: short.label, points: short.points }];
+      return [{ scene, href: questionHref(locale, topic, slug), title: data.question.title, topic: { id: data.topic.id, title: data.topic.title }, level: { id: level, label: interviewStrings(locale).levels[level] }}];
     }),
   );
   return found.flat();
