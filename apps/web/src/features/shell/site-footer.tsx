@@ -70,6 +70,7 @@ export function SiteFooter({ locale, menu, pathname }: { locale: Locale; menu: M
           </p>
           <ul aria-labelledby="footer-about" className="mt-2 space-y-1">
             {link(localePath(locale, "/about/"), menu.about)}
+            {link(localePath(locale, "/mentor/"), menu.mentor)}
             {link(localePath(locale, "/resources/"), menu.resources)}
             {link(localePath(locale, "/contribute/"), text.contribute)}
             <li>

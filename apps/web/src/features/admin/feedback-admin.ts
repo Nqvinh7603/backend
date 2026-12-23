@@ -7,7 +7,8 @@ type Params = { get(name: string): string | null };
 
 export const REPORT_STATUSES = ["NEW", "IN_PROGRESS", "FIXED", "IGNORED"] as const;
 export type ReportStatus = (typeof REPORT_STATUSES)[number];
-export const REPORT_KINDS = ["FEEDBACK", "BUG"] as const;
+// MENTOR: đăng ký nói chuyện về Mentor 1:1 (features/mentor/request.ts), 23/12/2026.
+export const REPORT_KINDS = ["FEEDBACK", "BUG", "MENTOR"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 export type BugReport = {

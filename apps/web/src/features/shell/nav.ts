@@ -27,6 +27,7 @@ import {
   TrendingUp,
   Trophy,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { includes, type Audience, type Viewer } from "@/features/access/audience";
@@ -108,7 +109,7 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
 
-// Menu sáu mục cho khách và thành viên (22/12/2026: 203 thành viên mà chỉ 70 người từng mở một câu hỏi, vì lạc chứ không vì
+// Menu cho khách và thành viên: sáu mục để học và Mentor 1:1 ở cuối (/mentor/, 23/12/2026). Sáu mục (22/12/2026: 203 thành viên mà chỉ 70 người từng mở một câu hỏi, vì lạc chứ không vì
 // thiếu tính năng). Mọi trang khác giữ nguyên URL và nằm bên trong sáu mục: trắc nghiệm, phỏng vấn thử, AI chấm, đấu 1v1 trong
 // Phỏng vấn (cùng Dán JD); sổ tay, từ vựng, đọc theo chương trong Bài viết; Java, SQL, mô phỏng, MiniWallet, AWS, Review PR, sự cố trong Luyện tập.
 // Kho tài nguyên và Đóng góp ở chân trang; mời bạn, bảng xếp hạng ở menu tài khoản. Ô tìm vẫn ra mọi trang (server/destinations.ts).
@@ -127,6 +128,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         // theo cờ level_test. Trang khoe kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
         { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"] },
         { key: "pro", label: menu.pro, href: href("/pro/"), icon: Crown, match: ["/pro"], covers: ["/me/pro"] },
+        { key: "mentor", label: menu.mentor, href: href("/mentor/"), icon: UsersRound, match: ["/mentor"] },
       ],
     },
     {
@@ -174,6 +176,7 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   "notebook-pen": NotebookPen,
   siren: Siren,
   crown: Crown,
+  "users-round": UsersRound,
 };
 
 const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "proMax"] satisfies FeatureKey[];

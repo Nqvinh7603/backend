@@ -42,6 +42,7 @@ export const GUEST_MENU = [
   menuItem("exercises", "main", "Luyện tập", "Practice", "/practice/", "code"),
   menuItem("level-test", "main", "Kiểm tra trình độ", "Level test", "/level-test/", "gauge"),
   menuItem("pro", "main", "Gói Pro", "Pro plans", "/pro/", "crown"),
+  menuItem("mentor", "main", "Mentor 1:1", "Mentor 1:1", "/mentor/", "users-round"),
   menuItem("progress", "mine", "Tiến độ", "Progress", "/me/", "trending-up"),
   menuItem("plan", "mine", "Lộ trình ôn", "Prep plan", "/me/plan/", "calendar-check"),
   menuItem("saved", "mine", "Đã lưu", "Saved", "/me/saved/", "bookmark"),

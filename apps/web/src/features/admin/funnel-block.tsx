@@ -5,7 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { vietnamDate } from "@/features/pro/protected-answer";
 import { intlLocale } from "@/lib/format";
 import type { Locale } from "@/lib/i18n";
-import { activationLines, communityLine, exitReasonLines, funnelLines, jdLines, levelTestLines, nightShiftLines, quickTestLines, shareLines, type ExitReasonKey, type ExitReasonLine, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type JdLine, type JdStep, type LevelTestStep, type NightShiftLine, type NightShiftStep, type QuickTestLine, type QuickTestStep, type ShareLine, type ShareStep } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, jdLines, levelTestLines, mentorLines, nightShiftLines, quickTestLines, shareLines, type ExitReasonKey, type ExitReasonLine, type ActivationEvent, type ActivationLine, type CommunityLine, type FunnelLine, type FunnelReport, type FunnelStep, type LevelTestLine, type JdLine, type JdStep, type LevelTestStep, type MentorLine, type MentorStep, type NightShiftLine, type NightShiftStep, type QuickTestLine, type QuickTestStep, type ShareLine, type ShareStep } from "./funnel";
 import { LoadError } from "./list-states";
 import { pageHref } from "./sections";
 import { useResource } from "./use-resource";
@@ -30,7 +30,7 @@ const TEXT = {
       order_claimed: "Báo đã chuyển khoản",
       order_confirmed: "Đơn được xác nhận",
     } satisfies Record<FunnelStep, string>,
-    details: { done: "xong", skipped: "bỏ qua", remembered: "nhớ", again: "chưa", day1: "ngày 1", day3: "ngày 3", offer_card: "thẻ ưu đãi", answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời", memo: "nội dung CK", amount: "số tiền", account: "chủ tài khoản", footer: "chân trang", home: "Hôm nay", pro: "trang Pro", fab: "nút nổi", sidebar: "thanh bên", other: "khác", guest: "khách", member: "thành viên", free: "miễn phí", shared_link: "link khoe", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
+    details: { done: "xong", skipped: "bỏ qua", remembered: "nhớ", again: "chưa", day1: "ngày 1", day3: "ngày 3", offer_card: "thẻ ưu đãi", answer: "câu hỏi", code: "code", simulation: "mô phỏng", answers: "câu", mock: "phỏng vấn thử", question: "câu hỏi", question_guest: "khách", runner: "chạy code", review: "ôn lại", sql: "SQL", promo: "ưu đãi", upsell: "từ bảng mời", memo: "nội dung CK", amount: "số tiền", account: "chủ tài khoản", footer: "chân trang", home: "Hôm nay", pro: "trang Pro", fab: "nút nổi", sidebar: "thanh bên", mentor: "trang Mentor", other: "khác", guest: "khách", member: "thành viên", free: "miễn phí", shared_link: "link khoe", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
     community: "Bấm vào Discord",
     levelTest: "Kiểm tra trình độ",
     levelTestOpen: "Bài làm & giải",
@@ -41,6 +41,9 @@ const TEXT = {
     nightShiftSteps: { night_shift_started: "Quyết PR đầu tiên", night_shift_finished: "Hết ca", night_shift_shared: "Bấm chia sẻ" } satisfies Record<NightShiftStep, string>,
     jd: "Dán JD, ra lịch ôn",
     jdSteps: { jd_read: "Ra lịch", jd_saved: "Bấm lưu lịch", jd_shared: "Chép link" } satisfies Record<JdStep, string>,
+    mentor: "Mentor 1:1",
+    mentorOpen: "Xem đăng ký",
+    mentorSteps: { mentor_viewed: "Mở trang", mentor_sent: "Gửi đăng ký" } satisfies Record<MentorStep, string>,
     exitReasons: "Vì sao rời trang thanh toán (sau khi thấy QR)",
     exitReasonLabels: { expensive: "Đắt", not_now: "Chưa cần ngay", no_trust: "Chưa tin", payment_error: "Lỗi thanh toán", other: "Khác" } satisfies Record<ExitReasonKey, string>,
     shareSteps: { share_created: "Tạo thẻ kết quả", share_viewed: "Lượt mở thẻ" } satisfies Record<ShareStep, string>,
@@ -77,7 +80,7 @@ const TEXT = {
       order_claimed: "Reported a transfer",
       order_confirmed: "Order confirmed",
     } satisfies Record<FunnelStep, string>,
-    details: { done: "done", skipped: "skipped", remembered: "remembered", again: "not yet", day1: "day 1", day3: "day 3", offer_card: "offer card", answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell", memo: "message", amount: "amount", account: "account name", footer: "footer", home: "home", pro: "/pro", fab: "floating button", sidebar: "sidebar", other: "other", guest: "guest", member: "member", free: "free", shared_link: "shared link", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
+    details: { done: "done", skipped: "skipped", remembered: "remembered", again: "not yet", day1: "day 1", day3: "day 3", offer_card: "offer card", answer: "question", code: "code", simulation: "simulation", answers: "answers", mock: "mock", question: "question", question_guest: "guest", runner: "runner", review: "review", sql: "SQL", promo: "promo", upsell: "from upsell", memo: "message", amount: "amount", account: "account name", footer: "footer", home: "home", pro: "/pro", fab: "floating button", sidebar: "sidebar", mentor: "mentor page", other: "other", guest: "guest", member: "member", free: "free", shared_link: "shared link", junior: "Junior", middle: "Middle", senior: "Senior" } as Record<string, string>,
     community: "Clicked Discord",
     levelTest: "Level test",
     levelTestOpen: "Attempts & prizes",
@@ -88,6 +91,9 @@ const TEXT = {
     nightShiftSteps: { night_shift_started: "Decided the first PR", night_shift_finished: "Finished the shift", night_shift_shared: "Used the share button" } satisfies Record<NightShiftStep, string>,
     jd: "Paste a job ad, get a plan",
     jdSteps: { jd_read: "Got a plan", jd_saved: "Clicked save", jd_shared: "Copied the link" } satisfies Record<JdStep, string>,
+    mentor: "Mentor 1:1",
+    mentorOpen: "See requests",
+    mentorSteps: { mentor_viewed: "Opened the page", mentor_sent: "Sent a request" } satisfies Record<MentorStep, string>,
     exitReasons: "Why people left checkout (after seeing the QR)",
     exitReasonLabels: { expensive: "Too expensive", not_now: "Not needed yet", no_trust: "Not sure I trust it", payment_error: "Payment problem", other: "Something else" } satisfies Record<ExitReasonKey, string>,
     shareSteps: { share_created: "Created a result card", share_viewed: "Card opened" } satisfies Record<ShareStep, string>,
@@ -120,6 +126,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   const quickTest = funnel.data ? quickTestLines(funnel.data, vietnamDate()) : null;
   const nightShift = funnel.data ? nightShiftLines(funnel.data, vietnamDate()) : null;
   const jd = funnel.data ? jdLines(funnel.data, vietnamDate()) : null;
+  const mentor = funnel.data ? mentorLines(funnel.data, vietnamDate()) : null;
   const shares = funnel.data ? shareLines(funnel.data, vietnamDate()) : null;
   const exitReasons = funnel.data ? exitReasonLines(funnel.data) : null;
 
@@ -206,6 +213,24 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
                 </ol>
               </div>
             )}
+            {/* Mentor 1:1 (khách và thành viên): mở trang → gửi đăng ký. */}
+            {mentor && (
+              <div className="border-t border-border">
+                <p className="flex items-center justify-between px-5 pt-3 text-caption font-semibold text-muted-foreground">
+                  {text.mentor}
+                  <Link href={pageHref(locale, "feedback", { kind: "MENTOR" })} className="text-primary hover:underline">
+                    {text.mentorOpen}
+                  </Link>
+                </p>
+                <ol className="divide-y divide-border">
+                  {mentor.map((line) => (
+                    <li key={line.event}>
+                      <LineRow line={line} label={text.mentorSteps[line.event]} text={text} number={number} />
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
             {/* Bài thử nhanh của khách (không cần đăng nhập): bắt đầu → làm xong → chia sẻ. */}
             {quickTest && (
               <div className="border-t border-border">
@@ -268,7 +293,7 @@ export function FunnelBlock({ locale }: { locale: Locale }) {
   );
 }
 
-function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine | ActivationLine | LevelTestLine | JdLine | NightShiftLine | QuickTestLine | ShareLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
+function LineRow({ line, label, text, number }: { line: FunnelLine | CommunityLine | ActivationLine | LevelTestLine | JdLine | MentorLine | NightShiftLine | QuickTestLine | ShareLine; label: string; text: (typeof TEXT)["vi"]; number: Intl.NumberFormat }) {
   const rate7 = "rate7" in line ? line.rate7 : null;
   const rate30 = "rate30" in line ? line.rate30 : null;
   return (

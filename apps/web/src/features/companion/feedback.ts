@@ -94,8 +94,13 @@ export function validateForm(form: FeedbackForm): FormError {
   if (message.length < MESSAGE_MIN) return "messageShort";
   if (message.length > MESSAGE_MAX) return "messageLong";
   const email = form.email.trim();
-  if (email && !/^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(email)) return "email";
+  if (email && !isEmail(email)) return "email";
   return null;
+}
+
+// Cùng khuôn với API (ReportText.VALID_EMAIL).
+export function isEmail(value: string): boolean {
+  return /^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$/.test(value);
 }
 
 export type FeedbackContext = { url: string; locale: string; viewport: string; consoleErrors: string[] };
