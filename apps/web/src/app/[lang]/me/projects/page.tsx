@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { PageBody } from "@/components/page-header";
 import { ProjectsHome } from "@/features/projects/projects-home";
 import { projectStrings } from "@/features/projects/strings";
 import { isLocale } from "@/lib/i18n";
@@ -14,9 +13,5 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/me/project
 export default async function ProjectsPage({ params }: PageProps<"/[lang]/me/projects">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
-  return (
-    <PageBody>
-      <ProjectsHome locale={lang} />
-    </PageBody>
-  );
+  return <ProjectsHome locale={lang} />;
 }

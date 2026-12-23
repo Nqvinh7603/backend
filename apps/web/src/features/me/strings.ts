@@ -5,6 +5,10 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     saved: {
+      title: "Đã lưu",
+      unit: (count: number): string => (count ? "mục để đọc lại" : "mục đã lưu"),
+      filterLabel: "Lọc theo loại",
+      showAll: "Hiện tất cả",
       lead: "Bài viết và câu hỏi bạn đánh dấu để quay lại.",
       filters: { all: "Tất cả", post: "Bài viết", question: "Câu hỏi phỏng vấn" },
       kind: { post: "Bài viết", question: "Câu hỏi" },
@@ -15,8 +19,6 @@ const strings = {
       questionsFailed: "Chưa tải được tên các câu hỏi đã lưu.",
       retry: "Thử lại",
       removeLabel: (title: string) => `Bỏ lưu: ${title}`,
-      count: (count: number) => `${count} mục`,
-      emptyTitle: "Chưa lưu gì",
       emptyBody: "Bấm Lưu ở đầu một bài viết hay một câu hỏi phỏng vấn để giữ lại đọc sau.",
       emptyFilter: "Không có mục nào thuộc loại này.",
       posts: "Xem bài viết",
@@ -55,6 +57,10 @@ const strings = {
   },
   en: {
     saved: {
+      title: "Saved",
+      unit: (count: number): string => (count === 1 ? "item to come back to" : count ? "items to come back to" : "saved items"),
+      filterLabel: "Filter by type",
+      showAll: "Show all",
       lead: "Posts and questions you marked to come back to.",
       filters: { all: "All", post: "Posts", question: "Interview questions" },
       kind: { post: "Post", question: "Question" },
@@ -65,8 +71,6 @@ const strings = {
       questionsFailed: "Couldn't load the titles of your saved questions.",
       retry: "Try again",
       removeLabel: (title: string) => `Remove from saved: ${title}`,
-      count: (count: number) => `${count} ${count === 1 ? "item" : "items"}`,
-      emptyTitle: "Nothing saved yet",
       emptyBody: "Press Save at the top of a post or an interview question to keep it for later.",
       emptyFilter: "Nothing of this type.",
       posts: "Browse posts",

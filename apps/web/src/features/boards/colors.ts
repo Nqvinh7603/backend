@@ -54,3 +54,7 @@ export function solidLabel(color: string): CSSProperties {
 export function coverStyle(color: string): CSSProperties {
   return { background: `color-mix(in srgb, ${HEX[color] ?? HEX.slate} 38%, var(--card))` };
 }
+
+// Nắp ô bảng ở trang Bảng của tôi (23/12/2026): mảng đặc, chữ trắng ≥ 4.5:1. Chỉ ở trang danh sách; trong bảng vẫn là nền pha nhạt.
+const COVER: Record<string, string> = { blue: "#1d4ed8", sky: "#0369a1", teal: "#0f766e", green: "#15803d", lime: "#4d7c0f", orange: "#c2410c", red: "#b91c1c", pink: "#be185d", purple: "#6d28d9", slate: "#475569" };
+export const boardCover = (color: string): CSSProperties => ({ background: COVER[color] ?? COVER.blue });

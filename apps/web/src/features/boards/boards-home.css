@@ -1,0 +1,24 @@
+/* Trang Bảng của tôi (23/12/2026): màu nằm ở sân khấu và nắp ô bảng, phần đọc và làm việc vẫn trên nền giấy. Bo góc theo ngoại lệ của kanban. */
+.bh-big { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; }
+.bh-aside { min-width: 0; min-height: 220px; }
+.bh-due { display: grid; gap: 10px; margin-top: 12px; }
+.bh-due-card { display: flex; min-height: 92px; overflow: hidden; border-radius: 10px; background: #fffaf0; color: #1f2937; --secondary: #e5e7eb; --foreground: #1f2937; --destructive: #b91c1c; --warning: #92400e; --warning-bg: #fde68a; transition: transform var(--dur-base) var(--ease-out); }
+@media (hover: hover) { .bh-due-card:hover { transform: translateY(-3px); } }
+.bh-empty { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bh-empty > span { display: grid; align-content: start; gap: 10px; border: 2px dashed rgb(255 255 255 / 0.4); border-radius: 10px; padding: 12px; }
+.bh-empty > span > span { height: 56px; border: 2px dashed rgb(255 255 255 / 0.4); border-radius: 8px; }
+.bh-start { display: flex; width: 100%; min-height: 168px; flex-direction: column; align-items: flex-start; gap: 6px; border-radius: 10px; padding: 24px; text-align: left; color: #fff; cursor: pointer; transition: transform var(--dur-base) var(--ease-out); }
+@media (hover: hover) { .bh-start:hover { transform: translateY(-3px); } }
+.bh-cover { position: relative; display: flex; height: 132px; overflow: hidden; padding: 16px; color: #fff; }
+.bh-drawing { position: absolute; right: 16px; bottom: 12px; display: flex; align-items: flex-end; gap: 6px; }
+.bh-drawing > span { display: grid; width: 44px; gap: 4px; }
+.bh-drawing > span > span { height: 9px; border-radius: 2px; background: rgb(255 255 255 / 0.38); }
+.bh-drawing > span[data-done] > span { background: #fffaf0; }
+@container (min-width: 640px) { .bh-due { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 860px) {
+  .bh-big { flex-direction: column; align-items: flex-start; gap: 0; }
+  .bh-aside { min-height: 340px; }
+  .bh-due { gap: 14px; }
+  .bh-due-card { min-height: 132px; }
+}
+@media (prefers-reduced-motion: reduce) { .bh-due-card, .bh-start { transition: none; } }

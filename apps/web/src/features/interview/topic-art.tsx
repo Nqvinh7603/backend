@@ -161,3 +161,7 @@ export function TopicArt({ art, className }: { art: TopicArtId; className?: stri
     </svg>
   );
 }
+
+// Hình của tám nhóm chủ đề.
+const GROUP_ARTS: Record<string, TopicArtId> = { java: "java", oop: "oop", spring: "spring", qa: "qa", database: "database", distributed: "distributed", "devops-security": "devops", "ai-soft-skills": "ai" };
+export const artOfGroup = (groupId: string): TopicArtId => GROUP_ARTS[groupId] ?? "post";
