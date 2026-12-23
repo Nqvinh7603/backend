@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, CalendarCheck, Check, Link2, Map as MapIcon, ShieldAlert, ShieldCheck, Sparkles, Trophy } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarCheck, Check, FileText, Link2, Map as MapIcon, ShieldAlert, ShieldCheck, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -258,7 +258,7 @@ function ProUpsell({ locale }: { locale: Locale }) {
   return (
     <section aria-labelledby="lt-pro" className="border border-primary/30 bg-primary-light p-6">
       <h2 id="lt-pro" className="flex items-center gap-2 text-subhead text-foreground">
-        <Sparkles className="size-4 text-primary" aria-hidden />
+        <FileText className="size-4 text-primary" aria-hidden />
         {t.proTitle}
       </h2>
       <p className="mt-2 max-w-prose text-body text-muted-foreground">{t.proBody}</p>

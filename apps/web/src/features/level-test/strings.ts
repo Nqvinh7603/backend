@@ -77,7 +77,7 @@ const strings = {
     mcqLine: (correct: number, total: number, score: number) => `Vòng 1: đúng ${correct}/${total} câu · ${score}/100`,
     codeLine: (passed: number, total: number, score: number) => `Vòng 2: qua ${passed}/${total} test · ${score}/100`,
     codeNone: "Vòng 2: chưa nộp bài chấm · 0/100",
-    verified: "Đã xác thực ✓",
+    verified: "Đã xác thực",
     notVerified: "Chưa xác thực",
     notVerifiedHint: "Bài có dấu hiệu bất thường (rời phòng thi, trả lời quá nhanh, chèn code lớn hay code giống bài khác). Kết quả vẫn giữ, nhưng không lên bảng xếp hạng.",
     levelHint: {
@@ -217,7 +217,7 @@ const strings = {
     mcqLine: (correct: number, total: number, score: number) => `Round 1: ${correct}/${total} right · ${score}/100`,
     codeLine: (passed: number, total: number, score: number) => `Round 2: ${passed}/${total} tests · ${score}/100`,
     codeNone: "Round 2: nothing submitted · 0/100",
-    verified: "Verified ✓",
+    verified: "Verified",
     notVerified: "Not verified",
     notVerifiedHint: "The attempt showed unusual signals (left the room, answered too fast, large code insertions or code similar to another submission). The result stands but is not ranked.",
     levelHint: {
