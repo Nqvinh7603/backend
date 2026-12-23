@@ -52,10 +52,14 @@ class StudyPlanController {
 			@NotNull @Pattern(regexp = SLUG) String notebook, @NotNull @Pattern(regexp = SLUG) String page) {
 	}
 
-	/** {@code notebooks}: the notebook page teaching each topic (the web app's notebook catalog). */
+	/**
+	 * {@code notebooks}: the notebook page teaching each topic (the web app's notebook catalog). {@code questions}: slugs
+	 * to study in this order (the plan made from a job ad), instead of a choice by topic.
+	 */
 	record PlanRequest(@NotNull LocalDate interviewDate, String level,
 			@Size(max = StudyPlanRules.MAX_FOCUS_TOPICS) List<@NotNull @Pattern(regexp = SLUG) String> topics,
-			@Size(max = 60) List<@Valid @NotNull NotebookPageRequest> notebooks) {
+			@Size(max = 60) List<@Valid @NotNull NotebookPageRequest> notebooks,
+			@Size(max = StudyPlanRules.MAX_CHOSEN) List<@NotNull @Pattern(regexp = SLUG) String> questions) {
 
 		StudyPlanService.Request toRequest() {
 			TargetLevel target = level == null || level.isBlank() ? null : TargetLevel.parse(level);
@@ -67,7 +71,8 @@ class StudyPlanController {
 				pages.putIfAbsent(page.topic(), page.notebook() + "/" + page.page());
 			}
 			List<String> focus = topics == null ? List.of() : List.copyOf(new LinkedHashSet<>(topics));
-			return new StudyPlanService.Request(interviewDate, target, focus, pages);
+			return new StudyPlanService.Request(interviewDate, target, focus, pages,
+					questions == null ? List.of() : questions);
 		}
 
 	}

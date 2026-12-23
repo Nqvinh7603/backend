@@ -22,9 +22,9 @@ export const OUTPUT_FILE = path.join(here, "../src/features/projects/questions.g
 export const STORY_QUESTIONS = STORY_QUESTION_KEYS.map((item) => item.key);
 
 const LEVELS = { junior: "j", mid: "m", senior: "s" };
-const LEVEL_RANK = { j: 0, m: 1, s: 2 };
+export const LEVEL_RANK = { j: 0, m: 1, s: 2 };
 
-function readLocale(locale) {
+export function readLocale(locale) {
   const root = path.join(INTERVIEW_DIR, locale);
   const questions = new Map();
   for (const topic of fs.readdirSync(root).sort()) {
@@ -40,6 +40,7 @@ function readLocale(locale) {
         title: String(data.title ?? slug),
         level: LEVELS[data.level],
         access: data.access === "free" ? "f" : "p",
+        isMaxOnly: data.access === "max",
         order: Number(data.order ?? 999),
         tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
       });

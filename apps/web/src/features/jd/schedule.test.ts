@@ -1,0 +1,129 @@
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { TARGET_LEVELS } from "@/features/plan/plan";
+import { buildJdQuestions, OUTPUT_FILE } from "../../../scripts/build-jd-questions.mjs";
+import generated from "./questions.generated.json";
+import { readJd } from "./read-jd";
+import { buildSchedule, MAX_QUESTIONS, questionsPerDay, wantedFrom, type JdQuestionMap, type Wanted } from "./schedule";
+import { readLink, savePath, sharePath, signupPath } from "./share-link";
+import { SKILLS, SOFT_SKILLS } from "./skills";
+
+const map = generated as unknown as JdQuestionMap;
+const TODAY = "2026-12-23";
+const must = (...ids: string[]): Wanted[] => ids.map((id) => ({ id, strength: "must" }));
+const plus = (...ids: string[]): Wanted[] => ids.map((id) => ({ id, strength: "plus" }));
+const plan = (wanted: Wanted[], days = 7, level: (typeof TARGET_LEVELS)[number] = "middle") => buildSchedule(map, wanted, { level, days, today: TODAY, locale: "vi" });
+const load = (schedule: ReturnType<typeof plan>, id: string) => schedule.loads.find((skill) => skill.id === id)?.count;
+
+describe("questions.generated.json", () => {
+  it("is up to date (run node scripts/build-jd-questions.mjs)", () => {
+    expect(JSON.parse(fs.readFileSync(OUTPUT_FILE, "utf8"))).toEqual(buildJdQuestions());
+  });
+
+  it("gives every skill of the dictionary at least three questions, so no tile is empty", () => {
+    for (const skill of SKILLS) expect([skill.id, (map.skill[skill.id]?.length ?? 0) >= 3]).toEqual([skill.id, true]);
+  });
+});
+
+describe("buildSchedule", () => {
+  const wanted = [...must("java", "spring-boot", "sql", "rest"), ...plus("docker", "messaging")];
+
+  it.each([
+    [1, 12],
+    [2, 24],
+    [3, 24],
+    [5, 40],
+    [7, 42],
+    [14, 84],
+  ])("Given %i days, Then %i questions, never more than the daily number", (days, total) => {
+    const schedule = plan(wanted, days);
+    expect(schedule.total).toBe(total);
+    expect(schedule.days).toHaveLength(days);
+    for (const day of schedule.days) expect(day.questions.length).toBeLessThanOrEqual(questionsPerDay(days));
+    expect(schedule.days.flatMap((day) => day.questions)).toEqual(schedule.questions);
+  });
+
+  it("dates the days from today", () => {
+    expect(plan(wanted, 3).days.map((day) => day.date)).toEqual(["2026-12-23", "2026-12-24", "2026-12-25"]);
+  });
+
+  it("never repeats a question, even when two skills share a topic", () => {
+    const { questions } = plan(must("java", "dsa", "docker", "kubernetes", "cicd", "cloud", "terraform"), 30);
+    expect(new Set(questions.map((question) => question.key)).size).toBe(questions.length);
+  });
+
+  it("gives a required skill about twice the questions of a preferred one", () => {
+    const schedule = plan(wanted, 7);
+    expect(load(schedule, "spring-boot")! / load(schedule, "docker")!).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it("Given one day and many required skills, Then every one of them still gets a question before any gets a third", () => {
+    const schedule = plan(must("java", "oop", "concurrency", "rest", "spring-boot", "jpa", "security", "sql", "redis"), 1);
+    for (const skill of schedule.loads) expect(skill.count).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...schedule.loads.map((skill) => skill.count))).toBeLessThanOrEqual(2);
+  });
+
+  it("orders required before preferred, basics before what builds on them, easy before hard, soft skills last", () => {
+    const { questions } = plan([...plus("docker"), ...must("sql", "java")], 7);
+    const order = [...new Set(questions.map((question) => question.skill))];
+    expect(order).toEqual(["java", "sql", "docker", SOFT_SKILLS]);
+    const levels = questions.filter((question) => question.skill === "java").map((question) => "jms".indexOf(question.level));
+    expect(levels).toEqual([...levels].sort((a, b) => a - b));
+  });
+
+  it("asks a senior harder questions than a junior", () => {
+    const hard = (level: "junior" | "senior") => plan(wanted, 7, level).questions.filter((question) => question.level === "s").length;
+    expect(hard("senior")).toBeGreaterThan(hard("junior") + 5);
+    expect(plan(must("java", "spring-boot"), 3, "junior").questions.filter((question) => question.skill !== SOFT_SKILLS && question.level === "s")).toEqual([]);
+  });
+
+  it("shows free questions early, so a guest can read some at once", () => {
+    expect(plan(wanted, 7).free).toBeGreaterThanOrEqual(8);
+  });
+
+  it("stays within the API limit for a long plan and spreads a small pool", () => {
+    expect(plan(SKILLS.map((skill) => ({ id: skill.id, strength: "must" as const })), 30).total).toBe(MAX_QUESTIONS);
+    const small = plan(must("grpc"), 30);
+    expect(small.total).toBe(6);
+    expect(small.days.filter((day) => day.questions.length > 0)).toHaveLength(6);
+  });
+
+  it("Given nothing to study, Then the schedule is empty", () => {
+    expect(plan([], 7).total).toBe(0);
+    expect(plan(must("no-such-skill"), 7).total).toBe(0);
+  });
+
+  it("puts what the JD repeats first when days are short", () => {
+    const { skills } = readJd("Yêu cầu:\n- Java\n- Kafka, Kafka Streams, RabbitMQ\nƯu tiên:\n- Docker, Docker Compose, Dockerfile");
+    expect(wantedFrom(skills)).toEqual([...must("messaging", "java"), ...plus("docker")]);
+  });
+});
+
+describe("share link", () => {
+  const wanted = [...must("messaging", "java"), ...plus("docker")];
+
+  it("opens the same plan for the reader", () => {
+    const path = sharePath("vi", { wanted, level: "senior", days: 5, ref: "jd" });
+    expect(path).toBe("/jd/?k=messaging.java&p=docker&l=senior&d=5&ref=jd");
+    expect(readLink(path.slice(path.indexOf("?")), TODAY)).toEqual({ wanted, level: "senior", date: "2026-12-28", isSaving: false });
+  });
+
+  it("carries the interview date through sign-up and asks to save", () => {
+    const path = savePath("en", { wanted, level: "middle", date: "2026-12-30" });
+    expect(path).toBe("/en/jd/?k=messaging.java&p=docker&l=middle&on=2026-12-30&save=1");
+    expect(readLink(path.slice(path.indexOf("?")), "2026-12-24")).toEqual({ wanted, level: "middle", date: "2026-12-30", isSaving: true });
+    expect(signupPath("vi", { wanted, level: "middle", date: "2026-12-30" })).toBe(`/signup/?next=${encodeURIComponent("/jd/?k=messaging.java&p=docker&l=middle&on=2026-12-30&save=1")}`);
+  });
+
+  it("Given the interview date has passed, Then the plan opens but is not saved by itself", () => {
+    expect(readLink("?k=java&on=2026-12-20&save=1", TODAY)).toEqual({ wanted: must("java"), level: "middle", date: "2026-12-30", isSaving: false });
+  });
+
+  it.each(["", "?k=", "?k=nope.%3Cscript%3E", "?p=soft-skills", "?utm_source=x"])("ignores %j", (search) => {
+    expect(readLink(search, TODAY)).toBeNull();
+  });
+
+  it("drops unknown and repeated skills, bad levels and bad days", () => {
+    expect(readLink("?k=java.java.nope&p=java.redis&l=boss&d=999", TODAY)).toEqual({ wanted: [...must("java"), ...plus("redis")], level: "middle", date: "2026-12-30", isSaving: false });
+  });
+});

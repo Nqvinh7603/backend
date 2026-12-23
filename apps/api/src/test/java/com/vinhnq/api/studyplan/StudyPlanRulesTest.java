@@ -9,6 +9,7 @@ import com.vinhnq.api.studyplan.domain.StudyPlanRules;
 import com.vinhnq.api.studyplan.domain.StudyPlanRules.Candidate;
 import com.vinhnq.api.studyplan.domain.TargetLevel;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -79,6 +80,28 @@ class StudyPlanRulesTest {
 		assertThatThrownBy(() -> StudyPlanRules.layOut(0, TargetLevel.MIDDLE, TOPICS, List.of(), pool(), Map.of()))
 			.isInstanceOf(IllegalArgumentException.class);
 		assertThatThrownBy(() -> StudyPlanRules.layOut(31, TargetLevel.MIDDLE, TOPICS, List.of(), pool(), Map.of()))
+			.isInstanceOf(IllegalArgumentException.class);
+	}
+
+	@Test
+	void givenAChosenList_whenLaidOut_thenItsOrderIsKeptRepeatsDroppedAndDaysAreEven() {
+		List<Candidate> chosen = new ArrayList<>(pool().subList(0, 13));
+		Collections.reverse(chosen);
+		chosen.add(chosen.getFirst());
+
+		List<Item> items = StudyPlanRules.layOutChosen(3, chosen);
+
+		assertThat(items).extracting(Item::ref)
+			.containsExactlyElementsOf(chosen.subList(0, 13).stream().map(Candidate::slug).toList());
+		// 13 questions over 3 days: 5, 5 and 3, like the web page shows them.
+		assertThat(items).extracting(Item::day).containsExactly(1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3);
+		assertThat(items).allMatch(i -> i.kind() == Kind.QUESTION);
+	}
+
+	@Test
+	void givenDaysOutOfRange_whenAChosenListIsLaidOut_thenRejected() {
+		assertThatThrownBy(() -> StudyPlanRules.layOutChosen(0, pool())).isInstanceOf(IllegalArgumentException.class);
+		assertThatThrownBy(() -> StudyPlanRules.layOutChosen(StudyPlanRules.MAX_DAYS + 1, pool()))
 			.isInstanceOf(IllegalArgumentException.class);
 	}
 

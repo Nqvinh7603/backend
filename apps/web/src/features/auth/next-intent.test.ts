@@ -16,6 +16,8 @@ describe("nextIntent", () => {
     ["/aws-labs/s3-basics/", "awsLabs"],
     ["/book/java/", "book"],
     ["/me/plan/", "plan"],
+    ["/jd/?k=java.sql&l=middle&on=2026-12-30&save=1", "jd"],
+    ["/en/jd/", "jd"],
   ])("Given a guest heading to %s, Then the screen knows it is %s", (next, kind) => {
     expect(nextIntent(next)).toEqual({ kind });
   });

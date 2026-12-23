@@ -13,10 +13,11 @@ describe("home hero buttons", () => {
     session.value = { user: null, isLoading: false };
   });
 
-  it("Given a guest, Then the main button opens the no-login test and the AI link says an account is needed", () => {
+  it("Given a guest, Then the main button opens the no-login test, the second link opens the job-ad page, and neither asks for an account", () => {
     const html = render();
     expect(firstLink(html)).toMatch(/^\/level-test\/quick/);
-    expect(html).toMatch(/\/login\/?\?next=[^>]+>[^<]*cần tài khoản/);
+    expect(html).toMatch(/href="\/jd\/?"/);
+    expect(html).not.toMatch(/\/(login|signup)/);
   });
 
   it("Given no quick test, Then the main button still leads to a page a guest can open", () => {

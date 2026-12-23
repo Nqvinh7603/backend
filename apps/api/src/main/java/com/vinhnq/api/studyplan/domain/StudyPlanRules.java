@@ -26,6 +26,8 @@ import java.util.Set;
  * <li>Questions are laid out topic by topic (weak first), the same number each day (rounded up, so a small pool
  * leaves the last days free for review); each day starts with the notebook page of one of its topics, never the same
  * page twice.</li>
+ * <li>A caller may bring its own list instead (the questions a job ad asks for, 23/12/2026): it is kept in its order
+ * and only split into days, see {@link #layOutChosen}.</li>
  * </ul>
  */
 public final class StudyPlanRules {
@@ -39,6 +41,9 @@ public final class StudyPlanRules {
 	public static final int WEAK_WEIGHT = 2;
 
 	public static final int MAX_FOCUS_TOPICS = 20;
+
+	/** The longest list a caller may bring: as many questions as the longest plan holds. */
+	public static final int MAX_CHOSEN = MAX_DAYS * QUESTIONS_PER_DAY;
 
 	/** A question the plan may use: slug, topic and level (junior | mid | senior | null), in learning order. */
 	public record Candidate(String slug, String topic, String level) {
@@ -61,9 +66,7 @@ public final class StudyPlanRules {
 	 */
 	public static List<Item> layOut(int days, TargetLevel level, List<String> topics, List<String> weakTopics,
 			List<Candidate> pool, Map<String, String> notebookPages) {
-		if (days < MIN_DAYS || days > MAX_DAYS) {
-			throw new IllegalArgumentException("days must be " + MIN_DAYS + "-" + MAX_DAYS);
-		}
+		requireDays(days);
 		List<String> order = topicOrder(topics, weakTopics);
 		Set<String> weak = new HashSet<>(weakTopics);
 		Map<String, Deque<Candidate>> queues = new LinkedHashMap<>();
@@ -92,8 +95,24 @@ public final class StudyPlanRules {
 				}
 			}
 		}
-		List<Candidate> sequence = picked.values().stream().flatMap(List::stream).toList();
+		return spread(days, picked.values().stream().flatMap(List::stream).toList(), notebookPages);
+	}
 
+	/** The caller's own questions in the caller's order, split into days like any other plan (repeats dropped). */
+	public static List<Item> layOutChosen(int days, List<Candidate> chosen) {
+		requireDays(days);
+		Map<String, Candidate> distinct = new LinkedHashMap<>();
+		chosen.forEach(candidate -> distinct.putIfAbsent(candidate.slug(), candidate));
+		return spread(days, distinct.values().stream().limit(MAX_CHOSEN).toList(), Map.of());
+	}
+
+	private static void requireDays(int days) {
+		if (days < MIN_DAYS || days > MAX_DAYS) {
+			throw new IllegalArgumentException("days must be " + MIN_DAYS + "-" + MAX_DAYS);
+		}
+	}
+
+	private static List<Item> spread(int days, List<Candidate> sequence, Map<String, String> notebookPages) {
 		List<Item> items = new ArrayList<>();
 		Set<String> usedPages = new HashSet<>();
 		int total = sequence.size();

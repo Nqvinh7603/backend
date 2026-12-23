@@ -44,7 +44,8 @@ export type PlanView = {
 
 // Trang sổ tay dạy nền cho một chủ đề (features/notebook/catalog.ts notebookForTopic), gửi kèm khi lập lộ trình.
 export type NotebookPageRef = { topic: string; notebook: string; page: string };
-export type PlanRequest = { interviewDate: string; level?: TargetLevel | null; topics?: string[]; notebooks?: NotebookPageRef[] };
+// questions: đúng những câu này, theo thứ tự này (lịch xếp từ JD, features/jd), thay cho việc chọn theo chủ đề.
+export type PlanRequest = { interviewDate: string; level?: TargetLevel | null; topics?: string[]; notebooks?: NotebookPageRef[]; questions?: string[] };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

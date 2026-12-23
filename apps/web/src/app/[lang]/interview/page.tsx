@@ -11,6 +11,7 @@ import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
 import { TryCard } from "@/features/interview/try-card";
 import { getTryQuestions } from "@/features/interview/server/try-questions";
 import { getQuickTest } from "@/features/level-test/server/quick";
+import { JdRow } from "@/features/jd/jd-row";
 import { isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview">): Promise<Metadata> {
@@ -48,6 +49,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
       </PageStage>
       <StageBody>
         <InterviewTabs locale={lang} active="topics" />
+        <JdRow locale={lang} className="mt-6" />
         <Suspense fallback={<TopicGridView {...gridProps} />}>
           <TopicGrid {...gridProps} />
         </Suspense>

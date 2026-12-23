@@ -11,12 +11,13 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** POST /api/funnel/guest: the quick level test and the on-call game counted for visitors without an account. */
+/** POST /api/funnel/guest: the quick level test, the on-call game and the job-ad plan counted for visitors without an account. */
 class GuestFunnelTest extends IntegrationTestSupport {
 
 	@Autowired
@@ -128,6 +129,23 @@ class GuestFunnelTest extends IntegrationTestSupport {
 		mvc.perform(report("night_shift_finished", "", randomIp(), "facebookexternalhit/1.1"))
 			.andExpect(status().isNoContent());
 		assertThat(rows("night_shift_finished")).isEqualTo(before);
+	}
+
+	/** Given a guest who turned a job ad into a plan, when each step is reported, then counted once; only levels are kept. */
+	@ParameterizedTest
+	@CsvSource({ "jd_read, senior, senior", "jd_read, java kafka, ''", "jd_saved, senior, ''", "jd_shared, senior, ''" })
+	void givenGuest_whenUsingAJobAd_thenCountedOnceWithTheLevelOnly(String event, String detail, String kept)
+			throws Exception {
+		String ip = randomIp();
+		String agent = browser();
+		int before = rows(event);
+		for (int i = 0; i < 2; i++) {
+			mvc.perform(report(event, detail, ip, agent)).andExpect(status().isNoContent());
+		}
+		assertThat(rows(event)).isEqualTo(before + 1);
+		assertThat(jdbc.queryForObject(
+				"select detail from funnel_event where event = ? order by created_at desc limit 1", String.class, event))
+			.isEqualTo(kept);
 	}
 
 }

@@ -69,12 +69,27 @@ export type LevelTestLine = Omit<FunnelLine, "event"> & { event: LevelTestStep }
 const LEVEL_TEST_BASE: Record<LevelTestStep, LevelTestStep | null> = { level_test_started: null, level_test_finished: "level_test_started", level_test_shared: "level_test_finished", level_test_signup: "level_test_shared" };
 
 export function levelTestLines(report: FunnelReport, today: string): LevelTestLine[] {
+  return basedLines(LEVEL_TEST_STEPS, LEVEL_TEST_BASE, report, today);
+}
+
+// Dán JD, ra lịch ôn (/jd/, 23/12/2026; khách và thành viên): ra lịch (chi tiết là cấp độ) → bấm lưu, và → chép link. Cả hai % so với
+// số lịch đã ra.
+export const JD_STEPS = ["jd_read", "jd_saved", "jd_shared"] as const;
+export type JdStep = (typeof JD_STEPS)[number];
+export type JdLine = Omit<FunnelLine, "event"> & { event: JdStep };
+
+export function jdLines(report: FunnelReport, today: string): JdLine[] {
+  return basedLines(JD_STEPS, { jd_read: null, jd_saved: "jd_read", jd_shared: "jd_read" }, report, today);
+}
+
+// Mỗi bước kèm % so với bước gốc của nó (base; null: không có).
+function basedLines<T extends string>(steps: readonly T[], base: Record<T, T | null>, report: FunnelReport, today: string): (Omit<FunnelLine, "event"> & { event: T })[] {
   const days = lastDays(today);
-  return LEVEL_TEST_STEPS.map((event) => {
+  return steps.map((event) => {
     const line = counts(report, event, days);
-    const base = LEVEL_TEST_BASE[event];
-    const previous = base ? report.steps.find((item) => item.event === base) : undefined;
-    return { event, ...line, rate7: base ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: base ? rate(line.last30, previous?.last30 ?? 0) : null };
+    const from = base[event];
+    const previous = from ? report.steps.find((item) => item.event === from) : undefined;
+    return { event, ...line, rate7: from ? rate(line.last7, previous?.last7 ?? 0) : null, rate30: from ? rate(line.last30, previous?.last30 ?? 0) : null };
   });
 }
 

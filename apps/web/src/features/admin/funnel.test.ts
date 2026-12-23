@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationLines, communityLine, exitReasonLines, funnelLines, lastDays, levelTestLines, nightShiftLines, quickTestLines, rate, type FunnelReport } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, jdLines, lastDays, levelTestLines, nightShiftLines, quickTestLines, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
   it("Given exit-survey answers, Then one line per reason in a fixed order, zero when nobody chose it", () => {
@@ -141,6 +141,17 @@ describe("level test lines", () => {
       ["quick_test_shared", 3, 10, 25],
     ]);
     expect(lines[1].details).toEqual([{ detail: "middle", last30: 12 }]);
+  });
+
+  it("Given plans made from job ads, Then saved and shared are both rated against plans made", () => {
+    const step = (event: string, last7: number, last30: number) => ({ event, detail: null, last7, last30 });
+    const lines = jdLines({ steps: [step("jd_shared", 10, 10), step("jd_read", 50, 100), step("jd_saved", 20, 25)], details: [{ event: "jd_read", detail: "senior", last7: 5, last30: 9 }], daily: [] }, "2026-12-30");
+    expect(lines.map((line) => [line.event, line.last7, line.rate7, line.rate30])).toEqual([
+      ["jd_read", 50, null, null],
+      ["jd_saved", 20, 40, 25],
+      ["jd_shared", 10, 20, 10],
+    ]);
+    expect(lines[0].details).toEqual([{ detail: "senior", last30: 9 }]);
   });
 
   it("Given guest night shifts, Then started, finished and shared in order, apart from the quick test", () => {

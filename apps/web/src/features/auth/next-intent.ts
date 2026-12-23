@@ -3,7 +3,7 @@ import { isGuestInterviewPath, safeNext } from "@/features/access/gate";
 // Khách tới màn đăng ký / đăng nhập từ đâu, đọc từ ?next= đã qua safeNext, để màn đó nói đúng thứ khách sắp mở thay vì một
 // câu chung (22/12/2026). Hàm thuần: chỉ nhận dạng đường dẫn; tên câu, tên bài, tên gói và giá do server tra
 // (server/next-copy.ts), không bao giờ lấy chữ từ URL. Đích lạ → null, màn giữ câu chung như cũ.
-export type NextSection = "mock" | "ai" | "reviewPr" | "incidentLabs" | "awsLabs" | "duel" | "book" | "plan";
+export type NextSection = "mock" | "ai" | "reviewPr" | "incidentLabs" | "awsLabs" | "duel" | "book" | "plan" | "jd";
 export type NextIntent =
   | { kind: NextSection }
   | { kind: "question"; topic: string; slug: string }
@@ -22,6 +22,7 @@ const SECTIONS: [prefix: string, kind: NextSection][] = [
   ["/aws-labs", "awsLabs"],
   ["/book", "book"],
   ["/me/plan", "plan"],
+  ["/jd", "jd"],
 ];
 // Ba mục thực chiến có danh sách nằm trong trang Bài tập: /project/?tab=<mục>.
 const EXERCISE_TABS: Record<string, "reviewPr" | "incidentLabs" | "awsLabs"> = { "review-pr": "reviewPr", "incident-labs": "incidentLabs", "aws-labs": "awsLabs" };
