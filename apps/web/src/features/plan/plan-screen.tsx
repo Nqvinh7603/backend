@@ -118,7 +118,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
           {t.interviewOn(formatDay(plan.interviewDate, locale))}
         </h1>
         <p className="pl-big">
-          <span className="ps-big" data-word={!isCounting || undefined}>
+          <span className="ps-big inline-block first-letter:uppercase" data-word={!isCounting || undefined}>
             {isCounting ? left : t.daysLeft(left)}
           </span>
           {isCounting && <span className="ps-unit">{t.daysUnit(left)}</span>}
@@ -151,7 +151,7 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
             </div>
             <div className="pl-today-body">
               {plan.today === 0 && <p className="text-lead text-foreground">{t.beforeStart}</p>}
-              {plan.today > plan.days && <p className="text-lead text-foreground">{t.finished}</p>}
+              {plan.today > plan.days && <p className="text-lead text-foreground">{left < 0 ? t.past : t.finished}</p>}
               {current && current.items.length === 0 && <p className="text-lead text-foreground">{plan.total === 0 ? t.empty : t.restDay}</p>}
               {current && current.items.length > 0 && (
                 <ul className="divide-y divide-border">
