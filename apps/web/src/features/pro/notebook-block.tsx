@@ -19,14 +19,14 @@ export function NotebookBlock({ locale, from }: { locale: Locale; from: string |
   const text = TEXT[locale];
   const notebook = notebookStrings(locale);
   return (
-    <section aria-labelledby="pro-notebooks" className="@container border border-border bg-card">
-      <div className="grid gap-6 p-5 sm:p-6 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @min-[52rem]:items-center @min-[52rem]:gap-10">
+    <section aria-labelledby="pro-notebooks" className="ps-stage @container">
+      <div className="grid gap-6 p-5 sm:p-8 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @min-[52rem]:items-center @min-[52rem]:gap-10">
         <div className="min-w-0">
-          <h2 id="pro-notebooks" className="text-subhead text-foreground">{text.title}</h2>
-          <p className="mt-1 max-w-prose text-desc text-pretty text-foreground">{notebook.lead}</p>
-          <p className="mt-2 text-meta text-muted-foreground">{notebook.lifetime}</p>
+          <h2 id="pro-notebooks" className="text-heading text-foreground">{text.title}</h2>
+          <p className="mt-1 max-w-prose text-lead text-pretty text-foreground">{notebook.lead}</p>
+          <p className="mt-2 text-ui text-foreground">{notebook.lifetime}</p>
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Button asChild variant="outline" className="press">
+            <Button asChild size="lg" className="press">
               <Link href={localePath(locale, "/notebooks/")} prefetch={false}>
                 {text.open}
                 <ArrowRight data-icon="inline-end" aria-hidden="true" />

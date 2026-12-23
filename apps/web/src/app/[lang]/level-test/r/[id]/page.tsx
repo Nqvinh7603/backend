@@ -10,7 +10,7 @@ import { levelTestStrings } from "@/features/level-test/strings";
 import { isLocale, localePath } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 
-// Trang khoe kết quả Kiểm tra trình độ (/level-test/r/<id>/?ref=leveltest&by=<id>): cấp độ, điểm, dấu "Đã xác thực ✓" và
+// Trang khoe kết quả Kiểm tra trình độ (/level-test/r/<id>/?ref=leveltest&by=<id>): cấp độ, điểm, dấu "Đã xác thực" và
 // hạng tuần nếu có; không có câu hỏi hay đáp án. og:image là /card/level-test/<lang>/<id> (1200×630). Không lập chỉ mục.
 // Không dựng sẵn kết quả nào: Cache Components cần ít nhất một tham số nên dựng một mã không hợp lệ (luôn 404); kết quả
 // thật render lần đầu khi có người mở rồi cache 5 phút (getSharedResult).
