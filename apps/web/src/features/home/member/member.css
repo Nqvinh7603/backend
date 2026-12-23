@@ -82,21 +82,14 @@
 .mh-full { display: inline-flex; min-height: 32px; grid-column: 1 / -1; align-items: center; justify-self: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--nb-tint); white-space: nowrap; }
 .mh-full:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-/* Hệ thống: hẹp thì trục dọc ở giữa, rộng thì trục ngang giữa hai hàng. */
+/* Hệ thống: lưới đều, hai cột rồi bốn cột. */
 .mh-system-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 24px; }
-.mh-map { --gap: 36px; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px var(--gap); margin-top: 20px; }
-.mh-bus { position: absolute; inset-block: 0; left: calc(50% - 2px); width: 4px; background: var(--border-strong); }
-.mh-flow { position: absolute; top: 0; left: calc(50% - var(--gap) / 2); width: var(--gap); height: 100%; pointer-events: none; }
+.mh-map { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 20px; }
 .mh-part { position: relative; min-width: 0; height: 212px; }
-.mh-part::before { content: ""; position: absolute; top: calc(50% - 2px); left: 100%; width: calc(var(--gap) / 2); height: 4px; background: repeating-linear-gradient(90deg, var(--nb-tint) 0 4px, transparent 4px 8px); }
-.mh-part:nth-child(even)::before { right: 100%; left: auto; }
-.mh-part[data-started]::before { background: var(--nb-c); }
 .mh-box { position: absolute; inset: 0; overflow: hidden; }
-.mh-part:not([data-started]) .mh-box { background: transparent; outline: 1px dashed var(--border-strong); outline-offset: -1px; }
-.mh-level { position: absolute; inset: 0; border-top: 2px solid var(--nb-light); background: var(--tile-fill); transition: transform var(--dur-slow) var(--ease-out); }
+.mh-part:not([data-started]) .mh-part-art { opacity: 0.45; }
+.mh-level { position: absolute; inset: auto 0 0; height: 4px; background: var(--nb-tint); transform-origin: 0 50%; transition: transform var(--dur-slow) var(--ease-out); }
 .mh-part-art { position: absolute; right: 8px; bottom: 10px; width: min(124px, 78%); transition: transform var(--dur-slow) var(--ease-out); }
-.mh-part:not([data-started]) .mh-part-art [class*="nb-f-"] { fill: var(--nb-soft); stroke: var(--nb-tint); stroke-width: 2; stroke-dasharray: 5 4; }
-.mh-part:not([data-started]) .mh-part-art [class*="nb-s-"] { stroke: var(--nb-tint); stroke-width: 2; stroke-dasharray: 5 4; }
 .mh-part-link { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 14px; outline-offset: -4px; }
 .mh-part-title { font-size: 16px; font-weight: 600; line-height: 22px; text-wrap: balance; }
 .mh-part-count { display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
@@ -154,23 +147,7 @@
   .mh-card[data-pos="1"] { transform: translate(16px, 12px) rotate(2deg); }
   .mh-card[data-pos="2"] { transform: translate(30px, 24px) rotate(4deg); }
 
-  .mh-map { --gap: 88px; --row: 240px; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-template-rows: var(--row) calc(var(--row) - 16px); gap: var(--gap) 16px; }
-  .mh-bus { inset: auto 0; top: calc(var(--row) + var(--gap) / 2 - 2px); width: 100%; height: 4px; }
-  .mh-flow { top: var(--row); left: 0; width: 100%; height: var(--gap); }
-  .mh-part { height: 100%; }
-  .mh-part::before, .mh-part:nth-child(even)::before { top: 100%; right: auto; left: calc(50% - 2px); width: 4px; height: calc(var(--gap) / 2); }
-  .mh-part:not([data-started])::before { background: repeating-linear-gradient(var(--nb-tint) 0 4px, transparent 4px 8px); }
-  .mh-part:is([data-area="qa"], [data-area="oop"], [data-area="java"], [data-area="distributed"])::before { top: auto; bottom: 100%; }
-  .mh-part[data-area="ai-soft-skills"] { grid-area: 1 / 1 / auto / span 5; }
-  .mh-part[data-area="devops-security"] { grid-area: 1 / 6 / auto / span 7; }
-  .mh-part[data-area="spring"] { grid-area: 1 / 13 / auto / span 6; }
-  .mh-part[data-area="database"] { grid-area: 1 / 19 / auto / span 6; }
-  .mh-part[data-area="qa"] { grid-area: 2 / 1 / auto / span 5; }
-  .mh-part[data-area="oop"] { grid-area: 2 / 6 / auto / span 5; }
-  .mh-part[data-area="java"] { grid-area: 2 / 11 / auto / span 7; }
-  .mh-part[data-area="distributed"] { grid-area: 2 / 18 / auto / span 7; }
-  /* Otto và nút báo lỗi nổi ở mép phải: hình của cột cuối đứng lùi vào. */
-  .mh-part:is([data-area="database"], [data-area="distributed"]) .mh-part-art { right: 72px; width: min(148px, 54%); }
+  .mh-map { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .mh-shelf { grid-template-columns: 15rem minmax(0, 1fr); padding: 32px 32px 0; }
   .mh-shelf-text { padding-bottom: 28px; }
   .mh-books { align-items: flex-end; justify-content: flex-end; margin-right: 0; }
@@ -181,13 +158,12 @@
   .mh-deck { height: 440px; }
   .mh-question { font-size: 34px; line-height: 44px; }
   .mh-art { width: 260px; }
-  .mh-map { --row: 256px; }
+  .mh-part { height: 232px; }
   .mh-part-link { padding: 20px; }
   .mh-part-title { font-size: 18px; line-height: 26px; }
   .mh-part-number { font-size: 48px; line-height: 56px; }
   .mh-part-total { font-size: 16px; line-height: 24px; }
   .mh-part-art { right: 16px; bottom: 16px; width: min(160px, 64%); }
-  .mh-part:is([data-area="database"], [data-area="distributed"]) .mh-part-art { right: 88px; width: min(168px, 54%); }
 }
 @container (min-width: 1360px) {
   .mh-foot { grid-template-columns: minmax(0, 1fr) minmax(20rem, 0.34fr); }

@@ -1,11 +1,8 @@
 .ft { position: relative; display: flex; min-width: 0; height: 212px; flex-direction: column; overflow: hidden; padding: 14px; outline-offset: -2px; }
-.ft:not([data-started]) { background: transparent; outline: 1px dashed var(--border-strong); outline-offset: -1px; }
-.ft:not([data-started]):focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
-.ft-level { position: absolute; inset: 0; border-top: 2px solid var(--nb-light); background: var(--tile-fill); transition: transform var(--dur-slow) var(--ease-out); }
+.ft-level { position: absolute; inset: auto 0 0; height: 4px; background: var(--nb-tint); transform-origin: 0 50%; transition: transform var(--dur-slow) var(--ease-out); }
 .ft:not([data-started]) .ft-level { display: none; }
 .ft-art { position: absolute; right: 8px; bottom: 10px; width: min(124px, 78%); transition: transform var(--dur-slow) var(--ease-out); }
-.ft:not([data-started]) .ft-art [class*="nb-f-"] { fill: var(--nb-soft); stroke: var(--border-strong); stroke-width: 2; stroke-dasharray: 5 4; }
-.ft:not([data-started]) .ft-art [class*="nb-s-"] { stroke: var(--border-strong); stroke-width: 2; stroke-dasharray: 5 4; }
+.ft:not([data-started]) .ft-art { opacity: 0.45; }
 .ft-title { position: relative; font-size: 16px; font-weight: 600; line-height: 22px; text-wrap: balance; }
 .ft-count { position: relative; display: flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
 .ft-number { font-size: 36px; font-weight: 600; line-height: 44px; letter-spacing: -0.03em; color: var(--nb-tint); }

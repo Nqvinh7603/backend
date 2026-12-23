@@ -6,14 +6,14 @@ import "@/features/notebook/book-colors.css";
 import "@/features/notebook/notebook.css";
 import "./fill-tile.css";
 
-// Mực dâng đúng tỉ lệ thật; phần vừa bắt đầu vẫn thấy một vạch mỏng.
+// Vạch tiến độ đúng tỉ lệ thật; phần vừa bắt đầu vẫn thấy một vạch mỏng.
 export const fillOf = (count: number, total: number) => (count > 0 && total > 0 ? Math.max(0.05, Math.min(1, count / total)) : 0);
 
-// Ô tiến độ có hình (cùng ngôn ngữ với "Hệ thống của bạn" ở trang chủ): chưa bắt đầu là nét đứt, đã bắt đầu là nền nhạt có mực dâng.
+// Ô tiến độ có hình (cùng ngôn ngữ với "Hệ thống của bạn" ở trang chủ): chưa bắt đầu thì hình mờ, đã bắt đầu thì có vạch tiến độ ở đáy.
 export function FillTile({ cover, art, title, count, total, unit, href, label, children }: { cover: CoverId; art: TopicArtId; title: string; count: number; total: number; unit: string; href: string; label: string; children?: ReactNode }) {
   return (
     <MemberLink href={href} aria-label={label} data-nb-book={cover} data-started={count > 0 || undefined} className="ft">
-      <span className="ft-level" style={{ transform: `translateY(${(1 - fillOf(count, total)) * 100}%)` }} aria-hidden="true" />
+      <span className="ft-level" style={{ transform: `scaleX(${fillOf(count, total)})` }} aria-hidden="true" />
       <TopicArt art={art} className="ft-art" />
       <span className="ft-title">{title}</span>
       <span className="ft-count">
