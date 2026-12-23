@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, Check, RotateCcw, X } from "lucide-react";
+import { ArrowRight, BookOpen, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
 import { loadQuizzes, matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
 import { QuizText } from "./quiz-text";
 import { interviewStrings } from "./strings";
+import "./answer.css";
 
 // Trắc nghiệm (01/12/2026, chủ dự án: "làm mới nhớ, đỡ chán hơn là đọc"): mỗi câu phỏng vấn một câu hỏi 4 lựa chọn
 // (frontmatter `quiz:`, đi cùng JSON đáp án nên câu pro vẫn sau cổng Pro). Chọn là khoá, tô đúng / sai, hiện lời giải thích.
@@ -102,6 +103,8 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   // Sau khi chọn: kéo lời giải thích và nút Câu tiếp vào màn hình (trên điện thoại chúng nằm dưới 4 lựa chọn).
   const feedbackRef = useRef<HTMLDivElement>(null);
   const justPicked = useRef(false);
+  // Câu vừa chọn ở lần mở này: chỉ nó có chuyển động, câu đã chọn từ trước (tải lại trang) thì đứng yên.
+  const [freshId, setFreshId] = useState<string | null>(null);
   useEffect(() => {
     if (!picked || !justPicked.current) return;
     justPicked.current = false;
@@ -136,6 +139,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
       store({ ...saved, results: { ...saved.results, [card.id]: result } });
       gradeCard(card.id, result.ok);
       justPicked.current = true;
+      setFreshId(card.id);
     },
     [card, quiz, picked, isRetrying, saved, store],
   );
@@ -179,7 +183,12 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
           <div className="mt-6 flex items-center gap-4">
             <span className="shrink-0 text-ui font-semibold tabular-nums text-foreground">{t.counter(Math.min(index + 1, deck.length), deck.length)}</span>
             <Progress value={(Math.min(index, deck.length) / Math.max(deck.length, 1)) * 100} aria-label={t.counter(Math.min(index + 1, deck.length), deck.length)} className="h-1.5" />
-            <span className="shrink-0 text-ui tabular-nums text-muted-foreground">{t.score(right, results.length)}</span>
+            <span className="shrink-0 text-ui tabular-nums text-muted-foreground">
+              {/* Đúng thêm một câu thì điểm nảy một nhịp. */}
+              <span key={right} className={picked?.ok && freshId === card?.id ? "answer-score" : undefined}>
+                {t.score(right, results.length)}
+              </span>
+            </span>
             {canShare && <ShareButton locale={locale} url={shareUrl} title={text.share.shareTitle(right, results.length, areaLabel)} compact className="shrink-0" />}
           </div>
           {!isUserLoading && !user && results.length >= 5 && (
@@ -266,17 +275,19 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                             disabled={Boolean(picked)}
                             aria-pressed={isPick}
                             onClick={() => choose(option)}
+                            data-fresh={freshId === card.id || undefined}
+                            data-result={picked ? (isAnswer ? "right" : isPick ? "wrong" : undefined) : undefined}
                             className={cn(
-                              "flex w-full items-start gap-3 border px-4 py-3 text-left text-body transition-colors",
+                              "answer flex w-full items-start gap-3 border px-4 py-3 text-left text-body transition-colors",
                               !picked && "border-border-strong bg-card hover:border-primary hover:bg-primary/5",
-                              picked && isAnswer && "border-success bg-success-bg text-foreground",
+                              picked && isAnswer && "border-success text-foreground",
                               picked && isPick && !isAnswer && "border-destructive bg-destructive/10 text-foreground",
                               picked && !isAnswer && !isPick && "border-border text-muted-foreground",
                             )}
                           >
                             <span
                               className={cn(
-                                "flex size-6 shrink-0 items-center justify-center border text-meta font-semibold",
+                                "answer-key flex size-6 shrink-0 items-center justify-center border text-meta font-semibold",
                                 picked && isAnswer ? "border-success bg-success text-white" : picked && isPick ? "border-destructive bg-destructive text-white" : "border-border-strong text-muted-foreground",
                               )}
                               aria-hidden

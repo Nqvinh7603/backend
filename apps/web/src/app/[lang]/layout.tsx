@@ -15,6 +15,7 @@ import { getSiteMenu } from "@/features/shell/server/menu";
 import { NavProgress } from "@/features/shell/nav-progress";
 import { ThemeProvider } from "@/features/shell/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
+import { Rewards } from "@/features/rewards/rewards";
 import { getStrings, isLocale, localePath, locales } from "@/lib/i18n";
 import { absoluteUrl, OG_LOCALES, siteOgImage, SITE_URL } from "@/lib/seo";
 import { SIDEBAR_HEAD_SCRIPT } from "@/features/coderun/workspace/workspace-state";
@@ -94,6 +95,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           {/* Thông báo thành công / thất bại của mọi thao tác (polish-checklist.md, mục 4). Đứng trên thanh tab dưới (điện thoại, máy tính bảng);
               từ máy tính lùi sang trái cột nút của Otto (features/companion) để không đè lên nhau. */}
           <Toaster position="bottom-right" offset={{ bottom: 80, right: 96 }} mobileOffset={{ bottom: 76 }} closeButton />
+          <Rewards locale={lang} />
         </ThemeProvider>
       </body>
     </html>

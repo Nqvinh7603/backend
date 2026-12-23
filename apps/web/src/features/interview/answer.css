@@ -1,0 +1,15 @@
+/* Phản hồi khi chọn đáp án và khi đánh dấu đã học. Chuyển động chỉ chạy ngay lúc bấm (data-fresh). */
+.answer { position: relative; isolation: isolate; overflow: hidden; }
+.answer::before { position: absolute; inset: 0; z-index: -1; background: var(--answer-fill, transparent); content: ""; }
+.answer[data-result="right"] { --answer-fill: var(--success-bg); }
+.learned { background: #15803d; color: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  .answer[data-fresh][data-result="right"]::before { transform-origin: 0 50%; animation: answer-fill var(--dur-slow) var(--ease-out); }
+  .answer[data-fresh][data-result="right"] .answer-key { animation: answer-pop 480ms var(--ease-out); }
+  .answer[data-fresh][data-result="wrong"] { animation: answer-shake var(--dur-slow) var(--ease-out); }
+  .answer-score { display: inline-block; animation: answer-pop 480ms var(--ease-out); }
+  .learned[data-fresh] { animation: answer-pop 480ms var(--ease-out); }
+}
+@keyframes answer-fill { from { transform: scaleX(0); } }
+@keyframes answer-pop { 40% { transform: scale(1.12); } 70% { transform: scale(0.98); } }
+@keyframes answer-shake { 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }

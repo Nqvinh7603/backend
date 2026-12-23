@@ -148,6 +148,8 @@ export function createSyncEngine(deps: SyncDeps) {
       timer = null;
       return push(generation);
     },
+    // Đã lấy và gộp bản trên server ít nhất một lần cho người này chưa.
+    hasPulled: () => isPulled,
     status: () => status,
     onStatus(listener: () => void) {
       statusListeners.add(listener);

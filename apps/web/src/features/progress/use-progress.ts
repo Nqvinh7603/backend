@@ -33,6 +33,11 @@ export function flushProgress() {
   return engine ? engine.flush() : Promise.resolve();
 }
 
+// Thành viên và số liệu trên máy đã gộp với tài khoản (khách, hay chưa đồng bộ xong: false).
+export function hasSyncedProgress() {
+  return engine?.hasPulled() ?? false;
+}
+
 // Bật đồng bộ theo người đang đăng nhập. Gọi ở mọi màn dùng tiến độ (useProgress đã gọi sẵn); gọi nhiều lần không sao.
 export function useProgressSync() {
   const { user, isLoading } = useCurrentUser();
