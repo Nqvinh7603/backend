@@ -1,15 +1,15 @@
 name: MiniWallet
 
-# Mã khởi đầu và test nghiệm thu của dự án MiniWallet (projects/miniwallet), mỗi chặng một ô matrix:
+# Mã khởi đầu và test nghiệm thu của dự án MiniWallet (projects/miniwallet), mỗi chặng một job, hai phần:
 # - solution: mọi test nghiệm thu phải qua (bản tham khảo đúng).
 # - starter: phải biên dịch được, và test nghiệm thu phải đỏ (còn việc cho người học).
-# Chạy trên máy GitHub (ubuntu-latest có Docker cho Testcontainers), không dùng runner self-hosted trên VPS.
+# Chạy trên máy GitHub (có Docker cho Testcontainers), không dùng runner tự host.
 on:
   pull_request:
-    paths: ["projects/miniwallet/**", ".github/workflows/miniwallet.yml"]
+    paths: ["projects/miniwallet/**", "!projects/miniwallet/**/*.md", ".github/workflows/miniwallet.yml"]
   push:
     branches: [main]
-    paths: ["projects/miniwallet/**", ".github/workflows/miniwallet.yml"]
+    paths: ["projects/miniwallet/**", "!projects/miniwallet/**/*.md", ".github/workflows/miniwallet.yml"]
   workflow_dispatch:
 
 permissions:
@@ -21,14 +21,14 @@ concurrency:
 
 jobs:
   acceptance:
-    name: phase-${{ matrix.phase }} ${{ matrix.variant }}
-    runs-on: ubuntu-latest
+    name: phase-${{ matrix.phase }}
+    # arm64: rẻ hơn 1/6 khi repo riêng tư. Hai phần chung một job: một lần checkout, tải Maven và image.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
         phase: [0, 1, 2, 3, 4, 5, 6]
-        variant: [solution, starter]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -36,5 +36,7 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
-          cache-dependency-path: projects/miniwallet/phase-${{ matrix.phase }}/${{ matrix.variant }}/pom.xml
-      - run: projects/miniwallet/scripts/check-phase.sh ${{ matrix.phase }} ${{ matrix.variant }}
+          cache-dependency-path: projects/miniwallet/phase-${{ matrix.phase }}/*/pom.xml
+      - run: projects/miniwallet/scripts/check-phase.sh ${{ matrix.phase }} solution
+      - if: "!cancelled()"
+        run: projects/miniwallet/scripts/check-phase.sh ${{ matrix.phase }} starter

@@ -129,10 +129,12 @@ async function describeSchema(sandbox, exercises) {
   }
 }
 
-export async function buildSqlPractice(dir = SOURCE_DIR) {
+// sandbox (tuỳ chọn): test đưa sandbox đã nhớ kết quả vào để không chạy lại cùng một câu SQL.
+/** @param {string} [dir] @param {any} [sandbox] */
+export async function buildSqlPractice(dir = SOURCE_DIR, sandbox = undefined) {
   const seed = readSeed(dir);
   const exercises = readExercises(dir);
-  const sandbox = await createSandbox(seed);
+  sandbox ??= await createSandbox(seed);
   const schema = await describeSchema(sandbox, exercises);
   const items = [];
   for (const exercise of exercises) {

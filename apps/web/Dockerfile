@@ -16,6 +16,8 @@ COPY src/lib/taxonomy.ts ./src/lib/taxonomy.ts
 # Luyện code: trang dựng từ metadata + đề bài của API (features/practice/server/catalog.ts chỉ đọc hai loại file đó;
 # lời giải và test ẩn có trong lớp build này nhưng không vào image chạy).
 COPY apps/api/src/main/resources/exercises ./apps/api/src/main/resources/exercises
+# Zip mã khởi đầu MiniWallet (/downloads/miniwallet/*.zip) đóng lúc build; mã nguồn không vào image chạy.
+COPY projects/miniwallet ./projects/miniwallet
 COPY apps/web ./apps/web
 # /project/, /practice/<slug>/ và editor của lab đọc danh mục cả lúc chạy: chép riêng phần công khai (chỉ
 # exercise.properties + statement.*.md, không Main.java / solution/ / examples/ / hidden/) cho image chạy.

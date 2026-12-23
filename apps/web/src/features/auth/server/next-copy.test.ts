@@ -5,6 +5,7 @@ import { checkoutCopy, nextCopy } from "./next-copy";
 
 const content = vi.hoisted(() => ({ access: "free" as string, max: false }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("@/features/interview/server/catalog", () => ({ getTopic: async (_: string, topic: string) => (topic === "jvm" ? { questions: [{ slug: "gc", title: "GC dọn vùng nào?", access: content.access, ...(content.max ? { max: true } : {}) }] } : undefined) }));
 vi.mock("@/features/posts/server/content", () => ({ getPosts: async () => [{ slug: "kafka-lag", title: "Kafka lag" }], getPostAccess: async () => content.access }));
 vi.mock("@/features/pro/server/plans", () => ({ getPublicPricing: async () => null }));
