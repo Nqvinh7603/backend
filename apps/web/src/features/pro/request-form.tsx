@@ -8,9 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError, api } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { proStrings } from "./strings";
-import { validateRequest, type ProRequest } from "./types";
+import { profileLink, validateRequest, type ProRequest } from "./types";
 
-// "Xin mở Pro": mục tiêu + link LinkedIn/GitHub, đều không bắt buộc, gộp ≤ 500 ký tự. Mỗi người một yêu cầu đang chờ;
+// "Dùng thử Pro 1 ngày": link LinkedIn/GitHub (bắt buộc) + mục tiêu, gộp ≤ 500 ký tự. Mỗi người một yêu cầu đang chờ;
 // API giới hạn số lần gửi mỗi ngày và báo mã lỗi ổn định (pro_request_open, already_pro, rate_limited).
 export function ProRequestForm({ locale, request, onChanged }: { locale: Locale; request?: ProRequest | null; onChanged?: (request: ProRequest | null) => void }) {
   const text = proStrings(locale).request;
@@ -44,7 +44,7 @@ export function ProRequestForm({ locale, request, onChanged }: { locale: Locale;
     if (invalid) return setState({ isSending: false, error: text.errors[invalid] });
     setState({ isSending: true });
     try {
-      const created = await api<ProRequest>("/pro/requests", { method: "POST", body: { goal: goal.trim() || undefined, profileUrl: profileUrl.trim() || undefined, locale } });
+      const created = await api<ProRequest>("/pro/requests", { method: "POST", body: { goal: goal.trim() || undefined, profileUrl: profileLink(profileUrl), locale } });
       setState({ isSending: false, isSent: true });
       onChanged?.(created);
     } catch (cause) {
@@ -59,12 +59,12 @@ export function ProRequestForm({ locale, request, onChanged }: { locale: Locale;
       <p className="mt-1 text-ui text-muted-foreground">{text.lead}</p>
       {request?.status === "REJECTED" && <p className="mt-3 text-ui text-muted-foreground">{text.rejected(request.decisionNote ?? "")}</p>}
       <div className="mt-4 grid gap-1.5">
-        <Label htmlFor="pro-goal">{text.goal}</Label>
-        <Textarea id="pro-goal" value={goal} maxLength={500} rows={3} placeholder={text.goalPlaceholder} onChange={(event) => setGoal(event.target.value)} />
+        <Label htmlFor="pro-profile">{text.profile}</Label>
+        <Input id="pro-profile" inputMode="url" autoCapitalize="none" autoComplete="url" required value={profileUrl} maxLength={300} placeholder={text.profilePlaceholder} onChange={(event) => setProfileUrl(event.target.value)} />
       </div>
       <div className="mt-3 grid gap-1.5">
-        <Label htmlFor="pro-profile">{text.profile}</Label>
-        <Input id="pro-profile" type="url" inputMode="url" value={profileUrl} maxLength={300} placeholder={text.profilePlaceholder} onChange={(event) => setProfileUrl(event.target.value)} />
+        <Label htmlFor="pro-goal">{text.goal}</Label>
+        <Textarea id="pro-goal" value={goal} maxLength={500} rows={3} placeholder={text.goalPlaceholder} onChange={(event) => setGoal(event.target.value)} />
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={state.isSending}>

@@ -42,7 +42,7 @@ export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline
 //                  sob_next) và proxy tự mở bằng 1 lượt thử. Khách không thấy bảng giá (đã có ở /pro).
 //   hết lượt thử   "Bạn đã dùng hết 3 lượt thử … hôm nay" (lượt mới lúc 0 giờ giờ Việt Nam)
 // rồi giá trị cụ thể của Pro, giá các gói từ API (kèm ưu đãi và số suất còn lại), nút chính "Mở Pro bằng QR" sang trang
-// thanh toán mở sẵn gói ưu đãi, nút phụ "Mời bạn bè nhận 7 ngày Pro". Thành viên còn thấy lối "Xin mở Pro miễn phí" ở chân.
+// thanh toán mở sẵn gói ưu đãi, nút phụ "Mời bạn bè nhận 7 ngày Pro". Thành viên còn thấy lối "Xin dùng thử Pro 1 ngày" ở chân.
 // proOnly: mục pro_only (khó nhất), không có lượt dùng thử: không nhắc tới lượt thử, chỉ mời Pro (khách: mời tạo tài khoản).
 // post: bài viết Pro (variant "post"); access "pro_only" của bài cũng là proOnly.
 // proactive (09/12/2026): bảng hiện ở chỗ người dùng KHÔNG tự mở nội dung Pro (thẻ Pro giữa bộ Ôn lại / Phỏng vấn thử): qua

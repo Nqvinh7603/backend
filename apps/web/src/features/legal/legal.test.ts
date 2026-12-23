@@ -12,7 +12,7 @@ describe("legal pages", () => {
   });
 
   it("Given both languages, Then each page has a title, the same update date and a body with sections", () => {
-    for (const kind of ["terms", "privacy"] as const) {
+    for (const kind of ["terms", "privacy", "purchase"] as const) {
       const vi = legalDoc("vi", kind);
       const en = legalDoc("en", kind);
       expect(vi.updated).toBe("Cập nhật: 23/12/2026");
@@ -60,8 +60,26 @@ describe("legal pages", () => {
     expect(en).not.toMatch(/unlimited/i);
   });
 
+  it("Given the purchase policy, Then it covers seller, price, payment, delivery, limits, refunds and complaints, and repeats the refund rule and limits of the terms", () => {
+    const vi = legalDoc("vi", "purchase").body;
+    const en = legalDoc("en", "purchase").body;
+    for (const text of ["## Người bán", "## Giá", "## Cách mua", "## Nhận gói", "## Thời hạn và thiết bị", "## Ngừng dùng và hoàn tiền", "## Khiếu nại", "/pro/chinh-sach/"]) expect(vi).toContain(text);
+    for (const text of ["## Seller", "## Prices", "## How to buy", "## Getting your plan", "## Length and devices", "## Stopping and refunds", "## Complaints", "/en/pro/policy/"]) expect(en).toContain(text);
+    const terms = { vi: legalDoc("vi", "terms").body, en: legalDoc("en", "terms").body };
+    for (const text of ["không cam kết hoàn tiền", "trong 7 ngày kể từ khi chuyển", "60 đáp án Pro", "200 lượt chạy code", "24 giờ", "khoảng một phút"]) {
+      expect(vi).toContain(text);
+      expect(terms.vi).toContain(text);
+    }
+    for (const text of ["does not promise refunds", "within 7 days", "60 different Pro answers", "200 code runs", "24 hours", "within a minute"]) {
+      expect(en).toContain(text);
+      expect(terms.en).toContain(text);
+    }
+    // Giá đổi trong admin, nên trang này chỉ trỏ sang bảng giá.
+    expect(vi).not.toMatch(/\d{2,3}\.000đ/);
+  });
+
   it("Given an English page, Then its internal links stay under /en", () => {
-    for (const kind of ["terms", "privacy"] as const) {
+    for (const kind of ["terms", "privacy", "purchase"] as const) {
       const links = [...legalDoc("en", kind).body.matchAll(/\]\((\/[^)]*)\)/g)].map((match) => match[1]);
       expect(links.length).toBeGreaterThan(0);
       for (const link of links) expect(link.startsWith("/en/")).toBe(true);
@@ -102,9 +120,9 @@ describe("Pro sections", () => {
   it("Given both languages, Then privacy covers requests, orders, the view log with its 90-day retention, and the watermark", () => {
     const vi = legalDoc("vi", "privacy").body;
     const en = legalDoc("en", "privacy").body;
-    for (const text of ["## Pro", "Xin mở Pro", "cf-ipcountry", "90 ngày", "60 câu Pro khác nhau", "tối đa 5 năm", "VietQR"]) expect(vi).toContain(text);
+    for (const text of ["## Pro", "Xin dùng thử Pro", "(bắt buộc)", "cf-ipcountry", "90 ngày", "60 câu Pro khác nhau", "tối đa 5 năm", "VietQR"]) expect(vi).toContain(text);
     for (const body of [vi, en]) expect(body).not.toMatch(/junior|mid\b|senior/i);
-    for (const text of ["## Pro", "Request Pro", "cf-ipcountry", "90 days", "60 different Pro questions", "at most 5 years", "VietQR"]) expect(en).toContain(text);
+    for (const text of ["## Pro", "Asking for a Pro trial", "(required)", "cf-ipcountry", "90 days", "60 different Pro questions", "at most 5 years", "VietQR"]) expect(en).toContain(text);
   });
 
   it("Given both languages, Then the terms state the 13/12 prices, the 24-hour order expiry, no auto-renewal and the 7-day refund contact", () => {

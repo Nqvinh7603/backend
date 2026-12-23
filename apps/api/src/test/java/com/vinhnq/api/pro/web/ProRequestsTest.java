@@ -9,10 +9,12 @@ import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
 import org.junit.jupiter.api.Test;
 
-/** The free "Xin mở Pro" flow and its admin queue (members.approve + rank rules). */
+/** The "Dùng thử Pro 1 ngày" flow and its admin queue (members.approve + rank rules). */
 class ProRequestsTest extends ProSupport {
 
 	private static final String ADMIN_MAIL = "contact@steelreed.com";
+
+	private static final String WITH_PROFILE = "{\"profileUrl\":\"https://vn.linkedin.com/in/nam\"}";
 
 	@Test
 	void givenMember_whenRequesting_thenPendingAndAdminMailed_andSecondOpenRequestIsRefused() throws Exception {
@@ -26,7 +28,7 @@ class ProRequestsTest extends ProSupport {
 		assertThat(mailbox.sentTo(ADMIN_MAIL)).hasSize(before + 1);
 		assertThat(mailbox.sentTo(ADMIN_MAIL).getLast().text()).contains(member.email()).contains("Phỏng vấn senior");
 
-		postJson(member, "/api/pro/requests", "{}").andExpect(status().isConflict())
+		postJson(member, "/api/pro/requests", WITH_PROFILE).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error").value("pro_request_open"));
 		getAs(member, "/api/pro/status").andExpect(jsonPath("$.request.status").value("PENDING"))
 			.andExpect(jsonPath("$.tier").value("MEMBER"));
@@ -37,24 +39,26 @@ class ProRequestsTest extends ProSupport {
 		AppUser member = existingUser();
 		postJson(member, "/api/pro/requests", "{\"profileUrl\":\"https://evil.example/x\"}").andExpect(status().isBadRequest())
 			.andExpect(jsonPath("$.error").value("invalid_input"));
+		postJson(member, "/api/pro/requests", "{\"goal\":\"no profile link\"}").andExpect(status().isBadRequest())
+			.andExpect(jsonPath("$.error").value("invalid_input"));
 		postJson(member, "/api/pro/requests", "{\"goal\":\"" + "x".repeat(501) + "\"}").andExpect(status().isBadRequest());
 
-		postJson(proUser(), "/api/pro/requests", "{}").andExpect(status().isConflict())
+		postJson(proUser(), "/api/pro/requests", WITH_PROFILE).andExpect(status().isConflict())
 			.andExpect(jsonPath("$.error").value("already_pro"));
 
 		for (int i = 0; i < 3; i++) {
-			postJson(member, "/api/pro/requests", "{}").andExpect(status().isCreated());
+			postJson(member, "/api/pro/requests", WITH_PROFILE).andExpect(status().isCreated());
 			mvc.perform(delete("/api/pro/requests/current").with(signedInAs(member)).with(xsrf()))
 				.andExpect(status().isNoContent());
 		}
-		postJson(member, "/api/pro/requests", "{}").andExpect(status().isTooManyRequests())
+		postJson(member, "/api/pro/requests", WITH_PROFILE).andExpect(status().isTooManyRequests())
 			.andExpect(jsonPath("$.error").value("rate_limited"));
 	}
 
 	@Test
 	void givenPendingRequest_whenAdminApproves_thenProWithExpiry_userMailed_andAudited() throws Exception {
 		AppUser member = existingUser();
-		long id = Long.parseLong(read(postJson(member, "/api/pro/requests", "{\"goal\":\"g\"}"), "$.id"));
+		long id = Long.parseLong(read(postJson(member, "/api/pro/requests", "{\"goal\":\"g\",\"profileUrl\":\"https://github.com/nam\"}"), "$.id"));
 		AppUser admin = admin();
 
 		getAs(admin, "/api/admin/pro/requests?status=PENDING&q=" + member.email().substring(0, 6))
@@ -78,7 +82,7 @@ class ProRequestsTest extends ProSupport {
 	@Test
 	void givenPendingRequest_whenRejected_thenReasonMailed_andReasonRequired() throws Exception {
 		AppUser member = existingUser();
-		long id = Long.parseLong(read(postJson(member, "/api/pro/requests", "{}"), "$.id"));
+		long id = Long.parseLong(read(postJson(member, "/api/pro/requests", WITH_PROFILE), "$.id"));
 		AppUser admin = admin();
 		postJson(admin, "/api/admin/pro/requests/" + id + "/reject", "{\"reason\":\"\"}").andExpect(status().isBadRequest());
 		postJson(admin, "/api/admin/pro/requests/" + id + "/reject", "{\"reason\":\"Chưa đủ thông tin\"}")

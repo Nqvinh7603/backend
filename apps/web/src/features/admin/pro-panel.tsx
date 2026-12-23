@@ -12,7 +12,7 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { BANK_REF_MAX, BANK_REF_MIN, canSubmitConfirm, normalizeBankRef } from "./confirm-order";
 import { DateField, FormDialog, TextField } from "./pro-dialogs";
-import { dateParam, formatVnd, grantDays } from "./pro-format";
+import { dateParam, formatVnd, grantDays, todayParam } from "./pro-format";
 import { proStrings, type ProStrings } from "./pro-strings";
 import { MaxLaunchSection } from "./pro-timeline-view";
 import { LoadError, TableSkeleton } from "./list-states";
@@ -56,7 +56,8 @@ export function StatusText({ status, label }: { status: string; label: string })
 
 export function ApproveDialog({ locale, request, onClose, onDone }: { locale: Locale; request: ProRequest; onClose: () => void; onDone: () => void }) {
   const text = proStrings(locale);
-  const [expiresAt, setExpiresAt] = useState("");
+  // Điền sẵn "hết ngày mai": dùng thử là 1 ngày, để trống mới là không thời hạn.
+  const [expiresAt, setExpiresAt] = useState(() => todayParam(new Date(Date.now() + 86_400_000)));
   const [note, setNote] = useState("");
   return (
     <FormDialog

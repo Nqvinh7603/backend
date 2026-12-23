@@ -1,15 +1,16 @@
 import { profile } from "@/features/about/profile";
 import { getStrings, type Locale } from "@/lib/i18n";
 import { SITE_HOST } from "@/lib/seo";
+import { purchaseEn, purchaseVi } from "./purchase";
 
-// Điều khoản sử dụng và Quyền riêng tư, viết theo đúng những gì code đang làm (apps/api, apps/web).
+// Điều khoản sử dụng, Quyền riêng tư và Chính sách mua và hoàn tiền (purchase.ts), viết theo đúng những gì code đang làm (apps/api, apps/web).
 // Đổi cách thu, lưu hay xoá dữ liệu (bảng mới, cookie mới, thời hạn mới) thì sửa trang này và ngày cập nhật cùng lúc.
 // Markdown được dựng bằng renderMarkdown (cùng prose với bài viết) ở route.
 
-export type LegalKind = "terms" | "privacy";
+export type LegalKind = "terms" | "privacy" | "purchase";
 export type LegalDoc = { title: string; lead: string; updated: string; body: string };
 
-export const LEGAL_PATHS: Record<LegalKind, string> = { terms: "/terms/", privacy: "/privacy/" };
+export const LEGAL_PATHS: Record<LegalKind, string> = { terms: "/terms/", privacy: "/privacy/", purchase: "/purchase-policy/" };
 // Địa chỉ liên hệ công khai ở trang Giới thiệu: xin xoá tài khoản, bản sao dữ liệu, câu hỏi về điều khoản.
 export const CONTACT_EMAIL = profile.links.email;
 
@@ -49,7 +50,7 @@ Khi bạn đăng nhập, dữ liệu trong \`vinhnq-progress\` được đồng 
 
 Có bốn mức: **khách** (chưa đăng nhập), **thành viên** (mọi tài khoản), **Pro** và **Pro Max**. Mỗi câu hỏi phỏng vấn được đánh dấu **miễn phí**, **Pro** hoặc **Pro Max**. Câu miễn phí (kiến thức phổ biến) hiện đầy đủ đáp án cho mọi thành viên. Câu Pro là bí kíp riêng của người vận hành (tình huống, kinh nghiệm dự án thật, số đo thực tế, đánh đổi, câu hỏi nối tiếp khó, bài thiết kế hệ thống): người chưa có Pro chỉ thấy tiêu đề và chủ đề, trừ vài câu mở bằng lượt thử mỗi ngày. Câu Pro Max chỉ mở với Pro Max và người mua sớm (xem [Điều khoản](/terms/)). Đáp án câu Pro, phỏng vấn thử và chạy code bài tập cần Pro hoặc một lượt thử trong ngày; ôn thẻ thì ai cũng ôn được câu miễn phí, câu Pro chỉ dành cho Pro. Quản trị viên có quyền tương ứng xem được tất cả.
 
-**Xin mở Pro (miễn phí).** Bạn có thể gửi yêu cầu kèm mục tiêu và link LinkedIn hay GitHub (đều không bắt buộc, tối đa 500 ký tự). Người vận hành đọc và duyệt bằng tay. Mỗi tài khoản chỉ có một yêu cầu đang chờ, và số lần gửi mỗi ngày có giới hạn. Site lưu nội dung yêu cầu, link, trạng thái, ghi chú khi duyệt hay từ chối, ai duyệt và các mốc thời gian. Pro cũng có thể được quản trị viên tặng trực tiếp hoặc đi kèm lời mời.
+**Xin dùng thử Pro.** Bạn gửi link LinkedIn hoặc GitHub (bắt buộc) và mục tiêu (không bắt buộc), tối đa 500 ký tự. Người vận hành đọc và duyệt bằng tay. Mỗi tài khoản chỉ có một yêu cầu đang chờ, và số lần gửi mỗi ngày có giới hạn. Site lưu nội dung yêu cầu, link, trạng thái, ghi chú khi duyệt hay từ chối, ai duyệt và các mốc thời gian. Pro cũng có thể được quản trị viên tặng trực tiếp hoặc đi kèm lời mời.
 
 **Mua Pro, Pro Max, combo hay sổ tay.** Khi bạn tạo đơn, site lưu mã đơn (cũng là nội dung chuyển khoản), gói, số tiền, trạng thái, các mốc thời gian (tạo, báo đã chuyển, xác nhận, huỷ) và cách xác nhận (tự động hay người xác nhận). Bạn chuyển khoản trong ứng dụng ngân hàng hoặc MoMo của mình bằng mã VietQR; site không thu thẻ hay mật khẩu ngân hàng của bạn. Khi tiền về, dịch vụ báo giao dịch SePay gửi cho site số tiền, nội dung chuyển khoản và mã giao dịch để tự xác nhận đơn. Giao dịch không khớp đơn nào được lưu lại (số tiền, nội dung, mã giao dịch, thời điểm) để quản trị viên đối soát. Đơn được giữ chừng nào còn cần cho việc đối soát, kế toán và giải quyết khiếu nại, tối đa 5 năm. Quyền Pro, Pro Max (nguồn, ngày bắt đầu, ngày hết hạn, người cấp, ghi chú) và sổ tay đã mua được giữ cùng tài khoản.
 
@@ -190,7 +191,7 @@ When you are signed in, the data in \`vinhnq-progress\` syncs to the server so y
 
 There are four tiers: **guest** (signed out), **member** (any account), **Pro** and **Pro Max**. Each interview question is marked **free**, **Pro** or **Pro Max**. Free questions (common knowledge) show the full answer to every member. Pro questions are the operator's own playbook (scenarios, real-project experience, measured numbers, trade-offs, tricky follow-ups, system-design cases): without Pro you see only the title and topic, except for a few you can open with daily trials. Pro Max questions open only with Pro Max and for early buyers (see the [Terms](/en/terms/)). Pro answers, mock interviews and running exercise code need Pro or a trial of the day; card review covers free questions for everyone and Pro questions for Pro members. Admins with the matching permission can see everything.
 
-**Request Pro (free).** You can send a request with a goal and a LinkedIn or GitHub link (both optional, 500 characters at most). The operator reads and decides by hand. Each account has at most one pending request, and the number of requests per day is limited. The site stores the request text, the link, its status, the note given on approval or rejection, who decided and the timestamps. Pro can also be gifted directly by an admin or come with an invitation.
+**Asking for a Pro trial.** You send a LinkedIn or GitHub link (required) and your goal (optional), 500 characters at most. The operator reads and decides by hand. Each account has at most one pending request, and the number of requests per day is limited. The site stores the request text, the link, its status, the note given on approval or rejection, who decided and the timestamps. Pro can also be gifted directly by an admin or come with an invitation.
 
 **Buying Pro, Pro Max, the combo or notebooks.** When you create an order, the site stores the order code (which is also the transfer memo), the plan, the amount, the status, the timestamps (created, marked as paid, confirmed, cancelled) and how it was confirmed (automatically or by whom). You pay in your own banking app or MoMo with a VietQR code; the site never collects your card or banking password. When the money arrives, the transaction-notice service SePay sends the site the amount, the transfer memo and the transaction reference so the order is confirmed automatically. A transfer that matches no order is stored (amount, memo, reference, time) for an admin to reconcile. Orders are kept as long as needed for reconciliation, accounting and disputes, at most 5 years. Your Pro and Pro Max periods (source, start date, end date, who granted them, note) and the notebooks you bought are kept with your account.
 
@@ -317,7 +318,7 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 - **Pro:** mở đáp án câu Pro và bài viết Pro, phỏng vấn thử, chạy code và chấm bài tập, ôn thẻ câu Pro. Mỗi ngày tối đa 60 đáp án Pro khác nhau, và tối đa 200 lượt chạy code trong 24 giờ. Pro không gồm câu chỉ có ở Pro Max và sổ tay.
 - **Pro Max:** mọi thứ của Pro, cộng câu chỉ có ở Pro Max, mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng. Giới hạn mỗi ngày ở trên cũng áp dụng cho Pro Max.
 - **Sổ tay:** mua một lần từng cuốn hoặc trọn bộ, dùng vĩnh viễn trong tài khoản đã mua. **Combo** gồm 3 tháng Pro và trọn bộ sổ tay.
-- Có Pro bằng ba cách: gửi **Xin mở Pro** (miễn phí, người vận hành duyệt bằng tay, có thể từ chối mà không cần nêu lý do), được quản trị viên tặng hay kèm lời mời, hoặc mua.
+- Có Pro bằng ba cách: mua; xin **dùng thử 1 ngày** kèm link LinkedIn hoặc GitHub (người vận hành duyệt bằng tay, có thể từ chối mà không cần nêu lý do); hoặc được quản trị viên tặng hay kèm lời mời.
 - **Giá:** từ 00:00 ngày 13/12/2026 (giờ Việt Nam), giá niêm yết của Pro là: gói 7 ngày 19.000đ, 1 tháng 45.000đ, 3 tháng 109.000đ, 12 tháng 199.000đ, trọn đời 299.000đ. Giá Pro Max, combo, sổ tay và ưu đãi đang chạy ghi ở [Chính sách gói & nâng cấp](/pro/chinh-sach/) và trang thanh toán. Giá có thể đổi; đơn đã tạo giữ nguyên giá lúc tạo.
 - **Thanh toán:** chuyển khoản qua mã VietQR (mọi ứng dụng ngân hàng hoặc MoMo) tới tài khoản NGUYEN QUANG VINH, ghi đúng mã đơn ở nội dung chuyển khoản. Đơn chưa trả hết hạn sau 24 giờ. Khi ngân hàng báo tiền về đúng số tiền và nội dung, đơn được xác nhận tự động và gói mở, thường trong khoảng một phút. Chuyển sai số tiền hay nội dung thì người vận hành đối soát bằng tay.
 - **Đang có Pro mà mua Pro Max:** phần Pro còn lại, dù mua, trong combo, được tặng hay được cấp, tạm dừng khi Pro Max chạy và chạy tiếp đủ số ngày khi Pro Max hết. Tiền Pro không trừ vào giá Pro Max. Pro trọn đời giữ nguyên.
@@ -410,7 +411,7 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 - **Pro:** opens Pro answers and Pro posts, mock interviews, running and grading exercise code, and reviewing Pro cards. At most 60 different Pro answers a day, and at most 200 code runs in 24 hours. Pro does not include the questions only in Pro Max, or notebooks.
 - **Pro Max:** everything in Pro, plus the questions only in Pro Max, every Review PR exercise, every incident lab and skill badges. The daily limits above apply to Pro Max too.
 - **Notebooks:** bought once, one by one or as a full set, yours for good in the account that bought them. The **combo** is 3 months of Pro plus all notebooks.
-- You get Pro in one of three ways: send a **Request Pro** (free; the operator decides by hand and may decline without giving a reason), receive it from an admin or with an invitation, or buy it.
+- You get Pro in one of three ways: buy it; ask for a **1-day trial** with your LinkedIn or GitHub link (the operator decides by hand and may decline without giving a reason); or receive it from an admin or with an invitation.
 - **Prices:** from 00:00 on 13 December 2026 (Vietnam time), the list prices of Pro are: 7 days for 19,000 VND, 1 month for 45,000 VND, 3 months for 109,000 VND, 12 months for 199,000 VND, lifetime for 299,000 VND. Prices of Pro Max, the combo and notebooks, and any running offer, are in the [Plan & upgrade policy](/en/pro/policy/) and at checkout. Prices may change; an order keeps the price it was created with.
 - **Payment:** bank transfer with a VietQR code (any banking app or MoMo) to the account NGUYEN QUANG VINH, with the order code exactly as the transfer memo. Unpaid orders expire after 24 hours. When the bank reports the transfer with the right amount and memo, the order is confirmed automatically and the plan opens, usually within a minute. A transfer with a wrong amount or memo is matched by hand.
 - **Buying Pro Max when you have Pro:** the Pro you have left, whether bought, part of a combo, gifted or granted, pauses while Pro Max runs and resumes with the same number of days when Pro Max ends. No Pro value is taken off the Pro Max price. Lifetime Pro stays as it is.
@@ -489,10 +490,12 @@ const docs: Record<Locale, Record<LegalKind, LegalDoc>> = {
   vi: {
     terms: { title: "Điều khoản sử dụng", lead: "Những điều cần biết khi dùng site, tài khoản và Pro.", updated: UPDATED.vi, body: termsVi },
     privacy: { title: "Quyền riêng tư", lead: "Site lưu gì về bạn, để làm gì, giữ bao lâu và cách xin xoá.", updated: UPDATED.vi, body: privacyVi },
+    purchase: { title: "Chính sách mua và hoàn tiền", lead: "Giá, cách trả tiền, nhận gói, hoàn tiền và khiếu nại.", updated: UPDATED.vi, body: purchaseVi },
   },
   en: {
     terms: { title: "Terms of use", lead: "What to know when using the site, your account and Pro.", updated: UPDATED.en, body: termsEn },
     privacy: { title: "Privacy policy", lead: "What the site stores about you, why, for how long, and how to have it deleted.", updated: UPDATED.en, body: privacyEn },
+    purchase: { title: "Purchase and refund policy", lead: "Prices, payment, getting your plan, refunds and complaints.", updated: UPDATED.en, body: purchaseEn },
   },
 };
 
@@ -502,9 +505,9 @@ export function legalDoc(locale: Locale, kind: LegalKind): LegalDoc {
 
 // Nhãn ngắn cho link ở chân trang và dòng nhỏ ở màn đăng nhập / đăng ký.
 const labels = {
-  vi: { nav: "Pháp lý", terms: "Điều khoản", privacy: "Quyền riêng tư", consent: ["Khi tạo tài khoản, bạn đồng ý với ", " và ", "."] },
-  en: { nav: "Legal", terms: "Terms", privacy: "Privacy", consent: ["By creating an account, you agree to the ", " and ", "."] },
-} satisfies Record<Locale, { nav: string; terms: string; privacy: string; consent: [string, string, string] }>;
+  vi: { nav: "Pháp lý", terms: "Điều khoản", privacy: "Quyền riêng tư", purchase: "Mua và hoàn tiền", consent: ["Khi tạo tài khoản, bạn đồng ý với ", " và ", "."] },
+  en: { nav: "Legal", terms: "Terms", privacy: "Privacy", purchase: "Purchases and refunds", consent: ["By creating an account, you agree to the ", " and ", "."] },
+} satisfies Record<Locale, { nav: string; terms: string; privacy: string; purchase: string; consent: [string, string, string] }>;
 
 export function legalLabels(locale: Locale) {
   return labels[locale];
