@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageBody, PageHeader } from "@/components/page-header";
-import { ResultScreen } from "@/features/level-test/result-screen";
+import { ResultScreen, ResultSkeleton } from "@/features/level-test/result-screen";
 import { levelTestStrings } from "@/features/level-test/strings";
 import { isLocale } from "@/lib/i18n";
 
@@ -18,7 +18,7 @@ export default async function LevelTestResultPage({ params }: PageProps<"/[lang]
   return (
     <PageBody className="max-w-[72rem]">
       <PageHeader title={levelTestStrings(lang).title} />
-      <Suspense>
+      <Suspense fallback={<ResultSkeleton label={levelTestStrings(lang).loading} />}>
         <ResultScreen locale={lang} />
       </Suspense>
     </PageBody>
