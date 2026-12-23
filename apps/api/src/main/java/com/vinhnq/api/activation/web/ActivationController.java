@@ -187,11 +187,11 @@ class ActivationController {
 		funnel.record(currentUser.of(principal).id(), event, body.detail());
 	}
 
-	/** {@code detail}: the estimated level for quick_test_finished, otherwise ignored. */
+	/** {@code detail}: the estimated level for quick_test_finished, the level the ad asks for with jd_read, otherwise ignored. */
 	record GuestActionBody(String event, String detail) {
 	}
 
-	@Operation(summary = "Public: a guest started, finished or shared the quick level test (quick_test_started | quick_test_finished, detail junior | middle | quick_test_shared) or the on-call game (night_shift_started | night_shift_finished | night_shift_shared). Always 204; signed-in members, bots, repeats and unknown events are not counted")
+	@Operation(summary = "Public: a guest started, finished or shared the quick level test (quick_test_started | quick_test_finished, detail junior | middle | quick_test_shared) or the on-call game (night_shift_started | night_shift_finished | night_shift_shared), or made a study plan from a job ad (jd_read, detail junior | middle | senior | jd_saved | jd_shared). Always 204; signed-in members, bots, repeats and unknown events are not counted")
 	@PostMapping("/api/funnel/guest")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void guestAction(@AuthenticationPrincipal SessionUser principal, @RequestBody GuestActionBody body,

@@ -1,6 +1,7 @@
 import { ArrowRight, CalendarCheck, Code2, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { challengePath } from "@/features/challenge/challenge";
+import { JD_PATH } from "@/features/jd/pitch";
 import { NotebookCover, type CoverId } from "@/features/notebook/notebook-cover";
 import { localePath, type Locale } from "@/lib/i18n";
 import { todayCardStrings } from "../today-strings";
@@ -11,7 +12,7 @@ const COVERS: CoverId[] = ["java-core", "java-concurrency", "database", "spring"
 export function MemberShelf({ locale, from, hasPlan }: { locale: Locale; from: string | null; hasPlan: boolean }) {
   const text = todayCardStrings(locale);
   const links = [
-    { href: localePath(locale, "/me/plan/"), icon: CalendarCheck, label: hasPlan ? text.planOpen : text.planNew },
+    hasPlan ? { href: localePath(locale, "/me/plan/"), icon: CalendarCheck, label: text.planOpen } : { href: localePath(locale, JD_PATH), icon: CalendarCheck, label: text.planNew },
     { href: challengePath(locale), icon: Puzzle, label: text.challenge },
     { href: localePath(locale, "/practice/"), icon: Code2, label: text.practice },
   ];

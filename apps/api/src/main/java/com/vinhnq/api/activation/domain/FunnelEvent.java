@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
  * Steps of the conversion funnel, in funnel order (the admin card shows them in this order). Recorded once per subject
  * (member or guest), event, detail and Vietnam day. Only {@link #UPSELL_SHOWN}, {@link #CHECKOUT_OPENED}, the four
  * checkout steps, the two daily-challenge views, the two first-session steps, the Discord click, the first key card and
- * the starter-mail click may come from the browser (and the quick-test and night-shift events from guests); the rest
+ * the starter-mail click may come from the browser (and the quick-test, night-shift and job-ad events from guests); the rest
  * are recorded by the API itself.
  */
 public enum FunnelEvent {
@@ -87,6 +87,15 @@ public enum FunnelEvent {
 	NIGHT_SHIFT_FINISHED,
 	/** Guests only: the share button of that game was used. */
 	NIGHT_SHIFT_SHARED,
+	/**
+	 * Not a funnel step, from the browser, guests and members (23/12/2026): a job ad was turned into a study plan on
+	 * /jd/ (detail = level the ad asks for: junior | middle | senior). The ad itself never leaves the browser.
+	 */
+	JD_READ,
+	/** From the browser: "save this plan" was used there (a member's plan is saved, a guest goes to sign up). */
+	JD_SAVED,
+	/** From the browser: the link of such a plan was copied. */
+	JD_SHARED,
 	/** The new member finished (detail = done) or skipped (detail = skipped) the mandatory onboarding flow (09/12/2026). */
 	ONBOARDING_DONE,
 	/** From the browser: the first key card was graded in the onboarding flow (detail = remembered | again). */
@@ -127,13 +136,15 @@ public enum FunnelEvent {
 				|| this == CHECKOUT_FALLBACK_CLICKED || this == CHECKOUT_MAX_STEER_SHOWN
 				|| this == CHECKOUT_MAX_STEER_CLICKED || this == ACTIVATION_STARTED || this == ACTIVATION_COMPLETED
 				|| this == COMMUNITY_CLICKED || this == FIRST_CARD_LEARNED || this == STARTER_MAIL_CLICKED
-				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED;
+				|| this == AI_CARD_VIEWED || this == AI_CARD_SUBMITTED || this == AI_CARD_UPSELL_CLICKED
+				|| this == JD_READ || this == JD_SAVED || this == JD_SHARED;
 	}
 
 	/** May be reported without a session ({@code POST /api/funnel/guest}). */
 	public boolean fromGuestBrowser() {
 		return this == QUICK_TEST_STARTED || this == QUICK_TEST_FINISHED || this == QUICK_TEST_SHARED
-				|| this == NIGHT_SHIFT_STARTED || this == NIGHT_SHIFT_FINISHED || this == NIGHT_SHIFT_SHARED;
+				|| this == NIGHT_SHIFT_STARTED || this == NIGHT_SHIFT_FINISHED || this == NIGHT_SHIFT_SHARED
+				|| this == JD_READ || this == JD_SAVED || this == JD_SHARED;
 	}
 
 	public static Optional<FunnelEvent> fromKey(String key) {

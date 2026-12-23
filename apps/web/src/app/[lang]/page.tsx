@@ -8,6 +8,7 @@ import { getTodayCatalog } from "@/features/home/server/today-catalog";
 import { packSlugs } from "@/features/home/coverage";
 import { GradePitch, MoreWays, SectionHead, TopicIndex } from "@/features/home/home-sections";
 import { getHeroQuestions } from "@/features/home/server/hero-questions";
+import { JdPitch } from "@/features/jd/jd-pitch";
 import { StudyingNow } from "@/features/presence/studying-now";
 import { getGroupSummaries, interviewTotal, questionHref } from "@/features/interview/server/catalog";
 import { PostCard } from "@/features/posts/components/post-card";
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
 }
 
 // Trang chủ. Thành viên: thẻ "Việc hôm nay" (features/home/member-home.tsx). Khách (22/12/2026, "bản đồ hệ thống"): hero cho làm hỏng
-// một khối và đọc câu phỏng vấn về đúng chỗ đó, mục lục chủ đề, AI chấm câu trả lời, các lối luyện khác, ba bài mới.
+// một khối và đọc câu phỏng vấn về đúng chỗ đó, dán JD ra lịch ôn, mục lục chủ đề, AI chấm câu trả lời, các lối luyện khác, ba bài mới.
 // Câu dẫn dài (lead) vẫn là mô tả trang cho máy tìm kiếm; trên trang là một câu ngắn.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
@@ -63,6 +64,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
       </Stage>
     <PageBody>
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
+      <JdPitch locale={lang} />
       <TopicIndex locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id), topics: group.topics }))} />
       <GradePitch locale={lang} />
       <MoreWays locale={lang} notebookFrom={notebookPrice} />

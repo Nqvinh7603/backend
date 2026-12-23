@@ -1,0 +1,120 @@
+/* Dán JD, ra lịch ôn (23/12/2026). Một thứ sáng duy nhất: tờ JD trên sân khấu navy, nét bút dạ quang chạy qua đúng chữ nhận ra.
+   Ô kỹ năng dùng nền nhạt màu hãng (notebook/tile-surface.css). Mọi bề ngang tính theo khung trang (.ps là @container). */
+.jd-top { scroll-margin-top: 56px; }
+
+/* Cột trái */
+/* Màn hẹp: ô dán phải thấy ngay dưới câu dẫn, nên bỏ con số của lịch mẫu, chỉ giữ nút. */
+.jd-start { margin-top: 16px; }
+.jd-start p { display: none; }
+/* Số câu miễn phí tới sau khi tải bản đồ câu hỏi: giữ sẵn hai dòng. */
+.jd-summary { min-height: 52px; }
+.jd-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin-top: 4px; }
+.jd-total .ps-big { min-width: 1.1em; }
+.jd-field { min-width: 0; margin-top: 16px; }
+.jd-field legend { margin-bottom: 8px; font-size: 15px; font-weight: 600; line-height: 22px; }
+.jd-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.jd-chips[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.jd-chip { min-height: 44px; padding: 4px 6px; box-shadow: inset 0 0 0 1px var(--border-strong); font-size: 15px; font-weight: 600; line-height: 20px; }
+.jd-chip[aria-pressed="true"] { background: #fff; color: #0f1d47; box-shadow: none; }
+@media (hover: hover) { .jd-chip[aria-pressed="false"]:hover { background: var(--muted); } }
+.jd-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+
+/* Tờ JD: ô dán và bản đã tô cùng khung và cùng nhịp chữ, nên chữ đứng yên khi nét bút chạy. Màu: jd-paper.css. */
+.jd-paper {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-width: 0;
+  height: 420px;
+}
+.jd-paper[data-chosen] { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+.jd-chosen { max-height: 260px; overflow-y: auto; border-bottom: 1px solid var(--border); padding: 14px 16px 16px; font-size: 16px; font-weight: 500; line-height: 34px; isolation: isolate; }
+.jd-chosen .jd-mark { margin-right: 10px; }
+.jd-paper-head { display: flex; min-height: 52px; align-items: center; justify-content: space-between; gap: 8px 16px; border-bottom: 1px solid var(--border); padding: 6px 8px 6px 16px; }
+.jd-paper-foot { display: flex; min-height: 64px; align-items: center; gap: 16px; padding: 10px 16px 14px; }
+.jd-text { display: block; width: 100%; min-width: 0; resize: none; overflow-y: auto; overscroll-behavior: contain; border: 0; background: transparent; padding: 14px 16px; font: inherit; font-size: 16px; line-height: 28px; white-space: pre-wrap; overflow-wrap: anywhere; isolation: isolate; outline-offset: -3px; }
+.jd-text::placeholder { color: var(--muted-foreground); opacity: 1; }
+.jd-input { position: relative; display: grid; min-height: 0; }
+.jd-ghost { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0.5; transition: opacity var(--dur-base) var(--ease-out); }
+/* Bản in mờ đang hiện thì gợi ý trong ô nhường chỗ; bấm vào ô thì ngược lại. */
+.jd-text:has(~ .jd-ghost):not(:focus)::placeholder { opacity: 0; }
+.jd-text:focus ~ .jd-ghost { opacity: 0; }
+.jd-key { display: inline-flex; align-items: center; gap: 8px; }
+.jd-key::before { content: ""; width: 24px; height: 12px; background: var(--jd-must); }
+.jd-key[data-strength="plus"]::before { background: var(--jd-plus); }
+
+/* Logo: 32px trong ô, 20px trong danh sách. Nền tối đặt logo lên phiến trắng. */
+.jd-logo { display: grid; width: 40px; height: 40px; flex: none; place-items: center; }
+.jd-logo[data-size="sm"] { width: 28px; height: 28px; }
+.jd-logo img { width: 32px; height: 32px; object-fit: contain; }
+.jd-logo svg { width: 28px; height: 28px; color: var(--primary); }
+.jd-logo[data-size="sm"] :is(img, svg) { width: 20px; height: 20px; }
+.dark .jd-logo[data-plate] { background: #f1f4f9; }
+.dark .jd-logo[data-plate] img { width: 28px; height: 28px; }
+.dark .jd-logo[data-size="sm"][data-plate] img { width: 20px; height: 20px; }
+
+/* Ô kỹ năng */
+.jd-skills, .jd-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
+.jd-skill { display: flex; min-width: 0; min-height: 184px; flex-direction: column; background: var(--nb-soft); padding: 12px; color: var(--tile-ink); }
+.jd-skill-name { margin-top: 8px; font-size: 16px; font-weight: 600; line-height: 22px; overflow-wrap: anywhere; }
+.jd-said { display: -webkit-box; overflow: hidden; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--tile-ink-2); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.jd-skill-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; margin-top: auto; padding-top: 8px; }
+.jd-skill-count { font-size: 18px; font-weight: 600; line-height: 26px; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
+.jd-strength { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; line-height: 20px; color: var(--tile-ink); }
+.jd-strength::before { content: ""; width: 12px; height: 12px; background: #e8a317; }
+.jd-strength[data-strength="plus"]::before { background: #7aa7f0; }
+.jd-strength svg { width: 14px; height: 14px; color: var(--tile-ink-2); }
+.jd-remove { display: grid; width: 32px; height: 32px; margin: -4px -4px 0 0; flex: none; place-items: center; color: var(--tile-ink-2); }
+.jd-remove svg { width: 18px; height: 18px; }
+@media (hover: hover) { .jd-remove:hover, .jd-strength:hover svg { color: var(--tile-ink); } .jd-remove:hover { background: color-mix(in srgb, var(--nb-tint) 12%, transparent); } .jd-strength:hover { text-decoration: underline; text-underline-offset: 4px; } }
+
+/* Lưới chọn tay */
+.jd-pick { display: flex; width: 100%; height: 100%; min-height: 56px; align-items: center; gap: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); padding: 8px 12px; font-size: 15px; font-weight: 600; line-height: 20px; }
+.jd-pick-count { display: none; font-size: 14px; font-weight: 500; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .jd-pick:hover { background: var(--nb-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nb-tint) 40%, transparent); } }
+.jd-more { margin-top: 16px; }
+.jd-more summary { display: inline-flex; min-height: 44px; align-items: center; font-size: 16px; font-weight: 600; color: var(--primary); cursor: pointer; }
+.jd-more summary:hover { text-decoration: underline; text-underline-offset: 4px; }
+.jd-more .jd-picker { margin-top: 8px; }
+
+.jd-faq { display: grid; gap: 24px; margin-top: 20px; }
+
+/* Lịch từng ngày */
+.jd-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 20px; background: var(--primary-light); padding: 20px; }
+.jd-days { display: grid; gap: 12px; margin-top: 20px; }
+.jd-day { min-width: 0; background: var(--card); outline: 1px solid var(--border); }
+.jd-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; background: var(--primary-light); padding: 10px 16px; color: var(--foreground); }
+.jd-day[data-today] .jd-day-head { background: #e8962e; color: #2a1700; }
+/* Kẻ trên mỗi câu; hàng đầu giấu nét kẻ dưới mép ô, nên một hay ba cột đều thẳng hàng. */
+.jd-questions { display: grid; overflow: hidden; gap: 0 32px; padding: 0 16px 4px; }
+.jd-questions li { min-width: 0; margin-top: -1px; border-top: 1px solid var(--border); padding: 12px 0; }
+
+@container (min-width: 640px) {
+  .jd-pick-count { display: block; }
+  .jd-skills, .jd-picker { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .jd-skill { padding: 16px; }
+  .jd-days:not([data-cols="1"], [data-cols="0"]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jd-day[data-today] { grid-column: 1 / -1; }
+  .jd-day[data-today] .jd-questions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jd-band { padding: 24px; }
+  .jd-paper { height: 480px; }
+}
+@container (min-width: 860px) {
+  .jd-stage .ps-in[data-split] { grid-template-columns: minmax(0, 0.72fr) minmax(0, 1fr); align-items: stretch; }
+  .jd-start { margin-top: auto; padding-top: 28px; }
+  .jd-start p { display: block; }
+  .jd-start .jd-total { display: flex; }
+  .jd-sample { margin-top: 20px; }
+  .jd-chosen { padding: 18px 24px 20px; }
+  .jd-paper { height: 580px; }
+  .jd-paper-head { padding-left: 24px; }
+  .jd-text { padding: 20px 24px; }
+  .jd-paper-foot { padding: 12px 24px 20px; }
+  .jd-skills, .jd-picker { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .jd-faq { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
+}
+@container (min-width: 1000px) {
+  .jd-days[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .jd-day[data-today] .jd-questions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container (min-width: 1300px) { .jd-skills { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container (min-width: 1500px) { .jd-skills { grid-template-columns: repeat(6, minmax(0, 1fr)); } }

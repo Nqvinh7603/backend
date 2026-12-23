@@ -9,6 +9,9 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { coverOfGroup } from "@/features/interview/group-cover";
 import { groupOfTopic, INTERVIEW_GROUPS } from "@/features/interview/groups";
+import { JdRow } from "@/features/jd/jd-row";
+import { formatVnd } from "@/features/pro/types";
+import { offerEnd, usePlanOffer } from "@/features/pro/use-plan-offer";
 import { formatDay } from "@/lib/date-picker";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -21,7 +24,9 @@ import "./plan.css";
 // Trang sổ tay hiển thị được: tên cuốn, tên trang và giá (đọc từ features/notebook ở server, khoá "notebook/page").
 export type PageInfo = { notebook: string; page: string; priceLabel: string };
 
-// Gói Pro 7 ngày (PRO_7D, 19.000đ): vừa một tuần ôn cấp tốc.
+// Gói mời ở lộ trình có câu khoá: Pro 3 tháng, giá đang bán lấy từ API (tới 23/12/2026 mọi người mua đều chọn gói này, chưa ai mua
+// Pro 7 ngày). Pro 7 ngày là link phụ.
+const PRO_PLAN = "PRO_3M";
 const PRO_WEEK_HREF = "/me/pro/?plan=PRO_7D";
 
 type Props = {
@@ -40,6 +45,8 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
   const [isEditing, setEditing] = useState(false);
   const [hasLoadError, setLoadError] = useState(false);
   const titles = Object.fromEntries(topics.map((topic) => [topic.id, topic.title]));
+  const locked = !plan || plan.pro ? 0 : lockedQuestions(plan);
+  const offer = usePlanOffer(locale, PRO_PLAN, locked > 0);
 
   useEffect(() => {
     fetchPlan().then(
@@ -69,19 +76,22 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
               {t.loadError}
             </p>
           ) : isForm && today ? (
-            <PlanForm
-              locale={locale}
-              t={t}
-              today={today}
-              topics={topics}
-              initial={plan ?? null}
-              onCancel={plan ? () => setEditing(false) : undefined}
-              onSaved={(next) => {
-                setPlan(next);
-                setEditing(false);
-              }}
-              notebookPages={notebookPages}
-            />
+            <>
+              <JdRow locale={locale} className="mb-8" />
+              <PlanForm
+                locale={locale}
+                t={t}
+                today={today}
+                topics={topics}
+                initial={plan ?? null}
+                onCancel={plan ? () => setEditing(false) : undefined}
+                onSaved={(next) => {
+                  setPlan(next);
+                  setEditing(false);
+                }}
+                notebookPages={notebookPages}
+              />
+            </>
           ) : (
             <div aria-busy className="h-[60vh]" />
           )}
@@ -106,7 +116,6 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
 
   const left = daysLeft(plan, today);
   const current = todayOf(plan);
-  const locked = plan.pro ? 0 : lockedQuestions(plan);
   const rowProps = { locale, t, titles, pageInfo, onToggle: toggle };
 
   // Số lớn: còn mấy ngày. Đúng hôm phỏng vấn hoặc đã qua thì nói bằng chữ.
@@ -177,13 +186,20 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
                 <h2 id="plan-pro" className="text-subhead text-foreground">
                   {t.proTitle(locked)}
                 </h2>
-                <p className="mt-1 text-lead text-foreground">{t.proBody}</p>
-                <Button asChild className="mt-4">
-                  <Link href={localePath(locale, PRO_WEEK_HREF)}>
-                    {t.proCta}
-                    <ArrowRight />
+                <p className="mt-1 text-lead text-pretty text-foreground">{t.proBody}</p>
+                {/* Giá tới sau trang một nhịp: giữ sẵn một dòng. */}
+                <p className="mt-2 min-h-6 text-lead font-semibold text-foreground tabular-nums">{offer && t.proPrice(formatVnd(offer.price), offerEnd(offer))}</p>
+                <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1">
+                  <Button asChild>
+                    <Link href={localePath(locale, `/me/pro/?plan=${PRO_PLAN}`)}>
+                      {t.proCta(plan.plan.reduce((sum, day) => sum + day.items.filter((item) => item.kind === "question").length, 0))}
+                      <ArrowRight />
+                    </Link>
+                  </Button>
+                  <Link href={localePath(locale, PRO_WEEK_HREF)} className="inline-flex min-h-11 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
+                    {t.proWeek}
                   </Link>
-                </Button>
+                </div>
               </section>
             )}
           </div>

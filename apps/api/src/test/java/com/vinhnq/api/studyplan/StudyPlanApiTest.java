@@ -21,8 +21,11 @@ import com.vinhnq.api.user.domain.AppUser;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -177,6 +180,47 @@ class StudyPlanApiTest extends IntegrationTestSupport {
 		}
 	}
 
+	// --- the caller's own questions (the plan made from a job ad) -------------------------------------------
+
+	@Test
+	void givenChosenQuestions_whenPlanBuilt_thenExactlyTheseInThisOrderWithoutTheUnknownHiddenAndRepeated()
+			throws Exception {
+		question(topic + "-a", "junior", "free", null, 1);
+		question(topic + "-b", "senior", "pro", null, 2);
+		question(topic + "-c", "mid", "free", null, 3);
+		question(topic + "-hidden", "junior", "free", "hidden", 4);
+		question(topic + "-not-asked", "junior", "free", null, 5);
+		AppUser member = existingUser();
+
+		// Junior target, but the senior question was chosen: the list wins over the level.
+		choose(member, today.plusDays(2), "junior", topic + "-c", topic + "-b", topic + "-hidden", topic + "-gone",
+				topic + "-c", topic + "-a")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.level").value("junior"))
+			.andExpect(jsonPath("$.focusTopics[0]").value(topic))
+			.andExpect(jsonPath("$.total").value(3))
+			.andExpect(jsonPath("$.plan[0].items.length()").value(2))
+			.andExpect(jsonPath("$.plan[0].items[0].slug").value(topic + "-c"))
+			.andExpect(jsonPath("$.plan[0].items[1].slug").value(topic + "-b"))
+			.andExpect(jsonPath("$.plan[0].items[1].locked").value(true))
+			.andExpect(jsonPath("$.plan[1].items[0].slug").value(topic + "-a"));
+	}
+
+	@Test
+	void givenOnlyUnknownOrTooManyOrMalformedQuestions_whenPlanBuilt_thenBadRequestAndTheOldPlanStays()
+			throws Exception {
+		question(topic + "-a", "junior", "free", null, 1);
+		AppUser member = existingUser();
+		choose(member, today.plusDays(2), "junior", topic + "-a").andExpect(status().isOk());
+
+		choose(member, today.plusDays(2), "junior", topic + "-gone").andExpect(status().isBadRequest());
+		choose(member, today.plusDays(2), "junior", "../etc/passwd").andExpect(status().isBadRequest());
+		String[] many = IntStream.rangeClosed(0, StudyPlanRules.MAX_CHOSEN).mapToObj(i -> "q-" + i).toArray(String[]::new);
+		choose(member, today.plusDays(2), "junior", many).andExpect(status().isBadRequest());
+
+		mvc.perform(get("/api/me/plan").with(signedInAs(member))).andExpect(jsonPath("$.total").value(1));
+	}
+
 	// --- ticks ----------------------------------------------------------------------------------------------
 
 	@Test
@@ -232,6 +276,14 @@ class StudyPlanApiTest extends IntegrationTestSupport {
 		return mvc.perform(put("/api/me/plan").with(signedInAs(user)).with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"interviewDate\":\"" + interview + "\"" + topics + "}"));
+	}
+
+	private ResultActions choose(AppUser user, LocalDate interview, String level, String... slugs) throws Exception {
+		String questions = Arrays.stream(slugs).map(slug -> "\"" + slug + "\"").collect(Collectors.joining(","));
+		return mvc.perform(put("/api/me/plan").with(signedInAs(user)).with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"interviewDate\":\"" + interview + "\",\"level\":\"" + level + "\",\"topics\":[\"" + topic
+					+ "\"],\"questions\":[" + questions + "]}"));
 	}
 
 	private ResultActions tick(AppUser user, long id, boolean done) throws Exception {

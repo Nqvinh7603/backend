@@ -1,0 +1,55 @@
+// "Dán JD, ra lịch ôn" (/jd/): ánh xạ kỹ năng → câu phỏng vấn, dựng từ frontmatter (thư mục chủ đề + tags) của
+// src/content/interview/<vi|en> theo quy tắc `questions` trong src/features/jd/skills.ts. Ghi một JSON tĩnh:
+//   src/features/jd/questions.generated.json
+//     q:     { "<chủ đề>/<slug>": [tên vi, tên en, cấp j|m|s, truy cập f|p] }  chỉ câu có trong ít nhất một kỹ năng
+//     skill: { "<mã kỹ năng>": ["<chủ đề>/<slug>", …] }                       dễ trước khó, rồi theo thứ tự tác giả
+// Chỉ tên câu, không đáp án. Bỏ câu chỉ mở với Pro Max (access: max): trang nói "Pro mở hết lịch này" nên lịch không được có câu Pro
+// không mở được. Sửa nội dung hay quy tắc thì chạy lại:
+//   node scripts/build-jd-questions.mjs          ghi file
+//   node scripts/build-jd-questions.mjs --check  chỉ kiểm (thoát 1 khi file đã cũ); test jd/questions.test.ts cũng kiểm
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { SKILLS } from "../src/features/jd/skills.ts";
+import { LEVEL_RANK, readLocale } from "./build-project-questions.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const OUTPUT_FILE = path.join(here, "../src/features/jd/questions.generated.json");
+
+export function buildJdQuestions() {
+  const vi = readLocale("vi");
+  const en = readLocale("en");
+  const skill = {};
+  const used = new Set();
+  for (const { id, questions } of SKILLS) {
+    const topics = new Set(questions.topics ?? []);
+    const tags = new Set(questions.tags ?? []);
+    const without = new Set(questions.without ?? []);
+    skill[id] = [...vi.entries()]
+      .filter(([, q]) => !q.isMaxOnly && (topics.has(q.topic) || q.tags.some((tag) => tags.has(tag))) && !q.tags.some((tag) => without.has(tag)))
+      .sort(([ka, a], [kb, b]) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.order - b.order || (ka < kb ? -1 : ka > kb ? 1 : 0))
+      .map(([key]) => key);
+    for (const key of skill[id]) used.add(key);
+  }
+  const q = {};
+  for (const key of [...used].sort()) {
+    const item = vi.get(key);
+    q[key] = [item.title, en.get(key)?.title ?? item.title, item.level, item.access];
+  }
+  return { q, skill };
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const json = `${JSON.stringify(buildJdQuestions())}\n`;
+  if (process.argv.includes("--check")) {
+    const current = fs.existsSync(OUTPUT_FILE) ? fs.readFileSync(OUTPUT_FILE, "utf8") : "";
+    if (current !== json) {
+      console.error("jd/questions.generated.json đã cũ: chạy node scripts/build-jd-questions.mjs");
+      process.exit(1);
+    }
+  } else {
+    fs.writeFileSync(OUTPUT_FILE, json);
+    const data = JSON.parse(json);
+    console.log(`jd/questions.generated.json: ${Object.keys(data.q).length} câu, ${Object.keys(data.skill).length} kỹ năng`);
+  }
+}

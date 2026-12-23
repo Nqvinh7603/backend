@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ByAudience } from "@/features/auth/audience";
+import { JD_PATH, jdPitch } from "@/features/jd/pitch";
 import { quickTestPath } from "@/features/level-test/quick";
 import { localePath, type Locale } from "@/lib/i18n";
 import { tryGradingHref } from "./hero";
 import { todayStrings } from "./strings";
 
-// Hàng nút ở hero. Khách: nút chính vào bài thử 8 câu, làm được ngay (22/12/2026: trước đó "Thử chấm một câu" dẫn khách vào form
-// đăng nhập); AI chấm là link phụ, ghi rõ cần tài khoản. Thành viên: như cũ. hasQuick = false (kho câu free không đủ 8 câu):
-// khách tới trang Kiểm tra trình độ.
+// Hàng nút ở hero. Khách: nút chính vào bài thử 8 câu, link phụ là Dán JD (23/12/2026), cả hai làm được ngay không cần tài khoản;
+// AI chấm có mục riêng bên dưới. Thành viên: như cũ. hasQuick = false (kho câu free không đủ 8 câu): khách tới trang Kiểm tra trình độ.
 export function HomeHeroActions({ locale, hasQuick }: { locale: Locale; hasQuick: boolean }) {
   const text = todayStrings(locale);
   const link = "inline-flex min-h-11 items-center text-ui font-semibold text-foreground underline-offset-4 hover:underline";
@@ -23,8 +23,8 @@ export function HomeHeroActions({ locale, hasQuick }: { locale: Locale; hasQuick
               <Link href={hasQuick ? quickTestPath(locale) : localePath(locale, "/level-test/")}>{hasQuick ? text.quickTest : text.levelTest}</Link>
             </Button>
             {hasQuick && <p className="quick-note mt-2 text-desc text-muted-foreground">{text.quickTestNote}</p>}
-            <Link href={tryGradingHref(locale, false)} prefetch={false} className={`${link} ai-link mt-1 max-sm:hidden`}>
-              {text.tryGradingGuest}
+            <Link href={localePath(locale, JD_PATH)} prefetch={false} className={`${link} ai-link mt-1`}>
+              {jdPitch(locale).hero}
             </Link>
           </>
         }

@@ -4,6 +4,7 @@ import com.vinhnq.api.activation.domain.FunnelEvent;
 import com.vinhnq.api.shared.domain.ReaderAgent;
 import com.vinhnq.api.shared.ratelimit.RateLimiter;
 import java.time.Duration;
+import java.util.Map;
 import java.util.Set;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -11,7 +12,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Counts what guests do without an account: the quick level test (22/12/2026) and the "Christmas Eve on call" game
- * (24/12/2026), each started, finished and shared. Same protection as the landing beacon: bots by User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
+ * (24/12/2026), each started, finished and shared, and the study plan made from a job ad (23/12/2026: read, saved,
+ * shared). Same protection as the landing beacon: bots by User-Agent are dropped, one address is rate-limited, and a guest counts once per event, detail and Vietnam day (at
  * most {@value #IP_DAILY_CAP} rows per address, event and day). Only a keyed day hash of the address is stored.
  */
 @Service
@@ -23,7 +25,9 @@ public class GuestFunnelService {
 
 	static final int IP_DAILY_CAP = 20;
 
-	private static final Set<String> LEVELS = Set.of("junior", "middle");
+	/** The only details kept, by event; anything else is stored empty. */
+	private static final Map<FunnelEvent, Set<String>> DETAILS = Map.of(FunnelEvent.QUICK_TEST_FINISHED,
+			Set.of("junior", "middle"), FunnelEvent.JD_READ, Set.of("junior", "middle", "senior"));
 
 	private final FunnelService funnel;
 
@@ -39,8 +43,8 @@ public class GuestFunnelService {
 		if (!rateLimiter.take(LIMIT, address, true).allowed()) {
 			return false;
 		}
-		String level = known == FunnelEvent.QUICK_TEST_FINISHED && detail != null && LEVELS.contains(detail) ? detail : "";
-		return funnel.recordGuest(address, userAgent, known, level, IP_DAILY_CAP);
+		String kept = detail != null && DETAILS.getOrDefault(known, Set.of()).contains(detail) ? detail : "";
+		return funnel.recordGuest(address, userAgent, known, kept, IP_DAILY_CAP);
 	}
 
 }

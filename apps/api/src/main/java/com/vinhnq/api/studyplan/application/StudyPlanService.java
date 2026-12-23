@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,13 +61,16 @@ public class StudyPlanService {
 	/**
 	 * What the member asked for. {@code level} null: the latest level test's, else Middle. {@code focusTopics} empty:
 	 * every level-test topic. {@code notebookPages}: topic to {@code notebook/page} (the web app owns the notebooks).
+	 * {@code questions} not empty: exactly these questions in this order (the web app read them from a job ad), instead
+	 * of a choice by topic; slugs that are unknown, hidden or not published yet are left out.
 	 */
 	public record Request(LocalDate interviewDate, TargetLevel level, List<String> focusTopics,
-			Map<String, String> notebookPages) {
+			Map<String, String> notebookPages, List<String> questions) {
 
 		public Request {
 			focusTopics = List.copyOf(focusTopics);
 			notebookPages = Map.copyOf(notebookPages);
+			questions = List.copyOf(questions);
 		}
 
 	}
@@ -99,7 +103,9 @@ public class StudyPlanService {
 			.toList();
 		List<StudyQuestion> pool = content.studyQuestions(now);
 		List<Candidate> candidates = pool.stream().map(q -> new Candidate(q.slug(), q.topic(), q.level())).toList();
-		List<Item> laid = StudyPlanRules.layOut((int) days, level, topics, weak, candidates, request.notebookPages());
+		List<Item> laid = request.questions().isEmpty()
+				? StudyPlanRules.layOut((int) days, level, topics, weak, candidates, request.notebookPages())
+				: StudyPlanRules.layOutChosen((int) days, chosen(request.questions(), candidates));
 
 		Map<String, Instant> done = new HashMap<>();
 		plans.findByUser(userId)
@@ -113,6 +119,16 @@ public class StudyPlanService {
 		StudyPlan stored = plans.replace(new StudyPlan(0, userId, request.interviewDate(), today, level,
 				request.focusTopics(), weak, now, items), now);
 		return view(stored, pool, now);
+	}
+
+	private static List<Candidate> chosen(List<String> slugs, List<Candidate> pool) {
+		Map<String, Candidate> bySlug = pool.stream()
+			.collect(Collectors.toMap(Candidate::slug, Function.identity(), (a, b) -> a));
+		List<Candidate> known = slugs.stream().map(bySlug::get).filter(Objects::nonNull).toList();
+		if (known.isEmpty()) {
+			throw new InvalidInputException("None of these questions can be studied");
+		}
+		return known;
 	}
 
 	@Transactional

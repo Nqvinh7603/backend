@@ -20,6 +20,7 @@ const strings = {
       duel: { title: "Tạo tài khoản để đấu 1v1", lead: "Hai người, cùng 5 câu trắc nghiệm Java backend. Đấu miễn phí.", login: "Đăng nhập để vào trận đấu." },
       book: { title: "Tạo tài khoản để đọc theo chương", lead: "Trang tóm tắt của các bài viết, xếp theo lộ trình. Đọc miễn phí khi có tài khoản.", login: "Đăng nhập để đọc theo chương." },
       plan: { title: "Tạo tài khoản để lập lộ trình ôn", lead: "Nhập ngày phỏng vấn, bạn nhận danh sách câu cần ôn cho từng ngày. Miễn phí.", login: "Đăng nhập để mở lộ trình ôn của bạn." },
+      jd: { title: "Tạo tài khoản để lưu lịch ôn", lead: "Lịch từ JD của bạn đã xếp xong. Đăng ký xong là lịch có sẵn trong tài khoản, mỗi ngày mở ra thấy câu cần ôn. Miễn phí.", login: "Đăng nhập để lưu lịch ôn từ JD của bạn." },
     } satisfies Record<NextSection, NextCopy>,
     question: (title: string, lock: Lock): NextCopy => ({
       title: lock === "free" ? "Tạo tài khoản để xem đáp án" : "Tạo tài khoản để mở câu này",
@@ -57,6 +58,7 @@ const strings = {
       duel: { title: "Create an account to play a 1v1 duel", lead: "Two players, the same 5 Java backend questions. Duels are free.", login: "Sign in to join the duel." },
       book: { title: "Create an account to read by chapter", lead: "Summary pages of the posts, in roadmap order. Free to read with an account.", login: "Sign in to read by chapter." },
       plan: { title: "Create an account to build a study plan", lead: "Enter your interview date and get the questions to review each day. Free.", login: "Sign in to open your study plan." },
+      jd: { title: "Create an account to save your plan", lead: "Your plan from the job ad is ready. Sign up and it is in your account, with the questions to review each day. Free.", login: "Sign in to save the plan from your job ad." },
     } satisfies Record<NextSection, NextCopy>,
     question: (title: string, lock: Lock): NextCopy => ({
       title: lock === "free" ? "Create an account to see the answer" : "Create an account to open this question",
