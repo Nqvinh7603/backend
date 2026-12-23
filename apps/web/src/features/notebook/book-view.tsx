@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { ArrowLeft, Lock } from "lucide-react";
 import Link from "next/link";
 import type { NotebookId } from "@/features/pro/notebooks";
@@ -76,7 +77,7 @@ export function BookView({ notebook }: { notebook: LocalNotebook }) {
     ),
   );
   return (
-    <div className={handFont.variable} data-nb-book={notebook.id}>
+    <div className={cn("nb-view", handFont.variable)} data-nb-book={notebook.id}>
       <Link href={notebookHref(notebook.locale)} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" />
         {text.back}

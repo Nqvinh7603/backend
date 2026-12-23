@@ -1,3 +1,13 @@
+/* Một tông xanh logo cho mọi ô ngoài sổ tay (23/12/2026, chủ dự án: "nhìn vẫn rối mắt"): các chủ đề phân biệt bằng HÌNH và TÊN, không bằng
+   màu. Chỉ bìa và trang sổ tay, và phần thưởng (cam) giữ màu riêng. */
+[data-nb-book]:not(.nb-cover, .nb-cover *, .nb-view, .nb-sheet, .ns-row, .ns-slot, .ns-open, .pl-group, .reward) {
+  --nb-c: #1e40af;
+  --nb-deep: #172554;
+  --nb-light: #93c5fd;
+  --nb-pale: #dbeafe;
+  --nb-soft: #eef4fe;
+  --nb-tint: #1e3a8a;
+}
 /* Nền của mọi ô, thẻ, dải có màu chủ đề (23/12/2026, chủ dự án: "giao diện chướng mắt"). Mỗi trang chỉ MỘT mảng đặc là sân khấu navy;
    ô bên dưới và thẻ nổi bật trên sân khấu dùng nền nhạt của chủ đề, chữ màu mực, màu nằm ở hình và con số. Đổi cách tô thì đổi ở đây. */
 [data-nb-book] {

@@ -14,7 +14,6 @@ import { useUrlParams } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { isLearned, type QuestionLevel } from "./deck";
 import { artOfGroup, coverOfGroup } from "./group-cover";
-import { levelSplit } from "./group-visual";
 import { TopicTile } from "./topic-tile";
 import "./hub.css";
 
@@ -37,7 +36,7 @@ function loadQuestionIndex(locale: Locale) {
 }
 
 // Trang Phỏng vấn: ô tìm (lọc nhóm, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới bảy thẻ nhóm.
-// Ô nền nhạt màu bìa (23/12/2026): mỗi nhóm một màu và một hình, tên, mô tả hai dòng, số câu thật lớn, thanh cấp độ; dòng "đã học" giữ chỗ sẵn.
+// Ô một tông (23/12/2026): tên, số câu, đã học bao nhiêu và một hình; mô tả và số câu từng cấp nằm ở trang của nhóm. Dòng "đã học" giữ chỗ sẵn.
 type GridProps = { locale: Locale; topics: GridTopic[]; labels: Labels; title: string };
 
 // Ô tìm ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts): link chia sẻ được, Back về lúc chưa tìm.
@@ -121,28 +120,15 @@ export function TopicGridView({ locale, topics, labels, title, query = "", searc
         <ul className="hub-tiles">
           {visibleTopics.map((topic) => {
             const learned = isHydrated ? topic.slugs.filter((slug) => isLearned(store.cards, questionCardId(slug))).length : 0;
-            const split = levelSplit(topic.levels);
             return (
               <li key={topic.id} className="min-w-0">
                 <TopicTile href={topic.href} cover={coverOfGroup(topic.id)} art={artOfGroup(topic.id)} title={topic.title} className="hub-tile">
-                  <span className="hub-desc">{topic.description}</span>
                   <span className="tt-count">
                     <span className="tt-number">{topic.questionCount}</span>
                     <span className="tt-unit">{labels.questions}</span>
                   </span>
                   <span className="hub-learned">{learned > 0 && `${labels.learned} ${learned}/${topic.questionCount}`}</span>
-                  <span className="hub-levels" aria-hidden="true">
-                    {split.map((item) => (
-                      <span key={item.level} style={{ width: `${item.percent}%` }} />
-                    ))}
-                  </span>
-                  <span className="hub-level-names">
-                    {split.map((item) => (
-                      <span key={item.level}>
-                        {labels.levels[item.level]} {item.count}
-                      </span>
-                    ))}
-                  </span>
+                  <span className="hub-progress" style={{ transform: `scaleX(${learned / topic.questionCount})` }} aria-hidden="true" />
                 </TopicTile>
               </li>
             );
