@@ -14,7 +14,8 @@ final class OrderReminderCheckout {
 	}
 
 	static boolean isHighPrice(PaymentOrder order) {
-		return order.regularVnd() >= HIGH_PLAN_VND || order.amountVnd() >= HIGH_PLAN_VND;
+		// A course has no lighter version: Pro is another product, so its reminder stays about the course.
+		return !order.isCourse() && (order.regularVnd() >= HIGH_PLAN_VND || order.amountVnd() >= HIGH_PLAN_VND);
 	}
 
 	static String checkoutPlan(PaymentOrder order) {
@@ -27,7 +28,7 @@ final class OrderReminderCheckout {
 
 	static String path(PaymentOrder order, Optional<String> runningVoucherCode) {
 		StringBuilder path = new StringBuilder("/me/pro/?plan=").append(checkoutPlan(order));
-		runningVoucherCode.filter(code -> !code.isBlank())
+		runningVoucherCode.filter(code -> !order.isCourse() && !code.isBlank())
 			.or(() -> Optional.ofNullable(order.voucherCode()).filter(code -> !code.isBlank()))
 			.ifPresent(code -> path.append("&voucher=").append(code));
 		return path.toString();

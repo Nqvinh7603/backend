@@ -214,6 +214,14 @@ class ProMails {
 				user.name(), "/notebooks/", List.of(), planName, order.code()));
 	}
 
+	/** A course order was paid: the course is the member's for good. */
+	void coursePaid(AppUser user, PaymentOrder order, Plan plan) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		String planName = plan == null ? order.planCode() : plan.name(locale.tag());
+		mail.enqueue(composer.notice(MailKinds.PRO_PAYMENT_CONFIRMED, "coursePaid", locale, user.email(), user.name(),
+				"/courses/" + order.course() + "/", List.of(), planName, order.code()));
+	}
+
 	/**
 	 * Reminder for an unpaid order: plan, amount and memo, a button back to checkout (the same order and QR).
 	 * {@code claimed}: the member said they transferred but the money has not arrived, so the copy asks for a receipt
@@ -236,8 +244,11 @@ class ProMails {
 				TIME.format(order.expiresAt().atZone(zone()))));
 	}
 
-	/** What opens once an order is paid, for "{0} mở ngay khi tiền về": Pro, Max, or the notebook(s). */
+	/** What opens once an order is paid, for "{0} mở ngay khi tiền về": Pro, Max, the notebook(s) or the course. */
 	private String unlocks(MailLocale locale, PaymentOrder order) {
+		if (order.isCourse()) {
+			return composer.text("orderReminder.course", locale);
+		}
 		if (order.tier() == com.vinhnq.api.pro.domain.PlanTier.MAX) {
 			return "Max";
 		}

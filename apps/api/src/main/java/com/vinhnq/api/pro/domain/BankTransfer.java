@@ -8,7 +8,7 @@ import java.time.Instant;
  * @param orderCode the order code found in the memo, if any (the order may not exist)
  * @param memo the payer's free text from their bank (shown to admins only, never logged)
  * @param note while OPEN, why a transfer with the right code and amount waits ({@link #voucherUsed}, {@link #creditUsed},
- * {@link #late}; null otherwise; the admin page words it); once HANDLED, the admin's note
+ * {@link #COURSE_OWNED}, {@link #late}; null otherwise; the admin page words it); once HANDLED, the admin's note
  * @param matchedOrder the order an admin matched it to (status MATCHED)
  */
 public record BankTransfer(long id, String providerRef, long amountVnd, String memo, String orderCode, Reason reason,
@@ -23,6 +23,9 @@ public record BankTransfer(long id, String providerRef, long amountVnd, String m
 	public static String creditUsed(String orderCode) {
 		return "CREDIT_USED:" + orderCode;
 	}
+
+	/** The order buys a course this member already owns: refund it (it cannot be matched to the order). */
+	public static final String COURSE_OWNED = "COURSE_OWNED";
 
 	/** Paid {@code days} days after the order expired. */
 	public static String late(long days) {

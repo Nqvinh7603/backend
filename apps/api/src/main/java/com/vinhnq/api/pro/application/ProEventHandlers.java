@@ -65,6 +65,11 @@ class ProEventHandlers {
 					payments.plan(order.planCode(), java.time.Instant.now()).orElse(null), event.periodEnd());
 			return;
 		}
+		if (order.isCourse()) {
+			mails.coursePaid(users.requireById(event.userId()), order,
+					payments.plan(order.planCode(), java.time.Instant.now()).orElse(null));
+			return;
+		}
 		if (order.isNotebook()) {
 			mails.notebookPaid(users.requireById(event.userId()), order,
 					payments.plan(order.planCode(), java.time.Instant.now()).orElse(null));

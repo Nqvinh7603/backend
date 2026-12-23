@@ -22,7 +22,7 @@ public class OrderReminderRepository {
 	/** Rank of the built-in MEMBER role: accounts ranked above it (staff, owner) never get reminders. */
 	public static final int MEMBER_RANK = 10;
 
-	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount, x.notebook, x.credit_vnd, x.credit_days, x.credit_entitlements, x.credit_order_id";
+	private static final String COLUMNS = "x.id, x.code, x.user_id, x.plan_code, x.amount_vnd, x.regular_vnd, x.months, x.promo, x.status, x.created_at, x.expires_at, x.claimed_at, x.confirmed_at, x.confirmed_by, x.cancelled_at, x.cancel_reason, x.provider_ref, x.voucher_code, x.bonus_months, x.days, x.tier, x.lifetime_discount, x.notebook, x.course, x.credit_vnd, x.credit_days, x.credit_entitlements, x.credit_order_id";
 
 	private final JdbcClient jdbc;
 
@@ -83,7 +83,7 @@ public class OrderReminderRepository {
 				  and not exists (select 1 from payment_order p
 				                  where p.user_id = x.user_id and p.id <> x.id and p.status = 'CONFIRMED'
 				                    and p.confirmed_at >= x.created_at)
-				  and not (x.notebook is null and exists (select 1 from entitlement e
+				  and not (x.notebook is null and x.course is null and exists (select 1 from entitlement e
 				                  where e.user_id = x.user_id and e.source = 'PAYMENT' and e.revoked_at is null
 				                    and (e.expires_at is null or e.expires_at > :now)
 				                    and (e.plan = 'MAX' or e.plan = x.tier)))

@@ -21,7 +21,7 @@ public class CheckoutSignalsRepository {
 
 	/**
 	 * Distinct members (not staff) with a CONFIRMED order that opened Pro or Max (any plan with time, the combo
-	 * included; notebook-only orders left out) confirmed in [{@code from}, {@code to}).
+	 * included; notebook-only and course orders left out) confirmed in [{@code from}, {@code to}).
 	 */
 	public long paidMembersBetween(Instant from, Instant to) {
 		return jdbc.sql("""
@@ -30,7 +30,7 @@ public class CheckoutSignalsRepository {
 				join app_user u on u.id = x.user_id
 				join role ro on ro.id = u.role_id and ro.rank <= :memberRank
 				where x.status = 'CONFIRMED' and x.confirmed_at >= :from and x.confirmed_at < :to
-				  and (x.notebook is null or x.months > 0 or x.days > 0)
+				  and ((x.notebook is null and x.course is null) or x.months > 0 or x.days > 0)
 				""")
 			.param("from", Rows.ts(from))
 			.param("to", Rows.ts(to))

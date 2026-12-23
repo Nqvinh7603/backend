@@ -100,6 +100,8 @@ public class PaymentService implements PaymentConfirmation {
 
 	private final ExpiryOfferService expiryOffers;
 
+	private final CoursePurchases courses;
+
 	/** The launch-week bonus ({@link LaunchBonus}) is on; off in the shared test profile so other tests never see it. */
 	private final boolean launchBonus;
 
@@ -112,11 +114,13 @@ public class PaymentService implements PaymentConfirmation {
 			ApplicationEventPublisher events, java.time.Clock clock, BankTransferRepository transfers,
 			ViewRepository alerts, OrderTimelineRepository timelines, MaxLaunchService maxLaunch,
 			NotebookRepository notebooks, NotebookAccess notebookAccess, ExpiryOfferService expiryOffers,
+			CoursePurchases courses,
 			@org.springframework.beans.factory.annotation.Value("${app.pro.launch-bonus:true}") boolean launchBonus) {
 		this.clock = clock;
 		this.notebooks = notebooks;
 		this.notebookAccess = notebookAccess;
 		this.expiryOffers = expiryOffers;
+		this.courses = courses;
 		this.maxLaunch = maxLaunch;
 		this.transfers = transfers;
 		this.alerts = alerts;
@@ -209,7 +213,7 @@ public class PaymentService implements PaymentConfirmation {
 		Instant now = clock.instant();
 		return payments.plans(now)
 			.stream()
-			.filter(p -> p.onSale(now) && !p.isNotebook() && (withMax || !p.isMax()))
+			.filter(p -> p.onSale(now) && !p.isNotebook() && !p.isCourse() && (withMax || !p.isMax()))
 			.map(p -> new PlanOffer(p, promo, launchBonus ? LaunchBonus.offeredFor(p.code(), now) : 0))
 			.toList();
 	}
@@ -430,6 +434,24 @@ public class PaymentService implements PaymentConfirmation {
 		return all.stream().filter(p -> p.isCombo() && p.onSale(now)).findFirst().map(p -> new ComboOffer(p, separate));
 	}
 
+	/** A course on sale; {@code listPriceVnd}: its regular price. */
+	public record CourseOffer(Plan plan, int listPriceVnd) {
+	}
+
+	/** The course this member may buy at checkout: empty while courses are hidden from them, or once they own it. */
+	@Transactional(readOnly = true)
+	public Optional<CourseOffer> course(long userId) {
+		if (!courses.visibleTo(userId)) {
+			return Optional.empty();
+		}
+		Instant now = clock.instant();
+		return payments.plans(now)
+			.stream()
+			.filter(p -> p.isCourse() && p.onSale(now) && !courses.owns(userId, p.course()))
+			.findFirst()
+			.map(p -> new CourseOffer(p, courses.listPrice(p.course())));
+	}
+
 	/** Cached copy of {@link #notebookPlans()} for the public catalog; evicted with the price list. */
 	@Cacheable(cacheNames = PLANS_CACHE, key = "'notebooks'")
 	@Transactional(readOnly = true)
@@ -500,11 +522,17 @@ public class PaymentService implements PaymentConfirmation {
 			.filter(p -> !p.isMax() || maxLaunch.visibleTo(user.id()))
 			// Sổ tay chưa mở bán: chỉ chủ site đặt được; với người khác gói này như không tồn tại.
 			.filter(p -> !p.isNotebook() || notebookAccess.visibleTo(user.id()))
+			// Khoá học chưa ra mắt: chỉ nhân sự xem trước mới đặt được; với người khác gói này như không tồn tại.
+			.filter(p -> !p.isCourse() || courses.visibleTo(user.id()))
 			.orElseThrow(() -> new InvalidInputException("Unknown plan " + planCode));
 		String voucherCode = Voucher.normalize(rawVoucher);
 		locks.lockUser(user.id());
 		if (plan.isNotebook()) {
 			plan = notebookPlan(user.id(), plan);
+		}
+		if (plan.isCourse() && courses.owns(user.id(), plan.course())) {
+			// Mua một lần, giữ mãi: không thu tiền lần hai cho cùng một khoá.
+			throw new ProException(409, "course_owned", "Bạn đã có khoá học này");
 		}
 		boolean lifetimeMember = entitlements.hasLifetime(user.id());
 		if (lifetimeMember && (plan.isPro() || plan.isCombo())) {
@@ -575,11 +603,12 @@ public class PaymentService implements PaymentConfirmation {
 		for (int attempt = 0; attempt < 10; attempt++) {
 			String code = MemoCode.generate(random);
 			// A notebook order lasts nothing (months = days = 0, see V52): it grants notebooks, never Pro time. The
-			// combo keeps its 3 months: it grants both.
-			boolean timeless = plan.isNotebook() && !plan.isCombo();
+			// combo keeps its 3 months: it grants both. A course order lasts nothing either (V90).
+			boolean timeless = plan.isCourse() || (plan.isNotebook() && !plan.isCombo());
 			Optional<Long> id = payments.insertOrder(code, user.id(), plan.code(), amount, plan.priceVnd(),
 					timeless ? 0 : plan.months(), timeless ? 0 : plan.days(), isPromo, expiresAt,
-					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook(), creditVnd, creditOrderId);
+					appliedVoucher, plan.tier(), lifetimeDiscount, plan.notebook(), creditVnd, creditOrderId,
+					plan.course());
 			if (id.isPresent()) {
 				if (applied == Price.Applied.OFFER) {
 					expiryOffers.used(user.id(), id.get(), now);
@@ -697,7 +726,7 @@ public class PaymentService implements PaymentConfirmation {
 		boolean lifetimeMember = withMax && entitlements.hasLifetime(user.id());
 		List<Quote> quotes = payments.plans(at)
 			.stream()
-			.filter(p -> p.onSale(at) && !p.isNotebook() && (withMax || !p.isMax()))
+			.filter(p -> p.onSale(at) && !p.isNotebook() && !p.isCourse() && (withMax || !p.isMax()))
 			.map(plan -> {
 				Integer offerVnd = plan.isPro() ? expiryOffers.priceFor(user.id(), plan, at) : null;
 				return voucher.coversPlan(plan)
@@ -724,7 +753,8 @@ public class PaymentService implements PaymentConfirmation {
 	/** {@code offerVnd}: the trial-expiry offer price of this plan for the buyer ({@link ExpiryOfferService}), or null. */
 	private Price price(Plan plan, Promo promo, Voucher voucher, boolean lifetimeMember, Integer offerVnd) {
 		// The combo is never discounted (ProCombo): no promo either, even one an admin pointed at it.
-		Integer promoPrice = !plan.isCombo() && promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
+		// A course neither: its early price is the plan's own price.
+		Integer promoPrice = !plan.isCombo() && !plan.isCourse() && promo.appliesTo(plan.code(), today()) ? promo.priceVnd() : null;
 		Integer lifetimePrice = lifetimeMember && plan.isMax() ? MaxLaunch.lifetimePrice(plan.priceVnd()) : null;
 		return Price.of(plan.priceVnd(), promoPrice, voucher == null ? null : voucher.priceFor(plan.priceVnd()),
 				lifetimePrice, plan.isCombo() ? null : offerVnd);
@@ -843,6 +873,10 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.status() == OrderStatus.CANCELLED && !paidLate) {
 			throw new ConflictException("A cancelled order cannot be confirmed");
 		}
+		if (order.isCourse() && courses.owns(order.userId(), order.course())) {
+			// The bank feed parks this money (holdNote); by hand it is refused too, so nobody pays twice for one course.
+			throw new ConflictException("The member already owns this course: refund this transfer instead");
+		}
 		Instant now = clock.instant();
 		boolean voucherOverCap = voucherOverCap(order);
 		payments.confirm(order.id(), by, providerRef, now, paidLate);
@@ -857,6 +891,11 @@ public class PaymentService implements PaymentConfirmation {
 					by, "order " + order.code());
 			end = entitlements.grantPayment(order.userId(), order.months(), order.days(), order.id(), by,
 					"order " + order.code());
+		}
+		else if (order.isCourse()) {
+			// Khoá học: quyền vĩnh viễn, không đụng tới thời hạn Pro / Max.
+			courses.grant(order.userId(), order.course(), order.id(), by);
+			end = null;
 		}
 		else if (order.isNotebook()) {
 			// Sổ tay: quyền vĩnh viễn, không đụng tới thời hạn Pro / Max. Sổ đã có thì giữ nguyên (không cấp lại).
@@ -889,6 +928,9 @@ public class PaymentService implements PaymentConfirmation {
 		if (order.isNotebook()) {
 			detail.put("notebook", order.notebook());
 			detail.put("notebooksGranted", notebooksGranted);
+		}
+		if (order.isCourse()) {
+			detail.put("course", order.course());
 		}
 		if (order.isCombo()) {
 			detail.put("combo", true);
@@ -957,10 +999,14 @@ public class PaymentService implements PaymentConfirmation {
 
 	/**
 	 * Why a transfer with the right code and amount still waits for the admin instead of confirming its order: the
-	 * order's price rests on a once-only discount another paid order already used, or it expired too long ago. Empty =
+	 * order's price rests on a once-only discount another paid order already used, it buys a course the member already
+	 * owns, or it expired too long ago. Empty =
 	 * confirm now. The caller holds the locks of {@link #lockForConfirm}.
 	 */
 	private Optional<String> holdNote(PaymentOrder order, Instant now) {
+		if (order.isCourse() && courses.owns(order.userId(), order.course())) {
+			return Optional.of(BankTransfer.COURSE_OWNED);
+		}
 		if (order.voucherCode() != null) {
 			int used = vouchers.userRedemptions(order.voucherCode(), order.userId());
 			Optional<Voucher> voucher = vouchers.findByCode(order.voucherCode());

@@ -181,12 +181,23 @@ class ProController {
 	 * {@code paidThisWeek}: members who paid for Pro in the last 7 days (null below 3, see CheckoutSignals);
 	 * {@code interviewSoon}: the member's prep plan has an interview within 10 days (badge on the 7-day plan only).
 	 * {@code earlyBuyer}: keeps the Max-only questions with any Pro, so checkout never sells them as a Max extra.
+	 * {@code course}: the course this member may buy (null while hidden from them, or once owned).
 	 */
 	record StatusResponse(String tier, boolean bypass, EntitlementBody entitlement, RequestBody request,
 			List<PlanBody> plans, boolean paymentsEnabled, boolean autoConfirm, OrderBody order, TrialBody trial,
 			boolean lifetime, MaxBody max, boolean maxVisible, ComboBody combo, Integer paidThisWeek,
 			boolean interviewSoon, ExpiryOfferBody expiryOffer, boolean neverPaid, ProofBody proof,
-			boolean earlyBuyer) {
+			boolean earlyBuyer, CourseBody course) {
+	}
+
+	/** A course sold at checkout next to the plans (bought once, kept for good; {@code listPriceVnd}: its regular price). */
+	record CourseBody(String code, String slug, String name, int priceVnd, int listPriceVnd) {
+
+		static CourseBody of(PaymentService.CourseOffer offer, String locale) {
+			Plan p = offer.plan();
+			return new CourseBody(p.code(), p.course(), p.name(locale), p.priceVnd(), offer.listPriceVnd());
+		}
+
 	}
 
 	record CountBody(int used, int limit, int remaining) {
@@ -279,7 +290,8 @@ class ProController {
 				s.latestRequest() == null ? null : RequestBody.of(s.latestRequest()), plans, s.paymentsEnabled(),
 				s.autoConfirm(), order, trial, timeline.proLifetime(), max, s.maxLaunchVisible(),
 				s.combo() == null ? null : ComboBody.of(s.combo(), lang), signals.paidThisWeek(),
-				signals.interviewSoon(user.id()), expiryBody, s.neverPaid(), ProofBody.of(proof.stats()), s.earlyBuyer()));
+				signals.interviewSoon(user.id()), expiryBody, s.neverPaid(), ProofBody.of(proof.stats()), s.earlyBuyer(),
+				s.course() == null ? null : CourseBody.of(s.course(), lang)));
 	}
 
 	/**

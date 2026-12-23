@@ -44,6 +44,10 @@ public enum Flag {
 	/** "AWS lab": AWS CLI / Terraform tasks graded on aws-emulator; lab 1 free, the rest Pro (checked inside). */
 	AWS_LABS("aws_labs", "awsLabs", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
 
+	/** Courses (the e-wallet course): landing page, reader and purchase; the outline is public once launched. */
+	COURSE("course", "course", Audience.EVERYONE, null, false,
+			EnumSet.of(Audience.OFF, Audience.OWNER, Audience.STAFF, Audience.EVERYONE)),
+
 	/**
 	 * Pro Max plans. Two states only: STAFF (staff with the Pro bypass preview it, nobody can buy it) and EVERYONE (on
 	 * sale; the first launch opens the launch offer).
