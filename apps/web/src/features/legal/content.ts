@@ -15,7 +15,7 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 22/12/2026", en: "Updated: 22 December 2026" };
+const UPDATED = { vi: "Cập nhật: 23/12/2026", en: "Updated: 23 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
@@ -91,7 +91,7 @@ Cloudflare, nơi mọi lượt truy cập đi qua, có thể đặt thêm cookie
 - **Thư về gói và đơn hàng:** yêu cầu Pro được duyệt hay bị từ chối, Pro được tặng hay bị thu hồi, Pro sắp hết hạn (7 ngày trước; khoảng 2 ngày với kỳ dưới 4 tuần), nhắc đơn chưa thanh toán và xác nhận đã nhận tiền. Khi bạn gửi yêu cầu Pro hay báo đã chuyển khoản, người vận hành nhận một thư kèm email của bạn.
 - **Thư nhắc học, tin mới và ưu đãi:** nếu email của bạn đã được xác nhận, SteelReed gửi cho bạn email nhắc học và nhắc lịch ôn, bài viết mới, tính năng mới và ưu đãi Pro, kể cả mã giảm giá. Bạn không cần bật mới nhận được các thư này. Riêng thư báo từng bài mới gửi khi mục đó đang bật ở trang [Tiến độ](/me/).
 - **Tắt bất cứ lúc nào:** mỗi thư nhắc học, tin mới và ưu đãi đều có link huỷ nhận bằng một cú bấm (theo chuẩn RFC 8058, huỷ được ngay trong ứng dụng email), hoặc tắt ở mục Email trên trang [Tiến độ](/me/). Sau khi bạn tắt, SteelReed không gửi các thư này nữa. Thư về tài khoản, gói và đơn hàng ở trên vẫn được gửi.
-- Thư đi qua dịch vụ gửi thư Resend, nên Resend xử lý địa chỉ email của bạn và nội dung thư. Bản sao mỗi thư nằm trong hàng đợi gửi 40 ngày rồi bị xoá.
+- Thư đi qua dịch vụ gửi thư Amazon SES (máy chủ ở Singapore) hoặc Resend. Bên gửi xử lý địa chỉ email của bạn và nội dung thư, và giữ danh sách địa chỉ không nhận được thư hoặc đã báo spam để không gửi lại. Bản sao mỗi thư nằm trong hàng đợi gửi 40 ngày rồi bị xoá.
 
 ## Đóng góp
 
@@ -118,7 +118,7 @@ Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, 
 - Site chạy trên nhiều máy chủ: một máy chạy web và API, cơ sở dữ liệu PostgreSQL ở máy riêng. Code bạn nộp được chạy trên máy khác, trong môi trường cách ly không có mạng. Một máy nữa chạy Redis, chỉ giữ dữ liệu tạm như bộ đếm chống lạm dụng và trận đấu đang diễn ra. Mọi lượt truy cập web đi qua Cloudflare Tunnel.
 - **Cloudflare** đứng trước site (CDN, chống tấn công), nên xử lý địa chỉ IP và thông tin của mọi lượt truy cập theo chính sách của Cloudflare.
 - **Google** và **GitHub** xử lý việc đăng nhập bằng tài khoản của họ. Ảnh đại diện của bạn được tải thẳng từ máy chủ của bên đó.
-- **Resend** gửi email của site (mục Email ở trên).
+- **Amazon SES** và **Resend** gửi email của site (mục Email ở trên).
 - **SePay** báo cho site khi có tiền chuyển vào tài khoản nhận thanh toán (mục [Pro](#pro) ở trên).
 - **Anthropic** (Claude): khi bạn dùng Phỏng vấn với AI chấm, câu hỏi, đáp án của SteelReed và câu trả lời bạn gõ được gửi tới API của Anthropic để chấm. Site không gửi tên, email hay mã tài khoản của bạn. Câu trả lời và kết quả chấm được lưu trong lịch sử của bạn; bạn tự xoá được từng lượt ở trang Phỏng vấn với AI chấm (xoá tài khoản cũng xoá hết).
 - **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày để quản trị viên xem mẫu ẩn danh nhằm cải thiện chất lượng, rồi tự xoá (xoá tài khoản cũng xoá ngay).
@@ -232,7 +232,7 @@ Cloudflare, which every request passes through, may set its own technical cookie
 - **Plan and order emails:** your Pro request approved or rejected, Pro gifted or revoked, Pro expiring (7 days before; about 2 days for periods under 4 weeks), a reminder of an unpaid order and payment confirmed. When you request Pro or mark an order as paid, the operator gets an email with your address.
 - **Study reminders, news and offers:** if your email address is verified, SteelReed emails you study and review reminders, new posts, new features and Pro offers, discount codes included. You do not have to turn these on to receive them. Only the email announcing a single new post depends on its own switch on the [Progress](/en/me/) page.
 - **Turn them off any time:** every study, news and offer email has a one-click unsubscribe link (RFC 8058, so it works from your mail app), or turn them off under Email on the [Progress](/en/me/) page. After you turn them off, SteelReed sends no more of them. The account, plan and order emails above are still sent.
-- Mail goes out through the email service Resend, so Resend processes your email address and the content of the email. A copy of each email stays in the send queue for 40 days, then is deleted.
+- Mail goes out through the email services Amazon SES (servers in Singapore) or Resend. The sending service processes your email address and the content of the email, and keeps a list of addresses that bounced or reported spam so that they are not mailed again. A copy of each email stays in the send queue for 40 days, then is deleted.
 
 ## Contributions
 
@@ -259,7 +259,7 @@ For the [contributor program](/en/contribute/), the site also stores the topic, 
 - The site runs on several servers: one runs the web app and the API, and the PostgreSQL database has its own. Code you submit runs on another machine, in an isolated environment with no network. One more runs Redis, which holds only temporary data such as abuse counters and duels in progress. All web traffic goes through a Cloudflare Tunnel.
 - **Cloudflare** sits in front of the site (CDN, attack protection), so it processes the IP address and request details of every visit under Cloudflare's own policies.
 - **Google** and **GitHub** handle sign-in with their accounts. Your profile picture loads directly from their servers.
-- **Resend** sends the site's email (see Email above).
+- **Amazon SES** and **Resend** send the site's email (see Email above).
 - **SePay** tells the site when money arrives in the payment account (see [Pro](#pro) above).
 - **Anthropic** (Claude): when you use the AI-graded mock interview, the question, SteelReed's answer and the answer you type are sent to Anthropic's API for grading. The site sends no name, email or account ID. Your answers and their grading are kept in your history; you can delete each interview on the AI-graded mock interview page (deleting your account removes them all).
 - **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days so admins can review anonymous samples to improve quality, then deleted automatically (deleting your account deletes them at once).

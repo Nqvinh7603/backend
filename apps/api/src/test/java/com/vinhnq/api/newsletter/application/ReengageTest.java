@@ -26,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import com.vinhnq.api.mail.application.MailAutomations;
 import com.vinhnq.api.mail.domain.MailAutomation;
+import com.vinhnq.api.mail.domain.MarketingCap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
@@ -242,11 +243,11 @@ class ReengageTest extends IntegrationTestSupport {
 	@Test
 	void givenMemberAtTheMonthlyMarketingCap_whenRun_thenSkippedUntilNextMonth() {
 		AppUser capped = inactiveMember("vi");
-		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'newsletter'), (?, 'newsletter')",
-				capped.id(), capped.id());
+		jdbc.update("insert into marketing_send (user_id, kind) select ?, 'newsletter' from generate_series(1, ?)",
+				capped.id(), MarketingCap.PER_MONTH);
 		AppUser lastMonth = inactiveMember("vi");
-		jdbc.update("insert into marketing_send (user_id, kind, queued_at) values (?, 'newsletter', now() - interval "
-				+ "'40 days'), (?, 'newsletter', now() - interval '40 days')", lastMonth.id(), lastMonth.id());
+		jdbc.update("insert into marketing_send (user_id, kind, queued_at) select ?, 'newsletter', now() - interval "
+				+ "'40 days' from generate_series(1, ?)", lastMonth.id(), MarketingCap.PER_MONTH);
 
 		reengage.run(now);
 

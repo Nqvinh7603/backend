@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.shared.domain.VnDay;
 import com.vinhnq.api.user.domain.AppUser;
 import java.sql.Timestamp;
@@ -146,9 +147,8 @@ class MailFrequencyTest extends IntegrationTestSupport {
 	void givenTheMonthlyOfferCapIsReached_whenAnOfferIsRefused_thenTheDayStaysFreeForStudyMail() {
 		AppUser member = existingUser();
 		Instant month = Instant.parse("2027-03-15T03:00:00Z");
-		jdbc.update("insert into marketing_send (user_id, kind, queued_at) values (?, 'offer', ?), (?, 'offer', ?)",
-				member.id(), Timestamp.from(month.minus(Duration.ofDays(2))), member.id(),
-				Timestamp.from(month.minus(Duration.ofDays(1))));
+		jdbc.update("insert into marketing_send (user_id, kind, queued_at) select ?, 'offer', ? from generate_series(1, ?)",
+				member.id(), Timestamp.from(month.minus(Duration.ofDays(2))), MarketingCap.PER_MONTH);
 
 		Boolean queued = tx.execute(s -> mail.enqueueMarketing(member.id(), MailKinds.PRO_EXPIRY_OFFER, null, month,
 				message(member, MailKinds.PRO_EXPIRY_OFFER)));

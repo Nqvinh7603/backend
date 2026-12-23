@@ -6,7 +6,7 @@ type AutomationText = { name: string; when: string };
 const vi = {
   quota: {
     title: "Hạn mức gửi",
-    provider: "Resend miễn phí, tính cả email giao dịch lẫn tiếp thị",
+    provider: "Hạn mức của dịch vụ gửi thư, tính cả email giao dịch lẫn tiếp thị",
     today: "Hôm nay",
     month: "Tháng này",
     bulk: "Gửi hàng loạt, 24 giờ qua",
@@ -19,7 +19,7 @@ const vi = {
     noPending: "Không có email nào đang chờ",
     whenFull: "Khi chạm giới hạn",
     whenFullBody: (cap: number) =>
-      `Gửi hàng loạt dừng ở ${cap} email trong 24 giờ. Một phần chỗ luôn dành cho thư học (3 câu hôm nay, nhắc ôn); chiến dịch chờ sang ngày sau khi hết chỗ. Mỗi người nhận tối đa một thư học hoặc tiếp thị mỗi ngày. Email giao dịch (xác nhận email, đặt lại mật khẩu, thanh toán, Pro) luôn gửi trước. Vượt hạn mức của Resend thì Resend từ chối; email được thử lại sau, tối đa 8 lần.`,
+      `Gửi hàng loạt dừng ở ${cap} email trong 24 giờ. Một phần chỗ luôn dành cho thư học (3 câu hôm nay, nhắc ôn); chiến dịch chờ sang ngày sau khi hết chỗ. Mỗi người nhận tối đa một thư học hoặc tiếp thị mỗi ngày. Email giao dịch (xác nhận email, đặt lại mật khẩu, thanh toán, Pro) luôn gửi trước. Vượt hạn mức thì dịch vụ gửi thư từ chối; email được thử lại sau, tối đa 8 lần.`,
   },
   automations: {
     title: "Email tự động",
@@ -161,7 +161,7 @@ type EmailStrings = typeof vi;
 const en: EmailStrings = {
   quota: {
     title: "Sending limits",
-    provider: "Resend free tier, transactional and marketing mail together",
+    provider: "The mail service's limits, transactional and marketing mail together",
     today: "Today",
     month: "This month",
     bulk: "Bulk mail, last 24 hours",
@@ -174,7 +174,7 @@ const en: EmailStrings = {
     noPending: "Nothing waiting to send",
     whenFull: "When a limit is reached",
     whenFullBody: (cap) =>
-      `Bulk mail stops at ${cap} emails in 24 hours. Part of the room is always kept for study mail (3 questions today, review reminders); campaigns wait for the next day when their share is used. A member gets at most one study or marketing email a day. Transactional mail (email confirmation, password reset, payments, Pro) always goes first. Past Resend's own limit Resend refuses the mail; it is retried later, up to 8 times.`,
+      `Bulk mail stops at ${cap} emails in 24 hours. Part of the room is always kept for study mail (3 questions today, review reminders); campaigns wait for the next day when their share is used. A member gets at most one study or marketing email a day. Transactional mail (email confirmation, password reset, payments, Pro) always goes first. Past its limit the mail service refuses the mail; it is retried later, up to 8 times.`,
   },
   automations: {
     title: "Automated emails",

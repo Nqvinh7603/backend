@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     optIn: "Nhận email khi có bài mới",
-    optInHint: "Tối đa vài thư mỗi tháng. Hủy bất cứ lúc nào bằng một cú bấm trong thư.",
+    optInHint: "Huỷ bất cứ lúc nào bằng một cú bấm trong thư.",
     notice: {
       on: "SteelReed gửi email nhắc ôn và ưu đãi. Tắt lúc nào cũng được.",
       turnOff: "Tắt email này",
@@ -14,7 +14,7 @@ const strings = {
     },
     marketing: {
       setting: "Email nhắc ôn và ưu đãi",
-      settingHint: "Nhắc khi có câu đến hạn, gợi ý học và ưu đãi Pro. Tối đa 1 email mỗi ngày, ưu đãi tối đa 2 email mỗi tháng, thêm thư khi ra mắt tính năng mới.",
+      settingHint: "Nhắc khi có câu đến hạn, gợi ý học, tính năng mới và ưu đãi Pro. Tắt lúc nào cũng được.",
       optedOut: "Bạn đã tắt. Email về tài khoản và thanh toán vẫn gửi.",
     },
     settings: {
@@ -38,7 +38,7 @@ const strings = {
   },
   en: {
     optIn: "Email me about new posts",
-    optInHint: "A few emails a month at most. Unsubscribe any time with one click in the email.",
+    optInHint: "Unsubscribe any time with one click in the email.",
     notice: {
       on: "SteelReed emails study reminders and offers. Turn them off any time.",
       turnOff: "Turn off these emails",
@@ -48,7 +48,7 @@ const strings = {
     },
     marketing: {
       setting: "Study reminders and offers",
-      settingHint: "A reminder when questions are due, study suggestions and Pro offers. At most 1 email a day and 2 offers a month, plus a note when something new launches.",
+      settingHint: "A reminder when questions are due, study suggestions, new features and Pro offers. Turn them off any time.",
       optedOut: "You turned these off. Account and payment emails still arrive.",
     },
     settings: {

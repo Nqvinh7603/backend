@@ -11,6 +11,7 @@ import com.vinhnq.api.FakeMailConfiguration;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.MarketingCap;
 import com.vinhnq.api.newsletter.domain.CampaignAudience;
 import com.vinhnq.api.newsletter.domain.CampaignContent;
 import com.vinhnq.api.newsletter.domain.CampaignStatus;
@@ -166,8 +167,8 @@ class CampaignTest extends IntegrationTestSupport {
 	void givenMemberAtTheMonthlyMarketingCap_whenAnnouncementIsSent_thenTheyStillGetIt_andItDoesNotUseTheCap() {
 		AppUser fresh = consented("vi");
 		AppUser capped = consented("vi");
-		jdbc.update("insert into marketing_send (user_id, kind) values (?, 'newsletter'), (?, 'offer')", capped.id(),
-				capped.id());
+		jdbc.update("insert into marketing_send (user_id, kind) select ?, 'offer' from generate_series(1, ?)",
+				capped.id(), MarketingCap.PER_MONTH);
 		MailCampaign draft = campaigns.create(owner, CampaignType.ANNOUNCEMENT, "Ra mắt", announcement(),
 				CampaignAudience.EVERYONE);
 
@@ -179,7 +180,7 @@ class CampaignTest extends IntegrationTestSupport {
 		deliverMail();
 		assertThat(mailbox.sentTo(fresh.email())).hasSize(1);
 		assertThat(mailbox.sentTo(capped.email())).hasSize(1);
-		// The announcement did not use a slot: the fresh member can still get two offers this month, the capped one none.
+		// The announcement did not use a slot: the fresh member can still get offers this month, the capped one none.
 		MailCampaign.AudienceCount offers = campaigns.count(CampaignType.OFFER, CampaignAudience.EVERYONE);
 		assertThat(offers.overCap()).isEqualTo(1);
 	}
