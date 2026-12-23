@@ -79,11 +79,13 @@ class VietQrPayloadTest {
 	}
 
 	@Test
-	void givenProfileUrls_thenOnlyLinkedInOrGitHub() {
+	void givenProfileUrls_thenRequiredAndOnlyLinkedInOrGitHub() {
 		assertThat(ProRules.profileUrl("https://github.com/nam")).isEqualTo("https://github.com/nam");
 		assertThat(ProRules.profileUrl("https://www.linkedin.com/in/nam")).isNotNull();
-		assertThat(ProRules.profileUrl("  ")).isNull();
+		assertThat(ProRules.profileUrl("https://vn.linkedin.com/in/nam")).isEqualTo("https://vn.linkedin.com/in/nam");
+		assertThatThrownBy(() -> ProRules.profileUrl("  ")).hasMessageContaining("required");
 		assertThatThrownBy(() -> ProRules.profileUrl("https://evil.com/github.com")).hasMessageContaining("LinkedIn");
+		assertThatThrownBy(() -> ProRules.profileUrl("https://evil-linkedin.com/in/nam")).hasMessageContaining("LinkedIn");
 		assertThatThrownBy(() -> ProRules.profileUrl("javascript:alert(1)")).hasMessageContaining("LinkedIn");
 	}
 
