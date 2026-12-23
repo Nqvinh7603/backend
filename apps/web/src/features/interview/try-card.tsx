@@ -59,7 +59,7 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
   };
 
   return (
-    <section aria-label={text.label} data-nb-book={isDone ? "all" : coverOfGroup(question.group)} className="try">
+    <section aria-label={text.label} data-nb-book={isDone ? "java-core" : coverOfGroup(question.group)} className="try">
       <div className="try-steps" role="img" aria-label={strings.quiz.score(right, picks.length)}>
         {questions.map((item, at) => (
           <span key={item.id} data-state={picks[at] === undefined ? (at === index ? "now" : "later") : picks[at] === item.quiz.answer ? "right" : "wrong"} />

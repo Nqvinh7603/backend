@@ -14,7 +14,7 @@ import "./level-dial.css";
 const SECTORS: { level: TestLevel; from: number; to: number; cover: CoverId }[] = [
   { level: "junior", from: 0, to: MIDDLE_MIN_SCORE, cover: "database" },
   { level: "middle", from: MIDDLE_MIN_SCORE, to: SENIOR_MIN_SCORE, cover: "java-concurrency" },
-  { level: "senior", from: SENIOR_MIN_SCORE, to: 100, cover: "java-core" },
+  { level: "senior", from: SENIOR_MIN_SCORE, to: 100, cover: "all" },
 ];
 const OUTER = 280;
 const INNER = 132;

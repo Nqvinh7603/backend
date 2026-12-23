@@ -70,7 +70,7 @@ function RewardCard({ locale, reward }: { locale: Locale; reward: Reward }) {
     );
   }
   return (
-    <div className="reward" data-nb-book="java-core">
+    <div className="reward" data-nb-book="all">
       {/* Số cũ trôi lên, số mới tới từ dưới. Trình đọc màn hình chỉ nghe số mới. */}
       <span className="reward-roll">
         <span className="reward-old" aria-hidden="true">

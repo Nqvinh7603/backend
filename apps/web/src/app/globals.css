@@ -230,8 +230,8 @@
   --band-panel: #0a1230;
   --kind-code: #1d4ed8;
   --kind-review: #0f766e;
-  --kind-incident: #be123c;
-  --kind-aws: #b53d0b;
+  --kind-incident: #b45309;
+  --kind-aws: #0369a1;
   --kind-project: #4338ca;
   --pro-ink: #8a5a00;
   /* Trong trang không có bóng: khối tách bằng kẻ tóc. Bóng chỉ cho lớp nổi (popover, modal). */
@@ -303,8 +303,8 @@
   --band-panel: #080e24;
   --kind-code: #60a5fa;
   --kind-review: #2dd4bf;
-  --kind-incident: #fb7185;
-  --kind-aws: #fb923c;
+  --kind-incident: #f5b866;
+  --kind-aws: #7dd3fc;
   --kind-project: #a5b4fc;
   --pro-ink: #facc15;
   --elevation-card: none;
