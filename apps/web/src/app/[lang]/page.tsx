@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { todayStrings } from "@/features/home/strings";
+import { Stage } from "@/features/home/stage/stage";
 import { HomeHeroActions } from "@/features/home/home-start";
 import { MemberHome } from "@/features/home/member-home";
 import { getTodayCatalog } from "@/features/home/server/today-catalog";
-import { BreakIt } from "@/features/home/break-it";
 import { packSlugs } from "@/features/home/coverage";
 import { GradePitch, MoreWays, SectionHead, TopicIndex } from "@/features/home/home-sections";
 import { getHeroQuestions } from "@/features/home/server/hero-questions";
@@ -45,27 +45,24 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
 
   return (
     <>
+    {/* Thành viên và khách: cả hai có sẵn trong HTML, CSS ẩn một phần trước khi vẽ theo lần /api/me gần nhất
+        (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
     <div className="hide-for-guests">
       <MemberHome locale={lang} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
     </div>
     <div className="guest-only">
+      <Stage locale={lang} questions={heroQuestions}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="text-desc text-muted-foreground tabular-nums">{text.eyebrow(questionTotal)}</p>
+          {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số câu, không chiếm thêm hàng khi trống. */}
+          <StudyingNow locale={lang} />
+        </div>
+        <h1 className="mt-3 text-hero-sm text-balance text-foreground sm:text-display sm:font-semibold min-[85rem]:text-hero">{text.title}</h1>
+        <p className="stage-lead mt-4 max-w-lg text-lead text-pretty text-muted-foreground max-sm:hidden">{text.heroLead}</p>
+        <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
+      </Stage>
     <PageBody>
       <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
-      {/* Thành viên: một việc hôm nay (MemberHome). Khách: phần giới thiệu bên dưới. Cả hai có sẵn trong HTML, CSS ẩn một phần trước
-          khi vẽ theo lần /api/me gần nhất (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
-      <section className="guest-only">
-        <BreakIt locale={lang} questions={heroQuestions}>
-          {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số câu, không chiếm thêm hàng trên màn hẹp khi trống. */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <p className="text-desc text-muted-foreground tabular-nums">{text.eyebrow(questionTotal)}</p>
-            <StudyingNow locale={lang} />
-          </div>
-          <h1 className="mt-4 max-w-[38rem] text-hero-sm text-balance text-foreground sm:text-display sm:font-semibold min-[85rem]:text-hero">{text.title}</h1>
-          <p className="mt-5 max-w-lg text-lead text-pretty text-muted-foreground">{text.heroLead}</p>
-          <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
-        </BreakIt>
-      </section>
-      <div className="guest-only">
       <TopicIndex locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id), topics: group.topics }))} />
       <GradePitch locale={lang} />
       <MoreWays locale={lang} notebookFrom={notebookPrice} />
@@ -79,7 +76,6 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
           ))}
         </ul>
       </section>
-      </div>
     </PageBody>
     </div>
     </>

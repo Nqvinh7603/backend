@@ -288,8 +288,7 @@
 				<!--
 					Test classes are handed out to the JVMs (test.forks) as each one frees up. Every fork starts its own
 					Postgres (TestcontainersConfiguration) and every Spring context gets a fresh database there, so forks
-					never share rows. Default 2 for multi-core dev machines (106 s instead of 165 s); the 2-vCPU CI box is
-					CPU-bound and runs 1 (platform.yml).
+					never share rows. 2 is also faster on the 2-vCPU CI machines (227 s instead of 517 s, 22/12/2026).
 				-->
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>

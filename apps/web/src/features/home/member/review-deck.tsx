@@ -32,9 +32,13 @@ export function ReviewDeck({ locale, areas, items }: { locale: Locale; areas: To
   const ordered = [...items].sort((a, b) => sentBack.indexOf(a.key) - sentBack.indexOf(b.key));
   const top = ordered[0];
 
-  function focusTop(name: "front" | "back") {
-    // Mặt vừa lật tới chỉ nhận focus được sau khi nó hiện ra (90 ms, member.css).
-    window.setTimeout(() => root.current?.querySelector<HTMLElement>(`[data-pos="0"] [data-focus="${name}"]`)?.focus({ preventScroll: true }), 120);
+  // Mặt vừa lật tới chỉ nhận focus được sau khi nó hiện ra (90 ms, member.css), máy chậm thì lâu hơn: thử từng khung hình, tối đa một giây.
+  function focusTop(name: "front" | "back", tries = 60) {
+    requestAnimationFrame(() => {
+      const target = root.current?.querySelector<HTMLElement>(`[data-pos="0"] [data-focus="${name}"]`);
+      target?.focus({ preventScroll: true });
+      if (tries > 0 && root.current && document.activeElement !== target) focusTop(name, tries - 1);
+    });
   }
   function flip() {
     if (top?.type !== "question") return;

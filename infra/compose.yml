@@ -143,7 +143,9 @@ x-web: &web
     # Heap V8 nhỏ hơn hẳn trần container, để Node tự dọn rác trước khi chạm trần (02/12/2026: 256m không đủ, chạm trần thì
     # GC chạy liên tục, mọi trang treo, health check quá hạn).
     NODE_OPTIONS: --max-old-space-size=320
-  mem_limit: 448m
+  # Heap 320 MB cộng khoảng 200 MB ngoài heap. 448m thì chạm trần (23/12/2026: 3.929 lần trong 13 giờ, 177 MB bị đẩy ra swap),
+  # trang nào rơi vào phần đã swap thì mở chậm.
+  mem_limit: 640m
   healthcheck:
     test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ >/dev/null"]
     interval: 15s
