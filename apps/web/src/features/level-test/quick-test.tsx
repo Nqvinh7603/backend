@@ -9,7 +9,7 @@ import { Progress } from "@/components/ui/progress";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { isTypingTarget } from "@/features/interview/card-parts";
 import { optionOrder } from "@/features/interview/deck";
-import { QuizText } from "@/features/interview/quiz-screen";
+import { QuizText } from "@/features/interview/quiz-text";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { useHydrated } from "@/features/progress/use-progress";
 import { SHARE_REF } from "@/features/share/result-card";

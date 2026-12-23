@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { loadQuizzes, optionOrder, type Quiz } from "@/features/interview/deck";
-import { QuizText } from "@/features/interview/quiz-screen";
+import { QuizText } from "@/features/interview/quiz-text";
 import { questionCardId } from "@/features/progress/question-ids";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
