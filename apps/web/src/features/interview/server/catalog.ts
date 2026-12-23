@@ -215,6 +215,12 @@ export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, ...(question.max ? { max: true as const } : {}), topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
 }
 
+// Số câu miễn phí đang đăng: trang Phỏng vấn và trang giá cùng lấy ở đây. Tính cả trạng thái trong Postgres (câu ẩn trong tệp có thể
+// đang đăng trên prod), nên máy không có API đếm ít hơn prod.
+export function freeQuestionCount(deck: readonly Pick<QuestionCard, "id" | "access">[]) {
+  return new Set(deck.filter((card) => card.access === "free").map((card) => card.id)).size;
+}
+
 // Số câu Pro mở được: mọi câu đang đăng trừ câu chỉ có ở Pro Max (bảng mời Pro ở khung app).
 export async function proQuestionTotal(locale: Locale): Promise<number> {
   const deck = await getQuestionDeck(locale);

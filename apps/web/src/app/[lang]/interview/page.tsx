@@ -5,7 +5,7 @@ import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { HubLead } from "@/features/interview/hub-parts";
 import { InterviewTabs } from "@/features/interview/interview-header";
 import { questionTotal } from "@/features/interview/deck";
-import { getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
+import { freeQuestionCount, getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { TopicGrid, TopicGridView } from "@/features/interview/topic-grid";
 import { TryCard } from "@/features/interview/try-card";
@@ -28,7 +28,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   const [groups, deck, quickTest] = await Promise.all([getGroupSummaries(lang), getQuestionDeck(lang), getQuickTest(lang)]);
   const tryQuestions = await getTryQuestions(lang, quickTest?.map((question) => question.slug) ?? []);
   const total = questionTotal(deck);
-  const free = deck.filter((card) => card.access === "free").length;
+  const free = freeQuestionCount(deck);
   // Câu miễn phí đầu tiên theo thứ tự học, Junior trước.
   const rank = { junior: 0, mid: 1, senior: 2 } as const;
   const first = deck.filter((card) => card.access === "free").sort((a, b) => rank[a.level] - rank[b.level])[0];
