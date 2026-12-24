@@ -9,6 +9,7 @@ import { formatThousands, type ProCombo } from "@/features/pro/types";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { formatVnd } from "./catalog";
+import { useOwnsNotebook } from "./owned-badge";
 import { notebookStrings } from "./strings";
 
 // Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026) dưới lưới mục lục. Trang tĩnh: giá và phần tiết kiệm lấy từ
@@ -18,6 +19,8 @@ export function ProComboCard({ locale }: { locale: Locale }) {
   const text = notebookStrings(locale);
   const { user } = useCurrentUser();
   const [combo, setCombo] = useState<ProCombo | null>(null);
+  // Đọc được cả bộ nhờ quyền (chủ site, nhân sự) thì API vẫn trả combo: không mời mua thứ đang có.
+  const ownsAll = useOwnsNotebook("all");
   const userId = user?.id ?? null;
   useEffect(() => {
     let isLive = true;
@@ -28,7 +31,7 @@ export function ProComboCard({ locale }: { locale: Locale }) {
       isLive = false;
     };
   }, [locale, userId]);
-  if (!combo) return null;
+  if (!combo || ownsAll) return null;
   const checkout = `${localePath(locale, "/me/pro/")}?plan=${combo.code}`;
   const href = user ? checkout : `${localePath(locale, "/login/")}?next=${encodeURIComponent(checkout)}`;
   return (

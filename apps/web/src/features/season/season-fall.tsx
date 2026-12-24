@@ -7,7 +7,6 @@ import { stripLocale } from "@/features/shell/strip-locale";
 import { prefersReducedMotion } from "@/lib/motion";
 import { pieces, type Occasion, type Piece } from "@/lib/occasions";
 import { REPLAY_EVENT, useToday } from "@/lib/use-occasion";
-import { SantaSleigh } from "./santa-sleigh";
 import { SeasonShape } from "./season-shapes";
 import "./season.css";
 
@@ -33,7 +32,7 @@ function countPlay() {
   }
 }
 
-// Ngày lễ: vài chục mảnh (bông tuyết, cánh hoa, giấy màu, ngôi sao) rơi một lượt lúc trang tải xong rồi tự gỡ. Tự rơi tối đa 3
+// Ngày lễ: vài chục mảnh (bông tuyết, cánh hoa, giấy màu, ngôi sao) rơi một lượt sau chữ và thẻ của trang rồi tự gỡ. Tự rơi tối đa 3
 // lượt mỗi phiên (mỗi lần tải trang một lượt, chuyển trang trong app không rơi lại); bấm lời chào trên thanh đầu trang thì rơi
 // lại. Không hiện ở thanh toán, bài kiểm tra, phỏng vấn thử và admin (cùng danh sách với Otto); tắt khi người dùng chọn giảm
 // chuyển động; đứng yên khi tab bị ẩn.
@@ -90,13 +89,6 @@ export function SeasonFall() {
         if (done.current >= scene.pieces.length) setScene(null);
       }}
     >
-      {scene.occasion.flyby === "santa" && (
-        <span className="season-flyby">
-          <i>
-            <SantaSleigh />
-          </i>
-        </span>
-      )}
       {scene.pieces.map((piece, index) => (
         <span
           key={index}
