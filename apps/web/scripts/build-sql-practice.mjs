@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import matter from "gray-matter";
-import { compareResults } from "../src/features/sql-practice/compare.ts";
+import { compareResults, resultFingerprint } from "../src/features/sql-practice/compare.ts";
 import { runSql } from "../src/features/sql-practice/run-sql.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -24,6 +24,8 @@ const SAMPLE_ROWS = 5;
 
 const LANGS = ["vi", "en"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
+// Mỗi bài có vài câu SQL sai hay gặp kèm lý do; "@buggy" là câu của AI ở bài "Sửa SQL của AI".
+const MAX_WHY = 240;
 const STARTER = { vi: "-- Viết truy vấn của bạn ở đây\n", en: "-- Write your query here\n" };
 
 function fail(slug, message) {
@@ -51,6 +53,8 @@ export function readExercises(dir = SOURCE_DIR) {
     if (typeof data.solution !== "string" || !data.solution.trim()) fail(slug, "solution is missing");
     if (data.kind === "fix" && (typeof data.buggy !== "string" || !data.buggy.trim())) fail(slug, "a fix exercise needs the buggy SQL");
     if (data.kind === "write" && data.buggy) fail(slug, "only fix exercises have buggy SQL");
+    if (!Array.isArray(data.mistakes) || data.mistakes.length < 2) fail(slug, "needs at least 2 common mistakes (sql + why)");
+    if ((data.mistakes[0].sql === "@buggy") !== (data.kind === "fix")) fail(slug, "the first mistake of a fix exercise (and only there) is @buggy");
     return {
       slug,
       order: data.order,
@@ -66,6 +70,12 @@ export function readExercises(dir = SOURCE_DIR) {
       explain: localized(slug, data.explain, "explain"),
       solution: data.solution.trim() + "\n",
       buggy: data.kind === "fix" ? data.buggy.trim() + "\n" : null,
+      mistakes: data.mistakes.map((mistake, index) => {
+        if (typeof mistake.sql !== "string" || !mistake.sql.trim()) fail(slug, `mistakes[${index}].sql is missing`);
+        const why = localized(slug, mistake.why, `mistakes[${index}].why`);
+        for (const lang of LANGS) if (why[lang].length > MAX_WHY) fail(slug, `mistakes[${index}].why.${lang} is longer than ${MAX_WHY} characters`);
+        return { sql: mistake.sql === "@buggy" ? data.buggy.trim() : mistake.sql.trim(), why };
+      }),
     };
   });
   const orders = new Set(exercises.map((item) => item.order));
@@ -109,6 +119,22 @@ async function sampleRows(sandbox, schema) {
   return samples;
 }
 
+// Chạy từng câu sai: phải ra bảng đúng cột nhưng sai kết quả, và không câu nào ra cùng kết quả với câu khác (người học trúng
+// kết quả đó thì lý do phải rõ là của câu nào). Chỉ giữ dấu vân tay và lý do, không giữ câu SQL.
+async function describeMistakes(sandbox, exercise, mistakes, expected) {
+  const seen = new Map();
+  for (const [index, mistake] of mistakes.entries()) {
+    const outcome = await sandbox.run(mistake.sql);
+    if (!outcome.ok) fail(exercise.slug, `mistakes[${index}] does not run: ${outcome.error.message}`);
+    if (compareResults(expected, outcome.result, exercise.orderMatters).ok) fail(exercise.slug, `mistakes[${index}] gives the correct result`);
+    const fingerprint = resultFingerprint(expected, outcome.result, exercise.orderMatters);
+    if (!fingerprint) fail(exercise.slug, `mistakes[${index}] returns other columns than the task asks for`);
+    if (seen.has(fingerprint)) fail(exercise.slug, `mistakes[${index}] gives the same result as mistakes[${seen.get(fingerprint)}]`);
+    seen.set(fingerprint, index);
+  }
+  return [...seen].map(([fingerprint, index]) => ({ fingerprint, why: mistakes[index].why }));
+}
+
 async function describeSchema(sandbox, exercises) {
   const db = await sandbox.fresh();
   try {
@@ -146,8 +172,8 @@ export async function buildSqlPractice(dir = SOURCE_DIR, sandbox = undefined) {
       const buggy = await sandbox.run(exercise.buggy);
       if (buggy.ok && compareResults(outcome.result, buggy.result, exercise.orderMatters).ok) fail(exercise.slug, "the buggy SQL passes: it must not");
     }
-    const { buggy, ...rest } = exercise;
-    items.push({ ...rest, starter: buggy ? { vi: buggy, en: buggy } : STARTER, expected: outcome.result });
+    const { buggy, mistakes, ...rest } = exercise;
+    items.push({ ...rest, starter: buggy ? { vi: buggy, en: buggy } : STARTER, expected: outcome.result, mistakes: await describeMistakes(sandbox, exercise, mistakes, outcome.result) });
   }
   return { catalog: { schema, exercises: items }, seed: { sql: seed }, samples: await sampleRows(sandbox, schema) };
 }

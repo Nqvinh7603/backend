@@ -470,7 +470,37 @@
       "1"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "oeje3ri1ub",
+     "why": {
+      "vi": "Người dùng 37–40 chưa có ví nhưng ra 1 thay vì 0. `LEFT JOIN` vẫn trả cho mỗi người một dòng với các cột ví là NULL; `COUNT(*)`, hay đếm một cột của `users`, đều tính cả dòng đó.",
+      "en": "Users 37–40 have no wallet but show 1 instead of 0. `LEFT JOIN` still returns one row for each, with NULL wallet columns; `COUNT(*)`, or counting a `users` column, includes that row."
+     }
+    },
+    {
+     "fingerprint": "1htdg346ix4",
+     "why": {
+      "vi": "Thiếu người dùng 37–40, những người chưa có ví. Phép JOIN này chỉ giữ người có ít nhất một ví khớp: xem lại loại JOIN và bảng đứng bên trái.",
+      "en": "Users 37–40, who have no wallet, are missing. This join keeps only users with at least one matching wallet: check the join type and which table is on the left."
+     }
+    },
+    {
+     "fingerprint": "mnp2hsuik7",
+     "why": {
+      "vi": "Người dùng 37–40 ra NULL thay vì 0. Subquery đếm ví không có dòng nào cho họ nên `LEFT JOIN` điền NULL, và cột `wallet_count` trong `SELECT` giữ nguyên giá trị đó.",
+      "en": "Users 37–40 show NULL instead of 0. The subquery that counts wallets has no row for them, so `LEFT JOIN` fills in NULL, and `wallet_count` in `SELECT` passes it through."
+     }
+    },
+    {
+     "fingerprint": "4pwroploms",
+     "why": {
+      "vi": "9 người có hai ví (4, 8, 12, … 36) chỉ ra 1: ví USD của họ không được tính. Xem lại `ON` có đang so id của ví với id người dùng, hay `COUNT(DISTINCT …)` đang đếm người thay vì đếm ví.",
+      "en": "The 9 users with two wallets (4, 8, 12, … 36) show 1: their USD wallet is not counted. Check whether `ON` compares the wallet id with the user id, or `COUNT(DISTINCT …)` counts users, not wallets."
+     }
+    }
+   ]
   },
   {
    "slug": "deposits-left-join-trap",
@@ -687,7 +717,37 @@
       "118.00"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1h7qsiaogaf",
+     "why": {
+      "vi": "Thiếu 11 người chưa nạp thành công lần nào (22 và 31–40). Họ không có dòng `transactions` nào thoả điều kiện, nên lọc bảng này ở `WHERE`, hay dùng `INNER JOIN`, đều loại họ khỏi kết quả.",
+      "en": "The 11 users with no successful deposit (22 and 31–40) are missing. None of their `transactions` rows meets the conditions, so filtering that table in `WHERE`, or an inner join, drops them."
+     }
+    },
+    {
+     "fingerprint": "1v3w6obftq",
+     "why": {
+      "vi": "11 người chưa nạp thành công lần nào (22 và 31–40) ra NULL thay vì 0. Không có khoản nào để cộng thì `SUM` cho NULL, không phải 0: xem lại cột `total_deposit`.",
+      "en": "The 11 users with no successful deposit (22 and 31–40) show NULL instead of 0. With nothing to add up, `SUM` gives NULL, not 0: look at the `total_deposit` column."
+     }
+    },
+    {
+     "fingerprint": "8pqj31itcz",
+     "why": {
+      "vi": "11 người có tổng cao hơn thực tế, ví dụ người dùng 5 ra 566.00 thay vì 438.00. Các lần nạp `failed` và `pending` cũng được cộng, vì truy vấn mới lọc `type`, chưa lọc `status`.",
+      "en": "11 users have inflated totals, e.g. user 5 shows 566.00 instead of 438.00. `failed` and `pending` deposits are added too, because the query filters `type` but not `status`."
+     }
+    },
+    {
+     "fingerprint": "xx5a1towou",
+     "why": {
+      "vi": "Chỉ thiếu người dùng 22: có giao dịch, nhưng không lần nạp nào thành công. Cả hai vế của `OR … IS NULL` đều sai với người này, nên xem lại chỗ đặt điều kiện: `WHERE` hay `ON`.",
+      "en": "Only user 22 is missing: they have transactions, but no successful deposit. Both sides of `OR … IS NULL` are false for them, so check where the condition sits: `WHERE` or `ON`."
+     }
+    }
+   ]
   },
   {
    "slug": "categories-having",
@@ -755,7 +815,37 @@
       "3"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "d7iqhnvjtl",
+     "why": {
+      "vi": "Thừa dòng Laptops, còn Phones và Kitchen ra 4 thay vì 3. Sản phẩm ngừng bán vẫn được đếm; `COUNT(active)` cũng không bỏ chúng, vì `false` không phải NULL.",
+      "en": "Laptops is extra, and Phones and Kitchen show 4 instead of 3. Inactive products are still counted; `COUNT(active)` does not skip them either, because `false` is not NULL."
+     }
+    },
+    {
+     "fingerprint": "1mosb46xslm",
+     "why": {
+      "vi": "Chỉ còn Accessories, thiếu Kitchen, Phones và Books, mỗi danh mục có đúng 3 sản phẩm đang bán. \"Ít nhất 3\" tính cả 3: xem lại phép so sánh ở `HAVING`.",
+      "en": "Only Accessories is left; Kitchen, Phones and Books, with exactly 3 active products each, are missing. \"At least 3\" includes 3: check the comparison in `HAVING`."
+     }
+    },
+    {
+     "fingerprint": "1fahp4nt60o",
+     "why": {
+      "vi": "Đúng bốn danh mục, nhưng Phones và Kitchen ra 4 thay vì 3. Điều kiện `active` mới áp dụng ở `HAVING`, còn `product_count` vẫn đếm cả sản phẩm ngừng bán.",
+      "en": "The four categories are right, but Phones and Kitchen show 4 instead of 3. The `active` condition applies only in `HAVING`, while `product_count` still counts inactive products."
+     }
+    },
+    {
+     "fingerprint": "1stugielpie",
+     "why": {
+      "vi": "Thừa dòng Laptops với `product_count` là 2. `HAVING` thấy đủ 3 sản phẩm vì tính cả Chromebook đã ngừng bán: hai phép đếm đang dùng hai điều kiện khác nhau.",
+      "en": "Laptops is extra, with a `product_count` of 2. `HAVING` sees 3 products because it includes the inactive Chromebook: the two counts use different conditions."
+     }
+    }
+   ]
   },
   {
    "slug": "never-referred-not-in-null",
@@ -902,7 +992,30 @@
       "binh.tran@example.com"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "li5lq7a5rn",
+     "why": {
+      "vi": "Ra 0 dòng. Hay gặp nhất: subquery `SELECT referred_by` trả về cả NULL, nên `id NOT IN (…)` chỉ có thể là FALSE hoặc UNKNOWN. Xem lại các dòng NULL bên trong subquery.",
+      "en": "0 rows. The usual cause: the subquery `SELECT referred_by` also returns NULLs, so `id NOT IN (…)` can only be FALSE or UNKNOWN. Look at the NULL rows inside the subquery."
+     }
+    },
+    {
+     "fingerprint": "9pyasppqje",
+     "why": {
+      "vi": "Đây là 16 người không được ai giới thiệu, nên có cả người dùng 1, người đã giới thiệu 2, 3 và 19. `referred_by` của một dòng cho biết ai giới thiệu người đó, không phải họ đã giới thiệu ai.",
+      "en": "These are the 16 users nobody referred, so user 1 is listed despite having referred 2, 3 and 19. A row's `referred_by` says who referred that user, not whom they referred."
+     }
+    },
+    {
+     "fingerprint": "143yb8zey05",
+     "why": {
+      "vi": "Ra đủ 40 người, kể cả 16 người đã giới thiệu người khác: điều kiện không hề xét tới dòng ở truy vấn ngoài. Trong subquery, `id` không kèm alias là `id` của bảng bên trong.",
+      "en": "All 40 users come back, including the 16 who referred someone: the condition never looks at the outer row. Inside the subquery, `id` without an alias is the inner table's `id`."
+     }
+    }
+   ]
   },
   {
    "slug": "ordered-products-exists",
@@ -976,7 +1089,30 @@
       "Power bank"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1nhvlx59w98",
+     "why": {
+      "vi": "Power bank hiện hai lần vì có trong hai đơn khớp điều kiện (33 và 53). `JOIN` trả một dòng cho mỗi dòng hàng, còn đề chỉ hỏi sản phẩm đã từng được mua hay chưa.",
+      "en": "Power bank appears twice because it is in two matching orders (33 and 53). `JOIN` returns one row per order line, while the task only asks whether the product was ever bought."
+     }
+    },
+    {
+     "fingerprint": "1fota31w8xr",
+     "why": {
+      "vi": "Thừa iPhone 16 và Phone case. Khách Singapore có đặt hai món này, nhưng chỉ ở đơn 21 (`pending`) và đơn 72 (`cancelled`): truy vấn chưa xét `status` của đơn.",
+      "en": "iPhone 16 and Phone case are extra. Customers in Singapore did order them, but only in order 21 (`pending`) and order 72 (`cancelled`): the query does not check the order's `status`."
+     }
+    },
+    {
+     "fingerprint": "coa29e77qr",
+     "why": {
+      "vi": "Ra cả 25 sản phẩm. Subquery không nối với dòng ngoài thì `EXISTS` đúng cho mọi sản phẩm; thiếu điều kiện `country` cũng vậy, vì sản phẩm nào cũng đã có người mua.",
+      "en": "All 25 products come back. If the subquery is not tied to the outer row, `EXISTS` is true for every product; the same happens without a `country` filter, since each one was bought by someone."
+     }
+    }
+   ]
   },
   {
    "slug": "top-2-products-per-category",
@@ -1114,7 +1250,37 @@
       "2"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "3z8xtg22i4",
+     "why": {
+      "vi": "iPhone 16 và Power bank ra hạng 1 thay vì 2. `RANK()` cho các sản phẩm cùng giá chung một hạng, còn đề tách chúng theo `id`: xem lại hàm xếp hạng và `ORDER BY` trong `OVER`.",
+      "en": "iPhone 16 and Power bank get rank 1 instead of 2. `RANK()` gives equal prices the same rank, while the task separates them by `id`: check the ranking function and the `ORDER BY` in `OVER`."
+     }
+    },
+    {
+     "fingerprint": "1gs5ssshu17",
+     "why": {
+      "vi": "Có Earbuds và Chef knife dù cả hai đã ngừng bán; Chef knife còn chiếm chỗ của Coffee grinder ở Kitchen. Sản phẩm chưa được lọc theo `active` trước khi xếp hạng.",
+      "en": "Earbuds and Chef knife are listed although both are inactive, and Chef knife takes Coffee grinder's place in Kitchen. Products are not filtered by `active` before they are ranked."
+     }
+    },
+    {
+     "fingerprint": "1i063dykhjm",
+     "why": {
+      "vi": "Kitchen thiếu Coffee grinder: Chef knife đã ngừng bán vẫn chiếm hạng 2 rồi mới bị loại. Điều kiện `active` đang nằm ở truy vấn ngoài, sau bước xếp hạng.",
+      "en": "Kitchen is missing Coffee grinder: the inactive Chef knife still takes rank 2 and is removed only afterwards. The `active` condition sits in the outer query, after the ranking step."
+     }
+    },
+    {
+     "fingerprint": "1e2jeuh5vj",
+     "why": {
+      "vi": "Thừa Pixel 9 và Phone case, nên Phones và Accessories có 3 dòng. `DENSE_RANK()` cho hai sản phẩm cùng giá chung hạng 1 rồi đếm tiếp hạng 2, và `rank <= 2` giữ cả 3.",
+      "en": "Pixel 9 and Phone case are extra, so Phones and Accessories have 3 rows. `DENSE_RANK()` puts two equal prices at rank 1 and goes on to rank 2, and `rank <= 2` keeps all 3."
+     }
+    }
+   ]
   },
   {
    "slug": "running-balance",
@@ -1227,7 +1393,37 @@
       "503.50"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "29x457s08r2",
+     "why": {
+      "vi": "Giao dịch 50 ra số dư 353.50 thay vì 203.50. Nó cùng giờ với giao dịch 1050, và frame mặc định (`RANGE`) cộng các dòng cùng giờ một lượt: xem lại `ORDER BY` trong `OVER`.",
+      "en": "Transaction 50 shows a balance of 353.50 instead of 203.50. It has the same time as 1050, and the default frame (`RANGE`) adds rows with equal times together: check the `ORDER BY` in `OVER`."
+     }
+    },
+    {
+     "fingerprint": "228uoij8016",
+     "why": {
+      "vi": "Thừa hai giao dịch `failed` (3010 và 110) và số dư lệch theo: dòng 3011 ra -35.00 thay vì 55.00. `WHERE` mới lọc theo ví, chưa lọc `status`.",
+      "en": "Two `failed` transactions (3010 and 110) are extra and skew the balance: row 3011 shows -35.00 instead of 55.00. `WHERE` filters the wallet but not the `status`."
+     }
+    },
+    {
+     "fingerprint": "19ev2x1k6xs",
+     "why": {
+      "vi": "Dòng nào cũng ra 503.50, tức tổng cuối cùng của ví. `OVER` không có `ORDER BY` thì `SUM` tính trên cả partition, không cộng dồn từng dòng.",
+      "en": "Every row shows 503.50, the wallet's final total. Without an `ORDER BY` in `OVER`, `SUM` runs over the whole partition instead of adding up row by row."
+     }
+    },
+    {
+     "fingerprint": "23msp3w0u08",
+     "why": {
+      "vi": "Phí ở giao dịch 20 ra 1.50 thay vì -1.50, nên mọi số dư từ đó cao hơn 3.00. `fee` là tiền ra nhưng đang rơi vào nhánh dương của `CASE`.",
+      "en": "The fee in transaction 20 shows 1.50 instead of -1.50, so every balance from there on is 3.00 too high. `fee` is money out but lands in the positive branch of `CASE`."
+     }
+    }
+   ]
   },
   {
    "slug": "keyset-page-2",
@@ -1330,7 +1526,37 @@
       "paid"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1yqyolp57fm",
+     "why": {
+      "vi": "Mất đơn 64 và 63, trang bắt đầu từ đơn 62. Hai đơn này cùng `created_at` với dòng cuối trang 1, nên `created_at <` đã loại luôn chúng, dù có thêm `AND` với `id` hay không.",
+      "en": "Orders 64 and 63 are lost and the page starts at 62. They share `created_at` with the last row of page 1, so `created_at <` drops them too, with or without an extra `AND` on `id`."
+     }
+    },
+    {
+     "fingerprint": "2amy70tqrzn",
+     "why": {
+      "vi": "Đơn 65 lặp lại dù đã nằm ở trang 1, và đơn 53 bị đẩy ra ngoài. `<=` giữ luôn dòng cuối của trang 1, còn trang 2 phải bắt đầu ngay sau dòng đó.",
+      "en": "Order 65 appears again although it was on page 1, and order 53 is pushed out. `<=` keeps the last row of page 1, while page 2 must start right after it."
+     }
+    },
+    {
+     "fingerprint": "1jwtclwobtp",
+     "why": {
+      "vi": "Ra 9 đơn mới hơn đơn 65, đều đã nằm ở trang 1. Khi sắp `DESC`, các dòng tiếp theo nhỏ hơn dòng cuối trang 1: xem lại chiều so sánh ở `WHERE`.",
+      "en": "You get the 9 orders newer than order 65, all already on page 1. With a `DESC` sort, the rows that follow are smaller than the last row of page 1: check the direction of the comparison in `WHERE`."
+     }
+    },
+    {
+     "fingerprint": "bb1czs8ji6",
+     "why": {
+      "vi": "Dòng cuối là đơn 51 thay vì 53, và đơn 62 nằm sau 61, 60 dù ba đơn cùng giờ. `ORDER BY` chỉ có `created_at`, nên thứ tự giữa các đơn cùng giờ không xác định.",
+      "en": "The last row is order 51 instead of 53, and 62 comes after 61 and 60, although all three have the same time. `ORDER BY` has only `created_at`, so the order among equal times is undefined."
+     }
+    }
+   ]
   },
   {
    "slug": "fix-ai-order-count-fanout",
@@ -1554,7 +1780,30 @@
       "1107.00"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "18uluzyyeid",
+     "why": {
+      "vi": "28 người có số đơn bị thổi lên, ví dụ người dùng 1 ra 3 thay vì 1. `JOIN order_items` lặp mỗi đơn theo số dòng hàng, và `COUNT(o.id)` đếm cả các dòng lặp.",
+      "en": "28 users have an inflated count, e.g. user 1 shows 3 instead of 1. `JOIN order_items` repeats each order once per line item, and `COUNT(o.id)` counts the repeats."
+     }
+    },
+    {
+     "fingerprint": "1zvgo8h9wn8",
+     "why": {
+      "vi": "Ra 46 dòng thay vì 34: 12 người có hai đơn bị tách thành hai dòng. Có id của đơn trong `GROUP BY` thì mỗi nhóm là một đơn, không phải một người dùng.",
+      "en": "46 rows instead of 34: the 12 users with two orders are split into two rows. With the order id in `GROUP BY`, each group is an order, not a user."
+     }
+    },
+    {
+     "fingerprint": "1uepgt72z7f",
+     "why": {
+      "vi": "15 người bị đếm cả đơn không phải `paid`, ví dụ người dùng 5 ra 2 thay vì 1. Phép đếm riêng trên `orders` không thừa hưởng điều kiện `status` của truy vấn ngoài.",
+      "en": "15 users also get orders that are not `paid`, e.g. user 5 shows 2 instead of 1. A separate count on `orders` does not inherit the outer query's `status` condition."
+     }
+    }
+   ]
   },
   {
    "slug": "fix-ai-coupon-null",
@@ -1617,7 +1866,37 @@
       "41"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "274jiiimxcd",
+     "why": {
+      "vi": "Chỉ đếm được đơn dùng `FREESHIP`, nên `paid` ra 5 thay vì 41. So sánh với NULL, bằng `<>` hay `=`, đều ra UNKNOWN, và `WHERE` bỏ các đơn không có mã.",
+      "en": "Only `FREESHIP` orders are counted, so `paid` is 5 instead of 41. Comparing with NULL, by `<>` or `=`, gives UNKNOWN, and `WHERE` drops the orders with no coupon."
+     }
+    },
+    {
+     "fingerprint": "n7qen4f9sy",
+     "why": {
+      "vi": "`paid` ra 36 thay vì 41, vì các đơn dùng `FREESHIP` bị bỏ. `IS NULL` chỉ giữ đơn không có mã nào, còn đề cần mọi đơn không dùng `SALE10`.",
+      "en": "`paid` is 36 instead of 41, because `FREESHIP` orders are left out. `IS NULL` keeps only orders with no coupon at all, while the task wants every order without `SALE10`."
+     }
+    },
+    {
+     "fingerprint": "1231csy2ngh",
+     "why": {
+      "vi": "Thừa dòng `refunded` với 0 đơn, vì cả 7 đơn `refunded` đều dùng `SALE10`. Điều kiện đặt trong phép đếm vẫn giữ nhóm rỗng; lọc trước `GROUP BY` thì không còn nhóm đó.",
+      "en": "There is an extra `refunded` row with 0 orders, because all 7 `refunded` orders used `SALE10`. A condition inside the count keeps empty groups; filtering before `GROUP BY` does not."
+     }
+    },
+    {
+     "fingerprint": "li5lq7a5rn",
+     "why": {
+      "vi": "Ra 0 dòng vì `WHERE` không bao giờ đúng. Khi mã là NULL thì `<> 'SALE10'` ra UNKNOWN, nên nối nó với `IS NULL` bằng `AND` thì không dòng nào qua; so sánh `= NULL` cũng vậy.",
+      "en": "0 rows, because `WHERE` is never true. When the coupon is NULL, `<> 'SALE10'` is UNKNOWN, so joining it to `IS NULL` with `AND` lets no row through; comparing with `= NULL` does the same."
+     }
+    }
+   ]
   },
   {
    "slug": "idle-wallets-anti-join",
@@ -1725,7 +2004,37 @@
       "VND"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "zbnpgl0tq",
+     "why": {
+      "vi": "Thừa ví 13, ví có một giao dịch thành công lúc 10:00 ngày 30/11. Mốc cuối `'2026-11-30'`, kể cả trong `BETWEEN`, là 00:00 ngày 30, nên gần trọn ngày cuối tháng bị bỏ sót.",
+      "en": "Wallet 13 is extra: it has a successful transaction at 10:00 on 30 November. An end point of `'2026-11-30'`, also in `BETWEEN`, means 00:00 on the 30th, so almost the whole last day is missed."
+     }
+    },
+    {
+     "fingerprint": "li5lq7a5rn",
+     "why": {
+      "vi": "Ra 0 dòng dù có 10 ví không hoạt động. `LEFT JOIN` giữ mỗi ví đó bằng một dòng có `status` là NULL; `JOIN` thường hay điều kiện `status` ở `WHERE` làm mất dòng này, còn `COUNT(*)` đếm nó là 1.",
+      "en": "0 rows, although 10 wallets are idle. `LEFT JOIN` keeps each as one row where `status` is NULL; a plain `JOIN` or a `status` condition in `WHERE` loses that row, and `COUNT(*)` counts it as 1."
+     }
+    },
+    {
+     "fingerprint": "1habeeth9y0",
+     "why": {
+      "vi": "Ra 35 ví có giao dịch ngoài tháng 11 và thiếu cả 10 ví cần tìm. Đảo điều kiện tháng chỉ chọn ra các giao dịch khác, còn đề cần ví không có dòng nào khớp trong tháng 11.",
+      "en": "You get the 35 wallets with a transaction outside November and none of the 10 you need. Flipping the month filter only picks other transactions; the task needs wallets with no match in November."
+     }
+    },
+    {
+     "fingerprint": "1pak3vsp4z",
+     "why": {
+      "vi": "Đây là 12 ví có giao dịch `failed` hoặc `pending` trong tháng 11, mà ví nào cũng có cả giao dịch thành công. Có giao dịch không thành công khác với không có giao dịch thành công.",
+      "en": "These are 12 wallets with a `failed` or `pending` transaction in November, and each has a successful one too. Having an unsuccessful transaction is not the same as having no successful one."
+     }
+    }
+   ]
   },
   {
    "slug": "duplicate-transactions",
@@ -1800,7 +2109,37 @@
       "51"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "28ec4njsxg",
+     "why": {
+      "vi": "Thiếu id 1008: giao dịch 8 có hai bản trùng là 1008 và 2008. `GROUP BY` gom mỗi nhóm thành một dòng, nên `MAX(id)` chỉ lấy được một bản để xoá.",
+      "en": "Id 1008 is missing: transaction 8 has two extra copies, 1008 and 2008. `GROUP BY` collapses each group into one row, so `MAX(id)` finds only one copy to delete."
+     }
+    },
+    {
+     "fingerprint": "fca1a6nrts",
+     "why": {
+      "vi": "Thừa cặp 2008 và 1008. Nhóm này có ba bản (8, 1008, 2008), nên self-join ghép luôn hai bản cần xoá với nhau, trong khi `kept_id` phải là id nhỏ nhất của nhóm.",
+      "en": "The pair 2008 and 1008 is extra. That group has three copies (8, 1008, 2008), so the self-join also pairs the two copies to delete, while `kept_id` must be the group's smallest id."
+     }
+    },
+    {
+     "fingerprint": "25iug549u6x",
+     "why": {
+      "vi": "Thừa bốn dòng có `id` bằng `kept_id` (8, 22, 50, 51), chính là các bản cần giữ. Lọc theo số bản trong nhóm sẽ lấy cả nhóm, nên xoá theo danh sách này là mất luôn bản gốc.",
+      "en": "Four extra rows have `id` equal to `kept_id` (8, 22, 50, 51): the copies to keep. Filtering by group size selects the whole group, so deleting this list would lose the originals too."
+     }
+    },
+    {
+     "fingerprint": "1ngkvdxbjuv",
+     "why": {
+      "vi": "Thừa id 3007 và 3012, hai khoản phí 1.50 hợp lệ. Mỗi khoản giống một khoản phí trước đó của cùng ví nhưng khác giờ: xem lại các cột trong `PARTITION BY`.",
+      "en": "Ids 3007 and 3012 are extra: two legitimate fees of 1.50. Each looks like an earlier fee of the same wallet but has a different time: check the columns in `PARTITION BY`."
+     }
+    }
+   ]
   },
   {
    "slug": "duplicate-emails",
@@ -1863,7 +2202,37 @@
       "12,35,38"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "li5lq7a5rn",
+     "why": {
+      "vi": "Ra 0 dòng. Hay gặp nhất: `GROUP BY email` gom theo cột gốc, nơi `HOA.LE@example.com` và `hoa.le@example.com` là hai giá trị khác nhau. Đặt alias `email` trong `SELECT` cũng không đổi điều đó.",
+      "en": "0 rows. The usual cause: `GROUP BY email` uses the original column, where `HOA.LE@example.com` and `hoa.le@example.com` are different values. An alias named `email` in `SELECT` does not change that."
+     }
+    },
+    {
+     "fingerprint": "1whie6wm1mc",
+     "why": {
+      "vi": "`binh.tran@example.com` ra `31,7` thay vì `7,31`. Id đang được sắp như chuỗi, nơi `3` đứng trước `7`: xem lại kiểu dữ liệu dùng để sắp trong `string_agg`.",
+      "en": "`binh.tran@example.com` shows `31,7` instead of `7,31`. The ids are sorted as text, where `3` comes before `7`: check the type used for sorting inside `string_agg`."
+     }
+    },
+    {
+     "fingerprint": "1drihbq6kbk",
+     "why": {
+      "vi": "`hoa.le@example.com` ra 6 tài khoản thay vì 3, và id nào cũng lặp lại. Self-join ghép mỗi tài khoản với từng tài khoản trùng còn lại, nên 3 tài khoản thành 6 dòng trước khi đếm.",
+      "en": "`hoa.le@example.com` shows 6 accounts instead of 3, and every id is repeated. The self-join pairs each account with every other duplicate, so 3 accounts become 6 rows before counting."
+     }
+    },
+    {
+     "fingerprint": "1iz6x315ca9",
+     "why": {
+      "vi": "Đúng nhóm, nhưng cột `email` còn chữ hoa: `Binh.Tran@example.com` và `HOA.LE@example.com`. `MIN(email)` lấy một giá trị gốc trong nhóm, không phải giá trị đã dùng để gom.",
+      "en": "The groups are right, but `email` still has capitals: `Binh.Tran@example.com` and `HOA.LE@example.com`. `MIN(email)` picks one original value, not the value used for grouping."
+     }
+    }
+   ]
   },
   {
    "slug": "order-id-gaps",
@@ -1934,7 +2303,37 @@
       "71"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "x1nsds6ytu",
+     "why": {
+      "vi": "Khoảng đầu tiên ra 12–16 thay vì 13–15. Id 12 và 16 vẫn tồn tại, nằm hai bên khoảng hở, còn đề cần id đầu và id cuối bị thiếu: xem lại hai cột trong `SELECT`.",
+      "en": "The first gap shows 12–16 instead of 13–15. Ids 12 and 16 exist, on either side of the gap, while the task wants the first and last missing id: check the two columns in `SELECT`."
+     }
+    },
+    {
+     "fingerprint": "uub40okr79",
+     "why": {
+      "vi": "Ra 8 dòng, mỗi id thiếu một dòng, nên 13, 14 và 15 chưa gộp thành một khoảng. Truy vấn mới tìm ra từng id bị thiếu, chưa có bước gom các id liền nhau.",
+      "en": "8 rows, one per missing id, so 13, 14 and 15 are not merged into one gap. The query finds each missing id, but has no step that groups neighbouring ids."
+     }
+    },
+    {
+     "fingerprint": "1kn1pssrhky",
+     "why": {
+      "vi": "Thừa một dòng bắt đầu từ 76 với `gap_end` là NULL. Đơn 75 là đơn cuối nên không có id kế tiếp: đó là hết bảng, không phải khoảng hở, và `WHERE` chưa loại trường hợp này.",
+      "en": "There is an extra row starting at 76 with a NULL `gap_end`. Order 75 is the last one and has no next id: that is the end of the table, not a gap, and `WHERE` does not exclude it yet."
+     }
+    },
+    {
+     "fingerprint": "3i74ka6l8t",
+     "why": {
+      "vi": "Đây là các dãy id đang có (1–12, 16–26, …), không phải khoảng hở. Gom theo `id - ROW_NUMBER()` cho ra từng dãy id liền nhau; khoảng hở nằm giữa hai dãy kề nhau.",
+      "en": "These are the runs of ids that exist (1–12, 16–26, …), not the gaps. Grouping by `id - ROW_NUMBER()` finds runs of consecutive ids; a gap lies between two neighbouring runs."
+     }
+    }
+   ]
   },
   {
    "slug": "monthly-revenue-cte",
@@ -2008,7 +2407,37 @@
       "-6149.20"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "b4wzanph6y",
+     "why": {
+      "vi": "Tháng nào doanh thu cũng bị cao, ví dụ 2026-08 ra 33570.90 thay vì 17686.90. Đơn `pending`, `cancelled` và `refunded` cũng được cộng, vì truy vấn chưa lọc `status`.",
+      "en": "Revenue is too high in every month, e.g. 2026-08 shows 33570.90 instead of 17686.90. `pending`, `cancelled` and `refunded` orders are added too, because nothing filters `status`."
+     }
+    },
+    {
+     "fingerprint": "1tbl41l0w4e",
+     "why": {
+      "vi": "`change` là NULL ở 2026-11 thay vì 2026-08, tức mỗi tháng đang so với tháng sau nó. Xem lại `LAG` hay `LEAD`, và chiều `ORDER BY` trong `OVER`.",
+      "en": "`change` is NULL in 2026-11 instead of 2026-08, so each month is compared with the one after it. Check `LAG` versus `LEAD`, and the `ORDER BY` direction in `OVER`."
+     }
+    },
+    {
+     "fingerprint": "r2uojlsy1y",
+     "why": {
+      "vi": "`change` bị ngược dấu: 2026-09 ra -635.50 dù doanh thu tăng từ 17686.90 lên 18322.40. Phép trừ đang lấy tháng trước trừ tháng này.",
+      "en": "`change` has the wrong sign: 2026-09 shows -635.50 although revenue rose from 17686.90 to 18322.40. The subtraction takes the previous month minus the current one."
+     }
+    },
+    {
+     "fingerprint": "c978broehi",
+     "why": {
+      "vi": "`change` là NULL ở cả bốn tháng. `PARTITION BY month` tách mỗi tháng thành một partition chỉ có một dòng, nên `LAG` không có dòng trước để đọc.",
+      "en": "`change` is NULL in all four months. `PARTITION BY month` puts each month in a partition with a single row, so `LAG` has no previous row to read."
+     }
+    }
+   ]
   },
   {
    "slug": "active-day-streaks",
@@ -2091,7 +2520,37 @@
       "2"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1vi11621w2q",
+     "why": {
+      "vi": "Ví 12 ra chuỗi 20–23/11 dù không có giao dịch ngày 22. Hai giao dịch cùng ngày 21 chiếm hai số thứ tự, làm ngày 23 rơi vào cùng nhóm: xem lại bước lấy ngày trước khi đánh số.",
+      "en": "Wallet 12 gets a 20–23 November streak although it has nothing on the 22nd. Two transactions on the 21st take two row numbers, so the 23rd falls into the group: check the step before numbering."
+     }
+    },
+    {
+     "fingerprint": "1i200qqob6s",
+     "why": {
+      "vi": "Ví 21 ra một chuỗi 5 ngày (3–7/10) thay vì hai chuỗi 2 ngày. Ngày 5/10 chỉ có một giao dịch `failed`, không tính là hoạt động: bước lấy ngày chưa lọc `status`.",
+      "en": "Wallet 21 gets one 5-day streak (3–7 October) instead of two 2-day ones. On 5 October it has only a `failed` transaction, which does not count: the step that lists days does not filter `status`."
+     }
+    },
+    {
+     "fingerprint": "23si3og4827",
+     "why": {
+      "vi": "Chuỗi 5 ngày của ví 5 (10–14/11) bị tách thành bốn cặp 2 ngày. So mỗi ngày với ngày liền trước chỉ ra từng cặp; còn thiếu bước gom các ngày liên tiếp vào một nhóm.",
+      "en": "Wallet 5's 5-day streak (10–14 November) is split into four pairs of 2 days. Comparing each day with the previous one only finds pairs; a step that groups consecutive days is still missing."
+     }
+    },
+    {
+     "fingerprint": "21528o7zhpp",
+     "why": {
+      "vi": "Chuỗi nào cũng thiếu 1 ngày, ví dụ ví 5 (10–14/11) ra 4 thay vì 5. Ngày cuối trừ ngày đầu là khoảng cách giữa hai ngày, chưa tính ngày bắt đầu: xem lại cột `days`.",
+      "en": "Every streak is 1 day short, e.g. wallet 5 (10–14 November) shows 4 instead of 5. Last day minus first day is the distance between them and leaves out the starting day: check the `days` column."
+     }
+    }
+   ]
   },
   {
    "slug": "wallet-balance-drift",
@@ -2165,7 +2624,37 @@
       "10.00"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "j2rjqxwurr",
+     "why": {
+      "vi": "Thiếu ví 34, có số dư 10.00 nhưng không có giao dịch nào. Tổng của nó là NULL, mà `10.00 <> NULL` ra UNKNOWN nên `WHERE` bỏ dòng này; `INNER JOIN` cũng làm mất ví đó.",
+      "en": "Wallet 34 is missing: it holds 10.00 but has no transactions. Its sum is NULL, `10.00 <> NULL` is UNKNOWN and `WHERE` drops the row; an inner join loses this wallet too."
+     }
+    },
+    {
+     "fingerprint": "upyque708c",
+     "why": {
+      "vi": "Ra 23 ví thay vì 3, ví dụ ví 4 bị báo lệch 123.00 dù số dư đúng. `computed` đang cộng cả giao dịch `failed` và `pending`: xem lại điều kiện lọc giao dịch.",
+      "en": "23 wallets instead of 3, e.g. wallet 4 is reported off by 123.00 although its balance is right. `computed` also adds `failed` and `pending` transactions: check how transactions are filtered."
+     }
+    },
+    {
+     "fingerprint": "1zeh1xilqgk",
+     "why": {
+      "vi": "Ra 23 ví thay vì 3: mỗi khoản phí 1.50 làm ví lệch thêm 3.00. `fee` là tiền ra nhưng đang được cộng vào: xem lại danh sách `type` trong `CASE`.",
+      "en": "23 wallets instead of 3: every 1.50 fee shifts a wallet by another 3.00. `fee` is money out but is being added: check the list of `type` values in `CASE`."
+     }
+    },
+    {
+     "fingerprint": "k536kcnbjm",
+     "why": {
+      "vi": "Ví 34 đã có mặt, nhưng `computed` và `diff` là NULL thay vì 0 và 10.00. NULL mới được xử lý ở `WHERE`, còn hai cột trong `SELECT` vẫn dùng giá trị gốc.",
+      "en": "Wallet 34 is listed, but `computed` and `diff` are NULL instead of 0 and 10.00. The NULL is handled only in `WHERE`, while the two columns in `SELECT` still use the raw value."
+     }
+    }
+   ]
   },
   {
    "slug": "fix-ai-category-group-by",
@@ -2251,7 +2740,37 @@
       "683.00"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "fi269pm5in",
+     "why": {
+      "vi": "Ra 23 dòng thay vì 8: `GROUP BY` có `p.name` nên mỗi sản phẩm là một nhóm, riêng Accessories đã thành 5 dòng. `JOIN categories` còn bỏ mất sản phẩm không có danh mục.",
+      "en": "23 rows instead of 8: `p.name` in `GROUP BY` makes every product its own group, so Accessories alone takes 5 rows. `JOIN categories` also drops products with no category."
+     }
+    },
+    {
+     "fingerprint": "2fdiu6afq5q",
+     "why": {
+      "vi": "Thiếu dòng `Uncategorized` (683.00). Mystery box và Gift card 50 có `category_id` là NULL, không khớp danh mục nào, nên phép JOIN với `categories` đã loại chúng.",
+      "en": "The `Uncategorized` row (683.00) is missing. Mystery box and Gift card 50 have a NULL `category_id` and match no category, so the join to `categories` removes them."
+     }
+    },
+    {
+     "fingerprint": "1xsl5cj9gh7",
+     "why": {
+      "vi": "Dòng 683.00 có `category` là NULL thay vì `Uncategorized`. `LEFT JOIN` đã giữ các sản phẩm này, nhưng `c.name` của chúng là NULL: xem lại cột `category` trong `SELECT`.",
+      "en": "The 683.00 row has a NULL `category` instead of `Uncategorized`. `LEFT JOIN` keeps these products, but their `c.name` is NULL: look at the `category` column in `SELECT`."
+     }
+    },
+    {
+     "fingerprint": "bew7uf7k63",
+     "why": {
+      "vi": "Đã có `Uncategorized`, nhưng kết quả vẫn là 25 dòng, mỗi sản phẩm một dòng. `GROUP BY` quyết định mỗi dòng đại diện cho cái gì, và `p.name` vẫn còn trong đó.",
+      "en": "`Uncategorized` is there now, but you still get 25 rows, one per product. `GROUP BY` decides what each row stands for, and `p.name` is still in it."
+     }
+    }
+   ]
   },
   {
    "slug": "fix-ai-offset-page",
@@ -2354,7 +2873,37 @@
       "pending"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1luyf9mmt0h",
+     "why": {
+      "vi": "Đây là các đơn từ 41 trở xuống, tức trang 4: `OFFSET 30` bỏ qua 3 trang thay vì 2. Các đơn cùng giờ còn bị xáo trộn, vì `ORDER BY` chỉ có `created_at`.",
+      "en": "These are orders from 41 down, which is page 4: `OFFSET 30` skips 3 pages instead of 2. Orders with the same time are also shuffled, because `ORDER BY` has only `created_at`."
+     }
+    },
+    {
+     "fingerprint": "xz6za1xjw",
+     "why": {
+      "vi": "Đúng trang, nhưng đơn 53 của trang 2 lọt vào và đơn 51 bị mất. Đơn 51, 52, 53 cùng giờ, mà `ORDER BY` chỉ có `created_at` nên thứ tự giữa chúng không xác định.",
+      "en": "The page is right, but order 53 from page 2 slips in and order 51 is lost. Orders 51, 52 and 53 share a time, and `ORDER BY` has only `created_at`, so their order is undefined."
+     }
+    },
+    {
+     "fingerprint": "8fssku5oho",
+     "why": {
+      "vi": "Thứ tự đã đúng, nhưng đây là đơn 41 tới 32, tức trang 4. `OFFSET 30` bỏ qua 3 trang, trong khi chỉ có 2 trang đứng trước trang 3.",
+      "en": "The sort is right now, but these are orders 41 to 32, which is page 4. `OFFSET 30` skips 3 pages, while only 2 come before page 3."
+     }
+    },
+    {
+     "fingerprint": "4vapb2psqv",
+     "why": {
+      "vi": "Thiếu đơn 52 và thừa đơn 41: cả trang lệch 1 dòng. `OFFSET` là số dòng bỏ qua, không phải vị trí của dòng đầu tiên cần lấy.",
+      "en": "Order 52 is missing and order 41 is extra: the whole page is off by 1 row. `OFFSET` is the number of rows to skip, not the position of the first row to return."
+     }
+    }
+   ]
   },
   {
    "slug": "fix-ai-missing-country",
@@ -2412,7 +2961,37 @@
       "17.5"
      ]
     ]
-   }
+   },
+   "mistakes": [
+    {
+     "fingerprint": "zc2psmrl59",
+     "why": {
+      "vi": "`missing_country` ra 0 dù có 7 người chưa khai quốc gia. `COUNT(country)` bỏ qua NULL, nên đếm cột này trên các dòng NULL luôn được 0; so `country = NULL` cũng không khớp dòng nào.",
+      "en": "`missing_country` is 0 although 7 users have no country. `COUNT(country)` skips NULLs, so counting that column over NULL rows always gives 0; `country = NULL` matches nothing either."
+     }
+    },
+    {
+     "fingerprint": "1hqct0rm70c",
+     "why": {
+      "vi": "Tỉ lệ ra 17.0 thay vì 17.5. `700 / 40` là phép chia hai số nguyên, nên phần thập phân mất trước khi `ROUND` chạy: xem lại kiểu dữ liệu của hai số này.",
+      "en": "The percentage is 17.0 instead of 17.5. `700 / 40` divides two integers, so the decimals are gone before `ROUND` runs: check the types of the two numbers."
+     }
+    },
+    {
+     "fingerprint": "11w9bqekkb5",
+     "why": {
+      "vi": "`missing_country` đã đúng (7) nhưng `missing_pct` ra 0.0. Hoặc biểu thức phần trăm vẫn dùng `COUNT(country)`, hoặc `7 / 40` bị chia nguyên thành 0 trước khi nhân 100.",
+      "en": "`missing_country` is right (7) but `missing_pct` is 0.0. Either the percentage still uses `COUNT(country)`, or `7 / 40` becomes 0 by integer division before it is multiplied by 100."
+     }
+    },
+    {
+     "fingerprint": "2a1td2aywl5",
+     "why": {
+      "vi": "Cả 40 người bị tính là chưa khai quốc gia. `COUNT` đếm mọi giá trị khác NULL, kể cả 0 và `false`, nên các dòng rơi vào `ELSE 0` vẫn được đếm.",
+      "en": "All 40 users are counted as having no country. `COUNT` counts every value that is not NULL, including 0 and `false`, so rows that fall into `ELSE 0` are counted too."
+     }
+    }
+   ]
   }
  ]
 }

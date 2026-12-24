@@ -24,6 +24,7 @@ type Entry = {
   solution: string;
   starter: Localized;
   expected: ResultSet;
+  mistakes: { fingerprint: string; why: Localized }[];
 };
 
 const entries = catalog.exercises as Entry[];
@@ -43,7 +44,8 @@ export function getSqlExercise(locale: Locale, slug: string): SqlExerciseView | 
 
 export function getSqlCheck(locale: Locale, slug: string): SqlCheck | null {
   const entry = bySlug.get(slug);
-  return entry ? { expected: entry.expected, orderMatters: entry.orderMatters, hints: entry.hints.map((hint) => hint[locale]) } : null;
+  if (!entry) return null;
+  return { expected: entry.expected, orderMatters: entry.orderMatters, hints: entry.hints.map((hint) => hint[locale]), mistakes: entry.mistakes.map(({ fingerprint, why }) => ({ fingerprint, why: why[locale] })) };
 }
 
 export function getSqlSolution(locale: Locale, slug: string): SqlSolution | null {

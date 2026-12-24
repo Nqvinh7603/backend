@@ -4,6 +4,7 @@ import { Check, CircleAlert, LoaderCircle, Play, Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ReactNode } from "react";
 import type { Locale } from "@/lib/i18n";
+import { QuizText } from "@/features/interview/quiz-text";
 import { cn } from "@/lib/utils";
 import { workspaceStrings } from "./strings";
 import type { RunRecord } from "./workspace-state";
@@ -108,6 +109,18 @@ export function VerdictLine({ tone, title, detail }: { tone: "pass" | "fail" | "
         {title}
       </p>
       {detail && <p className="text-meta text-muted-foreground tabular-nums">{detail}</p>}
+    </div>
+  );
+}
+
+// Vì sao sai, ngay dưới phán quyết: bài SQL (sai kiểu gì) và test ẩn của bài Java (test đó thử gì). `code` trong backtick.
+export function WhyWrong({ title, why, className }: { title: string; why: string; className?: string }) {
+  return (
+    <div className={cn("rounded-lg border border-destructive px-3 py-2.5", className)} data-why-wrong>
+      <p className="text-meta font-semibold text-destructive">{title}</p>
+      <p className="mt-0.5 max-w-prose text-desc text-pretty wrap-anywhere text-foreground">
+        <QuizText text={why} />
+      </p>
     </div>
   );
 }

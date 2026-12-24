@@ -57,4 +57,42 @@ explain:
     Granularity của kết quả do `GROUP BY` quyết định, không phải do cột trong `SELECT`. Cột thừa trong `GROUP BY` lặng lẽ chia nhỏ nhóm mà không báo lỗi. Thêm vào đó, inner join với bảng lookup tuỳ chọn làm rơi dòng có foreign key NULL.
   en: |
     The grain of the result is set by `GROUP BY`, not by the `SELECT` list. An extra `GROUP BY` column silently splits groups without any error. On top of that, an inner join to an optional lookup table drops rows with a NULL foreign key.
+mistakes:
+  - sql: "@buggy"
+    why:
+      vi: "Ra 23 dòng thay vì 8: `GROUP BY` có `p.name` nên mỗi sản phẩm là một nhóm, riêng Accessories đã thành 5 dòng. `JOIN categories` còn bỏ mất sản phẩm không có danh mục."
+      en: "23 rows instead of 8: `p.name` in `GROUP BY` makes every product its own group, so Accessories alone takes 5 rows. `JOIN categories` also drops products with no category."
+  - sql: |
+      SELECT c.name AS category, SUM(i.quantity * i.unit_price) AS revenue
+      FROM order_items i
+      JOIN orders o ON o.id = i.order_id
+      JOIN products p ON p.id = i.product_id
+      JOIN categories c ON c.id = p.category_id
+      WHERE o.status = 'paid'
+      GROUP BY c.name;
+    why:
+      vi: "Thiếu dòng `Uncategorized` (683.00). Mystery box và Gift card 50 có `category_id` là NULL, không khớp danh mục nào, nên phép JOIN với `categories` đã loại chúng."
+      en: "The `Uncategorized` row (683.00) is missing. Mystery box and Gift card 50 have a NULL `category_id` and match no category, so the join to `categories` removes them."
+  - sql: |
+      SELECT c.name AS category, SUM(i.quantity * i.unit_price) AS revenue
+      FROM order_items i
+      JOIN orders o ON o.id = i.order_id
+      JOIN products p ON p.id = i.product_id
+      LEFT JOIN categories c ON c.id = p.category_id
+      WHERE o.status = 'paid'
+      GROUP BY c.name;
+    why:
+      vi: "Dòng 683.00 có `category` là NULL thay vì `Uncategorized`. `LEFT JOIN` đã giữ các sản phẩm này, nhưng `c.name` của chúng là NULL: xem lại cột `category` trong `SELECT`."
+      en: "The 683.00 row has a NULL `category` instead of `Uncategorized`. `LEFT JOIN` keeps these products, but their `c.name` is NULL: look at the `category` column in `SELECT`."
+  - sql: |
+      SELECT COALESCE(c.name, 'Uncategorized') AS category, SUM(i.quantity * i.unit_price) AS revenue
+      FROM order_items i
+      JOIN orders o ON o.id = i.order_id
+      JOIN products p ON p.id = i.product_id
+      LEFT JOIN categories c ON c.id = p.category_id
+      WHERE o.status = 'paid'
+      GROUP BY COALESCE(c.name, 'Uncategorized'), p.name;
+    why:
+      vi: "Đã có `Uncategorized`, nhưng kết quả vẫn là 25 dòng, mỗi sản phẩm một dòng. `GROUP BY` quyết định mỗi dòng đại diện cho cái gì, và `p.name` vẫn còn trong đó."
+      en: "`Uncategorized` is there now, but you still get 25 rows, one per product. `GROUP BY` decides what each row stands for, and `p.name` is still in it."
 ---
