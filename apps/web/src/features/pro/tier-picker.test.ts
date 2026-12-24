@@ -24,6 +24,23 @@ describe("tiers in the checkout picker", () => {
   });
 });
 
+describe("switching tier shows a live discount first", () => {
+  const off = (codes: Record<string, number>) => (plan: ProPlan) => codes[plan.code] ?? 0;
+  it("given Max 1 month is discounted, when a Pro 3 months viewer switches to Max, then Max 1 month is picked instead of Max 3 months", () => {
+    expect(planForTier(all, "MAX", "PRO_3M", null, off({ MAX_1M: 51 }))).toBe("MAX_1M");
+  });
+  it("given no Max plan is discounted, when switching to Max, then the same-length plan is picked as before", () => {
+    expect(planForTier(all, "MAX", "PRO_3M", null, off({ PRO_3M: 46 }))).toBe("MAX_3M");
+  });
+  it("given the viewer picked Max 12 months earlier, when coming back to Max during a discount, then their own pick wins", () => {
+    expect(planForTier(all, "MAX", "PRO_3M", "MAX_12M", off({ MAX_1M: 51 }))).toBe("MAX_12M");
+  });
+  it("given two discounted plans in a tier, then the deeper discount is picked", () => {
+    expect(planForTier(all, "PRO", "MAX_1M", null, off({ PRO_3M: 46, PRO_12M: 25 }))).toBe("PRO_3M");
+    expect(planForTier(all, "PRO", "MAX_1M", null, off({ PRO_3M: 20, PRO_12M: 25 }))).toBe("PRO_12M");
+  });
+});
+
 describe("switching tier keeps the selection sensible", () => {
   it("given Pro 3 months selected, when switching to Max, then Max 3 months is picked", () => {
     expect(planForTier(all, "MAX", "PRO_3M")).toBe("MAX_3M");
