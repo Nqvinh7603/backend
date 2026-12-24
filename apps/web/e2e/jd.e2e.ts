@@ -88,7 +88,7 @@ for (const [width, height] of WIDTHS) {
     await expect(section.getByRole("listitem").last()).toContainText(/\d+ trên \d+ tin/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     await section.getByRole("button", { name: /^Ra lịch ôn theo/ }).click();
-    await expect(page).toHaveURL(/k=java_sql_/);
+    await expect(page).toHaveURL(/k=java_sql-oracle_/);
     await expect(page.locator(".jd-total")).toContainText("câu nên ôn trong 7 ngày");
     await expect(page.locator(".jd-total")).toBeInViewport();
     await page.waitForTimeout(600);

@@ -8,6 +8,11 @@
 export type QuestionLevel = "junior" | "mid" | "senior";
 export type AnswerSections = { short: string; details: string; tips: string };
 
+// Tên câu hiện ra ở nhiều nơi chỉ nhận chữ thuần (tiêu đề trang, danh sách, kết quả tìm kiếm, thẻ chia sẻ): bỏ dấu backtick của Markdown.
+export function plainTitle(title: unknown): string {
+  return String(title).replaceAll("`", "");
+}
+
 const FENCE = /^(```|~~~)/;
 const NUMBERED = /^##\s+\d+[.)]\s/;
 

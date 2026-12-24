@@ -37,7 +37,7 @@ export function readLocale(locale) {
       const slug = file.slice(0, -3);
       questions.set(`${topic}/${slug}`, {
         topic,
-        title: String(data.title ?? slug),
+        title: String(data.title ?? slug).replaceAll("`", ""),
         level: LEVELS[data.level],
         access: data.access === "free" ? "f" : "p",
         isMaxOnly: data.access === "max",

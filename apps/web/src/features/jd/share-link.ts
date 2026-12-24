@@ -4,7 +4,8 @@ import { JD_PATH } from "./pitch";
 import { DEFAULT_DAYS, type Wanted } from "./schedule";
 import { skillById, SOFT_SKILLS } from "./skills";
 
-// Link mở lại đúng lịch: /jd/?k=<bắt buộc>&p=<ưu tiên>&l=<cấp độ>&d=<số ngày>. Chỉ có mã kỹ năng, không có chữ nào của JD.
+// Link mở lại đúng lịch: /jd/?k=<bắt buộc>&p=<ưu tiên>&l=<cấp độ>&d=<số ngày>. Chỉ có mã kỹ năng, không có chữ nào của JD. JD gọi đích
+// danh một sản phẩm có câu riêng thì mã kèm tag của nó: "sql-oracle".
 // Số ngày tính từ hôm người xem mở link. Link quay lại sau khi đăng ký (?next=, features/auth/post-auth.ts) thì mang thẳng ngày phỏng
 // vấn (on) và save=1: người bấm "Lưu lịch này" lúc chưa có tài khoản sẽ có lịch trong tài khoản ngay, không phải dán lại JD.
 
@@ -16,7 +17,17 @@ const SEPARATORS = /[_.]/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function idsOf(wanted: readonly Wanted[], strength: Wanted["strength"]) {
-  return wanted.filter((skill) => skill.strength === strength).map((skill) => skill.id).join(SEPARATOR);
+  return wanted
+    .filter((skill) => skill.strength === strength)
+    .map(({ id, product }) => (product ? `${id}-${product}` : id))
+    .join(SEPARATOR);
+}
+
+function skillOf(code: string): Pick<Wanted, "id" | "product"> | null {
+  if (skillById(code)) return { id: code };
+  const cut = code.lastIndexOf("-");
+  const [id, product] = [code.slice(0, cut), code.slice(cut + 1)];
+  return skillById(id)?.faces?.some((face) => face.tag === product) ? { id, product } : null;
 }
 
 function query(wanted: readonly Wanted[], level: TargetLevel, when: [string, string][]) {
@@ -47,10 +58,11 @@ export function readLink(search: string, today: string): JdLink | null {
   const params = new URLSearchParams(search);
   const seen = new Set<string>([SOFT_SKILLS]);
   const pick = (name: string, strength: Wanted["strength"]) =>
-    (params.get(name) ?? "").split(SEPARATORS).flatMap((id): Wanted[] => {
-      if (!skillById(id) || seen.has(id)) return [];
-      seen.add(id);
-      return [{ id, strength }];
+    (params.get(name) ?? "").split(SEPARATORS).flatMap((code): Wanted[] => {
+      const skill = skillOf(code);
+      if (!skill || seen.has(skill.id)) return [];
+      seen.add(skill.id);
+      return [{ ...skill, strength }];
     });
   const wanted = [...pick("k", "must"), ...pick("p", "plus")];
   if (wanted.length === 0) return null;

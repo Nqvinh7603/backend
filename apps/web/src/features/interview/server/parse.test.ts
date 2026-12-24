@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { compareQuestions, isLevel, parseQuiz, splitSections } from "./parse";
+import { compareQuestions, isLevel, parseQuiz, plainTitle, splitSections } from "./parse";
+
+describe("plainTitle", () => {
+  it("Given a title with code in backticks, Then readers see the words without the marks", () => {
+    expect(plainTitle("Vì sao `ROWNUM <= 10` với `ORDER BY` ra kết quả sai?")).toBe("Vì sao ROWNUM <= 10 với ORDER BY ra kết quả sai?");
+  });
+});
 
 describe("splitSections", () => {
   it("Given the three H2 sections, When split, Then short, details and tips come back in order regardless of heading language", () => {

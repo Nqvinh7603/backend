@@ -20,8 +20,18 @@ describe("questions.generated.json", () => {
     expect(JSON.parse(fs.readFileSync(OUTPUT_FILE, "utf8"))).toEqual(buildJdQuestions());
   });
 
+  it("names questions in plain words, without backticks", () => {
+    expect(Object.values(map.q).filter(([vi, en]) => (vi + en).includes("`"))).toEqual([]);
+  });
+
   it("gives every skill of the dictionary at least three questions, so no tile is empty", () => {
     for (const skill of SKILLS) expect([skill.id, (map.skill[skill.id]?.length ?? 0) >= 3]).toEqual([skill.id, true]);
+  });
+
+  it("has questions of its own for every product with a tag", () => {
+    const tags = SKILLS.flatMap((skill) => skill.faces ?? []).flatMap((face) => face.tag ?? []);
+    expect(Object.keys(map.product).sort()).toEqual(tags.sort());
+    for (const tag of tags) expect([tag, map.product[tag].length >= 3]).toEqual([tag, true]);
   });
 });
 
@@ -93,6 +103,21 @@ describe("buildSchedule", () => {
     expect(plan(must("no-such-skill"), 7).total).toBe(0);
   });
 
+  describe("a product with its own questions", () => {
+    const isOracle = (question: { key: string }) => map.product.oracle.includes(question.key);
+    const sqlOf = (jd: string, days = 7) => plan(wantedFrom(readJd(jd).skills), days).questions.filter((question) => question.skill === "sql");
+
+    it("Given an ad that names Oracle, Then every second SQL question is about Oracle", () => {
+      const sql = sqlOf("Yêu cầu:\n- Java, Spring Boot, REST API\n- PostgreSQL hoặc Oracle\n- Docker, Redis, Kafka");
+      expect(sql.length).toBeGreaterThanOrEqual(4);
+      expect(sql.filter(isOracle)).toHaveLength(Math.floor(sql.length / 2));
+    });
+
+    it("Given an ad that names another database, Then no Oracle question comes up, however long the plan", () => {
+      expect(sqlOf("Yêu cầu:\n- PostgreSQL, MySQL", 30).filter(isOracle)).toEqual([]);
+    });
+  });
+
   it("puts what the JD repeats first when days are short", () => {
     const { skills } = readJd("Yêu cầu:\n- Java\n- Kafka, Kafka Streams, RabbitMQ\nƯu tiên:\n- Docker, Docker Compose, Dockerfile");
     expect(wantedFrom(skills)).toEqual([...must("messaging", "java"), ...plus("docker")]);
@@ -106,6 +131,14 @@ describe("share link", () => {
     const path = sharePath("vi", { wanted, level: "senior", days: 5, ref: "jd" });
     expect(path).toBe("/jd/?k=messaging_java&p=docker&l=senior&d=5&ref=jd");
     expect(readLink(path.slice(path.indexOf("?")), TODAY)).toEqual({ wanted, level: "senior", date: "2026-12-28", isSaving: false });
+  });
+
+  it("keeps the product the ad names", () => {
+    const named: Wanted[] = [{ id: "sql", strength: "must", product: "oracle" }, ...must("spring-boot")];
+    const path = sharePath("vi", { wanted: named, level: "middle", days: 7 });
+    expect(path).toBe("/jd/?k=sql-oracle_spring-boot&l=middle&d=7");
+    expect(readLink(path.slice(path.indexOf("?")), TODAY)?.wanted).toEqual(named);
+    expect(readLink("?k=sql-oracle_sql_java-oracle_oracle", TODAY)?.wanted).toEqual([named[0]]);
   });
 
   // Threads coi dấu chấm theo sau một chữ là hết link: lịch của người bấm chỉ còn kỹ năng đầu tiên.
