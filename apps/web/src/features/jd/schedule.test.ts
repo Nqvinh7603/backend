@@ -104,15 +104,21 @@ describe("share link", () => {
 
   it("opens the same plan for the reader", () => {
     const path = sharePath("vi", { wanted, level: "senior", days: 5, ref: "jd" });
-    expect(path).toBe("/jd/?k=messaging.java&p=docker&l=senior&d=5&ref=jd");
+    expect(path).toBe("/jd/?k=messaging_java&p=docker&l=senior&d=5&ref=jd");
     expect(readLink(path.slice(path.indexOf("?")), TODAY)).toEqual({ wanted, level: "senior", date: "2026-12-28", isSaving: false });
+  });
+
+  // Threads coi dấu chấm theo sau một chữ là hết link: lịch của người bấm chỉ còn kỹ năng đầu tiên.
+  it("writes no dots, and still opens older dotted links", () => {
+    expect(sharePath("vi", { wanted, level: "senior", days: 5 }).split("?")[1]).not.toContain(".");
+    expect(readLink("?k=messaging.java&p=docker&l=senior&d=5", TODAY)).toEqual({ wanted, level: "senior", date: "2026-12-28", isSaving: false });
   });
 
   it("carries the interview date through sign-up and asks to save", () => {
     const path = savePath("en", { wanted, level: "middle", date: "2026-12-30" });
-    expect(path).toBe("/en/jd/?k=messaging.java&p=docker&l=middle&on=2026-12-30&save=1");
+    expect(path).toBe("/en/jd/?k=messaging_java&p=docker&l=middle&on=2026-12-30&save=1");
     expect(readLink(path.slice(path.indexOf("?")), "2026-12-24")).toEqual({ wanted, level: "middle", date: "2026-12-30", isSaving: true });
-    expect(signupPath("vi", { wanted, level: "middle", date: "2026-12-30" })).toBe(`/signup/?next=${encodeURIComponent("/jd/?k=messaging.java&p=docker&l=middle&on=2026-12-30&save=1")}`);
+    expect(signupPath("vi", { wanted, level: "middle", date: "2026-12-30" })).toBe(`/signup/?next=${encodeURIComponent("/jd/?k=messaging_java&p=docker&l=middle&on=2026-12-30&save=1")}`);
   });
 
   it("Given the interview date has passed, Then the plan opens but is not saved by itself", () => {
