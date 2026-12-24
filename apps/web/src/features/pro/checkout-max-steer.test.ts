@@ -27,6 +27,15 @@ describe("Steer paid Pro members to Max on checkout", () => {
     expect(maxSteerCopy("en", steer, 174_000, 60).renewal).toBe("Renew Pro (added after 04/15/2027)");
   });
 
+  it("Given Max 1 month is the plan on sale in the checkout quote, Then the card offers that one, in the singular in English", () => {
+    const max1: ProPlan = { code: "MAX_1M", name: "Pro Max 1 tháng", priceVnd: 99_000, months: 1, tier: "MAX" };
+    const steer = maxSteer({ status: status({ plans: [pro3, max1, { ...max3, maxDiscount: undefined }] }), now: NOW, discount: (plan) => (plan.code === "MAX_1M" ? 51 : 0) })!;
+    expect(steer.upgrade.plan.code).toBe("MAX_1M");
+    expect(maxSteerCopy("vi", steer, 49_000).title).toBe("Lên Pro Max 1 tháng, 49.000đ");
+    expect(maxSteerCopy("en", steer, 49_000).title).toBe("Move up to Pro Max for 1 month, 49.000đ");
+    expect(maxSteerCopy("en", steer, 49_000).compact).toBe("Or move up to Pro Max for 1 month, 49.000đ.");
+  });
+
   it("Given 30 days or fewer left, Then unchanged (no steer)", () => {
     const end = new Date(NOW + 30 * 86_400_000).toISOString();
     expect(maxSteer({ status: status({ entitlement: { source: "PAYMENT", expiresAt: end } }), now: NOW })).toBeNull();

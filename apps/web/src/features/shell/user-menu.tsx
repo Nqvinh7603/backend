@@ -13,7 +13,9 @@ import { withNextHref } from "@/features/auth/post-auth";
 import { useProStatus } from "@/features/pro/use-pro-status";
 import { getProgress, getServerProgress, streak, subscribeProgress } from "@/features/progress/store";
 import { localePath, type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import { accountStatus, accountStatusText, type AccountStatus } from "./account-status";
+import { visiblePath } from "./strip-locale";
 import { ViewAsMenuItems } from "./view-as";
 
 export type UserMenuLabels = { signIn: string; signUp: string; signUpShort: string; signOut: string; loginHref: string; signupHref: string };
@@ -49,29 +51,33 @@ const STRINGS = {
 const ITEM = "min-h-10 gap-2.5 px-2.5 py-2";
 
 // Chưa đăng nhập: nút chính "Đăng ký miễn phí" (điện thoại: "Đăng ký", luôn có chữ) và link chữ "Đăng nhập" (từ sm).
-// Đang hỏi /api/me: ô xám cỡ avatar nhấp nháy. Đã đăng nhập: avatar và menu tài khoản.
+// Đang hỏi /api/me: người lần trước là khách (hay mới vào) thấy ngay hai nút đó, đã có sẵn trong HTML; người lần trước là thành viên
+// thấy ô xám cỡ avatar. CSS chọn theo html[data-banner-audience] đặt trước khi vẽ (globals.css), nên đầu trang không xô khi /api/me về.
+// Đã đăng nhập: avatar và menu tài khoản.
 export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuLabels }) {
   const { user, isLoading } = useCurrentUser();
   // Khách bấm Đăng ký / Đăng nhập ở một trang cụ thể (bài SQL từ Threads…): xong việc quay lại đúng trang đó.
-  const pathname = usePathname();
+  const from = visiblePath(locale, usePathname());
   // Lượt thử Pro chỉ cần cho thành viên, và chỉ hỏi /api/pro/status lần đầu mở menu: mở lại dùng kết quả đã có.
   const [hasOpened, setHasOpened] = useState(false);
   const isMember = Boolean(user && !user.bypass && user.tier !== "PRO");
   const { status: proStatus } = useProStatus(locale, isMember && hasOpened);
-  if (isLoading) return <div className="ml-1 size-9 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none" aria-hidden="true" />;
   if (!user) {
     return (
-      <div className="ml-1 flex items-center gap-1">
-        <a href={withNextHref(labels.loginHref, pathname)} className="inline-flex h-9 items-center px-2.5 text-ui font-semibold text-foreground underline-offset-4 hover:underline max-sm:hidden">
-          {labels.signIn}
-        </a>
-        <Button asChild size="sm" variant="cta" className="px-3 sm:px-3.5">
-          <a href={withNextHref(labels.signupHref, pathname)}>
-            <span className="sm:hidden">{labels.signUpShort}</span>
-            <span className="max-sm:hidden">{labels.signUp}</span>
+      <>
+        {isLoading && <div className="hide-for-guests ml-1 size-9 shrink-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none" aria-hidden="true" />}
+        <div className={cn("ml-1 flex items-center gap-1", isLoading && "guest-only")}>
+          <a href={withNextHref(labels.loginHref, from)} className="inline-flex h-9 items-center px-2.5 text-ui font-semibold text-foreground underline-offset-4 hover:underline max-sm:hidden">
+            {labels.signIn}
           </a>
-        </Button>
-      </div>
+          <Button asChild size="sm" variant="cta" className="px-3 sm:px-3.5">
+            <a href={withNextHref(labels.signupHref, from)}>
+              <span className="sm:hidden">{labels.signUpShort}</span>
+              <span className="max-sm:hidden">{labels.signUp}</span>
+            </a>
+          </Button>
+        </div>
+      </>
     );
   }
   const t = STRINGS[locale];

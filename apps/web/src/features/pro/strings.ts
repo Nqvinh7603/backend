@@ -134,7 +134,14 @@ const strings = {
         remove: "Bỏ mã",
         format: "Mã gồm 4–16 chữ cái in hoa hoặc số.",
         valid: (code: string) => `Mã ${code} hợp lệ. Giá dưới đây đã tính mã.`,
+        // Mã không dùng cho gói đang chọn. plans: tên các gói dùng được mã, rỗng khi quá nhiều để kể.
+        elsewhere: (code: string, plans: string, isDiscounted: boolean) =>
+          plans
+            ? `Mã ${code} dùng cho ${plans}. ${isDiscounted ? "Gói đang chọn đã giảm sẵn, không cần mã." : "Gói đang chọn không dùng mã này."}`
+            : `Mã ${code} không dùng cho gói đang chọn.${isDiscounted ? " Gói này đã giảm sẵn." : ""}`,
         appliedPlan: (percent: number) => `Mã giảm ${percent}%`,
+        // Giá đang giảm không nhờ mã trong ô.
+        dealPlan: (percent: number) => `Giảm ${percent}%`,
         promoBetterPlan: "Giá ưu đãi tốt hơn mã",
         applied: (code: string, percent: number) => `Đã áp dụng mã ${code}: −${percent}%.`,
         promoBetter: (code: string) => `Giá ưu đãi tốt hơn mã ${code} nên đơn dùng giá ưu đãi (không cộng dồn).`,
@@ -279,7 +286,12 @@ const strings = {
         remove: "Remove code",
         format: "Codes are 4–16 capital letters or digits.",
         valid: (code: string) => `Code ${code} is valid. Prices below include it.`,
+        elsewhere: (code: string, plans: string, isDiscounted: boolean) =>
+          plans
+            ? `Code ${code} is for ${plans}. ${isDiscounted ? "The plan you picked is already discounted, no code needed." : "It doesn't apply to the plan you picked."}`
+            : `Code ${code} doesn't apply to the plan you picked.${isDiscounted ? " That plan is already discounted." : ""}`,
         appliedPlan: (percent: number) => `Code: ${percent}% off`,
+        dealPlan: (percent: number) => `${percent}% off`,
         promoBetterPlan: "Promo price beats the code",
         applied: (code: string, percent: number) => `Code ${code} applied: −${percent}%.`,
         promoBetter: (code: string) => `The promo price is lower than code ${code}, so the order uses the promo price (they do not stack).`,

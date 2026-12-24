@@ -12,9 +12,9 @@ export function pickerTiers(plans: ProPlan[]): PlanTier[] {
 }
 
 // Gói đang giảm sâu nhất (theo phần trăm); không gói nào giảm thì undefined. Bằng nhau: giữ gói đứng trước.
-function bestDeal(pool: ProPlan[], percentOff?: (plan: ProPlan) => number) {
+export function bestDeal<T extends ProPlan>(pool: T[], percentOff?: (plan: T) => number): T | undefined {
   if (!percentOff) return undefined;
-  let best: ProPlan | undefined;
+  let best: T | undefined;
   let bestOff = 0;
   for (const plan of pool) {
     const off = percentOff(plan);

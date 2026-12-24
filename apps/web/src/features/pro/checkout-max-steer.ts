@@ -22,6 +22,8 @@ type Input = {
   now: number;
   // Mã gói trên link ?plan= (null = không có).
   requested?: string | null;
+  // Phần trăm giảm của một gói theo báo giá của trang (đã tính giá tự áp): mời gói Max đang giảm trước (max-upgrade.ts).
+  discount?: (plan: ProPlan) => number;
 };
 
 // Hạn Pro trả phí (expiresAt) khi còn hơn 30 ngày; null khi không đủ điều kiện mời.
@@ -33,10 +35,10 @@ export function paidProUntil(status: ProStatus, now: number): string | null {
   return Number.isFinite(end) && end - now > STEER_MIN_DAYS * DAY_MS ? entitlement.expiresAt : null;
 }
 
-export function maxSteer({ status, now, requested }: Input): MaxSteer | null {
+export function maxSteer({ status, now, requested, discount }: Input): MaxSteer | null {
   const until = paidProUntil(status, now);
   if (!until) return null;
-  const upgrade = pickMaxUpgrade(status);
+  const upgrade = pickMaxUpgrade(status, discount);
   if (!upgrade) return null;
   const order = status.order;
   if (isOpenOrder(order)) {
@@ -69,11 +71,11 @@ const copy = {
     renewal: (until: string) => `Gia hạn Pro (cộng nối tiếp sau ${until})`,
   },
   en: {
-    title: (months: number, pay: string) => `Move up to Pro Max for ${months} months, ${pay}`,
+    title: (months: number, pay: string) => `Move up to Pro Max for ${months} ${months === 1 ? "month" : "months"}, ${pay}`,
     why: (until: string, extra: number) => `You have Pro until ${until}. With Pro Max the rest of your Pro pauses and resumes when Max ends, and you also get ${extra > 0 ? `${extra} hands-on senior questions, ` : ""}Review PR and incident labs.`,
     action: "Move up to Pro Max",
     switchAction: "Switch to Pro Max",
-    compact: (months: number, pay: string) => `Or move up to Pro Max for ${months} months, ${pay}.`,
+    compact: (months: number, pay: string) => `Or move up to Pro Max for ${months} ${months === 1 ? "month" : "months"}, ${pay}.`,
     renewal: (until: string) => `Renew Pro (added after ${until})`,
   },
 };

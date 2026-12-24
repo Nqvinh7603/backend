@@ -219,6 +219,15 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   // Bảng giá công khai (/pro): không cần phiên.
+  if (url.pathname === "/api/banners" && process.env.MOCK_BANNER === "1") {
+    const endsAt = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    const banners = [
+      { id: 901, textVi: "Thử 8 câu Java backend trong 3 phút, không cần đăng nhập. Xem ngay bạn gần Junior hay Middle hơn", textEn: "Try 8 Java backend questions in 3 minutes, no login needed", link: "/level-test/quick/", endsAt: null, audiences: ["GUEST"] },
+      { id: 902, textVi: "Giá Noel: Pro 3 tháng 59.000đ với mã NOEL69K", textEn: "Christmas price: Pro 3 months for 59.000đ with code NOEL69K", link: "/me/pro/?plan=PRO_3M&voucher=NOEL69K", endsAt, audiences: ["FREE"] },
+    ];
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ banners }));
+    return;
+  }
   if (url.pathname === "/api/menu") {
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ items: GUEST_MENU }));
     return;

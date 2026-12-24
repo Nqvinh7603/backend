@@ -82,11 +82,9 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
             <NavProgress />
           </Suspense>
           <AppShell locale={lang} labels={labels} searchUrls={[localePath(lang, "/search/pages/"), localePath(lang, "/search/questions/")]} questionTotal={questionTotal} menu={menu}
-            banner={
-              <Suspense fallback={null}>
-                <SiteBannerSlot locale={lang} />
-              </Suspense>
-            }
+            // Không bọc Suspense: React gửi mọi khối Suspense trên 500 byte ở cuối HTML của trang lớn, nên banner hiện sau lần vẽ đầu và
+            // đẩy cả trang xuống 71px (24/12/2026: CLS 0,087 ở / và /pro/). getSiteBanners() là "use cache" nên trang vẫn tĩnh.
+            banner={<SiteBannerSlot locale={lang} />}
           >
             {children}
             {/* Bước làm quen bắt buộc của tài khoản mới (lớp phía trình duyệt, cần người dùng hiện tại: trong AppShell). */}

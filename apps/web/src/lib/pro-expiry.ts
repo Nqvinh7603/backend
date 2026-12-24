@@ -12,9 +12,11 @@ export function proLastMoment(expiresAt: string): Date | null {
   return Number.isNaN(end) ? null : new Date(end - 1000);
 }
 
-// Ngày cuối còn Pro, định dạng theo giờ VN. Mặc định 14/03/2027 (vi) · 03/14/2027 (en); `options` đổi kiểu (vd. chỉ ngày-tháng).
+// Ngày cuối còn Pro, định dạng theo giờ VN. Mặc định 14/03/2027 (vi) · 03/14/2027 (en); `options` đổi kiểu (vd. chỉ ngày-tháng: Intl
+// viết "27-12" cho tiếng Việt, cả site viết "27/12").
 export function formatProLastDay(locale: Locale, expiresAt: string, options: Intl.DateTimeFormatOptions = { day: "2-digit", month: "2-digit", year: "numeric" }): string {
   const last = proLastMoment(expiresAt);
   if (!last) return expiresAt;
-  return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: PRO_TIME_ZONE }).format(last);
+  const text = new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: PRO_TIME_ZONE }).format(last);
+  return locale === "vi" ? text.replaceAll("-", "/") : text;
 }

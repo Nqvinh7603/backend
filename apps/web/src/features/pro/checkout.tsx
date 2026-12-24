@@ -40,7 +40,7 @@ import { comboAsPlan, courseAsPlan, formatThousands, formatVnd, planOrder, type 
 import { useProStatus } from "./use-pro-status";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useLiveEvent } from "@/features/realtime/live-events";
-import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
+import { autoVoucher, codeElsewhere, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
 
@@ -219,8 +219,13 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   // Khoá học: cũng một thẻ riêng, mua được cả khi đang có Pro trọn đời hay Max.
   const course = status?.course ?? null;
   const buyable = [...plans, ...(combo ? [comboAsPlan(combo)] : []), ...(course ? [courseAsPlan(course)] : [])];
+  // Phần trăm giảm thật của một gói (đã tính giá server tự áp): mời gói đang giảm trước, cả ở thẻ mời Max lẫn lúc đổi tầng.
+  const discountOf = (item: ProPlan) => {
+    const { price, regular } = planPrice(item, voucher.quote);
+    return percentOff(price, regular);
+  };
   // Mời Pro Max (Pro trả phí còn > 30 ngày): primary thì gói Max được chọn sẵn (chưa tạo đơn), gói Pro nằm dưới để gia hạn.
-  const steer = status && now !== null ? maxSteer({ status, now, requested: requestedPlan() }) : null;
+  const steer = status && now !== null ? maxSteer({ status, now, requested: requestedPlan(), discount: discountOf }) : null;
   const isSteerPrimary = steer?.mode === "primary";
   // Pro trọn đời mở link ?plan= của gói Pro: gói đó không mua được nữa, bỏ qua link và chọn sẵn Max.
   const plan = openPlan ?? (selected && buyable.some((item) => item.code === selected && (!ownsLifetime || tierOf(item) === "MAX" || item.course)) ? selected : null) ?? (isSteerPrimary ? steer.upgrade.plan.code : ownsLifetime && course && maxPlansOnly(plans).length === 0 ? course.code : defaultPlan(plans, POPULAR_PLAN, ownsLifetime));
@@ -320,7 +325,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     );
   // Chờ cả giờ máy (đo ngay sau lần gắn đầu): thẻ mời Max tính theo hạn Pro, vẽ cùng lúc với phần còn lại, không xô bố cục. Khung chờ
   // cao một màn để lịch sử đơn và chân trang không nhảy khi nội dung về; key: thay hẳn phần tử, không tính là xê dịch.
-  if (!status || now === null) return <div key="loading" className="h-dvh animate-pulse border border-border bg-card" />;
+  // Có thẻ mời Max thì chờ cả báo giá: gói mời và số tiền trên thẻ không đổi sau khi đã hiện.
+  if (!status || now === null || (steer && isVoucherPending)) return <div key="loading" className="h-dvh animate-pulse border border-border bg-card" />;
 
   if (isPaid && paidCourse) return <CoursePaidPanel locale={locale} slug={paidCourse} />;
   if (isPaid) return <PaidPanel locale={locale} expiresAt={status.entitlement?.expiresAt ?? null} maxLines={maxStatusLines(locale, status.max)} />;
@@ -379,6 +385,10 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     void createOrder(code, voucherForPlan(voucher.quote, code));
   };
   const pickedPlan = buyable.find((item) => item.code === plan);
+  // Mã trong ô là của gói khác (NOEL69K chỉ cho Pro 3 tháng, đang xem Max): nói đúng như vậy, không ghi "giá đã tính mã".
+  const elsewhere = codeElsewhere(voucher.quote, plan);
+  const codePlans = elsewhere?.plans.flatMap((code) => buyable.find((item) => item.code === code)?.name ?? []) ?? [];
+  const codeNote = voucher.quote && elsewhere ? v.elsewhere(voucher.quote.code, codePlans.length <= 2 ? codePlans.join(", ") : "", elsewhere.isDiscounted) : null;
   // Hạn mới nếu mua gói đang chọn (chưa tạo đơn): Pro nối tiếp sau hạn hiện tại, Max nối sau Max đang chạy hoặc từ bây giờ.
   const pickedIsMax = !!pickedPlan && tierOf(pickedPlan) === "MAX";
   const proTo = pickedPlan && !pickedIsMax && !pickedPlan.course ? renewalEnd(entitlementEnd, now, pickedPlan) : null;
@@ -402,10 +412,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     if (plan) lastPick.current[planTier] = plan;
     setViewTier(tier);
     if (tier === "PRO" && hasLifetime) return;
-    const next = planForTier(plans, tier, plan, lastPick.current[tier], (item) => {
-      const { price, regular } = planPrice(item, voucher.quote);
-      return percentOff(price, regular);
-    });
+    const next = planForTier(plans, tier, plan, lastPick.current[tier], discountOf);
     if (next) pick(next);
   };
   const copied = (field: "memo" | "amount" | "account") => {
@@ -575,6 +582,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                 text={v}
                 value={voucherInput}
                 quote={voucher.quote}
+                elsewhere={codeNote}
                 error={voucher.error}
                 isChecking={voucher.isChecking}
                 onChange={setVoucherInput}
@@ -820,7 +828,8 @@ function PaidPanel({ locale, expiresAt, maxLines = [] }: { locale: Locale; expir
   );
 }
 
-function VoucherForm({ text, value, quote, error, isChecking, onChange, onApply, onRemove }: { text: ReturnType<typeof proStrings>["checkout"]["voucher"]; value: string; quote?: VoucherQuote; error?: string; isChecking?: boolean; onChange: (value: string) => void; onApply: () => void; onRemove: () => void }) {
+// elsewhere: câu nói mã trong ô dùng cho gói nào, khi gói đang chọn không dùng nó (không phải lỗi, nên chữ xám).
+function VoucherForm({ text, value, quote, elsewhere, error, isChecking, onChange, onApply, onRemove }: { text: ReturnType<typeof proStrings>["checkout"]["voucher"]; value: string; quote?: VoucherQuote; elsewhere: string | null; error?: string; isChecking?: boolean; onChange: (value: string) => void; onApply: () => void; onRemove: () => void }) {
   return (
     <form
       className="mt-4 flex flex-col gap-1.5"
@@ -851,8 +860,8 @@ function VoucherForm({ text, value, quote, error, isChecking, onChange, onApply,
           </>
         )}
       </div>
-      <p id="pro-voucher-status" role={error ? "alert" : "status"} className={cn("text-meta", error ? "text-destructive" : "text-success")}>
-        {error ?? (quote ? text.valid(quote.code) : "")}
+      <p id="pro-voucher-status" role={error ? "alert" : "status"} className={cn("text-meta", error ? "text-destructive" : elsewhere ? "text-muted-foreground" : "text-success")}>
+        {error ?? elsewhere ?? (quote ? text.valid(quote.code) : "")}
       </p>
     </form>
   );

@@ -402,6 +402,12 @@ function planHref(locale: Locale, plan: DealPlan) {
   return `${localePath(locale, CHECKOUT)}?plan=${plan.code}${plan.deal?.code ? `&voucher=${plan.deal.code}` : ""}`;
 }
 
+// Gói Max mà nút của cột Max mở: gói đang có ưu đãi (tự áp hay theo mã), không thì gói 3 tháng, không nữa thì gói đầu tiên. Trước
+// 24/12/2026 chỉ nhận ưu đãi theo mã, nên lúc Max 1 tháng tự giảm còn 49.000đ nút vẫn mở Max 3 tháng 249.000đ.
+export function maxPlanToOpen(plans: DealPlan[]): DealPlan | undefined {
+  return plans.find((plan) => plan.deal) ?? plans.find((plan) => plan.months === 3) ?? plans[0];
+}
+
 const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
 
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
@@ -525,11 +531,11 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const tryCode = weekPlan && current !== "pro" ? weekPlan.code : null;
   // Nút chính: khách thì "Tạo tài khoản"; thành viên thì Pro; người có Pro thì Max (nếu có).
   const primary: Tier = isGuest ? "free" : current === "pro" ? "max" : "pro";
-  const maxPlan = tierPlans.max.find((plan) => plan.deal?.code) ?? tierPlans.max.find((plan) => plan.months === 3) ?? tierPlans.max[0];
+  const maxPlan = maxPlanToOpen(tierPlans.max);
   const href: Record<Tier, string> = {
     free: `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`,
     pro: localePath(locale, CHECKOUT),
-    // Đang có ưu đãi theo mã cho một gói Max thì nút mở đúng gói đó (giá "từ" trên thẻ tính theo nó); không thì gói 3 tháng.
+    // Đang có ưu đãi cho một gói Max thì nút mở đúng gói đó (giá "từ" trên thẻ tính theo nó); không thì gói 3 tháng.
     max: maxPlan ? planHref(locale, maxPlan) : localePath(locale, CHECKOUT),
   };
   // Đầu trang nói đúng gói đang chọn. Pro: gói 7 ngày cho người chưa có Pro, gói 1 tháng cho người gia hạn. Max: gói 1 tháng.
