@@ -379,6 +379,25 @@ class CodeRunTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void a_failed_hidden_test_says_what_it_tries_and_the_others_do_not() throws Exception {
+		AppUser user = proUser();
+		UUID id = queued(user, "SUBMIT");
+		int examples = exercise().examples().size();
+		List<TestCase> all = exercise().testsFor(com.vinhnq.api.coderun.domain.RunMode.SUBMIT);
+		// The first example and the first hidden test are wrong, the rest pass.
+		finish(id, java.util.stream.IntStream.range(0, all.size())
+			.mapToObj(i -> i == 0 || i == examples ? "nope" : all.get(i).expected())
+			.toList(), true, "");
+		JsonNode notes = poll(user, id).get("notes");
+		assertThat(notes.propertyNames()).containsExactly(String.valueOf(examples));
+		assertThat(notes.at("/" + examples + "/vi").asString()).isEqualTo(all.get(examples).note().get("vi"));
+		assertThat(notes.at("/" + examples + "/en").asString()).isEqualTo(all.get(examples).note().get("en"));
+		// Stored with the run: verdicts only, so a corrected note also shows on older runs.
+		assertThat(jdbc.queryForObject("select graded::text from code_job where id = ?", String.class, id))
+			.doesNotContain(all.get(examples).note().get("en"));
+	}
+
+	@Test
 	void wrong_answer_and_compile_errors_are_reported() throws Exception {
 		AppUser user = proUser();
 		UUID wrong = queued(user, "RUN");

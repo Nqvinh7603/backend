@@ -32,7 +32,7 @@ public class Order {
 
     private BigDecimal total = BigDecimal.ZERO;
 
-    private Instant createdAt = Instant.now();
+    private Instant createdAt = Instant.now(); //#ok-2
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER) //#eager-items
     private List<OrderItem> items = new ArrayList<>();

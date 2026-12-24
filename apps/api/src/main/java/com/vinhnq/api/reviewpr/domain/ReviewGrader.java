@@ -64,8 +64,11 @@ public final class ReviewGrader {
 			ReviewCategory yourCategory) {
 	}
 
-	/** @param issueId the issue this mark was paired with (HIT, PARTIAL) or overlaps (DUPLICATE, NIT); null otherwise */
-	public record MarkOutcome(int index, Verdict verdict, String issueId) {
+	/**
+	 * @param issueId the issue this mark was paired with (HIT, PARTIAL) or overlaps (DUPLICATE, NIT); null otherwise
+	 * @param why why these lines are fine (FALSE_POSITIVE on lines the exercise explains); null otherwise
+	 */
+	public record MarkOutcome(int index, Verdict verdict, String issueId, Text why) {
 	}
 
 	/**
@@ -122,7 +125,7 @@ public final class ReviewGrader {
 			if (pairedWith[m] != null) {
 				String id = pairedWith[m];
 				boolean exact = issues.stream().anyMatch(issue -> issue.id().equals(id) && issue.accepts(mark.category()));
-				markOutcomes.add(new MarkOutcome(m, exact ? Verdict.HIT : Verdict.PARTIAL, id));
+				markOutcomes.add(new MarkOutcome(m, exact ? Verdict.HIT : Verdict.PARTIAL, id, null));
 				continue;
 			}
 			String overlapping = issues.stream()
@@ -131,14 +134,15 @@ public final class ReviewGrader {
 				.findFirst()
 				.orElse(null);
 			if (mark.category() == ReviewCategory.NIT) {
-				markOutcomes.add(new MarkOutcome(m, Verdict.NIT, overlapping));
+				markOutcomes.add(new MarkOutcome(m, Verdict.NIT, overlapping, null));
 			}
 			else if (overlapping == null) {
 				falsePositives++;
-				markOutcomes.add(new MarkOutcome(m, Verdict.FALSE_POSITIVE, null));
+				markOutcomes.add(new MarkOutcome(m, Verdict.FALSE_POSITIVE, null,
+						exercise.whyFine(mark.file(), mark.from(), mark.to()).orElse(null)));
 			}
 			else {
-				markOutcomes.add(new MarkOutcome(m, Verdict.DUPLICATE, overlapping));
+				markOutcomes.add(new MarkOutcome(m, Verdict.DUPLICATE, overlapping, null));
 			}
 		}
 
@@ -160,7 +164,7 @@ public final class ReviewGrader {
 		if (mark.to() - mark.from() + 1 > MAX_MARK_LINES) {
 			return false;
 		}
-		return issue.locations().stream().anyMatch(l -> l.overlaps(mark.file(), mark.from(), mark.to(), TOLERANCE));
+		return issue.isAt(mark.file(), mark.from(), mark.to(), TOLERANCE);
 	}
 
 	/** Exhaustive pairing: issue i takes no mark or one free mark that hits it; keeps the highest-scoring pairing. */

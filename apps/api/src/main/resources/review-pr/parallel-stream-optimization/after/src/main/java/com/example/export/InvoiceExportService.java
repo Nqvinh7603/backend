@@ -37,7 +37,7 @@ public class InvoiceExportService {
      * All invoices issued in the month, ordered by invoice number, with amounts converted to VND.
      * Rows are built in parallel because each one waits on an FX lookup.
      */
-    public List<ExportRow> exportMonth(YearMonth month) {
+    public List<ExportRow> exportMonth(YearMonth month) { //#ok-1
         Date from = Date.from(month.atDay(1).atStartOfDay(ZONE).toInstant());
         Date to = Date.from(month.plusMonths(1).atDay(1).atStartOfDay(ZONE).toInstant());
         List<Invoice> invoices = invoiceRepository.findIssuedBetween(from, to);

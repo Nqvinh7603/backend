@@ -1,4 +1,4 @@
-import { MAX_MARK_LINES, MAX_SUMMARY, type DiffLine, type GradedIssue, type GradedReview, type Mark, type ReviewCategory, type ReviewDecision, type ReviewFile, type Severity } from "./types";
+import { MAX_MARK_LINES, MAX_SUMMARY, type DiffLine, type GradedIssue, type GradedReview, type IssueLocation, type Localized, type Mark, type ReviewCategory, type ReviewDecision, type ReviewFile, type Severity } from "./types";
 
 // Phần thuần của màn review (không React): dòng nào bấm được, đi j/k, nhận xét nào nằm ở dòng nào, gói bài nộp,
 // đoạn văn kiểu Markdown tối giản của mô tả PR và lời giải.
@@ -206,6 +206,29 @@ export function stepFile(paths: string[], current: string | null, delta: 1 | -1)
 // Nhận xét kiểu "senior" gắn vào dòng cuối của mỗi vị trí lỗi (một lỗi ở hai chỗ thì hiện ở cả hai).
 export function issuesEndingAt(result: GradedReview | null, file: string, line: number): GradedIssue[] {
   return (result?.issues ?? []).filter((issue) => issue.locations.some((l) => l.file === file && l.to === line));
+}
+
+// Báo nhầm thì sai ở đâu: bài có ghi lý do cho đoạn đó (`fine`), hoặc lỗi thật nằm sát ngay đó (`near`), hoặc không có gì riêng để nói.
+export const NEAR_LINES = 4;
+export type FalseAlarm = { kind: "fine"; why: Localized } | { kind: "near"; from: number; to: number } | { kind: "plain" };
+export function falseAlarm(result: GradedReview | null, marks: Mark[], mark: Mark): FalseAlarm | null {
+  const graded = result?.marks.find((m) => m.index === marks.indexOf(mark));
+  if (!result || graded?.verdict !== "FALSE_POSITIVE") return null;
+  if (graded.why) return { kind: "fine", why: graded.why };
+  const distance = (l: IssueLocation) => Math.max(l.from - mark.to, mark.from - l.to);
+  const near = result.issues
+    .flatMap((issue) => issue.locations)
+    .filter((l) => l.file === mark.file && distance(l) <= NEAR_LINES)
+    .sort((a, b) => distance(a) - distance(b))[0];
+  return near ? { kind: "near", from: near.from, to: near.to } : { kind: "plain" };
+}
+
+// Nhận xét được tính cho một lỗi mà nhận xét mẫu nằm ở chỗ khác (lỗi ở câu query, bạn chỉ vào lời gọi): trả về lỗi đó để dẫn tới.
+export function issueElsewhere(result: GradedReview | null, marks: Mark[], mark: Mark): GradedIssue | null {
+  const id = result?.marks.find((m) => m.index === marks.indexOf(mark))?.issueId;
+  const issue = id ? result?.issues.find((i) => i.id === id) : undefined;
+  if (!issue || issue.locations.some((l) => l.file === mark.file && l.from <= mark.to + NEAR_LINES && l.to >= mark.from - NEAR_LINES)) return null;
+  return issue;
 }
 
 // Mỗi file: bao nhiêu nhận xét của mình; sau khi chấm, bao nhiêu lỗi nằm trong file và bao nhiêu bị bỏ sót.

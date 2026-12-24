@@ -94,5 +94,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Tham số `null` trông như quên mật khẩu. Đó là credentials; từ đây Spring Security chỉ đọc principal và authorities, nên không có gì phải giữ lại.",
+        "en": "The `null` argument looks like a forgotten password. It is the credentials; from here on Spring Security reads only the principal and the authorities, so there is nothing to keep."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Bắt lỗi rồi vẫn gọi `chain.doFilter` trông như bỏ qua lỗi. Context đã bị xoá nên request đi tiếp như chưa đăng nhập, và `anyRequest().authenticated()` chặn lại với 401.",
+        "en": "Catching the error and still calling `chain.doFilter` looks like ignoring it. The context was cleared, so the request goes on unauthenticated and `anyRequest().authenticated()` stops it with a 401."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Tắt CSRF trông như mở lỗ hổng. API này stateless và đọc bearer token do client tự gắn vào header `Authorization`; trình duyệt không tự gửi token đó, nên trang khác không giả request được.",
+        "en": "Disabling CSRF looks like opening a hole. This API is stateless and reads a bearer token that the client puts in the `Authorization` header; browsers never send it on their own, so other sites cannot forge requests."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Tạo filter bằng `new` trông như bỏ qua dependency injection. `JwtService` vẫn do Spring đưa vào; nếu filter là bean, Spring Boot sẽ đăng ký nó thêm một lần ngoài security chain.",
+        "en": "Creating the filter with `new` looks like bypassing dependency injection. Spring still injects `JwtService`; as a bean, the filter would also be registered by Spring Boot outside the security chain."
+      }
+    }
   ]
 }

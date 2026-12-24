@@ -10,8 +10,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class ProductQueryService {
 
-    static final String KEY_PREFIX = "product:detail:";
-    private static final String NOT_FOUND = "__not_found__";
+    static final String KEY_PREFIX = "product:detail:"; //#ok-1
+    private static final String NOT_FOUND = "__not_found__"; //#ok-2
     private static final Logger log = LoggerFactory.getLogger(ProductQueryService.class);
 
     private final ProductRepository productRepository;
@@ -25,7 +25,7 @@ public class ProductQueryService {
         this.objectMapper = objectMapper;
     }
 
-    public ProductDetail getProduct(long id) {
+    public ProductDetail getProduct(long id) { //#ok-3
         String key = KEY_PREFIX + id;
         String cached = redis.opsForValue().get(key); //#redis-hard-dependency
         if (NOT_FOUND.equals(cached)) {
@@ -47,9 +47,9 @@ public class ProductQueryService {
 
     private ProductDetail fromJson(String json) {
         try {
-            return objectMapper.readValue(json, ProductDetail.class);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Corrupt cache entry", e);
+            return objectMapper.readValue(json, ProductDetail.class); //#+redis-hard-dependency
+        } catch (JsonProcessingException e) { //#+redis-hard-dependency
+            throw new IllegalStateException("Corrupt cache entry", e); //#+redis-hard-dependency
         }
     }
 

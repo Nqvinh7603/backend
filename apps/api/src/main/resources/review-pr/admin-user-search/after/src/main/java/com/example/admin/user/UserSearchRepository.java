@@ -9,11 +9,11 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class UserSearchRepository {
 
-    @PersistenceContext
-    private EntityManager entityManager;
+    @PersistenceContext //#ok-1
+    private EntityManager entityManager; //#ok-1
 
     public List<User> search(String keyword, String sortBy) {
-        String term = keyword.trim().toLowerCase(Locale.ROOT);
+        String term = keyword.trim().toLowerCase(Locale.ROOT); //#ok-2
         String jpql = "select u from User u"
                 + " where lower(u.email) like '%" + term + "%'" //#jpql-injection,unbounded-search
                 + " or lower(u.fullName) like '%" + term + "%'" //#jpql-injection,unbounded-search

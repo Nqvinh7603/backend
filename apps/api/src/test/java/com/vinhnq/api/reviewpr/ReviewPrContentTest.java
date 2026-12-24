@@ -63,6 +63,9 @@ class ReviewPrContentTest {
 				assertThat(issue.locations()).as(e.slug() + "/" + issue.id()).isNotEmpty();
 				assertThat(issue.fix()).as(e.slug() + "/" + issue.id() + " fix").isNotBlank();
 			}
+			assertThat(e.cleared()).as(e.slug() + ": lines people suspect although they are right")
+				.isNotEmpty()
+				.allSatisfy(c -> assertThat(c.why().en()).isNotEqualTo(c.why().vi()));
 			// Distractors: not every added line is part of an issue.
 			long flagged = e.issues()
 				.stream()

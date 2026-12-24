@@ -33,8 +33,8 @@ public class ReportService {
             condition = "#month.isBefore(T(com.example.reports.ReportService).currentMonth())")
     @Transactional(readOnly = true)
     public RevenueSummary revenueSummary(long tenantId, YearMonth month) {
-        Instant from = start(month);
-        Instant to = start(month.plusMonths(1));
+        Instant from = start(month); //#ok-1
+        Instant to = start(month.plusMonths(1)); //#ok-1
         BigDecimal revenue = invoiceRepository.sumAmount(tenantId, from, to);
         long invoiceCount = invoiceRepository.countForPeriod(tenantId, from, to);
         List<RevenueSummary.TopCustomer> topCustomers = invoiceRepository.topCustomers(from, to, TOP_CUSTOMERS) //#native-query-no-tenant
@@ -44,9 +44,9 @@ public class ReportService {
         return new RevenueSummary(month, revenue, invoiceCount, topCustomers);
     }
 
-    public static YearMonth currentMonth() {
-        return YearMonth.now(REPORT_ZONE);
-    }
+    public static YearMonth currentMonth() { //#ok-2
+        return YearMonth.now(REPORT_ZONE); //#ok-2
+    } //#ok-2
 
     private static Instant start(YearMonth month) {
         return month.atDay(1).atStartOfDay(REPORT_ZONE).toInstant();

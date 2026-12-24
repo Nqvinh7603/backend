@@ -23,12 +23,13 @@ import org.springframework.stereotype.Component;
  * Runnable exercises, read once from {@code classpath:exercises/<slug>/} (full format: exercises/README.md):
  * <pre>
  *   exercise.properties   title.vi|en, kind, difficulty, minutes, topic, access, lab, order, hint.N.vi|en,
- *                         aiClaim.vi|en (fix-ai only), timeLimitMs, memoryMb
+ *                         aiClaim.vi|en (fix-ai only), hiddenNote.N.vi|en (what hidden test N tries), timeLimitMs,
+ *                         memoryMb
  *   statement.vi.md       statement.en.md (Markdown)
  *   Main.java             starter code (for fix-ai: the code the AI wrote, bug included)
  *   solution/Main.java    reference solution: leaves the API only once unlocked for the member
  *   examples/N.in|N.out   visible tests, shown with their output
- *   hidden/N.in|N.out     hidden tests: only their verdict ever leaves the API
+ *   hidden/N.in|N.out     hidden tests: only their verdict leaves the API, plus the note of one that failed
  * </pre>
  * Everything lives in the API jar; the web app reads the public metadata at build time and fetches the rest with the
  * member's session. A malformed exercise fails startup (and ExerciseCatalogTest), never a request.
@@ -53,6 +54,8 @@ public class ExerciseCatalog {
 	static final int MIN_HINTS = 2;
 
 	static final int MAX_HINTS = 3;
+
+	static final int MAX_NOTE = 200;
 
 	private final Map<String, Exercise> exercises;
 
@@ -104,7 +107,7 @@ public class ExerciseCatalog {
 			statements.put(locale, read(propertiesFile.createRelative("statement." + locale + ".md"), slug));
 		}
 		List<TestCase> examples = tests(propertiesFile, "examples", false, slug);
-		List<TestCase> hidden = tests(propertiesFile, "hidden", true, slug);
+		List<TestCase> hidden = withNotes(tests(propertiesFile, "hidden", true, slug), props, slug);
 		if (examples.isEmpty() || examples.size() + hidden.size() > MAX_TESTS) {
 			throw new IllegalStateException(slug + ": need 1.." + MAX_TESTS + " tests with at least one example");
 		}
@@ -160,6 +163,25 @@ public class ExerciseCatalog {
 		catch (IllegalArgumentException e) {
 			throw new IllegalStateException(slug + ": " + e.getMessage(), e);
 		}
+	}
+
+	/** Every hidden test says what it tries, so a member who fails it learns something; and no note is left over. */
+	static List<TestCase> withNotes(List<TestCase> hidden, Properties props, String slug) {
+		List<TestCase> tests = new ArrayList<>();
+		for (int n = 1; n <= hidden.size(); n++) {
+			Map<String, String> note = Map.of("vi", required(props, "hiddenNote." + n + ".vi", slug), "en",
+					required(props, "hiddenNote." + n + ".en", slug));
+			if (note.values().stream().anyMatch(text -> text.length() > MAX_NOTE)) {
+				throw new IllegalStateException(slug + ": hiddenNote." + n + " is longer than " + MAX_NOTE + " characters");
+			}
+			TestCase test = hidden.get(n - 1);
+			tests.add(new TestCase(test.input(), test.expected(), true, note));
+		}
+		long notes = props.stringPropertyNames().stream().filter(key -> key.startsWith("hiddenNote.")).count();
+		if (notes != 2L * hidden.size()) {
+			throw new IllegalStateException(slug + ": hiddenNote.N.vi|en must match the " + hidden.size() + " hidden tests");
+		}
+		return tests;
 	}
 
 	private static List<TestCase> tests(Resource base, String dir, boolean hidden, String slug) throws IOException {

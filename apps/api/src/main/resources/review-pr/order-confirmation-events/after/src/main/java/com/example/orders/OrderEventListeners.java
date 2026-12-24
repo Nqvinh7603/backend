@@ -38,9 +38,9 @@ public class OrderEventListeners {
     }
 
     /** Analytics is best effort and can be slow, so it runs off the request thread. */
-    @Async("eventExecutor")
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void trackOrderPlaced(OrderPlacedEvent event) {
-        analytics.track("order_placed", Map.of("orderId", event.orderId(), "total", event.total()));
+    @Async("eventExecutor") //#ok-1
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT) //#ok-1
+    public void trackOrderPlaced(OrderPlacedEvent event) { //#ok-2
+        analytics.track("order_placed", Map.of("orderId", event.orderId(), "total", event.total())); //#ok-2
     }
 }

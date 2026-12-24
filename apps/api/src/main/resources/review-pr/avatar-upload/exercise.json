@@ -94,5 +94,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`@Value` trả về chuỗi nên inject thẳng vào `Path` trông như sẽ lỗi lúc khởi động. Spring có sẵn `PathEditor` đổi chuỗi `/var/app/avatars` thành `Path`.",
+        "en": "`@Value` yields a string, so injecting it into a `Path` looks like a startup failure. Spring ships a `PathEditor` that turns `/var/app/avatars` into a `Path`."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Không kiểm `file == null` nên trông dễ NPE. `@RequestParam(\"file\")` mặc định là bắt buộc: request thiếu file bị Spring trả 400 trước khi vào service.",
+        "en": "There is no `file == null` check, so an NPE looks possible. `@RequestParam(\"file\")` is required by default: Spring answers 400 to a request without the file before the service runs."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Nhận file bằng `@RequestParam` thay vì `@RequestPart` trông như dùng sai. Với `MultipartFile` hai annotation cho cùng kết quả; `@RequestPart` cần khi một part là JSON phải parse.",
+        "en": "Taking the file with `@RequestParam` instead of `@RequestPart` looks like a mistake. For a `MultipartFile` both work the same; `@RequestPart` matters when a part is JSON to be parsed."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Không thấy kiểm tra quyền trên user id. `user.id()` lấy từ phiên đăng nhập qua `@AuthenticationPrincipal`; request không có tham số id nào để đổi sang id của người khác.",
+        "en": "Nothing checks who owns the user id. `user.id()` comes from the session through `@AuthenticationPrincipal`; the request has no id parameter to swap for someone else's."
+      }
+    }
   ]
 }

@@ -21,8 +21,8 @@ public class OrderController {
         return orderService.listOrders(); //#no-pagination
     }
 
-    @GetMapping("/{id}")
-    public OrderDetailResponse get(@PathVariable long id) {
-        return orderService.getOrder(id);
+    @GetMapping("/{id}") //#ok-1
+    public OrderDetailResponse get(@PathVariable long id) { //#ok-1
+        return orderService.getOrder(id); //#ok-1
     }
 }

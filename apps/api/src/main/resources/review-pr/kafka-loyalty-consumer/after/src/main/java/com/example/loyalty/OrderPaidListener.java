@@ -30,7 +30,7 @@ public class OrderPaidListener {
 
     void handle(String payload) {
         try {
-            OrderPaidEvent event = objectMapper.readValue(payload, OrderPaidEvent.class);
+            OrderPaidEvent event = objectMapper.readValue(payload, OrderPaidEvent.class); //#ok-1
             loyaltyService.addPoints(event.customerId(), event.amount());
             log.info("Awarded points for order {}", event.orderId());
         } catch (Exception e) { //#swallowed-exception

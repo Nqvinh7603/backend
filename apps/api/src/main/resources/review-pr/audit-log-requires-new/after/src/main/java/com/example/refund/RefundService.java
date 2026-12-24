@@ -33,7 +33,7 @@ public class RefundService {
         Refund refund = refundRepository.findByIdForUpdate(refundId)
                 .orElseThrow(() -> new RefundNotFoundException(refundId));
         try {
-            refund.approve(adminId);
+            refund.approve(adminId); //#ok-1
             walletService.credit(refund.getCustomerId(), refund.getAmount());
             try {
                 loyaltyService.revokePoints(refund.getOrderId());

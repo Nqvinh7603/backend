@@ -47,7 +47,9 @@ export type Verdict = "PASSED" | "WRONG_ANSWER" | "TIME_LIMIT" | "MEMORY_LIMIT" 
 export type Diagnostic = { line: number; severity: "error" | "warning"; message: string };
 export type GradedTest = { index: number; hidden: boolean; verdict: Verdict; timeMs: number; memoryKb: number; input: string | null; expected: string | null; stdout: string | null; stderr: string | null };
 export type GradedRun = { compiled: boolean; diagnostics: Diagnostic[]; compileOutput: string; tests: GradedTest[]; passed: number; total: number; accepted: boolean };
-export type Run = { id: string; exercise: string; mode: RunMode; status: RunStatus; queuePosition: number; error: string | null; result: GradedRun | null };
+// notes: test ẩn đã chạy và sai (theo index) → test đó thử gì. API cũ chưa gửi.
+export type TestNotes = Record<string, { vi: string; en: string }>;
+export type Run = { id: string; exercise: string; mode: RunMode; status: RunStatus; queuePosition: number; error: string | null; result: GradedRun | null; notes?: TestNotes | null };
 
 export const fetchExercise = (slug: string, locale: Locale) => api<CodeExercise>(`/code/exercises/${encodeURIComponent(slug)}?locale=${locale}`);
 

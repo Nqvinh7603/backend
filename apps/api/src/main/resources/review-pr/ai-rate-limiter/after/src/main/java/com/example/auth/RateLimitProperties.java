@@ -10,6 +10,6 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "app.rate-limit.auth")
 public record RateLimitProperties(
-        @Positive int maxRequests,
+        @Positive int maxRequests, //#ok-4
         @NotNull Duration window) {
 }

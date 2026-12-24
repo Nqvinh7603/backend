@@ -221,7 +221,7 @@ function MetricTable({ panel, metrics, t, unit }: { panel: MetricPanel; metrics:
   return (
     <div className="mb-3 max-h-64 overflow-auto border border-border">
       <table className="w-full text-meta tabular-nums">
-        <thead className="sticky top-0 bg-muted">
+        <thead className="sticky top-0 bg-muted-solid">
           <tr>
             <th className="px-2 py-1 text-left font-semibold text-muted-foreground">{t.time}</th>
             {panel.series.map((series) => (

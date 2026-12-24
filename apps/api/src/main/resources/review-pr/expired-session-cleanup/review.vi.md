@@ -8,7 +8,7 @@
 
 **Điểm tốt**
 - Cron đặt trong `application.yml`, mỗi môi trường chỉnh được mà không cần build lại, và job log số dòng đã xoá.
-- Bỏ qua bước xoá khi không có phiên hết hạn nên lần chạy trống rất nhẹ.
+- Không có phiên hết hạn thì job dừng sớm và chỉ ghi log `debug`, nên log `info` không bị rác.
 
 **Test nên thêm**
 - `@DataJpaTest` có cả phiên hết hạn và còn hạn, chạy với `TZ=Asia/Ho_Chi_Minh` và `Clock` cố định: phiên còn 1 tiếng nữa mới hết hạn phải còn nguyên.

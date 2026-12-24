@@ -34,9 +34,9 @@ public class InvoiceExportController {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         response.setContentType("text/csv;charset=UTF-8");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment().filename("invoices-" + month + ".csv").build().toString());
-        PrintWriter writer = response.getWriter();
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, //#ok-2
+                ContentDisposition.attachment().filename("invoices-" + month + ".csv").build().toString()); //#ok-2
+        PrintWriter writer = response.getWriter(); //#ok-3
         writer.write(ExportRow.CSV_HEADER + "\n");
         for (ExportRow row : rows) {
             writer.write(row.toCsvLine() + "\n");

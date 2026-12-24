@@ -101,5 +101,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Event có thêm field mới thì trông như parse sẽ lỗi. `ObjectMapper` được inject là bean của Spring Boot, mặc định bỏ qua field lạ, nên order-service thêm field vẫn đọc được.",
+        "en": "A new field in the event looks like it would break parsing. The injected `ObjectMapper` is Spring Boot's bean, which ignores unknown fields by default, so order-service can add fields safely."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "`kafka:9092` trông như địa chỉ viết cứng, lại thừa một dấu hai chấm. Phần sau dấu `:` đầu tiên chỉ là giá trị mặc định; có biến `KAFKA_BOOTSTRAP_SERVERS` thì Spring dùng biến đó.",
+        "en": "`kafka:9092` looks like a hard-coded address with one colon too many. What follows the first `:` is only the default; when `KAFKA_BOOTSTRAP_SERVERS` is set, Spring uses that instead."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Payload là JSON mà dùng `StringDeserializer` trông như cấu hình sai. Listener nhận `String payload` rồi tự parse bằng `ObjectMapper`, nên kiểu hai bên khớp nhau.",
+        "en": "The payload is JSON, so `StringDeserializer` looks like the wrong choice. The listener takes a `String payload` and parses it with `ObjectMapper`, so the types match."
+      }
+    }
   ]
 }

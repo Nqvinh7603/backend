@@ -86,5 +86,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Trừ tồn xong không gọi `save` trông như thay đổi bị mất. `stock` vừa được đọc trong cùng transaction nên Hibernate đang quản lý nó, câu UPDATE tự chạy trước khi commit.",
+        "en": "Reserving stock without calling `save` looks like the change is lost. `stock` was just read in this transaction, so Hibernate manages it and writes the UPDATE before the commit."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "JPQL không có `for update` nên trông như không khoá gì. `@Lock(LockModeType.PESSIMISTIC_WRITE)` làm Hibernate tự thêm mệnh đề khoá dòng vào câu SQL nó sinh ra.",
+        "en": "The JPQL has no `for update`, so it looks like nothing is locked. `@Lock(LockModeType.PESSIMISTIC_WRITE)` makes Hibernate add the row-lock clause to the SQL it generates."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Thiếu `@NotNull` cho `quantity`. Kiểu `int` không bao giờ null nên `@NotNull` không có tác dụng; JSON thiếu field này vẫn nhận 400, vì 0 không qua được `@Positive`.",
+        "en": "`quantity` has no `@NotNull`. An `int` is never null, so `@NotNull` would do nothing; JSON without the field still gets a 400, because 0 does not pass `@Positive`."
+      }
+    }
   ]
 }

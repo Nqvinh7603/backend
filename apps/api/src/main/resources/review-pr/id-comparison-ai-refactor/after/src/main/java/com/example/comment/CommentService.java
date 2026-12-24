@@ -24,14 +24,14 @@ public class CommentService {
     @Transactional
     public CommentResponse edit(Long commentId, CurrentUser user, String content) {
         Comment comment = findComment(commentId);
-        requireAuthor(comment, user);
+        requireAuthor(comment, user); //#ok-1
         Instant now = Instant.now(clock);
-        if (comment.getCreatedAt().plus(EDIT_WINDOW).isBefore(now)) {
+        if (comment.getCreatedAt().plus(EDIT_WINDOW).isBefore(now)) { //#ok-2
             throw new CommentLockedException(commentId);
         }
         comment.setContent(content.strip());
-        comment.setEditedAt(now);
-        return CommentResponse.from(comment);
+        comment.setEditedAt(now); //#ok-3
+        return CommentResponse.from(comment); //#ok-3
     }
 
     @Transactional

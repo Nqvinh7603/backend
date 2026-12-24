@@ -173,7 +173,8 @@ class ReviewPrController {
 
 	}
 
-	record MarkVerdictBody(int index, String verdict, String issueId) {
+	/** {@code why}: why the lines of a false alarm are fine, when the exercise explains them. */
+	record MarkVerdictBody(int index, String verdict, String issueId, Text why) {
 	}
 
 	/**
@@ -190,7 +191,7 @@ class ReviewPrController {
 					g.progress().attempts(), g.progress().best(), r.issues().stream().map(IssueBody::of).toList(),
 					r.marks()
 						.stream()
-						.map(m -> new MarkVerdictBody(m.index(), m.verdict().name(), m.issueId()))
+						.map(m -> new MarkVerdictBody(m.index(), m.verdict().name(), m.issueId(), m.why()))
 						.toList(),
 					r.decision() == null ? null : r.decision().name(),
 					r.expectedDecision() == null ? null : r.expectedDecision().name(), r.decisionPenalty(),

@@ -47,7 +47,7 @@ public class JwtService {
         } catch (IllegalArgumentException | JsonProcessingException e) {
             throw new InvalidTokenException("Malformed token");
         }
-        if (payload.sub() == null || payload.sub().isBlank()) {
+        if (payload == null || payload.sub() == null || payload.sub().isBlank()) {
             throw new InvalidTokenException("Token has no subject");
         }
         return payload; //#no-expiry-check

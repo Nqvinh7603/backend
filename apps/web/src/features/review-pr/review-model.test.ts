@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryForKey, decisionFeedback, fileSummary, fileTree, isMarked, issuesEndingAt, lineTargets, marksEndingAt, orderIssues, parseBlocks, selectRange, splitRows, stepFile, stepTarget, toSubmission } from "./review-model";
+import { categoryForKey, decisionFeedback, falseAlarm, fileSummary, fileTree, isMarked, issueElsewhere, issuesEndingAt, lineTargets, marksEndingAt, orderIssues, parseBlocks, selectRange, splitRows, stepFile, stepTarget, toSubmission } from "./review-model";
 import { REVIEW_CATEGORIES, type GradedIssue, type GradedReview, type Mark, type ReviewFile } from "./types";
 
 const file = (path: string, lines: ReviewFile["lines"]): ReviewFile => ({ path, language: "java", added: false, additions: 1, deletions: 1, lineCount: 30, lines });
@@ -124,6 +124,53 @@ describe("split view", () => {
       { kind: "DEL", oldLine: 1, text: "o" },
     ]);
     expect(rows.map((r) => (r.kind === "pair" ? `${r.left?.text ?? "-"}|${r.right?.text ?? "-"}` : ""))).toEqual(["-|n", "o|-"]);
+  });
+});
+
+describe("false alarms", () => {
+  const at = (from: number, to = from, file = "A.java"): Mark => ({ id: `${file}:${from}`, file, from, to, category: "BUG", note: "" });
+  const marks = [at(11), at(14, 15), at(20), at(12, 12, "B.java"), at(5)];
+  const result = graded({
+    issues: [issue("race", {}), issue("other-file", { locations: [{ file: "C.java", from: 12, to: 12 }] })],
+    marks: [
+      { index: 0, verdict: "HIT", issueId: "race" },
+      { index: 1, verdict: "FALSE_POSITIVE" },
+      { index: 2, verdict: "FALSE_POSITIVE" },
+      { index: 3, verdict: "FALSE_POSITIVE", why: null },
+      { index: 4, verdict: "FALSE_POSITIVE", why: { vi: "Khoá nằm ở database.", en: "The database holds the lock." } },
+    ],
+  });
+
+  it("given a false alarm, then the exercise's reason comes first, else the real issue close by, else the general advice", () => {
+    expect(marks.map((mark) => falseAlarm(result, marks, mark))).toEqual([
+      null,
+      { kind: "near", from: 10, to: 11 },
+      { kind: "plain" },
+      { kind: "plain" },
+      { kind: "fine", why: { vi: "Khoá nằm ở database.", en: "The database holds the lock." } },
+    ]);
+  });
+
+  it("given a review that is not graded yet, then nothing is said", () => {
+    expect(falseAlarm(null, marks, marks[1])).toBeNull();
+  });
+});
+
+describe("a finding on the caller", () => {
+  const at = (file: string, from: number): Mark => ({ id: `${file}:${from}`, file, from, to: from, category: "BUG", note: "" });
+  const marks = [at("Service.java", 40), at("Repo.java", 9), at("Service.java", 90)];
+  const result = graded({
+    issues: [issue("n-plus-one", { locations: [{ file: "Repo.java", from: 7, to: 7 }] })],
+    marks: [
+      { index: 0, verdict: "HIT", issueId: "n-plus-one" },
+      { index: 1, verdict: "DUPLICATE", issueId: "n-plus-one" },
+      { index: 2, verdict: "FALSE_POSITIVE" },
+    ],
+  });
+
+  it("given a finding that counts for an issue explained in another place, then it leads there; next to it or a false alarm does not", () => {
+    expect(marks.map((mark) => issueElsewhere(result, marks, mark)?.id ?? null)).toEqual(["n-plus-one", null, null]);
+    expect(issueElsewhere(null, marks, marks[0])).toBeNull();
   });
 });
 

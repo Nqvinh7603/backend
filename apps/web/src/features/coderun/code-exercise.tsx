@@ -14,11 +14,12 @@ import { markSolved, saveCode } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { fetchExercise, fetchRun, fetchSolution, isFinished, isLockedExercise, startRun, type CodeExercise as Exercise, type CodeTrial, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode } from "./api";
+import { fetchExercise, fetchRun, fetchSolution, isFinished, isLockedExercise, startRun, type CodeExercise as Exercise, type CodeTrial, type Diagnostic, type ExerciseProgress, type GradedRun, type GradedTest, type Run, type RunMode, type TestNotes } from "./api";
 import type { JavaEditorHandle } from "./java-editor";
 import { pollDelay } from "./poll";
 import { InlineText, StatementView } from "./statement-view";
 import { codeStrings, verdictLabel } from "./strings";
+import { WhyWrong } from "./workspace/parts";
 import "./coderun.css";
 
 // CodeMirror chỉ tải khi trang có bài chạy được, sau khi khung đã hiện.
@@ -309,7 +310,7 @@ function EditorWindow({ locale, exercise, bench, editor, className }: { locale: 
 function RunResults({ locale, bench, editor }: { locale: Locale; bench: Bench; editor: RefObject<JavaEditorHandle | null> }) {
   const run = bench.run;
   if (!run?.result) return null;
-  return <Results locale={locale} result={run.result} mode={run.mode} onLine={(line) => editor.current?.focusLine(line)} />;
+  return <Results locale={locale} result={run.result} notes={run.notes} mode={run.mode} onLine={(line) => editor.current?.focusLine(line)} />;
 }
 
 // Gợi ý mở từng cái một, theo thứ tự; số gợi ý đã mở nhớ theo trình duyệt (tiện, không bắt buộc).
@@ -443,7 +444,7 @@ function IoBlock({ label, value, empty }: { label: string; value: string | null;
   );
 }
 
-function Results({ locale, result, mode, onLine }: { locale: Locale; result: GradedRun; mode: RunMode; onLine: (line: number) => void }) {
+function Results({ locale, result, notes, mode, onLine }: { locale: Locale; result: GradedRun; notes?: TestNotes | null; mode: RunMode; onLine: (line: number) => void }) {
   const text = codeStrings(locale);
   let examples = 0;
   let hidden = 0;
@@ -479,7 +480,7 @@ function Results({ locale, result, mode, onLine }: { locale: Locale; result: Gra
       {result.compiled && (
         <ol className="divide-y divide-border">
           {result.tests.map((test) => (
-            <TestRow key={test.index} locale={locale} test={test} name={test.hidden ? text.hidden(++hidden) : text.example(++examples)} />
+            <TestRow key={test.index} locale={locale} test={test} note={notes?.[test.index]?.[locale]} name={test.hidden ? text.hidden(++hidden) : text.example(++examples)} />
           ))}
         </ol>
       )}
@@ -487,7 +488,7 @@ function Results({ locale, result, mode, onLine }: { locale: Locale; result: Gra
   );
 }
 
-function TestRow({ locale, test, name }: { locale: Locale; test: GradedTest; name: string }) {
+function TestRow({ locale, test, note, name }: { locale: Locale; test: GradedTest; note?: string; name: string }) {
   const text = codeStrings(locale);
   const passed = test.verdict === "PASSED";
   const notRun = test.verdict === "NOT_RUN";
@@ -507,7 +508,13 @@ function TestRow({ locale, test, name }: { locale: Locale; test: GradedTest; nam
       )}
     </>
   );
-  if (!details) return <li className="flex items-center gap-2.5 px-3 py-2.5">{head}</li>;
+  if (!details)
+    return (
+      <li className="px-3 py-2.5">
+        <div className="flex items-center gap-2.5">{head}</div>
+        {note && <WhyWrong className="mt-2" title={text.hiddenNote} why={note} />}
+      </li>
+    );
   return (
     <li>
       <details className="group" open>

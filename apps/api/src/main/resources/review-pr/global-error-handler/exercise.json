@@ -86,5 +86,21 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "409 trông như chọn sai, nhiều người chờ 400. Request đúng định dạng nhưng xung đột với số tồn hiện tại, đúng nghĩa của 409; nhập thêm hàng thì chính request đó sẽ thành công.",
+        "en": "409 may look wrong where many expect 400. The request is well formed but conflicts with the current stock, which is what 409 means; after a restock the same request succeeds."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Trả `e.getMessage()` trông như lộ thông tin nội bộ. `InsufficientStockException` tự ghép message từ id sản phẩm, số đặt và số còn, là những thứ người đặt hàng cần biết.",
+        "en": "Returning `e.getMessage()` looks like leaking internals. `InsufficientStockException` builds its message from the product id, the requested and the remaining quantity, which the buyer needs to know."
+      }
+    }
   ]
 }

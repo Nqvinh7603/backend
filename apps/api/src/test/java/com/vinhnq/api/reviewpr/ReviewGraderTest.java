@@ -50,6 +50,22 @@ class ReviewGraderTest {
 	}
 
 	@Test
+	void givenAFalseAlarmOnLinesTheExerciseExplains_whenGraded_thenTheReasonComesBackAndTheCostStays() {
+		ReviewGrader.Result r = ReviewGrader.grade(PR,
+				List.of(mark("A.java", 16, ReviewCategory.BUG), new Mark("A.java", 18, 20, ReviewCategory.BUG, null),
+						mark("A.java", 22, ReviewCategory.BUG), mark("B.java", 16, ReviewCategory.BUG),
+						mark("A.java", 17, ReviewCategory.NIT), mark("A.java", 10, ReviewCategory.BUG)));
+
+		assertThat(r.marks()).extracting(ReviewGrader.MarkOutcome::verdict)
+			.containsExactly(Verdict.FALSE_POSITIVE, Verdict.FALSE_POSITIVE, Verdict.FALSE_POSITIVE,
+					Verdict.FALSE_POSITIVE, Verdict.NIT, Verdict.HIT);
+		// The entry that covers most of the marked lines wins; unexplained lines, other files, nits and hits have none.
+		assertThat(r.marks()).extracting(m -> m.why() == null ? null : m.why().en())
+			.containsExactly("ok-catch en", "ok-loop en", null, null, null, null);
+		assertThat(r.falsePositives()).isEqualTo(4);
+	}
+
+	@Test
 	void givenAnAlternativeAcceptedCategoryOrAnotherLocation_whenGraded_thenFullCredit() {
 		ReviewGrader.Result r = ReviewGrader.grade(PR, List.of(mark("B.java", 5, ReviewCategory.BUG)));
 
@@ -222,6 +238,21 @@ class ReviewGraderTest {
 		assertThat(r.decision()).isEqualTo(ReviewDecision.APPROVE);
 	}
 
+	@Test
+	void givenAMarkOnTheCallInsteadOfTheQuery_whenTheIssueCountsThereToo_thenItIsFound() {
+		Text t = new Text("vi", "en");
+		PlantedIssue query = new PlantedIssue("n-plus-one", List.of(ReviewCategory.PERFORMANCE), Severity.MEDIUM,
+				List.of(new Location("Repo.java", 7, 7)), List.of(new Location("A.java", 40, 41)), t, t, "Repo.java",
+				"fix", List.of());
+
+		ReviewGrader.Result r = ReviewGrader.grade(exercise(query), List.of(mark("A.java", 40, ReviewCategory.PERFORMANCE)));
+
+		assertThat(r.found()).isEqualTo(1);
+		assertThat(r.falsePositives()).isZero();
+		assertThat(r.marks().getFirst().issueId()).isEqualTo("n-plus-one");
+		assertThat(r.issues().getFirst().issue().locations()).extracting(Location::file).containsExactly("Repo.java");
+	}
+
 	private static Mark mark(String file, int line, ReviewCategory category) {
 		return new Mark(file, line, line, category, null);
 	}
@@ -233,12 +264,18 @@ class ReviewGraderTest {
 	private static PlantedIssue issue(String id, List<ReviewCategory> categories, Severity severity,
 			Location... locations) {
 		Text t = new Text("vi", "en");
-		return new PlantedIssue(id, categories, severity, List.of(locations), t, t, "A.java", "fix", List.of());
+		return new PlantedIssue(id, categories, severity, List.of(locations), List.of(), t, t, "A.java", "fix",
+				List.of());
 	}
 
 	private static ReviewExercise exercise(PlantedIssue... issues) {
 		return new ReviewExercise("t", 1, ReviewExercise.Level.JUNIOR, "security", 5, new Text("t", "t"), null,
-				List.of(), List.of(issues), new Text("r", "r"));
+				List.of(), List.of(issues), List.of(cleared("ok-catch", 15, 18), cleared("ok-loop", 19, 20)),
+				new Text("r", "r"));
+	}
+
+	private static ReviewExercise.Cleared cleared(String id, int from, int to) {
+		return new ReviewExercise.Cleared(id, List.of(new Location("A.java", from, to)), new Text(id + " vi", id + " en"));
 	}
 
 }

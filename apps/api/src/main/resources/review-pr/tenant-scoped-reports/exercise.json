@@ -73,5 +73,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`to` là đầu tháng sau nên trông như lấy thừa ngày mùng 1. Các query lọc `>= :from` và `< :to`, nên hoá đơn đúng mốc cuối không được tính.",
+        "en": "`to` is the start of the next month, so the 1st looks included by mistake. The queries filter on `>= :from` and `< :to`, so an invoice at the end point is left out."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Lấy tháng hiện tại trông như phụ thuộc múi giờ của server. `YearMonth.now(REPORT_ZONE)` luôn tính theo `Asia/Ho_Chi_Minh`, cùng múi giờ với các mốc đầu tháng.",
+        "en": "Taking the current month looks dependent on the server's time zone. `YearMonth.now(REPORT_ZONE)` always uses `Asia/Ho_Chi_Minh`, the same zone as the month boundaries."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Tháng không có hoá đơn thì `sum` trả null, trông như sẽ NPE. Query đã bọc `coalesce(sum(i.amount), 0)` nên `sumAmount` luôn trả về một số.",
+        "en": "In a month with no invoices `sum` is null, which looks like an NPE. The query wraps it in `coalesce(sum(i.amount), 0)`, so `sumAmount` always returns a number."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Thiếu `serialVersionUID` nên trông dễ lỗi khi đọc cache cũ. Với record, Java mặc định giá trị này là 0 và không so nó khi deserialize, nên không cần khai.",
+        "en": "Without a `serialVersionUID`, reading old cache entries looks likely to fail. For records Java uses 0 by default and does not compare the value when deserializing, so none is needed."
+      }
+    }
   ]
 }

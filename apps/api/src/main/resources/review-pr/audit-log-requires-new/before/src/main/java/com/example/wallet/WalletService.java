@@ -15,7 +15,7 @@ public class WalletService {
 
     @Transactional
     public void credit(long customerId, BigDecimal amount) {
-        Wallet wallet = walletRepository.findByCustomerId(customerId)
+        Wallet wallet = walletRepository.findByCustomerIdForUpdate(customerId)
                 .orElseThrow(() -> new IllegalStateException("No wallet for customer " + customerId));
         wallet.add(amount);
     }

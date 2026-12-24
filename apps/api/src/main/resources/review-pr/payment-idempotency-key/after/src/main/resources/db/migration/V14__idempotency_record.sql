@@ -1,7 +1,7 @@
 CREATE TABLE idempotency_record (
     id              BIGSERIAL PRIMARY KEY,
     idempotency_key VARCHAR(64) NOT NULL,
-    response_body   TEXT        NOT NULL,
+    response_body   TEXT        NOT NULL, ##ok-4
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

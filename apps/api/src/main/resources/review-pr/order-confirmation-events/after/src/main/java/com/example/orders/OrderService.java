@@ -19,8 +19,8 @@ public class OrderService {
     public Order placeOrder(PlaceOrderRequest request) {
         Order order = orderRepository.save(Order.create(request));
         // Side effects live in listeners, so placing an order stays a pure database operation.
-        events.publishEvent(new OrderPlacedEvent(
-                order.getId(), order.getCustomerId(), order.getCustomerEmail(), order.getTotal()));
+        events.publishEvent(new OrderPlacedEvent( //#+email-before-commit
+                order.getId(), order.getCustomerId(), order.getCustomerEmail(), order.getTotal())); //#+email-before-commit
         return order;
     }
 }

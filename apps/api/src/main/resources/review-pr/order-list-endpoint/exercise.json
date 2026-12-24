@@ -76,5 +76,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Không có `@PreAuthorize`, trông như ai có id cũng xem được đơn. `SecurityConfig` đã giới hạn các route `/api/**` của trang quản trị cho ADMIN (mô tả PR có ghi), và admin được xem mọi đơn.",
+        "en": "There is no `@PreAuthorize`, so anyone with an id seems able to read an order. `SecurityConfig` already limits the admin `/api/**` routes to ADMIN (see the PR description), and admins may see all orders."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Gán `Long` của entity vào `long` có thể ném NPE khi null. `id` là khoá chính và đơn nào ở đây cũng đọc từ DB, nên luôn có giá trị.",
+        "en": "Unboxing the entity's `Long` into `long` would throw an NPE on null. `id` is the primary key and every order here is read from the DB, so it always has a value."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "`Instant` không kèm múi giờ nên trông dễ lệch giờ. Nó là một thời điểm UTC, Spring Boot ghi ra JSON dạng ISO-8601 có `Z`, nên trang quản trị đổi được sang giờ địa phương.",
+        "en": "`Instant` has no time zone, which looks like a wrong-hour bug. It is a point in UTC that Spring Boot writes as ISO-8601 with `Z`, so the page can convert it to local time."
+      }
+    }
   ]
 }

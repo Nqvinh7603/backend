@@ -34,10 +34,10 @@ public class PaymentService {
             return readResponse(previous.get()); //#request-mismatch
         }
 
-        ChargeResult charge = paymentGateway.charge(request.cardToken(), request.amount(), request.currency());
+        ChargeResult charge = paymentGateway.charge(request.cardToken(), request.amount(), request.currency()); //#+charge-in-transaction
         Payment payment = paymentRepository.save(
                 new Payment(userId, request.amount(), request.currency(), charge.chargeId()));
-        PaymentResponse response = PaymentResponse.from(payment);
+        PaymentResponse response = PaymentResponse.from(payment); //#ok-1
 
         idempotencyRecordRepository.save(new IdempotencyRecord(idempotencyKey, writeResponse(response))); //#check-then-insert
         return response;
@@ -46,9 +46,9 @@ public class PaymentService {
     private PaymentResponse readResponse(IdempotencyRecord record) {
         try {
             return objectMapper.readValue(record.getResponseBody(), PaymentResponse.class);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Unreadable idempotency record " + record.getId(), e);
-        }
+        } catch (JsonProcessingException e) { //#ok-2
+            throw new IllegalStateException("Unreadable idempotency record " + record.getId(), e); //#ok-2
+        } //#ok-2
     }
 
     private String writeResponse(PaymentResponse response) {

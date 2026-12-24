@@ -24,7 +24,7 @@ public class LoyaltyService {
     /** 1 point per 10,000 VND; the unique order_id on the ledger stops double awards. */
     @Transactional //#after-commit-write-lost
     public void awardForOrder(long customerId, long orderId, BigDecimal orderTotal) {
-        long points = orderTotal.divide(VND_PER_POINT, 0, RoundingMode.DOWN).longValueExact();
+        long points = orderTotal.divide(VND_PER_POINT, 0, RoundingMode.DOWN).longValueExact(); //#ok-3
         ledger.save(new PointsEntry(customerId, orderId, points));
     }
 }

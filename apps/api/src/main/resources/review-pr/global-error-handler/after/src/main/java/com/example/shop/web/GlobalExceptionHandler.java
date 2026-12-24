@@ -24,8 +24,8 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(InsufficientStockException.class)
     public ResponseEntity<ApiError> handleInsufficientStock(InsufficientStockException e) {
-        return ResponseEntity.status(HttpStatus.CONFLICT)
-                .body(new ApiError("INSUFFICIENT_STOCK", e.getMessage()));
+        return ResponseEntity.status(HttpStatus.CONFLICT) //#ok-1
+                .body(new ApiError("INSUFFICIENT_STOCK", e.getMessage())); //#ok-2
     }
 
     @ExceptionHandler(Exception.class) //#catch-all-500

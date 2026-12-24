@@ -103,6 +103,10 @@ const vi = {
   rules: "Lỗi nặng nặng điểm hơn (Chặn merge 3, Nên sửa 2, Nhỏ 1): đúng dòng và đúng loại được đủ, đúng dòng sai loại được một nửa. Mỗi chỗ báo nhầm trừ 0,5; Nit không bị trừ nhưng cũng không tính là tìm ra lỗi. Approve một PR có lỗi chặn merge bị trừ 15 điểm.",
   status: { FOUND: "Tìm thấy", PARTIAL: "Đúng chỗ, sai loại", MISSED: "Bỏ sót" } satisfies Record<IssueStatus, string>,
   verdict: { HIT: "Đúng", PARTIAL: "Đúng chỗ, sai loại", DUPLICATE: "Trùng lỗi đã tính", FALSE_POSITIVE: "Báo nhầm", NIT: "Nit, không chấm" } satisfies Record<MarkVerdict, string>,
+  falseAlarm: {
+    near: (lines: string) => `Đoạn này không sai. Lỗi thật nằm sát đó: ${lines}.`,
+    plain: "Không thấy vấn đề ở đoạn này. Trước khi báo lỗi, thử nêu một tình huống cụ thể làm nó chạy sai; không nêu được thì để Nit.",
+  },
   youTagged: (c: string) => `Bạn chọn: ${c}`,
   expected: (c: string) => `Đáp án: ${c}`,
   showInDiff: "Xem trong diff",
@@ -215,6 +219,10 @@ const en: ReviewStrings = {
   rules: "Worse issues weigh more (Blocks merge 3, Should fix 2, Minor 1): right line and type earns it all, right line wrong type half. Each false alarm costs 0.5; a Nit costs nothing but never counts as finding an issue. Approving a PR with a merge blocker costs 15 points.",
   status: { FOUND: "Found", PARTIAL: "Right line, wrong type", MISSED: "Missed" },
   verdict: { HIT: "Correct", PARTIAL: "Right line, wrong type", DUPLICATE: "Same issue again", FALSE_POSITIVE: "False alarm", NIT: "Nit, not graded" },
+  falseAlarm: {
+    near: (lines) => `These lines are fine. The real issue is close by: ${lines}.`,
+    plain: "We see no problem in these lines. Before you report one, name a concrete case where the code goes wrong; if you cannot, use Nit.",
+  },
   youTagged: (c) => `You picked: ${c}`,
   expected: (c) => `Answer: ${c}`,
   showInDiff: "Show in diff",

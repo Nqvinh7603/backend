@@ -86,5 +86,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`readValue` tưởng như không bao giờ trả `null` nên đoạn này trông thừa. Phần token là chữ `null` của JSON thì Jackson trả `null`; không chặn ở đây sẽ ra NPE và lỗi 500.",
+        "en": "`readValue` seems never to return `null`, so this looks like dead code. When a token part is the JSON literal `null`, Jackson does return `null`; without this check that is an NPE and a 500."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "`US_ASCII` ở đây trong khi chỗ khác dùng `UTF_8`, trông như lệch chữ ký. Chuỗi được ký chỉ có ký tự base64url và dấu chấm, hai charset cho cùng các byte.",
+        "en": "`US_ASCII` here while the rest uses `UTF_8` looks like it would break signatures. The signed string holds only base64url characters and dots, so both charsets give the same bytes."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Không có token mà vẫn cho đi tiếp trông như bỏ qua xác thực. Request đi tiếp như chưa đăng nhập: `/auth/login` cần vậy, còn route cần đăng nhập nhận 401 từ `SecurityConfig`.",
+        "en": "Letting a request without a token continue looks like skipping authentication. It goes on unauthenticated: `/auth/login` needs that, and protected routes get a 401 from `SecurityConfig`."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Tắt CSRF trông như mở lỗ hổng. CSRF cần trình duyệt tự gửi thông tin đăng nhập; ở đây token nằm trong header `Authorization` do app gắn vào, và session là `STATELESS`.",
+        "en": "Disabling CSRF looks like opening a hole. CSRF needs credentials the browser sends by itself; here the app puts the token in the `Authorization` header and sessions are `STATELESS`."
+      }
+    }
   ]
 }

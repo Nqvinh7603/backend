@@ -118,5 +118,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Không thấy đoạn kiểm merchant được xem đơn nào. `merchantId` lấy từ phiên đăng nhập, không có trong request, và câu query luôn lọc `o.merchantId = :merchantId`.",
+        "en": "Nothing here checks which orders the merchant may see. `merchantId` comes from the session, not from the request, and the query always filters on `o.merchantId = :merchantId`."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Client gửi trạng thái không tồn tại thì trông như sẽ ra 500. Spring đổi tham số sang enum `OrderStatus` trước khi gọi method, giá trị lạ bị trả 400.",
+        "en": "An unknown status from the client looks like a 500. Spring converts the parameter to the `OrderStatus` enum before calling the method and answers 400 for any other value."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Tên class viết đầy đủ trong JPQL trông dễ hỏng khi đổi tên. `select new` cần tên đầy đủ, và câu này được kiểm lúc khởi động, nên đổi tên mà sót thì app báo lỗi ngay.",
+        "en": "The full class name inside the JPQL looks fragile when someone renames it. `select new` needs the full name, and the query is checked at startup, so a missed rename stops the app right away."
+      }
+    }
   ]
 }

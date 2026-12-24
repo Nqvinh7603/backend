@@ -117,5 +117,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Nối chuỗi trong `@Query` trông như SQL injection. Hai phần đều là chuỗi cố định, trình biên dịch nối sẵn; giá trị duy nhất thay đổi là `:cutoff`, được bind làm tham số.",
+        "en": "String concatenation inside `@Query` looks like SQL injection. Both parts are constants joined at compile time; the only value that varies is `:cutoff`, which is bound as a parameter."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Tham số `cutoff` thiếu `@Param` nên trông như `:cutoff` không khớp được. Parent Maven và plugin Gradle của Spring Boot bật sẵn `-parameters`, nên Spring Data đọc được tên tham số.",
+        "en": "`cutoff` has no `@Param`, so `:cutoff` looks impossible to match. Spring Boot's Maven parent and Gradle plugin both compile with `-parameters`, so Spring Data can read the parameter name."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Gửi song song 5 request trông như có thể đảo thứ tự khi producer retry. Với `enable.idempotence: true`, Kafka vẫn giữ đúng thứ tự trong một partition khi có tối đa 5 request chưa ack.",
+        "en": "Five in-flight requests look like they could reorder messages on a retry. With `enable.idempotence: true`, Kafka keeps the order within a partition for up to 5 of them."
+      }
+    }
   ]
 }

@@ -28,8 +28,8 @@ public class Comment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
-    @Column(name = "edited_at")
-    private Instant editedAt;
+    @Column(name = "edited_at") //#ok-4
+    private Instant editedAt; //#ok-4
 
     protected Comment() {
     }

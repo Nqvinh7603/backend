@@ -21,8 +21,8 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
-    public Order getOrder(long id) {
+    public Order getOrder(long id) { //#+entity-recursion
         return orderRepository.findById(id)
-                .orElseThrow(() -> new OrderNotFoundException(id));
+                .orElseThrow(() -> new OrderNotFoundException(id)); //#ok-1
     }
 }

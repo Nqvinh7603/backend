@@ -3,6 +3,7 @@ package com.vinhnq.api.reviewpr.application;
 import com.vinhnq.api.reviewpr.domain.DiffLine;
 import com.vinhnq.api.reviewpr.domain.ReviewCategory;
 import com.vinhnq.api.reviewpr.domain.ReviewExercise;
+import com.vinhnq.api.reviewpr.domain.ReviewGrader;
 import com.vinhnq.api.reviewpr.domain.Severity;
 import com.vinhnq.api.reviewpr.domain.Text;
 import com.vinhnq.api.reviewpr.domain.UnifiedDiff;
@@ -33,11 +34,14 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <pre>
  *   exercise.json        order, level, topic, minutes, title.vi|en, pr {number, branch, base, author, commit},
- *                        files (paths, in display order), issues [{id, categories, severity, fixFile, related}]
+ *                        files (paths, in display order), issues [{id, categories, severity, fixFile, related}],
+ *                        cleared [{id: "ok-…", why.vi|en}] (lines that look wrong but are right: a learner who flags
+ *                        them reads why)
  *   pr.vi.md, pr.en.md   the PR description the "agent" wrote
  *   review.vi.md, review.en.md  the model "senior review" of the whole PR (shown after submitting)
  *   after/&lt;path&gt;         new version of each file; a trailing {@code //#id} (Java) or {@code ##id} (YAML) marks
- *                        the lines of issue {@code id} and is stripped before anything is shown
+ *                        the lines of issue (or cleared spot) {@code id} and is stripped before anything is shown;
+ *                        {@code //#+id} marks other lines where a finding about {@code id} counts too
  *   before/&lt;path&gt;        old version (absent: the PR adds the file)
  *   explain/&lt;id&gt;.vi|en.md  "# title" line, then the explanation
  *   fix/&lt;id&gt;.&lt;ext&gt;        the corrected code
@@ -48,11 +52,14 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 public class ReviewPrCatalog {
 
-	static final Pattern MARKER = Pattern.compile("\\s*(?://|#)#([a-z0-9-]+(?:,[a-z0-9-]+)*)\\s*$");
+	static final Pattern MARKER = Pattern.compile("\\s*(?://|#)#(\\+?[a-z0-9-]+(?:,\\+?[a-z0-9-]+)*)\\s*$");
 
 	static final Set<String> TOPICS = Set.of("jpa-hibernate", "transactions", "security", "concurrency",
 			"caching-redis", "messaging-kafka", "java-core", "spring-boot", "sql-queries", "web-api", "performance",
 			"error-handling", "ai-pitfalls");
+
+	/** A reason on a false alarm: one or two sentences. */
+	static final int MAX_WHY = 260;
 
 	/** Files per PR: enough for a service + entity + config, small enough to review in one sitting. */
 	static final int MAX_FILES = 4;
@@ -165,6 +172,9 @@ public class ReviewPrCatalog {
 				}
 				locations.addAll(runs(path, lineSet.keySet().stream().toList()));
 			});
+			List<ReviewExercise.Location> also = new ArrayList<>();
+			Optional.ofNullable(marked.remove("+" + id))
+				.ifPresent(at -> at.forEach((path, lineSet) -> also.addAll(runs(path, lineSet.keySet().stream().toList()))));
 			String[] explainVi = splitTitle(read(dir, "explain/" + id + ".vi.md", slug), slug, id);
 			String[] explainEn = splitTitle(read(dir, "explain/" + id + ".en.md", slug), slug, id);
 			String fixFile = text(node, "fixFile", slug);
@@ -177,9 +187,10 @@ public class ReviewPrCatalog {
 			}
 			require(!related.isEmpty(), slug, id + ": at least one related interview question");
 			issues.add(new ReviewExercise.PlantedIssue(id, List.copyOf(categories), severity, List.copyOf(locations),
-					new Text(explainVi[0], explainEn[0]), new Text(explainVi[1], explainEn[1]), fixFile, fix,
+					List.copyOf(also), new Text(explainVi[0], explainEn[0]), new Text(explainVi[1], explainEn[1]), fixFile, fix,
 					List.copyOf(related)));
 		}
+		List<ReviewExercise.Cleared> cleared = cleared(root.path("cleared"), marked, issues, slug);
 		require(marked.isEmpty(), slug, "markers without an issue: " + marked.keySet());
 		require(issues.size() >= 2 && issues.size() <= 5, slug, "2 to 5 issues");
 		require(issues.stream().map(ReviewExercise.PlantedIssue::id).distinct().count() == issues.size(), slug,
@@ -187,7 +198,32 @@ public class ReviewPrCatalog {
 		Text seniorReview = new Text(read(dir, "review.vi.md", slug).strip(), read(dir, "review.en.md", slug).strip());
 		require(seniorReview.complete(), slug, "senior review needs vi and en");
 		return new ReviewExercise(slug, root.path("order").asInt(), level, topic, minutes, title, pullRequest,
-				List.copyOf(files), List.copyOf(issues), seniorReview);
+				List.copyOf(files), List.copyOf(issues), cleared, seniorReview);
+	}
+
+	/** Spots that look wrong but are right. A mark that could hit an issue is never a false alarm, so they stay apart. */
+	private static List<ReviewExercise.Cleared> cleared(JsonNode nodes,
+			Map<String, Map<String, TreeMap<Integer, Boolean>>> marked, List<ReviewExercise.PlantedIssue> issues,
+			String slug) {
+		List<ReviewExercise.Cleared> out = new ArrayList<>();
+		for (JsonNode node : nodes) {
+			String id = text(node, "id", slug);
+			require(id.startsWith("ok-"), slug, id + ": a cleared spot is named ok-…");
+			Map<String, TreeMap<Integer, Boolean>> where = marked.remove(id);
+			require(where != null, slug, id + ": no //#" + id + " marker in any file");
+			List<ReviewExercise.Location> locations = new ArrayList<>();
+			where.forEach((path, lineSet) -> locations.addAll(runs(path, lineSet.keySet().stream().toList())));
+			for (ReviewExercise.Location l : locations) {
+				require(issues.stream()
+					.noneMatch(issue -> issue.isAt(l.file(), l.from(), l.to(), ReviewGrader.TOLERANCE)), slug,
+						id + ": touches a planted issue at " + l.file() + ":" + l.from());
+			}
+			Text why = localized(node.path("why"), slug, id + " why");
+			require(why.vi().length() <= MAX_WHY && why.en().length() <= MAX_WHY, slug, id + ": why is too long");
+			out.add(new ReviewExercise.Cleared(id, List.copyOf(locations), why));
+		}
+		require(!out.isEmpty(), slug, "at least one cleared spot: say why a line people suspect is right");
+		return List.copyOf(out);
 	}
 
 	private static boolean isAdded(ReviewExercise.ReviewFile file, int line) {

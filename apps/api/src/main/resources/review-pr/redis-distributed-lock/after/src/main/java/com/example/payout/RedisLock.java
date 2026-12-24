@@ -33,14 +33,14 @@ public class RedisLock {
     public <T> Optional<T> withLock(String name, Duration lease, Supplier<T> work) {
         String key = KEY_PREFIX + name;
         String token = UUID.randomUUID().toString();
-        if (!tryAcquire(key, token, lease)) {
-            log.debug("Lock {} is held by another instance, skipping", key);
-            return Optional.empty();
-        }
+        if (!tryAcquire(key, token, lease)) { //#ok-1
+            log.debug("Lock {} is held by another instance, skipping", key); //#ok-1
+            return Optional.empty(); //#ok-1
+        } //#ok-1
         try {
             return Optional.of(work.get());
         } finally {
-            release(key);
+            release(key); //#+release-not-owner
         }
     }
 

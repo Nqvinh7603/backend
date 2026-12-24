@@ -25,11 +25,11 @@ public class SupplierImportService {
 
     @Transactional //#one-transaction-no-clear
     public ImportResult importCsv(long supplierId, InputStream csv) throws IOException {
-        Set<String> seenInFile = new HashSet<>();
+        Set<String> seenInFile = new HashSet<>(); //#ok-1
         int imported = 0;
         int skipped = 0;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(csv, StandardCharsets.UTF_8))) {
-            reader.readLine(); // header: sku,name,price
+            reader.readLine(); // header: sku,name,price //#ok-2
             String line;
             while ((line = reader.readLine()) != null) {
                 if (line.isBlank()) {

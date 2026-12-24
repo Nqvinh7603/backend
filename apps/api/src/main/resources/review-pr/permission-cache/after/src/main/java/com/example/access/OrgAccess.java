@@ -19,9 +19,9 @@ public class OrgAccess {
 
     public boolean can(long orgId, String permission) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof AppUser user)) {
-            return false;
-        }
-        return permissionService.permissionsOf(user.id(), orgId).contains(permission);
+        if (auth == null || !auth.isAuthenticated() || !(auth.getPrincipal() instanceof AppUser user)) { //#ok-2
+            return false; //#ok-2
+        } //#ok-2
+        return permissionService.permissionsOf(user.id(), orgId).contains(permission); //#ok-3
     }
 }

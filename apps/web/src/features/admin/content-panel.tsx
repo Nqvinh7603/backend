@@ -210,7 +210,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
       <FilterChips locale={locale} filters={chips} onClearAll={clearFilters} />
 
       {selection.length > 0 && (
-        <div role="toolbar" aria-label={text.selected(selection.length)} className="sticky top-2 z-20 flex flex-wrap items-center gap-2 border border-primary/30 bg-primary-light px-4 py-2 shadow-popover">
+        <div role="toolbar" aria-label={text.selected(selection.length)} className="sticky top-2 z-20 flex flex-wrap items-center gap-2 border border-primary/30 bg-popover px-4 py-2 shadow-popover">
           <span className="mr-2 text-ui font-semibold text-primary tabular-nums">{text.selected(selection.length)}</span>
           <Button size="sm" variant="outline" disabled={isBusy} onClick={() => apply({ status: "published" }, selection)}>
             {text.bulk.published}

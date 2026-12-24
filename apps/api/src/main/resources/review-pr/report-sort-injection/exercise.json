@@ -85,5 +85,21 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`between` dễ bị nghi là bỏ sót đơn trong ngày cuối, như với cột timestamp. `order_date` chỉ lưu ngày (row mapper đọc ra `LocalDate`), nên đơn của ngày `to` vẫn có trong báo cáo.",
+        "en": "`between` looks like it drops orders placed during the last day, as it would on a timestamp. `order_date` holds only a date (the row mapper reads a `LocalDate`), so the `to` day is included in full."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Controller gọi thẳng repository, trông như thiếu tầng service. Báo cáo này chỉ đọc và không có nghiệp vụ nào; thêm một service chỉ để chuyển tiếp lời gọi thì không được gì.",
+        "en": "The controller calls the repository directly, which looks like a missing service layer. This report only reads and has no business rule, so a service that just forwards the call would add nothing."
+      }
+    }
   ]
 }

@@ -11,8 +11,8 @@ public class WalletService {
 
     private final WalletRepository walletRepository;
 
-    public WalletService(WalletRepository walletRepository) {
-        this.walletRepository = walletRepository;
+    public WalletService(WalletRepository walletRepository) { //#ok-1
+        this.walletRepository = walletRepository; //#ok-1
     }
 
     public void transfer(TransferRequest request) { //#missing-transactional
@@ -26,6 +26,6 @@ public class WalletService {
         to.credit(request.amount());
         walletRepository.save(to); //#missing-transactional
 
-        log.info("Transferred {} from wallet {} to wallet {}", request.amount(), from.getId(), to.getId());
+        log.info("Transferred {} from wallet {} to wallet {}", request.amount(), from.getId(), to.getId()); //#ok-2
     }
 }

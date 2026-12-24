@@ -2,6 +2,7 @@ package com.vinhnq.api.coderun.domain;
 
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * A runnable exercise (resources/exercises/&lt;slug&gt;/, format in exercises/README.md). An exercise may belong to a
@@ -141,6 +142,22 @@ public record Exercise(String slug, Map<String, String> titles, Map<String, Stri
 			return examples;
 		}
 		return java.util.stream.Stream.concat(examples.stream(), hidden.stream()).toList();
+	}
+
+	/**
+	 * What each hidden test that ran and failed was trying, by test index (vi, en). Read from the exercise when a run is
+	 * shown, never stored with it, so a better note also reaches runs graded before it.
+	 */
+	public Map<Integer, Map<String, String>> notesOfFailed(RunMode mode, GradedRun graded) {
+		List<TestCase> tests = testsFor(mode);
+		Map<Integer, Map<String, String>> notes = new TreeMap<>();
+		for (GradedRun.GradedTest test : graded.tests()) {
+			boolean failed = test.verdict() != Verdict.PASSED && test.verdict() != Verdict.NOT_RUN;
+			if (test.hidden() && failed && test.index() < tests.size() && !tests.get(test.index()).note().isEmpty()) {
+				notes.put(test.index(), tests.get(test.index()).note());
+			}
+		}
+		return notes;
 	}
 
 	/** The reference solution opens once the member solved it, or after enough failed (compiled) submissions. */
