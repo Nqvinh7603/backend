@@ -18,7 +18,7 @@ under its time limit (aim for < 1 s including JVM start), inputs in KB, not MB.
   Main.java                 starter code shown in the editor (fix-ai: the AI's code, bug included)
   solution/Main.java        reference solution (secret: see "Solution")
   examples/1.in, 1.out …    visible tests: the member sees input and expected output
-  hidden/1.in, 1.out …      hidden tests: only the verdict ever leaves the API
+  hidden/1.in, 1.out …      hidden tests: only the verdict leaves the API, plus the note of a test that failed
 ```
 
 - Tests are numbered from 1 with no gap; examples ≥ 1, examples + hidden ≤ 20. One `.in` ≤ 1 MB, all inputs ≤ 3 MB,
@@ -41,6 +41,7 @@ under its time limit (aim for < 1 s including JVM start), inputs in KB, not MB.
 | `order` | no (default 1000) | integer | Position in the catalog (ascending, then slug). Fix-ai: 10, 20, 30…; lab exercises: 110+. |
 | `hint.N.vi`, `hint.N.en` | 2–3 hints | text, inline Markdown | Progressive hints, revealed one at a time: 1 = where to look (a concrete input to try), 2 = why it breaks (the mechanism), 3 = the fix in one line. Each hint must make sense without the next one. |
 | `aiClaim.vi`, `aiClaim.en` | fix-ai only (forbidden otherwise) | text | The confident claim the AI made about its code, in first person, as an AI assistant would say it: "thread-safe, đã test". It must be plausible and wrong. |
+| `hiddenNote.N.vi`, `hiddenNote.N.en` | one per hidden test | text, inline `code` | What hidden test N tries and what goes wrong there, at most 200 characters. The member reads it only after that test failed on their code. Name the case and the symptom ("Hai phần tử cần xoá đứng cạnh nhau: phần tử thứ hai bị bỏ qua."), never the fix, the raw input or the whole expected output. |
 | `timeLimitMs` | yes | 500–10000 | Wall time per test in the sandbox (0.5 CPU, JVM start included). 3000 is the default; ask for more only with a reason in a comment. |
 | `memoryMb` | yes | 32–256 | `-Xmx` per test. 128 is the default. |
 
@@ -106,7 +107,8 @@ example runs do not count). The rule is enforced in `CodeRunService.solution`, a
 1. Create the directory and the files above; copy an existing `sua-ai-*` exercise as a template.
 2. Write the starter, then the solution as a copy with the fix.
 3. Write `examples/*.in` (pass on the starter) and `hidden/*.in` (at least one fails on the starter). Generate every
-   `.out` by running the solution, then read the outputs and check them by hand against the statement.
+   `.out` by running the solution, then read the outputs and check them by hand against the statement. Write one
+   `hiddenNote.N` per hidden test; only say the AI's code breaks there if you saw it break.
 4. Run `./mvnw -q test -Dtest=ExerciseCatalogTest` in `apps/api`: it checks metadata, that the solution passes all
    tests, that the starter compiles and fails a hidden test, and (fix-ai) that the starter passes the examples.
 5. Build the web app (`npx next build` in `apps/web`): the page `/practice/<slug>/` and the catalog row appear on

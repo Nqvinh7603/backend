@@ -19,8 +19,8 @@ public class IdempotencyRecord {
     @Column(name = "idempotency_key", nullable = false, length = 64)
     private String idempotencyKey;
 
-    @Column(name = "response_body", nullable = false)
-    private String responseBody;
+    @Column(name = "response_body", nullable = false) //#ok-3
+    private String responseBody; //#ok-3
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

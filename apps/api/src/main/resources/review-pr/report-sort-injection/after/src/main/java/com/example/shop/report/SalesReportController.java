@@ -21,15 +21,15 @@ public class SalesReportController {
     @GetMapping("/daily")
     public List<DailyTotal> daily(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return reportRepository.findDailyTotals(from, to);
+        return reportRepository.findDailyTotals(from, to); //#ok-2
     }
 
     @GetMapping("/sales")
     public List<SalesRow> sales(@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from, //#no-row-limit
                                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-                                @RequestParam(required = false) String status,
-                                @RequestParam(defaultValue = "o.order_date") String sort,
-                                @RequestParam(defaultValue = "desc") String direction) {
-        return reportRepository.findSales(from, to, status, sort, direction);
+                                @RequestParam(required = false) String status, //#+status-injection
+                                @RequestParam(defaultValue = "o.order_date") String sort, //#+sort-injection
+                                @RequestParam(defaultValue = "desc") String direction) { //#+sort-injection
+        return reportRepository.findSales(from, to, status, sort, direction); //#+sort-injection,+status-injection
     }
 }

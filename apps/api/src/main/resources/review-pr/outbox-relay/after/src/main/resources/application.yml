@@ -14,5 +14,5 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
-        enable.idempotence: true
-        max.in.flight.requests.per.connection: 5
+        enable.idempotence: true ##ok-3
+        max.in.flight.requests.per.connection: 5 ##ok-3

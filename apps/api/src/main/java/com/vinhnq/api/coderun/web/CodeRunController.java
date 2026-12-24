@@ -120,15 +120,16 @@ class CodeRunController {
 			@NotNull String source) {
 	}
 
+	/** {@code notes}: by test index, what each failed hidden test tries (vi, en). */
 	record RunResponse(UUID id, String exercise, RunMode mode, String status, long queuePosition, String error,
-			GradedRun result) {
+			GradedRun result, Map<Integer, Map<String, String>> notes) {
 
-		static RunResponse of(CodeRunService.RunView view) {
+		static RunResponse of(CodeRunService.RunView view, Exercise exercise) {
 			CodeJob job = view.job();
 			// Internal failure reasons stay in the logs/DB; the client only learns that the sandbox failed.
 			String error = job.error() == null ? null : "sandbox_failed";
 			return new RunResponse(job.id(), job.exercise(), job.mode(), job.status().name(), view.position(), error,
-					view.graded());
+					view.graded(), view.graded() == null ? Map.of() : exercise.notesOfFailed(job.mode(), view.graded()));
 		}
 
 	}
@@ -210,7 +211,7 @@ class CodeRunController {
 		CodeJob job = runs.submit(userId, body.exercise(), body.mode(), body.source());
 		return ResponseEntity.accepted()
 			.location(URI.create("/api/code/runs/" + job.id()))
-			.body(RunResponse.of(runs.get(userId, job.id())));
+			.body(RunResponse.of(runs.get(userId, job.id()), exercise));
 	}
 
 	@GetMapping("/runs/{id}")
@@ -224,7 +225,7 @@ class CodeRunController {
 		else if (exercise.meta().access() == Exercise.Access.PRO) {
 			pro.requireProOrUnlocked(principal, TrialKind.CODE, exercise.slug());
 		}
-		RunResponse response = RunResponse.of(view);
+		RunResponse response = RunResponse.of(view, exercise);
 		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
 	}
 

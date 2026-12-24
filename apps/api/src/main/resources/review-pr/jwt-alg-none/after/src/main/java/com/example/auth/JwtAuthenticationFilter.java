@@ -28,10 +28,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header == null || !header.startsWith(PREFIX)) {
-            chain.doFilter(request, response);
-            return;
-        }
+        if (header == null || !header.startsWith(PREFIX)) { //#ok-3
+            chain.doFilter(request, response); //#ok-3
+            return; //#ok-3
+        } //#ok-3
         JwtClaims claims;
         try {
             claims = jwtService.verify(header.substring(PREFIX.length()));

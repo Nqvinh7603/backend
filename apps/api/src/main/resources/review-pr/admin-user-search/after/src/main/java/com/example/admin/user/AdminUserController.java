@@ -20,9 +20,9 @@ public class AdminUserController {
     }
 
     @GetMapping("/{id}")
-    public AdminUserResponse get(@PathVariable long id) {
-        return adminUserService.get(id);
-    }
+    public AdminUserResponse get(@PathVariable long id) { //#ok-3
+        return adminUserService.get(id); //#ok-3
+    } //#ok-3
 
     @GetMapping("/search")
     public List<User> search(@RequestParam String q, //#entity-leak

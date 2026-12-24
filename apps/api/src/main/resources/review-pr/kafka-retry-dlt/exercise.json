@@ -94,5 +94,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "JSON hỏng mà không retry trông như xử lý thiếu. Nội dung message không đổi nên đọc lại lần nào cũng lỗi, vì vậy chuyển thẳng sang DLT là đúng.",
+        "en": "Broken JSON is not retried, which looks like a missing case. The message never changes, so parsing would fail every time; sending it straight to the DLT is right."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Hai chỗ `{}` mà truyền ba tham số, trông như thừa. SLF4J coi exception ở cuối là lỗi cần ghi kèm, nên `e` được in cả stack trace.",
+        "en": "Two `{}` but three arguments looks like one too many. SLF4J treats a trailing exception as the error to log, so `e` is printed with its full stack trace."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Tắt auto-commit mà không chỗ nào gọi `acknowledge()` trông như offset không bao giờ được commit. Với `ack-mode: record`, container của Spring Kafka tự commit sau mỗi record xử lý xong.",
+        "en": "Auto-commit is off and nothing calls `acknowledge()`, so offsets seem never to be committed. With `ack-mode: record`, Spring Kafka's container commits after each record is processed."
+      }
+    }
   ]
 }

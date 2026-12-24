@@ -87,5 +87,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Giữ mọi SKU trong `HashSet` trông như vẫn nạp cả file vào bộ nhớ. Set này chỉ giữ chuỗi SKU: 100.000 SKU ngắn tốn khoảng 10 MB và được giải phóng khi import xong.",
+        "en": "Keeping every SKU in a `HashSet` looks like loading the whole file after all. It holds only the SKU strings: 100,000 short ones take about 10 MB and are freed when the import ends."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Đọc một dòng rồi bỏ kết quả trông như làm mất dữ liệu. Dòng đầu là header `sku,name,price`; file rỗng thì `readLine` trả `null` và vòng `while` dừng ngay.",
+        "en": "Reading a line and ignoring the result looks like losing data. The first line is the header `sku,name,price`; for an empty file `readLine` returns `null` and the `while` loop ends at once."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Service đã kiểm trùng nên unique constraint trông thừa. Hai lần import chạy song song có thể cùng thấy SKU chưa có; chỉ ràng buộc ở DB chặn được dòng thứ hai.",
+        "en": "The service already checks for duplicates, so the unique constraint looks redundant. Two imports running in parallel can both see no such SKU; only the DB constraint stops the second row."
+      }
+    }
   ]
 }

@@ -41,9 +41,9 @@ public class OrderItem {
         this.order = order;
     }
 
-    BigDecimal lineTotal() {
-        return unitPrice.multiply(BigDecimal.valueOf(quantity));
-    }
+    BigDecimal lineTotal() { //#ok-3
+        return unitPrice.multiply(BigDecimal.valueOf(quantity)); //#ok-3
+    } //#ok-3
 
     public Long getId() {
         return id;

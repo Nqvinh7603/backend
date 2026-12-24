@@ -93,5 +93,21 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`productId` không được kiểm tra gì, trong khi `quantity` thì có. Id không có thật thì `InventoryService` ném `ProductNotFoundException`, nên không cần kiểm thêm ở đây.",
+        "en": "`productId` is not checked although `quantity` is. For an id that does not exist, `InventoryService` throws `ProductNotFoundException`, so no extra check is needed here."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Constructor không có tham số và không gán field nên trông như thiếu code. Đây là compact constructor của record: chạy phần kiểm tra xong, Java tự gán `productId` và `quantity`.",
+        "en": "The constructor has no parameters and assigns nothing, so it looks incomplete. It is a record's compact constructor: after the check, Java assigns `productId` and `quantity` itself."
+      }
+    }
   ]
 }

@@ -5,7 +5,7 @@ public long revokePoints(long orderId) {
     if (grant.isEmpty()) {
         return 0;
     }
-    LoyaltyAccount account = accountRepository.findByCustomerId(grant.get().getCustomerId()).orElseThrow();
+    LoyaltyAccount account = accountRepository.findByCustomerIdForUpdate(grant.get().getCustomerId()).orElseThrow();
     long revoked = Math.min(account.getPoints(), grant.get().getPoints());
     account.removePoints(revoked);
     grantRepository.delete(grant.get());

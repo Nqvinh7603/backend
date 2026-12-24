@@ -11,7 +11,7 @@ public interface CustomerOrderRepository extends JpaRepository<CustomerOrder, Lo
     Optional<CustomerOrder> findByIdAndMerchantId(long id, long merchantId);
 
     @Query("""
-            select new com.example.orders.OrderSummary(o.id, o.code, o.customerEmail, o.status, o.total, o.createdAt)
+            select new com.example.orders.OrderSummary(o.id, o.code, o.customerEmail, o.status, o.total, o.createdAt) //#ok-3
             from CustomerOrder o
             where o.merchantId = :merchantId
               and o.status = :status

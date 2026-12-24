@@ -121,5 +121,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Transaction chưa commit nên dễ nghĩ `payment` chưa có id để đưa vào response. `save` gán id cho entity ngay khi trả về, không đợi commit.",
+        "en": "The transaction has not committed, so `payment` may seem to have no id for the response yet. `save` returns the entity with its id already set, before the commit."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Đổi `JsonProcessingException` thành `IllegalStateException` trông như che lỗi. Cause vẫn được giữ kèm id của record; JSON đã lưu mà không đọc được là lỗi phía server, trả 500 là đúng.",
+        "en": "Turning `JsonProcessingException` into `IllegalStateException` looks like hiding the error. The cause and the record id are kept, and stored JSON that cannot be read is a server fault, so a 500 is right."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "`@Column` không có `length` nên dễ nghĩ JSON bị cắt ở 255 ký tự. `length` chỉ dùng khi Hibernate tự sinh bảng; bảng này do Flyway tạo ở V14 với cột `TEXT`.",
+        "en": "`@Column` has no `length`, which suggests the JSON is cut at 255 characters. `length` only matters when Hibernate generates the table; Flyway creates this one in V14 with a `TEXT` column."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Lưu JSON vào cột `TEXT` trông kém hơn `JSONB`. Cột này chỉ được ghi và đọc lại nguyên chuỗi rồi parse trong Java; không câu SQL nào query bên trong, nên `TEXT` là đủ.",
+        "en": "Storing JSON in `TEXT` looks worse than `JSONB`. This column is only written and read back whole, then parsed in Java; no SQL looks inside it, so `TEXT` is enough."
+      }
+    }
   ]
 }

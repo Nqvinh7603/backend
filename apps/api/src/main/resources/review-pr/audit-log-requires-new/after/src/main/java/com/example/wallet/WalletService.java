@@ -15,7 +15,7 @@ public class WalletService {
 
     @Transactional
     public void credit(long customerId, BigDecimal amount) throws WalletFrozenException { //#checked-commit
-        Wallet wallet = walletRepository.findByCustomerId(customerId)
+        Wallet wallet = walletRepository.findByCustomerIdForUpdate(customerId)
                 .orElseThrow(() -> new IllegalStateException("No wallet for customer " + customerId));
         if (wallet.isFrozen()) {
             throw new WalletFrozenException(customerId);

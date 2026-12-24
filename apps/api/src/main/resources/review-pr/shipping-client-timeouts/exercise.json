@@ -95,5 +95,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Sửa `RestClient.Builder` được inject trông như làm lây base URL và API key sang client khác. Spring Boot khai bean này với scope prototype, mỗi nơi inject nhận một builder mới.",
+        "en": "Changing the injected `RestClient.Builder` looks like leaking the base URL and API key to other clients. Spring Boot declares it as a prototype bean, so each injection gets a new builder."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "`Thread.sleep` trông như chặn thread quá lâu. Chỉ có tối đa hai lần chờ, 500 ms và 1 s, cho một lần bấm của nhân viên kho; lúc đó không giữ transaction hay connection DB nào.",
+        "en": "`Thread.sleep` looks like blocking a thread for too long. There are at most two waits, 500 ms and 1 s, for one warehouse click, and no transaction or DB connection is held meanwhile."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Thread tự gọi `interrupt()` lên chính nó trông như lỗi. Bắt `InterruptedException` làm mất cờ interrupt; dòng này bật cờ lại cho code gọi bên trên, rồi ngừng retry.",
+        "en": "A thread calling `interrupt()` on itself looks like a bug. Catching `InterruptedException` clears the interrupt flag; this line sets it again for the callers above, then the retry stops."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Thiếu `@Transactional` trông như sót. Nếu có, connection DB bị giữ suốt lời gọi HTTP tới hãng; `markShipped` chỉ là một câu UPDATE, có transaction riêng trong `OrderRepository`.",
+        "en": "The missing `@Transactional` looks like an oversight. With it, a DB connection would be held during the HTTP call; `markShipped` is a single UPDATE with its own transaction in `OrderRepository`."
+      }
+    }
   ]
 }

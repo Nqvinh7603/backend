@@ -34,13 +34,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
                         .toList();
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
-                context.setAuthentication(
-                        UsernamePasswordAuthenticationToken.authenticated(payload.sub(), null, authorities));
+                context.setAuthentication( //#ok-1
+                        UsernamePasswordAuthenticationToken.authenticated(payload.sub(), null, authorities)); //#ok-1
                 SecurityContextHolder.setContext(context);
-            } catch (InvalidTokenException e) {
-                SecurityContextHolder.clearContext();
-            }
-        }
-        chain.doFilter(request, response);
+            } catch (InvalidTokenException e) { //#ok-2
+                SecurityContextHolder.clearContext(); //#ok-2
+            } //#ok-2
+        } //#ok-2
+        chain.doFilter(request, response); //#ok-2
     }
 }

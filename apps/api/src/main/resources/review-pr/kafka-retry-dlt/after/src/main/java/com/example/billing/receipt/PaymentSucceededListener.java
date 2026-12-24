@@ -36,24 +36,24 @@ public class PaymentSucceededListener {
         PaymentSucceeded event;
         try {
             event = objectMapper.readValue(record.value(), PaymentSucceeded.class);
-        } catch (JsonProcessingException e) {
+        } catch (JsonProcessingException e) { //#ok-1
             log.error("Unreadable payment.succeeded at offset {}", record.offset(), e);
             deadLetter(record);
             return;
         }
-        for (int attempt = 1; ; attempt++) {
+        for (int attempt = 1; ; attempt++) { //#+blocking-retry-in-listener
             try {
-                handle(event);
+                handle(event); //#+email-inside-retry
                 return;
             } catch (EInvoiceUnavailableException e) {
                 if (attempt == MAX_ATTEMPTS) {
-                    log.error("Giving up on payment {} after {} attempts", event.paymentId(), attempt, e);
+                    log.error("Giving up on payment {} after {} attempts", event.paymentId(), attempt, e); //#ok-2
                     deadLetter(record);
                     return;
                 }
-                long backoffMs = FIRST_BACKOFF.toMillis() << (attempt - 1); // 1, 2, 4, 8, 16 s
-                log.warn("e-invoice API unavailable for payment {}, retry {} in {} ms",
-                        event.paymentId(), attempt, backoffMs);
+                long backoffMs = FIRST_BACKOFF.toMillis() << (attempt - 1); // 1, 2, 4, 8, 16 s //#blocking-retry-in-listener
+                log.warn("e-invoice API unavailable for payment {}, retry {} in {} ms", //#blocking-retry-in-listener
+                        event.paymentId(), attempt, backoffMs); //#blocking-retry-in-listener
                 Thread.sleep(backoffMs); //#blocking-retry-in-listener
             }
         }

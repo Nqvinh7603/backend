@@ -25,9 +25,9 @@ public class PayoutScheduler {
             try {
                 PayoutResult result = payoutService.payOut(merchantId);
                 log.info("Payout run for merchant {}: {}", merchantId, result.status());
-            } catch (RuntimeException e) {
-                log.error("Payout failed for merchant {}", merchantId, e);
-            }
+            } catch (RuntimeException e) { //#ok-3
+                log.error("Payout failed for merchant {}", merchantId, e); //#ok-3
+            } //#ok-3
         }
     }
 }

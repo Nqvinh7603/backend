@@ -92,5 +92,14 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Luôn trả 204 nên trông như mã sai cũng báo thành công. `resetPassword` ném `InvalidResetTokenException` khi không tìm thấy mã, nên dòng này chỉ chạy sau khi đã đổi mật khẩu.",
+        "en": "It always answers 204, so a wrong code seems to succeed too. `resetPassword` throws `InvalidResetTokenException` when the code is not found, so this line only runs after the password has changed."
+      }
+    }
   ]
 }

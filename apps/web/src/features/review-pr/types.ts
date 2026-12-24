@@ -50,7 +50,8 @@ export type GradedReview = {
   attempts: number;
   best: number;
   issues: GradedIssue[];
-  marks: { index: number; verdict: MarkVerdict; issueId?: string | null }[];
+  // why: báo nhầm vào chỗ hay bị nghi thì có lý do vì sao đoạn đó đúng.
+  marks: { index: number; verdict: MarkVerdict; issueId?: string | null; why?: Localized | null }[];
   // Quyết định của người học; expectedDecision = REQUEST_CHANGES khi PR có lỗi HIGH (duyệt PR đó bị trừ decisionPenalty).
   decision?: ReviewDecision | null;
   expectedDecision?: ReviewDecision | null;

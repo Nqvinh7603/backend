@@ -27,12 +27,12 @@ public class SalesReportRepository {
                 from, to);
     }
 
-    public List<SalesRow> findSales(LocalDate from, LocalDate to, String status, String sort, String direction) {
+    public List<SalesRow> findSales(LocalDate from, LocalDate to, String status, String sort, String direction) { //#+sort-injection,+status-injection
         StringBuilder sql = new StringBuilder("""
                 select o.id, o.order_date, c.full_name, o.status, o.total
                 from orders o
                 join customer c on c.id = o.customer_id
-                where o.order_date between ? and ?
+                where o.order_date between ? and ? //#ok-1
                 """);
         if (status != null && !status.isBlank()) {
             sql.append(" and o.status = '").append(status).append("'"); //#status-injection

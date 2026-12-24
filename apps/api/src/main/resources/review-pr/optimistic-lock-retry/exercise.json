@@ -94,5 +94,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Không chỗ nào gán hay tăng `version` nên trông như field thừa. `@Version` để Hibernate tự lo: mỗi UPDATE tăng `version` và kèm điều kiện `where version = ?`.",
+        "en": "No code sets or increases `version`, so it looks unused. `@Version` hands it to Hibernate: every UPDATE increases it and adds `where version = ?` to the statement."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Không thấy kiểm tra voucher được dùng cho ai. `user.id()` lấy từ phiên đăng nhập, URL chỉ có `voucherId`, nên không dùng voucher thay người khác được.",
+        "en": "Nothing checks who the voucher is redeemed for. `user.id()` comes from the session and the URL only has `voucherId`, so nobody can redeem on behalf of someone else."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Nhận `RuntimeException` trông như biến mọi lỗi thành 409. Danh sách trong `@ExceptionHandler` mới quyết định: chỉ `VoucherExhaustedException` và `AlreadyRedeemedException` vào method này.",
+        "en": "Taking a `RuntimeException` looks like turning every error into a 409. The list in `@ExceptionHandler` decides: only `VoucherExhaustedException` and `AlreadyRedeemedException` reach this method."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Thêm cột `NOT NULL` vào bảng có sẵn trông như phải ghi lại cả bảng. Với `DEFAULT 0` là hằng số, PostgreSQL 11 trở lên chỉ sửa metadata, dòng cũ đọc ra 0.",
+        "en": "Adding a `NOT NULL` column to an existing table looks like a full table rewrite. With the constant `DEFAULT 0`, PostgreSQL 11+ only changes metadata, and existing rows read as 0."
+      }
+    }
   ]
 }

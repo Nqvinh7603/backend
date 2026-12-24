@@ -92,5 +92,21 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Không thấy kiểm refund đã duyệt chưa, trông như bấm hai lần sẽ hoàn tiền hai lần. `findByIdForUpdate` khoá dòng, và `Refund.approve` ném lỗi khi trạng thái không còn là `PENDING`.",
+        "en": "Nothing here checks whether the refund was already approved, so two clicks seem to pay twice. `findByIdForUpdate` locks the row and `Refund.approve` throws unless the status is `PENDING`."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Thoát ra mà không log hay báo lỗi trông như giấu sự cố. Không phải đơn nào cũng có điểm; đơn không có `PointsGrant` thì không có gì để thu hồi, hoàn tiền cứ tiếp tục.",
+        "en": "Returning without a log or an error looks like hiding a problem. Not every order earns points; with no `PointsGrant` there is nothing to take back and the refund simply goes on."
+      }
+    }
   ]
 }

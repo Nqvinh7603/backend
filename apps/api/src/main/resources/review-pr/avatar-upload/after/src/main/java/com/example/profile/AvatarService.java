@@ -17,14 +17,14 @@ public class AvatarService {
     private final UserRepository userRepository;
     private final Path avatarDir;
 
-    public AvatarService(UserRepository userRepository, @Value("${app.avatar-dir}") Path avatarDir) {
+    public AvatarService(UserRepository userRepository, @Value("${app.avatar-dir}") Path avatarDir) { //#ok-1
         this.userRepository = userRepository;
         this.avatarDir = avatarDir;
     }
 
     @Transactional
     public AvatarResponse replaceAvatar(long userId, MultipartFile file) throws IOException {
-        if (file.isEmpty()) {
+        if (file.isEmpty()) { //#ok-2
             throw new InvalidAvatarException("The file is empty");
         }
         if (!ALLOWED_TYPES.contains(file.getContentType())) { //#trusted-content-type

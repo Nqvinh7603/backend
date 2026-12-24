@@ -10,8 +10,8 @@ import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "supplier_product",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"supplier_id", "sku"}))
+@Table(name = "supplier_product", //#ok-3
+        uniqueConstraints = @UniqueConstraint(columnNames = {"supplier_id", "sku"})) //#ok-3
 public class SupplierProduct {
 
     @Id

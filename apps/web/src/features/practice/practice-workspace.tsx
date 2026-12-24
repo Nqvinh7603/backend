@@ -6,11 +6,11 @@ import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { isFinished, isLockedExercise, type CodeExercise, type GradedRun, type GradedTest, type Run, type RunMode } from "@/features/coderun/api";
+import { isFinished, isLockedExercise, type CodeExercise, type GradedRun, type GradedTest, type Run, type RunMode, type TestNotes } from "@/features/coderun/api";
 import { CodeTrialNote, Hints, LoadError, SolutionPanel, SolvedMark, useExercise, useWorkbench, type Bench } from "@/features/coderun/code-exercise";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { codeStrings, verdictLabel } from "@/features/coderun/strings";
-import { CaseChips, MonoBlock, RunButtons, RunHistory, VerdictLine } from "@/features/coderun/workspace/parts";
+import { CaseChips, MonoBlock, RunButtons, RunHistory, VerdictLine, WhyWrong } from "@/features/coderun/workspace/parts";
 import { diffLines } from "@/features/coderun/workspace/result-diff";
 import { workspaceStrings } from "@/features/coderun/workspace/strings";
 import { useRunHistory } from "@/features/coderun/workspace/use-run-history";
@@ -251,12 +251,12 @@ function ResultPane({ locale, bench, pending, proOnly, onLine }: { locale: Local
         </p>
       )}
       {!pending && !result && !bench.notice && <p className="text-ui text-muted-foreground">{ws.noRunYet}</p>}
-      {!pending && result && bench.run && <GradedResult key={bench.run.id} locale={locale} result={result} mode={bench.run.mode} onLine={onLine} />}
+      {!pending && result && bench.run && <GradedResult key={bench.run.id} locale={locale} result={result} notes={bench.run.notes} mode={bench.run.mode} onLine={onLine} />}
     </div>
   );
 }
 
-function GradedResult({ locale, result, mode, onLine }: { locale: Locale; result: GradedRun; mode: RunMode; onLine: (line: number) => void }) {
+function GradedResult({ locale, result, notes, mode, onLine }: { locale: Locale; result: GradedRun; notes?: TestNotes | null; mode: RunMode; onLine: (line: number) => void }) {
   const text = codeStrings(locale);
   const firstFailing = Math.max(
     0,
@@ -313,12 +313,12 @@ function GradedResult({ locale, result, mode, onLine }: { locale: Locale; result
           </button>
         ))}
       </div>
-      {test && <TestDetail locale={locale} test={test} />}
+      {test && <TestDetail locale={locale} test={test} note={notes?.[test.index]?.[locale]} />}
     </div>
   );
 }
 
-function TestDetail({ locale, test }: { locale: Locale; test: GradedTest }) {
+function TestDetail({ locale, test, note }: { locale: Locale; test: GradedTest; note?: string }) {
   const text = codeStrings(locale);
   const passed = test.verdict === "PASSED";
   return (
@@ -333,7 +333,10 @@ function TestDetail({ locale, test }: { locale: Locale; test: GradedTest }) {
         )}
       </p>
       {test.hidden ? (
-        <p className="text-desc text-muted-foreground">{locale === "vi" ? "Test ẩn: chỉ biết đúng hay sai, không xem được đầu vào." : "Hidden test: only the verdict is shown, not the input."}</p>
+        <>
+          {note && <WhyWrong title={text.hiddenNote} why={note} />}
+          <p className="text-desc text-muted-foreground">{text.hiddenOnly}</p>
+        </>
       ) : (
         <>
           <MonoBlock label={text.input} value={test.input} empty={text.empty} />

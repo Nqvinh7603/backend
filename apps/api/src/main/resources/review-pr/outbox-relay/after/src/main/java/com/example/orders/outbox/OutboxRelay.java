@@ -36,7 +36,7 @@ public class OutboxRelay {
     @Scheduled(fixedDelay = 500) //#every-pod-polls
     @Transactional
     public void publishPending() {
-        List<OutboxEvent> pending = outboxRepository.findByStatusOrderByIdAsc(OutboxStatus.PENDING);
+        List<OutboxEvent> pending = outboxRepository.findByStatusOrderByIdAsc(OutboxStatus.PENDING); //#+every-pod-polls,+unbounded-batch
         if (pending.isEmpty()) {
             return;
         }

@@ -36,7 +36,7 @@ public class CheckoutService {
             if (stock.getAvailable() < line.quantity()) {
                 throw new OutOfStockException(line.sku(), line.quantity(), stock.getAvailable());
             }
-            stock.reserve(line.quantity());
+            stock.reserve(line.quantity()); //#ok-1
             order.addLine(line.sku(), line.quantity(), stock.getUnitPrice());
         }
 

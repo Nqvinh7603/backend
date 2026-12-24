@@ -80,5 +80,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`@Async` chạy ở thread khác nên trông như listener không thấy commit. Spring đăng ký nó với transaction lúc publish; commit xong mới giao việc cho `eventExecutor`.",
+        "en": "`@Async` runs on another thread, so the listener looks unable to see the commit. Spring ties it to the transaction at publish time and hands it to `eventExecutor` only after the commit."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Không có `try/catch` nên trông như analytics lỗi là hỏng đơn. Đơn đã commit và method chạy ngoài thread của request; Spring ghi log exception của method `@Async` trả `void`.",
+        "en": "With no `try/catch`, an analytics error looks able to break the order. The order is committed and this runs off the request thread; Spring logs exceptions of `void` `@Async` methods."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "`longValueExact` ném lỗi khi số có phần lẻ, trông như đơn 15.000 đ sẽ hỏng. `divide` đã làm tròn xuống với scale 0, nên kết quả luôn là số nguyên.",
+        "en": "`longValueExact` throws on fractions, so a 15,000 VND order looks like it would fail. `divide` already rounds down to scale 0, so the result is always a whole number."
+      }
+    }
   ]
 }

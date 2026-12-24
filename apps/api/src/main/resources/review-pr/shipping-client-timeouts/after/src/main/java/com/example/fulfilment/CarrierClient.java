@@ -16,7 +16,7 @@ public class CarrierClient {
 
     private final RestClient restClient;
 
-    public CarrierClient(RestClient.Builder builder,
+    public CarrierClient(RestClient.Builder builder, //#ok-1
                          @Value("${carrier.base-url}") String baseUrl,
                          @Value("${carrier.api-key}") String apiKey) {
         this.restClient = builder //#no-timeouts
@@ -48,10 +48,10 @@ public class CarrierClient {
 
     private static void pause(long millis) {
         try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while waiting to retry", e);
+            Thread.sleep(millis); //#ok-2
+        } catch (InterruptedException e) { //#ok-3
+            Thread.currentThread().interrupt(); //#ok-3
+            throw new IllegalStateException("Interrupted while waiting to retry", e); //#ok-3
         }
     }
 }

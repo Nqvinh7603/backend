@@ -86,5 +86,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Thiếu `@Transactional(readOnly = true)`. Method chỉ có một query ở đầu, phần còn lại chờ service tỷ giá; mở transaction thì connection DB bị giữ suốt thời gian chờ đó.",
+        "en": "`@Transactional(readOnly = true)` is missing. The method runs one query at the start and then waits on the FX service; a transaction would hold a DB connection for that whole time."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Đưa tham số của request vào header trông như header injection. `month` là `YearMonth`, Spring đã parse nên chỉ còn dạng `2026-11`; giá trị khác bị trả 400 từ trước.",
+        "en": "Putting a request parameter in a header looks like header injection. `month` is a `YearMonth` that Spring has parsed, so it can only look like `2026-11`; anything else got a 400 earlier."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "`PrintWriter` không được đóng, trông như rò tài nguyên. Writer này thuộc về response: servlet container tự flush và đóng khi request kết thúc.",
+        "en": "The `PrintWriter` is never closed, which looks like a leak. It belongs to the response: the servlet container flushes and closes it when the request ends."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Nối field bằng dấu phẩy mà không escape trông dễ vỡ CSV. Số hoá đơn, ngày `dd/MM/yyyy`, mã tiền tệ ISO và số thập phân không bao giờ chứa dấu phẩy, nháy hay xuống dòng.",
+        "en": "Joining fields with commas and no escaping looks like it breaks the CSV. Invoice numbers, `dd/MM/yyyy` dates, ISO currency codes and plain decimals never contain commas, quotes or line breaks."
+      }
+    }
   ]
 }

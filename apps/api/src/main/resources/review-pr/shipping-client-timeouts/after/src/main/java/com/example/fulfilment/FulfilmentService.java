@@ -25,13 +25,13 @@ public class FulfilmentService {
         order.markPacked();
     }
 
-    // No transaction here: the carrier call can take seconds and must not hold a DB connection.
-    public String ship(long orderId) {
+    // No transaction here: the carrier call can take seconds and must not hold a DB connection. //#ok-4
+    public String ship(long orderId) { //#ok-4
         ShippingView order = orderRepository.findShippingView(orderId)
                 .orElseThrow(() -> new OrderNotFoundException(orderId));
-        if (order.status() != OrderStatus.PACKED) {
-            throw new IllegalStateException("Order " + orderId + " is " + order.status() + ", expected PACKED");
-        }
+        if (order.status() != OrderStatus.PACKED) { //#+retry-duplicates
+            throw new IllegalStateException("Order " + orderId + " is " + order.status() + ", expected PACKED"); //#+retry-duplicates
+        } //#+retry-duplicates
         ShipmentResponse shipment = carrierClient.createShipment(ShipmentRequest.from(order));
         orderRepository.markShipped(orderId, shipment.trackingNumber()); //#null-on-failure
         log.info("Order {} shipped, tracking {}", orderId, shipment.trackingNumber());

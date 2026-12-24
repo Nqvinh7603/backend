@@ -431,6 +431,7 @@ export function ReviewWorkspace({ slug, locale }: { slug: string; locale: Locale
                   setDraft({ file: mark.file, from: mark.from, to: mark.to, category: mark.category, note: mark.note, editingId: mark.id });
                 }}
                 onRemove={(mark) => setMarks((current) => current.filter((m) => m.id !== mark.id))}
+                onOpenIssue={(issue) => openIssue(issue, issue.locations[0])}
               />
             ))}
           </section>

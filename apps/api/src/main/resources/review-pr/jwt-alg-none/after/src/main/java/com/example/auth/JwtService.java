@@ -81,9 +81,9 @@ public class JwtService {
         } catch (JsonProcessingException | IllegalArgumentException e) {
             throw new InvalidTokenException("Malformed token");
         }
-        if (value == null) {
-            throw new InvalidTokenException("Malformed token");
-        }
+        if (value == null) { //#ok-1
+            throw new InvalidTokenException("Malformed token"); //#ok-1
+        } //#ok-1
         return value;
     }
 
@@ -91,7 +91,7 @@ public class JwtService {
         try {
             Mac mac = Mac.getInstance(algorithm);
             mac.init(new SecretKeySpec(secret, algorithm));
-            return BASE64URL.encodeToString(mac.doFinal(input.getBytes(StandardCharsets.US_ASCII)));
+            return BASE64URL.encodeToString(mac.doFinal(input.getBytes(StandardCharsets.US_ASCII))); //#ok-2
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }

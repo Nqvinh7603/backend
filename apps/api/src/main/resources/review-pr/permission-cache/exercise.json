@@ -96,5 +96,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Sao chép kết quả query sang `Set` mới trông thừa. Instance này nằm trong cache và mọi caller dùng chung; `Set.copyOf` cho bản bất biến nên không caller nào sửa nhầm được.",
+        "en": "Copying the query result into a new `Set` looks wasteful. The instance lives in the cache and every caller shares it; `Set.copyOf` makes it immutable, so no caller can change it by accident."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Trả `false` mà không ném lỗi trông như giấu việc chưa đăng nhập. `@PreAuthorize` nhận `false` là từ chối request, nên thiếu user thì mặc định không có quyền.",
+        "en": "Returning `false` instead of throwing looks like hiding a missing login. `@PreAuthorize` rejects the request on `false`, so having no user means having no permission."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Biến `user` khai trong điều kiện `if` nên trông như hết phạm vi ở đây. Nhánh không khớp `AppUser` đã `return`, nên Java cho dùng `user` ở các dòng sau `if`.",
+        "en": "`user` is declared inside the `if` condition, so it looks out of scope here. The branch where `AppUser` does not match has returned, so Java keeps `user` in scope after the `if`."
+      }
+    }
   ]
 }

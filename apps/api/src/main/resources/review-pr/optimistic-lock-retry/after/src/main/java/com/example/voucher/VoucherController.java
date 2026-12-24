@@ -23,12 +23,12 @@ public class VoucherController {
 
     @PostMapping("/{voucherId}/redemptions")
     @ResponseStatus(HttpStatus.CREATED)
-    public RedemptionResponse redeem(@AuthenticationPrincipal AppUser user, @PathVariable long voucherId) {
-        return voucherService.redeem(voucherId, user.id());
+    public RedemptionResponse redeem(@AuthenticationPrincipal AppUser user, @PathVariable long voucherId) { //#ok-2
+        return voucherService.redeem(voucherId, user.id()); //#ok-2
     }
 
-    @ExceptionHandler({VoucherExhaustedException.class, AlreadyRedeemedException.class})
-    public ProblemDetail conflict(RuntimeException e) {
+    @ExceptionHandler({VoucherExhaustedException.class, AlreadyRedeemedException.class}) //#ok-3
+    public ProblemDetail conflict(RuntimeException e) { //#ok-3
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 

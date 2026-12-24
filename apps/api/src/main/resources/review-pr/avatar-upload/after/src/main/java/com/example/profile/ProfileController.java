@@ -38,7 +38,7 @@ public class ProfileController {
 
     @PostMapping(path = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AvatarResponse uploadAvatar(@AuthenticationPrincipal AppUser user,
-                                       @RequestParam("file") MultipartFile file) throws IOException {
-        return avatarService.replaceAvatar(user.id(), file);
+                                       @RequestParam("file") MultipartFile file) throws IOException { //#ok-3
+        return avatarService.replaceAvatar(user.id(), file); //#ok-4
     }
 }

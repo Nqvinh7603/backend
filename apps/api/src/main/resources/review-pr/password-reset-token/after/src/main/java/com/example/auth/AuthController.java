@@ -31,8 +31,8 @@ public class AuthController {
     }
 
     @PostMapping("/password/reset")
-    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) { //#+weak-token
         passwordResetService.resetPassword(request.token(), request.newPassword());
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.noContent().build(); //#ok-1
     }
 }

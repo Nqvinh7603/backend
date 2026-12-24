@@ -7,7 +7,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { highlightLines, type Token } from "./highlight";
 import { CategoryTag, CodeWindow, RichText, SeverityLabel, StatusLabel, VerdictLabel } from "./parts";
-import { issueLines, issuesEndingAt, isMarked, marksEndingAt, splitRows, targetKey, type DiffMode, type LineTarget } from "./review-model";
+import { falseAlarm, issueElsewhere, issueLines, issuesEndingAt, isMarked, marksEndingAt, splitRows, targetKey, type DiffMode, type LineTarget } from "./review-model";
 import type { ReviewStrings } from "./strings";
 import type { DiffLine, GradedIssue, GradedReview, Mark, ReviewFile } from "./types";
 
@@ -41,6 +41,7 @@ type Props = {
   registerLine: (key: string, element: HTMLButtonElement | null) => void;
   onEdit: (mark: Mark) => void;
   onRemove: (mark: Mark) => void;
+  onOpenIssue: (issue: GradedIssue) => void;
 };
 
 type RowContext = Omit<Props, "file" | "mode" | "isCollapsed" | "onToggleCollapsed"> & { path: string; flagged: Set<number>; tokenOf: Map<DiffLine, Token[]> };
@@ -286,7 +287,7 @@ function ThreadRow({ target, colSpan, context }: { target: LineTarget | null; co
           ))}
           {showComposer && composer}
           {issues.map((issue) => (
-            <SeniorComment key={issue.id} issue={issue} context={context} />
+            <SeniorComment key={issue.id} issue={issue} line={target.line} context={context} />
           ))}
         </div>
       </td>
@@ -295,14 +296,30 @@ function ThreadRow({ target, colSpan, context }: { target: LineTarget | null; co
 }
 
 function MyComment({ mark, context }: { mark: Mark; context: RowContext }) {
-  const { t, marks, result, onEdit, onRemove } = context;
+  const { t, locale, marks, result, onEdit, onRemove, onOpenIssue } = context;
   const verdict = result?.marks.find((m) => m.index === marks.indexOf(mark))?.verdict;
+  const alarm = falseAlarm(result, marks, mark);
+  const counted = issueElsewhere(result, marks, mark);
   return (
     <div className="flex flex-wrap items-start gap-x-3 gap-y-2 px-3 py-2.5">
       <CategoryTag category={mark.category} t={t} />
       <div className="min-w-0 flex-1">
         <p className="text-meta text-muted-foreground">{t.lineRange(mark.from, mark.to)}</p>
         {mark.note.trim() && <p className="mt-0.5 text-desc whitespace-pre-wrap text-foreground">{mark.note}</p>}
+        {alarm && (
+          <div data-false-alarm={alarm.kind}>
+            <RichText
+              text={alarm.kind === "fine" ? alarm.why[locale] : alarm.kind === "near" ? t.falseAlarm.near(t.lineRange(alarm.from, alarm.to)) : t.falseAlarm.plain}
+              size="desc"
+              className="mt-1 max-w-[80ch]"
+            />
+          </div>
+        )}
+        {counted && (
+          <button type="button" onClick={() => onOpenIssue(counted)} className="mt-1 inline-flex min-h-8 cursor-pointer items-center text-left text-desc font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            {counted.title[locale]}
+          </button>
+        )}
       </div>
       {verdict ? (
         <VerdictLabel verdict={verdict} t={t} />
@@ -324,10 +341,10 @@ function MyComment({ mark, context }: { mark: Mark; context: RowContext }) {
 
 // Nhận xét mẫu của một lỗi đã cài, đặt ngay dưới dòng lỗi như một review comment: trạng thái (tìm thấy / bỏ sót), mức độ,
 // loại, giải thích, bản sửa (mở khi cần) và câu phỏng vấn liên quan. Lỗi ở hai chỗ thì chỉ chỗ đầu mang id để nhảy tới.
-function SeniorComment({ issue, context }: { issue: GradedIssue; context: RowContext }) {
+function SeniorComment({ issue, line, context }: { issue: GradedIssue; line: number; context: RowContext }) {
   const { t, locale, path } = context;
   const first = issue.locations[0];
-  const isPrimary = first.file === path;
+  const isPrimary = first.file === path && first.to === line;
   return (
     <article id={isPrimary ? inlineIssueId(issue.id) : undefined} className="scroll-mt-28 border-l-2 border-primary bg-primary-light/50 px-3 py-3 sm:px-4" aria-label={`${t.seniorTag}: ${issue.title[locale]}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

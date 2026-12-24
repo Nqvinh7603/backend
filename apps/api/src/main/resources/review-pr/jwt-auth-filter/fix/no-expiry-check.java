@@ -4,7 +4,7 @@ private final Clock clock; // injected, so a test can move time forward
 
 public JwtPayload parse(String token) {
     JwtPayload payload = verifySignatureAndRead(token);
-    if (payload.sub() == null || payload.sub().isBlank()) {
+    if (payload == null || payload.sub() == null || payload.sub().isBlank()) {
         throw new InvalidTokenException("Token has no subject");
     }
     long now = clock.instant().getEpochSecond();

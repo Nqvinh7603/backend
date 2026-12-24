@@ -17,7 +17,7 @@ public class LoyaltyService {
 
     @Transactional
     public void awardPoints(long customerId, long orderId, long points) {
-        LoyaltyAccount account = accountRepository.findByCustomerId(customerId)
+        LoyaltyAccount account = accountRepository.findByCustomerIdForUpdate(customerId)
                 .orElseThrow(() -> new IllegalStateException("No loyalty account for customer " + customerId));
         account.addPoints(points);
         grantRepository.save(new PointsGrant(customerId, orderId, points));
@@ -27,10 +27,10 @@ public class LoyaltyService {
     @Transactional
     public void revokePoints(long orderId) {
         Optional<PointsGrant> grant = grantRepository.findByOrderId(orderId);
-        if (grant.isEmpty()) {
-            return;
-        }
-        LoyaltyAccount account = accountRepository.findByCustomerId(grant.get().getCustomerId()).orElseThrow();
+        if (grant.isEmpty()) { //#ok-2
+            return; //#ok-2
+        } //#ok-2
+        LoyaltyAccount account = accountRepository.findByCustomerIdForUpdate(grant.get().getCustomerId()).orElseThrow();
         if (account.getPoints() < grant.get().getPoints()) {
             throw new InsufficientPointsException(grant.get().getCustomerId(), grant.get().getPoints()); //#swallowed-rollback-only
         }

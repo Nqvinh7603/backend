@@ -67,5 +67,21 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Kiểm tra rỗng trông thừa, còn `debug` như giấu mất lần chạy. Nhánh này giữ cho log `info` chỉ có những lần thật sự xoá, thay vì 144 dòng mỗi ngày báo không có gì.",
+        "en": "The empty check looks redundant and `debug` seems to hide the run. It keeps the `info` log to runs that removed something, instead of 144 lines a day saying there was nothing to do."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Biểu thức có 6 trường, nhiều hơn cron của Linux một trường, nên trông như viết sai. Cron của Spring có thêm giây ở đầu: `0 */10 * * * *` là giây 0 của mỗi 10 phút.",
+        "en": "Six fields look wrong next to a five-field Linux cron. Spring's cron starts with seconds, so `0 */10 * * * *` means second 0 of every tenth minute."
+      }
+    }
   ]
 }

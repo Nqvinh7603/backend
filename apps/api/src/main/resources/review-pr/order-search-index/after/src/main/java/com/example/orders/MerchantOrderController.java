@@ -33,8 +33,8 @@ public class MerchantOrderController {
     }
 
     @GetMapping
-    public PageResponse<OrderSummary> search(@AuthenticationPrincipal MerchantUser merchant,
-                                             @RequestParam OrderStatus status,
+    public PageResponse<OrderSummary> search(@AuthenticationPrincipal MerchantUser merchant, //#ok-1
+                                             @RequestParam OrderStatus status, //#ok-2
                                              @RequestParam(defaultValue = "") String q,
                                              @RequestParam(defaultValue = "0") @Min(0) int page,
                                              @RequestParam(defaultValue = "20") int size) { //#unbounded-page-size

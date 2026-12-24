@@ -93,5 +93,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Moderator không sửa được comment của người khác, trông như sót quyền. Bản cũ của `edit` cũng chỉ cho tác giả sửa, còn mô tả PR chỉ cho moderator xoá.",
+        "en": "A moderator cannot edit someone else's comment, which looks like a missing case. The old `edit` was author-only too, and the PR description lets moderators delete, not edit."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Điều kiện đọc qua dễ tưởng bị đảo. `createdAt` cộng 15 phút là hạn sửa; hạn nằm trước `now` nghĩa là đã quá giờ, nên ném `CommentLockedException` là đúng.",
+        "en": "The condition can read as reversed. `createdAt` plus 15 minutes is the deadline; a deadline before `now` means time is up, so throwing `CommentLockedException` is right."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Sửa xong trả về luôn, không gọi `save`, trông như thay đổi bị mất. `edit` có `@Transactional` và `comment` đang được Hibernate quản lý, nên câu UPDATE tự chạy lúc commit.",
+        "en": "The method returns without calling `save`, so the edit looks lost. `edit` is `@Transactional` and `comment` is a managed entity, so Hibernate writes the UPDATE at commit."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Thêm field mà không thấy migration, cũng không có `nullable = false`. Cột đã có từ V57 (mô tả PR có ghi) và phải nhận null, vì comment chưa sửa lần nào thì chưa có `edited_at`.",
+        "en": "A new field with no migration and no `nullable = false` looks incomplete. The column was added in V57 (see the PR description) and must accept null, since an unedited comment has no `edited_at`."
+      }
+    }
   ]
 }

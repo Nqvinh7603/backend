@@ -8,7 +8,7 @@
 
 **What's good**
 - The cron lives in `application.yml`, so each environment can tune it without a build, and the job logs how many rows it removed.
-- Skipping the delete when nothing expired keeps quiet runs cheap.
+- When nothing expired the job stops early and logs at `debug`, so the `info` log stays readable.
 
 **Tests to add**
 - A `@DataJpaTest` with expired and valid sessions, run under `TZ=Asia/Ho_Chi_Minh` with a fixed `Clock`: a session expiring in 1 hour must survive.

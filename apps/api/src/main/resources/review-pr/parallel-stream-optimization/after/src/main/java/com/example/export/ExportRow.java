@@ -15,8 +15,8 @@ public record ExportRow(
      * Invoice numbers (INV-2026-000123), dd/MM/yyyy dates and ISO currency codes never contain
      * commas, quotes or line breaks, so the fields need no CSV escaping.
      */
-    public String toCsvLine() {
-        return String.join(",", invoiceNumber, issuedOn, currency,
-                amount.toPlainString(), amountVnd.toPlainString());
-    }
+    public String toCsvLine() { //#ok-4
+        return String.join(",", invoiceNumber, issuedOn, currency, //#ok-4
+                amount.toPlainString(), amountVnd.toPlainString()); //#ok-4
+    } //#ok-4
 }

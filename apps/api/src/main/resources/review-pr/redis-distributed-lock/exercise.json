@@ -72,5 +72,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Không lấy được lock thì bỏ qua thay vì chờ, trông như sót merchant. Lock bận nghĩa là replica khác đang trả cho merchant đó; bên đó lỗi thì lượt cron 5 phút sau sẽ làm tiếp.",
+        "en": "Skipping instead of waiting for the lock looks like missing a merchant. A busy lock means another replica is paying that merchant; if it fails, the next cron run picks it up 5 minutes later."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Bỏ `synchronized` trông như mở đường cho trả tiền trùng. Từ khoá này chỉ khoá trong một JVM, mà service chạy 3 replica, nên nó chưa từng chặn được hai pod cùng trả.",
+        "en": "Dropping `synchronized` looks like opening the door to double payouts. It only locks inside one JVM and the service runs 3 replicas, so it never stopped two pods from paying at once."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Bắt `RuntimeException` rồi chạy tiếp trông như nuốt lỗi. Một merchant lỗi không được chặn các merchant còn lại, và lỗi vẫn được ghi ở mức `error` kèm stack trace.",
+        "en": "Catching `RuntimeException` and moving on looks like swallowing errors. One failing merchant must not block the others, and the failure is still logged at `error` with its stack trace."
+      }
+    }
   ]
 }

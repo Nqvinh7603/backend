@@ -27,10 +27,10 @@ public class PasswordResetService {
         this.mailService = mailService;
     }
 
-    public boolean requestReset(String email) {
-        Optional<User> user = userRepository.findByEmailIgnoreCase(email);
-        if (user.isEmpty()) {
-            return false;
+    public boolean requestReset(String email) { //#+user-enumeration
+        Optional<User> user = userRepository.findByEmailIgnoreCase(email); //#+user-enumeration
+        if (user.isEmpty()) { //#+user-enumeration
+            return false; //#+user-enumeration
         }
         String token = String.format("%06d", RANDOM.nextInt(1_000_000)); //#weak-token
         tokenRepository.save(new PasswordResetToken(token, user.get().getId(), Instant.now().plus(TOKEN_TTL))); //#weak-token

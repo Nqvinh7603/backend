@@ -18,11 +18,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             @Param("to") Instant to);
 
     @Query("""
-            select coalesce(sum(i.amount), 0) from Invoice i
-            where i.tenantId = :tenantId and i.issuedAt >= :from and i.issuedAt < :to
-            """)
-    BigDecimal sumAmount(@Param("tenantId") long tenantId, @Param("from") Instant from,
-            @Param("to") Instant to);
+            select coalesce(sum(i.amount), 0) from Invoice i //#ok-3
+            where i.tenantId = :tenantId and i.issuedAt >= :from and i.issuedAt < :to //#ok-3
+            """) //#ok-3
+    BigDecimal sumAmount(@Param("tenantId") long tenantId, @Param("from") Instant from, //#ok-3
+            @Param("to") Instant to); //#ok-3
 
     @Query("""
             select count(i) from Invoice i
@@ -40,6 +40,6 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             order by total desc
             limit :limit
             """, nativeQuery = true)
-    List<CustomerTotal> topCustomers(@Param("from") Instant from, @Param("to") Instant to,
-            @Param("limit") int limit);
+    List<CustomerTotal> topCustomers(@Param("from") Instant from, @Param("to") Instant to, //#+native-query-no-tenant
+            @Param("limit") int limit); //#+native-query-no-tenant
 }

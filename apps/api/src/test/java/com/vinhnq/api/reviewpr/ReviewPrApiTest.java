@@ -114,10 +114,17 @@ class ReviewPrApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.attempts").value(1))
 			.andExpect(jsonPath("$.best").value(100));
 
-		// A worse second attempt keeps the best score.
-		mvc.perform(submit(owner, exercise.slug(), "{\"marks\":[]}"))
+		// A worse second attempt keeps the best score. Its false alarm on a line people often suspect says why it is fine.
+		ReviewExercise.Cleared fine = exercise.cleared().getFirst();
+		ReviewExercise.Location suspect = fine.locations().getFirst();
+		mvc.perform(submit(owner, exercise.slug(),
+				"{\"marks\":[{\"file\":\"%s\",\"from\":%d,\"to\":%d,\"category\":\"BUG\"}]}".formatted(suspect.file(),
+						suspect.from(), suspect.from())))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.score").value(0))
+			.andExpect(jsonPath("$.marks[0].verdict").value("FALSE_POSITIVE"))
+			.andExpect(jsonPath("$.marks[0].why.vi").value(fine.why().vi()))
+			.andExpect(jsonPath("$.marks[0].why.en").value(fine.why().en()))
 			.andExpect(jsonPath("$.missed").value(exercise.issues().size()))
 			.andExpect(jsonPath("$.attempts").value(2))
 			.andExpect(jsonPath("$.best").value(100));

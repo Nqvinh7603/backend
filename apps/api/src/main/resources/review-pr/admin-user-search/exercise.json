@@ -86,5 +86,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "`EntityManager` không thread-safe mà lại là field của bean dùng chung. `@PersistenceContext` inject một proxy: mỗi lời gọi đi tới `EntityManager` của transaction đang chạy trên thread đó.",
+        "en": "An `EntityManager` is not thread-safe, yet it sits in a field of a shared bean. `@PersistenceContext` injects a proxy, and each call goes to the `EntityManager` of the current thread's transaction."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Gọi `keyword.trim()` không kiểm null trông dễ NPE. `q` là `@RequestParam` bắt buộc trong `AdminUserController`, thiếu thì Spring trả 400 nên null không tới được đây.",
+        "en": "Calling `keyword.trim()` without a null check looks like an NPE. `q` is a required `@RequestParam` in `AdminUserController`; without it Spring answers 400, so null never gets here."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Route lấy theo id không kiểm quyền ngay trên method. `@PreAuthorize(\"hasRole('ADMIN')\")` đặt ở class, nên áp cho mọi route trong controller này.",
+        "en": "The by-id route has no permission check on the method. `@PreAuthorize(\"hasRole('ADMIN')\")` sits on the class, so it covers every route in this controller."
+      }
+    }
   ]
 }

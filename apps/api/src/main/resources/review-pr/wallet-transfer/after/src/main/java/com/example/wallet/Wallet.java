@@ -18,8 +18,8 @@ public class Wallet {
     @Column(nullable = false)
     private double balance; //#money-double
 
-    protected Wallet() {
-    }
+    protected Wallet() { //#ok-3
+    } //#ok-3
 
     public void debit(double amount) { //#money-double
         if (balance < amount) {

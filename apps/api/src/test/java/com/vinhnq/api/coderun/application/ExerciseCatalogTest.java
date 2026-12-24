@@ -47,6 +47,11 @@ class ExerciseCatalogTest {
 			assertThat(e.statement("en")).isNotBlank();
 			assertThat(e.examples()).isNotEmpty().allMatch(t -> !t.hidden());
 			assertThat(e.hidden()).isNotEmpty().allMatch(TestCase::hidden);
+			assertThat(e.hidden()).extracting(TestCase::note)
+				.as("%s: every hidden test has its own note", e.slug())
+				.doesNotHaveDuplicates()
+				.allSatisfy(note -> assertThat(note.get("en")).isNotEqualTo(note.get("vi")));
+			assertThat(e.examples()).allMatch(t -> t.note().isEmpty());
 			assertThat(e.timeLimitMs()).isBetween(500, 10_000);
 			assertThat(e.memoryMb()).isBetween(32, 256);
 			assertThat(e.starter()).contains("public class Main");
@@ -95,6 +100,23 @@ class ExerciseCatalogTest {
 		oneHint.remove("hint.2.en");
 		org.assertj.core.api.Assertions.assertThatThrownBy(() -> ExerciseCatalog.meta(oneHint, "bad"))
 			.hasMessageContaining("hints");
+	}
+
+	@Test
+	void a_hidden_test_without_a_note_or_a_note_without_a_test_is_rejected_at_startup() {
+		List<TestCase> two = List.of(new TestCase("a", "A", true), new TestCase("b", "B", true));
+		java.util.Properties props = new java.util.Properties();
+		props.putAll(java.util.Map.of("hiddenNote.1.vi", "một", "hiddenNote.1.en", "one", "hiddenNote.2.vi", "hai",
+				"hiddenNote.2.en", "two"));
+		assertThat(ExerciseCatalog.withNotes(two, props, "ok")).extracting(t -> t.note().get("en")).containsExactly("one", "two");
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> ExerciseCatalog.withNotes(two.subList(0, 1), props, "bad"))
+			.hasMessageContaining("must match the 1 hidden tests");
+		props.remove("hiddenNote.2.en");
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> ExerciseCatalog.withNotes(two, props, "bad"))
+			.hasMessageContaining("hiddenNote.2.en");
+		props.put("hiddenNote.2.en", "x".repeat(ExerciseCatalog.MAX_NOTE + 1));
+		org.assertj.core.api.Assertions.assertThatThrownBy(() -> ExerciseCatalog.withNotes(two, props, "bad"))
+			.hasMessageContaining("longer than");
 	}
 
 	@TestFactory

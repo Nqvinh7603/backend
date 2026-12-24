@@ -8,4 +8,4 @@ session:
   ttl: 30d
   cleanup:
     # every 10 minutes
-    cron: "0 */10 * * * *"
+    cron: "0 */10 * * * *" ##ok-2

@@ -18,7 +18,7 @@ public class PermissionService {
     @Cacheable(cacheNames = "permissions", key = "#userId") //#cache-key-missing-org
     @Transactional(readOnly = true)
     public Set<String> permissionsOf(long userId, long orgId) {
-        // Immutable copy: the cached instance is shared by every caller.
-        return Set.copyOf(memberships.findPermissionCodes(userId, orgId));
+        // Immutable copy: the cached instance is shared by every caller. //#ok-1
+        return Set.copyOf(memberships.findPermissionCodes(userId, orgId)); //#ok-1
     }
 }

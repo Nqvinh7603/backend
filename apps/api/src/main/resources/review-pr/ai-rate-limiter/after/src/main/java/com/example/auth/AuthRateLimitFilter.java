@@ -31,7 +31,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getServletPath().startsWith("/api/auth/");
+        return !request.getServletPath().startsWith("/api/auth/"); //#ok-1
     }
 
     @Override
@@ -47,11 +47,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         window = window.increment();
         windows.put(clientIp, window); //#non-atomic-counter
 
-        if (window.count() > properties.maxRequests()) {
+        if (window.count() > properties.maxRequests()) { //#ok-2
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", String.valueOf(properties.window().toSeconds()));
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write("{\"error\":\"too_many_requests\"}");
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE); //#ok-3
+            response.getWriter().write("{\"error\":\"too_many_requests\"}"); //#ok-3
             return;
         }
         chain.doFilter(request, response);
@@ -59,8 +59,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
 
     /** The load balancer puts the original client first in X-Forwarded-For. */
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
+        String forwarded = request.getHeader("X-Forwarded-For"); //#spoofable-client-ip
+        if (forwarded != null && !forwarded.isBlank()) { //#spoofable-client-ip
             return forwarded.split(",")[0].trim(); //#spoofable-client-ip
         }
         return request.getRemoteAddr();

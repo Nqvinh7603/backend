@@ -143,5 +143,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Hằng này không `private` nên trông như lộ chi tiết nội bộ. `ProductAdminService` cùng package dùng nó để xoá đúng key, nhờ vậy hai phía không lệch tên key.",
+        "en": "This constant is not `private`, which looks like leaking a detail. `ProductAdminService` in the same package uses it to delete the same key, so the two sides cannot drift apart."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Chuỗi đánh dấu trông như có thể trùng với dữ liệu thật. Giá trị thật do `toJson` ghi luôn bắt đầu bằng `{`, nên không bao giờ bằng `__not_found__`.",
+        "en": "The marker string looks like it could collide with real data. Real values come from `toJson` and always start with `{`, so they can never equal `__not_found__`."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Bỏ `@Transactional(readOnly = true)` trông như sót. Method chỉ chạy một query trả thẳng record `ProductDetail`, không có field lazy; cache hit thì khỏi mở transaction.",
+        "en": "Removing `@Transactional(readOnly = true)` looks like a mistake. The method runs one query that returns the `ProductDetail` record, with nothing lazy to load, and a cache hit no longer opens a transaction."
+      }
+    }
   ]
 }

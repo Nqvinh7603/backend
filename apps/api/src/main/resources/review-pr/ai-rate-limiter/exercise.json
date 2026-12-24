@@ -79,5 +79,35 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "So tiền tố đường dẫn trông như lách được bằng `%61uth` hay `//`. `getServletPath()` trả đường dẫn đã được container decode và chuẩn hoá, khác với `getRequestURI()`.",
+        "en": "Matching a path prefix looks easy to bypass with `%61uth` or `//`. `getServletPath()` returns the path after the container has decoded and normalized it, unlike `getRequestURI()`."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Dấu `>` trông như cho lọt thêm một request so với giới hạn. `count` đã tính cả request hiện tại: request thứ 10 có count 10 nên được qua, thứ 11 nhận 429.",
+        "en": "`>` looks like it lets one request too many through. `count` already includes the current request: the 10th has count 10 and passes, the 11th gets a 429."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Viết JSON bằng chuỗi trong filter trông cẩu thả. Filter chạy trước Spring MVC nên `@RestControllerAdvice` không xử lý được, và chuỗi này cố định, không có dữ liệu của client.",
+        "en": "Writing JSON by hand in a filter looks sloppy. The filter runs before Spring MVC, so `@RestControllerAdvice` cannot help, and the string is fixed with no client data in it."
+      }
+    },
+    {
+      "id": "ok-4",
+      "why": {
+        "vi": "Quên cấu hình thì `int` bằng 0, trông như sẽ chặn mọi request. `@Validated` cùng `@Positive` từ chối 0, nên app dừng ngay lúc khởi động và báo rõ thuộc tính sai.",
+        "en": "If the setting is missing, the `int` is 0 and seems to block every request. `@Validated` with `@Positive` rejects 0, so the app stops at startup and names the property."
+      }
+    }
   ]
 }

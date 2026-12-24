@@ -96,5 +96,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Constructor không có `@Autowired` nên trông như Spring không inject được. Class chỉ có một constructor thì Spring tự dùng nó, không cần annotation.",
+        "en": "The constructor has no `@Autowired`, so it may look like Spring cannot inject it. When a class has a single constructor, Spring uses it without any annotation."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Ghi số tiền và id ví ra log trông như lộ dữ liệu nhạy cảm. Dòng này chỉ có id nội bộ và số tiền để đối soát, không có tên, số tài khoản hay token.",
+        "en": "Logging the amount and wallet ids looks like leaking sensitive data. The line has only internal ids and the amount, which reconciliation needs, and no name, account number or token."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Constructor rỗng trông thừa, lại như tạo được ví không có chủ. JPA bắt buộc entity có constructor không tham số, và `protected` chặn code ở package khác gọi nó.",
+        "en": "An empty constructor looks useless and seems to allow a wallet with no owner. JPA requires a no-argument constructor, and `protected` keeps code in other packages from calling it."
+      }
+    }
   ]
 }

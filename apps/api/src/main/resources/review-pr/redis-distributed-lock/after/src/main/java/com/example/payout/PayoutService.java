@@ -21,7 +21,7 @@ public class PayoutService {
     }
 
     /** Pays the merchant's available balance; only one replica pays a given merchant at a time. */
-    public PayoutResult payOut(long merchantId) {
+    public PayoutResult payOut(long merchantId) { //#ok-2
         return redisLock.withLock("payout:" + merchantId, LOCK_LEASE, () -> doPayOut(merchantId))
                 .orElseGet(() -> PayoutResult.skipped(merchantId));
     }

@@ -70,5 +70,28 @@
         }
       ]
     }
+  ],
+  "cleared": [
+    {
+      "id": "ok-1",
+      "why": {
+        "vi": "Ném exception khi không tìm thấy trông như sẽ ra lỗi 500. `OrderNotFoundException` đã được map sang 404 từ trước (mô tả PR có ghi), nên client nhận đúng 404.",
+        "en": "Throwing when the id is unknown looks like a 500. `OrderNotFoundException` is already mapped to 404 in this app (see the PR description), so the client gets a 404."
+      }
+    },
+    {
+      "id": "ok-2",
+      "why": {
+        "vi": "Gán sẵn `Instant.now()` trông như ghi đè ngày tạo mỗi lần đọc đơn. Hibernate gọi constructor trước rồi mới gán giá trị từ DB vào field, nên chỉ đơn mới giữ giờ hiện tại.",
+        "en": "The `Instant.now()` initializer looks like it resets the date whenever an order is loaded. Hibernate calls the constructor first and then sets the field from the DB, so only new orders keep the current time."
+      }
+    },
+    {
+      "id": "ok-3",
+      "why": {
+        "vi": "Nhân tiền mà không có `setScale` hay `RoundingMode` trông như thiếu làm tròn. `BigDecimal` nhân với số nguyên luôn ra kết quả chính xác, không có phần lẻ mới để làm tròn.",
+        "en": "Multiplying money without `setScale` or a `RoundingMode` looks like missing rounding. A `BigDecimal` times a whole number is exact, so no extra decimals appear."
+      }
+    }
   ]
 }

@@ -43,7 +43,7 @@ async function mock(page: Page, baseURL: string) {
     }
     if (p === "/code/runs" && method === "POST") {
       state.failed++;
-      return json(route, { id: `r${state.failed}`, exercise: SLUG, mode: "SUBMIT", status: "DONE", queuePosition: 0, error: null, result: { compiled: true, diagnostics: [], compileOutput: "", passed: 2, total: 5, accepted: false, tests: [0, 1, 2, 3, 4].map((index) => ({ index, hidden: index > 1, verdict: index > 1 ? "WRONG_ANSWER" : "PASSED", timeMs: 120, memoryKb: 30000, input: null, expected: null, stdout: null, stderr: null })) } }, 202);
+      return json(route, { id: `r${state.failed}`, exercise: SLUG, mode: "SUBMIT", status: "DONE", queuePosition: 0, error: null, notes: Object.fromEntries([1, 2, 3].map((n) => [n + 1, { vi: props(SLUG)[`hiddenNote.${n}.vi`], en: props(SLUG)[`hiddenNote.${n}.en`] }])), result: { compiled: true, diagnostics: [], compileOutput: "", passed: 2, total: 5, accepted: false, tests: [0, 1, 2, 3, 4].map((index) => ({ index, hidden: index > 1, verdict: index > 1 ? "WRONG_ANSWER" : "PASSED", timeMs: 120, memoryKb: 30000, input: null, expected: null, stdout: null, stderr: null })) } }, 202);
     }
     if (p.startsWith("/progress") || p.startsWith("/me/") || p.startsWith("/pro/")) return json(route, {});
     return json(route, {});
@@ -154,11 +154,32 @@ test("Given a fix-ai exercise, When revealing hints and failing three submission
     await expect(page.getByText("Qua 2/5 test")).toBeVisible();
     await expect(page.getByRole("button", { name: "Nộp bài" })).toBeEnabled();
   }
+  // Test ẩn sai thì nói test đó thử gì; bấm sang test ẩn khác thì đổi theo.
+  const why = page.locator("[data-why-wrong]");
+  const note = (n: number) => props(SLUG)[`hiddenNote.${n}.vi`].replaceAll("`", "");
+  await expect(why).toContainText(note(1));
+  await page.getByRole("button", { name: /^Test ẩn 3/ }).click();
+  await expect(why).toContainText(note(3));
+  if (SHOTS)
+    for (const width of [390, 1243, 1440, 1920])
+      for (const scheme of ["light", "dark"] as const) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate((isDark) => document.documentElement.classList.toggle("dark", isDark), scheme === "dark");
+        if (width < 600) await page.getByRole("tablist", { name: "Chuyển khung" }).getByRole("tab", { name: "Kết quả" }).click();
+        await page.screenshot({ path: path.join(SHOTS, `practice-why-${width}-${scheme}.png`) });
+      }
+  if (SHOTS) {
+    // Đi qua 390px làm khung trái về lại "Đề bài": mở lại tab gợi ý trước khi xem lời giải.
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("tab", { name: "Gợi ý & lời giải" }).click();
+  }
   await expect(page.getByRole("button", { name: "Xem lời giải" })).toBeVisible();
   await page.getByRole("button", { name: "Xem lời giải" }).click();
   await expect(page.getByText("solution/Main.java")).toBeVisible();
   expect(state.solutionRequests).toBe(1);
   await shoot(page, "practice-solved", 1920, true, async () => {
+    await page.getByRole("tab", { name: "Gợi ý & lời giải" }).click();
     await page.getByRole("button", { name: "Xem lời giải" }).click();
     await expect(page.getByText("solution/Main.java")).toBeVisible();
   });

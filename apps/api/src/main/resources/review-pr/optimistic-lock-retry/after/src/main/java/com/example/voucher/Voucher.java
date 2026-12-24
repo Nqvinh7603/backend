@@ -20,9 +20,9 @@ public class Voucher {
     private int remaining;
 
     /** Optimistic lock: a concurrent redemption fails instead of overwriting {@code remaining}. */
-    @Version
-    @Column(nullable = false)
-    private long version;
+    @Version //#ok-1
+    @Column(nullable = false) //#ok-1
+    private long version; //#ok-1
 
     protected Voucher() {
     }

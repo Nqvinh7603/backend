@@ -26,9 +26,9 @@ public class SessionCleanupJob {
         List<UserSession> expired = sessionRepository.findAll().stream() //#load-all-sessions
                 .filter(session -> session.getExpiresAt().isBefore(now)) //#load-all-sessions
                 .toList();
-        if (expired.isEmpty()) {
-            log.debug("No expired sessions to remove");
-            return;
+        if (expired.isEmpty()) { //#ok-1
+            log.debug("No expired sessions to remove"); //#ok-1
+            return; //#ok-1
         }
         sessionRepository.deleteAll(expired); //#load-all-sessions
         log.info("Removed {} expired sessions", expired.size());

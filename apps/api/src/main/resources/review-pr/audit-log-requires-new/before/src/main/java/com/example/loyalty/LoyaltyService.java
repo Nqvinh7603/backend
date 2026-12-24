@@ -16,7 +16,7 @@ public class LoyaltyService {
 
     @Transactional
     public void awardPoints(long customerId, long orderId, long points) {
-        LoyaltyAccount account = accountRepository.findByCustomerId(customerId)
+        LoyaltyAccount account = accountRepository.findByCustomerIdForUpdate(customerId)
                 .orElseThrow(() -> new IllegalStateException("No loyalty account for customer " + customerId));
         account.addPoints(points);
         grantRepository.save(new PointsGrant(customerId, orderId, points));
