@@ -11,11 +11,26 @@ export function pickerTiers(plans: ProPlan[]): PlanTier[] {
   return plans.some(isMaxPlan) ? ["PRO", "MAX"] : ["PRO"];
 }
 
+// Gói đang giảm sâu nhất (theo phần trăm); không gói nào giảm thì undefined. Bằng nhau: giữ gói đứng trước.
+function bestDeal(pool: ProPlan[], percentOff?: (plan: ProPlan) => number) {
+  if (!percentOff) return undefined;
+  let best: ProPlan | undefined;
+  let bestOff = 0;
+  for (const plan of pool) {
+    const off = percentOff(plan);
+    if (off > bestOff) [best, bestOff] = [plan, off];
+  }
+  return best;
+}
+
 const sameLength = (a: ProPlan, b: ProPlan) => (isLifetime(a) || isLifetime(b) ? isLifetime(a) && isLifetime(b) : isDayPlan(a) || isDayPlan(b) ? a.days === b.days : a.months === b.months);
 
-// Gói chọn khi bấm sang tầng khác: gói đã chọn lần trước ở tầng đó, rồi gói đang chọn (nếu đã ở tầng đó), rồi gói cùng
-// độ dài (Pro 3 tháng → Max 3 tháng), rồi gói 3 tháng ("Phổ biến nhất" của Pro), cuối cùng là gói đầu tiên của tầng.
-export function planForTier(plans: ProPlan[], tier: PlanTier, current: string | null | undefined, remembered?: string | null): string | null {
+// Gói chọn khi bấm sang tầng khác: gói đã chọn lần trước ở tầng đó, rồi gói đang chọn (nếu đã ở tầng đó), rồi gói đang
+// giảm giá sâu nhất của tầng, rồi gói cùng độ dài (Pro 3 tháng → Max 3 tháng), rồi gói 3 tháng ("Phổ biến nhất" của Pro),
+// cuối cùng là gói đầu tiên của tầng.
+// percentOff (24/12/2026): 10 ngày, 16 người bấm sang Max đều rơi vào Max 3 tháng 249.000đ và không ai trả, trong khi
+// Max 1 tháng đang giảm còn 49.000đ nằm ngay bên cạnh. Có gói đang giảm thì cho thấy gói đó trước.
+export function planForTier(plans: ProPlan[], tier: PlanTier, current: string | null | undefined, remembered?: string | null, percentOff?: (plan: ProPlan) => number): string | null {
   const pool = plansOfTier(plans, tier);
   if (!pool.length) return null;
   const byCode = (code: string | null | undefined) => (code ? pool.find((plan) => plan.code === code) : undefined);
@@ -23,6 +38,7 @@ export function planForTier(plans: ProPlan[], tier: PlanTier, current: string | 
   const match =
     byCode(remembered) ??
     byCode(current) ??
+    bestDeal(pool, percentOff) ??
     (currentPlan && pool.find((plan) => sameLength(plan, currentPlan))) ??
     pool.find((plan) => !isLifetime(plan) && !isDayPlan(plan) && plan.months === 3) ??
     pool[0];

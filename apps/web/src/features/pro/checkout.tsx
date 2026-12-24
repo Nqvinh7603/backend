@@ -40,7 +40,7 @@ import { comboAsPlan, courseAsPlan, formatThousands, formatVnd, planOrder, type 
 import { useProStatus } from "./use-pro-status";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { useLiveEvent } from "@/features/realtime/live-events";
-import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
+import { autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, voucherForPlan, type VoucherQuote } from "./voucher";
 import { reportFunnel } from "@/features/activation/funnel";
 import { profile } from "@/features/about/profile";
 
@@ -395,14 +395,17 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
           ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, proTo))
           : o.firstUntil(formatProLastDay(locale, proTo));
   const view = payView({ hasOpenOrder, isExpired, willAutoCreate: canAutoCreate(false), hasTried, isBusy: state.isBusy, hasError: Boolean(state.error) });
-  // Đổi tầng: chọn luôn gói hợp lý của tầng đó (gói đã chọn lần trước, gói cùng độ dài, gói 3 tháng) để QR khớp với
+  // Đổi tầng: chọn luôn gói hợp lý của tầng đó (gói đã chọn lần trước, gói đang giảm giá, gói cùng độ dài, gói 3 tháng) để QR khớp với
   // thứ đang thấy. Người có Pro trọn đời xem tầng Pro chỉ thấy dòng giải thích, không có gói nào để chọn.
   const switchTier = (tier: PlanTier) => {
     if (tier === activeTier) return;
     if (plan) lastPick.current[planTier] = plan;
     setViewTier(tier);
     if (tier === "PRO" && hasLifetime) return;
-    const next = planForTier(plans, tier, plan, lastPick.current[tier]);
+    const next = planForTier(plans, tier, plan, lastPick.current[tier], (item) => {
+      const { price, regular } = planPrice(item, voucher.quote);
+      return percentOff(price, regular);
+    });
     if (next) pick(next);
   };
   const copied = (field: "memo" | "amount" | "account") => {
