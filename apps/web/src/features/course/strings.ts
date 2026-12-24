@@ -2,9 +2,9 @@ import type { Locale } from "@/lib/i18n";
 
 const vi = {
   metaTitle: "Xây ví điện tử từ đầu tới deploy",
-  metaDescription: "Khoá học Java backend: tự viết một ví điện tử, mỗi chương có bộ test chấm trên máy bạn.",
+  metaDescription: "Khoá học Java backend 14 chương: tự viết một ví điện tử với Spring Boot, PostgreSQL, Kafka, Redis, rồi deploy lên AWS bằng Terraform và CI/CD. Chương 1 miễn phí.",
   title: "Tự viết một ví điện tử",
-  lead: "Từ một bảng tài khoản tới sổ cái kép, chuyển tiền an toàn, Kafka và Docker. Mỗi chương có bộ test chấm ngay trên máy bạn: xanh hết là qua.",
+  lead: "Từ một bảng tài khoản tới sổ cái kép, Kafka, Redis, rồi đưa lên AWS bằng Terraform và CI/CD. Mỗi chương có bộ test chấm ngay trên máy bạn: xanh hết là qua.",
   vietnameseOnly: null as string | null,
   readFree: "Đọc chương 1 miễn phí",
   continueAt: (n: number) => `Học tiếp chương ${n}`,
@@ -20,6 +20,16 @@ const vi = {
     done: "Đã xong",
     draft: "Nháp",
   },
+  outcome: {
+    title: "Hết khoá bạn có",
+    items: [
+      { title: "Một ví chạy thật trên AWS", body: "Địa chỉ HTTPS, máy chủ và database trong mạng riêng, dựng lại được bằng một lệnh Terraform." },
+      { title: "Đẩy code là phát hành", body: "GitHub Actions build, test rồi đưa lên server. Bản lỗi tự quay về bản cũ." },
+      { title: "Biết hệ thống đang ra sao", body: "Log, metric, trace đi từ HTTP qua Kafka, cảnh báo khi ví im lặng, backup đã khôi phục thử." },
+      { title: "Con số để nói trong phỏng vấn", body: "Load test do bạn tự đo, một chỗ nghẽn đã sửa, và 30 câu bảo vệ dự án." },
+    ],
+    proof: "Phần AWS đã chạy trên tài khoản thật ngày 23/12/2026: phát hành 3 phút 29 giây, lùi bản 23 giây, khôi phục backup 9 phút 40 giây.",
+  },
   how: {
     title: "Học một chương",
     steps: [
@@ -27,7 +37,7 @@ const vi = {
       { title: "Viết cho tới khi test xanh", body: "Test gọi HTTP và đọc PostgreSQL thật trong Docker. Bạn tự đặt tên class, tự chia tầng." },
       { title: "So với lời giải", body: "Rồi trả lời câu phỏng vấn của chương và tìm lỗi trong đoạn code AI viết." },
     ],
-    needs: "Cần có JDK 25 và Docker. Bài chấm trên máy bạn, không gửi code đi đâu.",
+    needs: "Cần có JDK 25 và Docker. Bài chấm trên máy bạn, không gửi code đi đâu. Ba chương cuối cần tài khoản AWS của bạn, tốn khoảng 1,5 USD mỗi ngày khi máy đang bật; chương 14 có bước xoá sạch.",
   },
   buy: {
     title: "Mua khoá học",
@@ -86,9 +96,9 @@ type Strings = typeof vi;
 
 const en: Strings = {
   metaTitle: "Build an e-wallet, from first table to deploy",
-  metaDescription: "A Java backend course: write an e-wallet yourself, with tests for each chapter that run on your machine.",
+  metaDescription: "A 14-chapter Java backend course: write an e-wallet with Spring Boot, PostgreSQL, Kafka and Redis, then deploy it to AWS with Terraform and CI/CD. Chapter 1 is free.",
   title: "Write an e-wallet yourself",
-  lead: "From one accounts table to a double-entry ledger, safe transfers, Kafka and Docker. Each chapter has tests that run on your machine: all green means you passed.",
+  lead: "From one accounts table to a double-entry ledger, Kafka and Redis, then onto AWS with Terraform and CI/CD. Each chapter has tests that run on your machine: all green means you passed.",
   vietnameseOnly: "The chapters are written in Vietnamese only.",
   readFree: "Read chapter 1 for free",
   continueAt: (n) => `Continue with chapter ${n}`,
@@ -104,6 +114,16 @@ const en: Strings = {
     done: "Done",
     draft: "Draft",
   },
+  outcome: {
+    title: "What you end up with",
+    items: [
+      { title: "A wallet running on AWS", body: "An HTTPS address, a server and a database in a private network, rebuilt with one Terraform command." },
+      { title: "A push is a release", body: "GitHub Actions builds, tests and ships to the server. A bad release rolls back by itself." },
+      { title: "You can see what the system is doing", body: "Logs, metrics, a trace from HTTP through Kafka, an alarm when the wallet goes quiet, a backup you have restored." },
+      { title: "Numbers to quote in an interview", body: "A load test you measured, one bottleneck fixed, and 30 questions to defend the project." },
+    ],
+    proof: "The AWS part ran on a real account on 23 Dec 2026: release in 3 min 29 s, rollback in 23 s, backup restore in 9 min 40 s.",
+  },
   how: {
     title: "How a chapter works",
     steps: [
@@ -111,7 +131,7 @@ const en: Strings = {
       { title: "Write until the tests are green", body: "They call HTTP and read a real PostgreSQL in Docker. Class names and layers are up to you." },
       { title: "Compare with the solution", body: "Then answer the chapter's interview questions and find the bugs in code an AI wrote." },
     ],
-    needs: "You need JDK 25 and Docker. Grading runs on your machine and sends no code anywhere.",
+    needs: "You need JDK 25 and Docker. Grading runs on your machine and sends no code anywhere. The last three chapters need your own AWS account, about 1.5 USD a day while the machines are on; chapter 14 ends with a teardown.",
   },
   buy: {
     title: "Buy the course",
