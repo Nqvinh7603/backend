@@ -16,6 +16,10 @@ quiz:
     - "Từ chối 8.000 đơn vượt ngưỡng ngay tại broker"
   answer: 1
   why: "Broker dàn tải: lưu tạm phần vượt để consumer xử lý theo sức mình, đổi lại kết quả đến trễ (eventual consistency). Nó không làm service nhanh hơn, cũng không tự từ chối đơn."
+  wrong:
+    - "Broker không làm service nhanh hơn. Service vẫn xử lý 2.000 đơn mỗi giây, phần còn lại nằm chờ trong hàng."
+    - "Broker giao nguyên từng message, không gộp nội dung nhiều đơn thành một."
+    - "Broker lưu tạm phần vượt để xử lý sau, không từ chối. Chặn bớt request là việc của rate limiter."
 ---
 
 ## Trả lời ngắn

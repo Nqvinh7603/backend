@@ -15,6 +15,10 @@ quiz:
     - "Raise `-Xmx` and watch it for another day"
   answer: 0
   why: "A thread dump gives each thread's stack trace: you see at once who waits on a lock, the DB or the network. A heap dump captures heap objects for memory problems and is far heavier and slower."
+  wrong:
+    - "A heap dump is much heavier and slower, and it shows objects, not the line each thread is stuck on."
+    - "A restart erases the stuck state, and startup logs say nothing about where it was stuck."
+    - "CPU near 0% means threads are waiting on something, not short of heap; more memory does not unblock them."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Beans in other packages must be declared in `application.yml`"
   answer: 2
   why: "Spring Boot scans from the package of the `@SpringBootApplication` class downward. `@Service` is a `@Component`, so it is scanned when in range; fix it by moving the main class up to `com.shop`."
+  wrong:
+    - "`@Service` itself carries `@Component`, so it is scanned just the same when it is in range."
+    - "`@Autowired` marks where to inject; it does not register a class as a bean. `@Service` plus scanning does that."
+    - "Beans are not declared in `application.yml`. For another package, move the main class up to `com.shop` or set `scanBasePackages`."
 ---
 
 ## Short answer

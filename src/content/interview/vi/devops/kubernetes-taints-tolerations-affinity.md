@@ -16,6 +16,10 @@ quiz:
     - "Dùng pod anti-affinity cho pod thường"
   answer: 2
   why: "Taint đẩy mọi pod không có toleration ra khỏi node. Toleration chỉ cho phép, không kéo pod tới; cần thêm nodeSelector hoặc affinity để job ML chắc chắn vào node GPU."
+  wrong:
+    - "nodeSelector chỉ kéo job ML tới node GPU, không ngăn pod thường được xếp vào đó."
+    - "Requests lớn làm pod thường khó xếp ở mọi node và giữ chỗ oan; scheduler vẫn có thể đặt chúng lên node GPU."
+    - "Pod anti-affinity tách pod khỏi pod khác theo label, không tách pod khỏi một loại node."
 ---
 
 ## Trả lời ngắn

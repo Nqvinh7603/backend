@@ -16,6 +16,10 @@ quiz:
     - "Đặt `server.type=jetty` trong `application.yml`"
   answer: 2
   why: "Starter chỉ mang thư viện vào, auto-config nhìn classpath để chọn server. Đổi starter thì auto-config tự tạo Jetty; không có annotation hay property nào chọn server."
+  wrong:
+    - "Spring Boot không có annotation `@EnableJetty`. Server được chọn theo thư viện có trên classpath."
+    - "Starter web mặc định kéo Tomcat về chứ không kéo Jetty. Việc cần làm là đổi dependency, rồi Boot tự dựng Jetty."
+    - "Không có property `server.type`. Boot chọn server theo classpath, không theo cấu hình."
 ---
 
 ## Trả lời ngắn

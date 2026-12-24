@@ -16,6 +16,10 @@ quiz:
     - "Cả hai đều cho 1, 1, 2"
   answer: 0
   why: "`RANK` cho đồng hạng cùng số rồi nhảy qua (1, 1, 3); `DENSE_RANK` không nhảy (1, 1, 2). Dãy 1, 2, 3 bất kể đồng hạng là của `ROW_NUMBER`."
+  wrong:
+    - "Bị đảo: `RANK` mới là hàm nhảy số sau đồng hạng (1, 1, 3), còn `DENSE_RANK` đánh số liền (1, 1, 2)."
+    - "Dãy 1, 2, 3 là của `ROW_NUMBER`. `RANK` cho hai điểm 90 cùng hạng 1."
+    - "`RANK` nhảy số sau đồng hạng: đã có hai dòng hạng 1 thì dòng kế là hạng 3, không phải 2."
 ---
 
 ## Trả lời ngắn

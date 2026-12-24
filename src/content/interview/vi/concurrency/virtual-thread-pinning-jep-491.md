@@ -16,6 +16,10 @@ quiz:
     - "Treo mãi: virtual thread không được dùng `synchronized`"
   answer: 0
   why: "Ở JDK 21–23, chặn trong `synchronized` ghim virtual thread vào carrier, nên chỉ 4 task chạy cùng lúc: 25 lượt × 100 ms. Mỗi task một lock nên không tuần tự hoá cả 100. JDK 24+ chạy khoảng 100 ms."
+  wrong:
+    - "Đúng với JDK 24 trở lên, hoặc khi ngủ ngoài `synchronized`. Ở JDK 21, ngủ trong `synchronized` thì carrier bị giữ luôn."
+    - "Mỗi task một lock riêng nên không ai tranh lock với ai. Thứ giới hạn là 4 carrier, tức 4 task một lúc chứ không phải 1."
+    - "Virtual thread vẫn dùng `synchronized` được. Trên JDK 21 nó chỉ bị ghim nên chậm đi, không treo."
 ---
 
 ## Trả lời ngắn

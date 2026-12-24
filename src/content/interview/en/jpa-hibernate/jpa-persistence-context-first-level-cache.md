@@ -16,6 +16,10 @@ quiz:
     - "No SELECT unless the second-level cache is enabled"
   answer: 0
   why: "The persistence context is an always-on first-level cache: the second `find` by id is served from it and returns the same object. No second-level cache is needed for this."
+  wrong:
+    - "The second `find` takes the entity from the persistence context without hitting the DB, and returns the very same object."
+    - "The persistence context keeps exactly one instance per id, so there is no second copy."
+    - "The first `find` still has to SELECT to load the entity; the second-level cache is optional and plays no part here."
 ---
 
 ## Short answer

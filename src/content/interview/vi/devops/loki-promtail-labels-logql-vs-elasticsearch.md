@@ -16,6 +16,10 @@ quiz:
     - "Mỗi giá trị `user_id` tạo một stream riêng: hàng triệu stream nhỏ làm index và bộ nhớ phình to"
   answer: 3
   why: "Loki tách stream theo tổ hợp label. Label có hàng triệu giá trị tạo hàng triệu stream nhỏ, chunk vụn. Giá trị như vậy để trong nội dung log rồi lọc bằng `|=` hoặc `| json`."
+  wrong:
+    - "Giá trị label trong Loki là chuỗi, chứa số hay chữ đều được; vấn đề là có quá nhiều giá trị khác nhau."
+    - "Label mới không làm Promtail gửi trùng; mỗi dòng vẫn gửi một lần, chỉ rơi vào stream khác."
+    - "Loki không index nội dung log, chỉ index label; full-text index là cách của Elasticsearch."
 ---
 
 ## Trả lời ngắn

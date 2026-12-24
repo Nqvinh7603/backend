@@ -16,6 +16,10 @@ quiz:
     - "Merge Catalog and Billing so there is a single `Product`"
   answer: 1
   why: "Contexts talk through a narrow contract (API, integration event) with an ACL translating the model. Sharing tables or entities couples them so a change on one side breaks the other."
+  wrong:
+    - "Reading the table ties Billing to Catalog's schema: a column change in Catalog breaks Billing."
+    - "A shared class drags Billing along with every `Product` change in Catalog, though each side needs different fields."
+    - "A product means different things in Catalog and in Billing; merging gives one bloated model serving both."
 ---
 
 ## Short answer

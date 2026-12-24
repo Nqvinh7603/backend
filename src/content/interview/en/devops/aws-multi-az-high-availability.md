@@ -15,6 +15,10 @@ quiz:
     - "RDS automatically moves to another region"
   answer: 0
   why: "Multi-AZ is not enough: you must also reserve capacity. With 2 AZs, each should stay under 50% of its capacity. The ASG needs time to add instances, and RDS does not move region by itself."
+  wrong:
+    - "Multi-AZ only guarantees somewhere left to run; 70% plus 70% is more than one AZ can take."
+    - "An ALB only spreads requests, it creates no instances; adding them is the Auto Scaling group's job and takes minutes."
+    - "RDS Multi-AZ fails over to a standby in another AZ of the same region, never to another region by itself."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Benchmark JMH cho method chậm nhất"
   answer: 2
   why: "Lỗi tích tụ như memory leak hay rò connection chỉ lộ ra khi chạy lâu, đó là việc của soak test. Stress test tìm điểm gãy theo mức tải, không theo thời gian."
+  wrong:
+    - "Load test kiểm SLO ở tải dự kiến và thường chạy ngắn; service này qua 30 phút vẫn ổn nên nó không thấy lỗi."
+    - "Stress test tìm điểm gãy theo mức tải. Lỗi ở đây xuất hiện theo thời gian, ngay ở tải bình thường."
+    - "JMH đo tốc độ một method riêng lẻ, không thấy heap hay connection rò dần sau nhiều giờ."
 ---
 
 ## Trả lời ngắn

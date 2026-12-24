@@ -16,6 +16,10 @@ quiz:
     - "Module hoá theo nghiệp vụ, giữ chiều phụ thuộc rõ trong một monolith"
   answer: 3
   why: "Ranh giới module và chiều phụ thuộc rẻ lúc đầu nhưng khó sửa sau, nên làm ngay. Microservice, DDD chiến thuật hay interface khắp nơi là chi phí lớn có thể thêm sau khi cần."
+  wrong:
+    - "Microservice thêm chi phí deploy và vận hành rất lớn, trong khi chưa biết phần nào cần scale."
+    - "CRUD gần như không có quy tắc để aggregate hay domain event bảo vệ, nên chỉ thêm lớp và code."
+    - "Interface một implementation và mapping lặp ở mọi tầng là chi phí thật, đổi lấy một lần thay hiếm khi xảy ra."
 ---
 
 ## Trả lời ngắn

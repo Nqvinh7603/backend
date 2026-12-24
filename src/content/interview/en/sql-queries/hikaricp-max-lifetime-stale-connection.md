@@ -16,6 +16,10 @@ quiz:
     - "HikariCP does not support PostgreSQL after failover"
   answer: 1
   why: "TCP sockets can die silently after failover while the pool still holds JDBC objects. `maxLifetime` rotates connections; `keepalive`/`connectionTestQuery` detect them early. The 30s timeout is waiting for a free slot, not using a dead connection."
+  wrong:
+    - "A small pool makes threads wait and hit the 30s timeout, which has not appeared. Here the error is using a closed connection."
+    - "Unreturned connections would exhaust the pool and time out, which is not seen. The error comes from connections opened before the restart."
+    - "HikariCP works fine with PostgreSQL. It only needs to be configured to drop connections opened before the restart."
 ---
 
 ## Short answer

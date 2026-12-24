@@ -16,6 +16,10 @@ quiz:
     - "Index every column so any query will be fast"
   answer: 0
   why: "Queries determine which tables and indexes you need, so they come first. Drawing tables first often gives a tidy schema that does not serve the hot read paths; denormalize only after measuring."
+  wrong:
+    - "An ERD shows what data exists, not how it is read; you can end up with a neat schema that fails the hot read path."
+    - "Denormalizing adds redundant data to keep in sync; do it only after measuring that the JOIN is the slow part."
+    - "Every index slows all writes and takes space. Without knowing the queries, you cannot know which indexes you need."
 ---
 
 ## Short answer

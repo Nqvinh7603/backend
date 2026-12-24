@@ -16,6 +16,10 @@ quiz:
     - "Nhắc reviewer để ý kỹ hơn trong mỗi code review"
   answer: 2
   why: "Freeze vi phạm cũ cho phép bật quy tắc ngay mà vẫn chặn vi phạm mới. Đợi sửa hết thì quy tắc không bao giờ được bật, còn chỉ cảnh báo thì không ai để ý."
+  wrong:
+    - "Trong lúc chờ sửa, vi phạm mới vẫn tiếp tục vào code, và 200 chỗ thường chẳng bao giờ sửa xong."
+    - "Cảnh báo không làm fail build thì nhanh chóng bị bỏ qua, vi phạm mới vẫn vào."
+    - "Reviewer là người nên sẽ sót; quy tắc cần được máy kiểm tra trong CI."
 ---
 
 ## Trả lời ngắn

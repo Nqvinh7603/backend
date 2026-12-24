@@ -16,6 +16,10 @@ quiz:
     - "Fragile base class: the subclass relies on the parent's implementation details"
   answer: 3
   why: "The subclass depends on `addAll` calling `add`, a detail that was never promised. Polymorphism works fine, which is exactly why it double counts; fix it with a wrapper holding a `Set`."
+  wrong:
+    - "The number of methods in `Set` is irrelevant; the double count comes from the parent's `addAll` calling `add`."
+    - "The opposite: `HashSet.addAll` does call the subclass's overridden `add`, which is why it counts twice."
+    - "The diamond problem is a clash from inheriting one method from two sources. Here there is one parent and no clash."
 ---
 
 ## Short answer

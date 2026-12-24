@@ -17,6 +17,10 @@ quiz:
     - "Kubernetes không kéo được image có tag `latest`"
   answer: 1
   why: "`latest` bị ghi đè mỗi lần build, nên không truy được commit và không rollback chính xác. Tag theo git SHA (hoặc ghim digest) mới cho biết chính xác cái đang chạy."
+  wrong:
+    - "Tag chỉ là cái tên trỏ tới image. Dung lượng image không đổi theo tag."
+    - "GitHub Actions push tag nào cũng được, kể cả `latest`, và registry cũng không cấm."
+    - "Kubernetes kéo `latest` bình thường. Với tag này mặc định còn là `imagePullPolicy: Always`."
 ---
 
 ## Trả lời ngắn

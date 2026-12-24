@@ -16,6 +16,10 @@ quiz:
     - "The database caches every keyset page in memory"
   answer: 0
   why: "With OFFSET the database still walks the first n rows and throws them away, even via an index, so deeper pages get slower. Keyset filters on the last row of the previous page, so each page is a single index seek."
+  wrong:
+    - "OFFSET can follow an index. It is slow because it must walk all 100,000 entries before taking 20 rows."
+    - "OFFSET locks nothing, and pages are not stable either: a newly inserted row shifts them."
+    - "No such page cache exists. Keyset is fast because each page is a single index seek."
 ---
 
 ## Short answer

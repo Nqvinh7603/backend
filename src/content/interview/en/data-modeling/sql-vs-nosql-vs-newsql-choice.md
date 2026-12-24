@@ -16,6 +16,10 @@ quiz:
     - "Add RDBMS replicas, since replicas share the write load evenly"
   answer: 0
   why: "NewSQL is for exactly this case: beyond one node but still needing SQL and transactions, paid for in write latency due to consensus. NoSQL suits key lookups without multi-record transactions."
+  wrong:
+    - "Key-value stores usually give up multi-record transactions in exchange for scale; they fit reads and writes by single key."
+    - "A document store does not JOIN like an RDBMS; it fits data packed into one document, read and written by key."
+    - "Replicas only share the read load. Every write still goes through one primary and is then copied over."
 ---
 
 ## Short answer

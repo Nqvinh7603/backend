@@ -16,6 +16,10 @@ quiz:
     - "Hash on `tags`"
   answer: 1
   why: "GIN indexes each element inside an array or JSONB value, so it serves `@>`. B-tree and hash only compare the whole array value; BRIN only fits columns naturally ordered by storage position."
+  wrong:
+    - "A B-tree only compares whole array values (equal, greater, less); it cannot look inside for `@>`."
+    - "BRIN stores min/max summaries per block range, good for columns that follow physical order like time, not for array elements."
+    - "A hash index only serves `=` on the whole value; it does not know which elements an array contains."
 ---
 
 ## Short answer

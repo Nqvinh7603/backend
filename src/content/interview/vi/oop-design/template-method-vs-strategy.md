@@ -16,6 +16,10 @@ quiz:
     - "Để đổi được thuật toán lúc runtime như Strategy"
   answer: 2
   why: "Khung `final` giữ thứ tự cố định; lớp con chỉ điền bước abstract và có thể override hook tuỳ chọn. Đổi cả thuật toán lúc runtime là Strategy, không phải Template Method."
+  wrong:
+    - "JIT tự inline được cả method không `final`. `final` ở đây là quyết định thiết kế, không phải tối ưu."
+    - "Buộc override là việc của `abstract` trên từng bước. `final` làm điều ngược lại: cấm override method khung."
+    - "`final` làm khung cứng hơn chứ không linh hoạt hơn. Đổi thuật toán lúc chạy là Strategy."
 ---
 
 ## Trả lời ngắn

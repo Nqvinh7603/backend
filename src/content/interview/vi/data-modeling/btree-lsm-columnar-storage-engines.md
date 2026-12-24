@@ -16,6 +16,10 @@ quiz:
     - "LSM-tree, và nó đọc theo khoá nhanh hơn B-tree vì không cần compaction"
   answer: 1
   why: "LSM gom ghi vào bộ nhớ rồi xả tuần tự, hợp tải ghi rất nặng; cái giá là đọc phải xem nhiều file và chạy compaction. B-tree ghi random I/O, columnar thì sửa từng dòng chậm."
+  wrong:
+    - "Sửa tại chỗ nghĩa là mỗi lần ghi phải tìm đúng page và ghi random I/O, chậm khi tải ghi rất nặng."
+    - "Columnar hợp quét phân tích; insert từng dòng phải chạm vào mọi cột lưu tách nhau nên chậm."
+    - "LSM vẫn cần compaction, và đọc theo khoá có thể phải xem nhiều file nên thường tốn hơn B-tree."
 ---
 
 ## Trả lời ngắn

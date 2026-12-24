@@ -16,6 +16,10 @@ quiz:
     - "\"Restart every service and see if it helps\""
   answer: 1
   why: "A good step has a command to copy, an expected result and where to go next, so nobody guesses. Restarting everything can make the incident worse and destroy evidence."
+  wrong:
+    - "It does not say which command to run, what counts as abnormal, or how to fix it. The on-call person has to guess it all."
+    - "At 3 a.m. that person may not pick up, or may have left the company. A runbook has to be enough by itself."
+    - "Restarting everything can make the incident worse and wipe the evidence, and you still do not know the cause."
 ---
 
 ## Short answer

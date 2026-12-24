@@ -16,6 +16,10 @@ quiz:
     - "Không cần gì: Spring tự override bean cùng tên theo thứ tự nạp"
   answer: 0
   why: "Auto-config chạy sau bean của ứng dụng; `@ConditionalOnMissingBean` làm bean mặc định lùi lại khi service đã có. `@Primary` thì ngược lại, ép service dùng bean của starter."
+  wrong:
+    - "`@Primary` làm bean của starter thắng khi có hai bean, tức là ép service dùng bean mặc định, ngược với điều cần."
+    - "Starter là jar riêng, nạp qua `AutoConfiguration.imports` chứ không qua component scan. Được scan cũng không giúp bean của service thắng."
+    - "Spring Boot mặc định tắt bean overriding: hai bean trùng tên làm khởi động lỗi, còn khác tên thì thành hai bean cùng kiểu."
 ---
 
 ## Trả lời ngắn

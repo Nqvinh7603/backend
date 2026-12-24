@@ -16,6 +16,10 @@ quiz:
     - "Thêm cột `display_name` rỗng; cột cũ còn đó, dữ liệu không chuyển"
   answer: 3
   why: "`update` chỉ thêm, không đổi tên, không xoá, không migrate dữ liệu. Báo lỗi khi lệch là hành vi của `validate`; đổi tên cột phải đi qua migration Flyway/Liquibase."
+  wrong:
+    - "Hibernate không biết `displayName` là `fullName` đổi tên; nó chỉ thấy một field mới chưa có cột."
+    - "`update` không bao giờ xoá cột; cột `full_name` và dữ liệu trong đó vẫn nằm nguyên."
+    - "Dừng khởi động khi schema lệch là hành vi của `validate`. `update` thì lặng lẽ thêm cột còn thiếu."
 ---
 
 ## Trả lời ngắn

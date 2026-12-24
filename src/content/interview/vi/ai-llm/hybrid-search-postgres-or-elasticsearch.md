@@ -16,6 +16,10 @@ quiz:
     - "Hai vector database riêng, mỗi nhánh tìm kiếm một cái"
   answer: 0
   why: "Quyền phức tạp và cần đúng ngay thì PostgreSQL hợp: full-text, pgvector và bảng quyền trong cùng một DB. Elasticsearch qua CDC trễ vài giây và thêm một hệ phải vận hành."
+  wrong:
+    - "PostgreSQL có full-text search thật: `tsvector`, index GIN và xếp hạng bằng `ts_rank`."
+    - "CDC đồng bộ bất đồng bộ nên trễ vài giây; trong lúc đó quyền vừa thu hồi vẫn tìm ra tài liệu."
+    - "Nhánh full-text không phải tìm kiếm vector, và quyền vẫn nằm ở DB khác nên phải đồng bộ sang hai hệ."
 ---
 
 ## Trả lời ngắn

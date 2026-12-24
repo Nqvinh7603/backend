@@ -17,6 +17,10 @@ quiz:
     - "Send the delete through an outbox or CDC with retry, keeping TTL as a safety net"
   answer: 3
   why: "Redis is not part of the DB transaction, so `@Transactional` cannot roll back or retry the `DEL`. Outbox/CDC moves invalidation out of the request and retries until done; TTL cleans up anything still missed."
+  wrong:
+    - "`@Transactional` only manages the DB transaction. A failed `DEL` is not retried, and here the DB has already committed."
+    - "Without a TTL, a lost delete leaves the old value forever, with nothing left to clean it up."
+    - "Deleting first can still fail, and a reader between the delete and the DB write reloads the old value into the cache."
 ---
 
 ## Short answer

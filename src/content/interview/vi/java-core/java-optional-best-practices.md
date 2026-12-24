@@ -16,6 +16,10 @@ quiz:
     - "Có: `orElse(x)` luôn tính `x`, kể cả khi có giá trị"
   answer: 3
   why: "Tham số của `orElse` được tính trước khi gọi method, nên query DB chạy cả khi đã có giá trị. `orElseGet(() -> loadFromDb(id))` chỉ gọi supplier khi rỗng."
+  wrong:
+    - "Đó là hành vi của `orElseGet`. Với `orElse`, Java tính tham số xong rồi mới gọi method."
+    - "Lời gọi có thể có side effect (query DB), nên JIT không được phép bỏ nó."
+    - "`Optional` không cache gì; mỗi lần chạy dòng này `loadFromDb` lại được gọi."
 ---
 
 ## Trả lời ngắn

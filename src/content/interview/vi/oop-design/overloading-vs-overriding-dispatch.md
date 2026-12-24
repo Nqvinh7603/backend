@@ -16,6 +16,10 @@ quiz:
     - "Tuỳ JVM, vì overload được chọn lúc runtime"
   answer: 1
   why: "Overload được compiler chọn lúc compile theo kiểu khai báo của đối số (`Object`). Chọn theo kiểu thực tế lúc runtime là của overriding, không phải overloading."
+  wrong:
+    - "Kiểu thật của object chỉ quyết định overriding. Overload nhìn kiểu khai báo của `x`, là `Object`."
+    - "Không mơ hồ: đối số có kiểu `Object` thì chỉ `f(Object)` nhận được, `f(String)` không áp dụng."
+    - "Compiler đã chọn xong bản overload và ghi vào bytecode, nên JVM nào cũng gọi cùng một bản."
 ---
 
 ## Trả lời ngắn

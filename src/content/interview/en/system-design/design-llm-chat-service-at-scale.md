@@ -16,6 +16,10 @@ quiz:
     - "Cache every answer by prompt text"
   answer: 2
   why: "Cost scales with tokens, not with request count. Counting input and output tokens per plan limits exactly what costs money; fewer requests still lets giant prompts through, and a cache rarely hits because prompts differ."
+  wrong:
+    - "Ten 100k-token requests are still a million tokens a minute, while normal users get squeezed for nothing."
+    - "A longer timeout lets the huge requests run to the end, which burns more GPU, not less."
+    - "100k-token prompts almost never match word for word, so the cache rarely hits."
 ---
 
 ## Short answer

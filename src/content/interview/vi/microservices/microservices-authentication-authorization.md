@@ -17,6 +17,10 @@ quiz:
     - "Gọi IdP cho mỗi request vì service không tự verify JWT được"
   answer: 2
   why: "Không tin mạng nội bộ: mỗi service tự verify JWT bằng khoá công khai từ JWKS, không cần gọi IdP. Quyền trên một hoá đơn cụ thể chỉ service sở hữu dữ liệu đó mới kiểm được."
+  wrong:
+    - "Mạng nội bộ không phải ranh giới tin cậy: một service bị chiếm có thể gọi thẳng `invoice` mà không qua gateway."
+    - "Không kiểm chữ ký thì ai cũng tự viết được token với `userId` tuỳ ý. Verify bằng public key tốn rất ít CPU."
+    - "JWT có chữ ký, service verify tại chỗ bằng public key lấy từ JWKS và cache lại, không cần hỏi IdP mỗi request."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "`OutOfMemoryError`, because every frame is a heap object"
   answer: 2
   why: "Every recursive call adds a frame to the thread stack, and Java does not drop tail-call frames, so a depth of 100,000 easily overflows. Fix it with a loop, plus an `ArrayDeque` if you need an explicit stack."
+  wrong:
+    - "The JVM does not eliminate tail calls: each call still adds a frame, tail position or not."
+    - "Every method call takes a frame on the thread stack, and that stack has a limited size."
+    - "Frames live on the thread stack, not as heap objects. A full stack raises `StackOverflowError`."
 ---
 
 ## Short answer

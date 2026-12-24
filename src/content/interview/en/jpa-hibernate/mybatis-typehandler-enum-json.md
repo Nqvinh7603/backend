@@ -16,6 +16,10 @@ quiz:
     - "MyBatis runs a migration to renumber old rows"
   answer: 0
   why: "The ordinal is the position in the enum. A new constant at the top shifts every position by one, so the old 0 now reads as `PENDING`. Storing the name (the default) or a fixed code is safe."
+  wrong:
+    - "`EnumOrdinalTypeHandler` stores only the number. Storing the name is what the default `EnumTypeHandler` does."
+    - "MyBatis does not check enum order against the data at startup; the app runs normally and reads wrong values silently."
+    - "MyBatis only maps data and has no migration mechanism; renumbering old rows takes a migration you write yourself."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Both give 1, 1, 2"
   answer: 0
   why: "`RANK` gives ties the same number and then skips (1, 1, 3); `DENSE_RANK` does not skip (1, 1, 2). The sequence 1, 2, 3 regardless of ties is `ROW_NUMBER`."
+  wrong:
+    - "Swapped: `RANK` is the one that skips after ties (1, 1, 3), while `DENSE_RANK` numbers without gaps (1, 1, 2)."
+    - "1, 2, 3 is what `ROW_NUMBER` gives. `RANK` puts both 90s at rank 1."
+    - "`RANK` skips after ties: with two rows at rank 1, the next row is rank 3, not 2."
 ---
 
 ## Short answer

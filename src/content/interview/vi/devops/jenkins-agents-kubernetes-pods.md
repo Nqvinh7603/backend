@@ -16,6 +16,10 @@ quiz:
     - "Cho build chạy tuần tự để đỡ tốn máy"
   answer: 2
   why: "Agent pod co giãn theo số build: có build thì tạo pod, xong thì xoá, môi trường sạch mỗi lần. Chạy build trên controller làm nó nặng và đọc được secret của Jenkins."
+  wrong:
+    - "Build trên controller giành CPU, RAM với chính Jenkins và chạm được secret của nó; controller nên để 0 executor."
+    - "Hết hàng chờ giờ cao điểm, nhưng ban đêm càng nhiều máy rảnh mà vẫn trả tiền."
+    - "Chạy tuần tự làm hàng chờ dài thêm, trong khi vấn đề là thiếu chỗ chạy lúc cao điểm."
 ---
 
 ## Trả lời ngắn

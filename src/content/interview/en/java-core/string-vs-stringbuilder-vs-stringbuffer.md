@@ -16,6 +16,10 @@ quiz:
     - "Because `+=` uses reflection to concatenate"
   answer: 1
   why: "Strings are immutable, so each `+=` copies the whole old string into a new object. `StringBuilder` appends in amortized O(1); `StringBuffer` is the `synchronized` one, not `+=`."
+  wrong:
+    - "`+=` takes no lock; the class with `synchronized` methods is `StringBuffer`."
+    - "Strings built at runtime with `+=` live on the regular heap, not in the pool; the pool holds literals and interned strings."
+    - "Concatenation uses no reflection; the compiler turns it into `StringBuilder` or `invokedynamic`, depending on the Java version."
 ---
 
 ## Short answer

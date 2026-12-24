@@ -16,6 +16,10 @@ quiz:
     - "Không xảy ra, vì `PX` tự gia hạn lock khi A còn chạy"
   answer: 0
   why: "Lock của A đã hết TTL, key giờ là của B, và `DEL` không kiểm tra ai sở hữu. Lua script chỉ xoá khi giá trị bằng token của mình; `PX` chỉ đặt TTL, không tự gia hạn."
+  wrong:
+    - "Redis không ghi nhớ ai tạo key. `DEL` xoá bất kỳ key nào còn tồn tại."
+    - "`NX` chỉ kiểm lúc đặt key. Sau 30 giây key hết hạn, B lấy được lock trong khi A vẫn chạy."
+    - "`PX` chỉ đặt TTL một lần. Muốn gia hạn phải tự chạy watchdog gọi lại `PEXPIRE`."
 ---
 
 ## Trả lời ngắn

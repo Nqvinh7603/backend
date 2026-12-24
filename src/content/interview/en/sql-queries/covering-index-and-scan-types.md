@@ -16,6 +16,10 @@ quiz:
     - "`SELECT status FROM orders WHERE total > 100`"
   answer: 0
   why: "An Index Only Scan needs every column the query uses in the index; here both `customer_id` and `status` are there. `SELECT *` or the `total` column forces a table read, which breaks covering."
+  wrong:
+    - "`SELECT *` needs every column, but the index holds only `customer_id` and `status`, so the table must be read."
+    - "`total` is not in the index, so the table must be visited to fetch it."
+    - "The index has no `total` to filter on, so this query cannot search with it, let alone as an Index Only Scan."
 ---
 
 ## Short answer

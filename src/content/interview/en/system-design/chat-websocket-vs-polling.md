@@ -16,6 +16,10 @@ quiz:
     - "The client waits 30 seconds before resending to be sure"
   answer: 1
   why: "The client creates the `client_message_id` once and resends the same id, and the server dedups with a unique constraint. Comparing text would wrongly drop two intentionally identical messages like ok, ok."
+  wrong:
+    - "Text does not identify a send: a user typing `ok` twice means two real messages, and one would be lost."
+    - "Polling still sends messages over HTTP; a lost response means a resend anyway. Changing transport does not remove duplicates."
+    - "Waiting longer only delays the message. If it reached the server and the ack was lost, the resend is still a duplicate."
 ---
 
 ## Short answer

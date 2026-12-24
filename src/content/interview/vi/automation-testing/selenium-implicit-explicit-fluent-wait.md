@@ -16,6 +16,10 @@ quiz:
     - "Thời gian chờ khó đoán, có lúc kéo dài hơn cả 15 giây"
   answer: 3
   why: "Mỗi lần explicit wait thử tìm phần tử, implicit wait lại chờ bên trong lệnh findElement. Hai bộ hẹn giờ chồng lên nhau nên thời gian chờ thật khó đoán và test hỏng chậm hơn. Tài liệu Selenium khuyên không trộn."
+  wrong:
+    - "Selenium không chọn một trong hai. Cả hai cùng chạy và chồng lên nhau, nên thường chờ lâu hơn."
+    - "Explicit wait không tắt implicit wait: mỗi lần nó thử `findElement`, implicit wait vẫn chờ bên trong."
+    - "Code vẫn biên dịch và chạy bình thường. Vấn đề chỉ lộ lúc chạy, ở thời gian chờ."
 ---
 
 ## Trả lời ngắn

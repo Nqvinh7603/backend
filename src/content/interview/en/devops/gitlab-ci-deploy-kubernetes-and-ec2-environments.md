@@ -16,6 +16,10 @@ quiz:
     - "Rerun the Kubernetes deploy job for `v41`"
   answer: 1
   why: "Each target is its own environment with its own deploy history. Rollback reruns the old deploy job with the old artifact, without rebuilding, and leaves the healthy Kubernetes target alone."
+  wrong:
+    - "It works but slowly: a rebuild and a redeploy of healthy Kubernetes too, while the `v41` artifact already exists."
+    - "Deleting a tag changes nothing that is running: EC2 stays on `v42` until another deploy job runs."
+    - "That job rolls back the healthy target; EC2 stays on the broken `v42`."
 ---
 
 ## Short answer

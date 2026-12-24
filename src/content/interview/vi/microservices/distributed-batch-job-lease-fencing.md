@@ -16,6 +16,10 @@ quiz:
     - "Fencing: lệnh ghi kèm `WHERE owner = ?` hoặc token tăng dần nên A bị từ chối"
   answer: 3
   why: "Lease hết hạn không dừng được worker cũ; chỉ điều kiện ở chỗ ghi (fencing) mới từ chối nó. `SKIP LOCKED` chỉ giúp giành chunk, không biết gì về việc lease đã hết."
+  wrong:
+    - "`SKIP LOCKED` chỉ bỏ qua dòng đang bị khoá lúc giành chunk. Nó không biết lease và không huỷ transaction nào."
+    - "Ghi hai lần chỉ vô hại khi thao tác idempotent. A có thể ghi đè kết quả của B, hoặc gửi trùng mail, trùng tiền."
+    - "JVM không biết gì về một dòng lease trong DB. Thread của A cứ chạy tiếp sau khi hết pause."
 ---
 
 ## Trả lời ngắn

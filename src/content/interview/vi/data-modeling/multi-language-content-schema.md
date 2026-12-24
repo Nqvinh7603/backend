@@ -16,6 +16,10 @@ quiz:
     - "Dịch mọi cột, kể cả giá và tồn kho, để dữ liệu nhất quán"
   answer: 0
   why: "Bảng dịch cho đủ constraint và index theo từng ngôn ngữ. JSON gọn nhưng khó constraint và tìm theo locale; chỉ dịch trường hiển thị, không dịch giá hay số lượng."
+  wrong:
+    - "JSON gọn và không cần JOIN, nhưng đặt constraint cho từng bản dịch và index theo từng locale thì khó hơn bảng dịch."
+    - "Chép mọi cột thì giá, tồn kho bị nhân đôi và dễ lệch; thêm một ngôn ngữ là thêm một bảng và sửa code."
+    - "Giá và tồn kho không đổi theo ngôn ngữ; chép chúng vào từng bản dịch mới chính là nguồn gây lệch."
 ---
 
 ## Trả lời ngắn

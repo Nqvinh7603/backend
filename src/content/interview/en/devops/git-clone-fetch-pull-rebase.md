@@ -16,6 +16,10 @@ quiz:
     - "`git pull --rebase`, because rebase does not change the local branch"
   answer: 0
   why: "`fetch` only updates `origin/main` and never touches your branch or working files. `pull` is fetch + merge (or rebase with `--rebase`), so it integrates into your current branch."
+  wrong:
+    - "`git pull` is a fetch followed by a merge into the current branch, so it does integrate."
+    - "`git clone` refuses a directory that already has files. It is for creating the local repo the first time."
+    - "Rebase rewrites your local commits on top of `origin/main`, so it does change your branch."
 ---
 
 ## Short answer

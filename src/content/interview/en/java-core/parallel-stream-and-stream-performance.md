@@ -16,6 +16,10 @@ quiz:
     - "A runtime error, because streams do not allow I/O calls"
   answer: 2
   why: "Parallel streams run on the JVM-wide `commonPool()` with about cores - 1 threads; blocking I/O there stalls everything else that uses the pool. For parallel I/O use a bounded executor or virtual threads."
+  wrong:
+    - "There is no per-request pool; by default every parallel stream in the JVM shares `ForkJoinPool.commonPool()`."
+    - "Parallel streams run on the platform threads of `commonPool()`, not virtual threads, so I/O still holds a thread."
+    - "Streams do not forbid I/O; the code runs, just slowly, and it slows everything else sharing the pool."
 ---
 
 ## Short answer

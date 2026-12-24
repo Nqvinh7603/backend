@@ -16,6 +16,10 @@ quiz:
     - "Low severity, low priority"
   answer: 2
   why: "Severity measures how broken the system is: a wrong logo color breaks no feature, so it is low. Priority measures business urgency: the client meeting is close, so it is high."
+  wrong:
+    - "Fixing it urgently is right, but a wrong logo color breaks no function, so severity is not high."
+    - "Both are reversed: nothing is broken, so severity is low, and the client launch makes the fix urgent."
+    - "Low severity is right, but the client launch is about to happen, so priority must be high."
 ---
 
 ## Short answer

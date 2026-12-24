@@ -16,6 +16,10 @@ quiz:
     - "`List<? super Integer>`"
   answer: 3
   why: "Writing into it makes it a consumer, so use `? super T` (PECS). `? extends Number` is read-only for adding, and `List<Number>` rejects `List<Object>` because generics are invariant."
+  wrong:
+    - "The compiler cannot tell a `List<Integer>` from a `List<Double>`, so `add` is rejected. It also rejects `List<Object>`."
+    - "Adding an `Integer` works, but generics are invariant, so a `List<Object>` cannot be passed in."
+    - "It accepts any list, but the element type is unknown, so only `add(null)` compiles."
 ---
 
 ## Short answer

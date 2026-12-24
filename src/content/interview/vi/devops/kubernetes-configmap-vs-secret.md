@@ -17,6 +17,10 @@ quiz:
     - "Thấy 20 ngay nhưng chỉ ở pod mới khởi động sau đó"
   answer: 1
   why: "Biến môi trường chỉ được đọc lúc container start. Volume mới tự cập nhật (trễ khoảng một phút); muốn pod nhận env mới thì phải rollout lại."
+  wrong:
+    - "Kubelet chỉ tự đồng bộ ConfigMap mount qua volume; env được nạp một lần lúc container khởi động."
+    - "Kubernetes không restart pod khi ConfigMap đổi; phải tự chạy `kubectl rollout restart`."
+    - "Đúng với pod tạo sau, nhưng câu hỏi là về pod đang chạy, và chúng vẫn giữ 10."
 ---
 
 ## Trả lời ngắn

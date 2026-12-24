@@ -16,6 +16,10 @@ quiz:
     - "Check mode bỏ qua `shell`/`command`: Ansible không đoán được script sẽ làm gì"
   answer: 3
   why: "Check mode chỉ đúng với module biết trạng thái (file, template, apt, service). Task `shell`/`command` bị bỏ qua. Muốn an toàn thì dùng module chuyên dụng hoặc `creates:`/`removes:`."
+  wrong:
+    - "Check mode chạy trên mọi host trong play như lần chạy thật, chỉ là không thay đổi gì."
+    - "`--diff` chỉ in thêm khác biệt trước và sau của file; task `shell` vẫn bị bỏ qua."
+    - "Có mật khẩu Vault thì check mode giải mã và đọc biến y như lần chạy thật."
 ---
 
 ## Trả lời ngắn

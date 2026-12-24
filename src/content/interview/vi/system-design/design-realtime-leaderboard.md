@@ -17,6 +17,10 @@ quiz:
     - "Gộp điểm và thời gian vào một score: điểm × 10^10 + (MAX − thời gian)"
   answer: 3
   why: "Bằng score thì Redis xếp theo thứ tự chữ của member, không theo thời gian. Gộp thời gian vào phần thấp của score cho thứ tự đúng ngay trong Redis, kể cả khi hỏi hạng của một người."
+  wrong:
+    - "Bằng score thì Redis xếp theo thứ tự chữ của member, không nhớ ai được ghi trước."
+    - "Chỉ sửa được trong 100 người đã lấy. Hạng của một người hỏi từ Redis vẫn sai, và nhóm bằng điểm có thể bị cắt ở mốc 100."
+    - "Redis không xếp một sorted set theo set khác. Vẫn phải ghép hai set ở ứng dụng, và hạng vẫn sai khi bằng điểm."
 ---
 
 ## Trả lời ngắn

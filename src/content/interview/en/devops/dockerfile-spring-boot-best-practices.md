@@ -17,6 +17,10 @@ quiz:
     - "Nothing: shell form and exec form handle signals exactly the same"
   answer: 0
   why: "Shell form runs through `/bin/sh` as PID 1, so SIGTERM never reaches the JVM, there is no graceful shutdown, and it is SIGKILLed after the grace period. Exec form makes the JVM PID 1 so it gets signals directly."
+  wrong:
+    - "Kubernetes does not forbid shell form; the container runs fine and the problem only shows at shutdown."
+    - "The kubelet sends SIGTERM once, and it stops at the shell instead of reaching the JVM."
+    - "Shell form runs through `/bin/sh -c`, so the shell is PID 1; in exec form the JVM is PID 1 and gets signals directly."
 ---
 
 ## Short answer

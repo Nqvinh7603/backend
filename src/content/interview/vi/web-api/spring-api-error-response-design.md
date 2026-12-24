@@ -17,6 +17,10 @@ quiz:
     - "Stack trace trong body để biết exception nào bị ném"
   answer: 2
   why: "`code` là hợp đồng ổn định cho máy đọc; `message` có thể đổi câu chữ hay ngôn ngữ bất cứ lúc nào. Một status như `409` gom nhiều lỗi khác nhau, còn stack trace thì không bao giờ trả cho client."
+  wrong:
+    - "`message` viết cho người đọc: đổi câu chữ hoặc dịch sang ngôn ngữ khác là logic của client hỏng."
+    - "Một `409` gom nhiều loại xung đột, ví dụ hết hàng, trùng đơn, sai version. Status không tách được chúng."
+    - "Stack trace lộ cấu trúc nội bộ nên không trả cho client. Tên exception cũng đổi theo mỗi lần refactor."
 ---
 
 ## Trả lời ngắn

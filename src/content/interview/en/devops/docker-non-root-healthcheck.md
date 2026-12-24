@@ -17,6 +17,10 @@ quiz:
     - "The pod is removed from the Service but not restarted"
   answer: 0
   why: "Kubernetes only uses the liveness, readiness and startup probes in the manifest; the image's HEALTHCHECK is ignored. With no probes a hung pod stays `Running` and keeps getting traffic."
+  wrong:
+    - "Kubernetes does not read the image's HEALTHCHECK. It only runs probes declared in the manifest."
+    - "The kubelet manages containers through the runtime and ignores HEALTHCHECK. Plain Docker only marks `unhealthy` anyway, it does not restart."
+    - "Removing a pod from the Service is the readiness probe's job. With no probe declared, the hung pod keeps getting traffic."
 ---
 
 ## Short answer

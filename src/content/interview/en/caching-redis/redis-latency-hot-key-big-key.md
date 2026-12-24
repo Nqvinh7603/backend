@@ -16,6 +16,10 @@ quiz:
     - "Yes, once resharding moves the hot key to a new node"
   answer: 2
   why: "The slot comes from the key name, so every read of that key goes to one node; resharding just moves the problem. Fix it with a few seconds of L1 local cache, key replication, or replica reads."
+  wrong:
+    - "A new node only redistributes slots. Every read of the hot key still goes to the node holding its slot."
+    - "The slot is computed from the key name, so one key has one slot. Cluster never splits a key."
+    - "Resharding only moves the hot key, with its 200K reads per second, to another node. That node overloads instead."
 ---
 
 ## Short answer

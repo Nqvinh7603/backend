@@ -17,6 +17,10 @@ quiz:
     - "Git lưu repo dạng diff nên copy cả repo rất nhanh"
   answer: 1
   why: "Branch là con trỏ: một file nhỏ trong `refs/heads/` chứa hash commit mới nhất, nên tạo branch không copy dữ liệu. Commit lưu snapshot (blob, tree), không lưu diff; delta trong packfile chỉ là tối ưu lưu trữ."
+  wrong:
+    - "Tạo branch không copy file nào cả; branch mới trỏ vào đúng commit hiện tại."
+    - "Không có việc copy nền nào. Ghi xong một file chứa hash là branch đã hoàn chỉnh."
+    - "Commit lưu snapshot chứ không lưu diff, và tạo branch cũng không copy repo."
 ---
 
 ## Trả lời ngắn

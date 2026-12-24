@@ -16,6 +16,10 @@ quiz:
     - "Không giảm được: `invoke` luôn chậm hàng nghìn lần"
   answer: 0
   why: "Chi phí chính của reflection là lookup; cache `Method`/`Field` một lần rồi dùng lại. Sau JIT warm-up, `invoke` chỉ chậm hơn gọi thẳng vài lần, không phải hàng nghìn."
+  wrong:
+    - "`setAccessible(false)` bật lại kiểm tra quyền truy cập: không nhanh hơn, còn có thể làm `invoke` method `private` thất bại."
+    - "Như vậy mỗi request lại thêm một lần tìm class theo tên, tốn hơn chứ không bớt."
+    - "Sau khi JIT warm-up, `invoke` chỉ chậm hơn gọi thẳng vài lần; phần đắt là lookup, mà lookup thì cache được."
 ---
 
 ## Trả lời ngắn

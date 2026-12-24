@@ -16,6 +16,10 @@ quiz:
     - "Ghi nhận rồi cấp lại đúng ghế cũ dù đã bán cho người khác"
   answer: 1
   why: "Tiền của khách là thật, nên IPN thành công luôn được ghi nhận; sau đó giữ chỗ khác hoặc hoàn tự động. Bỏ qua hay trả lỗi không làm tiền tự quay về, chỉ để lại tiền treo."
+  wrong:
+    - "Cổng đã trừ tiền thật và không tự hoàn. Bỏ qua thì khách mất tiền mà không nhận được gì."
+    - "IPN chỉ thông báo việc đã xong. Trả lỗi chỉ làm cổng gửi lại IPN, giao dịch không bị huỷ."
+    - "Ghế đó đã thuộc về người khác, cấp lại là một ghế hai chủ. Chỉ có thể giữ ghế khác hoặc hoàn tiền."
 ---
 
 ## Trả lời ngắn

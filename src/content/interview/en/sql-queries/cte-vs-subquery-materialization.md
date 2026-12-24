@@ -16,6 +16,10 @@ quiz:
     - "PostgreSQL never allows an index on a table read inside any CTE"
   answer: 1
   why: "Materializing computes the CTE once and filters the temporary result, so the condition never reaches the index on `orders`. Without `MATERIALIZED` and used once, PostgreSQL 12+ inlines the CTE like a subquery and can use the index."
+  wrong:
+    - "A `MATERIALIZED` CTE is computed exactly once, then the outer query reads that result."
+    - "The result is temporary storage for the duration of the statement, not a real table, and nothing needs `ANALYZE`."
+    - "Queries inside a CTE use indexes as usual. The problem is that the outer condition is not pushed inside."
 ---
 
 ## Short answer

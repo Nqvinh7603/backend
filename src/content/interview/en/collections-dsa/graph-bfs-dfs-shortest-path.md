@@ -16,6 +16,10 @@ quiz:
     - "BFS, because it explores layer by layer of distance"
   answer: 3
   why: "BFS expands by layers, so the first time it reaches a vertex is via the fewest edges. DFS follows any branch, so the first path it finds may not be shortest; BFS keeps a visited set, so cycles are no problem."
+  wrong:
+    - "DFS follows an arbitrary branch, so the first path it finds can be much longer than the shortest one."
+    - "BFS handles cycles with a visited set. Dijkstra is needed only with weights; here it gives the same result but pays for a heap."
+    - "Bellman-Ford is for negative edge weights and far slower. BFS already handles cycles with a visited set."
 ---
 
 ## Short answer

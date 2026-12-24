@@ -16,6 +16,10 @@ quiz:
     - "It resets to its default, because PATCH replaces the whole resource"
   answer: 0
   why: "PATCH changes only what is sent; Merge Patch tells absent (unchanged) apart from `null` (delete). Replacing everything and treating missing fields as deleted is PUT semantics."
+  wrong:
+    - "Absent means unchanged. Treating a missing field as deleted is PUT semantics."
+    - "PATCH exists to send a part, so no field is required to be in the body."
+    - "Replacing the whole resource is PUT's job. PATCH only changes the fields present in the body."
 ---
 
 ## Short answer

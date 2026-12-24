@@ -16,6 +16,10 @@ quiz:
     - "Testcontainers forces one context per test class"
   answer: 0
   why: "Spring caches contexts by configuration; each different mix of mocks, properties and profiles (or `@DirtiesContext`) is a new context. Consolidate into one shared meta-annotation so classes reuse the same context."
+  wrong:
+    - "The Spring TestContext framework caches the context and reuses it across methods and classes with the same configuration."
+    - "The context cache is always on and keyed by the test class configuration; parallel or serial runs do not matter."
+    - "Testcontainers does not force that: with one container shared by the whole suite, classes still share a context."
 ---
 
 ## Short answer

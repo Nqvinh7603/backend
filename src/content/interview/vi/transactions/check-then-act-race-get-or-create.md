@@ -16,6 +16,10 @@ quiz:
     - "Unique constraint trên email + upsert `ON CONFLICT DO NOTHING`"
   answer: 3
   why: "Unique constraint để database kiểm và ghi trong một thao tác nguyên tử, nên chỉ một bên thắng. Transaction không làm SELECT-rồi-INSERT thành nguyên tử, `FOR UPDATE` không có dòng nào để khoá, `synchronized` chỉ khoá trong một JVM."
+  wrong:
+    - "Ở isolation mặc định, hai transaction không thấy dòng chưa commit của nhau, nên cả hai SELECT thấy trống rồi cùng INSERT."
+    - "`synchronized` chỉ khoá trong một JVM. Hai request rơi vào hai instance khác nhau vẫn chạy song song."
+    - "`FOR UPDATE` chỉ khoá dòng đã tồn tại. Email chưa có thì không có dòng nào để khoá, cả hai cùng đi tiếp."
 ---
 
 ## Trả lời ngắn

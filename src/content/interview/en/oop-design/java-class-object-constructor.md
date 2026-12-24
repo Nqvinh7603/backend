@@ -16,6 +16,10 @@ quiz:
     - "It compiles but throws `NoSuchMethodException` at runtime"
   answer: 0
   why: "The compiler adds a default constructor only when the class declares none. Once `User(String)` exists, `new User()` does not, so it fails at compile time."
+  wrong:
+    - "There is no no-arg constructor to run, so `name` never gets assigned at all."
+    - "The compiler adds a no-arg constructor only when the class declares no constructor at all."
+    - "The compiler resolves the constructor at compile time and fails. `NoSuchMethodException` only comes from reflection lookups."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Tuỳ `RoundingMode` mặc định của JVM"
   answer: 1
   why: "`BigDecimal.equals` coi `2.0` và `2.00` là khác nhau vì scale khác. So giá trị tiền phải dùng `compareTo(...) == 0`."
+  wrong:
+    - "`equals` so cả giá trị lẫn scale, nên `2.0` (scale 1) khác `2.00` (scale 2)."
+    - "`equals` chỉ so sánh rồi trả `boolean`, không tính toán gì nên không có gì để ném."
+    - "JVM không có `RoundingMode` mặc định, và `equals` không làm tròn gì cả."
 ---
 
 ## Trả lời ngắn

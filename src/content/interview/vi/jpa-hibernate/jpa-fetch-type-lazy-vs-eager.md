@@ -16,6 +16,10 @@ quiz:
     - "Lỗi vì `@ManyToOne` bắt buộc phải ghi `fetch`"
   answer: 2
   why: "To-one mặc định là EAGER; với `find` theo id nó thành JOIN, nhưng với JPQL Hibernate chạy thêm câu cho mỗi product. Đặt LAZY rồi fetch theo use case."
+  wrong:
+    - "LAZY là mặc định của `@OneToMany` và `@ManyToMany`. Quan hệ to-one như `@ManyToOne` mặc định là EAGER."
+    - "JOIN tự động chỉ có khi `find` theo id. Với JPQL, Hibernate chạy đúng câu bạn viết rồi nạp `product` bằng câu riêng."
+    - "`fetch` là thuộc tính tuỳ chọn; không ghi thì `@ManyToOne` lấy mặc định EAGER, không có lỗi nào."
 ---
 
 ## Trả lời ngắn

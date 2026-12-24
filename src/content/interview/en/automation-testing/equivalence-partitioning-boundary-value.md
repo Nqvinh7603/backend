@@ -15,6 +15,10 @@ quiz:
     - "17, 18, 60, 61"
   answer: 3
   why: "Bugs often sit at boundaries, e.g. writing > instead of >=. Boundary values test right at and just outside each boundary: 17, 18, 60, 61. Middle values are already covered by equivalence partitioning."
+  wrong:
+    - "These only check the valid values on the boundary. Without 17 and 61 you do not know if values just outside are wrongly accepted."
+    - "All three sit in the middle of the valid range; they are equivalence-partition values and touch no boundary."
+    - "All three are invalid and far from the boundaries, so they catch no bug at 17, 18, 60 or 61."
 ---
 
 ## Short answer

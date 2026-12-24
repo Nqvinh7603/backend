@@ -16,6 +16,10 @@ quiz:
     - "Connection bị reset ngay lập tức"
   answer: 2
   why: "`maxThreads` giới hạn số request xử lý đồng thời, không phải số kết nối; request thứ 201 chờ thread rảnh. Từ chối hay timeout chỉ xảy ra khi vượt `maxConnections` và backlog cũng đầy."
+  wrong:
+    - "Hết thread thì Tomcat không trả `503`. Request nằm chờ, và client chỉ thấy chậm hơn."
+    - "`maxThreads` là trần cứng của pool. Tomcat không tạo thread vượt con số đó."
+    - "Connection đã được nhận thì vẫn giữ nguyên. Thiếu thread không làm Tomcat reset nó."
 ---
 
 ## Trả lời ngắn

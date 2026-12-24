@@ -16,6 +16,10 @@ quiz:
     - "Đọc chậm hơn, nhưng inbox lưu được toàn bộ nội dung bài"
   answer: 0
   why: "Push chèn post id vào inbox từng follower lúc đăng, nên đọc chỉ là lấy inbox. Ghi rẻ, đọc đắt là mô tả của pull; với celebrity, giá ghi của push lớn tới mức phải dùng hybrid."
+  wrong:
+    - "Đây là mô tả của fan-out on read (pull): ghi rẻ, lúc đọc mới phải gom bài."
+    - "Push tốn một lần ghi cho mỗi follower. Với celebrity giá đó quá lớn nên hệ thống thật dùng hybrid."
+    - "Push làm đọc nhanh hơn chứ không chậm hơn. Và inbox thường chỉ giữ post id, không giữ nội dung bài."
 ---
 
 ## Trả lời ngắn

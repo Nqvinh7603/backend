@@ -16,6 +16,10 @@ quiz:
     - "Drop the factory but require an interface, since Spring needs one to proxy"
   answer: 1
   why: "An abstraction before the second use case is guessing the future; extracting an interface later is cheap with an IDE. Spring can proxy classes via CGLIB, so you don't need an interface just for AOP."
+  wrong:
+    - "A factory does not make code Open/Closed by itself; with one implementation it is just a layer nobody needs."
+    - "Abstract Factory is for a family of related products. Here there is a single class, so it is even more excess."
+    - "Spring can proxy a concrete class with CGLIB, so no interface is needed just for `@Transactional` or AOP."
 ---
 
 ## Short answer

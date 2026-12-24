@@ -16,6 +16,10 @@ quiz:
     - "The filter is broken, since a Bloom filter only answers definitely yes or no"
   answer: 2
   why: "A Bloom filter is only certain when it says no; a maybe can be a false positive, so the request still goes through the cache and the DB. It blocks made-up ids, but cannot replace the DB lookup."
+  wrong:
+    - "A Bloom filter has false positives: it can say maybe present for an id that does not exist. It also holds no data to return."
+    - "A Bloom filter is only certain when it says absent. Here it says maybe present, so a 404 is not justified."
+    - "Maybe present is the normal reply of a Bloom filter. It never says definitely present."
 ---
 
 ## Short answer

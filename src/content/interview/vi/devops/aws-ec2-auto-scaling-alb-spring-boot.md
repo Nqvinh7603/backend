@@ -16,6 +16,10 @@ quiz:
     - "Health check grace period ngắn hơn thời gian JVM khởi động"
   answer: 3
   why: "JVM cần thời gian lên. Nếu grace period ngắn, health check chạy khi app chưa sẵn sàng, instance bị coi hỏng và bị giết. Tăng grace period hoặc trỏ health check vào `/actuator/health`."
+  wrong:
+    - "ALB chỉ thấy HTTP, không quan tâm app viết bằng framework gì."
+    - "Health check đi từ ALB tới port của instance. Port 443 là chiều client vào ALB, không liên quan."
+    - "Thừa RAM không làm health check fail; thiếu RAM mới gây chuyện."
 ---
 
 ## Trả lời ngắn

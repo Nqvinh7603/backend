@@ -17,6 +17,10 @@ quiz:
     - "Không sao: dạng shell và dạng exec xử lý tín hiệu giống hệt nhau"
   answer: 0
   why: "Dạng shell chạy qua `/bin/sh` làm PID 1, SIGTERM không tới JVM nên không graceful shutdown, hết grace period thì bị SIGKILL. Dạng exec cho JVM làm PID 1 và nhận tín hiệu trực tiếp."
+  wrong:
+    - "Kubernetes không cấm dạng shell; container vẫn chạy bình thường, lỗi chỉ lộ ra lúc dừng."
+    - "Kubelet gửi SIGTERM một lần, và tín hiệu đó dừng ở shell chứ không tới JVM."
+    - "Dạng shell chạy qua `/bin/sh -c` nên shell là PID 1; dạng exec thì JVM là PID 1 và nhận tín hiệu trực tiếp."
 ---
 
 ## Trả lời ngắn

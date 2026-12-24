@@ -16,6 +16,10 @@ quiz:
     - "Dữ liệu không giải mã lại được, vì GCM bắt nonce khác nhau"
   answer: 2
   why: "GCM dựa trên CTR: cùng khoá và cùng nonce cho cùng keystream, còn lộ cả khoá xác thực. Phải sinh nonce 12 byte ngẫu nhiên mới mỗi lần và lưu cạnh ciphertext; giữ khoá kỹ đến đâu cũng không bù được."
+  wrong:
+    - "Giữ khoá kỹ không cứu được: cùng khoá, cùng nonce thì cùng keystream, XOR hai ciphertext là ra XOR hai bản rõ."
+    - "GCM tính tag ở mọi lần mã hoá, nonce cố định hay không cũng vậy. Thứ mất ở đây là an toàn, không phải tốc độ."
+    - "Vẫn giải mã bình thường, vì thuật toán không hề kiểm nonce có trùng hay không. Vì thế lỗi này rất khó phát hiện."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Đánh dấu test chỉ chạy trên máy dev"
   answer: 1
   why: "Awaitility hỏi lại mỗi 100 ms (mặc định) và qua ngay khi điều kiện đúng, nên nhanh khi máy nhanh và chờ đủ khi CI chậm. Sleep dài chỉ làm bộ test chậm mà vẫn có thể đỏ."
+  wrong:
+    - "Lần chạy nào cũng mất thêm 10 giây, và CI chậm hơn mức đó thì test vẫn đỏ."
+    - "Hợp cho unit test logic, nhưng khi đó topic, deserialize và cấu hình listener không còn được kiểm."
+    - "Bỏ test khỏi CI là mất lưới chặn; lỗi chỉ lộ ra sau khi merge."
 ---
 
 ## Trả lời ngắn

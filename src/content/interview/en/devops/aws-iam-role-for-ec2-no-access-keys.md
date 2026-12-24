@@ -16,6 +16,10 @@ quiz:
     - "Run `aws configure` each time the app starts"
   answer: 2
   why: "The SDK's default credentials provider chain gets the role's temporary credentials from the metadata service and refreshes them. A key in a file or in base64 is still a static key that can leak."
+  wrong:
+    - "A key in the repo is a static key anyone with repo access can use; with a role you need no key at all."
+    - "Anyone can reverse base64, it is not encryption; the key is still a static key sitting in the code."
+    - "`aws configure` is a CLI command that writes a static key to a local file; the SDK needs none when the instance has a role."
 ---
 
 ## Short answer

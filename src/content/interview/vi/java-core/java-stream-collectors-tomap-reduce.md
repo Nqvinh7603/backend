@@ -16,6 +16,10 @@ quiz:
     - "Gom các phần tử trùng key vào một `List` cho key đó"
   answer: 0
   why: "`toMap` hai tham số không tự xử lý key trùng mà ném exception. Truyền tham số thứ ba, ví dụ `(a, b) -> a`; muốn gom thành list thì dùng `groupingBy`."
+  wrong:
+    - "`toMap` hai tham số không ghi đè lặng lẽ; muốn giữ phần tử sau thì truyền `(a, b) -> b`."
+    - "Không có chuyện tự bỏ qua bản trùng; muốn giữ phần tử đầu thì truyền `(a, b) -> a`."
+    - "Đó là việc của `groupingBy`; `toMap` giữ đúng một value cho mỗi key."
 ---
 
 ## Trả lời ngắn

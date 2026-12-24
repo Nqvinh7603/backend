@@ -16,6 +16,10 @@ quiz:
     - "Giữ trong đầu reviewer, vì ai trong team cũng đã biết"
   answer: 0
   why: "Quy tắc luôn đúng thì đặt thành check tự động; `because(...)` biến lỗi đỏ thành hướng dẫn sửa mà agent đọc được. Quy ước chỉ nằm trong đầu reviewer hay wiki thì với agent nó không tồn tại."
+  wrong:
+    - "Agent không nhớ comment của PR trước, nên lần sau vẫn vi phạm và reviewer lại tốn công nhắc."
+    - "Agent không đọc wiki khi viết code, và wiki không chặn được PR nào vi phạm."
+    - "Agent không hỏi được reviewer trước khi viết code. Biết ngầm thì lỗi chỉ lộ ra ở bước review, lần nào cũng vậy."
 ---
 
 ## Trả lời ngắn

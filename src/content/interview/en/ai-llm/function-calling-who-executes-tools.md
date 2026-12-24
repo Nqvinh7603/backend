@@ -16,6 +16,10 @@ quiz:
     - "Nobody; the model makes up the weather from its training data"
   answer: 1
   why: "The model only proposes a tool name and arguments; the application decides whether to run it, runs it, and returns the result. That is why permissions, argument checks and audit live in the tool code."
+  wrong:
+    - "The model only produces text: a tool name and arguments. It has no network access to call the API itself."
+    - "For a function you define, the provider only passes the model's request back; it knows neither the endpoint nor its credentials."
+    - "Returning `tool_calls` means the model is asking for real data instead of guessing; it waits for the app's result before answering."
 ---
 
 ## Short answer

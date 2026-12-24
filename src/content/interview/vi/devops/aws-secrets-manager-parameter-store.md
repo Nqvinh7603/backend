@@ -16,6 +16,10 @@ quiz:
     - "Tag của instance EC2"
   answer: 1
   why: "Secrets Manager có rotation tự động cho RDS, app đọc secret qua IAM role. Biến môi trường và file trong image cố định theo lần deploy và dễ lộ."
+  wrong:
+    - "Biến môi trường được nạp lúc task khởi động, muốn nhận mật khẩu mới phải deploy lại; nó cũng không tự rotate."
+    - "Mật khẩu nằm trong image thì đổi là phải build lại, và ai kéo được image đều đọc được."
+    - "Tag là metadata dạng chữ thường, ai có quyền xem instance đều thấy, và không có cơ chế rotate."
 ---
 
 ## Trả lời ngắn

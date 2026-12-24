@@ -16,6 +16,10 @@ quiz:
     - "Chỉ cần HTTPS là đủ, có thể bỏ chữ ký đi"
   answer: 1
   why: "`sha256(secret + message)` dính length extension attack: biết hash là nối thêm dữ liệu được mà không cần secret. HMAC miễn nhiễm; HTTPS chỉ bảo vệ đường truyền, không bảo vệ chính thông điệp."
+  wrong:
+    - "SHA-256 mạnh ở chống va chạm, nhưng ai biết hash vẫn tính tiếp được hash của body có nối thêm dữ liệu."
+    - "MD5 cũng dính length extension, lại còn bị phá về va chạm. Vấn đề ở đây không phải tốc độ."
+    - "HTTPS chỉ bảo vệ đường truyền, không cho biết ai gửi. Ai biết URL webhook cũng POST tới được."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Chỉ là warning, JVM tự bọc nó thành `RuntimeException`"
   answer: 0
   why: "Checked exception bị compiler ép xử lý: catch hoặc khai báo `throws`. `IOException` kế thừa `Exception`, không phải `RuntimeException`, nên không được bỏ qua."
+  wrong:
+    - "Compiler không quan tâm file có tồn tại hay không; method có thể ném checked exception thì phải xử lý."
+    - "`IOException` kế thừa thẳng `Exception`; `UncheckedIOException` mới là bản `RuntimeException`."
+    - "Đây là lỗi biên dịch, không phải warning, và JVM không tự bọc exception nào cả."
 ---
 
 ## Trả lời ngắn

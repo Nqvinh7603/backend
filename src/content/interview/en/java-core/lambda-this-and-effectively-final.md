@@ -16,6 +16,10 @@ quiz:
     - "It throws `ConcurrentModificationException`"
   answer: 1
   why: "A lambda captures a copy of an effectively final local variable, so it cannot modify it. To count, use the stream's `count()` or an `AtomicInteger`."
+  wrong:
+    - "The code does not compile, because a lambda may not reassign a local variable it captures."
+    - "The lambda does get a copy, and that is exactly why the compiler forbids the change instead of letting it edit the copy."
+    - "That exception is for changing a list's structure while iterating; here the failure is at compile time."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Có, nhưng chỉ khi chạy container bằng user root"
   answer: 1
   why: "Docker ghi luật NAT riêng nên port publish ra `0.0.0.0` vượt qua ufw. Bind `127.0.0.1:5432:5432` hoặc không publish port DB là cách chặn đúng."
+  wrong:
+    - "Đúng với port do process trên host mở. Port Docker publish đi qua luật NAT riêng, ufw không thấy."
+    - "`-p 5432:5432` publish port ra mọi interface của host, không chỉ mạng container."
+    - "Publish port do Docker daemon làm, không phụ thuộc user chạy bên trong container."
 ---
 
 ## Trả lời ngắn

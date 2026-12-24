@@ -16,6 +16,10 @@ quiz:
     - "Stub WireMock trả 200 sau `withFixedDelay(3000)`, kiểm client báo timeout"
   answer: 3
   why: "Chỉ một server HTTP thật mới kiểm được cấu hình timeout, serialize và mapping lỗi của client. Mock interface bỏ qua đúng phần đó; sandbox thật thì chậm, không ổn định và không tạo được lỗi theo ý."
+  wrong:
+    - "Mock thay luôn client, nên cấu hình timeout 2 giây và mapping lỗi của client thật không hề chạy."
+    - "Sandbox thật không chậm 3 giây theo yêu cầu, lại làm CI phụ thuộc mạng và dịch vụ bên ngoài."
+    - "Làm tay thì không lặp lại được và không chạy trong CI; đứt mạng cũng khác với server trả lời chậm."
 ---
 
 ## Trả lời ngắn

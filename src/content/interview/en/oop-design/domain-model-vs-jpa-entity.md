@@ -16,6 +16,10 @@ quiz:
     - "Drop JPA and hand-write SQL for every query"
   answer: 0
   why: "Separating gives a clean domain but costs mapping and loses dirty checking and lazy loading; for most CRUD services, a disciplined shared entity is more pragmatic. Always separating ignores that cost."
+  wrong:
+    - "Separating costs two-way mapping and loses dirty checking; a service with few rules has little to protect."
+    - "That is a different matter: exposing entities leaks the schema and invites lazy-loading errors; the API still needs DTOs."
+    - "Simple CRUD is exactly where JPA shines; hand-writing SQL for every query only adds work."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Yes, but only when the container runs as root"
   answer: 1
   why: "Docker writes its own NAT rules, so ports published on `0.0.0.0` skip ufw. Bind `127.0.0.1:5432:5432` or do not publish the DB port at all."
+  wrong:
+    - "True for ports opened by host processes. Ports Docker publishes go through its own NAT rules, which ufw never sees."
+    - "`-p 5432:5432` publishes the port on every host interface, not only the container network."
+    - "Publishing is done by the Docker daemon and does not depend on the user inside the container."
 ---
 
 ## Short answer

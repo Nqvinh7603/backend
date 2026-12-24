@@ -16,6 +16,10 @@ quiz:
     - "About 99.6%, because availability in series multiplies"
   answer: 3
   why: "A synchronous chain works only when every service is up: 0.999⁴ ≈ 99.6%, lower than any single one. That is why work that can wait should go async."
+  wrong:
+    - "The flow fails when any one service fails, so failure odds add up. The result is lower than the weakest service."
+    - "Backing each other up needs replicas in parallel. In series all four must be up at once."
+    - "Each service loses 0.1%, not 1%. Four of them lose about 0.4%, leaving 99.6%."
 ---
 
 ## Short answer

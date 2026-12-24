@@ -16,6 +16,10 @@ quiz:
     - "Call `Thread.interrupted()` to make sure the flag is set"
   answer: 0
   why: "By the time `InterruptedException` is thrown the interrupt flag is already cleared, so an empty catch loses the stop request. `Thread.interrupted()` also clears the flag, the opposite of what you need."
+  wrong:
+    - "The flag was cleared when the exception was thrown, so a later check in the loop sees `false`."
+    - "Carrying on ignores the stop request: `shutdownNow()` or `cancel(true)` can no longer stop this task."
+    - "`Thread.interrupted()` reads and clears the flag; it never sets it. Setting it takes `interrupt()`."
 ---
 
 ## Short answer

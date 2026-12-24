@@ -16,6 +16,10 @@ quiz:
     - "Splits it into two queries by itself: ids first, fetch after"
   answer: 1
   why: "A LIMIT on the JOIN would cut through a collection, so Hibernate drops the LIMIT, loads everything, and pages in memory. It does not split the query for you; page on ids first yourself."
+  wrong:
+    - "`LIMIT 20` on the JOIN counts item rows and would cut an order in half; so Hibernate leaves `LIMIT` out of the SQL."
+    - "`MultipleBagFetchException` comes from fetching two `List` collections at once. Here there is only one."
+    - "Hibernate does not split the query for you; paging the ids first and fetching after is something you write yourself."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Đọc trace id từ log của Order qua hệ thống log tập trung"
   answer: 0
   why: "Context đi giữa service qua header `traceparent`; bên nhận tạo span con cùng trace id, với span cha là span của bên gọi. Sinh trace id mới làm trace đứt thành nhiều mảnh không ghép lại được."
+  wrong:
+    - "Trace id mới nghĩa là một trace khác; backend ghép span theo trace id và parent span id, không theo thời gian."
+    - "Không có database nào như vậy; context đi kèm ngay trong từng request nên không cần tra cứu."
+    - "Log tới hệ thống tập trung trễ vài giây và không gắn được với request đang xử lý; context phải đi cùng request."
 ---
 
 ## Trả lời ngắn

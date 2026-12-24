@@ -16,6 +16,10 @@ quiz:
     - "Thêm kiểm tra role `USER` bằng `@PreAuthorize`"
   answer: 2
   why: "IDOR là thiếu kiểm tra object-level: endpoint kiểm được gọi API nhưng không kiểm bản ghi có phải của bạn. UUID hay ẩn UI chỉ làm khó đoán, không thay được kiểm quyền; kiểm role vẫn chỉ là function-level."
+  wrong:
+    - "UUID chỉ khó đoán. Id lộ qua link, log hay một API khác là vẫn mở được đơn của người khác."
+    - "Không cần link nào cả: gõ thẳng URL hay gọi API bằng curl là tới được endpoint."
+    - "A và B đều có role `USER` nên kiểm tra này luôn qua. Nó không cho biết đơn thuộc về ai."
 ---
 
 ## Trả lời ngắn

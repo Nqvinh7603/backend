@@ -16,6 +16,10 @@ quiz:
     - "The connection pool has run out of idle connections"
   answer: 2
   why: "MyBatis looks up the SQL by the key `namespace.id`. One wrong letter, or an XML file outside `mapper-locations`, and it is not found. No implementing class is needed: the proxy does that job."
+  wrong:
+    - "With no matching row the method just returns `null`. This error happens before any SQL runs."
+    - "A mapper needs no implementing class: MyBatis creates a proxy for the interface at runtime."
+    - "An exhausted pool gives a timeout while getting a connection. This error says MyBatis could not find the SQL statement."
 ---
 
 ## Short answer

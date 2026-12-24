@@ -17,6 +17,10 @@ quiz:
     - "Let devs log in with the namespace's `default` ServiceAccount"
   answer: 0
   why: "RBAC only allows, there are no deny rules; leaving out `secrets` means they can't be read. A namespace only groups resources, it doesn't restrict access by itself."
+  wrong:
+    - "`cluster-admin` can read every Secret in the cluster; a request to behave is not access control."
+    - "A namespace only groups resources and blocks nothing; the logs they need are in `shop`, not in a new namespace."
+    - "A ServiceAccount is an identity for pods, not people; with a shared token you cannot tell who did what."
 ---
 
 ## Short answer

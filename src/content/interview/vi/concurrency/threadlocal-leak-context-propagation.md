@@ -16,6 +16,10 @@ quiz:
     - "Request sau trên cùng thread có thể thấy user của request trước"
   answer: 3
   why: "Thread trong pool sống lâu và được dùng lại, nên giá trị `ThreadLocal` còn đó cho request kế tiếp: lộ dữ liệu và rò bộ nhớ. Luôn `remove()` trong `finally`."
+  wrong:
+    - "`ThreadLocal` không biết request là gì. Giá trị sống theo thread, mà thread trong pool thì không kết thúc."
+    - "Rò bộ nhớ là phần nhẹ. Giá trị cũ còn trên thread nên `get()` ở request sau trả về user của request trước."
+    - "`ThreadLocal` chỉ là một ô dữ liệu riêng của mỗi thread, không có lock nào nên không làm chậm request."
 ---
 
 ## Trả lời ngắn

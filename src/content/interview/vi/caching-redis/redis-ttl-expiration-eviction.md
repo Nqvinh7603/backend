@@ -16,6 +16,10 @@ quiz:
     - "Thành công, Redis ghi phần tràn xuống đĩa"
   answer: 0
   why: "`maxmemory-policy` mặc định là `noeviction`: lệnh ghi bị lỗi khi đầy. Cache phải tự đặt `allkeys-lru` hoặc `allkeys-lfu`; Redis không ghi tràn xuống đĩa."
+  wrong:
+    - "Đó là hành vi của `allkeys-lru`, phải tự đặt. Mặc định Redis không đuổi key nào."
+    - "Đuổi key gần hết hạn trước là policy `volatile-ttl`, phải tự bật."
+    - "Redis giữ toàn bộ dữ liệu trong RAM. Đĩa chỉ dùng cho persistence (RDB, AOF), không chứa phần tràn."
 ---
 
 ## Trả lời ngắn

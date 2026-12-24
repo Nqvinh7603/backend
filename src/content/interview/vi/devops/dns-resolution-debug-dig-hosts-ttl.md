@@ -17,6 +17,10 @@ quiz:
     - "`/etc/hosts` có dòng ghi đè; `dig @8.8.8.8` hỏi thẳng server đó nên không thấy"
   answer: 3
   why: "`dig @server` hỏi thẳng DNS server đó, bỏ qua `/etc/hosts`; còn `curl` và app đi qua resolver hệ thống, đọc `/etc/hosts` trước. So với `getent hosts` để thấy khác biệt."
+  wrong:
+    - "`8.8.8.8` đã trả IP mới, tức bản ghi mới đã ra tới resolver công cộng."
+    - "Mặc định `curl` dùng resolver của hệ thống; chỉ dùng DNS-over-HTTPS khi bạn truyền `--doh-url`."
+    - "TTL thấp chỉ làm cache hết hạn nhanh hơn, tức thấy IP mới sớm hơn. Resolver không bỏ qua bản ghi vì TTL."
 ---
 
 ## Trả lời ngắn

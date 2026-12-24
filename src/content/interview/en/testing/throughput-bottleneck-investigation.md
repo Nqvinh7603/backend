@@ -16,6 +16,10 @@ quiz:
     - "50 ms latency is too high, so the service needs more CPU cores"
   answer: 1
   why: "By Little's Law, concurrent requests = 800 × 0.05 s = 40, matching the pool size, so requests are queuing for a connection. Low CPU means waiting, not computing; more threads only lengthen the queue."
+  wrong:
+    - "New threads wait for a connection just like the old ones, so the queue in front of the pool only grows."
+    - "A load generator is suspect only when it is too weak. Here the numbers agree: 800 × 0.05 s is exactly 40 connections."
+    - "CPU is at 40%, so requests are not waiting for CPU. More cores do not create more connections."
 ---
 
 ## Short answer

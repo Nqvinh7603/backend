@@ -16,6 +16,10 @@ quiz:
     - "Ghim thuật toán phía server: `jwsAlgorithm(RS256)`"
   answer: 3
   why: "Algorithm confusion: server lấy public key làm secret HMAC nên chữ ký giả vẫn khớp. Server phải cố định thuật toán và khoá, không tin header; public key vốn công khai nên giấu nó không giải quyết gì."
+  wrong:
+    - "Kẻ tấn công tự ký token nên ghi `exp` bao nhiêu cũng được. `exp` chỉ giới hạn tuổi của token thật."
+    - "Public key sinh ra để công bố, các service khác cần JWKS để verify. Lỗi nằm ở chỗ tin `alg` trong header."
+    - "Payload do kẻ tấn công tự viết nên điền `aud` đúng được. Chữ ký giả vẫn qua."
 ---
 
 ## Trả lời ngắn

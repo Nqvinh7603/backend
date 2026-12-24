@@ -17,6 +17,10 @@ quiz:
     - "Make it a build parameter that the person types on every run"
   answer: 2
   why: "Jenkins Credentials encrypts the secret, exposes it only inside the block that needs it and masks it in logs. Writing it in the Jenkinsfile or a `.env` leaks it into Git."
+  wrong:
+    - "The Jenkinsfile lives in the repo, so a password written there is visible to every reader and stays in Git history."
+    - "A committed `.env` puts the secret in Git exactly like writing it into the Jenkinsfile."
+    - "If someone must type it the pipeline cannot run unattended, and the password gets shared with everyone who builds."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "The backend must check the role itself and return 403"
   answer: 3
   why: "Hiding a button is only UX; anyone can call the API directly. The server knows who the user is (valid token) but they lack the right, so it must block and return 403; 401 is for unauthenticated requests."
+  wrong:
+    - "curl does not go through the frontend, so a hidden button stops no request."
+    - "The user sent their own valid token, so they are authenticated. Lacking permission is 403."
+    - "That is the vulnerability, not the correct behaviour: a backend that trusts the UI lets any user delete."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`@Transactional` trên method, vì nó cho các request chạy tuần tự"
   answer: 0
   why: "Bean Validation chỉ kiểm cú pháp; `existsByEmail` có race vì hai request cùng thấy chưa có. Chỉ `UNIQUE` của DB chặn nguyên tử, rồi map lỗi thành `409`."
+  wrong:
+    - "Bean Validation chỉ kiểm từng giá trị có đúng dạng không. Nó không biết trong DB đã có email đó hay chưa."
+    - "Giữa lúc kiểm và lúc insert có khe hở: hai request cùng thấy chưa có rồi cùng insert."
+    - "`@Transactional` không xếp hàng các request. Hai transaction vẫn chạy song song và không thấy dòng chưa commit của nhau."
 ---
 
 ## Trả lời ngắn

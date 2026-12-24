@@ -16,6 +16,10 @@ quiz:
     - "Hỏi trạng thái theo mã tham chiếu, đánh dấu `UNKNOWN`, để đối soát chốt"
   answer: 3
   why: "Timeout là không biết: cổng có thể đã trừ tiền. Gửi lại hoặc cho khách trả lại khi không có key là cách trừ tiền hai lần; phải hỏi trạng thái và để đối soát chốt."
+  wrong:
+    - "Timeout chỉ là không nhận được trả lời. Cổng có thể đã trừ tiền, gửi lại là trừ lần hai."
+    - "Chưa biết kết quả mà báo thất bại thì khách trả lại, trong khi lần đầu có thể đã bị trừ tiền."
+    - "Mã tham chiếu mới làm mất dấu giao dịch cũ. Nếu giao dịch đó đã thành công thì khách bị trừ tiền cho một đơn đã huỷ."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Vì hai actor khác nhau đều có thể là lý do để sửa class"
   answer: 3
   why: "Trách nhiệm là một lý do thay đổi, gắn với một actor; ở đây kế toán và nhân sự đều kéo class thay đổi. Số method không phải tiêu chí; tách interface theo người gọi là ISP."
+  wrong:
+    - "SRP không đếm method. Một class nhiều method public vẫn ổn nếu tất cả phục vụ cùng một actor."
+    - "Dùng chung method private là chuyện bình thường. Nó chỉ nguy hiểm ở đây vì hai actor khác nhau cùng dựa vào."
+    - "Tách interface theo người gọi là ISP. Thêm interface thì class vẫn đổi vì cả kế toán lẫn nhân sự."
 ---
 
 ## Trả lời ngắn

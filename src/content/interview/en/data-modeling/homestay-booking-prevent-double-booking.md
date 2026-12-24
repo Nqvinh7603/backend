@@ -16,6 +16,10 @@ quiz:
     - "Cache room status in app memory and check it there"
   answer: 2
   why: "A conditional `UPDATE` checks and claims in one atomic DB step; the second guest updates 0 rows. Checking in Java or ES leaves a race window, and ES is only a copy for filtering."
+  wrong:
+    - "Both guests `SELECT`, both see the room free, and both insert; the gap between check and write remains."
+    - "ES is a search copy that trails the database, so a room just booked can still show as free."
+    - "Each instance has its own memory, so it cannot see bookings made on another instance, and a restart loses the state."
 ---
 
 ## Short answer

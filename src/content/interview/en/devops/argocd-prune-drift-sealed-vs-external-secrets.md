@@ -16,6 +16,10 @@ quiz:
     - "Drop `replicas` from the manifest in Git, or `ignoreDifferences` on `/spec/replicas`"
   answer: 3
   why: "Two owners for one field fight. Let HPA own `replicas`: remove it from Git, or declare `ignoreDifferences` (with `RespectIgnoreDifferences=true`)."
+  wrong:
+    - "Turning off HPA throws away scaling at peak, the very thing you need."
+    - "Only one field is contested; disabling self-heal everywhere gives up drift correction for everything else."
+    - "HPA cannot write to Git, and a commit per scale event would turn Git into a pod-count log."
 ---
 
 ## Short answer

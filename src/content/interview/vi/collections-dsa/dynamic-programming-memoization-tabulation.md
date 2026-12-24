@@ -16,6 +16,10 @@ quiz:
     - "O(n²), vì mỗi lần tra cache phải duyệt qua O(n) phần tử"
   answer: 0
   why: "Memoization biến bài con chồng lấn thành tra cache O(1), nên chỉ còn n bài con khác nhau. Đệ quy vẫn gọi hai nhánh, nhưng nhánh thứ hai trúng cache ngay."
+  wrong:
+    - "Vẫn rẽ hai nhánh, nhưng nhánh thứ hai trúng cache và trả về ngay, nên cây lời gọi không còn nhân đôi."
+    - "Vẫn phải tính đủ `fib(1)` tới `fib(n)`, mỗi cái một lần, nên không thể dưới n bước."
+    - "Tra cache theo `n` bằng mảng hay `HashMap` là O(1), không phải duyệt qua các phần tử."
 ---
 
 ## Trả lời ngắn

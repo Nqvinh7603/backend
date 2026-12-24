@@ -17,6 +17,10 @@ quiz:
     - "Every `init` takes the latest default branch, so prod can change unexpectedly"
   answer: 3
   why: "Without a pinned `ref` the module follows the default branch: one commit in the module repo can change prod on the next apply. Pin a tag `?ref=v1.4.0` (or `version` for the registry) and upgrade on purpose."
+  wrong:
+    - "Terraform downloads modules from Git without trouble. With no `ref` it takes the default branch."
+    - "The module is still downloaded into `.terraform/modules` at `init`. Speed is not the issue here."
+    - "Outputs are still read as `module.<name>.<output>` like any module. `ref` has no effect on that."
 ---
 
 ## Short answer

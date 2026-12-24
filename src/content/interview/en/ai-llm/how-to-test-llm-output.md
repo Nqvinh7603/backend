@@ -16,6 +16,10 @@ quiz:
     - "Only unit tests with a mocked model, since LLM output cannot be tested"
   answer: 2
   why: "Free-form output is measured as a pass rate on a golden set, and the gate compares against the live version rather than demanding 100%. Unit tests with a mocked model only cover the code around the LLM, not the prompt's behavior."
+  wrong:
+    - "The model words things differently on every call, so a correct summary still differs from the fixed string and fails."
+    - "A golden set always has a few hard or noisy cases; demanding 100% blocks every change, even a better one."
+    - "Mocked-model unit tests are still needed, but they only check the code around the LLM; the changed prompt never runs."
 ---
 
 ## Short answer

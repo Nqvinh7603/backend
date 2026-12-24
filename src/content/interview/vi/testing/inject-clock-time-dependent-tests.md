@@ -16,6 +16,10 @@ quiz:
     - "Chạy lại test 3 lần, xanh một lần là được"
   answer: 2
   why: "Giờ là một phụ thuộc như DB: tiêm `Clock` thì test tự đặt và đẩy thời gian, chạy tức thì và luôn ra cùng kết quả. Sleep, tắt test hay retry chỉ che lỗi."
+  wrong:
+    - "Mỗi lần chạy mất 30 phút mà code vẫn đọc giờ thật, nên sát mốc 30 phút vẫn lúc xanh lúc đỏ."
+    - "Tắt test là bỏ luôn việc kiểm logic hết hạn. Phụ thuộc giờ sửa được, không phải lý do để bỏ test."
+    - "Retry chỉ giấu việc test không tất định; bug thật cũng lọt nếu may xanh một lần."
 ---
 
 ## Trả lời ngắn

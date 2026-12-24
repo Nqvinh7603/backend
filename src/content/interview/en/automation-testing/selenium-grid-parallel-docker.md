@@ -15,6 +15,10 @@ quiz:
     - "Port 22 for SSH is missing"
   answer: 1
   why: "Chrome uses /dev/shm, which defaults to only 64MB in Docker, so heavy tabs crash the browser. Set shm_size: 2gb on the node container (or mount /dev/shm)."
+  wrong:
+    - "Implicit wait only sets how long element lookups wait, and it is set from test code. It does not crash browsers."
+    - "Official Selenium node images include Java. Without it the node would not start at all, rather than crash on page load."
+    - "Grid talks over HTTP, not SSH. Port 22 has nothing to do with browser crashes."
 ---
 
 ## Short answer

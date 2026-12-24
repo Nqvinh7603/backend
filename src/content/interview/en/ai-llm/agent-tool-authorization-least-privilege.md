@@ -16,6 +16,10 @@ quiz:
     - "Just cap `days` at 30 to limit how much data leaks"
   answer: 1
   why: "Anything the model fills in can be steered by whoever is chatting, so identity must come from the session. Instructions in a prompt do not enforce permissions."
+  wrong:
+    - "A prompt is advice, not access control; a well-phrased chat message still gets the model to fill in someone else's id."
+    - "The model fills in id 1002 exactly as asked. The flaw is that nobody checks whether the chatting user may see that customer."
+    - "Fewer days leak less, but it is still another person's transactions. The flaw is the missing permission check."
 ---
 
 ## Short answer

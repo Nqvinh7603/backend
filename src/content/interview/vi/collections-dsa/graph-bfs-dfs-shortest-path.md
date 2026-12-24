@@ -16,6 +16,10 @@ quiz:
     - "BFS, vì nó duyệt theo từng lớp khoảng cách"
   answer: 3
   why: "BFS mở rộng theo lớp nên lần đầu chạm tới đỉnh là qua ít cạnh nhất. DFS đi theo nhánh bất kỳ nên đường đầu tiên tìm thấy không chắc ngắn nhất; BFS có tập đã thăm nên chu trình không phải vấn đề."
+  wrong:
+    - "DFS đi theo một nhánh bất kỳ, nên đường đầu tiên nó tìm thấy có thể dài hơn nhiều so với đường ngắn nhất."
+    - "BFS xử lý chu trình bằng tập đã thăm. Dijkstra chỉ cần khi cạnh có trọng số; ở đây nó cho cùng kết quả mà tốn thêm heap."
+    - "Bellman-Ford dành cho cạnh có trọng số âm và chậm hơn nhiều. Chu trình thì BFS xử lý được bằng tập đã thăm."
 ---
 
 ## Trả lời ngắn

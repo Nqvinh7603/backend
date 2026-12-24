@@ -16,6 +16,10 @@ quiz:
     - "B đọc ngay từ snapshot MVCC, không chờ khoá"
   answer: 3
   why: "SELECT thường là đọc snapshot qua MVCC, không lấy khoá nên không bị khoá X chặn (trừ ở SERIALIZABLE). Nó cũng không thấy thay đổi chưa commit của A, nên không phải dirty read."
+  wrong:
+    - "SELECT thường không xin khoá nên khoá X của A không chặn được nó. B chỉ chờ nếu đọc bằng `FOR UPDATE` hay `FOR SHARE`."
+    - "Lock wait timeout chỉ xảy ra sau khi chờ khoá hết thời gian cấu hình. B không xin khoá nào nên không có gì để chờ."
+    - "MVCC đưa cho B bản đã commit gần nhất. Thay đổi chưa commit của A thì B không thấy."
 ---
 
 ## Trả lời ngắn

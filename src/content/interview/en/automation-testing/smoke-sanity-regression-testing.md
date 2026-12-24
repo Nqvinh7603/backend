@@ -16,6 +16,10 @@ quiz:
     - "Performance test"
   answer: 0
   why: "A smoke test quickly answers 'is this build worth testing further': log in, open the main page, the purchase flow. If it fails here, send the build back right away instead of wasting time on regression."
+  wrong:
+    - "If login is broken, 2,000 cases fail in bulk and hours are wasted. Regression runs after the smoke test passes."
+    - "A whole day to learn whether the build is usable is too slow. Exploratory fits once the build is stable."
+    - "Performance numbers mean nothing on a build whose functions are not yet known to work."
 ---
 
 ## Short answer

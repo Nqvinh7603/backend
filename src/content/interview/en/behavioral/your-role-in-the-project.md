@@ -16,6 +16,10 @@ quiz:
     - "I owned the transfer module from design to deploy; the team did top-ups"
   answer: 3
   why: "A strong answer names the part you own, how far you took it (design, code, test, deploy) and separates it from others' work. \"My team built it\" tells the interviewer nothing about you."
+  wrong:
+    - "Involved in everything means nothing is clearly yours. The interviewer does not know where to dig deeper."
+    - "It sounds passive: just taking tasks, with no word on what you built or what you decided yourself."
+    - "This describes the senior's decisions, not yours, so it still does not show what you can do."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Cấu hình `systemd` của IIS"
   answer: 0
   why: "IIS trả 503 khi Application Pool dừng. App crash liên tục thì rapid-fail protection tự dừng pool; lý do nằm trong Event Viewer và log của app."
+  wrong:
+    - "`/var/log/syslog` là log của Linux. Windows ghi sự kiện vào Event Viewer."
+    - "`crontab` là của Linux, Windows dùng Task Scheduler. Lịch chạy cũng không liên quan tới lỗi 503."
+    - "IIS là một Windows service (`W3SVC`), không chạy dưới `systemd`."
 ---
 
 ## Trả lời ngắn

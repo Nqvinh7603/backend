@@ -16,6 +16,10 @@ quiz:
     - "Wait times become unpredictable, sometimes longer than 15 seconds"
   answer: 3
   why: "Each time the explicit wait tries to find the element, the implicit wait waits again inside findElement. Two timers stack, so real wait time is unpredictable and tests fail slower. The Selenium docs advise not to mix them."
+  wrong:
+    - "Selenium does not pick one of them. Both run and stack on each other, so waits usually get longer."
+    - "An explicit wait does not turn off the implicit one: each `findElement` attempt still waits implicitly inside."
+    - "The code compiles and runs fine. The problem only shows at run time, in how long waits take."
 ---
 
 ## Short answer

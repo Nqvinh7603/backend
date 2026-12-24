@@ -16,6 +16,10 @@ quiz:
     - "It cannot be done, the partition count is fixed at creation"
   answer: 2
   why: "Partition = `murmur2(key) % N`, so changing N changes the mapping, and old data is not moved. The partition count can grow but never shrink."
+  wrong:
+    - "Kafka does not move records already written. Old data stays in its old partition."
+    - "Kafka stores no mapping. The partition is recomputed from the key hash and the new partition count."
+    - "The partition count can be raised on a live topic. Only lowering it is impossible."
 ---
 
 ## Short answer

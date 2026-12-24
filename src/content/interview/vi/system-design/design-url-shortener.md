@@ -16,6 +16,10 @@ quiz:
     - "Ghi analytics đồng bộ vào DB chính mỗi lần redirect"
   answer: 2
   why: "Redirect là đọc `code → long_url`, nên cache-aside trên Redis gánh phần lớn, kể cả mã không tồn tại để chặn dò mã đâm vào DB. Token range chỉ phục vụ đường ghi, Kafka dành cho analytics."
+  wrong:
+    - "Đúng là counter sinh mã nhanh, nhưng đó là đường ghi. Redirect chỉ tra `code → long_url`."
+    - "Redirect phải trả `Location` ngay trong response, không đẩy qua hàng đợi được. Kafka hợp với analytics."
+    - "Thêm một lệnh ghi đồng bộ cho mỗi lượt đọc thì 35K redirect/s thành 35K ghi/s vào DB chính, redirect chậm hẳn."
 ---
 
 ## Trả lời ngắn

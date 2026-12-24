@@ -16,6 +16,10 @@ quiz:
     - "Set `server.type=jetty` in `application.yml`"
   answer: 2
   why: "A starter only brings libraries in; auto-config looks at the classpath to pick the server. Swap the starter and auto-config builds Jetty; no annotation or property selects the server."
+  wrong:
+    - "Spring Boot has no `@EnableJetty` annotation. The server is chosen by the libraries on the classpath."
+    - "The default web starter pulls in Tomcat, not Jetty. The job is to swap the dependency; Boot then builds Jetty itself."
+    - "There is no `server.type` property. Boot picks the server from the classpath, not from configuration."
 ---
 
 ## Short answer

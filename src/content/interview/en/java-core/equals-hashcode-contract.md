@@ -16,6 +16,10 @@ quiz:
     - "It throws `IllegalStateException` during `add`"
   answer: 2
   why: "`HashSet` picks the bucket by `hashCode` first and only then calls `equals`. Two equal objects with different default hashes land in different buckets, so the lookup misses."
+  wrong:
+    - "`HashSet` uses `hashCode` to pick the bucket first and calls `equals` only inside that bucket."
+    - "The compiler does not check this contract; the code compiles, and at most an IDE or linter warns."
+    - "`add` checks nothing about the contract; it stores the element as usual."
 ---
 
 ## Short answer

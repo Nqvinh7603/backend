@@ -16,6 +16,10 @@ quiz:
     - "The lost packet is ignored, because HTTP/2 runs over UDP"
   answer: 0
   why: "TCP delivers bytes strictly in order, so one lost packet stalls every stream behind it, related or not. QUIC handles loss per stream, so HTTP/3 removes HOL at this layer."
+  wrong:
+    - "That is how QUIC behaves. TCP knows nothing about streams; it holds back every byte behind the lost packet."
+    - "Opening 6 connections per host is an HTTP/1.1 habit. HTTP/2 keeps one connection and waits for TCP to resend the packet."
+    - "HTTP/2 runs over TCP, and TCP always retransmits a lost packet. Running over UDP is HTTP/3 with QUIC."
 ---
 
 ## Short answer

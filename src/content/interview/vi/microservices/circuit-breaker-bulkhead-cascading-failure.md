@@ -16,6 +16,10 @@ quiz:
     - "Liveness probe gọi tới SMS để Kubernetes restart pod"
   answer: 1
   why: "Bulkhead chia ngăn tài nguyên theo dependency, nên SMS chậm chỉ chiếm phần của nó. Tăng pool chỉ trì hoãn vì thread vẫn bị giữ hết, còn liveness phụ thuộc dependency ngoài chỉ làm pod restart vô ích."
+  wrong:
+    - "Retry ở nhiều tầng nhân số lời gọi lên, mỗi lời gọi lại giữ thread thêm 30 giây, nên càng nghẽn."
+    - "2.000 thread rồi cũng bị lời gọi 30 giây giữ hết, chỉ muộn hơn một chút, lại tốn thêm bộ nhớ."
+    - "Restart pod không làm nhà cung cấp SMS nhanh lên. Pod chỉ restart liên tục và kéo cả API thanh toán xuống."
 ---
 
 ## Trả lời ngắn

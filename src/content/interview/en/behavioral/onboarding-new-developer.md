@@ -16,6 +16,10 @@ quiz:
     - "Score on a codebase knowledge quiz at month end"
   answer: 0
   why: "The goal is for the newcomer to deliver value on their own early, so measure time to first PR and autonomy. Documents read say nothing about whether they can do the work."
+  wrong:
+    - "Finishing the docs does not mean they can do the work. It measures input, not outcome."
+    - "Many hours with a buddy can be a sign of dependence rather than of working alone."
+    - "A quiz score measures memory of the codebase, not shipping a real change to production."
 ---
 
 ## Short answer

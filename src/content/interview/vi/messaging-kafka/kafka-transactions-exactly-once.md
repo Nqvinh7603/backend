@@ -16,6 +16,10 @@ quiz:
     - "DB vẫn giữ bản ghi, xử lý lại sẽ lặp nên phải idempotent"
   answer: 3
   why: "Kafka transaction chỉ gộp ghi các partition và commit offset; DB nằm ngoài nên không rollback theo. Exactly-once chỉ đúng khi read-process-write nằm trọn trong Kafka; `read_uncommitted` vẫn thấy record đã abort."
+  wrong:
+    - "Kafka transaction chỉ bao các lần ghi vào Kafka và commit offset. DB là hệ thống riêng, không rollback theo."
+    - "Exactly-once chỉ đúng khi đọc, xử lý, ghi đều nằm trong Kafka. Lần ghi DB nằm ngoài nên sẽ lặp khi xử lý lại."
+    - "Ngược lại: `read_uncommitted` thấy cả record đã abort. Phải dùng `read_committed` mới lọc được."
 ---
 
 ## Trả lời ngắn

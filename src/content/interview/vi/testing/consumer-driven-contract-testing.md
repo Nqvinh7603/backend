@@ -16,6 +16,10 @@ quiz:
     - "Một bộ E2E dựng mọi service, chạy mỗi tuần một lần"
   answer: 1
   why: "Test của Order chỉ kiểm điều Order nghĩ là đúng. Contract test đưa kỳ vọng của Checkout vào CI của Order, nên đổi tên field là đỏ ngay ở PR. E2E hàng tuần phát hiện quá muộn và chậm."
+  wrong:
+    - "Unit test của Order chỉ kiểm điều Order tự cho là đúng; đổi tên field thì test cũng được sửa theo và vẫn xanh."
+    - "Coverage đếm dòng code của Order được chạy, không biết Checkout đang đọc field nào."
+    - "Bắt được nhưng muộn tới cả tuần; bản đổi tên có thể đã lên production trước lần chạy kế tiếp."
 ---
 
 ## Trả lời ngắn

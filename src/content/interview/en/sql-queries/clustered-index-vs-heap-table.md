@@ -16,6 +16,10 @@ quiz:
     - "InnoDB re-sorts the whole table after every INSERT to keep the PK order"
   answer: 0
   why: "InnoDB stores rows in the leaves of the clustered index on the PK, so random keys insert into the middle of the tree, split pages and bloat secondary indexes (which store the PK). Nothing re-sorts the table; only the page being inserted into splits."
+  wrong:
+    - "InnoDB indexes UUID columns fine, and the PK duplicate check is one index lookup, not a table scan."
+    - "InnoDB has no separate heap: rows live in the leaves of the clustered index on the PK."
+    - "Nothing re-sorts the whole table. Only the page receiving the new row splits when it is full."
 ---
 
 ## Short answer

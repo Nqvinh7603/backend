@@ -16,6 +16,10 @@ quiz:
     - "Bake the SSH key into the build image's Dockerfile"
   answer: 0
   why: "Tags pick the runner for a job. A protected runner only takes jobs from protected branches or tags, so code on a feature branch never touches production access."
+  wrong:
+    - "Shared runners are not inside the internal network. And a plain variable lets a job on any branch read the SSH key."
+    - "A dev laptop is not always on, and a production SSH key on a personal machine cannot be controlled."
+    - "The key stays in an image layer. Anyone who can pull the image can extract it."
 ---
 
 ## Short answer

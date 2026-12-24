@@ -15,6 +15,10 @@ quiz:
     - "Drop Safari from the test scope"
   answer: 0
   why: "A large stable suite is an asset; rewriting takes months. W3C-standard Selenium runs real Safari via safaridriver or cloud services. Playwright's WebKit is its own build, not Safari on an iPhone."
+  wrong:
+    - "Cypress cannot run Safari on a real iPhone, and rewriting 800 stable tests takes months."
+    - "Playwright's WebKit is its own desktop build, not Safari on a real iPhone."
+    - "The requirement is to add Safari on iPhone. Dropping it abandons those users and solves nothing."
 ---
 
 ## Short answer

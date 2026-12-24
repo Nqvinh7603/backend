@@ -16,6 +16,10 @@ quiz:
     - "`JOIN (SELECT dept, AVG(salary) a FROM emp GROUP BY dept) t ON ...`"
   answer: 1
   why: "Subquery correlated tham chiếu cột của câu ngoài (`e.dept`), nên về logic chạy lại cho từng dòng ngoài. Các subquery còn lại chỉ dùng bảng của chính nó, chạy độc lập một lần."
+  wrong:
+    - "Subquery này chỉ dùng cột của chính `emp` bên trong (`active`), không tham chiếu `e`, nên chạy một lần."
+    - "Subquery chỉ tham chiếu `d` của chính nó. Danh sách id được tính một lần rồi dùng cho mọi dòng ngoài."
+    - "Đây là derived table trong `FROM`: tính độc lập một lần rồi mới join, bên trong không nhắc tới `e`."
 ---
 
 ## Trả lời ngắn

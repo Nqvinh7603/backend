@@ -17,6 +17,10 @@ quiz:
     - "Multi-AZ trong một region là đủ"
   answer: 1
   why: "RPO 1 phút cần replicate liên tục, snapshot ngày không đạt. RTO 30 phút đủ để dựng app bằng IaC ở region phụ, nên không cần trả tiền chạy cả bản thứ hai. Multi-AZ không chịu được mất region."
+  wrong:
+    - "Snapshot hằng ngày có thể mất tới 24 giờ dữ liệu, xa mức RPO 1 phút; restore cũng khó xong trong 30 phút."
+    - "Đạt cả RTO lẫn RPO nhưng phải trả tiền chạy đủ hai region, quá tay so với yêu cầu 30 phút và ngân sách vừa phải."
+    - "Multi-AZ chỉ chịu được mất một AZ. Mất cả region thì mọi AZ trong đó cùng mất."
 ---
 
 ## Trả lời ngắn

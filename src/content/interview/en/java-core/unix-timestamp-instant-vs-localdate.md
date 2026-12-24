@@ -16,6 +16,10 @@ quiz:
     - "Different, since each machine counts from its local midnight"
   answer: 1
   why: "A Unix timestamp is seconds since `1970-01-01T00:00:00Z`, identical everywhere. Time zones matter only when that instant is turned into wall-clock time for display."
+  wrong:
+    - "The zone offset shows up only when converting to wall-clock time; the epoch seconds are the same in both places."
+    - "`Instant.now()` reads neither `TZ` nor the default zone; it always counts in UTC."
+    - "The count starts at `1970-01-01T00:00:00Z` for every machine, not at local midnight."
 ---
 
 ## Short answer

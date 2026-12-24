@@ -16,6 +16,10 @@ quiz:
     - "Cả hai đều loại; muốn giữ lại phải dùng `UNION`"
   answer: 1
   why: "`INNER JOIN` chỉ giữ cặp dòng khớp ở cả hai bảng; `LEFT JOIN` giữ mọi dòng bảng trái, phần phải không khớp thành NULL. `UNION` nối thêm dòng, không phải cách giữ dòng không khớp."
+  wrong:
+    - "`INNER JOIN` chỉ giữ cặp dòng khớp ở cả hai bảng, nên 3 khách chưa có đơn biến mất."
+    - "Bị đảo: `INNER` mới là bên loại dòng không khớp, còn `LEFT` giữ mọi dòng của bảng trái."
+    - "`LEFT JOIN` đã giữ dòng bảng trái không khớp rồi, không cần `UNION`."
 ---
 
 ## Trả lời ngắn

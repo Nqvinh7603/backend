@@ -17,6 +17,10 @@ quiz:
     - "Set the TTL of `app.js` to 0"
   answer: 1
   why: "Invalidation takes time to reach every edge, and browsers keep the old copy. Hashed names make each build a new URL, so versions never mix; only `index.html` needs a short TTL. Disabling caching throws away the CDN."
+  wrong:
+    - "Same mechanism: edges update at different moments, and browsers keep old copies that invalidation cannot reach."
+    - "The mix goes away, but every request hits the origin: slower, costlier, and the CDN is wasted."
+    - "A page opened with the old `index.html` still loads the new `app.js` mid-deploy, and every load must recheck the origin."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`A`, with `B` attached to it as suppressed"
   answer: 3
   why: "The body's exception is primary and the `close()` failure sits in `getSuppressed()`. It is the manual `finally` pattern that lets `B` hide the original `A`."
+  wrong:
+    - "That is what a hand-written `finally` does. try-with-resources keeps the body's exception as the primary one."
+    - "It is the reverse: the body's exception is primary, and the one from `close()` is attached as suppressed."
+    - "Nothing is swallowed: the caller still gets `A` and can read `B` through `getSuppressed()`."
 ---
 
 ## Short answer

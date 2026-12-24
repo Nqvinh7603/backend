@@ -17,6 +17,10 @@ quiz:
     - "Khoảng 1,5K QPS"
   answer: 3
   why: "Chỉ phần miss đi xuống DB: 5% × 30K = 1,5K QPS, vừa sức một DB có read replica. Nhầm 95% là phần đi xuống DB sẽ ra 28,5K và dẫn tới shard không cần thiết."
+  wrong:
+    - "Request trúng cache được trả ngay từ cache, không xuống DB. Đó chính là tác dụng của cache."
+    - "28,5K là 95% của 30K, tức phần trúng cache. Phần xuống DB là 5% còn lại."
+    - "15K ứng với hit rate 50%. Hit rate 95% thì chỉ 5% request bị miss."
 ---
 
 ## Trả lời ngắn

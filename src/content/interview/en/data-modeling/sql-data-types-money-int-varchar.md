@@ -16,6 +16,10 @@ quiz:
     - "`DOUBLE` cannot store negatives, so refunds are impossible"
   answer: 1
   why: "`DOUBLE` is binary floating point; many decimals like 0.1 are only approximated and the error accumulates. Rounding on display cannot fix a wrong total; use `DECIMAL` + `BigDecimal`."
+  wrong:
+    - "Rounding on display cannot fix a sum that already drifted; the error lives in the stored and computed values."
+    - "The issue is error, not speed: `0.1 + 0.2` in `double` does not give exactly `0.3`."
+    - "`DOUBLE` stores negative numbers fine; what it cannot do is represent decimal fractions exactly."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Khi dùng được kế thừa để override hàm tính phí"
   answer: 0
   why: "Chỉ \"đóng\" ở điểm biến thiên đã thấy: 2 trường hợp thì `switch` là đủ, trường hợp thứ ba mới refactor. OCP đạt bằng DIP + Strategy, không bằng kế thừa."
+  wrong:
+    - "Hai nhánh ổn định trong một `switch` chưa gây hại gì; tách sớm là đoán trước một thay đổi chưa chắc tới."
+    - "Khi số hãng tăng dần, mỗi hãng mới lại phải sửa `switch` đang chạy ổn. Lúc đó Strategy đáng giá."
+    - "OCP ở đây đạt bằng interface và Strategy; kế thừa buộc lớp con vào lớp cha và không phải tín hiệu để refactor."
 ---
 
 ## Trả lời ngắn

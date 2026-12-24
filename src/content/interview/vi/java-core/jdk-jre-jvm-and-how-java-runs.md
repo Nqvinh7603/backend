@@ -16,6 +16,10 @@ quiz:
     - "Không cần gì, vì JAR đã được biên dịch ra mã máy"
   answer: 0
   why: "Chạy bytecode cần JVM cộng thư viện chuẩn, tức một JRE; `javac` chỉ cần lúc build. JAR chứa bytecode, không phải mã máy, nên vẫn cần JVM."
+  wrong:
+    - "`javac` chỉ dùng để biên dịch source lúc build; JAR đã là bytecode nên chạy không cần nó."
+    - "JAR chỉ chứa class của app và dependency; `java.lang`, `java.util` nằm trong runtime."
+    - "JAR chứa bytecode, không phải mã máy; phải có JVM đọc và chạy nó."
 ---
 
 ## Trả lời ngắn

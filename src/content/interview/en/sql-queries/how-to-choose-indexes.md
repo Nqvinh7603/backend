@@ -16,6 +16,10 @@ quiz:
     - "`(status, created_at, tenant_id)`"
   answer: 2
   why: "The standard order is equality columns first, sort column after: seek straight to `tenant_id` + `status`, read in `created_at` order and stop after 20 rows. Putting `created_at` first or in the middle means scanning rows of other tenants."
+  wrong:
+    - "With `created_at` first there is no seek by tenant: the scan walks by time through every other tenant's rows."
+    - "Combining indexes (bitmap) loses the `created_at` order, so all matching rows must be fetched and sorted to get 20."
+    - "Without `tenant_id` up front, it scans rows of that `status` for every tenant in time order until it finds 20."
 ---
 
 ## Short answer

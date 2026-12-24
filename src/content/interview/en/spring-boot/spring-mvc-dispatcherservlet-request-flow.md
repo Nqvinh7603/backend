@@ -16,6 +16,10 @@ quiz:
     - "It turns off Boot's MVC auto-config; just implement `WebMvcConfigurer`"
   answer: 3
   why: "`@EnableWebMvc` imports manual MVC config, so `WebMvcAutoConfiguration` backs off and you lose defaults like static resources and converters. Implementing `WebMvcConfigurer` adds to them and keeps the defaults."
+  wrong:
+    - "That is the way in plain Spring MVC. In Boot, the standard way is to implement `WebMvcConfigurer` and keep the defaults."
+    - "Filters always run before `DispatcherServlet` and interceptors inside it. This annotation does not change that order."
+    - "A `@RestController` still writes to the body. What is lost is Boot's defaults, such as static resources and converter setup."
 ---
 
 ## Short answer

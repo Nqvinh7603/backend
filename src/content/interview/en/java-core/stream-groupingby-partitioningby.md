@@ -16,6 +16,10 @@ quiz:
     - "It throws because the `true` group is empty"
   answer: 1
   why: "`partitioningBy` always returns both `true`/`false` keys, even for an empty group. `groupingBy(x -> bool)` only has keys for groups that actually have elements."
+  wrong:
+    - "That is how `groupingBy` behaves; `partitioningBy` always creates both keys."
+    - "The map always has exactly two entries: every order lands under `false`, and `true` is an empty list."
+    - "An empty group is valid; it just yields an empty list for that key."
 ---
 
 ## Short answer

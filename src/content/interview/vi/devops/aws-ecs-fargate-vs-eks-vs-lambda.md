@@ -9,7 +9,7 @@ tags: [aws, ecs, eks, lambda, java]
 posts: [kubernetes-cho-backend-dev]
 related: [kubernetes-pod-deployment-service, kubernetes-requests-limits-jvm-hpa]
 quiz:
-  question: "Cold start của Lambda Java chậm vài giây khiến API đầu phiên bị trễ. Cách nào giảm mà vẫn giữ Java?"
+  question: "Cold start của Lambda Java chậm vài giây khiến API đầu phiên bị trễ. Cách nào giảm mà vẫn giữ Java và vẫn chạy trên Lambda?"
   options:
     - "Chuyển sang EKS"
     - "Giảm memory của function xuống thấp nhất"
@@ -17,6 +17,10 @@ quiz:
     - "Bật SnapStart (hoặc provisioned concurrency) và giảm dependency"
   answer: 3
   why: "SnapStart khôi phục snapshot sau bước init nên khởi động nhanh hơn nhiều; provisioned concurrency giữ sẵn instance. Giảm memory còn làm CPU yếu đi, tăng timeout không giảm cold start."
+  wrong:
+    - "Pod chạy thường trực thì hết cold start, nhưng phải bỏ Lambda và nuôi cả cluster chỉ vì vài giây trễ."
+    - "Lambda cấp CPU theo memory, nên giảm memory làm bước init của JVM còn chậm hơn."
+    - "Timeout chỉ cho function chạy lâu hơn trước khi bị cắt; thời gian khởi động vẫn y nguyên."
 ---
 
 ## Trả lời ngắn

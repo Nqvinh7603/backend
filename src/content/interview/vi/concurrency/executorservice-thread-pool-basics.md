@@ -16,6 +16,10 @@ quiz:
     - "Thread gọi `execute()` tự chạy task đó luôn"
   answer: 2
   why: "Thứ tự là core → queue → max → reject: thread ngoài core chỉ được tạo khi queue đã đầy. Nhiều người tưởng pool tăng lên max trước rồi mới xếp hàng."
+  wrong:
+    - "Chưa chạm max không quan trọng: queue còn 100 chỗ trống thì task vào queue trước đã."
+    - "Chỉ bị từ chối khi queue đã đầy và số thread đã chạm max. Ở đây queue còn trống."
+    - "Đó là `CallerRunsPolicy`, chỉ chạy khi task bị từ chối và bạn đã chọn policy này."
 ---
 
 ## Trả lời ngắn

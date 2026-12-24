@@ -16,6 +16,10 @@ quiz:
     - "The analysis fails and the Rollout aborts: traffic goes back to stable, canary to 0"
   answer: 3
   why: "An AnalysisRun runs the query on a schedule; crossing the threshold enough times fails it. The Rollout aborts and sends all traffic back to the stable version without anyone on call clicking."
+  wrong:
+    - "The next step only runs when the analysis passes. 4% is over the 1% threshold, so the Rollout does not go to 50%."
+    - "Waiting for a person is what a `pause` step with no duration does. A failed analysis aborts the Rollout with nobody clicking."
+    - "The old pods are the stable version and are kept to take all the traffic back. What scales to 0 is the canary."
 ---
 
 ## Short answer

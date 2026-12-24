@@ -16,6 +16,10 @@ quiz:
     - "Skip code review for every PR under 100 lines"
   answer: 2
   why: "What a machine can check belongs in CI (Spotless), and pure taste is a NIT that does not block merge. Requiring every comment fixed or having someone arbitrate each one only slows review further."
+  wrong:
+    - "The senior becomes a new bottleneck, and every PR re-argues something a machine can decide."
+    - "If taste comments also block merge, review gets slower and formatting fights get worse."
+    - "Small PRs can still carry bugs or security holes. Skipping review does not settle formatting and removes a check."
 ---
 
 ## Short answer

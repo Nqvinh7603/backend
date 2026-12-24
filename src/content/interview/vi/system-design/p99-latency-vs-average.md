@@ -16,6 +16,10 @@ quiz:
     - "Cộng hai số lại: 400 ms cho cả service"
   answer: 2
   why: "Percentile không cộng hay lấy trung bình được; phải gộp phân phối gốc (histogram) rồi tính lại. Lấy trung bình là lỗi hay gặp nhất và cho con số không ứng với request nào."
+  wrong:
+    - "Percentile không lấy trung bình được, nhất là khi hai instance nhận lượng request khác nhau."
+    - "300 ms chỉ là cận trên. Nếu instance chậm nhận ít request thì p99 chung thấp hơn nhiều."
+    - "Mỗi request chỉ chạy trên một instance nên latency không cộng dồn. p99 chung không thể vượt 300 ms."
 ---
 
 ## Trả lời ngắn

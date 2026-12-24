@@ -16,6 +16,10 @@ quiz:
     - "Because idempotency only applies to HTTP requests, not to tools"
   answer: 2
   why: "Resending the conversation is a new generation, so the id is new too; the key must be a business one, such as one `PENDING` proposal per order. Better still, the tool only creates a proposal and money moves only when the customer confirms."
+  wrong:
+    - "`tool_call_id` is a short string and indexes fine. The problem is that its value changes on every regeneration."
+    - "Providers return an id for every tool call, with or without parameters. It exists; it is just not stable across generations."
+    - "Idempotency applies to any operation with side effects, a money-moving tool most of all. It just needs the right key."
 ---
 
 ## Short answer

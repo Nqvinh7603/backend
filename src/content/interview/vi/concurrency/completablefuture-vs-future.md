@@ -16,6 +16,10 @@ quiz:
     - "`CompletableFuture<CompletableFuture<List<Order>>>`"
   answer: 3
   why: "`thenApply` là map nên bọc nguyên giá trị trả về, kể cả khi đó là một future. Muốn ra `CompletableFuture<List<Order>>` thì dùng `thenCompose`, tức flatMap."
+  wrong:
+    - "`thenApply` không flatten: hàm trả gì thì nó bọc nguyên cái đó. Flatten là việc của `thenCompose`."
+    - "`thenApply` nhận hàm trả về kiểu nào cũng được, future cũng chỉ là một giá trị. Code vẫn biên dịch."
+    - "`thenApply` không chờ gì cả và luôn trả về một `CompletableFuture`, không bao giờ là giá trị trần."
 ---
 
 ## Trả lời ngắn

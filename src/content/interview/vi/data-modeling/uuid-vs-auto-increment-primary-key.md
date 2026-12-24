@@ -16,6 +16,10 @@ quiz:
     - "UUIDv4 hay bị trùng nên DB phải kiểm unique nhiều lần"
   answer: 2
   why: "PK của InnoDB là clustered index, nên insert ngẫu nhiên phải nạp và tách page khắp cây. Khoá tăng dần (bigint, UUIDv7) luôn ghi vào cuối cây; chi phí so sánh CPU không phải vấn đề chính."
+  wrong:
+    - "So sánh 16 byte có đắt hơn một chút, nhưng không giải thích được việc chậm dần đúng lúc index vượt RAM; đó là I/O đĩa."
+    - "InnoDB khoá theo dòng dù khoá tăng dần hay ngẫu nhiên; không có chuyện khoá cả bảng vì thứ tự của primary key."
+    - "UUIDv4 có 122 bit ngẫu nhiên nên trùng gần như không thể xảy ra; mỗi insert chỉ kiểm unique một lần."
 ---
 
 ## Trả lời ngắn

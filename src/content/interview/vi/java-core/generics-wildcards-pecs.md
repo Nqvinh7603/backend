@@ -16,6 +16,10 @@ quiz:
     - "`List<? super Integer>`"
   answer: 3
   why: "Ghi vào là consumer nên dùng `? super T` (PECS). `? extends Number` chỉ đọc được, không `add` được; `List<Number>` không nhận `List<Object>` vì generics invariant."
+  wrong:
+    - "Compiler không biết list thật là `List<Integer>` hay `List<Double>` nên chặn `add`. Nó cũng không nhận `List<Object>`."
+    - "`add` một `Integer` thì được, nhưng generics invariant nên không truyền `List<Object>` vào được."
+    - "Nhận được mọi list, nhưng kiểu phần tử không rõ nên chỉ `add(null)` được."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Tăng `work_mem` để nested loop chạy hoàn toàn trong bộ nhớ"
   answer: 2
   why: "Plan sai vì ước lượng sai, nên sửa gốc là thống kê. Tắt nested loop hay seqscan toàn cục chỉ ép planner, làm hỏng các truy vấn khác vốn đang chạy tốt."
+  wrong:
+    - "Ước lượng vẫn sai, chỉ là planner bị ép. Tắt toàn cục còn làm chậm các truy vấn đang cần nested loop."
+    - "Planner chọn sai vì ước lượng số dòng sai, không phải vì thiếu index. Thêm index chỉ làm ghi chậm hơn."
+    - "`work_mem` dành cho sort và hash. Nested loop chậm vì lặp một triệu lần chứ không phải vì thiếu bộ nhớ."
 ---
 
 ## Trả lời ngắn

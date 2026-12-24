@@ -17,6 +17,10 @@ quiz:
     - "The `.class` file is reloaded each time; call `nanoTime` more often"
   answer: 2
   why: "Hot code moves from the interpreter to C1 and then C2, so early calls are much slower. JMH handles warm-up, dead-code elimination and other traps that hand-made timing loops miss."
+  wrong:
+    - "GC does not explain code getting faster with each call, and `System.gc()` does not warm up code."
+    - "A faster machine is still slow on the first calls, because the code is still running in the interpreter."
+    - "A class is loaded only once; more `nanoTime` calls still mix the warm-up phase into the result."
 ---
 
 ## Short answer

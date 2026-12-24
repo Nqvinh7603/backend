@@ -16,6 +16,10 @@ quiz:
     - "A hash of the timestamp at which each request is sent"
   answer: 2
   why: "The key identifies the user's action, not each send; a retry must carry the same key so the server returns the stored response. A fresh key each time looks like a new order."
+  wrong:
+    - "With a new key per send, the server treats the retry as a new operation and creates another order."
+    - "The client timed out, so it never got the response with the key. The retry carries nothing the server can match."
+    - "Each send has a different timestamp, so a different hash: the retry carries another key and counts as a new order."
 ---
 
 ## Short answer

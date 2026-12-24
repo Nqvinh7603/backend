@@ -17,6 +17,10 @@ quiz:
     - "Move db to the `none` network so it only takes internal connections"
   answer: 0
   why: "The default bridge only lets containers reach each other by IP; a user-defined network has internal DNS that resolves container names. `localhost` inside the app container is the app itself, not the host or db."
+  wrong:
+    - "`localhost` inside the `app` container is `app` itself, not the host or `db`."
+    - "`EXPOSE` is only a note about the port in the image; it creates no DNS entry and opens nothing."
+    - "The `none` network removes all networking from the container, so `app` cannot reach `db` at all."
 ---
 
 ## Short answer

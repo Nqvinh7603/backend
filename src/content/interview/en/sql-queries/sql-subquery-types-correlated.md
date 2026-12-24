@@ -16,6 +16,10 @@ quiz:
     - "`JOIN (SELECT dept, AVG(salary) a FROM emp GROUP BY dept) t ON ...`"
   answer: 1
   why: "A correlated subquery references a column of the outer query (`e.dept`), so logically it re-runs for each outer row. The others only use their own tables and run independently, once."
+  wrong:
+    - "This subquery only uses a column of its own inner `emp` (`active`) and never refers to `e`, so it runs once."
+    - "The subquery refers only to its own `d`. The id list is computed once and used for every outer row."
+    - "This is a derived table in `FROM`: computed once independently, then joined, with no mention of `e` inside."
 ---
 
 ## Short answer

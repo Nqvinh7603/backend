@@ -17,6 +17,10 @@ quiz:
     - "Đổi sang step scaling với một bước"
   answer: 2
   why: "Target tracking phản ứng sau khi metric đã tăng, còn JVM mất vài phút mới nhận traffic. Biết trước giờ cao điểm thì scheduled action nâng sẵn số máy; target tracking lo phần dao động còn lại."
+  wrong:
+    - "Vẫn là phản ứng sau khi tải đã tăng, nên vẫn trễ. Đổi lại phải chạy thừa máy cả ngày."
+    - "Grace period cho máy mới thời gian khởi động trước khi bị health check. Bỏ nó thì máy chưa kịp lên đã bị thay."
+    - "Step scaling cũng chờ alarm kêu rồi mới thêm máy, nên vài phút đầu vẫn thiếu máy."
 ---
 
 ## Trả lời ngắn

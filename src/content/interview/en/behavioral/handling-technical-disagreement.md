@@ -16,6 +16,10 @@ quiz:
     - "Agree silently from the start to avoid conflict"
   answer: 0
   why: "Object clearly before the decision, execute fully after it, and reopen only with new data. Staying silent drops the disagree part; arguing on after the decision drops the commit part."
+  wrong:
+    - "Keeping your own approach is not committing: effort is split and the team does not know what you are doing."
+    - "Arguing again in each PR after the decision is disagree without commit, and it slows the whole team."
+    - "Staying silent skips the disagree part: the team never hears the risk you saw before deciding."
 ---
 
 ## Short answer

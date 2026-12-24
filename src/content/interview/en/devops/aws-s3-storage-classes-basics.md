@@ -16,6 +16,10 @@ quiz:
     - "Move them to RDS so they can be queried with SQL"
   answer: 0
   why: "A lifecycle rule moves rarely read objects to a cheap tier such as Glacier by itself. Standard costs much more for data that just sits, S3 is not a disk, and RDS is not a place for large log files."
+  wrong:
+    - "It works, but you pay the highest storage price for 7 years on data almost nobody reads."
+    - "S3 is object storage, not a disk; monthly manual compression gets forgotten and the data still sits in Standard."
+    - "RDS bills for an always-on instance plus disk, far too much for large logs that are rarely queried."
 ---
 
 ## Short answer

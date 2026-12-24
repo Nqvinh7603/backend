@@ -17,6 +17,10 @@ quiz:
     - "Ghi một giao dịch đảo bù lại, rồi ghi giao dịch đúng"
   answer: 3
   why: "Bút toán chỉ thêm, không sửa, để giữ lịch sử kiểm toán; sai thì ghi giao dịch đảo. Sửa hay xoá tại chỗ làm mất dấu vết và có thể phá invariant tổng bằng 0."
+  wrong:
+    - "Bút toán chỉ thêm, không sửa. `UPDATE` tại chỗ xoá mất dấu vết con số cũ mà kiểm toán cần."
+    - "Xoá bút toán làm mất lịch sử, và giao dịch chỉ còn một vế sẽ không còn tổng bằng 0."
+    - "Số dư phải suy ra từ bút toán. Sửa riêng `balance` thì nó lệch với tổng bút toán, đối soát sẽ sai."
 ---
 
 ## Trả lời ngắn

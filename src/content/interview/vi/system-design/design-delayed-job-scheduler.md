@@ -17,6 +17,10 @@ quiz:
     - "Tăng số worker để job khác bù vào"
   answer: 0
   why: "Lease cho at-least-once: worker chết thì job được nhận lại sau khi hết hạn. Xoá ngay khi lấy là at-most-once, worker chết là mất job. Vì có thể chạy lại nên job phải idempotent."
+  wrong:
+    - "Xoá ngay là at-most-once: worker chết sau khi xoá thì job mất hẳn, không ai chạy lại."
+    - "`@Scheduled` chỉ quyết định lúc nào quét. Job mang `RUNNING` của worker đã chết vẫn kẹt, không instance nào nhận lại."
+    - "Thêm worker giúp chạy job khác nhanh hơn, còn job đang kẹt ở `RUNNING` vẫn không ai đụng tới."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "EndpointSlice chỉ giữ được một pod ready tại một thời điểm"
   answer: 2
   why: "kube-proxy/eBPF chọn pod lúc mở kết nối, mà gRPC dùng một kết nối HTTP/2 lâu dài nên mọi request đi cùng một pod; cần headless Service + client-side LB hoặc service mesh. CoreDNS trả ClusterIP chứ không trả IP pod."
+  wrong:
+    - "CoreDNS trả ClusterIP của Service, một IP ảo, chứ không trả IP của pod nào."
+    - "kube-proxy không đứng giữa đường đi; nó chỉ cài luật mạng trên từng node."
+    - "EndpointSlice liệt kê mọi pod ready, ở đây là cả 5."
 ---
 
 ## Trả lời ngắn

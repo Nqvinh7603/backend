@@ -16,6 +16,10 @@ quiz:
     - "Để database tự phát hiện, bên bị huỷ không cần retry"
   answer: 2
   why: "Deadlock là vòng chờ; khoá theo thứ tự nhất quán (id nhỏ trước) thì không thể thành vòng. Tăng timeout chỉ làm chờ lâu hơn, còn bên bị database rollback vẫn phải được retry."
+  wrong:
+    - "Timeout dài hơn không gỡ được vòng chờ. Hai bên vẫn kẹt nhau, chỉ là kẹt lâu hơn."
+    - "SERIALIZABLE không đổi thứ tự lấy khoá. Nó còn khoá nhiều hơn, nên xung đột chỉ tăng thêm."
+    - "Phát hiện là xử lý sau khi đã deadlock, không phải phòng. Bên bị rollback mà không retry thì lần chuyển tiền đó mất."
 ---
 
 ## Trả lời ngắn

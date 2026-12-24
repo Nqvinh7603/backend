@@ -16,6 +16,10 @@ quiz:
     - "Không hợp, vì Memcached chậm hơn Redis ở mọi loại tải"
   answer: 2
   why: "Memcached là cache key–value chuỗi, không persistence, không replication, không có sorted set cho leaderboard. Đa luồng là lợi thế thật, nhưng chỉ đáng khi cần cache thuần."
+  wrong:
+    - "Memcached không có sorted set. Nó chỉ lưu chuỗi theo key."
+    - "Memcached không lưu đĩa và không có replication sẵn. Restart là mất hết dữ liệu."
+    - "Memcached đa luồng, với cache chuỗi thuần nó không hề chậm. Lý do loại nó là thiếu tính năng, không phải tốc độ."
 ---
 
 ## Trả lời ngắn

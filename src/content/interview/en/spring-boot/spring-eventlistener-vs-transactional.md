@@ -16,6 +16,10 @@ quiz:
     - "An `@EventListener`, since it runs right at publish, before commit"
   answer: 3
   why: "`@EventListener` runs synchronously at publish time, so the email is out even though the data rolled back. `@TransactionalEventListener` defaults to `AFTER_COMMIT`, so it does not run on rollback."
+  wrong:
+    - "By default it waits for `AFTER_COMMIT`, so on rollback it never runs and sends no email."
+    - "Spring cancels nothing: the `@EventListener` already ran at the publish line, before the rollback happened."
+    - "Only the `@EventListener` ran. The `@TransactionalEventListener` waits for a commit that never comes."
 ---
 
 ## Short answer

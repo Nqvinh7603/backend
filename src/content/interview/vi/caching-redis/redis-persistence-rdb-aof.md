@@ -16,6 +16,10 @@ quiz:
     - "Toàn bộ, vì AOF chỉ ghi lúc shutdown"
   answer: 0
   why: "`everysec` fsync mỗi giây một lần, nên crash mất tối đa khoảng 1 giây. Gần như không mất cần `always` (chậm); mất tới snapshot cuối là khi chỉ có RDB."
+  wrong:
+    - "AOF có ghi từng lệnh, nhưng `everysec` chỉ fsync xuống đĩa mỗi giây một lần. Phần chưa fsync sẽ mất khi crash."
+    - "Đó là khi chỉ dùng RDB. Có AOF thì các lệnh sau snapshot vẫn nằm trong file AOF."
+    - "AOF nối thêm lệnh vào file ngay khi có lệnh ghi, không đợi tới lúc shutdown."
 ---
 
 ## Trả lời ngắn

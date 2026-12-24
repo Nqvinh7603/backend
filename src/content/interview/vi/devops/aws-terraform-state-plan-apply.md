@@ -16,6 +16,10 @@ quiz:
     - "Không có gì, state chỉ là cache"
   answer: 0
   why: "State là sổ ghi resource Terraform quản lý. Mỗi người một bản thì Terraform không biết resource của nhau và tạo trùng hoặc xoá nhầm. Dùng remote backend có lock cho cả nhóm."
+  wrong:
+    - "Terraform không merge state; mỗi lần chạy nó chỉ tin file state đang cầm."
+    - "AWS chỉ thấy các lệnh gọi API hợp lệ, không biết có mấy người đang chạy Terraform."
+    - "State là sổ nối resource trong code với resource thật; thiếu nó Terraform coi resource là chưa có và tạo lại."
 ---
 
 ## Trả lời ngắn

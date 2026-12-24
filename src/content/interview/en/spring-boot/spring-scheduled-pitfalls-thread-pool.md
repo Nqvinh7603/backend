@@ -16,6 +16,10 @@ quiz:
     - "B still runs, and A is paused to free the thread"
   answer: 1
   why: "`spring.task.scheduling.pool.size` defaults to 1, so a slow job blocks every other job. Raise the pool size so jobs do not wait on each other; virtual threads also work, except that `fixedDelay` jobs still share one thread."
+  wrong:
+    - "Running in parallel needs a pool with more than 1 thread. `spring.task.scheduling.pool.size` defaults to 1."
+    - "B is only delayed, not cancelled: once A finishes and the thread is free, B runs again on schedule."
+    - "Spring does not pause a running job. The single thread runs A to the end before it picks up B."
 ---
 
 ## Short answer

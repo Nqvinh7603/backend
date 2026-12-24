@@ -16,6 +16,10 @@ quiz:
     - "2, 2, 1"
   answer: 2
   why: "`COUNT(*)` counts every row (3), `COUNT(x)` skips NULL (2), `COUNT(DISTINCT x)` counts distinct values and also skips NULL (1). A common mistake is to count NULL as one distinct value."
+  wrong:
+    - "`COUNT(x)` skips the NULL row, giving 2, and `COUNT(DISTINCT x)` has only the value `1` left."
+    - "`COUNT(DISTINCT x)` does not count NULL as a value, so it only counts `1`."
+    - "`COUNT(*)` counts rows, not values, so the NULL row is included: 3."
 ---
 
 ## Short answer

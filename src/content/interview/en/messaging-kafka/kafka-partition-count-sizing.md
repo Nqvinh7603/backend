@@ -16,6 +16,10 @@ quiz:
     - "18, adding the two numbers 6 and 12"
   answer: 1
   why: "Take the larger of throughput / partition capacity (6) and throughput / consumer capacity (12), since each partition has only one consumer in a group. Then apply the growth factor."
+  wrong:
+    - "Six partitions allow at most 6 consumers, which handle 30 MB/s, half the target."
+    - "One partition takes 10 MB/s and one consumer handles 5 MB/s, so 60 partitions is five times too many."
+    - "The two limits do not add up. The same partitions must satisfy both, so take the larger number."
 ---
 
 ## Short answer

@@ -17,7 +17,7 @@ import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
 import { loadQuizzes, matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
-import { QuizText } from "./quiz-text";
+import { QuizText, WrongReason } from "./quiz-text";
 import { interviewStrings } from "./strings";
 import "./answer.css";
 
@@ -294,8 +294,9 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                             >
                               {picked && isAnswer ? <CheckDraw className="size-3.5" /> : picked && isPick ? <X className="size-3.5" /> : LETTERS[slot]}
                             </span>
-                            <span className="min-w-0 pt-0.5">
+                            <span className="min-w-0 pt-0.5 wrap-anywhere">
                               <QuizText text={quiz.options[option]} />
+                              {picked && <WrongReason quiz={quiz} option={option} />}
                             </span>
                           </button>
                         );

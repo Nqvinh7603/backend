@@ -16,6 +16,10 @@ quiz:
     - "Số CPU của runner"
   answer: 0
   why: "Cửa sổ headless mặc định nhỏ hơn màn hình lúc viết test (headless cũ là 800x600), trang responsive gập menu thành nút hamburger. Đặt --window-size=1920,1080 để giống màn hình khi viết test."
+  wrong:
+    - "Sai phiên bản Java thường làm hỏng lúc build hoặc khởi động, không làm riêng một cái menu biến mất."
+    - "Múi giờ ảnh hưởng tới test về ngày giờ, không quyết định menu có hiện trên trang hay không."
+    - "Ít CPU làm test chậm và dễ timeout, nhưng menu bị gập là do bề rộng trang."
 ---
 
 ## Trả lời ngắn

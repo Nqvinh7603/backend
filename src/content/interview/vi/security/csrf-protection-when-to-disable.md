@@ -16,6 +16,10 @@ quiz:
     - "Sai, vì trình duyệt tự gửi cookie nên vẫn bị CSRF"
   answer: 3
   why: "CSRF phụ thuộc vào việc trình duyệt tự gửi credential, không phải kiểu API. CORS không chặn request kèm cookie đi tới server; chỉ API dùng `Authorization: Bearer` do JS tự gắn mới tắt CSRF được."
+  wrong:
+    - "Đã dùng session cookie thì trình duyệt tự gắn nó vào cả request do trang khác tạo ra, API có kiểu REST hay không cũng vậy."
+    - "CORS chỉ chặn JS trang khác đọc response. Form POST từ trang khác vẫn tới server kèm cookie."
+    - "Trang khác vẫn gửi được body dạng JSON qua form `text/plain`; server không kiểm chặt `Content-Type` là dính."
 ---
 
 ## Trả lời ngắn

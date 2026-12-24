@@ -16,6 +16,10 @@ quiz:
     - "400 because keys cannot be reused within 24 hours"
   answer: 1
   why: "An idempotency key is a contract for one intent. Same key with a different payload hash is a client error; you must not apply the new body to the old charge. Return the stored result only when the payload matches."
+  wrong:
+    - "A key is bound to one payment intent. Charging more under the same key is the double charge the key exists to prevent."
+    - "The client believes 200k was charged while it was 100k. Its bug gets hidden instead of surfaced."
+    - "Reusing a key with the same payload is a valid retry and returns the stored result. The error here is the different payload."
 ---
 
 ## Short answer

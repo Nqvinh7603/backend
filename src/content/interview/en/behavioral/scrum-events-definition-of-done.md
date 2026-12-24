@@ -16,6 +16,10 @@ quiz:
     - "Done, with tests added next sprint"
   answer: 1
   why: "The Definition of Done is a shared quality bar for all work: without tests and review it isn't done, and there is no \"almost done\". Pushing tests to next sprint is hidden debt that velocity doesn't show."
+  wrong:
+    - "A demo on a dev machine does not meet the shared criteria. The PO seeing it does not replace tests and review."
+    - "Scrum has no partial done: a story meets the Definition of Done or it does not, and earns no points until then."
+    - "Pushing tests to the next sprint is hidden debt: this sprint's velocity is inflated and the tests often never get written."
 ---
 
 ## Short answer

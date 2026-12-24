@@ -16,6 +16,10 @@ quiz:
     - "The anchor row every round; it stops when it meets a NULL `parent_id`"
   answer: 2
   why: "The anchor runs once, and the recursive part iterates only over the rows produced in the previous round, stopping when there are none. That is why cyclic data can loop forever and needs cycle protection and a depth limit."
+  wrong:
+    - "The recursive part sees only the previous round's new rows. A depth limit is a safety net you add, not the stop condition."
+    - "Each round's input is the previous round's new rows. Scanning the table does not end it: cyclic data keeps looping."
+    - "The anchor runs once. From round two the input is the previous round's rows, and a NULL `parent_id` is not a stop signal."
 ---
 
 ## Short answer

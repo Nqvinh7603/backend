@@ -17,6 +17,10 @@ quiz:
     - "Send detailed error logs so the client can judge the severity"
   answer: 1
   why: "The client needs the impact and when the next news comes, not the cause right away. Silence loses trust; guessing or blaming is worse when it turns out wrong."
+  wrong:
+    - "Silence lets the client assume the worst and lose trust. They need the impact, not the cause yet."
+    - "Saying that without knowing the cause is a guess and a blame shift. If wrong, it costs more trust than the outage."
+    - "The client cannot read logs and it is not their job to assess. Logs can also leak internal data."
 ---
 
 ## Short answer

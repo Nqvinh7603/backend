@@ -17,6 +17,10 @@ quiz:
     - "Một Ingress hoặc Gateway chia theo host và path, các Service để ClusterIP"
   answer: 3
   why: "Mỗi LoadBalancer là một load balancer cloud tính tiền riêng. Một cửa vào HTTP chung chia theo host, path và giữ TLS ở một chỗ; NodePort mở cổng lạ trên mọi node."
+  wrong:
+    - "Client phải biết IP node và một cổng lạ cho từng API. NodePort cũng không lo TLS hay chia theo host, path."
+    - "Mỗi Service LoadBalancer là một load balancer cloud tính tiền riêng. Ingress cho cả 10 API dùng chung một cái."
+    - "Mười API là mười ứng dụng khác nhau, cần deploy và scale riêng. Gộp Deployment không giải quyết đường vào."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Local time `09:00` + zone `America/New_York`; the instant is only a derived column"
   answer: 3
   why: "Time zone rules can change before the date, and 9:00 must stay 9:00 in New York. An instant or fixed offset computed at booking drifts if tzdata changes or DST applies."
+  wrong:
+    - "UTC does not change, but the mapping from 9:00 in New York to UTC can, if the zone rules change before the date."
+    - "New York's offset shifts with DST and with the law; an offset fixed at booking time does not follow those changes."
+    - "Vietnam time is still one fixed moment. If New York's rules change, it no longer corresponds to 9:00 there."
 ---
 
 ## Short answer

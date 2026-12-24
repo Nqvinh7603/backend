@@ -16,6 +16,10 @@ quiz:
     - "`int` arrays are always small, so O(n log n) worst case is not needed"
   answer: 0
   why: "Two objects equal by the comparator can still differ, so keeping their original order (stability) matters; for `int` it does not. TimSort is stable, quicksort is not."
+  wrong:
+    - "Quicksort can sort objects given a `Comparable` or `Comparator`. It is avoided because it is not stable."
+    - "TimSort works on anything comparable, `int` included. With `int`, stability simply buys nothing."
+    - "An `int` array can hold hundreds of millions of elements. The reason is speed and no need for stability, not size."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Spring từ chối tắt cho tới khi hàng đợi `@Async` rỗng"
   answer: 1
   why: "Từ Spring 6.1 executor dừng theo một phase của lifecycle: task đang chạy được chờ tới timeout, sau đó bị ngắt và hàng đợi bị xoá. Muốn chạy nốt hàng đợi: `spring.task.execution.shutdown.await-termination=true` và một khoảng chờ."
+  wrong:
+    - "Mặc định chỉ task đang chạy được chờ. 50 task trong hàng đợi bị bỏ, trừ khi bật `await-termination`."
+    - "Từ Spring 6.1, executor cũng dừng theo phase của lifecycle, nên task đang chạy được chờ chứ không bị ngắt ngay."
+    - "Việc tắt luôn có giới hạn: hết `timeout-per-shutdown-phase` là Spring đi tiếp, không chờ hàng đợi rỗng."
 ---
 
 ## Trả lời ngắn

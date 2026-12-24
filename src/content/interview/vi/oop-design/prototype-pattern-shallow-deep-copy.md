@@ -16,6 +16,10 @@ quiz:
     - "Ném `ConcurrentModificationException` ngay khi `add`"
   answer: 2
   why: "Shallow copy dùng chung object con, nên sửa list qua bản này lộ sang bản kia. Copy constructor chỉ an toàn khi nó tự sao chép cả object con (deep copy) hoặc dùng object immutable."
+  wrong:
+    - "Copy constructor chỉ an toàn khi nó tự chép list. Ở đây nó chép tham chiếu, nên hai order dùng chung một list."
+    - "Java cho nhiều object cùng giữ tham chiếu tới một list; compiler không kiểm tra chuyện này."
+    - "`ConcurrentModificationException` chỉ xảy ra khi list bị sửa trong lúc đang duyệt bằng iterator. Ở đây không có vòng duyệt nào."
 ---
 
 ## Trả lời ngắn

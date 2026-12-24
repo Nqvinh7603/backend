@@ -16,6 +16,10 @@ quiz:
     - "Tạo index cho mọi cột để truy vấn nào cũng nhanh"
   answer: 0
   why: "Truy vấn quyết định bảng và index cần có, nên đi trước. Vẽ bảng trước dễ ra schema đẹp mà không phục vụ được đường đọc nóng; denormalize thì chỉ làm khi đã đo."
+  wrong:
+    - "ERD cho biết dữ liệu có gì, chưa cho biết nó được đọc thế nào; dễ ra schema đẹp mà không phục vụ được đường đọc nóng."
+    - "Denormalize là thêm dữ liệu dư thừa phải giữ đồng bộ; chỉ làm khi đã đo được JOIN là chỗ chậm."
+    - "Mỗi index làm chậm mọi lệnh ghi và tốn chỗ. Chưa biết truy vấn thì cũng chưa biết index nào cần."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Sai: session nên lưu trong RAM của từng instance"
   answer: 0
   why: "Session chỉ khó scale khi nằm trong RAM từng instance; Spring Session + Redis tốn khoảng một lần đọc mỗi request, và xoá key là thu hồi. JWT thì khó thu hồi trước `exp`."
+  wrong:
+    - "Sticky session chỉ cần khi session nằm trong RAM từng instance. Có store chung thì instance nào cũng phục vụ được."
+    - "Không được cả hai: muốn thu hồi tức thì phải tra denylist hay version mỗi request, tức là lại có I/O."
+    - "Lưu trong RAM từng instance thì request rơi vào instance khác sẽ không thấy session. Đó chính là kiểu khó scale."
 ---
 
 ## Trả lời ngắn

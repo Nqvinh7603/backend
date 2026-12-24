@@ -16,6 +16,10 @@ quiz:
     - "It inserts, and A will see row 28 on its next read"
   answer: 1
   why: "InnoDB scans up to the first non-matching record (30) before stopping, so it sets next-key locks (10, 20] and (20, 30], blocking inserts into that whole range. Locking nearly the whole table only happens when no suitable index exists."
+  wrong:
+    - "InnoDB locks the index range it scanned, not the `WHERE` range. The scan stops at 30, so the gap (20, 30) is locked and holds 28."
+    - "With an index, only the scanned records and gaps are locked. Inserting `age = 5`, for example, goes straight in."
+    - "The gap lock blocks exactly this insert, so that A does not see a phantom row when it reads again."
 ---
 
 ## Short answer

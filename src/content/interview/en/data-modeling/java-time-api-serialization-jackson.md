@@ -16,6 +16,10 @@ quiz:
     - "Missing `@JsonFormat`, since Spring Boot writes dates as arrays by default"
   answer: 1
   why: "Spring Boot's mapper writes dates as ISO strings. A hand-made Jackson 2 `ObjectMapper` with only `JavaTimeModule` added writes arrays, because Jackson 2 writes dates as timestamps by default. No per-field `@JsonFormat` is needed."
+  wrong:
+    - "The DB stores a `DATE`. The array `[2023,10,1]` is produced by Jackson during serialization, not by the database."
+    - "`LocalDate` serializes to `2023-10-01` just fine once the mapper stops writing dates as timestamps."
+    - "Spring Boot's own mapper already writes dates as ISO strings by default, with no `@JsonFormat` on each field."
 ---
 
 ## Short answer

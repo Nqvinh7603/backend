@@ -17,6 +17,10 @@ quiz:
     - "AWS CDK, which synthesises CloudFormation"
   answer: 3
   why: "CDK lets you write TypeScript and emits CloudFormation templates; AWS keeps the state and rolls back failed stacks. Terraform uses HCL and needs a state backend; self-hosted Pulumi still leaves state with the team; Ansible doesn't manage infrastructure state."
+  wrong:
+    - "HCL is not TypeScript, and with Terraform the team has to run a state backend itself."
+    - "Ansible is a configuration tool written in YAML. It keeps no infrastructure state and is not TypeScript."
+    - "Pulumi does support TypeScript, but self-hosting state on S3 means the team still owns the state."
 ---
 
 ## Short answer

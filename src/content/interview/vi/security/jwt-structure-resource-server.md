@@ -16,6 +16,10 @@ quiz:
     - "Bị từ chối, vì mỗi API có JWKS với khoá riêng"
   answer: 0
   why: "`issuer-uri` chỉ tìm JWKS và kiểm `iss`; thiếu cấu hình `audiences` thì token phát cho API khác cùng IdP vẫn hợp lệ. Cùng IdP thì cùng khoá ký, nên chữ ký không phân biệt được API."
+  wrong:
+    - "`issuer-uri` chỉ lo khoá ký, `iss` và thời hạn. `aud` phải cấu hình thêm mới được kiểm."
+    - "Chữ ký chỉ chứng minh IdP đã phát token, không nói token dành cho API nào. Việc đó là của `aud`."
+    - "JWKS là của IdP chứ không phải của từng API. Mọi API cùng IdP kiểm bằng cùng một bộ khoá."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Microservices are always slower than a monolith at any load"
   answer: 1
   why: "A strong answer gives the reason and the cost of splitting: network calls can fail, the shared transaction is gone, you need sagas. Saying outdated or I do not know it yet shows no trade-off."
+  wrong:
+    - "Microservices are still widely used. Calling them outdated is false and names no trade-off."
+    - "That is a reason about you, not about the design. Microservices do not require Kubernetes either."
+    - "The word always is false: network calls add latency, but splitting lets the loaded part scale alone."
 ---
 
 ## Short answer

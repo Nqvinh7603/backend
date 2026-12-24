@@ -17,6 +17,10 @@ quiz:
     - "Lấy phần tử cuối cùng bên phải, vì nó được ghi mới nhất"
   answer: 1
   why: "Mỗi proxy nối IP vào cuối, nên phần bên phải do proxy của bạn ghi, còn phần tử đầu do client gửi và giả mạo được. Địa chỉ kết nối TCP chỉ là IP của proxy gần nhất."
+  wrong:
+    - "Phần bên trái do client gửi lên, nên ai cũng tự điền được một IP giả vào đó."
+    - "Sau proxy, địa chỉ kết nối TCP chỉ là IP của proxy gần backend nhất, không phải của client."
+    - "Phần tử cuối là địa chỉ mà proxy gần backend nhất nhìn thấy; có nhiều lớp thì đó là một proxy khác."
 ---
 
 ## Trả lời ngắn

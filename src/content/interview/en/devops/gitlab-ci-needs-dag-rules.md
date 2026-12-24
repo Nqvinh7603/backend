@@ -16,6 +16,10 @@ quiz:
     - "Add `needs: [build]` to `deploy-docs`"
   answer: 3
   why: "By default a job waits for the whole previous stage. `needs` turns the pipeline into a DAG: a job starts as soon as the jobs it needs finish."
+  wrong:
+    - "A stage name does not change the order. `deploy-docs` still comes after the test stage and still waits for `lint`."
+    - "More runners let more jobs run at once, but a later stage still waits for every job of the stage before it."
+    - "In one stage `deploy-docs` would run in parallel with `build`, before there is any build output to use."
 ---
 
 ## Short answer

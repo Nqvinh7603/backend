@@ -17,6 +17,10 @@ quiz:
     - "Firewall đã đóng port 80 nên bước xác minh HTTP-01 thất bại"
   answer: 3
   why: "HTTP-01 xác minh qua port 80; đóng 80 là gia hạn lỗi âm thầm. Chạy `certbot renew --dry-run` để thấy lỗi. Redirect 80 sang 443 thì được, đóng hẳn 80 thì không."
+  wrong:
+    - "Let's Encrypt cho gia hạn tự động; `certbot renew` chạy theo lịch chính là để làm việc đó."
+    - "Chỉ cần `reload` Nginx sau mỗi lần gia hạn thành công, không cần restart hằng ngày."
+    - "Let's Encrypt miễn phí cả cấp lẫn gia hạn, không có gói trả phí nào."
 ---
 
 ## Trả lời ngắn

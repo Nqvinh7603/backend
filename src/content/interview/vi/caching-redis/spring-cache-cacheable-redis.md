@@ -16,6 +16,10 @@ quiz:
     - "Không, vì self-invocation không đi qua proxy"
   answer: 3
   why: "`@Cacheable` chạy nhờ proxy AOP bọc bean; `this.find` gọi thẳng object thật nên bỏ qua proxy. `@EnableCaching` là cần nhưng không đủ: phải gọi qua bean khác."
+  wrong:
+    - "Annotation tự nó không làm gì. Phải có proxy chặn lời gọi, mà `this.find` thì không đi qua proxy."
+    - "`@EnableCaching` chỉ tạo proxy quanh bean. Lời gọi qua `this` nằm bên trong object nên proxy không thấy."
+    - "`final` không giúp gì, còn hại thêm: proxy CGLIB không override được method `final` nên cache không chạy."
 ---
 
 ## Trả lời ngắn

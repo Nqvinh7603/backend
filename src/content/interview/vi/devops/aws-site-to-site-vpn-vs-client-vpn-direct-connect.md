@@ -15,6 +15,10 @@ quiz:
     - "Tunnel chỉ chạy được một chiều"
   answer: 2
   why: "UP chỉ nói đường hầm đã nối. Gói tin vẫn cần route ở cả hai phía và security group cho phép dải IP văn phòng. Đi qua VPN dùng IP private nên không cần public IP."
+  wrong:
+    - "Qua VPN hai bên gọi nhau bằng IP private, nên EC2 không cần public IP."
+    - "Direct Connect là đường truyền riêng thay cho VPN qua internet, không phải điều kiện để VPN chạy."
+    - "Tunnel chạy được cả hai chiều. Gói trả lời không về được là do thiếu route hoặc security group chặn."
 ---
 
 ## Trả lời ngắn

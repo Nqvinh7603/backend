@@ -16,6 +16,10 @@ quiz:
     - "Repository implementation ở tầng infrastructure"
   answer: 0
   why: "Quy tắc nghiệp vụ không thuộc riêng entity nào mà liên nhiều aggregate thì vào domain service. Application service chỉ điều phối (load, gọi domain, lưu), không chứa quy tắc."
+  wrong:
+    - "Load được dữ liệu không có nghĩa là giữ quy tắc: application service chỉ điều phối load, gọi domain, lưu."
+    - "Controller chỉ lo HTTP. Quy tắc đặt ở đó thì job hay consumer khác không dùng lại được."
+    - "Repository chỉ lo đọc ghi dữ liệu. Quy tắc tính phí là nghiệp vụ, không thuộc tầng hạ tầng."
 ---
 
 ## Trả lời ngắn

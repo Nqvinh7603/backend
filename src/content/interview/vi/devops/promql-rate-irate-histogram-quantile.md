@@ -16,6 +16,10 @@ quiz:
     - "`max(http_server_requests_seconds_count)`"
   answer: 1
   why: "Counter chỉ tăng, giá trị thô không có nghĩa. `rate()` tính tốc độ tăng mỗi giây trong cửa sổ, tự xử lý khi counter về 0 lúc app restart; `sum` cộng các pod lại."
+  wrong:
+    - "Giá trị thô là tổng số request từ lúc app start, chỉ tăng dần, không phải số request mỗi giây."
+    - "`avg` không nhận range vector nên query báo lỗi. Trung bình của counter cũng không phải là tốc độ."
+    - "`max` trả về counter lớn nhất trong các pod, vẫn là số tích luỹ chứ không phải tốc độ."
 ---
 
 ## Trả lời ngắn

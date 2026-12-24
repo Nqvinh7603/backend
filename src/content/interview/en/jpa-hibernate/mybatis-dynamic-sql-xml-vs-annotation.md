@@ -16,6 +16,10 @@ quiz:
     - "SQL injection: `${}` inserts the raw string; whitelist column names"
   answer: 3
   why: "`${}` pastes the raw string into the SQL and MyBatis does not escape it. A column name cannot be bound with `#{}`, so check it against a whitelist before inserting it."
+  wrong:
+    - "Only `#{}` binds a parameter safely through a prepared statement. `${}` pastes the raw string into the SQL with no escaping."
+    - "`${}` does work in `ORDER BY`, and that is its most common use, since column names cannot be bound with `#{}`."
+    - "Speed is the minor point; the real problem is that a user-supplied string runs as part of the SQL statement."
 ---
 
 ## Short answer

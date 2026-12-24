@@ -16,6 +16,10 @@ quiz:
     - "Chờ xem lỗi có tự hết không rồi mới báo ai"
   answer: 1
   why: "Khôi phục dịch vụ trước, hiểu nguyên nhân sau: có thay đổi gần đây và rollback an toàn thì rollback. Đi tìm root cause trước để người dùng chịu lỗi lâu hơn."
+  wrong:
+    - "Người dùng tiếp tục gặp 5xx trong lúc bạn đọc log. Đã có nghi phạm rõ là bản deploy, rollback trước."
+    - "Viết hotfix dưới áp lực vừa lâu vừa dễ sai thêm, trong khi rollback đưa về bản đã chạy ổn."
+    - "Lỗi do deploy hiếm khi tự hết. Chờ và không báo làm sự cố kéo dài và người khác không kịp hỗ trợ."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Vì lệnh và dữ liệu là token trong cùng một chuỗi, không có ranh giới"
   answer: 3
   why: "LLM nhận mọi thứ như một chuỗi token, nên không có kênh riêng cho dữ liệu như prepared statement. Lọc và dặn dò chỉ giảm tỉ lệ; phòng bằng thiết kế. Injection gián tiếp qua tài liệu, email, kết quả tool còn nguy hiểm hơn."
+  wrong:
+    - "Model tốt hơn chỉ giảm tỉ lệ bị lừa. Muốn chặn tận gốc cần kênh riêng cho dữ liệu, thứ kiến trúc LLM không có."
+    - "Kẻ tấn công có vô số cách diễn đạt, mã hoá, đổi ngôn ngữ; bộ lọc từ khoá chỉ giảm tỉ lệ, không chặn hết."
+    - "Chỉ dẫn còn tới từ tài liệu, email, trang web, kết quả tool. Injection gián tiếp kiểu này còn nguy hiểm hơn."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Testcontainers bắt mỗi class có context riêng"
   answer: 0
   why: "Spring cache context theo cấu hình; mỗi tổ hợp mock, property, profile khác nhau (hoặc `@DirtiesContext`) là một context mới. Gom về một meta-annotation chung để các class dùng lại cùng context."
+  wrong:
+    - "Spring TestContext cache context và dùng lại cho mọi method, mọi class có cùng cấu hình."
+    - "Cache context luôn bật và so theo cấu hình của class test, không liên quan tới chạy song song hay tuần tự."
+    - "Testcontainers không bắt điều đó: dùng chung một container cho cả bộ test thì các class vẫn chung context."
 ---
 
 ## Trả lời ngắn

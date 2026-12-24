@@ -16,6 +16,10 @@ quiz:
     - "Không: phải có đúng một method, tính cả `static`"
   answer: 0
   why: "Functional interface chỉ cần đúng một abstract method; `default` và `static` có bao nhiêu cũng được. `@FunctionalInterface` chỉ nhờ compiler kiểm tra, không bắt buộc."
+  wrong:
+    - "Method `default` đã có thân nên không tính là abstract; `Comparator` cũng có nhiều method `default`."
+    - "`@FunctionalInterface` chỉ nhờ compiler kiểm tra; không gắn thì lambda vẫn gán được."
+    - "Chỉ đếm abstract method; `static` có thân sẵn và gọi qua tên interface nên không tính."
 ---
 
 ## Trả lời ngắn

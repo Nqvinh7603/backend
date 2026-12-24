@@ -16,6 +16,10 @@ quiz:
     - "At-most-once: the message is processed twice"
   answer: 1
   why: "Commit first, then process is at-most-once: the offset has moved on, so nobody reprocesses after the crash. Process first, then commit is at-least-once, where a crash causes a repeat."
+  wrong:
+    - "At-least-once means commit after processing. Here the commit comes first, so the message is not redelivered after the crash."
+    - "Once the offset is committed Kafka does not redeliver. Exactly-once needs transactions or an idempotent consumer; it is not automatic."
+    - "Right name, wrong result. At-most-once means one time at most, so the message can be lost but never repeated."
 ---
 
 ## Short answer

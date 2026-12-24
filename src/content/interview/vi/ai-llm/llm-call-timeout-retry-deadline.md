@@ -16,6 +16,10 @@ quiz:
     - "Bỏ timeout của từng call, chỉ giữ deadline tổng là đủ"
   answer: 2
   why: "Các lớp retry chồng nhau nhân số lần gọi, mỗi lần đều tốn token và thời gian. Giữ một lớp sao cho số lần thử × timeout mỗi call < deadline; tăng deadline chỉ làm người dùng chờ lâu hơn."
+  wrong:
+    - "3 lần của SDK nhân 3 lần của `@Retryable` thành tới 9 lần gọi: vượt deadline 15 s và mỗi lần đều tính tiền."
+    - "Người dùng chờ lâu gấp bốn mà số lần gọi và tiền token vẫn nhân lên như cũ."
+    - "Thiếu timeout từng call thì một call treo ăn hết cả 15 s, không còn thời gian cho lần thử lại."
 ---
 
 ## Trả lời ngắn

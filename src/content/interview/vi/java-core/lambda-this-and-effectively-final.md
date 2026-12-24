@@ -16,6 +16,10 @@ quiz:
     - "Ném `ConcurrentModificationException`"
   answer: 1
   why: "Lambda chỉ capture bản copy của biến cục bộ effectively final, nên không được sửa nó. Cần đếm thì dùng `count()` của stream hoặc `AtomicInteger`."
+  wrong:
+    - "Code không biên dịch được, vì lambda không được gán lại biến cục bộ mà nó capture."
+    - "Lambda đúng là nhận bản copy, và chính vì vậy compiler cấm sửa luôn thay vì để sửa âm thầm trên bản copy."
+    - "Exception đó dành cho việc sửa cấu trúc list khi đang duyệt; ở đây lỗi xảy ra từ lúc biên dịch."
 ---
 
 ## Trả lời ngắn

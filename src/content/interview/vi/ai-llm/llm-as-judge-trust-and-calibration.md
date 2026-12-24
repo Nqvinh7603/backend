@@ -16,6 +16,10 @@ quiz:
     - "Dùng alias model mới nhất cho judge để luôn có bản tốt nhất"
   answer: 1
   why: "Judge chỉ đáng tin sau khi hiệu chỉnh với nhãn người (khớp dưới khoảng 80% thì sửa rubric). Cùng họ model dễ thiên vị câu của chính nó, và phải ghim phiên bản judge chứ không dùng alias."
+  wrong:
+    - "Model có xu hướng chấm cao câu trả lời của chính nó, nên sự nhất quán ở đây là thiên vị."
+    - "Thang càng mịn judge chấm càng dao động; đạt hay không đạt ổn định hơn. Thang nào cũng phải hiệu chỉnh với nhãn người."
+    - "Alias tự đổi model thì điểm giữa hai lần chạy không còn so được với nhau. Judge cần ghim phiên bản."
 ---
 
 ## Trả lời ngắn

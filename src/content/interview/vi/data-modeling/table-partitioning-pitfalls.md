@@ -16,6 +16,10 @@ quiz:
     - "Quét mọi partition, có thể chậm hơn cả bảng không partition"
   answer: 3
   why: "Pruning chỉ hoạt động khi truy vấn lọc theo khoá partition; không có `created_at` thì DB phải xem mọi partition và mọi index cục bộ. Truy vấn vẫn chạy, chỉ là chậm."
+  wrong:
+    - "Pruning chỉ loại partition theo điều kiện trên khoá partition `created_at`; `customer_id` không cho biết đơn nằm ở partition nào."
+    - "Mỗi partition nhỏ, nhưng DB phải dò index của tất cả partition, cộng lại chậm hơn dò một index duy nhất."
+    - "Truy vấn không có khoá partition vẫn chạy và trả đúng kết quả, chỉ là không được pruning nên chậm."
 ---
 
 ## Trả lời ngắn

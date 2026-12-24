@@ -16,6 +16,10 @@ quiz:
     - "Calling through `this` skips the proxy, so `@Async` is ignored"
   answer: 3
   why: "`@Async` works through a proxy around the bean; `this.method()` inside the same class goes straight to the raw object. A `void` method can still run async; the caller just never sees its errors."
+  wrong:
+    - "`@Transactional` is about DB transactions and has nothing to do with which thread runs the method."
+    - "A `void` method runs async too. The return type only decides whether the caller can get the result and errors."
+    - "With a one-thread executor the task queues up, and the caller still returns at once instead of waiting."
 ---
 
 ## Short answer

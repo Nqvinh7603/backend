@@ -16,6 +16,10 @@ quiz:
     - "Ước lượng QPS ngay từ số người dùng thật của Twitter"
   answer: 2
   why: "Đề mơ hồ thì phạm vi và NFR quyết định cả thiết kế; vẽ hộp hay chọn DB trước là giải sai bài. Ước lượng chỉ có nghĩa sau khi đã chốt quy mô với người phỏng vấn."
+  wrong:
+    - "Chưa biết phạm vi và quy mô thì sơ đồ đầy đủ rất dễ giải sai bài, và không ai biết hộp nào thật sự cần."
+    - "DB và schema phụ thuộc tính năng và NFR. Chưa chốt hai thứ đó thì chọn DB chỉ là đoán."
+    - "Quy mô của bài là thứ phải chốt với người phỏng vấn, họ có thể chỉ muốn 10 triệu user. Ước lượng đi sau bước hỏi."
 ---
 
 ## Trả lời ngắn

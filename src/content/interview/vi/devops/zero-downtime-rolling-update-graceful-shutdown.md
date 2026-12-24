@@ -16,6 +16,10 @@ quiz:
     - "Tăng `maxUnavailable` để pod cũ được tắt nhanh hơn"
   answer: 1
   why: "Endpoint và load balancer cập nhật chậm vài giây, nên pod đang tắt vẫn nhận request; `preStop` sleep chờ việc gỡ xong. PDB chỉ áp dụng khi drain node, không áp dụng cho rollout."
+  wrong:
+    - "Pod nhận traffic sớm hay muộn là do readiness, không phải liveness; và 502 ở đây thường đến từ pod cũ đang tắt."
+    - "PDB chỉ áp dụng khi pod bị đuổi chủ động như drain node; rolling update của Deployment không hỏi PDB."
+    - "Tắt pod cũ nhanh hơn chỉ làm nhiều pod đang tắt còn nằm trong endpoint hơn, tức thêm 502 và bớt sức phục vụ."
 ---
 
 ## Trả lời ngắn

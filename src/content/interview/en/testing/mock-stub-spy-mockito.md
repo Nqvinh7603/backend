@@ -16,6 +16,10 @@ quiz:
     - "`when` calls the real `get(0)`; use `doReturn(item).when(list).get(0)`"
   answer: 3
   why: "A spy calls real code by default, so `when(list.get(0))` runs the real `get` before stubbing can happen. `doReturn(...).when(...)` registers the stub without calling the real method."
+  wrong:
+    - "A spy can be stubbed; use the `doReturn(...).when(spy)` form so the real method does not run."
+    - "That extension only initializes `@Mock` and `@Spy` fields. A direct `spy(...)` call can be stubbed without it."
+    - "With `doReturn` the real `get(0)` never runs, so index 0 of an empty list can be stubbed."
 ---
 
 ## Short answer

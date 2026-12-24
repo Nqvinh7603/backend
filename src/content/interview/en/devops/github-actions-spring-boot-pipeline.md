@@ -17,6 +17,10 @@ quiz:
     - "Kubernetes can't pull images tagged `latest`"
   answer: 1
   why: "`latest` is overwritten on every build, so you can't trace the commit or roll back precisely. A git SHA tag (or a pinned digest) tells you exactly what's running."
+  wrong:
+    - "A tag is only a name pointing at an image. The image size does not depend on the tag."
+    - "GitHub Actions can push any tag, `latest` included, and registries do not forbid it."
+    - "Kubernetes pulls `latest` just fine. For this tag the default is even `imagePullPolicy: Always`."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "`aws s3 ls --show-account`"
   answer: 0
   why: "`aws sts get-caller-identity` prints the account and ARN you are using. The other three do not exist; the wrong profile is a common mistake on machines with several accounts."
+  wrong:
+    - "`aws configure` has no `list-buckets` subcommand; `aws configure list` shows the profile and key, not the account."
+    - "IAM has no `whoami` command; asking who you are is the job of STS."
+    - "`aws s3 ls` has no `--show-account` flag; it only lists buckets and objects."
 ---
 
 ## Short answer

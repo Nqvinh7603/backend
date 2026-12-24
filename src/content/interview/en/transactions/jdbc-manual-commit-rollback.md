@@ -16,6 +16,10 @@ quiz:
     - "The JDBC driver retries the second statement until it succeeds"
   answer: 1
   why: "With autocommit on, each statement is its own transaction and commits as soon as it runs. To group them, call `setAutoCommit(false)`, then `commit()` or `rollback()` on the same connection."
+  wrong:
+    - "The database knows nothing about Java methods. With autocommit on, each statement is its own transaction."
+    - "Nothing is left pending: autocommit commits each statement as soon as it finishes."
+    - "The JDBC driver does not retry. It throws an `SQLException` for the code to handle."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Hash trên `tags`"
   answer: 1
   why: "GIN đánh index từng phần tử bên trong mảng hay JSONB, nên phục vụ được `@>`. B-tree và hash chỉ so cả giá trị mảng; BRIN chỉ hợp cột có thứ tự tự nhiên theo vị trí lưu."
+  wrong:
+    - "B-tree chỉ so cả giá trị mảng (bằng, lớn hơn, nhỏ hơn), không nhìn vào từng phần tử để trả lời `@>`."
+    - "BRIN chỉ lưu tóm tắt min/max cho từng dải block, hợp cột tăng dần theo vị trí lưu như thời gian, không tìm được phần tử mảng."
+    - "Hash index chỉ phục vụ phép `=` trên cả giá trị, không biết mảng chứa phần tử nào."
 ---
 
 ## Trả lời ngắn

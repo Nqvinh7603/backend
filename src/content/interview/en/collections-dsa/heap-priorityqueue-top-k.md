@@ -16,6 +16,10 @@ quiz:
     - "A min-heap of size 100; replace the top when a new number is larger"
   answer: 3
   why: "A min-heap of K items keeps the K largest seen so far, in O(n log K) time and O(K) memory. A max-heap of everything needs O(n) memory, and a `HashSet` has no order, so it cannot quickly find the smallest to replace."
+  wrong:
+    - "Sorting needs all 1 billion numbers in memory and O(n log n) time, when only 100 are wanted."
+    - "A heap of all 1 billion numbers takes O(n) memory, exactly what the problem lacks."
+    - "A `HashSet` has no order, so finding the smallest means scanning all 100 each time, not O(1)."
 ---
 
 ## Short answer

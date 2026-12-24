@@ -16,6 +16,10 @@ quiz:
     - "When inheritance can be used to override the fee method"
   answer: 0
   why: "Only close at variation points you have actually seen: with 2 cases a `switch` is fine, refactor on the third. OCP comes from DIP plus Strategy, not inheritance."
+  wrong:
+    - "Two stable branches in one `switch` hurt nothing; splitting early bets on a change that may never come."
+    - "As carriers keep coming, each new one means editing a working `switch`. That is when Strategy pays off."
+    - "OCP here comes from an interface and Strategy; inheritance ties subclasses to the parent and is no signal to refactor."
 ---
 
 ## Short answer

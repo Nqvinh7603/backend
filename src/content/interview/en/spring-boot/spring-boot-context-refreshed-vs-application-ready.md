@@ -16,6 +16,10 @@ quiz:
     - "`@PostConstruct` on `@Configuration`, because it runs before auto-configuration"
   answer: 1
   why: "`ApplicationReadyEvent` fires last, after the web server and the runners. At `ContextRefreshedEvent` the port is already open, but no runner has run, and it may fire again for a child context."
+  wrong:
+    - "The beans are ready, true, but no runner has run yet, and this event can fire more than once with child contexts."
+    - "It is called for each bean during creation, so many times and before the web server or any runner starts."
+    - "`@PostConstruct` runs when that bean is created, mid-refresh, before Tomcat listens and before any runner."
 ---
 
 ## Short answer

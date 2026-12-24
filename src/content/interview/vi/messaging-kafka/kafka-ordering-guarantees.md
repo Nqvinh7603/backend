@@ -16,6 +16,10 @@ quiz:
     - "Giảm `linger.ms` về 0 để gửi ngay đúng thứ tự"
   answer: 0
   why: "Kafka chỉ giữ thứ tự trong một partition; không key thì event của một đơn rải ra nhiều partition. `acks=all` là độ bền, Kafka không có thứ tự trên toàn topic."
+  wrong:
+    - "Tốc độ xử lý không phải vấn đề. Nhiều consumer đọc song song các partition càng dễ làm event của một đơn lệch nhau."
+    - "`acks=all` là về độ bền. Kafka không có thứ tự trên toàn topic, chỉ trong từng partition."
+    - "`linger.ms` chỉ là thời gian chờ gom batch. Gửi sớm hơn thì event vẫn rải ra nhiều partition."
 ---
 
 ## Trả lời ngắn

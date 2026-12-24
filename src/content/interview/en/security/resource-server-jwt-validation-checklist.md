@@ -16,6 +16,10 @@ quiz:
     - "Pin the algorithm on the server: `jwsAlgorithm(RS256)`"
   answer: 3
   why: "Algorithm confusion: the server uses the public key as the HMAC secret, so the forged signature matches. The server must fix the algorithm and key and not trust the header; the public key is public anyway, so hiding it solves nothing."
+  wrong:
+    - "The attacker signs the token, so they set any `exp` they like. `exp` only limits the life of real tokens."
+    - "A public key is meant to be published, and other services need the JWKS to verify. The bug is trusting the header's `alg`."
+    - "The attacker writes the payload, so they can fill in the right `aud`. The forged signature still passes."
 ---
 
 ## Short answer

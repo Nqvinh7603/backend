@@ -16,6 +16,10 @@ quiz:
     - "Báo lỗi, vì `EXPLAIN ANALYZE` chỉ dùng được với `SELECT`"
   answer: 2
   why: "`EXPLAIN ANALYZE` chạy thật câu lệnh để đo, nên DELETE xoá thật và không tự rollback. Muốn đo an toàn thì `BEGIN; EXPLAIN ANALYZE ...; ROLLBACK;`; chỉ `EXPLAIN` thường mới không chạy câu lệnh."
+  wrong:
+    - "Đó là `EXPLAIN` không có `ANALYZE`. Thêm `ANALYZE` thì câu lệnh được chạy thật để đo."
+    - "Có thời gian thực tế, nhưng không có rollback tự động nào. Dòng đã xoá là xoá thật."
+    - "`EXPLAIN ANALYZE` nhận cả INSERT, UPDATE, DELETE, và chạy thật chúng."
 ---
 
 ## Trả lời ngắn

@@ -15,6 +15,10 @@ quiz:
     - "26"
   answer: 1
   why: "/26 leaves 32 − 26 = 6 bits, so 2^6 = 64 addresses. AWS keeps 5 per subnet (the first 4 and the last), leaving 59. 62 is the usual network answer, minus only the network and broadcast addresses."
+  wrong:
+    - "64 is the total number of addresses in a /26, before removing the 5 that AWS reserves in every subnet."
+    - "Subtracting 2 (network and broadcast) is the rule for ordinary networks. AWS reserves 5 addresses per subnet."
+    - "26 is the number of fixed prefix bits, not an IP count. The address count is 2^(32 − 26) = 64 before subtracting."
 ---
 
 ## Short answer

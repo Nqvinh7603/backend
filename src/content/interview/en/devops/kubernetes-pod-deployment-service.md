@@ -17,6 +17,10 @@ quiz:
     - "Through the ReplicaSet, because it tracks running pods and balances load"
   answer: 1
   why: "A Service gives a stable DNS name and ClusterIP, selects pods by label, and only sends to ready pods. Deployments and ReplicaSets only keep the right number of pods at the right version; they do not receive traffic."
+  wrong:
+    - "Pod IPs change whenever a pod is replaced, not just on deploys, so the config file is always behind."
+    - "A Deployment has no IP at all. It only keeps the right number of pods at the right version."
+    - "A ReplicaSet only keeps the pod count; it has no address and balances nothing."
 ---
 
 ## Short answer

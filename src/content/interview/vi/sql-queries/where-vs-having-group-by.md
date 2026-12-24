@@ -16,6 +16,10 @@ quiz:
     - "`... WHERE customer_id > 5 GROUP BY customer_id`"
   answer: 1
   why: "`WHERE` lọc từng dòng trước khi gom nhóm nên không dùng được hàm gộp; điều kiện trên `COUNT` phải đặt ở `HAVING`, sau `GROUP BY`."
+  wrong:
+    - "`WHERE` lọc từng dòng trước khi gom nhóm, lúc đó chưa có `COUNT`, nên database báo lỗi."
+    - "Sai cú pháp: `WHERE` phải đứng trước `GROUP BY`, và dù đặt ở đâu nó cũng không nhận hàm gộp."
+    - "Câu này chạy được nhưng lọc theo giá trị `customer_id` lớn hơn 5, không liên quan tới số đơn."
 ---
 
 ## Trả lời ngắn

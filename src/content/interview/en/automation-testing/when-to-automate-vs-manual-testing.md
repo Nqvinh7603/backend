@@ -16,6 +16,10 @@ quiz:
     - "A script run only once during a data migration"
   answer: 0
   why: "Automation pays off when a case runs many times, is stable and has a clear pass/fail. A changing UI breaks tests constantly; aesthetics need humans; for a one-off task, writing a script costs more than doing it by hand."
+  wrong:
+    - "With the design changing weekly the tests break weekly, and upkeep costs more than it saves."
+    - "Looking good is a subjective call; there is no clear pass or fail for a machine to check."
+    - "A single run leaves no repeat runs to pay back the cost of writing the script."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Unregister all listeners after the first failure"
   answer: 2
   why: "Isolate each listener's failure so one broken listener does not block the others. Calling callbacks while holding a lock is its own trap (deadlocks); iterating over a copy of the list is the right fix."
+  wrong:
+    - "If the publisher stops, the three listeners after it never get the event, though they have nothing to do with the error."
+    - "A lock does nothing about the exception, and calling callbacks while holding it invites deadlock. Iterating over a copy is enough."
+    - "One listener failing once is no reason to cut the other four off from every later event."
 ---
 
 ## Short answer

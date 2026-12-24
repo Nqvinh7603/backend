@@ -16,6 +16,10 @@ quiz:
     - "Backend phải tự kiểm role và trả 403"
   answer: 3
   why: "Ẩn nút chỉ là trải nghiệm, ai cũng gọi thẳng API được. Server biết user là ai (token hợp lệ) nhưng thiếu quyền, nên phải tự chặn và trả 403; 401 dành cho request chưa xác thực."
+  wrong:
+    - "curl không đi qua frontend, nên nút có ẩn hay không cũng chẳng chặn được request nào."
+    - "User có gửi token hợp lệ của mình nên đã xác thực rồi. Thiếu quyền là 403."
+    - "Đó chính là lỗ hổng chứ không phải cách làm đúng: backend tin giao diện thì user nào cũng xoá được."
 ---
 
 ## Trả lời ngắn

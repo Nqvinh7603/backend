@@ -16,6 +16,10 @@ quiz:
     - "Commit file jar vào repo để job sau checkout"
   answer: 1
   why: "Artifact là kết quả của job, chắc chắn được chuyền sang job sau. Cache chỉ để chạy nhanh hơn và có thể trống (runner khác, cache bị xoá), nên không dùng để truyền file."
+  wrong:
+    - "Cache không bảo đảm có mặt: gặp runner khác hoặc cache bị xoá là job `deploy` không thấy jar."
+    - "Mỗi job chạy trong môi trường mới, có thể trên runner khác, nên file của job trước không tự có."
+    - "Jar là sản phẩm build: commit vào repo làm repo phình, dễ lệch với code, và pipeline phải có quyền push."
 ---
 
 ## Trả lời ngắn

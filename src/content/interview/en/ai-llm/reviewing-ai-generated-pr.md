@@ -16,6 +16,10 @@ quiz:
     - "Have another agent review it and sign off instead of a human"
   answer: 2
   why: "Machines run the checks first (tests, ArchUnit, secret scan, migration lint), a PR mixing renames and logic gets split, then a human reads money, permission, PII and migration code line by line. AI can do a first pass, but a human signs off on high-risk areas."
+  wrong:
+    - "Spreading attention evenly over 1,400 lines leaves you tired at the risky parts; machines check renames faster and better."
+    - "Green tests only prove what the tests check. A bug in money, permissions or a migration is costly to fix after release."
+    - "An AI can do the first pass, but a human must still sign off on money, permissions, PII and migrations."
 ---
 
 ## Short answer

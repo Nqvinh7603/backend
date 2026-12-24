@@ -16,6 +16,10 @@ quiz:
     - "Estimate QPS right away from Twitter's real user count"
   answer: 2
   why: "With a vague prompt, scope and NFRs drive the whole design; drawing boxes or picking a DB first solves the wrong problem. Estimates only mean something once scale is agreed with the interviewer."
+  wrong:
+    - "Without scope and scale a full diagram likely solves the wrong problem, and nobody knows which boxes are needed."
+    - "The DB and schema depend on features and NFRs. Before those are pinned, picking a DB is a guess."
+    - "The scale is something to agree with the interviewer, who may want only 10 million users. Estimation comes after asking."
 ---
 
 ## Short answer

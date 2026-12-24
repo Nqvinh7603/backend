@@ -17,6 +17,10 @@ quiz:
     - "Move state back to local disk to avoid contention"
   answer: 2
   why: "`use_lockfile` writes a `.tflock` object in S3 with a conditional write; DynamoDB locking is deprecated. Removing the DynamoDB line without the lockfile means no lock at all; versioning helps recovery but never stops two applies."
+  wrong:
+    - "Dropping `dynamodb_table` without turning on `use_lockfile` leaves the S3 backend with no lock at all."
+    - "Versioning lets you recover an older state after damage; it does not stop two `apply` runs writing at once."
+    - "Local state means one copy per person and nobody sees the others' changes, which is what remote state exists to prevent."
 ---
 
 ## Short answer

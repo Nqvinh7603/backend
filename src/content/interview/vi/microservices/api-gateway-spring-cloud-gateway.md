@@ -16,6 +16,10 @@ quiz:
     - "Bật CORS làm mọi request phải chờ preflight xong"
   answer: 0
   why: "Bản WebFlux chạy trên vài thread event loop của Netty; một lời gọi chặn giữ thread đó và mọi route trên nó cùng đứng. Gateway này không chạy trên Tomcat nên tăng thread pool không liên quan."
+  wrong:
+    - "Bản WebFlux chạy trên Netty với vài thread event loop, không có thread pool Tomcat nào ở đây."
+    - "So khớp predicate tốn CPU, nên nếu chậm vì nó thì CPU phải cao. Ở đây CPU thấp mà mọi thứ đứng yên."
+    - "Preflight là request `OPTIONS` riêng do trình duyệt gửi cho lời gọi cross-origin. Nó không làm đứng các route khác."
 ---
 
 ## Trả lời ngắn

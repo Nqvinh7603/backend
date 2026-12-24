@@ -17,6 +17,10 @@ quiz:
     - "20 immediately, but only in pods started afterwards"
   answer: 1
   why: "Environment variables are read only when the container starts. Volumes update on their own (about a minute late); for new env values you must roll the pods."
+  wrong:
+    - "The kubelet only syncs ConfigMaps mounted as volumes; env values are loaded once when the container starts."
+    - "Kubernetes does not restart pods when a ConfigMap changes; you run `kubectl rollout restart` yourself."
+    - "True for pods created later, but the question is about running pods, and those keep 10."
 ---
 
 ## Short answer

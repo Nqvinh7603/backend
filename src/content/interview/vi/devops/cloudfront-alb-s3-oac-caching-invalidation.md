@@ -17,6 +17,10 @@ quiz:
     - "Giảm TTL của `app.js` xuống 0"
   answer: 1
   why: "Invalidation cần thời gian lan ra mọi edge, và browser vẫn giữ bản cũ. Tên theo hash làm mỗi bản là một URL mới nên không bao giờ trộn; chỉ `index.html` cần TTL ngắn. Tắt cache thì mất lợi ích CDN."
+  wrong:
+    - "Vẫn cùng cơ chế: các edge cập nhật không cùng lúc, và trình duyệt giữ bản cũ mà invalidation không với tới."
+    - "Hết trộn bản, nhưng mọi request đều về origin: chậm hơn, tốn hơn, coi như bỏ CDN."
+    - "Trang đang mở với `index.html` cũ vẫn tải `app.js` mới giữa lúc deploy, và mọi lần tải đều phải hỏi lại origin."
 ---
 
 ## Trả lời ngắn

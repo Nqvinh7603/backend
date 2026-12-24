@@ -16,6 +16,10 @@ quiz:
     - "Measure the flakiest and slowest tests, quarantine them, move logic checks to the API"
   answer: 3
   why: "A suite nobody trusts is worthless. Measure to find which tests cause noise, quarantine and fix them, and push logic checks down to the API for speed and stability. Retries and more machines only hide the problem and cost more."
+  wrong:
+    - "Retries turn flaky tests green and make the suite even slower. Real intermittent bugs get hidden too."
+    - "More machines make it faster, but it still fails 5%, so the result is trusted no more than before."
+    - "Adding tests to a noisy suite only makes it slower and redder. Trust has to come back first."
 ---
 
 ## Short answer

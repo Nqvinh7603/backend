@@ -16,6 +16,10 @@ quiz:
     - "Wrap the assertion in a retry to ignore flaky results"
   answer: 2
   why: "Injecting a `Clock` makes the code read time from a source the test controls, so the result is always the same. Depending on the run date or retrying only hides a non-deterministic test."
+  wrong:
+    - "The test still depends on the real date: on a dev machine or another day it gives a different result."
+    - "Coupon expiry is measured in days, so waiting is not possible, and the code still reads the real clock."
+    - "A retry on the same day gives the same result; it only hides that the test depends on the run date."
 ---
 
 ## Short answer

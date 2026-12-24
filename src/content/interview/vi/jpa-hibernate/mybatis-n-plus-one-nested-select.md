@@ -16,6 +16,10 @@ quiz:
     - "Đổi sang `resultType` để MyBatis tự gom role vào user"
   answer: 0
   why: "Nested select là N+1, còn `LIMIT` trên câu JOIN cắt theo dòng con chứ không theo user. Hai câu với `IN` vừa phân trang đúng vừa chỉ tốn hai query."
+  wrong:
+    - "Nested select chạy thêm một câu lấy role cho mỗi user: trang 20 user thành 21 câu, đúng kiểu N+1."
+    - "`LIMIT` trên câu JOIN đếm theo dòng user-role, nên user nhiều role chiếm nhiều dòng và trang bị thiếu user."
+    - "`resultType` chỉ map mỗi dòng thành một object phẳng; gom dòng con vào list cần `resultMap` với `<collection>`."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Yes: after partitioning, each partition gets its own primary"
   answer: 0
   why: "All writes still go through one primary no matter how many replicas, and partitioning splits a table on the same server. Scaling writes means reducing writes or sharding across machines."
+  wrong:
+    - "Replicas only replay the primary's log and serve reads; every write still goes through the one primary."
+    - "Partitioning splits a table on the same server. Spreading data across servers is sharding."
+    - "All partitions still belong to one instance, sharing its CPU, disk and write log; no partition gets its own primary."
 ---
 
 ## Short answer

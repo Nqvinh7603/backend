@@ -16,6 +16,10 @@ quiz:
     - "Kubernetes xoá mọi file trong container ngay khi container bị restart"
   answer: 2
   why: "OOMKilled là cgroup của kernel giết process khi RSS vượt limit; JVM không ném OutOfMemoryError nên cờ dump không chạy. Heap dump tự động chỉ có khi heap Java hết trước."
+  wrong:
+    - "`HeapDumpPath` trỏ đâu cũng được miễn ghi được; không đặt thì JVM ghi vào thư mục làm việc."
+    - "Với cờ này JVM tự dump khi có `OutOfMemoryError`, không cần `jcmd` hay công cụ JDK nào."
+    - "Layer ghi của container đúng là mất khi restart, nhưng ở đây JVM còn chưa kịp tạo file dump nào."
 ---
 
 ## Trả lời ngắn

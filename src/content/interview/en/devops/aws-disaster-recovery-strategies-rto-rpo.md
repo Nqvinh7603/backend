@@ -17,6 +17,10 @@ quiz:
     - "Multi-AZ inside one region is enough"
   answer: 1
   why: "A 1-minute RPO needs continuous replication; daily snapshots miss it. A 30-minute RTO leaves time to build the app with IaC in the second region, so you needn't pay for a second running copy. Multi-AZ doesn't survive a region loss."
+  wrong:
+    - "Daily snapshots can lose up to 24 hours of data, far from a 1-minute RPO; a restore also rarely fits in 30 minutes."
+    - "It meets both RTO and RPO, but you pay for two full regions, overkill for a 30-minute target on a moderate budget."
+    - "Multi-AZ survives the loss of one AZ. When the region goes, all its AZs go with it."
 ---
 
 ## Short answer

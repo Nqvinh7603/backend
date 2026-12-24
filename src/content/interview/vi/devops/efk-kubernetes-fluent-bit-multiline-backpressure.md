@@ -16,6 +16,10 @@ quiz:
     - "Elasticsearch từ chối kết nối nên log dồn lại trong app"
   answer: 2
   why: "Chạm Mem_Buf_Limit thì input tail tạm dừng. Kubelet xoay file log container (mặc định 10MB) nên phần chưa đọc có thể mất. Dùng `storage.type filesystem` để đệm ra đĩa."
+  wrong:
+    - "Fluent Bit chỉ ghi tới output đã cấu hình, không tự đổi sang hệ thống khác khi đích chậm."
+    - "Kubelet xoay vòng file log theo kích thước và chỉ giữ vài file; file cũ bị xoá."
+    - "App chỉ ghi ra stdout và không biết Elasticsearch tồn tại. Log nằm ở file trên node, nghẽn là ở Fluent Bit."
 ---
 
 ## Trả lời ngắn

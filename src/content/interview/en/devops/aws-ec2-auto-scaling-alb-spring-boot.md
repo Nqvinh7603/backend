@@ -16,6 +16,10 @@ quiz:
     - "The health check grace period is shorter than the JVM startup time"
   answer: 3
   why: "A JVM needs time to start. With a short grace period the health check runs before the app is ready, the instance is judged broken and killed. Raise the grace period or point the check at `/actuator/health`."
+  wrong:
+    - "An ALB only sees HTTP; it does not care which framework serves it."
+    - "Health checks go from the ALB to the instance port. Port 443 is the client-to-ALB side and plays no part."
+    - "Spare RAM never fails a health check; too little RAM is what causes trouble."
 ---
 
 ## Short answer

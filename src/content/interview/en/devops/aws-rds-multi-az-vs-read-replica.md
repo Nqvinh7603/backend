@@ -16,6 +16,10 @@ quiz:
     - "A bigger instance type for the primary"
   answer: 1
   why: "Multi-AZ writes synchronously to a standby in another AZ and fails over by switching the DNS endpoint. A read replica is asynchronous, so it lags and does not replace the primary by itself."
+  wrong:
+    - "A read replica is asynchronous, so it can lag, and it replaces the primary only after a manual promote."
+    - "A manual restore takes long, is not automatic, and loses everything written after the snapshot."
+    - "A bigger machine is still one machine: when its hardware fails, there is nothing to switch to."
 ---
 
 ## Short answer

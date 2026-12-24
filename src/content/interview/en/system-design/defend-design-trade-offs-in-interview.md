@@ -17,6 +17,10 @@ quiz:
     - "Swap the cache for a newer technology to avoid the question"
   answer: 2
   why: "Naming the weakness yourself as choose X because Y, accept Z, switch to V if W shows you weighed it. Hiding it and then getting caught looks like you never thought of it."
+  wrong:
+    - "Bringing it up only when asked looks like you had not thought of it, which costs far more than raising it yourself."
+    - "Every design has trade-offs. Claiming no weakness signals that you have not analysed it."
+    - "A newer technology has its own trade-offs, and you will be asked why you switched. Dodging the question convinces no one."
 ---
 
 ## Short answer

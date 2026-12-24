@@ -16,6 +16,10 @@ quiz:
     - "Mất zero-copy `sendfile`, vì dữ liệu phải mã hoá trước khi gửi"
   answer: 3
   why: "Zero-copy đẩy thẳng từ page cache ra socket; với TLS dữ liệu phải được đọc lên để mã hoá nên mất tác dụng. Ghi tuần tự, page cache và nén batch không đổi."
+  wrong:
+    - "Page cache vẫn hoạt động như cũ. TLS chỉ thêm bước mã hoá sau khi dữ liệu được đọc lên từ cache."
+    - "TLS chỉ tác động lên dữ liệu trên đường truyền. Log trên đĩa vẫn được ghi nối đuôi."
+    - "Nén do producer làm trên batch và vẫn giữ nguyên. TLS mã hoá phần đã nén khi truyền đi."
 ---
 
 ## Trả lời ngắn

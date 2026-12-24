@@ -16,6 +16,10 @@ quiz:
     - "Startup probe chưa xong nên liveness không chạy"
   answer: 1
   why: "Exit 143 là bị SIGTERM do liveness fail, không phải OOM (137). Context deadline exceeded nghĩa là probe không trả lời kịp: thread Tomcat bận hết, hoặc probe gọi cả DB đang chậm."
+  wrong:
+    - "OOMKilled cho exit code 137 kèm lý do `OOMKilled`; ở đây là 143, tức SIGTERM từ kubelet."
+    - "Pull lại image chỉ làm restart lâu hơn, không làm liveness probe quá hạn."
+    - "Startup probe chưa xong thì liveness chưa chạy, mà ở đây chính liveness đang chạy và báo fail."
 ---
 
 ## Trả lời ngắn

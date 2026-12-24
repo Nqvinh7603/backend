@@ -16,6 +16,10 @@ quiz:
     - "Set, since each player appears only once"
   answer: 1
   why: "A sorted set is a skiplist + hashtable, so score updates and rank lookups are both O(log N) on the server. Hashes and Sets have no order, and a List must re-sort the whole list."
+  wrong:
+    - "Re-sorting 10 million elements on every score change is far too costly, and a List has no rank-by-player command."
+    - "A Hash reads one player's score fast but has no order. Getting a rank means pulling everything and sorting."
+    - "True, a Set keeps members unique, but it stores no score and has no order to rank by."
 ---
 
 ## Short answer

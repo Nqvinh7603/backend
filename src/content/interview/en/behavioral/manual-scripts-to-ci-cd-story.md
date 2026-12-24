@@ -17,6 +17,10 @@ quiz:
     - "Keep the laptop script and only add a Slack notification after deploys"
   answer: 2
   why: "Going step by step, starting with a low-risk environment and keeping a way back, shows the benefit without blocking work. A big-bang switch or a deploy freeze both raise the risk."
+  wrong:
+    - "Changing infrastructure and deploy method at once means you cannot tell what broke, and there is no way back."
+    - "Two weeks without deploys blocks even urgent fixes, and the team sees only the cost and no benefit yet."
+    - "Deploys still depend on one laptop and one person. A Slack notification is not CI/CD."
 ---
 
 ## Short answer

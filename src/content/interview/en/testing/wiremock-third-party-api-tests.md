@@ -16,6 +16,10 @@ quiz:
     - "A WireMock stub returning 200 after `withFixedDelay(3000)`, asserting the client reports a timeout"
   answer: 3
   why: "Only a real HTTP server exercises the client's timeout settings, serialization and error mapping. A mocked interface skips exactly that; a real sandbox is slow, unreliable and can't produce failures on demand."
+  wrong:
+    - "The mock replaces the client itself, so the real 2-second timeout setting and error mapping never run."
+    - "A real sandbox will not be 3 seconds slow on demand, and it ties CI to the network and an outside service."
+    - "A manual step is not repeatable and does not run in CI; a cut cable also differs from a slow server."
 ---
 
 ## Short answer

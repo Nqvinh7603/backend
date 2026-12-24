@@ -16,6 +16,10 @@ quiz:
     - "Chỉ thu được nếu một trong hai là `WeakReference`"
   answer: 1
   why: "Java không đếm tham chiếu mà đi từ GC roots; cái gì không tới được là rác, kể cả khi chúng trỏ vòng lẫn nhau. Reference counting mới bị kẹt với vòng tham chiếu."
+  wrong:
+    - "Java không đếm tham chiếu; object trỏ vòng lẫn nhau mà không tới được từ GC roots vẫn là rác."
+    - "GC tự chạy khi JVM cần bộ nhớ; `System.gc()` chỉ là gợi ý, không phải điều kiện để thu."
+    - "`WeakReference` chỉ cần khi object vẫn còn tới được từ roots; ở đây không còn đường nào nên thu được luôn."
 ---
 
 ## Trả lời ngắn

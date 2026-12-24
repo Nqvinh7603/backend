@@ -17,6 +17,10 @@ quiz:
     - "Post a reversing transaction, then post the correct one"
   answer: 3
   why: "Entries are append-only to keep the audit trail; mistakes are fixed with a reversing transaction. Editing or deleting in place erases history and can break the sum-to-zero invariant."
+  wrong:
+    - "Entries are append-only. An in-place `UPDATE` erases the trace of the old figure that auditors need."
+    - "Deleting an entry loses history, and the transaction left with one side no longer sums to zero."
+    - "The balance must derive from the entries. Editing `balance` alone makes it disagree with their sum, so reconciliation fails."
 ---
 
 ## Short answer

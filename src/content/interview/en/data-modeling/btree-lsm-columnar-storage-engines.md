@@ -16,6 +16,10 @@ quiz:
     - "LSM-tree, and it reads by key faster than a B-tree because it needs no compaction"
   answer: 1
   why: "LSM buffers writes in memory and flushes them sequentially, ideal for heavy writes; the cost is reads checking several files plus compaction. B-trees do random I/O on writes, columnar is slow at row updates."
+  wrong:
+    - "In-place updates mean each write must find its page and do random I/O, which is slow under very heavy writes."
+    - "Columnar suits analytical scans; a single-row insert has to touch every separately stored column, so it is slow."
+    - "An LSM-tree does need compaction, and a key read may check several files, so it usually costs more than a B-tree."
 ---
 
 ## Short answer

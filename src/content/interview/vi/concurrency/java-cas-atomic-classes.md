@@ -16,6 +16,10 @@ quiz:
     - "Ném `ConcurrentModificationException` khi hai thread cùng ghi"
   answer: 1
   why: "`volatile` chỉ cho visibility; `count++` vẫn là đọc–cộng–ghi nên hai thread có thể làm mất lần tăng. Class Atomic dùng vòng CAS để cả bước đọc–sửa–ghi là nguyên tử."
+  wrong:
+    - "Thấy giá trị mới nhất chưa đủ: hai thread cùng đọc 5 thì cùng ghi 6, mất một lần tăng."
+    - "`count++` trên field là ba bước đọc, cộng, ghi. Thread khác chen vào giữa các bước được."
+    - "Exception đó đến từ việc sửa collection lúc đang duyệt. Ghi đè field thì mất lần tăng trong im lặng, không ném gì."
 ---
 
 ## Trả lời ngắn

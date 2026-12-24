@@ -16,6 +16,10 @@ quiz:
     - "Conditional UPDATE only moves forward; stale events cannot revert it"
   answer: 3
   why: "Webhooks can arrive out of order, so the state machine only moves forward via a conditional UPDATE; for a mismatched event, ask the provider. Returning 500 does not fix the order, it only causes pointless resends."
+  wrong:
+    - "Arrival order is not the order things happened. Applying it shows a refunded order as paid again."
+    - "The provider just resends that same event; it does not reorder anything. A 500 only causes pointless redeliveries."
+    - "Refunded is the latest state and already correct; nothing needs deleting. Just stop the older event from moving it back."
 ---
 
 ## Short answer

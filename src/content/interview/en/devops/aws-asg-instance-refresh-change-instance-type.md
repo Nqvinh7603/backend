@@ -16,6 +16,10 @@ quiz:
     - "The ASG ignores the values and uses the 90% default"
   answer: 0
   why: "When max is set explicitly and min and max can't both be honoured, the ASG launches one new instance before terminating an old one, briefly exceeding desired capacity. Omitting max is different: it terminates and launches at the same time. Set max to 110–200 to replace several instances per step."
+  wrong:
+    - "The ASG does not stall: when both bounds cannot hold, it keeps capacity healthy and briefly exceeds desired to launch a replacement."
+    - "A 100% minimum means healthy capacity may never drop, so all 4 cannot be replaced at once."
+    - "Explicit values are always honoured; defaults apply only when you leave them empty."
 ---
 
 ## Short answer

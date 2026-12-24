@@ -16,6 +16,10 @@ quiz:
     - "Số giờ bạn làm thêm để kịp xong"
   answer: 0
   why: "Result có số cho thấy vấn đề được giải thật và bạn biết đo. Cảm nhận, thư viện hay giờ làm thêm không chứng minh vấn đề đã hết."
+  wrong:
+    - "Cảm nhận không kiểm chứng được. Người phỏng vấn sẽ hỏi ổn hơn bao nhiêu và bạn không có số để đáp."
+    - "Thư viện là phương tiện, thuộc phần Action. Nó không cho biết vấn đề đã được giải hay chưa."
+    - "Giờ làm thêm đo công sức, không đo kết quả. Nó còn gợi ý bạn ước lượng hoặc lên kế hoạch chưa tốt."
 ---
 
 ## Trả lời ngắn

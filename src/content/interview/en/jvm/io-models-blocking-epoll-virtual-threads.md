@@ -16,6 +16,10 @@ quiz:
     - "`select` only works for files, not for sockets"
   answer: 2
   why: "`select` costs O(n) in the number of fds on every call (and caps at 1024); `epoll_ctl` registers once and `epoll_wait` returns only ready fds. It does not make a single request faster."
+  wrong:
+    - "`epoll` does the opposite: one thread watches thousands of connections, with no thread per connection."
+    - "`epoll` only reports which fds are ready; the data is still read with `read()` at the same speed."
+    - "`select` has always worked with sockets; its weakness is scanning every fd per call and the 1024-fd limit."
 ---
 
 ## Short answer

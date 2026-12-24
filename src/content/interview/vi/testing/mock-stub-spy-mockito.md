@@ -16,6 +16,10 @@ quiz:
     - "`when` gọi `get(0)` thật; dùng `doReturn(item).when(list).get(0)`"
   answer: 3
   why: "Spy gọi code thật mặc định, nên `when(list.get(0))` chạy `get` thật trước khi kịp stub. `doReturn(...).when(...)` đăng ký stub mà không gọi method thật."
+  wrong:
+    - "Spy vẫn stub được, chỉ cần dùng cú pháp `doReturn(...).when(spy)` để không chạy method thật."
+    - "Extension đó chỉ khởi tạo các field `@Mock`, `@Spy`. `spy(...)` gọi trực tiếp thì stub được ngay, không cần nó."
+    - "Với `doReturn`, `get(0)` thật không chạy nên list rỗng vẫn stub được index 0."
 ---
 
 ## Trả lời ngắn

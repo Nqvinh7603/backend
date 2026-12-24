@@ -16,6 +16,10 @@ quiz:
     - "The app fails to start because Boot forbids exposing every endpoint"
   answer: 2
   why: "A heap dump holds passwords and tokens that are in memory, and `loggers` is a writable endpoint. Boot 3 masks `env` values and 3.5 locks `heapdump` by default, but older versions or a re-enabled setting leak everything. That is why only `health` is exposed over HTTP by default."
+  wrong:
+    - "Endpoints only compute when called, so the CPU cost is negligible. The loss is internal data leaking out."
+    - "Actuator has write endpoints: a POST to `loggers` changes log levels, and `shutdown` stops the app if enabled."
+    - "Boot does not forbid it: `include=*` is valid and the app starts normally, which is exactly the danger."
 ---
 
 ## Short answer

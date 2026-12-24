@@ -16,6 +16,10 @@ quiz:
     - "Metric → trace → log, nối với nhau bằng traceId"
   answer: 3
   why: "Metric cho biết có vấn đề không, lớn cỡ nào, từ khi nào; trace chỉ ra span nào mất 5 giây; log theo traceId cho chi tiết. Grep log trước thì chìm trong dữ liệu mà không biết tìm gì."
+  wrong:
+    - "Grep log cả hệ thống khi chưa biết tìm gì, ở service nào, lúc nào thì chỉ chìm trong dữ liệu."
+    - "Lỗi chỉ thỉnh thoảng xảy ra nên trace ngẫu nhiên gần như chắc là request bình thường. Metric mới chỉ ra lúc nào chậm."
+    - "Log cho chi tiết từng sự kiện, nhưng không cho thấy chậm thường xuyên cỡ nào hay span nào ngốn 5 giây."
 ---
 
 ## Trả lời ngắn

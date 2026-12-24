@@ -16,6 +16,10 @@ quiz:
     - "The event waits in the buffer until the DB commits"
   answer: 0
   why: "The DB and Kafka share no transaction, so a sent event is not recalled when the DB rolls back. An outbox writes the event to a table in the same transaction as the order and publishes later, so the two cannot diverge."
+  wrong:
+    - "Kafka knows nothing about the DB transaction. A record already sent cannot be recalled."
+    - "By default `@Transactional` manages the DB transaction only. `kafkaTemplate.send()` runs outside it."
+    - "The producer buffer is flushed by a background thread within milliseconds; it does not wait for the DB commit."
 ---
 
 ## Short answer

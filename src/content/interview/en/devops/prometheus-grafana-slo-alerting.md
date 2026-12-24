@@ -17,6 +17,10 @@ quiz:
     - "Alert on the SLO: error rate and latency users actually see"
   answer: 3
   why: "Alerts should follow symptoms users feel (errors, slowness) against the SLO. High CPU with no customer impact belongs on a dashboard, not in a page."
+  wrong:
+    - "Still a resource alert: 95% CPU can be harmless, while customer errors at low CPU page nobody."
+    - "A real incident at night would go unseen until morning; a noisy alert should be fixed, not muted."
+    - "More resource alerts add the same kind of noise and still do not say whether customers are affected."
 ---
 
 ## Short answer

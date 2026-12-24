@@ -16,6 +16,10 @@ quiz:
     - "Base62 the counter and reverse the string"
   answer: 0
   why: "A permutation is a bijection on a fixed domain, so different numbers always give different codes, and without the key they cannot be predicted. A truncated hash can collide, and a reversed string is still guessable."
+  wrong:
+    - "The collision chance is small but not zero, and it grows fast with codes issued (birthday paradox). You still must check."
+    - "Truncating a hash to 7 characters lets two different counters give the same code, so uniqueness is lost."
+    - "Reversing keeps codes unique, but anyone seeing a few consecutive codes spots the pattern and guesses the next."
 ---
 
 ## Short answer

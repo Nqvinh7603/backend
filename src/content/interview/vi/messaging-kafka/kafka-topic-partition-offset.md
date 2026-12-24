@@ -16,6 +16,10 @@ quiz:
     - "Chỉ những message `billing` chưa commit"
   answer: 2
   why: "Kafka không xoá khi đọc; mỗi group có offset riêng, nên group mới đọc lại được từ đầu những gì còn trong retention. Chỉ retention hoặc compaction mới xoá dữ liệu."
+  wrong:
+    - "Kafka không xoá message khi một group đọc xong. Dữ liệu chỉ mất theo retention hoặc compaction."
+    - "Đó là hành vi của `latest`. Với `earliest`, group chưa có offset sẽ bắt đầu từ đầu log."
+    - "Offset của `billing` chỉ thuộc về `billing`. `analytics` có offset riêng và không nhìn vào đó."
 ---
 
 ## Trả lời ngắn

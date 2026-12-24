@@ -16,6 +16,10 @@ quiz:
     - "Huỷ đăng ký mọi listener sau lỗi đầu tiên"
   answer: 2
   why: "Phải cô lập lỗi từng listener để một listener hỏng không chặn các phản ứng khác. Gọi callback khi giữ lock là bẫy riêng (dễ deadlock); duyệt trên bản copy của danh sách mới đúng."
+  wrong:
+    - "Publisher dừng thì ba listener phía sau không nhận được event, dù chúng không liên quan tới lỗi."
+    - "Lock không xử lý được exception, và gọi callback khi đang giữ lock dễ gây deadlock. Duyệt trên bản copy của danh sách là đủ."
+    - "Một listener lỗi một lần không phải lý do cắt cả bốn listener còn lại khỏi mọi event về sau."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Nothing changes until you run `terraform refresh`"
   answer: 1
   why: "`count` tracks resources by position. Removing the first item shifts every later item up one slot, so Terraform sees [0] and [1] change and [2] disappear. `for_each` tracks by key, so only user an is deleted."
+  wrong:
+    - "That is what `for_each` gives. With `count`, resources are tied to an index, so removing the first item shifts the whole list."
+    - "`count` can shrink freely. Terraform just plans to destroy the resource at the extra index."
+    - "`plan` compares config with state right away. `refresh` only syncs state with real infrastructure, unrelated to the list change."
 ---
 
 ## Short answer

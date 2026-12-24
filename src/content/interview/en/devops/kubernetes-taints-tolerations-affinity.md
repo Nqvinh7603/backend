@@ -16,6 +16,10 @@ quiz:
     - "Use pod anti-affinity on regular pods"
   answer: 2
   why: "A taint pushes away every pod without a toleration. A toleration only permits, it doesn't attract; add a nodeSelector or affinity so ML jobs actually land on GPU nodes."
+  wrong:
+    - "A nodeSelector only steers ML jobs to GPU nodes; it does not stop regular pods from being scheduled there."
+    - "Huge requests make regular pods hard to place anywhere and reserve resources for nothing; they can still land on GPU nodes."
+    - "Pod anti-affinity keeps pods away from other pods by label, not away from a kind of node."
 ---
 
 ## Short answer

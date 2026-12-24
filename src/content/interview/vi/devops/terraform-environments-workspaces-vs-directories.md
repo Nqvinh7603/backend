@@ -17,6 +17,10 @@ quiz:
     - "Workspace làm `plan` chậm gấp đôi"
   answer: 0
   why: "Workspace chỉ đổi tên state, cùng code và cùng quyền. Chọn nhầm workspace là đủ để apply vào prod. Thư mục riêng cùng role IAM riêng cho prod tách hẳn hai môi trường."
+  wrong:
+    - "Backend S3 hỗ trợ workspace bình thường."
+    - "Các workspace dùng chung một bucket, mỗi cái một key state riêng."
+    - "`plan` của workspace nào chỉ đọc state của workspace đó, không chậm thêm."
 ---
 
 ## Trả lời ngắn

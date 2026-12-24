@@ -16,6 +16,10 @@ quiz:
     - "Đọc hết wiki và tài liệu cũ rồi mới chạy app"
   answer: 2
   why: "Thứ tự có chủ đích: bức tranh lớn, chạy local, lần theo một request, rồi một bug nhỏ có test đi hết review, CI, deploy. \"Em đọc code\" từ đầu tới cuối là câu trả lời yếu, không có thứ tự hay kết quả."
+  wrong:
+    - "Codebase lớn không ai đọc hết nổi, và đọc mà không chạy thì không nhớ. Câu trả lời cũng không có kết quả nào."
+    - "Tính năng lớn khi chưa hiểu hệ thống dễ làm hỏng chỗ khác và kẹt lâu. Bug nhỏ cho vòng phản hồi nhanh hơn."
+    - "Tài liệu cũ thường lỗi thời so với code. Chạy app và lần theo một request cho thấy hệ thống thật."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Chỉ unit test mock model, vì output LLM không test được"
   answer: 2
   why: "Output tự do nên đo bằng tỉ lệ đạt trên tập vàng, và cổng so với bản đang chạy chứ không đòi 100%. Unit test mock model chỉ kiểm code quanh LLM, không kiểm hành vi của prompt."
+  wrong:
+    - "Mỗi lần gọi model viết một kiểu, nên bản tóm tắt đúng vẫn khác chuỗi mẫu và test đỏ oan."
+    - "Tập vàng luôn có vài case khó hoặc nhiễu; đòi 100% thì không bản nào merge được, kể cả bản tốt hơn."
+    - "Unit test mock model vẫn cần, nhưng chỉ kiểm code quanh LLM; prompt vừa sửa không hề được chạy."
 ---
 
 ## Trả lời ngắn

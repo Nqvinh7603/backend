@@ -16,6 +16,10 @@ quiz:
     - "Both give 11:00 the next day"
   answer: 1
   why: "`plusDays` is calendar-based, so it keeps the 10:00 wall-clock time. A `Duration` is 24 physical hours, and the clock jumps forward an hour that night, so it lands on 11:00."
+  wrong:
+    - "That night the clock jumps one hour ahead, so 24 real hours after 10:00 is 11:00, not 10:00."
+    - "It is the reverse: `plusDays` adds by calendar and keeps 10:00, while `Duration` adds real hours and gives 11:00."
+    - "`plusDays(1)` adds one calendar day and keeps the wall-clock time, so it is still 10:00."
 ---
 
 ## Short answer

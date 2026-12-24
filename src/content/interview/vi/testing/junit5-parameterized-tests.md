@@ -16,6 +16,10 @@ quiz:
     - "Một `@RepeatedTest(6)` đọc cặp theo số lần lặp"
   answer: 0
   why: "`@CsvSource` cho mỗi dòng thành một lần chạy riêng, báo lỗi đúng dòng sai. Vòng `for` dừng ở cặp sai đầu tiên và không nói rõ cặp nào; `@RepeatedTest` chỉ lặp cùng một đầu vào."
+  wrong:
+    - "Chạy được, nhưng là sáu bản chép cùng một đoạn code: đổi cách gọi hàm là phải sửa sáu chỗ."
+    - "Vòng `for` dừng ở cặp sai đầu tiên, các cặp sau không chạy và báo cáo chỉ có một test."
+    - "`@RepeatedTest` sinh ra để lặp cùng một test; lấy dữ liệu theo số lần lặp thì báo cáo không cho biết cặp nào sai."
 ---
 
 ## Trả lời ngắn

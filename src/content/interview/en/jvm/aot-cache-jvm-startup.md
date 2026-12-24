@@ -16,6 +16,10 @@ quiz:
     - "The JVM logs an error under `aot` and carries on without the cache"
   answer: 3
   why: "The cache is valid only for the same JDK build and classpath (jars only). On a mismatch the default (`AOTMode=auto`) drops the cache and runs normally, so nobody may notice. Use `-XX:AOTMode=on` to fail loudly."
+  wrong:
+    - "In a production run the JVM only reads the cache and never repairs it; you retrain with the right classpath."
+    - "Stopping at once is what `-XX:AOTMode=on` does; the default is `auto`, where the JVM carries on after a mismatch."
+    - "A mismatched cache is ignored entirely, so classes load once, the normal way."
 ---
 
 ## Short answer

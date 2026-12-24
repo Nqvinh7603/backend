@@ -16,6 +16,10 @@ quiz:
     - "CP: return an error rather than debit against a stale balance"
   answer: 3
   why: "Partitions will happen, so choose C or A per flow. A wrong wallet balance loses real money, so it is CP; a feed can be AP because seconds-old data does no harm."
+  wrong:
+    - "Two nodes accepting debits on a stale balance spend the same money twice; syncing later does not bring it back."
+    - "A partition is a network fault you cannot switch off. When it happens, CAP forces a choice between C and A."
+    - "A feed can be a few seconds stale; a wrong balance loses real money. Availability does not always win."
 ---
 
 ## Short answer

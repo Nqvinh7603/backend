@@ -16,6 +16,10 @@ quiz:
     - "`null`, vì khi ghi Hibernate chỉ đọc phía owning `item.order`"
   answer: 3
   why: "Hibernate bỏ qua inverse side khi ghi; chỉ `item.order` quyết định foreign key. Dùng helper method set cả hai phía."
+  wrong:
+    - "Hibernate không tự đồng bộ hai phía. Code phải tự gọi `item.setOrder(order)`, thường qua một helper method."
+    - "Thêm vào collection `mappedBy` hoàn toàn hợp lệ, không lỗi gì; chỉ là nó không quyết định foreign key."
+    - "UPDATE thêm chỉ xuất hiện khi collection là owning side (`@OneToMany` kèm `@JoinColumn`). Phía `mappedBy` bị bỏ qua khi ghi."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Tắt prompt caching vì cache làm tăng số token tính tiền"
   answer: 1
   why: "Tổng che mất chỗ phình; xem phân phối token vào mỗi request theo feature và prompt version mới lộ ra lịch sử nhét nguyên, RAG lấy quá nhiều đoạn hay agent lặp tool. Đổi model mù quáng không sửa nguyên nhân."
+  wrong:
+    - "Giá mỗi token giảm nhưng chỗ phình vẫn còn và chưa ai biết nó ở đâu; chất lượng thì có thể tụt."
+    - "Hoá đơn tính từ token bạn gửi. Chưa xem `usage` của chính mình thì chưa có cơ sở nói provider tính sai."
+    - "Token đọc từ cache được tính rẻ hơn token vào thường, nên tắt cache chỉ làm hoá đơn tăng thêm."
 ---
 
 ## Trả lời ngắn

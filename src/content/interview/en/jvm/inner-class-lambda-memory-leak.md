@@ -17,6 +17,10 @@ quiz:
     - "GC detects the reference cycle and collects both"
   answer: 0
   why: "A lambda holds what it captures, here `this`; once a long-lived static object holds it, the job never becomes unreachable. Fix it by unregistering; find it with a heap dump and the path to GC roots."
+  wrong:
+    - "This lambda captures `this`, and the static `EventBus` still points to the lambda, so GC cannot collect it."
+    - "A lambda that uses `this` or an instance field or method holds `this`; only a non-capturing lambda does not."
+    - "GC can handle reference cycles, but here the static `EventBus` is a GC root, so everything stays reachable."
 ---
 
 ## Short answer

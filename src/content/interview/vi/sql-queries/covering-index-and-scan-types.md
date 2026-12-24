@@ -16,6 +16,10 @@ quiz:
     - "`SELECT status FROM orders WHERE total > 100`"
   answer: 0
   why: "Index Only Scan cần index chứa đủ mọi cột câu lệnh dùng; ở đây `customer_id` và `status` đều có. `SELECT *` hay cột `total` buộc phải đọc bảng, nên phá covering."
+  wrong:
+    - "`SELECT *` cần mọi cột, mà index chỉ có `customer_id` và `status`, nên phải đọc thêm bảng."
+    - "`total` không nằm trong index, nên phải quay về bảng để lấy."
+    - "Index không có `total` để lọc, nên câu này không tìm theo index đó được, nói gì tới Index Only Scan."
 ---
 
 ## Trả lời ngắn

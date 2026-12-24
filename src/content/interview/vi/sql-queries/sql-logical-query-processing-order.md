@@ -16,6 +16,10 @@ quiz:
     - "`WHERE` chạy trước `SELECT`, nên lúc đó alias chưa tồn tại"
   answer: 3
   why: "Thứ tự logic là FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY; alias sinh ra ở bước SELECT nên `WHERE` chưa thấy, còn `ORDER BY` chạy sau nên thấy."
+  wrong:
+    - "Alias đặt cho biểu thức vẫn dùng được, bằng chứng là `ORDER BY total` trong chính câu này chạy tốt."
+    - "Ngược lại: `WHERE` chạy gần đầu, còn `ORDER BY` chạy cuối cùng, sau `SELECT`."
+    - "Theo thứ tự logic, `GROUP BY` và `HAVING` cũng chạy trước `SELECT`. Nơi chắc chắn thấy alias là `ORDER BY`."
 ---
 
 ## Trả lời ngắn

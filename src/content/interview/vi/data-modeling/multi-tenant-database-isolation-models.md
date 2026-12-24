@@ -17,6 +17,10 @@ quiz:
     - "Schema không đổi được nữa, nên phải chuyển sang database mỗi tenant ngay"
   answer: 2
   why: "Chung bảng nghĩa là mọi tenant chỉ cách nhau một điều kiện `WHERE`; quên một lần là lộ dữ liệu. FK không lọc gì cả, và `tenant_id` nên đứng đầu khoá chứ không phải cuối."
+  wrong:
+    - "Foreign key chỉ kiểm giá trị có tồn tại, không lọc dòng nào. Query thiếu `WHERE tenant_id` vẫn trả dữ liệu mọi tenant."
+    - "Noisy neighbor có thật nhưng nhẹ hơn lộ dữ liệu, và `tenant_id` nên đứng đầu khoá để lọc theo tenant dùng được index."
+    - "Chung bảng vẫn đổi schema bình thường, còn dễ hơn vì chỉ migrate một lần cho mọi tenant."
 ---
 
 ## Trả lời ngắn

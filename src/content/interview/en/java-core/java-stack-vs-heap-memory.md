@@ -16,6 +16,10 @@ quiz:
     - "`StackOverflowError`; turn the recursion into a loop"
   answer: 3
   why: "Each recursive call pushes a frame on the thread's stack; too deep gives `StackOverflowError`. `-Xmx` sizes the heap, not the stack; the real fix is a loop."
+  wrong:
+    - "Deep recursion fills the thread's stack, not the heap, so the error is `StackOverflowError` and `-Xmx` does not help."
+    - "The error is right, but `-Xmx` only sizes the heap; stack size is `-Xss`, and raising it just moves the limit."
+    - "It is the stack that runs out, not the heap, and GC cannot clear frames of calls still in progress."
 ---
 
 ## Short answer

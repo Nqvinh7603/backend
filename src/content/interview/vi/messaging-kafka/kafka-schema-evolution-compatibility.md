@@ -16,6 +16,10 @@ quiz:
     - "Phải tạo topic mới cho mỗi lần schema có thêm field"
   answer: 1
   why: "BACKWARD nghĩa là schema mới đọc được dữ liệu cũ: field mới cần default để điền cho message cũ. Consumer nâng trước đọc được cả message cũ lẫn mới."
+  wrong:
+    - "Registry từ chối schema này: field không có default thì schema mới không đọc được message cũ."
+    - "Avro bỏ qua được field thừa, nhưng field thiếu trong message cũ thì phải có default. Registry cũng chặn thay đổi không tương thích."
+    - "Thêm field có default là thay đổi tương thích, dùng tiếp topic cũ được. Topic mới chỉ cần khi thay đổi phá vỡ."
 ---
 
 ## Trả lời ngắn

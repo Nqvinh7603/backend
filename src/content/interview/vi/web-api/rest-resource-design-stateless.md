@@ -16,6 +16,10 @@ quiz:
     - "Chỉ tốn RAM, vì load balancer luôn gửi một user về cùng instance"
   answer: 1
   why: "Stateless nghĩa là mỗi request mang đủ thông tin và instance nào xử lý cũng được. Có database vẫn stateless vì trạng thái ở storage chung; cái vi phạm là session nằm trong heap một instance."
+  wrong:
+    - "Stateless không cấm database. Nó cấm giữ trạng thái của client trong bộ nhớ riêng của một instance."
+    - "Đặt tên URL là chuyện khác. URL đẹp đến đâu thì session trong heap vẫn mất khi request sang instance khác."
+    - "Chỉ khi bật sticky session, mà mặc định thì không. Bật rồi thì instance restart hay scale-in vẫn mất session."
 ---
 
 ## Trả lời ngắn

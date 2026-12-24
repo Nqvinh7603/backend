@@ -17,6 +17,10 @@ quiz:
     - "Máy ảo không chạy trên kernel nào nên không bị ảnh hưởng"
   answer: 1
   why: "Container chỉ là process trên host, cô lập bằng namespace và cgroup, nên lỗi kernel ảnh hưởng mọi container. Máy ảo chạy kernel riêng trên hypervisor nên cô lập mạnh hơn."
+  wrong:
+    - "Container không có kernel riêng; mọi syscall của nó đi thẳng vào kernel của host."
+    - "Container có namespace để che process của nhau. Điểm yếu là kernel dùng chung nằm bên dưới."
+    - "Máy ảo có kernel khách của riêng nó; lỗi ở kernel host còn phải vượt qua hypervisor mới tới."
 ---
 
 ## Trả lời ngắn

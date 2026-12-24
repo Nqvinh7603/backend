@@ -16,6 +16,10 @@ quiz:
     - "Add `id` at the end of the sort so the order is unique"
   answer: 3
   why: "Rows with the same `createdAt` have no fixed order, so each `OFFSET` query may order them differently. Ending the sort with a unique key makes the order stable across pages."
+  wrong:
+    - "`Slice` only drops the `COUNT` query; it still uses `LIMIT`/`OFFSET` over the same unstable order."
+    - "`max-page-size` only caps the page size a client may request; a page boundary can still fall inside rows sharing a `createdAt`."
+    - "Page numbering only changes how `OFFSET` is computed; the order among rows with equal `createdAt` is still not fixed."
 ---
 
 ## Short answer

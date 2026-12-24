@@ -16,6 +16,10 @@ quiz:
     - "`1`, và `finally` bị bỏ qua vì đã `return`"
   answer: 0
   why: "`finally` vẫn chạy khi `try` có `return`, và `return` trong `finally` thay giá trị trả về (còn nuốt cả exception). Vì vậy đừng `return`/`throw` trong `finally`."
+  wrong:
+    - "Giá trị `1` đã được tính, nhưng `finally` chạy trước khi method thoát và `return 2` thay nó."
+    - "Java cho phép `return` trong `finally`; cùng lắm `javac -Xlint` cảnh báo."
+    - "`return` trong `try` không bỏ qua được `finally`; `finally` vẫn chạy trước khi method trả về."
 ---
 
 ## Trả lời ngắn

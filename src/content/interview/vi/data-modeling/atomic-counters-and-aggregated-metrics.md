@@ -16,6 +16,10 @@ quiz:
     - "`views = 102`, vì transaction mặc định đã khoá dòng khi đọc"
   answer: 2
   why: "Đọc-sửa-ghi trong Java để hai request ghi đè nhau. Transaction mặc định không khoá dòng khi `SELECT`, nên phải cập nhật atomic trong DB hoặc dùng `@Version`."
+  wrong:
+    - "Cả hai đều tính từ 100 nên cùng ghi 101; lượt ghi sau đè lên lượt ghi trước."
+    - "Không có deadlock: `SELECT` thường không khoá dòng, hai `UPDATE` chạy lần lượt. Spring cũng không tự retry."
+    - "Transaction mặc định không khoá dòng khi đọc; muốn khoá phải viết `SELECT ... FOR UPDATE`."
 ---
 
 ## Trả lời ngắn

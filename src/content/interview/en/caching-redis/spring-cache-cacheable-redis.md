@@ -16,6 +16,10 @@ quiz:
     - "No, because self-invocation does not go through the proxy"
   answer: 3
   why: "`@Cacheable` works through an AOP proxy around the bean; `this.find` calls the real object and skips the proxy. `@EnableCaching` is needed but not enough: the call must come through another bean."
+  wrong:
+    - "The annotation does nothing by itself. A proxy must intercept the call, and `this.find` does not pass through it."
+    - "`@EnableCaching` only creates the proxy around the bean. A call through `this` stays inside the object, where the proxy cannot see it."
+    - "`final` does not help and makes it worse: a CGLIB proxy cannot override a `final` method, so caching never applies."
 ---
 
 ## Short answer

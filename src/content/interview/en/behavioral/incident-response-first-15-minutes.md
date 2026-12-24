@@ -16,6 +16,10 @@ quiz:
     - "Wait to see if it clears up before telling anyone"
   answer: 1
   why: "Restore service first, understand later: with a recent change and a safe rollback, roll back. Hunting the root cause first keeps users in the outage longer."
+  wrong:
+    - "Users keep hitting 5xx while you read logs. The deploy is the clear suspect, so roll back first."
+    - "A hotfix under pressure takes longer and can add new bugs, while rollback returns to a version known to work."
+    - "A deploy-caused error rarely clears by itself. Waiting silently prolongs the incident and keeps help away."
 ---
 
 ## Short answer

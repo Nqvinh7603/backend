@@ -16,6 +16,10 @@ quiz:
     - "Mark it paid and ignore the later IPN, since the result is already known"
   answer: 0
   why: "Return URL parameters pass through the browser, so they can be edited, and many users close the tab before coming back. The signed server-to-server IPN is the source of truth for updating the order."
+  wrong:
+    - "The return URL is called by the customer's browser, not the gateway. Anyone can type it with success parameters."
+    - "The amount in the URL also comes from the browser and can be edited. A matching amount proves no payment."
+    - "The IPN is the source of truth. Ignoring it means an order marked paid by a forged URL is never caught."
 ---
 
 ## Short answer

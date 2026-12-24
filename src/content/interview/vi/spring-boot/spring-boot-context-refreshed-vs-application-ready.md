@@ -16,6 +16,10 @@ quiz:
     - "`@PostConstruct` trên `@Configuration`, vì chạy trước auto-configuration"
   answer: 1
   why: "`ApplicationReadyEvent` bắn cuối cùng, sau web server và các runner. Ở `ContextRefreshedEvent` port đã mở nhưng chưa runner nào chạy, và nó có thể bắn lại khi có context con."
+  wrong:
+    - "Bean đã sẵn sàng thật, nhưng lúc đó chưa runner nào chạy, và event này có thể bắn nhiều lần khi có context con."
+    - "Nó được gọi cho từng bean trong lúc tạo bean, tức nhiều lần và trước khi web server lẫn runner chạy."
+    - "`@PostConstruct` chạy lúc bean đó vừa được tạo, giữa quá trình refresh, khi Tomcat chưa lắng nghe và chưa runner nào chạy."
 ---
 
 ## Trả lời ngắn

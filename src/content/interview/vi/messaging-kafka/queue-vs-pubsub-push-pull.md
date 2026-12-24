@@ -16,6 +16,10 @@ quiz:
     - "Gửi event ba lần, mỗi lần với một key khác"
   answer: 2
   why: "Kafka là queue trong một group và pub/sub giữa các group: mỗi group nhận đủ mọi event. Chung một group thì ba service chia nhau partition, mỗi event chỉ tới một service."
+  wrong:
+    - "Chung một group thì ba service chia nhau partition, mỗi event chỉ tới một trong ba."
+    - "Mỗi partition chứa một phần event khác nhau. Mỗi service đọc một partition thì chỉ thấy khoảng một phần ba."
+    - "Key chỉ quyết định record vào partition nào, không quyết định ai đọc. Gửi ba lần chỉ tạo ra ba bản trùng."
 ---
 
 ## Trả lời ngắn

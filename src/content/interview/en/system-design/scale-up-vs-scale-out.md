@@ -16,6 +16,10 @@ quiz:
     - "Shard the database first, then add app instances"
   answer: 0
   why: "Scaling out needs any instance to serve any request, so state must leave each machine's RAM. Adding RAM is scaling up, and a load balancer does not sync sessions between machines."
+  wrong:
+    - "That is scaling up. Sessions still live per machine, so a request landing elsewhere loses its login."
+    - "A load balancer only forwards requests. At best it pins a client to one machine; it never copies sessions across."
+    - "Sharding solves an oversized DB; it has nothing to do with sessions held in the app's RAM."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "UPDATE có điều kiện chỉ đi tiến; event cũ không kéo lùi được"
   answer: 3
   why: "Webhook có thể lệch thứ tự, nên state machine chỉ cho đi tiến bằng UPDATE có điều kiện; event lệch thì hỏi lại nhà cung cấp. Trả 500 không làm họ gửi đúng thứ tự, chỉ gây gửi lại vô ích."
+  wrong:
+    - "Thứ tự nhận không phải thứ tự xảy ra. Áp như vậy thì đơn đã hoàn tiền lại hiện là đã thanh toán."
+    - "Nhà cung cấp chỉ gửi lại đúng event đó, không sắp lại thứ tự. Trả 500 chỉ tạo thêm lượt gửi lại vô ích."
+    - "Refunded là trạng thái mới nhất và đã đúng, không có gì phải xoá. Chỉ cần không cho event cũ kéo trạng thái lùi lại."
 ---
 
 ## Trả lời ngắn

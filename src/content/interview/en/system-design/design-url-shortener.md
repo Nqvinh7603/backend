@@ -16,6 +16,10 @@ quiz:
     - "Writing analytics synchronously to the main DB on every redirect"
   answer: 2
   why: "A redirect is a `code → long_url` read, so Redis cache-aside absorbs most of it, including codes that do not exist so probing does not hit the DB. Token ranges serve the write path, and Kafka is for analytics."
+  wrong:
+    - "True, the counter makes code generation fast, but that is the write path. A redirect only looks up `code → long_url`."
+    - "A redirect must return `Location` in the response itself, so it cannot go through a queue. Kafka suits analytics."
+    - "A synchronous write per read turns 35K redirects/s into 35K writes/s on the main DB, slowing every redirect."
 ---
 
 ## Short answer

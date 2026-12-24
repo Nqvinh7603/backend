@@ -16,6 +16,10 @@ quiz:
     - "Spring refuses to stop until the `@Async` queue is empty"
   answer: 1
   why: "Since Spring 6.1 executors stop in a lifecycle phase: running tasks get the phase timeout, then they are interrupted and the queue is cleared. To run the queue too, set `spring.task.execution.shutdown.await-termination=true` and a wait period."
+  wrong:
+    - "By default only the running task is waited for. The 50 queued tasks are dropped unless `await-termination` is on."
+    - "Since Spring 6.1 executors also stop in a lifecycle phase, so the running task is waited for, not interrupted at once."
+    - "Shutdown is always bounded: once `timeout-per-shutdown-phase` passes, Spring moves on without waiting for the queue to empty."
 ---
 
 ## Short answer

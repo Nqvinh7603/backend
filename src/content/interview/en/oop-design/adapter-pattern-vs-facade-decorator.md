@@ -16,6 +16,10 @@ quiz:
     - "Throw the vendor SDK exception straight up to the business layer"
   answer: 1
   why: "A timeout does not tell you whether the gateway charged, so it is UNKNOWN and needs reconciliation. Treating it as FAILED and retrying can charge the customer twice."
+  wrong:
+    - "The gateway may already have charged; reporting FAILED and retrying at once can charge the customer twice."
+    - "A timeout also happens when the request never reached the gateway; SUCCESS could ship goods without payment."
+    - "The adapter exists to hide the vendor SDK; leaking its exception ties business code to the vendor."
 ---
 
 ## Short answer

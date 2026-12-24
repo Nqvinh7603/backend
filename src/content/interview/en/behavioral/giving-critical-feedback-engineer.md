@@ -16,6 +16,10 @@ quiz:
     - "Talk privately and early using SBI, then ask their view"
   answer: 3
   why: "Give feedback privately, early and specifically with SBI (situation, behavior, impact), then ask for their view. Raising it at standup is public criticism; vague advice names no behavior to change."
+  wrong:
+    - "Criticizing in front of the team embarrasses them and makes them defensive, so the behavior is harder to change."
+    - "Skipping the direct talk costs trust. Go to the manager only after private feedback changed nothing."
+    - "Being more careful does not name the behavior to change, here merging without tests, or its impact."
 ---
 
 ## Short answer

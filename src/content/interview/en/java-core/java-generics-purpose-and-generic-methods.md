@@ -16,6 +16,10 @@ quiz:
     - "Type arguments kept at runtime, so `instanceof List<String>` works"
   answer: 2
   why: "Generics give compile-time type safety and remove manual casts; the bytecode is almost identical, so it is not faster. Type parameters accept only reference types."
+  wrong:
+    - "After type erasure the compiler still inserts the casts, so the bytecode is nearly the same as the raw version."
+    - "Type arguments must be reference types; `List<int>` does not compile, so you use `List<Integer>`."
+    - "Type arguments are erased after compilation, so at runtime only `List` can be checked, not `List<String>`."
 ---
 
 ## Short answer

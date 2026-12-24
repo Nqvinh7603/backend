@@ -16,6 +16,10 @@ quiz:
     - "XPath theo chữ trên nút: //button[text()='Thanh toán']"
   answer: 0
   why: "data-testid là hợp đồng giữa dev và tester: không đổi theo layout, CSS hay bản dịch. XPath tuyệt đối vỡ khi thêm một thẻ div, class sinh tự động đổi mỗi lần build, chữ trên nút đổi khi sửa nội dung hoặc đổi ngôn ngữ."
+  wrong:
+    - "XPath tuyệt đối phụ thuộc cả cây DOM, thêm hay bớt một thẻ `div` phía trên là vỡ."
+    - "Class sinh tự động có thể đổi mỗi lần build hoặc khi sửa style, dù giao diện trông không đổi."
+    - "Chữ trên nút đổi khi sửa nội dung hoặc đổi ngôn ngữ, lúc đó locator không còn khớp."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "traceId chỉ nằm trong header HTTP, không đưa vào log được"
   answer: 0
   why: "MDC là `ThreadLocal`, nên phải copy context sang thread khác, ví dụ bằng `ContextPropagatingTaskDecorator`. Logback vẫn in MDC bình thường, chỉ là thread mới không có giá trị đó."
+  wrong:
+    - "`@Async` không tự tạo trace mới. Log ở đó bị trống traceId chứ không phải mang một giá trị khác."
+    - "Logback in MDC của thread đang ghi log như thường. Chỉ là thread của executor không có giá trị nào."
+    - "Log trong controller vẫn có traceId, tức nó đã nằm trong MDC. Vấn đề là sang thread khác thì mất."
 ---
 
 ## Trả lời ngắn

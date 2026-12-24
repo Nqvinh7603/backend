@@ -16,6 +16,10 @@ quiz:
     - "Take the tenant from a request parameter so the client can pick the branch"
   answer: 1
   why: "A prompt does not enforce permissions: the model uses every word in its context. Permissions belong in the retrieval step, like `WHERE tenant_id = ?`, and the tenant never comes from a param, body or the question."
+  wrong:
+    - "Other branches' chunks are still in the context. However strict, a prompt is advice, not a permission check."
+    - "By then the data has already reached the model; a model is not access control and a clever question still extracts it."
+    - "A client can send any tenant, so anyone reads another branch just by changing the parameter."
 ---
 
 ## Short answer

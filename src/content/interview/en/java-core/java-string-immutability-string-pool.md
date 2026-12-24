@@ -16,6 +16,10 @@ quiz:
     - "0: the compiler optimizes it into the literal"
   answer: 0
   why: "The first time, the literal goes into the pool and `new` always creates a separate heap object. Later runs reuse the pooled literal, so each run adds just one object."
+  wrong:
+    - "The `abc` literal is a `String` object too, created and put in the pool on first use."
+    - "`new` always creates a separate heap object; it never reuses the pooled one."
+    - "The compiler does not remove `new`; the language guarantees it returns a fresh object."
 ---
 
 ## Short answer

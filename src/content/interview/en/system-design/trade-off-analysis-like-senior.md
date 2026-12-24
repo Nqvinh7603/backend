@@ -16,6 +16,10 @@ quiz:
     - "Pick the simplest good-enough option, with an ADR and review triggers"
   answer: 3
   why: "When both meet the requirements, the simpler one is cheaper to run and easier to reverse. Saying each has pros and cons without deciding dodges the decision; it is not trade-off analysis."
+  wrong:
+    - "Nothing surely scales better. Three new technologies are three things to learn and operate, while today's needs are already met."
+    - "Features you do not need yet still cost operations and complexity from day one."
+    - "Listing pros and cons is half the job. A senior commits to one option and says why."
 ---
 
 ## Short answer

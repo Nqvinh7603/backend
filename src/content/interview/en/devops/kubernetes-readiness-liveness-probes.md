@@ -17,6 +17,10 @@ quiz:
     - "Every pod restarts at once though none is broken, a cascading outage"
   answer: 3
   why: "A failed liveness probe makes the kubelet restart the container, so checking an external dependency restarts every pod at once when the DB is slow. Being removed from endpoints while still running is what readiness does."
+  wrong:
+    - "Removed from the Service but still running is what readiness does. A liveness failure restarts the container."
+    - "Liveness runs periodically for the container's whole life, not only at startup."
+    - "The startup probe runs only at startup; once it succeeds it is done and never pauses liveness later."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Một test UI dài kiểm cả 30 tổ hợp liên tiếp"
   answer: 2
   why: "Quy tắc nghiệp vụ kiểm qua API nhanh và ít vỡ hơn nhiều so với UI. UI chỉ cần chứng minh luồng chính nối đúng. Đó là tinh thần test pyramid."
+  wrong:
+    - "30 lần bấm qua cả luồng thì chậm và dễ vỡ vì giao diện, trong khi thứ cần kiểm là quy tắc tính giá."
+    - "30 tổ hợp kiểm tay mỗi lần release vừa tốn công vừa dễ sót, đúng loại việc lặp lại nên tự động hoá."
+    - "Tổ hợp đầu fail là các tổ hợp sau không được chạy, và test dài rất khó biết hỏng ở đâu."
 ---
 
 ## Trả lời ngắn

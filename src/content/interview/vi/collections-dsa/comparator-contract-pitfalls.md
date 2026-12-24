@@ -16,6 +16,10 @@ quiz:
     - "Khi list hơn 32 phần tử và TimSort chuyển sang merge"
   answer: 2
   why: "`a - b` có thể vượt phạm vi `int` và đổi dấu, làm thứ tự sai hoặc vi phạm contract. Dùng `Integer.compare` hoặc `Comparator.naturalOrder()`; phần tử trùng thì `a - b` vẫn trả 0 đúng."
+  wrong:
+    - "Cách viết này phổ biến nhưng có bug: `a - b` tràn khi hai số trái dấu và cách nhau quá xa."
+    - "Phần tử trùng cho `a - b` bằng 0, đúng nghĩa là bằng nhau, nên sort vẫn đúng."
+    - "Kích thước list không làm comparator sai. Kết quả sai đến từ giá trị của `a` và `b`, list 2 phần tử cũng dính."
 ---
 
 ## Trả lời ngắn

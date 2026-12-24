@@ -15,6 +15,10 @@ quiz:
     - "Xoá volume và tạo lại từ snapshot"
   answer: 0
   why: "Có ba lớp: volume, partition, filesystem. AWS chỉ tăng lớp đầu. `growpart` nới partition, `resize2fs` (ext4) hoặc `xfs_growfs` (XFS) nới filesystem, đều chạy khi máy đang bật. `mkfs` xoá sạch dữ liệu."
+  wrong:
+    - "Reboot làm dừng dịch vụ mà không cần: `growpart` và lệnh nới filesystem chạy được ngay khi máy đang bật."
+    - "`mkfs` tạo filesystem mới và xoá sạch dữ liệu đang có trên partition."
+    - "Volume đã là 50 GiB rồi. Tạo lại từ snapshot chỉ thêm downtime, partition và filesystem bên trong vẫn 20G."
 ---
 
 ## Trả lời ngắn

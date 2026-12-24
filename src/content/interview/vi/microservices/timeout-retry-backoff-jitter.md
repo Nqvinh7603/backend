@@ -16,6 +16,10 @@ quiz:
     - "1 lời gọi; tầng trên tự huỷ retry khi tầng dưới đã retry"
   answer: 1
   why: "Retry ở nhiều tầng nhân lên: 3 × 3 × 3 = 27 lời gọi dồn vào đúng dependency đang yếu. Retry ở một tầng, có retry budget, backoff và jitter, mới không làm sự cố nặng thêm."
+  wrong:
+    - "Mỗi tầng trên lặp lại cả chuỗi retry của tầng dưới, nên số lời gọi nhân lên chứ không dừng ở 3."
+    - "9 là mới tính hai tầng; ba tầng là 3 × 3 × 3. Thêm tầng retry thứ tư sẽ đẩy lên 81."
+    - "Các tầng không biết gì về retry của nhau. Tầng trên chỉ thấy lỗi và gọi lại, trừ khi tự thiết kế retry budget."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Không còn điểm yếu, salt đã đủ chống brute force"
   answer: 0
   why: "Salt chống rainbow table nhưng không làm việc đoán chậm đi. Cần hàm chậm như bcrypt, tốt hơn là memory-hard như Argon2id; hash là một chiều nên không có chuyện giải mã ngược."
+  wrong:
+    - "Salt không phải bí mật, nó vốn được lưu cạnh hash. Biết salt không giúp suy ra mật khẩu."
+    - "Hash là một chiều, có salt hay không cũng vậy. Kẻ tấn công chỉ có thể đoán rồi so."
+    - "Salt chỉ chặn bảng tính sẵn và việc dò nhiều user cùng lúc. Từng mật khẩu vẫn bị thử với tốc độ tối đa."
 ---
 
 ## Trả lời ngắn

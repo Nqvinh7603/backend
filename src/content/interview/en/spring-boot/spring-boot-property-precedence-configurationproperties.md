@@ -16,6 +16,10 @@ quiz:
     - "Env vars rank above the file in the jar, so they override it"
   answer: 3
   why: "Spring Boot merges many sources and the higher one wins; the file in the jar is lowest. Relaxed binding maps `APP_TIMEOUT` to `app.timeout`; check it with `/actuator/env/app.timeout`."
+  wrong:
+    - "The file inside the jar ranks near the bottom; files outside the jar, env vars and command-line args all override it."
+    - "Spring does not compare values. It takes the one from the highest-priority source, large or small."
+    - "Env vars are a Spring property source, and relaxed binding maps `APP_TIMEOUT` to `app.timeout`."
 ---
 
 ## Short answer

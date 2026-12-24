@@ -16,6 +16,10 @@ quiz:
     - "Revoke mọi refresh token của user và tăng `token_version`"
   answer: 3
   why: "Xoá ở client không phải logout, token bị đánh cắp vẫn dùng được. Revoke refresh token chặn cấp token mới, còn `token_version` làm access token cũ bị từ chối ngay thay vì chờ hết hạn."
+  wrong:
+    - "Chỉ xoá một bản trên một thiết bị. Thiết bị khác và token đã bị lấy cắp vẫn dùng tiếp được."
+    - "Thu hồi được thật, nhưng cả hệ thống bị đăng xuất chỉ vì một user. Cần thu hồi theo từng user."
+    - "Refresh token còn hiệu lực thì sau 10 phút mỗi thiết bị lại lấy được access token mới."
 ---
 
 ## Trả lời ngắn

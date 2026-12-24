@@ -16,6 +16,10 @@ quiz:
     - "Rewrite the service in a faster language"
   answer: 1
   why: "Measure first, guess later: if the time goes to a query missing an index or to pool waits, Redis does nothing. A baseline is the only way to know which change actually helped."
+  wrong:
+    - "Without measuring you do not know if the time is in reads, writes, locks or a pool. A cache also adds stale data and invalidation."
+    - "If the bottleneck is the DB or a dependency, more instances just push more connections into it."
+    - "A rewrite is the costliest option, and backend services are usually slow on I/O such as the DB, rarely on the language."
 ---
 
 ## Short answer

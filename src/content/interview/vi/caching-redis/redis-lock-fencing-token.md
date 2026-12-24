@@ -17,6 +17,10 @@ quiz:
     - "Fencing token: storage từ chối token cũ hơn"
   answer: 3
   why: "Pause xảy ra sau khi đã lấy lock, nên không cơ chế nào phía Redis biết được; chỉ tài nguyên kiểm số token tăng dần mới chặn. Redlock giảm rủi ro failover, không chống được pause."
+  wrong:
+    - "Redlock giảm rủi ro mất lock khi failover. A bị pause sau khi đã lấy lock, và 5 node không biết điều đó."
+    - "TTL dài hơn chỉ giảm xác suất. Một pause dài hơn TTL mới vẫn cho ra hai bên cùng ghi."
+    - "Lua so token chỉ giúp A không xoá nhầm lock của B. Nó không chặn lệnh ghi của A vào storage."
 ---
 
 ## Trả lời ngắn

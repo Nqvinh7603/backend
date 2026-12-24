@@ -16,6 +16,10 @@ quiz:
     - "An error, because OFFSET requires `DISTINCT`"
   answer: 2
   why: "Without `DISTINCT`, OFFSET 1 only skips the first row, and the second row is still 100. You need `DISTINCT salary` (or `DENSE_RANK`) to get the second-highest salary, 90."
+  wrong:
+    - "OFFSET skips rows, not values. After skipping the first row (100), the next row is still 100."
+    - "There are three rows, so a second row always exists. And there are two distinct salaries here anyway, 100 and 90."
+    - "OFFSET does not require `DISTINCT`. The query is valid; it just returns something other than intended."
 ---
 
 ## Short answer

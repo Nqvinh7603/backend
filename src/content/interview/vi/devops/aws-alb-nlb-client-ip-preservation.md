@@ -16,6 +16,10 @@ quiz:
     - "Mở security group của app cho 0.0.0.0/0"
   answer: 1
   why: "ALB kết thúc kết nối và mở kết nối mới tới app, nên IP nguồn là IP của ALB. IP client nằm trong `X-Forwarded-For`; Spring Boot đọc nó khi bật forward headers. Proxy Protocol là tính năng của NLB."
+  wrong:
+    - "ALB biết IP client và ghi nó vào `X-Forwarded-For`. Chỉ cần app đọc header đó, không phải đổi load balancer."
+    - "Proxy Protocol v2 là thuộc tính target group của NLB. ALB không có, nó dùng `X-Forwarded-For`."
+    - "Security group chỉ quyết định ai kết nối được. Kết nối tới app vẫn đến từ ALB nên IP vẫn là `10.0.x.x`."
 ---
 
 ## Trả lời ngắn

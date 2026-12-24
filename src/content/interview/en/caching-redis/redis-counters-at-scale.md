@@ -16,6 +16,10 @@ quiz:
     - "Every request fights for the row lock on the same row"
   answer: 3
   why: "Every update queues on one row's lock, so throughput is stuck at a few hundred to a few thousand per second. The fix is aggregation: batch a few seconds, `INCRBY` into Redis, flush to the DB periodically."
+  wrong:
+    - "Index upkeep is only extra cost per write. Without the index, 50,000 updates still queue on one row."
+    - "`WHERE id = ?` looks up the primary key and touches one row; it does not scan the table."
+    - "`UPDATE` changes the post's existing row; it does not insert a row per like."
 ---
 
 ## Short answer

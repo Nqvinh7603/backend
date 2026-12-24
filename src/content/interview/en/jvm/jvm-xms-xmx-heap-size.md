@@ -15,6 +15,10 @@ quiz:
     - "Exactly 4 GB, because the JVM grabs all RAM at startup"
   answer: 2
   why: "Without `-Xmx` the default maximum heap is 1/4 of the RAM the JVM sees (the memory limit in a container). The heap never grows past it; needing more gives `OutOfMemoryError`."
+  wrong:
+    - "The heap always has a cap, even without `-Xmx`; hitting it gives `OutOfMemoryError`, not a machine out of RAM."
+    - "The default cap is derived from the RAM the JVM sees, so it differs from machine to machine."
+    - "The JVM does not grab all RAM at startup; the heap starts small and grows only up to the 1/4 cap."
 ---
 
 ## Short answer

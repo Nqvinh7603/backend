@@ -16,6 +16,10 @@ quiz:
     - "Có thể giá cũ, vì mỗi instance giữ cache riêng trong bộ nhớ"
   answer: 3
   why: "Cache cấp 2 mặc định nằm trong heap của từng instance. `update` chỉ xoá cache ở instance chạy nó; instance khác vẫn trả giá cũ, vì `<cache/>` mặc định không có hạn (`flushInterval`)."
+  wrong:
+    - "`update` chỉ xoá cache của namespace ở instance chạy nó; các instance khác không được báo gì."
+    - "Nhiều instance vẫn chạy được, không có lỗi nào; chỉ là mỗi bên giữ một cache riêng và có thể lệch nhau."
+    - "Sống trong một transaction là cache cấp 1. Cache cấp 2 sống theo namespace, qua nhiều session và transaction."
 ---
 
 ## Trả lời ngắn

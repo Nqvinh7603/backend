@@ -17,6 +17,10 @@ quiz:
     - "Call the API on every keystroke without waiting for a pause"
   answer: 2
   why: "Walking a whole subtree per request is expensive. Precomputing the top-k for each prefix turns a query into a single lookup. `LIKE` on a big table still counts and sorts, and calling on every key only adds load."
+  wrong:
+    - "`LIKE 'abc%'` still has to fetch every keyword matching the prefix and sort by popularity on each keystroke."
+    - "The walk is slow because of the number of nodes visited, which costs CPU. More RAM does not reduce that."
+    - "Calling on every keystroke only adds requests, each still walking the subtree. Debouncing is what cuts load."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Switch to step scaling with one step"
   answer: 2
   why: "Target tracking reacts after the metric rises, and a JVM needs minutes before it takes traffic. When you know the peak time, a scheduled action adds capacity in advance; target tracking handles the rest."
+  wrong:
+    - "It still reacts after the load has risen, so it is still late. And you pay for idle instances all day."
+    - "The grace period gives new instances time to boot before health checks count. Without it they get replaced before they are up."
+    - "Step scaling also waits for an alarm before adding instances, so the first minutes are still short of capacity."
 ---
 
 ## Short answer

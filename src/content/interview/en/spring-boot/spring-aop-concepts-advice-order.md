@@ -16,6 +16,10 @@ quiz:
     - "Give retry a lower `@Order` than the transaction so it wraps outside"
   answer: 3
   why: "A lower `@Order` is the outer shell: in first, out last. With retry outside, each attempt opens a new transaction; with the transaction outside, retry reruns inside an already broken transaction."
+  wrong:
+    - "With the transaction outside, every retry reruns inside the same transaction, which is usually broken after the first failure."
+    - "Aspects never run in parallel; they nest. With the same `@Order`, the nesting order is undefined."
+    - "`@Order` also sets the order of aspects: the lower number wraps outside."
 ---
 
 ## Short answer

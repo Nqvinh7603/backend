@@ -16,6 +16,10 @@ quiz:
     - "The implicit wait is too short"
   answer: 2
   why: "A WebElement refers to one specific DOM node. Clicking Filter makes the frontend re-render the table, discarding the old node even if it looks identical. Find the element again after the table finishes rendering."
+  wrong:
+    - "A wrong locator would throw `NoSuchElementException` at lookup. Here the element was found earlier."
+    - "A closed browser gives `NoSuchSessionException` or `NoSuchWindowException`, not a stale element."
+    - "Implicit wait only applies during `findElement`. It cannot revive a stored reference."
 ---
 
 ## Short answer

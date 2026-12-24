@@ -16,6 +16,10 @@ quiz:
     - "Kết quả đo được: ít vòng review hơn, tự làm việc mới"
   answer: 3
   why: "Mentoring hiệu quả lộ ra ở kết quả của người được mentor: ít vòng review hơn, tự xử lý việc mới, sau bao lâu. Số buổi 1:1 hay tài liệu đã gửi chỉ đo công sức bỏ ra."
+  wrong:
+    - "Số buổi 1:1 đo thời gian bạn bỏ ra, không cho biết người đó đã tiến bộ hay chưa."
+    - "Được quý mến là cảm tình, không phải bằng chứng họ làm việc tốt hơn."
+    - "Gửi tài liệu là việc bạn làm. Người phỏng vấn muốn biết người kia làm được gì sau đó."
 ---
 
 ## Trả lời ngắn

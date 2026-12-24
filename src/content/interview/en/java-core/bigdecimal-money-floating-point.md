@@ -16,6 +16,10 @@ quiz:
     - "Depends on the JVM's default `RoundingMode`"
   answer: 1
   why: "`BigDecimal.equals` treats `2.0` and `2.00` as different because their scale differs. Compare money values with `compareTo(...) == 0`."
+  wrong:
+    - "`equals` compares value and scale, so `2.0` (scale 1) differs from `2.00` (scale 2)."
+    - "`equals` only compares and returns a `boolean`; it does no arithmetic, so nothing is thrown."
+    - "The JVM has no default `RoundingMode`, and `equals` never rounds anything."
 ---
 
 ## Short answer

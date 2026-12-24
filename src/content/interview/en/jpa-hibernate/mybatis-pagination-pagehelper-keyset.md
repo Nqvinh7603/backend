@@ -16,6 +16,10 @@ quiz:
     - "Page 1 sticks to a different SQL query that runs later on the same thread"
   answer: 3
   why: "`startPage` stores the page in a ThreadLocal and only clears it when the next SQL query runs. After an early return it stays, and another query later on that thread gets a LIMIT added."
+  wrong:
+    - "PageHelper does not know the method ended: the page info stays in a ThreadLocal until some SQL statement runs."
+    - "`startPage` is an ordinary static call; the compiler does not check what statement follows it."
+    - "Running a `COUNT` and then the page is what PageHelper normally does once the mapper is called. Here the early return means it never ran."
 ---
 
 ## Short answer

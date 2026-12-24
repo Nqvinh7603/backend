@@ -16,6 +16,10 @@ quiz:
     - "Trong `nested`, vì mọi điều kiện lọc đều cần `nested`"
   answer: 2
   why: "`filter` cũng bắt buộc khớp như `must` nhưng không tính điểm và được cache, hợp điều kiện có/không. `must` sẽ tính điểm vô ích cho thành phố và giá."
+  wrong:
+    - "`filter` cũng bắt buộc khớp. Đặt trong `must` thì ES tính điểm vô ích cho thành phố, giá và không cache được."
+    - "`should` là tuỳ chọn: khách sạn ở thành phố khác vẫn lọt vào kết quả, chỉ điểm thấp hơn."
+    - "`nested` chỉ cần khi điều kiện phải khớp trên cùng một phần tử của mảng object. Thành phố và giá là field thường."
 ---
 
 ## Trả lời ngắn

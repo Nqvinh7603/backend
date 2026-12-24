@@ -16,6 +16,10 @@ quiz:
     - "Nothing is cached, because the method has no parameters"
   answer: 2
   why: "The default key is built only from method parameters. With no parameters every call shares one key, so the first caller's profile is served to everyone until it expires."
+  wrong:
+    - "The default key is built from method parameters only. To include the user id you must set it yourself in `key`."
+    - "The `profile` cache is one cache shared by the whole app; it knows nothing about login sessions."
+    - "A method with no parameters is still cached, under the key `SimpleKey.EMPTY`."
 ---
 
 ## Short answer

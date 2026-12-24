@@ -16,6 +16,10 @@ quiz:
     - "Retry vô hạn mỗi khi DB báo deadlock là đủ"
   answer: 0
   why: "Khoá theo thứ tự id thì cả hai lệnh cùng khoá tài khoản nhỏ hơn trước, nên không thể chờ vòng tròn. Khoá tài khoản nhận trước vẫn là một thứ tự theo vai trò, nên A→B và B→A vẫn ngược nhau."
+  wrong:
+    - "Bỏ khoá thì hai lệnh ghi đè lên nhau làm mất cập nhật, và `double` làm lệch số lẻ của tiền."
+    - "Vẫn là thứ tự theo vai trò: A→B khoá B trước, B→A khoá A trước, hai lệnh vẫn chờ nhau."
+    - "Retry xử lý hậu quả chứ không tránh deadlock, và khi tải cao hai lệnh có thể đụng nhau lại nhiều lần."
 ---
 
 ## Trả lời ngắn

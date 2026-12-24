@@ -16,6 +16,10 @@ quiz:
     - "Raise `maxUnavailable` so old pods shut down faster"
   answer: 1
   why: "Endpoints and load balancers update a few seconds late, so a terminating pod still gets requests; a `preStop` sleep waits for removal to finish. A PDB only applies to node drains, not to rollouts."
+  wrong:
+    - "Readiness, not liveness, decides when a pod gets traffic; and these 502s usually come from old pods shutting down."
+    - "A PDB only applies to voluntary evictions such as a node drain; a Deployment's rolling update does not consult it."
+    - "Stopping old pods faster leaves more terminating pods still in the endpoints: more 502s and less capacity."
 ---
 
 ## Short answer

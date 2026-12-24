@@ -17,6 +17,10 @@ quiz:
     - "Gỡ permission boundary của role"
   answer: 2
   why: "Explicit deny thắng mọi Allow, và SCP đặt ở cấp Organizations nên admin trong account con không sửa được. Thêm Allow ở identity hay bucket policy vô ích khi đã có deny."
+  wrong:
+    - "Role đã có Allow từ `AdministratorAccess`. Thêm Allow nữa cũng không thắng được explicit deny."
+    - "Allow ở bucket policy cũng thua explicit deny. SCP là trần cho mọi principal trong account."
+    - "Thông báo chỉ rõ deny nằm trong service control policy, không phải permission boundary."
 ---
 
 ## Trả lời ngắn

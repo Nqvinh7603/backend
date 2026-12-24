@@ -16,6 +16,10 @@ quiz:
     - "`CREATE INDEX` inside a transaction and `ROLLBACK` if it is slow, so there is no risk"
   answer: 2
   why: "`CONCURRENTLY` does not block writes while building; a failed build leaves an INVALID index to drop and retry. A plain `CREATE INDEX` still allows reads but blocks every INSERT/UPDATE/DELETE for the whole build."
+  wrong:
+    - "The reverse: a plain `CREATE INDEX` still allows reads but blocks every INSERT/UPDATE/DELETE until the build ends."
+    - "A physical replica is read-only and cannot have its own index. The primary can build online with `CONCURRENTLY`."
+    - "Writes are still blocked and requests hang during the build. `ROLLBACK` only discards the index, not that downtime."
 ---
 
 ## Short answer

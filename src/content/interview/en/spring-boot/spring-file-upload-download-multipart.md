@@ -16,6 +16,10 @@ quiz:
     - "Rejecting files larger than `max-file-size` is enough"
   answer: 1
   why: "A client name can contain `../` to write outside the folder, and extensions can lie. Generate the name and check magic bytes; `MultipartFile` does not sanitize the name."
+  wrong:
+    - "The name still contains `../`, so the file is written outside the upload folder. A `.png` extension does not prove it is an image either."
+    - "`getOriginalFilename()` returns exactly what the client sent, `../` included. Spring does not sanitize it."
+    - "A size limit only protects the disk from filling up. A small file can still be written to a dangerous path."
 ---
 
 ## Short answer

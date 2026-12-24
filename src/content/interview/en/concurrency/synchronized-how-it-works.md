@@ -16,6 +16,10 @@ quiz:
     - "Yes, but only when both threads run on the same core"
   answer: 0
   why: "An instance method locks `this` and a static method locks the `Class` object; two different monitors, so they do not block each other. That is also a trap when both modify the same static field."
+  wrong:
+    - "Locks belong to objects, not to the class: two different instances do not even block each other in `a()`."
+    - "There is no waiting order between static and instance methods. Blocking depends only on sharing a monitor."
+    - "A lock is about which thread owns the monitor, not about which core a thread runs on."
 ---
 
 ## Short answer

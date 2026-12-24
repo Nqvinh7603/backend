@@ -16,6 +16,10 @@ quiz:
     - "The DB row stays, reprocessing repeats it, so it must be idempotent"
   answer: 3
   why: "A Kafka transaction only groups partition writes and the offset commit; the DB is outside and does not roll back. Exactly-once holds only when read-process-write stays inside Kafka; `read_uncommitted` still sees aborted records."
+  wrong:
+    - "A Kafka transaction covers only Kafka writes and offset commits. The DB is a separate system and does not roll back with it."
+    - "Exactly-once only holds when read, process and write all stay in Kafka. The DB write is outside, so it repeats on reprocessing."
+    - "The reverse: `read_uncommitted` sees aborted records too. Only `read_committed` filters them out."
 ---
 
 ## Short answer

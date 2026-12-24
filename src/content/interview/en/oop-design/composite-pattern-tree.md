@@ -16,6 +16,10 @@ quiz:
     - "A compile error, because a node may not contain its parent"
   answer: 0
   why: "A recursive Composite doesn't guard against cycles: ADMIN calls EDITOR, EDITOR calls ADMIN again until the stack overflows. Block cycles when adding children or keep a visited set while traversing."
+  wrong:
+    - "Java does not track cycles in an object graph; stopping requires your own visited set."
+    - "There is no stopping point: ADMIN calls EDITOR and EDITOR calls ADMIN again, so the method never returns."
+    - "The compiler only checks types; which node contains which is runtime data it cannot see."
 ---
 
 ## Short answer

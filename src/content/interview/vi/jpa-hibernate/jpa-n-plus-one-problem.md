@@ -16,6 +16,10 @@ quiz:
     - "Lỗi vì `@ManyToOne` không đặt EAGER được"
   answer: 2
   why: "EAGER không biến `findAll()` thành JOIN; Hibernate vẫn chạy thêm câu cho từng customer, chỉ là chạy ngay lúc load. Sửa bằng `JOIN FETCH`, `@EntityGraph` hoặc `@BatchSize`."
+  wrong:
+    - "EAGER không sửa câu SQL của `findAll()`; query vẫn chỉ đọc bảng order, customer được nạp bằng câu riêng."
+    - "Gom thành câu `IN` là việc của `@BatchSize`, phải tự bật. EAGER không làm điều đó."
+    - "`@ManyToOne` đặt EAGER được, và đó còn là mặc định của nó."
 ---
 
 ## Trả lời ngắn

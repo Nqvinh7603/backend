@@ -17,6 +17,10 @@ quiz:
     - "Add `continue-on-error: true` so the job always finishes"
   answer: 0
   why: "CI only reports a result; the merge button locks when that job is a required status check in branch protection or a ruleset. `continue-on-error` on a step even lets that step fail while the job stays green."
+  wrong:
+    - "By then the broken code is already in `main`. CI after the merge only reports late, it blocks nothing."
+    - "A reminder does not lock the merge button. Anyone in a hurry or who forgets can still click it."
+    - "`continue-on-error` keeps the job green even when a step fails, so broken PRs slip through more easily."
 ---
 
 ## Short answer

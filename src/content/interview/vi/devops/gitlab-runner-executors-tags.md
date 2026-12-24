@@ -16,6 +16,10 @@ quiz:
     - "Đặt SSH key vào Dockerfile của image build"
   answer: 0
   why: "Tag chọn runner cho job. Runner protected chỉ nhận job từ nhánh hoặc tag protected, nên code ở nhánh feature không chạm được quyền vào production."
+  wrong:
+    - "Shared runner không nằm trong mạng nội bộ. Và biến thường thì job ở nhánh nào cũng đọc được SSH key."
+    - "Máy dev không phải lúc nào cũng bật, và SSH key production nằm trên máy cá nhân thì không kiểm soát được."
+    - "Key nằm lại trong layer của image. Ai kéo được image là lấy được key."
 ---
 
 ## Trả lời ngắn

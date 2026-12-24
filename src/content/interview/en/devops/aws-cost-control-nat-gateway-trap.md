@@ -15,6 +15,10 @@ quiz:
     - "Add an S3 gateway endpoint so traffic bypasses the NAT"
   answer: 3
   why: "An S3 gateway endpoint has no hourly fee and sends S3 traffic over the AWS network, so NAT processing charges disappear. More NATs only raise the bill, and a public subnet exposes the instance."
+  wrong:
+    - "Each NAT gateway adds its own hourly charge, and the per-GB processing fee on S3 traffic stays the same."
+    - "It avoids the NAT but exposes the instances to the internet. A gateway endpoint also removes the NAT fee and keeps the subnet private."
+    - "Compression only trims part of the volume. Every remaining GB still goes through the NAT and still pays the processing fee."
 ---
 
 ## Short answer

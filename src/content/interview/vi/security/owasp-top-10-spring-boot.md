@@ -16,6 +16,10 @@ quiz:
     - "Chỉ expose `health`, `info`; phần còn lại sau auth hoặc cổng nội bộ"
   answer: 3
   why: "Heapdump chứa cả secret và token trong bộ nhớ, còn `env` lộ cấu hình: đây là Security Misconfiguration. Đổi path chỉ là che giấu; chỉ mở `health`, `info` ra ngoài."
+  wrong:
+    - "Heapdump là bản chụp nguyên bộ nhớ, không có gì được che: secret và token đọc ra được hết."
+    - "Scanner thử cả những path quen thuộc, và ai tìm ra thì endpoint vẫn mở. Giấu đường dẫn không phải là kiểm quyền."
+    - "`env` lộ toàn bộ cấu hình: host nội bộ, tên property, có khi cả secret. Vậy là đủ cho kẻ tấn công dò tiếp."
 ---
 
 ## Trả lời ngắn

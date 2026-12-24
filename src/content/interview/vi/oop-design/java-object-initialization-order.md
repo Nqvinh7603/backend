@@ -16,6 +16,10 @@ quiz:
     - "`init()` của `Parent` được gọi thay cho bản của `Child`"
   answer: 2
   why: "Constructor cha chạy trước khi field của con được gán, nhưng lời gọi vẫn dispatch tới bản override của con, nên thấy `items` là `null`. Vì vậy không gọi method override được từ constructor."
+  wrong:
+    - "Thứ tự ngược lại: constructor cha chạy xong rồi field của con mới được gán."
+    - "Java cho gọi method trong constructor, kể cả method override được; compiler không báo lỗi."
+    - "Object đang tạo là `Child`, nên lời gọi vẫn dispatch tới `init()` đã override, dù đang ở trong constructor cha."
 ---
 
 ## Trả lời ngắn

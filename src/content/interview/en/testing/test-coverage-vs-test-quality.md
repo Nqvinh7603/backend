@@ -17,6 +17,10 @@ quiz:
     - "Both are high because every line and branch was executed"
   answer: 2
   why: "Coverage only counts executed lines, so it stays high. Mutation testing changes the code and checks whether a test fails; with no assertions, no mutant is killed."
+  wrong:
+    - "Coverage does not need assertions: any executed line counts, so coverage stays high."
+    - "It is the reverse: every branch ran, so coverage is high, and with no assertions no mutant gets killed."
+    - "Running a line is not checking its result. Mutants change the code and no test fails, so the mutation score is low."
 ---
 
 ## Short answer

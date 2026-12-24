@@ -16,6 +16,10 @@ quiz:
     - "Just log it and handle it at year end"
   answer: 2
   why: "A vulnerability in the base image still runs in your production. Block on CRITICAL and HIGH with a fix available (`--ignore-unfixed`); record unfixed ones with a review date."
+  wrong:
+    - "The base image is part of the image you ship, so its vulnerabilities run in your production."
+    - "The pipeline turns green but the vulnerability is still in the image. It just stops being visible."
+    - "With a fix available, the work is just bumping the base image. Waiting until year end leaves a CRITICAL hole open for months."
 ---
 
 ## Short answer

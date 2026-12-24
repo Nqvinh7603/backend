@@ -16,6 +16,10 @@ quiz:
     - "Nothing: add instances and rate limiting is no longer needed"
   answer: 0
   why: "A load balancer only answers which instance gets the request; it does not understand tokens or clients. Authentication and per-client rate limits are the API-management job of a gateway, and health checks only test instances."
+  wrong:
+    - "L4 sees only IPs and ports; it cannot read HTTP headers, so it knows nothing of API keys or tokens."
+    - "Health checks test whether backend instances are alive; they do not count requests per client."
+    - "More instances only add capacity. Clients over their quota or without a token still get through."
 ---
 
 ## Short answer

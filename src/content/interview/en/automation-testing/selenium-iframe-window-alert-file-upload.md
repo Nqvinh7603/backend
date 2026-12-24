@@ -15,6 +15,10 @@ quiz:
     - "Browsers on Grid always block uploads"
   answer: 1
   why: "sendKeys(path) sends the path to the browser. On Grid, the browser runs on another machine, so it can't see the file. setFileDetector(new LocalFileDetector()) makes the client upload the file content to the node first."
+  wrong:
+    - "Grid just forwards WebDriver commands to the node; `sendKeys` on `input type=file` still works. The file is on another machine."
+    - "`Robot` drives the test machine's keyboard and cannot reach a dialog on the node. `sendKeys` with the path is enough."
+    - "A browser on a node uploads normally once the file exists on that machine."
 ---
 
 ## Short answer

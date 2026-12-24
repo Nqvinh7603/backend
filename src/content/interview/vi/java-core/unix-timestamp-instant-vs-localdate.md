@@ -16,6 +16,10 @@ quiz:
     - "Khác nhau vì mỗi máy tính từ nửa đêm giờ địa phương"
   answer: 1
   why: "Unix timestamp là số giây từ `1970-01-01T00:00:00Z`, như nhau ở mọi nơi. Timezone chỉ ảnh hưởng khi đổi thời điểm đó sang giờ đồng hồ để hiển thị."
+  wrong:
+    - "Độ chênh múi giờ chỉ hiện ra khi đổi sang giờ đồng hồ; số giây epoch ở hai nơi là một."
+    - "`Instant.now()` không đọc biến `TZ` hay zone mặc định; nó luôn tính theo UTC."
+    - "Mốc đếm là `1970-01-01T00:00:00Z`, chung cho mọi máy, không phải nửa đêm địa phương."
 ---
 
 ## Trả lời ngắn

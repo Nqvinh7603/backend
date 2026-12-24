@@ -16,6 +16,10 @@ quiz:
     - "Ask someone else to approve instead"
   answer: 0
   why: "Review is a technical conversation: give reasons and evidence and you either convince them or learn something you missed. Resolving it yourself or going around the reviewer breaks trust."
+  wrong:
+    - "Resolving it yourself dismisses the comment unanswered. The reviewer loses trust, and you may miss a real risk."
+    - "Changing it without understanding teaches you nothing and may turn correct code into wrong code."
+    - "Going around the reviewer avoids the discussion. The disagreement remains and the team relationship suffers."
 ---
 
 ## Short answer

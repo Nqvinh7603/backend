@@ -17,6 +17,10 @@ quiz:
     - "Lưu metadata của file sau khi upload xong"
   answer: 2
   why: "Điểm chính của presigned URL là client PUT thẳng lên S3. Backend chỉ xác thực, đặt key, ký và lưu metadata; file không đi qua server."
+  wrong:
+    - "Backend có làm bước này: phải biết ai đang upload và tự đặt key, không để client chọn đường dẫn."
+    - "Backend có làm bước này: chỉ nó giữ credentials AWS để ký URL."
+    - "Backend có làm bước này: S3 chỉ giữ file, còn file thuộc về ai và dùng ở đâu thì nằm trong DB."
 ---
 
 ## Trả lời ngắn

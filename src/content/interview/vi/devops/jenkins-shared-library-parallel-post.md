@@ -16,6 +16,10 @@ quiz:
     - "Viết một job freestyle chạy cho cả 30 repo"
   answer: 1
   why: "Shared library là repo Groovy dùng chung; Jenkinsfile chỉ gọi hàm. Sửa một chỗ, ghim phiên bản theo tag để thay đổi không làm hỏng cả 30 repo cùng lúc."
+  wrong:
+    - "Vẫn là 30 bản copy. Mỗi lần sửa phải trông vào từng người tự cập nhật repo của mình."
+    - "Đổi cả cách tổ chức code chỉ để dùng chung pipeline là quá tay. Shared library làm được mà repo giữ nguyên."
+    - "Job freestyle cấu hình trên UI, không được version cùng code, và mất pipeline theo nhánh của từng repo."
 ---
 
 ## Trả lời ngắn

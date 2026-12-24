@@ -16,6 +16,10 @@ quiz:
     - "Không đặt header, CDN tự biết trang nào là trang cá nhân"
   answer: 0
   why: "CDN cache chung cho mọi người, nên response cá nhân bị cache là user này thấy dữ liệu của user khác, dù chỉ 60 giây. `immutable` một năm chỉ dành cho file có hash trong tên."
+  wrong:
+    - "Response `public` được CDN giữ và phát cho mọi người, nên user khác sẽ nhận trang account của bạn suốt một năm."
+    - "Trong 60 giây đó CDN vẫn trả trang của user này cho user khác. TTL ngắn chỉ thu hẹp thời gian lộ."
+    - "CDN không hiểu nội dung trang. Thiếu header, nó theo cấu hình mặc định và có thể cache luôn response cá nhân."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Xoá thư mục rồi để app tự tạo lại khi khởi động"
   answer: 2
   why: "Đổi chủ thư mục sang user chạy app là đủ để ghi, người khác không đụng được. 777 cho mọi user (kể cả tiến trình bị chiếm) ghi và thay file; chạy root còn tệ hơn."
+  wrong:
+    - "App chạy root mà bị chiếm thì kẻ tấn công có root trên cả máy. Lỗi quyền một thư mục không đáng giá đó."
+    - "777 cho mọi user và tiến trình trên máy sửa, xoá log. Log lại hay chứa dữ liệu nhạy cảm và là dấu vết khi điều tra."
+    - "User `app` thường không có quyền tạo thư mục trong `/var/log`, nên xoá xong app vẫn không ghi được."
 ---
 
 ## Trả lời ngắn

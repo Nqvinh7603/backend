@@ -16,6 +16,10 @@ quiz:
     - "Read the whole wiki and old docs before running the app"
   answer: 2
   why: "A deliberate order: big picture, run locally, trace one request, then a small bug with a test through review, CI and deploy. Just reading all the code is a weak answer with no order and no result."
+  wrong:
+    - "Nobody can read a large codebase in full, and reading without running does not stick. The answer shows no result either."
+    - "A big feature before you know the system risks breaking things and stalling. A small bug gives faster feedback."
+    - "Old docs are often out of date against the code. Running the app and tracing a request shows the real system."
 ---
 
 ## Short answer

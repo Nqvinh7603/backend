@@ -16,6 +16,10 @@ quiz:
     - "Query-count tests only give correct numbers when run in production"
   answer: 0
   why: "N+1 is 1 list query plus N child queries. N = 1 gives 2 statements, the same as the correct version. Seed many rows so the count grows with N and shows up."
+  wrong:
+    - "A lazy association's SELECT goes through JDBC like any other statement, so the counter sees it."
+    - "Statistics count every prepared statement, SELECTs included; the gap is the tiny seed data."
+    - "Counting SQL works fine in a test against a real DB or Testcontainers; you only need to seed enough rows."
 ---
 
 ## Short answer

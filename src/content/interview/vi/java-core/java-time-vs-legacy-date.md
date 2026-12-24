@@ -16,6 +16,10 @@ quiz:
     - "Chỉ chậm hơn, vì mọi method của nó đã `synchronized`"
   answer: 1
   why: "`final` chỉ khoá tham chiếu; `SimpleDateFormat` giữ state bên trong nên nhiều thread cùng dùng sẽ ra kết quả sai. `DateTimeFormatter` immutable nên để `static final` an toàn."
+  wrong:
+    - "`final` chỉ ngăn gán lại field; object `SimpleDateFormat` vẫn sửa state bên trong mỗi lần format."
+    - "Compiler không biết class nào thread-safe; code biên dịch bình thường và chỉ sai lúc chạy."
+    - "Method của nó không `synchronized`, nên vấn đề là kết quả sai chứ không phải chậm."
 ---
 
 ## Trả lời ngắn

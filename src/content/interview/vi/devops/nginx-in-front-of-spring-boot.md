@@ -17,6 +17,10 @@ quiz:
     - "Tăng timeout của Nginx để chờ app tự redirect cho đúng scheme"
   answer: 0
   why: "Nginx kết thúc TLS rồi gọi app qua HTTP, nên app chỉ biết scheme thật qua `X-Forwarded-Proto`; phải cấu hình cả hai phía. Chạy app bằng root vừa không sửa được redirect vừa bỏ mất lợi ích bảo mật của Nginx."
+  wrong:
+    - "Đó là bỏ Nginx chứ không phải sửa lỗi. Và app chạy root mà bị chiếm thì mất cả máy."
+    - "Mở 8080 là cho người ngoài vào thẳng app bằng HTTP, bỏ qua TLS của Nginx. Redirect vẫn sai như cũ."
+    - "Timeout không liên quan: app không biết request gốc là HTTPS, chờ bao lâu nó cũng redirect về `http://`."
 ---
 
 ## Trả lời ngắn

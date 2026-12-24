@@ -16,6 +16,10 @@ quiz:
     - "The old price can be shown for up to 24 hours, until the TTL expires"
   answer: 3
   why: "TTL is the safety net when an active delete fails; the longer the TTL, the longer stale data lives. A long TTL does not raise misses; DB overload is the harm of a TTL that is too short."
+  wrong:
+    - "Redis knows nothing about the DB. A key only changes when the app writes or deletes it, or when its TTL ends."
+    - "Redis does not compare values with the DB, so it returns the old price as usual, with no error."
+    - "A long TTL keeps keys longer, so misses drop. Many misses overloading the DB is what a too-short TTL does."
 ---
 
 ## Short answer

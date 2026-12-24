@@ -16,6 +16,10 @@ quiz:
     - "Only new rows are affected; old rows keep their meaning"
   answer: 0
   why: "`ORDINAL` stores the constant's position; inserting a constant shifts every later position with no error. Storing a stable code via an `AttributeConverter` does not depend on order."
+  wrong:
+    - "The old number is still a valid ordinal in the new enum, so Hibernate reads it without complaint, just as another constant."
+    - "`ORDINAL` stores only a number in the column; no constant name is kept alongside to compare against."
+    - "Old rows are the ones hurt: the number in the DB stays the same while the constant behind it has shifted by one."
 ---
 
 ## Short answer

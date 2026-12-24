@@ -16,6 +16,10 @@ quiz:
     - "A `HashSet` of timestamp–event pairs"
   answer: 1
   why: "`TreeMap` keeps keys sorted, so a range query costs O(log n + k). `LinkedHashMap` only remembers insertion order, not key order, and `HashMap` has to scan everything."
+  wrong:
+    - "O(1) holds for one exact key. For a range query a `HashMap` must scan every entry."
+    - "`LinkedHashMap` keeps insertion order, and events arrive out of time order, so that order is useless for the 9 to 10 range."
+    - "A `HashSet` has no order and no lookup by time; a range query still scans everything."
 ---
 
 ## Short answer

@@ -8,7 +8,7 @@ tags: [cors, browser, security, http]
 posts: [web-va-rest-api]
 related: [http-methods-get-post-put-delete, http-vs-https-tls-handshake]
 quiz:
-  question: "JS on `app.com` sends a simple (form) `POST` to `api.com` and the browser reports a CORS error. Did the request reach the server?"
+  question: "JS on `app.com` sends a simple (form) `POST` to `api.com` (no CORS set up on the server) and the browser reports a CORS error. Did the request reach the server?"
   options:
     - "No: the browser blocks the request before sending it"
     - "No: the server rejects it because the `Origin` is not on its list"
@@ -16,6 +16,10 @@ quiz:
     - "Yes: the server processed it; the browser only blocks JS from reading the response"
   answer: 3
   why: "For a simple request, CORS only stops JS from reading the result; the request still arrives and runs. So CORS does not protect an API; only a request needing a preflight that fails is never sent."
+  wrong:
+    - "Blocking before sending only happens when a preflight fails. A simple request has no preflight, so it is sent directly."
+    - "If the server can reject it, the request has already arrived. And CORS is enforced by the browser; the server need not block."
+    - "Servers have no rollback by origin. Whatever was written stays; only the JS cannot read the response."
 ---
 
 ## Short answer

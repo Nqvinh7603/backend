@@ -16,6 +16,10 @@ quiz:
     - "No, because an advice only catches checked exceptions"
   answer: 1
   why: "`@ControllerAdvice` runs inside the `DispatcherServlet`'s `HandlerExceptionResolver`, and filters sit outside it. Errors in a filter must write the response themselves or use an `AuthenticationEntryPoint`."
+  wrong:
+    - "The advice only sees exceptions thrown inside `DispatcherServlet` (controllers, interceptors). A filter runs outside it."
+    - "`@Component` only registers the filter as a bean. It still runs before `DispatcherServlet`, so the advice still misses the error."
+    - "An advice catches checked and unchecked exceptions alike. The real reason is that the filter sits outside `DispatcherServlet`."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "It is moved to the stack to free up room on the heap"
   answer: 1
   why: "Losing the last reference only makes an object eligible; the JVM decides when GC runs. `System.gc()` is a hint, not a command."
+  wrong:
+    - "Assigning `null` only cuts the reference; the object stays on the heap until a later GC run."
+    - "GC runs by itself when the JVM needs memory and does not wait for `System.gc()`; that call is only a hint."
+    - "Objects are not moved from heap to stack; the stack holds only frames and locals of running methods."
 ---
 
 ## Short answer

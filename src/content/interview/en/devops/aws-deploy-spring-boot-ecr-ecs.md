@@ -17,6 +17,10 @@ quiz:
     - "Turn off the target group health check"
   answer: 2
   why: "The circuit breaker detects that new tasks fail to start and rolls back to the stable version. The `latest` tag hides which version runs, and disabling health checks only hides the failure."
+  wrong:
+    - "The `latest` tag only decides which image is pulled, and it hides which version runs, making a rollback harder."
+    - "More old tasks only keep capacity; the broken deployment keeps trying to start new tasks."
+    - "Dropping the health check does not stop the crashes, and ECS loses a signal that the new version is bad."
 ---
 
 ## Short answer

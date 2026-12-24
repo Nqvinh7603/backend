@@ -16,6 +16,10 @@ quiz:
     - "Optimistic locking: send the version with the form, report a conflict on mismatch"
   answer: 3
   why: "You cannot hold a DB lock across HTTP requests, so a multi-request edit can only use optimistic locking: check the version on write. SERIALIZABLE protects within one transaction, but the read happened in a different request."
+  wrong:
+    - "A row lock lives only inside one transaction on one connection; it cannot span two HTTP requests 5 minutes apart."
+    - "`synchronized` releases when the method returns, so it covers one request, not the gap between opening the form and saving."
+    - "SERIALIZABLE only protects what one transaction reads and writes. The stale read happened in the form-open request 5 minutes ago."
 ---
 
 ## Short answer

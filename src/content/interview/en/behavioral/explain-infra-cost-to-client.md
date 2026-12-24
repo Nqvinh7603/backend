@@ -17,6 +17,10 @@ quiz:
     - "Promise to bring cost back down before looking at why it grew"
   answer: 0
   why: "The client needs to know where the money goes, why, and what they can choose. A raw file or a lecture on AWS pricing doesn't answer that; promising cuts before knowing the cause is an empty promise."
+  wrong:
+    - "A non-technical client cannot read thousands of lines. You are handing your analysis job to them."
+    - "True about the pricing, but it is a lecture and does not say where this month's money went or why."
+    - "Without the cause you cannot know it can come down. The rise may come from their own user growth."
 ---
 
 ## Short answer

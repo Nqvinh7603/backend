@@ -17,6 +17,10 @@ quiz:
     - "The process was SIGKILLed, usually for exceeding its memory limit"
   answer: 3
   why: "137 = 128 + 9 (SIGKILL): the process was killed from outside, most often by OOM; `docker inspect` shows whether OOMKilled is set. An app exiting on an exception usually returns exit code 1."
+  wrong:
+    - "A normal finish gives exit code 0."
+    - "With no image, Docker fails at pull time and never creates the container, so there is no exit code 137."
+    - "An app exiting on an exception usually returns 1; 137 means it was killed from outside."
 ---
 
 ## Short answer

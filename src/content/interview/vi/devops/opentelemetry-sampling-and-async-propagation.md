@@ -16,6 +16,10 @@ quiz:
     - "Không sampling, rồi mỗi ngày xoá tay các trace bình thường"
   answer: 2
   why: "Head sampling quyết định ngay từ đầu nên không biết trace nào sẽ lỗi; tail sampling quyết định sau khi thấy cả trace, nhưng mọi span của trace phải về cùng một Collector. Mỗi service tự quyết riêng làm trace đứt khúc."
+  wrong:
+    - "Lúc trace bắt đầu thì chưa có gì xảy ra, nên service đầu không thể biết request sẽ lỗi."
+    - "Mỗi service tự quyết thì trace bị thủng span, và trace lỗi vẫn bị bỏ ngẫu nhiên."
+    - "Vẫn trả đủ chi phí gửi và lưu 100% trace, lại thêm việc xoá tay hằng ngày không kham nổi ở lượng lớn."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Chỉ bị loại trên MySQL; PostgreSQL vẫn giữ lại"
   answer: 1
   why: "Điều kiện bảng phải ở `WHERE` loại các dòng có `o.status` là NULL, biến LEFT JOIN thành inner join. Muốn giữ khách 0 đơn thì đặt `o.status = 'PAID'` vào `ON`."
+  wrong:
+    - "`LEFT JOIN` có giữ họ với cột NULL, nhưng sau đó `WHERE o.status = 'PAID'` gặp NULL nên loại họ đi."
+    - "Câu này hợp lệ và chạy bình thường. Chỉ là kết quả giống hệt inner join."
+    - "Đây là hành vi chuẩn của SQL, MySQL và PostgreSQL cho kết quả như nhau."
 ---
 
 ## Trả lời ngắn

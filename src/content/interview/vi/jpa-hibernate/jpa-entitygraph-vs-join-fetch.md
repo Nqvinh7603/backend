@@ -16,6 +16,10 @@ quiz:
     - "Tự tách thành hai câu: lấy id trước, fetch sau"
   answer: 1
   why: "LIMIT trên câu JOIN sẽ cắt giữa collection, nên Hibernate bỏ LIMIT, tải hết rồi phân trang trong bộ nhớ. Hibernate không tự tách hai bước; bạn phải phân trang trên id trước."
+  wrong:
+    - "`LIMIT 20` trên câu JOIN đếm theo dòng item, sẽ cắt giữa một đơn; vì thế Hibernate không đưa `LIMIT` vào SQL."
+    - "`MultipleBagFetchException` là lỗi khi fetch hai collection kiểu `List` cùng lúc. Ở đây chỉ có một collection."
+    - "Hibernate không tự tách câu query; lấy id theo trang trước rồi fetch sau là việc bạn phải tự viết."
 ---
 
 ## Trả lời ngắn

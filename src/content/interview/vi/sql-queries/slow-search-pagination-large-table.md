@@ -16,6 +16,10 @@ quiz:
     - "Index trigram (`pg_trgm`) dạng GIN, hoặc full-text search"
   answer: 3
   why: "B-tree chỉ tìm theo tiền tố, nên `%` ở đầu làm nó vô dụng; trigram GIN tìm được chuỗi con. `LIKE 'phone%'` nhanh nhưng đổi ý nghĩa: bỏ sót tên có `phone` ở giữa."
+  wrong:
+    - "`lower(name)` chỉ giúp so không phân biệt hoa thường. `%` ở đầu thì B-tree nào cũng không seek được."
+    - "Kết quả đổi: `LIKE 'phone%'` bỏ sót tên có `phone` ở giữa, ví dụ `iphone 15`."
+    - "`work_mem` là bộ nhớ cho sort và hash, không làm việc đọc cả bảng nhanh hơn."
 ---
 
 ## Trả lời ngắn

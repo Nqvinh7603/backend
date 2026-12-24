@@ -16,6 +16,10 @@ quiz:
     - "Hikari không hỗ trợ PostgreSQL sau failover"
   answer: 1
   why: "Socket TCP có thể chết im sau failover mà pool vẫn giữ object JDBC. `maxLifetime` xoay connection định kỳ; `keepalive`/`connectionTestQuery` phát hiện sớm. Timeout 30s là chờ slot rảnh, khác lỗi dùng connection chết."
+  wrong:
+    - "Pool nhỏ thì thread phải chờ và gặp timeout 30s, mà lỗi đó chưa xuất hiện. Ở đây lỗi là dùng phải connection đã đóng."
+    - "Không trả connection thì pool phải cạn và báo timeout, ở đây không có. Lỗi đến từ connection mở trước lúc DB restart."
+    - "HikariCP chạy tốt với PostgreSQL. Nó chỉ cần được cấu hình để loại các connection mở từ trước lúc restart."
 ---
 
 ## Trả lời ngắn

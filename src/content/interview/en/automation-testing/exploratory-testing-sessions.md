@@ -15,6 +15,10 @@ quiz:
     - "Giving it to newcomers since it needs no experience"
   answer: 2
   why: "Session-based testing: each session has a charter (what to explore, which risk to look for), a 60–90 minute limit, and notes on what was tried, seen and still open. Free, yet reportable."
+  wrong:
+    - "Scripting every step makes it scripted testing and loses the learn-and-design-as-you-go part of exploratory."
+    - "That is a scheduling choice and creates no structure or measure. Exploratory can run alongside test cases."
+    - "Exploratory leans on experience and domain knowledge to guess where things break; newcomers struggle with it."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Broker thấy sequence đã có, bỏ bản trùng và vẫn ACK"
   answer: 3
   why: "Idempotent producer gắn producer id + sequence number cho mỗi batch, broker loại bản trùng khi retry. Bật mặc định từ Kafka 3.0; nó chống trùng do retry, không chống consumer xử lý lặp."
+  wrong:
+    - "Đó là khi tắt idempotence. Bật lên thì broker nhận ra sequence đã ghi và không ghi lần hai."
+    - "Producer vẫn retry như thường. Việc chống trùng do broker làm, không phải bằng cách ngừng gửi."
+    - "Log của Kafka chỉ ghi nối đuôi, broker không xoá hay thay record đã ghi. Bản gửi lại bị bỏ, bản đầu giữ nguyên."
 ---
 
 ## Trả lời ngắn

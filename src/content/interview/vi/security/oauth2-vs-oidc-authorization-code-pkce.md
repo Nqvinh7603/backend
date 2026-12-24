@@ -16,6 +16,10 @@ quiz:
     - "Không, vì code đã bị `state` khoá theo session"
   answer: 2
   why: "IdP chỉ đổi code khi `SHA256(code_verifier)` khớp `code_challenge`; verifier nằm ở client, không đi qua redirect. Biết challenge cũng không suy ngược ra verifier, còn `state` là để chống CSRF trên callback."
+  wrong:
+    - "Có PKCE thì `/token` đòi thêm `code_verifier`. Chỉ có code là bị từ chối."
+    - "Challenge là hash SHA-256 của verifier nên không suy ngược được, mà `/token` đòi chính verifier."
+    - "Kết luận đúng nhưng lý do sai: `state` chỉ giúp client chống CSRF ở callback, IdP không kiểm nó khi đổi code."
 ---
 
 ## Trả lời ngắn

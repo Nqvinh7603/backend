@@ -16,6 +16,10 @@ quiz:
     - "No, but only if you turn off `@EnableAutoConfiguration`"
   answer: 1
   why: "Auto-config is evaluated after the application's beans and is guarded by `@ConditionalOnMissingBean`. It does not run before your beans; that is why defaults can always be overridden."
+  wrong:
+    - "There is no second bean: once a `DataSource` exists, the auto-config skips creating its own."
+    - "Auto-config is processed after the application's beans, which is how it sees your bean and backs off."
+    - "Nothing needs turning off: the condition backs off by itself. Disabling `@EnableAutoConfiguration` would drop every other auto-config too."
 ---
 
 ## Short answer

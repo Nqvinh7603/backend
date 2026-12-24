@@ -16,6 +16,10 @@ quiz:
     - "Nên dùng `ArrayList<int>`, vừa tự giãn vừa gọn như mảng"
   answer: 1
   why: "`ArrayList` chỉ chứa object nên mỗi `int` thành một `Integer` riêng trên heap, cộng thêm một tham chiếu. Generic Java không nhận primitive type, nên `ArrayList<int>` không biên dịch."
+  wrong:
+    - "JVM không làm vậy: `ArrayList<Integer>` giữ mảng tham chiếu, mỗi phần tử trỏ tới một object `Integer` riêng."
+    - "Mảng truy cập theo index là O(1), và `int[]` còn nhanh hơn vì dữ liệu nằm liền nhau, không phải unboxing."
+    - "Generic Java không nhận primitive type, nên `ArrayList<int>` không compile."
 ---
 
 ## Trả lời ngắn

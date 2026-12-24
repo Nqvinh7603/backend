@@ -16,6 +16,10 @@ quiz:
     - "Sau khi rollback bằng undo xong, có thể lâu cỡ thời gian đã chạy"
   answer: 3
   why: "InnoDB phải hoàn tác từng thay đổi bằng undo log và giữ khoá suốt lúc rollback, thường lâu cỡ thời gian đã chạy. Vì vậy cách bền là chia lô 1.000–5.000 dòng và commit từng lô."
+  wrong:
+    - "Kill chỉ bắt đầu rollback. InnoDB phải hoàn tác từng dòng đã sửa và giữ khoá cho tới khi xong."
+    - "Đó là thời gian transaction khác chịu chờ khoá trước khi báo lỗi, không phải lúc job bị kill nhả khoá."
+    - "Khoá thuộc về transaction đang rollback và nhả khi rollback xong. Chạy lại job không phải thứ nhả khoá."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Handshake 3 RTT cho mỗi request, kể cả khi dùng keep-alive"
   answer: 2
   why: "Sau handshake, dữ liệu dùng session key đối xứng, CPU hiện đại mã hoá gần như miễn phí. Chi phí nằm ở handshake, nên giữ kết nối (keep-alive, pool) để chỉ trả một lần."
+  wrong:
+    - "Mã hoá bất đối xứng chỉ dùng trong handshake. Sau đó mọi request dùng session key đối xứng."
+    - "Mã hoá đối xứng như AES được CPU tăng tốc bằng phần cứng, nên chi phí theo từng byte rất nhỏ."
+    - "Handshake TLS 1.3 chỉ 1 RTT và làm một lần cho mỗi kết nối. Keep-alive dùng lại kết nối nên không handshake lại."
 ---
 
 ## Trả lời ngắn

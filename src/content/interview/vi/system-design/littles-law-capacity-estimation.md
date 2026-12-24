@@ -16,6 +16,10 @@ quiz:
     - "5.000"
   answer: 1
   why: "L = λ × W = 500/s × 0,1 s = 50. Hay nhầm thành 500 khi quên đổi 100 ms sang giây; con số này dùng để chọn cỡ thread pool, connection pool."
+  wrong:
+    - "5 chỉ đúng khi mỗi request mất 10 ms: 500 × 0,01 s."
+    - "500 là khi nhân với 1 giây, tức quên đổi 100 ms thành 0,1 s."
+    - "5.000 ứng với mỗi request mất 10 giây. Với 0,1 s thì chỉ 50."
 ---
 
 ## Trả lời ngắn

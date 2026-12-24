@@ -16,6 +16,10 @@ quiz:
     - "None; you must create an index on the join column first"
   answer: 0
   why: "A hash join suits large joins on `=`: each side is read once. A nested loop only fits when the outer side is small and the inner side has an index; a merge join needs sorted inputs."
+  wrong:
+    - "With no index each outer row scans the whole inner table: millions times millions of comparisons, so the planner avoids it."
+    - "Merge join needs both inputs sorted on the join column. With no index, both tables must be sorted first."
+    - "A join does not need an index to run. A hash join only reads each table once."
 ---
 
 ## Short answer

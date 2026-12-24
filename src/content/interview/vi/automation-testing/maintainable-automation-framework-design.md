@@ -16,6 +16,10 @@ quiz:
     - "Đo test flaky và chậm nhất, cách ly, chuyển phần kiểm logic xuống API"
   answer: 3
   why: "Suite không được tin thì vô giá trị. Đo để biết test nào gây nhiễu, cách ly và sửa, đẩy kiểm logic xuống API cho nhanh và ổn định. Retry và thêm máy chỉ giấu vấn đề và tốn tiền hơn."
+  wrong:
+    - "Retry làm test flaky thành xanh và suite còn chạy lâu hơn. Lỗi thật lúc có lúc không cũng bị che luôn."
+    - "Thêm máy thì chạy nhanh hơn nhưng vẫn đỏ 5%, nên kết quả vẫn không ai tin."
+    - "Thêm test vào suite đang nhiễu chỉ làm nó chậm và đỏ nhiều hơn. Phải lấy lại niềm tin trước."
 ---
 
 ## Trả lời ngắn

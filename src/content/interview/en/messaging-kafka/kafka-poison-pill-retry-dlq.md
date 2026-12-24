@@ -16,6 +16,10 @@ quiz:
     - "Raise the retry count so the record eventually gets through"
   answer: 2
   why: "A consumer reads a partition in order, so one poison pill blocks every record behind it. A permanent error never passes no matter how many retries: send it to a dead letter topic with error headers, and use `ErrorHandlingDeserializer` for deserialization errors."
+  wrong:
+    - "The broker does not know about consumer errors and never deletes a record by read count. Records only go by retention."
+    - "A consumer reads a partition in order. If the offset cannot pass the bad record, everything behind it waits too."
+    - "Broken JSON fails no matter how many tries. Retries only help with temporary errors."
 ---
 
 ## Short answer

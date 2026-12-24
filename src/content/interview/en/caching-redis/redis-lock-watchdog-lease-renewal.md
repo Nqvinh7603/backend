@@ -16,6 +16,10 @@ quiz:
     - "Redisson does not support TTL > 30s"
   answer: 1
   why: "A long TTL delays failover when the holder dies silently. Two processes can still overlap on a pause longer than a short TTL; a huge TTL only delays the problem. A controlled watchdog renewal plus fencing beats one oversized fixed TTL."
+  wrong:
+    - "A lock key is a few dozen bytes; living 30 or 120 seconds makes no real difference to memory."
+    - "Lua deletes the key with `DEL` like any client. The TTL length does not matter."
+    - "Redisson lets you set any lease time. 30 seconds is only the watchdog default."
 ---
 
 ## Short answer

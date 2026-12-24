@@ -17,6 +17,10 @@ quiz:
     - "Process bị SIGKILL, thường do vượt giới hạn bộ nhớ"
   answer: 3
   why: "137 = 128 + 9 (SIGKILL): process bị giết từ ngoài, hay gặp nhất là OOM; `docker inspect` cho biết có OOMKilled không. App tự thoát vì exception thường ra exit code 1."
+  wrong:
+    - "Kết thúc bình thường thì exit code là 0."
+    - "Thiếu image thì Docker báo lỗi ngay lúc pull và không tạo container, nên không có exit code 137."
+    - "App tự thoát vì exception thường trả exit code 1; 137 là bị kill từ bên ngoài."
 ---
 
 ## Trả lời ngắn

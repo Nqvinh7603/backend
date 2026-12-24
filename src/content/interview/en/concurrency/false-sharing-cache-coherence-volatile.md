@@ -17,6 +17,10 @@ quiz:
     - "False sharing: both fields share one 64-byte cache line"
   answer: 3
   why: "The variables are different but share a cache line, so every write bounces the line between cores. There is no race since each thread writes its own field, and no lock is involved; fix with padding, `@Contended` or `LongAdder`."
+  wrong:
+    - "Each thread writes only its own field, so nothing is overwritten. The result is correct, just slow."
+    - "Keeping a field in a register only makes it faster. Adding `volatile` would make every write more expensive."
+    - "There is no `synchronized` in the code, and a plain field write takes no monitor."
 ---
 
 ## Short answer

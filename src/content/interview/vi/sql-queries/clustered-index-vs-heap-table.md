@@ -16,6 +16,10 @@ quiz:
     - "InnoDB sắp xếp lại toàn bộ bảng sau mỗi INSERT để giữ thứ tự PK"
   answer: 0
   why: "InnoDB lưu dòng ngay trong lá của clustered index theo PK, nên khoá ngẫu nhiên chèn vào giữa cây, tách page và làm secondary index (vốn lưu PK) phình to. Không có chuyện sắp lại cả bảng; chỉ page bị chèn mới tách."
+  wrong:
+    - "InnoDB index cột UUID bình thường, và kiểm trùng PK chỉ là một lần tìm trong index, không quét bảng."
+    - "InnoDB không có heap riêng: dòng nằm ngay trong lá của clustered index theo PK."
+    - "Không có chuyện sắp lại cả bảng. Chỉ page nhận dòng mới bị tách khi đầy."
 ---
 
 ## Trả lời ngắn

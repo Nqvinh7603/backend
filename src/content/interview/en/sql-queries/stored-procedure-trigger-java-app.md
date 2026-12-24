@@ -16,6 +16,10 @@ quiz:
     - "In a nightly job that diffs the table against yesterday's copy"
   answer: 2
   why: "Only a trigger runs for every UPDATE, whether it comes from the app, a script or a DBA. Java code and procedures run only when someone calls them; a nightly job misses the changes in between."
+  wrong:
+    - "A DBA's manual SQL does not go through the Java service, so that price change gets no audit row."
+    - "A procedure runs only when someone calls it. A hand-typed UPDATE, or one forgotten call, loses the audit."
+    - "The job only sees the end-of-day difference: two changes in a day lose the middle one, with no record of who or when."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "The UPDATE already ran when the setter was called, before commit"
   answer: 0
   why: "A managed entity is compared with its snapshot at flush (before commit) and Hibernate generates the UPDATE. The setter only changes the object in memory; SQL goes out at flush, not at set."
+  wrong:
+    - "An entity from `findById` inside a transaction is already managed, so changes are detected without `save()`."
+    - "`merge()` is for detached entities. This one is managed, so changing it directly is valid."
+    - "The setter only changes the object in memory; SQL is sent at flush, usually right before commit."
 ---
 
 ## Short answer

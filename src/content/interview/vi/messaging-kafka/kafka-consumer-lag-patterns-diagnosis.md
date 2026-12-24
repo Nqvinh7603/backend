@@ -16,6 +16,10 @@ quiz:
     - "Auto commit 5 giây một lần nên lag dao động"
   answer: 1
   why: "Dòng log cho thấy consumer bị loại vì poll quá chậm, kéo theo rebalance; trong lúc rebalance không ai xử lý nên lag dồn lên. Giảm `max.poll.records` hoặc xử lý nhanh hơn."
+  wrong:
+    - "Gửi theo lô cũng tạo răng cưa, nhưng không làm consumer hết poll timeout và rời group như log ghi."
+    - "Retention xoá đầu log chứ không đổi log end offset, và cũng không giải thích được dòng log rời group."
+    - "Auto commit 5 giây không tạo được chu kỳ 5 phút, và commit đều thì không có log poll timeout."
 ---
 
 ## Trả lời ngắn

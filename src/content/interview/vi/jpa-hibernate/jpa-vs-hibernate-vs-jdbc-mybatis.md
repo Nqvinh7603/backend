@@ -16,6 +16,10 @@ quiz:
     - "JPA và Hibernate là hai tên của cùng một thư viện"
   answer: 2
   why: "JPA chỉ là API và annotation, Hibernate là implementation chạy thật, Spring Data JPA dựng repository trên JPA. Spring Data không thay Hibernate; nó vẫn cần một JPA provider."
+  wrong:
+    - "Ngược lại: JPA là đặc tả (API và annotation), còn Hibernate là thư viện implement nó."
+    - "Spring Data JPA không tự chạy SQL; nó dựng repository trên một JPA provider, thường chính là Hibernate."
+    - "JPA chỉ là bộ interface và annotation. Hibernate là một implementation trong số nhiều cái, như EclipseLink."
 ---
 
 ## Trả lời ngắn

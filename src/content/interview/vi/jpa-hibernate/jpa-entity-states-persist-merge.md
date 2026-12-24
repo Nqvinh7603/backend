@@ -16,6 +16,10 @@ quiz:
     - "Không: `o` vẫn detached, phải sửa bản `merge` trả về"
   answer: 3
   why: "`merge` copy dữ liệu vào một bản managed khác và trả về bản đó; `o` vẫn detached nên sửa nó không được dirty checking. `persist` mới biến chính object thành managed."
+  wrong:
+    - "`merge` chép dữ liệu sang một bản managed khác rồi trả về bản đó. Biến chính object thành managed là việc của `persist`."
+    - "`flush()` chỉ gửi thay đổi của entity managed. `o` vẫn detached nên flush bao nhiêu lần cũng không thấy nó."
+    - "Sửa object detached không gây lỗi gì; Hibernate đơn giản là không theo dõi nó nên thay đổi bị bỏ qua."
 ---
 
 ## Trả lời ngắn

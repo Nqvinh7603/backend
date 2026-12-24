@@ -16,6 +16,10 @@ quiz:
     - "`EXISTS` is a semi-join: it does not multiply rows, so no `DISTINCT` is needed"
   answer: 3
   why: "A customer with 5 orders yields 5 rows with `JOIN`, so you need `DISTINCT`; a semi-join only asks whether a match exists. On speed, modern optimizers often produce the same plan, so choose by meaning, not by rumors that one is faster."
+  wrong:
+    - "`EXISTS` can still run as a hash semi-join, and the optimizer often gives both forms the same plan."
+    - "`JOIN` uses the index on `orders.customer_id` as usual."
+    - "The optimizer usually turns `EXISTS` into a semi-join, not a per-row re-run. The reason to pick it is meaning, not timing."
 ---
 
 ## Short answer

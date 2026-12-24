@@ -16,6 +16,10 @@ quiz:
     - "Done, test bổ sung ở sprint sau"
   answer: 1
   why: "Definition of Done là chuẩn chất lượng chung cho mọi việc: chưa qua test, review thì chưa done, không có \"gần xong\". Dời test sang sprint sau là nợ ẩn mà velocity không phản ánh."
+  wrong:
+    - "Demo chạy trên máy dev chưa đạt các tiêu chí chung. PO xem demo không thay được test và review."
+    - "Scrum không tính done theo phần trăm: story hoặc đạt Definition of Done, hoặc chưa, và chưa thì không được điểm."
+    - "Dời test sang sprint sau là nợ ẩn: velocity sprint này bị thổi lên và test đó thường không bao giờ được viết."
 ---
 
 ## Trả lời ngắn

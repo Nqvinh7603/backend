@@ -16,6 +16,10 @@ quiz:
     - "Correctness và durability: thà từ chối còn hơn ghi sai"
   answer: 3
   why: "Hỏi sai cái gì thì đắt nhất: với ví, ghi sai hay mất một giao dịch là mất tiền thật. Availability trên hết là thứ tự của mạng xã hội, nơi feed cũ vài giây không gây hại."
+  wrong:
+    - "Số dư đọc từ cache có thể cũ, dẫn tới cho tiêu quá số tiền thật có. Ví chấp nhận chậm hơn để đúng."
+    - "Mạng xã hội chịu được feed cũ vài giây. Với ví, số dư lệch giữa các node là tiêu hai lần cùng một khoản."
+    - "Chi phí luôn là ràng buộc, nhưng một giao dịch ghi sai đắt hơn nhiều so với tiền hạ tầng."
 ---
 
 ## Trả lời ngắn

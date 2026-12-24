@@ -16,6 +16,10 @@ quiz:
     - "A race between steps; wrap it with `Collections.synchronizedList`"
   answer: 2
   why: "`list.remove` changes `modCount` outside the iterator, so `next()` throws CME even with a single thread. `synchronizedList` does not help because this is not a threading bug."
+  wrong:
+    - "CME does not need two threads: `list.remove` changes the list behind the iterator, so the next `next()` throws."
+    - "This code compiles fine; the failure shows only at runtime. The compiler does not check list changes inside a for-each."
+    - "With one thread there is no race. A `synchronizedList` throws the same CME."
 ---
 
 ## Short answer

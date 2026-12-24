@@ -16,6 +16,10 @@ quiz:
     - "At-most-once: message bị xử lý lặp"
   answer: 1
   why: "Commit trước rồi xử lý là at-most-once: offset đã qua nên sau crash không ai xử lý lại. Xử lý trước rồi commit mới là at-least-once, crash thì lặp."
+  wrong:
+    - "At-least-once là xử lý xong mới commit. Ở đây commit trước, nên sau crash message không được giao lại."
+    - "Offset đã commit thì Kafka không giao lại. Exactly-once cần transaction hoặc consumer idempotent, không tự có."
+    - "Tên đúng, hậu quả sai. At-most-once nghĩa là tối đa một lần, nên message chỉ có thể mất chứ không lặp."
 ---
 
 ## Trả lời ngắn

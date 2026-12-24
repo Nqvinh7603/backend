@@ -16,6 +16,10 @@ quiz:
     - "Nhân đôi ước lượng của mình rồi báo một ngày"
   answer: 1
   why: "Một khoảng kèm độ tin cậy và giả định cho PM thông tin thật để quyết. Một con số chắc chắn khi chưa có cơ sở là hứa suông; từ chối thì không giúp ai lên kế hoạch."
+  wrong:
+    - "Đó là hứa khi chưa có cơ sở. Khi trễ, PM đã lỡ cam kết với người khác và bạn mất uy tín."
+    - "PM vẫn phải lên kế hoạch ngay bây giờ. Ẩn số hiếm khi hết hẳn, nên từ chối là đẩy rủi ro sang họ."
+    - "Nhân đôi vẫn là một con số đoán, không nói ra giả định hay độ tin cậy, nên PM không biết rủi ro nằm đâu."
 ---
 
 ## Trả lời ngắn

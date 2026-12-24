@@ -16,6 +16,10 @@ quiz:
     - "It is only wrong when the two services use different languages"
   answer: 0
   why: "Even cross-service reads turn the schema into a hidden contract, so the order team can no longer change its table freely or deploy independently. Shared data must go through an API or a copy built from events."
+  wrong:
+    - "Reading alone already depends on table and column names. When the order team changes the schema, reports break."
+    - "Reading the DB directly is usually faster than an API call. The cost is coupling to the schema, not speed."
+    - "Language is irrelevant. Two Java services are still coupled through the schema of `orders`."
 ---
 
 ## Short answer

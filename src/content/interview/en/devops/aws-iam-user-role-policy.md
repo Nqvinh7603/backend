@@ -15,6 +15,10 @@ quiz:
     - "Attach `AdministratorAccess` to the role so it never needs editing"
   answer: 1
   why: "A role gives temporary credentials that rotate on their own, with no key inside the image. A narrow policy by action and resource is least privilege. Static keys leak easily, and root or Administrator is far too broad."
+  wrong:
+    - "A long-lived access key in the image belongs to anyone who can pull it, and it never rotates."
+    - "Root can do anything in the account and cannot be limited by policy; it is never used for apps."
+    - "The service only writes to one bucket. Admin rights mean one bug in the app can wreck the whole account."
 ---
 
 ## Short answer

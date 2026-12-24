@@ -16,6 +16,10 @@ quiz:
     - "`connectionTimeout` quá ngắn, nên tăng lên vài phút cho an toàn"
   answer: 0
   why: "Theo Little's Law, thời gian giữ connection quyết định throughput, nên pool cạn hầu như luôn do giữ lâu. Tăng pool chỉ đẩy tải sang DB và che bug; tăng `connectionTimeout` chỉ làm thread treo lâu hơn."
+  wrong:
+    - "Pool nhỏ hiếm khi là gốc. Vài trăm connection chỉ đẩy tải sang DB và che đi đoạn code giữ connection lâu."
+    - "Sai mật khẩu thì lỗi xác thực hiện rõ ngay khi pool khởi động, không phải nguyên nhân thường gặp của lỗi này."
+    - "Chờ lâu hơn không tạo thêm connection rảnh. Thread chỉ treo lâu hơn rồi vẫn timeout."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Tự review, tách refactor khỏi thay đổi hành vi thành các PR nhỏ"
   answer: 3
   why: "Một PR một mục đích, khoảng 100–400 dòng, refactor tách khỏi thay đổi hành vi thì reviewer mới đọc kỹ được. PR 1.500 dòng trộn lẫn thường chỉ được duyệt qua loa."
+  wrong:
+    - "Đủ bối cảnh nhưng 1.500 dòng thì không ai đọc kỹ, và dòng đổi tên che mất dòng đổi hành vi."
+    - "Tách PR là việc của tác giả. Reviewer không biết dòng nào là đổi tên máy móc, dòng nào đổi hành vi."
+    - "Gộp thêm thì PR càng lớn và càng nhiều mục đích, càng khó review và khó revert riêng từng phần."
 ---
 
 ## Trả lời ngắn

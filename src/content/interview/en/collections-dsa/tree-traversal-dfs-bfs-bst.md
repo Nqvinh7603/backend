@@ -16,6 +16,10 @@ quiz:
     - "1, 4, 3, 8, 5"
   answer: 1
   why: "Every node on the left is smaller and every node on the right is larger than the root, so a BST's inorder is always ascending. The other sequences are preorder, level-order BFS and postorder."
+  wrong:
+    - "This is preorder (root → left → right): the root 5 is printed first."
+    - "This is level order (BFS), which in this tree also matches the insertion order."
+    - "This is postorder (left → right → root): the root 5 is printed last."
 ---
 
 ## Short answer

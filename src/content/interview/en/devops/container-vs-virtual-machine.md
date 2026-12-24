@@ -17,6 +17,10 @@ quiz:
     - "VMs do not run on any kernel, so they are not affected"
   answer: 1
   why: "A container is just a process on the host, isolated with namespaces and cgroups, so a kernel bug affects every container. A VM runs its own kernel on a hypervisor, so isolation is stronger."
+  wrong:
+    - "A container has no kernel of its own; its syscalls go straight to the host kernel."
+    - "Containers do have namespaces hiding processes from each other. The weak point is the shared kernel underneath."
+    - "A VM runs its own guest kernel; a host kernel bug must still cross the hypervisor to reach it."
 ---
 
 ## Short answer

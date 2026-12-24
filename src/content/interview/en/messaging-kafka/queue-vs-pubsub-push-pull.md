@@ -16,6 +16,10 @@ quiz:
     - "Send the event three times, each with a different key"
   answer: 2
   why: "Kafka is a queue within a group and pub/sub across groups: each group gets every event. With one shared group the three services split the partitions, so each event reaches only one service."
+  wrong:
+    - "In one shared group the three services split the partitions, so each event reaches only one of them."
+    - "Each partition holds a different part of the events. A service reading one partition sees only about a third."
+    - "The key only decides which partition a record lands in, not who reads it. Sending three times just makes three duplicates."
 ---
 
 ## Short answer

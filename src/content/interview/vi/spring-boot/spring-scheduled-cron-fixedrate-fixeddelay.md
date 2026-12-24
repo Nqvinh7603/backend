@@ -16,6 +16,10 @@ quiz:
     - "18 giây: chờ 10 giây sau khi lần trước kết thúc"
   answer: 3
   why: "`fixedDelay` tính từ lúc lần trước kết thúc nên 8 + 10 = 18 giây. 10 giây là hành vi của `fixedRate`, tính từ lúc lần trước bắt đầu."
+  wrong:
+    - "Tính từ lúc lần trước bắt đầu là `fixedRate`. `fixedDelay` tính từ lúc lần trước kết thúc."
+    - "2 giây là khoảng nghỉ nếu dùng `fixedRate` 10 giây. Với `fixedDelay`, khoảng nghỉ luôn đủ 10 giây."
+    - "Job không chạy lại ngay khi xong: `fixedDelay` bắt nó nghỉ đủ 10 giây rồi mới chạy lần sau."
 ---
 
 ## Trả lời ngắn

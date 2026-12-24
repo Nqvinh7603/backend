@@ -16,6 +16,10 @@ quiz:
     - "Check mode skips `shell`/`command`: Ansible can't predict what a script does"
   answer: 3
   why: "Check mode is only accurate for state-aware modules (file, template, apt, service). `shell`/`command` tasks are skipped. Use a dedicated module or `creates:`/`removes:` to be safe."
+  wrong:
+    - "Check mode runs on every host in the play, like a real run; it just changes nothing."
+    - "`--diff` only adds before/after file differences to the output; `shell` tasks are still skipped."
+    - "Given the Vault password, check mode decrypts and reads variables exactly like a real run."
 ---
 
 ## Short answer

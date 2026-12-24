@@ -16,6 +16,10 @@ quiz:
     - "Job vẫn ở list vì pop chỉ đánh dấu đã đọc"
   answer: 2
   why: "Pop xoá phần tử ngay và List không có ack. Muốn an toàn thì `BLMOVE` sang list đang xử lý kèm reaper, hoặc dùng Streams có PEL và `XACK`; PEL là của Streams, không phải List."
+  wrong:
+    - "List không có ack hay timeout nhận lại. Đã pop ra thì Redis không còn giữ job đó."
+    - "PEL và `XAUTOCLAIM` là của Streams với consumer group. List không có danh sách chờ ack nào."
+    - "`LPOP` lấy phần tử ra và xoá luôn khỏi list, không có trạng thái đã đọc."
 ---
 
 ## Trả lời ngắn

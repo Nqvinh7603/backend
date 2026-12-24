@@ -16,6 +16,10 @@ quiz:
     - "Không index: planner luôn sequential scan khi cardinality thấp"
   answer: 2
   why: "Index riêng `status` gần như quét nửa bảng. Với `(status, created_at)`, cột `=` đứng trước nên chỉ đọc một khoảng liền gồm các dòng ACTIVE mới; partial index cũng vậy. Đặt `created_at` trước thì phải đi qua cả entry INACTIVE của 7 ngày đó."
+  wrong:
+    - "`status = 'ACTIVE'` khớp nửa bảng, tức 5 triệu dòng. Index đó gần như không lọc được gì, còn `created_at` phải lọc sau."
+    - "Không có luật luôn luôn đó. Cột `=` nên đứng trước cột khoảng, nếu không phải đi qua cả entry INACTIVE của 7 ngày."
+    - "Planner chọn theo số dòng ước lượng, không theo cardinality của một cột. Điều kiện 7 ngày đủ chọn lọc để index có ích."
 ---
 
 ## Trả lời ngắn

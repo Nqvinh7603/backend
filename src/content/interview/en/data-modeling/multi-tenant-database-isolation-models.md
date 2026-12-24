@@ -17,6 +17,10 @@ quiz:
     - "The schema can no longer change, so move to a database per tenant now"
   answer: 2
   why: "Shared tables mean tenants are separated by a single `WHERE` clause; forget it once and data leaks. An FK filters nothing, and `tenant_id` should lead the key, not trail it."
+  wrong:
+    - "A foreign key only checks that the value exists; it filters nothing. A query without `WHERE tenant_id` still returns every tenant's rows."
+    - "Noisy neighbors are real but less serious than a data leak, and `tenant_id` belongs first in the key so tenant filters use the index."
+    - "A shared table can still change schema, and more easily, since one migration covers every tenant."
 ---
 
 ## Short answer

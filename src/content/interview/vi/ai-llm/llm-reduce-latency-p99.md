@@ -16,6 +16,10 @@ quiz:
     - "Tăng số thread của server để model sinh token nhanh hơn"
   answer: 0
   why: "Token ra sinh tuần tự, nên độ trễ tăng theo số token ra. Streaming chỉ đưa chữ đầu tới sớm, tổng thời gian không đổi."
+  wrong:
+    - "Streaming chỉ đưa chữ đầu tiên tới sớm hơn; 400 token vẫn sinh mất chừng ấy thời gian."
+    - "Lần gọi lại phải sinh 400 token từ đầu, nên chỉ cộng thêm thời gian và tải."
+    - "Token được sinh ở phía provider. Thread của server bạn chỉ ngồi chờ, thêm bao nhiêu cũng không nhanh hơn."
 ---
 
 ## Trả lời ngắn

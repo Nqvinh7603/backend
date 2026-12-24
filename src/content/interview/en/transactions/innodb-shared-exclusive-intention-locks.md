@@ -16,6 +16,10 @@ quiz:
     - "B reads at once from its MVCC snapshot, without waiting"
   answer: 3
   why: "A plain SELECT is a snapshot read through MVCC; it takes no lock, so the X lock does not block it (except under SERIALIZABLE). It also cannot see A's uncommitted changes, so it is not a dirty read."
+  wrong:
+    - "A plain SELECT takes no lock, so A's X lock cannot block it. B would wait only if it read with `FOR UPDATE` or `FOR SHARE`."
+    - "A lock wait timeout happens only after waiting the configured time for a lock. B requests no lock, so it has nothing to wait for."
+    - "MVCC gives B the last committed version. A's uncommitted changes are invisible to B."
 ---
 
 ## Short answer

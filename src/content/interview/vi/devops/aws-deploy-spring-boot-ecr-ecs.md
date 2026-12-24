@@ -17,6 +17,10 @@ quiz:
     - "Tắt health check của target group"
   answer: 2
   why: "Circuit breaker phát hiện task mới không lên được và rollback về bản ổn định. Tag `latest` làm khó biết đang chạy bản nào, tắt health check còn làm lỗi bị che đi."
+  wrong:
+    - "Tag `latest` chỉ quyết định image nào được kéo về, lại che mất bản nào đang chạy nên càng khó quay lại."
+    - "Thêm task cũ chỉ giữ được tải; deployment hỏng vẫn tiếp tục thử khởi động task mới."
+    - "Bỏ health check không làm task hết crash, còn ECS thì mất tín hiệu để biết bản mới hỏng."
 ---
 
 ## Trả lời ngắn

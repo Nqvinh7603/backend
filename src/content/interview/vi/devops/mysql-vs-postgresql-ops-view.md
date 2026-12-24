@@ -17,6 +17,10 @@ quiz:
     - "Autovacuum không theo kịp, dòng cũ (dead tuple) chưa được dọn"
   answer: 3
   why: "PostgreSQL UPDATE tạo bản dòng mới, bản cũ thành dead tuple chờ vacuum dọn. Autovacuum chậm hoặc bị transaction dài chặn thì bảng phình (bloat). Binlog là khái niệm của MySQL."
+  wrong:
+    - "PostgreSQL không có binlog mà có WAL, và WAL được tái dùng sau checkpoint chứ không phình mãi theo một bảng."
+    - "Index hỏng cho kết quả sai hoặc lỗi truy vấn chứ không làm đĩa tăng đều; index có phình thì cũng do dead tuple."
+    - "Phân mảnh filesystem không chiếm thêm dung lượng; chỗ bị chiếm là các phiên bản dòng cũ nằm ngay trong file của bảng."
 ---
 
 ## Trả lời ngắn

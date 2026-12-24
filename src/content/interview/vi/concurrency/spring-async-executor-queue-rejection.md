@@ -16,6 +16,10 @@ quiz:
     - "Chạy đồng bộ trên thread gọi (CallerRunsPolicy mặc định)"
   answer: 2
   why: "Hai thread đang làm, 100 task trong queue: pool đã đầy. `AbortPolicy` là mặc định của `ThreadPoolExecutor`, không phải CallerRuns. CallerRuns chỉ khi bạn đặt policy đó."
+  wrong:
+    - "Queue đã chứa đủ 100 task nên không còn chỗ để chờ."
+    - "max là giới hạn cứng, pool không bao giờ tạo thread vượt nó, dù task là loại gì."
+    - "Mặc định là `AbortPolicy` nên pool ném lỗi. Muốn thread gọi tự chạy thì phải tự đặt `CallerRunsPolicy`."
 ---
 
 ## Trả lời ngắn

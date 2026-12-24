@@ -17,6 +17,10 @@ quiz:
     - "Tắt server cũ sớm để người dùng buộc phải hỏi lại DNS"
   answer: 0
   why: "Resolver giữ IP cũ tới hết TTL cũ, nên phải hạ TTL trước ít nhất bằng TTL cũ. CNAME cũng bị cache; tắt server cũ sớm chỉ gây lỗi."
+  wrong:
+    - "Resolver đã cache thì vẫn giữ IP cũ tới hết TTL; xoá bản ghi chỉ tạo thêm khoảng trống không resolve được."
+    - "CNAME cũng có TTL và bị cache y như bản ghi A."
+    - "Resolver không biết server đã tắt nên vẫn trả IP cũ tới hết TTL; người dùng chỉ gặp lỗi."
 ---
 
 ## Trả lời ngắn

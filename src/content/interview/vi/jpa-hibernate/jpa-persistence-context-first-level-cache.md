@@ -16,6 +16,10 @@ quiz:
     - "Không SELECT nào nếu chưa bật second-level cache"
   answer: 0
   why: "Persistence context là first-level cache luôn bật: lần `find` thứ hai theo id lấy từ context và trả đúng object cũ. Việc này không cần second-level cache."
+  wrong:
+    - "Lần `find` thứ hai lấy entity từ persistence context, không xuống DB, và trả lại đúng object cũ."
+    - "Persistence context giữ đúng một instance cho mỗi id, nên không có bản copy thứ hai."
+    - "Lần `find` đầu vẫn phải SELECT để nạp entity; second-level cache là tuỳ chọn và không liên quan tới việc này."
 ---
 
 ## Trả lời ngắn

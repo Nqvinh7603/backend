@@ -16,6 +16,10 @@ quiz:
     - "Deadlock: hai bên chờ khoá của nhau"
   answer: 0
   why: "Mỗi bên sửa dòng khác nhau nên không có ghi đè, nhưng cộng lại còn 0 bác sĩ; chỉ SERIALIZABLE hoặc explicit lock cả tập chặn được. Lost update là hai bên ghi đè cùng một dòng."
+  wrong:
+    - "Lost update cần hai bên ghi cùng một dòng. Ở đây mỗi bác sĩ sửa dòng của mình, cả hai lần ghi đều còn nguyên."
+    - "Cả hai đều đọc dữ liệu đã commit (còn 2 bác sĩ). Không ai đọc thay đổi chưa commit của ai."
+    - "Không bên nào phải chờ bên nào, cả hai commit thành công. Chính vì thế invariant mới bị phá."
 ---
 
 ## Trả lời ngắn

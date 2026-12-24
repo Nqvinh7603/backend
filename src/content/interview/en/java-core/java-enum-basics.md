@@ -16,6 +16,10 @@ quiz:
     - "It returns the enum's first constant as a default"
   answer: 2
   why: "`valueOf` matches the exact, case-sensitive name and throws otherwise. Normalize with `toUpperCase(Locale.ROOT)` or map by a `code`, and answer bad input with 400."
+  wrong:
+    - "`valueOf` matches the constant's name character for character, case included."
+    - "`valueOf` never returns `null`; when no name matches it throws."
+    - "Enums have no default constant; a fallback is something you write yourself."
 ---
 
 ## Short answer

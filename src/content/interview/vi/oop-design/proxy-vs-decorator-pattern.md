@@ -16,6 +16,10 @@ quiz:
     - "Proxy sinh lúc chạy, kiểm soát lời gọi tới bean thật"
   answer: 3
   why: "Spring AOP sinh proxy (JDK proxy hoặc CGLIB) lúc chạy, giấu mình và kiểm soát lời gọi. Decorator thì người gọi chủ động ghép, như Java I/O."
+  wrong:
+    - "Người gọi không tự bọc gì cả: Spring âm thầm đặt proxy trước bean, code gọi không biết."
+    - "Interface của service giữ nguyên; proxy có cùng kiểu với bean thật, chỉ chen vào trước và sau lời gọi."
+    - "Khung begin/commit cố định là kiểu `TransactionTemplate`. `@Transactional` thì chen vào lời gọi từ bên ngoài bằng proxy."
 ---
 
 ## Trả lời ngắn

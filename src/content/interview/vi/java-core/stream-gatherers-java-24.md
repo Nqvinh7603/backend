@@ -16,6 +16,10 @@ quiz:
     - "Ném lỗi vì 5 phần tử không chia hết cho 2"
   answer: 2
   why: "`windowFixed(2)` cắt thành từng nhóm 2 phần tử, nhóm cuối giữ phần còn lại. Cửa sổ chồng lên nhau `[[1, 2], [2, 3], …]` là `windowSliding(2)`."
+  wrong:
+    - "Cửa sổ chồng lên nhau như vậy là kết quả của `windowSliding(2)`; `windowFixed` cắt thành nhóm rời nhau."
+    - "Phần tử dư không bị bỏ: cửa sổ cuối vẫn được trả ra, chỉ là ngắn hơn."
+    - "Số phần tử không cần chia hết; cửa sổ cuối chỉ chứa phần còn lại."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Lỗi race giữa các bước; bọc list bằng `Collections.synchronizedList`"
   answer: 2
   why: "`list.remove` đổi `modCount` ngoài iterator nên `next()` ném CME, kể cả khi chỉ có một thread. `synchronizedList` không giúp gì vì đây không phải lỗi đa luồng."
+  wrong:
+    - "CME không cần hai thread: `list.remove` sửa list ngoài iterator, nên lần `next()` kế tiếp ném lỗi."
+    - "Code này compile bình thường; lỗi chỉ lộ ra lúc chạy. Compiler không kiểm tra việc sửa list trong for-each."
+    - "Chỉ có một thread nên không có race nào. `synchronizedList` vẫn ném CME y như cũ."
 ---
 
 ## Trả lời ngắn

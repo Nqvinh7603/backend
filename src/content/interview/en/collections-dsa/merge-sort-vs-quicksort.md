@@ -16,6 +16,10 @@ quiz:
     - "O(log n), because each half is checked only once"
   answer: 0
   why: "The pivot is always the smallest element, so one side is empty and the other has n−1, giving n levels of partitioning. Halving only happens when the pivot is near the median; avoid this with a random pivot or introsort."
+  wrong:
+    - "Even without swaps, each partition still compares the pivot with every remaining element, and there are n partitions."
+    - "It halves only when the pivot is near the median. Here the pivot is the smallest, leaving one side empty and n−1 on the other."
+    - "Any sort must look at every element at least once, so it cannot beat O(n)."
 ---
 
 ## Short answer

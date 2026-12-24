@@ -16,6 +16,10 @@ quiz:
     - "Gửi một bản cho mỗi gateway node, node tự đẩy tới user của nó"
   answer: 3
   why: "Gom theo gateway node: ~200 bản thay vì 100K, mỗi node đẩy tiếp qua WebSocket nó đang giữ. Polling DB với 100K người là hàng trăm nghìn query mỗi giây, phần lớn rỗng."
+  wrong:
+    - "100K bản cho một tin làm broker nghẽn. Gom theo node thì chỉ cần khoảng 200 bản."
+    - "100K client polling mỗi giây là 100K query/giây lên DB, phần lớn rỗng, và tin còn trễ tới một giây."
+    - "Client đã giữ WebSocket tới gateway node. Giữ 100K kết nối là việc của gateway, không phải của guild service."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "A unique constraint on email + upsert with `ON CONFLICT DO NOTHING`"
   answer: 3
   why: "A unique constraint lets the database check and write in one atomic step, so only one side wins. A transaction does not make SELECT-then-INSERT atomic, `FOR UPDATE` has no row to lock, and `synchronized` only locks within one JVM."
+  wrong:
+    - "At the default isolation the two transactions cannot see each other's uncommitted row, so both SELECT nothing and INSERT."
+    - "`synchronized` only locks inside one JVM. Two requests landing on different instances still run in parallel."
+    - "`FOR UPDATE` only locks rows that exist. With no such email there is no row to lock, so both carry on."
 ---
 
 ## Short answer

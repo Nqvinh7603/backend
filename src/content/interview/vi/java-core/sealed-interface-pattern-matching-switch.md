@@ -16,6 +16,10 @@ quiz:
     - "Lỗi biên dịch ở mọi `switch` chưa xử lý `Pending`"
   answer: 3
   why: "Sealed cho compiler biết tập kiểu đóng, nên `switch` exhaustive không cần `default` và thiếu case là lỗi biên dịch. Đó là lợi ích chính so với if/else `instanceof`."
+  wrong:
+    - "Không tới được lúc chạy: `switch` theo pattern phải exhaustive, thiếu `Pending` là build đã hỏng."
+    - "Compiler không âm thầm trả `null` cho case thiếu; nó báo lỗi và bắt bạn xử lý `Pending`."
+    - "Thiếu case trong `switch` theo pattern là lỗi, không phải warning, nên build không qua."
 ---
 
 ## Trả lời ngắn

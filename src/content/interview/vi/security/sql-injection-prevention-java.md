@@ -16,6 +16,10 @@ quiz:
     - "Không cần làm gì, `PreparedStatement` đã che hết"
   answer: 0
   why: "Tham số chỉ bind được giá trị, không bind được tên cột hay hướng sắp xếp; bind vào thì DB coi là hằng chuỗi. Phần không bind được phải whitelist, escape thủ công thì dễ sót."
+  wrong:
+    - "An toàn nhưng vô dụng: `ORDER BY 'price'` là sắp theo một hằng chuỗi, nên kết quả không theo cột nào cả."
+    - "Tên cột không nằm trong dấu nháy, nên payload như `(SELECT ...)` chèn được SQL mà chẳng cần dấu nháy nào."
+    - "`PreparedStatement` chỉ bảo vệ giá trị bind qua `?`. `sort` ở đây được nối thẳng vào chuỗi SQL."
 ---
 
 ## Trả lời ngắn

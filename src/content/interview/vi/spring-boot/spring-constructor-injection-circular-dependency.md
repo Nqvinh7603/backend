@@ -16,6 +16,10 @@ quiz:
     - "Chỉ lỗi khi lần đầu gọi method của `A`"
   answer: 0
   why: "Qua constructor, mỗi bean cần bean kia tạo xong trước nên lỗi ngay lúc khởi động. Early reference chỉ gỡ được vòng tròn field/setter, và từ Boot 2.6 cách đó cũng bị cấm mặc định."
+  wrong:
+    - "Early reference cần object đã được `new` xong, nên chỉ gỡ được vòng tròn qua field/setter. Ở đây chưa bean nào tạo được."
+    - "Constructor injection không để lại field `null`: thiếu dependency là Spring dừng luôn, không tạo bean dở dang."
+    - "Bean singleton được tạo ngay lúc khởi động, nên vòng tròn lộ ra ở đó, không đợi tới lời gọi đầu tiên."
 ---
 
 ## Trả lời ngắn

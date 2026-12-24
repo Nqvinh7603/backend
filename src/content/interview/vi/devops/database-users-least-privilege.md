@@ -17,6 +17,10 @@ quiz:
     - "Không có rủi ro nếu database nằm trong private subnet"
   answer: 0
   why: "`postgres` là superuser: đọc, xoá mọi thứ, chạy lệnh hệ thống qua `COPY ... PROGRAM`. App chỉ cần đọc ghi bảng. Private subnet chặn người ngoài, không chặn lỗi trong chính app."
+  wrong:
+    - "`postgres` không bị giới hạn kết nối riêng; vấn đề của user này là quyền, không phải tốc độ."
+    - "JDBC đăng nhập bằng `postgres` bình thường nếu `pg_hba.conf` cho phép."
+    - "Private subnet chỉ chặn kết nối từ ngoài; SQL injection đi qua chính app nên vẫn mang quyền superuser."
 ---
 
 ## Trả lời ngắn

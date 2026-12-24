@@ -16,6 +16,10 @@ quiz:
     - "Yes, because pod IPs are fixed, so Eureka must remember each one"
   answer: 0
   why: "Kubernetes Service + DNS + readiness probes already give server-side discovery: call a stable name, the platform picks a live pod. Eureka is only worth it when mixing VMs and the cluster."
+  wrong:
+    - "Kubernetes knows through readiness probes: a pod that is not ready is removed from the Service endpoints."
+    - "A Kubernetes Service already spreads connections across the ready pods behind it, with no Eureka."
+    - "Pod IPs change whenever a pod is recreated. That is exactly why you call the stable Service name instead."
 ---
 
 ## Short answer

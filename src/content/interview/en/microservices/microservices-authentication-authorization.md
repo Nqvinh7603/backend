@@ -17,6 +17,10 @@ quiz:
     - "Call the IdP on every request, since a service cannot verify a JWT itself"
   answer: 2
   why: "Do not trust the internal network: each service verifies the JWT with public keys from JWKS, no IdP call needed. Access to a specific invoice can only be checked by the service that owns that data."
+  wrong:
+    - "The internal network is no trust boundary: a compromised service can call `invoice` directly, bypassing the gateway."
+    - "Without the signature check anyone can forge a token with any `userId`. Verifying with a public key costs very little CPU."
+    - "A JWT is signed; a service verifies it locally with the public key from JWKS, cached, without asking the IdP each time."
 ---
 
 ## Short answer

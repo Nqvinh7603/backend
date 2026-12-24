@@ -16,6 +16,10 @@ quiz:
     - "Không, vì `@PostConstruct` luôn chạy trên một thread riêng"
   answer: 0
   why: "Proxy AOP được tạo ở `postProcessAfterInitialization`, sau `@PostConstruct`, và gọi qua `this` cũng bỏ qua proxy. Việc cần transaction lúc khởi động đặt ở runner hoặc `ApplicationReadyEvent`."
+  wrong:
+    - "Thứ tự ngược lại: proxy được tạo ở `postProcessAfterInitialization`, sau khi `@PostConstruct` đã chạy."
+    - "Scope không đổi thứ tự tạo bean. Singleton hay không thì gọi qua `this` vẫn đi thẳng vào object gốc."
+    - "`@PostConstruct` chạy trên chính thread đang tạo bean. Không có transaction là do lời gọi không đi qua proxy."
 ---
 
 ## Trả lời ngắn

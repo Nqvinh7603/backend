@@ -16,6 +16,10 @@ quiz:
     - "Every `user_id` value creates its own stream: millions of tiny streams bloat the index and memory"
   answer: 3
   why: "Loki splits streams by label combination. A label with millions of values creates millions of tiny streams with fragmented chunks. Keep such values in the log line and filter with `|=` or `| json`."
+  wrong:
+    - "Label values in Loki are strings and may hold digits or letters; the problem is how many distinct values there are."
+    - "A new label does not make Promtail send duplicates; each line is still sent once, just into a different stream."
+    - "Loki does not index log content, only labels; full-text indexing is what Elasticsearch does."
 ---
 
 ## Short answer

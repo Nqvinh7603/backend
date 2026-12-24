@@ -16,6 +16,10 @@ quiz:
     - "Nothing: virtual threads limit the number of concurrent calls themselves"
   answer: 0
   why: "A `Semaphore` hands out permits, so it caps how many enter at once, virtual threads included. A latch only waits once for a count to reach 0, and a barrier makes threads wait for each other rather than limiting them."
+  wrong:
+    - "A latch counts down to 0 once and then stays open. It has no permits to return, so it limits nobody."
+    - "A barrier waits until 20 threads gather, then releases the group. Fewer than 20 wait forever, and groups can overlap."
+    - "Virtual threads are cheap, so you can have thousands of them, meaning thousands of concurrent calls unless you limit them."
 ---
 
 ## Short answer

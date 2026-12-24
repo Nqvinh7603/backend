@@ -16,6 +16,10 @@ quiz:
     - "Bean nào được đăng ký trước thì được chọn"
   answer: 2
   why: "`@Primary` chỉ là mặc định khi caller không chỉ rõ; `@Qualifier` là caller chọn cụ thể nên thắng. Không có mâu thuẫn nào nên cũng không lỗi."
+  wrong:
+    - "`@Primary` chỉ là mặc định khi chỗ inject không nói gì. Ở đây `@Qualifier` đã chỉ đích danh."
+    - "Lỗi đó chỉ xảy ra khi còn nhiều ứng viên ngang nhau. `@Qualifier` đã thu về đúng một bean."
+    - "Spring không chọn theo thứ tự đăng ký. Nhiều ứng viên mà không có chỉ dẫn thì nó báo lỗi chứ không đoán."
 ---
 
 ## Trả lời ngắn

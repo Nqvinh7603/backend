@@ -16,6 +16,10 @@ quiz:
     - "Put every bean in `@RefreshScope` so a refresh can never fail"
   answer: 1
   why: "Reviewed Git, validation and refreshing in waves mean a bad value hits only a few instances and can be rolled back. Broadcasting to all at once pushes a bad value to all 50 instances in one go."
+  wrong:
+    - "No review, no validation, and all 50 instances at once: one wrong value breaks everything together."
+    - "Hand-editing 50 machines drifts, leaves no history, and bypasses the Config Server as the shared source."
+    - "`@RefreshScope` only lets a bean be rebuilt with new values. A wrong value still loads; it validates nothing."
 ---
 
 ## Short answer

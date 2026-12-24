@@ -17,6 +17,10 @@ quiz:
     - "Pod bị gỡ khỏi Service nhưng không bị restart"
   answer: 0
   why: "Kubernetes chỉ dùng liveness, readiness, startup probe khai báo trong manifest; HEALTHCHECK trong image bị bỏ qua. Không có probe thì pod treo vẫn `Running` và vẫn nhận traffic."
+  wrong:
+    - "Kubernetes không đọc HEALTHCHECK trong image. Nó chỉ chạy probe khai báo trong manifest."
+    - "Kubelet quản container qua container runtime và không dùng HEALTHCHECK. Docker thường cũng chỉ đánh dấu `unhealthy`, không restart."
+    - "Gỡ pod khỏi Service là việc của readiness probe. Không khai báo probe thì pod treo vẫn nhận traffic."
 ---
 
 ## Trả lời ngắn

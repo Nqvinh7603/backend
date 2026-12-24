@@ -16,6 +16,10 @@ quiz:
     - "Ngắn hơn 10 phút, để pool tự thay connection trước khi bị cắt"
   answer: 3
   why: "`maxLifetime` phải ngắn hơn mọi timeout trên đường đi (firewall, proxy, DB) để pool chủ động đóng connection trước. Đặt dài hơn thì pool có thể đưa ra connection đã bị cắt ngầm và request gặp lỗi."
+  wrong:
+    - "Firewall cắt ngầm nên pool không hay biết. Connection chết vẫn nằm trong pool tới khi một request mượn phải."
+    - "Connection rảnh sẽ bị firewall cắt trước khi pool kịp thay, đúng tình huống đang muốn tránh."
+    - "`connectionTimeout` chỉ là thời gian chờ mượn connection từ pool, không phát hiện connection đã chết."
 ---
 
 ## Trả lời ngắn

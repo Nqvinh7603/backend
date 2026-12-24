@@ -16,6 +16,10 @@ quiz:
     - "Trong một job chạy mỗi đêm so sánh bảng với bản sao hôm qua"
   answer: 2
   why: "Chỉ trigger chạy với mọi câu UPDATE, dù đến từ app, script hay DBA. Code Java và procedure chỉ chạy khi có người gọi; job ban đêm mất các lần đổi giá trung gian."
+  wrong:
+    - "DBA sửa tay bằng SQL không đi qua service Java, nên lần đổi giá đó không có dòng audit."
+    - "Procedure chỉ chạy khi có người gọi. Một câu UPDATE gõ tay, hay một lần app quên gọi, là mất audit."
+    - "Job chỉ thấy chênh lệch cuối ngày: giá đổi hai lần trong ngày thì mất lần ở giữa, cũng không biết ai sửa lúc nào."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Only `a` is usable; `b` and `c` are filtered after reading the table"
   answer: 1
   why: "The index is sorted by `a`, then `b`, then `c`; inside the range `b > 10` entries are no longer ordered by `c`, so `c` is only a filter. A range condition does not make the index useless, it only stops the columns after it."
+  wrong:
+    - "After the range `b > 10`, entries are no longer ordered by `c`, so the seek cannot continue on `c`."
+    - "A range condition still uses the index. It only stops the columns after it from being seek keys."
+    - "`b > 10` right after `a =` still narrows the scan range. And `c` is filtered inside the index, before the table is read."
 ---
 
 ## Short answer

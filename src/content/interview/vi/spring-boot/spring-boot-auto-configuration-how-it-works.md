@@ -16,6 +16,10 @@ quiz:
     - "Không, nhưng chỉ khi bạn tắt `@EnableAutoConfiguration`"
   answer: 1
   why: "Auto-config được đánh giá sau bean của ứng dụng và có điều kiện `@ConditionalOnMissingBean`. Nó không chạy trước bean của bạn; vì vậy mặc định luôn override được."
+  wrong:
+    - "Không có bean thứ hai: thấy đã có `DataSource`, auto-config bỏ qua phần tạo bean của nó."
+    - "Auto-config được xử lý sau bean của ứng dụng, nhờ vậy nó thấy bean của bạn và lùi lại."
+    - "Không cần tắt gì: điều kiện tự lùi lại. Tắt `@EnableAutoConfiguration` thì mất luôn mọi auto-config khác."
 ---
 
 ## Trả lời ngắn

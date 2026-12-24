@@ -17,6 +17,10 @@ quiz:
     - "Gọi `kms:Encrypt` cho từng bảng"
   answer: 0
   why: "Mã hoá RDS chỉ chọn được lúc tạo. DB có sẵn phải đi đường snapshot → copy có mã hoá → restore, rồi chuyển endpoint. KMS Encrypt chỉ nhận tối đa 4 KB, không dùng cho cả bảng."
+  wrong:
+    - "RDS không cho bật mã hoá trên instance đã tạo. Chỉ chọn được lúc tạo mới hoặc lúc restore từ snapshot."
+    - "Cách này chỉ mã hoá file trong bucket đó. Storage của RDS và snapshot của nó vẫn chưa mã hoá."
+    - "`kms:Encrypt` chỉ nhận tối đa 4 KB mỗi lần gọi. Mã hoá RDS nằm ở tầng storage, không làm theo từng bảng."
 ---
 
 ## Trả lời ngắn

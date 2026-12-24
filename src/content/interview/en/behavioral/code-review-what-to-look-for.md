@@ -16,6 +16,10 @@ quiz:
     - "Count the test lines; the more the better"
   answer: 0
   why: "Read the design first so you do not write 20 comments about names on a PR heading the wrong way. A working happy path misses concurrency, external failures and backward compatibility."
+  wrong:
+    - "If the PR goes the wrong way, every naming comment is wasted. Formatting belongs to CI."
+    - "A working happy path does not reveal concurrency bugs, external failures or broken backward compatibility."
+    - "Many test lines do not mean the right things are tested. Look at which behaviors and failure cases they check."
 ---
 
 ## Short answer

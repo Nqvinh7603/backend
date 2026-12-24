@@ -16,6 +16,10 @@ quiz:
     - "Nó đọc cả dòng chưa commit nên đếm thừa"
   answer: 0
   why: "SKIP LOCKED bỏ qua dòng người khác đang khoá thay vì chờ, nên tập kết quả cố ý không đầy đủ: hợp để chia việc cho worker, không hợp để đếm hay kiểm còn chỗ. Chờ khoá là hành vi của `FOR UPDATE` thường."
+  wrong:
+    - "Nó chỉ khoá các dòng nó trả về, không khoá cả bảng."
+    - "Ngược lại: `SKIP LOCKED` không bao giờ chờ, gặp dòng đang bị khoá là bỏ qua luôn."
+    - "Nó không đọc dữ liệu chưa commit. Sai số là đếm thiếu, vì các dòng đang bị khoá bị bỏ ra ngoài."
 ---
 
 ## Trả lời ngắn

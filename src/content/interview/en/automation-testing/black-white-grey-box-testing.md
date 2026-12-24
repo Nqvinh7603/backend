@@ -15,6 +15,10 @@ quiz:
     - "Grey box: testing from outside with partial inside knowledge"
   answer: 3
   why: "Grey box combines both: act like a user but use knowledge of the internals (DB, API, logs) to pick test cases and check results. White box relies on code structure, such as branch coverage."
+  wrong:
+    - "Black box only looks at inputs and outputs from outside. Opening the database and logs already uses inside knowledge."
+    - "The tester reads no code here. White box designs tests from code structure, such as covering each branch."
+    - "A unit test checks a single function or class in code; it does not go through the real UI and database."
 ---
 
 ## Short answer

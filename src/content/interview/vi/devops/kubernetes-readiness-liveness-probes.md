@@ -17,6 +17,10 @@ quiz:
     - "Mọi pod bị restart cùng lúc dù không hỏng, sập dây chuyền"
   answer: 3
   why: "Liveness fail thì kubelet restart container, nên kiểm dependency ngoài làm mọi pod restart cùng lúc khi DB chậm. Bị gỡ khỏi endpoint mà vẫn chạy là hành vi của readiness."
+  wrong:
+    - "Gỡ khỏi Service mà vẫn chạy là hành vi của readiness. Liveness fail thì container bị restart."
+    - "Liveness chạy định kỳ suốt đời container, không chỉ lúc khởi động."
+    - "Startup probe chỉ chạy lúc khởi động; thành công một lần là xong, không dừng liveness về sau."
 ---
 
 ## Trả lời ngắn

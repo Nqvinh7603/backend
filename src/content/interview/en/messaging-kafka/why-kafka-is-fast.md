@@ -16,6 +16,10 @@ quiz:
     - "Zero-copy `sendfile` is lost, since data must be encrypted before sending"
   answer: 3
   why: "Zero-copy pushes data straight from page cache to the socket; with TLS the data must be read up to be encrypted, so it no longer applies. Sequential writes, page cache and batch compression are unchanged."
+  wrong:
+    - "The page cache works as before. TLS only adds an encryption step after the data is read out of the cache."
+    - "TLS only affects data on the wire. The log on disk is still appended sequentially."
+    - "Compression is done by the producer per batch and stays intact. TLS encrypts the already-compressed bytes in transit."
 ---
 
 ## Short answer

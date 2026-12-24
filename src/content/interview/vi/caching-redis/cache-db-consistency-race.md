@@ -17,6 +17,10 @@ quiz:
     - "Đưa việc xoá qua outbox hoặc CDC có retry, giữ TTL làm lưới an toàn"
   answer: 3
   why: "Redis không tham gia transaction của DB, nên `@Transactional` không rollback hay retry được `DEL`. Outbox/CDC tách invalidation khỏi request và retry tới khi xong; TTL dọn nốt nếu vẫn sót."
+  wrong:
+    - "`@Transactional` chỉ quản transaction của DB. Lệnh `DEL` lỗi không được chạy lại, và ở đây DB đã commit xong."
+    - "Không có TTL thì lần xoá bị mất để lại giá trị cũ mãi mãi, không còn gì dọn hộ."
+    - "Xoá trước vẫn có thể lỗi, và reader chen giữa lúc xoá và lúc ghi DB sẽ nạp lại giá trị cũ vào cache."
 ---
 
 ## Trả lời ngắn

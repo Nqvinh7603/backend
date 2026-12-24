@@ -16,6 +16,10 @@ quiz:
     - "Check the official docs for the exact Spring version you use"
   answer: 3
   why: "AI often invents plausible methods or borrows APIs from other versions. The official docs for your exact version are the source of truth; upgrading or inventing a method just to match the suggestion is backwards."
+  wrong:
+    - "The AI may just invent another method. Compiling does not make it the right way for your Spring version either."
+    - "Nothing shows the method exists in any version. Upgrading just to match a suggestion is needless risk."
+    - "Building a method to fit the suggestion is backwards. See what retry support Spring already has and use that."
 ---
 
 ## Short answer

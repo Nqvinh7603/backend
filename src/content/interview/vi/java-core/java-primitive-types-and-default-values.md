@@ -16,6 +16,10 @@ quiz:
     - "Ném `NullPointerException` lúc chạy"
   answer: 2
   why: "Chỉ field và phần tử mảng mới có giá trị mặc định (`0`, `false`, `null`). Biến cục bộ phải được gán chắc chắn trước khi đọc, nếu không compiler báo lỗi."
+  wrong:
+    - "Giá trị mặc định `0` chỉ có ở field và phần tử mảng; biến cục bộ thì không có."
+    - "`int` là primitive nên không bao giờ là `null`, và code này còn chưa biên dịch được để chạy."
+    - "Primitive không thể gây `NullPointerException`; lỗi bị chặn từ lúc biên dịch, chưa tới lúc chạy."
 ---
 
 ## Trả lời ngắn

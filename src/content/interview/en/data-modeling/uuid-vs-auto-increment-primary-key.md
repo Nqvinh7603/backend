@@ -16,6 +16,10 @@ quiz:
     - "UUIDv4 often collides, so the DB re-checks uniqueness many times"
   answer: 2
   why: "InnoDB's PK is the clustered index, so random inserts load and split pages all over the tree. Increasing keys (bigint, UUIDv7) always append at the end; CPU comparison cost is not the main issue."
+  wrong:
+    - "Comparing 16 bytes costs a little more, but it does not explain a slowdown that starts once the index outgrows RAM; that is disk I/O."
+    - "InnoDB locks rows whether keys are increasing or random; it never locks the whole table over primary key order."
+    - "UUIDv4 has 122 random bits, so collisions practically never happen; each insert checks uniqueness once."
 ---
 
 ## Short answer

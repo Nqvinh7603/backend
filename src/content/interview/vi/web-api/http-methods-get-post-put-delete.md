@@ -16,6 +16,10 @@ quiz:
     - "GET phải không có side effect: prefetch, crawler hay retry có thể tạo job thừa"
   answer: 3
   why: "Hạ tầng coi GET là an toàn nên tự prefetch, cache, retry, và mỗi lần như vậy lại tạo job. Tham số vẫn đi được qua query string; việc có side effect thì dùng POST."
+  wrong:
+    - "GET mang tham số qua query string được, ví dụ `?from=...&status=...`, nên bộ lọc không phải vấn đề."
+    - "Khác cả ngữ nghĩa: GET được coi là an toàn nên browser, proxy và crawler tự cache, prefetch, retry."
+    - "CORS không chặn GET: cùng origin thì không áp dụng, khác origin thì GET đơn giản vẫn được gửi đi."
 ---
 
 ## Trả lời ngắn

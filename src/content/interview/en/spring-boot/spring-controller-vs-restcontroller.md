@@ -16,6 +16,10 @@ quiz:
     - "A 500 error because a `@Controller` cannot return `String`"
   answer: 2
   why: "In a `@Controller`, the returned string is a view name that the view resolver renders. Writing it straight to the body needs `@ResponseBody`, which is what `@RestController` adds."
+  wrong:
+    - "The string goes straight into the body only with `@ResponseBody`. Without it, it is a view name."
+    - "Writing JSON to the body also needs `@ResponseBody` or `@RestController`. Here the string is handed to the view resolver."
+    - "`String` is a valid and very common return type for a `@Controller`: it is the view name."
 ---
 
 ## Short answer

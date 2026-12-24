@@ -16,6 +16,10 @@ quiz:
     - "HTTPS alone is enough, so the signature can go"
   answer: 1
   why: "`sha256(secret + message)` is open to a length extension attack: knowing the hash lets you append data without the secret. HMAC is immune; HTTPS only protects the transport, not the message itself."
+  wrong:
+    - "SHA-256 resists collisions, but anyone who knows the hash can continue it to cover a body with extra data appended."
+    - "MD5 has the same length extension flaw and its collision resistance is broken. Speed is not the problem here."
+    - "HTTPS only protects the channel and does not say who sent the request. Anyone who knows the webhook URL can POST to it."
 ---
 
 ## Short answer

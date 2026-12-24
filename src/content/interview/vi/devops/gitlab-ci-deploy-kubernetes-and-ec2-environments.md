@@ -16,6 +16,10 @@ quiz:
     - "Chạy lại job deploy Kubernetes của `v41`"
   answer: 1
   why: "Mỗi nơi là một environment riêng, có lịch sử deploy riêng. Rollback chạy lại job deploy cũ với artifact cũ, không build lại, không đụng tới Kubernetes đang tốt."
+  wrong:
+    - "Chạy được nhưng chậm: phải build lại và deploy lại cả Kubernetes đang tốt, trong khi artifact `v41` có sẵn."
+    - "Xoá tag không đổi được thứ đang chạy: EC2 vẫn chạy `v42` cho tới khi có job deploy khác."
+    - "Job đó lùi nhầm nơi đang chạy tốt; EC2 vẫn ở `v42` lỗi."
 ---
 
 ## Trả lời ngắn

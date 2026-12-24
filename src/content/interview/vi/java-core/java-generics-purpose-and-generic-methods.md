@@ -16,6 +16,10 @@ quiz:
     - "Giữ type argument lúc chạy nên `instanceof List<String>` dùng được"
   answer: 2
   why: "Generics là an toàn kiểu lúc biên dịch và bỏ cast tay; bytecode gần như giống hệt nên không nhanh hơn. Type parameter chỉ nhận kiểu tham chiếu."
+  wrong:
+    - "Sau type erasure compiler vẫn tự chèn cast, nên bytecode gần như giống hệt bản raw."
+    - "Type argument phải là kiểu tham chiếu; `List<int>` không biên dịch được, phải dùng `List<Integer>`."
+    - "Type argument bị xoá sau khi biên dịch, nên lúc chạy chỉ kiểm tra được `List`, không phân biệt được `List<String>`."
 ---
 
 ## Trả lời ngắn

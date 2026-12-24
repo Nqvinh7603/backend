@@ -16,6 +16,10 @@ quiz:
     - "`Collections.synchronizedMap` với `get` rồi `put`, vì từng method đã khoá"
   answer: 0
   why: "`merge` trên `ConcurrentHashMap` gộp với giá trị cũ một cách nguyên tử. Ghép `get` rồi `put` vẫn race, kể cả khi từng method riêng lẻ đều thread-safe."
+  wrong:
+    - "`HashMap` không thread-safe và `put` không nguyên tử; ghi đồng thời có thể mất update hoặc hỏng cấu trúc map."
+    - "Từng method thread-safe, nhưng giữa `getOrDefault` và `put` thread khác chen vào được, nên vẫn mất lượt đếm."
+    - "Khoá được nhả giữa `get` và `put`, nên hai thread cùng đọc một giá trị rồi ghi đè nhau."
 ---
 
 ## Trả lời ngắn

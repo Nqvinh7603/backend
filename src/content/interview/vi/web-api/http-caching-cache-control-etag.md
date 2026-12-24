@@ -16,6 +16,10 @@ quiz:
     - "Được lưu và dùng lại tự do tới khi hết `max-age`"
   answer: 1
   why: "`no-cache` vẫn cho lưu nhưng bắt hỏi lại server (ví dụ bằng ETag, được `304` nếu chưa đổi). Cấm lưu hoàn toàn là `no-store`; chỉ browser được lưu là `private`."
+  wrong:
+    - "Cấm lưu hoàn toàn là `no-store`. `no-cache` vẫn cho lưu, chỉ bắt hỏi lại server trước khi dùng."
+    - "Chỉ browser được lưu là ý nghĩa của `private`. `no-cache` áp dụng cho cả cache dùng chung như CDN."
+    - "Dùng lại không cần hỏi là hành vi của riêng `max-age`. `no-cache` bắt revalidate mỗi lần, dù bản lưu còn mới."
 ---
 
 ## Trả lời ngắn

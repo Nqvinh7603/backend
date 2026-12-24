@@ -16,6 +16,10 @@ quiz:
     - "Users can transfer money between two wallets"
   answer: 0
   why: "An NFR says how well the system works and needs a measurable number. Really fast and easy to scale is an NFR but cannot be measured; creating links and transferring money are functional."
+  wrong:
+    - "This says what the system does, so it is a functional requirement."
+    - "It is an NFR, but really fast and easy to scale carry no number, so you cannot test whether it is met."
+    - "A transfer is a feature users perform, so it is functional. It says nothing about how well the system does it."
 ---
 
 ## Short answer

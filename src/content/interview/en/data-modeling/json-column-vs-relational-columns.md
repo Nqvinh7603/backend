@@ -17,6 +17,10 @@ quiz:
     - "Move `brand` into a real column (or generated column) with an index"
   answer: 3
   why: "Fields used in `WHERE`, JOINs or sorting should be indexed, constrained columns. Adding a column is no longer expensive; `json` is slower than `jsonb`, and the DB does not auto-index JSON keys."
+  wrong:
+    - "Adding a column is usually cheap today, while filtering and sorting on an unindexed JSON key costs you on every request."
+    - "`json` stores the raw text and must be parsed again on every key read, so it is slower than `jsonb`."
+    - "The DB indexes no JSON key by itself; you have to create an index on that key or expression yourself."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "DI without DIP: business code depends on a concrete infrastructure class"
   answer: 3
   why: "DI is the technique of injecting dependencies; DIP requires business code to depend on an abstraction it owns. Injecting `MySqlOrderDao` directly is DI without DIP."
+  wrong:
+    - "Injection from outside is only DI. DIP also needs the injected type to be an abstraction, and `MySqlOrderDao` is concrete."
+    - "Constructor injection is DI, and it is the recommended form over `@Autowired` on a field."
+    - "The container managing beans says nothing about dependency direction: `OrderService` still knows a concrete MySQL class."
 ---
 
 ## Short answer

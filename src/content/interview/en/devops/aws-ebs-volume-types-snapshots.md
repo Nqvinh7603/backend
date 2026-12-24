@@ -15,6 +15,10 @@ quiz:
     - "It can't be done, EBS can't be copied"
   answer: 2
   why: "A standard volume attaches only to instances in its own AZ, and `modify-volume` can't change the AZ. A snapshot belongs to the Region, so you can create a volume from it in any AZ there."
+  wrong:
+    - "A volume attaches only to instances in its own AZ."
+    - "`modify-volume` changes size, volume type, IOPS and throughput; it cannot change the AZ."
+    - "It can be copied through a snapshot, and a snapshot can even be copied to another Region."
 ---
 
 ## Short answer

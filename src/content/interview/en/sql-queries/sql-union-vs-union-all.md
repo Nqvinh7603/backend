@@ -16,6 +16,10 @@ quiz:
     - "`JOIN` the two tables on the time column"
   answer: 0
   why: "`UNION` always sorts or hashes the whole result to remove duplicates, even when there are none. `UNION ALL` keeps every row and just appends; `JOIN` combines columns, not rows."
+  wrong:
+    - "The reverse: `UNION ALL` keeps every row, while `UNION` is the one that removes duplicates."
+    - "`UNION` still sorts or hashes everything to check for duplicates, even when none exist."
+    - "`JOIN` puts columns of two tables side by side on a match. Here rows of one table must be appended after the other."
 ---
 
 ## Short answer

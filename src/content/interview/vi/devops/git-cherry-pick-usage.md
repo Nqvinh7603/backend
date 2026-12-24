@@ -17,6 +17,10 @@ quiz:
     - "Cherry-pick giữ nguyên hash nên sửa ở nhánh nào cũng như nhau"
   answer: 1
   why: "Sửa trên `main` trước rồi pick xuống release để bản sửa không bị quên ở các bản sau; `-x` ghi lại commit nguồn. Merge `main` vào release kéo theo mọi feature chưa phát hành, và cherry-pick luôn tạo commit mới, hash mới."
+  wrong:
+    - "Chiều này dễ quên: để tới lúc rảnh mà không pick lên `main` thì bản phát hành sau dính lại bug."
+    - "Merge `main` kéo theo mọi feature chưa phát hành vào nhánh release, không chỉ bản sửa."
+    - "Cherry-pick luôn tạo commit mới với hash mới, nên phải có thứ tự rõ và `-x` để lần lại nguồn."
 ---
 
 ## Trả lời ngắn

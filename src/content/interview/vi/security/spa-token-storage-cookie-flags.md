@@ -16,6 +16,10 @@ quiz:
     - "Chỉ đọc được cookie khi trang chạy qua HTTP thường"
   answer: 1
   why: "`HttpOnly` chỉ ngăn JS đọc cookie; script vẫn gọi API từ trang và trình duyệt tự gửi cookie kèm. Nó chặn lấy trộm token, không chặn XSS."
+  wrong:
+    - "Script vẫn chạy trong trang và gọi được API. `HttpOnly` chỉ giấu giá trị cookie khỏi JS."
+    - "`document.cookie` không trả về cookie có cờ `HttpOnly`."
+    - "`HttpOnly` giấu cookie khỏi JS trên mọi giao thức, còn `Secure` khiến cookie không được gửi qua HTTP thường."
 ---
 
 ## Trả lời ngắn

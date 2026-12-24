@@ -17,6 +17,10 @@ quiz:
     - "The token expires at once, so nobody can assume it"
   answer: 1
   why: "`aud` is the same for every workflow that uses AWS. `sub` says which repo, branch or environment; without it any repo on GitHub can trade a token for prod access. Always pin `sub`, e.g. `repo:acme/infra:environment:prod`."
+  wrong:
+    - "True, only GitHub issues the token, but it issues one to workflows in every repo, strangers' included."
+    - "The branch is part of the `sub` claim. Without a `sub` check there is no branch restriction at all."
+    - "The token lives for minutes, more than enough to exchange for the role's credentials."
 ---
 
 ## Short answer

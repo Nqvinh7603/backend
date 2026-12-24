@@ -16,6 +16,10 @@ quiz:
     - "It compiles but throws `ClassCastException` at runtime"
   answer: 1
   why: "`Map` is a separate branch and does not extend `Collection`; pass `keySet()`, `values()` or `entrySet()` to iterate. Types are checked at compile time, so the error never waits for runtime."
+  wrong:
+    - "`HashMap` does not implement `Collection`, so the call does not compile. To walk the pairs, pass `map.entrySet()`."
+    - "Java does not turn a map into its key set for you. You must pass `map.keySet()` yourself."
+    - "No cast is involved: the compiler sees `HashMap` is not a `Collection` and stops at compile time."
 ---
 
 ## Short answer

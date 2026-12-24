@@ -16,6 +16,10 @@ quiz:
     - "Rerun the test 3 times and accept one green run"
   answer: 2
   why: "Time is a dependency like the database: inject a `Clock` and the test sets and moves time itself, runs instantly and always gives the same result. Sleeping, disabling or retrying only hides the bug."
+  wrong:
+    - "Each run takes 30 minutes and the code still reads the real clock, so it stays flaky near the 30-minute mark."
+    - "Disabling it drops the check on expiry logic. A time dependency can be fixed; it is no reason to give up the test."
+    - "Retries only hide that the test is not deterministic; a real bug also passes if one run happens to be green."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Chuyển state về máy local để tránh tranh chấp"
   answer: 2
   why: "`use_lockfile` tạo file `.tflock` trong S3 bằng ghi có điều kiện; DynamoDB đã bị đánh dấu deprecated. Bỏ dòng DynamoDB mà không bật lockfile là chạy không khoá; versioning chỉ giúp khôi phục, không chặn hai người apply."
+  wrong:
+    - "Bỏ `dynamodb_table` mà chưa bật `use_lockfile` thì backend S3 không khoá gì cả."
+    - "Versioning giúp lấy lại bản state cũ khi hỏng, không ngăn hai lệnh `apply` ghi cùng lúc."
+    - "State local thì mỗi người một bản, không ai thấy thay đổi của ai; remote state sinh ra để tránh đúng chuyện đó."
 ---
 
 ## Trả lời ngắn

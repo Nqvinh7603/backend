@@ -16,6 +16,10 @@ quiz:
     - "Helm ignores it and reports success"
   answer: 2
   why: "`--atomic` also turns on `--wait`: it waits for resources to be ready and rolls back to the previous revision after the timeout. Without it, Helm reports success as soon as the YAML is sent, even if pods crash."
+  wrong:
+    - "That is what happens with `--wait` alone; with `--atomic` Helm rolls back instead of leaving the release failed."
+    - "`--atomic` deletes a release only when a first install fails; here revision 12 exists to go back to."
+    - "`--atomic` implies `--wait`, so Helm waits for ready pods and treats the timeout as a failure."
 ---
 
 ## Short answer

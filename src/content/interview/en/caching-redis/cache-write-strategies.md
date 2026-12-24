@@ -16,6 +16,10 @@ quiz:
     - "Read-through: the cache loads from the DB itself on a miss"
   answer: 0
   why: "Write-back batches many writes, at the cost of losing whatever was not flushed, which fits view counts. Write-through still writes the DB every time so it cuts no write load, and read-through is a read strategy."
+  wrong:
+    - "Write-through still writes the DB on every view, so the DB takes the full write load. It fits when no data may be lost."
+    - "Write-around sends every view straight to the DB, exactly the write load you want to avoid."
+    - "Read-through is a read strategy: it says how the cache loads on a miss, not how writes are handled."
 ---
 
 ## Short answer

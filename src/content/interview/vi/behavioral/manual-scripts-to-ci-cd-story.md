@@ -17,6 +17,10 @@ quiz:
     - "Giữ script trên laptop, chỉ thêm bước gửi thông báo Slack sau khi deploy"
   answer: 2
   why: "Đi từng bước, bắt đầu từ môi trường ít rủi ro và giữ đường lui, thì team thấy lợi ích mà không bị chặn việc. Chuyển một lần hay dừng deploy đều tăng rủi ro."
+  wrong:
+    - "Đổi cả hạ tầng lẫn cách deploy cùng lúc thì khi hỏng không biết do đâu, và không còn đường lui."
+    - "Hai tuần không deploy là chặn cả việc sửa lỗi gấp, và team chỉ thấy cái giá mà chưa thấy lợi ích."
+    - "Deploy vẫn phụ thuộc một cái laptop và một người. Thông báo Slack không phải CI/CD."
 ---
 
 ## Trả lời ngắn

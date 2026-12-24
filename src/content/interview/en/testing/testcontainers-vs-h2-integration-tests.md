@@ -16,6 +16,10 @@ quiz:
     - "H2 with `@Transactional` to roll back after each test"
   answer: 0
   why: "H2 is a different database: no `jsonb` operators, different dialect and locking, so a green test can still fail in production. Compatibility mode only imitates part of the syntax."
+  wrong:
+    - "Compatibility mode only imitates part of the syntax; H2 has no `jsonb` operators and locks differently from PostgreSQL."
+    - "The SQL is exactly what a repository test must check; with a mocked repository `ON CONFLICT` and `jsonb` never run."
+    - "Rollback only cleans up data. The database is still H2, so `ON CONFLICT` and `jsonb` are not really tested."
 ---
 
 ## Short answer

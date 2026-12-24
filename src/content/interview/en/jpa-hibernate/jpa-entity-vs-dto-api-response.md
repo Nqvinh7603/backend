@@ -16,6 +16,10 @@ quiz:
     - "Spring converts the entity to a DTO before returning it"
   answer: 0
   why: "Jackson serializes every getter, including sensitive fields and bidirectional links (infinite loop, N+1). Nothing filters automatically; map to a DTO `record` so the response is its own contract."
+  wrong:
+    - "Jackson does not know which fields are sensitive; it serializes every getter unless you add `@JsonIgnore` yourself."
+    - "Jackson ignores JPA annotations: every property with a getter is written out, not just `@Id`."
+    - "Spring returns exactly the object you return; mapping to a DTO is your code's job."
 ---
 
 ## Short answer

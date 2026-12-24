@@ -15,7 +15,11 @@ quiz:
     - "Nhân hai điểm với nhau để thưởng tài liệu xuất hiện ở cả hai"
     - "RRF theo hạng: `Σ 1/(k + hạng)`, thường `k = 60`"
   answer: 3
-  why: "Hai điểm khác thang nên cộng hay nhân đều để một bên lấn át; RRF chỉ dùng hạng nên không cần normalize. Bỏ nhánh full-text thì trượt mã, số, tên riêng."
+  why: "Hai điểm khác thang nên cộng thì BM25 lấn át, còn nhân thì tài liệu chỉ có ở một nhánh bị điểm 0; RRF chỉ dùng hạng nên không cần normalize. Bỏ nhánh full-text thì trượt mã, số, tên riêng."
+  wrong:
+    - "BM25 chạy tới 25 còn cosine tối đa 1, nên tổng gần như chỉ do BM25 quyết định."
+    - "Vector bắt nghĩa tốt nhưng hay trượt mã lỗi, số, tên riêng; đó là phần full-text bắt được."
+    - "Tài liệu chỉ có ở một nhánh nhận điểm 0 và rơi mất, trong khi tìm kiếm lai cần giữ cả kết quả một bên tìm thấy."
 ---
 
 ## Trả lời ngắn

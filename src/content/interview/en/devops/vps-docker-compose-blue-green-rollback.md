@@ -17,6 +17,10 @@ quiz:
     - "Point the upstream back at blue, still running, and `nginx -s reload`"
   answer: 3
   why: "Blue is still running, so rollback is an upstream switch and a reload: seconds, no dropped requests. A rebuild takes minutes; a DB restore loses new data."
+  wrong:
+    - "A rebuild takes minutes while the 500s keep rising, and the old release is already running."
+    - "The errors come from the new code, not the data; a restore also loses everything written since last night."
+    - "Stopping Nginx takes the whole site down; every request fails instead of some."
 ---
 
 ## Short answer

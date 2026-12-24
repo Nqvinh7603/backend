@@ -16,6 +16,10 @@ quiz:
     - "Phân tích thất bại, Rollout abort: traffic về bản stable, canary về 0"
   answer: 3
   why: "AnalysisRun chạy query theo chu kỳ; vượt ngưỡng đủ số lần thì thất bại. Rollout abort, đưa toàn bộ traffic về bản stable mà không cần người trực bấm."
+  wrong:
+    - "Bước tiếp theo chỉ chạy khi phân tích đạt. 4% vượt ngưỡng 1% nên Rollout không lên 50%."
+    - "Chờ người là việc của bước `pause` không đặt thời hạn. Phân tích thất bại thì Rollout tự abort, không cần ai bấm."
+    - "Pod cũ là bản stable, được giữ lại để nhận toàn bộ traffic. Thứ bị thu về 0 là canary."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Fold points and time into one score: points × 10^10 + (MAX − time)"
   answer: 3
   why: "On equal scores Redis orders members alphabetically, not by time. Folding the time into the low part of the score gives the right order inside Redis, including when you ask one player's rank."
+  wrong:
+    - "On equal scores Redis orders members lexicographically; it does not remember who was written first."
+    - "That only fixes the 100 fetched. A single player's rank from Redis is still wrong, and a tie group can be cut at the 100 mark."
+    - "Redis cannot order one sorted set by another. You still merge both in the app, and ranks stay wrong on ties."
 ---
 
 ## Short answer

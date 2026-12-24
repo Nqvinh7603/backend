@@ -16,6 +16,10 @@ quiz:
     - "Bọc assert trong retry để bỏ qua kết quả lệch"
   answer: 2
   why: "Inject `Clock` để code đọc giờ từ nguồn test kiểm soát, nên test luôn ra cùng kết quả. Phụ thuộc ngày chạy hay retry chỉ che giấu một test không tất định."
+  wrong:
+    - "Test vẫn phụ thuộc ngày thật: chạy trên máy dev hay vào ngày khác là ra kết quả khác."
+    - "Hạn coupon tính theo ngày nên không thể ngồi chờ, và code vẫn đọc giờ thật."
+    - "Retry trong cùng một ngày vẫn ra cùng kết quả; nó chỉ giấu việc test phụ thuộc ngày chạy."
 ---
 
 ## Trả lời ngắn

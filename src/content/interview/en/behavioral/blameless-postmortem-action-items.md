@@ -16,6 +16,10 @@ quiz:
     - "Name the person at fault in the postmortem as a lesson"
   answer: 1
   why: "A good action item is specific, owned, dated and verifiable, and makes the error impossible. Being more careful or more training changes nothing in the system, so the next person makes the same mistake."
+  wrong:
+    - "A reminder changes nothing in the system: someone else, or the same dev when tired, can still mistype that command."
+    - "The dev knows SQL; this was a slip, not a knowledge gap. More training does not block the next slip."
+    - "Naming someone is blame, the opposite of blameless. Next time people hide mistakes instead of reporting early."
 ---
 
 ## Short answer

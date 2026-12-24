@@ -16,6 +16,10 @@ quiz:
     - "H2 kèm `@Transactional` để rollback sau mỗi test"
   answer: 0
   why: "H2 là database khác: không có toán tử `jsonb`, khác dialect và lock, nên test xanh vẫn có thể hỏng trên production. Chế độ tương thích chỉ giả lập một phần cú pháp."
+  wrong:
+    - "Chế độ tương thích chỉ giả lập một phần cú pháp; H2 không có toán tử `jsonb` và khác PostgreSQL về lock."
+    - "Câu SQL chính là thứ cần test ở repository; mock repository thì `ON CONFLICT` và `jsonb` không hề chạy."
+    - "Rollback chỉ giúp dọn dữ liệu. Database vẫn là H2 nên `ON CONFLICT` và `jsonb` không được kiểm đúng."
 ---
 
 ## Trả lời ngắn

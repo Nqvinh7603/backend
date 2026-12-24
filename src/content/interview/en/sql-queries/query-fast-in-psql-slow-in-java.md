@@ -16,6 +16,10 @@ quiz:
     - "HikariCP closes the connection after 10 uses and reopens it"
   answer: 0
   why: "pgjdbc prepares server-side from the 5th call, and PostgreSQL tries 5 custom plans before it may switch to a generic plan around call ~10. A generic plan does not know the parameter values, so it can pick the wrong index or join type; JIT only makes things faster."
+  wrong:
+    - "JIT only makes code faster the more it runs. It cannot explain a sharp slowdown from the 10th call."
+    - "The database cache keeps frequently read pages. Re-running the same query only makes the cache warmer."
+    - "HikariCP does not count uses. Connections are retired by time (`maxLifetime`), not after 10 uses."
 ---
 
 ## Short answer

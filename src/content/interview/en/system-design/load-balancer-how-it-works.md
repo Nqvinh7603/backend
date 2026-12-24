@@ -16,6 +16,10 @@ quiz:
     - "Always send to the first healthy server in the list"
   answer: 2
   why: "Round robin spreads request counts, not load, so servers stuck with long requests pile up. Least connections looks at what is in flight; hashing and sticky sessions only pin a client to one machine."
+  wrong:
+    - "IP hash only pins a client to one server. It ignores load, so a server with long requests still piles up."
+    - "Sticky sessions keep a client on one machine for its session; the split is still load-blind round robin."
+    - "The first server takes all the load while the rest sit idle. That is not balancing."
 ---
 
 ## Short answer

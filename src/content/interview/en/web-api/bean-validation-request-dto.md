@@ -16,6 +16,10 @@ quiz:
     - "`@Transactional` on the method, since it makes requests run one by one"
   answer: 0
   why: "Bean Validation only checks shape; `existsByEmail` races because both requests see no row. Only the DB's `UNIQUE` blocks it atomically, then map the error to `409`."
+  wrong:
+    - "Bean Validation only checks that each value is well-formed. It does not know whether the email is already in the DB."
+    - "There is a gap between the check and the insert: both requests see no row, then both insert."
+    - "`@Transactional` does not queue requests. Two transactions still run in parallel and cannot see each other's uncommitted row."
 ---
 
 ## Short answer

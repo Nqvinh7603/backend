@@ -16,6 +16,10 @@ quiz:
     - "Lỗi 500 vì `@Controller` không được trả `String`"
   answer: 2
   why: "Với `@Controller`, chuỗi trả về là tên view để view resolver render. Muốn ghi thẳng vào body thì cần `@ResponseBody`, tức là dùng `@RestController`."
+  wrong:
+    - "Chuỗi chỉ được ghi thẳng vào body khi có `@ResponseBody`. Không có thì nó là tên view."
+    - "Ghi JSON vào body cũng cần `@ResponseBody` hoặc `@RestController`. Ở đây chuỗi được đưa cho view resolver."
+    - "`String` là kiểu trả về hợp lệ và rất phổ biến của `@Controller`: nó chính là tên view."
 ---
 
 ## Trả lời ngắn

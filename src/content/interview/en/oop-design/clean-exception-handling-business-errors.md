@@ -16,6 +16,10 @@ quiz:
     - "Compile error: `@Transactional` methods cannot throw checked exceptions"
   answer: 1
   why: "By default `@Transactional` rolls back only on unchecked exceptions and `Error`; a checked exception still commits. That is one reason business errors should be unchecked."
+  wrong:
+    - "By default Spring rolls back only on `RuntimeException` and `Error`; checked exceptions are not included."
+    - "Spring does not wrap your exception: it propagates as is after the commit. Rolling back needs `rollbackFor`."
+    - "A `@Transactional` method can declare a checked exception in `throws` as usual; the compiler does not object."
 ---
 
 ## Short answer

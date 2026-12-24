@@ -17,6 +17,10 @@ quiz:
     - "Call `kms:Encrypt` for each table"
   answer: 0
   why: "RDS encryption is chosen only at creation. An existing DB goes snapshot → encrypted copy → restore, then you switch the endpoint. KMS Encrypt accepts at most 4 KB, so it never encrypts whole tables."
+  wrong:
+    - "RDS cannot turn encryption on for an existing instance. You choose it only at creation or when restoring from a snapshot."
+    - "That only encrypts files in that bucket. The RDS storage and its snapshots stay unencrypted."
+    - "`kms:Encrypt` takes at most 4 KB per call. RDS encryption works at the storage layer, not table by table."
 ---
 
 ## Short answer

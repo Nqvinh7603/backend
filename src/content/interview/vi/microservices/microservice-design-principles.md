@@ -16,6 +16,10 @@ quiz:
     - "Thiếu circuit breaker nên 5 service mới phụ thuộc nhau như vậy"
   answer: 1
   why: "Một service nên lo một năng lực nghiệp vụ; chia theo bảng làm một tính năng trải qua nhiều service và mất deploy độc lập. Circuit breaker chống lỗi lan, không sửa được ranh giới sai."
+  wrong:
+    - "Thước đo là deploy độc lập, không phải kích cỡ. Service nhỏ mà phải deploy 5 cái cùng lúc là đã chia sai."
+    - "Pipeline chung chỉ che triệu chứng. 5 service vẫn phải đổi cùng nhau, tức vẫn là một khối."
+    - "Circuit breaker chặn lỗi lan lúc chạy. Phụ thuộc ở đây nằm trong thiết kế: một tính năng trải trên 5 service."
 ---
 
 ## Trả lời ngắn

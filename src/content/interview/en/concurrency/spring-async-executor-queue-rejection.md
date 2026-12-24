@@ -16,6 +16,10 @@ quiz:
     - "It runs synchronously on the caller thread (default CallerRunsPolicy)"
   answer: 2
   why: "Two threads busy and 100 in the queue means the pool is full. `AbortPolicy` is the default for `ThreadPoolExecutor`, not CallerRuns. CallerRuns only applies when you set that policy."
+  wrong:
+    - "The queue already holds its 100 tasks, so there is no room to wait in."
+    - "max is a hard cap; the pool never creates threads beyond it, whatever kind of task it is."
+    - "The default is `AbortPolicy`, so the pool throws. To have the caller run the task you must set `CallerRunsPolicy` yourself."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "A simple bug fixed in 5 minutes to show you are fast"
   answer: 2
   why: "Interviewers grade your reasoning: narrowing down with evidence, finding the root cause, then preventing recurrence, with numbers. How wild the bug was or how fast you fixed it shows none of that."
+  wrong:
+    - "Going line by line loses the listener in detail and hides how you narrowed down the cause."
+    - "Stressing someone else's mistake sounds like blame, and a fast fix does not show how you reason."
+    - "A 5-minute bug has nothing to investigate, so it does not show how you debug hard problems."
 ---
 
 ## Short answer

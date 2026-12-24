@@ -16,6 +16,10 @@ quiz:
     - "Connection bị lấy trước khi biết `readOnly`, nên mọi truy vấn đều đi primary"
   answer: 3
   why: "Transaction lấy connection ngay khi bắt đầu, lúc cờ `readOnly` chưa được đặt, nên routing luôn rơi về mặc định là primary. Lazy proxy hoãn việc lấy connection tới câu SQL đầu tiên."
+  wrong:
+    - "Lúc lấy connection cờ `readOnly` chưa được đặt, nên routing rơi về mặc định là primary, không phải replica."
+    - "Proxy này hoãn việc lấy connection tới câu SQL đầu tiên; thiếu nó thì routing chọn sai. Nó không liên quan tới log."
+    - "Proxy này là tuỳ chọn; thiếu nó app vẫn khởi động và chạy, chỉ là truy vấn đọc không sang được replica."
 ---
 
 ## Trả lời ngắn

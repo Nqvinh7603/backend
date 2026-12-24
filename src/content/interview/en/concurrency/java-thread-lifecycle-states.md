@@ -16,6 +16,10 @@ quiz:
     - "It creates a new OS thread but skips the `NEW` state"
   answer: 0
   why: "Only `start()` creates an OS thread and calls `run()` on it; calling `run()` directly is a plain method call. `IllegalThreadStateException` is what you get from calling `start()` twice."
+  wrong:
+    - "`run()` is not an older API: it is the body that `start()` invokes on the new thread. Called directly, no thread is created."
+    - "`run()` is an ordinary method you can call at any time. That exception is thrown by a second `start()`."
+    - "`run()` creates no OS thread. The `Thread` object stays in `NEW` because it was never started."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "One Ingress or Gateway routing by host and path, Services as ClusterIP"
   answer: 3
   why: "Each LoadBalancer is a separately billed cloud load balancer. One shared HTTP entry routes by host and path and keeps TLS in one place; NodePort opens odd ports on every node."
+  wrong:
+    - "Clients would need node IPs and an odd port per API. NodePort gives no TLS and no routing by host or path either."
+    - "Each LoadBalancer Service is a separately billed cloud load balancer. An Ingress lets all 10 APIs share one."
+    - "Ten APIs are ten different apps that deploy and scale separately. Merging Deployments does not solve the entry point."
 ---
 
 ## Short answer

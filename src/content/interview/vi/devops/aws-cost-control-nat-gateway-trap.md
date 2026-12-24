@@ -15,6 +15,10 @@ quiz:
     - "Thêm S3 gateway endpoint để traffic đi thẳng, không qua NAT"
   answer: 3
   why: "Gateway endpoint cho S3 không tốn phí giờ và đưa traffic S3 qua mạng nội bộ AWS, không tính phí xử lý của NAT. Thêm NAT chỉ làm tiền tăng lên, public subnet làm lộ instance."
+  wrong:
+    - "Mỗi NAT gateway tính thêm phí theo giờ, còn phí xử lý theo GB cho traffic S3 vẫn y nguyên."
+    - "Tránh được NAT nhưng instance lộ ra internet. Gateway endpoint cũng bỏ được phí NAT mà subnet vẫn private."
+    - "Nén chỉ bớt được một phần dung lượng. Mỗi GB còn lại vẫn đi qua NAT và vẫn bị tính phí xử lý."
 ---
 
 ## Trả lời ngắn

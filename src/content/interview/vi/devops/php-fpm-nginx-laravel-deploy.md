@@ -17,6 +17,10 @@ quiz:
     - "Xoá thư mục `vendor` rồi deploy lại từ đầu"
   answer: 0
   why: "Request web nạp code mới mỗi lần, nhưng `queue:work` là process chạy mãi, giữ code đã nạp. `queue:restart` báo worker thoát êm sau job hiện tại; supervisor hay systemd chạy lại. Nginx không giữ code PHP."
+  wrong:
+    - "Nginx không giữ code PHP nào. Code cũ nằm trong RAM của process worker."
+    - "`composer install` chỉ cập nhật thư viện trên đĩa; worker đang chạy không nạp lại gì."
+    - "File trên đĩa có mới tới đâu thì worker chưa restart vẫn chạy code đã nạp từ trước."
 ---
 
 ## Trả lời ngắn

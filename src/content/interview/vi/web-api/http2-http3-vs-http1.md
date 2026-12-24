@@ -16,6 +16,10 @@ quiz:
     - "Gói mất bị bỏ qua, vì HTTP/2 chạy trên UDP"
   answer: 0
   why: "TCP giao dữ liệu theo đúng thứ tự, nên một gói mất chặn mọi stream phía sau dù không liên quan. QUIC xử lý mất gói theo từng stream, nên HTTP/3 bỏ được HOL ở tầng này."
+  wrong:
+    - "Đó là hành vi của QUIC. TCP không biết stream nào với stream nào, nó giữ mọi byte phía sau gói bị mất."
+    - "Mở 6 connection mỗi host là thói quen của HTTP/1.1. HTTP/2 giữ một connection và chờ TCP gửi lại gói."
+    - "HTTP/2 chạy trên TCP, và TCP luôn gửi lại gói bị mất. Chạy trên UDP là HTTP/3 với QUIC."
 ---
 
 ## Trả lời ngắn

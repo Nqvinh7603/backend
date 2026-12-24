@@ -16,6 +16,10 @@ quiz:
     - "Run compensation as soon as another saga touches the same order"
   answer: 2
   why: "Each saga step commits on its own, so a local isolation level cannot hide intermediate state between steps. A semantic lock marks the order as in progress so other sagas know to wait or be rejected."
+  wrong:
+    - "A saga spans several services, each with its own DB, so no single DB transaction can wrap it. That is why sagas exist."
+    - "An isolation level only works inside one local transaction. Between committed steps another saga still sees and overwrites."
+    - "By the time it is noticed the state is already overwritten. Compensation undoes failed steps; it does not stop sagas colliding."
 ---
 
 ## Short answer

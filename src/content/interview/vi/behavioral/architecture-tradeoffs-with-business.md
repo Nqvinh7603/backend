@@ -16,6 +16,10 @@ quiz:
     - "Đồng ý, cả team làm thêm giờ để giữ nguyên phạm vi"
   answer: 0
   why: "Ra sớm là phải đổi một thứ khác, và PM quyết khi thấy rõ hệ quả. Âm thầm cắt test giấu rủi ro khỏi người ra quyết định; từ chối thẳng thì không đưa lựa chọn nào."
+  wrong:
+    - "Người phỏng vấn nghe ra bạn giấu rủi ro: PM tưởng chất lượng vẫn nguyên trong khi test đã bị cắt."
+    - "Nghe như bạn đặt kiến trúc lên trên mục tiêu kinh doanh và không đưa cho PM lựa chọn nào."
+    - "Làm thêm giờ cả tháng không bền và dễ sinh lỗi. Nó cũng cho thấy bạn né việc đàm phán phạm vi."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "No: it must have exactly one method, `static` ones included"
   answer: 0
   why: "A functional interface needs exactly one abstract method; any number of `default` and `static` methods is fine. `@FunctionalInterface` only asks the compiler to check, it is not required."
+  wrong:
+    - "A `default` method has a body, so it is not abstract; `Comparator` has many `default` methods too."
+    - "`@FunctionalInterface` only asks the compiler to check; a lambda can be assigned without it."
+    - "Only abstract methods count; a `static` method has a body and is called on the interface, so it does not."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Kafka, vì nó xoá message ngay sau khi consumer ack"
   answer: 0
   why: "Kafka là distributed log: đọc không xoá, nên consumer mới tua lại được. RabbitMQ xoá message sau ack, queue mới chỉ nhận message đến sau khi được bind."
+  wrong:
+    - "Đúng là exchange route được tới queue mới, nhưng queue đó chỉ nhận message đến sau khi bind. Event 7 ngày qua đã bị xoá sau ack."
+    - "Đẩy nhanh hay chậm không liên quan. Message cũ trong RabbitMQ đã bị xoá sau ack nên không còn gì để đọc lại."
+    - "Chọn Kafka là đúng, nhưng lý do thì ngược: Kafka không xoá khi đọc, nhờ vậy mới tua lại được."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Turn off binlog/WAL temporarily so the big `DELETE` runs faster"
   answer: 1
   why: "One huge `DELETE` holds locks for long, bloats undo/WAL and makes replicas lag badly; running it at midnight does not change that. Small, short batches with pauses can be stopped and resumed."
+  wrong:
+    - "Midnight only means fewer users; the `DELETE` still holds locks for long, bloats WAL/undo and lags the replicas."
+    - "The bigger the transaction, the longer the locks and the larger the undo; on failure, rolling back 50 million rows takes just as long."
+    - "That log feeds the replicas and crash recovery. Turning it off leaves replicas out of sync, and the `DELETE` still holds its locks."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Just rename it; if it breaks, rolling back the deploy reverts the DB too"
   answer: 2
   why: "During a rolling deploy old code still reads `name`, so the schema must work for both versions; expand/contract splits the change over several releases. A one-shot rename breaks old code at once, and rolling back a deploy does not roll back the DB."
+  wrong:
+    - "During the rollout old pods still query `name`; they fail the moment the rename lands."
+    - "Whoever runs it, it is still a one-shot rename that breaks old pods, plus several pods racing to migrate."
+    - "Rolling back the deploy only swaps the code. The column keeps its new name, so the old code comes back broken."
 ---
 
 ## Short answer

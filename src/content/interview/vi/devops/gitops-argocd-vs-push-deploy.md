@@ -17,6 +17,10 @@ quiz:
     - "Lệnh `kubectl scale` bị chặn, không bao giờ chạy được"
   answer: 0
   why: "Với GitOps, Git là nguồn sự thật; Argo CD thấy lệch (drift) và đồng bộ lại theo Git. Muốn đổi lâu dài thì sửa Git; nó không tự ghi ngược thay đổi tay vào Git."
+  wrong:
+    - "Với self-heal, Git mới là nguồn sự thật; thay đổi tay trên cluster bị coi là drift và bị sửa lại."
+    - "Argo CD chỉ đọc Git để sửa cluster, không ghi ngược thay đổi tay vào Git."
+    - "Argo CD không chặn API server: lệnh vẫn chạy, có 10 pod một lúc rồi bị đưa về 3."
 ---
 
 ## Trả lời ngắn

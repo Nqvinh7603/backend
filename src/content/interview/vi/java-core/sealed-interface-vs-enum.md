@@ -16,6 +16,10 @@ quiz:
     - "Enum không lưu được vào DB, còn record thì được"
   answer: 0
   why: "Enum hợp khi mọi giá trị cùng hình dạng và là singleton cố định; ở đây mỗi lần thanh toán mang dữ liệu khác nhau. Switch trên enum cũng exhaustive, nên đó không phải lý do."
+  wrong:
+    - "`switch` expression trên enum cũng exhaustive, nên đó không phải điểm khác biệt."
+    - "Tốc độ không phải lý do, và `ordinal()` chỉ đọc một field `int`; khác biệt nằm ở hình dạng dữ liệu."
+    - "Enum lưu DB rất bình thường, ví dụ `@Enumerated(EnumType.STRING)`; record mới là thứ khó làm entity."
 ---
 
 ## Trả lời ngắn

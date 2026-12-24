@@ -16,6 +16,10 @@ quiz:
     - "Took part in building an e-commerce system"
   answer: 2
   why: "It says what you did, with which technology, and a measured result, and it invites deep questions you can answer. A long list of technologies proves nothing."
+  wrong:
+    - "A long list under the word proficient carries no proof, and invites deep questions on every item in it."
+    - "Anyone can write this line and nobody can verify it, so readers skip it."
+    - "Took part does not say which piece you did, with what, or what came of it."
 ---
 
 ## Short answer

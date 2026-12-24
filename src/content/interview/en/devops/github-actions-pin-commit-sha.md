@@ -16,6 +16,10 @@ quiz:
     - "It is fine as long as your own repo is private"
   answer: 0
   why: "A Git tag is just a pointer; the action's owner (or whoever hijacks it) can move it any time. The tj-actions/changed-files incident in March 2025 did exactly that: more than 23,000 repos used the action and secrets were printed to CI logs. A commit SHA cannot be moved."
+  wrong:
+    - "Moving a Git tag is normal behaviour; by default GitHub does nothing to stop it."
+    - "Each job fetches the action by its ref at run time, so it runs whatever the tag points to now."
+    - "A private repo still downloads the action from the hijacked repo and runs it with its own secrets."
 ---
 
 ## Short answer

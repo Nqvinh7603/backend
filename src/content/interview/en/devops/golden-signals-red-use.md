@@ -16,6 +16,10 @@ quiz:
     - "Commits, deploys, bugs"
   answer: 0
   why: "RED is Rate, Errors, Duration, seen from the caller's side. CPU, RAM and disk belong to USE, which is for resources such as machines, databases and queues."
+  wrong:
+    - "Those are resource metrics, which belong to USE. They do not tell whether API callers are served well."
+    - "Those count infrastructure and say nothing about the service's requests."
+    - "Those measure the delivery process, not the health of the API while it runs."
 ---
 
 ## Short answer

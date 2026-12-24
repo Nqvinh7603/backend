@@ -16,6 +16,10 @@ quiz:
     - "Vì `+=` gọi reflection để nối chuỗi"
   answer: 1
   why: "String immutable nên mỗi `+=` copy toàn bộ chuỗi cũ sang object mới. `StringBuilder` append O(1) khấu hao; `StringBuffer` mới là bản `synchronized`, không phải `+=`."
+  wrong:
+    - "`+=` không lấy khoá nào; class có method `synchronized` là `StringBuffer`."
+    - "Chuỗi tạo lúc chạy bằng `+=` nằm trên heap thường, không vào pool; pool chỉ giữ literal và chuỗi đã `intern()`."
+    - "Nối chuỗi không dùng reflection; compiler dịch nó thành `StringBuilder` hoặc `invokedynamic` tuỳ bản Java."
 ---
 
 ## Trả lời ngắn

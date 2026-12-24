@@ -16,6 +16,10 @@ quiz:
     - "Merge `SUPPORT` into `ADMIN` to avoid code changes"
   answer: 1
   why: "With permission checks, adding a role is just a data change in `roles → permissions`, with no redeploy. Role checks in code force edits everywhere each time the policy changes."
+  wrong:
+    - "That gives `SUPPORT` every admin action, not just refunds, and each new role means editing code again."
+    - "With a shared account, support gets full admin rights and the audit log can no longer tell who did what."
+    - "Support only needs refunds but would hold full admin rights, which breaks least privilege."
 ---
 
 ## Short answer

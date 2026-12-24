@@ -16,6 +16,10 @@ quiz:
     - "Tokens in/out/cached, model returned, `finish_reason`, feature, prompt"
   answer: 3
   why: "One user request can be several calls, so each call must be measured by tokens, model and business labels. Metric labels must be low-cardinality (no `user_id`), and prompt content does not go into the shared log."
+  wrong:
+    - "Prompts hold customer data, so they do not go into the shared log; token counts come from `usage`, not the content."
+    - "Duration mostly follows output tokens. A call with 40,000 input tokens can still return fast if the reply is short."
+    - "`user_id` has too many values; as a label it explodes the number of time series. Keep it in traces or logs."
 ---
 
 ## Short answer

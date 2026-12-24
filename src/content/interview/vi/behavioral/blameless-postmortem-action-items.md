@@ -16,6 +16,10 @@ quiz:
     - "Ghi tên người gây lỗi vào postmortem để rút kinh nghiệm"
   answer: 1
   why: "Action item tốt cụ thể, có owner, có hạn, kiểm chứng được, và làm lỗi không thể xảy ra. \"Cẩn thận hơn\" hay đào tạo thêm không đổi hệ thống, người sau vẫn mắc đúng lỗi đó."
+  wrong:
+    - "Lời nhắc không đổi hệ thống: người khác, hoặc chính dev đó lúc mệt, vẫn gõ nhầm được lệnh ấy."
+    - "Dev đó biết SQL, họ chạy nhầm chứ không phải không biết. Đào tạo thêm không chặn được lần nhầm sau."
+    - "Nêu tên là đổ lỗi, trái với blameless. Lần sau người ta sẽ giấu lỗi thay vì báo sớm."
 ---
 
 ## Trả lời ngắn

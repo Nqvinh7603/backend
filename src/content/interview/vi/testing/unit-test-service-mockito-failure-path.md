@@ -16,6 +16,10 @@ quiz:
     - "`when(orderRepository.save(any())).thenReturn(null)`"
   answer: 2
   why: "`never()` trên mock repository khẳng định `save` không được gọi. Mock chính `orderService` thì test chẳng chạy code thật; stub `save` trả `null` không kiểm được gì."
+  wrong:
+    - "`orderService` là object thật đang được test, không phải mock nên không `verify` được; test còn phải gọi `placeOrder`."
+    - "Dòng này chỉ cho biết mock repository tồn tại, không nói gì về việc `save` có được gọi hay không."
+    - "Đây là stub để định sẵn giá trị trả về, không phải phép kiểm; `save` được gọi thì test vẫn xanh."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "No, because DELETE is a safe method rather than an idempotent one"
   answer: 1
   why: "After one or N calls, order 42 is deleted: the final state is the same, so it is idempotent. Responses may differ; and DELETE changes state, so it is not safe."
+  wrong:
+    - "The definition says nothing about responses. It only requires N sends to leave the server as one send does."
+    - "A `204` on the second call is fine but not required. `404` is valid too, since order 42 is still deleted."
+    - "The reverse: DELETE changes data, so it is not safe, but repeats end in the same state, so it is idempotent."
 ---
 
 ## Short answer

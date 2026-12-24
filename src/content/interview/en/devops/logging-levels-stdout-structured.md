@@ -17,6 +17,10 @@ quiz:
     - "ERROR, because any non-2xx response is a system failure"
   answer: 1
   why: "ERROR is only for system failures that need a human; client errors (400, 404) are not ERROR. Logging them at ERROR makes alerts noisy and hides real failures."
+  wrong:
+    - "The server did its job by rejecting bad input; nothing is broken for anyone to fix."
+    - "A validation failure is an expected path; a stack trace per bad request only floods the logs."
+    - "4xx means the client got it wrong. Only 5xx are system failures."
 ---
 
 ## Short answer

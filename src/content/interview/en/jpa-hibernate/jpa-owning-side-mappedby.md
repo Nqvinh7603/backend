@@ -16,6 +16,10 @@ quiz:
     - "`null`, because on write Hibernate reads only the owning `item.order`"
   answer: 3
   why: "Hibernate ignores the inverse side when writing; only `item.order` decides the foreign key. Use a helper method that sets both sides."
+  wrong:
+    - "Hibernate does not sync the two sides. Your code must call `item.setOrder(order)`, usually through a helper method."
+    - "Adding to a `mappedBy` collection is perfectly legal and raises nothing; it just does not decide the foreign key."
+    - "The extra UPDATE appears only when the collection owns the link (`@OneToMany` with `@JoinColumn`). A `mappedBy` side is ignored on write."
 ---
 
 ## Short answer

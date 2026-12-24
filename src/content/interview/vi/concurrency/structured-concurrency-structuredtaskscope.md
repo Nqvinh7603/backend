@@ -16,6 +16,10 @@ quiz:
     - "Huỷ B (interrupt) và ném `FailedException` bọc lỗi của A"
   answer: 3
   why: "Joiner mặc định của `open()` là chờ mọi nhánh thành công: một nhánh lỗi thì scope huỷ các nhánh còn lại và `join()` ném `FailedException`. Không có nhánh nào chạy nền sau khi khối `try` kết thúc."
+  wrong:
+    - "Scope huỷ B ngay khi A lỗi, nên `join()` ném lỗi gần như tức thì chứ không chờ đủ 5 giây."
+    - "Với joiner mặc định, chính `join()` ném lỗi. Không cần gọi `get()` trên subtask mới thấy."
+    - "B bị interrupt, và scope chờ B dừng hẳn rồi mới đóng. Không task nào sống lâu hơn khối `try`."
 ---
 
 ## Trả lời ngắn

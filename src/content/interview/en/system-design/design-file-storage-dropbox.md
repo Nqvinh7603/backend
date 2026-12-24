@@ -16,6 +16,10 @@ quiz:
     - "Store the file as a DB BLOB to overwrite single bytes"
   answer: 1
   why: "Chunk the file and name each chunk by its content hash: unchanged chunks already exist on the server and are skipped, so only edited chunks upload. Compression or a CDN still sends all 200 MB."
+  wrong:
+    - "Compression only shrinks the file somewhat; the whole file is still sent again for a one-line change."
+    - "A CDN speeds up downloads from the edge. The upload still carries all 200 MB."
+    - "Writing a BLOB still needs the client to send the whole file, and large files bloat the DB and slow backups."
 ---
 
 ## Short answer

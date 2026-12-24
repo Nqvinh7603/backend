@@ -16,6 +16,10 @@ quiz:
     - "The queue keeps growing until the heap runs out: OutOfMemoryError"
   answer: 3
   why: "Without a capacity, `LinkedBlockingQueue` is bounded at `Integer.MAX_VALUE`, so `put` almost never waits. Pass a capacity so `put` blocks the producer (backpressure)."
+  wrong:
+    - "There is no 1000 threshold. Without a capacity, `put` almost never blocks the producer."
+    - "The queue knows nothing about consumer speed; `put` just adds. Even on a full bounded queue, `put` waits instead of throwing."
+    - "A queue creates no threads. You have exactly as many consumers as you started."
 ---
 
 ## Short answer

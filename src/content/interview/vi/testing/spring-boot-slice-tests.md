@@ -16,6 +16,10 @@ quiz:
     - "`@WebMvcTest` chỉ chạy được khi có thêm `@DataJpaTest` đi kèm"
   answer: 1
   why: "`@WebMvcTest` chỉ nạp tầng web, nên service phải được thay bằng `@MockitoBean` để có trong context. `@Mock` là mock thuần Mockito, Spring context không thấy nó."
+  wrong:
+    - "Slice cố ý chỉ nạp tầng web, không phải quên scan. Kéo service thật vào thì kéo theo cả repository và DB."
+    - "`@Mock` chỉ tạo mock trong class test; Spring context không biết nó nên controller vẫn thiếu bean."
+    - "Hai slice độc lập: `@WebMvcTest` tự chạy được cho tầng web, `@DataJpaTest` dành cho repository."
 ---
 
 ## Trả lời ngắn

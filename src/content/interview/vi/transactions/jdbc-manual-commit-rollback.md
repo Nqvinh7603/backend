@@ -16,6 +16,10 @@ quiz:
     - "Driver JDBC tự chạy lại câu thứ hai đến khi thành công"
   answer: 1
   why: "Autocommit bật thì mỗi câu là một transaction riêng, commit ngay khi chạy xong. Muốn gộp hai câu thì `setAutoCommit(false)`, rồi `commit()` hoặc `rollback()` trên cùng connection."
+  wrong:
+    - "Database không biết gì về method Java. Autocommit bật thì mỗi câu là một transaction riêng."
+    - "Không có gì treo lại cả: autocommit commit từng câu ngay khi nó chạy xong."
+    - "Driver JDBC không tự retry. Nó ném `SQLException` ra cho code xử lý."
 ---
 
 ## Trả lời ngắn

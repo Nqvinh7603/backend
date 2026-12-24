@@ -16,6 +16,10 @@ quiz:
     - "Only the test is wrong; expect 16 instead"
   answer: 1
   why: "LSP requires a subtype to replace its parent with the program still correct; a mutable `Square` breaks `Rectangle`'s postcondition that width and height are independent. Mathematical is-a is not behavioral substitutability."
+  wrong:
+    - "A mathematical relation does not guarantee behavioural substitution: code using `Rectangle` trusts width and height to be independent."
+    - "Nobody had to change `Rectangle` to add `Square`. What breaks is that the subclass cannot stand in for its parent."
+    - "Expecting 20 is right for any `Rectangle`. Changing it to 16 forces callers to know they hold a `Square`."
 ---
 
 ## Short answer

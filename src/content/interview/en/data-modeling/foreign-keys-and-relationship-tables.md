@@ -16,6 +16,10 @@ quiz:
     - "An id array in a JSON column on both tables for two-way reads"
   answer: 0
   why: "N–N needs a junction table to get FKs, indexes and no duplicates. A list of ids in one column has no constraints and is hard to JOIN; a column plus `UNIQUE` is how you model 1–1."
+  wrong:
+    - "A string of ids has no foreign key, cannot be indexed and is hard to JOIN; the DB cannot stop wrong or duplicate ids."
+    - "One `student_id` column holds a single student per course; adding `UNIQUE` turns it into a 1–1 relationship."
+    - "Storing it in two places lets the copies drift apart, and ids inside JSON still have no foreign key."
 ---
 
 ## Short answer

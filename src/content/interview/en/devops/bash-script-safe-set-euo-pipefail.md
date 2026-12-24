@@ -17,6 +17,10 @@ quiz:
     - "Keep the script in `/root` so only root can run it"
   answer: 2
   why: "`set -u` stops on unset variables and `${APP_DIR:?}` also stops on empty ones; without them the command becomes `rm -rf /*` and wipes the machine. `|| true` only hides errors."
+  wrong:
+    - "`sh` expands an empty variable just like `bash`; the command still becomes `rm -rf /*`."
+    - "`|| true` only hides the exit code of `rm`. By then the files are already gone."
+    - "Where the script lives does not change the command, and run as root it can delete everything."
 ---
 
 ## Short answer

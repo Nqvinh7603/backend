@@ -16,6 +16,10 @@ quiz:
     - "Ở truy vấn ngoài, bọc quanh câu có `ROW_NUMBER`"
   answer: 3
   why: "Window function tính ở bước SELECT, sau `WHERE` và `HAVING`, nên phải bọc thành subquery hay CTE rồi lọc `rn <= 3` bên ngoài. `ROW_NUMBER` không phải hàm gộp, và `LIMIT` áp cho cả kết quả chứ không theo nhóm."
+  wrong:
+    - "`WHERE` chạy trước khi window function được tính, nên lúc đó `rn` chưa tồn tại và câu lệnh báo lỗi."
+    - "`ROW_NUMBER` là window function, không phải hàm gộp. `HAVING` cũng chạy trước khi nó được tính."
+    - "`GROUP BY` gộp mỗi khách còn một dòng, còn `LIMIT 3` cắt cả kết quả còn 3 dòng chứ không cắt theo từng khách."
 ---
 
 ## Trả lời ngắn

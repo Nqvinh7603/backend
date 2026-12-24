@@ -16,6 +16,10 @@ quiz:
     - "The old value, since the map rehashes the entry when the field changes"
   answer: 1
   why: "The bucket is fixed by the hash at `put` time; the new hash points elsewhere, so nothing is found and no exception warns you. The entry stays there taking memory: a memory leak."
+  wrong:
+    - "The map does hold a reference to `p`, but `get` goes by hash first. The new hash points to another bucket and misses the entry."
+    - "`HashMap` cannot tell a key changed, so nothing is thrown. CME only comes from iterators when entries are added or removed."
+    - "The map does not watch a key's fields; the entry stays in the bucket computed from the old hash."
 ---
 
 ## Short answer

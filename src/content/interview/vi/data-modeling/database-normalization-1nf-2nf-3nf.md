@@ -16,6 +16,10 @@ quiz:
     - "Không vi phạm gì vì mỗi ô chứa một giá trị nguyên tử"
   answer: 0
   why: "Cột phụ thuộc vào một phần khoá ghép là vi phạm 2NF. Dữ liệu lặp giữa các dòng không phải vi phạm 1NF; 1NF chỉ nói mỗi ô một giá trị nguyên tử."
+  wrong:
+    - "1NF chỉ đòi mỗi ô một giá trị nguyên tử. Giá trị lặp giữa các dòng không phải nhóm lặp."
+    - "`product_name` không phụ thuộc `qty`. Nó phụ thuộc `product_id`, một phần của khoá, nên là phụ thuộc bộ phận chứ không bắc cầu."
+    - "Ô nguyên tử mới chỉ đạt 1NF. Bảng vẫn hỏng ở 2NF vì có cột phụ thuộc một phần khoá."
 ---
 
 ## Trả lời ngắn

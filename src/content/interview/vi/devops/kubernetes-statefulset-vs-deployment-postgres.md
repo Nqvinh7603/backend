@@ -17,6 +17,10 @@ quiz:
     - "Vẫn tên `postgres-0`, gắn lại đúng PVC cũ của nó"
   answer: 3
   why: "StatefulSet giữ danh tính: tên cố định theo số thứ tự và mỗi pod một PVC riêng, tạo lại là gắn lại đúng ổ cũ. Deployment thì pod nào cũng như nhau, tên ngẫu nhiên."
+  wrong:
+    - "Đó là cách của Deployment. StatefulSet giữ tên theo số thứ tự và giữ PVC riêng của từng pod."
+    - "Ổ cũ được gắn lại là đúng, nhưng tên cũng giữ nguyên `postgres-0` chứ không ngẫu nhiên."
+    - "Controller của StatefulSet tự tạo lại pod bị thiếu, không cần ai tạo tay."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Mất, vì replication của Redis là bất đồng bộ"
   answer: 3
   why: "Master trả OK trước khi replica nhận, nên failover có thể mất ghi cuối. Sentinel chỉ giám sát và promote, không lưu dữ liệu; `MOVED` là chuyện slot của Cluster."
+  wrong:
+    - "Master trả OK ngay sau khi tự ghi xong, không đợi replica xác nhận."
+    - "Sentinel chỉ giám sát và promote. Nó không lưu lệnh ghi nào để phát lại."
+    - "Client đã nhận OK nên không có lý do gửi lại. `MOVED` là chuyển hướng slot của Cluster, không liên quan Sentinel."
 ---
 
 ## Trả lời ngắn

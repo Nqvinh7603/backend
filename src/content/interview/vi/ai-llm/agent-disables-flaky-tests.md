@@ -16,6 +16,10 @@ quiz:
     - "Chấp nhận `@Disabled` vì test flaky không liên quan tới thay đổi"
   answer: 0
   why: "Test chập chờn vì phụ thuộc giờ thật; inject `Clock` làm test tất định. Retry hay sleep lâu hơn chỉ giấu lỗi, và có thể đang che một bug thật."
+  wrong:
+    - "Retry làm CI bớt đỏ nhưng test vẫn đọc giờ thật; bug hết hạn thật cũng lọt nếu một lần may xanh."
+    - "Sleep lâu hơn làm test chậm, mà CI chậm hơn dự tính thì vẫn đỏ vì giờ thật không kiểm soát được."
+    - "Test đỏ vì phụ thuộc giờ thật, nguyên nhân sửa được. Tắt đi là mất luôn phép kiểm logic hết hạn."
 ---
 
 ## Trả lời ngắn

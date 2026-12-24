@@ -16,6 +16,10 @@ quiz:
     - "`WHERE created_at >= '2024-05-01' AND created_at < '2024-05-02'`"
   answer: 3
   why: "Wrapping the column in a function stops the index on the raw column from being used; a range on the column itself can seek. `CAST` is also a function wrap, and `=` against a date only matches exactly 00:00."
+  wrong:
+    - "`ORDER BY` cannot force the planner. The condition still wraps the column in a function, so there is no seek by date."
+    - "`=` against a date matches only the exact instant 00:00:00, missing every row from the rest of the day."
+    - "`CAST` is still an expression wrapped around the column, so the index on raw `created_at` still does not match."
 ---
 
 ## Short answer

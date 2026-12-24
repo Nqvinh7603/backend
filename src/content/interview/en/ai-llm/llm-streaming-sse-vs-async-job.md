@@ -16,6 +16,10 @@ quiz:
     - "HTTP 504 from Nginx, because Nginx always buffers the whole stream"
   answer: 1
   why: "The 200 header went out before the failure, so a cut-off answer is still HTTP 200; you need an inter-chunk timeout, a stop-reason check, and to save the cut-off state. Nginx must also disable buffering for streaming to work."
+  wrong:
+    - "The 200 status line was sent when the stream started and cannot be changed to 500 afterwards."
+    - "SSE only has the browser reconnecting to your server; nobody replays what the provider never generated."
+    - "Nginx buffers by default but that can be turned off, and once the stream is running the status sent is still 200."
 ---
 
 ## Short answer

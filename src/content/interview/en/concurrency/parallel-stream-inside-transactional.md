@@ -16,6 +16,10 @@ quiz:
     - "`parallelStream` runs sequentially when `@Transactional` is present"
   answer: 1
   why: "Spring binds the transaction to the current thread via ThreadLocal. ForkJoinPool.commonPool threads do not see it, so each save runs on its own (or fails) and nothing rolls back together; lazy loading breaks too."
+  wrong:
+    - "The transaction is bound to the calling thread only. Work on that thread rolls back, but saves on other threads committed separately."
+    - "Spring neither opens nor links transactions for other threads. Each `save` there commits by itself and nothing rolls it back."
+    - "The Stream API knows nothing about Spring annotations, so it still splits the work across the common pool."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "The connection is taken before `readOnly` is known, so every query goes to the primary"
   answer: 3
   why: "The transaction grabs a connection as it begins, before the `readOnly` flag is set, so routing always falls back to the primary. The lazy proxy defers getting a connection until the first SQL statement."
+  wrong:
+    - "When the connection is taken the `readOnly` flag is not set yet, so routing falls back to the default, the primary, not the replica."
+    - "This proxy delays taking the connection until the first SQL statement; without it routing picks wrongly. It has nothing to do with logging."
+    - "The proxy is optional; without it the app still starts and runs, but read queries never reach the replica."
 ---
 
 ## Short answer

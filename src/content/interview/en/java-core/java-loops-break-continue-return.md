@@ -16,6 +16,10 @@ quiz:
     - "Compile error: code after `exit` is unreachable"
   answer: 0
   why: "`System.exit` starts JVM shutdown and never returns: shutdown hooks run, `finally` does not. `break`/`return` still run `finally`."
+  wrong:
+    - "`finally` runs only when control leaves `try`; `System.exit` never returns, so that moment never comes."
+    - "The exit code is just a number for the OS; with any value the JVM shuts down without running `finally`."
+    - "The compiler treats `System.exit` like any method call and cannot know it never returns, so the code compiles."
 ---
 
 ## Short answer

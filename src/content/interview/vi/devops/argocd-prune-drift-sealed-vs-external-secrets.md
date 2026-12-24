@@ -16,6 +16,10 @@ quiz:
     - "Bỏ `replicas` khỏi manifest trong Git, hoặc `ignoreDifferences` cho `/spec/replicas`"
   answer: 3
   why: "Hai bên cùng quản một trường thì giành nhau. Để HPA sở hữu `replicas`: bỏ trường đó khỏi Git, hoặc khai báo `ignoreDifferences` (kèm `RespectIgnoreDifferences=true`)."
+  wrong:
+    - "Tắt HPA là mất luôn khả năng tự tăng pod lúc cao điểm, đúng thứ đang cần."
+    - "Chỉ một trường bị giành nhau; tắt self-heal mọi app là bỏ luôn việc sửa drift ở mọi chỗ khác."
+    - "HPA không biết ghi vào Git, và mỗi lần scale một commit thì Git thành nhật ký số pod."
 ---
 
 ## Trả lời ngắn

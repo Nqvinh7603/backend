@@ -16,6 +16,10 @@ quiz:
     - "Bean ở package khác phải được khai báo trong `application.yml`"
   answer: 2
   why: "Spring Boot scan từ package của class `@SpringBootApplication` trở xuống. `@Service` là một `@Component` nên vẫn được scan nếu nằm trong phạm vi; sửa bằng cách dời class chính lên `com.shop`."
+  wrong:
+    - "`@Service` bản thân đã mang `@Component`, nên được scan y như nhau nếu nằm trong phạm vi."
+    - "`@Autowired` đánh dấu chỗ cần inject, không đăng ký class thành bean. Việc đó là của `@Service` và scan."
+    - "Bean không khai báo trong `application.yml`. Package khác thì dời class chính lên `com.shop` hoặc đặt `scanBasePackages`."
 ---
 
 ## Trả lời ngắn

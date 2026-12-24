@@ -16,6 +16,10 @@ quiz:
     - "Binary search trên từng run để tìm phần tử nhỏ nhất"
   answer: 1
   why: "Heap k phần tử cho phần tử nhỏ nhất trong O(log k) và chỉ cần một buffer nhỏ cho mỗi run. Nạp hết các run vào RAM là không làm được, đó chính là lý do phải sort ngoài."
+  wrong:
+    - "k run cộng lại vẫn là 100 GB, không vừa 8 GB RAM. Đó chính là lý do phải sort ngoài."
+    - "`HashMap` không có thứ tự, nên không cho biết giá trị nhỏ nhất tiếp theo trong k run."
+    - "Run đã sắp nên phần tử nhỏ nhất của nó luôn ở đầu, không cần tìm. Việc cần là chọn nhỏ nhất giữa k đầu run."
 ---
 
 ## Trả lời ngắn

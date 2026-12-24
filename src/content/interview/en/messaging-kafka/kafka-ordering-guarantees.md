@@ -16,6 +16,10 @@ quiz:
     - "Set `linger.ms` to 0 so sends go out immediately in order"
   answer: 0
   why: "Kafka only keeps order within one partition; without a key one order's events spread across partitions. `acks=all` is about durability, and Kafka has no topic-wide order."
+  wrong:
+    - "Speed is not the issue. More consumers reading partitions in parallel make one order's events drift even more."
+    - "`acks=all` is about durability. Kafka has no topic-wide order, only order within a partition."
+    - "`linger.ms` is only the wait to fill a batch. Sent sooner, the events still scatter across partitions."
 ---
 
 ## Short answer

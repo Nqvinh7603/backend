@@ -16,6 +16,10 @@ quiz:
     - "One concrete decision, why it made sense then, what you know now"
   answer: 3
   why: "A senior judges a decision in its original context and names the new information that changes the choice. \"Nothing\" shows no self-critique; blaming the old team shows you're hard to work with."
+  wrong:
+    - "Every project has a decision worth revisiting. It sounds like you lack self-critique or never looked back."
+    - "Chasing new technology names no concrete problem to fix, and a full rewrite is rarely worth it."
+    - "The interviewer hears blame and someone hard to work with. The question is about your own decisions."
 ---
 
 ## Short answer

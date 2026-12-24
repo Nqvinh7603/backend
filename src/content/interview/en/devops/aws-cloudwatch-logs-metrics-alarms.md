@@ -16,6 +16,10 @@ quiz:
     - "Turn on DEBUG log level"
   answer: 1
   why: "An alarm watches a metric against a threshold over consecutive data points and notifies through SNS to email or Slack. Logs Insights is for investigating; retention and log level raise no alerts."
+  wrong:
+    - "Logs Insights is a query tool for investigating; run by hand each morning, a 2 a.m. spike is found hours later."
+    - "Retention only sets how long logs are kept; it watches and notifies nothing."
+    - "DEBUG just produces more logs and more cost; still nobody is told when 5xx rises."
 ---
 
 ## Short answer

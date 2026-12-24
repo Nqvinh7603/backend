@@ -16,6 +16,10 @@ quiz:
     - "`504 Gateway Timeout`"
   answer: 3
   why: "LB đã gửi request đi nhưng chờ app quá timeout nên trả `504`. `502` là khi connection tới app bị đóng hoặc reset; `503` là hết target khoẻ hoặc load shedding; connect timeout là khi backlog đầy."
+  wrong:
+    - "`502` là khi connection tới app bị đóng, reset hoặc app trả response hỏng. Ở đây app vẫn sống, chỉ chậm."
+    - "`503` là khi không còn target khoẻ hoặc app chủ động từ chối tải. Ở đây request đã được nhận và đang xử lý."
+    - "Connect timeout là không mở nổi kết nối TCP. Ở đây kết nối đã mở và request đã gửi, chỉ response về trễ."
 ---
 
 ## Trả lời ngắn

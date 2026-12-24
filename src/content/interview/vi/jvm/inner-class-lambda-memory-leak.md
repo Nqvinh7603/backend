@@ -17,6 +17,10 @@ quiz:
     - "GC tự nhận ra vòng tham chiếu và thu cả hai"
   answer: 0
   why: "Lambda giữ những gì nó capture, ở đây là `this`; một object static sống lâu giữ nó thì job không bao giờ unreachable. Sửa bằng unregister khi xong; tìm bằng heap dump, path to GC roots."
+  wrong:
+    - "Lambda này capture `this`, và `EventBus` static vẫn trỏ tới lambda nên GC không thu được nó."
+    - "Lambda có dùng `this` hay field, method của instance thì giữ `this`; chỉ lambda không capture gì mới không giữ."
+    - "GC xử lý được vòng tham chiếu, nhưng ở đây `EventBus` static là GC root nên mọi thứ vẫn tới được."
 ---
 
 ## Trả lời ngắn

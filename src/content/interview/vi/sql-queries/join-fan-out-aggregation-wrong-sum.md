@@ -16,6 +16,10 @@ quiz:
     - "Tổng thanh toán bị nhân 3"
   answer: 3
   why: "Join tạo 3 × 2 = 6 dòng, mỗi payment xuất hiện 3 lần (một lần cho mỗi item) nên tổng bị nhân 3. Sửa bằng cách gộp từng nhánh trước rồi mới join; `DISTINCT` không sửa được `SUM`."
+  wrong:
+    - "`SUM` cộng mọi dòng mà join sinh ra, kể cả dòng lặp. Nó không tự khử trùng."
+    - "Mỗi payment lặp theo số item, tức 3 lần. Nhân 2 là chuyện của tổng item, vì mỗi item lặp theo 2 payment."
+    - "Đơn có dòng khớp ở cả hai bảng nên không bị loại. Join cho ra 3 × 2 = 6 dòng."
 ---
 
 ## Trả lời ngắn

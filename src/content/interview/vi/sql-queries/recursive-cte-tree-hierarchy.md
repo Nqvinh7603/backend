@@ -16,6 +16,10 @@ quiz:
     - "Với dòng anchor ở mọi vòng; dừng khi gặp `parent_id` là NULL"
   answer: 2
   why: "Anchor chạy một lần, phần đệ quy chỉ lặp trên các dòng mới sinh ra ở vòng trước, hết dòng mới thì dừng. Vì vậy dữ liệu có vòng lặp có thể chạy mãi, cần chống lặp và giới hạn độ sâu."
+  wrong:
+    - "Phần đệ quy chỉ thấy các dòng mới của vòng trước. Giới hạn độ sâu là lưới an toàn tự thêm, không phải điều kiện dừng."
+    - "Đầu vào mỗi vòng là dòng mới của vòng trước. Quét hết bảng cũng không dừng: dữ liệu có vòng lặp vẫn chạy mãi."
+    - "Anchor chỉ chạy một lần. Từ vòng hai, đầu vào là dòng của vòng trước, và `parent_id` NULL không phải tín hiệu dừng."
 ---
 
 ## Trả lời ngắn

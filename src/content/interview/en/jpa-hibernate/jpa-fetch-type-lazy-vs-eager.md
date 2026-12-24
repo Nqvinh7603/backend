@@ -16,6 +16,10 @@ quiz:
     - "An error, because `@ManyToOne` requires `fetch` to be set"
   answer: 2
   why: "To-one is EAGER by default; with `find` by id it becomes a JOIN, but with JPQL Hibernate runs an extra query per product. Make it LAZY and fetch per use case."
+  wrong:
+    - "LAZY is the default for `@OneToMany` and `@ManyToMany`. To-one links such as `@ManyToOne` default to EAGER."
+    - "The automatic JOIN only happens for `find` by id. With JPQL, Hibernate runs your query as written, then loads `product` separately."
+    - "`fetch` is optional; when omitted, `@ManyToOne` takes its EAGER default and nothing fails."
 ---
 
 ## Short answer

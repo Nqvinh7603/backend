@@ -17,6 +17,10 @@ quiz:
     - "Đặt script trong `/root` để chỉ root mới chạy được"
   answer: 2
   why: "`set -u` dừng khi dùng biến chưa đặt, `${APP_DIR:?}` dừng cả khi biến rỗng; không có chúng lệnh thành `rm -rf /*`, xoá sạch máy. `|| true` chỉ giấu lỗi."
+  wrong:
+    - "`sh` thay biến rỗng y như `bash`, lệnh vẫn thành `rm -rf /*`."
+    - "`|| true` chỉ giấu mã lỗi của `rm`. Lúc đó file đã bị xoá rồi."
+    - "Chỗ đặt script không đổi nội dung lệnh, và root chạy thì càng xoá được mọi thứ."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Báo lỗi, vì danh sách `IN` không được chứa NULL"
   answer: 0
   why: "`NOT IN` tương đương `x <> 1 AND x <> 2 AND x <> NULL`; vế cuối là UNKNOWN nên cả biểu thức không bao giờ TRUE, mà `WHERE` chỉ giữ TRUE. Dùng `NOT EXISTS` để tránh bẫy này."
+  wrong:
+    - "Đó là kết quả khi danh sách không có NULL. Có NULL thì `x <> NULL` là UNKNOWN, không dòng nào đạt TRUE."
+    - "Dòng `x = 3` cũng bị loại: `3 <> NULL` là UNKNOWN nên cả điều kiện không thành TRUE."
+    - "NULL trong danh sách `IN` là hợp lệ. Câu lệnh chạy êm và trả về rỗng, nên mới thành bẫy."
 ---
 
 ## Trả lời ngắn

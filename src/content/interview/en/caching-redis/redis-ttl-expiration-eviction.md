@@ -16,6 +16,10 @@ quiz:
     - "It succeeds, Redis spills the overflow to disk"
   answer: 0
   why: "The default `maxmemory-policy` is `noeviction`: writes fail when memory is full. A cache must set `allkeys-lru` or `allkeys-lfu` itself; Redis never spills to disk."
+  wrong:
+    - "That is `allkeys-lru`, which you must set yourself. By default Redis evicts nothing."
+    - "Evicting keys nearest expiry first is the `volatile-ttl` policy, which you must turn on."
+    - "Redis keeps all data in RAM. Disk is only for persistence (RDB, AOF), not for overflow."
 ---
 
 ## Short answer

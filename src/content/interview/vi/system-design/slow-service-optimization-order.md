@@ -16,6 +16,10 @@ quiz:
     - "Viết lại service bằng một ngôn ngữ nhanh hơn"
   answer: 1
   why: "Đo trước, đoán sau: nếu thời gian nằm ở một query thiếu index hay chờ pool, Redis không giúp gì. Có baseline thì mới biết thay đổi nào thật sự có tác dụng."
+  wrong:
+    - "Chưa đo thì chưa biết chậm ở đọc, ghi, lock hay pool. Cache còn kéo theo dữ liệu cũ và việc invalidate."
+    - "Nếu nút thắt là DB hay một dependency thì thêm instance chỉ dồn thêm kết nối vào chỗ nghẽn."
+    - "Viết lại là phương án đắt nhất, mà service backend thường chậm ở I/O như DB chứ ít khi do ngôn ngữ."
 ---
 
 ## Trả lời ngắn

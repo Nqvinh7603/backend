@@ -16,6 +16,10 @@ quiz:
     - "In `nested`, because every filter condition needs `nested`"
   answer: 2
   why: "`filter` is as mandatory as `must` but skips scoring and is cached, ideal for yes/no conditions. `must` would compute useless scores for city and price."
+  wrong:
+    - "`filter` also requires a match. In `must`, ES scores city and price for nothing and cannot cache them."
+    - "`should` is optional: hotels in other cities still show up in the results, only with a lower score."
+    - "`nested` is only for conditions that must match within one element of an object array. City and price are plain fields."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`@EventListener`, vì nó chạy ngay khi publish, trước lúc commit"
   answer: 3
   why: "`@EventListener` chạy đồng bộ ngay khi publish nên email đã đi dù dữ liệu rollback. `@TransactionalEventListener` mặc định là `AFTER_COMMIT` nên không chạy khi rollback."
+  wrong:
+    - "Mặc định nó chờ `AFTER_COMMIT`, nên transaction rollback thì nó không chạy và không email nào được gửi."
+    - "Spring không huỷ gì cả: `@EventListener` đã chạy xong ngay tại dòng publish, trước khi rollback xảy ra."
+    - "Chỉ `@EventListener` đã chạy. `@TransactionalEventListener` chờ commit, mà commit không bao giờ tới."
 ---
 
 ## Trả lời ngắn

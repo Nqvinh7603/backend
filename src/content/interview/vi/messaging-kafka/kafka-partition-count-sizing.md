@@ -16,6 +16,10 @@ quiz:
     - "18, cộng cả hai con số 6 và 12"
   answer: 1
   why: "Lấy số lớn hơn giữa throughput / sức partition (6) và throughput / sức consumer (12), vì mỗi partition chỉ có một consumer trong group. Sau đó mới nhân hệ số tăng trưởng."
+  wrong:
+    - "6 partition thì chỉ có tối đa 6 consumer, xử lý được 30 MB/s, mới bằng một nửa mục tiêu."
+    - "Một partition ghi được 10 MB/s và một consumer xử lý được 5 MB/s, nên 60 partition là thừa gấp 5."
+    - "Hai giới hạn không cộng lại. Cùng số partition đó phải thoả cả hai, nên lấy số lớn hơn."
 ---
 
 ## Trả lời ngắn

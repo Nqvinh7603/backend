@@ -16,6 +16,10 @@ quiz:
     - "SSE: HTTP thuần, tự reconnect với `Last-Event-ID`"
   answer: 3
   why: "Chỉ cần đẩy một chiều thì SSE đủ: chạy trên HTTP thường, trình duyệt tự nối lại và nhận tiếp từ `Last-Event-ID`. WebSocket để dành khi client cũng gửi liên tục."
+  wrong:
+    - "SSE và long polling cũng cho server đẩy dữ liệu. WebSocket chỉ cần khi client cũng phải gửi liên tục."
+    - "Mỗi người xem bắn 10 request mỗi giây, phần lớn không có gì mới. Tải server nhân theo số người xem."
+    - "Unary là client hỏi thì server mới trả, server không tự đẩy được. Browser còn cần thêm gRPC-Web."
 ---
 
 ## Trả lời ngắn

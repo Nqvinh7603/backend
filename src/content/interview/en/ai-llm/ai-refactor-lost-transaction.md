@@ -16,6 +16,10 @@ quiz:
     - "No transaction: calling via `this` bypasses the proxy, leaving partial writes"
   answer: 3
   why: "`@Transactional` works through a proxy; self-invocation goes straight to the object, so no transaction is opened. Spring raises no error, so you need a test that forces a midway failure and checks the rollback."
+  wrong:
+    - "The annotation only takes effect when the call goes through Spring's proxy; a call via `this` skips it."
+    - "Spring does not detect self-invocation: the app starts normally and runs without a transaction."
+    - "No transaction is opened at all, so there is nothing to roll back; the rows already written stay."
 ---
 
 ## Short answer

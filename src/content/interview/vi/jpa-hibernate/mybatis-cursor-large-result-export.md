@@ -16,6 +16,10 @@ quiz:
     - "DB tự mở transaction mới cho mỗi dòng đọc"
   answer: 1
   why: "Không có transaction, `SqlSessionTemplate` đóng session ngay sau lời gọi, kéo theo cursor. Cần `@Transactional(readOnly = true)` để session sống suốt vòng đọc."
+  wrong:
+    - "Không có transaction thì session đóng ngay sau lời gọi mapper, cursor đóng theo, nên vòng đọc lỗi chứ không chỉ chậm."
+    - "MyBatis không đổi kiểu trả về: mapper khai báo `Cursor` thì nhận `Cursor`, chỉ là nó đã bị đóng."
+    - "DB không tự mở transaction cho từng dòng; cursor cần một connection giữ mở suốt lúc đọc, và connection đó đã bị trả."
 ---
 
 ## Trả lời ngắn

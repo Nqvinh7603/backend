@@ -15,6 +15,10 @@ quiz:
     - "The tunnel only works in one direction"
   answer: 2
   why: "UP only says the tunnel is connected. Packets still need routes on both sides and a security group that allows the office range. VPN traffic uses private IPs, so no public IP is needed."
+  wrong:
+    - "Over the VPN both sides talk on private IPs, so the instance needs no public IP."
+    - "Direct Connect is a private line used instead of VPN over the internet, not something a VPN needs in order to work."
+    - "The tunnel carries traffic both ways. Replies fail to return because a route is missing or a security group blocks them."
 ---
 
 ## Short answer

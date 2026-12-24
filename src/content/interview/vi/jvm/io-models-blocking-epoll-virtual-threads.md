@@ -16,6 +16,10 @@ quiz:
     - "`select` chỉ dùng được cho file, không dùng cho socket"
   answer: 2
   why: "Chi phí của `select` tăng O(n) theo số fd mỗi lần gọi (và giới hạn 1024); `epoll_ctl` đăng ký một lần, `epoll_wait` chỉ trả fd sẵn sàng. Nó không làm từng request nhanh hơn."
+  wrong:
+    - "`epoll` làm điều ngược lại: một thread theo dõi hàng nghìn kết nối, không tạo thread cho từng cái."
+    - "`epoll` chỉ báo fd nào sẵn sàng; dữ liệu vẫn đọc bằng `read()` với tốc độ như cũ."
+    - "`select` dùng cho socket từ lâu; điểm yếu của nó là duyệt hết fd mỗi lần gọi và giới hạn 1024 fd."
 ---
 
 ## Trả lời ngắn

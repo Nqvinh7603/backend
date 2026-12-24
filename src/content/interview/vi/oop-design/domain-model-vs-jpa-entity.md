@@ -16,6 +16,10 @@ quiz:
     - "Bỏ JPA, viết SQL tay cho mọi truy vấn"
   answer: 0
   why: "Tách cho domain sạch nhưng trả giá mapping và mất dirty checking, lazy loading; với đa số service CRUD, dùng chung entity có kỷ luật thực dụng hơn. \"Luôn tách\" bỏ qua chi phí đó."
+  wrong:
+    - "Tách tốn mapping hai chiều và mất dirty checking; service ít quy tắc thì chẳng có gì nhiều để bảo vệ."
+    - "Đây là chuyện khác: trả entity ra API làm lộ schema và dễ dính lỗi lazy loading; API vẫn nên có DTO."
+    - "CRUD đơn giản chính là chỗ JPA mạnh nhất; viết SQL tay cho mọi truy vấn chỉ thêm việc."
 ---
 
 ## Trả lời ngắn

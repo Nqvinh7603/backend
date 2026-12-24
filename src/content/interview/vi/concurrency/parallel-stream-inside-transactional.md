@@ -16,6 +16,10 @@ quiz:
     - "`parallelStream` tự chạy tuần tự khi có `@Transactional`"
   answer: 1
   why: "Spring gắn transaction vào thread hiện tại qua ThreadLocal. Thread của ForkJoinPool.commonPool không thấy transaction đó, nên mỗi save tự chạy riêng (hoặc ném lỗi), không rollback cùng nhau; lazy loading cũng hỏng."
+  wrong:
+    - "Transaction chỉ gắn với thread gọi method. Phần chạy trên thread đó rollback, còn save ở thread khác đã commit riêng."
+    - "Spring không mở hay nối transaction cho thread khác. Mỗi `save` ở đó tự commit riêng, không ai rollback hộ."
+    - "Stream API không biết gì về annotation của Spring, nên vẫn chia việc cho common pool như thường."
 ---
 
 ## Trả lời ngắn

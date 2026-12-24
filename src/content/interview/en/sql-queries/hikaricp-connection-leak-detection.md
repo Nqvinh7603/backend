@@ -16,6 +16,10 @@ quiz:
     - "The database closed the connection, so HikariCP created a new one"
   answer: 1
   why: "Leak detection only measures how long a connection is borrowed. Being returned later means the code held it too long (a long transaction, an HTTP call inside), not that it forgot to close. A real leak never logs the unleaked line."
+  wrong:
+    - "The pool is working fine. This is only a warning about hold time, and the connection came back."
+    - "Both log lines are about the same connection: flagged first, then returned to the pool."
+    - "`unleaked` means the app code returned the connection to the pool; it has nothing to do with the database closing it."
 ---
 
 ## Short answer

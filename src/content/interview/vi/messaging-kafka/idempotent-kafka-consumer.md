@@ -16,6 +16,10 @@ quiz:
     - "Đặt `acks=all` để broker chỉ giao mỗi message đúng một lần"
   answer: 0
   why: "Kafka giao at-least-once nên nhận lặp là bình thường; chỉ consumer tự dedup cùng transaction mới chặn được. Idempotent producer chỉ loại bản trùng khi producer retry, không chống giao lại cho consumer."
+  wrong:
+    - "Idempotent producer chỉ loại bản trùng khi producer retry. Ở đây broker giao lại cùng một message cho consumer."
+    - "Auto-commit chạy theo chu kỳ, không biết đã trừ tiền chưa. Crash sai lúc thì hoặc trừ hai lần, hoặc mất message."
+    - "`acks=all` là độ bền phía producer: chờ đủ replica rồi mới ACK. Nó không liên quan tới việc giao lại cho consumer."
 ---
 
 ## Trả lời ngắn

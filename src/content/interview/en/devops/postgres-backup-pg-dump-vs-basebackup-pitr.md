@@ -17,6 +17,10 @@ quiz:
     - "Only the deleted table; other tables are rebuilt from WAL"
   answer: 1
   why: "`pg_dump` is a snapshot of one moment. Reaching 10:41 needs a base backup plus a continuous WAL chain, replayed up to `recovery_target_time`. Hourly dumps still lose up to an hour."
+  wrong:
+    - "`pg_dump` is a snapshot of the moment it runs. Changes after 02:00 are not in the dump file."
+    - "Hourly dumps still lose up to an hour of data, and cannot land exactly on 10:41."
+    - "Without archived WAL there is nothing to replay. The deleted table only comes back as its 02:00 copy from the dump."
 ---
 
 ## Short answer

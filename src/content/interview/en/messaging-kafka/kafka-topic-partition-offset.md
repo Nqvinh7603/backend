@@ -16,6 +16,10 @@ quiz:
     - "Only messages `billing` has not committed"
   answer: 2
   why: "Kafka does not delete on read; each group has its own offsets, so a new group can reread from the start whatever is still within retention. Only retention or compaction removes data."
+  wrong:
+    - "Kafka does not delete messages once a group has read them. Data only goes by retention or compaction."
+    - "That is what `latest` does. With `earliest`, a group with no offset starts at the beginning of the log."
+    - "The offsets of `billing` belong to `billing` alone. `analytics` has its own and does not look at them."
 ---
 
 ## Short answer

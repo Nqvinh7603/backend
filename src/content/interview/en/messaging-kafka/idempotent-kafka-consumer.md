@@ -16,6 +16,10 @@ quiz:
     - "Set `acks=all` so the broker delivers each message exactly once"
   answer: 0
   why: "Kafka delivers at-least-once, so duplicates are normal; only consumer-side dedup in the same transaction stops them. An idempotent producer only drops duplicates from producer retries, not redelivery to consumers."
+  wrong:
+    - "An idempotent producer only drops duplicates from producer retries. Here the broker redelivers the same message to the consumer."
+    - "Auto-commit runs on a timer and does not know whether the debit happened. A badly timed crash means a double debit or a lost message."
+    - "`acks=all` is producer-side durability: wait for enough replicas before the ACK. It has nothing to do with redelivery to consumers."
 ---
 
 ## Short answer

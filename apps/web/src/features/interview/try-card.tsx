@@ -10,7 +10,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { prefersReducedMotion } from "@/lib/motion";
 import { optionOrder } from "./deck";
 import { artOfGroup, coverOfGroup } from "./group-cover";
-import { QuizText } from "./quiz-text";
+import { QuizText, WrongReason } from "./quiz-text";
 import type { TryQuestion } from "./server/try-questions";
 import { interviewStrings } from "./strings";
 import { TopicArt } from "./topic-art";
@@ -121,6 +121,7 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
                   </span>
                   <span className="min-w-0 wrap-anywhere">
                     <QuizText text={question.quiz.options[option]} />
+                    {isAnswered && <WrongReason quiz={question.quiz} option={option} className="try-reason" />}
                   </span>
                 </button>
               );

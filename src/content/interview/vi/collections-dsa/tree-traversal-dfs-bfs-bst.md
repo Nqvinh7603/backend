@@ -16,6 +16,10 @@ quiz:
     - "1, 4, 3, 8, 5"
   answer: 1
   why: "Mọi node bên trái nhỏ hơn và bên phải lớn hơn gốc, nên inorder của BST luôn ra dãy tăng. Các dãy còn lại lần lượt là preorder, BFS theo tầng và postorder."
+  wrong:
+    - "Đây là preorder (gốc → trái → phải): gốc 5 được in đầu tiên."
+    - "Đây là duyệt theo tầng (BFS), ở cây này trùng luôn với thứ tự chèn."
+    - "Đây là postorder (trái → phải → gốc): gốc 5 được in cuối cùng."
 ---
 
 ## Trả lời ngắn

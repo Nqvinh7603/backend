@@ -16,6 +16,10 @@ quiz:
     - "Container không start được vì dạng shell bị cấm với ENTRYPOINT"
   answer: 2
   why: "Dạng shell chạy qua `/bin/sh -c`, nên shell là PID 1 và không chuyển tín hiệu cho JVM. Hết thời gian chờ, Docker giết bằng SIGKILL, request đang chạy bị cắt."
+  wrong:
+    - "SIGTERM tới PID 1, mà PID 1 ở đây là `/bin/sh`. Shell không chuyển tiếp nên JVM không nhận được."
+    - "Docker giữ nguyên cách viết: không có ngoặc vuông thì lệnh chạy qua `/bin/sh -c`."
+    - "Dạng shell hợp lệ với ENTRYPOINT và container vẫn start bình thường. Vấn đề chỉ lộ ra lúc tắt."
 ---
 
 ## Trả lời ngắn

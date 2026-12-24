@@ -16,6 +16,10 @@ quiz:
     - "Turn off prompt caching, since caching increases billed tokens"
   answer: 1
   why: "Totals hide where things bloat; the per-request input token distribution by feature and prompt version exposes full history stuffing, RAG fetching too many chunks, or agents looping on tools. Blindly switching models does not fix the cause."
+  wrong:
+    - "The price per token drops, but the bloat is still there and nobody knows where; quality may fall too."
+    - "The bill is computed from the tokens you sent. Until you check your own `usage`, there is no basis to blame the provider."
+    - "Cached reads are billed cheaper than normal input tokens, so turning caching off only raises the bill."
 ---
 
 ## Short answer

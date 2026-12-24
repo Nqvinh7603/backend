@@ -16,6 +16,10 @@ quiz:
     - "Đổi cookie đăng nhập sang cờ `HttpOnly`"
   answer: 1
   why: "Session là trạng thái ở server nên xoá là thu hồi ngay. JWT tự chứa, verify không cần tra cứu, nên vẫn hợp lệ tới `exp` nếu không có denylist hay version."
+  wrong:
+    - "Chữ ký được kiểm bằng phép tính với khoá, không huỷ riêng từng token được. Token vẫn hợp lệ tới `exp`."
+    - "Server chỉ xoá được cookie qua `Set-Cookie` khi trình duyệt gửi request tới, và bản sao cookie đã bị chép ra thì vẫn dùng được."
+    - "`HttpOnly` chỉ ngăn JS đọc cookie. Phiên đăng nhập vẫn còn nguyên."
 ---
 
 ## Trả lời ngắn

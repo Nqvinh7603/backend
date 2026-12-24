@@ -16,6 +16,10 @@ quiz:
     - "Add `UNIQUE(email)`; the database deletes the duplicates itself"
   answer: 2
   why: "`ROW_NUMBER` numbers rows within each email group, the smallest `id` gets 1, so deleting `rn > 1` keeps exactly one row. Deleting whole `HAVING` groups also removes the row you wanted; adding `UNIQUE` while duplicates exist fails instead of cleaning up."
+  wrong:
+    - "`DISTINCT email` returns only the email column, losing `id` and the rest, so there is no way to tell which row to keep."
+    - "The `HAVING` query only finds duplicated emails. Deleting every row in a group also deletes the smallest `id` you wanted."
+    - "While duplicates exist, adding `UNIQUE` fails with an error. The database deletes nothing by itself."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`ReadWriteLock`, giữ read lock rồi nâng lên write lock khi cần ghi"
   answer: 1
   why: "`synchronized` chờ vô hạn và không có timeout; `ReentrantLock` có `tryLock` với timeout. `ReadWriteLock` không nâng cấp read lên write được, và optimistic read không phải là lock để ghi."
+  wrong:
+    - "JVM không bao giờ tự nhả monitor. Thread chờ `synchronized` sẽ chờ vô hạn, không đặt được timeout."
+    - "Optimistic read không lấy lock nào, chỉ cấp một stamp để kiểm lại sau. Nó không có khái niệm chờ lấy lock."
+    - "Đang giữ read lock mà xin write lock thì tự treo mãi, vì `ReentrantReadWriteLock` không cho nâng cấp."
 ---
 
 ## Trả lời ngắn

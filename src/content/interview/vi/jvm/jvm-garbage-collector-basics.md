@@ -16,6 +16,10 @@ quiz:
     - "Được chuyển sang stack để heap có thêm chỗ trống"
   answer: 1
   why: "Hết tham chiếu chỉ làm object đủ điều kiện bị thu gom; JVM tự quyết khi nào GC chạy. `System.gc()` chỉ là lời gợi ý, không phải lệnh."
+  wrong:
+    - "Gán `null` chỉ cắt tham chiếu; object vẫn nằm trên heap cho tới lần GC chạy sau đó."
+    - "GC tự chạy khi JVM cần bộ nhớ, không chờ `System.gc()`; lời gọi đó chỉ là gợi ý."
+    - "Object không bị chuyển từ heap sang stack; stack chỉ chứa frame và biến cục bộ của method đang chạy."
 ---
 
 ## Trả lời ngắn

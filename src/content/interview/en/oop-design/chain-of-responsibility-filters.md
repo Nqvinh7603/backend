@@ -16,6 +16,10 @@ quiz:
     - "The request still reaches the controller but later filters are skipped"
   answer: 0
   why: "Each handler decides whether to pass the request on; not calling `doFilter` means blocking it. The container raises no error and usually returns 200 with an empty body, so this bug is hard to spot."
+  wrong:
+    - "Spring does not continue for you: the filter must call `chain.doFilter` itself, or the chain stops there."
+    - "The container sees no error; a filter that returns normally usually yields a 200 with an empty body."
+    - "The controller sits at the end of the chain, after every filter. When the chain stops, neither later filters nor the controller run."
 ---
 
 ## Short answer

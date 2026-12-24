@@ -16,6 +16,10 @@ quiz:
     - "Accept `@Disabled`, since a flaky test is unrelated to the change"
   answer: 0
   why: "The test is flaky because it depends on real time; injecting a `Clock` makes it deterministic. Retries or longer sleeps only hide the failure, which may be a real bug."
+  wrong:
+    - "Retries make CI less red, but the test still reads the real clock; a real expiry bug passes on one lucky run."
+    - "Longer sleeps slow the test, and on a CI slower than planned it still fails, since real time is out of your control."
+    - "It fails because it depends on real time, which is fixable. Disabling it throws away the check on expiry logic."
 ---
 
 ## Short answer

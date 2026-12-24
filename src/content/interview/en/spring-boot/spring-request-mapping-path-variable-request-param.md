@@ -16,6 +16,10 @@ quiz:
     - "`404 Not Found` because the request does not match the mapping"
   answer: 0
   why: "`@RequestParam` defaults to `required = true`, so a missing one is a 400. For optional ones use `required = false`, `defaultValue`, or `Optional`."
+  wrong:
+    - "It is `null` only with `required = false`. By default Spring raises an error before the method is entered."
+    - "An empty string is what `status=` with no value gives. Here the parameter is absent, so the method is never called."
+    - "The path and HTTP method still match the mapping, so it is not `404`. A missing required parameter is a request error: `400`."
 ---
 
 ## Short answer

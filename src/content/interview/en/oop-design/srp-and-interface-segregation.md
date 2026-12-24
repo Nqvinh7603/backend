@@ -16,6 +16,10 @@ quiz:
     - "Because two different actors can each be a reason to change it"
   answer: 3
   why: "A responsibility is a reason to change, tied to one actor; here accounting and HR both pull the class into change. Method count is not the test; splitting interfaces by caller is ISP."
+  wrong:
+    - "SRP does not count methods. A class with many public methods is fine if they all serve one actor."
+    - "Sharing private methods is normal. It is only risky here because two different actors rely on them."
+    - "Splitting interfaces by caller is ISP. With more interfaces the class still changes for both accounting and HR."
 ---
 
 ## Short answer

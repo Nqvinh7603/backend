@@ -16,6 +16,10 @@ quiz:
     - "Send one copy per gateway node, and each node pushes to its users"
   answer: 3
   why: "Group by gateway node: about 200 copies instead of 100K, and each node pushes over the WebSockets it already holds. Polling the DB with 100K users means hundreds of thousands of mostly empty queries per second."
+  wrong:
+    - "100K copies per message swamp the broker. Grouping by node needs only about 200."
+    - "100K clients polling every second means 100K queries a second on the DB, mostly empty, and up to a second of delay."
+    - "Clients already hold a WebSocket to a gateway node. Holding 100K connections is the gateway's job, not the guild service's."
 ---
 
 ## Short answer

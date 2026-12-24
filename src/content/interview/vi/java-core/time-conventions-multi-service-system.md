@@ -16,6 +16,10 @@ quiz:
     - "Sai vì phải dùng `LocalDateTime.now()` để biết cả giờ hiện tại"
   answer: 1
   why: "`LocalDate.now()` dùng `ZoneId.systemDefault()`, nên kết quả phụ thuộc máy chạy. Ngày lịch phải tính bằng `ZoneId` của đúng chủ thể, với `Clock` được inject."
+  wrong:
+    - "Giá trị `LocalDate` không mang timezone, nhưng `now()` phải lấy zone mặc định của JVM để biết hôm nay là ngày nào."
+    - "Không liên quan tới DST: Hà Nội luôn lệch UTC 7 tiếng, nên sáng sớm nào ngày cũng lệch."
+    - "`LocalDateTime.now()` cũng lấy zone mặc định của JVM, nên vẫn ra giờ UTC chứ không phải giờ Hà Nội."
 ---
 
 ## Trả lời ngắn

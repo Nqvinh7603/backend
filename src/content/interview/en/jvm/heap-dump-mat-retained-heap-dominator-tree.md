@@ -16,6 +16,10 @@ quiz:
     - "1.3 GB is the total of all `PriceCache` instances"
   answer: 1
   why: "Shallow is the object's own size. Retained is the memory freed if that object were collected, i.e. what only it keeps alive. Large retained with small shallow is the sign of a map or cache holding data."
+  wrong:
+    - "The two numbers measure different things: shallow is the object alone, retained is everything only it keeps alive."
+    - "Retained is what would be freed if it were collected, so right now it is alive and holding the 1.3 GB."
+    - "Retained heap is per object, not summed per class; per-class totals are in the histogram."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Không bước nào, HTTPS bắt buộc handshake lại mỗi request"
   answer: 0
   why: "Connection trong pool đã qua DNS, TCP và TLS, nên request sau chỉ tốn khoảng 1 RTT cho HTTP. Đó là lý do pool và keep-alive giảm latency rõ rệt so với mở kết nối mới."
+  wrong:
+    - "Connection trong pool giữ nguyên cả TCP lẫn phiên TLS, nên hai handshake đó không làm lại."
+    - "Dùng lại connection thì không mở TCP mới, nên cũng không cần tra DNS hay bắt tay TCP."
+    - "Handshake là theo từng kết nối, không theo request. Keep-alive có mặt chính là để nhiều request đi chung một kết nối."
 ---
 
 ## Trả lời ngắn

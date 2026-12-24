@@ -17,6 +17,10 @@ quiz:
     - "Đổi tên bucket là mọi URL cũ mất hiệu lực"
   answer: 1
   why: "S3 không có API thu hồi từng presigned URL và URL không tự dùng một lần. Cách phòng là hạn ngắn, không log URL, và xoá object hoặc thu hồi session của role ký khi cần."
+  wrong:
+    - "S3 không có API thu hồi một presigned URL; URL sống tới khi hết hạn hoặc credentials ký nó mất hiệu lực."
+    - "Presigned URL dùng lại được nhiều lần cho tới khi hết hạn."
+    - "Bucket S3 không đổi tên được; chỉ có cách tạo bucket mới rồi chép dữ liệu sang."
 ---
 
 ## Trả lời ngắn

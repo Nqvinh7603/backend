@@ -16,6 +16,10 @@ quiz:
     - "`connectionTimeout` is too short, so raise it to a few minutes to be safe"
   answer: 0
   why: "By Little's Law, hold time decides throughput, so an exhausted pool almost always means connections are held too long. A bigger pool just pushes load onto the DB and hides the bug; a longer `connectionTimeout` only makes threads hang longer."
+  wrong:
+    - "A small pool is rarely the root cause. A few hundred connections just push load onto the DB and hide the code holding them."
+    - "A wrong password shows up as an authentication error as soon as the pool starts; it is not the usual cause of this error."
+    - "Waiting longer does not free any connection. Threads just hang longer and still time out."
 ---
 
 ## Short answer

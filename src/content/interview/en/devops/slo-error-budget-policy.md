@@ -16,6 +16,10 @@ quiz:
     - "Ban deploys forever"
   answer: 0
   why: "The error budget is the failure you're allowed. When it's nearly gone, follow the agreed policy: reduce risk and fix causes until it recovers. Lowering the SLO on a whim makes the commitment meaningless."
+  wrong:
+    - "Only 20% of the budget is left for half a month; shipping risky features as usual will likely break the SLO first."
+    - "99% allows ten times the failures; an SLO should change when user needs change, not to dodge a breach."
+    - "The policy only slows risky changes until the budget recovers; a total ban would block even the fixes."
 ---
 
 ## Short answer

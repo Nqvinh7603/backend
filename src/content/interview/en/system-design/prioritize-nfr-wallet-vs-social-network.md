@@ -16,6 +16,10 @@ quiz:
     - "Correctness and durability: reject rather than write something wrong"
   answer: 3
   why: "Ask what is most expensive to get wrong: for a wallet, a wrong or lost transaction loses real money. Availability first is the social-network ordering, where a feed seconds old does no harm."
+  wrong:
+    - "A cached balance can be stale and allow spending money that is not there. A wallet accepts slower to stay correct."
+    - "A social network survives a feed a few seconds old. In a wallet, diverging balances mean double spending."
+    - "Cost is always a constraint, but one wrongly recorded transaction costs far more than infrastructure."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`git pull --rebase`, vì rebase không đổi nhánh local"
   answer: 0
   why: "`fetch` chỉ cập nhật `origin/main`, không đụng nhánh hay file đang sửa. `pull` là fetch + merge (hoặc rebase với `--rebase`), nên nó tích hợp vào nhánh hiện tại."
+  wrong:
+    - "`git pull` là fetch rồi merge vào nhánh hiện tại, nên nó có tích hợp."
+    - "`git clone` không chạy vào thư mục đang có file. Nó dùng để tạo repo local lần đầu."
+    - "Rebase viết lại commit local lên trên `origin/main`, tức là có đổi nhánh của bạn."
 ---
 
 ## Trả lời ngắn

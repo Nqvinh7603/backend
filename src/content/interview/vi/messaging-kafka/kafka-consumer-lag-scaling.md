@@ -16,6 +16,10 @@ quiz:
     - "Tăng `max.poll.records` để mỗi lần kéo nhiều hơn"
   answer: 2
   why: "Consumer đã bằng số partition và lag dồn vào một chỗ, nên thêm consumer hay partition không chia được tải của một key nóng. Phải chẩn đoán phân bố trước, rồi xử lý key."
+  wrong:
+    - "Đã có 12 consumer cho 12 partition. 12 consumer thêm vào sẽ không được giao partition nào."
+    - "Mọi record cùng key vẫn vào một partition. Thêm partition không chia được tải của key nóng, lại còn đổi ánh xạ key."
+    - "Kéo nhiều record hơn mỗi lần không làm xử lý nhanh hơn, lại dễ vượt `max.poll.interval.ms`."
 ---
 
 ## Trả lời ngắn

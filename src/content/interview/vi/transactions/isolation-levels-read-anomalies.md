@@ -16,6 +16,10 @@ quiz:
     - "Lost update"
   answer: 0
   why: "Phantom là cùng điều kiện nhưng tập dòng đổi vì có dòng mới được commit. Non-repeatable read là cùng một dòng đổi giá trị; dirty read là đọc dữ liệu chưa commit."
+  wrong:
+    - "Dirty read là đọc dữ liệu chưa commit. Ở đây dòng mới đã được commit rồi."
+    - "Non-repeatable read là cùng một dòng đọc lại thấy giá trị đổi. Ở đây là có thêm dòng mới lọt vào điều kiện."
+    - "Lost update là hai transaction ghi đè nhau trên cùng một dòng. Ở đây bạn chỉ đọc, không ghi gì."
 ---
 
 ## Trả lời ngắn

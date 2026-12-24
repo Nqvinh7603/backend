@@ -16,6 +16,10 @@ quiz:
     - "Cancels B (interrupt) and throws `FailedException` wrapping A's error"
   answer: 3
   why: "The default joiner of `open()` waits for all branches to succeed: one failure makes the scope cancel the rest and `join()` throws `FailedException`. No branch keeps running after the `try` block ends."
+  wrong:
+    - "The scope cancels B as soon as A fails, so `join()` throws almost at once instead of waiting 5 seconds."
+    - "With the default joiner, `join()` itself throws. You do not have to call `get()` on a subtask to see it."
+    - "B is interrupted, and the scope waits for it to stop before closing. No task outlives the `try` block."
 ---
 
 ## Short answer

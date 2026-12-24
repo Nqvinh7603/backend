@@ -17,6 +17,10 @@ quiz:
     - "`git push --force` to `main` to sync the two branches"
   answer: 2
   why: "Rebase changes hashes, so you must force push; `--force-with-lease` refuses if the remote has commits you have not seen, so you do not wipe others' work. Plain `--force` overwrites regardless, and `pull` merges the old commits back in as duplicates."
+  wrong:
+    - "The push goes through, but `--force` also overwrites remote commits you have not seen, such as a teammate's new push."
+    - "`pull` merges the pre-rebase commits back in, so every change shows up twice in the history."
+    - "`main` is shared, and a force push there wipes the team's commits; what you need to push is the feature branch."
 ---
 
 ## Short answer

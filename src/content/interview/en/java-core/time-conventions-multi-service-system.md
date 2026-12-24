@@ -16,6 +16,10 @@ quiz:
     - "It should use `LocalDateTime.now()` so the current hour is known"
   answer: 1
   why: "`LocalDate.now()` uses `ZoneId.systemDefault()`, so the result depends on the host. Calendar dates must use the `ZoneId` of the right entity, with an injected `Clock`."
+  wrong:
+    - "A `LocalDate` value carries no zone, but `now()` has to use the JVM's default zone to decide which day it is."
+    - "DST is not involved: Hanoi is always 7 hours ahead of UTC, so the date is off every early morning."
+    - "`LocalDateTime.now()` uses the JVM's default zone as well, so it still gives UTC time, not Hanoi time."
 ---
 
 ## Short answer

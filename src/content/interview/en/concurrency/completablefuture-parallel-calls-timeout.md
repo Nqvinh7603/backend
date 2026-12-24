@@ -16,6 +16,10 @@ quiz:
     - "Nothing: `orTimeout` only takes effect when someone calls `get()`"
   answer: 2
   why: "`orTimeout` only completes the future exceptionally; it does not stop the work underneath, so the thread is held until the call ends. To free the thread, set connect/read timeouts on the HTTP client itself."
+  wrong:
+    - "`orTimeout` only puts an error into the future. The thread stays stuck in the HTTP call until it ends by itself."
+    - "`CompletableFuture` never interrupts a thread, not even with `cancel(true)`. The socket stays open."
+    - "After 2 seconds the future is completed with the error and dependent stages run, whether or not anyone calls `get()`."
 ---
 
 ## Short answer

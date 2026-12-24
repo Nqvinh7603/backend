@@ -16,6 +16,10 @@ quiz:
     - "DB bị khoá lâu hơn vì phải chờ cache ghi xong"
   answer: 1
   why: "Mỗi `SET` atomic, nhưng thứ tự giữa hai writer thì không được bảo đảm, nên cache có thể lệch DB. Xoá key là idempotent: thứ tự nào cũng ra kết quả đúng, lần đọc sau nạp bản mới."
+  wrong:
+    - "Đúng là mỗi `SET` atomic, nhưng điều đó không xếp thứ tự giữa hai request. `SET` 120 vẫn có thể tới sau `SET` 130."
+    - "`SET` thường ghi đè giá trị cũ. Redis chỉ từ chối khi lệnh có thêm `NX`."
+    - "Một lệnh `SET` vào Redis chỉ tốn cỡ mili giây. Cái đáng lo là cache lệch DB, không phải thời gian giữ lock."
 ---
 
 ## Trả lời ngắn

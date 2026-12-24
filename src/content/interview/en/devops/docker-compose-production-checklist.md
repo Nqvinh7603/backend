@@ -17,6 +17,10 @@ quiz:
     - "Clearing the Docker cache makes it pull the old image again"
   answer: 2
   why: "`latest` is a moving label: each release overwrites it. Pin a version or git SHA and rollback is changing the tag and running `up -d`. Compose has no rollback command."
+  wrong:
+    - "`up` runs `myapp:latest` again, and `latest` is now the broken build."
+    - "Compose has no `rollback` command and keeps no record of what ran before."
+    - "Pulling `latest` again gets the broken build; clearing local images may even delete the only old copy."
 ---
 
 ## Short answer

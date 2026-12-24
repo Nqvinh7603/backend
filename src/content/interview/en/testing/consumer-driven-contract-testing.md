@@ -16,6 +16,10 @@ quiz:
     - "A weekly E2E suite that starts every service"
   answer: 1
   why: "Order's tests only check what Order believes is right. A contract test brings Checkout's expectations into Order's CI, so renaming a field fails right in the PR. A weekly E2E run finds it too late and too slowly."
+  wrong:
+    - "Order's unit tests only check what Order believes is right; the rename updates them too and they stay green."
+    - "Coverage counts which Order lines ran, not which fields Checkout reads."
+    - "It would catch it, but up to a week late; the rename can reach production before the next run."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Shrink the system prompt so the cache matches more easily"
   answer: 2
   why: "The cache works on prefixes that must match byte for byte; a timestamp at the start gives every request a new prefix. A longer TTL does not help, and a very short prompt falls below the minimum cacheable length."
+  wrong:
+    - "Longer-lived entries still go unread, because every request has a different prefix from the timestamp on."
+    - "Every model caches by prefix; the timestamp at the top still makes each request a new prefix."
+    - "The timestamp at the top still breaks the prefix, and a very short prompt falls below the minimum size for caching."
 ---
 
 ## Short answer

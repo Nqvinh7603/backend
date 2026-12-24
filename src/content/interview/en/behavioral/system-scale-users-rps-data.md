@@ -16,6 +16,10 @@ quiz:
     - "Borrow numbers from a big company in the same industry"
   answer: 2
   why: "The interviewer grades honesty and whether you know how to measure. Made-up numbers fall apart when asked for the source; load-test numbers with a method can be defended."
+  wrong:
+    - "A made-up number falls apart when asked how it was measured, and drags down trust in your other answers."
+    - "No real users still leaves things to measure: a load test gives RPS and latency. No answer shows you never measured."
+    - "Those numbers belong to another system; they say nothing about yours and you cannot defend them when asked."
 ---
 
 ## Short answer

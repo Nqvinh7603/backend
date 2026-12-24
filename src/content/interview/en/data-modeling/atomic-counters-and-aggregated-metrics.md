@@ -16,6 +16,10 @@ quiz:
     - "`views = 102`, because the default transaction locked the row on read"
   answer: 2
   why: "Read-modify-write in Java lets the two requests overwrite each other. The default transaction does not lock rows on `SELECT`, so update atomically in the DB or use `@Version`."
+  wrong:
+    - "Both compute from 100, so both write 101; the later write overwrites the earlier one."
+    - "There is no deadlock: a plain `SELECT` locks no row and the two `UPDATE`s run in turn. Spring does not retry by itself either."
+    - "A default transaction takes no row lock on read; for that you must write `SELECT ... FOR UPDATE`."
 ---
 
 ## Short answer

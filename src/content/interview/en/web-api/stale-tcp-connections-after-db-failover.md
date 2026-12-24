@@ -16,6 +16,10 @@ quiz:
     - "HikariCP waits 15 minutes by default before handing out a connection"
   answer: 0
   why: "Packets sent on a connection that a middlebox already forgot are silently dropped; Linux retransmits up to `tcp_retries2` (~15 minutes) before failing. DNS caching explains the failover case, not the idle one."
+  wrong:
+    - "A DB does not lock tables for being idle. Locks belong to running transactions, and there were none all night."
+    - "True, the JVM caches DNS, but that explains the failover case. Here the DB's IP did not change."
+    - "HikariCP hands out an idle connection at once. What hangs is the query sent on a dead connection."
 ---
 
 ## Short answer

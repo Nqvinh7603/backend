@@ -16,6 +16,10 @@ quiz:
     - "It throws `IllegalStateException` for the missing terminal operation"
   answer: 2
   why: "Intermediate operations like `map` are lazy and only recorded. Elements flow through the pipeline only when a terminal operation (`toList`, `forEach`...) runs."
+  wrong:
+    - "`map` only records a step in the pipeline; no element has passed through the lambda yet."
+    - "A pipeline does not run partway: with no terminal operation, not a single element is processed."
+    - "A stream without a terminal operation is legal. `IllegalStateException` is what reusing a consumed stream throws."
 ---
 
 ## Short answer

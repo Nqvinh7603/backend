@@ -16,6 +16,10 @@ quiz:
     - "Nhờ một agent khác duyệt và để nó ký thay người"
   answer: 2
   why: "Máy chạy cổng kiểm trước (test, ArchUnit, quét secret, lint migration), PR trộn đổi tên với logic thì chia, rồi người đọc từng dòng vùng tiền, quyền, PII, migration. AI duyệt được lượt đầu nhưng người ký vùng rủi ro cao."
+  wrong:
+    - "Chia đều sự chú ý cho 1.400 dòng thì tới vùng nguy hiểm đã mỏi; phần đổi tên máy kiểm nhanh và chắc hơn."
+    - "Test xanh chỉ chứng minh điều test có kiểm. Lỗi ở tiền, quyền hay migration lên production thì sửa sau rất đắt."
+    - "AI duyệt lượt đầu thì được, nhưng trách nhiệm ở vùng tiền, quyền, PII, migration vẫn phải do người ký."
 ---
 
 ## Trả lời ngắn

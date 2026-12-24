@@ -16,6 +16,10 @@ quiz:
     - "Mọi request tranh row lock của cùng một dòng"
   answer: 3
   why: "Mọi update xếp hàng chờ lock của một dòng, throughput kẹt ở vài trăm tới vài nghìn lượt/giây. Cách chữa là gom: gộp vài giây, `INCRBY` vào Redis, flush định kỳ xuống DB."
+  wrong:
+    - "Cập nhật index chỉ là chi phí thêm cho mỗi lần ghi. Bỏ index đi thì 50.000 update vẫn xếp hàng trên một dòng."
+    - "`WHERE id = ?` tìm theo primary key, chạm đúng một dòng chứ không scan bảng."
+    - "`UPDATE` sửa dòng có sẵn của bài viết, không thêm dòng mới cho mỗi like."
 ---
 
 ## Trả lời ngắn

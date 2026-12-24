@@ -16,6 +16,10 @@ quiz:
     - "Spring tự bắt và ghi log ở mức ERROR"
   answer: 1
   why: "`submit()` bọc task, bắt exception và cất vào `Future`; chỉ `get()` mới ném lại. Đường `UncaughtExceptionHandler` là của `execute()`, không phải `submit()`."
+  wrong:
+    - "Task chạy trên thread của pool, còn `submit()` đã trả về từ trước. Exception không nhảy sang thread gọi được."
+    - "Đó là đường đi của `execute()`. Với `submit()`, `FutureTask` đã bắt exception nên worker vẫn sống."
+    - "Đây là `ExecutorService` thuần của JDK, Spring không đứng giữa để bắt hay log gì."
 ---
 
 ## Trả lời ngắn

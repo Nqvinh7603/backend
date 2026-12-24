@@ -16,6 +16,10 @@ quiz:
     - "Sender thread chạy trên thread gọi nên bị chặn theo"
   answer: 0
   why: "`send()` bất đồng bộ nhưng vẫn chặn tới `max.block.ms` (mặc định 60 giây) khi chưa có metadata hoặc buffer đầy. `linger.ms` chỉ là vài ms chờ gom batch, còn sender thread chạy nền."
+  wrong:
+    - "`send()` bất đồng bộ: bỏ record vào buffer rồi trả `Future` ngay. Chờ ACK chỉ xảy ra khi tự gọi `get()`."
+    - "`linger.ms` chỉ là vài ms chờ gom batch, và nó chạy ở thread nền nên không chặn thread gọi."
+    - "Sender là một thread nền riêng. Thread gọi bị chặn ở bước lấy metadata, trước khi record vào buffer."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "XPath by button text: //button[text()='Checkout']"
   answer: 0
   why: "data-testid is a contract between devs and testers: it doesn't change with layout, CSS or translations. Absolute XPath breaks when a div is added, generated classes change every build, button text changes with copy edits or language."
+  wrong:
+    - "An absolute XPath depends on the whole DOM tree; adding or removing one `div` above breaks it."
+    - "A generated class can change on any build or style edit, even when the UI looks the same."
+    - "Button text changes when copy is edited or the language switches, and then the locator no longer matches."
 ---
 
 ## Short answer

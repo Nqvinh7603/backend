@@ -16,6 +16,10 @@ quiz:
     - "Hai service cùng polling một bảng RDS"
   answer: 2
   why: "SNS fan-out: một message tới nhiều queue, mỗi service tự lấy và retry riêng. Chung một queue thì message chỉ tới một consumer; gọi HTTP đồng bộ làm service này kéo theo service kia."
+  wrong:
+    - "Mỗi message trong một queue chỉ tới một consumer, nên bên email nhận thì bên kho không nhận."
+    - "Gọi đồng bộ buộc đơn hàng chờ cả hai service; một bên chậm hay lỗi là request đặt hàng lỗi theo."
+    - "Hai service dính chung một bảng thì không còn độc lập, và polling tốn query liên tục dù không có event."
 ---
 
 ## Trả lời ngắn

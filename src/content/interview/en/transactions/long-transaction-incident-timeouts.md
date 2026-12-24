@@ -16,6 +16,10 @@ quiz:
     - "After the undo rollback finishes, which can take about as long as it ran"
   answer: 3
   why: "InnoDB must undo each change from the undo log and keeps its locks throughout the rollback, often taking about as long as the job had run. The durable fix is batching 1,000–5,000 rows and committing each batch."
+  wrong:
+    - "Kill only starts the rollback. InnoDB must undo every changed row and holds the locks until that ends."
+    - "That is how long other transactions wait for a lock before failing, not when the killed job releases its locks."
+    - "The locks belong to the transaction rolling back and release when it finishes; restarting the job is not what frees them."
 ---
 
 ## Short answer

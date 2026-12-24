@@ -16,6 +16,10 @@ quiz:
     - "Thêm consumer cho hàng đợi chung là đủ, khỏi tách"
   answer: 1
   why: "Cùng một hàng đợi thì OTP vẫn phải chờ phần tồn phía trước, và worker còn bị quota nhà cung cấp giới hạn nên thêm consumer không xoá được hàng chờ. Topic riêng theo ưu tiên cho OTP đi đường riêng."
+  wrong:
+    - "Retry chỉ chạy khi gửi lỗi. OTP đang nằm chờ trong hàng đợi chứ chưa được gửi lần nào."
+    - "Giới hạn tần suất làm OTP bị chặn hoặc chậm thêm, trong khi OTP cần đi ngay."
+    - "Hàng đợi chung vẫn vào trước ra trước: OTP mới đứng sau 5 triệu tin, và quota nhà cung cấp chặn tốc độ xả."
 ---
 
 ## Trả lời ngắn

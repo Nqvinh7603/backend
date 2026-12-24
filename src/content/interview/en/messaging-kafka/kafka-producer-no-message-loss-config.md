@@ -16,6 +16,10 @@ quiz:
     - "The broker sees the sequence already exists, drops the duplicate and still ACKs"
   answer: 3
   why: "The idempotent producer tags each batch with a producer id + sequence number, and the broker drops duplicates on retry. It is on by default since Kafka 3.0; it stops retry duplicates, not consumer reprocessing."
+  wrong:
+    - "That is what happens with idempotence off. With it on, the broker recognises the sequence and does not write it again."
+    - "The producer still retries as usual. The broker prevents the duplicate, not a refusal to resend."
+    - "Kafka's log is append-only; the broker never deletes or replaces a written record. The retry is dropped and the first copy stays."
 ---
 
 ## Short answer

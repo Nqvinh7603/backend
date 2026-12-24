@@ -16,6 +16,10 @@ quiz:
     - "Nothing: `invoke` is always thousands of times slower"
   answer: 0
   why: "Reflection's main cost is lookup; cache the `Method`/`Field` once and reuse it. After JIT warm-up, `invoke` is only a few times slower than a direct call, not thousands."
+  wrong:
+    - "`setAccessible(false)` turns access checks back on; it saves nothing and can make `invoke` on a `private` method fail."
+    - "That adds one more lookup by name on every request, so it costs more, not less."
+    - "Once the JIT warms up, `invoke` is only a few times slower than a direct call; the costly lookup can be cached."
 ---
 
 ## Short answer

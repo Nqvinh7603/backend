@@ -16,6 +16,10 @@ quiz:
     - "Mọi instance đều chạy vì ShedLock chỉ khoá trong một JVM"
   answer: 0
   why: "`lockAtMostFor` phải lớn hơn thời gian chạy dài nhất; hết hạn thì khoá được nhả dù job chưa xong. ShedLock không ngắt job đang chạy, nên hai lần chạy chồng nhau và job phải idempotent."
+  wrong:
+    - "Mặc định ShedLock không tự gia hạn. Khoá hết hạn đúng theo `lockAtMostFor` dù job còn đang chạy."
+    - "ShedLock chỉ giữ và nhả khoá. Nó không ngắt thread nào, job vẫn chạy tiếp đủ 12 phút."
+    - "Khoá nằm ở kho chung như bảng DB hay Redis, nên có hiệu lực trên mọi instance chứ không riêng một JVM."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "The smoke test after deploying to production"
   answer: 1
   why: "The contract records the fields the consumer uses; the provider runs it in its own PR, so the failure shows before merge and names the field. E2E catches it late and only shows the symptom; Checkout's own mock stays green."
+  wrong:
+    - "The nightly E2E runs after the merge and only shows the symptom, an empty price, not the renamed field."
+    - "The fake response Checkout wrote still has `totalPrice`, so this test stays green after Order's change."
+    - "By then the change is in production and users may already hit the bug. It is the latest point to find out."
 ---
 
 ## Short answer

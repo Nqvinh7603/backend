@@ -17,6 +17,10 @@ quiz:
     - "Turn on versioning so S3 removes old versions after 1 hour"
   answer: 1
   why: "Lifecycle works in whole days and runs asynchronously, so deletion can lag. Exact access expiry comes from the presigned URL (or the app deleting it); lifecycle only stops junk and cost piling up."
+  wrong:
+    - "`Days` must be a positive whole number, 1 at the least. Fractions are not accepted."
+    - "Lifecycle has no hour unit, and it runs asynchronously, so the object can still be there past the deadline."
+    - "Versioning keeps extra old versions and deletes nothing. Removing old versions still needs lifecycle, counted in days."
 ---
 
 ## Short answer

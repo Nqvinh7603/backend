@@ -16,6 +16,10 @@ quiz:
     - "The database rolls it back with the undo log, since the pages were not written"
   answer: 1
   why: "Durability relies on the write-ahead log: commit returns only after the log is `fsync`ed, and dirty data pages are written later. After a crash the redo in the WAL is replayed; the undo log reverts uncommitted changes, not committed ones."
+  wrong:
+    - "`COMMIT` only returns once the WAL is on disk. Pages not yet written are rebuilt from the WAL on startup."
+    - "Recovery replays the WAL for every page not yet written, so the transaction is restored whole, not partly."
+    - "Undo is for uncommitted transactions. This one committed, so recovery redoes it rather than rolling it back."
 ---
 
 ## Short answer

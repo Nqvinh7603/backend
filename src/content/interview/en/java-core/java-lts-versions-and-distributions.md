@@ -16,6 +16,10 @@ quiz:
     - "Java 8, because every library supports it"
   answer: 2
   why: "Production should run the latest LTS the framework supports well. A non-LTS release is patched only until the next one, and Spring Boot 3 and 4 need at least Java 17."
+  wrong:
+    - "A non-LTS release gets fixes for about 6 months, until the next one, so production would have to upgrade constantly."
+    - "Java 11 is too old: Spring Boot 3 and 4 need at least Java 17 and will not run on it."
+    - "New libraries have dropped Java 8: Spring Boot 3 and later need at least Java 17."
 ---
 
 ## Short answer

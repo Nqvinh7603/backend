@@ -16,6 +16,10 @@ quiz:
     - "Nói về công ty và quy trình Scrum của team"
   answer: 1
   why: "Người nghe cần biết bài toán trước để hiểu các quyết định kỹ thuật. Danh sách công nghệ hay dòng thời gian làm câu trả lời dài mà không cho thấy bạn hiểu dự án."
+  wrong:
+    - "Danh sách công nghệ không cho biết dự án giải bài toán gì. Nghe như đọc CV chứ chưa chắc hiểu dự án."
+    - "Kể theo dòng thời gian thì dài và lan man, người nghe phải chờ rất lâu mới biết dự án làm gì."
+    - "Câu hỏi là về dự án. Công ty và quy trình Scrum không cho thấy sản phẩm làm gì hay bạn hiểu nó tới đâu."
 ---
 
 ## Trả lời ngắn

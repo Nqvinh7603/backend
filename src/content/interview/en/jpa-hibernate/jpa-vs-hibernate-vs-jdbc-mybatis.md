@@ -16,6 +16,10 @@ quiz:
     - "JPA and Hibernate are two names for the same library"
   answer: 2
   why: "JPA is just an API and annotations, Hibernate is the implementation that runs, and Spring Data JPA builds repositories on top of JPA. Spring Data does not replace Hibernate; it still needs a JPA provider."
+  wrong:
+    - "It is the other way round: JPA is the spec (API and annotations), and Hibernate is the library implementing it."
+    - "Spring Data JPA runs no SQL by itself; it builds repositories on a JPA provider, usually Hibernate itself."
+    - "JPA is only a set of interfaces and annotations. Hibernate is one implementation among several, such as EclipseLink."
 ---
 
 ## Short answer

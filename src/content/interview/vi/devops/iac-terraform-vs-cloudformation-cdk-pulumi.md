@@ -17,6 +17,10 @@ quiz:
     - "AWS CDK, sinh ra CloudFormation"
   answer: 3
   why: "CDK cho viết bằng TypeScript và sinh template CloudFormation; AWS giữ state và tự rollback stack khi lỗi. Terraform dùng HCL và cần backend state; Pulumi tự host thì team vẫn giữ state; Ansible không phải công cụ quản lý state hạ tầng."
+  wrong:
+    - "HCL không phải TypeScript, và với Terraform team phải tự lo backend giữ state."
+    - "Ansible là công cụ cấu hình viết bằng YAML. Nó không giữ state hạ tầng và không viết bằng TypeScript."
+    - "Pulumi viết được TypeScript, nhưng state tự host trên S3 nghĩa là team vẫn tự giữ state."
 ---
 
 ## Trả lời ngắn

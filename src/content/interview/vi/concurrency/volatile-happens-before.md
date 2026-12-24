@@ -17,6 +17,10 @@ quiz:
     - "Lỗi runtime vì đọc field thường ngay sau field volatile"
   answer: 0
   why: "Mọi thứ ghi trước volatile write đều happens-before lần volatile read thấy giá trị đó, và quan hệ này bắc cầu, nên B thấy 42. Không cần đánh dấu mọi field là volatile."
+  wrong:
+    - "`data` được ghi trước lần ghi `ready` và được đọc sau lần đọc `ready`, nên nó được bảo đảm theo dù không `volatile`."
+    - "Bảo đảm này đến từ Java Memory Model, JVM phải giữ đúng trên mọi CPU. Nó không tuỳ vào phần cứng."
+    - "Java không có luật hay kiểm tra runtime nào về thứ tự đọc field. Data race cũng không bao giờ ném lỗi."
 ---
 
 ## Trả lời ngắn

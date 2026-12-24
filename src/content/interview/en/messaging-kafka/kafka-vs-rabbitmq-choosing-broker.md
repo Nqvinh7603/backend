@@ -16,6 +16,10 @@ quiz:
     - "Kafka, since it deletes messages right after the consumer acks"
   answer: 0
   why: "Kafka is a distributed log: reading does not delete, so a new consumer can rewind. RabbitMQ deletes messages after ack, and a new queue only gets messages that arrive after it is bound."
+  wrong:
+    - "True, an exchange can route to a new queue, but it only gets messages sent after binding. The past 7 days were deleted on ack."
+    - "Push speed is beside the point. Old RabbitMQ messages were deleted on ack, so nothing is left to reread."
+    - "Kafka is the right pick, but the reason is backwards: Kafka does not delete on read, which is why replay works."
 ---
 
 ## Short answer

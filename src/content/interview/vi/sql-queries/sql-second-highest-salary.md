@@ -16,6 +16,10 @@ quiz:
     - "Báo lỗi, vì OFFSET phải đi kèm `DISTINCT`"
   answer: 2
   why: "Không có `DISTINCT` thì OFFSET 1 chỉ bỏ dòng đầu, dòng thứ hai vẫn là 100. Phải lấy `DISTINCT salary` (hoặc dùng `DENSE_RANK`) mới ra mức cao thứ 2 là 90."
+  wrong:
+    - "OFFSET bỏ dòng chứ không bỏ giá trị. Bỏ dòng đầu (100) thì dòng kế vẫn là 100."
+    - "Có ba dòng nên dòng thứ hai luôn tồn tại. Mà ở đây cũng có đủ hai mức khác nhau là 100 và 90."
+    - "OFFSET không đòi `DISTINCT`. Câu lệnh hợp lệ, chỉ là trả về sai ý muốn."
 ---
 
 ## Trả lời ngắn

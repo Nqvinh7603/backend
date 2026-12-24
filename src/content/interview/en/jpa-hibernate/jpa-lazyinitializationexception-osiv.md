@@ -16,6 +16,10 @@ quiz:
     - "Turn `spring.jpa.open-in-view` back on for that endpoint"
   answer: 0
   why: "The right fix is loading the data inside the transaction. EAGER causes N+1 everywhere, while `enable_lazy_load_no_trans` and OSIV just hide the bug with hidden queries outside the transaction."
+  wrong:
+    - "EAGER loads `items` everywhere `Order` is used, even where it is not needed, and still causes N+1 on list queries."
+    - "This flag opens a new session for each lazy access, hiding the error behind unseen queries that run outside a transaction."
+    - "`open-in-view` is an app-wide setting, not per endpoint, and it brings the hidden N+1 queries back."
 ---
 
 ## Short answer

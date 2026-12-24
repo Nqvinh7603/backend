@@ -16,6 +16,10 @@ quiz:
     - "None, a salt is enough to stop brute force"
   answer: 0
   why: "A salt stops rainbow tables but does not slow guessing down. You need a slow function like bcrypt, or better a memory-hard one like Argon2id; hashing is one-way, so there is no reversing it."
+  wrong:
+    - "A salt is not a secret; it is stored next to the hash by design. Knowing it does not reveal the password."
+    - "A hash is one-way with or without a salt. An attacker can only guess and compare."
+    - "A salt only defeats precomputed tables and cracking many users at once. Each password is still guessed at full speed."
 ---
 
 ## Short answer

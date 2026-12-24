@@ -16,6 +16,10 @@ quiz:
     - "Expose only `health`, `info`; keep the rest behind auth or an internal port"
   answer: 3
   why: "A heap dump contains secrets and tokens from memory, and `env` leaks configuration: this is Security Misconfiguration. Changing the path is only obscurity; expose just `health` and `info`."
+  wrong:
+    - "A heap dump is a raw copy of memory with nothing masked: secrets and tokens can be read from it."
+    - "Scanners try the common paths, and the endpoints stay open to whoever finds them. Hiding a path is not access control."
+    - "`env` shows the whole configuration: internal hosts, property names, sometimes secrets. That is plenty for an attacker to go on."
 ---
 
 ## Short answer

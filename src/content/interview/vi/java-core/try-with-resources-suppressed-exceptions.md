@@ -16,6 +16,10 @@ quiz:
     - "`A`, còn `B` được gắn vào `A` làm suppressed"
   answer: 3
   why: "Exception của thân là chính, lỗi `close()` nằm trong `getSuppressed()`. Cách `finally` thủ công mới là cách để `B` đè mất lỗi gốc `A`."
+  wrong:
+    - "Đó là chuyện của `finally` thủ công. try-with-resources giữ lỗi của thân khối làm lỗi chính."
+    - "Ngược lại: lỗi của thân khối là chính, lỗi từ `close()` mới bị gắn vào làm suppressed."
+    - "Không lỗi nào bị nuốt: caller vẫn nhận `A`, và đọc được `B` qua `getSuppressed()`."
 ---
 
 ## Trả lời ngắn

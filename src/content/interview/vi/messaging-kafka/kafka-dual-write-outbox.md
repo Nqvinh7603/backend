@@ -16,6 +16,10 @@ quiz:
     - "Event nằm chờ trong buffer tới khi DB commit"
   answer: 0
   why: "DB và Kafka không có transaction chung, nên event đã gửi không bị thu hồi khi DB rollback. Outbox ghi event vào bảng cùng transaction với đơn rồi mới publish, nên hai bên không lệch."
+  wrong:
+    - "Kafka không biết gì về transaction của DB. Record đã gửi đi thì không thu hồi được."
+    - "`@Transactional` mặc định chỉ quản transaction của DB. `kafkaTemplate.send()` chạy ngoài transaction đó."
+    - "Buffer của producer do thread nền gửi đi sau vài ms, không đợi DB commit."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Only keys on the fullest machine are moved off"
   answer: 2
   why: "With modulo, changing N gives most keys a different result (8 → 12 moves about 2/3). The 1/3 figure belongs to consistent hashing, which moves only what the new machines take."
+  wrong:
+    - "1/3 is the figure for consistent hashing. With modulo, going from `% 8` to `% 12` gives about 2/3 of keys a new result."
+    - "The new formula applies to old keys too: reading one with `% 12` looks on another machine, so the data has to follow."
+    - "Modulo knows nothing about how full a machine is; a key's home depends only on `hash(key) % N`."
 ---
 
 ## Short answer

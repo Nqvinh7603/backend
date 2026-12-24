@@ -16,6 +16,10 @@ quiz:
     - "Gộp `SUPPORT` vào `ADMIN` để khỏi phải sửa code"
   answer: 1
   why: "Kiểm permission thì thêm role chỉ là đổi dữ liệu `roles → permissions`, không phải deploy lại. Kiểm role trong code buộc sửa mọi chỗ mỗi lần đổi chính sách."
+  wrong:
+    - "Vậy là `SUPPORT` làm được mọi việc của admin chứ không riêng hoàn tiền, và mỗi role mới lại phải sửa code."
+    - "Dùng chung tài khoản thì support có toàn quyền admin, và audit log không còn biết ai đã làm gì."
+    - "Support chỉ cần hoàn tiền mà lại có toàn quyền admin: trái nguyên tắc quyền tối thiểu."
 ---
 
 ## Trả lời ngắn

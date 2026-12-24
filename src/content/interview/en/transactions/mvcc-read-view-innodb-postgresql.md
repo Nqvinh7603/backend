@@ -16,6 +16,10 @@ quiz:
     - "It sees it, because under RR every SELECT creates a new read view"
   answer: 2
   why: "In InnoDB, `BEGIN` does not create a read view; it is created at the first SELECT and reused for the whole transaction. A new read view per statement is READ COMMITTED behavior, not REPEATABLE READ."
+  wrong:
+    - "A plain `BEGIN` creates no read view. To get one at once you need `START TRANSACTION WITH CONSISTENT SNAPSHOT`."
+    - "RR's cut-off is the first read, not `BEGIN`. B committed before that point, so A sees it."
+    - "Right result, wrong reason: under RR the first SELECT's read view lasts the whole transaction. One per SELECT is READ COMMITTED."
 ---
 
 ## Short answer

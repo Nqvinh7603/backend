@@ -15,6 +15,10 @@ quiz:
     - "Gắn policy `AdministratorAccess` cho role để khỏi sửa nhiều lần"
   answer: 1
   why: "Role cho credentials tạm, tự đổi, không có key nào nằm trong image. Policy hẹp theo action và resource là least privilege. Key cố định dễ lộ, còn root và Administrator cho quyền quá rộng."
+  wrong:
+    - "Access key cố định nằm trong image thì ai kéo được image là có key, và key không tự đổi."
+    - "Root làm được mọi thứ trên account và không giới hạn được bằng policy; không bao giờ dùng cho app."
+    - "Service chỉ cần ghi một bucket. Quyền admin nghĩa là một lỗi trong app đủ để phá cả account."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Server luôn trả mọi field, kể cả field client không chọn"
   answer: 0
   why: "Resolver lồng nhau dễ gọi DB một lần cho mỗi phần tử (N+1), nên cần gom lô bằng DataLoader. GraphQL cho client chọn field trong một round trip, nên hai lựa chọn kia nói ngược."
+  wrong:
+    - "Ngược lại: một query GraphQL lấy nhiều field và nhiều tài nguyên trong một round trip."
+    - "Protobuf nhị phân là của gRPC. GraphQL thường trả JSON qua HTTP, browser đọc bình thường."
+    - "GraphQL chỉ trả đúng field client chọn. Trả thừa field là vấn đề của REST mà GraphQL sinh ra để giải."
 ---
 
 ## Trả lời ngắn

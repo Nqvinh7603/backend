@@ -17,6 +17,10 @@ quiz:
     - "The firewall closed port 80, so the HTTP-01 check failed"
   answer: 3
   why: "HTTP-01 validates over port 80; closing it makes renewal fail silently. `certbot renew --dry-run` shows the error. Redirecting 80 to 443 is fine; closing 80 is not."
+  wrong:
+    - "Let's Encrypt renews automatically; a scheduled `certbot renew` exists for exactly that."
+    - "Nginx only needs a `reload` after a successful renewal, not a daily restart."
+    - "Let's Encrypt is free for both issuing and renewing; there is no paid add-on."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "It scans every partition and can be slower than an unpartitioned table"
   answer: 3
   why: "Pruning only works when the query filters on the partition key; without `created_at` the DB checks every partition and every local index. The query still runs, just slowly."
+  wrong:
+    - "Pruning drops partitions only by conditions on the partition key `created_at`; `customer_id` says nothing about where rows are."
+    - "Each partition is small, but the DB has to probe the index of every one, which adds up to more than probing a single index."
+    - "A query without the partition key still runs and returns correct results; it just gets no pruning and is slow."
 ---
 
 ## Short answer

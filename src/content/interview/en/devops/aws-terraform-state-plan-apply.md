@@ -16,6 +16,10 @@ quiz:
     - "Nothing, state is only a cache"
   answer: 0
   why: "State is the ledger of resources Terraform manages. With a copy each, Terraform doesn't know about the other's resources and duplicates or deletes the wrong ones. Use a shared remote backend with locking."
+  wrong:
+    - "Terraform does not merge states; each run trusts only the state file it holds."
+    - "AWS only sees valid API calls; it does not know how many people are running Terraform."
+    - "State maps resources in code to real ones; without it Terraform thinks a resource is missing and creates it again."
 ---
 
 ## Short answer

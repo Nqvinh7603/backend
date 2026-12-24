@@ -16,6 +16,10 @@ quiz:
     - "Switch to `resultType` so MyBatis groups roles into users itself"
   answer: 0
   why: "A nested select is N+1, and `LIMIT` on a JOIN cuts by child rows, not by user. Two queries with `IN` page correctly and cost only two queries."
+  wrong:
+    - "A nested select runs one more role query per user: a page of 20 users becomes 21 queries, a textbook N+1."
+    - "`LIMIT` on the JOIN counts user-role rows, so users with many roles take several rows and the page comes up short."
+    - "`resultType` only maps each row to one flat object; grouping child rows into a list needs a `resultMap` with `<collection>`."
 ---
 
 ## Short answer

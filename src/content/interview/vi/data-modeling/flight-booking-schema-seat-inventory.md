@@ -16,6 +16,10 @@ quiz:
     - "Một `UPDATE` có điều kiện `booked + q <= sell_limit`, kiểm số dòng bị cập nhật"
   answer: 3
   why: "Điều kiện nằm trong chính `UPDATE` nên kiểm và trừ là một bước nguyên tử. Kiểm trước ở Java có race; giữ từng ghế hay `CHECK` theo số ghế thật thì không overbook được."
+  wrong:
+    - "Giữa `SELECT` và `UPDATE` có khe hở: hai người cùng thấy còn chỗ rồi cùng cộng, vượt cả `sell_limit`."
+    - "Mỗi ghế một dòng thì chỉ bán được đúng số ghế thật, không bán vượt được."
+    - "`CHECK` theo `seat_count` báo lỗi ngay khi `booked` vượt số ghế thật, tức là cấm luôn overbooking."
 ---
 
 ## Trả lời ngắn

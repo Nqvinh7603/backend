@@ -16,6 +16,10 @@ quiz:
     - "One WebDriver per thread, held in a ThreadLocal"
   answer: 3
   why: "WebDriver is not thread-safe. A shared static driver makes threads step on each other. ThreadLocal<WebDriver> gives each thread its own browser, created in before and quit in after on that same thread."
+  wrong:
+    - "The bug goes away but so does parallelism, and the suite gets several times slower. The shared driver is still there."
+    - "A shared static driver is the cause itself: 4 threads drive the same browser."
+    - "`Thread.sleep` only slows things down. The threads still share a driver, so the mix-up remains."
 ---
 
 ## Short answer

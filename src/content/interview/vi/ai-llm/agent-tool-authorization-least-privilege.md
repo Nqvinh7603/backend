@@ -16,6 +16,10 @@ quiz:
     - "Chỉ cần giới hạn `days` tối đa 30 ngày để giảm dữ liệu lộ ra"
   answer: 1
   why: "Tham số do model điền thì ai cũng điều khiển được qua câu chat, nên danh tính phải lấy từ session. Dặn trong prompt không thi hành quyền."
+  wrong:
+    - "Prompt chỉ là lời dặn, không phải cơ chế phân quyền; một câu chat khéo là model vẫn điền id của người khác."
+    - "Model điền đúng id 1002 như được yêu cầu. Vấn đề là không ai kiểm người đang chat có quyền xem khách đó."
+    - "Ít ngày hơn thì lộ ít hơn, nhưng vẫn là giao dịch của người khác. Lỗi nằm ở chỗ thiếu kiểm quyền."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Possibly the old price, because each instance keeps its own in-memory cache"
   answer: 3
   why: "By default the second-level cache lives in each instance's heap. `update` only clears the cache on the instance that ran it; the others keep serving the old price, because a default `<cache/>` never expires (no `flushInterval`)."
+  wrong:
+    - "`update` clears the namespace cache only on the instance that ran it; the other instances are told nothing."
+    - "Several instances run fine with no error; each just keeps its own cache, and those can disagree."
+    - "Living within one transaction describes the first-level cache. The second-level cache lives per namespace, across sessions and transactions."
 ---
 
 ## Short answer

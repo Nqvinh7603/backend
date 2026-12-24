@@ -16,6 +16,10 @@ quiz:
     - "Cả hai có thể cùng qua bước kiểm và insert trùng; chỉ `UNIQUE` trong DB chặn được"
   answer: 3
   why: "Check-then-insert có khe hở giữa lúc kiểm và lúc ghi; hai request cùng thấy chưa có. Transaction mặc định không tuần tự hoá việc này, chỉ constraint mới chặn nguyên tử."
+  wrong:
+    - "Hai request kiểm cùng lúc, đều thấy chưa có email, rồi cả hai cùng insert."
+    - "`@Transactional` không xếp hàng các request: mỗi request một transaction, chạy song song trên connection riêng."
+    - "Persistence context là riêng của từng transaction và theo dõi entity theo id; nó không thấy request kia sắp insert gì."
 ---
 
 ## Trả lời ngắn

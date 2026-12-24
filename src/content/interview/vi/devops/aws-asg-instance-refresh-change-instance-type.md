@@ -16,6 +16,10 @@ quiz:
     - "ASG bỏ qua tham số và dùng mặc định 90%"
   answer: 0
   why: "Khi max được đặt tường minh mà không thể giữ cả min lẫn max, ASG dựng một máy mới trước rồi mới tắt máy cũ, tạm vượt desired. Bỏ trống max thì khác: ASG tắt và dựng cùng lúc. Đặt max 110–200 để thay nhiều máy một lượt."
+  wrong:
+    - "ASG không đứng im: khi không giữ được cả hai mức, nó ưu tiên đủ máy khoẻ và tạm vượt desired để dựng máy mới."
+    - "Min 100% nghĩa là không lúc nào được thiếu máy khoẻ, nên không thể thay cả 4 máy cùng lúc."
+    - "Giá trị đặt tường minh luôn được dùng; mặc định chỉ áp dụng khi bạn để trống."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "pgvector: one transaction, one backup, a direct join to permission tables"
   answer: 3
   why: "pgvector is enough when the source data is in PostgreSQL and you have a few million vectors, and permissions filter via joins in the same DB. A separate vector DB pays off only at hundreds of millions of vectors or when search load slows the main transactions."
+  wrong:
+    - "The pgvector extension adds a `vector` type and HNSW and IVFFlat indexes right inside PostgreSQL."
+    - "2 million chunks are far beyond any model's context window, and every question would pay for all those tokens."
+    - "With an HNSW index pgvector handles a few million vectors well; 2 million chunks is within range."
 ---
 
 ## Short answer

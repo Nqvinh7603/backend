@@ -17,6 +17,10 @@ quiz:
     - "Không đổi gì cho tới khi chạy `terraform refresh`"
   answer: 1
   why: "`count` gắn resource theo số thứ tự. Xoá phần tử đầu làm mọi phần tử sau dịch lên một ô, nên Terraform thấy [0] và [1] đổi nội dung và [2] biến mất. `for_each` gắn theo key nên chỉ xoá đúng user an."
+  wrong:
+    - "Đó là kết quả của `for_each`. Với `count`, resource gắn theo index nên xoá phần tử đầu làm cả list dịch."
+    - "`count` giảm được bình thường. Terraform chỉ lên plan xoá resource ở index thừa."
+    - "`plan` so config với state ngay lúc chạy. `refresh` chỉ đồng bộ state với hạ tầng thật, không liên quan tới list đổi."
 ---
 
 ## Trả lời ngắn

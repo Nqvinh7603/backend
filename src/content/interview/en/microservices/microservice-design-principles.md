@@ -16,6 +16,10 @@ quiz:
     - "Missing circuit breakers is why the 5 services depend on each other"
   answer: 1
   why: "A service should own one business capability; splitting by table spreads one feature across many services and loses independent deploys. Circuit breakers stop failures spreading, they do not fix wrong boundaries."
+  wrong:
+    - "The measure is independent deploys, not size. Small services that must ship five at a time are split wrong."
+    - "A shared pipeline only hides the symptom. The 5 services still change together, so they are still one block."
+    - "Circuit breakers stop failures spreading at runtime. This coupling is in the design: one feature spans 5 services."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Chỉ ghi log, cuối năm xử lý"
   answer: 2
   why: "Lỗ hổng trong base image vẫn chạy trong production của bạn. Chặn build với CRITICAL, HIGH đã có bản vá (`--ignore-unfixed`); lỗi chưa có bản vá thì ghi nhận kèm hạn xử lý."
+  wrong:
+    - "Base image nằm trong image bạn ship, nên lỗ hổng của nó chạy trong production của bạn."
+    - "Pipeline xanh nhưng lỗ hổng vẫn nằm trong image. Chỉ là không còn ai nhìn thấy nó."
+    - "Đã có bản vá thì sửa chỉ là nâng base image. Để tới cuối năm là để ngỏ lỗ hổng CRITICAL nhiều tháng."
 ---
 
 ## Trả lời ngắn

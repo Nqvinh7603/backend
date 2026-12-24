@@ -16,6 +16,10 @@ quiz:
     - "`main` no longer compiles: each PR was tested on the old `main`, nobody tested the combination"
   answer: 3
   why: "The PRs touch different files, so Git sees no conflict. Each PR's CI ran on `main` as it was at the PR's last run and does not re-run when `main` moves; A + B together was never built. A merge queue or require-up-to-date tests what will actually land on `main`."
+  wrong:
+    - "The two PRs touch different lines, so Git merges cleanly. Git compares text and does not know a method was renamed."
+    - "A PR's CI does not rerun when `main` changes. The old green result is still accepted for the merge."
+    - "Java does not guess method names: calling `findActive()` once it no longer exists is a compile error."
 ---
 
 ## Short answer

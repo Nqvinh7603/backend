@@ -16,6 +16,10 @@ quiz:
     - "From the CDN to take load off the DB"
   answer: 1
   why: "A decision that needs the latest data must read the source inside the transaction, since even a 1-second cache can be stale and oversell. The cache is still fine for the number shown on the product page."
+  wrong:
+    - "Heavy reads justify caching the displayed number. The deduct decision needs the latest value, and a cache may be stale."
+    - "Within that second many orders can all see stock left and all deduct, which oversells."
+    - "A CDN caches shared responses for everyone; it is staler than an app cache and takes no part in a transaction."
 ---
 
 ## Short answer

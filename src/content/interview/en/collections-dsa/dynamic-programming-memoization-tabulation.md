@@ -16,6 +16,10 @@ quiz:
     - "O(n²), since each cache lookup costs O(n)"
   answer: 0
   why: "Memoization turns overlapping subproblems into O(1) cache lookups, leaving only n distinct subproblems. The recursion still makes two calls, but the second one hits the cache at once."
+  wrong:
+    - "It still branches in two, but the second branch hits the cache and returns at once, so the call tree stops doubling."
+    - "Every value from `fib(1)` to `fib(n)` must still be computed once, so it cannot take fewer than n steps."
+    - "A cache lookup by `n` in an array or `HashMap` is O(1), with no scan over the entries."
 ---
 
 ## Short answer

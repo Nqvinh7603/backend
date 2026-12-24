@@ -16,6 +16,10 @@ quiz:
     - "Page Factory bị xoá khỏi Selenium 4"
   answer: 0
   why: "PageFactory.initElements tạo proxy, phần tử được tìm lại mỗi lần gọi method. Thời điểm tìm bị giấu, khó gắn explicit wait đúng chỗ; bật @CacheLookup thì dính StaleElementReferenceException khi trang vẽ lại. Giữ By và tìm khi cần thì rõ ràng hơn."
+  wrong:
+    - "Page Factory chạy với mọi trình duyệt có WebDriver, không riêng Firefox."
+    - "`@FindBy` có `css`, cùng với `id`, `xpath`, `name` và các kiểu khác."
+    - "Selenium 4 cho Java vẫn còn `PageFactory`. Team bỏ nó vì khó kiểm soát thời điểm tìm phần tử."
 ---
 
 ## Trả lời ngắn

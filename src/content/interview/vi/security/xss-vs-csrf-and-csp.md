@@ -16,6 +16,10 @@ quiz:
     - "Được, vì script cùng origin đọc được CSRF token rồi gửi kèm"
   answer: 3
   why: "XSS chạy trong chính origin của bạn nên đọc được token, và trình duyệt gửi cookie như request thật. Chống CSRF chỉ hiệu quả với trang khác origin; XSS phải chặn bằng output encoding và CSP."
+  wrong:
+    - "Token chỉ chặn trang khác vì trang đó không đọc được token. Script XSS chạy cùng origin nên lấy token từ DOM."
+    - "`SameSite` chỉ giới hạn request từ site khác. Script XSS chạy ngay trên site của bạn nên cookie vẫn được gửi."
+    - "Đó là kịch bản CSRF. Với stored XSS, script chạy ngay khi nạn nhân mở trang, không cần link từ trang nào khác."
 ---
 
 ## Trả lời ngắn

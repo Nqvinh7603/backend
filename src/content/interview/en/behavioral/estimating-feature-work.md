@@ -16,6 +16,10 @@ quiz:
     - "Skip estimating; just build it and report when done"
   answer: 2
   why: "For unknowns, do a timeboxed spike first, then report a range with assumptions and risks. Splitting by technical layer is not a value-delivering vertical slice and does not remove the unknown."
+  wrong:
+    - "A 20% buffer is a guess for a part you know nothing about. An unfamiliar API can cost several times more."
+    - "Splitting by layer does not shrink the third-party API unknown, and a single layer delivers no value alone."
+    - "The team and PM cannot plan. The interviewer hears you dodging commitment instead of reducing the unknown."
 ---
 
 ## Short answer

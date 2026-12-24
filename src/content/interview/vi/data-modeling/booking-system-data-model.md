@@ -16,6 +16,10 @@ quiz:
     - "1.000.000đ: booking lưu snapshot giá lúc đặt ngay trên dòng booking"
   answer: 3
   why: "Giá lúc đặt là sự thật lịch sử của booking, phải snapshot lại. Join sang giá hiện tại làm hoá đơn cũ đổi theo mỗi lần khách sạn chỉnh giá."
+  wrong:
+    - "Khách đã chốt 1.000.000đ. Join sang giá hiện tại làm booking và hoá đơn cũ đổi theo mỗi lần chỉnh giá."
+    - "Muốn trừ chênh lệch thì phải lưu lịch sử mọi lần đổi giá, rắc rối và dễ sai hơn nhiều so với lưu thẳng giá lúc đặt."
+    - "Booking đã chốt là một thoả thuận; tăng giá sau đó không được áp ngược lại cho khách đã đặt."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "It reads the downloaded HTML file and searches for the element there"
   answer: 2
   why: "The client library turns each command into a JSON HTTP request per the W3C WebDriver standard and sends it to the driver (chromedriver, geckodriver). The driver uses the browser's own automation mechanism to run it and returns the result."
+  wrong:
+    - "That is how the old Selenium RC worked. WebDriver sends commands from outside the browser, over HTTP to the driver."
+    - "Selenium does not touch the operating system's mouse or keyboard. The driver commands the browser directly."
+    - "Elements are found in the browser's live DOM, including what JavaScript rendered, not in an HTML file."
 ---
 
 ## Short answer

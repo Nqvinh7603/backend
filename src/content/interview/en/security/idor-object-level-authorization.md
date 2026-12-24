@@ -16,6 +16,10 @@ quiz:
     - "Add a `USER` role check with `@PreAuthorize`"
   answer: 2
   why: "IDOR is a missing object-level check: the endpoint checks you may call the API but not that the record is yours. UUIDs or hidden UI only make guessing harder and do not replace the check; a role check is still only function-level."
+  wrong:
+    - "A UUID is only hard to guess. Once an id leaks through a link, a log or another API, the order still opens."
+    - "No link is needed: typing the URL or calling the API with curl reaches the endpoint."
+    - "A and B both have role `USER`, so the check always passes. It says nothing about whose order it is."
 ---
 
 ## Short answer

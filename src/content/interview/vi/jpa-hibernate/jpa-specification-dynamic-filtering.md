@@ -16,6 +16,10 @@ quiz:
     - "Một derived query đủ 5 điều kiện, truyền `null` để bỏ qua"
   answer: 1
   why: "`Specification` ghép điều kiện lúc runtime và `null` nghĩa là bỏ qua. Query method cần 2^5 method, nối chuỗi vào JPQL dễ dính injection, còn derived query coi `null` là `IS NULL` chứ không bỏ qua."
+  wrong:
+    - "5 bộ lọc tuỳ chọn cho ra `2^5 = 32` tổ hợp; thêm một bộ lọc là số method gấp đôi."
+    - "`@Query` là chuỗi cố định lúc biên dịch, không nối theo input được; còn tự nối chuỗi JPQL thì dễ dính injection."
+    - "Derived query hiểu tham số `null` là điều kiện `IS NULL`, không phải bỏ qua, nên kết quả gần như luôn rỗng."
 ---
 
 ## Trả lời ngắn

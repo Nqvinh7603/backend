@@ -16,6 +16,10 @@ quiz:
     - "No: `o` stays detached; change the instance `merge` returns"
   answer: 3
   why: "`merge` copies the data into a different managed instance and returns it; `o` stays detached, so dirty checking ignores it. `persist` is what makes the object itself managed."
+  wrong:
+    - "`merge` copies state into another managed instance and returns it. Making the object itself managed is what `persist` does."
+    - "`flush()` only sends changes of managed entities. `o` is still detached, so no number of flushes will see it."
+    - "Changing a detached object raises no error; Hibernate simply does not track it, so the change is ignored."
 ---
 
 ## Short answer

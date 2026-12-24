@@ -16,6 +16,10 @@ quiz:
     - "Biến môi trường là nguồn cao hơn file trong jar nên ghi đè"
   answer: 3
   why: "Spring Boot gộp nhiều nguồn và nguồn cao thắng; file trong jar thấp nhất. `APP_TIMEOUT` được relaxed binding map sang `app.timeout`; kiểm bằng `/actuator/env/app.timeout`."
+  wrong:
+    - "File trong jar thuộc nhóm nguồn thấp nhất, bị file ngoài jar, biến môi trường và tham số dòng lệnh ghi đè."
+    - "Spring không so sánh giá trị. Nó lấy giá trị từ nguồn có thứ tự ưu tiên cao nhất, lớn hay nhỏ không quan trọng."
+    - "Biến môi trường là một property source của Spring, và relaxed binding đổi `APP_TIMEOUT` thành `app.timeout`."
 ---
 
 ## Trả lời ngắn

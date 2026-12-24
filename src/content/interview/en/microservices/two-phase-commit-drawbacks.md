@@ -16,6 +16,10 @@ quiz:
     - "They elect one participant as the new coordinator and commit"
   answer: 2
   why: "After voting YES a participant may not decide alone, since it does not know whether others got commit or rollback, so it holds its locks and waits. This blocking is the main reason microservices rarely use 2PC."
+  wrong:
+    - "A participant cannot know whether the coordinator decided commit or abort. Committing alone may contradict another participant."
+    - "Voting YES is a promise to commit. Rolling back alone while another may have been told to commit splits the data."
+    - "Standard 2PC has no election step. Participants just wait, which is why it is called a blocking protocol."
 ---
 
 ## Short answer

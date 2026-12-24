@@ -17,6 +17,10 @@ quiz:
     - "Mất, vì dữ liệu named volume nằm trong layer ghi của container"
   answer: 1
   why: "Named volume nằm ngoài lifecycle của container, `docker compose down` không xoá nó; chỉ `down -v` mới xoá. Layer ghi của container mới là thứ mất khi xoá container."
+  wrong:
+    - "`down` chỉ xoá container và network. Volume chỉ bị xoá khi thêm cờ `-v`."
+    - "Named volume cũng nằm ngoài container như bind mount, nên `down` không đụng tới cả hai."
+    - "Named volume là vùng lưu riêng do Docker quản, tách khỏi layer ghi; chỉ file ngoài volume mới mất theo container."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Một transaction nghiệp vụ mới như `RefundPayment`, retry được và idempotent"
   answer: 3
   why: "Mỗi bước saga đã commit cục bộ nên không còn gì để rollback; compensation là một nghiệp vụ mới để bù lại. Xoá dữ liệu thì mất dấu vết, trong khi tiền đã thật sự bị trừ."
+  wrong:
+    - "Bước thanh toán đã commit cục bộ từ trước, không còn transaction nào mở để rollback."
+    - "Tiền đã bị trừ thật, xoá dòng chỉ làm mất dấu vết kế toán chứ tiền không quay về khách."
+    - "Broker chỉ chuyển message, không biết nghiệp vụ. Event đã phát và đã được xử lý thì không rút lại được."
 ---
 
 ## Trả lời ngắn

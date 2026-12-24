@@ -16,6 +16,10 @@ quiz:
     - "Tăng số lần retry để chắc chắn record cuối cùng sẽ qua"
   answer: 2
   why: "Consumer đọc tuần tự trong partition, nên một poison pill chặn mọi record sau nó. Lỗi vĩnh viễn retry bao nhiêu cũng không qua: đưa sang dead letter topic kèm header lỗi, lỗi deserialize dùng `ErrorHandlingDeserializer`."
+  wrong:
+    - "Broker không biết consumer lỗi gì và không xoá record theo số lần đọc. Record chỉ mất theo retention."
+    - "Consumer đọc tuần tự trong partition. Offset không qua được record lỗi thì mọi record phía sau cũng đứng chờ."
+    - "JSON hỏng thì thử bao nhiêu lần cũng hỏng. Retry chỉ có ích với lỗi tạm thời."
 ---
 
 ## Trả lời ngắn

@@ -15,6 +15,10 @@ quiz:
     - "SELECT COUNT(*) FROM order_items"
   answer: 1
   why: "LEFT JOIN giữ mọi item, cột của order là NULL khi không tìm thấy cha. Lọc o.id IS NULL ra đúng các item mồ côi. INNER JOIN chỉ giữ dòng có cặp nên không bao giờ thấy chúng."
+  wrong:
+    - "`JOIN` thường chỉ giữ item có order khớp, nên item mồ côi bị loại khỏi kết quả."
+    - "`id` là khoá chính nên không bao giờ NULL, query này luôn rỗng. Và nó cũng không nhìn tới `order_items`."
+    - "Query này chỉ đếm tổng số item, không cho biết item nào mất order cha."
 ---
 
 ## Trả lời ngắn

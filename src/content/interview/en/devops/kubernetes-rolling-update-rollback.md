@@ -17,6 +17,10 @@ quiz:
     - "The new pod still gets traffic because it is Running"
   answer: 1
   why: "With `maxUnavailable: 0`, an old pod is removed only once a new one is ready, so the rollout stands still. Kubernetes doesn't auto-rollback; after `progressDeadlineSeconds` it only reports failure, and a person or pipeline runs `rollout undo`."
+  wrong:
+    - "`maxUnavailable: 0` removes no old pod until a new one is ready, so all 4 keep running."
+    - "After `progressDeadlineSeconds` (10 minutes by default) the Deployment only reports a failed rollout; it does not roll back."
+    - "A Service sends traffic only to Ready pods; a Running pod that has not passed readiness is not in the endpoints."
 ---
 
 ## Short answer

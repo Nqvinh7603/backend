@@ -15,6 +15,10 @@ quiz:
     - "26"
   answer: 1
   why: "/26 còn 32 − 26 = 6 bit, tức 2^6 = 64 địa chỉ. AWS giữ 5 địa chỉ mỗi subnet (4 đầu, 1 cuối) nên còn 59. 62 là cách tính của mạng thường, chỉ trừ địa chỉ mạng và broadcast."
+  wrong:
+    - "64 là tổng số địa chỉ của /26, chưa trừ 5 địa chỉ AWS giữ lại trong mỗi subnet."
+    - "Trừ 2 (địa chỉ mạng và broadcast) là cách tính của mạng thường. AWS giữ 5 địa chỉ mỗi subnet."
+    - "26 là số bit cố định của prefix, không phải số IP. Số địa chỉ là 2^(32 − 26) = 64 rồi mới trừ."
 ---
 
 ## Trả lời ngắn

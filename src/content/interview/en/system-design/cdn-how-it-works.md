@@ -16,6 +16,10 @@ quiz:
     - "No header, the CDN figures out which pages are personal"
   answer: 0
   why: "A CDN cache is shared by everyone, so a cached personal response shows one user's data to another, even for 60 seconds. A one-year `immutable` is only for files with a hash in the name."
+  wrong:
+    - "A `public` response is kept by the CDN and served to everyone, so other users would get your account page for a year."
+    - "For those 60 seconds the CDN still serves one user's page to others. A short TTL only shortens the leak."
+    - "A CDN does not understand page content. Without a header it follows its default rules and may cache a personal response."
 ---
 
 ## Short answer

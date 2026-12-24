@@ -16,6 +16,10 @@ quiz:
     - "Thêm `id` vào cuối sort để thứ tự là duy nhất"
   answer: 3
   why: "Các dòng cùng `createdAt` không có thứ tự cố định, nên mỗi câu `OFFSET` có thể xếp khác nhau. Sort kết thúc bằng khoá duy nhất thì thứ tự ổn định giữa các trang."
+  wrong:
+    - "`Slice` chỉ bỏ câu `COUNT`; nó vẫn dùng `LIMIT`/`OFFSET` trên cùng thứ tự không ổn định đó."
+    - "`max-page-size` chỉ là trần cho cỡ trang client xin; ranh giới trang vẫn có thể rơi vào giữa các dòng trùng `createdAt`."
+    - "Đánh số trang chỉ đổi cách tính `OFFSET`; thứ tự giữa các dòng trùng `createdAt` vẫn không cố định."
 ---
 
 ## Trả lời ngắn

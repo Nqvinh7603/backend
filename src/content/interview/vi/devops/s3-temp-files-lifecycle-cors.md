@@ -17,6 +17,10 @@ quiz:
     - "Bật versioning để S3 tự xoá bản cũ sau 1 giờ"
   answer: 1
   why: "Lifecycle tính theo ngày nguyên và chạy bất đồng bộ, có thể trễ hơn hạn. Hạn truy cập chính xác phải do URL presigned (hoặc app tự xoá); lifecycle chỉ để không tích rác và tiền."
+  wrong:
+    - "`Days` phải là số nguyên dương, nhỏ nhất là 1. Không đặt được giá trị lẻ."
+    - "Lifecycle không có đơn vị giờ, và nó chạy bất đồng bộ nên object có thể còn đó sau hạn."
+    - "Versioning giữ thêm bản cũ chứ không tự xoá gì. Muốn xoá bản cũ vẫn phải dùng lifecycle, tính theo ngày."
 ---
 
 ## Trả lời ngắn

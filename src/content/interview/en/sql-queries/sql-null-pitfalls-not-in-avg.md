@@ -16,6 +16,10 @@ quiz:
     - "An error, because an `IN` list cannot contain NULL"
   answer: 0
   why: "`NOT IN` means `x <> 1 AND x <> 2 AND x <> NULL`; the last part is UNKNOWN, so the whole expression is never TRUE, and `WHERE` keeps only TRUE. Use `NOT EXISTS` to avoid this trap."
+  wrong:
+    - "That is the result when the list has no NULL. With NULL, `x <> NULL` is UNKNOWN and no row reaches TRUE."
+    - "A row with `x = 3` is dropped too: `3 <> NULL` is UNKNOWN, so the whole condition never becomes TRUE."
+    - "NULL in an `IN` list is valid. The query runs quietly and returns nothing, which is what makes it a trap."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`(status, created_at, tenant_id)`"
   answer: 2
   why: "Thứ tự chuẩn là cột `=` trước, cột sắp xếp sau: seek đúng `tenant_id` + `status` rồi đọc sẵn theo `created_at`, dừng sau 20 dòng. Đặt `created_at` lên đầu hay chen giữa thì phải quét qua dòng của tenant khác."
+  wrong:
+    - "`created_at` đứng đầu thì không seek được theo tenant: phải quét theo thời gian qua dòng của mọi tenant khác."
+    - "Ghép nhiều index (bitmap) không giữ thứ tự `created_at`, nên phải lấy hết dòng khớp rồi sort mới ra 20 dòng."
+    - "Thiếu `tenant_id` ở đầu nên phải quét các dòng cùng `status` của mọi tenant theo thời gian cho tới khi đủ 20."
 ---
 
 ## Trả lời ngắn

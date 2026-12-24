@@ -17,6 +17,10 @@ quiz:
     - "Chuyển bước tải thư viện sang `CMD` để chạy lúc start"
   answer: 2
   why: "Lệnh nào đổi thì nó và mọi lệnh sau phải chạy lại, nên thứ hay đổi (code) đặt sau bước tải dependency. Đưa sang `CMD` thì tải lại mỗi lần container start, còn tệ hơn."
+  wrong:
+    - "`ADD` dùng cache giống `COPY`: file đổi là mất cache của nó và của mọi bước sau."
+    - "Chỉ còn một layer thì đổi gì cũng chạy lại tất cả, kể cả bước tải thư viện."
+    - "`CMD` chạy mỗi lần container start, nên thư viện bị tải lại ở mọi lần khởi động thay vì một lần lúc build."
 ---
 
 ## Trả lời ngắn

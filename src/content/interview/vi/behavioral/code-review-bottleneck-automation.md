@@ -16,6 +16,10 @@ quiz:
     - "Bỏ code review với mọi PR dưới 100 dòng"
   answer: 2
   why: "Thứ máy kiểm được thì để CI lo (Spotless), góp ý thuần khẩu vị là NIT không chặn merge. Bắt sửa mọi comment hay để người phân xử từng lần chỉ làm review chậm thêm."
+  wrong:
+    - "Senior thành nút cổ chai mới, và mỗi PR vẫn phải phân xử lại cùng một chuyện mà máy làm được."
+    - "Góp ý khẩu vị cũng chặn merge thì review còn chậm hơn, và tranh cãi format càng căng."
+    - "PR nhỏ vẫn có thể chứa bug hay lỗ hổng. Bỏ review không giải quyết chuyện format mà mất luôn lớp kiểm tra."
 ---
 
 ## Trả lời ngắn

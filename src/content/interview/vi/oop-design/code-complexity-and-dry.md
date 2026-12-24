@@ -16,6 +16,10 @@ quiz:
     - "Chuyển cả hai vào một lớp cha để kế thừa dùng chung"
   answer: 2
   why: "DRY áp cho tri thức bị lặp, không cho code chỉ trông giống nhau. Gộp code đổi vì lý do khác nhau tạo coupling sai; trùng lặp rẻ hơn trừu tượng sai."
+  wrong:
+    - "DRY nói về tri thức bị lặp. Hai quy tắc này thuộc hai team, chỉ tình cờ giống nhau lúc này."
+    - "Cờ boolean là dấu hiệu hai luồng đã khác nhau; mỗi lần một team đổi luật, hàm chung lại thêm nhánh."
+    - "Kế thừa còn buộc chặt hơn gộp hàm: sửa lớp cha cho team này là đổi luôn hành vi của team kia."
 ---
 
 ## Trả lời ngắn

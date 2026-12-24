@@ -17,6 +17,10 @@ quiz:
     - "A thread recursing too deeply while the app restarts"
   answer: 0
   why: "Metaspace holds class metadata outside the heap, so raising `-Xmx` does not help. Growth per redeploy signals an old classloader still being held (a thread, a `ThreadLocal`, a JDBC driver)."
+  wrong:
+    - "Metaspace is outside the heap, so `-Xmx` does not touch it, and the heap has room anyway."
+    - "The string pool lives in the heap; filling it would give `Java heap space`, not `Metaspace`."
+    - "Deep recursion causes `StackOverflowError` on a thread's stack; it does not grow metaspace on each deploy."
 ---
 
 ## Short answer

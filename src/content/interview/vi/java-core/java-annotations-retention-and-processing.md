@@ -16,6 +16,10 @@ quiz:
     - "Annotation tự viết phải có annotation processor mới chạy"
   answer: 0
   why: "Retention mặc định là `CLASS`, không phải `SOURCE`; nó nằm trong bytecode nhưng reflection lúc runtime không thấy. Spring cần `@Retention(RUNTIME)`."
+  wrong:
+    - "`SOURCE` phải khai báo rõ; không ghi gì thì annotation vẫn được ghi vào file `.class`."
+    - "`@Inherited` chỉ cho subclass thừa hưởng annotation gắn trên class, không quyết định lúc chạy có đọc được hay không."
+    - "Aspect đọc annotation bằng reflection lúc chạy, không cần processor; thứ thiếu là `@Retention(RUNTIME)`."
 ---
 
 ## Trả lời ngắn

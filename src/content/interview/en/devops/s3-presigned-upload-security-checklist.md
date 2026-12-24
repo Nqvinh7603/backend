@@ -17,6 +17,10 @@ quiz:
     - "Renaming the bucket invalidates every old URL"
   answer: 1
   why: "S3 has no API to revoke one presigned URL and a URL is not single-use. Defend with a short expiry, never logging URLs, and deleting the object or revoking the signing role's sessions."
+  wrong:
+    - "S3 has no API to revoke a single presigned URL; it lives until it expires or the credentials that signed it stop working."
+    - "A presigned URL can be used again and again until it expires."
+    - "An S3 bucket cannot be renamed; the only way is to create a new bucket and copy the data over."
 ---
 
 ## Short answer

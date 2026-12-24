@@ -16,6 +16,10 @@ quiz:
     - "So the algorithm can be swapped at runtime like Strategy"
   answer: 2
   why: "A `final` skeleton keeps the order fixed; subclasses fill abstract steps and may override optional hooks. Swapping the whole algorithm at runtime is Strategy, not Template Method."
+  wrong:
+    - "The JIT can inline non-`final` methods too. `final` here is a design decision, not an optimisation."
+    - "Forcing an override is what `abstract` on each step does. `final` does the reverse: it forbids overriding the skeleton."
+    - "`final` makes the skeleton more rigid, not more flexible. Swapping the algorithm at runtime is Strategy."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Dùng giờ của DB thay cho giờ máy cho mọi ID"
   answer: 2
   why: "Đồng hồ lùi thì có thể sinh lại ID đã cấp trong mili giây cũ. Snowflake nhớ mốc cuối: lùi ít thì chờ, lùi nhiều thì từ chối và báo động. Số đếm chỉ chống trùng trong một mili giây, không chống thời gian lặp lại."
+  wrong:
+    - "Số đếm chỉ phân biệt các ID trong cùng một mili giây. Mili giây lặp lại thì số đếm chạy lại từ đầu và cấp trùng ID cũ."
+    - "UUIDv4 là 128 bit ngẫu nhiên, không vừa cột 64 bit và không tăng theo thời gian như các ID còn lại."
+    - "Mỗi ID thêm một lần gọi DB thì mất lợi thế sinh ID tại chỗ, và đồng hồ DB cũng có thể bị chỉnh lùi."
 ---
 
 ## Trả lời ngắn

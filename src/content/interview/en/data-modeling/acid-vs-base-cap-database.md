@@ -16,6 +16,10 @@ quiz:
     - "Capacity: the system scales out when new nodes are added"
   answer: 1
   why: "CAP's C is linearizability across replicas, unlike ACID's C (keeping constraints and business invariants). Confusing the two Cs is a common mistake when discussing CAP."
+  wrong:
+    - "ACID's C is about constraints and invariants in one database. CAP's C is about replicas all returning the latest data."
+    - "Running transactions in parallel safely is isolation, the I in ACID, not CAP's C."
+    - "Scaling out is scalability, which CAP has no letter for. The three are consistency, availability and partition tolerance."
 ---
 
 ## Short answer

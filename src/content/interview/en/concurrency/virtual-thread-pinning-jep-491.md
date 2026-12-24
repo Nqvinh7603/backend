@@ -16,6 +16,10 @@ quiz:
     - "It hangs forever: virtual threads can't use `synchronized`"
   answer: 0
   why: "On JDK 21–23, blocking inside `synchronized` pins the virtual thread to its carrier, so only 4 tasks run at once: 25 rounds × 100 ms. Each task has its own lock, so they aren't serialized. JDK 24+ takes about 100 ms."
+  wrong:
+    - "True on JDK 24 and later, or when sleeping outside `synchronized`. On JDK 21, sleeping inside it holds the carrier."
+    - "Each task has its own lock, so nothing contends. The limit is the 4 carriers: 4 tasks at a time, not 1."
+    - "Virtual threads can use `synchronized`. On JDK 21 they just get pinned and slow down; nothing hangs."
 ---
 
 ## Short answer

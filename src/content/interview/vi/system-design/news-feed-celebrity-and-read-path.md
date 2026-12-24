@@ -16,6 +16,10 @@ quiz:
     - "Không fan-out; lúc đọc kéo từ cache tác giả, trộn với inbox"
   answer: 3
   why: "Fan-out 100 triệu lần cho một bài làm hàng đợi kẹt hàng giờ, nên celebrity đi pull từ cache bài gần đây của tác giả. Query DB chính mỗi lần đọc thì không đạt được dưới 100 ms."
+  wrong:
+    - "100 triệu lần ghi inbox cho một bài làm hàng đợi fan-out kẹt hàng giờ, bài của người khác cũng trễ theo."
+    - "Bài celebrity là nội dung được xem nhiều nhất. Hybrid vẫn hiện bài, chỉ đổi sang kéo lúc đọc."
+    - "Bài vẫn được lưu vào DB, nhưng feed đọc từ cache. Query DB mỗi lần mở feed thì không giữ được dưới 100 ms."
 ---
 
 ## Trả lời ngắn

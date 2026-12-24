@@ -17,6 +17,10 @@ quiz:
     - "Chạy backup hai lần mỗi đêm cho chắc"
   answer: 2
   why: "File có dung lượng vẫn có thể hỏng, thiếu bảng hoặc thiếu quyền giải mã. Chỉ restore thật mới chứng minh được, và đo luôn thời gian khôi phục. Versioning chống xoá, không chứng minh file dùng được."
+  wrong:
+    - "Dung lượng khác 0 chỉ cho biết đã ghi ra file; file vẫn có thể bị cắt giữa chừng hoặc thiếu bảng."
+    - "Versioning giữ bản cũ khi file bị ghi đè hay xoá, không cho biết file có restore được không."
+    - "Hai file từ cùng một quy trình lỗi thì hỏng cả hai; số lần chạy không chứng minh được gì."
 ---
 
 ## Trả lời ngắn

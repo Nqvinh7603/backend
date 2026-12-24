@@ -16,6 +16,10 @@ quiz:
     - "Bị rollback chỉ khi bật cache cấp 2"
   answer: 2
   why: "`SqlSessionTemplate` lấy connection từ transaction hiện tại của Spring, nên mọi mapper trong method dùng chung nó. Exception runtime làm Spring rollback cả hai câu."
+  wrong:
+    - "Trong `@Transactional`, Spring tắt auto-commit và chỉ commit một lần khi method kết thúc êm đẹp."
+    - "MyBatis-Spring nối vào transaction của Spring: `SqlSessionTemplate` lấy connection từ transaction đang chạy."
+    - "Rollback là việc của transaction trên connection; cache cấp 2 chỉ ảnh hưởng tới việc đọc lại dữ liệu."
 ---
 
 ## Trả lời ngắn

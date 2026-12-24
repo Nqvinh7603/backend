@@ -16,6 +16,10 @@ quiz:
     - "`@WebMvcTest` only works together with `@DataJpaTest`"
   answer: 1
   why: "`@WebMvcTest` loads only the web layer, so the service must be replaced with `@MockitoBean` to exist in the context. `@Mock` is a plain Mockito mock that the Spring context never sees."
+  wrong:
+    - "The slice loads only the web layer on purpose; no scan was forgotten. Pulling in the real service drags in repositories and the DB."
+    - "`@Mock` only creates a mock inside the test class; the Spring context never sees it, so the bean is still missing."
+    - "The two slices are independent: `@WebMvcTest` runs alone for the web layer, `@DataJpaTest` is for repositories."
 ---
 
 ## Short answer

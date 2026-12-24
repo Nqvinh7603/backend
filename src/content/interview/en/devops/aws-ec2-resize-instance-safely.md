@@ -17,6 +17,10 @@ quiz:
     - "The auto-assigned public IP changed; use an Elastic IP or update DNS"
   answer: 3
   why: "An auto-assigned public IPv4 changes on every stop/start; an Elastic IP stays. EBS volumes, Security Groups and the private IP do not change with the type."
+  wrong:
+    - "EBS data survives a stop/start; only instance store data is lost."
+    - "Security Groups stay attached to the instance's network interface; a stop/start or type change does not touch them."
+    - "The private IP in a VPC is kept across stop/start, so Nginx listens as before."
 ---
 
 ## Short answer

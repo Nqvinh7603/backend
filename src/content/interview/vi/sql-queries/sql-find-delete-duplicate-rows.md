@@ -16,6 +16,10 @@ quiz:
     - "Thêm `UNIQUE(email)`, database sẽ tự xoá các dòng trùng"
   answer: 2
   why: "`ROW_NUMBER` đánh số trong từng nhóm email, dòng `id` nhỏ nhất là 1, nên xoá `rn > 1` giữ đúng một dòng. Xoá cả nhóm từ `HAVING` thì mất luôn dòng cần giữ; thêm `UNIQUE` khi còn trùng thì lỗi chứ không tự dọn."
+  wrong:
+    - "`DISTINCT email` chỉ trả về cột email, mất `id` và các cột khác, nên không biết giữ dòng nào."
+    - "Câu `HAVING` chỉ tìm ra email bị trùng. Xoá mọi dòng trong nhóm thì mất luôn dòng `id` nhỏ nhất cần giữ."
+    - "Còn dữ liệu trùng thì lệnh thêm `UNIQUE` báo lỗi và dừng. Database không tự xoá dòng nào."
 ---
 
 ## Trả lời ngắn

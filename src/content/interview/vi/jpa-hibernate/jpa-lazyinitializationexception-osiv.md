@@ -16,6 +16,10 @@ quiz:
     - "Bật lại `spring.jpa.open-in-view` cho endpoint đó"
   answer: 0
   why: "Sửa đúng là nạp đủ dữ liệu trong transaction. EAGER gây N+1 ở mọi chỗ, còn `enable_lazy_load_no_trans` và OSIV chỉ che lỗi bằng query ẩn ngoài transaction."
+  wrong:
+    - "EAGER nạp `items` ở mọi nơi dùng `Order`, kể cả chỗ không cần, và vẫn sinh N+1 khi query danh sách."
+    - "Cờ này mở session mới cho mỗi lần chạm lazy, tức là giấu lỗi bằng các query ẩn chạy ngoài transaction."
+    - "`open-in-view` là cấu hình chung cho cả app, không bật riêng cho từng endpoint, và nó đưa N+1 ngầm quay lại."
 ---
 
 ## Trả lời ngắn

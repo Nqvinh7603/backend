@@ -16,6 +16,10 @@ quiz:
     - "Fencing: the write carries `WHERE owner = ?` or an increasing token, so A is rejected"
   answer: 3
   why: "An expired lease does not stop the old worker; only a condition on the write itself (fencing) rejects it. `SKIP LOCKED` only helps claim chunks and knows nothing about the lease expiring."
+  wrong:
+    - "`SKIP LOCKED` only skips locked rows when claiming a chunk. It knows nothing about leases and aborts nothing."
+    - "Writing twice is harmless only for idempotent work. A may overwrite B's result or repeat an email or a payment."
+    - "The JVM knows nothing about a lease row in the DB. A's thread simply carries on after the pause."
 ---
 
 ## Short answer

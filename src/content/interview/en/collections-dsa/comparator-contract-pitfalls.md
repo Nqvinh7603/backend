@@ -16,6 +16,10 @@ quiz:
     - "When the list exceeds 32 elements and TimSort switches to merging"
   answer: 2
   why: "`a - b` can leave the `int` range and flip sign, giving a wrong order or a contract violation. Use `Integer.compare` or `Comparator.naturalOrder()`; for duplicates `a - b` still correctly returns 0."
+  wrong:
+    - "The idiom is common but buggy: `a - b` overflows when the two values have opposite signs and are far apart."
+    - "Duplicates give `a - b` equal to 0, which correctly means equal, so the sort stays right."
+    - "List size does not break the comparator. The error depends on the values of `a` and `b`; a 2-element list can hit it."
 ---
 
 ## Short answer

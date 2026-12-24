@@ -16,6 +16,10 @@ quiz:
     - "Performance test"
   answer: 0
   why: "Smoke test trả lời nhanh 'bản build có đáng test tiếp không': đăng nhập, mở trang chính, luồng mua hàng. Hỏng ở đây thì trả build về ngay, không phí thời gian chạy regression."
+  wrong:
+    - "Nếu build hỏng ngay ở đăng nhập thì 2.000 ca đỏ hàng loạt và mất nhiều giờ vô ích. Regression chạy sau khi smoke qua."
+    - "Mất cả ngày mới biết build có dùng được không là quá chậm. Exploratory hợp khi build đã ổn."
+    - "Đo hiệu năng trên một build chưa biết có chạy đúng chức năng không thì số đo không có nghĩa."
 ---
 
 ## Trả lời ngắn

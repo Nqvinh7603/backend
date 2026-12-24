@@ -16,6 +16,10 @@ quiz:
     - "Everything, since AOF only writes on shutdown"
   answer: 0
   why: "`everysec` fsyncs once per second, so a crash loses at most about 1 second. Near-zero loss needs `always` (slow); losing back to the last snapshot is the RDB-only case."
+  wrong:
+    - "AOF does log every command, but `everysec` only fsyncs to disk once a second. Whatever is not yet fsynced is lost in a crash."
+    - "That is the RDB-only case. With AOF, commands after the snapshot are still in the AOF file."
+    - "AOF appends each write command to the file as it happens, not at shutdown."
 ---
 
 ## Short answer

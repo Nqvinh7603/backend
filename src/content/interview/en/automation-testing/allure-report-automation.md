@@ -15,6 +15,10 @@ quiz:
     - "Keep the previous run's history folder before generating a new report"
   answer: 3
   why: "Allure computes trends and flip-flopping tests from the history folder. On CI, copy the old report's history into allure-results before generating; otherwise each report only knows the current run."
+  wrong:
+    - "`@Severity` only labels how serious a test is; it stores nothing about earlier runs."
+    - "A screenshot is evidence for one run. A 2-week trend needs the results of the earlier runs."
+    - "Sequential or parallel does not change what the report has: without history it only sees the current run."
 ---
 
 ## Short answer

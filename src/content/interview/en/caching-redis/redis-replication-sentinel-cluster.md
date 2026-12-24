@@ -16,6 +16,10 @@ quiz:
     - "It is lost, because Redis replication is asynchronous"
   answer: 3
   why: "The master replies OK before the replica receives the write, so failover can lose the last writes. Sentinel only monitors and promotes, it stores no data; `MOVED` is about Cluster slots."
+  wrong:
+    - "The master replies OK as soon as it applies the write itself; it does not wait for a replica."
+    - "Sentinel only monitors and promotes. It keeps no log of writes to replay."
+    - "The client already got OK, so it has no reason to resend. `MOVED` is a slot redirect in Cluster, unrelated to Sentinel."
 ---
 
 ## Short answer

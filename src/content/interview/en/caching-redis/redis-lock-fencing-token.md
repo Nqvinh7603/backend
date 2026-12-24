@@ -17,6 +17,10 @@ quiz:
     - "A fencing token: storage rejects older tokens"
   answer: 3
   why: "The pause happens after the lock is taken, so nothing on the Redis side can know; only the resource checking an increasing token can block it. Redlock reduces failover risk but does not stop pauses."
+  wrong:
+    - "Redlock lowers the risk of losing the lock on failover. A pauses after taking the lock, and the 5 nodes cannot know that."
+    - "A longer TTL only lowers the odds. A pause longer than the new TTL still gives two writers."
+    - "The Lua token check only stops A from deleting B's lock. It does not block A's write to storage."
 ---
 
 ## Short answer

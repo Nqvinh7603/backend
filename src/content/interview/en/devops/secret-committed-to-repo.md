@@ -17,6 +17,10 @@ quiz:
     - "Make the repo private"
   answer: 2
   why: "Anyone who cloned or forked it, or a bot scanning repos, may already hold a copy; removing it from Git takes nothing back. Rotate the password first, then clean up code and history."
+  wrong:
+    - "The password stays in the commit history, where anyone with the repo can find it with `git log -p`."
+    - "Worth doing, but later: it cannot take back copies cloned, forked or scraped by bots in the past 2 hours."
+    - "It only stops new viewers; whoever copied the password earlier can still log in to the DB."
 ---
 
 ## Short answer

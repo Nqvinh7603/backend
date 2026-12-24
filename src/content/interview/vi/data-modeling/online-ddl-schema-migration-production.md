@@ -17,6 +17,10 @@ quiz:
     - "Chỉ lệnh ghi bị chặn, các truy vấn đọc mới vẫn chạy bình thường"
   answer: 1
   why: "DDL online vẫn cần khoá độc quyền trong chốc lát, nên phải chờ transaction dài; trong lúc chờ, cả truy vấn đọc mới cũng xếp hàng sau nó. Phòng bằng `lock_timeout` ngắn và thử lại."
+  wrong:
+    - "DDL online vẫn cần khoá độc quyền trong chốc lát, và phải chờ transaction đang đọc bảng kết thúc mới lấy được."
+    - "DB không huỷ transaction đang chạy để nhường khoá; lệnh ALTER là bên phải chờ."
+    - "Khoá ALTER đang chờ là khoá độc quyền, nên cả truy vấn đọc mới cũng phải xếp hàng sau nó."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "0, but only if the entity has `@Version`"
   answer: 2
   why: "A bulk update sends SQL straight to the DB without touching entities in the context, so `p` keeps the old value. Use `clearAutomatically = true` or reload when you need the new value."
+  wrong:
+    - "A bulk update is SQL sent straight to the DB; entities already in the persistence context are not touched."
+    - "Nothing blocks it: the update runs and changes the row in the DB; only the in-memory `p` is stale."
+    - "`@Version` does not make the entity refresh itself; a bulk update even skips the version increment."
 ---
 
 ## Short answer

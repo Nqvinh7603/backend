@@ -16,6 +16,10 @@ quiz:
     - "Count one call per question, since tools cost no tokens"
   answer: 0
   why: "Each tool round resends the whole context, and output tokens usually cost several times more than input, so cost is per completed task using real token counts from `usage`. Estimating from characters is wrong, especially for Vietnamese."
+  wrong:
+    - "Dividing by 4 is a rough English rule and Vietnamese uses more tokens; it also skips the system prompt, history and tools."
+    - "It is usually the reverse: output tokens cost several times more than input, so skipping them misses a large part."
+    - "Each tool round is one more model call that resends the whole context plus the tool result."
 ---
 
 ## Short answer

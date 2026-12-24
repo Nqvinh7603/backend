@@ -16,6 +16,10 @@ quiz:
     - "Nhờ người khác approve thay"
   answer: 0
   why: "Review là trao đổi kỹ thuật: nêu lý do và bằng chứng thì hoặc thuyết phục được, hoặc học được điều mình chưa thấy. Tự resolve hay đi đường vòng làm mất niềm tin."
+  wrong:
+    - "Tự resolve là gạt góp ý mà không trả lời. Reviewer mất niềm tin, và có thể bạn bỏ lỡ một rủi ro thật."
+    - "Sửa mà không hiểu thì không học được gì, và có thể đổi code đang đúng thành sai."
+    - "Đi vòng qua reviewer là né trao đổi. Bất đồng vẫn còn đó và quan hệ trong team xấu đi."
 ---
 
 ## Trả lời ngắn

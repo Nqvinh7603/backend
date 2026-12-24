@@ -15,6 +15,10 @@ quiz:
     - "Bỏ Safari khỏi phạm vi test"
   answer: 0
   why: "Bộ test lớn đang ổn định là tài sản; viết lại tốn nhiều tháng. Selenium theo chuẩn W3C chạy được Safari thật qua safaridriver hoặc dịch vụ cloud. WebKit của Playwright là bản build riêng, không phải Safari trên iPhone."
+  wrong:
+    - "Cypress không chạy được Safari trên iPhone thật, và viết lại 800 test đang ổn định tốn nhiều tháng."
+    - "WebKit của Playwright là bản build riêng chạy trên desktop, không phải Safari trên iPhone thật."
+    - "Yêu cầu là test thêm Safari trên iPhone. Bỏ nó đi là bỏ luôn nhóm người dùng đó, không giải quyết gì."
 ---
 
 ## Trả lời ngắn

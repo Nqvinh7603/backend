@@ -15,6 +15,10 @@ quiz:
     - "Add a deny rule to the subnet's NACL"
   answer: 2
   why: "A NAT gateway allows outbound connections only; nothing from outside can open a connection in. A public IP or public subnet exposes the instance, and a NACL deny does not give it internet access."
+  wrong:
+    - "Opening the security group to everyone invites the outside in, the opposite of the requirement."
+    - "In a public subnet the instance is directly reachable from the internet, with only its security group in the way."
+    - "A deny rule only blocks more. The instance still has no path out to the internet."
 ---
 
 ## Short answer

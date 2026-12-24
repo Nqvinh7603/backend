@@ -16,6 +16,10 @@ quiz:
     - "Ném `LazyInitializationException` khi tính hashCode"
   answer: 1
   why: "`HashSet` cất entity theo hashCode lúc thêm; id đổi thì hashCode đổi, tìm sai bucket nên `contains` trả false. Sửa bằng `hashCode` trả hằng số và `equals` theo id khác null."
+  wrong:
+    - "`contains` không so `==` trước: nó tìm bucket theo hashCode hiện tại, mà hashCode đã đổi nên tìm sai bucket."
+    - "`HashSet` là collection thường của Java; Hibernate không biết entity đang nằm trong đó và không rehash gì."
+    - "`hashCode` chỉ đọc field `id` của chính entity, không chạm quan hệ lazy nào nên không có exception."
 ---
 
 ## Trả lời ngắn

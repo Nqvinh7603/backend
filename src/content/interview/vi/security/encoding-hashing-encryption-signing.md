@@ -16,6 +16,10 @@ quiz:
     - "Chỉ client nào có public key của server"
   answer: 0
   why: "JWS chỉ ký, không mã hoá: chữ ký chống sửa, còn payload decode Base64URL là đọc được. Ký và mã hoá là hai việc khác nhau, nên đừng để dữ liệu nhạy cảm trong payload."
+  wrong:
+    - "Secret chỉ cần để tạo và kiểm chữ ký. Đọc payload thì chỉ cần decode Base64URL, không cần khoá nào."
+    - "HS256 là HMAC-SHA256, một thuật toán ký, không mã hoá gì. Token được mã hoá là JWE."
+    - "HS256 là khoá đối xứng nên không có public key nào, và đọc payload vốn không cần khoá."
 ---
 
 ## Trả lời ngắn

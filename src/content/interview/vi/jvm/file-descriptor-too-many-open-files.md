@@ -16,6 +16,10 @@ quiz:
     - "Do GC chạy chậm; tăng heap để socket được thu nhanh hơn"
   answer: 1
   why: "`CLOSE_WAIT` nghĩa là đầu kia đã đóng còn ứng dụng mình chưa gọi `close()`, nên fd bị giữ mãi. Tăng `ulimit` chỉ giảm triệu chứng; sửa gốc bằng try-with-resources, đóng response."
+  wrong:
+    - "`CLOSE_WAIT` nghĩa là bên kia đã đóng rồi, phía mình mới là bên chưa đóng. Tăng `ulimit -n` chỉ hoãn lỗi."
+    - "Hết port ephemeral báo lỗi khác khi mở kết nối ra ngoài, và không để lại socket `CLOSE_WAIT`."
+    - "Socket phải được `close()` trong code, không thể trông vào GC; heap lớn hơn còn làm GC chạy thưa hơn."
 ---
 
 ## Trả lời ngắn

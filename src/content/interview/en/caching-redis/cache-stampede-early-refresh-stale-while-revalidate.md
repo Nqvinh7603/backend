@@ -16,6 +16,10 @@ quiz:
     - "Add Redis replicas to spread reads"
   answer: 2
   why: "Stale-while-revalidate: nobody waits because the old copy is still served, and only one request (holding the lock) reloads in the background. A long TTL keeps data stale for long, dropping the lock causes the stampede, and replicas don't help when the key expires."
+  wrong:
+    - "A 24-hour TTL keeps homepage data stale longer, and at each expiry requests still wait 2 seconds."
+    - "Without the lock every request reloads, which is the stampede itself. Each still takes 2 seconds and the DB gets more load."
+    - "Replicas only spread reads. Once the key expires it misses on every replica, and requests still wait for the reload."
 ---
 
 ## Short answer

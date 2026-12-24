@@ -16,6 +16,10 @@ quiz:
     - "Thêm replica Redis để chia tải đọc"
   answer: 2
   why: "Stale-while-revalidate: không ai chờ vì bản cũ vẫn được trả, chỉ một request (giữ lock) nạp lại ở nền. TTL dài làm dữ liệu cũ lâu, bỏ lock gây đúng stampede, replica không giúp gì khi key hết hạn."
+  wrong:
+    - "TTL 24 giờ làm dữ liệu trang chủ cũ lâu hơn, và mỗi lần hết hạn request vẫn phải chờ 2 giây."
+    - "Bỏ lock thì mọi request cùng nạp, đúng là stampede. Mỗi request vẫn mất 2 giây, còn DB gánh thêm tải."
+    - "Replica chỉ chia tải đọc. Key hết hạn thì replica nào cũng miss, request vẫn phải chờ nạp lại."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Database rollback bằng undo log vì trang chưa ghi xong"
   answer: 1
   why: "Durability dựa vào write-ahead log: commit chỉ trả về khi log đã `fsync`, trang dữ liệu bẩn ghi sau. Crash thì phát lại redo từ WAL; undo log là để huỷ thay đổi chưa commit, không phải thay đổi đã commit."
+  wrong:
+    - "`COMMIT` chỉ trả về sau khi WAL đã nằm trên đĩa. Trang dữ liệu chưa ghi sẽ được dựng lại từ WAL khi khởi động."
+    - "Recovery phát lại WAL cho mọi trang chưa kịp ghi, nên transaction được khôi phục trọn vẹn chứ không dở dang."
+    - "Undo dành cho transaction chưa commit. Transaction này đã commit nên recovery làm lại (redo), không huỷ."
 ---
 
 ## Trả lời ngắn

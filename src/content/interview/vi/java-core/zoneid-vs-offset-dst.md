@@ -16,6 +16,10 @@ quiz:
     - "Cả hai đều ra 11:00 hôm sau"
   answer: 1
   why: "`plusDays` theo lịch nên giữ giờ đồng hồ 10:00. `Duration` là 24 giờ vật lý, mà ngày đó đồng hồ nhảy lên một giờ, nên ra 11:00."
+  wrong:
+    - "Đêm đó đồng hồ nhảy thêm một giờ, nên 24 giờ thật sau 10:00 là 11:00 chứ không còn là 10:00."
+    - "Ngược lại: `plusDays` cộng theo lịch nên giữ 10:00, còn `Duration` cộng giờ thật nên mới ra 11:00."
+    - "`plusDays(1)` cộng một ngày lịch và giữ nguyên giờ đồng hồ, nên vẫn là 10:00."
 ---
 
 ## Trả lời ngắn

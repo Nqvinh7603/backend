@@ -16,6 +16,10 @@ quiz:
     - "In a `KeyHolder` bean that Spring injects"
   answer: 1
   why: "MyBatis reads the key the DB generated and sets it on the field named by `keyProperty`. The return value is still the number of affected rows, usually 1."
+  wrong:
+    - "The return value of `insert` is the number of affected rows, usually 1, not the id."
+    - "`useGeneratedKeys` already fetches the key through JDBC as part of the insert, so no extra SELECT is needed."
+    - "`KeyHolder` is the `JdbcTemplate` way, and even there you create and pass it yourself. MyBatis does not use it."
 ---
 
 ## Short answer

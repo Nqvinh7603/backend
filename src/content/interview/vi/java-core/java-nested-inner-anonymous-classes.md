@@ -16,6 +16,10 @@ quiz:
     - "Chỉ static nested class mới được có constructor"
   answer: 1
   why: "Muốn tạo inner class phải có instance outer, còn Builder dùng để tạo ra chính instance đó. Inner class vẫn đọc được field `private` của outer, nên đó không phải lý do."
+  wrong:
+    - "JIT inline method của inner class cũng như của static nested class; tốc độ không phải lý do."
+    - "Inner class đọc được mọi field `private` của class bao ngoài, và static nested class cũng vậy."
+    - "Inner class cũng khai báo constructor như mọi class khác."
 ---
 
 ## Trả lời ngắn

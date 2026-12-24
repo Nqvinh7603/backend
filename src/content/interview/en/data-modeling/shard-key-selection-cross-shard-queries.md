@@ -16,6 +16,10 @@ quiz:
     - "JOIN across shards in a distributed transaction on every view"
   answer: 2
   why: "A second query dimension gets its own copy keyed by that dimension. Scatter-gather on a hot path hits every shard; `created_at` is monotonic and funnels writes into one shard."
+  wrong:
+    - "Asking every shard on each request multiplies load by the shard count, and latency equals the slowest shard."
+    - "`created_at` only grows, so all new writes pile onto one shard, and neither screen filters by it."
+    - "A cross-shard JOIN in a distributed transaction is slow and fragile; it cannot carry heavy traffic."
 ---
 
 ## Short answer

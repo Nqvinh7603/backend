@@ -16,6 +16,10 @@ quiz:
     - "Gọi `Thread.interrupted()` để chắc chắn cờ được đặt"
   answer: 0
   why: "Khi `InterruptedException` được ném thì cờ interrupt đã bị xoá, nên catch rỗng làm mất yêu cầu dừng. `Thread.interrupted()` còn xoá cờ, ngược với điều cần làm."
+  wrong:
+    - "Cờ đã bị xoá ngay khi exception được ném, nên vòng lặp sau kiểm cờ chỉ thấy `false`."
+    - "Chạy tiếp là phớt lờ yêu cầu dừng: `shutdownNow()` hay `cancel(true)` sẽ không dừng được task này."
+    - "`Thread.interrupted()` đọc rồi xoá cờ chứ không đặt cờ. Muốn đặt lại phải gọi `interrupt()`."
 ---
 
 ## Trả lời ngắn

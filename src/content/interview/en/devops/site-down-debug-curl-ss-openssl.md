@@ -9,7 +9,7 @@ tags: [networking, troubleshooting, linux, nginx, incident]
 posts: [go-loi-mang-dig-curl-ss-openssl]
 related: [dns-resolution-debug-dig-hosts-ttl, tls-certificate-errors-chain-expiry, linux-server-troubleshooting-disk-cpu-port, aws-ec2-cannot-reach-rds-debug]
 quiz:
-  question: "`curl -v https://shop.example.com` hangs at `Trying 1.2.3.4:443...` then times out. On the server, `ss -ltnp` shows Nginx on `0.0.0.0:443`. Next suspect?"
+  question: "`curl -v https://shop.example.com` hangs at `Trying 1.2.3.4:443...` (the right server IP) then times out. On the server, `ss -ltnp` shows Nginx on `0.0.0.0:443`. Next suspect?"
   options:
     - "The TLS certificate has expired"
     - "The Spring Boot app behind Nginx is stuck"
@@ -17,6 +17,10 @@ quiz:
     - "The DNS record points to the wrong domain"
   answer: 2
   why: "The timeout is at the TCP connect step: packets are dropped on the way and never reach Nginx, even though it listens. TLS errors or a stuck app only appear after connecting; wrong DNS would not give the right IP."
+  wrong:
+    - "The certificate is only checked in the TLS step, after TCP connects. Here the connection never opens."
+    - "With a stuck app, TCP to Nginx still connects and Nginx answers 502 or 504; it does not hang at `Trying`."
+    - "DNS already resolved to `1.2.3.4`. curl is stuck at the TCP connect, the step after DNS."
 ---
 
 ## Short answer

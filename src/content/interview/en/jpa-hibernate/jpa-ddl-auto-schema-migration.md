@@ -16,6 +16,10 @@ quiz:
     - "An empty `display_name` column is added; the old one stays, no data moves"
   answer: 3
   why: "`update` only adds: no renames, no drops, no data migration. Failing on mismatch is what `validate` does; renaming a column has to go through a Flyway/Liquibase migration."
+  wrong:
+    - "Hibernate cannot tell that `displayName` is `fullName` renamed; it just sees a new field with no column."
+    - "`update` never drops a column; `full_name` and its data stay where they are."
+    - "Refusing to start on a mismatch is what `validate` does. `update` quietly adds the missing column."
 ---
 
 ## Short answer

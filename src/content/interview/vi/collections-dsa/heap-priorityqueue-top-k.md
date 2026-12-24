@@ -16,6 +16,10 @@ quiz:
     - "Min-heap cỡ 100, số mới lớn hơn đỉnh thì thay đỉnh"
   answer: 3
   why: "Min-heap K phần tử giữ K số lớn nhất đã thấy, tốn O(n log K) thời gian và O(K) bộ nhớ. Max-heap chứa hết dữ liệu tốn O(n) bộ nhớ, còn `HashSet` không có thứ tự nên không tìm nhanh được số nhỏ nhất để thay."
+  wrong:
+    - "Sort cần giữ cả 1 tỷ số trong bộ nhớ và tốn O(n log n), trong khi chỉ cần 100 số."
+    - "Heap chứa cả 1 tỷ số tốn O(n) bộ nhớ, đúng thứ đề bài không có."
+    - "`HashSet` không có thứ tự, nên tìm số nhỏ nhất phải duyệt cả 100 phần tử mỗi lần, không phải O(1)."
 ---
 
 ## Trả lời ngắn

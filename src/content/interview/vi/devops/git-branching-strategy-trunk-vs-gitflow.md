@@ -17,6 +17,10 @@ quiz:
     - "Trunk-based: nhánh ngắn merge vào `main`, việc dở sau feature flag"
   answer: 3
   why: "Chỉ một phiên bản đang chạy thì trunk-based hợp: nhánh sống giờ tới ngày, `main` luôn deploy được, việc dở ẩn sau feature flag, vẫn có PR review. Git Flow chỉ đáng khi phải duy trì nhiều phiên bản song song."
+  wrong:
+    - "Git Flow sinh ra để nuôi nhiều bản phát hành song song; chỉ có một bản thì `develop` và `release/*` chỉ làm chậm deploy."
+    - "Nhánh sống vài tuần lệch xa `main`, merge một lần là conflict lớn, không deploy nhiều lần mỗi ngày được."
+    - "Bỏ PR là bỏ review và CI trước khi vào `main`; conflict vẫn còn, chỉ là gặp lúc push."
 ---
 
 ## Trả lời ngắn

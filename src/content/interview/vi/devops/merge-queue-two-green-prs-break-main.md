@@ -16,6 +16,10 @@ quiz:
     - "`main` không compile: mỗi PR chỉ được test trên `main` cũ, không ai test bản đã gộp"
   answer: 3
   why: "Hai PR sửa hai file khác nhau nên Git không thấy conflict. CI của mỗi PR chạy trên `main` tại lần chạy cuối của PR và không chạy lại khi `main` đổi; bản gộp A + B chưa từng được build. Merge queue hoặc require up to date mới test đúng bản sẽ vào `main`."
+  wrong:
+    - "Hai PR sửa những dòng khác nhau nên Git gộp êm. Git so text, không biết method đã bị đổi tên."
+    - "CI của PR không tự chạy lại khi `main` đổi. Kết quả xanh cũ vẫn được dùng để merge."
+    - "Java không đoán tên method: gọi `findActive()` khi nó không còn tồn tại là lỗi compile."
 ---
 
 ## Trả lời ngắn

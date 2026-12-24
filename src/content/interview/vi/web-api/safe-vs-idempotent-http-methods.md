@@ -16,6 +16,10 @@ quiz:
     - "Không, vì DELETE là method safe chứ không phải idempotent"
   answer: 1
   why: "Sau một lần hay N lần, đơn 42 đều đã bị xoá: trạng thái cuối như nhau, nên vẫn idempotent. Response được phép khác; và DELETE đổi trạng thái nên không safe."
+  wrong:
+    - "Định nghĩa không nhắc tới response. Nó chỉ đòi gửi N lần thì server ở cùng trạng thái như gửi một lần."
+    - "Lần hai trả `204` cũng được nhưng không bắt buộc. `404` vẫn hợp lệ vì đơn 42 vẫn ở trạng thái đã xoá."
+    - "Ngược lại: DELETE đổi dữ liệu nên không safe, nhưng gửi lặp vẫn ra cùng trạng thái nên idempotent."
 ---
 
 ## Trả lời ngắn

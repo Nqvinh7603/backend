@@ -16,6 +16,10 @@ quiz:
     - "Shorter than 10 minutes, so the pool replaces connections before they are dropped"
   answer: 3
   why: "`maxLifetime` must be shorter than every timeout on the path (firewall, proxy, DB) so the pool retires connections first. Set it longer and the pool may hand out a silently dropped connection, and the request fails."
+  wrong:
+    - "The firewall drops silently, so the pool is not told. Dead connections stay in the pool until a request borrows one."
+    - "Idle connections would be cut by the firewall before the pool replaces them, the exact case to avoid."
+    - "`connectionTimeout` is only how long a caller waits to borrow a connection; it does not detect dead ones."
 ---
 
 ## Short answer

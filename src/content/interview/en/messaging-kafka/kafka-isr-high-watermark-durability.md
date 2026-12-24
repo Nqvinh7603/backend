@@ -16,6 +16,10 @@ quiz:
     - "Kafka enables unclean election to get more replicas"
   answer: 1
   why: "With `acks=all` the leader only accepts writes while the ISR has at least `min.insync.replicas` members; with 1 left the producer gets `NotEnoughReplicas`. That trades availability for durability."
+  wrong:
+    - "That is how `acks=1` behaves. With `acks=all` the leader requires `min.insync.replicas` in the ISR before accepting a write."
+    - "The write is rejected up front, so no record is written and left hanging."
+    - "Unclean election is a setting for picking a leader outside the ISR when the leader dies. It does not turn itself on or add replicas."
 ---
 
 ## Short answer

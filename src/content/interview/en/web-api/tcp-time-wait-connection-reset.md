@@ -16,6 +16,10 @@ quiz:
     - "Reuse connections with a pool or keep-alive"
   answer: 3
   why: "Each actively closed connection leaves a TIME_WAIT holding an ephemeral port for 60 seconds, so constant open-close exhausts ports. Reusing connections fixes the root cause; `tcp_tw_recycle` was removed from Linux."
+  wrong:
+    - "`tcp_tw_recycle` was removed from Linux, and while it existed it dropped connections from clients behind NAT."
+    - "On Linux, TIME_WAIT is fixed at 60 seconds in the kernel; there is no setting to lower it."
+    - "The error is on the caller's side: it ran out of ephemeral ports. The target's thread count is irrelevant."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Điểm bài kiểm tra kiến thức codebase cuối tháng"
   answer: 0
   why: "Mục tiêu là người mới tự giao giá trị sớm, nên đo bằng thời gian tới PR đầu và mức tự chủ. Số tài liệu đã đọc không cho biết họ đã làm được việc hay chưa."
+  wrong:
+    - "Đọc xong tài liệu không có nghĩa là làm được việc. Đó là đo đầu vào, không phải kết quả."
+    - "Ngồi cùng buddy nhiều giờ có khi là dấu hiệu còn phụ thuộc, không phải đã tự làm được."
+    - "Điểm kiểm tra đo trí nhớ về codebase, không đo việc họ giao được thay đổi thật lên production."
 ---
 
 ## Trả lời ngắn

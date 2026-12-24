@@ -16,6 +16,10 @@ quiz:
     - "An infinite loop, because with this formula `mid` always equals `lo`"
   answer: 0
   why: "When `lo + hi` exceeds `Integer.MAX_VALUE`, the sum wraps to a negative and `mid` becomes a negative index. Infinite loops come from wrong bound updates, not from the `mid` formula."
+  wrong:
+    - "Integer division rounding down is intended: `mid` always stays within `[lo, hi]`, with no off-by-one."
+    - "There is a real bug: with large `lo` and `hi` the sum passes `Integer.MAX_VALUE` and `mid` becomes a negative index."
+    - "`mid` equals `lo` only when `hi` is at most 1 away. Infinite loops come from wrong bound updates, not this formula."
 ---
 
 ## Short answer

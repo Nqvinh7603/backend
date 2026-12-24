@@ -16,6 +16,10 @@ quiz:
     - "Record `final`, immutable, thiếu no-arg constructor mà Hibernate cần"
   answer: 3
   why: "Record là class `final`, field `final`, không có no-arg constructor, trái với cách Hibernate tạo proxy và cập nhật trạng thái. Record vẫn rất hợp cho DTO và projection."
+  wrong:
+    - "Record tự sinh `equals`, `hashCode` và `toString` từ mọi component."
+    - "Component của record nhận kiểu nào cũng được, kể cả `String` và `List`."
+    - "Record chính thức từ Java 16, và Hibernate vẫn dùng record tốt cho DTO, projection."
 ---
 
 ## Trả lời ngắn

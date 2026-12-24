@@ -16,6 +16,10 @@ quiz:
     - "Latency 50 ms là quá cao, cần cấp thêm CPU cho service"
   answer: 1
   why: "Theo định luật Little, request đồng thời = 800 × 0,05 s = 40, khớp kích thước pool, nên request đang xếp hàng chờ connection. CPU thấp nghĩa là đang chờ chứ không phải đang tính; thêm thread chỉ làm hàng dài hơn."
+  wrong:
+    - "Thread mới cũng phải chờ connection như thread cũ, nên chỉ làm hàng đợi trước pool dài thêm."
+    - "Máy tạo tải chỉ đáng ngờ khi nó quá yếu. Ở đây số đo khớp nhau: 800 × 0,05 s đúng bằng 40 connection."
+    - "CPU mới dùng 40% nên request không chờ CPU. Thêm core không tạo thêm connection."
 ---
 
 ## Trả lời ngắn

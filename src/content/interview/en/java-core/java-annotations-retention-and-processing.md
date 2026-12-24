@@ -16,6 +16,10 @@ quiz:
     - "Custom annotations need an annotation processor to work"
   answer: 0
   why: "The default retention is `CLASS`, not `SOURCE`; it is in the bytecode but runtime reflection cannot see it. Spring needs `@Retention(RUNTIME)`."
+  wrong:
+    - "`SOURCE` must be declared explicitly; with nothing declared the annotation is still written to the `.class` file."
+    - "`@Inherited` only lets subclasses inherit a class-level annotation; it does not decide runtime visibility."
+    - "The aspect reads annotations by reflection at runtime, no processor needed; what is missing is `@Retention(RUNTIME)`."
 ---
 
 ## Short answer

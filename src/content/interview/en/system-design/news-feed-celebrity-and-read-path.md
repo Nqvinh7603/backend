@@ -16,6 +16,10 @@ quiz:
     - "No fan-out; pull from author cache on read, merge with inbox"
   answer: 3
   why: "Fanning out 100 million writes for one post jams the queue for hours, so celebrities are pulled from a recent-posts cache of the author. Querying the main DB on every read cannot stay under 100 ms."
+  wrong:
+    - "100 million inbox writes for one post jam the fan-out queue for hours, delaying everyone else's posts too."
+    - "Celebrity posts are the most viewed content. Hybrid still shows them; it just pulls them at read time."
+    - "The post is still stored in the DB, but feeds read from cache. Querying the DB on every open cannot stay under 100 ms."
 ---
 
 ## Short answer

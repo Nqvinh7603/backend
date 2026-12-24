@@ -16,6 +16,10 @@ quiz:
     - "Về giá trị mặc định, vì PATCH thay toàn bộ tài nguyên"
   answer: 0
   why: "PATCH chỉ đổi phần được gửi; Merge Patch phân biệt vắng mặt (không đổi) với `null` (xoá). Thay toàn bộ và coi field thiếu là xoá là ngữ nghĩa của PUT."
+  wrong:
+    - "Vắng mặt nghĩa là không đổi. Coi field thiếu là bị xoá là ngữ nghĩa của PUT."
+    - "PATCH sinh ra để gửi một phần, nên không field nào bắt buộc phải có trong body."
+    - "Thay toàn bộ tài nguyên là việc của PUT. PATCH chỉ sửa những field có trong body."
 ---
 
 ## Trả lời ngắn

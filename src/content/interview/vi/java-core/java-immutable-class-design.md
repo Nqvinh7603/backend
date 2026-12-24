@@ -16,6 +16,10 @@ quiz:
     - "Có: record chỉ immutable nông, cần `List.copyOf` khi tạo"
   answer: 3
   why: "Record chỉ làm field `final`; field vẫn trỏ tới đúng list caller đang giữ. Copy phòng thủ bằng `List.copyOf` trong compact constructor để immutable thật."
+  wrong:
+    - "`final` chỉ khoá tham chiếu của field; list mà nó trỏ tới vẫn sửa được."
+    - "Canonical constructor sinh sẵn chỉ gán tham chiếu vào field, không copy gì."
+    - "Component của record nhận kiểu nào cũng được; compiler không biết và không kiểm tra list có mutable hay không."
 ---
 
 ## Trả lời ngắn
