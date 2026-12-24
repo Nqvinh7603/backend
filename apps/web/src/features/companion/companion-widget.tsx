@@ -18,6 +18,7 @@ import { companionActions, dayPart, hasNewChallenge, isHiddenRoute, markAiNudged
 import { FeedbackDialog } from "./feedback-dialog";
 import { installErrorRing } from "./feedback";
 import { Mascot } from "./mascot";
+import { useToday } from "@/lib/use-occasion";
 import { useOttoLife } from "./otto-life";
 import { openFeedback, setCompanionHidden, useCompanionState } from "./store";
 import { companionStrings } from "./strings";
@@ -72,6 +73,8 @@ function Companion({ locale }: { locale: Locale }) {
   const ottoRef = useRef<SVGSVGElement>(null);
   useOttoLife(ottoRef);
   const [isHovered, setHovered] = useState(false);
+  // Dịp lễ hôm nay: Otto đội mũ Noel, cài hoa mai… (biết sau khi trang chạy; nằm trong hình tròn cố định nên không đẩy gì).
+  const { occasion } = useToday();
 
   // Chấm báo: thử thách hôm nay chưa xem (mở Otto là đã xem, localStorage).
   const challenge = useTodayChallenge();
@@ -182,7 +185,7 @@ function Companion({ locale }: { locale: Locale }) {
               aria-haspopup="dialog"
               className="otto-button relative block size-12 cursor-pointer rounded-full shadow-popover focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:outline-none lg:size-14"
             >
-              <Mascot ref={ottoRef} live mood={isOpen || isHovered ? "happy" : "idle"} className="size-full" />
+              <Mascot ref={ottoRef} live mood={isOpen || isHovered ? "happy" : "idle"} outfit={occasion?.outfit} className="size-full" />
               {isNewChallenge && !isOpen && <span aria-hidden="true" className="otto-dot absolute top-0 right-0 size-3 rounded-full bg-amber-500 ring-2 ring-background" />}
             </button>
           </PopoverAnchor>

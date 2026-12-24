@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { occasionOn, pieces, vnDate } from "./occasions";
+import { daysToTet, occasionOn, pieces, vnDate } from "./occasions";
 
 describe("which occasion a Vietnam date falls on", () => {
   it.each([
@@ -43,13 +43,36 @@ describe("the falling pieces", () => {
   it("given the same occasion and count, then the scene is the same every time (no randomness in render)", () => {
     expect(pieces(noel, 20)).toEqual(pieces(noel, 20));
   });
-  it("given 24 pieces, then each starts inside the viewport width, is small and finishes within 12 seconds", () => {
+  it("given 24 pieces, then each starts inside the viewport width, is small and finishes within 14 seconds", () => {
     for (const piece of pieces(noel, 24)) {
       expect(piece.left).toBeGreaterThanOrEqual(0);
       expect(piece.left).toBeLessThanOrEqual(100);
-      expect(piece.size).toBeLessThanOrEqual(12);
-      expect(piece.fall + piece.delay).toBeLessThanOrEqual(12000);
+      expect(piece.size).toBeLessThanOrEqual(22);
+      expect(piece.fall + piece.delay).toBeLessThanOrEqual(14000);
       expect(noel.colors).toContain(piece.color);
+    }
+  });
+});
+
+describe("counting down to Tet", () => {
+  it.each([
+    ["2027-01-07", 30],
+    ["2027-01-27", 10],
+    ["2027-02-02", 4],
+    ["2027-02-05", 1],
+    ["2028-01-25", 1],
+  ])("given %s, then %i days are left", (date, left) => {
+    expect(daysToTet(date)).toBe(left);
+  });
+  it.each(["2026-12-24", "2027-01-06", "2027-02-06", "2027-02-07", "2027-06-01", "2030-01-20"])("given %s (too early, Tet itself, after it, or past the table), then there is no countdown", (date) => {
+    expect(daysToTet(date)).toBeNull();
+  });
+  it("given every occasion, then it has a greeting in both languages and an outfit for Otto", () => {
+    for (const date of ["2026-12-24", "2027-01-01", "2027-02-06", "2027-03-08", "2027-04-30", "2027-09-02", "2027-09-15", "2027-10-20", "2027-11-20"]) {
+      const occasion = occasionOn(date)!;
+      expect(occasion.greeting.vi.length).toBeGreaterThan(3);
+      expect(occasion.greeting.en.length).toBeGreaterThan(3);
+      expect(occasion.outfit).toBeTruthy();
     }
   });
 });

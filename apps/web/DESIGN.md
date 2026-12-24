@@ -48,9 +48,15 @@ Mùi máy làm không đến từ bo góc hay màu, mà từ các thói quen l�
 - Danh sách các thứ cùng loại là các dòng ngăn bằng đường kẻ mảnh, không phải lưới thẻ rời. Thẻ chỉ dành cho ô có hình (ô chủ đề, bìa sổ tay, trạm lộ trình). Không thẻ lồng thẻ, không bóng cho khối nằm trong khối khác.
 - Không huy hiệu "Mới", không viên thuốc trang trí. Số đếm và trạng thái là chữ xám thường.
 
-## Ngày lễ (24/12/2026, chủ dự án: "bùa thêm hiệu ứng Noel, các dịp lễ tại Việt Nam khi vào web")
+## Ngày lễ (24/12/2026, chủ dự án: "bùa thêm hiệu ứng Noel, các dịp lễ tại Việt Nam khi vào web", rồi "cho bắt mắt xíu")
 
-`features/season`: vào trang đúng dịp lễ thì 26 mảnh (điện thoại 14) rơi một lượt khoảng 9 giây rồi tự gỡ khỏi trang. Một lần mỗi phiên. Noel 20–25/12 tuyết; Tết Nguyên đán cánh mai và đào; 30/4, 1/5, 2/9, 31/12, 1/1 giấy màu đỏ vàng; Trung thu ngôi sao vàng; 8/3, 20/10, 20/11 cánh hoa. Lễ âm lịch ghi ngày dương theo từng năm trong `occasions.ts` (đang có tới 2029). Chỉ transform và opacity, không bắt chuột, không lặp; không hiện ở thanh toán, bài kiểm tra, phỏng vấn thử, admin; tắt khi giảm chuyển động. Đây là ngoại lệ duy nhất của quy tắc thời lượng 120/200/320 ms. Không thêm trang trí cố định theo mùa (mũ Noel trên logo, dây đèn, viền) và không lặp lại hiệu ứng khi chuyển trang.
+Ba thứ, cùng đọc một bảng ngày (`lib/occasions.ts`, giờ Việt Nam; lễ âm lịch ghi ngày dương theo từng năm, đang có tới 2029):
+
+- **Lượt rơi** (`features/season/season-fall.tsx`): tải trang đúng dịp lễ thì 40 mảnh (điện thoại 20) rơi một lượt khoảng 14 giây rồi tự gỡ khỏi trang. Mảnh có hình thật: bông tuyết sáu cánh (Noel 20–25/12), cánh mai và đào (Tết, 8/3, 20/10, 20/11), giấy màu đỏ vàng (30/4, 1/5, 2/9, 31/12, 1/1), ngôi sao vàng (Trung thu); cỡ 9–22 px, một phần ba mờ hơn để có chiều sâu. Tự rơi tối đa 3 lượt mỗi phiên, chuyển trang trong app không rơi lại.
+- **Lời chào** (`season-greeting.tsx`): một dòng trên thanh đầu trang từ 1200 px ("Giáng sinh an lành", "Năm mới an khang"…), bấm vào thì lượt rơi chạy lại. 30 ngày trước Tết, khi không trùng dịp nào: "Còn N ngày nữa là Tết". Nằm trong khoảng trống giữa ô tìm kiếm và cụm nút nên không đẩy gì.
+- **Otto** (`features/companion/mascot.tsx`, `outfit`): mũ Noel, hoa mai cài tai, mũ tiệc năm mới, cờ đỏ sao vàng, ngôi sao Trung thu. Chỉ nút Otto nổi mặc đồ; Otto trong hộp thoại và thanh toán vẫn như thường.
+
+Giới hạn: chỉ transform và opacity, không gì lặp mãi, đứng yên khi tab ẩn, lượt rơi tắt khi giảm chuyển động và không hiện ở thanh toán, bài kiểm tra, phỏng vấn thử, admin. Ngày chỉ đọc ở trình duyệt sau khi trang chạy (`lib/use-occasion.ts`), nên mọi thứ theo ngày lễ phải nằm ở chỗ đã có sẵn chỗ: không băng rôn chen vào nội dung, không đổi màu nền hay màu thương hiệu theo mùa, không trang trí logo. Thêm dịp mới: một dòng trong `occasions.ts` (hình, màu, đồ của Otto, lời chào hai ngôn ngữ).
 
 ## Bản đồ hệ thống (làm mới giao diện 22/12/2026)
 - **Dấu nhận ra SteelReed:** một hệ thống bán hàng nhỏ (load balancer, hai máy Order API, Redis, PostgreSQL, Kafka, worker, CI/CD) vẽ cùng một bố cục ở mọi nơi (`features/system-map`). Chủ đề đang học là một vị trí trên đó.
