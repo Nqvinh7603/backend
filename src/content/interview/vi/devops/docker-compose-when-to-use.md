@@ -17,6 +17,10 @@ quiz:
     - "App phải gọi DB bằng `localhost:5432` thay vì tên service `db`"
   answer: 1
   why: "`depends_on` chỉ đảm bảo container db được start trước, không đợi Postgres sẵn sàng nhận kết nối; cần healthcheck cho db và `condition: service_healthy`. `localhost` trong container là chính app, không phải db."
+  wrong:
+    - "`depends_on` không phụ thuộc network. Mặc định mọi service trong một file compose đã chung một network."
+    - "Compose có theo `depends_on`: container `db` được start trước `app`. Nó chỉ không đợi Postgres sẵn sàng."
+    - "`localhost` trong container là chính container `app`. Phải gọi DB bằng tên service `db`."
 ---
 
 ## Trả lời ngắn

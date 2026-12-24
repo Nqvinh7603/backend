@@ -16,6 +16,10 @@ quiz:
     - "Enums cannot be stored in a DB, while records can"
   answer: 0
   why: "Enums fit when every value has the same shape and is a fixed singleton; here each payment carries different data. A switch over an enum is exhaustive too, so that is not the reason."
+  wrong:
+    - "A `switch` expression over an enum is exhaustive too, so that is not the difference."
+    - "Speed is not the reason, and `ordinal()` just reads an `int` field; the difference is the shape of the data."
+    - "Enums are stored in a DB all the time, e.g. `@Enumerated(EnumType.STRING)`; records are the ones that make poor entities."
 ---
 
 ## Short answer

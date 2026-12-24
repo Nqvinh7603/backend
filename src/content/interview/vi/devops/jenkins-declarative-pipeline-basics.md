@@ -17,6 +17,10 @@ quiz:
     - "Truyền mật khẩu làm tham số build, người bấm tự gõ mỗi lần"
   answer: 2
   why: "Jenkins Credentials mã hoá secret, chỉ đưa vào biến môi trường trong khối cần và che trong log. Viết thẳng vào Jenkinsfile hay `.env` là lộ secret trong Git."
+  wrong:
+    - "Jenkinsfile nằm trong repo, nên mật khẩu viết ở đó ai đọc được repo cũng thấy, và nằm mãi trong lịch sử Git."
+    - "File `.env` đã commit thì secret cũng nằm trong Git y như viết thẳng vào Jenkinsfile."
+    - "Phải có người gõ thì pipeline không tự chạy được, và mật khẩu phải chia cho mọi người bấm build."
 ---
 
 ## Trả lời ngắn

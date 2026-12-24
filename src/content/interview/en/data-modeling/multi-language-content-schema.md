@@ -16,6 +16,10 @@ quiz:
     - "Translate every column, including price and stock, for consistency"
   answer: 0
   why: "A translation table gives full constraints and per-language indexes. JSON is compact but hard to constrain and search by locale; translate only display fields, never price or quantity."
+  wrong:
+    - "JSON is compact and needs no JOIN, but per-translation constraints and per-locale indexes are harder than with a table."
+    - "Copying every column duplicates price and stock, which then drift; each new language means a new table and code changes."
+    - "Price and stock do not vary by language; copying them into each translation is exactly what causes inconsistency."
 ---
 
 ## Short answer

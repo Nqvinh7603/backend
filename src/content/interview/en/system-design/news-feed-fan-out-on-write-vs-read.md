@@ -16,6 +16,10 @@ quiz:
     - "Slower reads, but the inbox can store full post content"
   answer: 0
   why: "Push inserts the post id into each follower's inbox at write time, so a read is just fetching the inbox. Cheap writes and expensive reads describe pull; for celebrities the write cost of push is so high you need a hybrid."
+  wrong:
+    - "That describes fan-out on read (pull): cheap writes, gathering posts at read time."
+    - "Push costs one write per follower. For celebrities that is too much, so real systems use hybrid."
+    - "Push makes reads faster, not slower. And the inbox usually holds post ids only, not the content."
 ---
 
 ## Short answer

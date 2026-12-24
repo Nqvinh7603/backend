@@ -15,6 +15,10 @@ quiz:
     - "RDS tự chuyển sang region khác"
   answer: 0
   why: "Chạy Multi-AZ chưa đủ: còn phải dự phòng công suất. Với 2 AZ, mỗi AZ chỉ nên dùng dưới 50% công suất. ASG cần thời gian tạo thêm, và RDS không tự chuyển region."
+  wrong:
+    - "Multi-AZ chỉ bảo đảm còn nơi để chạy; 70% cộng 70% thì vượt sức của một AZ."
+    - "ALB chỉ chia request, không tạo instance; thêm máy là việc của Auto Scaling group và mất vài phút."
+    - "RDS Multi-AZ failover sang standby ở AZ khác trong cùng region, không tự sang region khác."
 ---
 
 ## Trả lời ngắn

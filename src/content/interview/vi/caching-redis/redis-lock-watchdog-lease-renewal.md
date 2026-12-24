@@ -11,11 +11,15 @@ quiz:
   question: "Lock TTL 30s, job trung bình 25s nhưng p99 là 90s. Bạn chỉ tăng TTL lên 120s. Rủi ro lớn nhất?"
   options:
     - "Redis hết RAM vì key sống lâu"
-    - "Process chết/c treo vẫn giữ lock 120s, chặn worker khác lâu; pause GC có thể khiến hai worker cùng chạy khi TTL quá dài"
+    - "Process chết hoặc treo vẫn giữ lock 120s, chặn worker khác; pause dài hơn TTL thì hai worker vẫn chạy chồng"
     - "Lua script không xoá được key TTL dài"
     - "Redisson không hỗ trợ TTL > 30s"
   answer: 1
   why: "TTL dài làm chậm failover khi holder chết im. Hai process vẫn có thể chạy chồng nếu pause > TTL ngắn; TTL dài chỉ hoãn lỗi. Watchdog gia hạn có kiểm soát + fencing tốt hơn TTL cố định quá lớn."
+  wrong:
+    - "Một key lock chỉ vài chục byte, sống 30 hay 120 giây cũng không đáng kể với RAM."
+    - "Lua xoá key bằng `DEL` như mọi client. TTL dài hay ngắn không ảnh hưởng."
+    - "Redisson cho đặt lease time tuỳ ý. 30 giây chỉ là mặc định của watchdog."
 ---
 
 ## Trả lời ngắn

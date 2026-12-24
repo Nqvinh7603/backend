@@ -16,6 +16,10 @@ quiz:
     - "Ném `IllegalStateException` ngay lúc `add`"
   answer: 2
   why: "`HashSet` chọn bucket theo `hashCode` trước rồi mới gọi `equals`. Hai object bằng nhau nhưng hash mặc định khác nhau thì rơi vào bucket khác, nên tìm không ra."
+  wrong:
+    - "`HashSet` dùng `hashCode` để chọn bucket trước, tới đúng bucket rồi mới gọi `equals`."
+    - "Compiler không kiểm tra hợp đồng này; code vẫn biên dịch, cùng lắm IDE hay linter cảnh báo."
+    - "`add` không kiểm tra gì về hợp đồng, nó vẫn thêm phần tử bình thường."
 ---
 
 ## Trả lời ngắn

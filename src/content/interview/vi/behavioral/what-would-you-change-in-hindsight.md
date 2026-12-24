@@ -16,6 +16,10 @@ quiz:
     - "Một quyết định cụ thể, vì sao lúc đó hợp lý, giờ biết thêm gì"
   answer: 3
   why: "Senior nhìn lại quyết định trong bối cảnh lúc đó, nêu thông tin mới làm đổi lựa chọn. \"Không đổi gì\" là thiếu tự phản biện; đổ lỗi team cũ cho thấy bạn khó làm việc chung."
+  wrong:
+    - "Dự án nào cũng có quyết định đáng xem lại. Nghe như bạn thiếu tự phản biện hoặc chưa nhìn lại."
+    - "Chạy theo công nghệ mới không nêu ra vấn đề cụ thể nào cần sửa, và viết lại hết hiếm khi đáng giá."
+    - "Người phỏng vấn nghe ra đổ lỗi và khó làm việc chung. Câu hỏi là về quyết định của bạn."
 ---
 
 ## Trả lời ngắn

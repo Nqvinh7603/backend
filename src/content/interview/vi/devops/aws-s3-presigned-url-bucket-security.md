@@ -16,6 +16,10 @@ quiz:
     - "Tăng số instance của API để chịu tải upload"
   answer: 0
   why: "Presigned URL cho client ghi một object trong thời gian ngắn mà bucket vẫn private và file không đi qua server. Bucket public hay key cho client đều lộ quyền ghi."
+  wrong:
+    - "Bucket public thì ai trên internet cũng ghi và ghi đè file được, không riêng user của bạn."
+    - "Access key đã nằm trong client là coi như lộ. Ai lấy được là có quyền ghi lâu dài lên bucket."
+    - "File vẫn đi qua server, nên chỉ là trả thêm tiền cho cùng một nút thắt băng thông."
 ---
 
 ## Trả lời ngắn

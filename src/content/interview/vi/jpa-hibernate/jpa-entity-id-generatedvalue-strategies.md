@@ -16,6 +16,10 @@ quiz:
     - "Bằng sequence gốc của MySQL"
   answer: 2
   why: "MySQL không có sequence nên khi để `AUTO`, Hibernate 6 giả lập bằng bảng `*_seq`. Muốn dùng `AUTO_INCREMENT` thì phải ghi rõ `IDENTITY`."
+  wrong:
+    - "`AUTO` trên MySQL không chọn `AUTO_INCREMENT`; muốn dùng nó phải ghi rõ `IDENTITY`."
+    - "`AUTO` chỉ chọn UUID khi field id có kiểu `UUID`. Với id số, nó đi theo kiểu sequence."
+    - "MySQL không có sequence, nên Hibernate phải giả lập bằng một bảng."
 ---
 
 ## Trả lời ngắn

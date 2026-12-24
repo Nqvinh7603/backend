@@ -16,6 +16,10 @@ quiz:
     - "Both services polling one RDS table"
   answer: 2
   why: "SNS fan-out sends one message to many queues, and each service consumes and retries on its own. One shared queue delivers each message to a single consumer; sync HTTP couples the services."
+  wrong:
+    - "Each message in a queue goes to one consumer, so if email takes it, the warehouse never sees it."
+    - "Sync calls make the order wait for both services; one slow or failing side fails the order request."
+    - "Sharing one table ties the two services together, and polling costs queries even when there are no events."
 ---
 
 ## Short answer

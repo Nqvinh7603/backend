@@ -16,6 +16,10 @@ quiz:
     - "Cả hai handler chạy lần lượt"
   answer: 2
   why: "Spring chọn handler có kiểu exception gần nhất trong cây kế thừa, không theo thứ tự khai báo. Mỗi exception chỉ được một handler xử lý."
+  wrong:
+    - "Thứ tự khai báo trong file không được xét. Spring so độ gần giữa exception bị ném và kiểu mà handler nhận."
+    - "Handler tổng quát chỉ là lưới đỡ khi không có handler nào cụ thể hơn khớp."
+    - "Mỗi exception chỉ được đúng một handler xử lý và tạo ra một response."
 ---
 
 ## Trả lời ngắn

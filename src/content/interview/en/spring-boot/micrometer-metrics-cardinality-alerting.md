@@ -16,6 +16,10 @@ quiz:
     - "Micrometer rejects tags with more than 100 values at startup"
   answer: 2
   why: "Every combination of tag values is its own time series, so `userId` creates millions of them. Per-user data belongs in logs/traces; tags should have few values, like status or endpoint."
+  wrong:
+    - "Prometheus merges nothing: every distinct combination of label values is its own stored, indexed series."
+    - "Tags are always strings, and percentiles come from the recorded durations, so they stay. What changes is the series count."
+    - "By default Micrometer puts no cap on tag values: it keeps accepting them, so the series pile up at runtime."
 ---
 
 ## Short answer

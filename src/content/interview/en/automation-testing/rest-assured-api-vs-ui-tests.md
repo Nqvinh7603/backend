@@ -16,6 +16,10 @@ quiz:
     - "One long UI test checking all 30 combinations in a row"
   answer: 2
   why: "Business rules checked via API are much faster and less brittle than via UI. The UI only needs to prove the main flow is wired correctly. That is the spirit of the test pyramid."
+  wrong:
+    - "30 full click-throughs are slow and break on UI changes, while the thing under test is the pricing rules."
+    - "30 combinations by hand each release is costly and easy to get wrong; it is exactly the repetitive work to automate."
+    - "If an early combination fails, the rest never run, and a long test makes it hard to see where it broke."
 ---
 
 ## Short answer

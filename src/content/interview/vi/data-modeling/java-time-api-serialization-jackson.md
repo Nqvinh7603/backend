@@ -16,6 +16,10 @@ quiz:
     - "Thiếu `@JsonFormat`, vì mặc định Spring Boot xuất ngày dạng mảng"
   answer: 1
   why: "Mapper của Spring Boot ghi ngày thành chuỗi ISO. Tự tạo `ObjectMapper` Jackson 2 mà chỉ thêm `JavaTimeModule` thì ra mảng, vì Jackson 2 mặc định ghi ngày dạng timestamp. Không cần `@JsonFormat` trên từng field."
+  wrong:
+    - "DB lưu kiểu `DATE`. Mảng `[2023,10,1]` là do Jackson tạo ra lúc serialize, không phải từ database."
+    - "`LocalDate` serialize thành `2023-10-01` bình thường khi mapper tắt chế độ ghi ngày dạng timestamp."
+    - "Mặc định mapper của Spring Boot đã xuất ngày dạng chuỗi ISO, không cần `@JsonFormat` trên từng field."
 ---
 
 ## Trả lời ngắn

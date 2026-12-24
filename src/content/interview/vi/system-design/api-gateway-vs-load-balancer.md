@@ -16,6 +16,10 @@ quiz:
     - "Không cần gì: thêm instance thì không cần rate limit nữa"
   answer: 0
   why: "Load balancer chỉ trả lời request tới instance nào; nó không hiểu token hay client. Xác thực và rate limit theo client là phần quản lý API của gateway, health check chỉ kiểm instance."
+  wrong:
+    - "L4 chỉ thấy IP và port, không đọc được header HTTP nên không biết API key hay token."
+    - "Health check kiểm instance phía sau còn sống không, chứ không đếm request của từng client."
+    - "Thêm instance chỉ tăng sức chịu tải. Client gọi quá hạn mức hay thiếu token vẫn lọt vào."
 ---
 
 ## Trả lời ngắn

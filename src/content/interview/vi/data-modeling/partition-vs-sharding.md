@@ -16,6 +16,10 @@ quiz:
     - "Có: sau khi partition, mỗi partition có một primary riêng"
   answer: 0
   why: "Mọi lệnh ghi vẫn đi qua một primary dù có bao nhiêu replica, và partition chỉ chia bảng trên cùng một server. Muốn scale ghi phải giảm ghi hoặc shard ra nhiều máy."
+  wrong:
+    - "Replica chỉ phát lại log từ primary và phục vụ đọc; mọi lệnh ghi vẫn đi qua một primary."
+    - "Partition chia bảng ngay trên cùng một server. Rải dữ liệu ra nhiều server là sharding."
+    - "Mọi partition vẫn thuộc một instance, chung CPU, đĩa và log ghi; không có primary riêng cho từng partition."
 ---
 
 ## Trả lời ngắn

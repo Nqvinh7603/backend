@@ -16,6 +16,10 @@ quiz:
     - "Vì idempotency chỉ áp dụng cho request HTTP, không cho tool"
   answer: 2
   why: "Gửi lại hội thoại là một lượt sinh mới nên id cũng mới; khoá phải là nghiệp vụ, ví dụ một đề xuất `PENDING` mỗi đơn. Tốt hơn nữa, tool chỉ tạo đề xuất, tiền chỉ đi khi khách xác nhận."
+  wrong:
+    - "`tool_call_id` chỉ là một chuỗi ngắn, đánh unique index bình thường. Vấn đề là giá trị của nó đổi sau mỗi lần sinh lại."
+    - "Provider trả id cho mọi tool call, có tham số hay không. Id có đó, chỉ là không ổn định giữa hai lần sinh."
+    - "Idempotency áp dụng cho mọi thao tác có tác dụng phụ, tool chuyển tiền càng cần. Chỉ là phải chọn đúng khoá."
 ---
 
 ## Trả lời ngắn

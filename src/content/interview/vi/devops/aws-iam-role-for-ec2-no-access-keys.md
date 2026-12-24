@@ -16,6 +16,10 @@ quiz:
     - "Gọi `aws configure` mỗi lần app khởi động"
   answer: 2
   why: "Default credentials provider chain của SDK tự lấy credentials tạm của role từ metadata service và tự làm mới. Key trong file hoặc base64 vẫn là key cố định, dễ lộ."
+  wrong:
+    - "Key trong repo là key tĩnh, ai đọc được repo cũng dùng được; đã có role thì không cần key nào."
+    - "Base64 ai cũng giải ngược được, không phải mã hoá; key vẫn là key tĩnh nằm trong code."
+    - "`aws configure` là lệnh của CLI, ghi key tĩnh ra file trên máy; SDK không cần nó khi instance đã có role."
 ---
 
 ## Trả lời ngắn

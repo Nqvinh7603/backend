@@ -16,6 +16,10 @@ quiz:
     - "A runtime-generated proxy controlling calls to the real bean"
   answer: 3
   why: "Spring AOP generates a proxy (JDK proxy or CGLIB) at runtime that hides itself and controls calls. With a decorator the caller composes it explicitly, as in Java I/O."
+  wrong:
+    - "Callers wrap nothing themselves: Spring quietly puts a proxy in front of the bean, unseen by calling code."
+    - "The service's interface stays the same; the proxy has the bean's type and only steps in before and after the call."
+    - "A fixed begin/commit skeleton is how `TransactionTemplate` works. `@Transactional` intercepts the call from outside through a proxy."
 ---
 
 ## Short answer

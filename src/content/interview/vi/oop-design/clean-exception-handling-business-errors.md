@@ -16,6 +16,10 @@ quiz:
     - "Lỗi compile vì method `@Transactional` không được ném checked"
   answer: 1
   why: "`@Transactional` mặc định chỉ rollback với unchecked exception và `Error`; checked exception vẫn commit. Đó là một lý do lỗi nghiệp vụ nên là unchecked."
+  wrong:
+    - "Mặc định Spring chỉ rollback với `RuntimeException` và `Error`; checked exception không nằm trong đó."
+    - "Spring không bọc exception của bạn: nó được ném nguyên ra ngoài sau khi commit. Muốn rollback phải khai `rollbackFor`."
+    - "Method `@Transactional` vẫn khai `throws` checked exception bình thường; compiler không cấm."
 ---
 
 ## Trả lời ngắn

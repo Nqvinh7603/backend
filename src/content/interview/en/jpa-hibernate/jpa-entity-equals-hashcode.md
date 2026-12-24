@@ -16,6 +16,10 @@ quiz:
     - "It throws `LazyInitializationException` while computing hashCode"
   answer: 1
   why: "A `HashSet` files the entity by its hashCode at insert time; a new id means a new hashCode, the lookup hits the wrong bucket, so `contains` is false. Fix: constant `hashCode`, `equals` on non-null id."
+  wrong:
+    - "`contains` does not start with `==`: it picks a bucket from the current hashCode, which has changed, so it looks in the wrong one."
+    - "A `HashSet` is a plain Java collection; Hibernate does not know the entity sits in it and rehashes nothing."
+    - "`hashCode` only reads the entity's own `id` field and touches no lazy association, so no exception is thrown."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Container mới không chạy được vì image đã đổi digest"
   answer: 2
   why: "Image là read-only; mỗi container có layer ghi riêng, nên sửa trong container không đổi image. Muốn thay đổi bền thì sửa Dockerfile và build lại."
+  wrong:
+    - "Image chỉ đọc; container ghi vào layer riêng của nó nên image không đổi."
+    - "Hai container không dùng chung layer ghi, dù container cũ còn chạy hay đã dừng."
+    - "Sửa file trong container không đụng tới image, nên digest giữ nguyên và container mới chạy bình thường."
 ---
 
 ## Trả lời ngắn

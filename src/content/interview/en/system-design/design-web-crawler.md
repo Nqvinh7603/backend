@@ -16,6 +16,10 @@ quiz:
     - "500 workers hammer one site: IP bans, maybe taking the site down"
   answer: 3
   why: "Without per-host queues every worker hits the same site. The frontier must split by host and allow one connection per host, a few seconds apart, following robots.txt."
+  wrong:
+    - "Two million URLs take a few hundred MB, and a frontier usually lives on disk. Not the main worry."
+    - "It can happen, but it only wastes storage and a content hash catches it. An IP ban is far worse."
+    - "With one domain the DNS lookup happens once and is cached, so DNS load is lower, not higher."
 ---
 
 ## Short answer

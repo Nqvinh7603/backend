@@ -16,6 +16,10 @@ quiz:
     - "Tạo exception: constructor gọi `fillInStackTrace()`"
   answer: 3
   why: "Khối `try` không ném thì gần như miễn phí; chi phí nằm ở lúc tạo exception (chụp stack trace) và lúc log. Lỗi nghiệp vụ tần suất cao có thể tắt stack trace."
+  wrong:
+    - "JVM chỉ tra bảng exception khi có lỗi ném ra; vào `try` không tốn thêm lệnh nào."
+    - "`throws` chỉ là thông tin cho compiler kiểm tra, không sinh ra lệnh nào lúc chạy."
+    - "`catch` rỗng là thói quen xấu vì nuốt lỗi, nhưng JIT vẫn tối ưu method như thường."
 ---
 
 ## Trả lời ngắn

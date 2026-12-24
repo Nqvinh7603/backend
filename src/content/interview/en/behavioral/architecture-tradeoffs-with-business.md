@@ -16,6 +16,10 @@ quiz:
     - "Agree, and have the team work overtime to keep full scope"
   answer: 0
   why: "Shipping earlier means trading something else, and the PM decides once the consequences are clear. Quietly cutting tests hides risk from the decision maker; a flat refusal offers no options."
+  wrong:
+    - "The interviewer hears you hiding risk: the PM thinks quality is intact while tests were cut."
+    - "It sounds like you put architecture above the business goal and give the PM nothing to choose from."
+    - "A month of overtime is not sustainable and breeds bugs. It also shows you avoiding the scope negotiation."
 ---
 
 ## Short answer

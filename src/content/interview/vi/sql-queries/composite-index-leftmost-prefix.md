@@ -16,6 +16,10 @@ quiz:
     - "Chỉ dùng được cột `a`; `b` và `c` phải lọc sau khi đọc bảng"
   answer: 1
   why: "Index sắp theo `a` rồi `b` rồi `c`; trong khoảng `b > 10` các entry không còn xếp theo `c`, nên `c` chỉ để lọc. Điều kiện khoảng không làm index vô dụng, nó chỉ chặn các cột phía sau."
+  wrong:
+    - "Sau điều kiện khoảng `b > 10`, các entry không còn xếp theo `c`, nên không seek tiếp theo `c` được."
+    - "Điều kiện khoảng vẫn dùng index. Nó chỉ làm các cột đứng sau không seek được nữa."
+    - "`b > 10` đứng ngay sau `a =` nên vẫn thu hẹp được khoảng quét. Và `c` được lọc ngay trong index, chưa cần đọc bảng."
 ---
 
 ## Trả lời ngắn

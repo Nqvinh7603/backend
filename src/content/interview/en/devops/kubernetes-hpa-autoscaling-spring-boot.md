@@ -17,6 +17,10 @@ quiz:
     - "4 pods, because the HPA only scales above 100% CPU"
   answer: 2
   why: "The HPA computes `ceil(pods × current / target)` = ceil(4 × 1.5) = 6. There's no fixed add-one or double rule unless you set `behavior` yourself."
+  wrong:
+    - "The HPA computes the needed count from the ratio directly; it does not step one pod at a time."
+    - "There is no doubling rule: 90/60 is a 1.5 ratio, so 4 pods become 6."
+    - "The HPA compares against the 60% target, not 100%. At 90% it is already over and must scale."
 ---
 
 ## Short answer

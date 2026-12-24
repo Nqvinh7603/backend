@@ -16,6 +16,10 @@ quiz:
     - "A compile error because data may be lost"
   answer: 2
   why: "`int * int` overflows and wraps before the assignment, with no exception. Cast before multiplying, `(long) a * b`, or use `Math.multiplyExact` when overflow is a bug."
+  wrong:
+    - "The target type does not change the arithmetic: `int * int` is an `int` that overflows before widening to `long`."
+    - "Integer arithmetic wraps around silently on overflow; to get an exception you need `Math.multiplyExact`."
+    - "Assigning an `int` to a `long` is widening and always legal; the compiler cannot see the overflow."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Add server threads so the model generates tokens faster"
   answer: 0
   why: "Output tokens are generated one after another, so latency grows with their count. Streaming only brings the first words earlier; total time stays the same."
+  wrong:
+    - "Streaming only delivers the first words sooner; the 400 tokens still take just as long to generate."
+    - "A retry has to generate the 400 tokens from scratch, so it only adds time and load."
+    - "Tokens are generated on the provider's side. Your server threads just wait, and more of them change nothing."
 ---
 
 ## Short answer

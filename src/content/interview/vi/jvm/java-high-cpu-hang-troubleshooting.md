@@ -16,6 +16,10 @@ quiz:
     - "Lấy thread dump, tìm thread có `nid` 12345 để xem stack của nó"
   answer: 3
   why: "Thread dump ghi TID của OS trong `nid`: JDK 21+ ghi thập phân (`nid=12345`), JDK 17 trở xuống ghi hex (`nid=0x3039`); lấy vài lần cách nhau để thấy vòng lặp nóng. Restart trước sẽ mất bằng chứng."
+  wrong:
+    - "Restart xoá mất stack của thread đang nóng, tức mất bằng chứng; lấy thread dump trước rồi mới restart."
+    - "Chưa có gì cho thấy GC là thủ phạm; phải xem thread nóng đang chạy gì rồi mới quyết định chỉnh gì."
+    - "Log `DEBUG` toàn bộ làm máy nặng thêm mà không chỉ ra dòng code đang quay; stack của thread thì chỉ ra ngay."
 ---
 
 ## Trả lời ngắn

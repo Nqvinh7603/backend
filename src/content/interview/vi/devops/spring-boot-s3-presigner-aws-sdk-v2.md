@@ -17,6 +17,10 @@ quiz:
     - "URL ký bằng credentials tạm của role nên chết khi session hết hạn"
   answer: 3
   why: "Chữ ký dùng credentials tạm (kèm session token) nên URL hết hiệu lực khi session hết, dù Expires dài hơn. Ký bằng role thì đặt hạn ngắn, vài phút."
+  wrong:
+    - "Presigned URL ký bằng SigV4 được hạn tối đa 7 ngày. Giới hạn ngắn hơn đến từ credentials dùng để ký."
+    - "Versioning chỉ giữ các phiên bản của object, không liên quan tới hạn của URL."
+    - "Sai region thì URL lỗi ngay từ lần gọi đầu, không chạy được 6 giờ rồi mới chết."
 ---
 
 ## Trả lời ngắn

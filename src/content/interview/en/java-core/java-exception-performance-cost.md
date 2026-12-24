@@ -16,6 +16,10 @@ quiz:
     - "Creating it: the constructor calls `fillInStackTrace()`"
   answer: 3
   why: "A `try` block that does not throw is almost free; the cost is in creating the exception (capturing the stack trace) and in logging it. Frequent business errors can disable the stack trace."
+  wrong:
+    - "The JVM consults the exception table only when something is thrown; entering `try` adds no instructions."
+    - "`throws` is only information for the compiler to check; it produces no code at runtime."
+    - "An empty `catch` is a bad habit because it hides errors, but the JIT still optimizes the method as usual."
 ---
 
 ## Short answer

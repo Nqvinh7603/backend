@@ -15,6 +15,10 @@ quiz:
     - "Video 10 phút quay toàn bộ buổi test"
   answer: 1
   why: "Dev cần đi lại đúng đường của tester: bước, dữ liệu, môi trường, và biết khác biệt giữa mong đợi và thực tế. Ảnh và log là bằng chứng. Thiếu các thứ đó là bug bị trả lại 'cannot reproduce'."
+  wrong:
+    - "Không có bước, dữ liệu hay môi trường, dev phải hỏi lại hoặc đoán. Chữ gấp không giúp tái hiện."
+    - "Ảnh chỉ cho thấy kết quả cuối, không cho biết đã làm gì, với dữ liệu nào để ra lỗi đó."
+    - "Dev phải xem cả 10 phút để tìm vài giây có lỗi, và vẫn không biết dữ liệu hay môi trường."
 ---
 
 ## Trả lời ngắn

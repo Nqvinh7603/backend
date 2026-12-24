@@ -16,6 +16,10 @@ quiz:
     - "Không cần gì: virtual thread tự giới hạn số lời gọi đồng thời"
   answer: 0
   why: "`Semaphore` giữ permit nên giới hạn đúng số người vào cùng lúc, kể cả với virtual thread. Latch chỉ chờ counter về 0 một lần, còn barrier bắt các thread chờ nhau chứ không giới hạn số lượng."
+  wrong:
+    - "Latch chỉ đếm xuống 0 một lần rồi mở hẳn. Nó không có permit để trả lại nên không giới hạn được ai."
+    - "Barrier chờ đủ 20 thread rồi thả cả nhóm. Ít hơn 20 request thì chờ mãi, còn nhóm sau vẫn có thể chồng lên nhóm trước."
+    - "Virtual thread rẻ nên tạo được hàng nghìn cái, tức là hàng nghìn lời gọi cùng lúc nếu không tự giới hạn."
 ---
 
 ## Trả lời ngắn

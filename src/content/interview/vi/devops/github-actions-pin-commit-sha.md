@@ -16,6 +16,10 @@ quiz:
     - "Không sao nếu repo của mình để private"
   answer: 0
   why: "Tag Git chỉ là con trỏ, chủ repo action (hoặc kẻ chiếm được nó) trỏ lại lúc nào cũng được. Sự cố tj-actions/changed-files tháng 3/2025 đúng như vậy: hơn 23.000 repo dùng action này và secret bị in ra log CI. Commit SHA thì không đổi được."
+  wrong:
+    - "Tag Git trỏ lại được là chuyện bình thường; mặc định GitHub không chặn việc đó."
+    - "Mỗi job tải action theo ref ngay lúc chạy, nên tag trỏ đâu thì chạy code đó."
+    - "Repo private vẫn tải action từ repo bị chiếm và chạy nó với secret của mình."
 ---
 
 ## Trả lời ngắn

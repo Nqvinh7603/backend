@@ -16,6 +16,10 @@ quiz:
     - "It only fails the first time a method of `A` is called"
   answer: 0
   why: "With constructors, each bean needs the other fully built first, so startup fails. Early references only break field/setter cycles, and since Boot 2.6 even those are forbidden by default."
+  wrong:
+    - "An early reference needs an already constructed object, so it only breaks field/setter cycles. Here neither bean can be built."
+    - "Constructor injection never leaves a `null` field: without the dependency, Spring stops instead of creating a half-built bean."
+    - "Singleton beans are created at startup, so the cycle shows up there, not at the first call."
 ---
 
 ## Short answer

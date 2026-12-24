@@ -16,6 +16,10 @@ quiz:
     - "Hàng đợi cứ phình ra tới khi hết heap: OutOfMemoryError"
   answer: 3
   why: "Không truyền capacity thì `LinkedBlockingQueue` giới hạn ở `Integer.MAX_VALUE`, nên `put` gần như không bao giờ phải chờ. Truyền capacity để `put` chặn producer lại (backpressure)."
+  wrong:
+    - "Không có ngưỡng 1000 nào. Không truyền capacity thì `put` gần như không bao giờ chặn producer."
+    - "Hàng đợi không biết consumer nhanh hay chậm, `put` cứ thế thêm vào. Kể cả queue có giới hạn bị đầy thì `put` cũng chờ chứ không ném."
+    - "Hàng đợi không tạo thread. Số consumer là do bạn khởi động bao nhiêu thì có bấy nhiêu."
 ---
 
 ## Trả lời ngắn

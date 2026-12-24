@@ -16,6 +16,10 @@ quiz:
     - "Mark the test as dev-machine only"
   answer: 1
   why: "Awaitility polls every 100 ms by default and passes as soon as the condition holds, so it's fast on a fast machine and waits long enough on a slow CI. A longer sleep only slows the suite and can still fail."
+  wrong:
+    - "Every run now costs 10 more seconds, and a CI slower than that still goes red."
+    - "Fine for unit-testing the logic, but then the topic, deserialization and listener config are no longer tested."
+    - "Taking the test out of CI removes the safety net; the bug shows up only after merge."
 ---
 
 ## Short answer

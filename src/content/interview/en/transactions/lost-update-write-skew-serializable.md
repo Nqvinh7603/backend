@@ -16,6 +16,10 @@ quiz:
     - "Deadlock: both sides wait for each other's locks"
   answer: 0
   why: "Each side updates a different row, so nothing is overwritten, yet together they leave 0 doctors; only SERIALIZABLE or explicitly locking the whole set prevents it. A lost update is two sides overwriting the same row."
+  wrong:
+    - "A lost update needs both sides writing the same row. Here each doctor edits their own row and both writes survive."
+    - "Both read committed data (2 doctors on call). Neither read the other's uncommitted change."
+    - "Neither side waits for the other and both commit fine. That is exactly why the invariant breaks."
 ---
 
 ## Short answer

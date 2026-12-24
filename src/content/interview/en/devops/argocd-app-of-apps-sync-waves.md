@@ -16,6 +16,10 @@ quiz:
     - "Put everything in one YAML file"
   answer: 1
   why: "Sync waves give Argo CD an order: a lower wave must be applied and healthy before the next starts. Migrations can also use a PreSync hook."
+  wrong:
+    - "A fixed 60-second wait is a guess: a slower Secret still fails, a faster one wastes a minute on every start."
+    - "It works, but the order then lives in someone's head instead of Git, and you lose auto-sync."
+    - "Argo CD does not order by file; merged or not, the Secret from External Secrets can still arrive after the Deployment."
 ---
 
 ## Short answer

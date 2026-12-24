@@ -16,6 +16,10 @@ quiz:
     - "No, because `REQUIRES_NEW` only works with JDK proxies"
   answer: 0
   why: "Both JDK proxies and CGLIB wrap from the outside; an internal call through `this` goes straight to the raw object. CGLIB is a subclass but delegates to the target, so it cannot catch self-invocation."
+  wrong:
+    - "CGLIB creates a subclass but still delegates to the raw object. Inside that object, `this` is not the proxy."
+    - "An interface only changes the proxy type. Either proxy wraps from outside, and a call through `this` does not pass through it."
+    - "Propagation does not depend on the proxy type. `REQUIRES_NEW` works with both, as long as the call goes through the proxy."
 ---
 
 ## Short answer

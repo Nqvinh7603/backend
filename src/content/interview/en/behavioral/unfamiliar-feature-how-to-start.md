@@ -16,6 +16,10 @@ quiz:
     - "Clarify what done means with acceptance criteria and confirm them"
   answer: 3
   why: "Clarify what done means before looking for technology, then do a timeboxed spike. Asking before trying anything and silently sitting on the work are the two extremes interviewers want you to avoid."
+  wrong:
+    - "Asking before any research of your own costs the senior time and shows you did not try to frame the problem."
+    - "Working in silence means nobody notices a wrong turn until the end reveals it missed the requirement."
+    - "Without knowing what done means you cannot tell which library fits. Picking by popularity solves before understanding."
 ---
 
 ## Short answer

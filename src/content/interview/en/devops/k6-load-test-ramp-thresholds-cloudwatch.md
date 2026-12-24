@@ -17,6 +17,10 @@ quiz:
     - "The S3 object count, because k6 stores its results in S3"
   answer: 1
   why: "T instances run on CPU credits; in standard mode, once they run out the CPU is capped at baseline (20% per vCPU on a t3.medium), so it slows at the same load. T3 defaults to unlimited: no throttling, but extra charges."
+  wrong:
+    - "The network is not always the first bottleneck. With steady load `NetworkIn` stays flat and cannot explain the 15-minute mark."
+    - "A JVM does not read more from disk just because it runs longer. The clue here is CPU stuck near the 20% baseline."
+    - "k6 does not store results in S3 by itself, and the S3 object count has no effect on API latency."
 ---
 
 ## Short answer

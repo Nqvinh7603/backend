@@ -3,7 +3,7 @@
 import { Check, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { loadQuizzes, optionOrder, type Quiz } from "@/features/interview/deck";
-import { QuizText } from "@/features/interview/quiz-text";
+import { QuizText, WrongReason } from "@/features/interview/quiz-text";
 import { questionCardId } from "@/features/progress/question-ids";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -68,8 +68,9 @@ export function ChallengeQuiz({ locale, today, result, onAnswer }: { locale: Loc
               >
                 {isLocked && isAnswer ? <Check className="size-3.5" /> : isPick ? <X className="size-3.5" /> : LETTERS[slot]}
               </span>
-              <span className="min-w-0 pt-0.5">
+              <span className="min-w-0 pt-0.5 wrap-anywhere">
                 <QuizText text={quiz.options[option]} />
+                {isLocked && <WrongReason quiz={quiz} option={option} />}
               </span>
             </button>
           );

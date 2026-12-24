@@ -16,6 +16,10 @@ quiz:
     - "Yes: run `drop_caches` regularly to free up RAM"
   answer: 0
   why: "Linux uses idle RAM as page cache and hands it back when processes need it, so a low `free` is normal. `available` is the real estimate of usable RAM; dropping caches only slows I/O."
+  wrong:
+    - "`available` at 11 GB means processes can still get about that much RAM; a low `free` column is normal."
+    - "The kernel reclaims page cache on its own as soon as a process needs more memory."
+    - "Dropping the cache only forces later file reads back to disk, which is slower; the kernel frees it when needed."
 ---
 
 ## Short answer

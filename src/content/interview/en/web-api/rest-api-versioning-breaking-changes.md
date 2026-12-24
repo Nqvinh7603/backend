@@ -17,6 +17,10 @@ quiz:
     - "Adding an optional `sort` query param that defaults to the old order"
   answer: 2
   why: "Renaming or removing a field breaks clients that read `total`. Adding fields, endpoints or optional params with the old default is backward compatible, since clients ignore what they do not know."
+  wrong:
+    - "Old clients ignore fields they do not know, so adding an optional field breaks nothing."
+    - "Old clients never call the new endpoint, and the endpoints they use stay exactly the same."
+    - "A client that sends no `sort` still gets the old order, so nothing changes for it."
 ---
 
 ## Short answer

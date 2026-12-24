@@ -16,6 +16,10 @@ quiz:
     - "Use `ArrayList<int>`: it grows itself and is as compact as an array"
   answer: 1
   why: "`ArrayList` holds only objects, so each `int` becomes a separate `Integer` on the heap plus a reference. Java generics do not accept primitives, so `ArrayList<int>` does not compile."
+  wrong:
+    - "The JVM does no such thing: an `ArrayList<Integer>` holds an array of references, each to its own `Integer` object."
+    - "Array index access is O(1), and `int[]` is even faster since data is contiguous with no unboxing."
+    - "Java generics do not accept primitive types, so `ArrayList<int>` does not compile."
 ---
 
 ## Short answer

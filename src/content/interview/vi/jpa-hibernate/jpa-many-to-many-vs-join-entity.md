@@ -16,6 +16,10 @@ quiz:
     - "Lưu ngày và điểm dạng JSON trong `Course`"
   answer: 1
   why: "`@ManyToMany` chỉ hợp khi bảng trung gian thuần hai foreign key, không có chỗ cho thuộc tính của liên kết. Có ngày, điểm thì tách thành entity trung gian."
+  wrong:
+    - "Ngày và điểm thuộc về từng cặp sinh viên và khoá học. Để trên `Student` thì mỗi sinh viên chỉ có một ngày, một điểm."
+    - "`@JoinTable` chỉ khai báo tên bảng và hai cột foreign key; không có cách map cột thêm vào field Java."
+    - "`Course` có nhiều sinh viên, nên JSON đó phải chứa cả danh sách: mất foreign key, khó query và khó sửa từng điểm."
 ---
 
 ## Trả lời ngắn

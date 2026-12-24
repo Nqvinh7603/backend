@@ -16,6 +16,10 @@ quiz:
     - "Delete the old local account and create a new one from Google"
   answer: 1
   why: "Identity is `(iss, sub)`, not email; merging by email opens account takeover through a weak IdP or email. Linking must be initiated by the user after proving they own the old account."
+  wrong:
+    - "Same email does not prove same person: the email on either side may be unverified, so merging opens account takeover."
+    - "Anyone can share the part before the @: `an@gmail.com` and `an@yahoo.com` are different people."
+    - "Deleting wipes the user's data and history, while nobody has proved the two accounts belong to the same person."
 ---
 
 ## Short answer

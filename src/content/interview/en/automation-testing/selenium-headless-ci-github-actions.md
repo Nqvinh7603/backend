@@ -16,6 +16,10 @@ quiz:
     - "The runner's CPU count"
   answer: 0
   why: "The default headless window is smaller than the screen the test was written on (old headless: 800x600), so a responsive page collapses the menu into a hamburger button. Set --window-size=1920,1080 to match the screen the test was written on."
+  wrong:
+    - "A wrong Java version usually breaks the build or startup; it does not make one menu disappear."
+    - "Time zone affects date and time tests; it does not decide whether a menu is shown."
+    - "Few CPUs make tests slow and prone to timeouts, but a collapsed menu comes from the page width."
 ---
 
 ## Short answer

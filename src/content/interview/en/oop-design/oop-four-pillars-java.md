@@ -16,6 +16,10 @@ quiz:
     - "Weak: anyone can set any balance; expose behavior like `deposit()`"
   answer: 3
   why: "Encapsulation means hiding state and exposing only behavior that keeps the rules, not a getter/setter per field. A public `setBalance` lets callers skip every check."
+  wrong:
+    - "`private` plus a public `setBalance()` lets anyone write the balance, barely different from a public field."
+    - "Going through methods helps only if they enforce rules; `setBalance()` accepts any value, even a negative one."
+    - "Encapsulation protects state from every outside caller, whether or not the class has subclasses."
 ---
 
 ## Short answer

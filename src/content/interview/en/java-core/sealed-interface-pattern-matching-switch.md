@@ -16,6 +16,10 @@ quiz:
     - "A compile error in every `switch` that does not handle `Pending`"
   answer: 3
   why: "Sealed gives the compiler a closed set of types, so an exhaustive `switch` needs no `default` and a missing case is a compile error. That is the main gain over if/else `instanceof`."
+  wrong:
+    - "It never reaches runtime: a pattern `switch` must be exhaustive, so a missing `Pending` already breaks the build."
+    - "The compiler never silently returns `null` for a missing case; it reports an error and makes you handle `Pending`."
+    - "A missing case in a pattern `switch` is an error, not a warning, so the build fails."
 ---
 
 ## Short answer

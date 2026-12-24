@@ -16,6 +16,10 @@ quiz:
     - "Prometheus tự bỏ nhãn đó"
   answer: 2
   why: "Mỗi tổ hợp giá trị nhãn là một time series riêng, giữ trong RAM. Nhãn không giới hạn giá trị (user_id, email, URL thật) nhân số series lên hàng triệu."
+  wrong:
+    - "Nén chỉ giảm dung lượng sample. Mỗi series vẫn cần chỗ trong index và trong RAM."
+    - "Mỗi series tốn bộ nhớ riêng; 2 triệu user nhân với các nhãn khác là hàng GB, không phải vài MB."
+    - "Prometheus giữ mọi nhãn nhận được. Muốn bỏ phải tự viết `metric_relabel_configs`."
 ---
 
 ## Trả lời ngắn

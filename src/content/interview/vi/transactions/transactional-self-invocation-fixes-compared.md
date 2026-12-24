@@ -16,6 +16,10 @@ quiz:
     - "Bật `exposeProxy` rồi gọi `AopContext.currentProxy()`"
   answer: 2
   why: "`TransactionTemplate` mở transaction đúng đoạn code cần, không phụ thuộc proxy. Đặt annotation lên cả method thì giữ connection suốt 5 giây chờ API; method private không qua proxy nên annotation vô tác dụng."
+  wrong:
+    - "Transaction sẽ bao cả 5 giây gọi API, giữ một connection suốt thời gian đó."
+    - "Gọi method trong cùng class không đi qua proxy, và method `private` cũng không proxy được, nên annotation bị bỏ qua."
+    - "Chạy được, nhưng không gọn: phải bật cấu hình, method ghi phải `public`, và code dính chặt vào Spring AOP."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Retry forever whenever the DB reports a deadlock"
   answer: 0
   why: "With id order both transfers lock the lower id first, so a circular wait is impossible. Locking the receiver first is still a role-based order, so A→B and B→A still lock in opposite order."
+  wrong:
+    - "Without locks the two transfers overwrite each other's updates, and `double` introduces rounding errors in money."
+    - "That is still an order by role: A→B locks B first, B→A locks A first, so they still wait on each other."
+    - "Retrying handles the aftermath; it does not avoid the deadlock, and under load the two can keep colliding."
 ---
 
 ## Short answer

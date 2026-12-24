@@ -16,6 +16,10 @@ quiz:
     - "Em làm module chuyển tiền từ thiết kế tới deploy, team lo phần nạp tiền"
   answer: 3
   why: "Câu trả lời mạnh nêu tên phần mình sở hữu, đi tới đâu (thiết kế, code, test, deploy) và tách rõ với phần của người khác. \"Team em làm\" không cho người phỏng vấn biết bạn làm gì."
+  wrong:
+    - "Tham gia mọi thứ nghĩa là không rõ phần nào là của bạn. Người phỏng vấn không biết hỏi sâu vào đâu."
+    - "Nghe thụ động: chỉ nhận task, không nói đã làm phần gì hay tự quyết được điều gì."
+    - "Câu này nói về quyết định của anh senior, không phải của bạn, nên vẫn chưa thấy bạn làm được gì."
 ---
 
 ## Trả lời ngắn

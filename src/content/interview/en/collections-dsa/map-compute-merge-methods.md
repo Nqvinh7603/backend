@@ -16,6 +16,10 @@ quiz:
     - "`putIfAbsent` always creates a list; `computeIfAbsent` only when the key is missing"
   answer: 3
   why: "The argument to `putIfAbsent` is evaluated before the call, so the list is always created; `computeIfAbsent` calls the function only when the key is missing. It also returns the current value, so a multimap fits in one line."
+  wrong:
+    - "They differ: `new ArrayList<>()` in `putIfAbsent` always runs, and the two return different values when the key is missing."
+    - "The reverse: when the key is missing, `putIfAbsent` returns `null` while `computeIfAbsent` returns the new list."
+    - "The `computeIfAbsent` lambda is called only when the key is missing; if it exists, nothing is created."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Hikari grows its connections to match the number of virtual threads"
   answer: 1
   why: "Virtual threads raise how many I/O-waiting tasks run at once; they do not make a single request faster or change the DB pool size. They are cheap, so create one per task instead of pooling."
+  wrong:
+    - "Virtual threads run the same code on the same CPUs at the same speed. They are only cheaper while waiting."
+    - "Pools exist to reuse expensive things, and virtual threads are cheap: create one per task. To limit, use a `Semaphore`."
+    - "Hikari stops at `maximumPoolSize`. Extra threads wait for a connection and time out if it takes too long."
 ---
 
 ## Short answer

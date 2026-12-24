@@ -16,6 +16,10 @@ quiz:
     - "Request vẫn tới controller nhưng các filter phía sau bị bỏ qua"
   answer: 0
   why: "Mỗi handler tự quyết có chuyển tiếp hay không; không gọi `doFilter` nghĩa là chặn. Container không báo lỗi, thường trả 200 body rỗng, nên bug này rất khó thấy."
+  wrong:
+    - "Spring không tự gọi tiếp: filter phải tự gọi `chain.doFilter`, không gọi thì chuỗi dừng ở đó."
+    - "Container không coi đó là lỗi; filter return bình thường thì response thường là 200 với body rỗng."
+    - "Controller nằm ở cuối chuỗi, sau mọi filter. Chuỗi dừng thì cả filter phía sau lẫn controller đều không chạy."
 ---
 
 ## Trả lời ngắn

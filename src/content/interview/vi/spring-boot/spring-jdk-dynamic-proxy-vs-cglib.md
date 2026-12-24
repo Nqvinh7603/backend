@@ -16,6 +16,10 @@ quiz:
     - "Không, vì `REQUIRES_NEW` chỉ chạy với JDK proxy"
   answer: 0
   why: "Cả JDK proxy lẫn CGLIB đều bọc từ bên ngoài; lời gọi nội bộ qua `this` đi thẳng vào object gốc. CGLIB là subclass nhưng vẫn chuyển lời gọi sang target nên không chặn được self-invocation."
+  wrong:
+    - "CGLIB tạo lớp con nhưng vẫn chuyển lời gọi sang object gốc. Bên trong object gốc, `this` không phải là proxy."
+    - "Có interface thì cũng chỉ đổi loại proxy. Proxy nào cũng bọc từ ngoài, lời gọi qua `this` không đi qua nó."
+    - "Propagation không phụ thuộc loại proxy. `REQUIRES_NEW` chạy với cả hai, miễn lời gọi đi qua proxy."
 ---
 
 ## Trả lời ngắn

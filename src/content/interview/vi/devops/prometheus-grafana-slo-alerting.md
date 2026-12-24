@@ -17,6 +17,10 @@ quiz:
     - "Cảnh báo theo SLO: tỉ lệ lỗi, độ trễ mà người dùng thấy"
   answer: 3
   why: "Cảnh báo phải theo triệu chứng người dùng thấy (lỗi, chậm) so với SLO. CPU cao mà khách không bị ảnh hưởng thì để trên dashboard, không gọi người dậy."
+  wrong:
+    - "Vẫn là cảnh báo theo tài nguyên: CPU 95% có thể vô hại, còn khách gặp lỗi lúc CPU thấp thì không ai được báo."
+    - "Sự cố thật ban đêm sẽ không ai biết tới sáng; cảnh báo sai thì sửa cảnh báo, không tắt nó."
+    - "Thêm cảnh báo tài nguyên chỉ thêm tiếng ồn cùng loại, vẫn không cho biết khách có bị ảnh hưởng không."
 ---
 
 ## Trả lời ngắn

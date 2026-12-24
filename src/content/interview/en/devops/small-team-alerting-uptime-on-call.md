@@ -17,6 +17,10 @@ quiz:
     - "Add more on-call people to share the 200 messages"
   answer: 0
   why: "Alerts that need no action teach the team to ignore them, and then real ones get missed (alert fatigue). Add a duration (5 minutes) or delete it. Muting the channel also hides real incidents."
+  wrong:
+    - "With the channel muted, real incidents pass in silence too."
+    - "CPU at 70% for a minute is not an incident; upgrading spends money to please a badly set alert."
+    - "The 200 noisy messages remain; more people just learn to ignore them."
 ---
 
 ## Short answer

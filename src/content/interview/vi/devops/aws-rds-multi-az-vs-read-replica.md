@@ -16,6 +16,10 @@ quiz:
     - "Tăng instance type của primary"
   answer: 1
   why: "Multi-AZ ghi đồng bộ sang standby ở AZ khác và tự failover bằng cách đổi DNS endpoint. Read replica đồng bộ không đồng thời nên có lag và không tự thay primary."
+  wrong:
+    - "Read replica đồng bộ không đồng thời nên có thể trễ, và muốn thay primary phải promote bằng tay."
+    - "Restore tay mất nhiều thời gian, không tự chuyển, và mất mọi dữ liệu ghi sau snapshot."
+    - "Máy to hơn vẫn là một máy: phần cứng hỏng thì không có gì để chuyển sang."
 ---
 
 ## Trả lời ngắn

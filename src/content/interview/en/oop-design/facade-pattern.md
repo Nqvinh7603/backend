@@ -16,6 +16,10 @@ quiz:
     - "A facade may only call one subsystem, so it must be split into three facades"
   answer: 2
   why: "A facade should only orchestrate calls. When business rules pile up there it becomes a god class that is hard to test; translating interfaces is the Adapter's job, not the Facade's."
+  wrong:
+    - "A facade should only coordinate calls. Rules piled into it are hard to test and cannot be reused by other flows."
+    - "Translating interfaces is the Adapter's job. A facade just gives several classes one simple entry point."
+    - "A facade exists to call several subsystems behind one entry point; calling three services is its job."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "One `@RepeatedTest(6)` that picks a pair by repetition number"
   answer: 0
   why: "`@CsvSource` turns each line into its own run and reports exactly which line failed. A `for` loop stops at the first bad pair without saying which; `@RepeatedTest` just repeats the same input."
+  wrong:
+    - "It works, but it is the same code six times: any change to the call has to be made in six places."
+    - "A `for` loop stops at the first failing pair, so later pairs never run and the report shows a single test."
+    - "`@RepeatedTest` is for repeating the same test; indexing data by repetition leaves the report silent on which pair failed."
 ---
 
 ## Short answer

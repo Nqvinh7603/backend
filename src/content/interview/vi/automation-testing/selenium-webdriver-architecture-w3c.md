@@ -16,6 +16,10 @@ quiz:
     - "Đọc file HTML đã tải về rồi tìm phần tử trong file đó"
   answer: 2
   why: "Client library biến mỗi lệnh thành một HTTP request JSON theo chuẩn W3C WebDriver, gửi tới driver (chromedriver, geckodriver). Driver dùng cơ chế tự động hoá riêng của trình duyệt để làm lệnh rồi trả kết quả."
+  wrong:
+    - "Đó là cách Selenium RC cũ làm. WebDriver gửi lệnh từ ngoài trình duyệt, qua HTTP tới driver."
+    - "Selenium không đụng tới chuột hay bàn phím của hệ điều hành. Driver ra lệnh thẳng cho trình duyệt."
+    - "Phần tử được tìm trong DOM đang sống của trình duyệt, gồm cả phần JavaScript vẽ thêm, không phải trong file HTML."
 ---
 
 ## Trả lời ngắn

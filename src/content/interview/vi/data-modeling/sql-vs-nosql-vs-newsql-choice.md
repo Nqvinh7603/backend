@@ -16,6 +16,10 @@ quiz:
     - "Thêm replica cho RDBMS, vì replica chia đều được lượng ghi"
   answer: 0
   why: "NewSQL dành cho đúng trường hợp vượt một node mà vẫn cần SQL và transaction, trả giá bằng độ trễ ghi do phải đồng thuận. NoSQL hợp truy vấn theo khoá, không cần transaction nhiều bản ghi."
+  wrong:
+    - "Key-value store thường bỏ transaction nhiều bản ghi để đổi lấy scale; nó hợp đọc ghi theo từng khoá."
+    - "Document store không JOIN như RDBMS; nó hợp dữ liệu gói trọn trong một document, đọc ghi theo khoá."
+    - "Replica chỉ chia tải đọc. Mọi lệnh ghi vẫn đi qua một primary rồi mới được chép sang."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Gọi qua `this` không đi qua proxy nên `@Async` bị bỏ qua"
   answer: 3
   why: "`@Async` chạy nhờ proxy bao quanh bean; gọi `this.method()` trong cùng class đi thẳng vào object gốc. Method `void` vẫn chạy async được, chỉ là người gọi không thấy lỗi của nó."
+  wrong:
+    - "`@Transactional` là chuyện transaction DB, không liên quan tới việc method chạy trên thread nào."
+    - "Method `void` vẫn chạy async được. Kiểu trả về chỉ quyết định người gọi có lấy được kết quả và lỗi hay không."
+    - "Executor chỉ có một thread thì task xếp hàng, còn người gọi vẫn được trả về ngay chứ không phải chờ."
 ---
 
 ## Trả lời ngắn

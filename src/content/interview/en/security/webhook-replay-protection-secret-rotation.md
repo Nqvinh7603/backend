@@ -16,6 +16,10 @@ quiz:
     - "Switching from HMAC to an RSA digital signature"
   answer: 2
   why: "A signature only prevents tampering: a captured request stays valid as is, with RSA or HMAC alike. A signed timestamp blocks old requests, a nonce blocks resends within the window, and idempotency by event id covers the rest."
+  wrong:
+    - "HMAC depends only on the secret and the content: an identical resend still matches, and nothing counts uses."
+    - "TLS only prevents replay inside one connection. Whoever has the request opens a new connection and sends it again."
+    - "RSA only changes verification to a public key. A captured request resent as is still carries a correct signature."
 ---
 
 ## Short answer

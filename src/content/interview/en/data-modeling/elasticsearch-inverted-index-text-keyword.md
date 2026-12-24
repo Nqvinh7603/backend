@@ -16,6 +16,10 @@ quiz:
     - "Either one; `term` on `text` gives the same result"
   answer: 0
   why: "`keyword` stores the exact string, so `term` matches and aggregations work. `text` is analyzed (e.g. into `paid`), so a `term` for `PAID` may find nothing."
+  wrong:
+    - "The analyzer splits and lowercases text, which suits full-text search. Exact matching needs the string kept as is."
+    - "`keyword` goes into the inverted index too, as one whole term instead of being split into words."
+    - "`text` stores analyzed terms such as `paid`, so `term` with `PAID` finds nothing; aggregating on `text` is also off by default."
 ---
 
 ## Short answer

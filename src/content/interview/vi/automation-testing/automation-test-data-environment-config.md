@@ -15,6 +15,10 @@ quiz:
     - "Xếp thứ tự để test đăng ký luôn chạy đầu tiên"
   answer: 1
   why: "Dữ liệu dùng chung là nguồn flaky lớn khi chạy song song. Mỗi test tự tạo dữ liệu (qua API, email có UUID) thì không giẫm nhau và chạy lẻ được. Xoá DB hay xếp thứ tự chỉ che vấn đề và không chạy song song được."
+  wrong:
+    - "Chạy lại chỉ che triệu chứng: hai test vẫn có thể đăng ký trùng email ở lần chạy sau."
+    - "Xoá DB trước suite không ngăn hai test trong cùng lần chạy dùng chung một email."
+    - "Chạy song song thì không có thứ tự cố định, và các test khác dùng cùng email vẫn giẫm nhau."
 ---
 
 ## Trả lời ngắn

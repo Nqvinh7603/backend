@@ -16,6 +16,10 @@ quiz:
     - "Just a warning; the JVM wraps it into a `RuntimeException`"
   answer: 0
   why: "The compiler forces checked exceptions to be caught or declared with `throws`. `IOException` extends `Exception`, not `RuntimeException`, so it cannot be ignored."
+  wrong:
+    - "The compiler does not care whether the file exists; a call that may throw a checked exception must be handled."
+    - "`IOException` extends `Exception` directly; `UncheckedIOException` is the `RuntimeException` version."
+    - "This is a compile error, not a warning, and the JVM never wraps exceptions by itself."
 ---
 
 ## Short answer

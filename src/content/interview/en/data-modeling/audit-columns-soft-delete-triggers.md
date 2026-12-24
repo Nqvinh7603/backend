@@ -16,6 +16,10 @@ quiz:
     - "The old row is hard-deleted automatically on a duplicate email insert"
   answer: 0
   why: "A soft-deleted row is still in the table, so it still holds the unique value. The DB has no idea what `deleted_at` means; use a conditional unique (partial index) over non-deleted rows only."
+  wrong:
+    - "To the DB, `deleted_at` is just another column; the unique index still counts every row in the table."
+    - "The ORM only adds a filter to the queries it generates. The DB checks the constraint, and the ORM has no say there."
+    - "The DB deletes nothing on a duplicate insert: it rejects the insert with a unique error."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Remove the DB from state with `state rm`, then apply"
   answer: 2
   why: "Terraform sees the new address as a different resource, so it plans to delete the old DB. `moved` says it's the same resource at a new address; the plan only shows a move. `prevent_destroy` just fails the plan; `state rm` makes the module create a new DB."
+  wrong:
+    - "`-refresh-only` only updates state to match real infrastructure; the old and new addresses are still two resources."
+    - "`prevent_destroy` only makes the plan fail and stop; Terraform still sees a destroy and a create."
+    - "Removing it from state saves the old DB from deletion, but the module still creates a second, empty DB."
 ---
 
 ## Short answer

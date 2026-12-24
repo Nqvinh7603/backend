@@ -16,6 +16,10 @@ quiz:
     - "Không có transaction: gọi qua `this` bỏ qua proxy, dữ liệu ghi dở"
   answer: 3
   why: "`@Transactional` chạy qua proxy; self-invocation đi thẳng vào object nên không có transaction nào được mở. Spring không báo lỗi gì, nên cần test ép lỗi giữa chừng và kiểm rollback."
+  wrong:
+    - "Annotation chỉ có tác dụng khi lời gọi đi qua proxy của Spring; gọi qua `this` thì nó bị bỏ qua."
+    - "Spring không phát hiện self-invocation: ứng dụng khởi động bình thường và chạy không có transaction."
+    - "Không có transaction nào được mở, nên chẳng có gì để rollback; các dòng đã ghi vẫn nằm lại."
 ---
 
 ## Trả lời ngắn

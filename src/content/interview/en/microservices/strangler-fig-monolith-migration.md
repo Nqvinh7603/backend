@@ -17,6 +17,10 @@ quiz:
     - "Share the old DB forever so nothing needs syncing"
   answer: 2
   why: "Data is the hardest part to roll back, so it moves last in verified steps: CDC, shadow reads, switch reads, then switch writes. Dual writes in code drift apart when one side fails."
+  wrong:
+    - "Data is the hardest part to roll back. Splitting the DB before the new service has taken real traffic is the riskiest first step."
+    - "The two writes share no transaction: one failing leaves the DBs diverged unnoticed. CDC reads the log, so it misses nothing."
+    - "Sharing the DB forever keeps the new service tied to the monolith's schema, with no independent deploy or scaling."
 ---
 
 ## Short answer

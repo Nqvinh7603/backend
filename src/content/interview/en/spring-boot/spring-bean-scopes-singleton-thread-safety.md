@@ -16,6 +16,10 @@ quiz:
     - "Startup fails because singleton beans may not have fields"
   answer: 1
   why: "A singleton is one instance shared by every thread, and Spring adds no locking. Request state belongs in parameters or local variables."
+  wrong:
+    - "One instance per request needs the `request` scope. The default is singleton: one object for all requests."
+    - "Spring adds no `synchronized` or lock to a bean. Threads run at the same time on the same object."
+    - "A singleton can have fields, such as injected dependencies. Only fields that change per request are dangerous."
 ---
 
 ## Short answer

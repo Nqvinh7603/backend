@@ -16,6 +16,10 @@ quiz:
     - "Không join được, phải tạo index trên cột join trước"
   answer: 0
   why: "Hash join hợp join lớn bằng `=`: mỗi bên chỉ đọc một lần. Nested loop chỉ hợp khi bên ngoài ít dòng và bên trong có index; merge join lại cần đầu vào đã sắp."
+  wrong:
+    - "Không có index thì mỗi dòng ngoài phải quét cả bảng trong: hàng triệu nhân hàng triệu lần so, nên planner tránh."
+    - "Merge join cần cả hai đầu vào đã sắp theo cột join. Không có index thì phải sort cả hai bảng trước."
+    - "Join không cần index mới chạy được. Hash join chỉ cần đọc mỗi bảng một lần."
 ---
 
 ## Trả lời ngắn

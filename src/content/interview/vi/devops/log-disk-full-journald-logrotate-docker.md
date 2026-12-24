@@ -17,6 +17,10 @@ quiz:
     - "`df` đọc từ cache, chờ vài phút là tự đúng"
   answer: 1
   why: "Xoá chỉ gỡ tên file; process còn giữ file mở thì dữ liệu vẫn chiếm đĩa. Xem bằng `lsof +L1`, rồi truncate hoặc restart process. Linux không có thùng rác ở tầng này."
+  wrong:
+    - "`df` hỏi filesystem mỗi lần chạy nên số luôn mới; reboot có tác dụng chỉ vì nó giết process đang giữ file."
+    - "`rm` trên Linux không có thùng rác; nó gỡ tên file ngay."
+    - "`df` không đọc cache; chờ bao lâu số cũng không đổi chừng nào process còn giữ file mở."
 ---
 
 ## Trả lời ngắn

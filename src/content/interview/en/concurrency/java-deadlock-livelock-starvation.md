@@ -16,6 +16,10 @@ quiz:
     - "Switch to fair locks so long waiters get priority"
   answer: 2
   why: "A fixed lock order breaks the circular-wait condition, so the deadlock cannot happen. Fair locks only prevent starvation; the two threads still hold one lock each and wait forever."
+  wrong:
+    - "`volatile` only makes reads and writes of a field visible across threads. It does not change how monitors are acquired."
+    - "The two stuck threads still hold `A` and `B`. New threads needing those locks just wait as well."
+    - "Fairness only decides who in the queue gets a lock first. Here no lock is ever released to hand out."
 ---
 
 ## Short answer

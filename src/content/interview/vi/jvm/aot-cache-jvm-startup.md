@@ -16,6 +16,10 @@ quiz:
     - "JVM ghi lỗi ở log `aot` rồi chạy tiếp không có cache"
   answer: 3
   why: "Cache chỉ hợp lệ với cùng JDK build và cùng classpath (chỉ jar). Lệch thì mặc định (`AOTMode=auto`) JVM bỏ cache và chạy bình thường, nên dễ không ai thấy. Muốn lỗi to thì dùng `-XX:AOTMode=on`."
+  wrong:
+    - "Lúc chạy production JVM chỉ đọc cache, không sửa hay ghi lại; phải huấn luyện lại với đúng classpath."
+    - "Dừng ngay là hành vi của `-XX:AOTMode=on`; mặc định là `auto`, lệch thì JVM vẫn chạy tiếp."
+    - "Cache không khớp thì bị bỏ hẳn, nên class chỉ được nạp một lần theo cách thường."
 ---
 
 ## Trả lời ngắn

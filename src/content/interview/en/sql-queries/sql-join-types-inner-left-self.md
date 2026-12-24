@@ -16,6 +16,10 @@ quiz:
     - "Both drop them; you need `UNION` to keep them"
   answer: 1
   why: "`INNER JOIN` keeps only pairs that match in both tables; `LEFT JOIN` keeps every left row and fills unmatched right columns with NULL. `UNION` appends rows; it is not how you keep unmatched rows."
+  wrong:
+    - "`INNER JOIN` keeps only pairs that match in both tables, so the 3 customers without orders disappear."
+    - "Reversed: `INNER` is the one that drops unmatched rows, while `LEFT` keeps every row of the left table."
+    - "`LEFT JOIN` already keeps unmatched left rows; no `UNION` is needed."
 ---
 
 ## Short answer

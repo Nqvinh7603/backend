@@ -16,6 +16,10 @@ quiz:
     - "Unlimited; the connection is idle while waiting on HTTP"
   answer: 1
   why: "Throughput ≈ connections / hold time = 10 / 1 s. During the HTTP call the transaction still holds the connection, so fast SQL or virtual threads do not help; move the I/O outside the transaction."
+  wrong:
+    - "Fast SQL does not help: each request still occupies a connection for a full second, and there are only 10."
+    - "Virtual threads free up threads, not connections. It is still 10 connections, each held for 1 second."
+    - "The connection runs no SQL but is still held by the open transaction, not back in the pool for other requests."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "`git push --force` lên `main` để đồng bộ hai nhánh"
   answer: 2
   why: "Rebase đổi hash nên phải force push; `--force-with-lease` từ chối nếu remote có commit bạn chưa thấy, tránh xoá việc của người khác. `--force` trơn ghi đè bất kể, còn `pull` merge lại kéo bản commit cũ về thành trùng lặp."
+  wrong:
+    - "Push lên được, nhưng `--force` ghi đè cả commit trên remote mà bạn chưa thấy, ví dụ của đồng đội vừa đẩy lên."
+    - "`pull` merge các commit cũ trước rebase vào lại, nên mỗi thay đổi xuất hiện hai lần trong lịch sử."
+    - "`main` là nhánh chung, force push lên đó xoá commit của cả team; thứ cần đẩy là nhánh feature."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Ném `IllegalStateException` vì thiếu terminal operation"
   answer: 2
   why: "Intermediate operation như `map` là lazy: chỉ được ghi nhận, chưa chạy. Phải có terminal operation (`toList`, `forEach`...) thì phần tử mới chạy qua pipeline."
+  wrong:
+    - "`map` chỉ ghi nhận bước xử lý vào pipeline; chưa có phần tử nào đi qua lambda."
+    - "Pipeline không chạy dở chừng: chưa có terminal operation thì không phần tử nào được xử lý."
+    - "Stream chưa có terminal operation vẫn hợp lệ. `IllegalStateException` là lỗi khi dùng lại một stream đã dùng."
 ---
 
 ## Trả lời ngắn

@@ -15,6 +15,10 @@ quiz:
     - "Order tests so the sign-up test always runs first"
   answer: 1
   why: "Shared data is a major source of flakiness in parallel runs. When each test creates its own data (via API, emails with a UUID), tests don't collide and can run alone. Wiping the DB or ordering tests only hides the problem and blocks parallel runs."
+  wrong:
+    - "Rerunning only hides the symptom: two tests can still sign up with the same email on the next run."
+    - "Wiping the DB before the suite does not stop two tests in the same run from using the same email."
+    - "Parallel runs have no fixed order, and other tests using the same email still collide."
 ---
 
 ## Short answer

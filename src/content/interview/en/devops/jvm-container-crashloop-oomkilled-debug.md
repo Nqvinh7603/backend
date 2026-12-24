@@ -17,6 +17,10 @@ quiz:
     - "The Java heap filled up, so the JVM exited by itself with code 137"
   answer: 2
   why: "OOMKilled means the kernel/cgroup killed it from outside when RSS (heap plus off-heap) exceeded the limit, so the JVM never throws `OutOfMemoryError`. A liveness failure sends SIGTERM first, gives 143 on a clean exit, and is not labeled OOMKilled."
+  wrong:
+    - "`OutOfMemoryError` appears only when the heap fills. A kernel SIGKILL ends the JVM at once, with no chance to print."
+    - "A liveness failure is not reported as OOMKilled; the kubelet sends SIGTERM first, and a clean stop exits with 143."
+    - "A full heap makes the JVM throw `OutOfMemoryError`, with a log. Exit 137 means an outside SIGKILL, not a self exit."
 ---
 
 ## Short answer

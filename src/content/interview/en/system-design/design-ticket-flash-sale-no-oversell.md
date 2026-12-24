@@ -17,6 +17,10 @@ quiz:
     - "Put a TTL on the stock key so drift fixes itself"
   answer: 1
   why: "Redis is a fast gate; it can lose writes on failover or drift from the DB. The source of truth is still the conditional UPDATE in the DB. `@Transactional` does not cover Redis."
+  wrong:
+    - "Atomic only means Redis counts correctly. A failover can lose recent writes, and the counter can drift from the DB."
+    - "`@Transactional` manages the DB transaction only. The Redis command is not part of it, and a rollback does not undo `DECR`."
+    - "A TTL only deletes the key on expiry; it does not reconcile with the DB. Once the key is gone, so is the stock counter."
 ---
 
 ## Short answer

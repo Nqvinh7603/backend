@@ -16,6 +16,10 @@ quiz:
     - "Gửi dev file script để tự chạy trên laptop"
   answer: 2
   why: "Rundeck biến thao tác thành job có nút bấm: người dùng chọn tham số và chạy, không cần SSH. ACL giới hạn ai chạy job nào; mỗi lần chạy lưu người, giờ, tham số và output."
+  wrong:
+    - "Sudo vẫn cần SSH vào server, và cho dev làm mọi thứ chứ không riêng restart."
+    - "Restart mỗi giờ gây gián đoạn vô cớ, còn lúc cần restart ngay thì vẫn phải nhờ DevOps."
+    - "Script chạy từ laptop vẫn cần SSH tới server, và không có nơi chung ghi lại ai chạy lúc nào."
 ---
 
 ## Trả lời ngắn

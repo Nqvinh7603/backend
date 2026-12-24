@@ -16,6 +16,10 @@ quiz:
     - "Không, vì `PESSIMISTIC_WRITE` chỉ khoá trong bộ nhớ Hibernate"
   answer: 2
   why: "`FOR UPDATE` không chặn đọc snapshot qua MVCC, nên đường B vẫn đọc giá trị cũ rồi ghi đè. Mọi đường code tranh chấp đều phải đọc có khoá; `PESSIMISTIC_WRITE` là khoá thật ở database, không phải trong bộ nhớ."
+  wrong:
+    - "`FOR UPDATE` chỉ chặn lệnh ghi và các câu đọc có khoá khác. SELECT thường vẫn đọc qua MVCC."
+    - "Hibernate chỉ khoá khi được yêu cầu lock mode. `findById` thường sinh SELECT không khoá."
+    - "Kết luận đúng nhưng lý do sai: `PESSIMISTIC_WRITE` sinh `SELECT ... FOR UPDATE`, là khoá dòng thật ở database."
 ---
 
 ## Trả lời ngắn

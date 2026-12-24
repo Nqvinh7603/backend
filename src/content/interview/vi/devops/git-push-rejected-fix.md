@@ -17,6 +17,10 @@ quiz:
     - "`git pull --rebase`, chạy lại test, rồi push lại"
   answer: 3
   why: "Non-fast-forward nghĩa là remote đã có commit bạn chưa có; lấy về bằng `pull --rebase`, test lại rồi push. Force push lên nhánh chung xoá mất commit của người khác."
+  wrong:
+    - "Remote đang có commit mới của người khác chứ không phải lịch sử cũ. Force push sẽ xoá các commit đó."
+    - "Tốn công và dễ chép đè lên thay đổi của người khác. `git pull --rebase` làm việc đó trong một lệnh."
+    - "Code của bạn nằm ở một nhánh khác, nhánh chung vẫn chưa có. Sớm muộn vẫn phải tích hợp."
 ---
 
 ## Trả lời ngắn

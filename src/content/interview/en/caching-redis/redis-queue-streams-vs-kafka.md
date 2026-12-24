@@ -16,6 +16,10 @@ quiz:
     - "It stays on the list, since pop only marks it read"
   answer: 2
   why: "Pop removes the element at once and a List has no ack. To be safe, `BLMOVE` it to a processing list with a reaper, or use Streams with a PEL and `XACK`; the PEL belongs to Streams, not Lists."
+  wrong:
+    - "A List has no ack and no redelivery timeout. Once popped, Redis no longer holds the job."
+    - "The PEL and `XAUTOCLAIM` belong to Streams with consumer groups. A List has no pending list."
+    - "`LPOP` takes the element out and removes it from the list; there is no read flag."
 ---
 
 ## Short answer

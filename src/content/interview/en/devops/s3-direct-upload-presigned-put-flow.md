@@ -17,6 +17,10 @@ quiz:
     - "Save the file metadata after the upload finishes"
   answer: 2
   why: "The point of a presigned URL is that the client PUTs straight to S3. The backend only authenticates, picks the key, signs and saves metadata; the file never passes through the server."
+  wrong:
+    - "The backend does this: it must know who is uploading and pick the key itself, not let the client choose the path."
+    - "The backend does this: only it holds the AWS credentials needed to sign the URL."
+    - "The backend does this: S3 only holds the file, while who owns it and where it is used live in the DB."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`DROP TABLE`, thuộc DDL"
   answer: 0
   why: "`TRUNCATE` xoá sạch dữ liệu mà giữ bảng, nhanh vì không xoá từng dòng, và được xếp vào DDL. `DELETE` là DML, xoá từng dòng nên chậm; `DROP` xoá luôn cả bảng."
+  wrong:
+    - "Chọn đúng lệnh, nhưng `TRUNCATE` được xếp vào DDL: nó giải phóng cả vùng dữ liệu chứ không xử lý từng dòng."
+    - "`DELETE` là DML, và nó xoá từng dòng nên chậm trên bảng log lớn."
+    - "`DROP TABLE` xoá luôn cả cấu trúc bảng, trong khi đề yêu cầu giữ lại."
 ---
 
 ## Trả lời ngắn

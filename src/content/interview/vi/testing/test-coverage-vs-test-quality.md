@@ -17,6 +17,10 @@ quiz:
     - "Cả hai đều cao vì mọi dòng và nhánh đã được chạy"
   answer: 2
   why: "Coverage chỉ đếm dòng được chạy nên vẫn cao. Mutation testing sửa code rồi xem test có fail không; không có assert thì không mutant nào bị giết."
+  wrong:
+    - "Coverage không cần assert: dòng nào được chạy là được tính, nên coverage vẫn cao."
+    - "Ngược lại: mọi nhánh đã chạy nên coverage cao, còn không có assert thì không mutant nào bị giết."
+    - "Chạy qua dòng chưa phải là kiểm kết quả. Mutant đổi code mà không test nào đỏ, nên mutation score thấp."
 ---
 
 ## Trả lời ngắn

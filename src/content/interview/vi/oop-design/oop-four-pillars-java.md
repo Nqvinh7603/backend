@@ -16,6 +16,10 @@ quiz:
     - "Đóng gói yếu: ai cũng set số dư tuỳ ý, nên lộ hành vi như `deposit()`"
   answer: 3
   why: "Đóng gói là giấu state và chỉ lộ hành vi giữ được quy tắc, không phải getter/setter cho mọi field. `setBalance` public cho phép bỏ qua mọi kiểm tra."
+  wrong:
+    - "`private` mà kèm `setBalance()` public thì ai cũng ghi được số dư, chẳng khác field public là mấy."
+    - "Đi qua method chỉ có ích khi method giữ quy tắc; `setBalance()` nhận mọi giá trị, kể cả số âm."
+    - "Đóng gói bảo vệ state khỏi mọi code gọi bên ngoài, không liên quan tới việc class có lớp con hay không."
 ---
 
 ## Trả lời ngắn

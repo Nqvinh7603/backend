@@ -16,6 +16,10 @@ quiz:
     - "Compile error since `T` is erased; pass in a `Supplier<T>`"
   answer: 3
   why: "Type erasure removes type arguments after checking, so at runtime there is no `T` to instantiate. When you need the type at runtime, pass in a `Supplier<T>` or `Class<T>`."
+  wrong:
+    - "After compilation `T` is erased, so the JVM no longer knows which class to instantiate."
+    - "The compiler rejects `new T()` even when every type used as `T` has a no-arg constructor."
+    - "The code never gets past compilation, so there is no runtime at which to throw `ClassCastException`."
 ---
 
 ## Short answer

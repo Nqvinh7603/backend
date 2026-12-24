@@ -17,6 +17,10 @@ quiz:
     - "Số object trong S3, vì k6 lưu kết quả lên S3"
   answer: 1
   why: "Máy T chạy bằng CPU credit; ở chế độ standard, hết credit thì CPU bị giới hạn ở mức nền (t3.medium: 20% mỗi vCPU) nên chậm dù tải như cũ. T3 mặc định là unlimited: không bị bóp nhưng tính thêm tiền."
+  wrong:
+    - "Mạng không phải lúc nào cũng nghẽn trước. Tải không đổi thì `NetworkIn` cũng không đổi, không giải thích được mốc 15 phút."
+    - "JVM chạy lâu không tự đọc đĩa nhiều hơn. Dấu hiệu ở đây là CPU kẹt quanh mức nền 20%."
+    - "k6 không tự ghi kết quả lên S3, và số object trong S3 không ảnh hưởng tới latency của API."
 ---
 
 ## Trả lời ngắn

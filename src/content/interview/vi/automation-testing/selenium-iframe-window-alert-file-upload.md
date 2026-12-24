@@ -15,6 +15,10 @@ quiz:
     - "Trình duyệt trên Grid luôn chặn upload"
   answer: 1
   why: "sendKeys(đường dẫn) gửi đường dẫn tới trình duyệt. Trên Grid, trình duyệt chạy ở máy khác nên không thấy file. setFileDetector(new LocalFileDetector()) làm client gửi nội dung file lên node trước."
+  wrong:
+    - "Grid chỉ chuyển lệnh WebDriver tới node, `sendKeys` vào `input type=file` vẫn chạy. Vấn đề là file nằm ở máy khác."
+    - "`Robot` điều khiển bàn phím của máy chạy test, không với tới hộp thoại trên node. `sendKeys` đường dẫn là đủ."
+    - "Trình duyệt trên node vẫn upload bình thường khi file có ở máy đó."
 ---
 
 ## Trả lời ngắn

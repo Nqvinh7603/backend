@@ -16,6 +16,10 @@ quiz:
     - "About 5 QPS"
   answer: 2
   why: "A day is about 86,400 ≈ 10⁵ seconds, so 5 × 10⁶ / 10⁵ ≈ 50, about 58 QPS more precisely. Getting 500 or 5,000 means dividing by the wrong number of seconds per day."
+  wrong:
+    - "5,000 QPS is about 430 million requests a day, over 80 times the given figure."
+    - "500 QPS is about 43 million requests a day, off by nearly an order of magnitude."
+    - "5 QPS gives only about 430 thousand requests a day, more than 10 times too few."
 ---
 
 ## Short answer

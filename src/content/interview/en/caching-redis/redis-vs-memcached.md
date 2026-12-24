@@ -16,6 +16,10 @@ quiz:
     - "Poor fit, since Memcached is slower than Redis under every load"
   answer: 2
   why: "Memcached is a plain string key–value cache with no persistence, no replication and no sorted set for a leaderboard. Multi-threading is a real advantage, but only matters for a pure cache."
+  wrong:
+    - "Memcached has no sorted sets. It only stores strings by key."
+    - "Memcached has no persistence and no built-in replication. A restart loses all data."
+    - "Memcached is multi-threaded and is not slow for plain string caching. It is ruled out by missing features, not speed."
 ---
 
 ## Short answer

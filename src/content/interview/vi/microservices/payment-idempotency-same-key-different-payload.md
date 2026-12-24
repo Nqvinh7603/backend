@@ -16,6 +16,10 @@ quiz:
     - "400 vì không được reuse key trong 24 giờ"
   answer: 1
   why: "Idempotency key là hợp đồng cho một ý định. Cùng key + hash payload khác = lỗi client; không được áp dụng body mới lên giao dịch cũ. Trả kết quả lần 1 chỉ khi payload khớp."
+  wrong:
+    - "Key gắn với một ý định thanh toán. Charge thêm dưới cùng key là đúng kiểu trừ tiền hai lần mà key sinh ra để chặn."
+    - "Client tưởng đã charge 200k trong khi thực tế là 100k. Lỗi của client bị che đi thay vì lộ ra."
+    - "Dùng lại key với cùng payload là retry hợp lệ và được trả kết quả cũ. Lỗi ở đây là payload khác, không phải việc dùng lại."
 ---
 
 ## Trả lời ngắn

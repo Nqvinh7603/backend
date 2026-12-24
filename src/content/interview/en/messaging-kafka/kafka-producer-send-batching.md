@@ -16,6 +16,10 @@ quiz:
     - "The sender thread runs on the calling thread, so it blocks too"
   answer: 0
   why: "`send()` is asynchronous but still blocks up to `max.block.ms` (default 60 seconds) when metadata is missing or the buffer is full. `linger.ms` is only a few ms of batching, and the sender thread runs in the background."
+  wrong:
+    - "`send()` is asynchronous: it puts the record in the buffer and returns a `Future`. Waiting for the ACK only happens if you call `get()`."
+    - "`linger.ms` is a few milliseconds of batching wait, and it runs on the background thread, so it never blocks the caller."
+    - "The sender is a separate background thread. The caller blocks on fetching metadata, before the record reaches the buffer."
 ---
 
 ## Short answer

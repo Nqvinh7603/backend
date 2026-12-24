@@ -17,6 +17,10 @@ quiz:
     - "Tách `brand` thành cột thật (hoặc generated column) có index"
   answer: 3
   why: "Trường vào `WHERE`, JOIN hay sort nên là cột có index và constraint. Thêm cột ngày nay không còn đắt; `json` còn chậm hơn `jsonb`, và DB không tự index key trong JSON."
+  wrong:
+    - "Thêm cột ngày nay thường rất rẻ, còn lọc và sort trên key trong JSON không có index thì đắt ở mỗi request."
+    - "`json` lưu nguyên văn bản và phải parse lại mỗi lần đọc key, nên còn chậm hơn `jsonb`."
+    - "DB không tự index key nào trong JSON; muốn có phải tự tạo index cho đúng key hoặc đúng biểu thức."
 ---
 
 ## Trả lời ngắn

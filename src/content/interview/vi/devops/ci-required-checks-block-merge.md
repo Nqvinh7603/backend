@@ -17,6 +17,10 @@ quiz:
     - "Thêm `continue-on-error: true` để job luôn chạy hết"
   answer: 0
   why: "CI chỉ báo kết quả; nút merge bị khoá khi job đó là required status check trong branch protection hoặc ruleset. `continue-on-error` trên một bước còn để bước lỗi mà job vẫn xanh."
+  wrong:
+    - "Lúc đó code hỏng đã nằm trong `main`. CI sau merge chỉ báo muộn, không chặn được gì."
+    - "Lời nhắc không khoá được nút merge. Ai vội hoặc quên vẫn bấm được."
+    - "`continue-on-error` cho job xanh dù bước bên trong lỗi, nên PR hỏng càng dễ lọt."
 ---
 
 ## Trả lời ngắn

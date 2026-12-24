@@ -16,6 +16,10 @@ quiz:
     - "A trigram (`pg_trgm`) GIN index, or full-text search"
   answer: 3
   why: "A B-tree can only search by prefix, so a leading `%` makes it useless; a trigram GIN index can find substrings. `LIKE 'phone%'` is fast but changes the meaning: it misses names with `phone` in the middle."
+  wrong:
+    - "`lower(name)` only helps case-insensitive matching. With a leading `%`, no B-tree can seek."
+    - "The results change: `LIKE 'phone%'` misses names with `phone` in the middle, such as `iphone 15`."
+    - "`work_mem` is memory for sorts and hashes; it does not make reading the whole table faster."
 ---
 
 ## Short answer

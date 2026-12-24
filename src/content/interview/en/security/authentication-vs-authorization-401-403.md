@@ -16,6 +16,10 @@ quiz:
     - "401, so the client refreshes the token and retries"
   answer: 0
   why: "401 means not authenticated (token missing or broken), and refreshing then retrying may work. 403 means we know who it is but they lack permission, so refreshing does not help."
+  wrong:
+    - "Lacking a permission is 403. 401 is for when authentication fails, and here the JWT is valid."
+    - "400 is for a malformed request or bad data. This request is well-formed; the caller just lacks the permission."
+    - "A refreshed token still carries role `USER`, so the retry is blocked the same way."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "The SSM Agent can't reach the SSM endpoints: it needs NAT or interface endpoints"
   answer: 3
   why: "The agent calls out to ssm and ssmmessages over HTTPS 443. With no way out (NAT or VPC endpoint) the instance never registers. Session Manager needs no port 22, public IP or SSH key."
+  wrong:
+    - "Session Manager does not use SSH. The agent calls out over HTTPS 443, so no inbound rule is needed."
+    - "Private instances work too, as long as the agent has a way out to SSM through NAT or VPC endpoints."
+    - "Session Manager authenticates with IAM, not with an SSH key pair."
 ---
 
 ## Short answer

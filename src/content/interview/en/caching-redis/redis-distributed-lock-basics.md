@@ -16,6 +16,10 @@ quiz:
     - "It cannot happen, since `PX` extends the lock while A runs"
   answer: 0
   why: "A's lock already expired and the key now belongs to B, and `DEL` does not check the owner. A Lua script deletes only when the value equals your token; `PX` only sets a TTL, it never extends it."
+  wrong:
+    - "Redis does not track who created a key. `DEL` removes any key that exists."
+    - "`NX` only checks when the key is set. After 30 seconds the key expires and B takes the lock while A still runs."
+    - "`PX` sets the TTL once. Extending it needs your own watchdog that calls `PEXPIRE` again."
 ---
 
 ## Short answer

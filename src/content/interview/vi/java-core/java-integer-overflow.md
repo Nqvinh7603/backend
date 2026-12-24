@@ -16,6 +16,10 @@ quiz:
     - "Lỗi biên dịch vì có thể mất dữ liệu"
   answer: 2
   why: "Phép nhân `int * int` tràn và quay vòng trước khi gán, không có exception. Ép trước khi nhân `(long) a * b`, hoặc dùng `Math.multiplyExact` nếu tràn là lỗi."
+  wrong:
+    - "Kiểu của biến nhận không đổi cách tính: `int * int` ra `int`, tràn xong mới được mở rộng thành `long`."
+    - "Phép toán số nguyên tràn thì lặng lẽ quay vòng; muốn có exception phải dùng `Math.multiplyExact`."
+    - "Gán `int` vào `long` là widening, luôn hợp lệ; compiler không biết giá trị đã tràn."
 ---
 
 ## Trả lời ngắn

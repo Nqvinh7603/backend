@@ -16,6 +16,10 @@ quiz:
     - "Bỏ qua, vì 1 đồng nằm trong sai số làm tròn"
   answer: 0
   why: "Lệch kết quả, dù 1 đồng, là thay đổi hành vi, có thể có hệ thống đang dựa vào. Sửa test cho khớp là phá đúng thứ test dùng để khoá hành vi."
+  wrong:
+    - "Refactor không được đổi kết quả. Bản cũ sai hay không là việc owner quyết, sửa ở một thay đổi riêng."
+    - "Test này sinh ra để khoá hành vi cũ; sửa nó cho khớp là tự tắt đúng cái chuông báo động."
+    - "Với tiền, lệch 1 đồng nhân lên qua hàng triệu giao dịch, và bên đối soát có thể đang khớp từng đồng."
 ---
 
 ## Trả lời ngắn

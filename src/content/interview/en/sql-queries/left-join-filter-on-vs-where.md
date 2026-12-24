@@ -16,6 +16,10 @@ quiz:
     - "They are dropped only on MySQL; PostgreSQL keeps them"
   answer: 1
   why: "A right-table condition in `WHERE` removes rows where `o.status` is NULL, turning the LEFT JOIN into an inner join. To keep customers with zero orders, put `o.status = 'PAID'` in the `ON` clause."
+  wrong:
+    - "The `LEFT JOIN` does keep them with NULLs, but then `WHERE o.status = 'PAID'` sees NULL and removes them."
+    - "The query is valid and runs fine. Its result is just the same as an inner join."
+    - "This is standard SQL behaviour; MySQL and PostgreSQL return the same result."
 ---
 
 ## Short answer

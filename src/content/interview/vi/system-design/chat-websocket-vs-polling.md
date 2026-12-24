@@ -16,6 +16,10 @@ quiz:
     - "Client chờ 30 giây rồi mới gửi lại cho chắc"
   answer: 1
   why: "Client sinh `client_message_id` một lần và gửi lại nguyên id đó, server dedup bằng unique constraint. So nội dung sẽ chặn nhầm hai tin cố ý giống nhau như ok, ok."
+  wrong:
+    - "Nội dung không định danh được một lần gửi: người dùng gõ `ok` hai lần là hai tin thật, sẽ bị mất một."
+    - "Polling cũng gửi tin bằng request HTTP, mất response thì client vẫn phải gửi lại. Đổi kênh không xoá được trùng."
+    - "Chờ lâu hơn chỉ làm tin đến chậm. Nếu tin đã tới server mà ack bị mất thì gửi lại vẫn trùng."
 ---
 
 ## Trả lời ngắn

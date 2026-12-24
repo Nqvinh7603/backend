@@ -16,6 +16,10 @@ quiz:
     - "Hikari tự nới số connection theo số virtual thread đang chạy"
   answer: 1
   why: "Virtual thread tăng số việc chờ I/O chạy cùng lúc chứ không làm từng request nhanh hơn, và không đổi kích thước pool DB. Virtual thread rẻ nên tạo mới cho mỗi task, không pool."
+  wrong:
+    - "Virtual thread chạy cùng code trên cùng CPU với tốc độ như cũ. Nó chỉ rẻ hơn lúc đứng chờ."
+    - "Pool là để dùng lại thứ đắt, còn virtual thread thì rẻ: mỗi task tạo một cái. Cần giới hạn thì dùng `Semaphore`."
+    - "Hikari dừng ở `maximumPoolSize`. Thread dư phải chờ connection, chờ quá lâu thì bị timeout."
 ---
 
 ## Trả lời ngắn

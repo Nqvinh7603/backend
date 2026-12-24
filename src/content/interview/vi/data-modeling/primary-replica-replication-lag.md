@@ -16,6 +16,10 @@ quiz:
     - "Query cache trên primary vẫn giữ bản cũ của dòng đó"
   answer: 1
   why: "Replica phát lại log sau primary một khoảng, trong lúc đó đọc replica thấy dữ liệu cũ. Semi-sync chỉ đảm bảo log đã tới replica, không đảm bảo đã áp dụng, nên không xoá lag đọc."
+  wrong:
+    - "Primary chỉ báo thành công sau khi đã commit; chỗ trễ nằm ở đường từ primary sang replica."
+    - "Semi-sync chỉ đảm bảo log đã tới replica, chưa chắc đã được áp dụng, nên đọc replica vẫn có thể thấy dữ liệu cũ."
+    - "Trang hồ sơ đọc từ replica, nên cache gì trên primary cũng không ảnh hưởng tới kết quả này."
 ---
 
 ## Trả lời ngắn

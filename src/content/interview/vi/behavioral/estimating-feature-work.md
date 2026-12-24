@@ -16,6 +16,10 @@ quiz:
     - "Chưa ước lượng, cứ làm rồi báo khi xong"
   answer: 2
   why: "Ẩn số thì làm spike có timebox trước, rồi báo một khoảng kèm giả định và rủi ro. Chia theo tầng kỹ thuật không phải lát dọc giao được giá trị, và không làm ẩn số biến mất."
+  wrong:
+    - "Buffer 20% là số đoán cho một phần bạn chưa biết gì. API lạ có thể tốn gấp mấy lần."
+    - "Chia theo tầng không làm ẩn số về API bên thứ ba nhỏ đi, và từng tầng riêng lẻ không giao được giá trị."
+    - "Team và PM không lên kế hoạch được. Người phỏng vấn nghe ra bạn né cam kết thay vì giảm ẩn số."
 ---
 
 ## Trả lời ngắn

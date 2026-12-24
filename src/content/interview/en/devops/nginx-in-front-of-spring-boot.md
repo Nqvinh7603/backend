@@ -17,6 +17,10 @@ quiz:
     - "Raise the Nginx timeout so the app has time to redirect correctly"
   answer: 0
   why: "Nginx terminates TLS and calls the app over HTTP, so the app only learns the real scheme from `X-Forwarded-Proto`; both sides must be configured. Running the app as root does not fix the redirect and throws away Nginx's security benefit."
+  wrong:
+    - "That drops Nginx instead of fixing the bug. And an app running as root, once taken over, costs you the whole machine."
+    - "Opening 8080 lets outsiders reach the app over plain HTTP, bypassing Nginx's TLS. The redirect stays wrong."
+    - "Timeouts are unrelated: the app does not know the original request was HTTPS, so it redirects to `http://` however long it waits."
 ---
 
 ## Short answer

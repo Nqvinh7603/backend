@@ -16,6 +16,10 @@ quiz:
     - "Facade chỉ được gọi một subsystem, nên phải tách thành ba facade"
   answer: 2
   why: "Facade chỉ nên điều phối lời gọi. Khi luật nghiệp vụ dồn vào đó, nó thành god class khó test; dịch interface là việc của Adapter, không phải Facade."
+  wrong:
+    - "Facade chỉ nên điều phối lời gọi. Luật dồn vào đó thì khó test và không dùng lại được ở luồng khác."
+    - "Dịch interface là việc của Adapter. Facade chỉ tạo một cửa vào gọn cho nhiều class."
+    - "Facade sinh ra để gọi nhiều subsystem sau một cửa vào; gọi ba service là đúng việc của nó."
 ---
 
 ## Trả lời ngắn

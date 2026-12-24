@@ -16,6 +16,10 @@ quiz:
     - "Kafka tự bật unclean election để có thêm replica"
   answer: 1
   why: "Với `acks=all`, leader chỉ nhận ghi khi ISR còn ít nhất `min.insync.replicas` bản; chỉ còn 1 nên producer nhận `NotEnoughReplicas`. Đó là đánh đổi sẵn sàng lấy độ bền."
+  wrong:
+    - "Đó là hành vi của `acks=1`. Với `acks=all`, leader đòi ISR có đủ `min.insync.replicas` bản rồi mới nhận ghi."
+    - "Lệnh ghi bị từ chối ngay từ đầu, nên không có record nào được ghi rồi treo ở đó."
+    - "Unclean election là cấu hình chọn leader ngoài ISR khi leader chết. Nó không tự bật và không tạo thêm replica."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Đo bằng `EXPLAIN ANALYZE` và p95, thử index, query, cache trước"
   answer: 3
   why: "Denormalize chỉ đáng khi đã đo được JOIN là thủ phạm và cách rẻ hơn không đủ. Thêm dữ liệu dư thừa mà không có cơ chế đồng bộ và đối soát thì sớm muộn sẽ sai."
+  wrong:
+    - "JOIN có index thường đã đủ nhanh, và chưa đo thì chưa biết trang chậm vì JOIN hay vì chỗ khác."
+    - "Dữ liệu dư thừa không có cơ chế đồng bộ và đối soát thì sớm muộn `customer_name` sẽ lệch với bảng gốc."
+    - "Foreign key không làm JOIN chậm; JOIN nhanh hay chậm là do index. Bỏ FK chỉ mất bảo vệ toàn vẹn dữ liệu."
 ---
 
 ## Trả lời ngắn

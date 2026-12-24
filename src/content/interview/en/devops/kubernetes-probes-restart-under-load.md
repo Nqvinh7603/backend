@@ -16,6 +16,10 @@ quiz:
     - "The startup probe has not finished, so liveness does not run"
   answer: 1
   why: "Exit 143 means SIGTERM after a failed liveness probe, not OOM (137). Context deadline exceeded means the probe did not answer in time: every Tomcat thread is busy, or the probe also checks a slow DB."
+  wrong:
+    - "OOMKilled gives exit code 137 with reason `OOMKilled`; this is 143, a SIGTERM from the kubelet."
+    - "Pulling the image again only makes restarts slower; it does not make a liveness probe time out."
+    - "While the startup probe is unfinished, liveness does not run, yet here liveness is running and failing."
 ---
 
 ## Short answer

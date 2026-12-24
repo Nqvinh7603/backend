@@ -17,6 +17,10 @@ quiz:
     - "How it was detected, how long rollback took, and which change stops it recurring"
   answer: 3
   why: "The interviewer wants to see fast detection, a planned recovery and a process fix. Blaming, hardship stories or promising 'never again' prove none of that."
+  wrong:
+    - "Nobody deploys without ever failing. It sounds like exaggeration, or not watching closely enough to know."
+    - "The interviewer hears blame. The question is about how you detected and recovered, not who wrote the bug."
+    - "An all-nighter shows there was no fast rollback path. Effort does not replace process."
 ---
 
 ## Short answer

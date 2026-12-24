@@ -16,6 +16,10 @@ quiz:
     - "It errors, because `EXPLAIN ANALYZE` only works with `SELECT`"
   answer: 2
   why: "`EXPLAIN ANALYZE` actually executes the statement to measure it, so the DELETE really deletes and nothing rolls back on its own. To measure safely use `BEGIN; EXPLAIN ANALYZE ...; ROLLBACK;`; only plain `EXPLAIN` does not run the statement."
+  wrong:
+    - "That is `EXPLAIN` without `ANALYZE`. With `ANALYZE` the statement is really executed to measure it."
+    - "You do get actual timings, but there is no automatic rollback. The deleted rows are gone."
+    - "`EXPLAIN ANALYZE` accepts INSERT, UPDATE and DELETE too, and really runs them."
 ---
 
 ## Short answer

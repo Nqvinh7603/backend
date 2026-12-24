@@ -16,6 +16,10 @@ quiz:
     - "Đánh dấu class là `@Component` của Spring"
   answer: 1
   why: "Enum chống được reflection và serialization do JVM bảo đảm. Holder và double-checked locking thread-safe nhưng vẫn bị phá bằng hai cách đó; Spring singleton chỉ là một bean mỗi container."
+  wrong:
+    - "`volatile` chỉ lo thread-safety. Reflection vẫn gọi được constructor private, và deserialization vẫn tạo bản mới."
+    - "Holder cho lazy và thread-safe, nhưng muốn chặn reflection và deserialization vẫn phải tự viết thêm, như `readResolve`."
+    - "Spring chỉ bảo đảm một bean mỗi container; ai cũng `new` được class đó hoặc tạo thêm container khác."
 ---
 
 ## Trả lời ngắn

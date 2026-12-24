@@ -16,6 +16,10 @@ quiz:
     - "Chạy song song: chỉ khoá node đầu bucket, hoặc CAS bucket rỗng"
   answer: 3
   why: "Từ Java 8, ghi chỉ khoá node đầu của bucket (hoặc CAS vào bucket rỗng), nên khác bucket thì không chặn nhau. Segment cố định là thiết kế của Java 7, đã bị bỏ."
+  wrong:
+    - "Khoá cả map là kiểu `Hashtable` hay `synchronizedMap`. `ConcurrentHashMap` chỉ khoá đúng bucket đang ghi."
+    - "Segment là thiết kế của Java 7, đã bỏ từ Java 8. Giờ khoá theo từng bucket."
+    - "Bộ đếm được cộng bằng CAS, không có khoá chung nào bắt `put` phải chờ."
 ---
 
 ## Trả lời ngắn

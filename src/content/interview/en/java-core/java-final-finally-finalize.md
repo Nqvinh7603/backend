@@ -16,6 +16,10 @@ quiz:
     - "`1`, and `finally` is skipped because of the `return`"
   answer: 0
   why: "`finally` still runs when `try` returns, and a `return` in `finally` replaces the result (and swallows exceptions too). So never `return`/`throw` from `finally`."
+  wrong:
+    - "The value `1` is computed, but `finally` runs before the method exits and its `return 2` replaces it."
+    - "Java allows `return` in `finally`; at most `javac -Xlint` warns about it."
+    - "A `return` in `try` cannot skip `finally`; `finally` still runs before the method returns."
 ---
 
 ## Short answer

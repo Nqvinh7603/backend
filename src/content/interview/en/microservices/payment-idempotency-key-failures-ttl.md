@@ -16,6 +16,10 @@ quiz:
     - "Reject any request with an unknown key with 404"
   answer: 1
   why: "Past the TTL the server no longer remembers the key, so the idempotency key cannot help. The second line is a constraint per order: one order has at most one successful charge."
+  wrong:
+    - "After 24 hours the key is deleted and the server has nothing to compare, so a retry at 30 hours looks brand new."
+    - "Keeping every key forever grows the store without end. A key is one layer; the per-order constraint is still needed."
+    - "Every first request carries an unknown key, so rejecting unknown keys blocks all legitimate payments."
 ---
 
 ## Short answer

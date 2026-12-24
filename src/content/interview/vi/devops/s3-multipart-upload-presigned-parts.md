@@ -17,6 +17,10 @@ quiz:
     - "Tăng hạn presigned URL lên 7 ngày"
   answer: 0
   why: "Mỗi part upload độc lập nên chỉ gửi lại part lỗi. Complete chỉ gọi khi đủ part, và hạn URL dài không giúp gì cho part đã đứt."
+  wrong:
+    - "Một PUT chỉ nhận tối đa 5 GB, và các part đã lên xong không cần gửi lại."
+    - "Complete lúc này sẽ ghép ra một object thiếu phần còn lại của file, tức là file hỏng."
+    - "Hạn URL dài không gửi lại được part đã đứt. Nó chỉ để link ghi sống lâu hơn mức cần."
 ---
 
 ## Trả lời ngắn

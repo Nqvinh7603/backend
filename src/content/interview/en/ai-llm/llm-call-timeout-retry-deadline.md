@@ -16,6 +16,10 @@ quiz:
     - "Drop the per-call timeouts and keep only the overall request deadline"
   answer: 2
   why: "Stacked retry layers multiply the number of calls, each costing tokens and time. Keep one layer so attempts × per-call timeout < deadline; raising the deadline only makes users wait longer."
+  wrong:
+    - "The SDK's 3 calls times `@Retryable`'s 3 gives up to 9 calls: past the 15 s deadline, and each one is billed."
+    - "Users wait four times longer while the call count and the token bill still multiply as before."
+    - "Without per-call timeouts one hung call eats the whole 15 s, leaving no time for another attempt."
 ---
 
 ## Short answer

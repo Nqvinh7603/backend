@@ -16,6 +16,10 @@ quiz:
     - "Dùng Terraform để sinh YAML"
   answer: 0
   why: "Kustomize vá YAML thuần bằng overlay, không template, có sẵn trong `kubectl apply -k`. Helm hợp khi cần đóng gói chart cho người khác cài, có version và rollback."
+  wrong:
+    - "Chỉ khác replica và tag mà dựng template 40 biến là quá tay, và chart không còn là YAML thuần."
+    - "Hai bản copy sẽ lệch nhau dần: mỗi thay đổi phải sửa hai nơi và dễ sót."
+    - "Thêm một công cụ và một state chỉ để ra YAML, trong khi `kubectl apply -k` có sẵn."
 ---
 
 ## Trả lời ngắn

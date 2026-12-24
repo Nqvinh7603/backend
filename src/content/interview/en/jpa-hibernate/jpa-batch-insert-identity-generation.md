@@ -16,6 +16,10 @@ quiz:
     - "Startup fails because `IDENTITY` is incompatible with `batch_size`"
   answer: 1
   why: "With `IDENTITY` the id exists only after the INSERT, so Hibernate inserts each row immediately and batching is off. Use `SEQUENCE` with `allocationSize` for batching to work."
+  wrong:
+    - "That is what you get with `SEQUENCE`. With `IDENTITY`, Hibernate turns batching off because it needs the id right after each INSERT."
+    - "Hibernate does not merge entities into one multi-row INSERT; a JDBC batch sends many statements in one round trip."
+    - "The app starts normally; `batch_size` just silently has no effect on INSERTs that use `IDENTITY`."
 ---
 
 ## Short answer

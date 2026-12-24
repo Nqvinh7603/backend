@@ -17,6 +17,10 @@ quiz:
     - "It reads the trace id from Order's logs through the central logging system"
   answer: 0
   why: "Context travels between services in the `traceparent` header; the receiver creates a child span with the same trace id, parented to the caller's span. A new trace id splits the trace into fragments that cannot be joined."
+  wrong:
+    - "A new trace id means a different trace; backends join spans by trace id and parent span id, not by time."
+    - "No such database exists; the context travels inside each request, so there is nothing to look up."
+    - "Logs reach the central system seconds late and cannot be tied to the request in hand; context must travel with the request."
 ---
 
 ## Short answer

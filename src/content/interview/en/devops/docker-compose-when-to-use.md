@@ -17,6 +17,10 @@ quiz:
     - "The app must call the DB at `localhost:5432` instead of the service name `db`"
   answer: 1
   why: "`depends_on` only ensures the db container is started first, not that Postgres is ready for connections; add a healthcheck to db and `condition: service_healthy`. `localhost` inside a container is the app itself, not db."
+  wrong:
+    - "`depends_on` has nothing to do with networks. By default all services in one compose file already share a network."
+    - "Compose does follow `depends_on`: the `db` container starts before `app`. It just does not wait for Postgres to be ready."
+    - "`localhost` inside a container is the `app` container itself. The DB must be reached by its service name `db`."
 ---
 
 ## Short answer

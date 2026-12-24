@@ -15,6 +15,10 @@ quiz:
     - "A 10-minute video of the whole test session"
   answer: 1
   why: "The dev needs to retrace the tester's exact path: steps, data, environment, and the gap between expected and actual. Screenshots and logs are evidence. Without them, the bug comes back as 'cannot reproduce'."
+  wrong:
+    - "With no steps, data or environment, the dev has to ask back or guess. Urgency does not help reproduce."
+    - "A screenshot shows only the end result, not what was done or with which data to get there."
+    - "The dev must watch 10 minutes to find a few seconds of bug, and still lacks the data and environment."
 ---
 
 ## Short answer

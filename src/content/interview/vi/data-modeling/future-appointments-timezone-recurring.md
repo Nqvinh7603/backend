@@ -17,6 +17,10 @@ quiz:
     - "Giờ địa phương `09:00` + zone `America/New_York`; instant chỉ là cột tính sẵn"
   answer: 3
   why: "Luật múi giờ có thể đổi trước ngày hẹn, và 9:00 phải vẫn là 9:00 ở New York. Instant hay offset cố định tính lúc đặt sẽ lệch nếu tzdata đổi hoặc rơi vào DST."
+  wrong:
+    - "UTC không đổi, nhưng phép đổi từ 9:00 New York sang UTC thì có thể đổi nếu luật múi giờ thay trước ngày hẹn."
+    - "Offset của New York đổi theo DST và theo luật; offset cố định lúc đặt không đi theo các thay đổi đó."
+    - "Giờ Việt Nam cũng chỉ là một thời điểm cố định. Luật giờ New York đổi thì nó không còn ứng với 9:00 ở đó."
 ---
 
 ## Trả lời ngắn

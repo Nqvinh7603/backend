@@ -16,6 +16,10 @@ quiz:
     - "Lỗi lúc khởi động vì bean singleton không được có field"
   answer: 1
   why: "Singleton là một instance dùng chung cho mọi thread; Spring không tự khoá gì. State của request phải đi qua tham số hoặc biến cục bộ."
+  wrong:
+    - "Mỗi request một instance chỉ có khi bean khai báo scope `request`. Mặc định là singleton, một object cho mọi request."
+    - "Spring không thêm `synchronized` hay lock nào vào bean. Các thread chạy cùng lúc trên cùng một object."
+    - "Singleton vẫn có field bình thường, ví dụ dependency được inject. Chỉ field đổi theo từng request mới nguy hiểm."
 ---
 
 ## Trả lời ngắn

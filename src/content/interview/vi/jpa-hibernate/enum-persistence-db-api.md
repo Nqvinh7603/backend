@@ -16,6 +16,10 @@ quiz:
     - "Chỉ dòng mới bị ảnh hưởng, dòng cũ giữ nguyên nghĩa"
   answer: 0
   why: "`ORDINAL` lưu vị trí của hằng; chèn hằng mới làm mọi vị trí phía sau dịch đi mà không có lỗi nào. Lưu mã ổn định qua `AttributeConverter` thì không phụ thuộc thứ tự."
+  wrong:
+    - "Số cũ vẫn là một ordinal hợp lệ của enum mới, nên Hibernate đọc ra bình thường, chỉ là ra hằng khác."
+    - "`ORDINAL` chỉ lưu đúng một con số trong cột, không có tên hằng nào đi kèm để đối chiếu."
+    - "Dòng cũ mới là dòng bị hại: số trong DB giữ nguyên, còn hằng ứng với số đó đã dịch đi một vị trí."
 ---
 
 ## Trả lời ngắn

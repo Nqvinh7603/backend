@@ -15,6 +15,10 @@ quiz:
     - "Prioritize by risk, state what is not tested, and let the PO accept the risk"
   answer: 3
   why: "Risk-based testing: test deeply where failure is costly (payments, data) and state what is not covered. Accepting the risk is the call of the PO or product owner, with transparent information from testers."
+  wrong:
+    - "Spreading evenly means high-risk areas like payment get the same shallow testing as minor ones."
+    - "New features often break old ones. Dropping all regression removes the very net that catches that."
+    - "Without specific risks the decision maker has no basis to delay, and the request is easily dismissed."
 ---
 
 ## Short answer

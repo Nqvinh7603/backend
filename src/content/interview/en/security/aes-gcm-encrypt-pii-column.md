@@ -16,6 +16,10 @@ quiz:
     - "Data can no longer be decrypted, since GCM requires distinct nonces"
   answer: 2
   why: "GCM is built on CTR: same key and nonce give the same keystream and also leak the authentication key. Generate a fresh random 12-byte nonce every time and store it next to the ciphertext; guarding the key well cannot make up for this."
+  wrong:
+    - "A well-kept key does not help: same key and nonce give the same keystream, so XORing two ciphertexts gives the XOR of the plaintexts."
+    - "GCM computes a tag on every encryption, fixed nonce or not. What is lost here is security, not speed."
+    - "Decryption still works, because nothing in the algorithm checks that nonces differ. That is why the mistake goes unnoticed."
 ---
 
 ## Short answer

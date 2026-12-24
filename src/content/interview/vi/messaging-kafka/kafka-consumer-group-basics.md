@@ -16,6 +16,10 @@ quiz:
     - "Kafka tự tạo thêm 2 partition cho đủ số consumer"
   answer: 1
   why: "Trong một group, mỗi partition chỉ giao cho một consumer, nên consumer hữu ích tối đa bằng số partition. Một message tới nhiều nơi là hành vi giữa các group khác nhau."
+  wrong:
+    - "Partition không chia nhỏ được. Mỗi partition giao trọn cho đúng một consumer trong group."
+    - "Đó là hành vi của 8 group khác nhau. Cùng `group.id` thì mỗi message chỉ tới một consumer."
+    - "Kafka không tự đổi số partition theo số consumer. Muốn thêm partition phải tự chạy lệnh."
 ---
 
 ## Trả lời ngắn

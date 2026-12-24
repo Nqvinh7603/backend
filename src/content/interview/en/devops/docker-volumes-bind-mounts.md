@@ -17,6 +17,10 @@ quiz:
     - "Gone, because named volume data lives in the container's writable layer"
   answer: 1
   why: "A named volume lives outside the container lifecycle; `docker compose down` does not remove it, only `down -v` does. The container's writable layer is what is lost when a container is removed."
+  wrong:
+    - "`down` removes containers and networks only. Volumes go only when you add `-v`."
+    - "A named volume lives outside the container just like a bind mount, so `down` touches neither."
+    - "A named volume is separate storage managed by Docker, apart from the writable layer; only files outside it die with the container."
 ---
 
 ## Short answer

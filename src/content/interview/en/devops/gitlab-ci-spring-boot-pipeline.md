@@ -17,6 +17,10 @@ quiz:
     - "You must declare the variable again under `variables:` in the YAML"
   answer: 0
   why: "Protected means only pipelines on protected branches or tags get the variable; a feature branch does not. Masked only hides the value in logs; jobs can still use it."
+  wrong:
+    - "Masked only hides the value in job logs; the job still receives and uses the variable."
+    - "Runner tags decide which runner picks up a job, not which variables the job sees."
+    - "Variables set in Settings reach jobs without being redeclared; putting the token in the YAML would leak it in the repo."
 ---
 
 ## Short answer

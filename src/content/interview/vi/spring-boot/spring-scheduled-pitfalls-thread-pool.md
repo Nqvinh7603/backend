@@ -16,6 +16,10 @@ quiz:
     - "B vẫn chạy, còn A bị tạm dừng để nhường thread"
   answer: 1
   why: "`spring.task.scheduling.pool.size` mặc định là 1 nên job chậm chặn mọi job khác. Tăng pool size để các job không phải chờ nhau; bật virtual thread cũng được, trừ các job `fixedDelay` vẫn chung một thread."
+  wrong:
+    - "Muốn song song thì pool phải có hơn 1 thread. Mặc định `spring.task.scheduling.pool.size` là 1."
+    - "B chỉ bị trễ chứ không bị huỷ: A xong, thread rảnh là B chạy lại theo lịch."
+    - "Spring không tạm dừng job đang chạy. Thread duy nhất chạy A tới khi xong rồi mới nhận B."
 ---
 
 ## Trả lời ngắn

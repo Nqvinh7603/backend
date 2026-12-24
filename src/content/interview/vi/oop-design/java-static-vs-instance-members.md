@@ -16,6 +16,10 @@ quiz:
     - "Biến toàn cục dùng chung: race condition, rò dữ liệu giữa user"
   answer: 3
   why: "Static mutable state là biến toàn cục mọi thread cùng thấy: race condition, rò dữ liệu giữa user và khó test. Singleton không làm nó an toàn; Spring không lo thread-safety thay bạn."
+  wrong:
+    - "Singleton không làm state an toàn: nhiều thread cùng đọc ghi một map dùng chung vẫn là race condition."
+    - "Java và Spring đều cho phép field static trong bean; code vẫn compile và chạy."
+    - "Ngược lại: static chỉ có một bản cho cả JVM, mọi request và mọi user cùng thấy nó."
 ---
 
 ## Trả lời ngắn

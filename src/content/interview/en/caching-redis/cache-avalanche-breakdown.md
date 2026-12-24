@@ -16,6 +16,10 @@ quiz:
     - "Put a Bloom filter in front of the cache to block DB requests"
   answer: 0
   why: "This is breakdown (stampede) of one hot key: collapse the reloads into one. Jitter fixes avalanche (many keys expiring together); null caching and Bloom filters fix penetration."
+  wrong:
+    - "Jitter fixes avalanche, where many keys expire together. Here it is one key, so spreading TTLs does not cut the misses."
+    - "Null caching is for keys missing from the DB (penetration). The homepage key has real data; thousands just reload it at once."
+    - "A Bloom filter only blocks keys that do not exist. The homepage key is real, so the filter lets every request through."
 ---
 
 ## Short answer

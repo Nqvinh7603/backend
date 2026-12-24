@@ -16,6 +16,10 @@ quiz:
     - "pgvector: một transaction, một backup, join thẳng bảng quyền"
   answer: 3
   why: "pgvector đủ khi dữ liệu gốc ở PostgreSQL và cỡ vài triệu vector, lại lọc quyền bằng join trong cùng DB. Vector DB riêng chỉ đáng khi lên hàng trăm triệu vector hoặc tải tìm kiếm làm chậm transaction chính."
+  wrong:
+    - "Extension pgvector thêm kiểu `vector` và index HNSW, IVFFlat ngay trong PostgreSQL."
+    - "2 triệu chunk vượt xa context window của mọi model, và mỗi câu hỏi phải trả tiền cho toàn bộ số token đó."
+    - "Có index HNSW thì pgvector chạy tốt ở cỡ vài triệu vector; 2 triệu chunk vẫn nằm trong tầm."
 ---
 
 ## Trả lời ngắn

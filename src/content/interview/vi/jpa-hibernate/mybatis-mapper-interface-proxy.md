@@ -16,6 +16,10 @@ quiz:
     - "Connection pool đã hết kết nối rảnh"
   answer: 2
   why: "MyBatis tìm câu SQL theo khoá `namespace.id`. Sai một chữ, hoặc file XML nằm ngoài `mapper-locations`, là không tìm thấy. Không cần class implement: proxy làm thay."
+  wrong:
+    - "Không có dòng nào thì method chỉ trả `null`. Lỗi này xảy ra trước khi câu SQL kịp chạy."
+    - "Mapper không cần class implement: MyBatis tạo proxy cho interface lúc chạy."
+    - "Hết connection thì lỗi là timeout khi lấy connection từ pool. Lỗi này nói MyBatis không tìm thấy câu SQL."
 ---
 
 ## Trả lời ngắn

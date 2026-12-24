@@ -16,6 +16,10 @@ quiz:
     - "Capacity: hệ thống scale ngang được khi thêm node mới"
   answer: 1
   why: "C của CAP là linearizability giữa các bản sao, khác C của ACID (giữ constraint và invariant nghiệp vụ). Nhầm hai chữ C là lỗi hay gặp khi bàn CAP."
+  wrong:
+    - "C của ACID nói về constraint và invariant trong một database. C của CAP nói về việc các bản sao có trả cùng dữ liệu mới nhất không."
+    - "Chạy song song an toàn là isolation, chữ I của ACID, không phải C của CAP."
+    - "Scale ngang là khả năng mở rộng, CAP không có chữ nào cho nó. Ba chữ là consistency, availability, partition tolerance."
 ---
 
 ## Trả lời ngắn

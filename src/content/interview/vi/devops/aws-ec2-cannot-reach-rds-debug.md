@@ -15,6 +15,10 @@ quiz:
     - "Security group của RDS chưa cho inbound 5432 từ EC2 (hoặc thiếu route)"
   answer: 3
   why: "Timeout nghĩa là gói tin không tới hoặc bị chặn lặng lẽ: security group, NACL hoặc route. Sai password, thiếu bảng hay hết pool chỉ xảy ra sau khi kết nối TCP đã thành công."
+  wrong:
+    - "Sai password thì TCP vẫn nối được và `nc` báo thành công. Lỗi chỉ hiện ở bước đăng nhập."
+    - "Thiếu bảng là lỗi SQL sau khi đã đăng nhập. `nc` chỉ thử mở kết nối TCP."
+    - "`nc` không đi qua pool của app, nó mở thẳng một kết nối TCP tới RDS."
 ---
 
 ## Trả lời ngắn

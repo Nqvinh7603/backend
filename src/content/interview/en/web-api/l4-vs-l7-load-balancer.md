@@ -16,6 +16,10 @@ quiz:
     - "HTTP/2 limits each client to calling at most 3 servers"
   answer: 1
   why: "L4 balances per connection and never sees individual requests; gRPC clients keep their old connections, so every request still hits old pods. Fix with client-side LB, an L7 proxy or `MAX_CONNECTION_AGE`."
+  wrong:
+    - "L4 only looks at IP and port; it reads no HTTP/2 or gRPC header, so it knows nothing about requests or caches."
+    - "gRPC runs on HTTP/2, which is TCP. An L4 load balancer spreads TCP connections just fine."
+    - "HTTP/2 has no such limit. The client simply keeps using the connections it already opened to the 3 old pods."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "No index: the planner always sequential-scans low-cardinality columns"
   answer: 2
   why: "An index on `status` alone still touches about half the table. With `(status, created_at)` the equality column comes first, so the scan reads one tight range of recent ACTIVE rows; the partial index does the same. With `created_at` first, the scan also walks the INACTIVE entries of those 7 days."
+  wrong:
+    - "`status = 'ACTIVE'` matches half the table, 5 million rows. That index filters almost nothing; `created_at` is checked afterwards."
+    - "There is no such always rule. The `=` column goes before the range column, or the scan also walks INACTIVE entries of those 7 days."
+    - "The planner decides by estimated rows, not one column's cardinality. The 7-day condition is selective enough for an index to pay off."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "GC is slow; a bigger heap lets sockets be reclaimed faster"
   answer: 1
   why: "`CLOSE_WAIT` means the peer closed but our application never called `close()`, so the fd stays held. Raising `ulimit` only hides the symptom; the fix is try-with-resources and closing responses."
+  wrong:
+    - "`CLOSE_WAIT` means the remote side has already closed and ours has not. Raising `ulimit -n` only delays the error."
+    - "Running out of ephemeral ports gives a different error on outgoing connects and leaves no `CLOSE_WAIT` sockets."
+    - "Sockets must be closed with `close()` in code, not left to GC; a bigger heap even makes GC run less often."
 ---
 
 ## Short answer

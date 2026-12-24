@@ -16,6 +16,10 @@ quiz:
     - "`kubectl top pod`"
   answer: 0
   why: "`--previous` fetches the logs of the container before the restart, where the stack trace is. `kubectl describe` adds the exit code and reason, such as OOMKilled."
+  wrong:
+    - "This only adds the pod's IP and node to the listing; it prints no logs."
+    - "The new pod crashes for the same reason, and the logs of the previous crash are gone with the old pod."
+    - "This only shows current CPU and memory use, not why the container died."
 ---
 
 ## Short answer

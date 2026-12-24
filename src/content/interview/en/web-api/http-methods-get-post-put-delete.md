@@ -16,6 +16,10 @@ quiz:
     - "GET must have no side effects: prefetch, crawlers or retries can create extra jobs"
   answer: 3
   why: "Infrastructure treats GET as safe and prefetches, caches and retries it, and each time a job is created. Parameters still fit in the query string; work with side effects belongs in POST."
+  wrong:
+    - "GET carries parameters in the query string, e.g. `?from=...&status=...`, so filters are not the issue."
+    - "They differ in meaning too: GET is treated as safe, so browsers, proxies and crawlers cache, prefetch and retry it."
+    - "CORS does not block GET: same-origin calls are exempt, and a simple cross-origin GET is still sent."
 ---
 
 ## Short answer

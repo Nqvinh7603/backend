@@ -17,6 +17,10 @@ quiz:
     - "Skip values and fix YAML on the cluster with `kubectl edit` after install"
   answer: 2
   why: "The chart holds what's shared, per-environment values files hold only the differences. Two copied charts drift apart; `kubectl edit` gets overwritten by the next deploy."
+  wrong:
+    - "Two copies drift apart: every fix has to be remembered in the other one too."
+    - "Templates full of `if` are hard to read, and a new environment means editing templates again. Differences belong in values."
+    - "Manual edits on the cluster are not in Git and get overwritten by the next `helm upgrade`."
 ---
 
 ## Short answer

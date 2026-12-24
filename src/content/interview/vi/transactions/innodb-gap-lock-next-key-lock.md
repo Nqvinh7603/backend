@@ -16,6 +16,10 @@ quiz:
     - "Chèn được, và A sẽ thấy dòng 28 ở lần đọc sau"
   answer: 1
   why: "InnoDB quét tới bản ghi đầu tiên không thoả (30) mới dừng, nên đặt next-key lock (10, 20] và (20, 30], chặn INSERT vào cả khoảng đó. Khoá gần như cả bảng chỉ xảy ra khi không có index phù hợp."
+  wrong:
+    - "InnoDB khoá theo khoảng index đã quét chứ không theo `WHERE`. Quét dừng ở 30, nên gap (20, 30) bị khoá và 28 nằm trong đó."
+    - "Có index thì chỉ các bản ghi và gap đã quét bị khoá. Chèn `age = 5` chẳng hạn vẫn vào ngay."
+    - "Gap lock chặn chính lệnh chèn này, để A đọc lại không thấy thêm dòng phantom."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Delete the `PostgresDown` rule and add it back later"
   answer: 0
   why: "A silence is a manual, time-boxed mute for planned work. An inhibit rule is a fixed rule that hides consequence alerts. Stopping Alertmanager or deleting rules also loses every other alert."
+  wrong:
+    - "An inhibit rule mutes follow-on alerts while a source alert fires, and it sits in the config for good instead of ending after an hour."
+    - "For that hour no other alert gets sent either, including a real incident in another service."
+    - "It is easy to forget to add it back, and nothing records who muted it, why, or until when. A silence expires by itself."
 ---
 
 ## Short answer

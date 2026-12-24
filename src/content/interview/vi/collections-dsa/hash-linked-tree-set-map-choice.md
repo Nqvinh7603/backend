@@ -16,6 +16,10 @@ quiz:
     - "`HashSet` chứa các cặp thời điểm–sự kiện đã gộp"
   answer: 1
   why: "`TreeMap` giữ khoá đã sắp nên truy vấn khoảng chỉ tốn O(log n + k). `LinkedHashMap` chỉ nhớ thứ tự chèn, không sắp theo khoá, còn `HashMap` phải quét toàn bộ."
+  wrong:
+    - "O(1) chỉ đúng khi tra một khoá cụ thể. Hỏi theo khoảng thì `HashMap` phải quét toàn bộ entry."
+    - "`LinkedHashMap` giữ thứ tự chèn, mà sự kiện được chèn không theo thời gian, nên thứ tự đó vô dụng cho khoảng 9h đến 10h."
+    - "`HashSet` không có thứ tự và cũng không tra theo thời điểm được; hỏi khoảng vẫn phải quét hết."
 ---
 
 ## Trả lời ngắn

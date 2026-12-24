@@ -16,6 +16,10 @@ quiz:
     - "Each page holds hundreds of keys; the tree is wide, so only 3–4 levels deep"
   answer: 3
   why: "A fan-out of about 500 keys per page makes the tree short and wide: 3–4 levels cover a billion rows. A binary tree would need about 30 levels, roughly 30 page reads, which is why databases do not use one."
+  wrong:
+    - "The index of a billion-row table is often larger than RAM. Few reads come from a shallow tree, not from being in memory."
+    - "A B+tree is not binary: each node has hundreds of children. A binary tree is what would need about 30 page reads."
+    - "A B+tree does not hash; it compares keys from root to leaf. Hashing straight to a location is a hash index, a different type."
 ---
 
 ## Short answer

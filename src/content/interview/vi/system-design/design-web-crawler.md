@@ -16,6 +16,10 @@ quiz:
     - "500 worker cùng dội một site: bị chặn IP, có thể làm sập site"
   answer: 3
   why: "Không có hàng đợi riêng theo host thì mọi worker cùng đánh một site. Frontier phải chia theo host và giới hạn mỗi host một kết nối, cách nhau vài giây, theo robots.txt."
+  wrong:
+    - "2 triệu URL chỉ tốn vài trăm MB, và frontier thường nằm trên đĩa. Chưa phải vấn đề lớn."
+    - "Có thể xảy ra, nhưng chỉ tốn chỗ lưu và đã có hash nội dung chặn. Không nguy hiểm bằng bị chặn IP."
+    - "Cùng một domain thì DNS chỉ tra một lần rồi cache, nên tải DNS còn nhẹ hơn."
 ---
 
 ## Trả lời ngắn

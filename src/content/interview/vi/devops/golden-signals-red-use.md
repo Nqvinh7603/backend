@@ -16,6 +16,10 @@ quiz:
     - "Số commit, số deploy, số bug"
   answer: 0
   why: "RED là Rate, Errors, Duration, nhìn từ phía người gọi service. CPU, RAM, disk thuộc USE, dùng cho tài nguyên như máy, database, hàng đợi."
+  wrong:
+    - "Đó là số đo tài nguyên, thuộc USE. Chúng không cho biết người gọi API có được phục vụ tốt không."
+    - "Đó là số lượng hạ tầng, không nói gì về request của service."
+    - "Đó là số đo quy trình phát triển, không phải sức khoẻ của API lúc đang chạy."
 ---
 
 ## Trả lời ngắn

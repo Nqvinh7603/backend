@@ -16,6 +16,10 @@ quiz:
     - "`false` and `true`"
   answer: 2
   why: "Autoboxing calls `Integer.valueOf`, which caches -128..127, so `a` and `b` are the same object. 128 is outside the cache, giving two objects; compare wrapper values with `equals`."
+  wrong:
+    - "128 is outside the -128..127 cache, so `c` and `d` are two different objects and `c == d` is `false`."
+    - "127 is inside the `Integer.valueOf` cache, so `a` and `b` are the same object and `a == b` is `true`."
+    - "It is the reverse: 127 is in the cache and gives `true`; 128 is outside it and gives `false`."
 ---
 
 ## Short answer

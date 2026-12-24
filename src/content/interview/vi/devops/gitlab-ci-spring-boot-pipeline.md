@@ -17,6 +17,10 @@ quiz:
     - "Phải khai báo lại biến trong `variables:` của file YAML"
   answer: 0
   why: "Protected nghĩa là chỉ pipeline của nhánh hoặc tag protected mới nhận biến; nhánh feature không có. Masked chỉ che giá trị trong log, job vẫn dùng được."
+  wrong:
+    - "Masked chỉ che giá trị trong log của job; job vẫn nhận và dùng biến bình thường."
+    - "Tag của runner quyết định runner nào nhận job, không quyết định job thấy biến nào."
+    - "Biến đặt trong Settings tự vào job, không cần khai lại; ghi token vào YAML còn làm lộ nó trong repo."
 ---
 
 ## Trả lời ngắn

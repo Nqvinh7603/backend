@@ -16,6 +16,10 @@ quiz:
     - "Do it, because splitting the model early makes it easier to scale later"
   answer: 2
   why: "CQRS pays off when reads and writes have clearly different needs; for CRUD it only adds syncing, two places to debug and eventual consistency. CQRS does not require event sourcing either, so pick the lowest level that is enough."
+  wrong:
+    - "CQRS and event sourcing are separate patterns. CQRS works fine with two tables in the same DB."
+    - "The opposite: the read model is updated after the write model, so it is usually eventually consistent."
+    - "With low load and one data shape there is nothing to scale yet. Splitting early pays complexity now for a need that is not there."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Nó tắt auto-config MVC của Boot; chỉ nên implement `WebMvcConfigurer`"
   answer: 3
   why: "`@EnableWebMvc` nạp cấu hình MVC thủ công nên `WebMvcAutoConfiguration` lùi lại, mất các mặc định như static resource, converter. Implement `WebMvcConfigurer` thì thêm vào mà vẫn giữ mặc định."
+  wrong:
+    - "Đó là cách của Spring MVC thuần. Trong Boot, cách chuẩn là implement `WebMvcConfigurer` để giữ các mặc định."
+    - "Filter luôn chạy trước `DispatcherServlet`, interceptor chạy bên trong nó. Annotation này không đổi thứ tự đó."
+    - "`@RestController` vẫn ghi vào body. Cái mất là các mặc định của Boot như static resource và cấu hình converter."
 ---
 
 ## Trả lời ngắn

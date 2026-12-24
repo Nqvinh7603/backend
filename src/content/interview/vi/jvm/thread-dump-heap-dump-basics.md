@@ -15,6 +15,10 @@ quiz:
     - "Tăng `-Xmx` rồi theo dõi thêm một ngày"
   answer: 0
   why: "Thread dump cho stack trace từng thread: thấy ngay thread chờ lock, chờ DB hay chờ mạng. Heap dump chụp object trong heap, dùng cho bài toán bộ nhớ, nặng và chậm hơn nhiều."
+  wrong:
+    - "Heap dump nặng và chậm hơn nhiều, và nó chụp object chứ không cho biết thread đang kẹt ở dòng nào."
+    - "Restart xoá mất trạng thái đang kẹt, và log khởi động không nói gì về chỗ kẹt lúc trước."
+    - "CPU gần 0% cho thấy thread đang chờ thứ gì đó, không phải thiếu heap; thêm bộ nhớ không gỡ được chỗ chờ."
 ---
 
 ## Trả lời ngắn

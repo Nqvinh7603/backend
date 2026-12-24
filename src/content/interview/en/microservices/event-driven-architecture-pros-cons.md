@@ -16,6 +16,10 @@ quiz:
     - "Wait for the rewards service to confirm before committing the order"
   answer: 1
   why: "The producer publishes what happened and does not know its consumers, so a new feature is just a new consumer. A command-style event addressed to one service brings the coupling back."
+  wrong:
+    - "That is a direct API call: the order service must know the rewards service and change for every new feature."
+    - "An event states what happened; it gives no orders. Addressing one service means the producer knows its consumer again."
+    - "Waiting for confirmation is a synchronous call: if rewards is down, orders fail. Event-driven exists to avoid that."
 ---
 
 ## Short answer

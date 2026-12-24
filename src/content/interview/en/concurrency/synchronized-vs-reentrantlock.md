@@ -16,6 +16,10 @@ quiz:
     - "`ReadWriteLock`, upgrading the read lock to a write lock when needed"
   answer: 1
   why: "`synchronized` waits forever with no timeout; `ReentrantLock` has `tryLock` with a timeout. `ReadWriteLock` cannot upgrade read to write, and an optimistic read is not a lock for writing."
+  wrong:
+    - "The JVM never releases a monitor by itself. A thread waiting on `synchronized` waits forever, with no timeout."
+    - "An optimistic read takes no lock; it only hands out a stamp to validate later. There is no waiting for a lock in it."
+    - "Asking for the write lock while holding the read lock hangs forever, since `ReentrantReadWriteLock` has no upgrade."
 ---
 
 ## Short answer

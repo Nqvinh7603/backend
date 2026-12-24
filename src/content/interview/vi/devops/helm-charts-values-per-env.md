@@ -17,6 +17,10 @@ quiz:
     - "Bỏ values, sửa YAML trên cluster bằng `kubectl edit` sau khi cài"
   answer: 2
   why: "Chart giữ phần chung, file values theo môi trường chỉ ghi phần khác. Copy chart làm hai bản lệch dần; `kubectl edit` bị lần deploy sau ghi đè."
+  wrong:
+    - "Hai bản copy sẽ lệch dần: sửa một chỗ là phải nhớ sửa cả bên kia."
+    - "Template đầy `if` rất khó đọc, và thêm môi trường mới lại phải sửa template. Phần khác nhau nên nằm trong values."
+    - "Sửa tay trên cluster không nằm trong Git và bị lần `helm upgrade` sau ghi đè."
 ---
 
 ## Trả lời ngắn

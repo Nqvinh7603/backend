@@ -16,6 +16,10 @@ quiz:
     - "Yes: `orElse(x)` always evaluates `x`, even when a value exists"
   answer: 3
   why: "The argument of `orElse` is evaluated before the call, so the DB query runs even when a value exists. `orElseGet(() -> loadFromDb(id))` only calls the supplier when empty."
+  wrong:
+    - "That is how `orElseGet` behaves. With `orElse`, Java evaluates the argument before making the call."
+    - "The call may have side effects (a DB query), so the JIT is not allowed to drop it."
+    - "`Optional` caches nothing; `loadFromDb` is called every time this line runs."
 ---
 
 ## Short answer

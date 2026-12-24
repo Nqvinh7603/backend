@@ -16,6 +16,10 @@ quiz:
     - "Spring opens a new read-write transaction to save the change"
   answer: 2
   why: "readOnly sets flush mode MANUAL and skips snapshots, so dirty checking never runs: no write SQL reaches the DB to be rejected. The change is silently lost."
+  wrong:
+    - "`readOnly` sets Hibernate's flush mode to MANUAL, so there is no flush at commit and no UPDATE."
+    - "Calling a setter is plain Java that nothing checks. No write statement reaches the DB to be rejected."
+    - "Spring never opens an extra transaction by itself. It does only what the annotation declares."
 ---
 
 ## Short answer

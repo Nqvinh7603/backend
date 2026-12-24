@@ -16,6 +16,10 @@ quiz:
     - "Retry có `@Order` nhỏ hơn transaction để bọc ngoài"
   answer: 3
   why: "`@Order` nhỏ là vỏ ngoài: vào trước, ra sau. Retry bọc ngoài thì mỗi lần thử mở transaction mới; nếu transaction bọc ngoài, retry chạy lại trong transaction đã hỏng."
+  wrong:
+    - "Transaction bọc ngoài thì mọi lần retry chạy lại trong cùng một transaction, thường đã hỏng sau lỗi đầu."
+    - "Aspect không chạy song song mà lồng vào nhau. Cùng `@Order` thì thứ tự lồng không xác định."
+    - "`@Order` cũng quyết định thứ tự các aspect: số nhỏ hơn bọc bên ngoài."
 ---
 
 ## Trả lời ngắn

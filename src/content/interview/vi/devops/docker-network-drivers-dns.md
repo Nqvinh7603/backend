@@ -17,6 +17,10 @@ quiz:
     - "Chuyển db sang network `none` để chỉ nhận kết nối nội bộ"
   answer: 0
   why: "Bridge mặc định chỉ cho gọi nhau bằng IP; network tự tạo có DNS nội bộ resolve tên container. `localhost` trong container app là chính app, không phải host hay db."
+  wrong:
+    - "`localhost` trong container `app` là chính `app`, không phải host hay `db`."
+    - "`EXPOSE` chỉ là ghi chú về port trong image, không tạo DNS và cũng không mở port."
+    - "Network `none` cắt hết mạng của container, nên `app` càng không nối được tới `db`."
 ---
 
 ## Trả lời ngắn

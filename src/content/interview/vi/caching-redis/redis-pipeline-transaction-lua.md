@@ -16,6 +16,10 @@ quiz:
     - "Hai lệnh riêng `GET` rồi `DECRBY`, vì Redis đơn luồng"
   answer: 1
   why: "Lua chạy atomic trên server và rẽ nhánh được theo kết quả đọc. Trong `MULTI`, `GET` chỉ được xếp hàng, kết quả có sau `EXEC` nên app không quyết định giữa chừng được; pipeline thì không atomic."
+  wrong:
+    - "Pipeline gửi cả hai lệnh một lượt, nên `DECRBY` chạy mà chưa biết kết quả `GET`. Nó cũng không atomic."
+    - "Trong `MULTI`, `GET` chỉ được xếp hàng và trả kết quả sau `EXEC`. Muốn kiểm ở app phải thêm `WATCH` và retry."
+    - "Đơn luồng chỉ làm từng lệnh atomic. Giữa `GET` và `DECRBY`, client khác vẫn trừ được và tồn kho có thể âm."
 ---
 
 ## Trả lời ngắn

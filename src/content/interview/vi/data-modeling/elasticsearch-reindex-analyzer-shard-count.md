@@ -16,6 +16,10 @@ quiz:
     - "Xoá index rồi tạo lại cùng tên; chấp nhận downtime là cách duy nhất"
   answer: 1
   why: "Analyzer và kiểu field không đổi tại chỗ được vì dữ liệu cũ đã được index theo cách cũ. Ứng dụng đọc qua alias nên chuyển sang index mới không cần downtime."
+  wrong:
+    - "ES từ chối đổi analyzer của field đã có, và không bao giờ tự phân tích lại document cũ."
+    - "Số primary shard cố định từ lúc tạo index, và nó chỉ chia dữ liệu, không liên quan tới analyzer."
+    - "Ứng dụng đọc qua alias thì dựng index mới bên cạnh rồi đổi alias, không cần downtime."
 ---
 
 ## Trả lời ngắn

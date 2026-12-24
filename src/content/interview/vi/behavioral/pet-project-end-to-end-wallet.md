@@ -16,6 +16,10 @@ quiz:
     - "Vì microservices luôn chậm hơn monolith ở mọi mức tải"
   answer: 1
   why: "Câu trả lời mạnh nêu lý do và cái giá khi tách: lời gọi mạng có thể lỗi, mất transaction chung, phải dùng saga. Lý do kiểu \"lỗi thời\" hay \"chưa biết\" không cho thấy trade-off."
+  wrong:
+    - "Microservices vẫn được dùng rộng rãi. Nói lỗi thời là nhận định sai và không nêu trade-off nào."
+    - "Đây là lý do về bản thân, không phải về thiết kế. Microservices cũng không bắt buộc phải có Kubernetes."
+    - "Chữ luôn là sai: lời gọi mạng có thêm độ trễ, nhưng tách service cho phép scale riêng phần chịu tải."
 ---
 
 ## Trả lời ngắn

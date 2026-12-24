@@ -16,6 +16,10 @@ quiz:
     - "Through MySQL's native sequences"
   answer: 2
   why: "MySQL has no sequences, so with `AUTO` Hibernate 6 emulates one with a `*_seq` table. To get `AUTO_INCREMENT` you must say `IDENTITY` explicitly."
+  wrong:
+    - "`AUTO` on MySQL does not pick `AUTO_INCREMENT`; to get it you must write `IDENTITY` explicitly."
+    - "`AUTO` picks UUID only when the id field is of type `UUID`. For numeric ids it goes the sequence way."
+    - "MySQL has no sequences, so Hibernate has to emulate one with a table."
 ---
 
 ## Short answer

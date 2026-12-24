@@ -16,6 +16,10 @@ quiz:
     - "1 call; upper layers cancel their retries when a lower one retried"
   answer: 1
   why: "Retries at several layers multiply: 3 × 3 × 3 = 27 calls hitting the very dependency that is struggling. Retry at one layer, with a retry budget, backoff and jitter, so you do not make the outage worse."
+  wrong:
+    - "Each upper layer repeats the lower layer's whole retry chain, so calls multiply instead of stopping at 3."
+    - "9 counts only two layers; three give 3 × 3 × 3. A fourth retrying layer would push it to 81."
+    - "Layers know nothing of each other's retries. An upper layer just sees an error and calls again, unless you design a budget."
 ---
 
 ## Short answer

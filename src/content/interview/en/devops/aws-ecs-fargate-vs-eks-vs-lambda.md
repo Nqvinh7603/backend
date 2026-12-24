@@ -9,7 +9,7 @@ tags: [aws, ecs, eks, lambda, java]
 posts: [kubernetes-cho-backend-dev]
 related: [kubernetes-pod-deployment-service, kubernetes-requests-limits-jvm-hpa]
 quiz:
-  question: "Java Lambda cold starts take seconds and slow the first calls. What reduces it while keeping Java?"
+  question: "Java Lambda cold starts take seconds and slow the first calls. What reduces it while keeping Java and staying on Lambda?"
   options:
     - "Move to EKS"
     - "Lower the function's memory to the minimum"
@@ -17,6 +17,10 @@ quiz:
     - "Enable SnapStart (or provisioned concurrency) and cut dependencies"
   answer: 3
   why: "SnapStart restores a snapshot taken after init, so startup is much faster; provisioned concurrency keeps instances warm. Less memory also means less CPU, and a longer timeout does not reduce cold start."
+  wrong:
+    - "Always-on pods end cold starts, but you give up Lambda and run a whole cluster over a few seconds of delay."
+    - "Lambda allocates CPU in proportion to memory, so less memory makes JVM init even slower."
+    - "The timeout only lets the function run longer before being cut off; startup time stays the same."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Hứa giảm chi phí về như cũ trước khi xem nguyên nhân tăng"
   answer: 0
   why: "Khách cần biết tiền đi đâu, vì sao, và họ chọn được gì. File thô hay bài giảng về giá AWS không trả lời câu đó; hứa giảm khi chưa biết nguyên nhân là hứa suông."
+  wrong:
+    - "Khách không rành kỹ thuật không đọc nổi hàng nghìn dòng. Bạn đang đẩy việc phân tích của mình sang họ."
+    - "Đúng về cách tính giá, nhưng đó là bài giảng, không trả lời tiền tháng này tăng ở đâu và vì sao."
+    - "Chưa biết nguyên nhân thì chưa biết có giảm được không. Có thể khoản tăng đến từ chính lượng người dùng tăng."
 ---
 
 ## Trả lời ngắn

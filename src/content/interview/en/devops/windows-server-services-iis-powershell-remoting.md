@@ -16,6 +16,10 @@ quiz:
     - "The IIS `systemd` unit"
   answer: 0
   why: "IIS returns 503 when the Application Pool is stopped. If the app keeps crashing, rapid-fail protection stops the pool; the reason is in Event Viewer and the app's own log."
+  wrong:
+    - "`/var/log/syslog` is a Linux log. Windows records events in Event Viewer."
+    - "`crontab` belongs to Linux; Windows uses Task Scheduler. Scheduled jobs are unrelated to a 503 anyway."
+    - "IIS is a Windows service (`W3SVC`); it does not run under `systemd`."
 ---
 
 ## Short answer

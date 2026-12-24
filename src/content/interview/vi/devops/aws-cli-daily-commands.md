@@ -17,6 +17,10 @@ quiz:
     - "`aws s3 ls --show-account`"
   answer: 0
   why: "`aws sts get-caller-identity` in ra account và ARN của danh tính đang dùng. Ba lệnh kia không tồn tại; nhầm profile là lỗi hay gặp khi máy có nhiều tài khoản."
+  wrong:
+    - "`aws configure` không có lệnh con `list-buckets`; `aws configure list` cũng chỉ cho thấy profile và key, không cho thấy account."
+    - "IAM không có lệnh `whoami`; hỏi danh tính đang dùng là việc của STS."
+    - "`aws s3 ls` không có cờ `--show-account`; nó chỉ liệt kê bucket và object."
 ---
 
 ## Trả lời ngắn

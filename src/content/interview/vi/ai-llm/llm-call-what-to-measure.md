@@ -16,6 +16,10 @@ quiz:
     - "Token vào/ra/cache, model trả về, `finish_reason`, feature, prompt"
   answer: 3
   why: "Một request người dùng có thể gồm nhiều call, nên phải đo từng call theo token, model và nhãn nghiệp vụ. Nhãn metric phải ít giá trị (không `user_id`), và nội dung prompt không ghi tràn vào log chung."
+  wrong:
+    - "Prompt chứa dữ liệu khách nên không ghi tràn vào log chung; số token cũng lấy từ `usage`, không cần nội dung."
+    - "Thời gian chủ yếu theo số token ra. Một call 40.000 token vào vẫn có thể trả lời nhanh nếu câu trả lời ngắn."
+    - "`user_id` có quá nhiều giá trị, làm nhãn thì số time series bùng nổ. Để nó trong trace hoặc log."
 ---
 
 ## Trả lời ngắn

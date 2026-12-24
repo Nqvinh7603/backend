@@ -16,6 +16,10 @@ quiz:
     - "A factory must be a subclass overriding a create method, not use keys"
   answer: 1
   why: "A silent `default` turns a bad key into a provider that does nothing, so the bug surfaces very late. Abstract Factory is for a family of related products, not this case."
+  wrong:
+    - "Abstract Factory creates a family of related products. Here you only pick one provider by key."
+    - "The gap between `switch` and a `Map` is negligible next to one payment gateway call."
+    - "That describes the GoF Factory Method. A factory that picks by key is a valid form, common in Spring."
 ---
 
 ## Short answer

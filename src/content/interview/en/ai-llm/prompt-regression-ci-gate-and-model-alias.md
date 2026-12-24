@@ -16,6 +16,10 @@ quiz:
     - "Rerun the eval a few times, since it is surely just noise"
   answer: 0
   why: "Calling through an alias like `-latest` lets the provider move you to a new version: a deploy you did not make. Pin the dated version first, then evaluate the new one deliberately; tweaking prompts or lowering thresholds only hides the problem."
+  wrong:
+    - "Tuning the prompt now chases a model that may change again. Pin the version first, then evaluate."
+    - "A lower threshold turns the pipeline green, but users still get worse quality and the gate stops meaning anything."
+    - "The trace already shows the cause: the responding model is a new release. That is not noise."
 ---
 
 ## Short answer

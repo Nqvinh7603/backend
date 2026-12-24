@@ -16,6 +16,10 @@ quiz:
     - "200 record bị mất: offset đã commit khi listener trả về, dù việc còn nằm trong pool"
   answer: 3
   why: "Với Kafka, “đã xử lý” nghĩa là listener đã trả về. Listener trả về ngay sau `submit`, offset được commit, việc thật còn nằm trong RAM của pool và mất khi pod chết; Kafka không gửi lại."
+  wrong:
+    - "Kafka chỉ nhìn offset đã commit. Offset của 200 record đó đã được commit nên Kafka coi như xong."
+    - "Hàng đợi của `ExecutorService` nằm trong RAM. Pod bị kill là mất sạch."
+    - "Heartbeat chỉ báo consumer còn sống, không mang thông tin record nào đã xử lý xong."
 ---
 
 ## Trả lời ngắn

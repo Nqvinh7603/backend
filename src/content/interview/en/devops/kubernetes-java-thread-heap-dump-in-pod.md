@@ -16,6 +16,10 @@ quiz:
     - "Kubernetes wipes every file in the container as soon as it restarts"
   answer: 2
   why: "OOMKilled means the kernel cgroup killed the process when RSS passed the limit; the JVM never threw OutOfMemoryError, so the dump flag never fired. Automatic dumps only happen when the Java heap runs out first."
+  wrong:
+    - "`HeapDumpPath` can be any writable path; when unset, the JVM writes to its working directory."
+    - "With this flag the JVM dumps by itself on `OutOfMemoryError`; it needs no `jcmd` or other JDK tool."
+    - "A container's writable layer is indeed lost on restart, but here the JVM never got to create a dump file."
 ---
 
 ## Short answer

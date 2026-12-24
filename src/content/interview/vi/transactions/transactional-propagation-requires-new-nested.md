@@ -16,6 +16,10 @@ quiz:
     - "Chỉ còn nếu method ngoài bắt được exception"
   answer: 2
   why: "`REQUIRES_NEW` treo transaction ngoài, mở transaction mới trên connection khác và commit khi method xong, nên ngoài rollback cũng không ảnh hưởng. Savepoint là `NESTED`, và phần trong của `NESTED` sẽ mất nếu ngoài rollback."
+  wrong:
+    - "Dùng chung transaction là `REQUIRED` mặc định. `REQUIRES_NEW` treo transaction ngoài và chạy transaction riêng."
+    - "Savepoint là cách làm của `NESTED`. Mà ở đây phần ngoài cũng rollback chứ không commit."
+    - "Audit đã commit ngay khi `log()` trả về. Method ngoài bắt hay không bắt exception cũng không đổi được điều đó."
 ---
 
 ## Trả lời ngắn

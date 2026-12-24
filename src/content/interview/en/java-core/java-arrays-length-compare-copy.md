@@ -16,6 +16,10 @@ quiz:
     - "Yes: `clone()` is shallow, so `b`'s rows are still `a`'s rows"
   answer: 3
   why: "A 2D array is an array of arrays; `clone()` copies only the outer array and the rows are shared. To separate them, copy each row, e.g. `map(int[]::clone)`."
+  wrong:
+    - "`clone()` copies one level only: the outer array is new, the inner arrays still belong to `a`."
+    - "Every array has `clone()`, and an `int[][]` is just an array of `int[]`."
+    - "Only the outer array is new; its elements are references to the very rows of `a`."
 ---
 
 ## Short answer

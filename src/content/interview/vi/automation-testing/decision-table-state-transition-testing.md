@@ -15,6 +15,10 @@ quiz:
     - "Hoàn tất đơn đang giao"
   answer: 0
   why: "Luồng đẹp chỉ đi các chuyển hợp lệ. Kiểm thử chuyển trạng thái yêu cầu thử cả chuyển không được phép, nơi hay có lỗ hổng nghiệp vụ như hoàn tiền sai hay giao hàng chưa thu tiền."
+  wrong:
+    - "Tạo đơn là bước đầu của luồng đẹp, test nào cũng phải đi qua nên khó sót."
+    - "Mới sang Đã thanh toán là chuyển hợp lệ nằm ngay trong luồng đẹp, nên đã được test."
+    - "Đang giao sang Hoàn tất là bước cuối của luồng đẹp, nên đã được phủ."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Lost update"
   answer: 0
   why: "A phantom is when the same condition returns a different set of rows because a new row was committed. A non-repeatable read is the same row changing value; a dirty read is reading uncommitted data."
+  wrong:
+    - "A dirty read is reading uncommitted data. Here the new row was already committed."
+    - "A non-repeatable read is the same row showing a changed value. Here a new row entered the condition."
+    - "A lost update is two transactions overwriting each other on one row. Here you only read and wrote nothing."
 ---
 
 ## Short answer

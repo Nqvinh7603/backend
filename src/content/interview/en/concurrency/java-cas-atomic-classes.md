@@ -16,6 +16,10 @@ quiz:
     - "A `ConcurrentModificationException` when both threads write"
   answer: 1
   why: "`volatile` only gives visibility; `count++` is still read–add–write, so increments can be lost. Atomic classes use a CAS loop so the whole read-modify-write is atomic."
+  wrong:
+    - "Seeing the latest value is not enough: two threads both read 5 and both write 6, losing one increment."
+    - "`count++` on a field is three steps: read, add, write. Another thread can slip in between them."
+    - "That exception comes from modifying a collection while iterating it. Lost field updates are silent and throw nothing."
 ---
 
 ## Short answer

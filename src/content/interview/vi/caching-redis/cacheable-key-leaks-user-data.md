@@ -16,6 +16,10 @@ quiz:
     - "Không cache gì, vì method không có tham số"
   answer: 2
   why: "Key mặc định chỉ dựng từ tham số method. Không có tham số thì mọi lời gọi chung một key, nên hồ sơ của người gọi đầu tiên được trả cho tất cả tới khi hết hạn."
+  wrong:
+    - "Key mặc định chỉ dựng từ tham số method. Muốn có id user thì phải tự khai trong `key`."
+    - "Cache `profile` là một cache chung cho cả ứng dụng, không biết gì về phiên đăng nhập."
+    - "Method không tham số vẫn được cache, dưới key `SimpleKey.EMPTY`."
 ---
 
 ## Trả lời ngắn

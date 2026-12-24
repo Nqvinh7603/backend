@@ -16,6 +16,10 @@ quiz:
     - "Commit the jar so the next job checks it out"
   answer: 1
   why: "An artifact is a job's output and is guaranteed to reach later jobs. Cache only speeds things up and may be empty (another runner, cache cleared), so never use it to pass files."
+  wrong:
+    - "A cache is not guaranteed to be there: on another runner or after a cache clear, `deploy` finds no jar."
+    - "Each job runs in a fresh environment, possibly on another runner, so files from an earlier job are not there."
+    - "A jar is build output: committing it bloats the repo, can drift from the code, and the pipeline needs push rights."
 ---
 
 ## Short answer

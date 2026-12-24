@@ -16,6 +16,10 @@ quiz:
     - "Revoke all of the user's refresh tokens and bump `token_version`"
   answer: 3
   why: "Deleting on the client is not logout; a stolen token still works. Revoking refresh tokens stops new tokens being issued, and `token_version` makes old access tokens fail at once instead of waiting for expiry."
+  wrong:
+    - "That removes one copy on one device. Other devices and any stolen token keep working."
+    - "It does revoke, but the whole system is logged out for one user's request. Revocation must be per user."
+    - "While refresh tokens stay valid, each device simply gets a new access token after 10 minutes."
 ---
 
 ## Short answer

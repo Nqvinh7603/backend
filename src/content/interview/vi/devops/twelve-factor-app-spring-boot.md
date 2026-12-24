@@ -17,6 +17,10 @@ quiz:
     - "Giữ một pod duy nhất, vì 12-Factor không cho scale ngang"
   answer: 2
   why: "Process không trạng thái để session ở Redis hoặc JWT, nên pod nào cũng xử lý được mọi request. File trong container chỉ nằm ở đúng pod đó và mất khi pod chết."
+  wrong:
+    - "12-Factor đòi một bản build chạy mọi nơi; image khác nhau cũng không giúp pod này đọc session trong RAM pod khác."
+    - "Mỗi container có filesystem riêng nên pod khác không đọc được file đó, và file mất khi pod bị thay."
+    - "12-Factor khuyến khích scale ngang bằng cách thêm process; một pod duy nhất còn là điểm chết duy nhất."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "The stack trace in the body to see which exception was thrown"
   answer: 2
   why: "`code` is a stable machine-readable contract; `message` wording or language can change any time. One status like `409` covers many different errors, and stack traces are never returned to clients."
+  wrong:
+    - "`message` is written for people: reword it or translate it and the client's logic breaks."
+    - "One `409` covers many conflicts, such as out of stock, duplicate order or version mismatch. The status cannot tell them apart."
+    - "A stack trace leaks internals, so it is never sent to clients. Exception names also change with every refactor."
 ---
 
 ## Short answer

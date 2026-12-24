@@ -16,6 +16,10 @@ quiz:
     - "Database báo deadlock giữa A và B"
   answer: 1
   why: "A đã tăng version lên 8, nên điều kiện `version = 7` của B không khớp dòng nào; 0 dòng nghĩa là xung đột. Optimistic locking không giữ lock giữa lúc đọc và lúc ghi, nên không có chuyện ghi đè hay deadlock."
+  wrong:
+    - "A đã ghi xong nên B không phải chờ. Và `version = 7` không còn khớp, nên B không ghi đè được gì."
+    - "`WHERE` của B đòi `version = 7`, mà dòng đã ở version 8, nên không dòng nào được cập nhật."
+    - "Deadlock cần hai transaction giữ khoá và chờ chéo nhau. Ở đây B chỉ đơn giản không tìm thấy dòng khớp."
 ---
 
 ## Trả lời ngắn

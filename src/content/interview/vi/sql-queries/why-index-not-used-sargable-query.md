@@ -16,6 +16,10 @@ quiz:
     - "`WHERE created_at >= '2024-05-01' AND created_at < '2024-05-02'`"
   answer: 3
   why: "Bọc hàm quanh cột làm index trên cột gốc không dùng được; viết thành khoảng trên chính cột thì seek được. `CAST` cũng là bọc hàm, còn so `=` với một ngày chỉ khớp đúng thời điểm 00:00."
+  wrong:
+    - "`ORDER BY` không ép được planner. Điều kiện vẫn bọc hàm quanh cột nên không seek theo ngày được."
+    - "So `=` với một ngày chỉ khớp đúng thời điểm 00:00:00, bỏ sót mọi dòng trong phần còn lại của ngày."
+    - "`CAST` vẫn là một biểu thức bọc quanh cột, nên index trên `created_at` gốc vẫn không khớp."
 ---
 
 ## Trả lời ngắn

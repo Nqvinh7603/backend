@@ -16,6 +16,10 @@ quiz:
     - "Method đó là `private` nên Spring không gọi được qua proxy"
   answer: 0
   why: "`NoSuchMethodError` nghĩa là class lúc chạy thiếu method mà code đã biên dịch dựa vào, thường do hai version của cùng thư viện. Xem dependency tree; thiếu bean thì báo lỗi khác."
+  wrong:
+    - "Thiếu bean thì lỗi lúc khởi động là `NoSuchBeanDefinitionException`, không phải `NoSuchMethodError` từ thư viện."
+    - "Port bị chiếm thì web server không khởi động được và báo port đang được dùng. Không liên quan tới method của class nào."
+    - "Proxy chỉ đơn giản không chặn method `private`. `NoSuchMethodError` là JVM không tìm thấy method trong class đang nạp."
 ---
 
 ## Trả lời ngắn

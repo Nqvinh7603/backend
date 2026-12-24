@@ -16,6 +16,10 @@ quiz:
     - "Generate the YAML with Terraform"
   answer: 0
   why: "Kustomize patches plain YAML with overlays, no templates, built into `kubectl apply -k`. Helm fits when you package a chart for others to install, with versions and rollback."
+  wrong:
+    - "A 40-value template for a difference of replicas and tag is overkill, and a chart is no longer plain YAML."
+    - "Two copies drift apart: every change must be made twice and one is easily missed."
+    - "It adds a tool and a state file just to produce YAML, while `kubectl apply -k` is built in."
 ---
 
 ## Short answer

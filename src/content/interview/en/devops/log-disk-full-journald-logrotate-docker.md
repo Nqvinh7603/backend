@@ -17,6 +17,10 @@ quiz:
     - "`df` reads from a cache, so it corrects itself in a few minutes"
   answer: 1
   why: "Deleting only removes the name; while a process keeps the file open, its data still uses the disk. Find it with `lsof +L1`, then truncate or restart. Linux has no trash at this level."
+  wrong:
+    - "`df` asks the filesystem on every run, so its numbers are current; a reboot helps only because it kills the process holding the file."
+    - "`rm` on Linux has no trash; it removes the file name at once."
+    - "`df` does not read a cache; waiting changes nothing while the process keeps the file open."
 ---
 
 ## Short answer

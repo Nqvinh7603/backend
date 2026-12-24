@@ -16,6 +16,10 @@ quiz:
     - "Lặp vô hạn vì với công thức này `mid` luôn bằng `lo`"
   answer: 0
   why: "Khi `lo + hi` vượt `Integer.MAX_VALUE`, tổng tràn thành số âm và `mid` thành index âm. Lặp vô hạn là lỗi của cách cập nhật biên, không phải của công thức tính `mid`."
+  wrong:
+    - "Chia nguyên làm tròn xuống là đúng ý: `mid` luôn nằm trong `[lo, hi]`, không lệch phần tử nào."
+    - "Có lỗi thật: với `lo` và `hi` lớn, tổng vượt `Integer.MAX_VALUE` và `mid` thành index âm."
+    - "`mid` chỉ bằng `lo` khi `hi` cách `lo` tối đa 1. Lặp vô hạn là do cập nhật biên sai, không do công thức này."
 ---
 
 ## Trả lời ngắn

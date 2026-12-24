@@ -16,6 +16,10 @@ quiz:
     - "The DB merges two identical inserts, so there is only one row"
   answer: 2
   why: "Check-then-insert has a race: both reads see nothing. A unique constraint in the DB is what reliably blocks it; a distributed lock only reduces contention, and a retry after the lock is released still runs again."
+  wrong:
+    - "There is a gap between `SELECT` and `INSERT`: both requests read nothing before either has written."
+    - "A lock can expire while its holder is paused, and then both insert again. A unique constraint must still be the last guard."
+    - "A DB never merges rows. Without a unique constraint two identical `INSERT`s give two rows."
 ---
 
 ## Short answer

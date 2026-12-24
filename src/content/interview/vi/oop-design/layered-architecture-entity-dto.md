@@ -16,6 +16,10 @@ quiz:
     - "Đổi mọi quan hệ sang `EAGER` để JSON luôn đủ dữ liệu"
   answer: 0
   why: "Ở ranh giới controller dữ liệu vào ra là DTO, không phải entity JPA, để không lộ field nhạy cảm hay dính lazy loading. Open-in-view chỉ che lỗi và giữ kết nối DB suốt request; page khuyên tắt nó."
+  wrong:
+    - "Open-in-view chỉ che lỗi lazy và giữ kết nối DB suốt request; `passwordHash` vẫn lộ ra JSON."
+    - "Bớt tầng không đổi thứ được trả ra: JSON vẫn là entity với `passwordHash` và quan hệ lazy."
+    - "`EAGER` kéo dữ liệu thừa ở mọi truy vấn và dễ gây N+1, còn `passwordHash` vẫn lộ."
 ---
 
 ## Trả lời ngắn

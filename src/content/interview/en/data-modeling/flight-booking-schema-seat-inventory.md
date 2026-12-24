@@ -16,6 +16,10 @@ quiz:
     - "One conditional `UPDATE` with `booked + q <= sell_limit`, checking rows updated"
   answer: 3
   why: "The condition lives inside the `UPDATE`, so check and decrement are one atomic step. Checking first in Java races; per-seat rows or a `CHECK` on real seats cannot overbook."
+  wrong:
+    - "There is a gap between the `SELECT` and the `UPDATE`: two buyers both see space and both add, going past `sell_limit`."
+    - "With one row per seat you can only sell the real number of seats, never more."
+    - "A `CHECK` against `seat_count` fails as soon as `booked` passes the real seat count, which forbids overbooking."
 ---
 
 ## Short answer

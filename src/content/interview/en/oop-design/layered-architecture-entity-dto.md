@@ -16,6 +16,10 @@ quiz:
     - "Make every relation `EAGER` so the JSON always has full data"
   answer: 0
   why: "At the controller boundary, data in and out is a DTO, not a JPA entity, so sensitive fields and lazy loading do not leak. Open-in-view only hides the problem and holds a DB connection per request; the page says to turn it off."
+  wrong:
+    - "Open-in-view only hides the lazy error and holds a DB connection for the whole request; `passwordHash` still leaks into the JSON."
+    - "Dropping a layer does not change what is returned: the JSON is still the entity with `passwordHash` and lazy relations."
+    - "`EAGER` loads extra data on every query and invites N+1, while `passwordHash` still leaks."
 ---
 
 ## Short answer

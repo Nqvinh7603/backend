@@ -16,6 +16,10 @@ quiz:
     - "Tăng timeout Redis để hai lệnh không chạy chồng nhau"
   answer: 1
   why: "Lua chạy atomic trên server nên không lệnh nào xen giữa đọc và ghi. Pipeline chỉ giảm round-trip, lệnh của client khác vẫn chen vào được giữa `GET` và `SET`."
+  wrong:
+    - "Pipeline chỉ gộp round-trip, không atomic. Và `SET` cần kết quả của `GET`, nên không gửi chung một lượt được."
+    - "Replica trễ hơn master nên số token đọc được còn cũ hơn. Đọc và ghi vẫn là hai bước rời nhau."
+    - "Timeout chỉ là thời gian client chịu chờ. Nó không ngăn lệnh của gateway kia chen vào giữa `GET` và `SET`."
 ---
 
 ## Trả lời ngắn

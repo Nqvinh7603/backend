@@ -17,6 +17,10 @@ quiz:
     - "App trong container nghe `127.0.0.1` thay vì `0.0.0.0`"
   answer: 3
   why: "Thứ tự `-p` luôn là host:container, và `EXPOSE` chỉ là ghi chú. Traffic được publish đi vào qua interface mạng của container, nên app chỉ nghe `127.0.0.1` sẽ không nhận được."
+  wrong:
+    - "`-p` luôn theo dạng `host:container`, nên `8080:80` đã đúng."
+    - "`EXPOSE` chỉ là ghi chú; `-p` vẫn publish được cổng dù Dockerfile không có `EXPOSE`."
+    - "`-p` chạy độc lập. `-P` là cờ khác: publish mọi cổng đã `EXPOSE` ra cổng ngẫu nhiên trên host."
 ---
 
 ## Trả lời ngắn

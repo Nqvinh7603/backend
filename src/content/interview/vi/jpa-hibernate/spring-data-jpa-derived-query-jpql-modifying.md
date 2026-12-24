@@ -16,6 +16,10 @@ quiz:
     - "0, nhưng chỉ khi entity có `@Version`"
   answer: 2
   why: "Bulk update chạy SQL thẳng xuống DB, không đụng entity trong context nên `p` giữ giá trị cũ. Dùng `clearAutomatically = true` hoặc load lại nếu cần giá trị mới."
+  wrong:
+    - "Bulk update là SQL chạy thẳng xuống DB; entity đã nằm trong persistence context không được đụng tới."
+    - "Không có gì chặn cả: câu update vẫn chạy và đổi dòng trong DB, chỉ có object `p` trong bộ nhớ là lỗi thời."
+    - "`@Version` không làm entity tự refresh; bulk update còn bỏ qua luôn cả việc tăng version."
 ---
 
 ## Trả lời ngắn

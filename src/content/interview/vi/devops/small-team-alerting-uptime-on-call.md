@@ -17,6 +17,10 @@ quiz:
     - "Thêm người trực để chia đều 200 tin mỗi ngày"
   answer: 0
   why: "Alert không cần hành động làm team quen bỏ qua, rồi bỏ lỡ alert thật (alert fatigue). Thêm điều kiện kéo dài (5 phút) hoặc xoá hẳn. Tắt âm kênh là bỏ lỡ cả sự cố thật."
+  wrong:
+    - "Tắt âm thì sự cố thật cũng trôi qua trong im lặng."
+    - "CPU 70% trong 1 phút không phải sự cố; nâng cấp là tốn tiền để chiều một alert đặt sai."
+    - "Nhiễu vẫn nguyên 200 tin, chỉ có thêm người học cách bỏ qua chúng."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "The repository implementation in the infrastructure layer"
   answer: 0
   why: "A business rule that belongs to no single entity and spans several aggregates goes in a domain service. The application service only orchestrates (load, call domain, save) and holds no rules."
+  wrong:
+    - "Loading the data does not mean owning the rule: an application service only coordinates load, call domain, save."
+    - "A controller handles HTTP only. A rule placed there cannot be reused by a job or a message consumer."
+    - "A repository only reads and writes data. A fee rule is business logic and does not belong in infrastructure."
 ---
 
 ## Short answer

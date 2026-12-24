@@ -16,6 +16,10 @@ quiz:
     - "\"Restart mọi service rồi xem có hết không\""
   answer: 1
   why: "Bước tốt có lệnh chép được, kết quả mong đợi và hướng đi tiếp. Người trực không phải đoán. Restart mọi thứ có thể làm sự cố nặng thêm và mất dấu vết."
+  wrong:
+    - "Không nói kiểm tra bằng lệnh gì, thế nào là bất thường, xử lý ra sao. Người trực phải tự đoán hết."
+    - "Lúc 3 giờ sáng người đó có thể không nghe máy hoặc đã nghỉ việc. Runbook phải tự đủ để làm theo."
+    - "Restart tất cả có thể làm sự cố nặng hơn và xoá mất dấu vết, mà vẫn không biết nguyên nhân."
 ---
 
 ## Trả lời ngắn

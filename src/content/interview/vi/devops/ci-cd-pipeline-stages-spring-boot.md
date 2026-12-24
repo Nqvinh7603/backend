@@ -17,6 +17,10 @@ quiz:
     - "Build image một lần rồi promote cùng digest qua các môi trường"
   answer: 3
   why: "Build một lần và promote cùng digest đảm bảo thứ chạy ở production đúng là thứ đã test. Build lại từ cùng commit có thể ra image khác (base image, dependency đổi), nên kết quả test ở staging không còn chứng minh gì."
+  wrong:
+    - "Cùng commit không bảo đảm cùng image: base image và dependency có thể đã đổi giữa hai lần build."
+    - "Tắt cache còn kéo lại mọi thứ mới nhất, nên image production càng dễ khác bản đã test."
+    - "Không còn nơi nào thử trước, lỗi sẽ lộ ra ngay trên người dùng thật."
 ---
 
 ## Trả lời ngắn

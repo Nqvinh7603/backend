@@ -17,6 +17,10 @@ quiz:
     - "A runtime error for reading a plain field right after a volatile one"
   answer: 0
   why: "Everything written before a volatile write happens-before the volatile read that sees it, and the relation is transitive, so B sees 42. You do not need every field to be volatile."
+  wrong:
+    - "`data` is written before the write of `ready` and read after the read of `ready`, so it is covered without being `volatile`."
+    - "The guarantee comes from the Java Memory Model, which the JVM must honour on every CPU. It does not depend on hardware."
+    - "Java has no rule or runtime check about the order of field reads. Even a data race never throws."
 ---
 
 ## Short answer

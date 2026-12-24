@@ -16,6 +16,10 @@ quiz:
     - "An inhibit rule: while `NodeDown` fires, suppress pod alerts with the same `node` label"
   answer: 3
   why: "Inhibition suppresses consequence alerts while the root-cause alert fires and labels match. A silence is a temporary manual mute; deleting rules loses alerts when a pod really fails."
+  wrong:
+    - "A silence is a manual, time-limited mute for maintenance; muting forever also hides pods failing on healthy nodes."
+    - "A long `for:` only delays every alert by an hour, real ones too; if the node stays down longer, all 40 still fire."
+    - "With the rules gone, a pod failing on a healthy node raises no alert at all."
 ---
 
 ## Short answer

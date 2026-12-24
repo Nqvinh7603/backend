@@ -16,6 +16,10 @@ quiz:
     - "Lỗi constraint vì Hibernate xoá luôn dòng `order`"
   answer: 2
   why: "REMOVE chỉ xoá con khi chính cha bị xoá. Xoá con khi nó bị tách khỏi collection là việc của `orphanRemoval = true`."
+  wrong:
+    - "`ALL` có gồm REMOVE, nhưng REMOVE chỉ chạy khi chính `order` bị xoá, không phải khi item rời collection."
+    - "Không có lệnh xoá nào được cascade ở đây; các item còn lại không hề bị đụng tới."
+    - "`order` không bị xoá: gỡ một phần tử khỏi collection không phải là lệnh remove trên cha."
 ---
 
 ## Trả lời ngắn

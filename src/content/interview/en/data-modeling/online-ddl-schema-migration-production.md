@@ -17,6 +17,10 @@ quiz:
     - "Only writes are blocked; new reads keep running normally"
   answer: 1
   why: "Online DDL still needs a brief exclusive lock, so it waits for the long transaction; while it waits, even new reads queue behind it. Guard with a short `lock_timeout` and retries."
+  wrong:
+    - "Online DDL still needs a brief exclusive lock, and it has to wait for the transaction reading the table to finish."
+    - "The DB does not kill a running transaction to hand over a lock; the ALTER is the one that waits."
+    - "The lock the ALTER is waiting for is exclusive, so new reads have to queue behind it as well."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Không ghi gì cả, chất lượng chỉ đánh giá bằng metric token"
   answer: 2
   why: "Prompt chứa dữ liệu khách nên thư viện tắt ghi nội dung mặc định; log chung thì ai cũng đọc, hạn lưu sai chính sách và không lọc PII. Kho mẫu riêng vẫn đủ để debug và chấm chất lượng."
+  wrong:
+    - "Retention và quyền của log chung đặt cho log vận hành: nhiều người đọc được, hạn lưu không theo chính sách dữ liệu khách."
+    - "Mức DEBUG không phải phân quyền: bật lên là nội dung nằm trong cùng log, ai đọc được log đều thấy."
+    - "Token chỉ cho biết chi phí, không cho biết câu trả lời đúng hay sai. Chấm chất lượng vẫn cần mẫu nội dung."
 ---
 
 ## Trả lời ngắn

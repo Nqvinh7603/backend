@@ -17,6 +17,10 @@ quiz:
     - "`git pull --rebase`, rerun the tests, then push again"
   answer: 3
   why: "Non-fast-forward means the remote has commits you do not; bring them in with `pull --rebase`, test, then push. Force pushing to a shared branch deletes other people's commits."
+  wrong:
+    - "The remote holds newer commits from other people, not older history. A force push would delete those commits."
+    - "It is slow and makes it easy to copy over other people's changes. `git pull --rebase` does the job in one command."
+    - "Your code lands on another branch and the shared branch still lacks it. You have to integrate sooner or later."
 ---
 
 ## Short answer

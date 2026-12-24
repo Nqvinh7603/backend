@@ -16,6 +16,10 @@ quiz:
     - "Hai `resultType` lồng nhau bằng `<include>`"
   answer: 1
   why: "`resultType` chỉ map phẳng theo tên cột, không dựng collection. `resultMap` với `<collection>` dựng list, và `<id>` cho MyBatis biết dòng nào thuộc cùng một `Order`."
+  wrong:
+    - "`resultType` map mỗi dòng thành một object riêng theo tên cột; nó không gom nhiều dòng về một `Order`."
+    - "Cấu hình đó chỉ đổi tên `order_id` thành `orderId` khi map; kết quả vẫn phẳng, không có list."
+    - "`<include>` dùng để chèn lại đoạn SQL khai báo bằng `<sql>`, không lồng được kiểu kết quả vào nhau."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "18 seconds: it waits 10 seconds after the previous run ends"
   answer: 3
   why: "`fixedDelay` counts from when the previous run ended, so 8 + 10 = 18 seconds. 10 seconds is how `fixedRate` behaves, counting from the previous start."
+  wrong:
+    - "Measuring from the previous start is `fixedRate`. `fixedDelay` counts from the end of the previous run."
+    - "2 seconds would be the idle gap under a 10-second `fixedRate`. With `fixedDelay`, the gap is always a full 10 seconds."
+    - "The job does not rerun right after finishing: `fixedDelay` makes it rest a full 10 seconds first."
 ---
 
 ## Short answer

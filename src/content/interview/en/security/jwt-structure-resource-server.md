@@ -16,6 +16,10 @@ quiz:
     - "It is rejected, since each API has a JWKS with its own key"
   answer: 0
   why: "`issuer-uri` only finds the JWKS and checks `iss`; without `audiences` configured, a token issued for another API by the same IdP is still valid. Same IdP means same signing key, so the signature cannot tell APIs apart."
+  wrong:
+    - "`issuer-uri` only covers the signing keys, `iss` and expiry. `aud` is checked only when you configure it."
+    - "The signature only proves the IdP issued the token, not which API it is for. That is the job of `aud`."
+    - "The JWKS belongs to the IdP, not to each API. Every API of that IdP verifies with the same key set."
 ---
 
 ## Short answer

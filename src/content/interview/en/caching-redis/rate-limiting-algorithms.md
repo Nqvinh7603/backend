@@ -16,6 +16,10 @@ quiz:
     - "The second burst is queued and drained evenly over time"
   answer: 2
   why: "A fixed window counts per fixed window, so 200 requests in 2 seconds are valid at the boundary. Sliding windows smooth the boundary; draining evenly is what a leaky bucket does."
+  wrong:
+    - "A fixed window does not look at the last 60 seconds. It counts per clock minute, and 01:00 starts a new counter at 0."
+    - "The counter just adds up to 100 within the window; it does not split the limit by burst or by second."
+    - "Queuing and draining evenly is leaky bucket. A fixed window only passes or blocks; it holds nothing back."
 ---
 
 ## Short answer

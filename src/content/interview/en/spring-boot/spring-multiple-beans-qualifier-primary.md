@@ -16,6 +16,10 @@ quiz:
     - "Whichever bean was registered first"
   answer: 2
   why: "`@Primary` is only the default when the caller does not say; `@Qualifier` is the caller choosing explicitly, so it wins. There is no conflict, so no error."
+  wrong:
+    - "`@Primary` is only the default when the injection point says nothing. Here `@Qualifier` names the bean."
+    - "That error only occurs when several equal candidates remain. `@Qualifier` narrows it down to one bean."
+    - "Spring does not pick by registration order. With several candidates and no hint, it fails instead of guessing."
 ---
 
 ## Short answer

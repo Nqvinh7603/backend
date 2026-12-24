@@ -17,6 +17,10 @@ quiz:
     - "Mỗi lần `init` lấy bản mới nhất ở nhánh mặc định, prod có thể đổi ngoài ý muốn"
   answer: 3
   why: "Không pin `ref` thì module trôi theo nhánh mặc định: một commit ở repo module có thể đổi hạ tầng prod ở lần apply sau. Pin tag `?ref=v1.4.0` (hoặc `version` với registry) và nâng có chủ đích."
+  wrong:
+    - "Terraform tải module từ Git bình thường. Thiếu `ref` thì nó lấy nhánh mặc định."
+    - "Module vẫn được tải về `.terraform/modules` lúc `init`. Tốc độ không phải vấn đề ở đây."
+    - "Output vẫn đọc được qua `module.<tên>.<output>` như mọi module khác. `ref` không ảnh hưởng tới việc này."
 ---
 
 ## Trả lời ngắn

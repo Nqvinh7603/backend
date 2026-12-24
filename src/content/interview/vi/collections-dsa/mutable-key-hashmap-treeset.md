@@ -16,6 +16,10 @@ quiz:
     - "Value cũ, vì map tự rehash entry khi field đổi"
   answer: 1
   why: "Vị trí bucket chốt theo hash lúc `put`; hash mới trỏ sang chỗ khác nên không tìm thấy, và không có exception nào báo. Entry vẫn nằm đó chiếm bộ nhớ: memory leak."
+  wrong:
+    - "Map có giữ tham chiếu tới `p`, nhưng `get` tìm theo hash trước. Hash mới trỏ sang bucket khác nên không gặp entry."
+    - "`HashMap` không biết key bị sửa nên chẳng ném gì. CME chỉ đến từ iterator khi map bị thêm bớt entry."
+    - "Map không theo dõi field của key; entry vẫn nằm yên ở bucket tính từ hash cũ."
 ---
 
 ## Trả lời ngắn

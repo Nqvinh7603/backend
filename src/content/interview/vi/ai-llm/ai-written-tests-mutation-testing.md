@@ -16,6 +16,10 @@ quiz:
     - "Chỉ cần tăng line coverage lên 100% là mutant sẽ chết"
   answer: 0
   why: "Mutant sống nghĩa là không assert nào phân biệt được hai phiên bản; dòng được chạy qua không có nghĩa là được kiểm. Coverage không đo chất lượng assert, nên tăng coverage không tự giết mutant."
+  wrong:
+    - "`>` và `>=` cho kết quả khác nhau ở đúng giá trị biên. Test vẫn xanh chỉ vì không test nào thử giá trị đó."
+    - "Coverage chỉ cho biết dòng được chạy; muốn giết mutant phải có assert phân biệt được hai phiên bản."
+    - "Dòng đó đã được chạy rồi mà mutant vẫn sống. Thứ thiếu là một assert ở giá trị biên, không phải thêm coverage."
 ---
 
 ## Trả lời ngắn

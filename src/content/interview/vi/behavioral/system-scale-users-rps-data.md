@@ -16,6 +16,10 @@ quiz:
     - "Lấy số liệu của công ty lớn cùng ngành"
   answer: 2
   why: "Người phỏng vấn chấm sự trung thực và việc bạn biết đo. Số bịa sẽ lộ khi bị hỏi nguồn; số từ test tải kèm cách đo thì bảo vệ được."
+  wrong:
+    - "Số bịa sẽ lộ ngay khi bị hỏi đo bằng gì, và kéo theo độ tin của các câu trả lời khác."
+    - "Chưa có user thật vẫn đo được: test tải cho ra RPS và độ trễ. Không trả lời cho thấy bạn chưa từng đo."
+    - "Đó là số của hệ thống khác, không nói gì về hệ thống của bạn và bạn không bảo vệ được khi bị hỏi."
 ---
 
 ## Trả lời ngắn

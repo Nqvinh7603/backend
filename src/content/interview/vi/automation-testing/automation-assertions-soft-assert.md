@@ -15,6 +15,10 @@ quiz:
     - "Phải bật cờ -ea của JVM thì SoftAssert mới chạy"
   answer: 2
   why: "SoftAssert chỉ gom lỗi lại. Phải gọi assertAll() ở cuối để ném lỗi tổng hợp; quên dòng đó thì test luôn xanh. AssertJ SoftAssertions.assertSoftly tự gọi giúp nên an toàn hơn."
+  wrong:
+    - "`SoftAssert` gom lỗi như nhau dù chạy tuần tự hay song song. Lỗi chỉ được ném khi gọi `assertAll()`."
+    - "Headless là chế độ của trình duyệt, TestNG không biết tới nó và không bỏ qua assert nào."
+    - "Cờ `-ea` chỉ bật từ khoá `assert` của Java. `SoftAssert` là class thường của TestNG, không phụ thuộc cờ này."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "A firewall blocks port 443 for Java clients"
   answer: 1
   why: "Browsers often fetch a missing intermediate themselves; Java and curl do not. `ssl_certificate` must point to `fullchain.pem`. An expired certificate would fail in Chrome too."
+  wrong:
+    - "An expired certificate would fail in Chrome too, and here Chrome opens the site fine."
+    - "Current JDKs already trust the Let's Encrypt root in their truststore."
+    - "A blocked port gives a timeout or connection refused. `PKIX` means it connected and received a certificate."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "In an outer query wrapped around the one with `ROW_NUMBER`"
   answer: 3
   why: "Window functions are computed at the SELECT step, after `WHERE` and `HAVING`, so wrap the query in a subquery or CTE and filter `rn <= 3` outside. `ROW_NUMBER` is not an aggregate, and `LIMIT` applies to the whole result, not per group."
+  wrong:
+    - "`WHERE` runs before window functions are computed, so `rn` does not exist yet and the query errors."
+    - "`ROW_NUMBER` is a window function, not an aggregate. `HAVING` also runs before it is computed."
+    - "`GROUP BY` collapses each customer to one row, and `LIMIT 3` cuts the whole result to 3 rows, not 3 per customer."
 ---
 
 ## Short answer

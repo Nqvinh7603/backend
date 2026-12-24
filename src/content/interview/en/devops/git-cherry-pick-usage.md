@@ -17,6 +17,10 @@ quiz:
     - "Cherry-pick keeps the hash, so the branch you fix on does not matter"
   answer: 1
   why: "Fix on `main` first and pick it down to the release, so the fix is not forgotten in later versions; `-x` records the source commit. Merging `main` into the release drags in unreleased features, and cherry-pick always creates a new commit with a new hash."
+  wrong:
+    - "This direction is easy to forget: if the pick to `main` never happens, the next release ships the bug again."
+    - "Merging `main` drags every unreleased feature into the release branch, not just the fix."
+    - "Cherry-pick always creates a new commit with a new hash, so you need a clear direction and `-x` to trace the source."
 ---
 
 ## Short answer

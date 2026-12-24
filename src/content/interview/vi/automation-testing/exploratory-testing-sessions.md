@@ -15,6 +15,10 @@ quiz:
     - "Để người mới làm vì không cần kinh nghiệm"
   answer: 2
   why: "Session-based testing: mỗi phiên có charter (khám phá gì, để tìm loại rủi ro nào), giới hạn 60–90 phút, ghi lại đã thử gì, thấy gì, còn câu hỏi gì. Vừa tự do vừa báo cáo được."
+  wrong:
+    - "Viết sẵn từng bước thì thành scripted testing, mất phần vừa học vừa thiết kế test của exploratory."
+    - "Đó là chuyện xếp lịch, không tạo ra cấu trúc hay số đo. Exploratory chạy song song với test case vẫn được."
+    - "Exploratory dựa nhiều vào kinh nghiệm và hiểu biết nghiệp vụ để đoán chỗ dễ hỏng, người mới khó làm tốt."
 ---
 
 ## Trả lời ngắn

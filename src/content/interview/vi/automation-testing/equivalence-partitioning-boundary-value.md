@@ -15,6 +15,10 @@ quiz:
     - "17, 18, 60, 61"
   answer: 3
   why: "Lỗi hay nằm ở biên, ví dụ viết > thay vì >=. Giá trị biên kiểm ngay tại biên và ngay ngoài biên: 17, 18, 60, 61. Giá trị ở giữa đã được phân vùng tương đương lo."
+  wrong:
+    - "Mới kiểm hai giá trị hợp lệ tại biên. Thiếu 17 và 61 thì không biết giá trị ngay ngoài biên có bị nhận nhầm không."
+    - "Cả ba đều nằm giữa vùng hợp lệ, là giá trị của phân vùng tương đương, không chạm biên nào."
+    - "Cả ba đều không hợp lệ và nằm xa biên, nên không bắt được lỗi ở 17, 18, 60 hay 61."
 ---
 
 ## Trả lời ngắn

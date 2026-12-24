@@ -16,6 +16,10 @@ quiz:
     - "The connection is reset immediately"
   answer: 2
   why: "`maxThreads` caps concurrent request processing, not connections; the 201st request waits for a free thread. Refusals or timeouts only happen past `maxConnections` with a full backlog too."
+  wrong:
+    - "Tomcat does not answer `503` when threads run out. The request waits, and the client just sees it slower."
+    - "`maxThreads` is a hard cap on the pool. Tomcat creates no thread beyond that number."
+    - "A connection that was accepted stays open. A lack of threads does not make Tomcat reset it."
 ---
 
 ## Short answer

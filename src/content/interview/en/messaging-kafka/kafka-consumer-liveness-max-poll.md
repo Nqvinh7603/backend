@@ -16,6 +16,10 @@ quiz:
     - "The consumer leaves the group, the commit fails and the batch is reprocessed"
   answer: 3
   why: "Heartbeats only prove the process is alive; exceeding `max.poll.interval.ms` between two `poll()` calls makes the consumer leave the group even with steady heartbeats. The first fix is lowering `max.poll.records`."
+  wrong:
+    - "Heartbeats only show the process is alive. The `poll()` loop has its own limit, `max.poll.interval.ms`, and 8 minutes exceeds 5."
+    - "Nothing extends it automatically. `max.poll.interval.ms` is a fixed limit; a longer one must be configured."
+    - "`session.timeout.ms` only counts when heartbeats stop. Here they are steady; what is exceeded is `max.poll.interval.ms`."
 ---
 
 ## Short answer

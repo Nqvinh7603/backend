@@ -16,6 +16,10 @@ quiz:
     - "Thêm `needs: [build]` cho `deploy-docs`"
   answer: 3
   why: "Mặc định job chờ cả stage trước xong. `needs` biến pipeline thành DAG: job chạy ngay khi những job nó cần xong, không chờ cả stage."
+  wrong:
+    - "Tên stage không đổi thứ tự chạy. `deploy-docs` vẫn ở sau stage test và vẫn chờ `lint`."
+    - "Thêm runner giúp nhiều job chạy cùng lúc, nhưng stage sau vẫn chờ mọi job của stage trước xong."
+    - "Cùng một stage thì `deploy-docs` chạy song song với `build`, lúc chưa có kết quả build để dùng."
 ---
 
 ## Trả lời ngắn

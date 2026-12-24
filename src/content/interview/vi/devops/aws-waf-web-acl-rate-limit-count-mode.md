@@ -15,6 +15,10 @@ quiz:
     - "Chạy ở chế độ Count, xem log và metric, rồi mới chuyển sang Block"
   answer: 3
   why: "Rule có sẵn vẫn có thể khớp nhầm request hợp lệ, như form chứa đoạn HTML. Count chỉ đếm, không chặn, nên thấy được request nào sẽ bị chặn trước khi bật thật."
+  wrong:
+    - "Managed rule vẫn có thể khớp nhầm request hợp lệ, như form chứa đoạn HTML. Bật Block ngay là chặn luôn khách thật."
+    - "Default action Block chặn mọi request không khớp rule Allow nào, tức gần như cả site ngay lập tức."
+    - "WAF chỉ lọc HTTP ở ALB. Security group vẫn cần để chặn theo IP và port cho mọi traffic khác."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Auto commit runs every 5 seconds, so lag oscillates"
   answer: 1
   why: "The log shows the consumer being removed for polling too slowly, which triggers a rebalance; nobody processes during the rebalance, so lag piles up. Lower `max.poll.records` or process faster."
+  wrong:
+    - "Batched sends also draw a sawtooth, but they do not make a consumer hit the poll timeout and leave the group as the log shows."
+    - "Retention trims the head of the log, not the log end offset, and it does not explain the leave-group log lines."
+    - "A 5-second auto commit cannot produce a 5-minute cycle, and regular commits log no poll timeout."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Có, sau khi resharding chuyển key nóng sang node mới"
   answer: 2
   why: "Slot tính từ tên key nên mọi lần đọc key đó đều về một node; resharding chỉ dời vấn đề sang node khác. Chữa bằng L1 local cache vài giây, nhân bản key hoặc đọc replica."
+  wrong:
+    - "Thêm node chỉ chia lại slot. Mọi lần đọc key nóng vẫn về đúng node đang giữ slot của nó."
+    - "Slot tính từ tên key, nên một key chỉ có một slot. Cluster không tách một key ra nhiều chỗ."
+    - "Resharding chỉ dời key nóng, kèm 200K lần đọc mỗi giây, sang node khác. Node đó sẽ quá tải thay."
 ---
 
 ## Trả lời ngắn

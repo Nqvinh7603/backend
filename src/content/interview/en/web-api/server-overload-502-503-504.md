@@ -16,6 +16,10 @@ quiz:
     - "`504 Gateway Timeout`"
   answer: 3
   why: "The LB forwarded the request but waited past its timeout, so it returns `504`. `502` is when the connection to the app is closed or reset; `503` means no healthy target or load shedding; a connect timeout means a full backlog."
+  wrong:
+    - "`502` is when the connection to the app is closed or reset, or the response is invalid. Here the app is alive, just slow."
+    - "`503` is for no healthy target or deliberate load shedding. Here the request was accepted and is being processed."
+    - "A connect timeout means the TCP connection could not be opened. Here it opened and the request was sent; only the response is late."
 ---
 
 ## Short answer

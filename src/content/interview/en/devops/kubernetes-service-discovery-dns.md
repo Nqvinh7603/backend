@@ -17,6 +17,10 @@ quiz:
     - "An EndpointSlice can only hold one ready pod at a time"
   answer: 2
   why: "kube-proxy/eBPF picks a pod when a connection opens, and gRPC reuses one long-lived HTTP/2 connection, so every request goes to the same pod; use a headless Service with client-side LB or a service mesh. CoreDNS returns the ClusterIP, not pod IPs."
+  wrong:
+    - "CoreDNS returns the Service's ClusterIP, a virtual IP, not any pod's IP."
+    - "kube-proxy does not sit in the traffic path; it only installs network rules on each node."
+    - "An EndpointSlice lists every ready pod, all 5 of them here."
 ---
 
 ## Short answer

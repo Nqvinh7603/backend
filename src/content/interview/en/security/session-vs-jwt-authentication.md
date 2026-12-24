@@ -16,6 +16,10 @@ quiz:
     - "Wrong: sessions should live in each instance's RAM"
   answer: 0
   why: "Sessions only scale badly when held in each instance's RAM; Spring Session + Redis costs about one read per request, and deleting the key revokes. JWT is the one that is hard to revoke before `exp`."
+  wrong:
+    - "Sticky sessions are only needed when sessions live in each instance's RAM. With a shared store any instance can serve the request."
+    - "It cannot have both: instant revocation needs a denylist or version lookup on every request, which is I/O again."
+    - "Kept in each instance's RAM, a request landing on another instance finds no session. That is exactly the setup that does not scale."
 ---
 
 ## Short answer

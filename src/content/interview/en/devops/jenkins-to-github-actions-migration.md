@@ -16,6 +16,10 @@ quiz:
     - "Move repos in batches, run both systems in parallel for a while, compare results, then retire the Jenkins jobs"
   answer: 3
   why: "Running in parallel proves the new pipeline produces the same result before the old one goes. Tools like GitHub Actions Importer give a draft; secrets, special agents and deploy steps still need a manual check."
+  wrong:
+    - "Rewriting 40 pipelines at once leaves nothing to compare against, and no Jenkins to fall back on when it breaks."
+    - "A converter gives a draft: secrets, special agents and deploy steps often come out wrong, and Jenkins is already gone."
+    - "Safe for now, but it is not a migration: the 40 old pipelines stay on Jenkins and the team runs two CI systems forever."
 ---
 
 ## Short answer

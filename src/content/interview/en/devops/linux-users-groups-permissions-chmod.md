@@ -17,6 +17,10 @@ quiz:
     - "Delete the folder and let the app recreate it on startup"
   answer: 2
   why: "Making the app's user the owner lets it write while nobody else can. 777 lets every user (including a hijacked process) write and replace files; running as root is worse."
+  wrong:
+    - "If an app running as root is taken over, the attacker has root on the whole machine. One folder's permissions are not worth that."
+    - "777 lets every user and process on the machine edit or delete logs. Logs often hold sensitive data and are evidence in an investigation."
+    - "The `app` user usually may not create folders under `/var/log`, so after the delete the app still cannot write."
 ---
 
 ## Short answer

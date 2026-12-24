@@ -16,6 +16,10 @@ quiz:
     - "Cả hai được 0 dòng vì khoá lẫn nhau"
   answer: 0
   why: "UPDATE khoá dòng rồi đánh giá lại `WHERE` trên bản mới nhất đã commit, nên bên sau thấy `HELD` và được 0 dòng. Vì vậy chỉ cần kiểm số dòng bị ảnh hưởng, không cần SERIALIZABLE."
+  wrong:
+    - "Bên sau phải chờ khoá dòng, rồi kiểm lại `WHERE` trên dòng vừa commit, thấy `HELD` nên được 0. READ COMMITTED là đủ."
+    - "Chỉ có một dòng, một khoá, nên bên sau chỉ chờ. Deadlock cần hai bên giữ khoá và chờ chéo nhau."
+    - "Bên tới trước lấy được khoá và cập nhật bình thường, được 1 dòng. Chỉ bên sau mới được 0."
 ---
 
 ## Trả lời ngắn

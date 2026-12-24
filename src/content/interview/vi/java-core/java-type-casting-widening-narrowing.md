@@ -16,6 +16,10 @@ quiz:
     - "Chỉ `s = s + 1`, còn `s += 1` báo mất dữ liệu"
   answer: 2
   why: "Trong biểu thức, `byte`/`short`/`char` được nâng lên `int`, nên gán `int` về `short` phải ép tường minh. Compound assignment như `+=` tự chèn phép ép thu hẹp."
+  wrong:
+    - "`s + 1` có kiểu `int` vì `short` bị nâng lên `int`; gán `int` về `short` mà không ép là lỗi biên dịch."
+    - "Cộng thì được, kết quả là `int`. Chỉ `s = s + 1` lỗi ở bước gán; `s += 1` tự ép về `short`."
+    - "Ngược lại: `s = s + 1` mới báo mất dữ liệu vì gán `int` vào `short`, còn `s += 1` tự ép kiểu."
 ---
 
 ## Trả lời ngắn

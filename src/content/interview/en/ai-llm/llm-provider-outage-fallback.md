@@ -16,6 +16,10 @@ quiz:
     - "Shared thread pool: slow LLM calls plus retries hold threads and drain it"
   answer: 3
   why: "Slow LLM calls plus retries hold threads for a long time, and sharing the pool with critical APIs means a drained pool takes everything down. Fix with a separate bulkhead, a deadline, one retry layer and a circuit breaker; more retries make it worse."
+  wrong:
+    - "The provider only answers calls made to it; it has no way to touch the payment API's traffic."
+    - "Storing a long reply does not lock the database. The payment API dies because no thread is free to take requests."
+    - "The reverse: retries make each request hold its thread longer and draw more 429s. More retries only make it worse."
 ---
 
 ## Short answer

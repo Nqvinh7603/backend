@@ -16,6 +16,10 @@ quiz:
     - "Use `oauth2ResourceServer(o -> o.jwt(...))` to verify the signature and `exp`"
   answer: 3
   why: "The built-in resource server verifies the signature and `exp` and maps claims to authorities, with fewer places to get wrong than a custom filter or per-controller code. Without verification anyone can edit the payload."
+  wrong:
+    - "It works, but you must handle the signature, `exp`, the 401 and claim mapping yourself. One missed step is a hole."
+    - "Forget one controller and that endpoint is wide open, and URL rules or `@PreAuthorize` have no user to check."
+    - "The payload is plain Base64URL, so a client can edit `sub` or the role. Only the signature check proves you issued the token."
 ---
 
 ## Short answer

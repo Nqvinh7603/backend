@@ -15,6 +15,10 @@ quiz:
     - "Giữ thư mục history của lần chạy trước khi sinh báo cáo mới"
   answer: 3
   why: "Allure tính trend và test hay đổi trạng thái từ thư mục history. Trên CI phải chép history của báo cáo cũ vào allure-results trước khi generate, nếu không mỗi báo cáo chỉ biết lần chạy hiện tại."
+  wrong:
+    - "`@Severity` chỉ gắn nhãn mức nghiêm trọng cho test, không lưu kết quả của các lần chạy trước."
+    - "Screenshot là bằng chứng của một lần chạy. Muốn thấy xu hướng 2 tuần thì cần kết quả của các lần chạy cũ."
+    - "Chạy tuần tự hay song song không đổi dữ liệu báo cáo có: thiếu history thì vẫn chỉ thấy lần chạy hiện tại."
 ---
 
 ## Trả lời ngắn

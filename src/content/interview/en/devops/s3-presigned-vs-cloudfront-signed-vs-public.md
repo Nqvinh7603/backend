@@ -16,6 +16,10 @@ quiz:
     - "Let the Spring Boot API read S3 and stream it back"
   answer: 2
   why: "Signed cookies grant access to many files with one signing, CloudFront caches at the edge and OAC keeps the bucket private. A public bucket cannot control who watches; streaming via the API costs load and skips the cache."
+  wrong:
+    - "Anyone with a link can watch and share it; nothing checks whether they bought the course."
+    - "You would sign hundreds of URLs and rewrite the playlist per viewer; S3 presigned URLs also skip the CDN."
+    - "Every video byte flows through the app server, using bandwidth and threads, with no edge cache."
 ---
 
 ## Short answer

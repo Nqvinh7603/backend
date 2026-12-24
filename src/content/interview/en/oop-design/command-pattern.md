@@ -16,6 +16,10 @@ quiz:
     - "Call it directly in `@Async`, since Spring persists the command for you"
   answer: 2
   why: "An in-memory command (a lambda, a `Runnable`) is lost when the JVM dies. For a durable queue, log or retry, the command must be stored as serializable data, like a job table or a command message."
+  wrong:
+    - "A `BlockingQueue` lives in JVM memory, so a restart loses every waiting command."
+    - "An `ExecutorService` queue is also in memory; a bigger pool does not make commands survive a restart."
+    - "`@Async` only runs the method on another thread and persists nothing; if the JVM dies, the command is gone."
 ---
 
 ## Short answer

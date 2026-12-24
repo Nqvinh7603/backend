@@ -16,6 +16,10 @@ quiz:
     - "Treat it as failed and let the customer pay again right away"
   answer: 0
   why: "An unknown code means an unknown outcome: success may ship without payment, failure plus a retry may charge twice. Passing the raw code up leaks the provider's codes into business logic."
+  wrong:
+    - "An unfamiliar code means the outcome is unknown. Calling it success can ship goods with no money received."
+    - "The provider's codes leak into business logic, which the adapter exists to prevent. Switching providers then touches it all."
+    - "`R07` could be a kind of success or still pending. Letting the customer pay again may charge twice."
 ---
 
 ## Short answer

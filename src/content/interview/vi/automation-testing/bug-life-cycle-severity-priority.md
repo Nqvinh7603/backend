@@ -16,6 +16,10 @@ quiz:
     - "Severity thấp, priority thấp"
   answer: 2
   why: "Severity đo mức hỏng của hệ thống: logo sai màu không làm hỏng chức năng nào nên thấp. Priority đo mức cần sửa gấp theo kinh doanh: sắp gặp khách nên cao."
+  wrong:
+    - "Sửa gấp là đúng, nhưng logo sai màu không làm hỏng chức năng nào nên severity không cao."
+    - "Ngược cả hai: không chức năng nào hỏng nên severity thấp, còn sắp gặp khách nên phải sửa gấp."
+    - "Severity thấp là đúng, nhưng buổi ra mắt với khách sắp diễn ra nên priority phải cao."
 ---
 
 ## Trả lời ngắn

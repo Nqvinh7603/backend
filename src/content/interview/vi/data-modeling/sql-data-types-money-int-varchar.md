@@ -16,6 +16,10 @@ quiz:
     - "`DOUBLE` không lưu được số âm nên không hoàn tiền được"
   answer: 1
   why: "`DOUBLE` là số thực nhị phân, nhiều số thập phân như 0.1 chỉ là xấp xỉ, sai số tích luỹ qua phép tính. Làm tròn khi hiển thị không sửa được tổng đã sai; dùng `DECIMAL` + `BigDecimal`."
+  wrong:
+    - "Làm tròn lúc hiển thị không sửa được tổng đã cộng lệch; sai số nằm sẵn trong giá trị lưu và tính."
+    - "Vấn đề là sai số chứ không phải tốc độ: `0.1 + 0.2` bằng `double` không ra đúng `0.3`."
+    - "`DOUBLE` lưu số âm bình thường; cái nó không làm được là biểu diễn chính xác số thập phân."
 ---
 
 ## Trả lời ngắn

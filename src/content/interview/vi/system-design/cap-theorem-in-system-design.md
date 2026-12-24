@@ -16,6 +16,10 @@ quiz:
     - "CP: thà trả lỗi còn hơn trừ tiền dựa trên số dư cũ"
   answer: 3
   why: "Partition chắc chắn xảy ra, nên chọn C hay A theo từng luồng. Số dư ví sai là mất tiền thật, nên chọn CP; feed thì chấp nhận AP vì dữ liệu cũ vài giây không gây hại."
+  wrong:
+    - "Hai node cùng nhận lệnh trừ trên số dư cũ thì một khoản tiền bị tiêu hai lần, đồng bộ lại cũng không đòi được."
+    - "Partition là sự cố mạng, không tắt được. Khi nó xảy ra, CAP buộc chọn C hoặc A."
+    - "Feed cũ vài giây thì không sao, còn số dư sai là mất tiền thật. Availability không phải lúc nào cũng thắng."
 ---
 
 ## Trả lời ngắn

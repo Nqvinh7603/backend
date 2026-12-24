@@ -16,6 +16,10 @@ quiz:
     - "Add `--illegal-access=permit` so the old libraries keep working"
   answer: 1
   why: "The biggest risk is dependencies (Spring Boot 3, Lombok, Mockito/ByteBuddy), so upgrade them first, then canary. `--illegal-access` was removed in Java 17 and cannot help."
+  wrong:
+    - "The old libraries may not even run on JDK 21 yet, so rewriting helps nothing; new features come last."
+    - "Failures would show up in front of users. They should surface in tests and a canary before production changes."
+    - "This flag was removed in Java 17, so it does nothing on Java 21; the libraries must be upgraded."
 ---
 
 ## Short answer

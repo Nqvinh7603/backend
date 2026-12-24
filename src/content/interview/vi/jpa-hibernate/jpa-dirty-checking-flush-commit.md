@@ -16,6 +16,10 @@ quiz:
     - "UPDATE đã chạy ngay lúc gọi setter, trước cả commit"
   answer: 0
   why: "Entity managed được so với snapshot lúc flush (trước commit) và Hibernate tự sinh UPDATE. Setter chỉ đổi object trong bộ nhớ; SQL đi xuống lúc flush, không phải lúc set."
+  wrong:
+    - "Entity lấy từ `findById` trong transaction đã là managed, nên thay đổi được tự phát hiện, không cần `save()`."
+    - "`merge()` dành cho entity detached. Entity này đang managed nên sửa trực tiếp là hợp lệ."
+    - "Setter chỉ đổi object trong bộ nhớ; SQL chỉ được gửi lúc flush, thường là ngay trước commit."
 ---
 
 ## Trả lời ngắn

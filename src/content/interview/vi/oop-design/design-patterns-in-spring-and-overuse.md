@@ -16,6 +16,10 @@ quiz:
     - "Bỏ factory nhưng bắt buộc thêm interface vì Spring cần nó để tạo proxy"
   answer: 1
   why: "Abstraction trước use case thứ hai là đoán tương lai; trích interface sau rất rẻ nhờ IDE. Spring tạo proxy được cho class nhờ CGLIB nên không cần interface chỉ để AOP."
+  wrong:
+    - "Factory không tự làm code Open/Closed; với một implementation, nó chỉ là thêm một tầng không ai cần."
+    - "Abstract Factory dành cho cả họ sản phẩm đi cùng nhau. Ở đây chỉ có một class, nên càng thừa."
+    - "Spring proxy được class cụ thể bằng CGLIB, nên không cần interface chỉ để có `@Transactional` hay AOP."
 ---
 
 ## Trả lời ngắn

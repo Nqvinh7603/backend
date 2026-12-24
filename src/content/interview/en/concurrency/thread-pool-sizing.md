@@ -16,6 +16,10 @@ quiz:
     - "CPU hits 100% because threads waiting on I/O still burn CPU"
   answer: 2
   why: "By Little's Law only about 200 × 0.05 = 10 threads are busy, and the DB has just 10 connections, so extra threads only queue for the pool. Size the pool by the resource behind it."
+  wrong:
+    - "The ceiling is 10 connections: 10 per 50 ms is about 200 req/s, the current load. More threads do not raise it."
+    - "A request is not split across threads. It still spends the same time in the DB, and may wait longer for a connection."
+    - "A thread waiting on I/O or for a connection is parked and uses no CPU."
 ---
 
 ## Short answer

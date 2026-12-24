@@ -16,6 +16,10 @@ quiz:
     - "Có, vì IP pod cố định nên cần Eureka ghi nhớ từng IP"
   answer: 0
   why: "Kubernetes Service + DNS + readiness probe đã là service discovery phía server: gọi tên cố định, hạ tầng chọn pod sống. Eureka chỉ còn đáng khi trộn VM với cluster."
+  wrong:
+    - "Kubernetes biết qua readiness probe: pod chưa ready bị loại khỏi danh sách endpoint của Service."
+    - "Service của Kubernetes tự chia kết nối giữa các pod ready phía sau, không cần Eureka."
+    - "IP pod đổi mỗi lần pod được tạo lại. Chính vì vậy mới gọi tên Service cố định thay vì IP."
 ---
 
 ## Trả lời ngắn

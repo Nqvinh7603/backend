@@ -16,6 +16,10 @@ quiz:
     - "Từ CDN để giảm tải cho DB"
   answer: 1
   why: "Quyết định cần dữ liệu mới nhất phải đọc nguồn trong transaction, vì cache dù TTL 1 giây vẫn có thể cũ và gây bán quá số lượng. Cache vẫn hợp cho con số hiển thị trên trang sản phẩm."
+  wrong:
+    - "Đọc nhiều là lý do để cache con số hiển thị. Quyết định trừ kho thì cần số mới nhất, mà cache có thể đã cũ."
+    - "Trong 1 giây đó nhiều đơn có thể cùng thấy còn hàng và cùng trừ, dẫn tới bán quá số lượng."
+    - "CDN cache response chung cho mọi người, còn cũ hơn cả cache ứng dụng và không tham gia transaction."
 ---
 
 ## Trả lời ngắn

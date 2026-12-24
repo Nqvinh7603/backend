@@ -16,6 +16,10 @@ quiz:
     - "Trừ kho nguyên tử ở DB bằng `UPDATE ... WHERE stock >= qty`"
   answer: 3
   why: "Lock và Atomic chỉ có tác dụng trong một JVM, còn ba instance là ba bộ nhớ riêng. Phải để DB làm nguyên tử bằng điều kiện trong `UPDATE`, rồi kiểm số dòng bị ảnh hưởng."
+  wrong:
+    - "`ReentrantLock` vẫn là lock trong một JVM, fair chỉ đổi thứ tự chờ. Ba instance là ba lock riêng."
+    - "Mỗi instance có một `AtomicInteger` riêng trong bộ nhớ của nó, còn tồn kho thật nằm ở DB."
+    - "`volatile` là chuyện giữa các thread trong một JVM. Ba instance là ba process, không chung field nào."
 ---
 
 ## Trả lời ngắn

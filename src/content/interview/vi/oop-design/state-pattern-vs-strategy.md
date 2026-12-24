@@ -16,6 +16,10 @@ quiz:
     - "Object trạng thái `Shipped`: nó từ chối hoặc trả về trạng thái kế tiếp"
   answer: 3
   why: "Trong State, mỗi trạng thái tự biết hành vi và bước chuyển của nó; đơn hàng chỉ uỷ quyền. Để code gọi tự chọn implementation là Strategy, và `switch` ở controller là rẽ nhánh rải rác."
+  wrong:
+    - "Để code gọi tự chọn implementation là Strategy. Trong State, trạng thái hiện tại tự quyết bước chuyển."
+    - "Spring không có cơ chế tự chọn bean theo giá trị một cột; quy tắc chuyển trạng thái nằm trong code của bạn."
+    - "`switch` theo `status` ở controller chính là kiểu rẽ nhánh rải rác mà State sinh ra để thay thế."
 ---
 
 ## Trả lời ngắn

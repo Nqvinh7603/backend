@@ -16,6 +16,10 @@ quiz:
     - "1,000,000: the booking stores a snapshot of the price at booking time on its row"
   answer: 3
   why: "The price at booking time is a historical fact of the booking and must be snapshotted. Joining to the current price makes old invoices change whenever the hotel edits prices."
+  wrong:
+    - "The guest agreed to 1,000,000. Joining to the current price makes old bookings and invoices change with every price edit."
+    - "Subtracting the difference needs a history of every price change, far more fragile than storing the booked price itself."
+    - "A confirmed booking is an agreement; a later price rise must not apply to guests who already booked."
 ---
 
 ## Short answer

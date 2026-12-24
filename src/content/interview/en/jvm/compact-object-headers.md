@@ -17,6 +17,10 @@ quiz:
     - "32 bytes, because objects align to 16 bytes"
   answer: 1
   why: "By default the header is 12 bytes (8-byte mark word + 4-byte compressed class pointer); with 8 bytes of data that's 20, aligned up to 24. Compact headers fold the class pointer into the mark word, leaving 8 bytes, so 8 + 8 = 16."
+  wrong:
+    - "24 bytes is the size with the flag off (12-byte header). The flag shrinks the header to 8 bytes, so the object does get smaller."
+    - "The compact header is 8 bytes, not 4, and object sizes are aligned to a multiple of 8, so 12 is not possible."
+    - "Objects align to 8 bytes by default, and 8 + 8 = 16 is already aligned, so no padding is added."
 ---
 
 ## Short answer

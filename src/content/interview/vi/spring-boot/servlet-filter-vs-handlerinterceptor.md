@@ -16,6 +16,10 @@ quiz:
     - "Không, vì advice chỉ bắt được checked exception"
   answer: 1
   why: "`@ControllerAdvice` chạy trong `HandlerExceptionResolver` của `DispatcherServlet`, còn filter nằm ngoài nó. Lỗi trong filter phải tự ghi response hoặc dùng `AuthenticationEntryPoint`."
+  wrong:
+    - "Advice chỉ thấy exception ném ra bên trong `DispatcherServlet` (controller, interceptor). Filter chạy bên ngoài nó."
+    - "`@Component` chỉ đăng ký filter thành bean. Filter vẫn chạy trước `DispatcherServlet`, nên advice vẫn không thấy lỗi."
+    - "Advice bắt được cả checked lẫn unchecked exception. Lý do thật là filter nằm ngoài `DispatcherServlet`."
 ---
 
 ## Trả lời ngắn

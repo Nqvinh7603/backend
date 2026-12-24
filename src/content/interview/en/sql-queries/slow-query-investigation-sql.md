@@ -16,6 +16,10 @@ quiz:
     - "Run `VACUUM FULL` on every table the API reads"
   answer: 1
   why: "Trace first to learn whether the time is in the DB, waiting on the pool, or in code; then check for N+1 and read `EXPLAIN (ANALYZE, BUFFERS)`. Adding indexes or growing the pool before knowing the cause is guessing and can make things worse."
+  wrong:
+    - "This is guessing before knowing whether the time is even in the DB. Extra indexes also slow every write."
+    - "If the cause is a slow query or code holding connections, a bigger pool just pushes more load onto the DB."
+    - "`VACUUM FULL` locks the table against reads and writes, so the API stalls completely. And nothing yet points to bloat."
 ---
 
 ## Short answer

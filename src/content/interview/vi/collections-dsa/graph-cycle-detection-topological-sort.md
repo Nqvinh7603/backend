@@ -16,6 +16,10 @@ quiz:
     - "Thuật toán sai, vì Kahn chỉ chạy được trên cây"
   answer: 0
   why: "Đỉnh nằm trong chu trình luôn còn cạnh vào từ nhau nên in-degree không bao giờ về 0. Đồ thị không liên thông vẫn chạy bình thường, vì Kahn bắt đầu từ mọi đỉnh in-degree 0."
+  wrong:
+    - "Kahn đưa mọi đỉnh in-degree 0 vào hàng đợi ngay từ đầu, nên đồ thị nhiều thành phần rời vẫn được xử lý hết."
+    - "Các đỉnh còn lại đều đang chờ nhau, không có đỉnh nào chạy trước được, nên không có thứ tự hợp lệ."
+    - "Kahn chạy trên mọi đồ thị có hướng không chu trình (DAG), không riêng gì cây."
 ---
 
 ## Trả lời ngắn

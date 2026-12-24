@@ -16,6 +16,10 @@ quiz:
     - "Dùng `oauth2ResourceServer(o -> o.jwt(...))` để verify chữ ký và `exp`"
   answer: 3
   why: "Resource server có sẵn verify chữ ký, `exp` và đổi claim thành authority, ít chỗ sai hơn filter tự viết hay code rải ở controller. Không verify thì ai cũng sửa được payload."
+  wrong:
+    - "Chạy được, nhưng phải tự lo chữ ký, `exp`, trả 401 và đổi claim thành authority. Sót một bước là thành lỗ hổng."
+    - "Quên một controller là endpoint đó mở toang, và URL rule hay `@PreAuthorize` không có user nào để kiểm."
+    - "Payload chỉ là Base64URL, client sửa `sub` hay role tuỳ ý. Chỉ kiểm chữ ký mới biết token đúng là mình phát."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "`max(http_server_requests_seconds_count)`"
   answer: 1
   why: "A counter only goes up; its raw value means little. `rate()` gives the per-second increase over the window and handles resets when the app restarts; `sum` adds up the pods."
+  wrong:
+    - "The raw value is the total number of requests since the app started. It only climbs; it is not requests per second."
+    - "`avg` does not accept a range vector, so the query errors. An average of a counter is not a rate anyway."
+    - "`max` returns the largest counter among the pods, still a running total and not a rate."
 ---
 
 ## Short answer

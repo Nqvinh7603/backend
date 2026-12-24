@@ -16,6 +16,10 @@ quiz:
     - "Send developers the script to run from their laptops"
   answer: 2
   why: "Rundeck turns an operation into a job with a button: users pick options and run it without SSH. ACLs limit who runs which job; every run stores the user, time, options and output."
+  wrong:
+    - "Sudo still requires SSH into the servers, and it lets developers do everything, not just restart."
+    - "Hourly restarts interrupt the app for no reason, and an urgent restart still needs DevOps."
+    - "A script on a laptop still needs SSH to the server, and nothing central records who ran it and when."
 ---
 
 ## Short answer

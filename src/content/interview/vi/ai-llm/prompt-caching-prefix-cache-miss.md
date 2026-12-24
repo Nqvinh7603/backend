@@ -16,6 +16,10 @@ quiz:
     - "Rút system prompt xuống thật ngắn để cache dễ khớp hơn"
   answer: 2
   why: "Cache theo prefix, phần đầu phải giống hệt từng byte; giờ ở đầu làm mỗi request có prefix mới. TTL dài không giúp gì, và prompt quá ngắn còn dưới ngưỡng tối thiểu để được cache."
+  wrong:
+    - "Entry sống lâu hơn cũng không được đọc, vì mỗi request có prefix khác nhau ngay từ dòng giờ."
+    - "Model nào cũng cache theo prefix; dòng giờ ở đầu vẫn làm mỗi request thành một prefix mới."
+    - "Dòng giờ ở đầu vẫn phá prefix, và prompt quá ngắn còn dưới ngưỡng tối thiểu để được cache."
 ---
 
 ## Trả lời ngắn

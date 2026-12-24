@@ -16,6 +16,10 @@ quiz:
     - "A 3-RTT handshake on every request, even with keep-alive"
   answer: 2
   why: "After the handshake, data uses a symmetric session key that modern CPUs encrypt almost for free. The cost is the handshake, so reuse connections (keep-alive, pools) to pay it once."
+  wrong:
+    - "Asymmetric crypto is only used in the handshake. After that, every request uses the symmetric session key."
+    - "Symmetric ciphers like AES are hardware-accelerated by the CPU, so the per-byte cost is tiny."
+    - "A TLS 1.3 handshake is 1 RTT, once per connection. Keep-alive reuses the connection, so there is no new handshake."
 ---
 
 ## Short answer

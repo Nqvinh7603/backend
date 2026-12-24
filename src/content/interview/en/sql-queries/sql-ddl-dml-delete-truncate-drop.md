@@ -16,6 +16,10 @@ quiz:
     - "`DROP TABLE`, a DDL command"
   answer: 0
   why: "`TRUNCATE` wipes the data but keeps the table, is fast because it does not delete row by row, and is classed as DDL. `DELETE` is DML and deletes row by row, so it is slow; `DROP` removes the table itself."
+  wrong:
+    - "Right command, but `TRUNCATE` is classed as DDL: it releases the data storage instead of processing rows one by one."
+    - "`DELETE` is DML, and it removes rows one by one, so it is slow on a large log table."
+    - "`DROP TABLE` removes the table structure too, which the task says to keep."
 ---
 
 ## Short answer

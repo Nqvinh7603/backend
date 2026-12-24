@@ -16,6 +16,10 @@ quiz:
     - "Inhibit rule: khi `NodeDown` đang bắn thì chặn cảnh báo pod cùng nhãn `node`"
   answer: 3
   why: "Inhibition chặn cảnh báo hệ quả khi cảnh báo gốc đang bắn và nhãn khớp nhau. Silence là tắt tay tạm thời; xoá rule thì mất cảnh báo khi pod lỗi thật."
+  wrong:
+    - "Silence là tắt tay có hạn cho lúc bảo trì; tắt mãi thì pod lỗi trên node khoẻ cũng không ai biết."
+    - "`for:` dài chỉ làm mọi cảnh báo đến trễ 1 giờ, kể cả lỗi thật; node chết quá 1 giờ thì 40 cảnh báo vẫn bắn."
+    - "Xoá rule thì pod lỗi trên node còn sống cũng không còn cảnh báo."
 ---
 
 ## Trả lời ngắn

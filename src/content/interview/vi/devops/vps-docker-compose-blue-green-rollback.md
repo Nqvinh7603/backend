@@ -17,6 +17,10 @@ quiz:
     - "Trỏ upstream về blue vẫn đang chạy, `nginx -s reload`"
   answer: 3
   why: "Blue vẫn chạy nên rollback chỉ là đổi upstream và reload, vài giây, không rớt request. Build lại tốn nhiều phút; restore DB mất dữ liệu mới."
+  wrong:
+    - "Build lại mất nhiều phút trong khi lỗi 500 vẫn tăng, mà bản cũ thì đang chạy sẵn."
+    - "Lỗi đến từ bản code mới, không phải từ dữ liệu; restore còn làm mất mọi thứ ghi từ đêm qua."
+    - "Tắt Nginx là sập cả site, mọi request đều lỗi thay vì chỉ một phần."
 ---
 
 ## Trả lời ngắn

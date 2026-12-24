@@ -16,6 +16,10 @@ quiz:
     - "Fine if you swap the order: write ES first, then PostgreSQL"
   answer: 2
   why: "The DB and ES share no transaction, so a crash or network error between the calls leaves them silently out of sync. `@Transactional` cannot cover ES; outbox/CDC takes changes from the DB itself."
+  wrong:
+    - "`@Transactional` only manages the database connection. The ES call is HTTP, and a DB rollback does not undo it."
+    - "The main issue is correctness: a crash or network error between the two calls leaves an order in the DB but not in ES."
+    - "Swapping only flips the mismatch: if ES has the order and the PostgreSQL write fails, users find an order that does not exist."
 ---
 
 ## Short answer

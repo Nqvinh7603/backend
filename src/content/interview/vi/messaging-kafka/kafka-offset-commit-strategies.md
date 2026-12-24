@@ -16,6 +16,10 @@ quiz:
     - "Record đã được commit nhưng chưa xử lý xong sẽ bị mất"
   answer: 3
   why: "Auto-commit commit những gì `poll()` đã trả về, không biết xử lý xong chưa, nên record còn trong thread pool bị mất. `auto.offset.reset` chỉ dùng khi group chưa có offset."
+  wrong:
+    - "Auto-commit chạy theo chu kỳ trong `poll()`, không đợi xử lý xong. Ở đây offset đã commit nên record không được giao lại."
+    - "Auto-commit không biết gì về thread pool. Nó commit những gì `poll()` đã trả về."
+    - "`auto.offset.reset` chỉ dùng khi group chưa có offset hợp lệ. Ở đây đã có offset commit nên consumer đọc tiếp từ đó."
 ---
 
 ## Trả lời ngắn

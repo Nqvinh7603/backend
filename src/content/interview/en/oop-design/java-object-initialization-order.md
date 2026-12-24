@@ -16,6 +16,10 @@ quiz:
     - "`Parent`'s `init()` is called instead of `Child`'s"
   answer: 2
   why: "The parent constructor runs before child fields are assigned, yet the call still dispatches to the child's override, which sees `items` as `null`. That is why constructors should not call overridable methods."
+  wrong:
+    - "The order is the opposite: the parent constructor finishes before child fields are assigned."
+    - "Java allows method calls in a constructor, even overridable ones; the compiler raises no error."
+    - "The object being built is a `Child`, so the call still dispatches to the overridden `init()`, even inside the parent constructor."
 ---
 
 ## Short answer

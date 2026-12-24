@@ -16,6 +16,10 @@ quiz:
     - "Trong một bean `KeyHolder` mà Spring tự inject"
   answer: 1
   why: "MyBatis đọc khoá DB sinh ra rồi gán vào field theo `keyProperty`. Giá trị trả về vẫn là số dòng bị ảnh hưởng, thường là 1."
+  wrong:
+    - "Giá trị trả về của `insert` là số dòng bị ảnh hưởng, thường là 1, không phải id."
+    - "`useGeneratedKeys` đã lấy khoá qua JDBC ngay trong lệnh insert, không cần thêm câu SELECT nào."
+    - "`KeyHolder` là cách của `JdbcTemplate`, và cũng phải tự tạo rồi truyền vào. MyBatis không dùng nó."
 ---
 
 ## Trả lời ngắn

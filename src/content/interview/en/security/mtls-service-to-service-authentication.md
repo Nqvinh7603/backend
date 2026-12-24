@@ -16,6 +16,10 @@ quiz:
     - "It identifies callers by the pod's source IP"
   answer: 1
   why: "An API key is a secret sent with every request, so leaking it in a log or proxy means reuse; mTLS proves identity with a private key that is never sent. The cost is PKI to issue and rotate certificates; identity is per workload, not per IP."
+  wrong:
+    - "HTTPS already encrypts the transport, so an API key over HTTPS has that too. It is not the difference."
+    - "The opposite: mTLS needs an internal CA to issue and rotate certificates, which is exactly its cost."
+    - "Identity lives in the workload's certificate. A pod's IP changes on every restart, so it cannot serve as identity."
 ---
 
 ## Short answer

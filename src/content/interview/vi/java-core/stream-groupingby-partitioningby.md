@@ -16,6 +16,10 @@ quiz:
     - "Ném exception vì nhóm `true` rỗng"
   answer: 1
   why: "`partitioningBy` luôn trả đủ hai key `true`/`false`, kể cả nhóm rỗng. `groupingBy(x -> bool)` thì chỉ có key của nhóm thực sự có phần tử."
+  wrong:
+    - "Đó là hành vi của `groupingBy`; `partitioningBy` luôn tạo sẵn cả hai key."
+    - "Map luôn có đúng hai entry: mọi đơn rơi vào `false`, còn `true` là list rỗng."
+    - "Nhóm rỗng là hợp lệ; nó chỉ trả về một list rỗng cho key đó."
 ---
 
 ## Trả lời ngắn

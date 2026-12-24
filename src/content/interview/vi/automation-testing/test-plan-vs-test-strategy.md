@@ -15,6 +15,10 @@ quiz:
     - "Xếp ưu tiên theo rủi ro, ghi rõ phần không test và để PO chấp nhận rủi ro"
   answer: 3
   why: "Risk-based testing: test sâu chỗ hỏng thì đắt (thanh toán, dữ liệu), ghi rõ phần không phủ. Quyết định chấp nhận rủi ro là của PO hoặc người phụ trách sản phẩm, có thông tin minh bạch từ tester."
+  wrong:
+    - "Chia đều thì chỗ rủi ro cao như thanh toán chỉ được test nông ngang với chỗ ít quan trọng."
+    - "Tính năng mới hay làm hỏng tính năng cũ. Bỏ hết regression là bỏ đúng lưới bắt loại lỗi đó."
+    - "Không có rủi ro cụ thể thì người quyết định không có cơ sở để lùi, và đề nghị dễ bị gạt đi."
 ---
 
 ## Trả lời ngắn

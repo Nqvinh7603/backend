@@ -17,6 +17,10 @@ quiz:
     - "Dùng ServiceAccount `default` của namespace để dev đăng nhập"
   answer: 0
   why: "RBAC chỉ cho phép, không có luật cấm; không liệt kê `secrets` là không đọc được. Namespace chỉ chia nhóm tài nguyên, tự nó không chặn quyền."
+  wrong:
+    - "`cluster-admin` đọc được mọi Secret trên cả cluster; lời dặn không phải là kiểm soát quyền."
+    - "Namespace chỉ chia nhóm tài nguyên, không chặn quyền; và log cần xem nằm ở `shop`, không ở namespace mới."
+    - "ServiceAccount là danh tính cho pod, không cho người; dùng chung token thì không biết ai đã làm gì."
 ---
 
 ## Trả lời ngắn

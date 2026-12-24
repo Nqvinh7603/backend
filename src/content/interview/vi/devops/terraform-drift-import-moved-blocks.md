@@ -17,6 +17,10 @@ quiz:
     - "Xoá DB khỏi state bằng `state rm` rồi apply"
   answer: 2
   why: "Terraform hiểu địa chỉ mới là resource khác nên định xoá DB cũ. `moved` báo đây là cùng một resource đổi địa chỉ, plan chỉ còn dòng move. `prevent_destroy` chỉ làm plan lỗi; `state rm` làm module tạo DB mới."
+  wrong:
+    - "`-refresh-only` chỉ cập nhật state theo hạ tầng thật; địa chỉ cũ và mới vẫn bị coi là hai resource khác nhau."
+    - "`prevent_destroy` chỉ làm plan báo lỗi và dừng; Terraform vẫn coi đây là xoá rồi tạo."
+    - "Gỡ khỏi state thì DB cũ không bị xoá, nhưng module vẫn tạo thêm một DB mới, trống."
 ---
 
 ## Trả lời ngắn

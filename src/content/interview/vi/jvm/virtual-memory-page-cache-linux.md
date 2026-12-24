@@ -16,6 +16,10 @@ quiz:
     - "Có: nên chạy `drop_caches` định kỳ để giải phóng RAM"
   answer: 0
   why: "Linux dùng RAM trống làm page cache và trả lại khi process cần, nên `free` thấp là bình thường. `available` mới ước lượng đúng lượng RAM còn dùng được; xoá cache chỉ làm I/O chậm đi."
+  wrong:
+    - "`available` còn 11 GB nghĩa là process vẫn lấy thêm được chừng đó RAM; cột `free` thấp là bình thường."
+    - "Kernel tự thu hồi page cache ngay khi process cần thêm bộ nhớ."
+    - "Xoá cache chỉ làm lần đọc file sau phải ra đĩa lại nên chậm hơn; kernel đã tự trả cache khi cần."
 ---
 
 ## Trả lời ngắn

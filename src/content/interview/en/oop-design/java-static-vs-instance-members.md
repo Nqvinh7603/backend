@@ -16,6 +16,10 @@ quiz:
     - "Shared global state: race conditions and data leaking between users"
   answer: 3
   why: "Static mutable state is a global that every thread sees: race conditions, data leaking between users, hard to test. Being a singleton does not make it safe; Spring does not handle thread safety for you."
+  wrong:
+    - "Singleton does not make state safe: many threads reading and writing one shared map is still a race condition."
+    - "Java and Spring both allow static fields in a bean; the code compiles and runs."
+    - "The opposite: a static has one copy for the whole JVM, seen by every request and every user."
 ---
 
 ## Short answer

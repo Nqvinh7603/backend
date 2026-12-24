@@ -16,6 +16,10 @@ quiz:
     - "JSON theo kiểu cố định, prefix key có phiên bản, lỗi đọc coi là miss"
   answer: 3
   why: "Serializer JDK ghi cả tên class và cấu trúc, đổi class là bản mới không đọc được dữ liệu cũ. JSON theo kiểu cố định bớt phụ thuộc tên class, prefix phiên bản tách dữ liệu cũ, error handler giữ API sống."
+  wrong:
+    - "Key cũ sống lâu hơn thì bản mới càng gặp dữ liệu không đọc được lâu hơn."
+    - "Người dùng vẫn nhận lỗi 500, và cache vẫn hỏng cho tới khi các key cũ hết hạn."
+    - "`FLUSHALL` xoá mọi dữ liệu trong Redis, kể cả của tính năng khác, và pod cũ còn chạy lại ghi tiếp định dạng cũ."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Lỗi biên dịch: không được gán lại tham số"
   answer: 0
   why: "Java luôn pass-by-value; với object, giá trị được copy là tham chiếu. Gán lại tham số chỉ đổi ô nhớ của method, caller không thấy; sửa nội dung (`l.add`) thì caller mới thấy."
+  wrong:
+    - "Java chỉ copy tham chiếu vào method; gán lại bản copy đó không đụng tới biến `names` của caller."
+    - "Method không với tới biến của caller, nên `names` vẫn trỏ list cũ; mà method cũng không gán `null` nào."
+    - "Tham số gán lại được như biến cục bộ, trừ khi khai báo `final`."
 ---
 
 ## Trả lời ngắn

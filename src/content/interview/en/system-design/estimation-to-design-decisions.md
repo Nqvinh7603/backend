@@ -17,6 +17,10 @@ quiz:
     - "About 1.5K QPS"
   answer: 3
   why: "Only misses reach the DB: 5% × 30K = 1.5K QPS, within reach of one DB with read replicas. Mistaking 95% for the share that hits the DB gives 28.5K and leads to needless sharding."
+  wrong:
+    - "A cache hit is answered from the cache and never reaches the DB. That is the whole point of a cache."
+    - "28.5K is 95% of 30K, the part served by the cache. The DB gets the other 5%."
+    - "15K would match a 50% hit rate. At 95% only 5% of requests miss."
 ---
 
 ## Short answer

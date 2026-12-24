@@ -16,6 +16,10 @@ quiz:
     - "A later request on the same thread may see the previous user"
   answer: 3
   why: "Pool threads live long and are reused, so the `ThreadLocal` value is still there for the next request: data leaks and memory leaks. Always `remove()` in `finally`."
+  wrong:
+    - "A `ThreadLocal` has no idea what a request is. The value lives as long as the thread, and pool threads do not end."
+    - "The memory leak is the mild part. The old value stays on the thread, so `get()` in a later request returns the earlier user."
+    - "A `ThreadLocal` is just a per-thread slot with no lock involved, so it does not slow requests."
 ---
 
 ## Short answer

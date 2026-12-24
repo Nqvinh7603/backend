@@ -17,6 +17,10 @@ quiz:
     - "Chuyển sang `GET /exports/run` trả thẳng file cho browser tải"
   answer: 2
   why: "`202` nói đã nhận việc nhưng chưa xong, `Location` trỏ tới trạng thái job. `201` chỉ dùng khi tài nguyên đã tồn tại lúc trả về; giữ request mở thì dính timeout của LB và proxy."
+  wrong:
+    - "`201` nói tài nguyên đã tạo xong, client sẽ tưởng tải được ngay. Việc đã nhận nhưng chưa xong thì là `202`."
+    - "Request mở vài phút sẽ bị timeout của LB, proxy hoặc client cắt, rồi client retry và tạo thêm lần export nữa."
+    - "Vẫn là giữ request chờ vài phút, lại thêm GET có side effect: prefetch hay retry sẽ chạy export nhiều lần."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "A pool of ready-made `Pizza` objects for reuse"
   answer: 0
   why: "A Builder suits many optional parameters and yields a validated immutable object. Telescoping constructors are hard to read, and JavaBeans-style setters expose half-built objects."
+  wrong:
+    - "Telescoping constructors: calls become a hard-to-read argument list, easy to misorder, and cannot cover every combination."
+    - "Setters leave the object half-built between calls and rule out immutability."
+    - "A pool addresses creation cost, not many optional parameters. A `Pizza` is cheap, so it needs no pool anyway."
 ---
 
 ## Short answer

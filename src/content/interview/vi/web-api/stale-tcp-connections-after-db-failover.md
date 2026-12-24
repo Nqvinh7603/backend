@@ -16,6 +16,10 @@ quiz:
     - "HikariCP mặc định chờ 15 phút trước khi cấp connection"
   answer: 0
   why: "Gói gửi lên connection đã bị thiết bị giữa đường xoá sẽ bị drop âm thầm; Linux retransmit tới `tcp_retries2` (~15 phút) mới báo lỗi. Cache DNS là nguyên nhân của ca failover, không phải ca idle."
+  wrong:
+    - "DB không khoá bảng vì rảnh. Lock gắn với transaction đang chạy, mà cả đêm không có transaction nào."
+    - "Đúng là JVM cache DNS, nhưng đó là nguyên nhân của ca failover. Ở đây IP của DB không đổi."
+    - "HikariCP cấp connection idle ngay lập tức. Cái treo là query gửi trên một connection đã chết."
 ---
 
 ## Trả lời ngắn

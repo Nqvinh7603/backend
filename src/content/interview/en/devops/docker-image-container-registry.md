@@ -17,6 +17,10 @@ quiz:
     - "The new container fails to start because the image digest changed"
   answer: 2
   why: "An image is read-only; each container has its own writable layer, so edits inside a container do not change the image. For a lasting change, edit the Dockerfile and rebuild."
+  wrong:
+    - "An image is read-only; a container writes to its own layer, so the image never changes."
+    - "Two containers never share a writable layer, whether the old one is still running or not."
+    - "Editing a file in a container does not touch the image, so the digest is unchanged and the new container starts fine."
 ---
 
 ## Short answer

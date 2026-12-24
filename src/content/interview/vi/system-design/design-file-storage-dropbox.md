@@ -16,6 +16,10 @@ quiz:
     - "Lưu file vào DB dạng BLOB để ghi đè từng byte"
   answer: 1
   why: "Chia khối và đặt tên khối theo hash nội dung: khối không đổi đã có trên server nên bỏ qua, chỉ khối bị sửa được tải. Nén hay CDN vẫn phải gửi cả 200 MB."
+  wrong:
+    - "Nén chỉ làm file nhỏ đi phần nào, vẫn phải gửi lại toàn bộ file dù chỉ sửa một dòng."
+    - "CDN tăng tốc tải về từ edge. Tải lên thì vẫn phải gửi đủ 200 MB."
+    - "Ghi BLOB vẫn cần client gửi cả file, và file lớn trong DB làm DB phình to, backup chậm."
 ---
 
 ## Trả lời ngắn

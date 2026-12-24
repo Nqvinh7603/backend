@@ -17,6 +17,10 @@ quiz:
     - "Pod mới vẫn nhận traffic vì đã ở trạng thái Running"
   answer: 1
   why: "Với `maxUnavailable: 0`, pod cũ chỉ bị xoá khi pod mới ready, nên rollout đứng yên. Kubernetes không tự rollback; quá `progressDeadlineSeconds` nó chỉ báo lỗi, người hoặc pipeline phải chạy `rollout undo`."
+  wrong:
+    - "`maxUnavailable: 0` không cho bớt pod cũ nào khi pod mới chưa ready, nên cả 4 vẫn chạy."
+    - "Hết `progressDeadlineSeconds` (mặc định 10 phút) Deployment chỉ báo rollout lỗi, không tự rollback."
+    - "Service chỉ gửi traffic tới pod Ready; pod Running mà chưa qua readiness thì không nằm trong endpoint."
 ---
 
 ## Trả lời ngắn

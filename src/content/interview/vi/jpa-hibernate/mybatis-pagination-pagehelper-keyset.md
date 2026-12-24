@@ -16,6 +16,10 @@ quiz:
     - "Trang 1 bị gắn nhầm vào câu SQL khác chạy sau trên cùng thread"
   answer: 3
   why: "`startPage` lưu thông tin trang trong ThreadLocal và chỉ xoá khi câu SQL kế tiếp chạy. Return sớm thì thông tin còn lại, và câu khác chạy sau trên thread đó bị thêm LIMIT."
+  wrong:
+    - "PageHelper không biết method đã kết thúc: thông tin trang nằm trong ThreadLocal tới khi có một câu SQL chạy."
+    - "`startPage` chỉ là một lời gọi static bình thường; compiler không kiểm tra câu lệnh nào đứng sau nó."
+    - "Chạy `COUNT` rồi lấy trang là việc PageHelper vẫn làm khi mapper được gọi. Ở đây return sớm nên mapper chưa hề chạy."
 ---
 
 ## Trả lời ngắn

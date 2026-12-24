@@ -16,6 +16,10 @@ quiz:
     - "Store date and grade as JSON inside `Course`"
   answer: 1
   why: "`@ManyToMany` only fits when the join table is just two foreign keys; it has no place for attributes of the link. With a date and grade, split it into a join entity."
+  wrong:
+    - "Date and grade belong to each student and course pair. On `Student`, a student would have only one date and one grade."
+    - "`@JoinTable` only declares the table name and the two foreign key columns; extra columns cannot be mapped to Java fields."
+    - "A `Course` has many students, so that JSON would hold a whole list: no foreign keys, hard to query, hard to update one grade."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Lỗi khởi động vì `IDENTITY` không hợp với `batch_size`"
   answer: 1
   why: "Với `IDENTITY`, id chỉ có sau khi INSERT, nên Hibernate phải INSERT ngay từng dòng và tắt batching. Dùng `SEQUENCE` có `allocationSize` thì batch mới có hiệu lực."
+  wrong:
+    - "Đó là kết quả khi dùng `SEQUENCE`. Với `IDENTITY`, Hibernate tắt batching vì cần id ngay sau từng INSERT."
+    - "Hibernate không tự gộp entity thành một INSERT nhiều dòng; batch của JDBC là gửi nhiều câu lệnh trong một lượt."
+    - "App vẫn khởi động bình thường; `batch_size` chỉ lặng lẽ không có tác dụng với các INSERT dùng `IDENTITY`."
 ---
 
 ## Trả lời ngắn

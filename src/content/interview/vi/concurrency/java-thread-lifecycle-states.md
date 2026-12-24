@@ -16,6 +16,10 @@ quiz:
     - "Tạo OS thread mới nhưng bỏ qua trạng thái `NEW`"
   answer: 0
   why: "Chỉ `start()` mới tạo OS thread rồi gọi `run()` trên đó; gọi `run()` trực tiếp chỉ là gọi method bình thường. `IllegalThreadStateException` là khi gọi `start()` hai lần."
+  wrong:
+    - "`run()` không phải API cũ: nó là phần việc mà `start()` sẽ gọi trên thread mới. Gọi thẳng thì không thread nào được tạo."
+    - "`run()` là method thường, gọi lúc nào cũng được. Exception này chỉ ném khi gọi `start()` lần thứ hai."
+    - "`run()` không tạo OS thread nào. Object `Thread` vẫn ở trạng thái `NEW` vì chưa hề được start."
 ---
 
 ## Trả lời ngắn

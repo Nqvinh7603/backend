@@ -16,6 +16,10 @@ quiz:
     - "Chuyển từng nhóm repo, chạy song song hai bên một thời gian, so kết quả rồi mới tắt job Jenkins"
   answer: 3
   why: "Chạy song song chứng minh pipeline mới cho cùng kết quả trước khi bỏ cái cũ. Công cụ như GitHub Actions Importer chỉ cho bản nháp; secret, agent đặc biệt và bước deploy vẫn phải soát tay."
+  wrong:
+    - "Viết lại 40 pipeline một lần thì không có gì để so kết quả, và hỏng là không còn Jenkins để quay về."
+    - "Bản chuyển tự động chỉ là bản nháp: secret, agent đặc biệt, bước deploy hay sai, mà Jenkins đã tắt thì hết đường lui."
+    - "An toàn trước mắt, nhưng không phải là chuyển: 40 pipeline cũ vẫn ở Jenkins và team nuôi hai hệ thống CI mãi."
 ---
 
 ## Trả lời ngắn

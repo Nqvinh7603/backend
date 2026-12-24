@@ -16,6 +16,10 @@ quiz:
     - "Biên dịch được nhưng ném `ClassCastException` khi chạy"
   answer: 1
   why: "`Map` là một nhánh riêng, không kế thừa `Collection`; muốn duyệt thì truyền `keySet()`, `values()` hoặc `entrySet()`. Kiểu được kiểm lúc biên dịch nên lỗi không đợi tới runtime."
+  wrong:
+    - "`HashMap` không implement `Collection`, nên lời gọi không compile. Muốn duyệt cặp thì truyền `map.entrySet()`."
+    - "Java không tự đổi map thành tập key. Phải tự truyền `map.keySet()` thì method mới nhận."
+    - "Không có ép kiểu nào ở đây: compiler thấy `HashMap` không phải `Collection` và chặn ngay lúc biên dịch."
 ---
 
 ## Trả lời ngắn

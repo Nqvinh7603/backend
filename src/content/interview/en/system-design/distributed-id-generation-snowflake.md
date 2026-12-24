@@ -17,6 +17,10 @@ quiz:
     - "Use the DB clock instead of the machine clock for every ID"
   answer: 2
   why: "A clock moving back can reissue IDs from milliseconds already used. Snowflake remembers the last timestamp: wait out a small jump, refuse and alert on a big one. The counter only prevents duplicates within one forward millisecond."
+  wrong:
+    - "The counter only separates IDs within one millisecond. When a millisecond repeats, it restarts and reissues old IDs."
+    - "UUIDv4 is 128 random bits; it does not fit a 64-bit column and is not time-ordered like the other IDs."
+    - "A DB round trip per ID gives up local generation, and the DB clock can be stepped back too."
 ---
 
 ## Short answer

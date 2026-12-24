@@ -16,6 +16,10 @@ quiz:
     - "Java 8, vì thư viện nào cũng hỗ trợ"
   answer: 2
   why: "Production nên chạy LTS mới nhất mà framework hỗ trợ ổn định. Bản non-LTS chỉ được vá tới bản kế tiếp, còn Spring Boot 3 và 4 cần tối thiểu Java 17."
+  wrong:
+    - "Bản non-LTS chỉ được vá khoảng 6 tháng, tới khi có bản kế tiếp, nên production phải nâng liên tục."
+    - "Java 11 đã quá cũ: Spring Boot 3 và 4 cần tối thiểu Java 17 nên không chạy trên nó."
+    - "Thư viện mới đã bỏ Java 8: Spring Boot 3 trở lên cần tối thiểu Java 17."
 ---
 
 ## Trả lời ngắn

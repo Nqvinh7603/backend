@@ -16,6 +16,10 @@ quiz:
     - "Off-heap memory (metaspace, stacks, buffers) pushes RSS over the limit"
   answer: 3
   why: "`-Xmx` only caps the heap; off-heap memory pushes RSS past the limit and the kernel kills the process, so Java logs nothing. Size the heap at 60–75% of the limit (`MaxRAMPercentage`) to leave headroom."
+  wrong:
+    - "A full heap makes the JVM throw `OutOfMemoryError`, with a log; exit 137 means the kernel sent `SIGKILL`."
+    - "CPU throttling only slows the app and never kills the pod; `OOMKilled` means memory went over the limit."
+    - "A full disk gets the pod evicted for another reason, not `OOMKilled` with exit 137."
 ---
 
 ## Short answer

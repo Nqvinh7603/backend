@@ -17,6 +17,10 @@ quiz:
     - "A process still holds the deleted file open; `lsof +L1` shows it"
   answer: 3
   why: "Deleting an open file only removes its name; the space comes back when the process closes it. `lsof +L1` lists deleted files still open; restart that process (or truncate instead of delete), no reboot needed."
+  wrong:
+    - "Space is returned as soon as the last process closes the file; no reboot is needed."
+    - "`df` reads the filesystem's used blocks, and `rm` on a server deletes directly, with no trash."
+    - "Possible, but rarer: `/var/log` usually sits on `/` itself, while a file held open is the classic case."
 ---
 
 ## Short answer

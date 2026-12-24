@@ -16,6 +16,10 @@ quiz:
     - "The cluster's CNI doesn't enforce NetworkPolicy"
   answer: 3
   why: "A NetworkPolicy is only a declaration; a CNI such as Calico or Cilium enforces it. With a CNI that doesn't (plain Flannel, for example), the policy is created but does nothing."
+  wrong:
+    - "NetworkPolicy is enforced by the cluster's network layer. The app inside the pod needs no support for it."
+    - "With a CNI that supports it, a policy takes effect as soon as it is created, with no node restart."
+    - "It is the other way round: a NetworkPolicy selects pods with `podSelector` and does not attach to Services."
 ---
 
 ## Short answer

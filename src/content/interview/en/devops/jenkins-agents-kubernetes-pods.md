@@ -16,6 +16,10 @@ quiz:
     - "Run builds one at a time to save machines"
   answer: 2
   why: "Pod agents scale with the build count: a pod per build, deleted when done, clean every time. Building on the controller overloads it and exposes Jenkins secrets."
+  wrong:
+    - "Builds on the controller compete with Jenkins itself for CPU and RAM and can reach its secrets; keep it at 0 executors."
+    - "The peak queue goes away, but at night even more machines sit idle while you still pay for them."
+    - "Running one at a time makes the queue longer, when the problem is too few slots at peak."
 ---
 
 ## Short answer

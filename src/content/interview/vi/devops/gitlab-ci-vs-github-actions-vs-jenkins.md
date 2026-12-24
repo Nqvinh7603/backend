@@ -17,6 +17,10 @@ quiz:
     - "Bỏ CI, build trên máy dev rồi copy jar lên server"
   answer: 1
   why: "CI nằm cùng chỗ với code là ít việc nhất: GitLab CI có sẵn, runner tự host giữ code trong mạng. Jenkins cũng chạy nội bộ được nhưng thêm một hệ thống phải vận hành."
+  wrong:
+    - "Runner do GitHub host chạy trên cloud của GitHub, tức code phải rời mạng nội bộ; mà code cũng không nằm trên GitHub."
+    - "GitLab Runner tự host cũng chạy trong mạng nội bộ; Jenkins chỉ thêm một hệ thống phải nuôi."
+    - "Không CI thì không ai chạy test tự động, và bản build phụ thuộc máy của từng dev."
 ---
 
 ## Trả lời ngắn

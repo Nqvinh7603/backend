@@ -16,6 +16,10 @@ quiz:
     - "Keep the object in a `static` field and close it at JVM shutdown"
   answer: 1
   why: "Try-with-resources closes the resource as soon as the block exits, even on an exception. `finalize()` may run late or never, and is deprecated for removal."
+  wrong:
+    - "`finalize()` runs at an unknown time, maybe never, and is deprecated."
+    - "`System.gc()` is only a hint to the JVM; it guarantees neither a GC run nor a `finalize()` call."
+    - "A `static` field keeps the object alive, so the file handle stays open for the JVM's whole life instead of closing after use."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Đợt sau bị xếp hàng và xả dần đều theo thời gian"
   answer: 2
   why: "Fixed window đếm theo cửa sổ cố định, nên 200 request trong 2 giây vẫn hợp lệ ở biên. Sliding window làm mượt biên; xả đều là hành vi của leaky bucket."
+  wrong:
+    - "Fixed window không nhìn 60 giây gần nhất. Nó đếm theo từng phút riêng, và 01:00 bắt đầu bộ đếm mới từ 0."
+    - "Bộ đếm chỉ cộng dồn tới 100 trong cửa sổ, không chia giới hạn theo đợt hay theo giây."
+    - "Xếp hàng rồi xả đều là leaky bucket. Fixed window chỉ cho qua hoặc chặn, không giữ request lại."
 ---
 
 ## Trả lời ngắn

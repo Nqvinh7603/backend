@@ -8,7 +8,7 @@ tags: [timeout, resilience, microservices]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [what-happens-when-calling-https-url, server-overload-502-503-504, idempotency-key-rest-api, timeout-retry-backoff-jitter]
 quiz:
-  question: "Chuỗi 4 service gọi đồng bộ, mỗi tầng thử tối đa 3 lần khi lỗi. Service đáy chậm thì bị gọi tối đa bao nhiêu lần cho một request?"
+  question: "Client gọi A → B → C → D đồng bộ; client và mỗi service gọi xuống đều thử tối đa 3 lần khi lỗi. D chậm thì bị gọi tối đa bao nhiêu lần cho một request?"
   options:
     - "12 lần"
     - "81 lần"
@@ -16,6 +16,10 @@ quiz:
     - "3 lần"
   answer: 1
   why: "Retry nhân lên qua từng tầng: 3 × 3 × 3 × 3 = 81, không phải cộng lại thành 12. Vì vậy chỉ retry ở đúng một tầng, có backoff và jitter."
+  wrong:
+    - "Số lần thử không cộng lại. Mỗi lần thử ở tầng trên kéo theo đủ 3 lần thử ở tầng dưới, nên phải nhân."
+    - "4 chỉ là số tầng trong chuỗi, chưa tính một lần retry nào."
+    - "3 chỉ đúng khi duy nhất tầng sát đáy retry. Ở đây tầng nào cũng thử 3 lần."
 ---
 
 ## Trả lời ngắn

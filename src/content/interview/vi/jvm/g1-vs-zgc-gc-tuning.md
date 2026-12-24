@@ -17,6 +17,10 @@ quiz:
     - "ZGC: dời object concurrent, pause dưới 1 ms, tốn thêm CPU"
   answer: 3
   why: "ZGC làm gần hết việc concurrent, kể cả di chuyển object, nên pause dưới 1 ms bất kể heap; giá là CPU và heap dư. `MaxGCPauseMillis` chỉ là mục tiêu, G1 vẫn copy object stop-the-world."
+  wrong:
+    - "`MaxGCPauseMillis` chỉ là mục tiêu G1 cố đạt; nó vẫn copy object lúc stop-the-world nên không ép xuống 1 ms được."
+    - "Serial GC dừng cả ứng dụng và dọn bằng một thread; với heap 64 GB pause còn dài hơn G1 nhiều."
+    - "Chọn ZGC là đúng, nhưng lý do sai: nó tốn thêm CPU cho việc chạy concurrent và cần heap dư."
 ---
 
 ## Trả lời ngắn

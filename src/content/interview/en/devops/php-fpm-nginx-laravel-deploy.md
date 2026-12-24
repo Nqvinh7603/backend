@@ -17,6 +17,10 @@ quiz:
     - "Delete the `vendor` folder and redeploy from scratch"
   answer: 0
   why: "Web requests load fresh code each time, but `queue:work` runs forever with the code it loaded. `queue:restart` tells workers to exit after the current job; supervisor or systemd starts them again. Nginx holds no PHP code."
+  wrong:
+    - "Nginx holds no PHP code. The old code sits in the worker process's memory."
+    - "`composer install` only updates libraries on disk; a running worker reloads nothing."
+    - "However fresh the files on disk, a worker that was not restarted keeps running the code it loaded earlier."
 ---
 
 ## Short answer

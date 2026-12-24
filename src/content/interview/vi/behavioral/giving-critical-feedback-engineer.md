@@ -16,6 +16,10 @@ quiz:
     - "Nói riêng và sớm theo SBI, rồi hỏi góc nhìn của họ"
   answer: 3
   why: "Góp ý riêng tư, sớm, cụ thể theo SBI (tình huống, hành vi, ảnh hưởng), rồi hỏi góc nhìn của họ. Nêu trước team là góp ý công khai; nhắc chung chung thì không chỉ ra hành vi nào cần đổi."
+  wrong:
+    - "Phê bình trước cả team làm người đó mất mặt và phòng thủ, khó thay đổi hành vi hơn."
+    - "Bỏ qua bước nói trực tiếp là mất lòng tin. Chỉ nên báo manager khi đã góp ý riêng mà không đổi."
+    - "Cẩn thận hơn không chỉ ra hành vi nào cần đổi, ở đây là merge khi chưa có test, và ảnh hưởng của nó."
 ---
 
 ## Trả lời ngắn

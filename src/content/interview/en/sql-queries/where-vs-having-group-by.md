@@ -16,6 +16,10 @@ quiz:
     - "`... WHERE customer_id > 5 GROUP BY customer_id`"
   answer: 1
   why: "`WHERE` filters individual rows before grouping, so it cannot use aggregates; a condition on `COUNT` belongs in `HAVING`, after `GROUP BY`."
+  wrong:
+    - "`WHERE` filters rows before grouping, when no `COUNT` exists yet, so the database raises an error."
+    - "Syntax error: `WHERE` must come before `GROUP BY`, and wherever it sits it cannot take an aggregate."
+    - "This runs, but it filters on `customer_id` values above 5, which has nothing to do with the number of orders."
 ---
 
 ## Short answer

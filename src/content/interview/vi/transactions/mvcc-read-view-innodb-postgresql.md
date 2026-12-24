@@ -16,6 +16,10 @@ quiz:
     - "Thấy, vì ở RR mỗi câu SELECT tạo một read view mới"
   answer: 2
   why: "Ở InnoDB, `BEGIN` chưa tạo read view; read view tạo ở câu SELECT đầu tiên rồi dùng suốt transaction. Mỗi câu một read view mới là hành vi của READ COMMITTED, không phải REPEATABLE READ."
+  wrong:
+    - "`BEGIN` thường chưa tạo read view. Muốn tạo ngay phải dùng `START TRANSACTION WITH CONSISTENT SNAPSHOT`."
+    - "Mốc của RR là câu đọc đầu tiên chứ không phải lúc `BEGIN`. B commit trước mốc đó nên A thấy."
+    - "Kết quả đúng, lý do sai: ở RR, read view của câu SELECT đầu được dùng suốt transaction. Mỗi câu một read view là READ COMMITTED."
 ---
 
 ## Trả lời ngắn

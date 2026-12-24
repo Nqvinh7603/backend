@@ -16,6 +16,10 @@ quiz:
     - "Số dòng test, càng nhiều càng tốt"
   answer: 0
   why: "Đọc thiết kế trước để không viết 20 comment về tên biến cho một PR sai hướng. Happy path chạy đúng không bắt được concurrency, lỗi ngoài hay tương thích ngược."
+  wrong:
+    - "Nếu PR sai hướng thì mọi comment về tên biến đều phí công. Format nên để CI kiểm."
+    - "Happy path chạy đúng không cho thấy lỗi concurrency, lỗi khi service ngoài hỏng hay vỡ tương thích ngược."
+    - "Nhiều dòng test không có nghĩa là test đúng thứ cần test. Phải xem nó kiểm hành vi và ca lỗi nào."
 ---
 
 ## Trả lời ngắn

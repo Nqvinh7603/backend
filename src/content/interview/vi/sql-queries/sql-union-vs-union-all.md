@@ -16,6 +16,10 @@ quiz:
     - "`JOIN` hai bảng theo cột thời gian"
   answer: 0
   why: "`UNION` luôn sort hoặc hash toàn bộ kết quả để loại trùng, kể cả khi thực tế không có dòng trùng. `UNION ALL` giữ mọi dòng và chỉ nối lại; `JOIN` ghép cột chứ không nối dòng."
+  wrong:
+    - "Ngược lại: `UNION ALL` giữ mọi dòng, còn `UNION` mới là bên bỏ bớt dòng trùng."
+    - "`UNION` vẫn phải sort hoặc hash toàn bộ để kiểm trùng, kể cả khi không có dòng nào trùng."
+    - "`JOIN` ghép cột của hai bảng theo điều kiện khớp. Ở đây cần nối dòng của bảng này sau bảng kia."
 ---
 
 ## Trả lời ngắn

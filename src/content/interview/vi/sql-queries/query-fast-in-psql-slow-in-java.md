@@ -16,6 +16,10 @@ quiz:
     - "HikariCP đóng connection sau 10 lần dùng rồi mở lại"
   answer: 0
   why: "pgjdbc prepare server-side từ lần 5, PostgreSQL thử 5 custom plan rồi có thể chuyển sang generic plan quanh lần gọi ~10. Generic plan không biết giá trị tham số nên có thể chọn sai index hay kiểu join; JIT thì chỉ làm nhanh hơn."
+  wrong:
+    - "JIT chỉ làm code nhanh dần theo số lần chạy. Nó không giải thích được việc chậm hẳn đi từ lần thứ 10."
+    - "Cache của database giữ lại các page hay đọc. Chạy lại cùng một query chỉ làm cache ấm hơn."
+    - "HikariCP không đếm số lần dùng. Connection bị thay theo thời gian (`maxLifetime`), không phải sau 10 lần."
 ---
 
 ## Trả lời ngắn

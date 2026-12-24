@@ -16,6 +16,10 @@ quiz:
     - "Consumer rời group, commit lỗi và batch bị xử lý lại"
   answer: 3
   why: "Heartbeat chỉ chứng minh process còn sống; quá `max.poll.interval.ms` giữa hai lần `poll()` thì consumer tự rời group dù heartbeat đều. Sửa trước tiên bằng giảm `max.poll.records`."
+  wrong:
+    - "Heartbeat chỉ cho biết process còn sống. Vòng `poll()` có hạn riêng là `max.poll.interval.ms`, và 8 phút đã vượt 5 phút."
+    - "Không có cơ chế tự gia hạn. `max.poll.interval.ms` là ngưỡng cố định, muốn dài hơn phải tự cấu hình."
+    - "`session.timeout.ms` chỉ tính khi heartbeat ngừng. Ở đây heartbeat vẫn đều, thứ bị vượt là `max.poll.interval.ms`."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "`created_at::text LIKE '2026-12-01%'` để vẫn dùng được index"
   answer: 0
   why: "Khoảng nửa mở có offset dùng được index và không phụ thuộc timezone session. `date(created_at)` phụ thuộc timezone session và mất index; ngày UTC thì lệch 7 giờ so với ngày Việt Nam."
+  wrong:
+    - "`date(created_at)` tính theo timezone của session nên kết quả đổi theo cấu hình, và bọc hàm quanh cột làm mất index."
+    - "Ngày UTC lệch 7 giờ so với ngày Việt Nam: nó lấy từ 07:00 ngày 01/12 tới 07:00 ngày 02/12 giờ Việt Nam."
+    - "Ép cột sang text là bọc hàm quanh cột nên index thường không dùng được, và chuỗi in ra còn tuỳ timezone của session."
 ---
 
 ## Trả lời ngắn

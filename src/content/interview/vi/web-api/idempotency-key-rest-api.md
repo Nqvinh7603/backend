@@ -16,6 +16,10 @@ quiz:
     - "Lấy hash của timestamp lúc gửi từng request"
   answer: 2
   why: "Key định danh thao tác của người dùng, không phải từng lần gửi; retry phải mang đúng key cũ để server trả lại response đã lưu. Key mới mỗi lần thì server coi là đơn mới."
+  wrong:
+    - "Key mới mỗi lần gửi thì server coi lần retry là thao tác mới và tạo thêm một đơn."
+    - "Client bị timeout nên không nhận được response chứa key. Lần retry không có gì để server nhận ra là trùng."
+    - "Mỗi lần gửi có timestamp khác nên hash khác: retry mang key khác và bị coi là đơn mới."
 ---
 
 ## Trả lời ngắn

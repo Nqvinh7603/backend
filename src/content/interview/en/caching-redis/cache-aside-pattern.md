@@ -16,6 +16,10 @@ quiz:
     - "Doubles, since a miss reads the DB and then writes the cache"
   answer: 2
   why: "DB load = QPS × (1 − hit rate): 10,000 × 1% = 100 becomes 10,000 × 5% = 500. A few points of hit rate sounds small, but the miss share grows 5x."
+  wrong:
+    - "DB load follows the miss rate, not the hit rate. Misses going from 1% to 5% is 5x, not 4% more."
+    - "In cache-aside every miss is a DB read, so the DB still carries the reads that miss."
+    - "The cache write goes to Redis, not the DB. DB reads go from 100 to 500 QPS, which is 5x."
 ---
 
 ## Short answer

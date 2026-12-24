@@ -16,6 +16,10 @@ quiz:
     - "Tăng `work_mem` để planner thấy index rẻ hơn"
   answer: 1
   why: "Với collation khác C, thứ tự sắp xếp của B-tree thường không khớp phép so tiền tố của LIKE, nên planner không dùng được nó. Operator class `text_pattern_ops` so từng byte, cho phép LIKE 'abc%' dùng index."
+  wrong:
+    - "`VACUUM FULL` chỉ ghi lại bảng và index cho gọn, lại khoá cả bảng. Thứ tự sắp của index vẫn không khớp `LIKE`."
+    - "`ILIKE` so không phân biệt hoa thường, B-tree thường càng không phục vụ được."
+    - "`work_mem` là bộ nhớ cho sort và hash. Nó không làm B-tree theo collation này dùng được cho `LIKE`."
 ---
 
 ## Trả lời ngắn

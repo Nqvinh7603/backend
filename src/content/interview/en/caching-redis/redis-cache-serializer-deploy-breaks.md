@@ -16,6 +16,10 @@ quiz:
     - "Typed JSON, a versioned key prefix, and cache read errors as misses"
   answer: 3
   why: "The JDK serializer stores the class name and layout, so changing the class means new code can't read old data. Typed JSON drops the class-name dependency, a versioned prefix separates old data, and an error handler keeps the API up."
+  wrong:
+    - "Longer-lived old keys only mean the new release keeps hitting unreadable data for longer."
+    - "Users still get a 500, and the cache stays broken until the old keys expire."
+    - "`FLUSHALL` wipes everything in Redis, other features' data included, and old pods still running write the old format back."
 ---
 
 ## Short answer

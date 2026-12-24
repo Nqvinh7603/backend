@@ -17,6 +17,10 @@ quiz:
     - "Heap Java đầy nên JVM tự thoát với exit code 137"
   answer: 2
   why: "OOMKilled là kernel/cgroup giết từ ngoài khi RSS (heap và phần ngoài heap) vượt limit, nên JVM không ném `OutOfMemoryError`. Liveness fail gửi SIGTERM trước, tắt gọn thì ra 143, và không có nhãn OOMKilled."
+  wrong:
+    - "`OutOfMemoryError` chỉ có khi heap đầy. Bị kernel giết bằng SIGKILL thì JVM chết ngay, không kịp in gì."
+    - "Liveness fail thì lý do không ghi OOMKilled; kubelet gửi SIGTERM trước, app tắt gọn sẽ ra exit 143."
+    - "Heap đầy thì JVM ném `OutOfMemoryError` và có log. Exit 137 là bị SIGKILL từ ngoài, không phải tự thoát."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Add more API instances to absorb the upload load"
   answer: 0
   why: "A presigned URL lets the client write one object for a short time while the bucket stays private and the file skips your server. A public bucket or client keys expose write access."
+  wrong:
+    - "With a public bucket anyone on the internet can write and overwrite files, not just your users."
+    - "An access key shipped to a client is as good as leaked. Whoever extracts it gets long-lived write access to the bucket."
+    - "The file still passes through the server, so you just pay more for the same bandwidth bottleneck."
 ---
 
 ## Short answer

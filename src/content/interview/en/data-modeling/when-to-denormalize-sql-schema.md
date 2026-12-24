@@ -17,6 +17,10 @@ quiz:
     - "Measure with `EXPLAIN ANALYZE` and p95, try indexes, query fixes, cache first"
   answer: 3
   why: "Denormalize only once you have measured that the JOIN is the culprit and cheaper fixes fall short. Redundant data without a sync mechanism and reconciliation will drift sooner or later."
+  wrong:
+    - "An indexed JOIN is usually fast enough, and without measuring you do not know whether the JOIN or something else is slow."
+    - "Redundant data with no sync mechanism and no reconciliation means `customer_name` will drift from the source table sooner or later."
+    - "A foreign key does not slow a JOIN; indexes decide JOIN speed. Dropping the FK only removes integrity protection."
 ---
 
 ## Short answer

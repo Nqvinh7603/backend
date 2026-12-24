@@ -16,6 +16,10 @@ quiz:
     - "`ArrayDeque` with `push`/`pop`, backed by a circular array"
   answer: 3
   why: "`ArrayDeque` is fast thanks to its circular array and takes no locks. `Stack` extends `Vector`, so every method is `synchronized`, and `LinkedList` spends a node per element."
+  wrong:
+    - "`Stack` extends `Vector`, so every method is `synchronized`, paying for locks that one thread does not need."
+    - "Head add/remove is indeed O(1), but each element costs its own node object, heavier and slower than a circular array."
+    - "`PriorityQueue` puts the smallest element at the head, not the newest, so it is not LIFO."
 ---
 
 ## Short answer

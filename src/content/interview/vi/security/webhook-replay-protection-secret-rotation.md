@@ -16,6 +16,10 @@ quiz:
     - "Đổi sang chữ ký số RSA thay cho HMAC"
   answer: 2
   why: "Chữ ký chỉ chống sửa: request bắt được vẫn hợp lệ nguyên vẹn, RSA hay HMAC đều vậy. Timestamp trong phần được ký chặn request cũ, nonce chặn gửi lại trong cửa sổ, idempotency theo mã sự kiện lo phần còn lại."
+  wrong:
+    - "HMAC chỉ phụ thuộc secret và nội dung: gửi lại y nguyên thì chữ ký vẫn khớp, không có gì đếm số lần dùng."
+    - "TLS chỉ chống replay bên trong một kết nối. Kẻ có được request sẽ mở kết nối mới và gửi lại."
+    - "RSA chỉ đổi cách kiểm chữ ký sang public key. Request bắt được gửi lại thì chữ ký vẫn đúng."
 ---
 
 ## Trả lời ngắn

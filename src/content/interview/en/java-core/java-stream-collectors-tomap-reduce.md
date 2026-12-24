@@ -16,6 +16,10 @@ quiz:
     - "It collects the duplicate elements into a `List` for that key"
   answer: 0
   why: "Two-argument `toMap` does not resolve duplicate keys; it throws. Pass a third argument such as `(a, b) -> a`; to collect them into lists, use `groupingBy`."
+  wrong:
+    - "Two-argument `toMap` does not overwrite silently; to keep the last one, pass `(a, b) -> b`."
+    - "Duplicates are never skipped silently; to keep the first one, pass `(a, b) -> a`."
+    - "That is what `groupingBy` does; `toMap` keeps exactly one value per key."
 ---
 
 ## Short answer

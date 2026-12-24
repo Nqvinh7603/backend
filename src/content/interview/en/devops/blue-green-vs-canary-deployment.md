@@ -17,6 +17,10 @@ quiz:
     - "No strategy needed: feature flags replace deploying entirely"
   answer: 2
   why: "Canary limits the blast radius to a few percent of users and ramps up based on metrics. Blue-green switches all traffic at once: rollback is fast, but it does not limit how many users hit the bug."
+  wrong:
+    - "Blue-green moves all traffic at once, so if there is a bug every user hits it."
+    - "A rolling rollback has to replace pods one by one, slower than blue-green. It does not ramp by metrics either."
+    - "A feature flag only toggles a feature in code that is already deployed. The new version still has to be rolled out somehow."
 ---
 
 ## Short answer

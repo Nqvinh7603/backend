@@ -16,6 +16,10 @@ quiz:
     - "`CompletableFuture<CompletableFuture<List<Order>>>`"
   answer: 3
   why: "`thenApply` is map, so it wraps whatever the function returns, even a future. To get `CompletableFuture<List<Order>>`, use `thenCompose`, which is flatMap."
+  wrong:
+    - "`thenApply` does not flatten: it wraps whatever the function returns. Flattening is what `thenCompose` does."
+    - "`thenApply` accepts a function returning any type, and a future is just another value. The code compiles."
+    - "`thenApply` waits for nothing and always returns a `CompletableFuture`, never a bare value."
 ---
 
 ## Short answer

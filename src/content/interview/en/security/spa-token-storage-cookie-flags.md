@@ -16,6 +16,10 @@ quiz:
     - "Read the cookie only when the page runs over plain HTTP"
   answer: 1
   why: "`HttpOnly` only stops JS from reading the cookie; the script can still call APIs from the page and the browser attaches the cookie. It prevents token theft, not XSS."
+  wrong:
+    - "The script still runs in the page and can call APIs. `HttpOnly` only hides the cookie's value from JS."
+    - "`document.cookie` does not return cookies flagged `HttpOnly`."
+    - "`HttpOnly` hides the cookie from JS on any protocol, and `Secure` keeps it from being sent over plain HTTP."
 ---
 
 ## Short answer

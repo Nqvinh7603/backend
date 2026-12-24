@@ -16,6 +16,10 @@ quiz:
     - "Pods are moved to another node as they are"
   answer: 1
   why: "A drain evicts every pod on the node; without a PDB nothing limits how many go at once. A PDB with `maxUnavailable: 1` makes the drain wait until the other pod is ready elsewhere."
+  wrong:
+    - "That is how a Deployment's rolling update works; a drain just evicts and does not wait for replacements without a PDB."
+    - "A drain evicts Deployment pods normally; it only holds back when a PDB blocks it."
+    - "Kubernetes does not move pods: the old ones are deleted and the ReplicaSet starts new ones from scratch on another node."
 ---
 
 ## Short answer

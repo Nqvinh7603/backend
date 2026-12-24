@@ -16,6 +16,10 @@ quiz:
     - "Có DI nhưng không có DIP: nghiệp vụ phụ thuộc lớp hạ tầng cụ thể"
   answer: 3
   why: "DI là kỹ thuật tiêm dependency; DIP đòi nghiệp vụ phụ thuộc abstraction do chính nó sở hữu. Tiêm thẳng `MySqlOrderDao` là DI mà không có DIP."
+  wrong:
+    - "Tiêm từ ngoài mới là DI. DIP còn đòi kiểu được tiêm là abstraction, mà `MySqlOrderDao` là lớp cụ thể."
+    - "Constructor injection chính là DI, và còn là cách được khuyên dùng hơn `@Autowired` trên field."
+    - "Container quản lý bean không nói gì về chiều phụ thuộc: `OrderService` vẫn biết tới một lớp MySQL cụ thể."
 ---
 
 ## Trả lời ngắn

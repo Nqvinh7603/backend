@@ -16,6 +16,10 @@ quiz:
     - "`OutOfMemoryError` vì mỗi frame là một object trên heap"
   answer: 2
   why: "Mỗi lời gọi đệ quy thêm một frame trên thread stack, và Java không bỏ frame của tail call, nên độ sâu 100.000 dễ tràn stack. Sửa bằng vòng lặp, kèm `ArrayDeque` nếu cần stack tường minh."
+  wrong:
+    - "JVM không khử tail call: mỗi lời gọi vẫn thêm một frame, dù viết ở dạng tail call."
+    - "Mỗi lời gọi method chiếm một frame trên thread stack, và stack có kích thước giới hạn."
+    - "Frame nằm trên thread stack, không phải object trên heap. Stack đầy thì lỗi là `StackOverflowError`."
 ---
 
 ## Trả lời ngắn

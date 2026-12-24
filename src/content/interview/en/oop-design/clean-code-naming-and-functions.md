@@ -16,6 +16,10 @@ quiz:
     - "It should return `Boolean` instead of `boolean` for clarity"
   answer: 0
   why: "A function is either a command (changes state) or a query (returns data), not both. Comments that restate what code does do not help; comments should explain why."
+  wrong:
+    - "Shortening it to `save` only hides the check; the problem is two jobs in one function, not the name's length."
+    - "Line-by-line comments just repeat the code. Comments should say why, and they do not fix a function doing two jobs."
+    - "`Boolean` only adds a possible `null`, no extra clarity, and the function still both writes and checks."
 ---
 
 ## Short answer

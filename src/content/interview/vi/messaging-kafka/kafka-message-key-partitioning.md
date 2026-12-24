@@ -16,6 +16,10 @@ quiz:
     - "Không làm được, số partition cố định sau khi tạo topic"
   answer: 2
   why: "Partition = `murmur2(key) % N`, đổi N là đổi ánh xạ, và dữ liệu cũ không được di chuyển. Số partition tăng được nhưng không giảm được."
+  wrong:
+    - "Kafka không di chuyển record đã ghi. Dữ liệu cũ nằm nguyên ở partition cũ."
+    - "Kafka không lưu ánh xạ nào. Partition được tính lại từ hash của key và số partition mới."
+    - "Số partition tăng được trên topic đang chạy. Chỉ có giảm là không được."
 ---
 
 ## Trả lời ngắn

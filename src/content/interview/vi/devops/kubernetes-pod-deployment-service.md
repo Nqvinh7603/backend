@@ -17,6 +17,10 @@ quiz:
     - "ReplicaSet, vì nó nắm danh sách pod đang chạy và chia tải"
   answer: 1
   why: "Service cho tên DNS và ClusterIP ổn định, chọn pod theo label và chỉ gửi tới pod ready. Deployment và ReplicaSet chỉ giữ đủ số pod đúng phiên bản, không nhận traffic."
+  wrong:
+    - "IP pod đổi mỗi lần pod bị thay, kể cả ngoài lúc deploy, nên file cấu hình luôn chạy sau thực tế."
+    - "Deployment không có IP nào. Nó chỉ giữ đủ số pod đúng phiên bản."
+    - "ReplicaSet chỉ giữ đủ số pod, không có địa chỉ và không chia tải."
 ---
 
 ## Trả lời ngắn

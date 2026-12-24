@@ -16,6 +16,10 @@ quiz:
     - "`when(orderRepository.save(any())).thenReturn(null)`"
   answer: 2
   why: "`never()` on the repository mock asserts that `save` was not called. Mocking `orderService` itself means no real code runs; stubbing `save` to return `null` checks nothing."
+  wrong:
+    - "`orderService` is the real object under test, not a mock, so it cannot be verified; the test must call `placeOrder` anyway."
+    - "This only shows the repository mock exists; it says nothing about whether `save` was called."
+    - "This is a stub that sets a return value, not a check; the test stays green even if `save` is called."
 ---
 
 ## Short answer

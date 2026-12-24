@@ -16,6 +16,10 @@ quiz:
     - "Khoảng 5 QPS"
   answer: 2
   why: "Một ngày ≈ 86.400 ≈ 10⁵ giây, nên 5 × 10⁶ / 10⁵ ≈ 50, chính xác hơn là ~58 QPS. Ra 500 hay 5.000 là nhầm bậc độ lớn khi chia sai số giây trong ngày."
+  wrong:
+    - "5.000 QPS tương đương khoảng 430 triệu request mỗi ngày, gấp hơn 80 lần con số đề cho."
+    - "500 QPS tương đương khoảng 43 triệu request mỗi ngày, lệch gần một bậc độ lớn."
+    - "5 QPS chỉ được khoảng 430 nghìn request mỗi ngày, thiếu hơn 10 lần."
 ---
 
 ## Trả lời ngắn

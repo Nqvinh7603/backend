@@ -16,6 +16,10 @@ quiz:
     - "Nothing, `PreparedStatement` already covers it"
   answer: 0
   why: "Parameters can only bind values, not column names or sort direction; bound, the DB treats it as a string constant. Whatever cannot be bound must be whitelisted; manual escaping is easy to get wrong."
+  wrong:
+    - "Safe but useless: `ORDER BY 'price'` sorts by a string constant, so the rows follow no column."
+    - "A column name is not inside quotes, so a payload like `(SELECT ...)` injects SQL without a single quote."
+    - "`PreparedStatement` only protects values bound through `?`. Here `sort` is concatenated into the SQL string."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Workspaces make `plan` twice as slow"
   answer: 0
   why: "A workspace only changes the state name; code and permissions are shared. Picking the wrong workspace is enough to apply to prod. Separate directories plus a separate IAM role for prod truly isolate the two."
+  wrong:
+    - "The S3 backend supports workspaces just fine."
+    - "Workspaces share one bucket, each with its own state key."
+    - "A `plan` reads only its own workspace's state, so it is no slower."
 ---
 
 ## Short answer

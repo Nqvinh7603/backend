@@ -16,6 +16,10 @@ quiz:
     - "Khoảng 99,6%, vì availability nối tiếp nhân với nhau"
   answer: 3
   why: "Chuỗi đồng bộ chỉ chạy khi mọi service cùng sống: 0,999⁴ ≈ 99,6%, thấp hơn từng service. Đó là lý do việc làm sau được nên chuyển sang bất đồng bộ."
+  wrong:
+    - "Luồng hỏng khi bất kỳ service nào hỏng, nên xác suất lỗi cộng dồn. Kết quả thấp hơn cả service yếu nhất."
+    - "Dự phòng cho nhau là khi các bản sao chạy song song. Gọi nối tiếp thì cả bốn phải cùng sống."
+    - "Mỗi service chỉ mất 0,1% chứ không phải 1%. Bốn service mất khoảng 0,4%, còn 99,6%."
 ---
 
 ## Trả lời ngắn

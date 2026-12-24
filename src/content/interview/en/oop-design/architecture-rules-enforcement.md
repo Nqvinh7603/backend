@@ -16,6 +16,10 @@ quiz:
     - "Remind reviewers to look more carefully in every code review"
   answer: 2
   why: "Freezing old violations lets you turn the rule on now while still blocking new ones. Waiting for a full cleanup means the rule never ships, and warnings get ignored."
+  wrong:
+    - "While you wait, new violations keep landing, and the 200 usually never get fully fixed."
+    - "Warnings that never fail the build get ignored fast, so new violations still get in."
+    - "Reviewers are human and miss things; the rule needs a machine check in CI."
 ---
 
 ## Short answer

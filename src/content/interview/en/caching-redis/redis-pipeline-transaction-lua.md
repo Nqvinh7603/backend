@@ -16,6 +16,10 @@ quiz:
     - "Two separate commands `GET` then `DECRBY`, since Redis is single-threaded"
   answer: 1
   why: "Lua runs atomically on the server and can branch on what it read. Inside `MULTI`, `GET` is only queued and its result arrives after `EXEC`, so the app cannot decide midway; a pipeline is not atomic."
+  wrong:
+    - "A pipeline sends both commands together, so `DECRBY` runs without seeing the `GET` result. It is not atomic either."
+    - "Inside `MULTI`, `GET` is only queued and returns after `EXEC`. Checking in the app needs `WATCH` plus retries."
+    - "Single-threaded only makes each command atomic. Between `GET` and `DECRBY` another client can decrement, and stock can go negative."
 ---
 
 ## Short answer

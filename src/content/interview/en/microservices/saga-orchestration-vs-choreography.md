@@ -16,6 +16,10 @@ quiz:
     - "A new business transaction like `RefundPayment`, retryable and idempotent"
   answer: 3
   why: "Each saga step has already committed locally, so there is nothing to roll back; compensation is a new business action that offsets it. Deleting the row erases the trail while the money really was taken."
+  wrong:
+    - "The payment step committed locally long ago; no transaction is left open to roll back."
+    - "The money was really taken; deleting the row erases the audit trail and returns nothing to the customer."
+    - "A broker only delivers messages and knows no business logic. Events already published and handled cannot be recalled."
 ---
 
 ## Short answer

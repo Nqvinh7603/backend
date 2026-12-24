@@ -16,6 +16,10 @@ quiz:
     - "It is amortized O(1): copy cost is spread over all appends"
   answer: 3
   why: "The array grows geometrically, so total copy cost over n appends is O(n), or O(1) per append on average. A single resize on its own is still O(n)."
+  wrong:
+    - "Copying an n-element array copies every element, O(n), however fast `System.arraycopy` is."
+    - "Big-O is not the best case by default. The resizes are counted here, then averaged over all appends."
+    - "The copy runs on the very thread that calls `add()`, inside that call."
 ---
 
 ## Short answer

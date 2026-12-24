@@ -17,6 +17,10 @@ quiz:
     - "No risk as long as the database sits in a private subnet"
   answer: 0
   why: "`postgres` is a superuser: it can read and delete anything and even run OS commands via `COPY ... PROGRAM`. The app only needs to read and write tables. A private subnet stops outsiders, not bugs in the app."
+  wrong:
+    - "`postgres` has no special connection limit; the problem with this user is privilege, not speed."
+    - "JDBC logs in as `postgres` just fine when `pg_hba.conf` allows it."
+    - "A private subnet only blocks outside connections; SQL injection goes through the app itself and keeps superuser rights."
 ---
 
 ## Short answer

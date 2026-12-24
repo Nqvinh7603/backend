@@ -16,6 +16,10 @@ quiz:
     - "Bọc bằng `Collections.synchronizedMap` để nó tự giới hạn kích thước"
   answer: 2
   why: "`accessOrder = true` đưa phần tử vừa đọc về cuối, còn `removeEldestEntry` bỏ phần tử ít dùng nhất khi vượt sức chứa. `initialCapacity` chỉ là kích thước ban đầu, map vẫn giãn tiếp."
+  wrong:
+    - "Mặc định `removeEldestEntry` trả `false` nên map không bỏ gì, và thứ tự mặc định là thứ tự chèn chứ không phải thứ tự dùng."
+    - "`initialCapacity` chỉ là kích thước table ban đầu; map vẫn resize và nhận thêm entry không giới hạn."
+    - "`synchronizedMap` chỉ thêm khoá cho thread-safety, không giới hạn số entry."
 ---
 
 ## Trả lời ngắn

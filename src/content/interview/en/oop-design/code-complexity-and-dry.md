@@ -16,6 +16,10 @@ quiz:
     - "Move both into a parent class and share them via inheritance"
   answer: 2
   why: "DRY is about duplicated knowledge, not code that merely looks alike. Merging code that changes for different reasons creates false coupling; duplication is cheaper than the wrong abstraction."
+  wrong:
+    - "DRY is about duplicated knowledge. These two rules belong to two teams and only happen to match today."
+    - "A boolean flag shows the two flows already differ; each rule change by one team adds another branch."
+    - "Inheritance couples them even more tightly: changing the parent for one team changes the other's behaviour too."
 ---
 
 ## Short answer

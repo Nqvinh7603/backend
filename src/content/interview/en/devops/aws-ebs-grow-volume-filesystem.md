@@ -15,6 +15,10 @@ quiz:
     - "Delete the volume and recreate it from a snapshot"
   answer: 0
   why: "There are three layers: volume, partition, filesystem. AWS grows only the first. `growpart` extends the partition, `resize2fs` (ext4) or `xfs_growfs` (XFS) the filesystem, all while running. `mkfs` wipes the data."
+  wrong:
+    - "Rebooting stops the service for nothing: `growpart` and the filesystem resize both run while the instance is up."
+    - "`mkfs` creates a new filesystem and wipes the data already on the partition."
+    - "The volume is already 50 GiB. Recreating it from a snapshot only adds downtime; the partition and filesystem inside are still 20G."
 ---
 
 ## Short answer

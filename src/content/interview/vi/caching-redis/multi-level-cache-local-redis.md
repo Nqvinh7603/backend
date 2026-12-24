@@ -16,6 +16,10 @@ quiz:
     - "Báo lỗi vì L1 và L2 không còn khớp nhau"
   answer: 1
   why: "Mỗi pod giữ bản L1 riêng trong heap, không ai đồng bộ hộ. Phải phát sự kiện (Pub/Sub, Kafka) và giữ TTL L1 ngắn, vì Pub/Sub có thể mất message."
+  wrong:
+    - "Caffeine là cache trong heap của từng JVM, không có cơ chế đồng bộ qua mạng giữa các pod."
+    - "L1 của năm pod kia vẫn còn entry, nên chúng trả luôn từ L1 và không hỏi tới Redis."
+    - "Không có gì so L1 với L2, nên pod cứ lặng lẽ trả bản cũ chứ không báo lỗi."
 ---
 
 ## Trả lời ngắn

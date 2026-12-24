@@ -15,6 +15,10 @@ quiz:
     - "Thêm rule deny vào NACL của subnet"
   answer: 2
   why: "NAT gateway cho kết nối đi ra internet, còn kết nối từ ngoài đi vào thì không tạo được. Public IP hay public subnet làm instance bị lộ, NACL deny không giúp instance ra được internet."
+  wrong:
+    - "Mở security group cho mọi nguồn là mời bên ngoài vào, trái hẳn yêu cầu."
+    - "Ở public subnet instance có đường vào thẳng từ internet, chỉ còn security group che."
+    - "Deny chỉ chặn thêm. Instance vẫn không có đường nào ra internet."
 ---
 
 ## Trả lời ngắn

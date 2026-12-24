@@ -16,6 +16,10 @@ quiz:
     - "Database đã đóng connection nên HikariCP tạo cái mới"
   answer: 1
   why: "Leak detection chỉ đo thời gian mượn. Được trả lại sau đó nghĩa là code giữ lâu (transaction dài, gọi HTTP bên trong), không phải quên đóng. Leak thật thì không bao giờ có dòng unleaked."
+  wrong:
+    - "Pool vẫn chạy bình thường. Đây chỉ là cảnh báo về thời gian giữ, và connection đã được trả lại."
+    - "Hai dòng log nói về cùng một connection: bị cảnh báo trước, rồi được trả về pool."
+    - "`unleaked` nghĩa là code của app đã trả connection về pool, không liên quan tới việc database đóng nó."
 ---
 
 ## Trả lời ngắn

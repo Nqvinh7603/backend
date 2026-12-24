@@ -16,6 +16,10 @@ quiz:
     - "Collects them only if one of them is a `WeakReference`"
   answer: 1
   why: "Java does not count references; it traces from GC roots, and anything unreachable is garbage, cycles included. It is reference counting that gets stuck on cycles."
+  wrong:
+    - "Java does not count references; objects that point at each other but are unreachable from GC roots are still garbage."
+    - "GC runs by itself when the JVM needs memory; `System.gc()` is only a hint, not a requirement."
+    - "`WeakReference` matters only when an object is still reachable from roots; here nothing reaches them, so they go."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Return R2 again in case of a network retry"
   answer: 2
   why: "A used token coming back means theft, but the server cannot tell which party is real. Revoking the whole family forces a fresh login; rejecting only R1 lets a thief who may hold R2 keep going."
+  wrong:
+    - "With rotation R1 dies after its first exchange, expired or not. Issuing again hands a fresh token to a thief."
+    - "Whoever holds R2 may be the thief who exchanged R1 first, and they would keep access."
+    - "If the sender of R1 is the thief, the server just gave them the live token. It cannot tell a retry from theft."
 ---
 
 ## Short answer

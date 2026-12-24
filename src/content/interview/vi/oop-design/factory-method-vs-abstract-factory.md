@@ -16,6 +16,10 @@ quiz:
     - "Factory phải là lớp con override method tạo, không được dùng key"
   answer: 1
   why: "`default` im lặng biến key sai thành một provider không làm gì, lỗi lộ ra rất muộn. Abstract Factory dành cho một họ sản phẩm đi cùng nhau, không phải chỗ này."
+  wrong:
+    - "Abstract Factory tạo cả họ sản phẩm đi cùng nhau. Ở đây chỉ chọn một provider theo key."
+    - "Chênh lệch giữa `switch` và `Map` không đáng kể so với một lần gọi cổng thanh toán."
+    - "Đó là Factory Method kiểu GoF. Factory chọn theo key là dạng hợp lệ và rất phổ biến trong Spring."
 ---
 
 ## Trả lời ngắn

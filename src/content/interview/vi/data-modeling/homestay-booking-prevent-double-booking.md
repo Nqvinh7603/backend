@@ -16,6 +16,10 @@ quiz:
     - "Cache trạng thái phòng trong bộ nhớ app và kiểm ở đó"
   answer: 2
   why: "`UPDATE` có điều kiện kiểm và giữ chỗ trong một bước nguyên tử ở DB; người thứ hai cập nhật 0 dòng. Kiểm ở Java hay ES đều có khe hở race, và ES chỉ là bản sao để lọc."
+  wrong:
+    - "Hai khách cùng `SELECT` thấy phòng trống rồi cùng insert; khe hở giữa kiểm và ghi vẫn còn."
+    - "ES là bản sao để tìm, cập nhật trễ so với database, nên phòng vừa có người đặt vẫn có thể hiện là trống."
+    - "Mỗi instance có bộ nhớ riêng nên không thấy lượt đặt ở instance khác, và restart là mất trạng thái."
 ---
 
 ## Trả lời ngắn

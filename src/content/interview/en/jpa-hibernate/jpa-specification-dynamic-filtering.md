@@ -16,6 +16,10 @@ quiz:
     - "One derived query with all 5 conditions, passing `null` to skip"
   answer: 1
   why: "`Specification` combines conditions at runtime, and `null` means skip. Query methods need 2^5 methods, concatenating JPQL invites injection, and a derived query treats `null` as `IS NULL`, not skip."
+  wrong:
+    - "5 optional filters give `2^5 = 32` combinations; one more filter doubles the number of methods."
+    - "`@Query` is a fixed compile-time string and cannot vary with input; concatenating JPQL by hand invites injection."
+    - "A derived query treats a `null` argument as an `IS NULL` condition, not as skip, so results are almost always empty."
 ---
 
 ## Short answer

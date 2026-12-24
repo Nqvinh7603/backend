@@ -16,6 +16,10 @@ quiz:
     - "None, because every cell holds a single atomic value"
   answer: 0
   why: "A column depending on part of a composite key violates 2NF. Data repeated across rows is not a 1NF violation; 1NF only says each cell holds one atomic value."
+  wrong:
+    - "1NF only requires one atomic value per cell. Values repeated across rows are not a repeating group."
+    - "`product_name` does not depend on `qty`. It depends on `product_id`, part of the key, so the dependency is partial, not transitive."
+    - "Atomic cells only satisfy 1NF. The table still breaks 2NF because a column depends on part of the key."
 ---
 
 ## Short answer

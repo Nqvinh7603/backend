@@ -173,7 +173,7 @@ describe("interview knowledge base content", () => {
     }
     expect(problems).toEqual([]);
   });
-  it("Given every question in both languages, Then it has one quiz: 4 distinct short options, the same correct index in vi and en, and a short why", () => {
+  it("Given every question in both languages, Then it has one quiz: 4 distinct short options, the same correct index in vi and en, a short why and a reason for each wrong option", () => {
     const problems: string[] = [];
     const enBy = new Map(en.map((entry) => [`${entry.topic}/${entry.slug}`, entry]));
     for (const entry of vi) {
@@ -187,8 +187,7 @@ describe("interview knowledge base content", () => {
         if (quiz.question.length > 200) problems.push(`${locale}/${id}: quiz question over 200 chars`);
         if (quiz.options.some((option) => option.length > 140)) problems.push(`${locale}/${id}: an option is over 140 chars`);
         if (quiz.why.length > 320) problems.push(`${locale}/${id}: why over 320 chars`);
-        const hasWrong = "wrong" in ((locale === "vi" ? entry : enBy.get(id)!).data.quiz as object);
-        if (hasWrong && !quiz.wrong) problems.push(`${locale}/${id}: wrong needs exactly 3 lines, one per wrong option`);
+        if (!quiz.wrong) problems.push(`${locale}/${id}: wrong needs exactly 3 lines, one per wrong option`);
         if (quiz.wrong?.some((line) => line.length > 160)) problems.push(`${locale}/${id}: a wrong line is over 160 chars`);
       }
       if (Boolean(pair[0][1]?.wrong) !== Boolean(pair[1][1]?.wrong)) problems.push(`${id}: wrong is only in one language`);

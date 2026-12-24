@@ -16,6 +16,10 @@ quiz:
     - "Yes, since a same-origin script can read the CSRF token and send it"
   answer: 3
   why: "XSS runs inside your own origin, so it can read the token, and the browser sends cookies as for a real request. CSRF defenses only work against other origins; XSS must be stopped with output encoding and CSP."
+  wrong:
+    - "The token only stops other sites, which cannot read it. An XSS script runs in the same origin and takes it from the DOM."
+    - "`SameSite` only limits requests from other sites. An XSS script runs on your own site, so the cookie is still sent."
+    - "That is the CSRF scenario. With stored XSS the script runs as soon as the victim opens the page, with no link from elsewhere."
 ---
 
 ## Short answer

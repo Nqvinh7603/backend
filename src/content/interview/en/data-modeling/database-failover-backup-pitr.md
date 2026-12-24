@@ -17,6 +17,10 @@ quiz:
     - "Roll back that transaction on the primary even though it committed"
   answer: 2
   why: "Replicas copy the bad `DELETE` within milliseconds, so they cannot save you. Only a full backup plus continuous log can restore to the exact moment before the incident."
+  wrong:
+    - "The replica replayed the `DELETE` almost at once, so its data is gone too."
+    - "A healthy replica lags by milliseconds to seconds; only a deliberately delayed replica would still have the data."
+    - "A committed transaction can no longer be rolled back; that is what durability means."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "SSM Agent không gọi ra được endpoint của SSM: cần NAT hoặc interface endpoint"
   answer: 3
   why: "Agent tự gọi ra ngoài tới ssm và ssmmessages qua HTTPS 443. Không có đường ra (NAT hoặc VPC endpoint) thì instance không đăng ký được. Session Manager không cần port 22, public IP hay khoá SSH."
+  wrong:
+    - "Session Manager không dùng SSH. Agent tự gọi ra qua HTTPS 443 nên không cần mở inbound nào."
+    - "Instance private vẫn dùng được, miễn agent có đường ra tới SSM qua NAT hoặc VPC endpoint."
+    - "Session Manager xác thực bằng IAM, không dùng cặp khoá SSH."
 ---
 
 ## Trả lời ngắn

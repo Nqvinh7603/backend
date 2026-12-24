@@ -16,6 +16,10 @@ quiz:
     - "Compile error: parameters cannot be reassigned"
   answer: 0
   why: "Java is always pass-by-value; for objects the copied value is the reference. Reassigning the parameter changes only the method's slot; mutating the content (`l.add`) is what the caller sees."
+  wrong:
+    - "Java copies the reference into the method; reassigning that copy does not touch the caller's `names`."
+    - "The method cannot reach the caller's variable, so `names` still points to the old list; and nothing assigns `null` anyway."
+    - "A parameter can be reassigned like any local variable, unless it is declared `final`."
 ---
 
 ## Short answer

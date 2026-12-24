@@ -16,6 +16,10 @@ quiz:
     - "Lỗi biên dịch vì `T` bị xoá; truyền `Supplier<T>` vào"
   answer: 3
   why: "Type erasure xoá type argument sau khi kiểm tra kiểu, nên lúc chạy không biết `T` là gì để `new`. Cần kiểu lúc chạy thì truyền `Supplier<T>` hoặc `Class<T>` vào."
+  wrong:
+    - "Sau khi biên dịch `T` bị xoá, JVM không còn biết `T` là class nào để tạo object."
+    - "Compiler từ chối `new T()` ngay cả khi mọi kiểu dùng làm `T` đều có constructor không tham số."
+    - "Code không qua được bước biên dịch, nên không có lúc chạy nào để ném `ClassCastException`."
 ---
 
 ## Trả lời ngắn

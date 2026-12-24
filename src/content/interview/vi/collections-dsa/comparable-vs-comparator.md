@@ -16,6 +16,10 @@ quiz:
     - "Thêm vào `User` một `Comparable` có cờ static chọn tiêu chí"
   answer: 1
   why: "`Comparator` nằm ngoài class, tạo bao nhiêu cũng được, hợp cho class không sửa được hoặc cần nhiều cách sắp. `Comparable` chỉ cho một thứ tự tự nhiên và phải sửa chính class."
+  wrong:
+    - "Một class không implement được cùng interface generic hai lần, và `User` trong thư viện cũng không sửa được."
+    - "`equals` chỉ trả lời bằng hay không bằng, không nói ai đứng trước. `sort` cần `compareTo` hoặc `Comparator`."
+    - "Vẫn phải sửa `User`, điều đề bài không cho. Cờ static còn là state toàn cục, hai màn sort cùng lúc sẽ đạp nhau."
 ---
 
 ## Trả lời ngắn

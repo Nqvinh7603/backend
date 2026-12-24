@@ -17,6 +17,10 @@ quiz:
     - "The URL is signed with the role's temporary credentials, so it dies when the session expires"
   answer: 3
   why: "The signature uses temporary credentials (with a session token), so the URL stops working when the session ends, even if Expires is longer. When signing with a role, use short expiry, a few minutes."
+  wrong:
+    - "A SigV4 presigned URL can last up to 7 days. The shorter limit comes from the credentials that signed it."
+    - "Versioning only keeps object versions; it has nothing to do with URL expiry."
+    - "A wrong region makes the URL fail on the first call, not work for 6 hours and then die."
 ---
 
 ## Short answer

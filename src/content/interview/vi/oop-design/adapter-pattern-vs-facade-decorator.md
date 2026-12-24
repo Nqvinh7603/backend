@@ -16,6 +16,10 @@ quiz:
     - "Ném thẳng exception của SDK vendor lên tầng nghiệp vụ"
   answer: 1
   why: "Timeout không cho biết cổng đã trừ tiền hay chưa, nên là UNKNOWN và cần đối soát. Coi là FAILED rồi thử lại có thể trừ tiền khách hai lần."
+  wrong:
+    - "Cổng có thể đã trừ tiền rồi; báo FAILED và thử lại ngay dễ trừ tiền khách hai lần."
+    - "Timeout cũng xảy ra khi request chưa tới cổng; báo SUCCESS thì có thể giao hàng mà chưa thu tiền."
+    - "Adapter có nhiệm vụ giấu SDK vendor; để exception của nó lọt lên thì nghiệp vụ dính chặt vào vendor."
 ---
 
 ## Trả lời ngắn

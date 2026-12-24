@@ -16,6 +16,10 @@ quiz:
     - "Only `s = s + 1`; `s += 1` reports possible data loss"
   answer: 2
   why: "In expressions, `byte`/`short`/`char` are promoted to `int`, so assigning the `int` back to `short` needs an explicit cast. Compound assignment such as `+=` inserts the narrowing cast itself."
+  wrong:
+    - "`s + 1` has type `int` because `short` is promoted; assigning an `int` to a `short` without a cast does not compile."
+    - "The addition is fine and gives an `int`. Only `s = s + 1` fails at the assignment; `s += 1` casts back to `short`."
+    - "It is the reverse: `s = s + 1` reports the lossy `int` to `short` assignment, while `s += 1` casts implicitly."
 ---
 
 ## Short answer

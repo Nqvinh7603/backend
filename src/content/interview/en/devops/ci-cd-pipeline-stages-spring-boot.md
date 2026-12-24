@@ -17,6 +17,10 @@ quiz:
     - "Build the image once and promote the same digest through environments"
   answer: 3
   why: "Building once and promoting the same digest guarantees production runs exactly what was tested. A rebuild of the same commit can produce a different image (base image or dependencies changed), so the staging tests no longer prove anything."
+  wrong:
+    - "The same commit does not guarantee the same image: base image and dependencies may change between builds."
+    - "Without the cache everything is fetched fresh, so the production image is even more likely to differ from the tested one."
+    - "Then nothing is tested beforehand, and bugs show up straight on real users."
 ---
 
 ## Short answer

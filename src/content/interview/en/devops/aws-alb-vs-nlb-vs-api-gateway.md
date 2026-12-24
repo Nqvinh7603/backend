@@ -17,6 +17,10 @@ quiz:
     - "CloudFront with a dedicated IP"
   answer: 0
   why: "An NLB has one static IP per AZ and can take Elastic IPs. ALB and API Gateway IPs change over time; reach them only by DNS. If you also need HTTP routing, put the NLB in front of an ALB."
+  wrong:
+    - "ALB IPs are managed by AWS and change over time; reach an ALB only by its DNS name."
+    - "An API Gateway endpoint is a DNS name, and the IPs behind it change over time."
+    - "By default CloudFront answers from a large, changing pool of edge IPs, not one IP of your own."
 ---
 
 ## Short answer

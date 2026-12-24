@@ -17,6 +17,10 @@ quiz:
     - "The principal in A needs a policy allowing `sts:AssumeRole` on that role ARN"
   answer: 3
   why: "Cross-account needs both sides to agree: the trust policy in B allows A, and an identity policy in A allows `sts:AssumeRole` on that exact role. Missing either side gives AccessDenied; an IAM user in B is exactly what to avoid."
+  wrong:
+    - "The role's permission policy decides what it can do once assumed, not who may assume it."
+    - "Cross-account roles exist precisely so you do not create a user with long-lived keys in B."
+    - "MFA matters only if the trust policy demands it; here the caller in A simply lacks permission."
 ---
 
 ## Short answer

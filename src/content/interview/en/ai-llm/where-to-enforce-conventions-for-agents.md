@@ -16,6 +16,10 @@ quiz:
     - "In the reviewer's head, since everyone on the team already knows it"
   answer: 0
   why: "A rule that always holds becomes an automated check; `because(...)` turns a red failure into fix instructions the agent can read. A convention that lives only in a reviewer's head or a wiki does not exist for the agent."
+  wrong:
+    - "The agent does not remember comments from earlier PRs, so it breaks the rule again and the reviewer repeats the work."
+    - "The agent does not read the wiki while coding, and a wiki cannot block a PR that breaks the rule."
+    - "An agent cannot ask the reviewer before coding. Unwritten knowledge only surfaces at review, every time."
 ---
 
 ## Short answer

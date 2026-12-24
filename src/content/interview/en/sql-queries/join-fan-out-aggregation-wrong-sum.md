@@ -16,6 +16,10 @@ quiz:
     - "The payment total is multiplied by 3"
   answer: 3
   why: "The join produces 3 × 2 = 6 rows; each payment appears 3 times (once per item), so the total is tripled. Fix it by aggregating each branch first and then joining; `DISTINCT` cannot fix `SUM`."
+  wrong:
+    - "`SUM` adds every row the join produces, repeats included. It does not deduplicate."
+    - "Each payment repeats once per item, so 3 times. Doubling is what happens to the item total, as each item repeats per payment."
+    - "The order has matches in both tables, so it is not dropped. The join yields 3 × 2 = 6 rows."
 ---
 
 ## Short answer

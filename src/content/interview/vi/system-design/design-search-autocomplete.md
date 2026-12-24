@@ -17,6 +17,10 @@ quiz:
     - "Gọi API ngay mỗi phím, không chờ người dùng dừng gõ"
   answer: 2
   why: "Duyệt cả cây con mỗi lần là đắt. Tính sẵn top-k cho từng prefix biến truy vấn thành một lần tra. `LIKE` trên bảng lớn vẫn phải đếm và sắp, còn gọi mỗi phím chỉ làm tải tăng."
+  wrong:
+    - "`LIKE 'abc%'` vẫn phải lấy mọi từ khoá khớp prefix rồi sắp theo độ phổ biến ở mỗi phím gõ."
+    - "Duyệt cây chậm vì số node phải đi qua, tức là tốn CPU. Thêm RAM không giảm số node đó."
+    - "Gọi mỗi phím chỉ tăng số request, mỗi request vẫn duyệt cả cây con. Debounce mới là cách giảm tải."
 ---
 
 ## Trả lời ngắn

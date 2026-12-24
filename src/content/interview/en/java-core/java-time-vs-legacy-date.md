@@ -16,6 +16,10 @@ quiz:
     - "It is only slower, because all its methods are `synchronized`"
   answer: 1
   why: "`final` only locks the reference; `SimpleDateFormat` keeps internal state, so concurrent use gives wrong results. `DateTimeFormatter` is immutable and safe as `static final`."
+  wrong:
+    - "`final` only stops the field being reassigned; the `SimpleDateFormat` object still mutates internal state on every call."
+    - "The compiler does not know which classes are thread-safe; the code compiles and only misbehaves at runtime."
+    - "Its methods are not `synchronized`, so the problem is wrong results, not slowness."
 ---
 
 ## Short answer

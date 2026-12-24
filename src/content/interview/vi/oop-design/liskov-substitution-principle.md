@@ -16,6 +16,10 @@ quiz:
     - "Chỉ test sai; sửa kỳ vọng thành 16 là xong"
   answer: 1
   why: "LSP đòi kiểu con thay được kiểu cha mà chương trình vẫn đúng; `Square` có setter phá hậu điều kiện width, height độc lập của `Rectangle`. \"Là\" trong toán học không bằng thay thế được về hành vi."
+  wrong:
+    - "Quan hệ trong toán không bảo đảm thay thế được về hành vi: code dùng `Rectangle` tin width và height độc lập."
+    - "Không ai phải sửa `Rectangle` để thêm `Square`. Cái hỏng là lớp con không thay được lớp cha."
+    - "Kỳ vọng 20 đúng với mọi `Rectangle`. Sửa thành 16 là bắt code gọi phải biết nó đang cầm `Square`."
 ---
 
 ## Trả lời ngắn

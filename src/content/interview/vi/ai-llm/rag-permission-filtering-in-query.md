@@ -16,6 +16,10 @@ quiz:
     - "Nhận tenant từ tham số request để client tự chọn chi nhánh"
   answer: 1
   why: "Prompt không thi hành quyền: model dùng mọi chữ có trong ngữ cảnh. Quyền phải ở bước tìm kiếm, như `WHERE tenant_id = ?`, và tenant không bao giờ lấy từ param, body hay câu hỏi."
+  wrong:
+    - "Chunk của chi nhánh khác vẫn nằm trong ngữ cảnh. Prompt cứng tới đâu cũng chỉ là lời dặn, không phải kiểm quyền."
+    - "Lúc đó dữ liệu đã tới model rồi; model không phải cơ chế phân quyền và một câu hỏi khéo vẫn moi được."
+    - "Client gửi tenant nào cũng được, nên ai cũng đọc được chi nhánh khác chỉ bằng cách đổi tham số."
 ---
 
 ## Trả lời ngắn

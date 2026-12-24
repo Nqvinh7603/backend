@@ -16,6 +16,10 @@ quiz:
     - "Request thứ hai luôn bị deadlock và timeout"
   answer: 0
   why: "Proxy mở transaction, gọi method (khoá ở đây), method xong thì nhả khoá rồi proxy mới commit. Request B vào kịp, đọc snapshot chưa thấy A commit, cũng thấy còn 1. Chạy nhiều instance thì khoá JVM càng vô dụng."
+  wrong:
+    - "`synchronized` chỉ xếp hàng phần thân method. Commit nằm ngoài khoá, nên request sau vào kịp và vẫn đọc thấy còn 1."
+    - "Spring không kiểm tra chuyện này. Code biên dịch và chạy bình thường, lỗi chỉ lộ ra khi có tải đồng thời."
+    - "Không có vòng chờ nào: monitor nhả ngay khi method trả về, request thứ hai cứ thế chạy tiếp."
 ---
 
 ## Trả lời ngắn

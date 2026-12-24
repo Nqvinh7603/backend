@@ -16,6 +16,10 @@ quiz:
     - "Chờ service điểm thưởng xác nhận rồi mới commit đơn hàng"
   answer: 1
   why: "Producer phát việc đã xảy ra và không biết consumer là ai, nên thêm tính năng chỉ là thêm consumer. Event dạng lệnh gửi đích danh một service là kéo coupling quay lại."
+  wrong:
+    - "Đó là gọi API trực tiếp: service đặt hàng phải biết service điểm thưởng và sửa code mỗi lần có tính năng mới."
+    - "Event nêu việc đã xảy ra, không ra lệnh. Gửi đích danh thì producer lại biết consumer, coupling quay về."
+    - "Chờ xác nhận là gọi đồng bộ: service điểm thưởng chết thì không đặt được hàng. Event-driven là để tránh điều đó."
 ---
 
 ## Trả lời ngắn

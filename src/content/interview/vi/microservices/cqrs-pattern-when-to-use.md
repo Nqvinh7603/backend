@@ -16,6 +16,10 @@ quiz:
     - "Nên làm, vì tách mô hình càng sớm thì càng dễ scale về sau"
   answer: 2
   why: "CQRS đáng khi đọc và ghi có nhu cầu lệch rõ rệt; với CRUD nó chỉ thêm đồng bộ, debug hai nơi và eventual consistency. CQRS cũng không bắt buộc event sourcing, nên chọn mức thấp nhất đủ dùng."
+  wrong:
+    - "CQRS và event sourcing là hai pattern độc lập. Dùng CQRS với hai bảng trong cùng một DB vẫn được."
+    - "Ngược lại: mô hình đọc được cập nhật sau mô hình ghi, nên thường là eventual consistency."
+    - "Tải thấp, đọc ghi cùng dạng thì chưa có gì để scale. Tách sớm là trả phí phức tạp ngay cho nhu cầu chưa có."
 ---
 
 ## Trả lời ngắn

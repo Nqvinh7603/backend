@@ -16,6 +16,10 @@ quiz:
     - "Raise `work_mem` so the index looks cheaper"
   answer: 1
   why: "With a non-C collation, a plain B-tree's sort order does not match LIKE's prefix comparison, so the planner cannot use it. The `text_pattern_ops` operator class compares byte by byte and lets LIKE 'abc%' use the index."
+  wrong:
+    - "`VACUUM FULL` only rewrites the table and indexes compactly, locking the table. The index order still does not fit `LIKE`."
+    - "`ILIKE` matches case-insensitively, which a plain B-tree is even less able to serve."
+    - "`work_mem` is memory for sorts and hashes. It does not make a B-tree in this collation usable for `LIKE`."
 ---
 
 ## Short answer

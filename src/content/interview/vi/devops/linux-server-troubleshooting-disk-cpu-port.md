@@ -17,6 +17,10 @@ quiz:
     - "Tiến trình vẫn đang mở file đã xoá; `lsof +L1` sẽ thấy nó"
   answer: 3
   why: "Xoá file đang mở chỉ gỡ tên; dung lượng chỉ được trả khi tiến trình đóng file. `lsof +L1` liệt kê file đã xoá còn mở; restart tiến trình (hoặc truncate thay vì xoá) là xong, không cần reboot."
+  wrong:
+    - "Dung lượng được trả ngay khi tiến trình cuối cùng đóng file, không cần reboot."
+    - "`df` đọc số block đã dùng của filesystem, và `rm` trên server xoá thẳng, không qua thùng rác."
+    - "Có thể xảy ra nhưng hiếm hơn: `/var/log` thường nằm ngay trên `/`, còn file bị giữ mở mới là ca kinh điển."
 ---
 
 ## Trả lời ngắn

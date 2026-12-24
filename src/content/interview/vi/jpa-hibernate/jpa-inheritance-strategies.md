@@ -16,6 +16,10 @@ quiz:
     - "Chỉ `orders` và `products`, mỗi bảng tự có cột id, created_at"
   answer: 3
   why: "`@MappedSuperclass` chỉ là kế thừa ở mức Java: field được chép vào bảng của từng lớp con, không có bảng cha. Bảng chung có discriminator là `SINGLE_TABLE`, join theo primary key là `JOINED`."
+  wrong:
+    - "Bảng chung có discriminator là chiến lược `SINGLE_TABLE` của `@Inheritance`. `@MappedSuperclass` không tạo bảng nào cho lớp cha."
+    - "Bảng cha cộng bảng con join theo primary key là chiến lược `JOINED`. Ở đây lớp cha không phải entity nên không có bảng."
+    - "Hibernate không tạo view nào; `BaseEntity` chỉ tồn tại ở Java, field của nó được chép vào bảng từng lớp con."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "The overtime hours you put in to finish"
   answer: 0
   why: "A Result with a number shows the problem was really solved and that you know how to measure. Feelings, libraries or overtime don't prove the problem is gone."
+  wrong:
+    - "A feeling cannot be verified. The interviewer will ask how much better, and you have no number to give."
+    - "Libraries are the means and belong in Action. They do not say whether the problem was solved."
+    - "Overtime measures effort, not outcome. It also hints at weak estimating or planning."
 ---
 
 ## Short answer

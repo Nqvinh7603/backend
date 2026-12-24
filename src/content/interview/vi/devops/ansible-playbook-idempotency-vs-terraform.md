@@ -17,6 +17,10 @@ quiz:
     - "Ansible bỏ qua server đó vì đã chạy rồi, không kiểm gì nữa"
   answer: 2
   why: "Module Ansible so trạng thái hiện tại với trạng thái khai báo, đúng rồi thì không làm gì (idempotent). Task dùng `shell` thì không tự biết điều này, nên báo `changed` mỗi lần."
+  wrong:
+    - "Module so trạng thái trước rồi mới sửa, đúng rồi thì báo `ok`. Chỉ task `shell` hay `command` mới báo `changed` mỗi lần."
+    - "Module như `user` hay `apt` thấy đã có đúng thứ khai báo thì bỏ qua, không tạo lại nên không lỗi."
+    - "Ansible không ghi nhớ lần chạy trước. Lần nào nó cũng vào máy và kiểm từng task."
 ---
 
 ## Trả lời ngắn

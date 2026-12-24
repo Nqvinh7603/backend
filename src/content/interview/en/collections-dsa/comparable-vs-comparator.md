@@ -16,6 +16,10 @@ quiz:
     - "Add a `Comparable` to `User` with a static flag picking the key"
   answer: 1
   why: "A `Comparator` lives outside the class and you can have as many as you like, which suits classes you cannot edit or need several orders. `Comparable` gives one natural order and requires changing the class."
+  wrong:
+    - "A class cannot implement the same generic interface twice, and the library's `User` cannot be edited anyway."
+    - "`equals` only says equal or not, never which comes first. `sort` needs `compareTo` or a `Comparator`."
+    - "It still requires editing `User`, which is not allowed. A static flag is also global state, so two screens sorting at once clash."
 ---
 
 ## Short answer

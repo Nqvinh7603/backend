@@ -16,6 +16,10 @@ quiz:
     - "Spring tự mở một transaction ghi mới để lưu thay đổi"
   answer: 2
   why: "readOnly đặt flush mode MANUAL và bỏ snapshot, nên dirty checking không chạy: không có SQL ghi nào xuống DB để bị từ chối. Thay đổi mất lặng lẽ."
+  wrong:
+    - "`readOnly` đặt flush mode của Hibernate thành MANUAL, nên lúc commit không có flush và không có UPDATE nào."
+    - "Gọi setter chỉ là code Java, không ai kiểm. Không có câu ghi nào được gửi xuống DB để mà bị từ chối."
+    - "Spring không tự mở thêm transaction nào. Nó chỉ làm đúng những gì annotation khai báo."
 ---
 
 ## Trả lời ngắn

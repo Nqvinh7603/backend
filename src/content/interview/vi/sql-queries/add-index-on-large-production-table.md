@@ -16,6 +16,10 @@ quiz:
     - "`CREATE INDEX` trong transaction, thấy chậm thì `ROLLBACK` nên không có rủi ro"
   answer: 2
   why: "`CONCURRENTLY` không khoá ghi trong lúc build; hỏng thì để lại index INVALID cần drop rồi làm lại. `CREATE INDEX` thường vẫn cho đọc nhưng chặn mọi INSERT/UPDATE/DELETE suốt thời gian build."
+  wrong:
+    - "Ngược lại: `CREATE INDEX` thường vẫn cho đọc nhưng chặn mọi INSERT/UPDATE/DELETE cho tới khi build xong."
+    - "Replica vật lý chỉ đọc, không tạo index riêng được. Primary thì build online được bằng `CONCURRENTLY`."
+    - "Trong lúc build, mọi lệnh ghi vẫn bị chặn và request treo. `ROLLBACK` chỉ bỏ index, không lấy lại được khoảng thời gian đó."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "`x = -1`, `y = 4`"
   answer: 2
   why: "Chia nguyên cắt về 0 nên `7 / 2` là `3`, không làm tròn lên. `%` là remainder theo dấu số bị chia nên `-7 % 2` là `-1`; cần số không âm thì dùng `Math.floorMod`."
+  wrong:
+    - "Cả hai đều lệch: `%` lấy dấu số bị chia nên `x` là `-1`, và chia nguyên cắt phần lẻ nên `y` là `3`."
+    - "`y = 3` đúng, nhưng `%` lấy dấu số bị chia nên `-7 % 2` là `-1`; `1` là kết quả của `Math.floorMod`."
+    - "`x = -1` đúng, nhưng `7 / 2` cắt phần lẻ thành `3`, không làm tròn lên `4`."
 ---
 
 ## Trả lời ngắn

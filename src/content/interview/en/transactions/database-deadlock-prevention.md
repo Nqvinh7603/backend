@@ -16,6 +16,10 @@ quiz:
     - "Let the database detect it; the aborted side need not retry"
   answer: 2
   why: "A deadlock is a cycle of waits; locking in a consistent order (smaller id first) makes a cycle impossible. A longer timeout only means longer waits, and the side the database rolls back still has to be retried."
+  wrong:
+    - "A longer timeout does not break the wait cycle. Both sides stay stuck, just for longer."
+    - "SERIALIZABLE does not change the order locks are taken. It locks more, so conflicts only increase."
+    - "Detection handles a deadlock after it happens; it does not prevent one. Without a retry, the rolled-back transfer is lost."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Coi là thất bại và cho khách thanh toán lại ngay"
   answer: 0
   why: "Mã lạ thì không biết kết quả: coi là thành công có thể giao hàng không thu tiền, coi là thất bại rồi thu lại có thể trừ hai lần. Trả mã thô lên làm mã của nhà cung cấp lan vào nghiệp vụ."
+  wrong:
+    - "Mã lạ là chưa biết kết quả. Coi là thành công có thể giao hàng mà chưa thu được tiền."
+    - "Mã của nhà cung cấp lan vào nghiệp vụ, đúng thứ adapter sinh ra để chặn. Đổi nhà cung cấp là phải sửa cả nghiệp vụ."
+    - "`R07` có thể là một dạng thành công hoặc đang xử lý. Cho trả lại ngay là có thể trừ tiền hai lần."
 ---
 
 ## Trả lời ngắn

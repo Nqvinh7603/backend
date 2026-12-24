@@ -16,6 +16,10 @@ quiz:
     - "A materialized view: it updates itself whenever the base tables change"
   answer: 2
   why: "A materialized view stores the result, so reads are fast but stale until the next `REFRESH`. A plain view stores only the query and re-runs it on the base tables every time, so it is not faster."
+  wrong:
+    - "A plain view stores only the query, not the result. Every read re-runs the whole heavy report."
+    - "The database does not cache a view's result. The data is always fresh because it is recomputed from the base tables each time."
+    - "In PostgreSQL a materialized view changes only when `REFRESH MATERIALIZED VIEW` runs, by hand or on a schedule."
 ---
 
 ## Short answer

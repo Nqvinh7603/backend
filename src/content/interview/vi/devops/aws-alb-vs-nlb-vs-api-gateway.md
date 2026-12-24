@@ -17,6 +17,10 @@ quiz:
     - "CloudFront với một IP riêng"
   answer: 0
   why: "NLB có một IP tĩnh mỗi AZ và gắn được Elastic IP. IP của ALB và API Gateway đổi theo thời gian, chỉ nên trỏ bằng DNS. Cần cả routing HTTP thì đặt NLB trước ALB."
+  wrong:
+    - "IP của ALB do AWS quản và đổi theo thời gian; chỉ nên gọi ALB qua DNS name."
+    - "Endpoint của API Gateway là một DNS name, các IP đứng sau thay đổi theo thời gian."
+    - "CloudFront mặc định trả lời từ một dải IP edge lớn và thay đổi, không có một IP riêng cho bạn."
 ---
 
 ## Trả lời ngắn

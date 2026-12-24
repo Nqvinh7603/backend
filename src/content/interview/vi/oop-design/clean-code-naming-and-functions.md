@@ -16,6 +16,10 @@ quiz:
     - "Nên trả `Boolean` thay vì `boolean` cho rõ nghĩa"
   answer: 0
   why: "Một hàm là command (đổi state) hoặc query (trả dữ liệu), không cả hai. Comment lặp lại code làm gì không giúp; comment nên giải thích vì sao."
+  wrong:
+    - "Rút tên thành `save` chỉ giấu việc hàm còn kiểm tra; vấn đề là hàm làm hai việc, không phải tên dài."
+    - "Comment từng dòng chỉ lặp lại code. Comment nên nói vì sao, và nó không sửa được hàm làm hai việc."
+    - "`Boolean` chỉ thêm khả năng `null`, không rõ nghĩa hơn, và hàm vẫn vừa ghi vừa kiểm tra."
 ---
 
 ## Trả lời ngắn

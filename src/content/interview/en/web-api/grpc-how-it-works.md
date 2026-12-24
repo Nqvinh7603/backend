@@ -16,6 +16,10 @@ quiz:
     - "None; gRPC only supports request–response"
   answer: 1
   why: "Client streaming lets the client send many messages and the server reply once. Server streaming is the opposite direction; gRPC has all 4 kinds: unary, server, client and bidirectional streaming."
+  wrong:
+    - "Server streaming is the opposite direction: the client sends one request and the server returns a stream of messages."
+    - "Unary sends a single message, so every chunk must be held in memory and the message size limit is easy to exceed."
+    - "gRPC has four call types: unary, server streaming, client streaming and bidirectional streaming."
 ---
 
 ## Short answer

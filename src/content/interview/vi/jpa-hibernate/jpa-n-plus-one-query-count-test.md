@@ -16,6 +16,10 @@ quiz:
     - "Test đếm câu SQL chỉ cho kết quả đúng khi chạy trên production"
   answer: 0
   why: "N+1 là 1 câu lấy danh sách cộng N câu con. N = 1 cho ra 2 câu, trùng với cách đúng. Seed nhiều bản ghi thì số câu tăng theo N mới lộ ra."
+  wrong:
+    - "SELECT của quan hệ lazy cũng đi qua JDBC như mọi câu khác, nên bộ đếm vẫn thấy nó."
+    - "Statistics đếm mọi câu lệnh được prepare, gồm cả SELECT; chỗ hổng là dữ liệu seed quá ít."
+    - "Đếm câu SQL chạy đúng trong test với DB thật hoặc Testcontainers; chỉ cần seed đủ nhiều bản ghi."
 ---
 
 ## Trả lời ngắn

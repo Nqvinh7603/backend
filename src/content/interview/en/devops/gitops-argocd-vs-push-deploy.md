@@ -17,6 +17,10 @@ quiz:
     - "`kubectl scale` is blocked and can never run"
   answer: 0
   why: "With GitOps, Git is the source of truth; Argo CD sees the drift and syncs back to Git. Lasting changes go through Git; it never writes manual changes back to Git."
+  wrong:
+    - "With self-heal, Git is the source of truth; a manual change on the cluster is drift and gets corrected."
+    - "Argo CD only reads Git to fix the cluster; it never writes manual changes back to Git."
+    - "Argo CD does not block the API server: the command runs, there are 10 pods for a moment, then it goes back to 3."
 ---
 
 ## Short answer

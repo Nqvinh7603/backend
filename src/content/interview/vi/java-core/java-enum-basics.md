@@ -16,6 +16,10 @@ quiz:
     - "Trả hằng đầu tiên của enum làm mặc định"
   answer: 2
   why: "`valueOf` khớp chính xác tên, phân biệt hoa thường, sai thì ném. Normalize bằng `toUpperCase(Locale.ROOT)` hoặc map theo `code`, input sai trả 400."
+  wrong:
+    - "`valueOf` khớp đúng từng ký tự của tên hằng, có phân biệt hoa thường."
+    - "`valueOf` không bao giờ trả `null`; không khớp tên nào thì nó ném exception."
+    - "Enum không có khái niệm hằng mặc định; muốn có fallback thì phải tự viết."
 ---
 
 ## Trả lời ngắn

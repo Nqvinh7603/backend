@@ -16,6 +16,10 @@ quiz:
     - "The query cache on the primary still holds the old row"
   answer: 1
   why: "Replicas replay the log some time after the primary, and reads meanwhile see old data. Semi-sync only ensures the log reached the replica, not that it was applied, so it does not remove read lag."
+  wrong:
+    - "The primary reports success only after it commits; the delay sits on the way from primary to replica."
+    - "Semi-sync only guarantees the log reached a replica, not that it was applied, so replica reads can still be stale."
+    - "The profile page reads from the replica, so no cache on the primary can affect this result."
 ---
 
 ## Short answer

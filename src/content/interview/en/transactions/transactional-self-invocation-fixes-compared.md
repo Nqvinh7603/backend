@@ -16,6 +16,10 @@ quiz:
     - "Enable `exposeProxy` and call `AopContext.currentProxy()`"
   answer: 2
   why: "`TransactionTemplate` opens a transaction around exactly the code that needs it, with no proxy involved. Annotating the whole method holds a connection during the 5-second API call; a private method never goes through the proxy, so the annotation does nothing."
+  wrong:
+    - "The transaction would then cover the 5-second API call, holding a connection the whole time."
+    - "A call inside the same class bypasses the proxy, and a `private` method cannot be proxied anyway, so the annotation is ignored."
+    - "It works, but it is not the tidiest: it needs extra config, a `public` write method, and ties the code to Spring AOP."
 ---
 
 ## Short answer

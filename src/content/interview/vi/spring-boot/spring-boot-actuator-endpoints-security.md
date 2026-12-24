@@ -16,6 +16,10 @@ quiz:
     - "App không khởi động vì Boot cấm expose hết endpoint"
   answer: 2
   why: "Heap dump chứa password, token đang nằm trong bộ nhớ, và `loggers` là endpoint ghi được. Boot 3 đã che giá trị của `env` và từ 3.5 khoá `heapdump` mặc định, nhưng bản cũ hoặc cấu hình mở lại thì lộ hết. Vì vậy mặc định chỉ mở `health` qua HTTP."
+  wrong:
+    - "Endpoint chỉ tính khi có người gọi, nên CPU không đáng kể. Cái mất là dữ liệu nội bộ lộ ra ngoài."
+    - "Actuator có endpoint ghi được: POST vào `loggers` đổi log level, và `shutdown` tắt app nếu được bật."
+    - "Boot không cấm: `include=*` là cấu hình hợp lệ và app vẫn khởi động bình thường, đó mới là chỗ nguy hiểm."
 ---
 
 ## Trả lời ngắn

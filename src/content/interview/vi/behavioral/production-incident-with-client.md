@@ -17,6 +17,10 @@ quiz:
     - "Gửi log lỗi chi tiết cho khách tự đánh giá mức nghiêm trọng"
   answer: 1
   why: "Khách cần biết ảnh hưởng và lúc nào có tin tiếp, không cần nguyên nhân ngay. Im lặng làm mất tin tưởng; đoán bừa hay đổ lỗi càng tệ khi sai."
+  wrong:
+    - "Im lặng làm khách tự đoán điều tệ nhất và mất tin tưởng. Họ cần biết ảnh hưởng, chưa cần nguyên nhân."
+    - "Chưa biết nguyên nhân mà nói vậy là đoán bừa và đổ lỗi. Sai thì mất uy tín hơn cả sự cố."
+    - "Khách không đọc được log và không có nhiệm vụ đánh giá. Log còn có thể lộ dữ liệu nội bộ."
 ---
 
 ## Trả lời ngắn

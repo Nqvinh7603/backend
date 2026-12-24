@@ -17,6 +17,10 @@ quiz:
     - "Shut the old server early so users are forced to query DNS again"
   answer: 0
   why: "Resolvers keep the old IP until the old TTL runs out, so lower it at least one old TTL ahead. CNAMEs are cached too; shutting the old server early only causes errors."
+  wrong:
+    - "Resolvers that cached the answer keep the old IP until its TTL ends; deleting the record only adds a gap where the name does not resolve."
+    - "A CNAME has a TTL and is cached just like an A record."
+    - "Resolvers cannot know the server is off and keep returning the old IP until the TTL ends; users just get errors."
 ---
 
 ## Short answer

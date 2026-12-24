@@ -16,6 +16,10 @@ quiz:
     - "Wrap the SDK in your own interface; test the adapter via WireMock"
   answer: 3
   why: "Mocking the SDK directly only checks your assumptions about it and breaks when the SDK changes. Behind your own interface, business logic mocks that interface, while the adapter is tested over real HTTP with WireMock or contract tests."
+  wrong:
+    - "Mocking SDK classes only tests your assumptions about it, and the tests break in bulk whenever the SDK changes its API."
+    - "Unit tests must not touch the network: a sandbox is slow, sometimes flaky, and cannot produce errors on demand."
+    - "They test their SDK, not how your code calls it or handles the errors it returns."
 ---
 
 ## Short answer

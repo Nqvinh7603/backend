@@ -17,6 +17,10 @@ quiz:
     - "Public IP tự cấp đã đổi; cần Elastic IP hoặc cập nhật DNS"
   answer: 3
   why: "Public IPv4 tự cấp đổi sau mỗi lần stop/start; Elastic IP thì giữ nguyên. EBS, Security Group và private IP không đổi khi đổi type."
+  wrong:
+    - "Dữ liệu trên EBS vẫn còn sau stop/start; chỉ instance store mới mất."
+    - "Security Group gắn với network interface của instance; stop/start hay đổi type không đụng tới nó."
+    - "Private IP trong VPC giữ nguyên qua stop/start, nên Nginx vẫn nghe như cũ."
 ---
 
 ## Trả lời ngắn

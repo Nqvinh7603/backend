@@ -17,6 +17,10 @@ quiz:
     - "The app inside listens on `127.0.0.1` instead of `0.0.0.0`"
   answer: 3
   why: "The `-p` order is always host:container, and `EXPOSE` is only documentation. Published traffic arrives on the container's network interface, so an app listening only on `127.0.0.1` never receives it."
+  wrong:
+    - "`-p` is always `host:container`, so `8080:80` is already right."
+    - "`EXPOSE` is only a note; `-p` publishes a port even when the Dockerfile has no `EXPOSE`."
+    - "`-p` works on its own. `-P` is a different flag: it publishes every port listed by `EXPOSE` on a random host port."
 ---
 
 ## Short answer

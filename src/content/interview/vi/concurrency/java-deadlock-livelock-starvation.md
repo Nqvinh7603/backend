@@ -16,6 +16,10 @@ quiz:
     - "Đổi sang lock fair để thread chờ lâu được ưu tiên"
   answer: 2
   why: "Thứ tự lock cố định phá điều kiện chờ vòng tròn nên deadlock không thể xảy ra. Lock fair chỉ chống starvation; hai thread vẫn giữ lock và chờ nhau mãi."
+  wrong:
+    - "`volatile` chỉ lo việc đọc ghi field được thấy giữa các thread. Nó không đổi cách hai thread lấy monitor."
+    - "Hai thread kẹt vẫn giữ `A` và `B`. Thread mới cần hai lock đó cũng chỉ đứng chờ theo."
+    - "Fair chỉ quyết định ai trong hàng chờ được lock trước. Ở đây không lock nào được nhả ra để mà chia."
 ---
 
 ## Trả lời ngắn

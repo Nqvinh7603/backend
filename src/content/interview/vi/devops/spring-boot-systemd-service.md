@@ -16,6 +16,10 @@ quiz:
     - "Linux tự chạy lại mọi tiến trình Java đang chạy trước khi tắt"
   answer: 1
   why: "`nohup` chỉ giữ tiến trình khi bạn thoát SSH, không sống qua lần khởi động lại. Unit systemd có `WantedBy=multi-user.target` và được `enable` thì chạy khi boot, `Restart=` lo khi app chết."
+  wrong:
+    - "`nohup` chỉ giữ process sống khi bạn thoát SSH; reboot thì mọi process đều chết."
+    - "App không tự chạy lại nên chẳng có log nào để mất; `>> app.log` chỉ đổi nơi ghi output."
+    - "Linux không nhớ process nào đang chạy trước khi tắt; chỉ service đã `enable` trong systemd mới lên lúc boot."
 ---
 
 ## Trả lời ngắn

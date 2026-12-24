@@ -16,6 +16,10 @@ quiz:
     - "Two separate vector databases, one for each search branch"
   answer: 0
   why: "Complex permissions that must be correct immediately favor PostgreSQL: full-text, pgvector and permission tables in one DB. Elasticsearch via CDC lags by seconds and adds another system to operate."
+  wrong:
+    - "PostgreSQL has real full-text search: `tsvector`, GIN indexes and ranking with `ts_rank`."
+    - "CDC syncs asynchronously, so it lags by seconds; meanwhile a just-revoked permission still finds the document."
+    - "The full-text branch is not vector search, and permissions still live in another DB, to be synced to two systems."
 ---
 
 ## Short answer

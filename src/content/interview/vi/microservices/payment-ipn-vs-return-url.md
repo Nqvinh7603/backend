@@ -16,6 +16,10 @@ quiz:
     - "Đánh dấu đã thanh toán rồi bỏ qua IPN tới sau vì đã có kết quả"
   answer: 0
   why: "Tham số return URL đi qua trình duyệt nên sửa được, và nhiều người đóng tab trước khi quay về. IPN server-to-server có chữ ký mới là nguồn sự thật để cập nhật đơn."
+  wrong:
+    - "Return URL do trình duyệt của khách gọi, không phải cổng. Khách tự gõ URL với tham số thành công cũng được."
+    - "Số tiền trên URL cũng do trình duyệt gửi nên sửa được. Khớp số tiền không chứng minh đã trả tiền."
+    - "IPN mới là nguồn sự thật. Bỏ qua nó thì một đơn được đánh dấu nhờ URL giả sẽ không bao giờ bị phát hiện."
 ---
 
 ## Trả lời ngắn

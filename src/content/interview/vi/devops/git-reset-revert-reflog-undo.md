@@ -17,6 +17,10 @@ quiz:
     - "`git reflog` để xoá commit đó khỏi lịch sử trên remote"
   answer: 0
   why: "Revert thêm một commit đảo ngược, không viết lại lịch sử nên an toàn cho nhánh chung. Reset và amend viết lại lịch sử, chỉ dùng cho commit chưa push; reflog chỉ là nhật ký ở local."
+  wrong:
+    - "Cách này viết lại lịch sử `main` mà đồng đội đã pull: máy họ lệch với remote, lần push sau dễ đưa commit lỗi trở lại."
+    - "`--amend` thay commit cũ bằng commit mới, tức cũng viết lại lịch sử; push thường sẽ bị từ chối."
+    - "`reflog` chỉ là nhật ký HEAD trên máy bạn, không sửa hay xoá được gì trên remote."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Turn off rate limiting so no customer gets rejected"
   answer: 1
   why: "Autoscaling takes minutes to add machines while sale traffic jumps in seconds, so scale ahead. Load testing with real data finds the bottleneck before customers do."
+  wrong:
+    - "Autoscaling takes minutes to add machines, while sale traffic jumps in seconds. By then the system is already overloaded."
+    - "Deploying just before adds failure risk at the busiest moment. Teams usually freeze changes before a big event."
+    - "Without rate limiting an overload fails every customer. Rejecting some is what keeps the rest served."
 ---
 
 ## Short answer

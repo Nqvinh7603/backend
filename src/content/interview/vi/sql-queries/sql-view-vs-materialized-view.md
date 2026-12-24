@@ -16,6 +16,10 @@ quiz:
     - "Materialized view: tự cập nhật ngay mỗi khi bảng gốc đổi"
   answer: 2
   why: "Materialized view lưu sẵn kết quả, nên đọc nhanh nhưng trễ tới lần `REFRESH` kế tiếp. View thường chỉ lưu câu truy vấn, mỗi lần đọc chạy lại trên bảng gốc nên không nhanh hơn."
+  wrong:
+    - "View thường chỉ lưu câu truy vấn, không lưu kết quả. Mỗi lần đọc là chạy lại cả báo cáo nặng."
+    - "Database không cache kết quả của view. Số liệu luôn mới chính vì lần nào cũng tính lại từ bảng gốc."
+    - "Ở PostgreSQL, materialized view chỉ đổi khi chạy `REFRESH MATERIALIZED VIEW`, bằng tay hoặc theo lịch."
 ---
 
 ## Trả lời ngắn

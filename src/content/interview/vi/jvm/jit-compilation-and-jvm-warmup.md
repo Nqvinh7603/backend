@@ -17,6 +17,10 @@ quiz:
     - "Lần đầu phải nạp lại file `.class`; dùng `nanoTime` nhiều lần hơn"
   answer: 2
   why: "Code nóng đi từ interpreter lên C1 rồi C2, nên các lần đầu chậm hơn nhiều. JMH lo warm-up, dead-code elimination và các bẫy khác mà vòng lặp đo tay bỏ sót."
+  wrong:
+    - "GC không giải thích được việc code nhanh dần theo số lần gọi, và `System.gc()` không warm-up được code."
+    - "Máy mạnh hơn vẫn chậm ở các lần gọi đầu, vì lúc đó code còn chạy bằng interpreter."
+    - "Class chỉ được nạp một lần; đo `nanoTime` nhiều hơn vẫn lẫn cả giai đoạn warm-up vào kết quả."
 ---
 
 ## Trả lời ngắn

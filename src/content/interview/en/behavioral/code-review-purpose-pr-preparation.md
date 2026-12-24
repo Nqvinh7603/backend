@@ -16,6 +16,10 @@ quiz:
     - "Self-review, and split the refactor from behavior changes into small PRs"
   answer: 3
   why: "One PR, one purpose, about 100–400 lines, with refactors separate from behavior changes, is what reviewers can read carefully. A mixed 1,500-line PR usually gets rubber-stamped."
+  wrong:
+    - "The context is complete, but nobody reads 1,500 lines closely, and rename lines bury the behavior changes."
+    - "Splitting is the author's job. The reviewer cannot tell mechanical renames from behavior changes."
+    - "Adding more makes the PR bigger with more purposes, harder to review and to revert part by part."
 ---
 
 ## Short answer

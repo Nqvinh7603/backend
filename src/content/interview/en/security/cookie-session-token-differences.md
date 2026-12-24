@@ -16,6 +16,10 @@ quiz:
     - "Switch the login cookie to the `HttpOnly` flag"
   answer: 1
   why: "A session is state on the server, so deleting it revokes access at once. A JWT is self-contained and verified without a lookup, so it stays valid until `exp` unless you add a denylist or version."
+  wrong:
+    - "A signature is checked by computation with the key and cannot be cancelled per token. The token stays valid until `exp`."
+    - "The server can only clear a cookie via `Set-Cookie` on the browser's next request, and a copied cookie keeps working."
+    - "`HttpOnly` only stops JS from reading the cookie. The login itself stays alive."
 ---
 
 ## Short answer

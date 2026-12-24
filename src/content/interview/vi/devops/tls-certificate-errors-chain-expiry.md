@@ -17,6 +17,10 @@ quiz:
     - "Firewall chặn port 443 với client Java"
   answer: 1
   why: "Trình duyệt hay tự tìm chứng chỉ trung gian còn thiếu, Java và curl thì không. Cấu hình `ssl_certificate` phải là `fullchain.pem`. Hết hạn thì Chrome cũng báo lỗi."
+  wrong:
+    - "Hết hạn thì Chrome cũng báo lỗi, mà ở đây Chrome vẫn mở bình thường."
+    - "JDK hiện nay đã tin sẵn root của Let's Encrypt trong truststore."
+    - "Bị chặn port thì lỗi là timeout hay connection refused. `PKIX` nghĩa là đã kết nối và nhận được chứng chỉ."
 ---
 
 ## Trả lời ngắn

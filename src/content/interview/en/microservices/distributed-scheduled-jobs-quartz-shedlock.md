@@ -16,6 +16,10 @@ quiz:
     - "Every instance runs it, because ShedLock only locks inside one JVM"
   answer: 0
   why: "`lockAtMostFor` must exceed the longest run; once it passes, the lock is released even though the job is not done. ShedLock does not stop the running job, so two runs overlap and the job must be idempotent."
+  wrong:
+    - "ShedLock does not extend by default. The lock expires at `lockAtMostFor` even while the job is still running."
+    - "ShedLock only holds and releases a lock. It interrupts no thread, so the job runs on for the full 12 minutes."
+    - "The lock lives in shared storage such as a DB table or Redis, so it holds across all instances, not one JVM."
 ---
 
 ## Short answer

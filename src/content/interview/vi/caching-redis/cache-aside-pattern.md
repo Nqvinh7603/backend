@@ -16,6 +16,10 @@ quiz:
     - "Tăng gấp đôi, vì miss phải đọc DB rồi ghi cache"
   answer: 2
   why: "Tải DB = QPS × (1 − hit rate): 10.000 × 1% = 100 lên 10.000 × 5% = 500. Hit rate giảm vài điểm nghe nhỏ, nhưng phần miss tăng gấp 5."
+  wrong:
+    - "Tải DB đi theo tỉ lệ miss, không theo hit rate. Miss từ 1% lên 5% là gấp 5, không phải thêm 4%."
+    - "Trong cache-aside, mỗi lần miss là một lần đọc DB, nên DB vẫn gánh phần đọc bị miss."
+    - "Bước ghi cache đi vào Redis, không tính vào DB. Số lần đọc DB đi từ 100 lên 500 QPS, tức gấp 5."
 ---
 
 ## Trả lời ngắn

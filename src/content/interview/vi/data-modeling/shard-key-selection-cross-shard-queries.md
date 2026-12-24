@@ -16,6 +16,10 @@ quiz:
     - "JOIN giữa các shard trong một transaction phân tán mỗi lần xem"
   answer: 2
   why: "Chiều truy vấn thứ hai nên có bản sao riêng đánh khoá theo chiều đó. Scatter-gather trên đường nóng tốn mọi shard; `created_at` đơn điệu nên dồn ghi vào một shard."
+  wrong:
+    - "Hỏi mọi shard cho mỗi request thì tải nhân theo số shard, và độ trễ bằng shard chậm nhất."
+    - "`created_at` tăng đơn điệu nên mọi lệnh ghi mới dồn vào một shard, và cả hai màn hình đều không lọc theo nó."
+    - "JOIN xuyên shard trong transaction phân tán vừa chậm vừa dễ lỗi, không chịu nổi lưu lượng lớn."
 ---
 
 ## Trả lời ngắn

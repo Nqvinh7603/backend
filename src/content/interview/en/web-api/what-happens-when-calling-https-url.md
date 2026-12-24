@@ -16,6 +16,10 @@ quiz:
     - "None; HTTPS requires a new handshake for every request"
   answer: 0
   why: "A pooled connection has already done DNS, TCP and TLS, so the next request costs about 1 RTT for HTTP. That is why pools and keep-alive cut latency so much compared with new connections."
+  wrong:
+    - "A pooled connection keeps both its TCP and its TLS session, so neither handshake is repeated."
+    - "Reusing a connection means no new TCP is opened, so no DNS lookup or TCP handshake is needed."
+    - "Handshakes are per connection, not per request. Keep-alive exists so many requests share one connection."
 ---
 
 ## Short answer

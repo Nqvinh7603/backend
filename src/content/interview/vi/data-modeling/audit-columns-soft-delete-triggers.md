@@ -16,6 +16,10 @@ quiz:
     - "Dòng cũ tự được xoá thật khi có insert trùng email"
   answer: 0
   why: "Dòng soft delete vẫn nằm trong bảng nên vẫn chiếm giá trị unique. DB không biết `deleted_at` nghĩa là gì; phải dùng unique có điều kiện (partial index) chỉ cho dòng chưa xoá."
+  wrong:
+    - "Với DB, `deleted_at` chỉ là một cột thường; unique index vẫn tính mọi dòng trong bảng."
+    - "ORM chỉ thêm điều kiện lọc vào câu query nó sinh ra. Constraint do DB kiểm, ORM không can thiệp được."
+    - "DB không tự xoá gì khi insert trùng: nó từ chối insert và trả lỗi unique."
 ---
 
 ## Trả lời ngắn

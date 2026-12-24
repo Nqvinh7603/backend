@@ -16,6 +16,10 @@ quiz:
     - "Startup fails because cross-calling `@Bean` methods is forbidden"
   answer: 1
   why: "A `@Configuration` class is CGLIB-proxied, which intercepts cross-calls and returns the context singleton. Only in a `@Component` (lite mode) would you get two instances."
+  wrong:
+    - "That only holds in lite mode (`@Component`). In `@Configuration`, the proxy intercepts the call and returns the existing bean."
+    - "`@Lazy` only delays when the bean is created. The count is one thanks to the `@Configuration` proxy, with or without `@Lazy`."
+    - "Cross-calling `@Bean` methods in a `@Configuration` is a supported way to wire beans; it causes no error."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Gọi trực tiếp trong `@Async` vì Spring tự lưu lại lệnh"
   answer: 2
   why: "Command trong bộ nhớ (lambda, `Runnable`) mất khi JVM chết. Muốn queue bền, log hay retry thì lệnh phải được lưu thành dữ liệu serialize được, như bảng job hay command message."
+  wrong:
+    - "`BlockingQueue` nằm trong bộ nhớ JVM, restart là mất hết lệnh đang chờ."
+    - "Hàng đợi của `ExecutorService` cũng nằm trong bộ nhớ; pool lớn không giúp lệnh sống qua restart."
+    - "`@Async` chỉ chạy method trên thread khác, không lưu gì cả; JVM chết là lệnh mất."
 ---
 
 ## Trả lời ngắn

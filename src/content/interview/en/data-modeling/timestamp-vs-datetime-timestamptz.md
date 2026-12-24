@@ -16,6 +16,10 @@ quiz:
     - "`created_at::text LIKE '2026-12-01%'` so the index still applies"
   answer: 0
   why: "A half-open range with an offset uses the index and ignores the session time zone. `date(created_at)` depends on the session time zone and loses the index; a UTC day is 7 hours off the Vietnam day."
+  wrong:
+    - "`date(created_at)` uses the session time zone, so the result changes with configuration, and wrapping the column loses the index."
+    - "A UTC day is 7 hours off the Vietnam day: it covers 07:00 on 1 Dec to 07:00 on 2 Dec, Vietnam time."
+    - "Casting the column to text wraps it in a function, so the plain index is not used, and the string depends on the session time zone."
 ---
 
 ## Short answer

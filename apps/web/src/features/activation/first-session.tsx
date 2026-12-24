@@ -10,6 +10,7 @@ import { MailNotice, useMailNotice } from "@/features/account/mail-notice";
 import { api } from "@/features/api/client";
 import { AnswerBody, useAnswer } from "@/features/interview/card-parts";
 import { loadQuizzes, optionOrder, type QuestionCard, type QuestionLevel, type Quiz } from "@/features/interview/deck";
+import { WrongReason } from "@/features/interview/quiz-text";
 import { getProgress, gradeCard, streak } from "@/features/progress/store";
 import { flushProgress, useProgressSync } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -209,7 +210,10 @@ function QuizCard({ locale, card, quiz, onDone }: { locale: Locale; card: Questi
                 )}
               >
                 {isAnswered && isRight ? <CheckDraw className="mt-0.5 size-4 text-success" /> : isAnswered && isPicked ? <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" /> : <span className="mt-1 size-3 shrink-0 border border-border-strong" aria-hidden="true" />}
-                <span>{quiz.options[option]}</span>
+                <span className="min-w-0 wrap-anywhere">
+                  {quiz.options[option]}
+                  {isAnswered && <WrongReason quiz={quiz} option={option} />}
+                </span>
               </button>
             );
           })}

@@ -17,6 +17,10 @@ quiz:
     - "ZGC: concurrent relocation, pauses under 1 ms, some extra CPU"
   answer: 3
   why: "ZGC does almost all work concurrently, including moving objects, so pauses stay under 1 ms regardless of heap; the price is CPU and spare heap. `MaxGCPauseMillis` is only a goal; G1 still copies objects stop-the-world."
+  wrong:
+    - "`MaxGCPauseMillis` is only a goal G1 aims for; it still copies objects stop-the-world and cannot be forced to 1 ms."
+    - "Serial GC stops the whole app and cleans with one thread; on a 64 GB heap its pauses are far longer than G1's."
+    - "ZGC is the right pick, but the reason is wrong: its concurrent work costs extra CPU and needs heap headroom."
 ---
 
 ## Short answer

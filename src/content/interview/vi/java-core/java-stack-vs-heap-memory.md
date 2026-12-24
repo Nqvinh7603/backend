@@ -16,6 +16,10 @@ quiz:
     - "`StackOverflowError`; đổi đệ quy sang vòng lặp"
   answer: 3
   why: "Mỗi lần gọi đệ quy thêm một frame vào stack của thread, quá sâu thì `StackOverflowError`. `-Xmx` chỉ chỉnh heap, không phải stack; cách sửa gốc là vòng lặp."
+  wrong:
+    - "Đệ quy sâu làm đầy stack của thread, không phải heap, nên lỗi là `StackOverflowError` và `-Xmx` không giúp."
+    - "Đúng tên lỗi, nhưng `-Xmx` chỉ chỉnh heap; kích thước stack là `-Xss`, và tăng nó cũng chỉ lùi giới hạn."
+    - "Thứ cạn là stack chứ không phải heap, và GC không dọn được frame của các lời gọi đang chạy."
 ---
 
 ## Trả lời ngắn

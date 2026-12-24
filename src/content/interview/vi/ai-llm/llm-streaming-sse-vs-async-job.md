@@ -16,6 +16,10 @@ quiz:
     - "HTTP 504 từ Nginx, vì Nginx luôn đệm hết stream"
   answer: 1
   why: "Header 200 đã gửi trước khi lỗi xảy ra, nên câu bị cắt vẫn là HTTP 200; phải có timeout giữa hai chunk, kiểm lý do dừng và lưu trạng thái bị cắt. Nginx còn phải tắt buffering để stream chạy."
+  wrong:
+    - "Dòng status 200 đã gửi đi từ lúc bắt đầu stream, không đổi lại thành 500 được nữa."
+    - "SSE chỉ có việc trình duyệt tự nối lại với server của bạn; phần provider chưa sinh thì không ai phát lại."
+    - "Nginx đệm theo mặc định nhưng tắt được, và khi stream đã chạy thì status gửi đi vẫn là 200."
 ---
 
 ## Trả lời ngắn

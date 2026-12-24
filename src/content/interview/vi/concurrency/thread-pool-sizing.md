@@ -16,6 +16,10 @@ quiz:
     - "CPU lên 100% vì thread đang chờ I/O vẫn liên tục đốt CPU"
   answer: 2
   why: "Theo Little's Law chỉ cần khoảng 200 × 0,05 = 10 thread bận, và DB chỉ có 10 connection, nên thread thêm chỉ xếp hàng chờ pool. Kích thước pool phải theo tài nguyên phía sau."
+  wrong:
+    - "Trần là 10 connection: 10 chia 50 ms là khoảng 200 req/s, bằng đúng tải hiện tại. Thêm thread không nâng trần này."
+    - "Một request không được chia cho nhiều thread. Nó vẫn mất chừng đó thời gian ở DB, có khi còn chờ connection lâu hơn."
+    - "Thread chờ I/O hay chờ connection thì được park, không tốn CPU."
 ---
 
 ## Trả lời ngắn

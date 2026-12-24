@@ -17,6 +17,10 @@ quiz:
     - "Bạn nói lỗi được phát hiện thế nào, rollback mất bao lâu và thay đổi nào chặn lỗi lặp lại"
   answer: 3
   why: "Người phỏng vấn muốn thấy bạn phát hiện nhanh, khôi phục có kế hoạch và sửa quy trình. Đổ lỗi, kể khổ hay hứa 'không bao giờ lỗi' đều không chứng minh điều đó."
+  wrong:
+    - "Không ai deploy mà không bao giờ lỗi. Nghe như bạn nói quá hoặc không theo dõi đủ để biết."
+    - "Người phỏng vấn nghe ra đổ lỗi. Câu hỏi là về cách bạn phát hiện và khôi phục, không phải ai viết sai."
+    - "Thức trắng đêm cho thấy không có đường rollback nhanh. Công sức không thay được quy trình."
 ---
 
 ## Trả lời ngắn

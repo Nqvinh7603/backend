@@ -16,6 +16,10 @@ quiz:
     - "Instructions and data are tokens in the same sequence, with no boundary"
   answer: 3
   why: "An LLM receives everything as one token sequence, so there is no separate data channel like a prepared statement. Filters and warnings only lower the rate; defense is by design. Indirect injection via documents, emails or tool results is even more dangerous."
+  wrong:
+    - "Better models only lower the success rate. A root fix needs a separate channel for data, which LLMs do not have."
+    - "Attackers have endless ways to rephrase, encode or switch languages; a keyword filter lowers the rate but never closes it."
+    - "Instructions also arrive in documents, emails, web pages and tool results. That indirect injection is even more dangerous."
 ---
 
 ## Short answer

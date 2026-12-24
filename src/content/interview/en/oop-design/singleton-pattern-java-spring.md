@@ -16,6 +16,10 @@ quiz:
     - "Marking the class as a Spring `@Component`"
   answer: 1
   why: "The JVM guarantees an enum resists reflection and serialization. Holder and double-checked locking are thread-safe but can still be broken those two ways; a Spring singleton is just one bean per container."
+  wrong:
+    - "`volatile` only covers thread safety. Reflection can still call the private constructor, and deserialization still makes a new copy."
+    - "The holder gives lazy, thread-safe init, but blocking reflection and deserialization still takes extra code such as `readResolve`."
+    - "Spring only guarantees one bean per container; anyone can still `new` the class or start another container."
 ---
 
 ## Short answer

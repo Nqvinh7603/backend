@@ -17,6 +17,10 @@ quiz:
     - "Không cần chiến lược nào: feature flag thay hẳn việc deploy"
   answer: 2
   why: "Canary giới hạn phạm vi lỗi ở vài phần trăm người dùng và tăng dần theo metric. Blue-green chuyển toàn bộ traffic một lần: rollback nhanh nhưng không giới hạn số người gặp lỗi."
+  wrong:
+    - "Blue-green chuyển toàn bộ traffic một lần, nên nếu có lỗi thì mọi người dùng cùng gặp."
+    - "Rollback của rolling phải thay lại từng pod, chậm hơn blue-green. Nó cũng không tăng dần theo metric."
+    - "Feature flag chỉ bật tắt tính năng trong code đã deploy. Bản mới vẫn phải được đưa ra bằng một cách deploy nào đó."
 ---
 
 ## Trả lời ngắn

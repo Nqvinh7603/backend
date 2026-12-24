@@ -17,6 +17,10 @@ quiz:
     - "`feat: sửa lỗi`"
   answer: 1
   why: "Dạng `type(scope): mô tả` với `fix` cho sửa lỗi, mô tả nói rõ thay đổi gì. `feat` dành cho tính năng mới; gộp sửa lỗi, refactor và format vào một commit làm khó review và khó revert."
+  wrong:
+    - "Không có `type` và không nói thay đổi gì, nên không theo dạng `type(scope): mô tả`."
+    - "Không có `type:` ở đầu, lại gộp ba việc vào một commit nên khó review và khó revert."
+    - "Đúng dạng nhưng sai `type`: sửa lỗi dùng `fix`, `feat` dành cho tính năng mới. Mô tả cũng không nói sửa gì."
 ---
 
 ## Trả lời ngắn

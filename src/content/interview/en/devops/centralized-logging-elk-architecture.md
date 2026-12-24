@@ -16,6 +16,10 @@ quiz:
     - "Lower the log level to DEBUG to see more during the overload"
   answer: 0
   why: "Kafka holds logs durably while the store behind it is slow, so bursts do not lose logs. If apps write straight to ES, a slow ES slows the apps down and logs get dropped."
+  wrong:
+    - "Writing directly means a slow ES slows the apps or forces them to drop logs, exactly during a burst."
+    - "Files inside a container vanish when it is replaced, and a burst can fill the disk before anything ships."
+    - "DEBUG produces far more logs, which makes the burst worse."
 ---
 
 ## Short answer

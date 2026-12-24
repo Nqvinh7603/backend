@@ -16,6 +16,10 @@ quiz:
     - "Point the judge at the latest model alias so it is always the best"
   answer: 1
   why: "A judge is only trustworthy after calibration against human labels (below roughly 80% agreement, fix the rubric). A judge from the same model family favors its own answers, and the judge version must be pinned, not an alias."
+  wrong:
+    - "A model tends to rate its own answers higher, so the consistency here is bias."
+    - "The finer the scale, the more the judge wavers; pass or fail is steadier. Any scale still needs calibration against human labels."
+    - "When an alias switches models, scores from two runs are no longer comparable. Pin the judge's version."
 ---
 
 ## Short answer

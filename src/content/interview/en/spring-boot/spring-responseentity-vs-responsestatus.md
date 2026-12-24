@@ -16,6 +16,10 @@ quiz:
     - "Throw an exception annotated `@ResponseStatus(HttpStatus.CREATED)`"
   answer: 1
   why: "The `Location` header depends on the result (the new id), so it needs `ResponseEntity`. Returning the object is always 200, and `@ResponseStatus` only sets a fixed status, no headers."
+  wrong:
+    - "Returning the object directly gives `200`, for POST too. And there is nowhere to set the `Location` header."
+    - "`@ResponseStatus` only sets a fixed status. `Location` holds the new id, so you must set it yourself; nothing generates it."
+    - "Exceptions are for the error path. Throwing one means the method returns no body, and there is still no `Location` header."
 ---
 
 ## Short answer

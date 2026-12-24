@@ -16,6 +16,10 @@ quiz:
     - "`Collections.synchronizedMap` with `get` then `put`, since each method locks"
   answer: 0
   why: "`merge` on a `ConcurrentHashMap` combines with the old value atomically. A `get` followed by a `put` still races, even when each method on its own is thread-safe."
+  wrong:
+    - "`HashMap` is not thread-safe and `put` is not atomic; concurrent writes can lose updates or corrupt the map."
+    - "Each method is thread-safe, but another thread can slip in between `getOrDefault` and `put`, so counts still get lost."
+    - "The lock is released between `get` and `put`, so two threads read the same value and overwrite each other."
 ---
 
 ## Short answer

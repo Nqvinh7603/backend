@@ -16,6 +16,10 @@ quiz:
     - "Fragile base class: lớp con dựa vào chi tiết implementation của cha"
   answer: 3
   why: "Lớp con phụ thuộc vào việc `addAll` tự gọi `add`, một chi tiết không được hứa hẹn. Đa hình vẫn hoạt động, chính vì thế mới đếm đôi; sửa bằng wrapper chứa một `Set`."
+  wrong:
+    - "Số method của `Set` không liên quan; đếm đôi là do `addAll` của cha tự gọi `add`."
+    - "Ngược lại: `HashSet.addAll` gọi đúng `add` đã override của lớp con, nên mới đếm hai lần."
+    - "Diamond là xung đột khi thừa kế cùng một method từ hai nguồn. Ở đây chỉ có một lớp cha và không có xung đột nào."
 ---
 
 ## Trả lời ngắn

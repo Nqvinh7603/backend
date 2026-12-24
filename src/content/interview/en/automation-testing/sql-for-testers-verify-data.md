@@ -15,6 +15,10 @@ quiz:
     - "SELECT COUNT(*) FROM order_items"
   answer: 1
   why: "LEFT JOIN keeps every item; the order columns are NULL when no parent is found. Filtering o.id IS NULL returns exactly the orphan items. INNER JOIN keeps only matched rows, so it never sees them."
+  wrong:
+    - "A plain `JOIN` keeps only items with a matching order, so orphaned items are dropped from the result."
+    - "`id` is the primary key and never NULL, so this is always empty. It does not look at `order_items` either."
+    - "This only counts all items; it does not tell which ones lost their parent order."
 ---
 
 ## Short answer

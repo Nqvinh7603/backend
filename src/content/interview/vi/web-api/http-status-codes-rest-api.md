@@ -16,6 +16,10 @@ quiz:
     - "`500 Internal Server Error`"
   answer: 0
   why: "Server đã biết user là ai nhưng user không có quyền, nên là `403`. `401` dành cho thiếu hoặc sai token, tức chưa xác thực được."
+  wrong:
+    - "`401` là khi thiếu hoặc sai token, tức chưa biết user là ai. Ở đây token hợp lệ, chỉ thiếu quyền."
+    - "`400` dành cho request sai định dạng hoặc dữ liệu. Request này hợp lệ, vấn đề nằm ở quyền."
+    - "`500` là server gặp lỗi. Ở đây server chạy đúng và chủ động từ chối, nên phải là mã 4xx."
 ---
 
 ## Trả lời ngắn

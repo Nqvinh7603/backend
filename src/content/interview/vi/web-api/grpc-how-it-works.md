@@ -16,6 +16,10 @@ quiz:
     - "Không có kiểu nào, gRPC chỉ hỗ trợ request–response"
   answer: 1
   why: "Client streaming cho client gửi nhiều message rồi server trả một response. Server streaming là chiều ngược lại; gRPC có đủ 4 kiểu: unary, server, client và bidirectional streaming."
+  wrong:
+    - "Server streaming là chiều ngược lại: client gửi một request, server trả về một luồng nhiều message."
+    - "Unary chỉ gửi một message, nên phải gom mọi chunk vào bộ nhớ và dễ vượt giới hạn kích thước message."
+    - "gRPC có bốn kiểu gọi: unary, server streaming, client streaming và bidirectional streaming."
 ---
 
 ## Trả lời ngắn

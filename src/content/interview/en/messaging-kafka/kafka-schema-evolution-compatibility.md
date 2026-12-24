@@ -16,6 +16,10 @@ quiz:
     - "Create a new topic every time the schema gains a field"
   answer: 1
   why: "BACKWARD means the new schema can read old data: the new field needs a default to fill in for old messages. Consumers upgraded first can read both old and new messages."
+  wrong:
+    - "The Registry rejects this schema: with no default, the new schema cannot read old messages."
+    - "Avro can skip extra fields, but a field missing from old messages needs a default. The Registry also blocks incompatible changes."
+    - "Adding a field with a default is a compatible change, so the same topic works. A new topic is only for breaking changes."
 ---
 
 ## Short answer

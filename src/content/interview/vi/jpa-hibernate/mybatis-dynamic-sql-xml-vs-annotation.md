@@ -16,6 +16,10 @@ quiz:
     - "SQL injection: `${}` chèn chuỗi thẳng, phải whitelist tên cột"
   answer: 3
   why: "`${}` chèn nguyên chuỗi vào SQL và MyBatis không escape. Tên cột không bind bằng `#{}` được nên phải so với whitelist trước khi chèn."
+  wrong:
+    - "Chỉ `#{}` mới bind tham số an toàn qua prepared statement. `${}` thay nguyên văn chuỗi vào SQL, không escape gì."
+    - "`${}` dùng được trong `ORDER BY`, và đó là chỗ hay dùng nhất vì tên cột không bind bằng `#{}` được."
+    - "Tốc độ là chuyện nhỏ; vấn đề lớn là chuỗi người dùng gửi được chạy như một phần của câu SQL."
 ---
 
 ## Trả lời ngắn

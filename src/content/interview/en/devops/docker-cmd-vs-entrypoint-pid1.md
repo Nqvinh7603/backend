@@ -16,6 +16,10 @@ quiz:
     - "The container won't start because ENTRYPOINT forbids the shell form"
   answer: 2
   why: "The shell form runs through `/bin/sh -c`, so the shell is PID 1 and doesn't pass the signal on to the JVM. When the grace period ends Docker sends SIGKILL and in-flight requests are cut."
+  wrong:
+    - "SIGTERM goes to PID 1, which here is `/bin/sh`. The shell does not pass it on, so the JVM never gets it."
+    - "Docker keeps the form you wrote: without square brackets the command runs through `/bin/sh -c`."
+    - "Shell form is valid for ENTRYPOINT and the container starts fine. The problem only shows at shutdown."
 ---
 
 ## Short answer

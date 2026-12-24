@@ -16,6 +16,10 @@ quiz:
     - "Khởi động lỗi vì gọi chéo method `@Bean` bị cấm"
   answer: 1
   why: "`@Configuration` được CGLIB proxy chặn lời gọi chéo và trả singleton trong context. Chỉ khi là `@Component` (lite mode) thì mới thành hai instance."
+  wrong:
+    - "Điều đó chỉ đúng ở lite mode (`@Component`). Trong `@Configuration`, proxy chặn lời gọi và trả bean đã có."
+    - "`@Lazy` chỉ hoãn thời điểm tạo bean. Số instance là một nhờ proxy của `@Configuration`, có `@Lazy` hay không cũng vậy."
+    - "Gọi chéo method `@Bean` trong `@Configuration` là cách nối bean được Spring hỗ trợ, không gây lỗi."
 ---
 
 ## Trả lời ngắn

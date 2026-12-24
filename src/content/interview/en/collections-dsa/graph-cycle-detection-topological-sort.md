@@ -16,6 +16,10 @@ quiz:
     - "The algorithm is broken, because Kahn only works on trees"
   answer: 0
   why: "Vertices on a cycle always keep incoming edges from each other, so their in-degree never reaches 0. A disconnected graph is fine, because Kahn starts from every in-degree-0 vertex."
+  wrong:
+    - "Kahn enqueues every in-degree 0 vertex at the start, so a graph with separate components is still fully processed."
+    - "The remaining vertices all wait on each other; none can go first, so no valid order exists."
+    - "Kahn works on any directed acyclic graph (DAG), not just trees."
 ---
 
 ## Short answer

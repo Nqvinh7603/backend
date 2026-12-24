@@ -17,6 +17,10 @@ quiz:
     - "Chỉ mất bảng bị xoá; các bảng khác tự lấy từ WAL"
   answer: 1
   why: "`pg_dump` là ảnh chụp một thời điểm. Muốn về đúng 10:41 cần base backup cộng chuỗi WAL liên tục, rồi phát lại WAL tới `recovery_target_time`. Dump mỗi giờ vẫn mất tới một giờ."
+  wrong:
+    - "`pg_dump` là ảnh chụp tại lúc chạy. Thay đổi sau 02:00 không nằm trong file dump."
+    - "Dump mỗi giờ vẫn mất tới một giờ dữ liệu, và không về được đúng 10:41."
+    - "WAL không được archive thì không có gì để phát lại. Bảng bị xoá chỉ lấy lại được bản 02:00 từ dump."
 ---
 
 ## Trả lời ngắn

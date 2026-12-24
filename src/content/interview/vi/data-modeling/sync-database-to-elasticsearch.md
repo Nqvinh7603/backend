@@ -16,6 +16,10 @@ quiz:
     - "Ổn nếu đổi thứ tự: ghi ES trước, PostgreSQL sau"
   answer: 2
   why: "DB và ES không chung transaction, nên crash hay lỗi mạng giữa hai lệnh làm hai bên lệch mà không ai biết. `@Transactional` không bao được ES; outbox/CDC lấy thay đổi từ chính DB."
+  wrong:
+    - "`@Transactional` chỉ quản connection tới database. Lệnh gọi ES là HTTP, rollback DB không kéo nó lùi theo."
+    - "Vấn đề chính là tính đúng: crash hoặc lỗi mạng giữa hai lệnh để lại DB có đơn mà ES không có."
+    - "Đổi thứ tự chỉ đổi chiều lệch: ES có đơn mà PostgreSQL ghi lỗi thì người dùng tìm thấy đơn không tồn tại."
 ---
 
 ## Trả lời ngắn

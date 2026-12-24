@@ -17,6 +17,10 @@ quiz:
     - "Ansible skips that server because it ran before, without checking"
   answer: 2
   why: "Ansible modules compare current state with the declared state and do nothing when they match (idempotent). A `shell` task cannot know that, so it reports `changed` every time."
+  wrong:
+    - "Modules compare state before acting and report `ok` when it matches. Only `shell` or `command` tasks report `changed` every time."
+    - "Modules like `user` or `apt` see the declared thing already exists and skip it, so nothing fails."
+    - "Ansible keeps no memory of earlier runs. Every run connects to the host and checks each task."
 ---
 
 ## Short answer

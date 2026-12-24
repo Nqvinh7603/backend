@@ -16,6 +16,10 @@ quiz:
     - "No sampling, then delete normal traces by hand every day"
   answer: 2
   why: "Head sampling decides at the start, so it cannot know which traces will fail; tail sampling decides after seeing the whole trace, but all spans of a trace must reach the same Collector. Each service deciding on its own leaves broken traces."
+  wrong:
+    - "When a trace starts nothing has happened yet, so the first service cannot know the request will fail."
+    - "With each service deciding alone, traces end up with missing spans, and error traces are still dropped at random."
+    - "You still pay to send and store 100% of traces, plus a daily manual cleanup that does not scale."
 ---
 
 ## Short answer

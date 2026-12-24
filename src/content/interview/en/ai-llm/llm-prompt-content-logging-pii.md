@@ -16,6 +16,10 @@ quiz:
     - "Log nothing at all and judge quality from token metrics only"
   answer: 2
   why: "Prompts contain customer data, which is why libraries disable content logging by default; a shared log is readable by everyone, has the wrong retention, and does not scrub PII. A separate sample store is still enough for debugging and quality review."
+  wrong:
+    - "Shared-log retention and access are set for operational logs: many people read them, and retention ignores customer-data policy."
+    - "DEBUG is not access control: once enabled, the content sits in the same log for anyone who can read it."
+    - "Tokens show cost, not whether a reply is right. Judging quality still needs content samples."
 ---
 
 ## Short answer

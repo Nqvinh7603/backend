@@ -16,6 +16,10 @@ quiz:
     - "Trả lại R2 cho request đó để tránh lỗi mạng"
   answer: 2
   why: "Token đã dùng mà quay lại nghĩa là bị đánh cắp, nhưng server không biết bên nào là thật. Thu hồi cả family buộc đăng nhập lại; chỉ từ chối R1 thì kẻ trộm có thể đang giữ R2 và dùng tiếp."
+  wrong:
+    - "Đã rotation thì R1 chết ngay sau lần đổi đầu, còn hạn hay không cũng vậy. Cấp tiếp là trao token mới cho kẻ trộm."
+    - "Người đang giữ R2 có thể chính là kẻ trộm đã đổi R1 trước, và họ sẽ dùng tiếp."
+    - "Nếu bên gửi R1 là kẻ trộm thì server vừa đưa cho họ token đang sống. Server không phân biệt được retry với trộm."
 ---
 
 ## Trả lời ngắn

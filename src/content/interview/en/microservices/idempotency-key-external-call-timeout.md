@@ -16,6 +16,10 @@ quiz:
     - "Query status by reference, mark `UNKNOWN`, let reconciliation decide"
   answer: 3
   why: "A timeout means unknown: the provider may already have charged. Resending, or letting the customer pay again, without a key is how you charge twice; query the status and let reconciliation decide."
+  wrong:
+    - "A timeout only means no reply came. The provider may have charged already, and a resend charges again."
+    - "Reporting failure without knowing the outcome makes the customer pay again while the first charge may have gone through."
+    - "A new reference loses track of the old charge. If that one succeeded, the customer paid for a cancelled order."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Kiểu nào cũng được, `term` trên `text` cho cùng kết quả"
   answer: 0
   why: "`keyword` lưu nguyên chuỗi nên `term` khớp đúng và aggregate được. `text` qua analyzer (ví dụ thành `paid`), nên `term` với `PAID` có thể không ra gì."
+  wrong:
+    - "Analyzer tách từ và đổi về chữ thường, hợp tìm full-text. Khớp chính xác cần chuỗi giữ nguyên."
+    - "`keyword` cũng vào inverted index, chỉ là nguyên chuỗi thành một term thay vì bị tách từ."
+    - "`text` lưu term đã qua analyzer, ví dụ `paid`, nên `term` với `PAID` không khớp; aggregate trên `text` mặc định cũng bị chặn."
 ---
 
 ## Trả lời ngắn

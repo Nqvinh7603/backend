@@ -17,6 +17,10 @@ quiz:
     - "Git stores the repo as diffs, so copying all of it is fast"
   answer: 1
   why: "A branch is a pointer: a small file under `refs/heads/` holding the latest commit's hash, so creating one copies no data. Commits store snapshots (blobs, trees), not diffs; packfile deltas are only a storage optimization."
+  wrong:
+    - "Creating a branch copies no files at all; the new branch points at the current commit."
+    - "There is no background copy. Once one file with a hash is written, the branch is complete."
+    - "Commits store snapshots, not diffs, and creating a branch does not copy the repo anyway."
 ---
 
 ## Short answer

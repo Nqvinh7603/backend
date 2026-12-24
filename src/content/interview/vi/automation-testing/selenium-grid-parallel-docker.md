@@ -15,6 +15,10 @@ quiz:
     - "Thiếu cổng 22 cho SSH"
   answer: 1
   why: "Chrome dùng /dev/shm, mặc định trong Docker chỉ 64MB nên tab nặng làm trình duyệt crash. Đặt shm_size: 2gb cho container node (hoặc mount /dev/shm)."
+  wrong:
+    - "Implicit wait chỉ quyết định chờ tìm phần tử bao lâu, và đặt từ code test. Nó không làm trình duyệt crash."
+    - "Image node chính thức của Selenium đã có sẵn Java. Thiếu Java thì node không khởi động được, chứ không crash lúc mở trang."
+    - "Grid nói chuyện qua HTTP, không dùng SSH. Cổng 22 không liên quan tới việc trình duyệt crash."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Measured results: fewer review rounds, handling new work alone"
   answer: 3
   why: "Effective mentoring shows in the mentee's results: fewer review rounds, handling new work alone, and how soon. Number of 1:1s or documents sent only measures effort spent."
+  wrong:
+    - "The number of 1:1s measures the time you spent, not whether they improved."
+    - "Being liked is goodwill, not proof that they work better."
+    - "Sending documents is what you did. The interviewer wants to know what the other person could do afterwards."
 ---
 
 ## Short answer

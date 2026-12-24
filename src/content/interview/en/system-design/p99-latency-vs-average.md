@@ -16,6 +16,10 @@ quiz:
     - "Add them up: 400 ms for the whole service"
   answer: 2
   why: "Percentiles cannot be added or averaged; merge the underlying distributions (histograms) and recompute. Averaging is the most common mistake and yields a number that matches no real request."
+  wrong:
+    - "Percentiles cannot be averaged, least of all when the instances take different request volumes."
+    - "300 ms is only an upper bound. If the slow instance takes few requests, the overall p99 is much lower."
+    - "Each request runs on one instance, so latencies do not add up. The overall p99 cannot exceed 300 ms."
 ---
 
 ## Short answer

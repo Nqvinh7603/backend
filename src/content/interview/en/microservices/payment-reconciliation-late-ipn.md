@@ -16,6 +16,10 @@ quiz:
     - "Record it and give back the same seat even though it was sold to someone else"
   answer: 1
   why: "The customer's money is real, so a successful IPN is always recorded; then hold something else or refund automatically. Ignoring it or returning an error does not send the money back, it just leaves it stuck."
+  wrong:
+    - "The gateway took real money and will not refund on its own. Ignoring it leaves the customer charged with nothing."
+    - "An IPN only reports what already happened. An error just makes the gateway resend it; the charge is not cancelled."
+    - "That seat now belongs to someone else; giving it back double-books it. Offer another seat or refund."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Giữ modular monolith, tách khi có nhiều đội hoặc cần scale khác nhau"
   answer: 3
   why: "Microservices đổi độ phức tạp trong code lấy độ phức tạp phân tán; lý do tách là tổ chức (nhiều đội cần deploy độc lập) hoặc scale khác nhau. Tách theo tầng hay dùng chung DB chỉ tạo distributed monolith."
+  wrong:
+    - "Tách sớm là trả phí hệ phân tán ngay khi ranh giới nghiệp vụ còn chưa rõ. Monolith chia module tốt thì tách sau không khó."
+    - "Tách theo tầng thì mỗi tính năng phải sửa mọi service cùng lúc. Ranh giới phải đi theo nghiệp vụ."
+    - "Dùng chung DB thì các service vẫn dính nhau qua schema, không deploy độc lập được: distributed monolith."
 ---
 
 ## Trả lời ngắn

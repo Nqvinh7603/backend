@@ -16,6 +16,10 @@ quiz:
     - "`Base b = new Base(); b.x = 1;`"
   answer: 3
   why: "A subclass in another package can reach a `protected` member only through a reference of its own type (or a subtype). Through a variable of type `Base` it cannot."
+  wrong:
+    - "`x` is inherited, so `Sub` may use it on its own object even though `Base` is in another package."
+    - "`s` has type `Sub`, the very class doing the access, so `protected` allows it."
+    - "`super.x` is still a field of the current object, the part inherited from `Base`, so it is legal."
 ---
 
 ## Short answer

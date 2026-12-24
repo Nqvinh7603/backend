@@ -16,6 +16,10 @@ quiz:
     - "Only static nested classes are allowed to have constructors"
   answer: 1
   why: "Creating an inner class requires an outer instance, while the builder exists to create that instance. Inner classes can read the outer's `private` fields, so that is not the reason."
+  wrong:
+    - "The JIT inlines methods of inner classes just as well as static nested ones; speed is not the reason."
+    - "An inner class can read every `private` field of the enclosing class, and so can a static nested class."
+    - "Inner classes declare constructors like any other class."
 ---
 
 ## Short answer

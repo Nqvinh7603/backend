@@ -16,6 +16,10 @@ quiz:
     - "It is rolled back only when the second-level cache is on"
   answer: 2
   why: "`SqlSessionTemplate` takes the connection from Spring's current transaction, so every mapper in the method shares it. A runtime exception makes Spring roll back both statements."
+  wrong:
+    - "Inside `@Transactional`, Spring turns auto-commit off and commits once, when the method ends cleanly."
+    - "MyBatis-Spring joins Spring's transaction: `SqlSessionTemplate` takes its connection from the current one."
+    - "Rollback is done by the transaction on the connection; the second-level cache only affects repeated reads."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "1,3 GB là tổng mọi object cùng class `PriceCache`"
   answer: 1
   why: "Shallow là kích thước của riêng object. Retained là phần bộ nhớ được giải phóng nếu object đó bị thu hồi, tức những gì chỉ nó giữ sống. Retained lớn, shallow nhỏ là dấu hiệu một cái map hay cache đang ôm dữ liệu."
+  wrong:
+    - "Hai số đo hai thứ khác nhau: shallow là riêng object, retained là mọi thứ chỉ nó giữ sống."
+    - "Retained là phần sẽ được giải phóng nếu nó bị thu, tức hiện giờ nó vẫn sống và đang giữ 1,3 GB."
+    - "Retained tính cho từng object, không cộng theo class; tổng theo class xem ở histogram."
 ---
 
 ## Trả lời ngắn

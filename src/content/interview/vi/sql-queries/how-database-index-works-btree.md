@@ -16,6 +16,10 @@ quiz:
     - "Mỗi page chứa hàng trăm khoá, cây rộng nên chỉ cao 3–4 tầng"
   answer: 3
   why: "Fan-out khoảng 500 khoá mỗi page làm cây thấp và rộng: 3–4 tầng đủ cho một tỉ dòng. Cây nhị phân cần khoảng 30 tầng, tức khoảng 30 lần đọc page, nên database không dùng."
+  wrong:
+    - "Index của bảng một tỉ dòng thường lớn hơn RAM. Ít lần đọc là nhờ cây thấp, không phải nhờ nằm sẵn trong bộ nhớ."
+    - "B+tree không phải cây nhị phân: mỗi node có hàng trăm nhánh. Cây nhị phân mới cần khoảng 30 lần đọc page."
+    - "B+tree không hash key mà so khoá từ gốc xuống lá. Hash ra thẳng vị trí là cách của hash index, một loại khác."
 ---
 
 ## Trả lời ngắn

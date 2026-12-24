@@ -16,6 +16,10 @@ quiz:
     - "Lỗi biên dịch vì một node không được chứa node cha"
   answer: 0
   why: "Composite đệ quy không tự chống vòng: ADMIN gọi EDITOR, EDITOR gọi lại ADMIN mãi cho tới khi tràn stack. Phải chặn vòng lúc thêm con hoặc dùng tập visited khi duyệt."
+  wrong:
+    - "Java không theo dõi vòng trong object graph; muốn dừng thì code phải tự giữ tập visited."
+    - "Không có điểm dừng: ADMIN gọi EDITOR, EDITOR lại gọi ADMIN, nên method không bao giờ trả về."
+    - "Compiler chỉ kiểm tra kiểu; node nào chứa node nào là dữ liệu lúc chạy, compiler không thấy."
 ---
 
 ## Trả lời ngắn

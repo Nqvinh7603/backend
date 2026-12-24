@@ -16,6 +16,10 @@ quiz:
     - "Delete and recreate the index with the same name; downtime is the only way"
   answer: 1
   why: "Analyzers and field types cannot change in place because old data was indexed the old way. The app reads through an alias, so switching to the new index needs no downtime."
+  wrong:
+    - "ES rejects changing the analyzer of an existing field, and it never re-analyzes old documents by itself."
+    - "The primary shard count is fixed when the index is created, and it only splits data; it has nothing to do with analyzers."
+    - "With the app reading through an alias, you build the new index alongside and swap the alias, with no downtime."
 ---
 
 ## Short answer

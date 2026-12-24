@@ -16,6 +16,10 @@ quiz:
     - "Lỗi runtime vì stream không cho phép gọi I/O"
   answer: 2
   why: "Parallel stream chạy trên `commonPool()` dùng chung cả JVM, chỉ khoảng số core - 1 thread; I/O blocking trong đó làm mọi nơi dùng pool phải chờ. Song song I/O dùng executor riêng có giới hạn hoặc virtual thread."
+  wrong:
+    - "Không có pool theo từng request; mọi parallel stream trong JVM mặc định dùng chung `ForkJoinPool.commonPool()`."
+    - "Parallel stream chạy trên thread thật của `commonPool()`, không phải virtual thread, nên I/O vẫn giữ thread."
+    - "Stream không cấm I/O; code vẫn chạy, chỉ là chạy chậm và kéo chậm những chỗ khác dùng chung pool."
 ---
 
 ## Trả lời ngắn

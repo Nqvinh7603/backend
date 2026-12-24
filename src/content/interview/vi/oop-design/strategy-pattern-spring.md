@@ -16,6 +16,10 @@ quiz:
     - "Spring báo lỗi lúc khởi động vì bean có state"
   answer: 1
   why: "Strategy là bean singleton dùng chung cho mọi request, nên field gán theo request bị ghi đè lẫn nhau. Một strategy cho một hãng không có nghĩa một request mỗi lúc."
+  wrong:
+    - "Một hãng vẫn có nhiều request cùng lúc; hai thread gán `currentOrder` đè lên nhau và tính phí nhầm đơn."
+    - "Strategy vẫn có field được, miễn là không đổi sau khi tạo, như config hay dependency. Cái sai là field gán theo từng request."
+    - "Spring không kiểm tra state của bean, app khởi động bình thường. Lỗi chỉ lộ khi có request đồng thời."
 ---
 
 ## Trả lời ngắn

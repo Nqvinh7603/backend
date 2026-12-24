@@ -17,6 +17,10 @@ quiz:
     - "32 byte vì phải căn lề 16 byte"
   answer: 1
   why: "Mặc định header là 12 byte (mark word 8 + class pointer nén 4), cộng 8 byte dữ liệu là 20, căn lề lên 24. Compact headers gộp class pointer vào mark word còn 8 byte, nên 8 + 8 = 16."
+  wrong:
+    - "24 byte là kích thước khi tắt cờ (header 12 byte). Cờ này thu header còn 8 byte nên object nhỏ lại thật."
+    - "Header compact là 8 byte chứ không phải 4, và kích thước object được căn theo bội của 8 nên không thể là 12."
+    - "Object căn lề 8 byte theo mặc định, mà 8 + 8 = 16 đã tròn nên không cần đệm thêm."
 ---
 
 ## Trả lời ngắn

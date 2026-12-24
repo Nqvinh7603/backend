@@ -17,6 +17,10 @@ quiz:
     - "Take the rightmost entry, because it was written most recently"
   answer: 1
   why: "Each proxy appends to the end, so the right side is written by your proxies, while the first entry comes from the client and can be spoofed. The TCP peer address is just the nearest proxy's IP."
+  wrong:
+    - "The left side is whatever the client sent, so anyone can put a fake IP there."
+    - "Behind proxies, the TCP peer address is just the proxy nearest the backend, not the client."
+    - "The last entry is the address seen by the proxy nearest the backend; with several layers that is another proxy."
 ---
 
 ## Short answer

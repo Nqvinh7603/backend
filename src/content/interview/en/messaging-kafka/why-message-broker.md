@@ -16,6 +16,10 @@ quiz:
     - "Rejects the 8,000 excess orders at the broker"
   answer: 1
   why: "A broker levels load: it holds the excess so consumers work at their own pace, at the cost of later results (eventual consistency). It does not make the service faster or reject orders itself."
+  wrong:
+    - "A broker does not make the service faster. It still handles 2,000 orders a second while the rest wait in the queue."
+    - "A broker delivers each message as it is; it does not merge several orders into one."
+    - "A broker stores the excess for later instead of rejecting it. Turning requests away is a rate limiter's job."
 ---
 
 ## Short answer

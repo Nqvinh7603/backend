@@ -16,6 +16,10 @@ quiz:
     - "Pool sẵn các `Pizza` để tái sử dụng cho nhanh"
   answer: 0
   why: "Builder hợp với nhiều tham số tuỳ chọn và cho object immutable đã validate. Telescoping constructor khó đọc, còn setter kiểu JavaBeans để lộ object dở dang."
+  wrong:
+    - "Telescoping constructor: lời gọi thành dãy tham số khó đọc, dễ truyền nhầm vị trí, và không phủ hết mọi tổ hợp."
+    - "Setter để object ở trạng thái dở dang giữa các lời gọi và không thể immutable."
+    - "Pool giải quyết chi phí tạo object, không giải quyết chuyện nhiều tham số tuỳ chọn. `Pizza` rẻ nên cũng chẳng cần pool."
 ---
 
 ## Trả lời ngắn

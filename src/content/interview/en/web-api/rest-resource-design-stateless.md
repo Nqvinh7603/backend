@@ -16,6 +16,10 @@ quiz:
     - "Only RAM cost, since the load balancer always sends a user to one instance"
   answer: 1
   why: "Stateless means each request carries what is needed and any instance can serve it. Using a database is still stateless because state is in shared storage; a session in one instance's heap is the violation."
+  wrong:
+    - "Statelessness does not forbid a database. It forbids keeping client state in one instance's own memory."
+    - "URL naming is a separate matter. However clean the URLs, a heap session is lost when a request hits another instance."
+    - "Only with sticky sessions, which are off by default. Even then, a restart or scale-in still loses the sessions."
 ---
 
 ## Short answer

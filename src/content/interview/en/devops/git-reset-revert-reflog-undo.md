@@ -17,6 +17,10 @@ quiz:
     - "`git reflog` to remove that commit from the remote history"
   answer: 0
   why: "Revert adds a reversing commit without rewriting history, so it is safe on shared branches. Reset and amend rewrite history and are only for unpushed commits; reflog is just a local journal."
+  wrong:
+    - "This rewrites `main` history teammates already pulled: their clones diverge and a later push can bring the bad commit back."
+    - "`--amend` replaces the commit with a new one, which also rewrites history; a normal push is rejected."
+    - "`reflog` is only a journal of HEAD on your machine; it cannot change or delete anything on the remote."
 ---
 
 ## Short answer

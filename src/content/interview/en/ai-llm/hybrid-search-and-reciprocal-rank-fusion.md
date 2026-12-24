@@ -15,7 +15,11 @@ quiz:
     - "Multiply the scores to reward documents found by both"
     - "RRF by rank: `Σ 1/(k + rank)`, usually `k = 60`"
   answer: 3
-  why: "The scores are on different scales, so adding or multiplying lets one side dominate; RRF uses only ranks and needs no normalization. Dropping the full-text branch misses codes, numbers and proper names."
+  why: "The scores are on different scales, so adding lets BM25 dominate, and multiplying gives 0 to a document found by one branch only; RRF uses only ranks and needs no normalization. Dropping the full-text branch misses codes, numbers and proper names."
+  wrong:
+    - "BM25 goes up to 25 while cosine tops out at 1, so the sum is decided almost entirely by BM25."
+    - "Vectors capture meaning but often miss error codes, numbers and proper names; full-text is what finds those."
+    - "A document found by only one branch gets a score of 0 and drops out, yet hybrid search needs to keep those too."
 ---
 
 ## Short answer

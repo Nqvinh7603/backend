@@ -16,6 +16,10 @@ quiz:
     - "Only `orders` and `products`, each with its own id, created_at columns"
   answer: 3
   why: "`@MappedSuperclass` is Java-level inheritance only: its fields are copied into each subclass table, with no parent table. A shared table with a discriminator is `SINGLE_TABLE`; joining on the key is `JOINED`."
+  wrong:
+    - "A shared table with a discriminator is the `SINGLE_TABLE` strategy of `@Inheritance`. `@MappedSuperclass` creates no table for the parent."
+    - "A parent table plus child tables joined by primary key is the `JOINED` strategy. Here the parent is not an entity, so it has no table."
+    - "Hibernate creates no view; `BaseEntity` exists only in Java, and its fields are copied into each subclass table."
 ---
 
 ## Short answer

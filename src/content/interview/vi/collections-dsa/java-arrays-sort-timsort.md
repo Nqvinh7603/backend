@@ -16,6 +16,10 @@ quiz:
     - "Mảng `int` luôn nhỏ nên không cần O(n log n) worst case"
   answer: 0
   why: "Hai object bằng nhau theo comparator vẫn có thể khác nhau, nên giữ thứ tự ban đầu (ổn định) có ý nghĩa; với `int` thì không. TimSort ổn định, quicksort thì không."
+  wrong:
+    - "Quicksort sort object được, chỉ cần `Comparable` hoặc `Comparator`. Lý do tránh nó là nó không ổn định."
+    - "TimSort chạy được trên mọi kiểu so sánh được, kể cả `int`. Chỉ là với `int`, tính ổn định không đem lại gì."
+    - "Mảng `int` có thể chứa hàng trăm triệu phần tử. Lý do là tốc độ và không cần ổn định, không phải kích thước."
 ---
 
 ## Trả lời ngắn

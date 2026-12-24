@@ -16,6 +16,10 @@ quiz:
     - "Partition của pod đứng yên tới hết `session.timeout.ms`"
   answer: 1
   why: "Eager bắt mọi consumer nhả hết partition rồi chia lại, nên mỗi lần restart cả group dừng. Cooperative và KIP-848 chỉ dời phần cần; giữ chỗ khi restart là việc của static membership."
+  wrong:
+    - "Đó là cách cooperative làm. Eager thu hồi toàn bộ partition của mọi consumer rồi mới chia lại."
+    - "Tên pod không có ý nghĩa gì với Kafka. Thiếu `group.instance.id` thì pod quay lại là một member mới, vẫn rebalance."
+    - "Giữ chỗ chờ pod quay lại là việc của static membership. Không có nó, pod tắt là rời group và rebalance chạy ngay."
 ---
 
 ## Trả lời ngắn

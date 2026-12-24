@@ -16,6 +16,10 @@ quiz:
     - "Metric → trace → log, linked together by traceId"
   answer: 3
   why: "Metrics tell you whether there is a problem, how big, and since when; a trace shows which span takes 5 seconds; logs for that traceId give the detail. Grepping logs first drowns you in data without knowing what to look for."
+  wrong:
+    - "Grepping every log before you know what to look for, in which service, at what time, just drowns you in data."
+    - "The slowness is occasional, so a random trace is almost surely a normal request. Metrics show when the slow ones happen."
+    - "Logs give detail per event, but not how often it is slow or which span takes the 5 seconds."
 ---
 
 ## Short answer

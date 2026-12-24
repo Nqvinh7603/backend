@@ -16,6 +16,10 @@ quiz:
     - "Spring Security turns every exception into a 500"
   answer: 2
   why: "Security filters run before `DispatcherServlet`, so the exception never reaches Spring MVC. Return 401/403 through `AuthenticationEntryPoint` and `AccessDeniedHandler`."
+  wrong:
+    - "`@Order` only ranks advices against each other. An exception that never reaches MVC is seen by none of them."
+    - "Advice catches checked and unchecked exceptions alike, as long as they are thrown from a controller."
+    - "Spring Security turns authentication errors into 401 and access-denied errors into 403, not 500."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Run the backup twice every night to be safe"
   answer: 2
   why: "A file with a size can still be corrupt, miss tables or lack the decryption key. Only a real restore proves it, and it measures recovery time too. Versioning stops deletion; it does not prove the file works."
+  wrong:
+    - "A non-zero size only shows something was written; the file can still be truncated or miss tables."
+    - "Versioning keeps old copies when a file is overwritten or deleted; it says nothing about whether the file restores."
+    - "Two files from the same broken process are both broken; running it more often proves nothing."
 ---
 
 ## Short answer

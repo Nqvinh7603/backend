@@ -17,6 +17,10 @@ quiz:
     - "Tắt rate limit để không phải từ chối khách nào"
   answer: 1
   why: "Autoscaling cần vài phút để thêm máy, trong khi traffic sale tăng trong vài giây, nên phải scale sẵn. Load test với dữ liệu thật tìm ra nút thắt trước khi khách tìm ra."
+  wrong:
+    - "Autoscaling mất vài phút để thêm máy, còn traffic sale tăng trong vài giây. Máy mới lên thì hệ thống đã quá tải."
+    - "Deploy sát giờ là thêm rủi ro lỗi đúng lúc đông nhất. Trước sự kiện lớn người ta thường đóng băng thay đổi."
+    - "Bỏ rate limit thì khi quá tải mọi khách đều lỗi. Từ chối một phần mới giữ được phần còn lại."
 ---
 
 ## Trả lời ngắn

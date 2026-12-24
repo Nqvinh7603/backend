@@ -16,6 +16,10 @@ quiz:
     - "Optimistic locking: gửi version theo form, lệch thì báo xung đột"
   answer: 3
   why: "Không thể giữ khoá DB qua nhiều request HTTP, nên form sửa qua nhiều request chỉ dùng được optimistic: kiểm version lúc ghi. SERIALIZABLE chỉ bảo vệ trong một transaction, còn lần đọc nằm ở request khác."
+  wrong:
+    - "Khoá dòng chỉ sống trong một transaction trên một connection, không giữ được qua hai request HTTP cách nhau 5 phút."
+    - "`synchronized` nhả khi method trả về, tức chỉ che được một request, không che khoảng từ lúc mở form tới lúc lưu."
+    - "SERIALIZABLE chỉ bảo vệ những gì đọc và ghi trong cùng transaction. Lần đọc cũ nằm ở request mở form từ 5 phút trước."
 ---
 
 ## Trả lời ngắn

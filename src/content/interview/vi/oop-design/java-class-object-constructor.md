@@ -16,6 +16,10 @@ quiz:
     - "Compile được nhưng ném `NoSuchMethodException` lúc chạy"
   answer: 0
   why: "Compiler chỉ thêm default constructor khi class không khai báo constructor nào. Đã khai báo `User(String)` thì `new User()` không tồn tại, lỗi ngay lúc compile."
+  wrong:
+    - "Không có constructor không tham số nào để chạy, nên chưa tới bước gán `name`."
+    - "Compiler chỉ thêm constructor không tham số khi class không khai báo constructor nào."
+    - "Compiler tìm constructor ngay lúc compile và báo lỗi. `NoSuchMethodException` chỉ gặp khi tìm bằng reflection."
 ---
 
 ## Trả lời ngắn

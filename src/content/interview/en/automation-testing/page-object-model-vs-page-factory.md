@@ -16,6 +16,10 @@ quiz:
     - "Page Factory was removed in Selenium 4"
   answer: 0
   why: "PageFactory.initElements creates proxies; elements are looked up again on each method call. The lookup time is hidden, so it is hard to place explicit waits correctly; with @CacheLookup you hit StaleElementReferenceException when the page re-renders. Keeping By and finding on demand is clearer."
+  wrong:
+    - "Page Factory works with any browser that has a WebDriver, not just Firefox."
+    - "`@FindBy` has `css`, along with `id`, `xpath`, `name` and others."
+    - "Selenium 4 for Java still ships `PageFactory`. Teams drop it because lookup timing is hard to control."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "An error, because `@ManyToOne` cannot be EAGER"
   answer: 2
   why: "EAGER does not turn `findAll()` into a JOIN; Hibernate still runs an extra query per customer, just at load time. Fix it with `JOIN FETCH`, `@EntityGraph`, or `@BatchSize`."
+  wrong:
+    - "EAGER does not rewrite the SQL of `findAll()`; the query still reads orders only, and customers are loaded by separate statements."
+    - "Batching into an `IN` query is what `@BatchSize` does, and you must turn it on. EAGER does not do it."
+    - "`@ManyToOne` can be EAGER; it is in fact its default."
 ---
 
 ## Short answer

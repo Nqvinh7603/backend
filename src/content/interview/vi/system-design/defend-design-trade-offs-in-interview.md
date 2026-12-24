@@ -17,6 +17,10 @@ quiz:
     - "Thay cache bằng một công nghệ mới hơn để tránh bị hỏi"
   answer: 2
   why: "Tự nêu điểm yếu theo mẫu chọn X vì Y, chấp nhận Z, đổi sang V khi W cho thấy bạn đã cân nhắc. Giấu đi rồi bị hỏi trúng thì trông như chưa nghĩ tới."
+  wrong:
+    - "Bị hỏi trúng rồi mới nói thì trông như chưa nghĩ tới, mất điểm hơn nhiều so với tự nêu."
+    - "Thiết kế nào cũng có trade-off. Nói không có điểm yếu là dấu hiệu chưa phân tích kỹ."
+    - "Công nghệ mới vẫn có trade-off riêng, và bạn sẽ bị hỏi vì sao đổi. Né câu hỏi không thuyết phục được ai."
 ---
 
 ## Trả lời ngắn

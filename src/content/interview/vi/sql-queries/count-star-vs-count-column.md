@@ -16,6 +16,10 @@ quiz:
     - "2, 2, 1"
   answer: 2
   why: "`COUNT(*)` đếm mọi dòng (3), `COUNT(x)` bỏ NULL (2), `COUNT(DISTINCT x)` đếm số giá trị khác nhau và cũng bỏ NULL (1). Hay nhầm rằng `DISTINCT` tính NULL là một giá trị."
+  wrong:
+    - "`COUNT(x)` bỏ dòng NULL nên ra 2, và `COUNT(DISTINCT x)` chỉ còn một giá trị là `1`."
+    - "`COUNT(DISTINCT x)` không tính NULL là một giá trị, nên chỉ đếm được `1`."
+    - "`COUNT(*)` đếm dòng chứ không nhìn giá trị, nên dòng NULL vẫn được tính: 3."
 ---
 
 ## Trả lời ngắn

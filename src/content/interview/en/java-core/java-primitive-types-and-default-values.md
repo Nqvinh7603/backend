@@ -16,6 +16,10 @@ quiz:
     - "It throws `NullPointerException` at runtime"
   answer: 2
   why: "Only fields and array elements get default values (`0`, `false`, `null`). A local variable must be definitely assigned before it is read, or the compiler rejects it."
+  wrong:
+    - "The default `0` applies to fields and array elements only; local variables get none."
+    - "`int` is a primitive and can never be `null`, and this code does not even compile to run."
+    - "A primitive cannot cause `NullPointerException`; the error is caught at compile time, before anything runs."
 ---
 
 ## Short answer

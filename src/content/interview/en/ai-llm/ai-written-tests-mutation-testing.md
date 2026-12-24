@@ -16,6 +16,10 @@ quiz:
     - "Raising line coverage to 100% will kill the mutant"
   answer: 0
   why: "A surviving mutant means no assertion tells the two versions apart; a line being executed does not mean it is checked. Coverage does not measure assertion quality, so more coverage does not kill the mutant."
+  wrong:
+    - "`>` and `>=` differ exactly at the boundary value. Tests stay green only because none of them tries that value."
+    - "Coverage only says a line ran; killing a mutant takes an assertion that tells the two versions apart."
+    - "That line already runs and the mutant still survives. What is missing is an assertion at the boundary, not more coverage."
 ---
 
 ## Short answer

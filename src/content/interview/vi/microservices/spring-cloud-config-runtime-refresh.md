@@ -16,6 +16,10 @@ quiz:
     - "Đặt mọi bean vào `@RefreshScope` để refresh không bao giờ lỗi"
   answer: 1
   why: "Git có review, validate và refresh theo đợt giúp một giá trị sai chỉ chạm vài instance và quay lui được. Broadcast cùng lúc đẩy giá trị sai tới cả 50 instance một lượt."
+  wrong:
+    - "Không review, không validate, lại tới cả 50 instance cùng lúc: một giá trị sai là hỏng toàn bộ."
+    - "Sửa tay 50 máy dễ lệch nhau, không có lịch sử, và bỏ qua luôn Config Server là nguồn cấu hình chung."
+    - "`@RefreshScope` chỉ cho bean được tạo lại với giá trị mới. Giá trị sai vẫn được nạp, nó không validate gì."
 ---
 
 ## Trả lời ngắn

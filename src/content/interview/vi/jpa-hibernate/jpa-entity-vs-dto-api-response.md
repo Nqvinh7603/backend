@@ -16,6 +16,10 @@ quiz:
     - "Spring tự chuyển entity sang DTO trước khi trả về"
   answer: 0
   why: "Jackson serialize mọi getter, kể cả field nhạy cảm và quan hệ hai chiều (lặp vô hạn, N+1). Không có gì tự lọc; map sang DTO `record` để response là một hợp đồng riêng."
+  wrong:
+    - "Jackson không biết field nào nhạy cảm; nó serialize mọi getter trừ khi bạn tự đánh `@JsonIgnore`."
+    - "Jackson không quan tâm annotation JPA: mọi property có getter đều được xuất, không riêng `@Id`."
+    - "Spring trả về đúng object bạn return; việc map sang DTO phải do code của bạn làm."
 ---
 
 ## Trả lời ngắn

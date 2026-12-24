@@ -16,6 +16,10 @@ quiz:
     - "`true` và `false`"
   answer: 1
   why: "`==` so identity: `a` là literal trong pool, `b` là object mới trên heap. `equals` của `String` so nội dung nên ra `true`."
+  wrong:
+    - "`new String(\"hi\")` luôn tạo object mới trên heap, khác object literal trong pool, nên `a == b` là `false`."
+    - "`String` đã override `equals` để so nội dung, mà cả hai đều là `hi`, nên `equals` ra `true`."
+    - "Ngược lại: hai object khác nhau nên `==` là `false`, còn nội dung giống nhau nên `equals` là `true`."
 ---
 
 ## Trả lời ngắn

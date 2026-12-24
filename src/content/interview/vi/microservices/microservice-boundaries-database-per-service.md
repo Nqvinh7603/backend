@@ -16,6 +16,10 @@ quiz:
     - "Chỉ sai khi hai service viết bằng hai ngôn ngữ khác nhau"
   answer: 0
   why: "Đọc chéo cũng biến schema thành hợp đồng ngầm, nên đội đặt hàng không đổi bảng được mà không hỏi ai. Dữ liệu chéo phải đi qua API hoặc bản sao dựng từ event."
+  wrong:
+    - "Chỉ đọc thôi cũng đã phụ thuộc tên bảng, tên cột. Đội đặt hàng đổi schema là báo cáo vỡ."
+    - "Đọc thẳng DB thường còn nhanh hơn gọi API. Cái mất là coupling vào schema, không phải tốc độ."
+    - "Ngôn ngữ không liên quan. Hai service cùng viết bằng Java vẫn dính nhau qua schema của bảng `orders`."
 ---
 
 ## Trả lời ngắn

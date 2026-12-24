@@ -17,6 +17,10 @@ quiz:
     - "Token hết hạn ngay nên không assume được"
   answer: 1
   why: "`aud` giống nhau với mọi workflow dùng AWS. `sub` mới nói repo, nhánh hay environment nào; thiếu nó thì repo bất kỳ trên GitHub cũng đổi được token lấy quyền prod. Luôn khoá `sub`, ví dụ `repo:acme/infra:environment:prod`."
+  wrong:
+    - "Đúng là chỉ GitHub phát token, nhưng nó phát cho workflow của mọi repo, kể cả repo của người lạ."
+    - "Nhánh nằm trong claim `sub`. Không kiểm `sub` thì không có giới hạn nhánh nào."
+    - "Token sống vài phút, thừa đủ để đổi lấy credentials của role."
 ---
 
 ## Trả lời ngắn

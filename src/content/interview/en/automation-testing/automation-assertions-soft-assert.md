@@ -15,6 +15,10 @@ quiz:
     - "SoftAssert only works with the JVM -ea flag enabled"
   answer: 2
   why: "SoftAssert only collects failures. You must call assertAll() at the end to throw the combined error; forget it and the test is always green. AssertJ SoftAssertions.assertSoftly calls it for you, so it is safer."
+  wrong:
+    - "`SoftAssert` collects failures the same way sequentially or in parallel. They are thrown only when `assertAll()` runs."
+    - "Headless is a browser mode; TestNG knows nothing about it and skips no asserts."
+    - "The `-ea` flag only enables Java's `assert` keyword. `SoftAssert` is an ordinary TestNG class and does not depend on it."
 ---
 
 ## Short answer

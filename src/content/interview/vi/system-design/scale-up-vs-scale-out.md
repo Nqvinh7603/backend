@@ -16,6 +16,10 @@ quiz:
     - "Shard database trước rồi mới thêm instance app"
   answer: 0
   why: "Scale out cần mọi instance xử lý được mọi request, nên state phải ra khỏi RAM của từng máy. Nâng RAM là scale up; load balancer không đồng bộ session giữa các máy."
+  wrong:
+    - "Đó là scale up. Session vẫn nằm riêng từng máy, request sang instance khác là mất đăng nhập."
+    - "Load balancer chỉ chuyển request. Giỏi lắm nó ghim client vào một máy bằng sticky session, không chép session sang máy khác."
+    - "Shard DB giải quyết DB quá lớn, không liên quan tới session nằm trong RAM của app."
 ---
 
 ## Trả lời ngắn

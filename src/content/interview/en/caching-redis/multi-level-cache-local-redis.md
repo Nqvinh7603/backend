@@ -16,6 +16,10 @@ quiz:
     - "They raise an error because L1 and L2 no longer match"
   answer: 1
   why: "Each pod keeps its own L1 copy in heap and nothing syncs it. You must publish an event (Pub/Sub, Kafka) and keep the L1 TTL short, because Pub/Sub can lose messages."
+  wrong:
+    - "Caffeine is a cache inside each JVM's heap, with no network sync between pods."
+    - "The other five pods still have the entry in L1, so they reply from L1 and never ask Redis."
+    - "Nothing compares L1 with L2, so the pods quietly serve the old copy instead of raising an error."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`kubectl top pod`"
   answer: 0
   why: "`--previous` lấy log của container trước lần restart, nơi có stack trace. `kubectl describe` cho thêm exit code và lý do như OOMKilled."
+  wrong:
+    - "Lệnh này chỉ thêm IP và node của pod, không in log."
+    - "Pod mới vẫn crash vì cùng lý do, còn log của lần chết trước thì mất theo pod cũ."
+    - "Lệnh này chỉ hiện CPU và memory đang dùng, không cho biết vì sao container chết."
 ---
 
 ## Trả lời ngắn

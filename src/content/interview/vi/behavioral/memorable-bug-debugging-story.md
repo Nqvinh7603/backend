@@ -16,6 +16,10 @@ quiz:
     - "Bug đơn giản sửa trong 5 phút để cho thấy mình nhanh"
   answer: 2
   why: "Người phỏng vấn chấm cách suy luận: thu hẹp bằng dữ kiện, tìm nguyên nhân gốc, rồi chặn tái diễn, kèm số liệu. Độ ly kỳ hay tốc độ sửa không cho thấy điều đó."
+  wrong:
+    - "Kể từng dòng code làm người nghe lạc trong chi tiết, không thấy được bạn thu hẹp nguyên nhân thế nào."
+    - "Nhấn mạnh lỗi của người khác nghe như đổ lỗi, và sửa nhanh không cho thấy cách bạn suy luận."
+    - "Bug sửa trong 5 phút không có gì để điều tra, nên không cho thấy bạn debug bài khó thế nào."
 ---
 
 ## Trả lời ngắn

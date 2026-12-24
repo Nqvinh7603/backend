@@ -16,6 +16,10 @@ quiz:
     - "The 200 records are lost: offsets were committed when the listener returned, though the work was still queued"
   answer: 3
   why: "To Kafka, “processed” means the listener returned. It returned right after `submit`, the offset was committed, and the real work sat in the pool's memory and died with the pod; Kafka will not resend it."
+  wrong:
+    - "Kafka only looks at committed offsets. Those 200 records' offsets were committed, so Kafka treats them as done."
+    - "An `ExecutorService` queue lives in memory. When the pod is killed it is gone."
+    - "Heartbeats only say the consumer is alive; they carry nothing about which records were finished."
 ---
 
 ## Short answer

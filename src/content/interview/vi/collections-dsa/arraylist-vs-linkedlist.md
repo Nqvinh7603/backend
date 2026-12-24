@@ -16,6 +16,10 @@ quiz:
     - "`LinkedList` chèn O(log n) nhờ đi từ đầu gần vị trí cần chèn hơn"
   answer: 2
   why: "Chèn O(1) của `LinkedList` chỉ đúng khi đã đứng sẵn ở node; tìm tới index vẫn O(n). `ArrayList` dời bằng `System.arraycopy`, thân thiện cache nên thực tế thường nhanh hơn."
+  wrong:
+    - "Chèn chỉ O(1) khi đã đứng sẵn ở node. `add(500_000, x)` phải đi qua nửa triệu node trước đã."
+    - "Ghi đè một ô là `set`. `add` vào giữa phải dời nửa triệu phần tử phía sau sang phải."
+    - "Đi từ đầu gần hơn chỉ giảm tối đa một nửa số bước, vẫn là O(n). List nối không nhảy cóc được."
 ---
 
 ## Trả lời ngắn

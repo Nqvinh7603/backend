@@ -17,6 +17,10 @@ quiz:
     - "Add a Redis cache to take read load off the DB"
   answer: 1
   why: "When deploys cause the outages, more servers do not help, since every instance runs the bad build. Canaries catch a bad build on a few percent of traffic, and fast rollback shortens each incident."
+  wrong:
+    - "Every server runs the same bad build, so twice the machines fail the same way."
+    - "A bigger DB machine helps when the DB is overloaded; here the downtime comes from bad deploys."
+    - "A cache cuts read load; it does not stop a bad build from reaching production."
 ---
 
 ## Short answer

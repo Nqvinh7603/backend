@@ -16,6 +16,10 @@ quiz:
     - "Modularize by business area with clear dependency direction in one monolith"
   answer: 3
   why: "Module boundaries and dependency direction are cheap now but hard to fix later, so do them first. Microservices, tactical DDD or interfaces everywhere are big costs you can add when needed."
+  wrong:
+    - "Microservices add heavy deploy and operations cost before you even know what needs to scale."
+    - "CRUD has almost no rules for aggregates or domain events to protect, so they only add layers and code."
+    - "Single-implementation interfaces and repeated mapping are a real cost for a swap that rarely happens."
 ---
 
 ## Short answer

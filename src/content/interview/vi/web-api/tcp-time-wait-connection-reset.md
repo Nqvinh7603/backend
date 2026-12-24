@@ -16,6 +16,10 @@ quiz:
     - "Tái sử dụng connection bằng pool hoặc keep-alive"
   answer: 3
   why: "Mỗi connection đóng chủ động để lại một TIME_WAIT giữ ephemeral port 60 giây, nên mở-đóng liên tục làm cạn port. Tái sử dụng connection chữa tận gốc; `tcp_tw_recycle` đã bị gỡ khỏi Linux."
+  wrong:
+    - "`tcp_tw_recycle` đã bị gỡ khỏi Linux, và khi còn thì làm rớt kết nối của client đứng sau NAT."
+    - "Trên Linux, TIME_WAIT cố định 60 giây trong kernel, không có tham số nào để hạ xuống."
+    - "Lỗi nằm ở phía gọi: nó hết ephemeral port. Số thread của service đích không liên quan."
 ---
 
 ## Trả lời ngắn

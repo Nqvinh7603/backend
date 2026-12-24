@@ -17,6 +17,10 @@ quiz:
     - "No CI: build on developer laptops and copy the jar to the server"
   answer: 1
   why: "CI that lives where the code lives is the least work: GitLab CI is already there and self-hosted runners keep code inside. Jenkins can run internally too, but it adds another system to operate."
+  wrong:
+    - "GitHub-hosted runners run in GitHub's cloud, so code would leave the private network; the code is not on GitHub either."
+    - "A self-hosted GitLab Runner also runs inside the network; Jenkins only adds another system to maintain."
+    - "Without CI no tests run automatically, and each build depends on one developer's laptop."
 ---
 
 ## Short answer

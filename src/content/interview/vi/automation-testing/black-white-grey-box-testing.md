@@ -15,6 +15,10 @@ quiz:
     - "Grey box: test từ ngoài nhưng biết một phần bên trong"
   answer: 3
   why: "Grey box kết hợp: thao tác như người dùng nhưng dùng hiểu biết về bên trong (DB, API, log) để chọn ca test và kiểm kết quả. White box là dựa vào cấu trúc code, như độ phủ nhánh."
+  wrong:
+    - "Black box chỉ nhìn input và output từ bên ngoài. Mở database và log là đã dùng hiểu biết về bên trong."
+    - "Tester ở đây không đọc code. White box là thiết kế test từ cấu trúc code, như phủ từng nhánh."
+    - "Unit test kiểm một hàm hay class riêng lẻ trong code, không đi qua giao diện và database thật."
 ---
 
 ## Trả lời ngắn

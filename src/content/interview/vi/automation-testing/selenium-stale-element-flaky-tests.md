@@ -16,6 +16,10 @@ quiz:
     - "Implicit wait quá ngắn"
   answer: 2
   why: "WebElement là tham chiếu tới một nút DOM cụ thể. Bấm Lọc làm frontend vẽ lại bảng, nút cũ bị bỏ dù trông giống hệt. Phải tìm lại phần tử sau khi bảng vẽ xong."
+  wrong:
+    - "Locator sai thì đã ném `NoSuchElementException` ngay lúc tìm. Ở đây phần tử từng được tìm thấy."
+    - "Trình duyệt bị đóng thì lỗi là `NoSuchSessionException` hoặc `NoSuchWindowException`, không phải stale element."
+    - "Implicit wait chỉ áp dụng lúc `findElement`. Nó không làm một tham chiếu đã lưu sống lại."
 ---
 
 ## Trả lời ngắn

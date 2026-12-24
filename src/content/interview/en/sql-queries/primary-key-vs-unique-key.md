@@ -16,6 +16,10 @@ quiz:
     - "Both rows insert, because NULL is not equal to NULL"
   answer: 3
   why: "A unique key allows many NULLs because NULLs do not compare equal; PostgreSQL 15+ adds `NULLS NOT DISTINCT` to block that. Only a primary key forces `NOT NULL`."
+  wrong:
+    - "By default a unique constraint treats NULLs as distinct. Reporting a duplicate takes `NULLS NOT DISTINCT`."
+    - "Only `PRIMARY KEY` implies `NOT NULL`. A `UNIQUE` column still accepts NULL."
+    - "An INSERT either inserts or errors; it skips no row unless you write `ON CONFLICT DO NOTHING`."
 ---
 
 ## Short answer

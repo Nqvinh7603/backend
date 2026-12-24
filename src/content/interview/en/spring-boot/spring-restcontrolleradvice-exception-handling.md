@@ -16,6 +16,10 @@ quiz:
     - "Both handlers run, one after the other"
   answer: 2
   why: "Spring picks the handler whose exception type is closest in the inheritance tree, not by declaration order. Each exception is handled by exactly one handler."
+  wrong:
+    - "Declaration order in the file is not considered. Spring compares how close the thrown exception is to each handler's type."
+    - "The general handler is only the fallback when no more specific handler matches."
+    - "Each exception is handled by exactly one handler, which produces one response."
 ---
 
 ## Short answer

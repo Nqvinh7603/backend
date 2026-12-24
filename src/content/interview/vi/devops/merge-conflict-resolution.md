@@ -17,6 +17,10 @@ quiz:
     - "Build và chạy test, rồi mới `git add` và hoàn tất merge"
   answer: 3
   why: "Hết marker chỉ nghĩa là Git hết thắc mắc, chưa chắc logic đúng: hai thay đổi có thể đè lên nhau. Build và test ở máy trước, rồi mới `git add` và commit hay `rebase --continue`."
+  wrong:
+    - "Merge còn chưa xong và chưa kiểm; force push còn có thể ghi đè commit của người khác."
+    - "Accept theirs vứt hết thay đổi phía mình ở các file đó mà không đọc."
+    - "Hết marker chưa chắc code còn build được. Kiểm ở máy mất vài phút, đợi CI báo thì chậm và làm đỏ nhánh."
 ---
 
 ## Trả lời ngắn

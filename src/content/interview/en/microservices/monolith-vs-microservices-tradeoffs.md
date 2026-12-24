@@ -16,6 +16,10 @@ quiz:
     - "Keep a modular monolith; split for many teams or different scaling"
   answer: 3
   why: "Microservices trade code complexity for distributed complexity; the reasons to split are organizational (teams needing independent deploys) or different scaling needs. Splitting by layer or sharing a DB just builds a distributed monolith."
+  wrong:
+    - "Splitting early pays the distributed-systems cost before boundaries are clear. A well-modularised monolith splits later without much pain."
+    - "Splitting by layer means every feature changes all services together. Boundaries should follow the business."
+    - "A shared DB keeps the services coupled through the schema, with no independent deploys: a distributed monolith."
 ---
 
 ## Short answer

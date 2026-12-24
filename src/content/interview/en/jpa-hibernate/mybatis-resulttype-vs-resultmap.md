@@ -16,6 +16,10 @@ quiz:
     - "Two nested `resultType`s via `<include>`"
   answer: 1
   why: "`resultType` only maps flat rows by column name and cannot build a collection. A `resultMap` with `<collection>` builds the list, and `<id>` tells MyBatis which rows belong to the same `Order`."
+  wrong:
+    - "`resultType` maps each row to its own object by column name; it does not fold several rows into one `Order`."
+    - "That setting only maps names like `order_id` to `orderId`; the result is still flat, with no list."
+    - "`<include>` reuses SQL fragments declared with `<sql>`; it cannot nest result types inside each other."
 ---
 
 ## Short answer

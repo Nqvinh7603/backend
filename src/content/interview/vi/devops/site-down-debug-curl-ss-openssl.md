@@ -9,7 +9,7 @@ tags: [networking, troubleshooting, linux, nginx, incident]
 posts: [go-loi-mang-dig-curl-ss-openssl]
 related: [dns-resolution-debug-dig-hosts-ttl, tls-certificate-errors-chain-expiry, linux-server-troubleshooting-disk-cpu-port, aws-ec2-cannot-reach-rds-debug]
 quiz:
-  question: "`curl -v https://shop.example.com` dừng lâu ở `Trying 1.2.3.4:443...` rồi timeout. Trên server, `ss -ltnp` thấy Nginx nghe `0.0.0.0:443`. Nghi ngờ tiếp theo?"
+  question: "`curl -v https://shop.example.com` dừng lâu ở `Trying 1.2.3.4:443...` (đúng IP server) rồi timeout. Trên server, `ss -ltnp` thấy Nginx nghe `0.0.0.0:443`. Nghi ngờ tiếp theo?"
   options:
     - "Chứng chỉ TLS đã hết hạn"
     - "App Spring Boot sau Nginx bị treo"
@@ -17,6 +17,10 @@ quiz:
     - "Bản ghi DNS trỏ sai tên miền"
   answer: 2
   why: "Timeout ở bước kết nối TCP: gói tin bị chặn trên đường, chưa tới Nginx dù Nginx đang nghe. Lỗi TLS hay app treo chỉ xảy ra sau khi kết nối thành công; DNS sai thì đã không ra IP đúng."
+  wrong:
+    - "Chứng chỉ chỉ được kiểm ở bước TLS, sau khi TCP đã nối. Ở đây kết nối còn chưa mở được."
+    - "App treo thì TCP tới Nginx vẫn nối được và Nginx trả 502 hoặc 504, không kẹt ở `Trying`."
+    - "DNS đã phân giải xong ra `1.2.3.4`. curl kẹt ở bước kết nối TCP, là bước sau DNS."
 ---
 
 ## Trả lời ngắn

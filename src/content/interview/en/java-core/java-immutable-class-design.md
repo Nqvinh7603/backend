@@ -16,6 +16,10 @@ quiz:
     - "Yes: records are only shallowly immutable; copy with `List.copyOf`"
   answer: 3
   why: "A record only makes the field `final`; it still points at the caller's list. Copy defensively with `List.copyOf` in the compact constructor to be truly immutable."
+  wrong:
+    - "`final` only locks the field's reference; the list it points to can still change."
+    - "The generated canonical constructor just assigns the reference to the field; it copies nothing."
+    - "A record component can be of any type; the compiler neither knows nor checks whether a list is mutable."
 ---
 
 ## Short answer

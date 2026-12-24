@@ -16,6 +16,10 @@ quiz:
     - "In parallel: only the bucket head node is locked, or CAS if empty"
   answer: 3
   why: "Since Java 8 a write locks only the bucket's head node (or CASes into an empty bucket), so different buckets do not block each other. Fixed segments were the Java 7 design and are gone."
+  wrong:
+    - "Locking the whole map is how `Hashtable` or `synchronizedMap` work. `ConcurrentHashMap` locks only the bucket being written."
+    - "Segments are the Java 7 design, dropped in Java 8. Locking is now per bucket."
+    - "The count is updated with CAS; no shared lock makes a `put` wait."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "`true` và `false`, vì `Integer.valueOf` chỉ cache -128..127"
   answer: 3
   why: "Autoboxing gọi `Integer.valueOf`, trả object dùng chung trong khoảng -128..127 (flyweight). 128 nằm ngoài nên là hai object mới; so giá trị thì dùng `equals`."
+  wrong:
+    - "Autoboxing chỉ dùng chung object trong khoảng -128..127; 128 nằm ngoài nên `c` và `d` là hai object riêng."
+    - "`a` và `b` cùng trỏ tới một object trong cache của `Integer.valueOf`, nên `a == b` là `true`."
+    - "Ngược lại: cache giữ các số nhỏ từ -128 tới 127, còn 128 thì tạo object mới mỗi lần."
 ---
 
 ## Trả lời ngắn

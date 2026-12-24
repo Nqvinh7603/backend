@@ -16,6 +16,10 @@ quiz:
     - "Một request HTTP xin `Upgrade`, server trả `101 Switching Protocols`, rồi dùng tiếp TCP đó"
   answer: 3
   why: "WebSocket bắt đầu bằng handshake HTTP với `Upgrade`; sau `101`, chính kết nối TCP đó thành kênh hai chiều sống lâu. Không có kết nối mới hay UDP nào cả."
+  wrong:
+    - "WebSocket chạy trên TCP, và dùng chính kết nối TCP của request HTTP xin nâng cấp."
+    - "Server trả `101` chứ không phải `200`, và TCP không bị đóng: chính nó thành kênh WebSocket."
+    - "Polling là kỹ thuật khác, mỗi lần hỏi là một request mới. WebSocket là một kết nối duy nhất giữ mở hai chiều."
 ---
 
 ## Trả lời ngắn

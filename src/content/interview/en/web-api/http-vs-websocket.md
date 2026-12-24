@@ -16,6 +16,10 @@ quiz:
     - "An HTTP request asks to `Upgrade`, the server answers `101 Switching Protocols`, and that TCP is reused"
   answer: 3
   why: "WebSocket starts with an HTTP handshake carrying `Upgrade`; after `101`, that same TCP connection becomes a long-lived two-way channel. There is no new connection and no UDP."
+  wrong:
+    - "WebSocket runs over TCP, on the very TCP connection of the HTTP upgrade request."
+    - "The server answers `101`, not `200`, and TCP is not closed: it becomes the WebSocket channel."
+    - "Polling is a different technique where each ask is a new request. WebSocket is one connection kept open both ways."
 ---
 
 ## Short answer

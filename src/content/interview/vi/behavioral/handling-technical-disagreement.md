@@ -16,6 +16,10 @@ quiz:
     - "Im lặng đồng ý ngay từ đầu để tránh xung đột"
   answer: 0
   why: "Phản đối rõ trước khi chốt, đã chốt thì làm hết sức, chỉ mở lại khi có dữ liệu mới. Im lặng từ đầu bỏ mất phần disagree; cãi tiếp sau khi chốt bỏ mất phần commit."
+  wrong:
+    - "Giữ phương án riêng là chưa commit: công sức bị chia đôi và team không biết bạn đang làm gì."
+    - "Đã chốt mà vẫn cãi lại ở từng PR là có disagree nhưng thiếu commit, và làm chậm cả team."
+    - "Im lặng từ đầu là bỏ mất phần disagree: team không được nghe rủi ro mà bạn thấy trước khi chốt."
 ---
 
 ## Trả lời ngắn

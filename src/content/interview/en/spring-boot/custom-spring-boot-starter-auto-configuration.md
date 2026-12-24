@@ -16,6 +16,10 @@ quiz:
     - "Nothing: Spring overrides same-named beans in load order"
   answer: 0
   why: "Auto-config runs after the application's beans; `@ConditionalOnMissingBean` makes the default back off when the service has its own. `@Primary` does the opposite and forces the starter's bean."
+  wrong:
+    - "`@Primary` makes the starter's bean win when both exist, forcing the default on the service, the opposite of the goal."
+    - "A starter is a separate jar loaded via `AutoConfiguration.imports`, not component scan. Scanning would not make the service's bean win."
+    - "Spring Boot disables bean overriding by default: two same-named beans fail startup, and different names leave two beans of one type."
 ---
 
 ## Short answer

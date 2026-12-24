@@ -16,6 +16,10 @@ quiz:
     - "`404 Not Found` vì request không khớp mapping"
   answer: 0
   why: "`@RequestParam` mặc định `required = true`, thiếu là 400. Muốn tuỳ chọn thì dùng `required = false`, `defaultValue` hoặc `Optional`."
+  wrong:
+    - "Chỉ nhận `null` khi khai báo `required = false`. Mặc định thiếu tham số là Spring báo lỗi trước khi vào method."
+    - "Chuỗi rỗng là khi client gửi `status=` không có giá trị. Ở đây tham số vắng hẳn, nên method không được gọi."
+    - "Path và HTTP method vẫn khớp mapping nên không phải `404`. Thiếu tham số bắt buộc là lỗi của request: `400`."
 ---
 
 ## Trả lời ngắn

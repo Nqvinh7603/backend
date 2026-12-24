@@ -16,6 +16,10 @@ quiz:
     - "No, since `state` binds the code to the session"
   answer: 2
   why: "The IdP only exchanges the code when `SHA256(code_verifier)` matches the `code_challenge`; the verifier stays on the client and never goes through the redirect. Knowing the challenge does not reveal the verifier, and `state` is for CSRF on the callback."
+  wrong:
+    - "With PKCE, `/token` also requires the `code_verifier`. A code alone is rejected."
+    - "The challenge is a SHA-256 hash of the verifier and cannot be reversed, and `/token` asks for the verifier itself."
+    - "Right conclusion, wrong reason: `state` only lets the client stop CSRF on the callback; the IdP does not check it at the code exchange."
 ---
 
 ## Short answer

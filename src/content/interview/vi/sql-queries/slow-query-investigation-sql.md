@@ -16,6 +16,10 @@ quiz:
     - "Chạy `VACUUM FULL` cho mọi bảng mà API đó đọc"
   answer: 1
   why: "Trace trước để biết chậm ở DB, chờ pool hay code; sau đó mới kiểm N+1 và đọc `EXPLAIN (ANALYZE, BUFFERS)`. Thêm index hay tăng pool khi chưa biết nguyên nhân là đoán mò, có thể làm tệ hơn."
+  wrong:
+    - "Đây là đoán mò khi chưa biết thời gian có nằm ở DB không. Index thừa còn làm mọi lệnh ghi chậm thêm."
+    - "Nếu gốc là query chậm hay code giữ connection lâu, pool to hơn chỉ dồn thêm tải vào DB."
+    - "`VACUUM FULL` khoá hẳn bảng, chặn cả đọc lẫn ghi, nên API còn đứng luôn. Và chưa có gì cho thấy bảng bị phình."
 ---
 
 ## Trả lời ngắn

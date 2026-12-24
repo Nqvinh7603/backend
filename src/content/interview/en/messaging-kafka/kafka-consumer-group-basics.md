@@ -16,6 +16,10 @@ quiz:
     - "Kafka creates 2 extra partitions to match the consumer count"
   answer: 1
   why: "Within a group each partition goes to only one consumer, so useful consumers max out at the partition count. One message reaching many places is what happens across different groups."
+  wrong:
+    - "A partition cannot be split. Each one is assigned whole to exactly one consumer in the group."
+    - "That is what 8 different groups would do. With the same `group.id`, each message reaches one consumer."
+    - "Kafka never changes the partition count to match consumers. Adding partitions is a manual step."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Take a thread dump and find the thread with `nid` 12345 to see its stack"
   answer: 3
   why: "A thread dump lists the OS TID as `nid`: decimal on JDK 21+ (`nid=12345`), hex on JDK 17 and older (`nid=0x3039`); take a few dumps apart to spot a hot loop. Restarting first throws away the evidence."
+  wrong:
+    - "A restart wipes the hot thread's stack, which is the evidence; take thread dumps first, then restart."
+    - "Nothing shows GC is the culprit yet; see what the hot thread is running before changing any setting."
+    - "Global `DEBUG` logging adds load without showing the spinning line of code; the thread's stack shows it at once."
 ---
 
 ## Short answer

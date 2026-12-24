@@ -16,6 +16,10 @@ quiz:
     - "Không ai cả, model tự bịa kết quả thời tiết từ dữ liệu huấn luyện"
   answer: 1
   why: "Model chỉ đề xuất tên tool và tham số; ứng dụng quyết định có chạy không, chạy, rồi gửi kết quả lại. Vì vậy quyền, kiểm tham số và audit phải nằm trong code tool."
+  wrong:
+    - "Model chỉ sinh ra văn bản: tên tool và tham số. Nó không có kết nối mạng để tự gọi API."
+    - "Với function do bạn định nghĩa, provider chỉ chuyển đề xuất của model về; nó không biết endpoint hay credential của API đó."
+    - "Trả `tool_calls` nghĩa là model đang xin dữ liệu thật thay vì tự đoán; nó chờ ứng dụng gửi kết quả rồi mới trả lời."
 ---
 
 ## Trả lời ngắn

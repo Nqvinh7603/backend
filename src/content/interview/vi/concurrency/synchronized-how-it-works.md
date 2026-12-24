@@ -16,6 +16,10 @@ quiz:
     - "Có, nhưng chỉ khi hai thread chạy trên cùng một core"
   answer: 0
   why: "Method instance khoá `this`, method static khoá object `Class`; hai monitor khác nhau nên không chặn nhau. Đây cũng là bẫy khi cả hai cùng sửa một field static."
+  wrong:
+    - "Lock gắn với object chứ không gắn với class: hai instance khác nhau còn không chặn nhau ở `a()`."
+    - "Giữa method static và method instance không có thứ tự chờ nào. Chặn hay không chỉ tuỳ có chung monitor không."
+    - "Lock là chuyện thread nào đang giữ monitor, không liên quan thread chạy trên core nào."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Write one freestyle job for all 30 repos"
   answer: 1
   why: "A shared library is a common Groovy repo; each Jenkinsfile just calls functions. Fix it once, and pin a tag so one change doesn't break all 30 repos at the same moment."
+  wrong:
+    - "That is still 30 copies. Every change depends on each person updating their own repo."
+    - "Reorganising all the code just to share a pipeline is overkill. A shared library does it and the repos stay as they are."
+    - "A freestyle job is configured in the UI, not versioned with the code, and loses each repo's per-branch pipeline."
 ---
 
 ## Short answer

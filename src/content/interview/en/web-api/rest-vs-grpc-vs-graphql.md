@@ -17,6 +17,10 @@ quiz:
     - "The server always returns every field, even ones the client did not select"
   answer: 0
   why: "Nested resolvers easily hit the DB once per item (N+1), so batch with DataLoader. GraphQL lets clients pick fields in one round trip, so those two options state the opposite."
+  wrong:
+    - "The opposite: one GraphQL query fetches many fields and resources in a single round trip."
+    - "Binary Protobuf belongs to gRPC. GraphQL normally returns JSON over HTTP, which browsers read fine."
+    - "GraphQL returns only the fields the client selects. Over-fetching is the REST problem GraphQL was made to solve."
 ---
 
 ## Short answer

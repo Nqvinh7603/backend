@@ -16,6 +16,10 @@ quiz:
     - "Xác định danh tính theo IP nguồn của pod"
   answer: 1
   why: "API key là bí mật gửi kèm mỗi request, lộ ở log hay proxy là bị dùng lại; mTLS chứng minh bằng private key không bao giờ gửi đi. Đổi lại cần PKI để cấp và xoay certificate; danh tính theo workload, không theo IP."
+  wrong:
+    - "HTTPS đã mã hoá đường truyền rồi, nên API key qua HTTPS cũng có. Đây không phải điểm khác biệt."
+    - "Ngược lại: mTLS cần CA nội bộ để cấp và xoay certificate, đó chính là cái giá của nó."
+    - "Danh tính nằm trong certificate của workload. IP của pod đổi sau mỗi lần restart nên không dùng làm danh tính được."
 ---
 
 ## Trả lời ngắn

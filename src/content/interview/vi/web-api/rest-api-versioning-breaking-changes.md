@@ -17,6 +17,10 @@ quiz:
     - "Thêm query param tuỳ chọn `sort`, mặc định giữ thứ tự cũ"
   answer: 2
   why: "Đổi tên hay xoá field làm client đang đọc `total` hỏng. Thêm field, endpoint, hay tham số tuỳ chọn có mặc định cũ là tương thích ngược, vì client bỏ qua thứ nó không biết."
+  wrong:
+    - "Client cũ bỏ qua field nó không biết, nên thêm field tuỳ chọn không làm gì hỏng."
+    - "Client cũ không gọi endpoint mới, các endpoint đang dùng vẫn y nguyên."
+    - "Client không gửi `sort` vẫn nhận đúng thứ tự cũ, nên hành vi với nó không đổi."
 ---
 
 ## Trả lời ngắn

@@ -17,6 +17,10 @@ quiz:
     - "Add more workers so other jobs make up for it"
   answer: 0
   why: "A lease gives at-least-once: if the worker dies, the job is picked up again after expiry. Deleting on take is at-most-once, so a dead worker loses the job. Because it may rerun, the job must be idempotent."
+  wrong:
+    - "Deleting on pickup is at-most-once: if the worker dies after the delete, the job is gone for good."
+    - "`@Scheduled` only decides when to scan. The job left in `RUNNING` by the dead worker stays stuck; no instance picks it up."
+    - "More workers run other jobs faster; the one stuck in `RUNNING` is still never touched."
 ---
 
 ## Short answer

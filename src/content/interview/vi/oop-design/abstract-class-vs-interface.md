@@ -16,6 +16,10 @@ quiz:
     - "Compile được, nhưng gọi `c.hi()` lỗi lúc chạy vì JVM không biết chọn cái nào"
   answer: 0
   why: "Hai default method trùng nhau là xung đột lúc compile: `C` phải override và tự chọn bằng `A.super.hi()`. Java không chọn theo thứ tự khai báo trong `implements`."
+  wrong:
+    - "Thứ tự trong `implements` không quyết định gì; compiler thấy hai default trùng nhau là báo lỗi."
+    - "Interface sau không override interface trước: `A` và `B` ngang hàng nên compiler từ chối."
+    - "Xung đột bị bắt ngay lúc compile, nên code này không bao giờ tới được lúc chạy."
 ---
 
 ## Trả lời ngắn

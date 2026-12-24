@@ -15,6 +15,10 @@ quiz:
     - "Đúng 4 GB vì JVM giữ hết RAM lúc khởi động"
   answer: 2
   why: "Không có `-Xmx` thì heap tối đa mặc định là 1/4 RAM JVM thấy (trong container là memory limit). Heap không lớn quá mức này; cần hơn thì báo `OutOfMemoryError`."
+  wrong:
+    - "Heap luôn có trần, kể cả khi không đặt `-Xmx`; chạm trần là `OutOfMemoryError` chứ không ăn hết RAM."
+    - "Trần mặc định tính theo RAM mà JVM thấy, nên máy khác nhau thì trần khác nhau."
+    - "JVM không giữ hết RAM lúc khởi động; heap bắt đầu nhỏ, lớn dần và chỉ tới trần 1/4 RAM."
 ---
 
 ## Trả lời ngắn

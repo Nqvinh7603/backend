@@ -16,6 +16,10 @@ quiz:
     - "`true` and `false`"
   answer: 1
   why: "`==` compares identity: `a` is the pooled literal, `b` is a new heap object. `String.equals` compares content, so it is `true`."
+  wrong:
+    - "`new String(\"hi\")` always creates a new heap object, distinct from the pooled literal, so `a == b` is `false`."
+    - "`String` overrides `equals` to compare content, and both hold `hi`, so `equals` gives `true`."
+    - "It is the reverse: two different objects make `==` `false`, and equal content makes `equals` `true`."
 ---
 
 ## Short answer

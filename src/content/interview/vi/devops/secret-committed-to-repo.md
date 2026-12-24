@@ -17,6 +17,10 @@ quiz:
     - "Chuyển repo sang private"
   answer: 2
   why: "Ai đã clone, fork hay bot quét repo đều có thể đã giữ bản sao; xoá khỏi Git không thu hồi được. Đổi (rotate) mật khẩu trước, rồi mới dọn code và lịch sử."
+  wrong:
+    - "Mật khẩu vẫn nằm trong lịch sử commit, ai có repo cũng tìm ra bằng `git log -p`."
+    - "Nên làm, nhưng làm sau: nó không lấy lại được bản đã clone, fork hay bị bot quét trong 2 giờ qua."
+    - "Chỉ chặn người xem mới; ai đã chép mật khẩu trước đó vẫn đăng nhập DB được."
 ---
 
 ## Trả lời ngắn

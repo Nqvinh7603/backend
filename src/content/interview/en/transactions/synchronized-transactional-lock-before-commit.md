@@ -16,6 +16,10 @@ quiz:
     - "The second request always deadlocks and times out"
   answer: 0
   why: "The proxy opens the transaction, calls the method (lock taken here), the method returns and releases the lock, then the proxy commits. Request B gets in, reads a snapshot without A's commit and also sees 1. With several instances a JVM lock is useless anyway."
+  wrong:
+    - "`synchronized` only queues the method body. The commit happens outside the lock, so the next request gets in and still reads 1."
+    - "Spring has no such check. The code compiles and runs fine; the bug only shows under concurrent load."
+    - "There is no wait cycle: the monitor is released as soon as the method returns, and the second request simply proceeds."
 ---
 
 ## Short answer

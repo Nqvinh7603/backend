@@ -16,6 +16,10 @@ quiz:
     - "It stays only if the outer method catches the exception"
   answer: 2
   why: "`REQUIRES_NEW` suspends the outer transaction, opens a new one on another connection and commits when the method returns, so the outer rollback does not touch it. Savepoints are `NESTED`, and a `NESTED` inner part is lost if the outer rolls back."
+  wrong:
+    - "Sharing one transaction is the default `REQUIRED`. `REQUIRES_NEW` suspends the outer one and runs its own."
+    - "Savepoints are how `NESTED` works. And here the outer part rolls back; it does not commit."
+    - "The audit was committed as soon as `log()` returned. Whether the outer method catches the exception changes nothing."
 ---
 
 ## Short answer

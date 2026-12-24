@@ -16,6 +16,10 @@ quiz:
     - "Binary search in each run to find the smallest element"
   answer: 1
   why: "A heap of k items yields the smallest element in O(log k) and needs only a small buffer per run. Loading every run into RAM is impossible, which is the whole reason for sorting externally."
+  wrong:
+    - "The k runs together are still 100 GB and do not fit in 8 GB of RAM. That is why the sort is external."
+    - "A `HashMap` has no order, so it cannot tell you the next smallest value across the k runs."
+    - "A run is sorted, so its smallest element is at its head, no search needed. The job is picking the smallest of k heads."
 ---
 
 ## Short answer

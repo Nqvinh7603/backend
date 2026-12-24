@@ -16,6 +16,10 @@ quiz:
     - "Wrong, since the browser sends the cookie automatically, so CSRF still applies"
   answer: 3
   why: "CSRF depends on the browser sending credentials automatically, not on the API style. CORS does not stop a cookie-bearing request from reaching the server; only APIs using `Authorization: Bearer` attached by JS can disable CSRF."
+  wrong:
+    - "With a session cookie the browser attaches it even to requests another site triggers, REST-style API or not."
+    - "CORS only stops another site's JS from reading the response. A cross-site form POST still reaches the server with the cookie."
+    - "Another site can still post a JSON-shaped body as a `text/plain` form; a server that does not strictly check `Content-Type` accepts it."
 ---
 
 ## Short answer

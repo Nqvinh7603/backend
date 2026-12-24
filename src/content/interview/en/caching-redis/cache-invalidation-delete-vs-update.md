@@ -16,6 +16,10 @@ quiz:
     - "The DB stays locked longer while it waits for the cache write"
   answer: 1
   why: "Each `SET` is atomic, but the order between two writers is not guaranteed, so the cache can drift from the DB. Deleting the key is idempotent: any order gives the right result and the next read loads the new value."
+  wrong:
+    - "True, each `SET` is atomic, but that does not order the two requests. The `SET` of 120 can still land after the `SET` of 130."
+    - "A plain `SET` overwrites the old value. Redis only refuses when the command adds `NX`."
+    - "A `SET` to Redis takes about a millisecond. The real worry is the cache disagreeing with the DB, not lock time."
 ---
 
 ## Short answer

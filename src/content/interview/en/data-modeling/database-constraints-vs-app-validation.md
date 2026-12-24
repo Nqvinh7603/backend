@@ -16,6 +16,10 @@ quiz:
     - "Both can pass the check and insert duplicates; only a DB `UNIQUE` can stop it"
   answer: 3
   why: "Check-then-insert has a gap between checking and writing; both requests see no row. A default transaction does not serialize this; only a constraint blocks it atomically."
+  wrong:
+    - "Both requests check at the same moment, both see no such email, and then both insert."
+    - "`@Transactional` does not queue requests: each one gets its own transaction, running in parallel on its own connection."
+    - "A persistence context belongs to one transaction and tracks entities by id; it cannot see what the other request will insert."
 ---
 
 ## Short answer

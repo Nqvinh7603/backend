@@ -17,6 +17,10 @@ quiz:
     - "Move the library download into `CMD` so it runs at start"
   answer: 2
   why: "When an instruction changes, it and every instruction after it rerun, so what changes often (code) goes after the dependency step. Moving it to `CMD` re-downloads on every container start, which is worse."
+  wrong:
+    - "`ADD` caches the same way as `COPY`: a changed file invalidates it and every step after it."
+    - "With a single layer any change reruns everything, including the dependency download."
+    - "`CMD` runs on every container start, so libraries would download on each startup instead of once at build."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Revoke and rotate the key now, then check the access logs"
   answer: 3
   why: "A key that reached Git must be treated as leaked (clones, forks and caches keep it), so revoke it first and clean history later. Deleting the file or rewriting history does not invalidate the key."
+  wrong:
+    - "Worth doing, but later: the key still works, and clones and forks still hold it."
+    - "The key remains in the commit history, where anyone can find it with `git log -p`."
+    - "Whoever cloned or scanned the repo before still has the key, and the key still works."
 ---
 
 ## Short answer

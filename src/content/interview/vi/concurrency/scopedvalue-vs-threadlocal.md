@@ -16,6 +16,10 @@ quiz:
     - "Không biên dịch được: ScopedValue chỉ dùng trong virtual thread"
   answer: 2
   why: "ScopedValue chỉ có giá trị trong khối `where(...).run` và ở task con fork bằng StructuredTaskScope. Thread pool thường chưa được gán nên `get()` ném lỗi; không có chuyện sót giá trị như ThreadLocal."
+  wrong:
+    - "Binding chỉ được kế thừa ở task con fork trong `StructuredTaskScope`, không sang thread của pool thường."
+    - "Binding hết hiệu lực khi `run` kết thúc và chưa từng được gắn vào thread của pool, nên không có gì để sót."
+    - "ScopedValue dùng được trên cả platform thread. Chưa có binding là lỗi lúc chạy, không phải lỗi biên dịch."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Records that were committed but not yet processed are lost"
   answer: 3
   why: "Auto-commit commits whatever `poll()` returned without knowing if it was processed, so records still in the thread pool are lost. `auto.offset.reset` only applies when the group has no offset."
+  wrong:
+    - "Auto-commit runs on a timer inside `poll()`, not after processing. Here the offset is committed, so the records are not redelivered."
+    - "Auto-commit knows nothing about the thread pool. It commits whatever `poll()` has returned."
+    - "`auto.offset.reset` only applies when the group has no valid offset. Here one is committed, so the consumer resumes from it."
 ---
 
 ## Short answer

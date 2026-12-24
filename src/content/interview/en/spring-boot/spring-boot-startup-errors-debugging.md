@@ -16,6 +16,10 @@ quiz:
     - "The method is `private`, so Spring cannot call it through a proxy"
   answer: 0
   why: "`NoSuchMethodError` means the class loaded at runtime lacks a method the compiled code relies on, usually two versions of one library. Check the dependency tree; a missing bean fails differently."
+  wrong:
+    - "A missing bean fails startup with `NoSuchBeanDefinitionException`, not a `NoSuchMethodError` from a library."
+    - "A taken port stops the web server from starting, with a port-in-use message. It has nothing to do with any class's methods."
+    - "A proxy simply does not intercept `private` methods. `NoSuchMethodError` means the JVM cannot find the method in the loaded class."
 ---
 
 ## Short answer

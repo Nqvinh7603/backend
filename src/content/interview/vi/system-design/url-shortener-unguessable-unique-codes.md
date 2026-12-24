@@ -16,6 +16,10 @@ quiz:
     - "Base62 số đếm rồi đảo ngược chuỗi ký tự"
   answer: 0
   why: "Hoán vị là song ánh trên miền cố định nên số khác nhau luôn ra mã khác nhau, mà không có khoá thì không đoán được. Cắt ngắn hash có thể trùng, còn đảo chuỗi vẫn đoán được."
+  wrong:
+    - "Xác suất trùng nhỏ nhưng không bằng 0, và tăng nhanh theo số mã đã cấp (birthday paradox). Vẫn phải kiểm trùng."
+    - "Cắt hash còn 7 ký tự thì hai số đếm khác nhau có thể ra cùng một mã, nên mất tính không trùng."
+    - "Đảo chuỗi vẫn không trùng, nhưng ai nhìn vài mã liên tiếp là thấy quy luật và đoán được mã kế."
 ---
 
 ## Trả lời ngắn

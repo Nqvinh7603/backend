@@ -16,6 +16,10 @@ quiz:
     - "A JMH benchmark of the slowest method"
   answer: 2
   why: "Accumulating faults such as memory or connection leaks only show up over long runs, which is what a soak test is for. A stress test finds the breaking point by load level, not by time."
+  wrong:
+    - "A load test checks the SLO at expected load and is usually short; this service passes 30 minutes fine, so it sees nothing."
+    - "A stress test finds the breaking point by load level. This bug appears over time, at normal load."
+    - "JMH measures one method's speed in isolation; it cannot see heap or connections leaking over hours."
 ---
 
 ## Short answer

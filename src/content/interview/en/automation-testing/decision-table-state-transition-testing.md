@@ -15,6 +15,10 @@ quiz:
     - "Completing a shipping order"
   answer: 0
   why: "The happy path only follows valid transitions. State transition testing also tries forbidden transitions, where business holes hide, such as wrong refunds or shipping before payment."
+  wrong:
+    - "Creating an order is the first step of the happy path; every test goes through it, so it is hard to miss."
+    - "New to Paid is a legal transition right on the happy path, so it is already tested."
+    - "Shipping to Completed is the last step of the happy path, so it is already covered."
 ---
 
 ## Short answer

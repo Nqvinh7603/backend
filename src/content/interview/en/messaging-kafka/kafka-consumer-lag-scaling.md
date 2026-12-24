@@ -16,6 +16,10 @@ quiz:
     - "Raise `max.poll.records` so each poll pulls more"
   answer: 2
   why: "Consumers already equal partitions and lag is concentrated in one place, so more consumers or partitions cannot split one hot key's load. Diagnose the distribution first, then fix the key."
+  wrong:
+    - "There are already 12 consumers for 12 partitions. Twelve more would get no partition at all."
+    - "All records of one key still land in one partition. More partitions cannot split a hot key, and they change the key mapping."
+    - "Pulling more records per poll does not make processing faster, and it makes exceeding `max.poll.interval.ms` more likely."
 ---
 
 ## Short answer

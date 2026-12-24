@@ -16,6 +16,10 @@ quiz:
     - "It compiles, but calling `c.hi()` fails at runtime because the JVM cannot choose"
   answer: 0
   why: "Two clashing default methods are a compile-time conflict: `C` must override and choose with `A.super.hi()`. Java never picks by the order in `implements`."
+  wrong:
+    - "Order in `implements` decides nothing; the compiler reports the two clashing defaults as an error."
+    - "A later interface does not override an earlier one: `A` and `B` are equals, so the compiler rejects it."
+    - "The clash is caught at compile time, so this code never gets to run."
 ---
 
 ## Short answer

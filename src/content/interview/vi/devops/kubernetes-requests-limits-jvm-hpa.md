@@ -17,6 +17,10 @@ quiz:
     - "Heap 100% limit, vì phần ngoài heap không tính vào cgroup"
   answer: 0
   why: "JVM còn metaspace, thread stack, direct buffer ngoài heap, và tất cả đều tính vào memory limit; heap ~75% chừa chỗ cho chúng. `-Xmx2g` với limit 2 GiB gần như chắc chắn bị OOMKilled."
+  wrong:
+    - "Ngoài heap còn metaspace, thread stack, direct buffer. Cộng lại vượt 2 GiB là pod bị OOMKilled."
+    - "Không có limit thì một pod rò bộ nhớ có thể ăn hết RAM của node và kéo pod khác chết theo."
+    - "Cgroup đếm mọi bộ nhớ của process, cả phần ngoài heap. Heap 100% là không còn chỗ cho phần đó."
 ---
 
 ## Trả lời ngắn

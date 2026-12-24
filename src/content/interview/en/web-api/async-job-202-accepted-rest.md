@@ -17,6 +17,10 @@ quiz:
     - "Switch to `GET /exports/run` returning the file straight to the browser"
   answer: 2
   why: "`202` says the work was accepted but is not done, and `Location` points to the job status. `201` is only for a resource that already exists on return; holding the request open hits LB and proxy timeouts."
+  wrong:
+    - "`201` says the resource is already created, so the client would expect to download it. Accepted but unfinished work is `202`."
+    - "A request open for minutes gets cut by LB, proxy or client timeouts, and the client's retry starts yet another export."
+    - "It still holds a request for minutes, and adds a GET with side effects: prefetch or retries would run the export again."
 ---
 
 ## Short answer

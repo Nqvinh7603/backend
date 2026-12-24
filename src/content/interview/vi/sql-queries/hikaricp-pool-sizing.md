@@ -16,6 +16,10 @@ quiz:
     - "Khoảng 400, gấp đôi throughput để chịu đỉnh"
   answer: 1
   why: "Connection cần ≈ throughput × thời gian giữ = 200 × 0,02 giây = 4, cộng biên p99. Lấy số request/giây làm kích thước pool là nhầm: mỗi connection phục vụ nhiều request nối tiếp trong một giây."
+  wrong:
+    - "Mỗi connection chỉ bị giữ 20 ms nên phục vụ được khoảng 50 request nối tiếp mỗi giây, không phải một."
+    - "20 là thời gian giữ, chưa phải số connection. Phải nhân với throughput: 200 × 0,02 giây = 4."
+    - "Biên cho đỉnh cộng vào con số 4, không phải vào throughput. 400 connection gấp cả trăm lần nhu cầu và chỉ làm nặng DB."
 ---
 
 ## Trả lời ngắn

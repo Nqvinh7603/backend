@@ -16,6 +16,10 @@ quiz:
     - "The `Shipped` state object: it rejects the call or returns the next state"
   answer: 3
   why: "In State, each state knows its own behavior and transitions; the order just delegates. Letting the caller pick the implementation is Strategy, and a `switch` in the controller is scattered branching."
+  wrong:
+    - "Letting the caller pick the implementation is Strategy. In State, the current state decides the transition itself."
+    - "Spring has no mechanism that picks a bean from a column value; transition rules live in your own code."
+    - "A `switch` on `status` in the controller is exactly the scattered branching State exists to replace."
 ---
 
 ## Short answer

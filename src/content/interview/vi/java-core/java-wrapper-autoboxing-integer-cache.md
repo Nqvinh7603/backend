@@ -16,6 +16,10 @@ quiz:
     - "`false` và `true`"
   answer: 2
   why: "Autoboxing gọi `Integer.valueOf`, vốn cache -128..127, nên `a` và `b` là cùng object. 128 nằm ngoài cache nên ra hai object khác nhau; so giá trị wrapper phải dùng `equals`."
+  wrong:
+    - "128 nằm ngoài cache -128..127, nên `c` và `d` là hai object khác nhau và `c == d` là `false`."
+    - "127 nằm trong cache của `Integer.valueOf`, nên `a` và `b` là cùng một object và `a == b` là `true`."
+    - "Ngược lại: 127 nằm trong cache nên ra `true`, còn 128 ngoài cache nên ra `false`."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "DB tự gộp hai insert giống hệt nhau nên chỉ có một dòng"
   answer: 2
   why: "Check-then-insert có race condition: cả hai cùng đọc thấy trống. Unique constraint trong DB mới chặn chắc; distributed lock chỉ giảm contention, retry tới sau khi lock nhả vẫn chạy lại."
+  wrong:
+    - "Giữa `SELECT` và `INSERT` có khe hở: hai request cùng đọc thấy trống trước khi bên nào kịp ghi."
+    - "Lock có thể hết hạn khi bên giữ bị pause, lúc đó cả hai lại cùng insert. Unique constraint vẫn phải là chốt cuối."
+    - "DB không tự gộp dòng. Không có unique constraint thì hai `INSERT` giống hệt nhau cho ra hai dòng."
 ---
 
 ## Trả lời ngắn

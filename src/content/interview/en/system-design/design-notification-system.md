@@ -16,6 +16,10 @@ quiz:
     - "Just add consumers to the shared queue, no need to split"
   answer: 1
   why: "In one shared queue an OTP still waits for the backlog ahead of it, and provider quotas cap the workers, so more consumers do not clear it. A separate priority topic gives OTPs their own lane."
+  wrong:
+    - "Retries only fire after a failed send. The OTP is still waiting in the queue and has not been sent once."
+    - "A frequency cap would block or delay OTPs further, while an OTP has to go out at once."
+    - "A shared queue is still first in, first out: a new OTP sits behind 5 million messages, and the provider quota caps the drain rate."
 ---
 
 ## Short answer

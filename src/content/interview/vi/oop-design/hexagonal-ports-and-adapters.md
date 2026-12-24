@@ -16,6 +16,10 @@ quiz:
     - "Adapter ra, do Spring Data tự sinh ra"
   answer: 2
   why: "Port là interface do lõi định nghĩa; thứ lõi cần (lưu đơn) là port ra. Lớp JPA hiện thực nó là adapter ở rìa, nên phụ thuộc hướng vào trong."
+  wrong:
+    - "Interface là port, không phải adapter. Tầng JPA chỉ hiện thực nó, và lưu đơn là chiều ra, không phải chiều vào."
+    - "Port vào là thứ bên ngoài gọi vào lõi, như use case. Controller là adapter gọi port, không định nghĩa port."
+    - "Thứ Spring Data sinh ra là phần hiện thực, tức adapter. Interface mà use case dùng thuộc về lõi."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Mảng id trong cột JSON ở cả hai bảng để đọc hai chiều"
   answer: 0
   why: "N–N cần bảng trung gian để có FK, index và tránh trùng. Danh sách id trong một cột không có constraint, khó JOIN; cột kèm `UNIQUE` là cách làm quan hệ 1–1."
+  wrong:
+    - "Chuỗi id không có foreign key, không index được và khó JOIN; DB không chặn được id sai hay trùng."
+    - "Một cột `student_id` chỉ chứa được một sinh viên cho mỗi khoá; thêm `UNIQUE` thì thành quan hệ 1–1."
+    - "Lưu ở hai nơi thì hai bản dễ lệch nhau, và id trong JSON vẫn không có foreign key."
 ---
 
 ## Trả lời ngắn

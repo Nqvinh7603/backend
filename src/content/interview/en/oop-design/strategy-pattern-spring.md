@@ -16,6 +16,10 @@ quiz:
     - "Spring fails at startup because the bean has state"
   answer: 1
   why: "A strategy is a singleton bean shared by all requests, so a per-request field gets overwritten between them. One strategy per carrier does not mean one request at a time."
+  wrong:
+    - "One carrier still has many concurrent requests; two threads overwrite `currentOrder` and price the wrong order."
+    - "A strategy may have fields that never change after creation, like config or dependencies. The problem is a per-request field."
+    - "Spring does not inspect bean state, so the app starts normally. The bug only shows under concurrent requests."
 ---
 
 ## Short answer

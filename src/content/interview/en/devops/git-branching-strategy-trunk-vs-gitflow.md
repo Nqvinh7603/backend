@@ -17,6 +17,10 @@ quiz:
     - "Trunk-based: short branches merged into `main`, unfinished work behind flags"
   answer: 3
   why: "With only one live version, trunk-based fits: branches live hours to days, `main` is always deployable, unfinished work hides behind feature flags, and PR review still applies. Git Flow is only worth it when several released versions must be maintained."
+  wrong:
+    - "Git Flow exists to maintain several releases at once; with one live version, `develop` and `release/*` only slow deploys."
+    - "A branch that lives for weeks drifts far from `main`, merges with big conflicts and cannot ship many times a day."
+    - "Skipping PRs skips review and CI before `main`; conflicts remain, you just meet them at push time."
 ---
 
 ## Short answer

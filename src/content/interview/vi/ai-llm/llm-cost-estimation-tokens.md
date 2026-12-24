@@ -16,6 +16,10 @@ quiz:
     - "Tính một lời gọi cho mỗi câu hỏi, vì gọi tool không tốn thêm token nào"
   answer: 0
   why: "Mỗi vòng tool gửi lại toàn bộ context, và token ra thường đắt hơn token vào vài lần, nên phải tính theo tác vụ hoàn thành với token đo thật từ `usage`. Ước theo ký tự sai, nhất là với tiếng Việt."
+  wrong:
+    - "Chia 4 là ước lượng thô cho tiếng Anh, tiếng Việt tốn nhiều token hơn; nó còn bỏ sót system prompt, lịch sử và tool."
+    - "Thường là ngược lại: token ra đắt hơn token vào vài lần, nên bỏ nó là thiếu một khoản lớn."
+    - "Mỗi vòng gọi tool là thêm một lời gọi model, gửi lại toàn bộ context kèm kết quả tool."
 ---
 
 ## Trả lời ngắn

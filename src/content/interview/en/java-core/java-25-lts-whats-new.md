@@ -16,6 +16,10 @@ quiz:
     - "Turn on `--enable-preview`, since every new Java 25 feature is a preview"
   answer: 1
   why: "Going from 21 to 25 has no namespace rename and no big API removals. Most of the benefit is at runtime (no pinning, AOT cache, compact headers); what breaks is removed JVM flags and libraries using `sun.misc.Unsafe`."
+  wrong:
+    - "The `javax.*` to `jakarta.*` rename belongs to Jakarta EE 9 and Spring Boot 3, not to the JDK version."
+    - "`ExecutorService` is still in Java 25; existing thread pool code runs unchanged."
+    - "The main runtime gains are final features and need no `--enable-preview`."
 ---
 
 ## Short answer

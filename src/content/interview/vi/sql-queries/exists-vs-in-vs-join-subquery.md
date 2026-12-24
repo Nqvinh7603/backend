@@ -16,6 +16,10 @@ quiz:
     - "`EXISTS` là semi-join: không nhân dòng, khỏi phải thêm `DISTINCT`"
   answer: 3
   why: "Khách có 5 đơn sẽ ra 5 dòng với `JOIN`, phải thêm `DISTINCT`; semi-join chỉ hỏi có tồn tại hay không. Về tốc độ, optimizer hiện đại thường cho cùng plan, nên lý do chọn là ý nghĩa chứ không phải tin đồn nhanh hơn."
+  wrong:
+    - "`EXISTS` vẫn có thể chạy bằng hash semi-join, và optimizer thường cho hai cách cùng một plan."
+    - "`JOIN` dùng index trên `orders.customer_id` bình thường."
+    - "Optimizer thường biến `EXISTS` thành semi-join chứ không chạy lại từng dòng. Lý do chọn là ý nghĩa, không phải thời gian."
 ---
 
 ## Trả lời ngắn

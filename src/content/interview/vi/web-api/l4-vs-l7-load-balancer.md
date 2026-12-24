@@ -16,6 +16,10 @@ quiz:
     - "HTTP/2 giới hạn mỗi client chỉ gọi tới tối đa 3 server"
   answer: 1
   why: "L4 cân bằng theo connection, không thấy từng request; client gRPC giữ vài connection cũ nên mọi request vẫn tới pod cũ. Sửa bằng client-side LB, proxy L7 hoặc `MAX_CONNECTION_AGE`."
+  wrong:
+    - "L4 chỉ nhìn IP và port, không đọc header HTTP/2 hay gRPC, nên không biết gì về request hay cache."
+    - "gRPC chạy trên HTTP/2, tức trên TCP. Load balancer L4 chia TCP connection bình thường."
+    - "HTTP/2 không có giới hạn nào như vậy. Client chỉ đơn giản dùng tiếp các connection đã mở tới 3 pod cũ."
 ---
 
 ## Trả lời ngắn

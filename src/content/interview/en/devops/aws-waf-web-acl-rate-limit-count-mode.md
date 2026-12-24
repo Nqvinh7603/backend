@@ -15,6 +15,10 @@ quiz:
     - "Run it in Count mode, read logs and metrics, then switch to Block"
   answer: 3
   why: "Ready-made rules can still match valid requests, such as a form that contains HTML. Count only counts, so you see which requests would be blocked before you turn blocking on."
+  wrong:
+    - "Managed rules can still match valid requests, such as a form containing HTML. Blocking at once blocks real customers too."
+    - "A default action of Block rejects every request that matches no Allow rule, which is nearly the whole site at once."
+    - "WAF only filters HTTP at the ALB. Security groups are still needed to filter all other traffic by IP and port."
 ---
 
 ## Short answer

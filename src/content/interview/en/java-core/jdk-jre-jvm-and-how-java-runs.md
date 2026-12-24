@@ -16,6 +16,10 @@ quiz:
     - "Nothing, because a JAR is already compiled to machine code"
   answer: 0
   why: "Running bytecode needs the JVM plus the standard library, i.e. a JRE; `javac` is only needed at build time. A JAR holds bytecode, not machine code, so a JVM is still required."
+  wrong:
+    - "`javac` only compiles source at build time; the JAR is already bytecode and runs without it."
+    - "The JAR holds only the app's classes and dependencies; `java.lang` and `java.util` come from the runtime."
+    - "A JAR contains bytecode, not machine code; a JVM has to read and run it."
 ---
 
 ## Short answer

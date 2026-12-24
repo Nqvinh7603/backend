@@ -16,6 +16,10 @@ quiz:
     - "Records are `final`, immutable and lack the no-arg constructor Hibernate needs"
   answer: 3
   why: "A record is a `final` class with `final` fields and no no-arg constructor, which clashes with how Hibernate builds proxies and updates state. Records still fit DTOs and projections well."
+  wrong:
+    - "Records generate `equals`, `hashCode` and `toString` from all their components."
+    - "A record component can be of any type, `String` and `List` included."
+    - "Records have been final since Java 16, and Hibernate works fine with them for DTOs and projections."
 ---
 
 ## Short answer

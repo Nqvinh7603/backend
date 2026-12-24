@@ -22,6 +22,8 @@
 .try-option[data-state="wrong"] .try-letter { background: #991b1b; color: #fff; }
 .try-option[data-state="rest"] { background: transparent; color: var(--tile-ink-2); }
 .try-option[data-state="rest"] .try-letter { background: transparent; color: inherit; }
+/* Dòng "vì sao sai" dưới lựa chọn sai, hiện sau khi trả lời. */
+.try-reason { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; line-height: 19px; opacity: 0.85; }
 .try-foot { min-height: 132px; scroll-margin-bottom: 80px; margin-top: 16px; }
 .try-why { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .try-done { justify-content: space-between; gap: 24px; }

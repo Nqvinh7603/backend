@@ -16,6 +16,10 @@ quiz:
     - "`putIfAbsent` luôn tạo list; `computeIfAbsent` chỉ tạo khi thiếu key"
   answer: 3
   why: "Đối số của `putIfAbsent` được tính trước khi gọi nên list luôn bị tạo; `computeIfAbsent` chỉ gọi hàm khi thiếu key. Nó còn trả giá trị hiện tại, nên viết multimap được trong một dòng."
+  wrong:
+    - "Có khác: `new ArrayList<>()` trong `putIfAbsent` luôn chạy, và hai method trả về giá trị khác nhau khi thiếu key."
+    - "Ngược lại: khi thiếu key, `putIfAbsent` trả `null`, còn `computeIfAbsent` trả list vừa tạo."
+    - "Lambda của `computeIfAbsent` chỉ được gọi khi thiếu key; key đã có thì không tạo gì."
 ---
 
 ## Trả lời ngắn

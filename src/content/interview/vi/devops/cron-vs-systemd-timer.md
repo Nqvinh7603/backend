@@ -17,6 +17,10 @@ quiz:
     - "Đổi lịch cron thành mỗi phút để không bao giờ bị lỡ"
   answer: 0
   why: "cron bỏ qua lần đã lỡ. Timer có `Persistent=true` nhớ lần chạy cuối và chạy bù khi bật máy. `@reboot` chạy mọi lần khởi động, kể cả khi không lỡ gì."
+  wrong:
+    - "`@reboot` chỉ chạy đúng dòng lệnh gắn với nó, ở mọi lần khởi động kể cả khi không lỡ gì. Nó không chạy lại job khác."
+    - "cron không nhớ lần đã lỡ. Máy tắt đúng giờ chạy thì lần đó mất luôn."
+    - "Backup sẽ chạy 1.440 lần mỗi ngày và dễ chạy chồng lên nhau. Lúc máy tắt thì vẫn lỡ như cũ."
 ---
 
 ## Trả lời ngắn

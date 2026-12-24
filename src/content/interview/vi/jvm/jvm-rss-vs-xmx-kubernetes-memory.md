@@ -16,6 +16,10 @@ quiz:
     - "Ngoài heap còn metaspace, stack, direct buffer: RSS vượt limit"
   answer: 3
   why: "`-Xmx` chỉ giới hạn heap; phần ngoài heap đẩy RSS vượt limit và kernel giết process, nên không có log Java. Đặt heap 60–75% limit (`MaxRAMPercentage`) để chừa headroom."
+  wrong:
+    - "Heap đầy thì JVM ném `OutOfMemoryError` và có log; exit 137 là bị kernel giết bằng `SIGKILL`."
+    - "CPU bị throttle chỉ làm app chậm đi, không giết pod; `OOMKilled` là do bộ nhớ vượt limit."
+    - "Đầy disk thì pod bị evict với lý do khác, không phải `OOMKilled` với exit 137."
 ---
 
 ## Trả lời ngắn

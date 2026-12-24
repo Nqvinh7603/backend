@@ -16,6 +16,10 @@ quiz:
     - "PostgreSQL không cho dùng index với bảng nằm trong bất kỳ CTE nào"
   answer: 1
   why: "Materialize tính kết quả CTE một lần rồi lọc trên kết quả tạm, nên điều kiện không đẩy xuống index của `orders`. Bỏ `MATERIALIZED` và chỉ dùng một lần thì PostgreSQL 12+ inline CTE như subquery và dùng được index."
+  wrong:
+    - "CTE `MATERIALIZED` chỉ được tính đúng một lần, rồi câu ngoài đọc lại kết quả đó."
+    - "Kết quả chỉ là vùng tạm trong lúc chạy câu lệnh, không phải bảng thật và không có gì để `ANALYZE`."
+    - "Bên trong CTE vẫn dùng index bình thường. Vấn đề là điều kiện ở câu ngoài không được đẩy vào trong."
 ---
 
 ## Trả lời ngắn

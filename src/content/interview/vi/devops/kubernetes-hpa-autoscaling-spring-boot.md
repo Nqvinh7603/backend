@@ -17,6 +17,10 @@ quiz:
     - "4 pod, vì HPA chỉ scale khi CPU vượt 100%"
   answer: 2
   why: "HPA tính `ceil(số pod × hiện tại / mục tiêu)` = ceil(4 × 1,5) = 6. Không có quy tắc thêm một pod hay nhân đôi cố định, trừ khi bạn tự đặt `behavior`."
+  wrong:
+    - "HPA tính thẳng số pod cần theo tỉ lệ, không nhích từng pod một."
+    - "Không có luật nhân đôi: tỉ lệ 90/60 là 1,5 lần, nên 4 pod thành 6."
+    - "HPA so với mục tiêu 60%, không phải 100%. Đang 90% là đã vượt và phải scale."
 ---
 
 ## Trả lời ngắn

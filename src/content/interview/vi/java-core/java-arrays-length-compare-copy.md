@@ -16,6 +16,10 @@ quiz:
     - "Có: `clone()` copy nông, hàng trong `b` vẫn là hàng của `a`"
   answer: 3
   why: "Mảng 2D là mảng của mảng; `clone()` chỉ copy mảng ngoài, các hàng vẫn dùng chung. Muốn tách hẳn phải copy từng hàng, ví dụ `map(int[]::clone)`."
+  wrong:
+    - "`clone()` chỉ copy một tầng: mảng ngoài mới, còn các mảng con vẫn là của `a`."
+    - "Mọi mảng đều có `clone()`, và `int[][]` chỉ là mảng chứa các `int[]`."
+    - "Chỉ mảng ngoài là mới; phần tử của nó là tham chiếu tới chính các hàng của `a`."
 ---
 
 ## Trả lời ngắn

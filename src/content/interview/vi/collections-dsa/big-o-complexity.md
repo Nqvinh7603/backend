@@ -16,6 +16,10 @@ quiz:
     - "Vì là O(1) khấu hao: chi phí copy chia đều cho cả chuỗi"
   answer: 3
   why: "Mảng giãn theo cấp số nhân nên tổng chi phí copy cho n lần thêm là O(n), trung bình O(1) mỗi lần. Từng lần resize riêng lẻ vẫn là O(n)."
+  wrong:
+    - "Copy mảng n phần tử phải chép từng phần tử, tốn O(n), dù `System.arraycopy` chạy rất nhanh."
+    - "Big-O không mặc định là trường hợp tốt nhất. Ở đây lần resize vẫn được tính, rồi chia đều cho các lần thêm."
+    - "Việc copy chạy ngay trên thread gọi `add()`, trong chính lời gọi đó."
 ---
 
 ## Trả lời ngắn

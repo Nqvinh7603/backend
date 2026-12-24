@@ -16,6 +16,10 @@ quiz:
     - "Smoke test sau khi deploy lên production"
   answer: 1
   why: "Contract ghi lại field mà consumer dùng; provider chạy contract ngay trong PR của mình nên lỗi hiện trước khi merge, và chỉ rõ field nào. E2E bắt được muộn và chỉ thấy triệu chứng; mock tự viết của Checkout vẫn xanh."
+  wrong:
+    - "E2E đêm chạy sau khi đã merge, và chỉ thấy triệu chứng là giá trống chứ không chỉ ra field bị đổi tên."
+    - "Response giả do Checkout viết vẫn có `totalPrice`, nên test này vẫn xanh dù Order đã đổi."
+    - "Lúc đó thay đổi đã lên production và người dùng có thể đã gặp lỗi. Đây là lúc phát hiện muộn nhất."
 ---
 
 ## Trả lời ngắn

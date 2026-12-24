@@ -17,6 +17,10 @@ quiz:
     - "Raise the presigned URL expiry to 7 days"
   answer: 0
   why: "Each part uploads independently, so only the failed part is resent. Complete is called only when all parts are there, and a longer expiry does nothing for a part that already failed."
+  wrong:
+    - "A single PUT takes at most 5 GB, and the parts that already arrived do not need to be sent again."
+    - "Completing now would assemble an object that lacks the rest of the file, which is a broken file."
+    - "A longer URL expiry does not resend the part that failed. It only keeps a write link alive longer than needed."
 ---
 
 ## Short answer

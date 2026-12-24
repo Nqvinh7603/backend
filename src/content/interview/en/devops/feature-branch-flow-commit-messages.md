@@ -17,6 +17,10 @@ quiz:
     - "`feat: fix bug`"
   answer: 1
   why: "The `type(scope): description` form, with `fix` for a bug fix and a description of what changed. `feat` is for new features; mixing a fix, a refactor and formatting in one commit makes review and revert hard."
+  wrong:
+    - "It has no `type` and does not say what changed, so it does not follow `type(scope): description`."
+    - "It has no leading `type:` and packs three things into one commit, which is hard to review and to revert."
+    - "Right shape, wrong `type`: a bug fix uses `fix`, `feat` is for new features. The description does not say what was fixed either."
 ---
 
 ## Short answer

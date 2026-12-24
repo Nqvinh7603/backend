@@ -17,6 +17,10 @@ quiz:
     - "False sharing: hai field chung một cache line 64 byte"
   answer: 3
   why: "Hai biến khác nhau nhưng chung cache line, mỗi lần ghi làm line bị chuyền qua lại giữa các core. Không có race vì mỗi thread ghi biến riêng, và không có lock nào; sửa bằng padding, `@Contended` hoặc `LongAdder`."
+  wrong:
+    - "Mỗi thread chỉ ghi field của riêng mình nên không ai ghi đè ai. Kết quả vẫn đúng, chỉ chậm."
+    - "Giữ biến trong thanh ghi thì chỉ nhanh hơn. Thêm `volatile` còn làm mỗi lần ghi đắt hơn."
+    - "Code không có `synchronized` nào, mà ghi field thường thì không lấy monitor."
 ---
 
 ## Trả lời ngắn

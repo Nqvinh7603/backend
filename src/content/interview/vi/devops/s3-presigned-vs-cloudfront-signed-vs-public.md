@@ -16,6 +16,10 @@ quiz:
     - "Cho API Spring Boot đọc S3 và stream lại"
   answer: 2
   why: "Signed cookies cấp quyền cho nhiều file bằng một lần ký, CloudFront cache ở edge và OAC giữ bucket private. Bucket public không kiểm soát được ai xem; stream qua API tốn tải và không cache."
+  wrong:
+    - "Ai có link là xem và chia sẻ được, không có bước nào kiểm người đó đã mua hay chưa."
+    - "Phải ký hàng trăm URL và sửa playlist cho từng người xem; presigned URL của S3 cũng không qua CDN."
+    - "Mọi byte video đi qua app server, tốn băng thông và thread, lại không có cache ở edge."
 ---
 
 ## Trả lời ngắn

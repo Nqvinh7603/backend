@@ -16,6 +16,10 @@ quiz:
     - "Cấm deploy vĩnh viễn"
   answer: 0
   why: "Error budget là phần lỗi được phép. Gần hết thì làm theo policy đã thống nhất: giảm rủi ro, sửa nguyên nhân cho tới khi budget hồi. Tự ý hạ SLO làm mất ý nghĩa cam kết."
+  wrong:
+    - "Chỉ còn 20% budget cho nửa tháng; cứ ra tính năng rủi ro như cũ thì rất dễ vỡ SLO trước khi budget hồi."
+    - "99% cho phép lỗi gấp 10 lần; SLO chỉ nên đổi khi nhu cầu người dùng đổi, không phải để né vi phạm."
+    - "Policy chỉ hãm thay đổi rủi ro tới khi budget hồi; cấm hẳn thì cả bản sửa lỗi cũng không ra được."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "`ConcurrentModificationException` is thrown on `add`"
   answer: 2
   why: "A shallow copy shares child objects, so changing the list through one copy shows up in the other. A copy constructor is safe only if it copies the children too (deep copy) or uses immutable objects."
+  wrong:
+    - "A copy constructor is only safe if it copies the list. Here it copies the reference, so both orders share one list."
+    - "Java lets many objects hold a reference to the same list; the compiler does not check that."
+    - "`ConcurrentModificationException` needs a list changed while an iterator walks it. Nothing is iterating here."
 ---
 
 ## Short answer

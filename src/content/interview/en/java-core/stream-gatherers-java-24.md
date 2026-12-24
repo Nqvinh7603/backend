@@ -16,6 +16,10 @@ quiz:
     - "It throws because 5 elements don't split evenly into 2"
   answer: 2
   why: "`windowFixed(2)` cuts the stream into groups of 2, and the last group keeps whatever is left. Overlapping windows `[[1, 2], [2, 3], …]` come from `windowSliding(2)`."
+  wrong:
+    - "Overlapping windows like these come from `windowSliding(2)`; `windowFixed` cuts disjoint groups."
+    - "Leftover elements are not dropped: the last window is still emitted, just shorter."
+    - "The count does not need to divide evenly; the last window simply holds what is left."
 ---
 
 ## Short answer

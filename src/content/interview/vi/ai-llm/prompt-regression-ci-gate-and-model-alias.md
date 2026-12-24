@@ -16,6 +16,10 @@ quiz:
     - "Chạy lại đánh giá vài lần vì chắc chắn chỉ là nhiễu"
   answer: 0
   why: "Gọi qua alias như `-latest` thì provider tự chuyển sang bản mới: đó là một lần deploy bạn không làm. Ghim phiên bản có ngày trước, rồi đánh giá bản mới có chủ đích; sửa prompt hay hạ ngưỡng chỉ che vấn đề."
+  wrong:
+    - "Sửa prompt lúc này là chạy theo một model có thể lại đổi tiếp. Phải ghim phiên bản trước rồi mới đánh giá."
+    - "Hạ ngưỡng làm pipeline xanh nhưng chất lượng người dùng nhận vẫn giảm; cổng CI mất tác dụng."
+    - "Trace đã chỉ ra nguyên nhân: model trả về là một bản phát hành mới. Đó không phải nhiễu."
 ---
 
 ## Trả lời ngắn

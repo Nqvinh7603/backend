@@ -16,6 +16,10 @@ quiz:
     - "Từ chối mọi request có key lạ bằng 404"
   answer: 1
   why: "Hết TTL thì server không còn nhớ key, nên idempotency key không cứu được. Lớp chặn thứ hai là ràng buộc theo đơn hàng: một đơn chỉ có một khoản trừ thành công."
+  wrong:
+    - "Sau 24 giờ key đã bị xoá, server không còn gì để so, nên lần retry ở giờ thứ 30 trông như một request mới."
+    - "Giữ mọi key mãi mãi làm kho key phình không ngừng. Và key chỉ là một lớp, vẫn cần ràng buộc theo đơn hàng."
+    - "Request đầu tiên nào cũng mang key lạ, nên từ chối key lạ là chặn mọi thanh toán hợp lệ."
 ---
 
 ## Trả lời ngắn

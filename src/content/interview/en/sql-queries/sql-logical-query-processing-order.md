@@ -16,6 +16,10 @@ quiz:
     - "`WHERE` runs before `SELECT`, so the alias does not exist yet"
   answer: 3
   why: "The logical order is FROM → WHERE → GROUP BY → HAVING → SELECT → ORDER BY; the alias is created at the SELECT step, so `WHERE` cannot see it while `ORDER BY`, which runs later, can."
+  wrong:
+    - "An alias on an expression works fine, as `ORDER BY total` in this very query shows."
+    - "The reverse: `WHERE` runs near the start, while `ORDER BY` runs last, after `SELECT`."
+    - "In the logical order, `GROUP BY` and `HAVING` also run before `SELECT`. The place sure to see the alias is `ORDER BY`."
 ---
 
 ## Short answer

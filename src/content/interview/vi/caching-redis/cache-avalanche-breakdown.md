@@ -16,6 +16,10 @@ quiz:
     - "Đặt Bloom filter trước cache để chặn request xuống DB"
   answer: 0
   why: "Đây là breakdown (stampede) của một hot key: cần gom các lần nạp về một. Jitter chữa avalanche (nhiều key hết hạn cùng lúc), còn cache null và Bloom filter chữa penetration."
+  wrong:
+    - "Jitter chữa avalanche, khi nhiều key hết hạn cùng lúc. Ở đây chỉ một key, lệch TTL không giảm số request cùng miss."
+    - "Cache null dành cho key không có trong DB (penetration). Key trang chủ có dữ liệu thật, chỉ là nghìn request cùng nạp lại."
+    - "Bloom filter chỉ chặn key không tồn tại. Key trang chủ có thật nên filter cho qua hết."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Exploratory testing"
   answer: 1
   why: "Verification hỏi 'làm đúng cách chưa' và gồm cả review tài liệu, code mà không chạy phần mềm. Validation hỏi 'làm đúng thứ chưa', thường bằng chạy sản phẩm với người dùng hoặc tiêu chí nghiệm thu."
+  wrong:
+    - "Validation cần có sản phẩm để chạy và so với nhu cầu thật. Ở đây chưa có code, chỉ mới review tài liệu."
+    - "Regression là chạy lại test sau khi đổi code để xem cái cũ có hỏng không. Ở đây chưa có code nào."
+    - "Exploratory là vừa dùng phần mềm vừa thiết kế test. Chưa có phần mềm thì chưa khám phá được."
 ---
 
 ## Trả lời ngắn

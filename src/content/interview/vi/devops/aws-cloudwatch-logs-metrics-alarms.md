@@ -16,6 +16,10 @@ quiz:
     - "Bật thêm log level DEBUG"
   answer: 1
   why: "Alarm theo dõi một metric theo ngưỡng và số điểm liên tiếp, rồi gửi SNS tới email hoặc Slack. Logs Insights để điều tra, retention và log level không tạo ra cảnh báo."
+  wrong:
+    - "Logs Insights là công cụ truy vấn để điều tra; chạy tay mỗi sáng thì lỗi lúc 2 giờ đêm đến sáng mới biết."
+    - "Retention chỉ quyết định log được giữ bao lâu, không theo dõi hay báo gì."
+    - "DEBUG chỉ làm log nhiều hơn và tốn tiền hơn, vẫn không ai được báo khi 5xx tăng."
 ---
 
 ## Trả lời ngắn

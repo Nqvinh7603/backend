@@ -16,6 +16,10 @@ quiz:
     - "401, để client refresh token rồi thử lại"
   answer: 0
   why: "401 là chưa xác thực được (token thiếu hoặc hỏng), refresh rồi thử lại có thể qua. 403 là đã biết là ai mà thiếu quyền, refresh cũng vô ích."
+  wrong:
+    - "Thiếu quyền là 403. 401 dành cho lúc chưa xác thực được, còn ở đây JWT hợp lệ."
+    - "400 là khi request sai cú pháp hay dữ liệu. Request này đúng dạng, chỉ là người gọi thiếu quyền."
+    - "Token mới vẫn mang role `USER`, nên thử lại vẫn bị chặn y như cũ."
 ---
 
 ## Trả lời ngắn

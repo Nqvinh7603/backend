@@ -17,6 +17,10 @@ quiz:
     - "Chỉ cần xoá cache Docker là image cũ được kéo lại"
   answer: 2
   why: "`latest` là nhãn di động: bản mới ghi đè nó. Ghim tag theo version hoặc git SHA thì rollback chỉ là đổi tag và `up -d`. Compose không có lệnh rollback."
+  wrong:
+    - "`up` lại vẫn chạy `myapp:latest`, mà `latest` giờ là bản lỗi."
+    - "Compose không có lệnh `rollback` và không ghi lại bản nào đã chạy trước đó."
+    - "Kéo lại `latest` thì vẫn ra bản lỗi; xoá image local còn có thể mất luôn bản cũ duy nhất."
 ---
 
 ## Trả lời ngắn

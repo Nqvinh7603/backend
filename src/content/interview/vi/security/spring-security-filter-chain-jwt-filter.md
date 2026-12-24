@@ -16,6 +16,10 @@ quiz:
     - "Spring Security biến mọi exception thành 500"
   answer: 2
   why: "Filter bảo mật chạy trước `DispatcherServlet`, nên exception chưa tới Spring MVC. Trả 401/403 qua `AuthenticationEntryPoint` và `AccessDeniedHandler`."
+  wrong:
+    - "`@Order` chỉ xếp thứ tự giữa các advice. Exception không tới MVC thì advice nào cũng không thấy."
+    - "Advice bắt được cả checked lẫn unchecked exception, miễn là nó ném ra từ controller."
+    - "Spring Security đổi lỗi xác thực thành 401 và lỗi thiếu quyền thành 403, không phải 500."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Elasticsearch refuses connections, so logs pile up in the app"
   answer: 2
   why: "Hitting Mem_Buf_Limit pauses the tail input. The kubelet rotates container log files (10MB by default), so unread lines can be lost. Use `storage.type filesystem` to buffer on disk."
+  wrong:
+    - "Fluent Bit writes only to its configured outputs; it does not switch systems when the destination is slow."
+    - "The kubelet rotates log files by size and keeps only a few; older ones are deleted."
+    - "The app just writes to stdout and never talks to Elasticsearch. Logs sit in node files; the jam is in Fluent Bit."
 ---
 
 ## Short answer

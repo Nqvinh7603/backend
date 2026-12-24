@@ -16,6 +16,10 @@ quiz:
     - "Double your own estimate and report a single date"
   answer: 1
   why: "A range with confidence and assumptions gives the PM real information to decide. A firm number without a basis is an empty promise; refusing helps nobody plan."
+  wrong:
+    - "That is a promise with no basis. When it slips, the PM has already committed to others and you lose credibility."
+    - "The PM still has to plan now. Unknowns rarely vanish, so refusing just pushes the risk onto them."
+    - "Doubling is still a guess with no stated assumptions or confidence, so the PM cannot see where the risk is."
 ---
 
 ## Short answer

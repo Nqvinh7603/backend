@@ -17,6 +17,10 @@ quiz:
     - "An `/etc/hosts` line overrides it; `dig @8.8.8.8` asks that server and misses it"
   answer: 3
   why: "`dig @server` asks that DNS server and skips `/etc/hosts`; `curl` and apps use the system resolver, which reads `/etc/hosts` first. Compare it with `getent hosts`."
+  wrong:
+    - "`8.8.8.8` already returns the new IP, so the new record has reached public resolvers."
+    - "By default `curl` uses the system resolver; it uses DNS-over-HTTPS only when you pass `--doh-url`."
+    - "A low TTL only makes caches expire sooner, so the new IP shows up faster. Resolvers do not skip records over TTL."
 ---
 
 ## Short answer

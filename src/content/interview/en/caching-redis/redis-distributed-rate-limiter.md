@@ -16,6 +16,10 @@ quiz:
     - "Raise the Redis timeout so the two commands do not overlap"
   answer: 1
   why: "Lua runs atomically on the server, so nothing gets between the read and the write. A pipeline only saves round-trips; another client's commands can still slip in between `GET` and `SET`."
+  wrong:
+    - "A pipeline only saves round-trips; it is not atomic. And the `SET` needs the `GET` result, so they cannot go in one batch."
+    - "Replicas lag the master, so the token count read is even staler. Read and write are still two separate steps."
+    - "The timeout is only how long a client waits. It does not stop the other gateway's command slipping between `GET` and `SET`."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Linux restarts every Java process that was running before shutdown"
   answer: 1
   why: "`nohup` only keeps a process alive after you leave SSH; it does not survive a reboot. A unit with `WantedBy=multi-user.target` that is `enable`d starts at boot, and `Restart=` handles crashes."
+  wrong:
+    - "`nohup` only keeps the process alive after you leave SSH; a reboot kills every process."
+    - "The app does not come back, so there are no logs to lose; `>> app.log` only changes where output goes."
+    - "Linux does not remember which processes ran before shutdown; only services enabled in systemd start at boot."
 ---
 
 ## Short answer

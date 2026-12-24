@@ -16,6 +16,10 @@ quiz:
     - "Lưu object vào field `static` để đóng khi JVM tắt"
   answer: 1
   why: "Try-with-resources đóng tài nguyên ngay khi ra khỏi khối, kể cả khi có exception. `finalize()` không biết khi nào chạy, có thể không bao giờ chạy, và đã deprecated for removal."
+  wrong:
+    - "`finalize()` không biết khi nào chạy, có thể không bao giờ chạy, và đã bị deprecated."
+    - "`System.gc()` chỉ là gợi ý cho JVM, không bảo đảm GC chạy hay `finalize()` được gọi."
+    - "Field `static` giữ object sống mãi, nên file handle mở suốt đời JVM thay vì đóng khi dùng xong."
 ---
 
 ## Trả lời ngắn

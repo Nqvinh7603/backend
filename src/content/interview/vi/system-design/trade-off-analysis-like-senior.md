@@ -16,6 +16,10 @@ quiz:
     - "Chọn phương án đủ tốt, đơn giản nhất, ghi ADR kèm tín hiệu xem lại"
   answer: 3
   why: "Khi cả hai đều đạt yêu cầu, phương án đơn giản rẻ hơn để vận hành và dễ đảo ngược hơn. Chỉ nói mỗi bên có ưu nhược mà không chốt là né quyết định, không phải phân tích trade-off."
+  wrong:
+    - "Không có gì chắc chắn scale tốt hơn. Ba công nghệ mới là ba thứ phải học và vận hành, trong khi yêu cầu hiện tại đã đạt."
+    - "Tính năng chưa cần vẫn phải trả giá vận hành và độ phức tạp ngay từ hôm nay."
+    - "Nêu ưu nhược mới là nửa việc. Senior phải chốt một phương án và nói rõ vì sao."
 ---
 
 ## Trả lời ngắn

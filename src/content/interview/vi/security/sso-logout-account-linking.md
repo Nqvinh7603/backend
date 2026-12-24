@@ -16,6 +16,10 @@ quiz:
     - "Xoá tài khoản local cũ, tạo tài khoản mới theo Google"
   answer: 1
   why: "Định danh là `(iss, sub)`, không phải email; gộp theo email mở đường chiếm tài khoản qua một IdP hay email kém tin cậy. Liên kết phải do user chủ động sau khi đã chứng minh sở hữu tài khoản cũ."
+  wrong:
+    - "Cùng email chưa chắc cùng người: email ở một trong hai bên có thể chưa được xác minh, gộp là mở đường chiếm tài khoản."
+    - "Phần trước @ ai cũng đặt trùng được: `an@gmail.com` và `an@yahoo.com` là hai người khác nhau."
+    - "Xoá là mất hết dữ liệu và lịch sử của user, trong khi chưa ai chứng minh hai tài khoản là của cùng một người."
 ---
 
 ## Trả lời ngắn

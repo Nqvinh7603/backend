@@ -15,6 +15,10 @@ quiz:
     - "Không được, EBS không sao chép được"
   answer: 2
   why: "Volume thường chỉ gắn được vào EC2 cùng AZ, và `modify-volume` không đổi AZ. Snapshot thuộc về Region, nên tạo được volume mới từ nó ở AZ bất kỳ trong Region."
+  wrong:
+    - "Volume chỉ gắn được vào EC2 nằm cùng AZ với nó."
+    - "`modify-volume` chỉ đổi kích thước, loại volume, IOPS và throughput; AZ thì không đổi được."
+    - "Sao chép được qua snapshot, và snapshot còn copy được sang Region khác."
 ---
 
 ## Trả lời ngắn

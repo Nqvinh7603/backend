@@ -16,6 +16,10 @@ quiz:
     - "The heap fills up until `OutOfMemoryError`: the static map still points to every user"
   answer: 3
   why: "GC only frees objects that are unreachable. A static map is always reachable, so every user in it lives forever; 16 is only the initial capacity, the map keeps growing."
+  wrong:
+    - "GC only collects unreachable objects; the static map still points to every user, so none is collected."
+    - "16 is only the initial capacity; a `HashMap` doubles when needed and grows without a cap."
+    - "The map and its `User` objects all live on the heap, and a static field is a GC root that keeps them alive."
 ---
 
 ## Short answer

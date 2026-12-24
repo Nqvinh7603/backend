@@ -17,6 +17,10 @@ quiz:
     - "Autovacuum is falling behind, so old rows (dead tuples) are not cleaned"
   answer: 3
   why: "A PostgreSQL UPDATE writes a new row version; the old one becomes a dead tuple waiting for vacuum. If autovacuum is slow or blocked by a long transaction, the table bloats. Binlog is a MySQL concept."
+  wrong:
+    - "PostgreSQL has no binlog; it has WAL, which is recycled after checkpoints rather than growing with one table."
+    - "A corrupt index gives wrong results or errors, not steady disk growth; index bloat itself comes from dead tuples."
+    - "Filesystem fragmentation uses no extra space; the space goes to old row versions kept inside the table's own files."
 ---
 
 ## Short answer

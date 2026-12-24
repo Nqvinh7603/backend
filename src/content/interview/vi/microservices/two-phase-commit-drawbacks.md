@@ -16,6 +16,10 @@ quiz:
     - "Tự bầu một participant làm coordinator mới để commit tiếp"
   answer: 2
   why: "Sau khi trả YES, participant không được tự quyết vì không biết bên khác nhận commit hay rollback, nên giữ khoá chờ. Đây là điểm kẹt chính khiến 2PC ít được dùng trong microservices."
+  wrong:
+    - "Participant không biết coordinator đã kịp quyết commit hay abort. Tự commit có thể trái với bên đã nhận lệnh khác."
+    - "Đã trả YES là đã hứa commit được. Tự rollback trong khi bên khác có thể đã nhận lệnh commit là dữ liệu lệch nhau."
+    - "2PC chuẩn không có bước bầu coordinator. Participant chỉ chờ, vì vậy nó bị gọi là giao thức blocking."
 ---
 
 ## Trả lời ngắn

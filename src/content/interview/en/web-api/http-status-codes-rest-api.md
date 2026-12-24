@@ -16,6 +16,10 @@ quiz:
     - "`500 Internal Server Error`"
   answer: 0
   why: "The server knows who the user is but they lack permission, so it is `403`. `401` is for a missing or invalid token, i.e. not authenticated."
+  wrong:
+    - "`401` is for a missing or invalid token, when the user is unknown. Here the token is valid; only the permission is missing."
+    - "`400` is for a malformed request or bad data. This request is well-formed; the problem is permission."
+    - "`500` means the server failed. Here the server works correctly and refuses on purpose, so it must be a 4xx code."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Drop SOLID, since Spring DI already handles everything"
   answer: 2
   why: "SOLID is a heuristic, not law; applying it where nothing changes only adds layers and complexity. Applying it mechanically early does not reduce debt, it creates needless abstractions."
+  wrong:
+    - "Interfaces and Strategies where nothing ever changes are debt themselves: more layers to read and edit that nobody needs."
+    - "All five are practical, like DIP for testability or LSP with inheritance. The point is applying them in the right places."
+    - "Spring DI only wires dependencies. It cannot save a class with too many jobs or a subclass that breaks its contract."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "CNI của cluster không thực thi NetworkPolicy"
   answer: 3
   why: "NetworkPolicy chỉ là khai báo; CNI như Calico hay Cilium mới thực thi. CNI không hỗ trợ (ví dụ Flannel thuần) thì policy tạo được nhưng không có tác dụng."
+  wrong:
+    - "NetworkPolicy do tầng mạng của cluster thực thi. App chạy trong pod không cần hỗ trợ gì."
+    - "CNI có hỗ trợ thì policy có hiệu lực ngay khi tạo, không cần restart node."
+    - "Ngược lại: NetworkPolicy chọn pod bằng `podSelector`, không gắn vào Service."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Helm bỏ qua, coi như thành công"
   answer: 2
   why: "`--atomic` bật luôn `--wait`: chờ resource sẵn sàng, quá timeout thì tự rollback về revision trước. Không có nó, Helm báo xong ngay khi gửi YAML lên, dù pod đang crash."
+  wrong:
+    - "Đó là kết quả khi chỉ có `--wait`; thêm `--atomic` thì Helm tự rollback thay vì để release ở failed."
+    - "`--atomic` chỉ xoá release khi lần cài đầu tiên hỏng; ở đây đã có revision 12 để quay về."
+    - "`--atomic` kéo theo `--wait`, nên Helm chờ pod ready và coi quá timeout là thất bại."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "Xoá rule `PostgresDown` rồi thêm lại sau"
   answer: 0
   why: "Silence là tắt tay, có hạn, cho việc biết trước. Inhibit rule là luật cố định chặn cảnh báo hệ quả. Tắt Alertmanager hay xoá rule thì mất luôn cảnh báo khác."
+  wrong:
+    - "Inhibit rule chặn cảnh báo hệ quả khi một cảnh báo nguồn đang kêu, và nằm cố định trong config chứ không tự hết sau 1 giờ."
+    - "Trong giờ đó mọi cảnh báo khác cũng không được gửi đi, kể cả sự cố thật ở service khác."
+    - "Dễ quên thêm lại, và không còn dấu vết ai tắt, vì sao, tới mấy giờ. Silence thì tự hết hạn."
 ---
 
 ## Trả lời ngắn

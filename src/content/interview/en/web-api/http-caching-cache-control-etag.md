@@ -16,6 +16,10 @@ quiz:
     - "Store it and reuse it freely until `max-age` expires"
   answer: 1
   why: "`no-cache` allows storing but forces a check with the server (e.g. via ETag, getting `304` if unchanged). Forbidding storage entirely is `no-store`; browser-only is `private`."
+  wrong:
+    - "Forbidding storage is `no-store`. `no-cache` still allows storing; it only requires asking the server before use."
+    - "Browser-only storage is what `private` means. `no-cache` applies to shared caches like a CDN as well."
+    - "Reuse without asking is what `max-age` alone gives. `no-cache` forces revalidation every time, even if the copy is fresh."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "It reads uncommitted rows too, so it overcounts"
   answer: 0
   why: "SKIP LOCKED skips rows others have locked instead of waiting, so the result set is deliberately incomplete: good for handing work to workers, wrong for counting or checking availability. Waiting on locks is what plain `FOR UPDATE` does."
+  wrong:
+    - "It locks only the rows it returns, not the whole table."
+    - "The reverse: `SKIP LOCKED` never waits; it passes over any row that is locked."
+    - "It does not read uncommitted data. The error is an undercount, since locked rows are left out."
 ---
 
 ## Short answer

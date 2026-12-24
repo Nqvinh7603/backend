@@ -16,6 +16,10 @@ quiz:
     - "Thu hồi và xoay vòng key ngay, rồi kiểm log truy cập"
   answer: 3
   why: "Key đã lên Git phải coi như đã lộ (bản clone, fork, cache vẫn giữ), nên thu hồi trước rồi mới dọn lịch sử. Xoá file hay viết lại lịch sử không làm key hết hiệu lực."
+  wrong:
+    - "Cần làm, nhưng làm sau: key vẫn còn hiệu lực, và các bản clone, fork vẫn giữ nó."
+    - "Key vẫn nằm trong lịch sử commit, ai cũng `git log -p` ra được."
+    - "Ai đã clone hay quét repo trước đó vẫn giữ key, và key vẫn dùng được."
 ---
 
 ## Trả lời ngắn

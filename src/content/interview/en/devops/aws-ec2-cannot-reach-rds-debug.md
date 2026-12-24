@@ -15,6 +15,10 @@ quiz:
     - "The RDS security group has no inbound 5432 from the EC2 instance (or a route is missing)"
   answer: 3
   why: "A timeout means packets never arrive or are silently dropped: security group, NACL or route. A wrong password, a missing table or an exhausted pool only happen after the TCP connection succeeds."
+  wrong:
+    - "With a wrong password TCP still connects and `nc` reports success. The error only shows at login."
+    - "A missing table is an SQL error after login. `nc` only tries to open a TCP connection."
+    - "`nc` does not go through the app's pool; it opens its own TCP connection straight to RDS."
 ---
 
 ## Short answer

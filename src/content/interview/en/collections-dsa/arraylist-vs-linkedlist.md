@@ -16,6 +16,10 @@ quiz:
     - "`LinkedList` inserts in O(log n) by walking from the nearer end"
   answer: 2
   why: "`LinkedList`'s O(1) insert only holds once you are already at the node; reaching an index is still O(n). `ArrayList` shifts with `System.arraycopy`, which is cache-friendly and usually faster in practice."
+  wrong:
+    - "Insertion is O(1) only once you are at the node. `add(500_000, x)` must first walk half a million nodes."
+    - "Overwriting one slot is `set`. `add` in the middle must shift the half million elements after it."
+    - "Starting from the nearer end at most halves the steps, still O(n). A linked list cannot skip ahead."
 ---
 
 ## Short answer

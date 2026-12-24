@@ -16,6 +16,10 @@ quiz:
     - "Yes, because the two commands can run in parallel on two threads"
   answer: 1
   why: "Each command is atomic, but read, compute in the app, then write is two commands, so others can interleave. Commands still run one at a time on one thread; use `DECR`, Lua or `WATCH`/`MULTI`."
+  wrong:
+    - "Sequential holds per command only. This is two commands plus a calculation done outside Redis."
+    - "I/O threads only read and write sockets. Commands still run on one thread, and Redis locks no keys."
+    - "The race is real, but not from parallelism. Commands still run one at a time on one thread; another just slips in between."
 ---
 
 ## Short answer

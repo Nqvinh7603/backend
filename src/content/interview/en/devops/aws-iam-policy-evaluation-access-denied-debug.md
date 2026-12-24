@@ -17,6 +17,10 @@ quiz:
     - "Remove the role's permission boundary"
   answer: 2
   why: "An explicit deny beats every Allow, and SCPs live at the Organizations level, so an admin in the member account can't change them. Adding Allows in identity or bucket policies is useless once a deny exists."
+  wrong:
+    - "The role already has an Allow from `AdministratorAccess`. One more Allow never beats an explicit deny."
+    - "An Allow in the bucket policy also loses to an explicit deny. An SCP is a ceiling for every principal in the account."
+    - "The message says the deny is in a service control policy, not in a permission boundary."
 ---
 
 ## Short answer

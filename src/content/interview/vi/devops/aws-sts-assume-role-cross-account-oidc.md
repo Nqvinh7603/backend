@@ -17,6 +17,10 @@ quiz:
     - "Principal ở A cần policy cho phép `sts:AssumeRole` lên ARN role đó"
   answer: 3
   why: "Đi chéo account cần hai phía đồng ý: trust policy ở B cho phép A, và identity policy ở A cho phép gọi `sts:AssumeRole` lên đúng role. Thiếu một bên là AccessDenied; IAM user ở B là đúng thứ cần tránh."
+  wrong:
+    - "Permission policy của role quyết định làm được gì sau khi assume, không quyết định ai được assume."
+    - "Role chéo account có ra chính là để khỏi tạo user với key dài hạn ở B."
+    - "MFA chỉ cần khi trust policy có điều kiện đòi MFA; ở đây lỗi là phía A chưa được phép gọi."
 ---
 
 ## Trả lời ngắn

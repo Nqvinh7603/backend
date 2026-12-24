@@ -17,6 +17,10 @@ quiz:
     - "Schedule the cron job every minute so it can never be missed"
   answer: 0
   why: "cron skips a missed run. A timer with `Persistent=true` remembers the last run and catches up at boot. `@reboot` runs on every boot, even when nothing was missed."
+  wrong:
+    - "`@reboot` only runs the one command on its line, on every boot even when nothing was missed. It does not rerun other jobs."
+    - "cron keeps no memory of missed runs. If the machine is off at the scheduled time, that run is simply lost."
+    - "The backup would run 1,440 times a day and could overlap itself. While the machine is off, runs are still missed."
 ---
 
 ## Short answer

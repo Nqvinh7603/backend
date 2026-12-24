@@ -17,6 +17,10 @@ quiz:
     - "Keep a single pod, because 12-Factor forbids horizontal scaling"
   answer: 2
   why: "Stateless processes keep sessions in Redis or a JWT, so any pod can serve any request. A file inside a container exists only in that pod and is lost when the pod dies."
+  wrong:
+    - "12-Factor wants one build that runs everywhere, and different images still cannot read a session held in another pod's RAM."
+    - "Each container has its own filesystem, so other pods cannot read that file, and it is lost when the pod is replaced."
+    - "12-Factor encourages scaling out by adding processes; a single pod is also a single point of failure."
 ---
 
 ## Short answer

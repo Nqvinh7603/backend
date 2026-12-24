@@ -17,6 +17,10 @@ quiz:
     - "Build and run the tests, then `git add` and finish the merge"
   answer: 3
   why: "No markers only means Git has no more questions, not that the logic is right: the two changes can still clash. Build and test locally first, then `git add` and commit or `rebase --continue`."
+  wrong:
+    - "The merge is neither finished nor checked; a force push can also overwrite other people's commits."
+    - "Accept theirs throws away your side's changes in those files without reading them."
+    - "No markers does not mean it still builds. A local check takes minutes; waiting for CI is slower and turns the branch red."
 ---
 
 ## Short answer

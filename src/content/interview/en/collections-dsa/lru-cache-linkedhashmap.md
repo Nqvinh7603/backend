@@ -16,6 +16,10 @@ quiz:
     - "Wrap it in `Collections.synchronizedMap` so it caps its own size"
   answer: 2
   why: "`accessOrder = true` moves a just-read entry to the end, and `removeEldestEntry` drops the least recently used entry when over capacity. `initialCapacity` is only the starting size; the map keeps growing."
+  wrong:
+    - "By default `removeEldestEntry` returns `false`, so nothing is evicted, and the default order is insertion, not access."
+    - "`initialCapacity` is only the starting table size; the map still resizes and takes entries without limit."
+    - "`synchronizedMap` only adds locking for thread safety; it does not limit the entry count."
 ---
 
 ## Short answer

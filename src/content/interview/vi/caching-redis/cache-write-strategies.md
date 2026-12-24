@@ -16,6 +16,10 @@ quiz:
     - "Read-through: cache tự nạp từ DB khi miss"
   answer: 0
   why: "Write-back gộp nhiều lần ghi thành lô, đổi lại có thể mất phần chưa flush, hợp với đếm view. Write-through vẫn ghi DB mỗi lần nên không giảm tải ghi, còn read-through là chiến lược đọc."
+  wrong:
+    - "Write-through vẫn ghi DB ở mỗi lượt xem, nên DB gánh nguyên tải ghi. Nó hợp khi không được mất dữ liệu."
+    - "Write-around đẩy mọi lượt xem thẳng xuống DB, đúng cái tải ghi đang muốn tránh."
+    - "Read-through là chiến lược đọc: nó nói cache nạp dữ liệu thế nào khi miss, không nói gì về cách ghi."
 ---
 
 ## Trả lời ngắn

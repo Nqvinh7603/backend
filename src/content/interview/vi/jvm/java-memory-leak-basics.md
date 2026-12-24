@@ -16,6 +16,10 @@ quiz:
     - "Heap đầy dần rồi `OutOfMemoryError`: map static vẫn trỏ tới mọi user"
   answer: 3
   why: "GC chỉ dọn object không còn với tới. Map static luôn với tới được, nên mọi user trong đó sống mãi; 16 chỉ là dung lượng ban đầu, map vẫn lớn thêm."
+  wrong:
+    - "GC chỉ thu object không còn tới được; map static vẫn trỏ tới mọi user nên không cái nào bị thu."
+    - "16 chỉ là capacity ban đầu; `HashMap` tự resize gấp đôi và lớn không giới hạn."
+    - "Cả map lẫn các `User` đều nằm trên heap, và static field còn là GC root giữ chúng sống."
 ---
 
 ## Trả lời ngắn

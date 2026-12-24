@@ -16,6 +16,10 @@ quiz:
     - "Tham gia phát triển hệ thống thương mại điện tử"
   answer: 2
   why: "Dòng đó nói rõ bạn làm gì, bằng công nghệ nào và đo được kết quả, lại mở đường cho câu hỏi sâu mà bạn trả lời được. Danh sách công nghệ dài không chứng minh gì."
+  wrong:
+    - "Danh sách dài kèm chữ thành thạo không có bằng chứng, và mời câu hỏi sâu ở mọi công nghệ trong đó."
+    - "Câu này ai cũng viết được và không kiểm chứng được, nên người đọc bỏ qua."
+    - "Tham gia không nói bạn làm phần nào, bằng gì và kết quả ra sao."
 ---
 
 ## Trả lời ngắn

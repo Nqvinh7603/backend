@@ -16,6 +16,10 @@ quiz:
     - "Chỉ key trên máy đầy nhất được chuyển đi"
   answer: 2
   why: "Với modulo, đổi N làm phần lớn key ra kết quả khác (8 → 12 khoảng 2/3). Con số 1/3 là của consistent hashing, chỉ di chuyển phần key máy mới nhận."
+  wrong:
+    - "1/3 là con số của consistent hashing. Với modulo, đổi `% 8` thành `% 12` làm khoảng 2/3 key ra kết quả khác."
+    - "Công thức mới áp cho cả key cũ: đọc key cũ bằng `% 12` sẽ tìm sang máy khác, nên dữ liệu phải chuyển theo."
+    - "Modulo không biết máy nào đầy; nơi ở của key chỉ do `hash(key) % N` quyết định."
 ---
 
 ## Trả lời ngắn

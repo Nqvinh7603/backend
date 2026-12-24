@@ -16,6 +16,10 @@ quiz:
     - "Lỗi biên dịch: code sau `exit` không bao giờ tới được"
   answer: 0
   why: "`System.exit` bắt đầu tắt JVM và không bao giờ trả về: shutdown hook chạy, còn `finally` thì không. `break`/`return` thì vẫn chạy `finally`."
+  wrong:
+    - "`finally` chỉ chạy khi luồng điều khiển rời khỏi `try`; `System.exit` không bao giờ trả về nên không có lúc đó."
+    - "Exit code chỉ là con số báo cho hệ điều hành; số nào thì JVM cũng tắt mà không chạy `finally`."
+    - "Compiler coi `System.exit` như mọi lời gọi method khác, không biết nó không trả về, nên code vẫn biên dịch."
 ---
 
 ## Trả lời ngắn

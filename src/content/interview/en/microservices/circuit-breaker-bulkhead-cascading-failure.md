@@ -16,6 +16,10 @@ quiz:
     - "A liveness probe that calls SMS so Kubernetes restarts the pod"
   answer: 1
   why: "A bulkhead partitions resources per dependency, so a slow SMS provider only fills its own share. A bigger pool only delays the problem as threads still get held, and a liveness probe on an external dependency just restarts pods for nothing."
+  wrong:
+    - "Retries at every layer multiply the calls, each holding a thread for another 30 seconds, so it gets worse."
+    - "2,000 threads also end up held by 30-second calls, just a little later, and they cost more memory."
+    - "Restarting the pod does not make the SMS provider faster. Pods just keep restarting and take payments down too."
 ---
 
 ## Short answer

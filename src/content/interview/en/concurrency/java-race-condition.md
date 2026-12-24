@@ -16,6 +16,10 @@ quiz:
     - "Decrement atomically in the DB with `UPDATE ... WHERE stock >= qty`"
   answer: 3
   why: "Locks and Atomics only work inside one JVM, and three instances are three separate memories. Let the DB do it atomically with a condition in the `UPDATE`, then check the affected row count."
+  wrong:
+    - "A `ReentrantLock` still lives in one JVM, and fair only changes the waiting order. Three instances mean three separate locks."
+    - "Each instance has its own `AtomicInteger` in its own memory, while the real stock lives in the DB."
+    - "`volatile` works between threads of one JVM. Three instances are three processes sharing no field."
 ---
 
 ## Short answer

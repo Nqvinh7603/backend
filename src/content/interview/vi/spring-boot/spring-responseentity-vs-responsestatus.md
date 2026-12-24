@@ -16,6 +16,10 @@ quiz:
     - "Ném một exception có `@ResponseStatus(HttpStatus.CREATED)`"
   answer: 1
   why: "Header `Location` phụ thuộc kết quả (id mới) nên cần `ResponseEntity`. Trả object thẳng luôn là 200, còn `@ResponseStatus` chỉ đặt status cố định, không thêm header."
+  wrong:
+    - "Trả object thẳng thì status là `200`, với POST cũng vậy. Và cũng không có chỗ nào để đặt header `Location`."
+    - "`@ResponseStatus` chỉ đặt status cố định. `Location` chứa id vừa tạo nên phải tự đặt, không có gì sinh hộ."
+    - "Exception dành cho luồng lỗi. Ném nó thì method không trả được body, và vẫn không có header `Location`."
 ---
 
 ## Trả lời ngắn

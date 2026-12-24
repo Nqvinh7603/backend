@@ -16,6 +16,10 @@ quiz:
     - "O(log n), vì mỗi nửa chỉ cần kiểm tra một lần"
   answer: 0
   why: "Pivot luôn là phần tử nhỏ nhất nên một phía rỗng, phía kia n−1 phần tử, thành n tầng phân hoạch. Chia đôi chỉ xảy ra khi pivot gần trung vị; tránh bằng pivot ngẫu nhiên hoặc introsort."
+  wrong:
+    - "Không đổi chỗ thì mỗi lần phân hoạch vẫn phải so pivot với mọi phần tử còn lại, và có tới n lần như vậy."
+    - "Chỉ chia đôi khi pivot gần trung vị. Ở đây pivot là phần tử nhỏ nhất, nên một phía rỗng, phía kia n−1 phần tử."
+    - "Sort nào cũng phải xem mỗi phần tử ít nhất một lần, nên không thể dưới O(n)."
 ---
 
 ## Trả lời ngắn

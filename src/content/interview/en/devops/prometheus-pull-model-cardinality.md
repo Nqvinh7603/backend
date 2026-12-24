@@ -16,6 +16,10 @@ quiz:
     - "Prometheus drops the label automatically"
   answer: 2
   why: "Every distinct label combination is its own time series, kept in RAM. Labels with unbounded values (user_id, email, raw URLs) multiply the series count into the millions."
+  wrong:
+    - "Compression only shrinks samples. Every series still needs its place in the index and in RAM."
+    - "Each series costs memory of its own; 2 million users times the other labels means gigabytes, not a few MB."
+    - "Prometheus keeps every label it scrapes. Dropping one takes your own `metric_relabel_configs`."
 ---
 
 ## Short answer

@@ -17,6 +17,10 @@ quiz:
     - "Still named `postgres-0`, reattached to its own old PVC"
   answer: 3
   why: "A StatefulSet keeps identity: a fixed ordinal name and one PVC per pod, so a recreated pod gets its old disk back. Deployment pods are interchangeable with random names."
+  wrong:
+    - "That is how a Deployment behaves. A StatefulSet keeps the ordinal name and each pod's own PVC."
+    - "The old disk is reattached, true, but the name also stays `postgres-0` instead of being random."
+    - "The StatefulSet controller recreates the missing pod by itself; nobody has to do it by hand."
 ---
 
 ## Short answer

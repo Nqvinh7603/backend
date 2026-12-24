@@ -16,6 +16,10 @@ quiz:
     - "It doesn't compile: ScopedValue only works on virtual threads"
   answer: 2
   why: "A ScopedValue has a value only inside the `where(...).run` block and in subtasks forked by a StructuredTaskScope. A plain pool thread has no binding, so `get()` throws; nothing is left over as with ThreadLocal."
+  wrong:
+    - "The binding is inherited only by subtasks forked in a `StructuredTaskScope`, not by plain pool threads."
+    - "The binding ends when `run` returns and was never attached to the pool thread, so nothing can be left over."
+    - "ScopedValue works on platform threads too. A missing binding is a runtime error, not a compile error."
 ---
 
 ## Short answer

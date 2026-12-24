@@ -16,6 +16,10 @@ quiz:
     - "The DB opens a new transaction for every row read"
   answer: 1
   why: "Without a transaction, `SqlSessionTemplate` closes the session right after the call, and the cursor with it. `@Transactional(readOnly = true)` keeps the session alive for the whole read."
+  wrong:
+    - "With no transaction the session closes right after the mapper call and the cursor with it, so the read loop fails, not just slows."
+    - "MyBatis does not change the return type: a mapper declared with `Cursor` gives a `Cursor`, only an already closed one."
+    - "The DB opens no transaction per row; a cursor needs one connection held open while reading, and that one was already released."
 ---
 
 ## Short answer

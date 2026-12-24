@@ -16,6 +16,10 @@ quiz:
     - "Pod được chuyển nguyên trạng sang node khác"
   answer: 1
   why: "Drain đuổi mọi pod trên node; không có PDB thì không gì giới hạn số pod bị đuổi cùng lúc. PDB `maxUnavailable: 1` bắt drain chờ tới khi pod kia sẵn sàng ở node khác."
+  wrong:
+    - "Đó là cách rolling update của Deployment làm; drain chỉ đuổi pod và không chờ pod thay thế nếu không có PDB."
+    - "Drain đuổi pod của Deployment bình thường; nó chỉ dừng chờ khi có PDB chặn."
+    - "Kubernetes không dời pod: pod cũ bị xoá, ReplicaSet tạo pod mới ở node khác và khởi động lại từ đầu."
 ---
 
 ## Trả lời ngắn

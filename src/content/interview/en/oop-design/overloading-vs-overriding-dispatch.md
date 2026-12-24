@@ -16,6 +16,10 @@ quiz:
     - "It depends on the JVM, since overloads are picked at runtime"
   answer: 1
   why: "The compiler picks an overload at compile time from the argument's declared type (`Object`). Choosing by the actual runtime type is overriding, not overloading."
+  wrong:
+    - "The actual object type decides overriding only. Overloading looks at the declared type of `x`, which is `Object`."
+    - "Nothing is ambiguous: an argument of type `Object` fits only `f(Object)`; `f(String)` does not apply."
+    - "The compiler already picked the overload and wrote it into the bytecode, so every JVM calls the same one."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "The pod's partitions sit idle until `session.timeout.ms` ends"
   answer: 1
   why: "Eager makes every consumer give up all partitions before reassigning, so each restart pauses the whole group. Cooperative and KIP-848 move only what is needed; holding the slot across restarts is static membership's job."
+  wrong:
+    - "That is how cooperative works. Eager revokes every consumer's partitions before reassigning."
+    - "The pod name means nothing to Kafka. Without `group.instance.id` the returning pod is a new member, so a rebalance still runs."
+    - "Holding the slot for a returning pod is static membership's job. Without it, a stopping pod leaves the group and a rebalance starts at once."
 ---
 
 ## Short answer

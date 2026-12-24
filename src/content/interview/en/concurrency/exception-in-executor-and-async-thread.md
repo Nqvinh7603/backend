@@ -16,6 +16,10 @@ quiz:
     - "Spring catches it and logs it at ERROR level"
   answer: 1
   why: "`submit()` wraps the task, catches the exception and stores it in the `Future`; only `get()` rethrows it. The `UncaughtExceptionHandler` path belongs to `execute()`, not `submit()`."
+  wrong:
+    - "The task runs on a pool thread and `submit()` has already returned. An exception cannot jump to the calling thread."
+    - "That is the path of `execute()`. With `submit()` the `FutureTask` catches the exception, so the worker stays alive."
+    - "This is a plain JDK `ExecutorService`; Spring is not in between to catch or log anything."
 ---
 
 ## Short answer

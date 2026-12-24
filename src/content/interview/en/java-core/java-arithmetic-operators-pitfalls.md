@@ -16,6 +16,10 @@ quiz:
     - "`x = -1`, `y = 4`"
   answer: 2
   why: "Integer division truncates toward zero, so `7 / 2` is `3`, not rounded up. `%` is a remainder that takes the dividend's sign, so `-7 % 2` is `-1`; use `Math.floorMod` for a non-negative result."
+  wrong:
+    - "Both are off: `%` takes the dividend's sign, so `x` is `-1`, and integer division truncates, so `y` is `3`."
+    - "`y = 3` is right, but `%` takes the dividend's sign, so `-7 % 2` is `-1`; `1` is what `Math.floorMod` gives."
+    - "`x = -1` is right, but `7 / 2` drops the fraction to give `3`; it does not round up to `4`."
 ---
 
 ## Short answer

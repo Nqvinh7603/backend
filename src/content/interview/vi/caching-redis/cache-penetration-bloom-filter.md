@@ -16,6 +16,10 @@ quiz:
     - "Filter bị lỗi, vì Bloom filter chỉ trả lời chắc chắn có hoặc không"
   answer: 2
   why: "Bloom filter chỉ chắc chắn khi trả lời không; trả lời có thể có là false positive được, nên vẫn đi tiếp qua cache rồi DB. Nó chặn id bịa, chứ không thay được việc tra DB."
+  wrong:
+    - "Bloom filter có false positive: báo có thể có nhưng id vẫn có thể không tồn tại. Nó cũng không giữ dữ liệu để trả."
+    - "Bloom filter chỉ chắc chắn khi trả lời không có. Ở đây nó trả lời có thể có, nên chưa được trả 404."
+    - "Có thể có chính là câu trả lời bình thường của Bloom filter. Nó không bao giờ khẳng định chắc chắn có."
 ---
 
 ## Trả lời ngắn

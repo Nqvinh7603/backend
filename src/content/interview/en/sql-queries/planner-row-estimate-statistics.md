@@ -16,6 +16,10 @@ quiz:
     - "Raise `work_mem` so the nested loop runs entirely in memory"
   answer: 2
   why: "The plan is wrong because the estimate is wrong, so the root fix is statistics. Turning off nested loops or seqscan globally only forces the planner and breaks other queries that were running fine."
+  wrong:
+    - "The estimate stays wrong; the planner is only forced. A global switch also slows queries that need a nested loop."
+    - "The planner chose badly because the row estimate is wrong, not for lack of indexes. More indexes only slow writes."
+    - "`work_mem` is for sorts and hashes. The nested loop is slow because it loops a million times, not for lack of memory."
 ---
 
 ## Short answer

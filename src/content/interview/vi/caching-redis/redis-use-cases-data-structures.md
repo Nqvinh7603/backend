@@ -16,6 +16,10 @@ quiz:
     - "Set, vì mỗi người chơi chỉ xuất hiện một lần"
   answer: 1
   why: "Sorted set là skiplist + hashtable nên cập nhật điểm và lấy hạng đều O(log N) trên server. Hash và Set không có thứ tự, còn List phải sort lại cả danh sách."
+  wrong:
+    - "Sort lại 10 triệu phần tử sau mỗi lần đổi điểm là quá đắt, và List không có lệnh lấy hạng theo người chơi."
+    - "Hash lấy điểm một người rất nhanh nhưng không có thứ tự. Muốn biết hạng phải kéo hết về rồi sort."
+    - "Đúng là Set giữ phần tử duy nhất, nhưng nó không lưu điểm và không có thứ tự để xếp hạng."
 ---
 
 ## Trả lời ngắn

@@ -16,6 +16,10 @@ quiz:
     - "`Base b = new Base(); b.x = 1;`"
   answer: 3
   why: "Lớp con ở package khác chỉ truy cập member `protected` qua tham chiếu kiểu của chính nó (hoặc lớp con của nó). Qua biến kiểu `Base` thì không được."
+  wrong:
+    - "`x` được kế thừa nên `Sub` dùng được trên chính object của nó, dù `Base` ở package khác."
+    - "Biến `s` có kiểu `Sub`, đúng kiểu của lớp đang truy cập, nên `protected` cho phép."
+    - "`super.x` vẫn là field của chính object hiện tại, phần kế thừa từ `Base`, nên hợp lệ."
 ---
 
 ## Trả lời ngắn

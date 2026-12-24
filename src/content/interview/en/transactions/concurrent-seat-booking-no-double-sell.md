@@ -16,6 +16,10 @@ quiz:
     - "Both get 0 rows because they lock each other"
   answer: 0
   why: "UPDATE locks the row and re-evaluates `WHERE` against the latest committed version, so the second one sees `HELD` and gets 0 rows. That is why checking the affected row count is enough; no SERIALIZABLE needed."
+  wrong:
+    - "The later one waits for the row lock, re-checks `WHERE` on the committed row, sees `HELD` and gets 0. READ COMMITTED is enough."
+    - "There is one row and one lock, so the later one just waits. A deadlock needs two sides holding locks and waiting on each other."
+    - "The first one takes the lock and updates normally, getting 1 row. Only the later one gets 0."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "0: compiler tối ưu thành literal"
   answer: 0
   why: "Lần đầu, literal được đưa vào pool và `new` luôn tạo thêm một object riêng trên heap. Các lần sau literal đã có sẵn, nên mỗi lần chỉ tạo thêm một object."
+  wrong:
+    - "Literal `abc` cũng là một object `String`, được tạo và đưa vào pool khi lần đầu dùng tới."
+    - "`new` luôn tạo một object riêng trên heap, không bao giờ dùng lại object trong pool."
+    - "Compiler không bỏ `new`; ngôn ngữ bảo đảm `new` luôn trả về một object mới."
 ---
 
 ## Trả lời ngắn

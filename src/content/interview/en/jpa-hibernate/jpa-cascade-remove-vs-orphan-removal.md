@@ -16,6 +16,10 @@ quiz:
     - "A constraint error because Hibernate also deletes the `order` row"
   answer: 2
   why: "REMOVE deletes children only when the parent itself is deleted. Deleting a child once it leaves the collection is what `orphanRemoval = true` does."
+  wrong:
+    - "`ALL` does include REMOVE, but REMOVE fires only when the `order` itself is deleted, not when an item leaves the collection."
+    - "No delete is cascaded here at all; the remaining items are not touched."
+    - "The `order` is not deleted: taking an element out of the collection is not a remove on the parent."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "No, because `@PostConstruct` always runs on a separate thread"
   answer: 0
   why: "The AOP proxy is created in `postProcessAfterInitialization`, after `@PostConstruct`, and a call through `this` skips the proxy anyway. Startup work that needs a transaction goes in a runner or `ApplicationReadyEvent`."
+  wrong:
+    - "The order is the reverse: the proxy is created in `postProcessAfterInitialization`, after `@PostConstruct` has run."
+    - "Scope does not change the creation order. Singleton or not, a call through `this` still goes straight to the raw object."
+    - "`@PostConstruct` runs on the thread that creates the bean. There is no transaction because the call does not go through a proxy."
 ---
 
 ## Short answer

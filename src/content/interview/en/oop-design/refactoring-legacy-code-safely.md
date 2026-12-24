@@ -16,6 +16,10 @@ quiz:
     - "Ignore it, since 1 unit is within rounding error"
   answer: 0
   why: "Any difference, even 1 unit, is a behavior change that something may depend on. Editing the test to match defeats the very thing that locks the behavior in."
+  wrong:
+    - "A refactor must not change results. Whether the old code was wrong is the owner's call, fixed in a separate change."
+    - "This test exists to lock the old behaviour; editing it to match switches off the very alarm it provides."
+    - "With money, 1 unit multiplies over millions of transactions, and reconciliation may match to the exact unit."
 ---
 
 ## Short answer

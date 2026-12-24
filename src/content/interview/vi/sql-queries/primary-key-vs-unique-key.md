@@ -16,6 +16,10 @@ quiz:
     - "Cả hai đều chèn được, vì NULL không bằng NULL"
   answer: 3
   why: "Unique key cho phép nhiều NULL vì NULL không so bằng nhau; PostgreSQL 15+ mới có `NULLS NOT DISTINCT` để chặn. Chỉ primary key mới buộc `NOT NULL`."
+  wrong:
+    - "Mặc định unique coi các NULL là khác nhau. Muốn báo trùng phải khai báo `NULLS NOT DISTINCT`."
+    - "Chỉ `PRIMARY KEY` mới kéo theo `NOT NULL`. Cột `UNIQUE` vẫn nhận NULL."
+    - "INSERT hoặc chèn được hoặc báo lỗi, không tự bỏ qua dòng nào trừ khi viết `ON CONFLICT DO NOTHING`."
 ---
 
 ## Trả lời ngắn

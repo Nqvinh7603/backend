@@ -16,6 +16,10 @@ quiz:
     - "The thread that called `execute()` runs the task itself"
   answer: 2
   why: "The order is core → queue → max → reject: threads beyond core are created only once the queue is full. Many people assume the pool grows to max first and queues afterwards."
+  wrong:
+    - "Being under max does not matter: with 100 free queue slots, the task is queued first."
+    - "Rejection happens only when the queue is full and the pool is at max. Here the queue is empty."
+    - "That is `CallerRunsPolicy`, which applies only when a task is rejected and you chose that policy."
 ---
 
 ## Short answer

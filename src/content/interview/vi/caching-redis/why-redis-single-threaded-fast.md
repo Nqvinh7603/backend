@@ -16,6 +16,10 @@ quiz:
     - "Có, vì hai lệnh có thể chạy song song trên hai luồng"
   answer: 1
   why: "Mỗi lệnh atomic, nhưng đọc, tính ở app rồi ghi là hai lệnh nên lệnh khác xen vào được. Lệnh vẫn chạy tuần tự trên một luồng; dùng `DECR`, Lua hoặc `WATCH`/`MULTI`."
+  wrong:
+    - "Tuần tự chỉ đúng cho từng lệnh. Ở đây là hai lệnh, cộng một bước tính nằm ngoài Redis."
+    - "I/O threads chỉ đọc và ghi socket. Lệnh vẫn chạy trên một luồng và Redis không khoá key nào."
+    - "Có race thật, nhưng không phải vì chạy song song. Lệnh vẫn chạy lần lượt trên một luồng, chỉ là lệnh khác chen vào giữa."
 ---
 
 ## Trả lời ngắn

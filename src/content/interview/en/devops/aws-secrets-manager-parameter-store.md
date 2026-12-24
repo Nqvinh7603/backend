@@ -16,6 +16,10 @@ quiz:
     - "A tag on the EC2 instance"
   answer: 1
   why: "Secrets Manager rotates RDS credentials automatically and the app reads the secret through its IAM role. Environment variables and files in the image are fixed per deploy and easy to leak."
+  wrong:
+    - "Environment variables are read when the task starts, so a new password needs a redeploy; nothing rotates them either."
+    - "A password baked into the image needs a rebuild to change, and anyone who pulls the image can read it."
+    - "Tags are plain-text metadata visible to anyone who can describe the instance, with no rotation."
 ---
 
 ## Short answer

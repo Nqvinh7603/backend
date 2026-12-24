@@ -16,6 +16,10 @@ quiz:
     - "Only clients holding the server's public key"
   answer: 0
   why: "A JWS is signed, not encrypted: the signature prevents tampering, but the payload is readable after Base64URL decoding. Signing and encrypting are different jobs, so keep sensitive data out of the payload."
+  wrong:
+    - "The secret is only needed to create and check the signature. Reading the payload takes a Base64URL decode and no key."
+    - "HS256 is HMAC-SHA256, a signing algorithm that encrypts nothing. An encrypted token is a JWE."
+    - "HS256 is symmetric, so there is no public key, and reading the payload needs no key anyway."
 ---
 
 ## Short answer

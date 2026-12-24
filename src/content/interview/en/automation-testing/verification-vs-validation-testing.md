@@ -16,6 +16,10 @@ quiz:
     - "Exploratory testing"
   answer: 1
   why: "Verification asks 'are we building it right' and includes reviewing documents and code without running the software. Validation asks 'are we building the right thing', usually by running the product with users or acceptance criteria."
+  wrong:
+    - "Validation needs a product to run and compare with the real need. Here no code exists, only a document review."
+    - "Regression reruns tests after a code change to see if old behavior broke. Here there is no code yet."
+    - "Exploratory means designing tests while using the software. With no software, there is nothing to explore."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "About 400, twice the throughput to absorb peaks"
   answer: 1
   why: "Connections needed ≈ throughput × hold time = 200 × 0.02 s = 4, plus a p99 margin. Using requests per second as the pool size is the mistake: each connection serves many requests one after another within a second."
+  wrong:
+    - "Each connection is held for only 20 ms, so it serves about 50 requests in a row per second, not one."
+    - "20 is the hold time, not a connection count. Multiply it by throughput: 200 × 0.02 s = 4."
+    - "The peak margin is added to the 4, not to throughput. 400 connections is a hundred times the need and only loads the DB."
 ---
 
 ## Short answer

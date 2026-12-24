@@ -17,6 +17,10 @@ quiz:
     - "Một thread gọi đệ quy quá sâu lúc app khởi động lại"
   answer: 0
   why: "Metaspace chứa metadata class, nằm ngoài heap, nên tăng `-Xmx` không giúp. Tăng theo mỗi lần redeploy là dấu hiệu classloader cũ còn bị giữ (thread, `ThreadLocal`, driver JDBC)."
+  wrong:
+    - "Metaspace nằm ngoài heap nên `-Xmx` không đụng tới nó, mà heap cũng đang còn trống."
+    - "String pool nằm trong heap; nó đầy thì lỗi sẽ là `Java heap space`, không phải `Metaspace`."
+    - "Đệ quy quá sâu gây `StackOverflowError` trên stack của thread, không làm metaspace tăng theo mỗi lần deploy."
 ---
 
 ## Trả lời ngắn

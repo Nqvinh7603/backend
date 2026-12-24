@@ -16,6 +16,10 @@ quiz:
     - "The database reports a deadlock between A and B"
   answer: 1
   why: "A already bumped the version to 8, so B's `version = 7` condition matches no row; 0 rows means a conflict. Optimistic locking holds no lock between read and write, so there is no overwrite and no deadlock."
+  wrong:
+    - "A has finished writing, so B does not wait. And `version = 7` no longer matches, so B overwrites nothing."
+    - "B's `WHERE` demands `version = 7`, but the row is already at version 8, so no row is updated."
+    - "A deadlock needs two transactions holding locks and waiting on each other. Here B simply finds no matching row."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Talk about the company and the team's Scrum process"
   answer: 1
   why: "The listener needs the problem first to make sense of the technical decisions. A tech list or a timeline makes the answer long without showing that you understand the project."
+  wrong:
+    - "A technology list does not say what problem the project solves. It sounds like reading a CV aloud."
+    - "A chronological account runs long, and the listener waits a long time to learn what the project does."
+    - "The question is about the project. The company and Scrum process do not show what it does or how well you know it."
 ---
 
 ## Short answer

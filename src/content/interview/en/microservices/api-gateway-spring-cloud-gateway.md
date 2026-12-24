@@ -16,6 +16,10 @@ quiz:
     - "Enabling CORS makes every request wait for a preflight first"
   answer: 0
   why: "The WebFlux flavor runs on a few Netty event-loop threads; one blocking call holds that thread and every route on it stalls. This gateway does not run on Tomcat, so its thread pool is irrelevant."
+  wrong:
+    - "The WebFlux gateway runs on Netty with a few event loop threads; there is no Tomcat thread pool here."
+    - "Predicate matching burns CPU, so it would show as high CPU. Here CPU is low while everything stalls."
+    - "A preflight is a separate `OPTIONS` request sent by browsers for cross-origin calls. It does not stall other routes."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "No, because `PESSIMISTIC_WRITE` only locks inside Hibernate's memory"
   answer: 2
   why: "`FOR UPDATE` does not block MVCC snapshot reads, so path B still reads the old value and overwrites. Every contending code path must use a locking read; `PESSIMISTIC_WRITE` is a real database lock, not an in-memory one."
+  wrong:
+    - "`FOR UPDATE` blocks only writes and other locking reads. A plain SELECT still reads through MVCC."
+    - "Hibernate locks only when a lock mode is requested. A plain `findById` issues a SELECT with no lock."
+    - "Right conclusion, wrong reason: `PESSIMISTIC_WRITE` issues `SELECT ... FOR UPDATE`, a real row lock in the database."
 ---
 
 ## Short answer

@@ -16,6 +16,10 @@ quiz:
     - "Luôn gửi tới server đầu tiên còn khoẻ trong danh sách"
   answer: 2
   why: "Round robin chia đều số request chứ không chia đều tải, nên server dính request dài bị dồn. Least connections nhìn số request đang mở; hash và sticky chỉ để dính client vào một máy."
+  wrong:
+    - "Hash theo IP chỉ để client dính một server. Nó không nhìn tải, server dính request dài vẫn bị dồn."
+    - "Sticky session giữ client ở một máy vì session, còn cách chia vẫn là round robin không nhìn tải."
+    - "Server đầu danh sách nhận hết tải, các máy còn lại ngồi không. Đó không phải chia tải."
 ---
 
 ## Trả lời ngắn
