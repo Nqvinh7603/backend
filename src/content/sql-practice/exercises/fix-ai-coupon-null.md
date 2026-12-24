@@ -51,4 +51,32 @@ explain:
     SQL dùng logic ba trị: so sánh với NULL ra UNKNOWN, và `WHERE` chỉ giữ TRUE. `IS DISTINCT FROM` (hoặc `coupon_code IS NULL OR coupon_code <> 'SALE10'`) xử lý NULL như một giá trị.
   en: |
     SQL uses three-valued logic: any comparison with NULL is UNKNOWN, and `WHERE` keeps only TRUE. `IS DISTINCT FROM` (or `coupon_code IS NULL OR coupon_code <> 'SALE10'`) handles NULL as a value.
+mistakes:
+  - sql: "@buggy"
+    why:
+      vi: "Chỉ đếm được đơn dùng `FREESHIP`, nên `paid` ra 5 thay vì 41. So sánh với NULL, bằng `<>` hay `=`, đều ra UNKNOWN, và `WHERE` bỏ các đơn không có mã."
+      en: "Only `FREESHIP` orders are counted, so `paid` is 5 instead of 41. Comparing with NULL, by `<>` or `=`, gives UNKNOWN, and `WHERE` drops the orders with no coupon."
+  - sql: |
+      SELECT status, COUNT(*) AS orders
+      FROM orders
+      WHERE coupon_code IS NULL
+      GROUP BY status;
+    why:
+      vi: "`paid` ra 36 thay vì 41, vì các đơn dùng `FREESHIP` bị bỏ. `IS NULL` chỉ giữ đơn không có mã nào, còn đề cần mọi đơn không dùng `SALE10`."
+      en: "`paid` is 36 instead of 41, because `FREESHIP` orders are left out. `IS NULL` keeps only orders with no coupon at all, while the task wants every order without `SALE10`."
+  - sql: |
+      SELECT status, COUNT(*) FILTER (WHERE coupon_code IS DISTINCT FROM 'SALE10') AS orders
+      FROM orders
+      GROUP BY status;
+    why:
+      vi: "Thừa dòng `refunded` với 0 đơn, vì cả 7 đơn `refunded` đều dùng `SALE10`. Điều kiện đặt trong phép đếm vẫn giữ nhóm rỗng; lọc trước `GROUP BY` thì không còn nhóm đó."
+      en: "There is an extra `refunded` row with 0 orders, because all 7 `refunded` orders used `SALE10`. A condition inside the count keeps empty groups; filtering before `GROUP BY` does not."
+  - sql: |
+      SELECT status, COUNT(*) AS orders
+      FROM orders
+      WHERE coupon_code <> 'SALE10' AND coupon_code IS NULL
+      GROUP BY status;
+    why:
+      vi: "Ra 0 dòng vì `WHERE` không bao giờ đúng. Khi mã là NULL thì `<> 'SALE10'` ra UNKNOWN, nên nối nó với `IS NULL` bằng `AND` thì không dòng nào qua; so sánh `= NULL` cũng vậy."
+      en: "0 rows, because `WHERE` is never true. When the coupon is NULL, `<> 'SALE10'` is UNKNOWN, so joining it to `IS NULL` with `AND` lets no row through; comparing with `= NULL` does the same."
 ---

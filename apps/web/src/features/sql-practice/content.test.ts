@@ -1,16 +1,17 @@
 import fs from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildSqlPractice, CATALOG_FILE, createSandbox, readExercises, readSeed, SAMPLES_FILE, SEED_FILE } from "../../../scripts/build-sql-practice.mjs";
-import { compareResults, type ResultSet } from "./compare";
+import { compareResults, resultFingerprint, type ResultSet } from "./compare";
 import { withSetup, type SqlOutcome } from "./run-sql";
+import { whySqlError } from "./why";
 
 // Bộ bài SQL (src/content/sql-practice) chạy thật trên PGlite: lời giải của mọi bài khớp kết quả đúng đã commit, câu SQL
 // lỗi của bài "Sửa SQL của AI" không qua, các bẫy kinh điển nêu trong đề cũng không qua, và file sinh ra không cũ.
-type Exercise = { slug: string; access: string; kind: string; orderMatters: boolean; solution: string; buggy: string | null };
+type Exercise = { slug: string; access: string; kind: string; orderMatters: boolean; solution: string; buggy: string | null; mistakes: { sql: string; why: { vi: string; en: string } }[] };
 type Sandbox = Awaited<ReturnType<typeof createSandbox>> & { run: (sql: string) => Promise<SqlOutcome> };
 
 const exercises = readExercises() as Exercise[];
-const committed = JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8")) as { exercises: { slug: string; expected: ResultSet }[] };
+const committed = JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8")) as { exercises: { slug: string; expected: ResultSet; mistakes: { fingerprint: string; why: { vi: string; en: string } }[] }[] };
 const expectedOf = (slug: string) => committed.exercises.find((item) => item.slug === slug)!.expected;
 let sandbox: Sandbox;
 
@@ -68,12 +69,53 @@ describe("SQL practice content", () => {
     expect((await verdict(slug, sql)).ok).toBe(false);
   });
 
+  // buildSqlPractice kiểm mọi câu sai chạy được, sai thật và không trùng kết quả nhau; ở đây kiểm người học trúng thì đúng lý do.
+  it.each(exercises.map((item) => [item.slug, item] as const))("%s: each common mistake is recognised and explained", async (slug, exercise) => {
+    const known = committed.exercises.find((item) => item.slug === slug)!;
+    for (const mistake of exercise.mistakes) {
+      const outcome = await sandbox.run(mistake.sql);
+      const fingerprint = outcome.ok ? resultFingerprint(known.expected, outcome.result, exercise.orderMatters) : null;
+      expect(known.mistakes.find((item) => item.fingerprint === fingerprint)?.why).toEqual(mistake.why);
+    }
+    expect(JSON.stringify(known)).not.toContain('"sql"');
+  });
+
   it("the generated catalog and seed are up to date (run node scripts/build-sql-practice.mjs)", async () => {
     const { catalog, seed, samples } = await buildSqlPractice(undefined, sandbox);
     expect(JSON.parse(fs.readFileSync(CATALOG_FILE, "utf8"))).toEqual(catalog);
     expect(JSON.parse(fs.readFileSync(SEED_FILE, "utf8"))).toEqual(seed);
     expect(JSON.parse(fs.readFileSync(SAMPLES_FILE, "utf8"))).toEqual(samples);
   }, 120_000);
+});
+
+describe("PostgreSQL errors are explained", () => {
+  it.each([
+    ["42601", "SELECT id users ORDER id"],
+    ["42703", "SELECT status AS n FROM orders WHERE n = 'paid'"],
+    ["42P01", "SELECT orders.id FROM orders o"],
+    ["42702", "SELECT id FROM orders JOIN users ON users.id = orders.user_id"],
+    ["42803", "SELECT status, id, COUNT(*) FROM orders GROUP BY status"],
+    ["42803", "SELECT status FROM orders WHERE COUNT(*) > 1 GROUP BY status"],
+    ["42P20", "SELECT id FROM orders WHERE ROW_NUMBER() OVER (ORDER BY id) = 1"],
+    ["42883", "SELECT ROUND(1.5::float8, 1)"],
+    ["42804", "SELECT CASE WHEN true THEN 1 ELSE current_date END"],
+    ["42P10", "SELECT DISTINCT status FROM orders ORDER BY id"],
+    ["42712", "SELECT 1 FROM users JOIN users ON true"],
+    ["22P02", "SELECT id FROM users WHERE id = 'abc'"],
+    ["22007", "SELECT id FROM users WHERE created_at > 'hôm qua'"],
+    ["22008", "SELECT id FROM users WHERE created_at < '2026-11-31'"],
+    ["22012", "SELECT 1 / 0"],
+    ["21000", "SELECT id FROM users WHERE id = (SELECT user_id FROM orders)"],
+  ])("%s: %s", async (code, sql) => {
+    const outcome = await sandbox.run(sql);
+    expect(outcome.ok ? "ran" : outcome.error.code).toBe(code);
+    for (const locale of ["vi", "en"] as const) expect(whySqlError(locale, code)).toBeTruthy();
+  });
+
+  it("says nothing about a code it does not know", () => {
+    expect(whySqlError("vi", "57014")).toBeNull();
+    expect(whySqlError("vi", undefined)).toBeNull();
+  });
 });
 
 describe("PGlite sandbox", () => {

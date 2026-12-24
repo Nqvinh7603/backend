@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import type { Diagnostic } from "@/features/coderun/api";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
-import { CaseChips, DataGrid, RunButtons, RunHistory, VerdictLine } from "@/features/coderun/workspace/parts";
+import { CaseChips, DataGrid, RunButtons, RunHistory, VerdictLine, WhyWrong } from "@/features/coderun/workspace/parts";
 import { markResultRows } from "@/features/coderun/workspace/result-diff";
 import { workspaceStrings } from "@/features/coderun/workspace/strings";
 import { useRunHistory } from "@/features/coderun/workspace/use-run-history";
@@ -19,11 +19,13 @@ import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { addAttempt, ATTEMPTS_FOR_SOLUTION, getAttempts, progressKey } from "./attempts";
-import { compareResults, type ResultSet, type Verdict } from "./compare";
+import { compareResults, resultFingerprint, type Verdict } from "./compare";
+import { diagnose } from "./diagnose";
 import { lineColumn, withSetup, type SqlError, type SqlOutcome } from "./run-sql";
 import { prepareDatabase, runQuery, TIMEOUT_MS } from "./runner";
 import { SampleGrid } from "./sql-task";
 import { sqlStrings } from "./strings";
+import { whyDiagnosis, whySqlError } from "./why";
 import type { SqlCheck, SqlExerciseView, SqlSample, SqlSolution, SqlTable } from "./types";
 import "@/features/coderun/coderun.css";
 
@@ -324,7 +326,7 @@ export function SqlWorkbench({
       )}
       {run.kind === "timeout" && <Notice>{text.timeout(TIMEOUT_MS / 1000)}</Notice>}
       {run.kind === "fatal" && <Notice>{text.dbFailed}</Notice>}
-      {run.kind === "done" && <RunOutput key={version} locale={locale} run={run} expected={check.kind === "ready" ? check.check.expected : null} orderMatters={exercise.orderMatters} />}
+      {run.kind === "done" && <RunOutput key={version} locale={locale} run={run} check={check.kind === "ready" ? check.check : null} orderMatters={exercise.orderMatters} />}
     </div>
   );
 
@@ -422,12 +424,14 @@ function errorText(locale: Locale, error: SqlError) {
   return error.message;
 }
 
-function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; run: Done; expected: ResultSet | null; orderMatters: boolean }) {
+function RunOutput({ locale, run, check, orderMatters }: { locale: Locale; run: Done; check: SqlCheck | null; orderMatters: boolean }) {
   const text = sqlStrings(locale);
   const { outcome, verdict } = run;
+  const expected = check?.expected;
   if (!outcome.ok) {
     const inSetup = outcome.error.position !== undefined && outcome.error.position <= run.offset;
     const where = outcome.error.position && !inSetup ? lineColumn(run.sql.slice(run.offset), outcome.error.position - run.offset) : null;
+    const why = whySqlError(locale, outcome.error.code);
     return (
       <div className="space-y-1.5">
         <VerdictLine tone="fail" title={inSetup ? text.setupError : text.error} />
@@ -435,6 +439,7 @@ function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; ru
         {where && <p className="text-meta text-muted-foreground">{text.position(where.line, where.column)}</p>}
         {outcome.error.detail && <p className="text-desc text-foreground">{`${text.detail}: ${outcome.error.detail}`}</p>}
         {outcome.error.hint && <p className="text-desc text-foreground">{`${text.hint}: ${outcome.error.hint}`}</p>}
+        {why && <WhyWrong title={text.whyWrong} why={why} />}
       </div>
     );
   }
@@ -444,7 +449,7 @@ function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; ru
   };
   const meta = text.resultMeta(outcome.rowCount, run.ms);
   const orderNote = orderMatters ? text.orderMatters : text.orderFree;
-  if (run.mode === "run" || !verdict || !expected)
+  if (run.mode === "run" || !verdict || !check || !expected)
     return (
       <div className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -464,6 +469,9 @@ function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; ru
       </div>
     );
   const marks = markResultRows(expected, outcome.result, orderMatters);
+  // Trúng kết quả của một câu sai hay gặp thì nói đúng lý do của câu đó; không thì đọc từ phần lệch.
+  const fingerprint = resultFingerprint(expected, outcome.result, check.orderMatters);
+  const why = check.mistakes?.find((mistake) => mistake.fingerprint === fingerprint)?.why ?? whyDiagnosis(locale, diagnose(expected, outcome.result, verdict));
   const detail =
     verdict.reason === "columns"
       ? text.columnsDetail(verdict.expected.join(", "), verdict.actual.join(", "))
@@ -477,6 +485,7 @@ function RunOutput({ locale, run, expected, orderMatters }: { locale: Locale; ru
         <p className="mt-1 text-desc text-foreground">{detail}</p>
         <p className="mt-1 text-meta text-muted-foreground">{orderNote}</p>
       </div>
+      <WhyWrong title={text.whyWrong} why={why} />
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="min-w-0">
           <p className="mb-1 text-label text-muted-foreground">{text.yourResult}</p>

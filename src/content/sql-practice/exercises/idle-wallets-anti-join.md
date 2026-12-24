@@ -52,4 +52,47 @@ explain:
     Ba cách viết anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (điều kiện tháng phải nằm trong `ON`), và `NOT IN` (sai khi có NULL). PostgreSQL lập `NOT EXISTS` thành anti-join; `LEFT JOIN … IS NULL` chỉ được vậy khi cột kiểm NULL là cột join (`t.wallet_id IS NULL`), còn `t.id IS NULL` thì join xong mới lọc.
   en: |
     Three ways to write an anti-join: `NOT EXISTS`, `LEFT JOIN … WHERE t.id IS NULL` (the month filter must sit in `ON`), and `NOT IN` (wrong with NULLs). PostgreSQL plans `NOT EXISTS` as an anti-join; `LEFT JOIN … IS NULL` gets the same plan only when the NULL test is on the join column (`t.wallet_id IS NULL`), while `t.id IS NULL` joins first and filters after.
+mistakes:
+  - sql: |
+      SELECT w.id AS wallet_id, w.user_id, w.currency
+      FROM wallets w
+      WHERE NOT EXISTS (
+        SELECT 1 FROM transactions t
+        WHERE t.wallet_id = w.id
+          AND t.status = 'success'
+          AND t.created_at BETWEEN '2026-11-01' AND '2026-11-30'
+      );
+    why:
+      vi: "Thừa ví 13, ví có một giao dịch thành công lúc 10:00 ngày 30/11. Mốc cuối `'2026-11-30'`, kể cả trong `BETWEEN`, là 00:00 ngày 30, nên gần trọn ngày cuối tháng bị bỏ sót."
+      en: "Wallet 13 is extra: it has a successful transaction at 10:00 on 30 November. An end point of `'2026-11-30'`, also in `BETWEEN`, means 00:00 on the 30th, so almost the whole last day is missed."
+  - sql: |
+      SELECT w.id AS wallet_id, w.user_id, w.currency
+      FROM wallets w
+      LEFT JOIN transactions t ON t.wallet_id = w.id
+      WHERE t.id IS NULL
+        AND t.status = 'success'
+        AND t.created_at >= '2026-11-01'
+        AND t.created_at < '2026-12-01';
+    why:
+      vi: "Ra 0 dòng dù có 10 ví không hoạt động. `LEFT JOIN` giữ mỗi ví đó bằng một dòng có `status` là NULL; `JOIN` thường hay điều kiện `status` ở `WHERE` làm mất dòng này, còn `COUNT(*)` đếm nó là 1."
+      en: "0 rows, although 10 wallets are idle. `LEFT JOIN` keeps each as one row where `status` is NULL; a plain `JOIN` or a `status` condition in `WHERE` loses that row, and `COUNT(*)` counts it as 1."
+  - sql: |
+      SELECT DISTINCT w.id AS wallet_id, w.user_id, w.currency
+      FROM wallets w
+      JOIN transactions t ON t.wallet_id = w.id
+      WHERE t.status = 'success'
+        AND (t.created_at < '2026-11-01' OR t.created_at >= '2026-12-01');
+    why:
+      vi: "Ra 35 ví có giao dịch ngoài tháng 11 và thiếu cả 10 ví cần tìm. Đảo điều kiện tháng chỉ chọn ra các giao dịch khác, còn đề cần ví không có dòng nào khớp trong tháng 11."
+      en: "You get the 35 wallets with a transaction outside November and none of the 10 you need. Flipping the month filter only picks other transactions; the task needs wallets with no match in November."
+  - sql: |
+      SELECT DISTINCT w.id AS wallet_id, w.user_id, w.currency
+      FROM wallets w
+      JOIN transactions t ON t.wallet_id = w.id
+      WHERE t.status <> 'success'
+        AND t.created_at >= '2026-11-01'
+        AND t.created_at < '2026-12-01';
+    why:
+      vi: "Đây là 12 ví có giao dịch `failed` hoặc `pending` trong tháng 11, mà ví nào cũng có cả giao dịch thành công. Có giao dịch không thành công khác với không có giao dịch thành công."
+      en: "These are 12 wallets with a `failed` or `pending` transaction in November, and each has a successful one too. Having an unsuccessful transaction is not the same as having no successful one."
 ---

@@ -52,4 +52,49 @@ explain:
     Window function giữ nguyên từng dòng (khác `GROUP BY`). Frame mặc định khi có `ORDER BY` là `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: các dòng cùng giá trị sắp xếp được cộng cùng lúc, nên cần sort key duy nhất.
   en: |
     Window functions keep every row (unlike `GROUP BY`). With `ORDER BY` the default frame is `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`: peers with the same sort value are summed together, so you need a unique sort key.
+mistakes:
+  - sql: |
+      SELECT id, created_at,
+             CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END AS signed_amount,
+             SUM(CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END)
+               OVER (ORDER BY created_at) AS running_balance
+      FROM transactions
+      WHERE wallet_id = 21 AND status = 'success'
+      ORDER BY created_at, id;
+    why:
+      vi: "Giao dịch 50 ra số dư 353.50 thay vì 203.50. Nó cùng giờ với giao dịch 1050, và frame mặc định (`RANGE`) cộng các dòng cùng giờ một lượt: xem lại `ORDER BY` trong `OVER`."
+      en: "Transaction 50 shows a balance of 353.50 instead of 203.50. It has the same time as 1050, and the default frame (`RANGE`) adds rows with equal times together: check the `ORDER BY` in `OVER`."
+  - sql: |
+      SELECT id, created_at,
+             CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END AS signed_amount,
+             SUM(CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END)
+               OVER (ORDER BY created_at, id) AS running_balance
+      FROM transactions
+      WHERE wallet_id = 21
+      ORDER BY created_at, id;
+    why:
+      vi: "Thừa hai giao dịch `failed` (3010 và 110) và số dư lệch theo: dòng 3011 ra -35.00 thay vì 55.00. `WHERE` mới lọc theo ví, chưa lọc `status`."
+      en: "Two `failed` transactions (3010 and 110) are extra and skew the balance: row 3011 shows -35.00 instead of 55.00. `WHERE` filters the wallet but not the `status`."
+  - sql: |
+      SELECT id, created_at,
+             CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END AS signed_amount,
+             SUM(CASE WHEN type IN ('deposit', 'transfer_in') THEN amount ELSE -amount END)
+               OVER (PARTITION BY wallet_id) AS running_balance
+      FROM transactions
+      WHERE wallet_id = 21 AND status = 'success'
+      ORDER BY created_at, id;
+    why:
+      vi: "Dòng nào cũng ra 503.50, tức tổng cuối cùng của ví. `OVER` không có `ORDER BY` thì `SUM` tính trên cả partition, không cộng dồn từng dòng."
+      en: "Every row shows 503.50, the wallet's final total. Without an `ORDER BY` in `OVER`, `SUM` runs over the whole partition instead of adding up row by row."
+  - sql: |
+      SELECT id, created_at,
+             CASE WHEN type IN ('withdraw', 'transfer_out') THEN -amount ELSE amount END AS signed_amount,
+             SUM(CASE WHEN type IN ('withdraw', 'transfer_out') THEN -amount ELSE amount END)
+               OVER (ORDER BY created_at, id) AS running_balance
+      FROM transactions
+      WHERE wallet_id = 21 AND status = 'success'
+      ORDER BY created_at, id;
+    why:
+      vi: "Phí ở giao dịch 20 ra 1.50 thay vì -1.50, nên mọi số dư từ đó cao hơn 3.00. `fee` là tiền ra nhưng đang rơi vào nhánh dương của `CASE`."
+      en: "The fee in transaction 20 shows 1.50 instead of -1.50, so every balance from there on is 3.00 too high. `fee` is money out but lands in the positive branch of `CASE`."
 ---
