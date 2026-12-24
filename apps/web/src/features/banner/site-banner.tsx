@@ -72,12 +72,12 @@ export function BannerStrip({ banner, locale, onDismiss }: { banner: SiteBanner;
   const hasMeta = Boolean(code || link || banner.endsAt);
 
   return (
-    <div role="region" aria-label={message} className="@container border-b border-primary/20 bg-primary-light text-foreground">
+    <div role="region" aria-label={message} className="@container border-b border-border bg-muted text-foreground">
       {/* Rộng: cao đúng 56px tính cả viền (như đầu sidebar h-14), để hai đường kẻ ngang thẳng hàng. */}
       <div className="flex items-start gap-2 py-2 pr-2 pl-4 @xl:min-h-[55px] @xl:items-center @xl:gap-4 @xl:pr-3 @xl:pl-6">
         <div className="min-w-0 flex-1 @xl:flex @xl:items-center @xl:gap-4">
           <span className="hidden shrink-0 text-label text-primary @xl:inline">{code ? text.offer : text.notice}</span>
-          <span aria-hidden className="hidden h-4 w-px shrink-0 bg-primary/25 @xl:block" />
+          <span aria-hidden className="hidden h-4 w-px shrink-0 bg-border-strong @xl:block" />
           <p title={message} className="truncate text-ui leading-6 font-medium @xl:min-w-0 @xl:flex-1 @xl:overflow-visible @xl:whitespace-normal @xl:text-pretty">
             {parts && code ? (
               <>

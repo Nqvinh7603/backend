@@ -1,8 +1,8 @@
-/* Trang chủ thành viên (23/12/2026, bản sáng): lớp xanh nhạt ở đầu trang, số việc và tuần này bên trái, chồng thẻ bên phải, rồi tám nhóm
+/* Trang chủ thành viên (23/12/2026, bản sáng): số việc và tuần này bên trái, chồng thẻ bên phải, rồi tám nhóm
    chủ đề ngay trong màn đầu. Thẻ và ô dùng nền nhạt của chủ đề (notebook/tile-surface.css). Chỉ transform và opacity chuyển động. */
 .mh { container-type: inline-size; --day: #ffe0ad; --day-ink: #6b3500; --day-line: #d97706; }
 .dark .mh { --day: #e8962e; --day-ink: #2a1700; --day-line: #f5b866; }
-.mh-stage { overflow: clip; background: linear-gradient(180deg, var(--band), var(--background)); }
+.mh-stage { overflow: clip; }
 .mh-stage-in { display: grid; gap: 16px; max-width: 104rem; margin-inline: auto; padding: 16px 16px 20px; }
 .mh-body { max-width: 104rem; margin-inline: auto; padding: 12px 16px 48px; }
 

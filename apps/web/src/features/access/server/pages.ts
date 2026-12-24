@@ -18,7 +18,7 @@ const copy = {
   },
 } as const;
 
-const style = `:root{--bg:#f7f9fd;--fg:#101b37;--muted:#586681;--card:#fff;--border:#e0e7f3;--primary:#1d4ed8;--on-primary:#fff}
+const style = `:root{--bg:#fff;--fg:#101b37;--muted:#586681;--card:#fff;--border:#e6e8ed;--primary:#1d4ed8;--on-primary:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#0b0f19;--fg:#e6eaf3;--muted:#94a3b8;--card:#10151f;--border:#222b3d;--primary:#60a5fa;--on-primary:#0b0f19}}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:16px/1.75 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px 16px}
 main{max-width:28rem;border:1px solid var(--border);border-radius:24px;background:var(--card);padding:32px 28px}.code{font:13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}h1{margin:12px 0 8px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.015em}

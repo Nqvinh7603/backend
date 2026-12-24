@@ -27,9 +27,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * "Góp ý & báo lỗi" from the floating button, the companion panel or the footer. Guests may send (SecurityConfig lists
- * the path as public; CSRF still applies, like sign-up). The signed-in user comes from the session, never from the
- * body. The answer carries only the new id: nothing the sender typed is echoed back.
+ * "Góp ý & báo lỗi" from the floating button, the companion panel or the footer, and the request form of /mentor/.
+ * Guests may send (SecurityConfig lists the path as public; CSRF still applies, like sign-up). The signed-in user comes
+ * from the session, never from the body. The answer carries only the new id: nothing the sender typed is echoed back.
  */
 @RestController
 @Tag(name = "Bug reports", description = "Feedback and bug reports from readers")
@@ -58,7 +58,7 @@ class BugReportController {
 	record SubmitResponse(long id) {
 	}
 
-	@Operation(summary = "Send feedback or a bug report (guests too); 5 an hour per IP and per account")
+	@Operation(summary = "Send feedback, a bug report or a mentor request (guests too; MENTOR needs an email to answer to); 5 an hour per IP and per account")
 	@PostMapping(PATH)
 	@ResponseStatus(HttpStatus.CREATED)
 	SubmitResponse submit(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody SubmitRequest body,
@@ -68,10 +68,14 @@ class BugReportController {
 			throw new InvalidInputException(
 					"message needs at least " + BugReportLimits.MESSAGE_MIN + " characters");
 		}
+		String email = ReportText.email(body.email());
+		if (body.kind() == BugReportKind.MENTOR && email == null) {
+			throw new InvalidInputException("email is required for a mentor request");
+		}
 		Context context = body.context() == null ? new Context(null, null, null, null, null) : body.context();
 		NewBugReport report = new NewBugReport(body.kind(), message,
 				ReportText.optional(body.expected(), BugReportLimits.EXPECTED_MAX),
-				ReportText.optional(body.steps(), BugReportLimits.STEPS_MAX), ReportText.email(body.email()),
+				ReportText.optional(body.steps(), BugReportLimits.STEPS_MAX), email,
 				principal == null ? null : principal.id(), ReportText.pagePath(context.url()),
 				ReportText.locale(context.locale()), ReportText.viewport(context.viewport()),
 				ReportText.optional(request.getHeader(HttpHeaders.USER_AGENT), BugReportLimits.USER_AGENT_MAX),

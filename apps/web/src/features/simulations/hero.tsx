@@ -12,8 +12,8 @@ import "./simulations.css";
 export const HERO_FLOW = "cache-aside";
 
 // Đầu trang Mô phỏng: tên, một câu, ba con số đếm từ dữ liệu, nút Bắt đầu / Tiếp tục; từ md có sơ đồ thật của một luồng
-// với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Lớp xanh nhạt hết bề ngang (page-stage.css), sơ đồ là
-// thẻ trắng bo góc bên phải.
+// với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Sơ đồ là thẻ trắng
+// bo góc bên phải.
 export function SimulationsHero({ locale, flows }: { locale: Locale; flows: ArchFlow[] }) {
   const text = simulationStrings(locale);
   const flow = orderedFlows.find((item) => item.id === HERO_FLOW) ?? orderedFlows[0];

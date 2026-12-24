@@ -39,6 +39,7 @@ export function searchDestinations(locale: Locale): SearchItem[] {
     [menu.book, "/book/"],
     [menu.levelTest, "/level-test/"],
     [menu.pro, "/pro/"],
+    [menu.mentor, "/mentor/"],
     [menu.resources, "/resources/"],
     [menu.leaderboard, "/leaderboard/"],
     [menu.progress, "/me/"],

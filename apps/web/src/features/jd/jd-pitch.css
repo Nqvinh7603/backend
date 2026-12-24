@@ -1,5 +1,5 @@
-/* Lời mời dán JD ở trang chủ: một dải xanh nhạt, bên phải là đoạn yêu cầu của tin đã tô bút, chạy hết chiều cao dải. */
-.jd-pitch { display: grid; grid-template-columns: minmax(0, 1fr); overflow: clip; border: 1px solid color-mix(in srgb, var(--primary) 14%, transparent); border-radius: var(--radius-3xl); background: var(--primary-light); }
+/* Lời mời dán JD ở trang chủ: một dải xám nhạt, bên phải là đoạn yêu cầu của tin đã tô bút, chạy hết chiều cao dải. */
+.jd-pitch { display: grid; grid-template-columns: minmax(0, 1fr); overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--muted); }
 .jd-pitch-text { padding: 24px 20px; }
 .jd-pitch-paper { min-width: 0; height: 248px; overflow: hidden; margin: 0 20px; border-bottom: 0; border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; padding: 16px 20px; isolation: isolate; font-size: 15px; line-height: 27px; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (min-width: 64rem) {

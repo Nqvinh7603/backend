@@ -1,6 +1,6 @@
 "use client";
 
-import { Bug, ImageIcon, Lightbulb, Loader2 } from "lucide-react";
+import { Bug, ImageIcon, Lightbulb, Loader2, UsersRound, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import { usePagedList } from "./use-paged-list";
 import { errorMessage } from "./use-resource";
 
 const COLUMNS = 5;
+const KIND_ICONS: Record<ReportKind, LucideIcon> = { FEEDBACK: Lightbulb, BUG: Bug, MENTOR: UsersRound };
 
 const TEXT = {
   vi: {
@@ -31,19 +32,20 @@ const TEXT = {
     all: "Tất cả",
     status: "Trạng thái",
     kind: "Loại",
-    statuses: { NEW: "Mới", IN_PROGRESS: "Đang xử lý", FIXED: "Đã sửa", IGNORED: "Bỏ qua" } satisfies Record<ReportStatus, string>,
-    kinds: { FEEDBACK: "Góp ý", BUG: "Báo lỗi" } satisfies Record<ReportKind, string>,
+    statuses: { NEW: "Mới", IN_PROGRESS: "Đang xử lý", FIXED: "Đã xong", IGNORED: "Bỏ qua" } satisfies Record<ReportStatus, string>,
+    kinds: { FEEDBACK: "Góp ý", BUG: "Báo lỗi", MENTOR: "Mentor 1:1" } satisfies Record<ReportKind, string>,
     count: (n: string) => `${n} báo cáo · mới nhất trước`,
     content: "Nội dung",
     sender: "Người gửi",
     page: "Trang",
     sent: "Gửi lúc",
     guest: "Khách",
-    empty: "Chưa có góp ý hay báo lỗi nào.",
+    empty: "Chưa có gì ở đây.",
     rowLabel: (id: number) => `Mở báo cáo #${id}`,
     sheetTitle: "Báo cáo",
     message: "Nội dung",
     steps: "Cách tái hiện / Link trang",
+    mentorSteps: "Thời gian và cách liên hệ",
     expected: "Mong đợi",
     context: "Ngữ cảnh",
     email: "Email trả lời",
@@ -66,19 +68,20 @@ const TEXT = {
     all: "All",
     status: "Status",
     kind: "Kind",
-    statuses: { NEW: "New", IN_PROGRESS: "In progress", FIXED: "Fixed", IGNORED: "Ignored" } satisfies Record<ReportStatus, string>,
-    kinds: { FEEDBACK: "Feedback", BUG: "Bug" } satisfies Record<ReportKind, string>,
+    statuses: { NEW: "New", IN_PROGRESS: "In progress", FIXED: "Done", IGNORED: "Ignored" } satisfies Record<ReportStatus, string>,
+    kinds: { FEEDBACK: "Feedback", BUG: "Bug", MENTOR: "Mentor 1:1" } satisfies Record<ReportKind, string>,
     count: (n: string) => `${n} reports · newest first`,
     content: "Message",
     sender: "Sender",
     page: "Page",
     sent: "Sent",
     guest: "Guest",
-    empty: "No feedback or bug reports yet.",
+    empty: "Nothing here yet.",
     rowLabel: (id: number) => `Open report #${id}`,
     sheetTitle: "Report",
     message: "Message",
     steps: "Steps / page link",
+    mentorSteps: "Timing and contact",
     expected: "Expected",
     context: "Context",
     email: "Reply email",
@@ -153,7 +156,7 @@ export function FeedbackPanel({ locale }: { locale: Locale }) {
                 event.preventDefault();
                 open(row);
               };
-              const KindIcon = row.kind === "BUG" ? Bug : Lightbulb;
+              const KindIcon = KIND_ICONS[row.kind];
               return (
                 <TableRow key={row.id} data-report-row tabIndex={0} aria-selected={isSelected} aria-label={t.rowLabel(row.id)} className={cn("cursor-pointer outline-none focus-visible:bg-item-hover", isSelected && "bg-primary-light hover:bg-primary-light")} onClick={onClick} onKeyDown={onKey}>
                   <TableCell className="max-w-[28rem] py-3 pl-4">
@@ -290,7 +293,7 @@ function ReportBody({ locale, t, report, onSaved }: { locale: Locale; t: Text; r
         <p className="text-desc whitespace-pre-wrap text-foreground">{report.message}</p>
         {report.steps && (
           <div>
-            <p className="text-label text-muted-foreground">{t.steps}</p>
+            <p className="text-label text-muted-foreground">{report.kind === "MENTOR" ? t.mentorSteps : t.steps}</p>
             <p className="mt-1 text-desc whitespace-pre-wrap text-foreground">{report.steps}</p>
           </div>
         )}
@@ -334,7 +337,15 @@ function ReportBody({ locale, t, report, onSaved }: { locale: Locale; t: Text; r
 
       <Section title={t.context}>
         <dl className="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 text-desc">
-          <Row label={t.email}>{report.email ?? "—"}</Row>
+          <Row label={t.email}>
+            {report.email ? (
+              <a href={`mailto:${report.email}`} className="font-semibold text-primary wrap-anywhere hover:underline">
+                {report.email}
+              </a>
+            ) : (
+              "—"
+            )}
+          </Row>
           <Row label={t.account}>{report.userId ? `${report.userName ?? ""} ${report.userEmail ? `<${report.userEmail}>` : ""} #${report.userId}`.trim() : t.guest}</Row>
           <Row label={t.page}>
             <span className="font-mono text-meta">{report.pageUrl ?? "—"}</span>

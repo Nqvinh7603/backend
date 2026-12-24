@@ -7,14 +7,18 @@ import { BandPanel, BandRow, BandStat, BandStats, BandTitle, HubBand } from "@/c
 import { LinkTabs } from "@/components/link-tabs";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
+import { artOfGroup, coverOfGroup } from "@/features/interview/group-cover";
 import { groupOfTopic, INTERVIEW_GROUPS, isInterviewGroupId } from "@/features/interview/groups";
 import { getGroup, getInterviewTopics, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
+import { techStyle } from "@/features/interview/tech-logo";
+import { TopicArt } from "@/features/interview/topic-art";
 import { TopicQuestions, TopicQuestionsView } from "@/features/interview/topic-questions";
 import { notebookForTopic, notebookHref } from "@/features/notebook/catalog";
 import { notebookStrings } from "@/features/notebook/strings";
 import { StudySteps } from "@/features/notebook/study-steps";
 import { isLocale, localePath, type Locale } from "@/lib/i18n";
+import "@/features/notebook/notebook.css";
 
 // Chủ đề / câu không có trong danh sách dựng sẵn: chờ bản render tĩnh xong rồi mới trả (thay vì gửi khung dự phòng 200 trước),
 // nên notFound() thành HTTP 404 thật. Trang hoàn toàn tĩnh (dữ liệu "use cache"), lần sau phục vụ thẳng từ cache.
@@ -64,6 +68,7 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
     .map((item) => ({ topic: item.id, href: questionHref(lang, item.id), heading: isMixed ? item.title : undefined, subtopics: item.subtopics }));
   const counts = topic ? topic.levels : group.levels;
   const head = topic ?? group;
+  const art = artOfGroup(group.id);
   // Sổ tay dạy nền cho chủ đề này (chỉ chủ site thấy dải ba bước cho tới khi ra mắt, features/notebook/study-steps.tsx).
   const notebook = topic ? notebookForTopic(topic.id) : undefined;
   const notebookText = notebookStrings(lang);
@@ -75,18 +80,20 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         <ArrowLeft className="size-4" />
         {text.all}
       </Link>
-      {/* Dải đầu trang (14/12/2026, bản sáng 23/12): tên, mô tả, 4 con số (câu, Junior, Mid, Senior), nút bắt đầu, và
-          khung 6 câu đầu theo thứ tự học (câu Pro có khoá). */}
+      {/* Đầu trang là đúng ô chủ đề vừa bấm ở trang Phỏng vấn, mở lớn: cùng nền, cùng logo (24/12/2026). Dưới tên: 4 con số (câu,
+          Junior, Mid, Senior), nút bắt đầu; bên phải là 6 câu đầu theo thứ tự học (câu Pro có khoá). */}
       <HubBand
         labelledBy="topic-title"
-        className="mt-3 rounded-3xl border border-border"
+        data-nb-book={coverOfGroup(group.id)}
+        style={techStyle(art)}
+        className="topic-head mt-3 rounded-3xl border border-border"
         panel={
           items.length > 0 && (
             <BandPanel tab={head.title} label={text.questionCount(items.length)}>
               <ul>
                 {items.slice(0, 6).map((item) => (
                   <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 rounded-full bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
-                    {item.title}
+                    {item.title.replaceAll("`", "")}
                   </BandRow>
                 ))}
               </ul>
@@ -94,8 +101,13 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           )
         }
       >
-        {topic && <p className="mb-1 text-meta text-muted-foreground">{group.title}</p>}
-        <BandTitle id="topic-title" title={head.title} lead={head.description} />
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            {topic && <p className="mb-1 text-meta text-muted-foreground">{group.title}</p>}
+            <BandTitle id="topic-title" title={head.title} lead={head.description} />
+          </div>
+          <TopicArt art={art} className="-mt-1 w-20 shrink-0 @min-[40rem]:w-28" />
+        </div>
         <BandStats className="grid-cols-4">
           <BandStat label={text.topicStats.questions}>{items.length}</BandStat>
           <BandStat label={levels.junior}>{counts.junior}</BandStat>

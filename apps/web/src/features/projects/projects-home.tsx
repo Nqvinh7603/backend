@@ -91,7 +91,7 @@ export function ProjectsHome({ locale }: { locale: Locale }) {
       </PageStage>
       <StageBody key={list ? "list-body" : "wait-body"}>
         {failed ? (
-          <div className="flex flex-col items-start gap-3 rounded-2xl bg-primary-light p-6" role="alert">
+          <div className="flex flex-col items-start gap-3 rounded-2xl border border-border bg-muted p-6" role="alert">
             <p className="text-lead text-foreground">{t.loadError}</p>
             <Button variant="outline" onClick={load}>
               {t.retry}

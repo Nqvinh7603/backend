@@ -41,7 +41,7 @@
   --tile-action-ink: var(--nb-deep);
   --tile-fill: color-mix(in srgb, var(--nb-c) 34%, var(--nb-soft));
 }
-:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb) {
+:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
   --foreground: var(--tile-ink);
   --muted-foreground: var(--tile-ink-2);
   --primary: var(--tile-action);
@@ -55,9 +55,9 @@
   background: var(--nb-soft);
   color: var(--tile-ink);
 }
-.dark :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb) {
+.dark :is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .ns-left, .ns-row-head, .pp-top, .pp-sample, .kind[aria-expanded="true"], .kind-panel, .sv-picture, .post-head, .post-thumb, .topic-head) {
   --success: #4ade80;
   --pro-ink: #facc15;
 }
 :is(.tt, .pt, .try, .rm-next, .ns-left, .kind-panel) .ps-action { background: var(--tile-action); color: var(--tile-action-ink); }
-:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample, .kind[aria-expanded="true"], .sv-picture, .post-head, .post-thumb) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }
+:is(.tt, .pt, .try, .rm-next, .rm-band, .me-job, .mh-front, .mh-box, .lt-test, .pp-sample, .kind[aria-expanded="true"], .sv-picture, .post-head, .post-thumb, .topic-head) svg { --nb-pale: color-mix(in srgb, var(--nb-light) 48%, #fff); --nb-cream: #fff; }

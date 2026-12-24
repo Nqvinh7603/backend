@@ -31,7 +31,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
-/** BDD: "Góp ý & báo lỗi" — public POST /api/bug-reports and the admin triage under /api/admin/bug-reports. */
+/** BDD: "Góp ý & báo lỗi" and mentor requests — public POST /api/bug-reports and the admin triage under /api/admin/bug-reports. */
 class BugReportsTest extends IntegrationTestSupport {
 
 	private static final String ADMIN_MAIL = "contact@steelreed.com";
@@ -197,6 +197,65 @@ class BugReportsTest extends IntegrationTestSupport {
 		assertThat(mailbox.sentTo(ADMIN_MAIL).getLast().text()).contains("Trang Lộ trình trắng xoá").contains("/roadmap/");
 	}
 
+	/** Given a guest on /mentor/, when the form is sent, then the request is its own kind and only that filter finds it. */
+	@Test
+	void givenGuest_whenSendingAMentorRequest_thenStoredAsItsOwnKindForTheAdmin() throws Exception {
+		String marker = "mentor-" + UUID.randomUUID().toString().substring(0, 8);
+		String response = send(mentorRequest("Muốn ôn SQL trước khi phỏng vấn " + marker, "Hoc.Vien@Example.com"), null)
+			.andExpect(status().isCreated())
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		long id = ((Number) JsonPath.read(response, "$.id")).longValue();
+		AppUser editor = existingUser(SystemRole.EDITOR);
+
+		mvc.perform(get("/api/admin/bug-reports").param("q", marker).param("kind", "MENTOR").with(signedInAs(editor)))
+			.andExpect(jsonPath("$.total").value(1))
+			.andExpect(jsonPath("$.items[0].id").value(id))
+			.andExpect(jsonPath("$.items[0].kind").value("MENTOR"))
+			.andExpect(jsonPath("$.items[0].status").value("NEW"))
+			.andExpect(jsonPath("$.items[0].email").value("hoc.vien@example.com"))
+			.andExpect(jsonPath("$.items[0].pageUrl").value("/mentor/"))
+			.andExpect(jsonPath("$.items[0].steps").value("Cần trong: Trong tháng này\nNhắn tin: Zalo 0900000000"));
+		mvc.perform(get("/api/admin/bug-reports").param("q", marker).param("kind", "FEEDBACK").with(signedInAs(editor)))
+			.andExpect(jsonPath("$.total").value(0));
+	}
+
+	/** Given no address to answer to, when a mentor request is sent, then 400; feedback without one is still fine. */
+	@Test
+	void givenNoEmail_whenSendingAMentorRequest_then400() throws Exception {
+		send("{\"kind\":\"MENTOR\",\"message\":\"Muốn ôn SQL trước khi phỏng vấn\"}", null)
+			.andExpect(status().isBadRequest());
+		send(mentorRequest("Muốn ôn SQL trước khi phỏng vấn", "   "), existingUser()).andExpect(status().isBadRequest());
+		send("{\"kind\":\"FEEDBACK\",\"message\":\"Góp ý không để lại email\"}", null).andExpect(status().isCreated());
+	}
+
+	/**
+	 * Given a bug report already mailed this hour, when a mentor request arrives, then the owner still gets one mail with
+	 * everything needed to answer; the next mentor request of that hour sends none.
+	 */
+	@Test
+	void givenABugReportThisHour_whenAMentorRequestArrives_thenItsMailIsNotHeldBack() throws Exception {
+		jdbc.update("update bug_report set created_at = created_at - interval '2 hours' where created_at > now() - interval '2 hours'");
+		send("{\"kind\":\"BUG\",\"message\":\"Một lỗi vừa gửi trong giờ này\"}", null).andExpect(status().isCreated());
+		deliverMail();
+		int before = mailbox.sentTo(ADMIN_MAIL).size();
+		String goal = "Mục tiêu dòng một\\ndòng hai " + "chi tiết ".repeat(40) + "hết";
+
+		send(mentorRequest(goal, "nguoihoc@example.com"), null).andExpect(status().isCreated());
+		send(mentorRequest("Người thứ hai trong cùng giờ", "khac@example.com"), null).andExpect(status().isCreated());
+		deliverMail();
+
+		assertThat(mailbox.sentTo(ADMIN_MAIL)).hasSize(before + 1);
+		assertThat(mailbox.sentTo(ADMIN_MAIL).getLast().subject()).startsWith("Đăng ký Mentor 1:1 mới: Mục tiêu dòng một dòng hai")
+			.doesNotContain("\n");
+		assertThat(mailbox.sentTo(ADMIN_MAIL).getLast().text()).contains("nguoihoc@example.com")
+			.contains("Cần trong: Trong tháng này")
+			.contains("Nhắn tin: Zalo 0900000000")
+			.contains("hết")
+			.contains("/admin/content/feedback/?kind=MENTOR");
+	}
+
 	@Test
 	void givenEditor_whenListingFilteringAndTriaging_thenStatusNoteAuditAndNoIpHash() throws Exception {
 		String marker = "marker-" + UUID.randomUUID().toString().substring(0, 8);
@@ -299,6 +358,13 @@ class BugReportsTest extends IntegrationTestSupport {
 		crc.update(data);
 		long value = crc.getValue();
 		out.writeBytes(new byte[] { (byte) (value >>> 24), (byte) (value >>> 16), (byte) (value >>> 8), (byte) value });
+	}
+
+	/** What the form of /mentor/ posts: the goal, the other answers as labelled lines, the reply address and the page. */
+	private static String mentorRequest(String goal, String email) {
+		return """
+				{"kind":"MENTOR","message":"%s","steps":"Cần trong: Trong tháng này\\nNhắn tin: Zalo 0900000000",
+				 "email":"%s","context":{"url":"/mentor/","locale":"vi","viewport":"390x844"}}""".formatted(goal, email);
 	}
 
 	private ResultActions send(String body, AppUser user) throws Exception {

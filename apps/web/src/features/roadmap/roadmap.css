@@ -23,6 +23,8 @@
 .rm-stop a { position: absolute; top: 24px; left: calc(var(--col) / -2 + 6px); display: flex; width: calc(var(--col) - 12px); min-height: 130px; flex-direction: column; align-items: center; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 10px 8px; text-align: center; outline-offset: 3px; transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .rm-stop-box { display: grid; width: 100%; height: 44px; place-items: center; }
 .rm-stop-box svg { --nb-cream: #dfe8fb; --nb-pale: #c9dafb; }
+/* Logo đứng lệch phải trong khung 200×160 (chỗ dành cho ô chủ đề); thẻ trạm căn giữa nên kéo về giữa. */
+.rm-stop-box svg:has(image) { transform: translateX(-13.5%); }
 .rm-stop-art { width: 56px; }
 .rm-stop-number { position: absolute; top: -40px; left: calc(50% - 15px); display: grid; width: 30px; height: 30px; place-items: center; border: 2px solid var(--border-strong); border-radius: 9999px; background: var(--card); font-size: 14px; font-weight: 600; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .rm-stop-number:has(svg) { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
@@ -89,8 +91,8 @@
   .rm-next-art { width: 230px; }
 }
 @container (min-width: 1500px) {
-  .rm-route { height: 232px; }
-  .rm-stop a { min-height: 146px; padding: 12px 12px 14px; }
+  .rm-route { height: 240px; }
+  .rm-stop a { min-height: 156px; padding: 12px 12px 14px; }
   .rm-stop-box { height: 58px; }
   .rm-stop-art { width: 74px; }
   .rm-stop-name { font-size: 16px; line-height: 21px; }

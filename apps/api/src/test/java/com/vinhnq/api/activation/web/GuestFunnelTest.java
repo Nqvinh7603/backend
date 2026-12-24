@@ -17,7 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
-/** POST /api/funnel/guest: the quick level test, the on-call game and the job-ad plan counted for visitors without an account. */
+/** POST /api/funnel/guest: the quick level test, the on-call game, the job-ad plan and the mentor page counted for visitors without an account. */
 class GuestFunnelTest extends IntegrationTestSupport {
 
 	@Autowired
@@ -146,6 +146,28 @@ class GuestFunnelTest extends IntegrationTestSupport {
 		assertThat(jdbc.queryForObject(
 				"select detail from funnel_event where event = ? order by created_at desc limit 1", String.class, event))
 			.isEqualTo(kept);
+	}
+
+	/** Given the mentor page, when a guest and a member each open it and send the form twice, then each counts once. */
+	@ParameterizedTest
+	@ValueSource(strings = { "mentor_viewed", "mentor_sent" })
+	void givenGuestAndMember_whenUsingTheMentorPage_thenEachCountedOnce(String event) throws Exception {
+		String ip = randomIp();
+		String agent = browser();
+		AppUser member = existingUser();
+		int before = rows(event);
+		for (int i = 0; i < 2; i++) {
+			mvc.perform(report(event, "senior", ip, agent)).andExpect(status().isNoContent());
+			mvc.perform(post("/api/funnel/events").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"event\":\"" + event + "\",\"detail\":\"\"}")
+				.with(signedInAs(member))
+				.with(xsrf())).andExpect(status().isNoContent());
+		}
+		assertThat(rows(event)).isEqualTo(before + 2);
+		assertThat(jdbc.queryForObject("select count(*) from funnel_event where event = ? and detail <> ''", Integer.class,
+				event)).isZero();
+		assertThat(jdbc.queryForObject("select count(*) from funnel_event where event = ? and user_id = ?", Integer.class,
+				event, member.id())).isEqualTo(1);
 	}
 
 }

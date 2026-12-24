@@ -7,7 +7,7 @@
 /* Nền tối bật bằng class .dark trên <html> (next-themes). */
 @custom-variant dark (&:is(.dark *));
 
-/* Bộ mặt (23/12/2026, chủ dự án: "khó dùng, màu xấu, góc cạnh"): nền sáng, thẻ trắng bo góc, đầu trang là một lớp xanh nhạt tan vào nền,
+/* Bộ mặt (23/12/2026, chủ dự án: "khó dùng, màu xấu, góc cạnh"): nền trắng, thẻ bo góc viền mảnh, xám trung tính không ngả xanh (24/12),
    nội dung cần tìm nằm ngay màn đầu. Font Inter. Nhấn xanh của logo --primary, một màu cho mọi nút; amber --brand-accent chỉ cho điểm
    nhấn hiếm (số chuỗi ngày), không cho link hay chữ thân. Đổi brand: --primary, --brand-accent ở :root và .dark, cùng .brand-mark. */
 @theme inline {
@@ -157,7 +157,7 @@
 
 :root {
   --radius: 10px;
-  --background: #f7f9fd;
+  --background: #ffffff;
   --foreground: #101b37;
   --card: #ffffff;
   --card-foreground: #101b37;
@@ -172,20 +172,20 @@
   --cta-hover: #1e40af;
   --cta-foreground: #ffffff;
   --cta-text: #1d4ed8;
-  --secondary: #ebf0fa;
+  --secondary: #f0f1f4;
   --secondary-foreground: #101b37;
-  --muted: #eff3fb;
+  --muted: #f5f6f8;
   /* Chữ menu và dòng danh sách (sidebar, danh sách câu): 72% chữ, lùi sau thân bài (85%, prose.css). */
   --nav-foreground: color-mix(in srgb, var(--foreground) 74%, var(--background));
-  --muted-foreground: #586681; /* 5.6:1 trên nền trang, vẫn trên 4.5:1 ở --muted, --item-hover, --band */
-  --accent: #ebf0fa;
+  --muted-foreground: #586681; /* 5.9:1 trên nền trang, vẫn trên 5:1 ở --muted, --secondary, --item-hover */
+  --accent: #f0f1f4;
   --accent-foreground: #101b37;
   --destructive: #e11d48;
-  --border: #e0e7f3;
-  --border-strong: #c6d1e6;
-  --input: #c6d1e6;
+  --border: #e6e8ed;
+  --border-strong: #cdd2db;
+  --input: #cdd2db;
   --ring: #1d4ed8;
-  --item-hover: #eef3fd;
+  --item-hover: #f4f5f7;
   --success: #15803d;
   --success-bg: #dcfce7;
   --warning: #b45309;
@@ -196,7 +196,7 @@
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #e8efff;
   --sidebar-accent-foreground: #1d4ed8;
-  --sidebar-border: #e0e7f3;
+  --sidebar-border: #e6e8ed;
   --sidebar-ring: #1d4ed8;
   --chart-1: #1d4ed8;
   --chart-2: #0ea5e9;
@@ -226,8 +226,7 @@
   /* Trang Bài tập (14/12/2026, chủ dự án: "quá đơn giản, không có banner màu"): dải navy đầu trang và một màu nhấn cho mỗi
      loại bài (dải trên thẻ, ô icon, vạch tiến độ, viền khi rê). Chữ màu loại đạt ≥ 4.6:1 trên thẻ trắng và trên nền ngả màu 12%;
      --pro-ink (khoá Pro) ≥ 5.0:1 trên nền ngả của nó. Bản tối ở .dark: ≥ 5.5:1 trên thẻ tối. */
-  /* Lớp xanh nhạt ở đầu trang (page-stage.css, .hub-band) và khung trên nó. */
-  --band: #e3ecff;
+  /* Khung nằm trong đầu trang (.hub-band). */
   --band-panel: #ffffff;
   --kind-code: #1d4ed8;
   --kind-review: #0f766e;
@@ -300,7 +299,6 @@
   --tok-meta: #fcd34d;
   --tok-type: #5eead4;
   --terminal: #070a12;
-  --band: #14203f;
   --band-panel: #10182b;
   --kind-code: #60a5fa;
   --kind-review: #2dd4bf;
@@ -554,9 +552,9 @@ body:has([data-focus-reader]) .companion[data-ai-nudge] { bottom: calc(4rem + en
 .lift { box-shadow: var(--elevation-card); transition: border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
 .lift:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); box-shadow: var(--elevation-card-hover); }
 
-/* Lớp xanh nhạt ở đầu trang (23/12/2026, thay dải navy): sáng, tan dần vào nền trang, không có cạnh. Token chữ, kẻ, nút giữ nguyên như
-   phần còn lại của trang nên component bên trong không cần bản riêng. Cùng công thức với .ps-stage (components/page-stage.css). */
-.hub-band { background: linear-gradient(180deg, var(--band), var(--background)); color: var(--foreground); }
+/* Đầu trang nằm thẳng trên nền trắng của trang (24/12/2026, bỏ lớp xanh nhạt: nền ám màu làm thẻ của từng công nghệ chỏi nhau). Màu chỉ ở
+   thẻ, logo và nút. */
+.hub-band { background: var(--background); color: var(--foreground); }
 /* Thẻ loại bài: --kind do thẻ đặt (style), viền ngả màu loại khi rê, đủ màu khi đang chọn. */
 .lift.kind-card:hover { border-color: color-mix(in srgb, var(--kind) 55%, var(--border)); }
 .kind-card[data-active] { border-color: var(--kind); }

@@ -57,16 +57,24 @@ public class BugReportRepository {
 			.single();
 	}
 
-	/** Reports created after {@code since} (the owner mail goes out only for the first one of a quiet hour). */
-	public long countSince(Instant since) {
-		return jdbc.sql("select count(*) from bug_report where created_at > :since")
+	/**
+	 * Mentor requests ({@code mentor}), or feedback and bugs together, created after {@code since} (the owner mail goes
+	 * out only for the first one of a quiet hour).
+	 */
+	public long countSince(Instant since, boolean mentor) {
+		return jdbc.sql("select count(*) from bug_report where created_at > :since and (kind = 'MENTOR') = :mentor")
 			.param("since", Timestamp.from(since))
+			.param("mentor", mentor)
 			.query(Long.class)
 			.single();
 	}
 
-	public long countNew() {
-		return jdbc.sql("select count(*) from bug_report where status = 'NEW'").query(Long.class).single();
+	/** Mentor requests, or feedback and bugs together, still waiting. */
+	public long countNew(boolean mentor) {
+		return jdbc.sql("select count(*) from bug_report where status = 'NEW' and (kind = 'MENTOR') = :mentor")
+			.param("mentor", mentor)
+			.query(Long.class)
+			.single();
 	}
 
 	public long insert(NewBugReport report, String ipHash, Instant now) {

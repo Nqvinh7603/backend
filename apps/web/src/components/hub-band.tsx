@@ -1,14 +1,14 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // Dải đầu trang hub: tên trang, một câu dẫn, vài con số thật, một nút chính, và bên phải một khung "nội dung thật" (code, câu hỏi,
-// gói…) là thẻ trắng bo góc. Nền là lớp xanh nhạt của .hub-band (globals.css), token chữ / kẻ / nút như phần còn lại của trang.
+// gói…) là thẻ trắng bo góc. Nền là nền trang (.hub-band, globals.css), token chữ / kẻ / nút như phần còn lại của trang.
 // Dải tự là container (@container): bố cục theo bề ngang của chính dải, không theo màn hình.
 
-export function HubBand({ labelledBy, panel, children, className }: { labelledBy: string; panel?: ReactNode; children: ReactNode; className?: string }) {
+export function HubBand({ labelledBy, panel, children, className, ...props }: { labelledBy: string; panel?: ReactNode } & ComponentProps<"section">) {
   return (
-    <section aria-labelledby={labelledBy} className={cn("hub-band @container relative overflow-hidden", className)}>
+    <section aria-labelledby={labelledBy} className={cn("hub-band @container relative overflow-hidden", className)} {...props}>
       <div className={cn("relative grid gap-6 p-5 @min-[40rem]:p-8 @min-[64rem]:gap-10", panel && "@min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]")}>
         <div className="flex min-w-0 flex-col">{children}</div>
         {panel}

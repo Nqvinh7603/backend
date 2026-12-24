@@ -15,6 +15,10 @@ describe("Góp ý & báo lỗi (admin): filters live in the URL", () => {
     expect(hasFeedbackFilters(view)).toBe(true);
   });
 
+  it("Given the link in the mentor mail (?kind=MENTOR), Then only mentor requests are asked for", () => {
+    expect(feedbackPath(readFeedbackView(new URLSearchParams("kind=MENTOR")))).toBe("/admin/bug-reports?page=0&size=50&kind=MENTOR");
+  });
+
   it("Given unknown values, Then they fall back to all", () => {
     const view = readFeedbackView(new URLSearchParams("status=DONE&kind=IDEA"));
     expect(view.status).toBe("all");

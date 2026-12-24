@@ -127,7 +127,7 @@ export function useHubModel(locale: Locale, data: HubData, access: ExerciseTabAc
 export type HubModel = ReturnType<typeof useHubModel>;
 
 // ——— Dải đầu trang: tên trang, 3 con số, bài tiếp theo, xem trước code ———
-// Lớp xanh nhạt hết bề ngang (.hub-band, globals.css) ôm tên trang, câu dẫn, 3 con số thật (số bài, số bài đã xong hay lời mời
+// Đầu trang (.hub-band, globals.css) ôm tên trang, câu dẫn, 3 con số thật (số bài, số bài đã xong hay lời mời
 // đăng nhập, số loại bài), khối bài tiếp theo và cửa sổ code của bài đó. Mọi ô đổi sau /api/me giữ sẵn cỡ: chỉ chữ trong ô đổi.
 
 export function HubHero({ locale, model, title, lead }: { locale: Locale; model: HubModel; title: string; lead: string }) {

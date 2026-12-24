@@ -1,7 +1,7 @@
-/* Đầu trang (23/12/2026, bản sáng): lớp xanh nhạt tan vào nền trang, tên trang và việc chính bên trái, thẻ trắng hay hình bên phải. Token chữ,
+/* Đầu trang (24/12/2026): nằm thẳng trên nền trang, tên trang và việc chính bên trái, thẻ trắng hay hình bên phải. Token chữ,
    kẻ, nút dùng chung với phần còn lại của trang ở cả hai chế độ. */
 .ps { container-type: inline-size; }
-.ps-stage { overflow: clip; background: linear-gradient(180deg, var(--band), var(--background)); color: var(--foreground); }
+.ps-stage { overflow: clip; color: var(--foreground); }
 .ps-in { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 104rem; margin-inline: auto; padding: 24px 16px 36px; }
 .ps-wide { max-width: 104rem; margin-inline: auto; padding: 0 16px 36px; }
 .ps-body { max-width: 104rem; margin-inline: auto; padding: 32px 16px 48px; }
@@ -14,7 +14,7 @@
 /* Nút chính của đầu trang. */
 .ps-action { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 10px; border-radius: var(--radius-lg); background: var(--primary); padding: 8px 20px; font-size: 16px; font-weight: 600; color: var(--primary-foreground); }
 @media (hover: hover) { .ps-action:hover { background: color-mix(in srgb, var(--primary) 88%, var(--foreground)); } }
-/* Thẻ trắng nổi trên lớp xanh. */
+/* Thẻ trắng trong đầu trang. */
 .ps-card { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); }
 
 /* Ô chủ đề: nền nhạt (features/notebook/tile-surface.css), hình đứng ở đáy phải. */

@@ -3,6 +3,7 @@ package com.vinhnq.api.bugreport.application;
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.bugreport.domain.BugReportFilter;
 import com.vinhnq.api.bugreport.domain.BugReportItem;
+import com.vinhnq.api.bugreport.domain.BugReportKind;
 import com.vinhnq.api.bugreport.domain.BugReportLimits;
 import com.vinhnq.api.bugreport.domain.BugReportRateLimitedException;
 import com.vinhnq.api.bugreport.domain.BugReportStatus;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * "Góp ý & báo lỗi": anyone may send one (at most {@link BugReportLimits#PER_HOUR} an hour per IP and per account);
  * admins with contributions.review list, read and triage them (audited). The owner gets one mail for the first report
- * of a quiet hour, not one per report (Resend free quota).
+ * of a quiet hour, not one per report (Resend free quota); mentor requests are counted apart from feedback and bugs.
  */
 @Service
 public class BugReportService {
@@ -67,10 +68,11 @@ public class BugReportService {
 		if (reports.lockAndCountRecent(ipHash, report.userId(), now.minus(BugReportLimits.WINDOW)) >= BugReportLimits.PER_HOUR) {
 			throw new BugReportRateLimitedException();
 		}
-		boolean quiet = reports.countSince(now.minus(BugReportLimits.MAIL_QUIET)) == 0;
+		boolean mentor = report.kind() == BugReportKind.MENTOR;
+		boolean quiet = reports.countSince(now.minus(BugReportLimits.MAIL_QUIET), mentor) == 0;
 		long id = reports.insert(report, ipHash, now);
 		if (quiet) {
-			mails.newReport(report, reports.countNew());
+			mails.newReport(report, reports.countNew(mentor));
 		}
 		return id;
 	}

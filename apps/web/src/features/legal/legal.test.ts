@@ -30,6 +30,13 @@ describe("legal pages", () => {
     expect(legalDoc("en", "privacy").body).toContain("contributor terms version");
   });
 
+  it("Given a Mentor 1:1 request, Then privacy says what is stored, what for and that it outlives the account, in both languages", () => {
+    const vi = legalDoc("vi", "privacy").body;
+    const en = legalDoc("en", "privacy").body;
+    for (const text of ["[Mentor 1:1](/mentor/)", "mục tiêu, thời gian bạn cần, email, tài khoản nhắn tin, link hồ sơ", "chỉ để liên hệ lại với bạn", "đăng ký Mentor 1:1 bạn đã gửi"]) expect(vi).toContain(text);
+    for (const text of ["[Mentor 1:1](/en/mentor/)", "your goal, when you need it, email, messaging account, profile link", "only to get back to you", "Mentor 1:1 requests you sent"]) expect(en).toContain(text);
+  });
+
   it("Given the contact address from the About page, Then the privacy page links to it", () => {
     expect(CONTACT_EMAIL).toMatch(/@/);
     expect(legalDoc("vi", "privacy").body).toContain(`mailto:${CONTACT_EMAIL}`);

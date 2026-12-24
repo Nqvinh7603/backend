@@ -34,7 +34,7 @@ public enum MailAutomation {
 
 	CONTRIBUTION_ACCEPTED("contribution_accepted", Mode.TOGGLEABLE, true, List.of(MailKinds.CONTRIBUTION_ACCEPTED)),
 
-	/** Owner notice of a new feedback / bug report: at most one per quiet hour. */
+	/** Owner notice of a new feedback / bug report or mentor request: at most one per quiet hour, each side counted apart. */
 	BUG_REPORT("bug_report", Mode.TOGGLEABLE, true, List.of(MailKinds.BUG_REPORT_ADMIN)),
 
 	CAMPAIGNS("campaigns", Mode.MANUAL, true, List.of(MailKinds.NEW_POST, MailKinds.OFFER, MailKinds.ANNOUNCEMENT)),

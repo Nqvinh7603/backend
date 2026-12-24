@@ -15,7 +15,7 @@ import { practiceStrings } from "./strings";
 
 type Slots = {
   locale: Locale;
-  // Tên trang + câu dẫn: nằm trong lớp xanh đầu trang (HubHero).
+  // Tên trang + câu dẫn: nằm ở đầu trang (HubHero).
   title: string;
   lead: string;
   // Dữ liệu của khối "bài tiếp theo" và thẻ loại bài (dựng sẵn trên server: bài Java / SQL, chặng MiniWallet, code mẫu).

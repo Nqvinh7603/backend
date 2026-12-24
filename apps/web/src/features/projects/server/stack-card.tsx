@@ -1,8 +1,7 @@
 import "server-only";
-import fs from "node:fs/promises";
-import path from "node:path";
 import { ImageResponse } from "next/og";
 import { FONT_STACK, loadFonts, LOGO } from "@/features/share/server/card-image";
+import { logoData } from "@/features/share/server/logo-data";
 import type { Locale } from "@/lib/i18n";
 import { SITE_HOST } from "@/lib/seo";
 import generated from "../questions.generated.json";
@@ -12,21 +11,6 @@ import { techById } from "../techs";
 
 // Ảnh khoe stack (share-card.ts): nền navy phẳng, logo công nghệ trong ô trắng, số câu lớn. Số câu tự đếm từ ánh xạ câu
 // dựng lúc build, không nhận từ URL. Không có tên dự án hay người dùng.
-const LOGO_DIR = path.join(/*turbopackIgnore: true*/ process.cwd(), "public/icons/logos");
-const logos = new Map<string, Promise<string | null>>();
-
-function logoData(logo: string) {
-  let pending = logos.get(logo);
-  if (!pending) {
-    pending = fs.readFile(path.join(/*turbopackIgnore: true*/ LOGO_DIR, `${logo}.svg`)).then(
-      (file) => `data:image/svg+xml;base64,${file.toString("base64")}`,
-      () => null,
-    );
-    logos.set(logo, pending);
-  }
-  return pending;
-}
-
 const NAVY = "#1e3a8a";
 const SOFT = "#bfdbfe";
 
