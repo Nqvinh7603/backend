@@ -93,7 +93,7 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
             <ul aria-label={text.firstQuestions} className="min-w-0 self-center border-y border-border">
               {items.slice(0, 6).map((item) => (
                 <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 rounded-full bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
-                  {item.title.replaceAll("`", "")}
+                  {item.title}
                 </BandRow>
               ))}
             </ul>

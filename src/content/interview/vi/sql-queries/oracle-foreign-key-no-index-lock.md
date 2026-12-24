@@ -27,7 +27,7 @@ quiz:
 Xoá một dòng bảng **cha** mà foreign key ở bảng **con** không có index: Oracle **khoá cả bảng con**. Lệnh ghi bảng con phải xếp hàng. Sửa: **đánh index foreign key**.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["A: chèn một đơn<br/>chưa commit"] --> B["B: xoá khách 5<br/>cần khoá cả orders, chờ A"] --> C["C, D, E: ghi orders<br/>xếp hàng sau B"]
 ```
 

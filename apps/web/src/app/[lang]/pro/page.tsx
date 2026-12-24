@@ -41,7 +41,7 @@ export default async function PlansPage({ params }: PageProps<"/[lang]/pro">) {
       if (card.access === "free" || card.max || card.level !== level) continue;
       const look = groupLook(card.topic);
       if (samples.some((item) => item.cover === look.cover)) continue;
-      samples.push({ title: card.title.replaceAll("`", ""), level, href: card.href, topic: card.topic, ...look });
+      samples.push({ title: card.title, level, href: card.href, topic: card.topic, ...look });
       if (samples.filter((item) => item.level === level).length === 2) break;
     }
   }

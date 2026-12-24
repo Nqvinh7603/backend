@@ -27,7 +27,7 @@ quiz:
 You delete a **parent** row and the foreign key in the **child** table has no index: Oracle **locks the whole child table**. Writes to the child queue up. The fix: **index the foreign key**.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["A: inserts an order<br/>not committed"] --> B["B: deletes customer 5<br/>needs all of orders, waits for A"] --> C["C, D, E: write to orders<br/>queue behind B"]
 ```
 

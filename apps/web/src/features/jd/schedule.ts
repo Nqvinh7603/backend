@@ -97,7 +97,7 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
       .map((key): PlanQuestion => {
         const [vi, en, questionLevel, access] = map.q[key];
         const slash = key.indexOf("/");
-        return { key, topic: key.slice(0, slash), slug: key.slice(slash + 1), title: (locale === "vi" ? vi : en).replaceAll("`", ""), level: questionLevel, isFree: access === "f", skill };
+        return { key, topic: key.slice(0, slash), slug: key.slice(slash + 1), title: locale === "vi" ? vi : en, level: questionLevel, isFree: access === "f", skill };
       });
   });
 

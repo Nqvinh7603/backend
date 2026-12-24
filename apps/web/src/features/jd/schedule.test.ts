@@ -20,6 +20,10 @@ describe("questions.generated.json", () => {
     expect(JSON.parse(fs.readFileSync(OUTPUT_FILE, "utf8"))).toEqual(buildJdQuestions());
   });
 
+  it("names questions in plain words, without backticks", () => {
+    expect(Object.values(map.q).filter(([vi, en]) => (vi + en).includes("`"))).toEqual([]);
+  });
+
   it("gives every skill of the dictionary at least three questions, so no tile is empty", () => {
     for (const skill of SKILLS) expect([skill.id, (map.skill[skill.id]?.length ?? 0) >= 3]).toEqual([skill.id, true]);
   });

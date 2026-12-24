@@ -48,6 +48,14 @@
 /* Cột đầu thường là tên tình huống hay thuật ngữ, dài hơn các ô còn lại: cho rộng hơn để không bị ép xuống nhiều dòng. */
 .prose :is(th, td):first-child { min-width: 15rem; }
 .prose th { color: var(--foreground); font-weight: 600; white-space: nowrap; border-bottom-color: var(--border-strong); }
+/* Điện thoại: cột co theo chữ để cả bảng nằm trong màn. Với hai min-width ở trên, bảng nào cũng khuất cột cuối ở 390px (24/12/2026: đo
+   2.592 bảng của bài viết và câu hỏi). Chỉ còn bảng có đoạn code dài không ngắt được, hay từ năm cột, là kéo ngang. */
+@media (max-width: 639px) {
+  .prose table { font-size: 0.875em; line-height: 1.55; }
+  .prose :is(th, td), .prose :is(th, td):first-child { min-width: 4rem; padding-right: 0.75em; }
+  .prose :is(th, td):last-child { padding-right: 0; }
+  .prose th { white-space: normal; }
+}
 
 /* Khối code (rehype-pretty-code, hai theme sáng/tối) dạng cửa sổ: thanh trên có ba chấm nhạt, tên ngôn ngữ hoặc tên file,
    nút Chép bên phải; thân cuộn ngang khi dòng dài. Chủ dự án muốn ba chấm (24/11/2026), giữ nhạt cho khỏi thành trang trí. */

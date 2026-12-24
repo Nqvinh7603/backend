@@ -27,7 +27,7 @@ quiz:
 Trong Oracle, **mỗi câu DDL tự `COMMIT` trước và sau khi chạy**. Câu thứ ba lỗi thì hai câu trước đã lưu hẳn. Nên **mỗi file migration một câu DDL**.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["UPDATE 1.000 dòng"] --> B["ALTER TABLE<br/>commit trước và sau"] --> C["CREATE INDEX<br/>lỗi"] --> D["Không còn gì<br/>để rollback"]
 ```
 

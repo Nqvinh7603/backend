@@ -12,7 +12,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { questionTotal, type QuestionCard } from "../deck";
 import { INTERVIEW_GROUPS, topicRank } from "../groups";
 import { topPosts } from "../study-path";
-import { compareQuestions, isLevel, parseQuiz, splitSections, type QuestionLevel, type Quiz } from "./parse";
+import { compareQuestions, isLevel, parseQuiz, plainTitle, splitSections, type QuestionLevel, type Quiz } from "./parse";
 
 // Bộ câu hỏi phỏng vấn riêng, không rút từ bài viết: src/content/interview/<vi|en>/<chủ đề>/<slug>.md,
 // mỗi chủ đề có _index.md (tên, mô tả, thứ tự). Hai tầng: Chủ đề → Câu hỏi, mỗi câu một URL /interview/<chủ đề>/<slug>/.
@@ -67,7 +67,7 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
               id: questionCardId(slug),
               slug,
               topic: id,
-              title: String(data.title ?? slug),
+              title: plainTitle(data.title ?? slug),
               level: isLevel(data.level) ? data.level : "mid",
               subtopic: typeof data.subtopic === "string" ? data.subtopic : "",
               order: Number.isFinite(data.order) ? Number(data.order) : 9999,

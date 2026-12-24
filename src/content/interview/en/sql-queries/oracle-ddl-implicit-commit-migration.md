@@ -27,7 +27,7 @@ quiz:
 In Oracle **every DDL statement runs a `COMMIT` before and after itself**. If the script fails at the third statement, the first two are already permanent. The way to live with it: **one DDL statement per migration file**.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A["UPDATE 1,000 rows"] --> B["ALTER TABLE<br/>commits before and after"] --> C["CREATE INDEX<br/>fails"] --> D["Nothing left<br/>to roll back"]
 ```
 
