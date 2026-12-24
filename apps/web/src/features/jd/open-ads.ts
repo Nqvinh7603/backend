@@ -1,5 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 import type { Wanted } from "./schedule";
+import { productNamed } from "./skills";
 
 // 16 tin backend Java đang mở, đọc từng tin ngày 24/12/2026 (13 tin VietnamWorks, 3 tin CareerViet; 12 công ty). Đếm bằng readJd trên
 // chữ gốc rồi soi lại tay: count là số tin có ghi kỹ năng đó, mỗi tin một lần. Đọc lại thì thay cả khối này, không cộng dồn.
@@ -34,8 +35,15 @@ export const OPEN_ADS: { total: number; read: string; skills: readonly AdSkill[]
   ],
 };
 
-// Lịch ôn theo các tin này: Java core và thứ ít nhất nửa số tin ghi là bắt buộc, thứ hơn một phần tư ghi là ưu tiên, còn lại bỏ.
+// Lịch ôn theo các tin này: Java core và thứ ít nhất nửa số tin ghi là bắt buộc, thứ hơn một phần tư ghi là ưu tiên, còn lại bỏ. Sản phẩm
+// ít nhất nửa số tin gọi đích danh thì tính như JD có gọi tên.
 export function openAdsWanted({ total, skills }: Pick<typeof OPEN_ADS, "total" | "skills"> = OPEN_ADS): Wanted[] {
-  const counted = skills.filter((skill) => skill.count > total / 4).map(({ id, count }): Wanted => ({ id, strength: count >= total / 2 ? "must" : "plus" }));
+  const isCommon = (count: number) => count >= total / 2;
+  const counted = skills
+    .filter((skill) => skill.count > total / 4)
+    .map(({ id, count, brands = [] }): Wanted => {
+      const named = brands.filter(([, own]) => isCommon(own)).map(([name]) => name);
+      return { id, strength: isCommon(count) ? "must" : "plus", product: productNamed(id, named) };
+    });
   return [{ id: "java", strength: "must" }, ...counted];
 }

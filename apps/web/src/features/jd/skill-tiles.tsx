@@ -50,7 +50,7 @@ export function SkillTiles({ locale, t, wanted, schedule, reading, onChange }: T
             {face.words.length > 0 && <p className="jd-said">{t.said(face.words.slice(0, 4).join(", "))}</p>}
             <div className="jd-skill-foot">
               <span className="jd-skill-count">{count === undefined ? " " : t.questions(count)}</span>
-              <button type="button" className="jd-strength" data-strength={strength} aria-label={isMust ? t.toPlus(face.name) : t.toMust(face.name)} onClick={() => onChange(wanted.map((item) => (item.id === id ? { id, strength: isMust ? "plus" : "must" } : item)))}>
+              <button type="button" className="jd-strength" data-strength={strength} aria-label={isMust ? t.toPlus(face.name) : t.toMust(face.name)} onClick={() => onChange(wanted.map((item) => (item.id === id ? { ...item, strength: isMust ? "plus" : "must" } : item)))}>
                 {isMust ? t.must : t.plus}
                 <ArrowLeftRight aria-hidden="true" />
               </button>

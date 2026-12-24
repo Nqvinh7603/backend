@@ -4,7 +4,8 @@
 //
 //   id         có trong link chia sẻ (?k=…): đã đặt thì không đổi
 //   name       tên trên ô kỹ năng khi JD không gọi đích danh sản phẩm nào ở `faces`
-//   faces      tên sản phẩm: JD ghi tên nào thì ô hiện đúng tên và logo đó ("Oracle", không phải "PostgreSQL")
+//   faces      tên sản phẩm: JD ghi tên nào thì ô hiện đúng tên và logo đó ("Oracle", không phải "PostgreSQL"). tag: câu riêng của sản phẩm
+//              mang tag này, chỉ vào lịch khi JD gọi đích danh nó
 //   words      mọi cách viết còn lại, tiếng Việt lẫn tiếng Anh, mỗi mục là một mẩu biểu thức chính quy (không phân biệt hoa thường)
 //   exact      như words nhưng đúng chữ hoa ("REST" khác "the rest of the team")
 //   questions  câu thuộc một trong topics hoặc có một trong tags; without: trừ câu có tag này
@@ -12,7 +13,7 @@
 
 export type SkillIcon = "boxes" | "list-tree" | "workflow" | "cpu" | "shield-check" | "database" | "database-zap" | "table" | "search" | "globe" | "arrow-left-right" | "network" | "layers" | "check-check" | "route" | "blocks" | "terminal" | "activity" | "messages" | "bot" | "cloud";
 
-export type Face = { name: string; words: string[]; logo?: string; color?: string };
+export type Face = { name: string; words: string[]; logo?: string; color?: string; tag?: string };
 
 export type SkillRules = { topics?: string[]; tags?: string[]; without?: string[] };
 
@@ -62,7 +63,7 @@ export const SKILLS: readonly Skill[] = [
     faces: [
       { name: "PostgreSQL", words: ["postgre(?:s|sql)?", "postgresql"], logo: "postgresql", color: "#336791" },
       { name: "MySQL", words: ["mysql", "mariadb"], logo: "mysql-icon", color: "#336791" },
-      { name: "Oracle", words: ["oracle(?: db| database)?", "pl/?sql"], color: STEEL },
+      { name: "Oracle", words: ["oracle(?: db| database)?", "pl/?sql"], color: STEEL, tag: "oracle" },
       { name: "SQL Server", words: ["(?:ms\\s?|microsoft )?sql[\\s-]?server", "mssql", "t-sql"], color: STEEL },
     ],
     words: ["sql", "rdbms", "relational databases?", "databases?", "cơ sở dữ liệu(?: quan hệ)?", "csdl", "query optimi[sz]ation", "tối ưu (?:câu )?(?:truy vấn|query|sql)", "stored procedures?", "indexing", "transactions? management", "acid"],
@@ -183,6 +184,11 @@ const BY_ID = new Map(SKILLS.map((skill) => [skill.id, skill]));
 
 export function skillById(id: string): Skill | undefined {
   return BY_ID.get(id);
+}
+
+// Tag câu riêng của sản phẩm được gọi tên (`names` theo Face.name). Mỗi kỹ năng nhiều nhất một sản phẩm.
+export function productNamed(id: string, names: readonly string[]): string | undefined {
+  return BY_ID.get(id)?.faces?.find((face) => face.tag && names.includes(face.name))?.tag;
 }
 
 // Vị trí trong thứ tự học; mã lạ xếp cuối.

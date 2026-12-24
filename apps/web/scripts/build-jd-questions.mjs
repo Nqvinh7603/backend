@@ -3,6 +3,7 @@
 //   src/features/jd/questions.generated.json
 //     q:     { "<chủ đề>/<slug>": [tên vi, tên en, cấp j|m|s, truy cập f|p] }  chỉ câu có trong ít nhất một kỹ năng
 //     skill: { "<mã kỹ năng>": ["<chủ đề>/<slug>", …] }                       dễ trước khó, rồi theo thứ tự tác giả
+//     product: { "<tag sản phẩm>": ["<chủ đề>/<slug>", …] }                    câu riêng của sản phẩm (tag ở `faces`), cùng thứ tự
 // Chỉ tên câu, không đáp án. Bỏ câu chỉ mở với Pro Max (access: max): trang nói "Pro mở hết lịch này" nên lịch không được có câu Pro
 // không mở được. Sửa nội dung hay quy tắc thì chạy lại:
 //   node scripts/build-jd-questions.mjs          ghi file
@@ -20,8 +21,9 @@ export function buildJdQuestions() {
   const vi = readLocale("vi");
   const en = readLocale("en");
   const skill = {};
+  const product = {};
   const used = new Set();
-  for (const { id, questions } of SKILLS) {
+  for (const { id, questions, faces = [] } of SKILLS) {
     const topics = new Set(questions.topics ?? []);
     const tags = new Set(questions.tags ?? []);
     const without = new Set(questions.without ?? []);
@@ -30,13 +32,14 @@ export function buildJdQuestions() {
       .sort(([ka, a], [kb, b]) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.order - b.order || (ka < kb ? -1 : ka > kb ? 1 : 0))
       .map(([key]) => key);
     for (const key of skill[id]) used.add(key);
+    for (const { tag } of faces) if (tag) product[tag] = skill[id].filter((key) => vi.get(key).tags.includes(tag));
   }
   const q = {};
   for (const key of [...used].sort()) {
     const item = vi.get(key);
     q[key] = [item.title, en.get(key)?.title ?? item.title, item.level, item.access];
   }
-  return { q, skill };
+  return { q, skill, product };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

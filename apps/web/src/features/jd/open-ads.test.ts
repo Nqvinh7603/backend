@@ -24,7 +24,7 @@ describe("open-ads.ts", () => {
     const wanted = openAdsWanted({ total: 16, skills: skills.filter((skill) => ["sql", "security", "git", "microservices", "jpa", "dsa"].includes(skill.id)) });
     expect(wanted).toEqual([
       { id: "java", strength: "must" },
-      { id: "sql", strength: "must" },
+      { id: "sql", strength: "must", product: "oracle" },
       { id: "security", strength: "must" },
       { id: "git", strength: "plus" },
       { id: "microservices", strength: "plus" },
