@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { lang } = await params;
   if (!isLocale(lang)) return {};
   const t = courseStrings(lang);
-  return { title: t.metaTitle, description: t.metaDescription, robots: { index: false, follow: false } };
+  return { title: t.metaTitle, description: t.metaDescription };
 }
 
 // Khoá học (features/course): proxy đã chặn người chưa thấy được; giá, quyền và tiến độ đọc từ API ở mỗi lượt mở.

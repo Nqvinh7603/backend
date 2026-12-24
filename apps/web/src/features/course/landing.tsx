@@ -57,6 +57,20 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
               ))}
             </ol>
           </section>
+          <section aria-labelledby="outcome" className="mt-12">
+            <h2 id="outcome" className="text-heading text-foreground">
+              {t.outcome.title}
+            </h2>
+            <ul className="mt-4 grid gap-x-8 border-y border-border sm:grid-cols-2">
+              {t.outcome.items.map((item) => (
+                <li key={item.title} className="min-w-0 border-b border-border py-4 last:border-b-0 sm:nth-last-[-n+2]:border-b-0">
+                  <h3 className="text-item text-foreground">{item.title}</h3>
+                  <p className="mt-1 text-ui text-pretty text-muted-foreground">{item.body}</p>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-ui text-pretty text-foreground tabular-nums">{t.outcome.proof}</p>
+          </section>
           <section aria-labelledby="how" className="mt-12">
             <h2 id="how" className="text-heading text-foreground">
               {t.how.title}
