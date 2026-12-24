@@ -1,7 +1,8 @@
 "use client";
 
 import { Eye, EyeOff, TriangleAlert } from "lucide-react";
-import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent, type InputHTMLAttributes, type ReactNode } from "react";
+import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEarlyInput } from "@/lib/use-early-input";
 import { cn } from "@/lib/utils";
 
 // Ô nhập của màn xác thực (form đứng một mình giữa trang): nhãn trên, ô h-12, gợi ý hoặc câu lỗi dưới ô.
@@ -12,22 +13,9 @@ type FieldProps = InputHTMLAttributes<HTMLInputElement> & { label: string; hint?
 const inputClass =
   "h-12 w-full min-w-0 border border-input bg-card px-3.5 text-lead text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive/20";
 
-// Chữ gõ (hay trình duyệt tự điền) trước khi trang chạy xong đã nằm trong ô nhưng form chưa biết: lần vẽ kế tiếp (ô kiểm tra của
-// Cloudflare vừa tải xong chẳng hạn) React đặt ô về giá trị rỗng của form và chữ biến mất. Lúc gắn thì báo cho form một lần.
-function useEarlyInput({ value, onChange }: Pick<FieldProps, "value" | "onChange">) {
-  const ref = useRef<HTMLInputElement>(null);
-  const report = useEffectEvent((input: HTMLInputElement) => {
-    if (input.value !== String(value ?? "")) onChange?.({ target: input, currentTarget: input } as ChangeEvent<HTMLInputElement>);
-  });
-  useEffect(() => {
-    if (ref.current) report(ref.current);
-  }, []);
-  return ref;
-}
-
 export function TextField({ label, hint, error, aside, className, ...input }: FieldProps) {
   const id = useId();
-  const field = useEarlyInput(input);
+  const field = useEarlyInput<HTMLInputElement>(input);
   const noteId = `${id}-note`;
   return (
     <div className={cn("relative flex flex-col gap-2", className)}>
@@ -46,7 +34,7 @@ export function PasswordField({ label, hint, error, aside, showLabel, hideLabel,
   const id = useId();
   const noteId = `${id}-note`;
   const [isVisible, setVisible] = useState(false);
-  const field = useEarlyInput(input);
+  const field = useEarlyInput<HTMLInputElement>(input);
   return (
     <div className={cn("relative flex flex-col gap-2", className)}>
       <label htmlFor={id} className="w-fit cursor-pointer text-ui font-medium text-foreground">

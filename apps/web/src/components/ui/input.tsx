@@ -1,9 +1,14 @@
+"use client"
+
 import * as React from "react"
+import { useEarlyInput } from "@/lib/use-early-input"
 import { cn } from "@/lib/utils"
 
-function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+function Input({ className, type, ref, ...props }: React.ComponentProps<"input">) {
+  const field = useEarlyInput<HTMLInputElement>(props, ref)
   return (
     <input
+      ref={field}
       type={type}
       data-slot="input"
       className={cn(
