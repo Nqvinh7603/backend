@@ -8,8 +8,9 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { isTypingTarget } from "@/features/interview/card-parts";
-import { optionOrder, wrongReason } from "@/features/interview/deck";
+import { optionOrder, optionReason } from "@/features/interview/deck";
 import { QuizText } from "@/features/interview/quiz-text";
+import { ReviewedOptions } from "@/features/interview/reviewed-options";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { useHydrated } from "@/features/progress/use-progress";
 import { SHARE_REF } from "@/features/share/result-card";
@@ -239,37 +240,16 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
   );
 }
 
-// Bốn lựa chọn theo đúng thứ tự lúc làm, mỗi cái một dòng: đáp án đúng vì sao đúng, ba cái còn lại vì sao sai.
 function Explained({ locale, item }: { locale: Locale; item: QuickQuestion & { pick: number } }) {
   const t = levelTestStrings(locale);
   const { quiz, pick } = item;
   return (
     <>
       {pick === SKIPPED && <p className="mt-2 text-meta text-muted-foreground">{t.skipped}</p>}
-      <ol className="mt-3 grid gap-2">
-        {optionOrder(item.id).map((option, slot) => {
-          const isRight = option === quiz.answer;
-          const isPicked = option === pick;
-          const reason = isRight ? quiz.why : wrongReason(quiz, option);
-          const tag = isRight ? t.rightPick : isPicked ? t.yourPick : null;
-          return (
-            <li key={option} className={cn("flex gap-3 border px-3 py-3 text-body sm:px-4", isRight ? "border-success" : isPicked ? "border-destructive" : "border-border")}>
-              <span className={cn("shrink-0 font-semibold", isRight ? "text-success" : isPicked ? "text-destructive" : "text-muted-foreground")}>{LETTERS[slot]}</span>
-              <span className="min-w-0 wrap-anywhere">
-                {tag && <span className={cn("block text-meta font-semibold", isRight ? "text-success" : "text-destructive")}>{tag}</span>}
-                <span className="block font-medium text-foreground">
-                  <QuizText text={quiz.options[option]} />
-                </span>
-                {reason && (
-                  <span className="mt-1 block text-desc text-muted-foreground">
-                    <QuizText text={reason} />
-                  </span>
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
+      <ReviewedOptions
+        labels={{ right: t.rightPick, picked: t.yourPick }}
+        options={optionOrder(item.id).map((option) => ({ text: quiz.options[option], reason: optionReason(quiz, option), isRight: option === quiz.answer, isPicked: option === pick }))}
+      />
       <Link href={localePath(locale, `/interview/${item.topic}/${item.slug}/`)} prefetch={false} className="mt-3 inline-block text-ui font-semibold text-primary hover:underline">
         {t.readCard}
       </Link>

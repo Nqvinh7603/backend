@@ -27,8 +27,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <pre>
  *   lab.json                 order, level, minutes, service, title, summary, alert, files [{path, editable}],
- *                            checks [{id, title}], timeLimitMs, memoryMb, rootCause {question, options, correct,
- *                            explanation}, hints (3), related [{ref, title}]  (every text is {vi, en})
+ *                            checks [{id, title}], timeLimitMs, memoryMb, rootCause {question, options [{id, text,
+ *                            wrong}], correct, explanation}, hints (3), related [{ref, title}]  (every text is
+ *                            {vi, en}; wrong = why that option is not the cause, on every option but the correct one)
  *   code/&lt;path&gt;              the service as the member gets it (bug included)
  *   solution/&lt;path&gt;          the reference fix of the editable files it changes
  *   harness/Main.java        hidden checks (one per sandbox test), see VerifyGrader
@@ -119,7 +120,10 @@ public class IncidentLabCatalog {
 		for (JsonNode o : rc.path("options")) {
 			String id = o.path("id").asString();
 			require(ID.matcher(id).matches(), slug, "bad option id " + id);
-			options.add(new IncidentLab.Option(id, text(o.path("text"), slug, "option")));
+			boolean isCorrect = id.equals(rc.path("correct").asString());
+			require(o.has("wrong") != isCorrect, slug, "every option but the correct one says why it is wrong: " + id);
+			options.add(new IncidentLab.Option(id, text(o.path("text"), slug, "option"),
+					isCorrect ? null : text(o.path("wrong"), slug, "wrong")));
 		}
 		IncidentLab.RootCause rootCause = new IncidentLab.RootCause(text(rc.path("question"), slug, "question"), options,
 				rc.path("correct").asString(), text(rc.path("explanation"), slug, "explanation"));

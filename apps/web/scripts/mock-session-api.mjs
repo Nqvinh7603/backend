@@ -22,11 +22,14 @@
 //                                 một lần, peek không trừ lượt), bài pro_only luôn 403; thành viên khác 403 pro_required
 //   GET  /__mock/post-reads       các lượt đọc thử đã trừ (check-gate kiểm prefetch / RSC không trừ lượt)
 //   GET  /api/courses/ewallet[/chapters/<n>]  khoá học giả theo phiên "valid-course-…" (scripts/lib/mock-course.mjs)
+//   GET  /api/level-test/enabled  Kiểm tra trình độ đã ra mắt cho mọi người, như prod
+//   GET  /api/duels/duefnd|duerev, /api/level-test/attempts/reporta1/report  trận đấu và bài test giả (scripts/lib/mock-quiz-results.mjs)
 //   GET  /api/features/launched   chỉ khi MOCK_COURSE_LAUNCHED=1: khoá học đã ra mắt cho Mọi người
 //   GET  /api/banners              chỉ khi MOCK_BANNER=1: có thanh thông báo đầu trang. Chạy cả bộ e2e thì tắt: vài bài đo vị trí khi trang chưa có thanh
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
 import { mockCourse } from "./lib/mock-course.mjs";
+import { mockQuizResults } from "./lib/mock-quiz-results.mjs";
 
 const landings = [];
 
@@ -261,6 +264,15 @@ const server = http.createServer(async (request, response) => {
     }
     const bought = session.match(/^valid-nb-([a-z-]+?)-[a-z0-9]+$/)?.[1];
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ notebooks: bought ? [bought] : [], all: isOwner(session) && !session.includes("-nobooks"), comboPriceVnd: 199000 }));
+    return;
+  }
+  if (url.pathname === "/api/level-test/enabled") {
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"enabled":true}');
+    return;
+  }
+  const quizResults = isValid(session) ? mockQuizResults(url.pathname) : null;
+  if (quizResults) {
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(quizResults));
     return;
   }
   if (url.pathname === "/api/me" && isValid(session)) {

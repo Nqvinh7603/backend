@@ -22,7 +22,8 @@ export type LabListItem = {
 };
 
 export type LabFile = { path: string; editable: boolean; content: string };
-export type RootCauseAnswer = { chosen: string; correct: boolean; correctOption: string; explanation: Text };
+// wrong: vì sao từng lựa chọn sai không phải nguyên nhân gốc (id → lý do), chỉ có sau khi đã trả lời; API cũ chưa gửi.
+export type RootCauseAnswer = { chosen: string; correct: boolean; correctOption: string; explanation: Text; wrong?: Record<string, Text> };
 export type AttemptStatus = "ACTIVE" | "RESOLVED" | "ABANDONED";
 export type Attempt = {
   id: string;

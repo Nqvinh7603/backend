@@ -12,6 +12,7 @@ import { ResultShareDialog } from "@/features/share/result-share-dialog";
 import { ShareButton } from "@/features/share/share-button";
 import { SimulationLinks } from "@/features/simulations/simulation-links";
 import { QuizText } from "@/features/interview/quiz-text";
+import { ReviewedOptions } from "@/features/interview/reviewed-options";
 import { planStrings } from "@/features/plan/strings";
 import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
@@ -169,19 +170,10 @@ function FullReport({ locale, review }: { locale: Locale; review: Review }) {
                 <p className="mt-2 text-body font-semibold text-foreground">
                   <QuizText text={item.question} />
                 </p>
-                <ul className="mt-3 grid gap-1.5">
-                  {item.options.map((option, slot) => (
-                    <li key={slot} className={cn("flex items-start gap-2 border px-3 py-2 text-body", slot === item.right ? "border-success bg-success-bg" : slot === item.picked ? "border-destructive bg-destructive/10" : "border-border text-muted-foreground")}>
-                      <span className="w-24 shrink-0 text-meta font-semibold">{slot === item.right ? t.rightPick : slot === item.picked ? t.yourPick : ""}</span>
-                      <span className="min-w-0">
-                        <QuizText text={option} />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-3 text-body text-foreground">
-                  <QuizText text={item.why} />
-                </p>
+                <ReviewedOptions
+                  labels={{ right: t.rightPick, picked: t.yourPick }}
+                  options={item.options.map((text, slot) => ({ text, reason: item.reasons[slot], isRight: slot === item.right, isPicked: slot === item.picked }))}
+                />
                 <Link href={localePath(locale, `/interview/${item.topic}/${item.slug}/`)} prefetch={false} className="mt-2 inline-flex items-center gap-1.5 text-ui font-semibold text-primary hover:underline">
                   <BookOpen className="size-4" aria-hidden />
                   {t.readCard}

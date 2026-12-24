@@ -22,6 +22,10 @@ export type Quiz = { question: string; options: string[]; answer: number; why: s
 export function wrongReason(quiz: Quiz, option: number) {
   return option === quiz.answer ? undefined : quiz.wrong?.[option < quiz.answer ? option : option - 1];
 }
+// Lời giải thích của một lựa chọn bất kỳ, khi đã được lộ đáp án: đáp án đúng vì sao đúng, lựa chọn sai vì sao sai.
+export function optionReason(quiz: Quiz, option: number) {
+  return option === quiz.answer ? quiz.why : (wrongReason(quiz, option) ?? "");
+}
 // Thứ tự hiện 4 lựa chọn: xáo cố định theo id câu (server và trình duyệt ra cùng thứ tự, tải lại không đổi chỗ).
 export function optionOrder(id: string) {
   const score = (index: number) => {

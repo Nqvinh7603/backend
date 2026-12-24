@@ -74,6 +74,10 @@
         "text": {
           "vi": "Acquirer bị lỗi khi quá tải nên capture một request hai lần",
           "en": "The overloaded acquirer had a bug and captured some requests twice"
+        },
+        "wrong": {
+          "vi": "Acquirer nhận hai request mang hai Idempotency-Key khác nhau, nên trừ tiền hai lần là đúng hợp đồng. Lỗi nằm ở bên gửi key mới.",
+          "en": "The acquirer received two requests with two different Idempotency-Keys, so charging twice follows the contract. The fault is on the side that sent a new key."
         }
       },
       {
@@ -81,6 +85,10 @@
         "text": {
           "vi": "Read timeout 2 s quá ngắn so với p99 2,5 s của acquirer",
           "en": "The 2 s read timeout is too short for the acquirer's 2.5 s p99"
+        },
+        "wrong": {
+          "vi": "Tăng timeout chỉ làm lỗi hiếm hơn. Timeout nào rơi vào sau lúc acquirer đã capture thì lần retry vẫn trừ thêm một lần nữa.",
+          "en": "A longer timeout only makes it rarer. Any timeout that lands after the acquirer captured still turns the retry into a second charge."
         }
       },
       {
@@ -95,6 +103,10 @@
         "text": {
           "vi": "Trang thanh toán chậm nên khách bấm \"Thanh toán\" hai lần",
           "en": "The payment page was slow, so customers clicked \"Pay\" twice"
+        },
+        "wrong": {
+          "vi": "Lượt khách gửi lại vẫn 0,2/s như mọi ngày và bị chặn vì đơn đã PAID. Mỗi đơn trừ trùng chỉ có một POST /api/payments, cùng một traceId.",
+          "en": "Customer resubmits stay at the usual 0.2/s and are stopped because the order is PAID. Each double-charged order has a single POST /api/payments, one traceId."
         }
       },
       {
@@ -102,13 +114,17 @@
         "text": {
           "vi": "Consumer Kafka bị rebalance nên giao lại sự kiện OrderConfirmed, order-service yêu cầu thanh toán hai lần",
           "en": "A Kafka consumer rebalance redelivered OrderConfirmed events, so order-service requested payment twice"
+        },
+        "wrong": {
+          "vi": "Đợt rebalance lúc 13:15 là của notification-service, không nằm trên luồng thanh toán. Hai lần trừ tiền đều nằm trong một request của payment.",
+          "en": "The 13:15 rebalance belongs to notification-service, not the payment flow. Both charges happen inside one payment request."
         }
       }
     ],
     "correct": "key-per-attempt",
     "explanation": {
-      "vi": "Mỗi đơn bị trừ trùng chỉ có một request POST /api/payments (một traceId), bên trong có \"Read timed out\" rồi \"Retrying charge attempt 2/3\", và hai giao dịch capture mang hai Idempotency-Key khác nhau. PaymentService gọi chargeRequest(order) bên trong callback của RetryTemplate, nên mỗi lần thử sinh UUID mới. Khi acquirer chậm, 4,6% request vượt read timeout 2 s, và theo log của acquirer khoảng 40% trong số đó đã capture xong, chỉ mất phản hồi. Với key mới, acquirer coi lần retry là giao dịch mới: số replay idempotent bằng 0 suốt sự cố, tỉ lệ capture trên đơn PAID lên 1,025. Không phải lỗi acquirer vì họ nhận hai request với hai key khác nhau; tăng timeout chỉ giảm tần suất, timeout nào xảy ra sau lúc capture vẫn trừ trùng; lượt gửi lại của khách vẫn ở mức 0,2/s như mọi ngày và đã bị chặn vì đơn đã PAID; đợt rebalance Kafka lúc 13:15 là của notification-service, không phải luồng thanh toán.",
-      "en": "Every double-charged order has a single POST /api/payments (one traceId) containing \"Read timed out\" then \"Retrying charge attempt 2/3\", and its two captures carry two different Idempotency-Keys. PaymentService calls chargeRequest(order) inside the RetryTemplate callback, so every attempt generates a new UUID. With the acquirer slow, 4.6% of requests exceeded the 2 s read timeout, and according to the acquirer's logs about 40% of those had already captured and only lost the response. With a new key the acquirer treats the retry as a new charge: idempotent replays stay at 0 for the whole incident and captures per PAID order reach 1.025. Not an acquirer bug, since it received two requests with two different keys; a longer timeout only lowers the frequency, any timeout after the capture still double charges; customer resubmits stay at the usual 0.2/s and are stopped because the order is already PAID; the 13:15 Kafka rebalance belongs to notification-service, not the payment flow."
+      "vi": "Mỗi đơn bị trừ trùng chỉ có một request POST /api/payments (một traceId), bên trong có \"Read timed out\" rồi \"Retrying charge attempt 2/3\", và hai giao dịch capture mang hai Idempotency-Key khác nhau. PaymentService gọi chargeRequest(order) bên trong callback của RetryTemplate, nên mỗi lần thử sinh UUID mới. Khi acquirer chậm, 4,6% request vượt read timeout 2 s, và theo log của acquirer khoảng 40% trong số đó đã capture xong, chỉ mất phản hồi. Với key mới, acquirer coi lần retry là giao dịch mới: số replay idempotent bằng 0 suốt sự cố, tỉ lệ capture trên đơn PAID lên 1,025.",
+      "en": "Every double-charged order has a single POST /api/payments (one traceId) containing \"Read timed out\" then \"Retrying charge attempt 2/3\", and its two captures carry two different Idempotency-Keys. PaymentService calls chargeRequest(order) inside the RetryTemplate callback, so every attempt generates a new UUID. With the acquirer slow, 4.6% of requests exceeded the 2 s read timeout, and according to the acquirer's logs about 40% of those had already captured and only lost the response. With a new key the acquirer treats the retry as a new charge: idempotent replays stay at 0 for the whole incident and captures per PAID order reach 1.025."
     }
   },
   "hints": [

@@ -1,3 +1,4 @@
+import { optionReason } from "@/features/interview/deck";
 import { getQuizDetails } from "@/features/interview/server/catalog";
 import type { Attempt, AreaScore, LevelTestArea, MissedQuestion, QuestionLevel, Review, Suggestion } from "@/features/level-test/scoring";
 import { asMember } from "@/features/level-test/server/api";
@@ -8,7 +9,7 @@ type ApiMissed = { position: number; slug: string; topic: string; area: LevelTes
 type ApiReport = { attempt: Attempt; full: boolean; areas: AreaScore[]; missed: ApiMissed[]; next: Suggestion[]; weeklyRank: number | null };
 
 // Báo cáo một bài Kiểm tra trình độ đã nộp (JSON cho trang kết quả): API quyết người gọi thấy gì (bài của họ; bản đầy đủ chỉ
-// với bài Pro), route chỉ thêm chữ: câu hỏi, các lựa chọn theo thứ tự đã hiện, lời giải thích, bài viết nền của câu sai.
+// với bài Pro), route chỉ thêm chữ: câu hỏi, các lựa chọn theo thứ tự đã hiện kèm lý do đúng / sai, bài viết nền của câu sai.
 export async function GET(request: Request, ctx: RouteContext<"/[lang]/level-test/review/[id]">) {
   const { lang, id } = await ctx.params;
   const headers = { "Cache-Control": "private, no-store" };
@@ -34,6 +35,7 @@ export async function GET(request: Request, ctx: RouteContext<"/[lang]/level-tes
         right: item.options.indexOf(item.answer),
         timedOut: item.timedOut,
         why: detail.quiz.why,
+        reasons: item.options.map((index) => optionReason(detail.quiz, index)),
         posts: detail.posts.filter((slug) => postTitle.has(slug)).map((slug) => ({ title: postTitle.get(slug)!, href: localePath(lang, `/posts/${slug}/`) })),
       },
     ];

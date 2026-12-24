@@ -74,6 +74,10 @@
         "text": {
           "vi": "Isolation READ COMMITTED quá thấp nên các transaction giẫm lên nhau; phải chạy SERIALIZABLE",
           "en": "READ COMMITTED is too weak, so transactions step on each other; they must run SERIALIZABLE"
+        },
+        "wrong": {
+          "vi": "SERIALIZABLE vẫn khóa đúng hai dòng đó theo đúng thứ tự đó, nên vẫn deadlock, và còn thêm lỗi 40001 phải retry.",
+          "en": "SERIALIZABLE still locks the same two rows in the same order, so the deadlock stays, plus 40001 failures to retry."
         }
       },
       {
@@ -81,6 +85,10 @@
         "text": {
           "vi": "Thiếu index nên select ... for update quét cả bảng accounts và khóa lan sang các dòng không liên quan",
           "en": "A missing index makes select ... for update scan the whole accounts table and lock unrelated rows"
+        },
+        "wrong": {
+          "vi": "Log cho thấy khóa theo `where id = $1`, tức là qua primary key, và mỗi bên chỉ giữ một dòng. `pg_locks` không có khóa mức bảng nào.",
+          "en": "The log shows locks taken with `where id = $1`, through the primary key, one row on each side. `pg_locks` has no relation-level lock."
         }
       },
       {
@@ -95,6 +103,10 @@
         "text": {
           "vi": "Hikari pool 20 connection quá nhỏ cho lưu lượng settle-up, transaction phải chờ connection",
           "en": "The 20-connection Hikari pool is too small for the settle-up traffic, so transactions wait for connections"
+        },
+        "wrong": {
+          "vi": "Pool mới dùng 9/20, pending bằng 0. Transaction không chờ connection, chúng chờ khóa của nhau.",
+          "en": "The pool uses 9 of 20 with 0 pending. Transactions are not waiting for a connection, they wait for each other's lock."
         }
       },
       {
@@ -102,13 +114,17 @@
         "text": {
           "vi": "GC dừng lâu làm transaction giữ khóa lâu hơn, các transaction khác chờ tới mức Postgres coi là deadlock",
           "en": "Long GC pauses make transactions hold locks longer, until Postgres treats the waits as deadlocks"
+        },
+        "wrong": {
+          "vi": "GC dừng lâu nhất 15 ms, còn p99 chờ khóa là 1,05 giây. Chênh nhau 70 lần, GC không giải thích được.",
+          "en": "The longest GC pause is 15 ms, while the lock-wait p99 is 1.05 s. GC cannot explain a 70-fold gap."
         }
       }
     ],
     "correct": "lock-order",
     "explanation": {
-      "vi": "Mỗi khối \"deadlock detected\" trong log Postgres có đúng hai process cùng chạy select ... from accounts where id = $1 for update, mỗi bên giữ một dòng và chờ dòng bên kia (ShareLock on transaction, while locking tuple): đó là khóa dòng, không phải khóa bảng, và pg_locks có 0 khóa mức relation. TransferService khóa tài khoản nguồn rồi mới tới tài khoản đích, nên thứ tự khóa đi theo chiều chuyển. Settle-up chạy song song mọi khoản nợ trong nhóm, nên A→B (khóa A, chờ B) và B→A (khóa B, chờ A) gặp nhau liên tục: khoảng 540 deadlock mỗi phút, mỗi lần nạn nhân chờ đủ deadlock_timeout 1 s rồi bị hủy (40P01) và trả 500. Retry 3 lần của settlement worker chỉ che lỗi và kéo dài hàng chờ khóa (26 phiên chờ). SERIALIZABLE vẫn khóa y như vậy và thêm lỗi 40001; pool chỉ dùng 9/20, pending 0; GC dừng tối đa 15 ms so với lock wait p99 1,05 s.",
-      "en": "Every \"deadlock detected\" block in the Postgres log has exactly two processes running select ... from accounts where id = $1 for update, each holding one row and waiting for the other's (ShareLock on transaction, while locking tuple): row locks, not a table lock, and pg_locks shows 0 relation-level locks. TransferService locks the source account and then the destination, so the lock order follows the transfer direction. Settle-up runs every debt of a group in parallel, so A→B (holds A, waits for B) and B→A (holds B, waits for A) meet constantly: about 540 deadlocks a minute, each victim waits the full 1 s deadlock_timeout, is aborted (40P01) and returns 500. The settlement worker's 3 retries only hid the errors and lengthened the lock queues (26 waiting sessions). SERIALIZABLE takes the same locks and adds 40001 failures; the pool uses 9 of 20 with 0 pending; GC pauses peak at 15 ms against a 1.05 s lock-wait p99."
+      "vi": "Mỗi khối \"deadlock detected\" trong log Postgres có đúng hai process cùng chạy select ... from accounts where id = $1 for update, mỗi bên giữ một dòng và chờ dòng bên kia (ShareLock on transaction, while locking tuple): đó là khóa dòng, không phải khóa bảng, và pg_locks có 0 khóa mức relation. TransferService khóa tài khoản nguồn rồi mới tới tài khoản đích, nên thứ tự khóa đi theo chiều chuyển. Settle-up chạy song song mọi khoản nợ trong nhóm, nên A→B (khóa A, chờ B) và B→A (khóa B, chờ A) gặp nhau liên tục: khoảng 540 deadlock mỗi phút, mỗi lần nạn nhân chờ đủ deadlock_timeout 1 s rồi bị hủy (40P01) và trả 500. Retry 3 lần của settlement worker chỉ che lỗi và kéo dài hàng chờ khóa (26 phiên chờ).",
+      "en": "Every \"deadlock detected\" block in the Postgres log has exactly two processes running select ... from accounts where id = $1 for update, each holding one row and waiting for the other's (ShareLock on transaction, while locking tuple): row locks, not a table lock, and pg_locks shows 0 relation-level locks. TransferService locks the source account and then the destination, so the lock order follows the transfer direction. Settle-up runs every debt of a group in parallel, so A→B (holds A, waits for B) and B→A (holds B, waits for A) meet constantly: about 540 deadlocks a minute, each victim waits the full 1 s deadlock_timeout, is aborted (40P01) and returns 500. The settlement worker's 3 retries only hid the errors and lengthened the lock queues (26 waiting sessions)."
     }
   },
   "hints": [

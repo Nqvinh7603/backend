@@ -215,8 +215,13 @@ class IncidentLabController {
 	record TelemetryResponse(@JsonRawValue String metrics, @JsonRawValue String logs) {
 	}
 
-	/** The member's answer, with the key once answered (one answer per attempt, so nothing to protect any more). */
-	record RootCauseAnswer(String chosen, boolean correct, String correctOption, Text explanation) {
+	/**
+	 * The member's answer, with the key once answered (one answer per attempt, so nothing to protect any more).
+	 *
+	 * @param wrong option id to the reason it is not the root cause
+	 */
+	record RootCauseAnswer(String chosen, boolean correct, String correctOption, Text explanation,
+			Map<String, Text> wrong) {
 	}
 
 	/** {@code now}: server time, so the timer does not depend on the browser's clock. */
@@ -226,8 +231,8 @@ class IncidentLabController {
 
 		static AttemptBody of(IncidentLab lab, Attempt a) {
 			RootCauseAnswer answer = a.answered() ? new RootCauseAnswer(a.rootCause(),
-					Boolean.TRUE.equals(a.rootCauseCorrect()), lab.rootCause().correct(), lab.rootCause().explanation())
-					: null;
+					Boolean.TRUE.equals(a.rootCauseCorrect()), lab.rootCause().correct(), lab.rootCause().explanation(),
+					lab.rootCause().wrongReasons()) : null;
 			return new AttemptBody(a.id(), a.slug(), a.status().name(), a.startedAt(), Instant.now(), a.fixedAt(),
 					a.finishedAt(), a.hintsUsed(), lab.hints().subList(0, Math.min(a.hintsUsed(), lab.hints().size())),
 					answer, a.verifyRuns(), a.score());
