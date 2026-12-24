@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ShieldCheck } from "lucide-react";
+import { Check, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -55,23 +55,19 @@ export default async function ResultSharePage({ params }: PageProps<"/[lang]/s/[
   return (
     <PageBody className="max-w-[40rem]">
       <article className="mt-6 border border-border bg-card p-6 sm:mt-10 sm:p-8">
-        <p className="text-meta font-semibold text-primary">{share.aiGrade ? t.aiEyebrow : t.levelEyebrow}</p>
-        <h1 className="mt-2 text-subhead text-balance text-foreground wrap-anywhere">{shareHeadline(lang, share)}</h1>
+        <h1 className="text-subhead text-balance text-foreground wrap-anywhere">{shareHeadline(lang, share)}</h1>
+        {!share.aiGrade && <p className="mt-1 text-ui text-muted-foreground">{t.levelEyebrow}</p>}
         {share.aiGrade ? <AiGradeBody locale={lang} share={share} /> : <LevelBody locale={lang} share={share} />}
         <p className="mt-6 max-w-prose text-body text-muted-foreground">{share.aiGrade ? t.aiLead : t.levelLead}</p>
         <Button asChild size="lg" className="mt-5 max-sm:w-full">
           <Link href={shareCtaPath(lang, share)}>
             {share.aiGrade ? t.aiCta : t.levelCta}
-            <ArrowRight />
           </Link>
         </Button>
       </article>
       {isFreeLevelCard(share) && (
-        <Link href={shareLevelTestPath(lang)} className="group mt-3 flex min-w-0 items-center justify-between gap-3 border border-border bg-card px-5 py-4 transition-colors duration-200 hover:border-primary/50">
-          <span className="min-w-0 text-ui text-foreground">
-            <span className="font-semibold">{t.weakQuestion}</span> <span className="text-muted-foreground">{t.weakCta}</span>
-          </span>
-          <ArrowRight className="size-4 shrink-0 text-primary" aria-hidden />
+        <Link href={shareLevelTestPath(lang)} className="mt-3 block min-w-0 border border-border bg-card px-5 py-4 text-ui text-foreground transition-colors duration-200 hover:border-primary/50">
+          <span className="font-semibold">{t.weakQuestion}</span> <span className="text-primary">{t.weakCta}</span>
         </Link>
       )}
       <ShareActions locale={lang} url={absoluteUrl(shareLinkPath(lang, id))} image={shareImagePath(id)} fileName={`steelreed-${id}.png`} className="mt-4">
@@ -92,7 +88,6 @@ function DeletedCard({ locale }: { locale: Locale }) {
         <Button asChild size="lg" className="mt-5 max-sm:w-full">
           <Link href={shareDeletedCtaPath(locale)}>
             {t.deletedCta}
-            <ArrowRight />
           </Link>
         </Button>
       </article>

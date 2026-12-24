@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockApi, users, type Me, type MockOptions } from "./mock-api";
+import { ALL_PERMISSIONS, mockApi, users, type Me, type MockOptions } from "./mock-api";
 
-const NAV_NAMES = ["Tổng quan", "Người dùng", "Vai trò", "Lời mời", "Đơn thanh toán", "Yêu cầu Pro", "Thành viên Pro", "Gói & ưu đãi", "Bài viết & câu hỏi", "Bình luận", "Đóng góp", "Bản tin", "Cảnh báo", "Nhật ký", "Cài đặt"];
+// Khu quản trị từ 06/12/2026 (features/admin/sections.ts): tám mục ở sidebar, các trang con là hàng tab trong đầu trang.
+const NAV_NAMES = ["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Kiểm tra trình độ", "Email", "Phân quyền", "Cài đặt"];
 
 async function openAdmin(page: Page, baseURL: string | undefined, options: MockOptions, path = "/admin/") {
   const state = await mockApi(page, baseURL!, options);
@@ -18,6 +19,8 @@ const navNames = async (page: Page) => {
 };
 const summaryRequests = (state: { requests: { path: string }[] }) => state.requests.filter((request) => request.path === "/admin/summary").length;
 const rolesTable = (page: Page) => page.getByRole("table").first();
+// Hàng tab trong đầu trang của một mục (Nội dung, Cài đặt…): mỗi tab là một link.
+const areaTabs = (page: Page, area: string) => page.getByRole("navigation", { name: `Các mục của ${area}` }).getByRole("link");
 
 test.describe("tab gating by permission", () => {
   test("Given the owner, Then every admin tab and the sidebar item are shown", async ({ page, baseURL }) => {
@@ -30,11 +33,15 @@ test.describe("tab gating by permission", () => {
     await expect(page.getByRole("combobox", { name: "Chuyển mục" })).toHaveCount(0);
   });
 
-  test("Given a custom role with only contributions.review, Then only Contributions is shown", async ({ page, baseURL }) => {
+  test("Given a custom role with only contributions.review, Then only Content is shown, with the tabs that permission opens", async ({ page, baseURL }) => {
+    // Link cũ /admin/contributions/ về bảng Nội dung, lọc sẵn đóng góp.
     await openAdmin(page, baseURL, { me: users.reviewer }, "/admin/contributions/");
+    await expect(page).toHaveURL(/\/admin\/content\/\?type=contribution$/);
     await expect(navItems(page)).toHaveCount(2);
-    expect(await navNames(page)).toEqual(["Tổng quan", "Đóng góp"]);
-    await expect(navItems(page).filter({ hasText: "Đóng góp" })).toHaveAttribute("aria-current", "page");
+    expect(await navNames(page)).toEqual(["Tổng quan", "Nội dung"]);
+    await expect(navItems(page).filter({ hasText: "Nội dung" })).toHaveAttribute("aria-current", "page");
+    // Trạng thái nội dung cần content.manage nên không có tab.
+    await expect(areaTabs(page, "Nội dung")).toHaveText([/^Bình luận & đóng góp/, /^Góp ý & báo lỗi/]);
     await expect(page.getByText("Vì sao HashMap không thread-safe?")).toBeVisible();
   });
 
@@ -60,15 +67,29 @@ test.describe("tab gating by permission", () => {
 
 test.describe("admin cannot pick OWNER/ADMIN", () => {
   test("Users and Invites role selects only list roles ranked below ADMIN", async ({ page, baseURL }) => {
+    // Link cũ /admin/users/ về bảng Người dùng; ô đổi vai trò nằm trong ngăn chi tiết của từng người (bấm dòng).
     await openAdmin(page, baseURL, { me: users.admin }, "/admin/users/");
-    // Hàng của biên tập viên (hạng 50) đổi được; hàng ADMIN và OWNER chỉ hiện chữ.
-    await page.getByRole("combobox", { name: "Vai trò: Nguyễn Thị Phương Thảo" }).click();
+    await expect(page).toHaveURL(/\/admin\/people\/$/);
+    const row = (name: string) => page.getByRole("row", { name: `Mở chi tiết ${name}` });
+    const sheet = (name: string) => page.getByRole("dialog", { name });
+    // Biên tập viên (hạng 50) đổi được; chủ site và chính mình (ADMIN) thì ngăn không có ô vai trò.
+    await row("Nguyễn Thị Phương Thảo").click();
+    await sheet("Nguyễn Thị Phương Thảo").getByRole("combobox", { name: "Vai trò: Nguyễn Thị Phương Thảo" }).click();
     await expect(page.getByRole("option")).toHaveText(["Biên tập viên", "Người duyệt cộng đồng (tình nguyện viên khu vực miền Trung)", "Thành viên"]);
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("combobox", { name: /Vai trò: Trần Thị Quản Trị/ })).toHaveCount(0);
+    for (const name of [users.owner.name, users.admin.name]) {
+      await row(name).click();
+      await expect(sheet(name)).toBeVisible();
+      await expect(sheet(name).getByText("Vai trò", { exact: true })).toBeVisible();
+      await expect(page.getByRole("combobox", { name: /^Vai trò: / })).toHaveCount(0);
+    }
+    await page.keyboard.press("Escape");
 
-    await navItems(page).filter({ hasText: "Lời mời" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Lời mời" })).toBeVisible();
+    // Lời mời là một tab của Cài đặt.
+    await navItems(page).filter({ hasText: "Cài đặt" }).click();
+    await areaTabs(page, "Cài đặt").filter({ hasText: "Lời mời" }).click();
+    await expect(page).toHaveURL(/\/admin\/settings\/access\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Vai trò", exact: true })).toBeEnabled();
     await page.getByRole("combobox", { name: "Vai trò", exact: true }).click();
     await expect(page.getByRole("option")).toHaveText(["Biên tập viên", "Người duyệt cộng đồng (tình nguyện viên khu vực miền Trung)", "Thành viên"]);
@@ -92,12 +113,14 @@ test.describe("admin cannot pick OWNER/ADMIN", () => {
   test("Permissions the actor lacks are disabled with a reason", async ({ page, baseURL }) => {
     const manager: Me = { id: 30, email: "m@example.com", name: "M", role: { key: "MANAGER", name: "Manager", rank: 60 }, permissions: ["roles.manage", "contributions.review"] };
     await openAdmin(page, baseURL, { me: manager }, "/admin/roles/");
-    expect(await navNames(page)).toEqual(["Tổng quan", "Vai trò", "Đóng góp"]);
+    await expect(page).toHaveURL(/\/admin\/access\/roles\/$/);
+    expect(await navNames(page)).toEqual(["Tổng quan", "Nội dung", "Phân quyền"]);
     await page.getByRole("button", { name: "Tạo vai trò" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("checkbox", { name: "Xem danh sách người dùng" })).toBeDisabled();
     await expect(dialog.getByRole("checkbox", { name: "Duyệt đóng góp của người đọc" })).toBeEnabled();
-    await expect(dialog.getByText("Bạn không có quyền này nên không cấp được.")).toHaveCount(8);
+    // Mọi quyền trong danh mục mà người này không giữ đều có dòng giải thích.
+    await expect(dialog.getByText("Bạn không có quyền này nên không cấp được.")).toHaveCount(ALL_PERMISSIONS.length - manager.permissions.length);
   });
 });
 
@@ -113,7 +136,8 @@ test.describe("role CRUD", () => {
     await dialog.getByRole("checkbox", { name: "Sửa nội dung (dành sẵn)" }).click();
     await dialog.getByRole("button", { name: "Tạo vai trò" }).click();
     await expect(dialog).toHaveCount(0);
-    expect(state.requests.find((request) => request.method === "POST")?.body).toEqual({ key: "WRITER_2", name: "Người viết", description: "", rank: 40, permissions: ["content.edit"] });
+    // Tìm theo đường dẫn: trang còn gửi các POST khác (đếm lượt vào, nhịp online).
+    expect(state.requests.find((request) => request.method === "POST" && request.path === "/admin/roles")?.body).toEqual({ key: "WRITER_2", name: "Người viết", description: "", rank: 40, permissions: ["content.edit"] });
     await expect(rolesTable(page).getByText("Người viết")).toBeVisible();
     await expect(page.getByRole("columnheader", { name: "Người viết" })).toBeVisible();
   });
@@ -203,42 +227,62 @@ test.describe("role CRUD", () => {
 });
 
 test.describe("grouped admin area", () => {
-  test("Given an owner, Then the overview shows action cards linking to pre-filtered sections", async ({ page, baseURL }) => {
+  test("Given an owner, Then the overview lists what is waiting, each row linking to the pre-filtered table", async ({ page, baseURL }) => {
     await openAdmin(page, baseURL, { me: users.owner });
     await expect(page.getByRole("heading", { level: 1, name: "Tổng quan" })).toBeVisible();
-    await page.getByRole("link", { name: /3 đơn chờ xác nhận/ }).click();
-    await expect(page).toHaveURL(/\/admin\/pro\/orders\/\?status=PAID_CLAIMED$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Đơn thanh toán" })).toBeVisible();
-    await expect(page.getByText("SR7KQ2M")).toBeVisible();
+    // Việc cần làm: mỗi dòng một loại việc, ngữ cảnh là dòng đầu đang chờ, nút dẫn tới bảng đã lọc.
+    const todo = page.getByRole("region", { name: "Việc cần làm" }).getByRole("listitem");
+    const claimed = todo.filter({ hasText: "3 đơn báo đã chuyển" });
+    await expect(claimed).toContainText("SR7KQ2M");
+    await expect(todo.filter({ hasText: "2 yêu cầu Pro chờ duyệt" })).toBeVisible();
+    // Chủ site có đủ quyền nên thấy cả số chính, phễu và hoạt động (người kiểm duyệt ở test dưới thì không).
+    await expect(page.getByText("Doanh thu tháng")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Phễu 7 ngày" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hoạt động hôm nay" })).toBeVisible();
+    await claimed.getByRole("link", { name: "Xác nhận" }).click();
+    await expect(page).toHaveURL(/\/admin\/orders\/\?kind=order&status=action$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Đơn hàng" })).toBeVisible();
+    await expect(page.getByRole("row", { name: /SR7KQ2M/ })).toBeVisible();
+    // Đơn còn chờ chuyển khoản không phải việc cần xử lý.
+    await expect(page.getByRole("row", { name: /SRZ5N1C/ })).toHaveCount(0);
   });
 
-  test("Given only comments.moderate, Then only Overview and Comments, and other sections say no access", async ({ page, baseURL }) => {
+  test("Given only comments.moderate, Then only Overview and Content, and other sections say no access", async ({ page, baseURL }) => {
     const state = await openAdmin(page, baseURL, { me: users.moderator });
-    expect(await navNames(page)).toEqual(["Tổng quan", "Bình luận"]);
+    expect(await navNames(page)).toEqual(["Tổng quan", "Nội dung"]);
     // Ô số việc đang chờ đi cùng mục trong sidebar; cả sidebar và Tổng quan đọc chung một request.
-    await expect(navItems(page).filter({ hasText: "Bình luận" })).toContainText("5 việc đang chờ");
+    await expect(navItems(page).filter({ hasText: "Nội dung" })).toContainText("5 việc đang chờ");
     await expect(navItems(page).filter({ hasText: "Tổng quan" })).toHaveAttribute("aria-current", "page");
     expect(summaryRequests(state)).toBe(1);
-    await expect(page.getByRole("link", { name: /5 bình luận bị báo cáo/ })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Con số chính" })).toHaveCount(0);
-    await page.goto("/admin/pro/orders/");
+    await expect(page.getByRole("region", { name: "Việc cần làm" }).getByRole("listitem")).toHaveText([/5 bình luận bị báo cáo/]);
+    // Số chính, phễu và hoạt động cần quyền khác (users.read, members.approve): không có khối nào.
+    await expect(page.getByText("Doanh thu tháng")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Phễu 7 ngày" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Hoạt động hôm nay" })).toHaveCount(0);
+    await page.goto("/admin/orders/");
     await expect(page.getByText("Tài khoản của bạn không có quyền vào mục này.")).toBeVisible();
   });
 
   test("Old ?tab= links land on the section URL", async ({ page, baseURL }) => {
     await openAdmin(page, baseURL, { me: users.owner }, "/admin/?tab=roles");
-    await expect(page).toHaveURL(/\/admin\/roles\/$/);
+    await expect(page).toHaveURL(/\/admin\/access\/roles\/$/);
+    await expect(areaTabs(page, "Phân quyền & tính năng").filter({ hasText: "Vai trò" })).toHaveAttribute("aria-current", "page");
   });
 
-  test("Nested routes light up their own sidebar item", async ({ page, baseURL }) => {
-    await openAdmin(page, baseURL, { me: users.owner }, "/admin/pro/orders/");
-    await expect(navItems(page).filter({ hasText: "Đơn thanh toán" })).toHaveAttribute("aria-current", "page");
+  test("Nested routes light up the sidebar item of their section", async ({ page, baseURL }) => {
+    // Cảnh báo là một tab của Cài đặt: mục Cài đặt sáng, ô số là việc đang chờ của cả mục.
+    await openAdmin(page, baseURL, { me: users.owner }, "/admin/settings/alerts/");
+    await expect(navItems(page).filter({ hasText: "Cài đặt" })).toHaveAttribute("aria-current", "page");
     await expect(navItems(page).filter({ hasText: "Tổng quan" })).not.toHaveAttribute("aria-current", "page");
-    await expect(navItems(page).filter({ hasText: "Đơn thanh toán" })).toContainText("3 việc đang chờ");
-    await navItems(page).filter({ hasText: "Cảnh báo" }).click();
-    await expect(page).toHaveURL(/\/admin\/alerts\/$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Cảnh báo" })).toBeVisible();
-    await expect(navItems(page).filter({ hasText: "Cảnh báo" })).toHaveAttribute("aria-current", "page");
+    await expect(navItems(page).filter({ hasText: "Cài đặt" })).toContainText("1 việc đang chờ");
+    await expect(areaTabs(page, "Cài đặt").filter({ hasText: "Cảnh báo hệ thống" })).toHaveAttribute("aria-current", "page");
+    // Đơn báo đã chuyển (3) và yêu cầu Pro chờ duyệt (2) cộng thành ô số của Đơn hàng.
+    await expect(navItems(page).filter({ hasText: "Đơn hàng" })).toContainText("5 việc đang chờ");
+    await navItems(page).filter({ hasText: "Đơn hàng" }).click();
+    await expect(page).toHaveURL(/\/admin\/orders\/$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Đơn hàng" })).toBeVisible();
+    await expect(navItems(page).filter({ hasText: "Đơn hàng" })).toHaveAttribute("aria-current", "page");
+    await expect(navItems(page).filter({ hasText: "Cài đặt" })).not.toHaveAttribute("aria-current", "page");
   });
 
   test("Given a collapsed sidebar, Then a single Quản trị icon opens the overview", async ({ page, baseURL }) => {
@@ -259,10 +303,10 @@ test.describe("grouped admin area", () => {
     await expect(page.getByRole("combobox", { name: "Chuyển mục" })).toHaveCount(0);
     await page.getByRole("button", { name: "Mở menu" }).click();
     const drawer = page.getByRole("dialog", { name: "Điều hướng di động" });
-    await expect(drawer.getByRole("link", { name: /Đơn thanh toán/ })).toContainText("3 việc đang chờ");
-    await drawer.getByRole("link", { name: /Bình luận/ }).click();
-    await expect(page).toHaveURL(/\/admin\/comments\/$/);
+    await expect(drawer.getByRole("link", { name: /Đơn hàng/ })).toContainText("5 việc đang chờ");
+    await drawer.getByRole("link", { name: /Nội dung/ }).click();
+    await expect(page).toHaveURL(/\/admin\/content\/$/);
     await expect(drawer).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1, name: "Bình luận" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Nội dung" })).toBeVisible();
   });
 });

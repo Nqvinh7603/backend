@@ -56,13 +56,13 @@ export default async function FlowPreviewPage({ params }: PageProps<"/[lang]/pre
           <ArrowLeft className="size-4" />
           {sim.all}
         </Link>
-        <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
+        <h1 className="mt-4 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
+        <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{sim.flowOf(preview.index + 1, preview.total)}</span>
           <LevelMeter level={preview.level} label={sim.level[preview.level]} className="text-ui" />
           <span>{preview.category}</span>
           <span className="tabular-nums">{sim.stepCount(preview.totalSteps)}</span>
         </p>
-        <h1 className="mt-1 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
 
         <section className="mt-5 rounded-2xl bg-muted px-5 py-4" aria-labelledby="flow-teaches">
           <h2 id="flow-teaches" className="text-meta font-semibold text-muted-foreground">

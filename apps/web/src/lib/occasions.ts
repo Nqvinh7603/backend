@@ -6,7 +6,8 @@
 export type Shape = "snow" | "petal" | "confetti" | "star";
 // outfit: món đồ Otto mang trong dịp đó (features/companion/mascot.tsx).
 export type Outfit = "santa" | "blossom" | "party" | "flag" | "star";
-export type Occasion = { code: string; shape: Shape; colors: readonly string[]; outfit: Outfit; greeting: { vi: string; en: string } };
+// flyby: hình bay ngang màn hình một lượt cùng lúc với lượt rơi (Noel: ông già Noel và xe tuần lộc).
+export type Occasion = { code: string; shape: Shape; colors: readonly string[]; outfit: Outfit; greeting: { vi: string; en: string }; flyby?: "santa" };
 
 const SNOW = ["#8fb0e3", "#b7cbeb"] as const; // nền trắng: tuyết phải ngả xanh xám mới thấy; nền tối đổi sang trắng trong season.css
 const BLOSSOM = ["#f2c230", "#f4a7bd"] as const; // mai vàng, đào hồng
@@ -22,7 +23,7 @@ const SOLAR: readonly { from: string; to: string; occasion: Occasion }[] = [
   { from: "09-02", to: "09-02", occasion: { code: "national-day", shape: "confetti", colors: FLAG, outfit: "flag", greeting: { vi: "Mừng Quốc khánh 2/9", en: "Happy National Day" } } },
   { from: "10-20", to: "10-20", occasion: { code: "vn-women-day", shape: "petal", colors: PINK, outfit: "blossom", greeting: { vi: "Chúc mừng 20/10", en: "Happy Vietnamese Women's Day" } } },
   { from: "11-20", to: "11-20", occasion: { code: "teachers-day", shape: "petal", colors: BLOSSOM, outfit: "blossom", greeting: { vi: "Tri ân thầy cô 20/11", en: "Happy Teachers' Day" } } },
-  { from: "12-20", to: "12-25", occasion: { code: "noel", shape: "snow", colors: SNOW, outfit: "santa", greeting: { vi: "Giáng sinh an lành", en: "Merry Christmas" } } },
+  { from: "12-20", to: "12-25", occasion: { code: "noel", shape: "snow", colors: SNOW, outfit: "santa", greeting: { vi: "Giáng sinh an lành", en: "Merry Christmas" }, flyby: "santa" } },
   { from: "12-31", to: "12-31", occasion: { code: "new-year", shape: "confetti", colors: FLAG, outfit: "party", greeting: { vi: "Chúc mừng năm mới", en: "Happy New Year" } } },
 ];
 

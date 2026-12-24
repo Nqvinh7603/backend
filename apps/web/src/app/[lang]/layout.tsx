@@ -24,7 +24,9 @@ import "../globals.css";
 
 const appFont = Inter({ variable: "--font-app", subsets: ["latin", "vietnamese"], display: "swap" });
 // Chữ code chỉ xuất hiện dưới màn hình đầu: không preload, để băng thông lúc đầu dành cho HTML, CSS, Inter và ảnh bìa (LCP).
-const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"], display: "swap", preload: false });
+// Trong lúc chờ, chữ code dùng phông đơn cách của máy đã chỉnh cho rộng bằng JetBrains Mono ("Code Fallback …" ở prose.css) thay
+// cho phông thay thế Arial của next/font: phông thật về thì dòng không ngắt lại (trang lab ở 390px từng xê dịch 0,10 vì thế).
+const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"], display: "swap", preload: false, adjustFontFallback: false, fallback: ["Code Fallback Menlo", "Code Fallback Consolas", "Courier New"] });
 
 const ICON_VERSION = 2;
 

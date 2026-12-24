@@ -14,7 +14,7 @@ import { CaseChips, MonoBlock, RunButtons, RunHistory, VerdictLine } from "@/fea
 import { diffLines } from "@/features/coderun/workspace/result-diff";
 import { workspaceStrings } from "@/features/coderun/workspace/strings";
 import { useRunHistory } from "@/features/coderun/workspace/use-run-history";
-import { ExerciseWorkspace, type ConsoleTab, type WorkspaceNav } from "@/features/coderun/workspace/workspace";
+import { ExerciseWorkspace, type ConsoleTab, type PaneTab, type WorkspaceNav } from "@/features/coderun/workspace/workspace";
 import type { RunRecord } from "@/features/coderun/workspace/workspace-state";
 import { ProLockPanel } from "@/features/pro/lock-panel";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -40,6 +40,8 @@ type Props = {
 export function PracticeWorkspace(props: Props) {
   const text = codeStrings(props.locale);
   const { exercise, retry } = useExercise(props.slug, props.locale);
+  // Giữ ở đây: khung lúc chờ API và khung lúc có dữ liệu là hai cây khác nhau, state trong khung sẽ mất khi dữ liệu về.
+  const [paneTab, setPaneTab] = useState<PaneTab>("statement");
   if (exercise && typeof exercise === "object" && isLockedExercise(exercise)) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-8">
@@ -47,12 +49,14 @@ export function PracticeWorkspace(props: Props) {
       </div>
     );
   }
-  if (exercise && typeof exercise === "object") return <LoadedWorkspace {...props} exercise={exercise} />;
+  if (exercise && typeof exercise === "object") return <LoadedWorkspace {...props} exercise={exercise} paneTab={paneTab} onPaneTab={setPaneTab} />;
   const placeholder = exercise === null ? <Skeleton className="h-24 w-full" /> : <LoadError text={text.unavailable} retry={text.retry} onRetry={retry} />;
   return (
     <ExerciseWorkspace
       locale={props.locale}
       nav={props.nav}
+      paneTab={paneTab}
+      onPaneTab={setPaneTab}
       panes={{
         statement: props.statement,
         help: placeholder,
@@ -87,7 +91,7 @@ function record(mode: RunMode, run: Run | null, error: string | null, locale: Lo
   return { mode: kind, status, passed: result.passed, total: result.total, ms };
 }
 
-function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }: Props & { exercise: CodeExercise }) {
+function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise, paneTab, onPaneTab }: Props & { exercise: CodeExercise; paneTab: PaneTab; onPaneTab: (tab: PaneTab) => void }) {
   const text = codeStrings(locale);
   const ws = workspaceStrings(locale);
   const editor = useRef<JavaEditorHandle>(null);
@@ -159,6 +163,8 @@ function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }
     <ExerciseWorkspace
       locale={locale}
       nav={nav}
+      paneTab={paneTab}
+      onPaneTab={onPaneTab}
       panes={{
         statement: statementPane,
         help: helpPane,

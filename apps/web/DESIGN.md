@@ -52,7 +52,7 @@ Mùi máy làm không đến từ bo góc hay màu, mà từ các thói quen l�
 
 Ba thứ, cùng đọc một bảng ngày (`lib/occasions.ts`, giờ Việt Nam; lễ âm lịch ghi ngày dương theo từng năm, đang có tới 2029):
 
-- **Lượt rơi** (`features/season/season-fall.tsx`): tải trang đúng dịp lễ thì 40 mảnh (điện thoại 20) rơi một lượt khoảng 14 giây rồi tự gỡ khỏi trang. Mảnh có hình thật: bông tuyết sáu cánh (Noel 20–25/12), cánh mai và đào (Tết, 8/3, 20/10, 20/11), giấy màu đỏ vàng (30/4, 1/5, 2/9, 31/12, 1/1), ngôi sao vàng (Trung thu); cỡ 9–22 px, một phần ba mờ hơn để có chiều sâu. Tự rơi tối đa 3 lượt mỗi phiên, chuyển trang trong app không rơi lại.
+- **Lượt rơi** (`features/season/season-fall.tsx`): tải trang đúng dịp lễ thì 40 mảnh (điện thoại 20) rơi một lượt khoảng 14 giây rồi tự gỡ khỏi trang. Mảnh có hình thật: bông tuyết sáu cánh (Noel 20–25/12), cánh mai và đào (Tết, 8/3, 20/10, 20/11), giấy màu đỏ vàng (30/4, 1/5, 2/9, 31/12, 1/1), ngôi sao vàng (Trung thu); cỡ 9–22 px, một phần ba mờ hơn để có chiều sâu. Tự rơi tối đa 3 lượt mỗi phiên, chuyển trang trong app không rơi lại. Noel có thêm ông già Noel đỏ trên xe tuần lộc (`santa-sleigh.tsx`) bay ngang một lượt 7 giây cùng lúc; dấu cạnh lời chào Noel là mũ đỏ.
 - **Lời chào** (`season-greeting.tsx`): một dòng trên thanh đầu trang từ 1200 px ("Giáng sinh an lành", "Năm mới an khang"…), bấm vào thì lượt rơi chạy lại. 30 ngày trước Tết, khi không trùng dịp nào: "Còn N ngày nữa là Tết". Nằm trong khoảng trống giữa ô tìm kiếm và cụm nút nên không đẩy gì.
 - **Otto** (`features/companion/mascot.tsx`, `outfit`): mũ Noel, hoa mai cài tai, mũ tiệc năm mới, cờ đỏ sao vàng, ngôi sao Trung thu. Chỉ nút Otto nổi mặc đồ; Otto trong hộp thoại và thanh toán vẫn như thường.
 

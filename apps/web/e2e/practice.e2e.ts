@@ -164,3 +164,30 @@ test("Given a fix-ai exercise, When revealing hints and failing three submission
   });
   await shoot(page, "practice", 390);
 });
+
+// Lỗi làm bài test trên lúc đỏ lúc xanh: đề dựng sẵn ở server nên hàng tab có ngay, còn gợi ý chờ GET /api/code/exercises/<slug>.
+// Bấm tab "Gợi ý & lời giải" trước khi API trả lời thì lúc dữ liệu về, tab bật lại "Đề bài" (màn làm bài bị dựng lại từ đầu).
+test("Given the exercise is still loading, When opening the hints tab, Then the tab stays open once the exercise arrives", async ({ page, baseURL }) => {
+  await mock(page, baseURL!);
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname === `/api/code/exercises/${SLUG}`,
+    async (route) => {
+      await held;
+      await route.fallback();
+    },
+  );
+  await page.goto(`/practice/${SLUG}/`);
+  const tab = page.getByRole("tab", { name: "Gợi ý & lời giải" });
+  // Bấm tới khi React nhận (trang có thể chưa hydrate xong ở lần bấm đầu).
+  await expect(async () => {
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-selected", "true", { timeout: 500 });
+  }).toPass();
+  await expect(page.getByText("Đã mở 0/3")).toHaveCount(0);
+
+  release();
+  await expect(page.getByText("Đã mở 0/3")).toBeVisible();
+  await expect(tab).toHaveAttribute("aria-selected", "true");
+});

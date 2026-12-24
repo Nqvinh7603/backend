@@ -16,6 +16,8 @@ async function mockAuthApi(page: Page, siteKey: string | null, answer: (sent: Se
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === "/api/auth/turnstile") return route.fulfill({ json: { siteKey } });
+    // Beacon đếm lượt vào (features/acquisition, POST /api/landings) chạy ở mọi trang: không phải form gửi, không ghi vào `sent`.
+    if (path === "/api/landings") return route.fulfill({ status: 204 });
     if (request.method() === "POST") {
       const entry = { path, body: JSON.parse(request.postData() ?? "{}") as Record<string, unknown> };
       sent.push(entry);
@@ -78,7 +80,10 @@ test("Given the always-fail key, When submitting forgot-password, Then nothing i
 
 test("Given Turnstile is off, When signing in, Then no widget, no Cloudflare script and no token", async ({ page }) => {
   const sent = await mockAuthApi(page, null, () => ({ status: 401, body: { status: 401, error: "invalid_credentials" } }));
+  // Form hỏi site key sau khi hydrate: đợi câu trả lời rồi mới gõ, không thì React xoá chữ gõ trước lúc hydrate.
+  const hydrated = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/auth/turnstile");
   await page.goto("/login/");
+  await hydrated;
   await page.getByLabel("Email").fill("nam@example.com");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("whatever123");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();

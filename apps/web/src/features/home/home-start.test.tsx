@@ -24,8 +24,13 @@ describe("home hero buttons", () => {
     expect(firstLink(render(false))).toMatch(/^\/level-test\/?$/);
   });
 
-  it("Given a member, Then the main button opens the AI interview as before", () => {
+  // Hero chỉ khách thấy (.guest-only ở trang chủ). Hàng nút từng đổi sang bản thành viên thấp hơn ngay khi /api/me về, một khung hình
+  // trước khi hero bị ẩn: sơ đồ bên dưới nhảy 120px (CLS 0,09 ở 390px). Nay hàng nút không phụ thuộc phiên.
+  it("Given the session resolves to a member, Then the row is unchanged, so the hero keeps its height until CSS hides it", () => {
+    const guest = render();
     session.value = { user: { id: 1 }, isLoading: false };
-    expect(firstLink(render())).toMatch(/^\/interview\/ai/);
+    expect(render()).toBe(guest);
+    session.value = { user: null, isLoading: true };
+    expect(render()).toBe(guest);
   });
 });

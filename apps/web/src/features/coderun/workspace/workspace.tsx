@@ -24,6 +24,10 @@ type Props = {
   locale: Locale;
   nav: WorkspaceNav;
   panes: Record<PaneTab, ReactNode>;
+  // Tab đang mở ở cột đề, khi component cha giữ: màn nào dựng khung này hai lần (lúc chờ API và lúc có dữ liệu, như
+  // practice-workspace.tsx) truyền xuống để tab người dùng vừa bấm không bật về "Đề bài" khi dữ liệu về.
+  paneTab?: PaneTab;
+  onPaneTab?: (tab: PaneTab) => void;
   submissionsCount?: number;
   editorBar: ReactNode;
   editor: ReactNode;
@@ -49,7 +53,9 @@ export function ExerciseWorkspace(props: Props) {
   const text = workspaceStrings(locale);
   const root = useRef<HTMLDivElement>(null);
   const right = useRef<HTMLDivElement>(null);
-  const [tab, setTab] = useState<PaneTab>("statement");
+  const [ownTab, setOwnTab] = useState<PaneTab>("statement");
+  const tab = props.paneTab ?? ownTab;
+  const setTab = props.onPaneTab ?? setOwnTab;
   const [mobile, setMobile] = useState<MobileView>("statement");
   const [columns, setColumns] = useStoredSplit(SPLIT_KEYS.columns, COLUMN_SPLIT);
   const [rows, setRows] = useStoredSplit(SPLIT_KEYS.rows, ROW_SPLIT);

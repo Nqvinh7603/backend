@@ -1,4 +1,4 @@
-import { ArrowRight, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -21,7 +21,6 @@ export function PreviewCta({ locale, path, title, body, className }: { locale: L
         <Button asChild>
           <Link href={`${localePath(locale, "/signup/")}?next=${next}`} prefetch={false}>
             {text.signup}
-            <ArrowRight data-icon="inline-end" />
           </Link>
         </Button>
         <Button asChild variant="outline">
@@ -54,9 +53,8 @@ export function LinkList({ title, items }: { title: string; items: { title: stri
       <ul className="mt-2 border-t border-border">
         {items.map((item) => (
           <li key={item.href} className="border-b border-border">
-            <Link href={item.href} prefetch={false} className="group flex min-h-11 items-center justify-between gap-4 py-2.5 text-ui text-foreground transition-colors hover:bg-item-hover hover:text-primary sm:px-2">
-              <span className="min-w-0">{item.title}</span>
-              <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+            <Link href={item.href} prefetch={false} className="flex min-h-11 items-center py-2.5 text-ui text-foreground transition-colors hover:bg-item-hover hover:text-primary sm:px-2">
+              <span className="min-w-0 wrap-anywhere">{item.title}</span>
             </Link>
           </li>
         ))}

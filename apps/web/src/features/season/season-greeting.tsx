@@ -2,6 +2,7 @@
 
 import { prefersReducedMotion } from "@/lib/motion";
 import { REPLAY_EVENT, useToday } from "@/lib/use-occasion";
+import { SantaHatMark } from "./santa-sleigh";
 import { SeasonShape } from "./season-shapes";
 import "./season.css";
 
@@ -25,9 +26,15 @@ export function SeasonGreeting({ locale }: { locale: "vi" | "en" }) {
         className="season-greeting ml-2 hidden min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-ui text-foreground outline-none hover:bg-item-hover focus-visible:ring-3 focus-visible:ring-ring/60 min-[1200px]:flex"
         data-occasion={occasion.code}
       >
-        <span className="season-mark size-4 shrink-0" style={{ color: occasion.colors[0] }}>
-          <SeasonShape shape={occasion.shape} className="size-4" />
-        </span>
+        {occasion.flyby === "santa" ? (
+          <span className="season-mark size-5 shrink-0">
+            <SantaHatMark className="size-5" />
+          </span>
+        ) : (
+          <span className="season-mark size-4 shrink-0" style={{ color: occasion.colors[0] }}>
+            <SeasonShape shape={occasion.shape} className="size-4" />
+          </span>
+        )}
         <span className="truncate">{occasion.greeting[locale]}</span>
       </button>
     );

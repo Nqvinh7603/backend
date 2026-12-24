@@ -1,3 +1,10 @@
+/* Phông code trong lúc chờ JetBrains Mono (tải sau, display: swap; app/[lang]/layout.tsx): phông đơn cách có sẵn trên máy, chỉnh
+   cỡ để mỗi ký tự rộng đúng 0,6em như JetBrains Mono. Bề rộng bằng nhau nên khi phông thật về, dòng không ngắt lại và trang
+   không xê dịch (phông thay thế mặc định của next/font là Arial: chữ `code` rộng hơn 1/3, đoạn nhiều code dài thêm một dòng).
+   Menlo, DejaVu Sans Mono: 1233/2048 em. Consolas: 1126/2048 em. Courier New và phông monospace của Android đã là 0,6em. */
+@font-face { font-family: "Code Fallback Menlo"; src: local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono"); font-weight: 100 900; size-adjust: 99.66%; }
+@font-face { font-family: "Code Fallback Consolas"; src: local("Consolas"); font-weight: 100 900; size-adjust: 109.13%; }
+
 /* Thân bài viết: HTML sinh từ Markdown (features/posts/server/markdown.ts).
    Chủ dự án 24/11/2026 ("chữ khó đọc, chữ to không đẹp"): thân 16/26 ở mọi khổ, chữ 85% màu chữ (tương phản ≥ 7:1),
    H2 24/32 700, H3 18/28 700 (thang SteelReed 26/11/2026, chỉ weight 400–700); cột đọc ~70ch do khung trang đặt (không đặt max-width ở đây để khối đáp án dùng lại được).
