@@ -101,7 +101,7 @@ export function RequestForm({ locale, t, contact, links, others }: Props) {
   const [beforeEmail, afterEmail] = t.sentBody.split("{email}");
 
   return (
-    <div id={FORM_ID} className="mt-form rounded-xl">
+    <div id={FORM_ID} className="mt-form rounded-3xl">
       <form ref={panel} onSubmit={submit} noValidate aria-labelledby={`${id}-title`} inert={isSent} data-sent={isSent || undefined}>
         <h2 id={`${id}-title`} className="text-title-sm text-foreground sm:text-title">
           {t.title}

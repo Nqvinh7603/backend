@@ -75,7 +75,7 @@
 
 /* Sáu chặng */
 .mt-parts { display: grid; gap: 16px; margin-top: 24px; }
-.mt-part { display: grid; min-width: 0; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; overflow: clip; background: var(--nb-soft); padding: 20px 20px 0; color: var(--tile-ink); }
+.mt-part { display: grid; min-width: 0; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; overflow: clip; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); background: var(--nb-soft); padding: 20px 20px 0; color: var(--tile-ink); }
 .mt-part-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .mt-part-label { display: block; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--tile-ink-2); }
 .mt-part-weeks { display: block; margin-top: 2px; font-size: 48px; font-weight: 600; line-height: 52px; letter-spacing: -0.04em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }

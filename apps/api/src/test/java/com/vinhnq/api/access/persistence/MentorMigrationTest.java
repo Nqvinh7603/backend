@@ -43,14 +43,14 @@ class MentorMigrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenAnOrderTheAdminChose_whenMigratingToV92_thenMentorStillGoesLast() {
+	void givenAnOrderTheAdminChose_whenMigratingToV92_thenMentorStillFollowsPro() {
 		migrate("90");
 		jdbc.update("update " + schema + ".menu_item set sort_order = 300 where key = 'interview'");
 		jdbc.update("update " + schema + ".menu_item set sort_order = 20 where key = 'pro'");
 
 		migrate("92");
 
-		assertThat(shownMain()).startsWith("roadmap", "pro").endsWith("interview", "mentor");
+		assertThat(shownMain()).startsWith("roadmap", "pro", "mentor").endsWith("interview");
 	}
 
 	@Test

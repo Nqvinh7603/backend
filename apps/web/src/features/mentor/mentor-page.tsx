@@ -50,7 +50,7 @@ export function MentorPage({ locale }: { locale: Locale }) {
           <p className="mt-2 text-lead text-pretty text-muted-foreground">{t.weeksLead}</p>
           <ol className="mt-parts">
             {stages.map((stage) => (
-              <li key={stage.weeks} data-nb-book="mentor" className="mt-part rounded-xl" style={techStyle(stage.art)}>
+              <li key={stage.weeks} data-nb-book="mentor" className="mt-part rounded-3xl" style={techStyle(stage.art)}>
                 <div className="mt-part-head">
                   <p>
                     <span className="mt-part-label">{t.week}</span> <span className="mt-part-weeks">{stage.weeks}</span>
@@ -77,7 +77,7 @@ export function MentorPage({ locale }: { locale: Locale }) {
                 <p className="mt-part-end">
                   <span className="mt-part-label">{t.end}</span> {stage.end}
                 </p>
-                <Link href={localePath(locale, stage.free.path)} className="mt-part-free rounded-b-xl">
+                <Link href={localePath(locale, stage.free.path)} className="mt-part-free rounded-b-3xl">
                   <span className="mt-part-label">{t.free}</span>{" "}
                   <span className="mt-part-link">
                     {stage.free.label}

@@ -37,9 +37,9 @@ export function SharedSheet({ stages, t }: Props) {
           </TabsTrigger>
         ))}
       </TabsList>
-      <div className="mt-own mt-paper rounded-b-xl">
+      <div className="mt-own mt-paper rounded-b-3xl">
         {stages.map((stage, index) => (
-          <TabsContent key={stage.weeks} value={String(index)} forceMount className="mt-page rounded-b-xl">
+          <TabsContent key={stage.weeks} value={String(index)} forceMount className="mt-page rounded-b-3xl">
             <p className="mt-page-title">{stage.title}</p>
             <pre className="mt-code">
               <code>
