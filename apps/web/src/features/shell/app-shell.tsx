@@ -28,6 +28,7 @@ import { LanguageSwitch } from "./language-switch";
 import { viewerOf } from "@/features/access/audience";
 import { MenuProvider, useMenu } from "./menu-provider";
 import { activeKey, canSee, groupsFromMenu, navGroups, stripLocale, type MenuApiItem, type MenuLabels, type NavGroup, type NavItem } from "./nav";
+import { SeasonGreeting } from "@/features/season/season-greeting";
 import { SearchCommand } from "./search-command";
 import { SiteFooter } from "./site-footer";
 import { ThemeToggle } from "./theme-toggle";
@@ -146,6 +147,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
             <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
           <SearchCommand locale={locale} urls={searchUrls} placeholder={labels.nav.searchHint} label={labels.nav.search} />
+          <SeasonGreeting locale={locale} />
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />

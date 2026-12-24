@@ -1,4 +1,5 @@
-/* Hiệu ứng rơi ngày lễ: chạy một lần lúc vào trang rồi gỡ khỏi trang. Chỉ transform và opacity; không bắt chuột; không tạo thanh cuộn. */
+/* Ngày lễ: lượt rơi lúc vào trang (chạy một lần rồi gỡ khỏi trang) và lời chào trên thanh đầu trang.
+   Chỉ transform và opacity; không bắt chuột; không tạo thanh cuộn; không gì lặp mãi. */
 .season-fall {
   position: fixed;
   inset: 0;
@@ -11,8 +12,9 @@
 
 .season-piece {
   position: absolute;
-  top: -24px;
+  top: -28px;
   left: var(--left);
+  color: var(--color);
   animation: season-drop var(--fall) linear var(--delay) both;
   will-change: transform;
 }
@@ -20,31 +22,36 @@
   display: block;
   width: var(--size);
   height: var(--size);
-  background: var(--color);
-  animation: season-sway 2600ms ease-in-out var(--delay) 4 alternate both; /* 4 lượt = 10,4 giây, dài hơn lượt rơi chậm nhất; không lặp mãi */
+  /* 6 lượt = 15,6 giây, dài hơn lượt rơi chậm nhất; không lặp mãi */
+  animation: season-sway 2600ms ease-in-out var(--delay) 6 alternate both;
 }
-
-.season-fall[data-shape="snow"] i { border-radius: 9999px; }
-.season-fall[data-shape="petal"] i { border-radius: 80% 0 80% 0; }
-.season-fall[data-shape="confetti"] i { width: calc(var(--size) * 0.6); border-radius: 1px; }
-.season-fall[data-shape="star"] i {
-  width: calc(var(--size) * 1.4);
-  height: calc(var(--size) * 1.4);
-  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
-}
-.dark .season-fall[data-shape="snow"] i { background: #e8eef8; }
+.season-piece svg { display: block; width: 100%; height: 100%; }
+.season-fall[data-shape="confetti"] .season-piece > i { width: calc(var(--size) * 0.7); }
+/* Nền tối: tuyết trắng. */
+.dark .season-fall[data-shape="snow"] .season-piece { color: #e8eef8; }
 
 @keyframes season-drop {
   0% { transform: translate3d(0, 0, 0); opacity: 0; }
-  8% { opacity: 0.9; }
-  85% { opacity: 0.9; }
-  100% { transform: translate3d(0, calc(100vh + 48px), 0); opacity: 0; }
+  8% { opacity: var(--alpha); }
+  85% { opacity: var(--alpha); }
+  100% { transform: translate3d(0, calc(100vh + 56px), 0); opacity: 0; }
 }
 @keyframes season-sway {
   from { transform: translate3d(calc(var(--sway) * -1), 0, 0) rotate(var(--spin)); }
-  to { transform: translate3d(var(--sway), 0, 0) rotate(calc(var(--spin) + 120deg)); }
+  to { transform: translate3d(var(--sway), 0, 0) rotate(calc(var(--spin) + 140deg)); }
+}
+
+/* Lời chào: hiện sau khi trình duyệt biết ngày, nằm trong khoảng trống của thanh đầu trang nên không đẩy gì. */
+.season-greeting { animation: season-greet 320ms var(--ease-out) both; }
+.season-greeting:hover .season-mark, .season-greeting:focus-visible .season-mark { transform: rotate(60deg); }
+.season-mark { transition: transform 320ms var(--ease-out); }
+@keyframes season-greet {
+  from { opacity: 0; transform: translate3d(0, -4px, 0); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .season-fall { display: none; }
+  .season-greeting { animation: none; }
+  .season-mark { transition: none; }
 }
