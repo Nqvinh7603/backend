@@ -123,7 +123,7 @@ export function BoardsHome({ locale }: { locale: Locale }) {
           <ul className="grid gap-3.5 sm:grid-cols-2">
             {([["study-6w", "blue"], ["blank", "teal"]] as const).map(([template, color]) => (
               <li key={template}>
-                <button type="button" className="bh-start" style={tileStyle(color)} onClick={() => setCreating(template)}>
+                <button type="button" className="bh-start" style={{ "--hue": boardHex(color) } as React.CSSProperties} onClick={() => setCreating(template)}>
                   <span className="text-heading">{t.templates[template]}</span>
                   <span className="max-w-md text-lead">{t.templateHint[template]}</span>
                   <Plus className="size-6" aria-hidden="true" />

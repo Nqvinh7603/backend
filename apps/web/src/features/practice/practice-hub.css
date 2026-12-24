@@ -1,6 +1,6 @@
 /* Trang Luyện tập (23/12/2026, bản sáng): bảy loại bài là bảy bậc thang, dễ → khó. Bậc là thẻ trắng; bậc đang chọn và khung bên dưới nó cùng mang
    nền nhạt của loại đó (notebook/tile-surface.css). */
-.kinds { container-type: inline-size; background: linear-gradient(180deg, var(--band), var(--background) 420px); }
+.kinds { container-type: inline-size; }
 .kinds-in { max-width: 104rem; margin-inline: auto; padding: 24px 16px 28px; }
 .kinds-list { display: grid; margin-top: 20px; gap: 8px; }
 .kinds-list > li { min-width: 0; }
@@ -10,10 +10,8 @@
 .dark .kind:not([aria-expanded="true"]) { --nb-cream: #fffaf0; }
 /* Màn hẹp: bậc đang chọn và khung của nó là một thẻ liền. */
 .kind[aria-expanded="true"] { width: 100%; border-bottom-color: transparent; border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; box-shadow: none; }
-/* Logo Kafka màu đen làm ô thành xám: bậc đầu lấy xanh thương hiệu. Còi báo sự cố đi với màu cam của cảnh báo. */
-:is(.kind, .kind-panel)[data-nb-book="system-design"] { --tech: #1d4ed8; }
+/* Còi báo sự cố đi với màu cam của cảnh báo. */
 :is(.kind, .kind-panel)[data-nb-book="automation-testing"] { --tech: #e58a00; }
-.dark :is(.kind, .kind-panel)[data-nb-book="system-design"] { --tech: #60a5fa; }
 .kind-art { width: 84px; }
 .kind-text { display: block; min-width: 0; }
 .kind-title { display: block; font-size: 17px; font-weight: 600; line-height: 23px; }

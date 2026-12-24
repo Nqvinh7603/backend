@@ -17,7 +17,7 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
   const text = authStrings(locale);
   return (
     <div className="grid min-h-[calc(100dvh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-      <aside className="hub-band hidden lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-12 xl:px-16">
+      <aside className="hidden border-r border-border bg-muted lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-12 xl:px-16">
         <div className="max-w-[28rem]">
           <Link href={localePath(locale, "/")} className="inline-flex items-center gap-3 text-item font-bold tracking-tight text-foreground">
             <BrandBadge />

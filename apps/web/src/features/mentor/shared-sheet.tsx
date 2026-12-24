@@ -3,7 +3,6 @@
 import { MessagesSquare } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { cn } from "@/lib/utils";
 import type { MentorStage } from "./stages";
 import type { MentorText } from "./strings";
 
@@ -21,7 +20,7 @@ export function SharedSheet({ stages, t }: Props) {
     <Tabs value={active} onValueChange={setActive} className="mt-sheet">
       <TabsList aria-label={t.sheet} className="mt-tabs" data-pointer={isPointer || undefined} onPointerDownCapture={() => setPointer(true)} onKeyDownCapture={() => setPointer(false)}>
         {stages.map((stage, index) => (
-          <TabsTrigger key={stage.weeks} value={String(index)} aria-label={`${t.week} ${stage.weeks}: ${stage.title}`} className={cn("mt-tab rounded-t-lg rounded-b-none", String(index) === active && "mt-own")}>
+          <TabsTrigger key={stage.weeks} value={String(index)} aria-label={`${t.week} ${stage.weeks}: ${stage.title}`} className="mt-tab rounded-t-lg rounded-b-none">
             <span className="mt-plate rounded-md">
               {stage.logos[0] ? (
                 // eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần next/image
@@ -37,7 +36,7 @@ export function SharedSheet({ stages, t }: Props) {
           </TabsTrigger>
         ))}
       </TabsList>
-      <div className="mt-own mt-paper rounded-b-3xl">
+      <div className="mt-paper rounded-b-3xl">
         {stages.map((stage, index) => (
           <TabsContent key={stage.weeks} value={String(index)} forceMount className="mt-page rounded-b-3xl">
             <p className="mt-page-title">{stage.title}</p>

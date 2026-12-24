@@ -1,27 +1,6 @@
 /* Mentor 1:1 (23/12/2026). Thứ nổi duy nhất trên sân khấu là tờ giấy hai người cùng xem: mỗi chặng một tab, hai con trỏ có tên trượt tới dòng
    đang nói. Màu lấy hết từ token và góc bo bằng lớp rounded-* trong tsx, nên trang theo đúng giao diện chung. Ô chặng dùng nền nhạt màu hãng
    (notebook/tile-surface.css). Bề ngang tính theo khung trang (.ps) và khung tờ giấy (.mt-sheet). */
-/* Sân khấu đặt lại token chữ và kẻ cho nền của nó. Tờ giấy và tab đang mở cần màu của trang: chép ở :root, trả lại trong .mt-own. */
-:root {
-  --mt-card: var(--card);
-  --mt-foreground: var(--foreground);
-  --mt-muted-foreground: var(--muted-foreground);
-  --mt-border: var(--border);
-  --mt-primary: var(--primary);
-  --mt-primary-foreground: var(--primary-foreground);
-  --mt-ring: var(--ring);
-}
-.mt-own {
-  --card: var(--mt-card);
-  --foreground: var(--mt-foreground);
-  --muted-foreground: var(--mt-muted-foreground);
-  --border: var(--mt-border);
-  --primary: var(--mt-primary);
-  --primary-foreground: var(--mt-primary-foreground);
-  --ring: var(--mt-ring);
-  background: var(--card);
-  color: var(--foreground);
-}
 .mt-anchor, .mt-form { scroll-margin-top: 72px; }
 .mt-stage .ps-big { margin-left: -0.06em; }
 .mt-lead { margin-top: 16px; }
@@ -30,22 +9,23 @@
 [data-who="mentor"] { --who: var(--primary); --who-ink: var(--primary-foreground); }
 [data-who="you"] { --who: var(--cta); --who-ink: var(--cta-foreground); }
 
-/* Tab: chìm vào sân khấu; tab đang mở liền với tờ giấy. */
+/* Tab xám; tab đang mở có viền và nối liền với tờ giấy bên dưới. */
 .mt-sheet { container-type: inline-size; min-width: 0; gap: 0; }
 .mt-tabs { display: grid; width: 100%; height: auto !important; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; background: none; padding: 0; }
-.mt-tab { height: auto; min-height: 68px; flex-direction: column; gap: 4px; border: 0; background: var(--muted); padding: 8px 0; color: var(--muted-foreground); font-size: 14px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.mt-tab { height: auto; min-height: 68px; flex-direction: column; gap: 4px; border: 1px solid transparent; border-bottom: 0; background: var(--muted); padding: 8px 0; color: var(--muted-foreground); font-size: 14px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
 .mt-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; box-shadow: none; }
 .mt-tabs[data-pointer] .mt-tab:focus-visible { outline: none; }
-.mt-tab[data-state="active"] { background: var(--card); color: var(--foreground); box-shadow: none; }
+.mt-tab[data-state="active"] { position: relative; border-color: var(--border); background: var(--card); color: var(--foreground); box-shadow: none; }
+.mt-tab[data-state="active"]::after { content: ""; position: absolute; inset: auto 0 -1px; z-index: 1; height: 1px; background: var(--card); opacity: 1; }
 @media (hover: hover) { .mt-tab[data-state="inactive"]:hover { background: color-mix(in srgb, var(--foreground) 14%, transparent); color: var(--foreground); } }
 /* Vài logo màu đen hoặc xanh sẫm, nên ở nền tối logo đứng trên ô sáng (cùng màu .tech-plate, tile-surface.css). */
-.mt-plate { display: grid; width: 32px; height: 32px; place-items: center; background: var(--mt-card); color: var(--mt-primary); }
-.dark :is(.mt-plate, .mt-logo) { background: #f1f4f9; color: var(--mt-primary-foreground); }
+.mt-plate { display: grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--border); background: var(--card); color: var(--primary); }
+.dark :is(.mt-plate, .mt-logo) { background: #f1f4f9; color: var(--primary-foreground); }
 .mt-plate img { width: 22px; height: 22px; object-fit: contain; }
 .mt-week { display: none; }
 
 /* Tờ giấy: sáu trang chồng trong một ô lưới, chung hàng (subgrid) nên dòng code của mọi trang bắt đầu ở cùng một chỗ. */
-.mt-paper { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); --row: 22px; }
+.mt-paper { display: grid; grid-template-rows: auto auto 1fr; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--border); background: var(--card); --row: 22px; }
 .mt-page { display: grid; grid-area: 1 / 1 / -1 / -1; grid-template-rows: subgrid; grid-template-columns: subgrid; }
 .mt-page[data-state="inactive"] { visibility: hidden; }
 .mt-page:focus-visible { outline: 2px solid var(--ring); outline-offset: -4px; }

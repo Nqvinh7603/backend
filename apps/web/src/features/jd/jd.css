@@ -79,7 +79,7 @@
 .jd-faq { display: grid; gap: 24px; margin-top: 20px; }
 
 /* Lịch từng ngày */
-.jd-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 20px; border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent); border-radius: var(--radius-2xl); background: var(--primary-light); padding: 20px; }
+.jd-band { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; margin-top: 20px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--muted); padding: 20px; }
 .jd-days { display: grid; gap: 12px; margin-top: 20px; }
 .jd-day { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
 .jd-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; border-bottom: 1px solid var(--border); background: var(--muted); padding: 10px 16px; color: var(--foreground); }

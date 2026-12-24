@@ -25,7 +25,7 @@
 .pl-today-body { padding: 4px 20px 10px; }
 .pl-today-body > p { padding: 12px 0; }
 .pl-side { border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); padding: 20px; }
-.pl-side[data-offer] { border-color: color-mix(in srgb, var(--primary) 30%, transparent); background: var(--primary-light); box-shadow: none; }
+.pl-side[data-offer] { background: var(--muted); box-shadow: none; }
 
 .pl-days { display: grid; align-items: start; gap: 12px; margin-top: 14px; }
 .pl-block { min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }

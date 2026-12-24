@@ -3,7 +3,7 @@ import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 // Dải đầu trang hub: tên trang, một câu dẫn, vài con số thật, một nút chính, và bên phải một khung "nội dung thật" (code, câu hỏi,
-// gói…) là thẻ trắng bo góc. Nền là lớp xanh nhạt của .hub-band (globals.css), token chữ / kẻ / nút như phần còn lại của trang.
+// gói…) là thẻ trắng bo góc. Nền là nền trang (.hub-band, globals.css), token chữ / kẻ / nút như phần còn lại của trang.
 // Dải tự là container (@container): bố cục theo bề ngang của chính dải, không theo màn hình.
 
 export function HubBand({ labelledBy, panel, children, className, ...props }: { labelledBy: string; panel?: ReactNode } & ComponentProps<"section">) {

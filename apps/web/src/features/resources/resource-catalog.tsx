@@ -100,7 +100,7 @@ export function ResourceCatalog({ locale }: { locale: Locale }) {
               ))}
             </ul>
             {hidden > 0 && (
-              <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-primary/15 bg-primary-light px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="mt-3 flex flex-col gap-3 rounded-2xl border border-border bg-muted px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <p className="flex items-center gap-2 text-desc text-foreground">
                   <Lock className="size-4 shrink-0 text-primary" aria-hidden="true" />
                   {text.hidden(hidden)}
