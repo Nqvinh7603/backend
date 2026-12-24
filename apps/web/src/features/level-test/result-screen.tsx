@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, CalendarCheck, Check, FileText, Link2, Map as MapIcon, ShieldAlert, ShieldCheck, Trophy } from "lucide-react";
+import { BookOpen, CalendarCheck, Check, FileText, Link2, Map as MapIcon, ShieldAlert, ShieldCheck, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -63,14 +63,13 @@ export function ResultScreen({ locale }: { locale: Locale }) {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <p className="text-meta font-semibold text-primary">{t.resultEyebrow}</p>
             {result.verified ? (
-              <span className="inline-flex items-center gap-1 border border-success/40 bg-success-bg px-2 py-0.5 text-meta font-semibold text-success">
+              <span className="inline-flex items-center gap-1 text-meta font-semibold text-success">
                 <ShieldCheck className="size-3.5" aria-hidden />
                 {t.verified}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 border border-border-strong px-2 py-0.5 text-meta text-muted-foreground" title={t.notVerifiedHint}>
+              <span className="inline-flex items-center gap-1 text-meta text-muted-foreground" title={t.notVerifiedHint}>
                 <ShieldAlert className="size-3.5" aria-hidden />
                 {t.notVerified}
               </span>
@@ -165,7 +164,7 @@ function FullReport({ locale, review }: { locale: Locale; review: Review }) {
                   <span className="font-semibold tabular-nums text-foreground">#{item.position + 1}</span>
                   <LevelMeter level={item.level} label={questionLevelLabel(item.level)} />
                   <span>{t.areas[item.area]}</span>
-                  {(item.picked === null || item.timedOut) && <span>· {item.timedOut ? t.timedOut : t.skipped}</span>}
+                  {(item.picked === null || item.timedOut) && <span>{item.timedOut ? t.timedOut : t.skipped}</span>}
                 </div>
                 <p className="mt-2 text-body font-semibold text-foreground">
                   <QuizText text={item.question} />
@@ -265,7 +264,6 @@ function ProUpsell({ locale }: { locale: Locale }) {
       <Button asChild className="mt-4">
         <Link href={localePath(locale, "/pro/")}>
           {t.proCta}
-          <ArrowRight />
         </Link>
       </Button>
     </section>
@@ -321,7 +319,7 @@ function AreaBar({ locale, area }: { locale: Locale; area: AreaScore }) {
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate text-body text-foreground">{t.areas[area.area]}</span>
         <span className="shrink-0 text-meta tabular-nums text-muted-foreground">
-          {t.areaScore(area.correct, area.total)} · {area.percent}%
+          {t.areaScore(area.correct, area.total)}, {area.percent}%
         </span>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${t.areas[area.area]}: ${area.percent}%`}>

@@ -45,7 +45,7 @@ import { useTodayChallenge } from "./use-today-challenge";
 // Khung chat "Hỏi Otto" (làm lại lần 2, 13/12/2026: chủ dự án thấy xấu, dày). Máy tính: popover 440×680, mở rộng 760px;
 // điện thoại: tấm che toàn màn hình. Đầu khung 56px: Otto 32px + "Trợ lý ôn tập", các nút icon 32px có tooltip (mới, gần đây,
 // menu "⋯" do Otto truyền vào, mở rộng, đóng). Tin của Otto là chữ thường 14/1.6 không khung, tin của bạn là bong bóng navy.
-// Nguồn gập sẵn ("Nguồn · 2"). Chờ chữ đầu: ba chấm. Tự cuộn theo câu trả lời, trừ khi người xem đã cuộn lên đọc.
+// Nguồn gập sẵn ("Nguồn (2)"). Chờ chữ đầu: ba chấm. Tự cuộn theo câu trả lời, trừ khi người xem đã cuộn lên đọc.
 // Ô nhập bo 12px, nút gửi nằm trong, tự cao tới 5 dòng; Enter gửi, Shift+Enter xuống dòng. Danh sách tin là role="log".
 
 const EMPTY: ReturnType<typeof getChat> = { messages: [], status: null, conversationId: "", recent: [] };
@@ -298,9 +298,9 @@ export function AskOttoChat({ locale, onClose, isExpanded, onToggleExpand, menu,
                 </button>
               </div>
               <p className="flex min-w-0 items-center gap-2 px-1 text-meta text-muted-foreground">
-                <span className="min-w-0 flex-1 truncate">
-                  {status && left !== null ? `${t.remaining(left, status.limit)} · ` : ""}
-                  {t.disclaimer}
+                <span className="flex min-w-0 flex-1 gap-x-3">
+                  {status && left !== null && <span className="shrink-0">{t.remaining(left, status.limit)}</span>}
+                  <span className="min-w-0 truncate">{t.disclaimer}</span>
                 </span>
                 {draft.length > MAX_QUESTION - 100 && <span className="shrink-0 tabular-nums">{t.count(draft.length)}</span>}
               </p>
@@ -368,10 +368,7 @@ function Welcome({ locale, isSignedIn, isLoading, name, tier, isOut, signInHref,
               {challengeTitle(challenge, locale)}
             </span>
           </span>
-          <span className="inline-flex shrink-0 items-center gap-0.5 text-meta font-medium text-primary">
-            {t.ask.challengeTry}
-            <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
-          </span>
+          <span className="shrink-0 text-meta font-medium text-primary">{t.ask.challengeTry}</span>
         </Link>
       )}
       <p className="text-center text-meta text-muted-foreground">{t.ask.privacy}</p>
@@ -426,7 +423,7 @@ function Typing({ label }: { label: string }) {
   );
 }
 
-// Nguồn gập sẵn: "Nguồn · 2"; mở ra mỗi dòng là tên câu hỏi (cắt) + chủ đề, chữ mono 12px.
+// Nguồn gập sẵn: "Nguồn (2)"; mở ra mỗi dòng là tên câu hỏi (cắt) + chủ đề, chữ mono 12px.
 function Sources({ sources, label, proLabel }: { sources: OttoSource[]; label: string; proLabel: string }) {
   return (
     <details className="group min-w-0">

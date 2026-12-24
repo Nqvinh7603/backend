@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { NotebookCover, type CoverId } from "@/features/notebook/notebook-cover";
@@ -29,7 +28,6 @@ export function NotebookBlock({ locale, from }: { locale: Locale; from: string |
             <Button asChild size="lg" className="press">
               <Link href={localePath(locale, "/notebooks/")} prefetch={false}>
                 {text.open}
-                <ArrowRight data-icon="inline-end" aria-hidden="true" />
               </Link>
             </Button>
             {from && (

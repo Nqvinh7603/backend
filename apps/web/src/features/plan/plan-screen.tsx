@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, ChevronDown, Flag, LockKeyhole } from "lucide-react";
+import { BookOpen, ChevronDown, Flag, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
@@ -175,9 +175,8 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
             <section className="pl-side">
               <p className="text-lead text-foreground">{plan.weakTopics.length > 0 ? t.weakFirst(plan.weakTopics.map((id) => titles[id] ?? id).join(", ")) : t.noLevelTest}</p>
               {plan.weakTopics.length === 0 && (
-                <Link href={localePath(locale, "/level-test/")} className="group mt-2 inline-flex min-h-11 items-center gap-1.5 text-ui font-semibold text-primary">
+                <Link href={localePath(locale, "/level-test/")} className="mt-2 inline-flex min-h-11 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
                   {t.takeTest}
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
                 </Link>
               )}
             </section>
@@ -193,7 +192,6 @@ export function PlanScreen({ locale, topics, notebookPages, pageInfo }: Props) {
                   <Button asChild>
                     <Link href={localePath(locale, `/me/pro/?plan=${PRO_PLAN}`)}>
                       {t.proCta(plan.plan.reduce((sum, day) => sum + day.items.filter((item) => item.kind === "question").length, 0))}
-                      <ArrowRight />
                     </Link>
                   </Button>
                   <Link href={localePath(locale, PRO_WEEK_HREF)} className="inline-flex min-h-11 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">

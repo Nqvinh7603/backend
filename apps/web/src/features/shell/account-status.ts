@@ -51,10 +51,10 @@ function formatDate(iso: string, locale: Locale) {
   return formatProLastDay(locale, iso, locale === "vi" ? { day: "2-digit", month: "2-digit", year: "numeric" } : { day: "numeric", month: "short", year: "numeric" });
 }
 
-// Một dòng như menu hiện: "Pro · trọn đời", "Thành viên · Còn 2/3 lượt thử Pro hôm nay".
+// Một dòng: "Pro, trọn đời", "Thành viên, Còn 2/3 lượt thử Pro hôm nay".
 export function accountStatusLine(status: AccountStatus, locale: Locale) {
   const { label, detail } = accountStatusText(status, locale);
-  return detail ? `${label} · ${detail}` : label;
+  return detail ? `${label}, ${detail}` : label;
 }
 
 export function accountStatusText(status: AccountStatus, locale: Locale): { label: string; detail: string | null } {
@@ -62,7 +62,7 @@ export function accountStatusText(status: AccountStatus, locale: Locale): { labe
   if (status.kind === "staff") return { label: t.staff, detail: null };
   if (status.kind === "pro") {
     if (!status.expiresAt || status.daysLeft === null) return { label: t.pro, detail: t.forever };
-    return { label: t.pro, detail: `${t.until(formatDate(status.expiresAt, locale))} · ${t.daysLeft(status.daysLeft)}` };
+    return { label: t.pro, detail: `${t.until(formatDate(status.expiresAt, locale))}, ${t.daysLeft(status.daysLeft)}` };
   }
   return { label: t.member, detail: status.trial ? t.trial(status.trial.remaining, status.trial.limit) : null };
 }

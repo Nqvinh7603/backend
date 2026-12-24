@@ -128,10 +128,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
       >
         <StageTitle id="library-title" title={title} lead={text.lead} />
         <p className="lb-count">
-          <strong>{counts.posts}</strong>
-          <span>
-            {text.stats.posts} · {counts.topics} {text.stats.topics} · {counts.hours} {text.stats.hours}
-          </span>
+          {counts.posts} {text.stats.posts}, {counts.topics} {text.stats.topics}, {counts.hours} {text.stats.hours}
         </p>
         <SearchInput {...searchProps} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} className="lb-search" />
       </PageStage>
@@ -142,7 +139,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
           <Button variant="outline" onClick={() => setMoreOpen((open) => !open)} aria-expanded={showMore} aria-controls="library-more" className="h-10 bg-card max-sm:h-11">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             {text.more}
-            {extraCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-tag text-primary-foreground tabular-nums">{extraCount}</span>}
+            {extraCount > 0 && <span className="text-muted-foreground tabular-nums">{extraCount}</span>}
           </Button>
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
             <SelectTrigger className="h-10 w-auto min-w-0 flex-1 bg-card sm:flex-none" aria-label={text.sort}>

@@ -1,4 +1,4 @@
-import { ArrowRight, Clock, Lock } from "lucide-react";
+import { Clock, Lock } from "lucide-react";
 import Link from "next/link";
 import { techStyle } from "@/features/interview/tech-logo";
 import type { PostCardLabels } from "@/features/posts/card-data";
@@ -19,7 +19,10 @@ export function PostTile({ post, labels, locale, lead, className }: { post: Libr
   return (
     <Link href={localePath(locale, `/posts/${post.slug}/`)} prefetch={false} data-nb-book={post.look.cover} style={techStyle(post.look.art)} className={cn("pt", lead && "pt-lead", className)}>
       <span className="pt-top">
-        <span className="min-w-0 truncate">{lead ? [lead.kicker, topic].filter(Boolean).join(" · ") : topic}</span>
+        <span className="flex min-w-0 gap-x-3">
+          {lead && <span className="shrink-0">{lead.kicker}</span>}
+          {topic && <span className={cn("min-w-0 truncate", lead && "text-(--tile-ink-2)")}>{topic}</span>}
+        </span>
         {/* Người đã có Pro không thấy nhãn; nhãn cao bằng dòng chữ nên ẩn đi không đổi chiều cao thẻ. */}
         {post.access && post.access !== "free" && <ProBadge className="bg-card text-[var(--nb-tint)]" />}
       </span>
@@ -38,7 +41,6 @@ export function PostTile({ post, labels, locale, lead, className }: { post: Libr
       {lead && (
         <span className="pt-read ps-action">
           {lead.read}
-          <ArrowRight className="size-5" aria-hidden="true" />
         </span>
       )}
     </Link>

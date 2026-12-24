@@ -10,8 +10,8 @@ describe("account menu status line", () => {
   it("Given a Pro member with an expiry, Then Pro, the date in Vietnam time and days left", () => {
     const status = accountStatus({ tier: "PRO", proExpiresAt: "2027-01-03T17:30:00Z" }, null, NOW);
     expect(status).toEqual({ kind: "pro", expiresAt: "2027-01-03T17:30:00Z", daysLeft: 30 });
-    expect(text(status)).toEqual({ label: "Pro", detail: "đến 04/01/2027 · còn 30 ngày" });
-    expect(text(status, "en")).toEqual({ label: "Pro", detail: "until Jan 4, 2027 · 30 days left" });
+    expect(text(status)).toEqual({ label: "Pro", detail: "đến 04/01/2027, còn 30 ngày" });
+    expect(text(status, "en")).toEqual({ label: "Pro", detail: "until Jan 4, 2027, 30 days left" });
   });
 
   it("Given Pro ending within the day, Then 'hết hạn hôm nay', never a negative count", () => {
@@ -19,12 +19,12 @@ describe("account menu status line", () => {
     expect(text(accountStatus({ tier: "PRO", proExpiresAt: "2026-12-05T02:00:00Z" }, null, NOW)).detail).toMatch(/hết hạn hôm nay$/);
   });
 
-  it("Given lifetime Pro (no end date), Then the menu reads 'Pro · trọn đời'", () => {
+  it("Given lifetime Pro (no end date), Then the menu reads 'Pro, trọn đời'", () => {
     const status = accountStatus({ tier: "PRO", proExpiresAt: null }, null, NOW);
     expect(text(status)).toEqual({ label: "Pro", detail: "trọn đời" });
-    expect(accountStatusLine(status, "vi")).toBe("Pro · trọn đời");
-    expect(accountStatusLine(status, "en")).toBe("Pro · lifetime");
-    expect(accountStatusLine(accountStatus({ tier: "PRO" }, null, NOW), "vi")).toBe("Pro · trọn đời");
+    expect(accountStatusLine(status, "vi")).toBe("Pro, trọn đời");
+    expect(accountStatusLine(status, "en")).toBe("Pro, lifetime");
+    expect(accountStatusLine(accountStatus({ tier: "PRO" }, null, NOW), "vi")).toBe("Pro, trọn đời");
   });
 
   it("Given a member with trial data, Then remaining/limit of today's Pro trials", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Clock, RotateCcw } from "lucide-react";
+import { Clock, RotateCcw } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRef, useState, type ReactNode } from "react";
@@ -136,7 +136,6 @@ function LoadedWorkspace({ locale, slug, nav, statement, limits, lab, exercise }
       {lab && (
         <Link href={localePath(locale, `/project/${lab}/`)} className="mt-8 inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {locale === "vi" ? "Mở bài trong dự án MiniWallet" : "Open it in the MiniWallet project"}
-          <ArrowRight className="size-4" />
         </Link>
       )}
     </>
@@ -287,8 +286,8 @@ function GradedResult({ locale, result, mode, onLine }: { locale: Locale; result
     <div>
       <VerdictLine
         tone={all ? "pass" : "fail"}
-        title={all && mode === "SUBMIT" ? text.accepted : all ? text.passed(result.passed, result.total) : `${verdictLabel(locale, result.tests[firstFailing].verdict)} · ${text.passed(result.passed, result.total)}`}
-        detail={`${ms} ms`}
+        title={all && mode === "SUBMIT" ? text.accepted : all ? text.passed(result.passed, result.total) : verdictLabel(locale, result.tests[firstFailing].verdict)}
+        detail={all ? `${ms} ms` : `${text.passed(result.passed, result.total)}, ${ms} ms`}
       />
       <div className="mt-3 flex flex-wrap gap-1.5">
         {result.tests.map((item, index) => (

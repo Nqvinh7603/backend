@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -52,7 +51,6 @@ export default async function SharedShiftPage({ params }: PageProps<"/[lang]/sha
         <Button asChild size="lg" className="mt-4 max-sm:w-full">
           <Link href={nightShiftPath(lang)}>
             {t.start}
-            <ArrowRight />
           </Link>
         </Button>
         <p className="mt-2 text-meta text-muted-foreground">{t.note}</p>

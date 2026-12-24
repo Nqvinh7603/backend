@@ -98,16 +98,16 @@ export function InvitePanel({ locale }: { locale: Locale }) {
 
       <section aria-label={t.title}>
         {stats ? (
-          <dl className="grid grid-cols-1 overflow-clip rounded-2xl border border-border bg-card sm:grid-cols-3">
+          <dl className="divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
             {stats.map((stat) => (
-              <div key={stat.label} className="border-b border-border px-5 py-4 last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0">
-                <dd className="text-title font-bold text-foreground tabular-nums">{stat.value}</dd>
-                <dt className="mt-0.5 text-meta text-muted-foreground">{stat.label}</dt>
+              <div key={stat.label} className="flex h-12 items-center justify-between gap-4 px-5 text-ui">
+                <dt className="min-w-0 truncate text-foreground">{stat.label}</dt>
+                <dd className="font-semibold text-foreground tabular-nums">{stat.value}</dd>
               </div>
             ))}
           </dl>
         ) : (
-          <div className="h-[268px] animate-pulse rounded-2xl border border-border bg-card motion-reduce:animate-none sm:h-[90px]" />
+          <div className="h-[148px] animate-pulse rounded-2xl border border-border bg-card motion-reduce:animate-none" />
         )}
         {referral && referral.pending > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.pending(referral.pending)}</p>}
       </section>

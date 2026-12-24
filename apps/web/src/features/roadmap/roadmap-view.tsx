@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, Check, ChevronDown, Flag } from "lucide-react";
+import { BookOpen, Check, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
@@ -84,7 +84,7 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
   );
 }
 
-// Trạm kế tiếp: một việc, một nút, màu và hình của chặng. Chưa học câu nào: bước đầu của chặng 1. Học hết: sang Ôn lại.
+// Trạm kế tiếp: một việc, một nút, màu và hình của chặng; chặng và số câu đã học nằm ở dòng dưới tên bước. Chưa học câu nào: bước đầu của chặng 1. Học hết: sang Ôn lại.
 function NextStop({ locale, text, stages, progress }: { locale: Locale; text: Text; stages: StudyStage[]; progress: StudyProgress }) {
   const next = progress.next;
   const hasStarted = progress.learned > 0;
@@ -92,15 +92,20 @@ function NextStop({ locale, text, stages, progress }: { locale: Locale; text: Te
   const look = stageLook(next?.stageId);
   return (
     <section className="rm-next" data-nb-book={look.cover} style={techStyle(look.art)}>
-      <p className="rm-next-label">{next ? (hasStarted ? text.continueAt(next.stageNumber, stageTitle) : text.startAt(stageTitle)) : text.next}</p>
       <p className="rm-next-title" key={next?.step.key ?? "done"}>
         {next ? next.step.title : text.allDone}
       </p>
-      <p className="rm-next-tally">{next && text.learnedOf(next.learned, next.step.slugs.length)}</p>
+      <p className="rm-next-tally">
+        {next && (
+          <>
+            <span>{text.stageOf(next.stageNumber, stageTitle)}</span>
+            <span>{text.learnedOf(next.learned, next.step.slugs.length)}</span>
+          </>
+        )}
+      </p>
       <TopicArt art={look.art} className="rm-next-art" />
       <MemberLink href={next ? next.step.href : localePath(locale, "/interview/review/")} className="ps-action press">
         {next ? (hasStarted ? text.continue : text.start) : text.reviewAll}
-        <ArrowRight className="size-5" aria-hidden="true" />
       </MemberLink>
     </section>
   );
@@ -119,7 +124,7 @@ type StageProps = {
   nextKey?: string;
 };
 
-// Một chặng: dải màu (số lớn, tên, cấp · số bước · câu đã học, hình, vạch tiến độ ở đáy) là nút mở / đóng; mở thì hiện các bước.
+// Một chặng: dải màu (số lớn, tên, rồi cấp, số bước, câu đã học cách nhau bằng khoảng trống, hình, vạch tiến độ ở đáy) là nút mở / đóng; mở thì hiện các bước.
 function StageItem({ locale, text, stage, number, tally, isCurrent, isOpen, onToggle, isDone, nextKey }: StageProps) {
   const panelId = `${stage.id}-steps`;
   const look = stageLook(stage.id);
@@ -134,9 +139,11 @@ function StageItem({ locale, text, stage, number, tally, isCurrent, isOpen, onTo
           </span>
           <span className="min-w-0 flex-1">
             <span className="rm-band-title block">{stage.title}</span>
-            <span className="rm-band-meta block">
-              {stage.levelLabel} · {text.steps(stage.steps.length)} · {text.learnedOf(tally.learned, tally.total)}
-              {status && <strong className="font-bold"> · {status}</strong>}
+            <span className="rm-band-meta">
+              <span>{stage.levelLabel}</span>
+              <span>{text.steps(stage.steps.length)}</span>
+              <span>{text.learnedOf(tally.learned, tally.total)}</span>
+              {status && <strong className="font-semibold">{status}</strong>}
             </span>
           </span>
           <TopicArt art={look.art} className="rm-band-art" />
@@ -187,7 +194,6 @@ function StepRow({ text, step, number, isDone, isNext, hidden }: { text: Text; s
         {isFinished ? <Check className="size-4" strokeWidth={3} aria-label={text.learned} /> : number}
       </span>
       <div className="min-w-0">
-        {isNext && <p className="nb-tint text-label">{text.next}</p>}
         <h3 className="text-item text-foreground">{step.title}</h3>
         {step.description && <p className="text-ui text-muted-foreground">{step.description}</p>}
         <p className="mt-1 flex items-center gap-3 text-meta text-muted-foreground tabular-nums">
@@ -198,6 +204,7 @@ function StepRow({ text, step, number, isDone, isNext, hidden }: { text: Text; s
           <span>
             {tally.learned}/{tally.total}
           </span>
+          {isNext && <span>{text.next}</span>}
         </p>
         {step.posts.length > 0 && (
           <details className="group/bg mt-1 text-meta">
@@ -219,10 +226,7 @@ function StepRow({ text, step, number, isDone, isNext, hidden }: { text: Text; s
         )}
       </div>
       <Button asChild size="sm" variant={isNext ? "default" : "outline"} className="col-start-2 justify-self-start sm:col-start-3">
-        <Link href={step.href}>
-          {text.practice}
-          <ArrowRight />
-        </Link>
+        <Link href={step.href}>{text.practice}</Link>
       </Button>
     </li>
   );
@@ -232,14 +236,11 @@ function StepRow({ text, step, number, isDone, isNext, hidden }: { text: Text; s
 function StageCheck({ locale, text, stageId }: { locale: Locale; text: Text; stageId: string }) {
   return (
     <div className="rm-check">
-      <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
-        <Flag className="mt-0.5 size-4 shrink-0 text-foreground sm:mt-0" aria-hidden="true" />
-        <div className="min-w-0">
-          <h3 className="text-item text-foreground">{text.check.title}</h3>
-          <p className="text-ui text-muted-foreground">{text.check.body}</p>
-        </div>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-item text-foreground">{text.check.title}</h3>
+        <p className="text-ui text-muted-foreground">{text.check.body}</p>
       </div>
-      <Button asChild size="sm" variant="outline" className="self-start max-sm:ml-8 sm:self-center">
+      <Button asChild size="sm" variant="outline" className="self-start sm:self-center">
         <MemberLink href={`${localePath(locale, "/interview/mock/")}?stage=${stageId}`}>{text.check.action}</MemberLink>
       </Button>
     </div>

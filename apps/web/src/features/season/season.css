@@ -1,0 +1,50 @@
+/* Hiệu ứng rơi ngày lễ: chạy một lần lúc vào trang rồi gỡ khỏi trang. Chỉ transform và opacity; không bắt chuột; không tạo thanh cuộn. */
+.season-fall {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.season-fall[data-paused="true"] * { animation-play-state: paused; }
+
+.season-piece {
+  position: absolute;
+  top: -24px;
+  left: var(--left);
+  animation: season-drop var(--fall) linear var(--delay) both;
+  will-change: transform;
+}
+.season-piece > i {
+  display: block;
+  width: var(--size);
+  height: var(--size);
+  background: var(--color);
+  animation: season-sway 2600ms ease-in-out var(--delay) 4 alternate both; /* 4 lượt = 10,4 giây, dài hơn lượt rơi chậm nhất; không lặp mãi */
+}
+
+.season-fall[data-shape="snow"] i { border-radius: 9999px; }
+.season-fall[data-shape="petal"] i { border-radius: 80% 0 80% 0; }
+.season-fall[data-shape="confetti"] i { width: calc(var(--size) * 0.6); border-radius: 1px; }
+.season-fall[data-shape="star"] i {
+  width: calc(var(--size) * 1.4);
+  height: calc(var(--size) * 1.4);
+  clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+}
+.dark .season-fall[data-shape="snow"] i { background: #e8eef8; }
+
+@keyframes season-drop {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  8% { opacity: 0.9; }
+  85% { opacity: 0.9; }
+  100% { transform: translate3d(0, calc(100vh + 48px), 0); opacity: 0; }
+}
+@keyframes season-sway {
+  from { transform: translate3d(calc(var(--sway) * -1), 0, 0) rotate(var(--spin)); }
+  to { transform: translate3d(var(--sway), 0, 0) rotate(calc(var(--spin) + 120deg)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .season-fall { display: none; }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, RefreshCw, RotateCcw } from "lucide-react";
+import { Check, RefreshCw, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -119,12 +119,13 @@ function QuestionFace({ locale, areas, position, way, item, isFlipped, onFlip, o
       <div className="mh-flip">
         <div className="mh-face mh-front" inert={isFlipped}>
           <TopicArt art={look.art} className="mh-art" />
-          <p className="mh-where">
-            <span className="mh-topic">{topic}</span>
+          <h2 className="mh-question">{keepFlags(card.title)}</h2>
+          {/* Chủ đề và cấp độ nằm dưới câu hỏi, chữ xám thường, cạnh lý do thẻ này có mặt hôm nay. */}
+          <p className="mh-reason">
+            <span>{item.reason === "plan" && item.day ? strings.planQuestion(item.day) : text.reason[item.reason]}</span>
+            <span>{topic}</span>
             <span>{strings.levels[card.level]}</span>
           </p>
-          <h2 className="mh-question">{keepFlags(card.title)}</h2>
-          <p className="mh-reason">{item.reason === "plan" && item.day ? strings.planQuestion(item.day) : text.reason[item.reason]}</p>
           <button type="button" data-focus="front" className="mh-action" onClick={onFlip}>
             {text.flip}
             <kbd className="mh-kbd">Space</kbd>
@@ -148,7 +149,6 @@ function QuestionFace({ locale, areas, position, way, item, isFlipped, onFlip, o
             </Button>
             <Link href={card.href} prefetch={false} className="mh-full">
               {text.full}
-              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -201,7 +201,6 @@ function LinkFace({ locale, position, way, item, onSwap }: FaceProps & { item: E
         <div className="mh-actions">
           <Link href={href} prefetch={false} data-focus="front" className="mh-action">
             {copy.action}
-            <ArrowRight className="size-5" aria-hidden="true" />
           </Link>
           {onSwap && (
             <button type="button" className="mh-swap" onClick={onSwap}>

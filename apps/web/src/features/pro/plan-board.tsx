@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, LockKeyhole } from "lucide-react";
+import { Check, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import type { Locale } from "@/lib/i18n";
 import { PlanArt, type PlanArtId } from "./plan-art";
@@ -53,7 +53,6 @@ export function PlanBoard({ locale, tiers, tiles, tier }: { locale: Locale; tier
                         <PlanArt art={tile.art} className="pb-art" />
                         <span className="pb-label">{tile.label}</span>
                         <span className="pb-value">{typeof cell === "string" ? cell : cell ? text.opens : text.locked}</span>
-                        <ArrowRight className="pb-arrow" aria-hidden="true" />
                       </Link>
                     </li>
                   );

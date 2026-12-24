@@ -1,5 +1,5 @@
 import { SimulationLinks } from "@/features/simulations/simulation-links";
-import { ArrowRight, CalendarDays, Clock } from "lucide-react";
+import { CalendarDays, Clock } from "lucide-react";
 import Link from "next/link";
 import { MemberLink } from "@/features/access/member-link";
 import { notFound } from "next/navigation";
@@ -93,14 +93,19 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
         <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
             <ContentPreviewBanner locale={lang} type="post" slug={slug} />
-            <PostHead
-              look={postLook(post, stage?.id)}
-              topic={stage ? <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)}>{topic}</MemberLink> : topic && <Link href={localePath(lang, `/posts/?area=${post.area}`)}>{topic}</Link>}
-              title={post.title}
-              description={post.description}
-            />
+            <PostHead look={postLook(post, stage?.id)} title={post.title} description={post.description} />
             <div className="mt-3 flex items-center gap-4 px-1">
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
+                {topic &&
+                  (stage ? (
+                    <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="text-foreground underline-offset-4 hover:underline max-sm:basis-full">
+                      {topic}
+                    </MemberLink>
+                  ) : (
+                    <Link href={localePath(lang, `/posts/?area=${post.area}`)} className="text-foreground underline-offset-4 hover:underline max-sm:basis-full">
+                      {topic}
+                    </Link>
+                  ))}
                 <span className="flex items-center gap-1.5">
                   <CalendarDays className="size-4 max-sm:hidden" />
                   {formatDate(new Date(post.updated ?? post.date), lang)}
@@ -151,12 +156,9 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
             </section>
           )}
           {next && (
-            <Link href={localePath(lang, `/posts/${next.slug}/`)} className="lift group mt-14 flex items-center justify-between gap-6 rounded-2xl border border-border bg-card p-5">
-              <span className="min-w-0">
-                <span className="block text-label text-muted-foreground">{strings.web.readNext}</span>
-                <span className="mt-1 block text-item text-foreground group-hover:text-primary">{next.title}</span>
-              </span>
-              <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
+            <Link href={localePath(lang, `/posts/${next.slug}/`)} className="lift group mt-14 block rounded-2xl border border-border bg-card p-5">
+              <span className="block text-label text-muted-foreground">{strings.web.readNext}</span>
+              <span className="mt-1 block text-item text-foreground group-hover:text-primary">{next.title}</span>
             </Link>
           )}
         </div>

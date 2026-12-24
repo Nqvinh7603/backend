@@ -13,17 +13,16 @@ import { cn } from "@/lib/utils";
 import { EXIT_REASONS, proofItems, trustStrings, type ExitReason } from "./trust";
 import type { SiteProof } from "./types";
 
-// Số thật (API, ≥ 20) trên một dòng, cách nhau bằng dấu chấm giữa. Không có số nào thì không vẽ gì.
-// Màn hẹp: mỗi số một dòng (không có dấu chấm đầu dòng khi xuống hàng); từ sm: một hàng có dấu chấm giữa.
+// Số thật (API, ≥ 20), mỗi số một phần tử, cách nhau bằng khoảng trống. Không có số nào thì không vẽ gì.
+// Màn hẹp: mỗi số một dòng; từ sm: một hàng, tự xuống dòng khi hết chỗ.
 export function ProofLine({ locale, proof, className }: { locale: Locale; proof: SiteProof | null | undefined; className?: string }) {
   const items = proofItems(proof, locale);
   if (items.length === 0) return null;
   return (
-    <ul className={cn("flex flex-col gap-y-0.5 text-meta text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-3", className)}>
-      {items.map((item, index) => (
-        <li key={item} className="flex items-center gap-3">
-          {index > 0 && <span aria-hidden="true" className="max-sm:hidden">·</span>}
-          <span className="tabular-nums">{item}</span>
+    <ul className={cn("flex flex-col gap-y-0.5 text-meta text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-4", className)}>
+      {items.map((item) => (
+        <li key={item} className="tabular-nums">
+          {item}
         </li>
       ))}
     </ul>

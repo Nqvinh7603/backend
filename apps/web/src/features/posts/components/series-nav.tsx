@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -12,8 +12,8 @@ import { seriesNeighbors, type SeriesNav } from "../series";
 // SeriesBar ở đầu bài: một dòng gập (cùng kiểu khối "Trong bài này"), mở ra là danh sách đánh số, bài đang đọc tô nền.
 // SeriesPager ở cuối bài: bài trước / bài sau trong cụm.
 const strings = {
-  vi: { series: "Cụm bài", position: (n: number, total: number) => `Bài ${n}/${total}`, part: (n: number) => `Bài ${n}`, prev: "Bài trước trong cụm", next: "Bài sau trong cụm" },
-  en: { series: "Series", position: (n: number, total: number) => `Part ${n}/${total}`, part: (n: number) => `Part ${n}`, prev: "Previous in series", next: "Next in series" },
+  vi: { series: "Cụm bài", position: (n: number, total: number) => `Bài ${n}/${total}`, prev: "Bài trước trong cụm", next: "Bài sau trong cụm", prevShort: "Bài trước", nextShort: "Bài sau" },
+  en: { series: "Series", position: (n: number, total: number) => `Part ${n}/${total}`, prev: "Previous in series", next: "Next in series", prevShort: "Previous", nextShort: "Next" },
 } satisfies Record<Locale, unknown>;
 
 export function SeriesBar({ locale, series, className }: { locale: Locale; series: SeriesNav; className?: string }) {
@@ -66,10 +66,7 @@ export function SeriesPager({ locale, series, className }: { locale: Locale; ser
     <nav aria-label={`${t.series} ${series.name}`} className={cn("grid gap-3 sm:grid-cols-2", className)}>
       {prev && (
         <Link href={localePath(locale, `/posts/${prev.slug}/`)} rel="prev" aria-label={`${t.prev}: ${prev.title}`} className={cell}>
-          <span className="flex items-center gap-1.5 text-label text-muted-foreground">
-            <ArrowLeft className="size-3.5 transition-transform group-hover:-translate-x-0.5" aria-hidden="true" />
-            {t.part(prev.number)}
-          </span>
+          <span className="text-label text-muted-foreground">{t.prevShort}</span>
           <span className="text-item text-foreground group-hover:text-primary">{prev.title}</span>
         </Link>
       )}
@@ -80,10 +77,7 @@ export function SeriesPager({ locale, series, className }: { locale: Locale; ser
           aria-label={`${t.next}: ${next.title}`}
           className={cn(cell, "items-end text-right sm:col-start-2")}
         >
-          <span className="flex items-center gap-1.5 text-label text-muted-foreground">
-            {t.part(next.number)}
-            <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </span>
+          <span className="text-label text-muted-foreground">{t.nextShort}</span>
           <span className="text-item text-foreground group-hover:text-primary">{next.title}</span>
         </Link>
       )}

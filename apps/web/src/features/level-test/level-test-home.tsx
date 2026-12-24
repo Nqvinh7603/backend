@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Loader2, ShieldCheck, Trophy } from "lucide-react";
+import { Check, Loader2, ShieldCheck, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
@@ -62,7 +62,6 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
     <StageIntro lead={t.lead} total={20} unit={t.band.questions} facts={`60 ${t.band.seconds}, 7 ${t.band.areas}.`}>
       <a href="#lt-start" className="ps-action press">
         {t.band.start}
-        <ArrowRight className="size-5" aria-hidden="true" />
       </a>
     </StageIntro>
   );
@@ -77,7 +76,6 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
               <StageIntro lead={quick.band.lead} total={QUICK_TOTAL} unit={quick.band.questions} facts={`${quick.band.minutesValue} ${quick.band.minutes}, ${quickAreas} ${quick.band.areas}.`}>
                 <Link href={quickTestPath(locale)} className="ps-action press">
                   {quick.start}
-                  <ArrowRight className="size-5" aria-hidden="true" />
                 </Link>
               </StageIntro>
             ) : (
@@ -143,16 +141,14 @@ export function LevelTestHome({ locale, quickAreas, hasMax = false }: { locale: 
   );
 }
 
-// Cột trái sân khấu: số câu thật lớn, câu dẫn, vài con số phụ và một nút.
+// Cột trái sân khấu: câu dẫn, một dòng số liệu chữ thường ("20 câu trắc nghiệm, 60 giây mỗi câu, 7 mảng kiến thức.") và một nút.
 function StageIntro({ lead, total, unit, facts, children }: { lead: string; total: number; unit: string; facts: string; children: ReactNode }) {
   return (
     <>
-      <p className="mt-4 flex flex-wrap items-baseline gap-x-4">
-        <span className="ps-big">{total}</span>
-        <span className="ps-unit">{unit}</span>
-      </p>
       <p className="ps-text">{lead}</p>
-      <p className="ps-text">{facts}</p>
+      <p className="ps-text tabular-nums">
+        {total} {unit}, {facts}
+      </p>
       <div className="mt-6">{children}</div>
     </>
   );
@@ -183,19 +179,17 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
   return (
     <>
       <section className="rounded-2xl border border-border bg-card p-5">
-        <p className="text-meta font-semibold text-primary">{t.yourTier({ free: t.tierFree, pro: t.tierPro, max: t.tierMax }[currentPlan(eligibility) ?? "free"].name)}</p>
+        <p className="text-meta text-muted-foreground">{t.yourTier({ free: t.tierFree, pro: t.tierPro, max: t.tierMax }[currentPlan(eligibility) ?? "free"].name)}</p>
         {eligibility.openAttempt ? (
           <Button asChild size="lg" className="mt-4 h-12 w-full text-lead font-semibold">
             <Link href={localePath(locale, "/level-test/exam/")}>
               {t.resume}
-              <ArrowRight />
             </Link>
           </Button>
         ) : eligibility.canStart ? (
           <Button asChild size="lg" className="mt-4 h-12 w-full text-lead font-semibold">
             <Link href={localePath(locale, "/level-test/exam/")}>
               {t.start}
-              <ArrowRight />
             </Link>
           </Button>
         ) : (
@@ -219,11 +213,10 @@ function MemberCard({ locale, eligibility }: { locale: Locale; eligibility: Elig
         <section className="rounded-2xl border border-border bg-card p-5">
           <p className="text-meta text-muted-foreground">{t.latest}</p>
           <p className="mt-1 text-subhead text-foreground">
-            {levelLabel(latest.result.level)} · <span className="tabular-nums">{latest.result.score}/100</span>
+            {levelLabel(latest.result.level)}, <span className="tabular-nums">{latest.result.score}/100</span>
           </p>
-          <Link href={`${localePath(locale, "/level-test/result/")}?id=${latest.id}`} className="mt-2 inline-flex items-center gap-1 text-ui font-semibold text-primary hover:underline">
+          <Link href={`${localePath(locale, "/level-test/result/")}?id=${latest.id}`} className="mt-2 inline-flex items-center text-ui font-semibold text-primary hover:underline">
             {t.viewResult}
-            <ArrowRight className="size-4" aria-hidden />
           </Link>
         </section>
       )}
@@ -251,7 +244,6 @@ function GuestCard({ locale, hasQuick }: { locale: Locale; hasQuick: boolean }) 
           <Button asChild size="lg" className="mt-4 mb-5 w-full">
             <Link href={quickTestPath(locale)}>
               {quick.cardStart}
-              <ArrowRight />
             </Link>
           </Button>
         </>

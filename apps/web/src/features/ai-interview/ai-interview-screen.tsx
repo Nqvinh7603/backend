@@ -162,10 +162,10 @@ export function AiInterviewScreen({ locale, topics }: { locale: Locale; topics: 
           <ul className="grid overflow-clip rounded-2xl border border-border bg-card">
             {history.map((row) => (
               <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 last:border-b-0">
-                <span className="text-ui text-foreground">
-                  {new Date(row.createdAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "short", timeStyle: "short" })}
-                  {row.topic ? ` · ${topics.find((each) => each.id === row.topic)?.title ?? row.topic}` : ""}
-                  <span className="text-muted-foreground"> · {t.historyRow(row.answered, row.questions, row.average)}</span>
+                <span className="flex min-w-0 flex-wrap gap-x-3 text-ui text-foreground">
+                  <span className="tabular-nums">{new Date(row.createdAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "short", timeStyle: "short" })}</span>
+                  {row.topic && <span>{topics.find((each) => each.id === row.topic)?.title ?? row.topic}</span>}
+                  <span className="text-muted-foreground tabular-nums">{t.historyRow(row.answered, row.questions, row.average)}</span>
                 </span>
                 <span className="flex gap-1">
                   <Button type="button" size="sm" variant="ghost" onClick={() => void open(row.id)}>
@@ -285,7 +285,7 @@ export function GradeView({ t, grade, compact }: { t: AiInterviewStrings; grade:
     <div className="grid gap-3">
       <p className="flex items-center gap-3">
         <TweenNumber value={grade.score} format={(value) => t.score(Number.isInteger(grade.score) ? Math.round(value) : Math.round(value * 10) / 10)} className="text-2xl font-semibold text-foreground" />
-        <span className={cn("reveal px-2 py-0.5 text-meta font-semibold", grade.passed ? "bg-primary/10 text-primary" : "bg-destructive/10 text-destructive")} style={{ animationDelay: "480ms" }}>{grade.passed ? t.passed : t.failed}</span>
+        <span className={cn("reveal text-ui font-semibold", grade.passed ? "text-primary" : "text-destructive")} style={{ animationDelay: "480ms" }}>{grade.passed ? t.passed : t.failed}</span>
       </p>
       <GradeDiff covered={grade.covered} missing={grade.missing} labels={{ covered: t.covered, missing: t.missing }} animate={!compact} />
       <List title={t.mistakes} items={grade.mistakes} />

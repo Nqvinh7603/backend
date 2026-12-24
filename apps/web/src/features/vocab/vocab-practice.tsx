@@ -105,11 +105,11 @@ export function VocabPractice({ locale, stages }: { locale: Locale; stages: Stag
       <p className="text-desc text-muted-foreground">{text.practice.lead}</p>
       <section className="mt-5 rounded-2xl border border-border bg-card p-5 sm:p-6" aria-label={text.tabs.practice}>
         <StageSelect text={text} value={stage} onChange={setStage} stages={stages} />
-        <dl className="mt-5 grid grid-cols-3 divide-x divide-border border-y border-border">
+        <dl className="mt-5 flex flex-wrap gap-x-5 gap-y-1 text-ui">
           {stats.map((stat) => (
-            <div key={stat.label} className="px-3 py-3 first:pl-0">
-              <dt className="text-caption text-muted-foreground">{stat.label}</dt>
-              <dd className={cn("text-stat tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(intlLocale(locale)) : "–"}</dd>
+            <div key={stat.label} className="flex gap-1.5">
+              <dt className="text-muted-foreground">{stat.label}</dt>
+              <dd className={cn("font-semibold tabular-nums", stat.isAccent ? "text-primary" : "text-foreground")}>{isHydrated ? stat.value.toLocaleString(intlLocale(locale)) : "–"}</dd>
             </div>
           ))}
         </dl>

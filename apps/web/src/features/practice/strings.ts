@@ -68,8 +68,8 @@ const strings = {
       steps: (done: number, total: number) => `${done}/${total} bước`,
       phase: (number: number) => `Chặng ${number}`,
       continue: "Tiếp tục",
-      started: { java: "Đang làm · Java", sql: "Đang làm · SQL", lab: "Đang làm · MiniWallet" },
-      upNext: { java: "Bài tiếp theo · Java", sql: "Bài tiếp theo · SQL", lab: "Bài tiếp theo · MiniWallet" },
+      started: "Đang làm",
+      upNext: "Bài tiếp theo",
       allDone: "Bạn đã xong mọi bài hiện có. Bài mới sẽ hiện ở đây.",
       grading: "Cách chấm bài",
       gradingItems: {
@@ -143,8 +143,8 @@ const strings = {
       steps: (done: number, total: number) => `${done}/${total} steps`,
       phase: (number: number) => `Stage ${number}`,
       continue: "Continue",
-      started: { java: "In progress · Java", sql: "In progress · SQL", lab: "In progress · MiniWallet" },
-      upNext: { java: "Up next · Java", sql: "Up next · SQL", lab: "Up next · MiniWallet" },
+      started: "In progress",
+      upNext: "Up next",
       allDone: "You've finished every exercise there is. New ones will show up here.",
       grading: "How grading works",
       gradingItems: {

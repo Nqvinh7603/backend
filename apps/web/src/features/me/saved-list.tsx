@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, RotateCw, X } from "lucide-react";
+import { RotateCw, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageStage, StageBody, StagePage } from "@/components/page-stage";
@@ -49,7 +49,7 @@ function SavedFrame({ locale, total, counts, filter, onFilter, children }: Frame
               <button key={kind} type="button" data-nb-book={KIND_LOOKS[kind].cover} data-empty={(total !== null && counts[kind] === 0) || undefined} aria-pressed={filter === kind} disabled={!onFilter || counts[kind] === 0} onClick={() => onFilter?.(filter === kind ? "all" : kind)} className="sv-kind">
                 <TopicArt art={KIND_LOOKS[kind].art} className="sv-kind-art" />
                 <span className="sv-kind-name">{text.filters[kind]}</span>
-                <span className="sv-kind-number">{total === null ? "" : counts[kind]}</span>
+                <span className="sv-kind-number">{total === null ? "" : text.kindCount(counts[kind])}</span>
               </button>
             ))}
           </div>
@@ -78,8 +78,8 @@ export function SavedSkeleton({ locale }: { locale: Locale }) {
       <div className="mb-4 min-h-11" />
       <ul className="sv-list" aria-hidden="true">
         {Array.from({ length: 6 }, (_, index) => (
-          <li key={index}>
-            <Skeleton className="h-24 rounded-2xl" />
+          <li key={index} className="flex min-h-[88px] items-center border-t border-border px-4 first:border-t-0">
+            <Skeleton className="h-5 w-2/3" />
           </li>
         ))}
       </ul>
@@ -108,7 +108,7 @@ function formatSavedDate(at: number, locale: Locale) {
   return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-US", locale === "vi" ? { day: "2-digit", month: "2-digit", year: "numeric" } : { dateStyle: "medium" }).format(new Date(at));
 }
 
-// Đã lưu: mới lưu trước, lọc theo loại, mỗi dòng có nút bỏ lưu. Mục không còn trong mục lục (bài/câu đã xoá) thì bỏ qua.
+// Đã lưu: mới lưu trước, lọc theo loại; một khung, mỗi mục một dòng ngăn bằng đường kẻ mảnh, có nút bỏ lưu. Mục không còn trong mục lục (bài/câu đã xoá) thì bỏ qua.
 // `posts` chỉ gồm slug → tiêu đề và hình, để trang nhẹ; tiêu đề câu hỏi tải riêng khi cần.
 export function SavedList({ locale, posts }: { locale: Locale; posts: Record<string, SavedPost> }) {
   const text = meStrings(locale).saved;
@@ -174,7 +174,7 @@ export function SavedList({ locale, posts }: { locale: Locale; posts: Record<str
     return (
       <SavedFrame {...frame}>
         {failure || (
-          <div className="sv-list">
+          <div className="sv-empty">
             <EmptySlot {...KIND_LOOKS.post} href={localePath(locale, "/posts/")} label={text.posts} />
             <EmptySlot {...KIND_LOOKS.question} href={localePath(locale, "/interview/")} label={text.interview} />
           </div>
@@ -232,9 +232,5 @@ function lookOfQuestion(href: string): PostLook {
 }
 
 function EmptySlot({ cover, art, href, label }: { cover: CoverId; art: TopicArtId; href: string; label: string }) {
-  return (
-    <TopicTile href={href} cover={cover} art={art} title={label} style={techStyle(art)}>
-      <ArrowRight className="mt-1 size-5" aria-hidden="true" />
-    </TopicTile>
-  );
+  return <TopicTile href={href} cover={cover} art={art} title={label} style={techStyle(art)} />;
 }

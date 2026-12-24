@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Bot, Coffee, Compass, Database, FlaskConical, Leaf, Lock, MessagesSquare, Plug, Puzzle, Send, Server, Shield, ShieldAlert, Wrench, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Lock, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -11,22 +11,6 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { filterItems, GUEST_LIMIT, isInternal, RESOURCE_TAGS, resourceSteps, resourceTitle, totalResources, type Resource, type ResourceTag } from "./data";
 import { resourceStrings, type ResourceStrings } from "./strings";
-
-const TAG_ICONS: Record<ResourceTag, LucideIcon> = {
-  steelreed: Compass,
-  java: Coffee,
-  spring: Leaf,
-  data: Database,
-  messaging: Send,
-  devops: Server,
-  security: Shield,
-  ai: Bot,
-  skill: Puzzle,
-  mcp: Plug,
-  testing: FlaskConical,
-  tooling: Wrench,
-  interview: MessagesSquare,
-};
 
 // Danh sách bốn bước + ô tìm + chip lọc theo loại. Khách (và lúc chưa biết là ai: bản server, máy tìm kiếm) thấy GUEST_LIMIT
 // mục đầu mỗi bước và nút tạo tài khoản; thành viên thấy đủ. Lọc chạy trên toàn bộ mục, khách vẫn chỉ thấy GUEST_LIMIT mục khớp.
@@ -81,9 +65,8 @@ export function ResourceCatalog({ locale }: { locale: Locale }) {
         return (
           <section key={step.id} aria-labelledby={headingId} className="mt-12">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-meta font-semibold text-primary tabular-nums">{text.step(number)}</span>
               <h2 id={headingId} className="text-subhead text-foreground">
-                {step.title[locale]}
+                {number}. {step.title[locale]}
               </h2>
               <span className="ml-auto text-meta text-muted-foreground tabular-nums">{text.count(isFiltered ? matches.length : step.items.length)}</span>
             </div>
@@ -94,7 +77,7 @@ export function ResourceCatalog({ locale }: { locale: Locale }) {
                 {step.note[locale]}
               </p>
             )}
-            <ul className="mt-4 grid gap-3 xl:grid-cols-2">
+            <ul className="mt-4 grid xl:grid-cols-2 xl:gap-x-10">
               {shown.map((item) => (
                 <ResourceRow key={item.id} item={item} locale={locale} text={text} />
               ))}
@@ -138,8 +121,7 @@ function ResourceRow({ item, locale, text }: { item: Resource; locale: Locale; t
   const internal = isInternal(item.href);
   const body = (
     <>
-      <ResourceMark item={item} />
-      <span className="min-w-0">
+      <span className="min-w-0 flex-1">
         <span className="flex items-start gap-1 text-item text-foreground group-hover:text-primary">
           <span className="min-w-0 break-words">{title}</span>
           {!internal && <ArrowUpRight className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />}
@@ -147,15 +129,16 @@ function ResourceRow({ item, locale, text }: { item: Resource; locale: Locale; t
         <span className="mt-1 block text-desc text-muted-foreground">{item.why[locale]}</span>
         <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
           <span>{text.tags[item.tag]}</span>
-          {item.badge && <span className="rounded-sm border border-border-strong px-1.5 text-foreground">{text.badges[item.badge]}</span>}
+          {item.badge && <span>{text.badges[item.badge]}</span>}
           {!internal && <span className="min-w-0 truncate">{new URL(item.href).hostname.replace(/^www\./, "")}</span>}
         </span>
       </span>
+      <ResourceLogo item={item} />
     </>
   );
-  const className = "lift group grid h-full grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 rounded-2xl border border-border bg-card p-4";
+  const className = "group flex h-full items-start gap-4 px-3 py-4 transition-colors hover:bg-item-hover";
   return (
-    <li className="min-w-0">
+    <li className="min-w-0 border-t border-border">
       {internal ? (
         <Link href={localePath(locale, item.href)} className={className}>
           {body}
@@ -170,19 +153,13 @@ function ResourceRow({ item, locale, text }: { item: Resource; locale: Locale; t
   );
 }
 
-// Logo công nghệ nếu có (Simple Icons), không thì icon nét theo loại. Ô bo góc, cùng cỡ để tên thẳng hàng.
-function ResourceMark({ item }: { item: Resource }) {
+// Logo công nghệ thật (Simple Icons) đứng trần ở cuối dòng; mục không có logo thì không vẽ gì, tên các dòng vẫn thẳng hàng bên trái.
+function ResourceLogo({ item }: { item: Resource }) {
   const logo = item.logo ? logoByKey(item.logo) : undefined;
-  const Icon = TAG_ICONS[item.tag];
+  if (!logo?.path) return null;
   return (
-    <span className="flex size-9 items-center justify-center rounded-lg border border-border bg-card" aria-hidden="true">
-      {logo?.path ? (
-        <svg viewBox="0 0 24 24" className="size-5" fill={isDarkBrand(logo.hex) ? "currentColor" : `#${logo.hex}`}>
-          <path d={logo.path} />
-        </svg>
-      ) : (
-        <Icon className={cn("size-5", item.tag === "steelreed" ? "text-primary" : "text-muted-foreground")} strokeWidth={1.75} />
-      )}
-    </span>
+    <svg viewBox="0 0 24 24" className="mt-0.5 size-5 shrink-0" fill={isDarkBrand(logo.hex) ? "currentColor" : `#${logo.hex}`} aria-hidden="true">
+      <path d={logo.path} />
+    </svg>
   );
 }

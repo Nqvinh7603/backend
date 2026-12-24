@@ -45,7 +45,6 @@ const strings = {
     policyLink: "Xem chính sách gói & nâng cấp",
     contactTitle: "Liên hệ",
     contactBody: "Góp ý nội dung, báo lỗi hay hợp tác, gửi email cho SteelReed.",
-    open: "Mở",
   },
   en: {
     title: "About SteelReed",
@@ -85,7 +84,6 @@ const strings = {
     policyLink: "See the plan & upgrade policy",
     contactTitle: "Contact",
     contactBody: "Content feedback, bug reports or partnerships: email SteelReed.",
-    open: "Open",
   },
 };
 

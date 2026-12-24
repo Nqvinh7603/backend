@@ -4,7 +4,6 @@ import type { StepKey } from "./onboarding";
 const strings = {
   vi: {
     title: "Bắt đầu với SteelReed",
-    kicker: "Tuần đầu của bạn",
     later: "Mở",
     lead: "Ba việc nhỏ, mỗi việc vài phút, để thấy SteelReed giúp bạn ôn thế nào.",
     progress: (done: number, total: number) => `${done}/${total} bước`,
@@ -28,7 +27,6 @@ const strings = {
   },
   en: {
     title: "Get started with SteelReed",
-    kicker: "Your first week",
     later: "Open",
     lead: "Three small things, a few minutes each, to see how SteelReed helps you prepare.",
     progress: (done: number, total: number) => `${done}/${total} steps`,

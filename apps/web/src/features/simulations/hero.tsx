@@ -11,7 +11,7 @@ import "./simulations.css";
 // Luồng chạy thử ở đầu trang: request đi client → service → Redis / DB, đúng sơ đồ và thứ tự bước của luồng cache-aside.
 export const HERO_FLOW = "cache-aside";
 
-// Đầu trang Mô phỏng: tên, một câu, ba con số đếm từ dữ liệu, nút Bắt đầu / Tiếp tục; từ md có sơ đồ thật của một luồng
+// Đầu trang Mô phỏng: tên, một câu, một dòng số đếm từ dữ liệu, nút Bắt đầu / Tiếp tục; từ md có sơ đồ thật của một luồng
 // với gói tin chạy theo các bước (chỉ mũi tên và màu, không chữ của bước). Sơ đồ là thẻ trắng
 // bo góc bên phải.
 export function SimulationsHero({ locale, flows }: { locale: Locale; flows: ArchFlow[] }) {
@@ -25,11 +25,8 @@ export function SimulationsHero({ locale, flows }: { locale: Locale; flows: Arch
     const node = layout.byId.get(step.to)!;
     return edge ? { x1: edge.x1, y1: edge.y1, x2: edge.x2, y2: edge.y2, color, isLocal: false } : { x1: node.x, y1: node.y, x2: node.x, y2: node.y, color, isLocal: true };
   });
-  const stats = [
-    { value: flows.length, label: text.stats.flows },
-    { value: flows.reduce((sum, item) => sum + item.steps.length, 0), label: text.stats.steps },
-    { value: new Set(flows.map((item) => item.category)).size, label: text.stats.groups },
-  ];
+  const steps = flows.reduce((sum, item) => sum + item.steps.length, 0);
+  const groups = new Set(flows.map((item) => item.category)).size;
 
   return (
     <header className="ps-stage">
@@ -37,14 +34,7 @@ export function SimulationsHero({ locale, flows }: { locale: Locale; flows: Arch
         <div className="ps-lead">
           <h1 className="ps-title">{text.title}</h1>
           <p className="ps-text">{text.body}</p>
-          <dl className="mt-5 grid max-w-[30rem] grid-cols-3 gap-3">
-            {stats.map((stat) => (
-              <div key={stat.label} className="flex min-w-0 flex-col-reverse">
-                <dt className="truncate text-meta text-muted-foreground">{stat.label}</dt>
-                <dd className="text-stat text-foreground tabular-nums">{stat.value}</dd>
-              </div>
-            ))}
-          </dl>
+          <p className="mt-4 text-desc text-foreground tabular-nums">{text.summary(flows.length, steps, groups)}</p>
           <ResumeAction locale={locale} flows={flows.map((item) => ({ id: item.id, title: item.title[locale], total: item.steps.length }))} />
         </div>
         <figure className="ps-card m-0 hidden overflow-hidden md:block">

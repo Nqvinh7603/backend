@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
@@ -28,7 +27,6 @@ export function CourseBlock({ locale, launched, priceVnd }: { locale: Locale; la
           <Button asChild size="lg">
             <Link href={localePath(locale, coursePath("ewallet"))} prefetch={false}>
               {t.open}
-              <ArrowRight data-icon="inline-end" aria-hidden="true" />
             </Link>
           </Button>
           {priceVnd !== null && (

@@ -3,7 +3,7 @@
 import { reportSimulationDone } from "@/features/activation/use-onboarding";
 import { useCurrentUser } from "@/features/auth/current-user";
 import { saveSimStep } from "@/features/progress/store";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
+import { ChevronLeft, Pause, Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ArchFlow } from "@shared/data/architecture";
@@ -235,7 +235,6 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
             </Button>
             <Button onClick={() => jump(current + 1)} disabled={current === last}>
               {text.next}
-              <ChevronRight data-icon="inline-end" />
             </Button>
             <Button variant="outline" onClick={togglePlay} aria-pressed={isPlaying}>
               {isPlaying ? <Pause /> : <Play />}
@@ -314,7 +313,6 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
         <p className="mt-1 max-w-3xl text-lead text-foreground">{flow.takeaway[locale]}</p>
         <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {postTitle ? `${text.readPost}: ${postTitle}` : text.readPost}
-          <ArrowRight className="size-4 shrink-0" />
         </Link>
       </footer>
     </section>

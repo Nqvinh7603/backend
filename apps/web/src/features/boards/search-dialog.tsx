@@ -46,9 +46,9 @@ export function SearchHits({ hits, locale, t, onPick }: { hits: SearchHit[]; loc
             <span className="size-8 shrink-0 rounded-[6px]" style={tileStyle(hit.boardColor)} aria-hidden="true" />
             <span className="min-w-0">
               <span className="block truncate text-ui font-semibold text-foreground">{hit.title}</span>
-              <span className="block truncate text-meta text-muted-foreground">
-                {t.inList(hit.listTitle, hit.boardTitle)}
-                {hit.archived && ` · ${t.archivedTag}`}
+              <span className="flex min-w-0 gap-x-3 text-meta text-muted-foreground">
+                <span className="min-w-0 truncate">{t.inList(hit.listTitle, hit.boardTitle)}</span>
+                {hit.archived && <span className="shrink-0">{t.archivedTag}</span>}
               </span>
             </span>
           </Link>

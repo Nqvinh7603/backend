@@ -197,8 +197,9 @@ export function Leaderboard({ locale }: { locale: Locale }) {
           ) : own ? (
             <>
               <span className="text-item text-foreground tabular-nums">{text.youRank(own.rank)}</span>
+              <span className="text-ui text-muted-foreground">{viewer.username ? `@${viewer.username}` : user?.name ?? text.alias(viewer.alias)}</span>
               <span className="text-ui text-muted-foreground tabular-nums">
-                {viewer.username ? `@${viewer.username}` : user?.name ?? text.alias(viewer.alias)} · {text.columns.value[`${period}${metric}`]}: {own.value}
+                {text.columns.value[`${period}${metric}`]}: {own.value}
               </span>
             </>
           ) : (

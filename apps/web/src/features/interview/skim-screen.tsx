@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, BookOpen, RotateCcw } from "lucide-react";
+import { BookOpen, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -112,9 +112,7 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
     ) : !short ? (
       <p className="text-ui text-muted-foreground">{t.empty}</p>
     ) : (
-      <div className="rounded-2xl bg-muted px-5 py-4">
-        <div className="prose answer-short answer-prose max-w-none" dangerouslySetInnerHTML={{ __html: short }} />
-      </div>
+      <div className="prose answer-short answer-prose max-w-none" dangerouslySetInnerHTML={{ __html: short }} />
     );
 
   return (
@@ -136,12 +134,10 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
             <div className="hidden shrink-0 items-center gap-2 lg:flex">
               <span className="mr-2 text-meta text-muted-foreground">← →</span>
               <Button variant="outline" size="sm" onClick={() => go(index - 1)} disabled={index === 0}>
-                <ArrowLeft />
                 {t.prev}
               </Button>
               <Button size="sm" onClick={() => go(index + 1)} disabled={isDone}>
                 {t.next}
-                <ArrowRight />
               </Button>
             </div>
           </div>
@@ -181,12 +177,10 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
           {/* Dưới lg: dính ngay trên thanh menu đáy của khung app (h-16 + vùng an toàn). */}
           <nav aria-label={text.reader.pager} className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 mt-4 flex items-center justify-between gap-3 border-t border-border bg-background px-4 py-3 sm:-mx-8 sm:px-8 lg:hidden">
             <Button variant="outline" onClick={() => go(index - 1)} disabled={index === 0}>
-              <ArrowLeft />
               {t.prev}
             </Button>
             <Button onClick={() => go(index + 1)} disabled={isDone}>
               {t.next}
-              <ArrowRight />
             </Button>
           </nav>
         </>

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -46,11 +46,11 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
           <ArrowLeft className="size-4" />
           {text.all}
         </Link>
-        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
+        <h1 className="mt-4 text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
+        <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{text.labOf(lab.number, labs.length)}</span>
           {phase && <span>{`${text.phase(phase.number)}: ${phase.title}`}</span>}
         </p>
-        <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
 
         <section className="mt-6 rounded-2xl bg-muted px-5 py-4" aria-label={text.task}>
           <p className="text-meta font-semibold text-muted-foreground">{text.task}</p>
@@ -92,16 +92,12 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
 
         <Link href={localePath(lang, `/posts/${lab.slug}/`)} className="mt-8 inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {text.source}
-          <ArrowRight className="size-4" />
         </Link>
 
         <nav aria-label={text.all} className="mt-8 grid grid-cols-2 border-y border-border">
           {prev ? (
             <Link href={href(prev.slug)} rel="prev" className="group flex flex-col gap-0.5 py-4 pr-4 transition-colors hover:bg-item-hover sm:px-3">
-              <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
-                <ArrowLeft className="size-3.5" />
-                {text.prev}
-              </span>
+              <span className="text-meta text-muted-foreground">{text.prev}</span>
               <span className="line-clamp-2 text-ui font-medium text-foreground group-hover:text-primary">{prev.title}</span>
             </Link>
           ) : (
@@ -109,10 +105,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
           )}
           {next ? (
             <Link href={href(next.slug)} rel="next" className="group flex flex-col items-end gap-0.5 border-l border-border py-4 pl-4 text-right transition-colors hover:bg-item-hover sm:px-3">
-              <span className="flex items-center gap-1.5 text-meta text-muted-foreground">
-                {text.next}
-                <ArrowRight className="size-3.5" />
-              </span>
+              <span className="text-meta text-muted-foreground">{text.next}</span>
               <span className="line-clamp-2 text-ui font-medium text-foreground group-hover:text-primary">{next.title}</span>
             </Link>
           ) : (

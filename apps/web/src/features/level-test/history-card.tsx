@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useFeatures } from "@/features/auth/current-user";
@@ -34,9 +33,8 @@ export function LevelHistoryCard({ locale }: { locale: Locale }) {
         <h2 id="lt-me-history" className="text-ui font-semibold text-foreground">
           {t.historyTitle}
         </h2>
-        <Link href={localePath(locale, "/level-test/")} className="inline-flex items-center gap-1 text-meta font-semibold text-primary hover:underline">
+        <Link href={localePath(locale, "/level-test/")} className="inline-flex items-center text-meta font-semibold text-primary hover:underline">
           {t.title}
-          <ArrowRight className="size-3.5" aria-hidden />
         </Link>
       </div>
       <div className="mt-3">{data.tier === "pro" ? <LevelHistory locale={locale} points={data.history} /> : <p className="text-meta text-muted-foreground">{t.historyPro}</p>}</div>

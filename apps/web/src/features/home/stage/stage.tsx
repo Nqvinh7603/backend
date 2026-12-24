@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { QuestionLevel } from "@/features/interview/deck";
@@ -242,10 +242,7 @@ export function Stage({ locale, questions, children }: { locale: Locale; questio
                   <Link key={question.scene} href={question.href} prefetch={false} className={cn("stage-question group", !isActive && "invisible")} data-active={isActive ? "" : undefined}>
                     <QuestionPlace topic={question.topic} level={question.level} />
                     <span className="stage-title text-item text-pretty text-foreground">{question.title}</span>
-                    <span className="stage-read inline-flex items-center gap-1.5 text-ui font-semibold text-(--stage-link)">
-                      {text.read}
-                      <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-                    </span>
+                    <span className="stage-read text-ui font-semibold text-(--stage-link) underline-offset-4 group-hover:underline">{text.read}</span>
                   </Link>
                 );
               })}

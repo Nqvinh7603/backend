@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ListChecks, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -30,7 +30,6 @@ export default async function ContributePage({ params }: PageProps<"/[lang]/cont
           <Button asChild className="h-11">
             <Link href={localePath(lang, NEW_CONTRIBUTION_PATH)}>
               {text.cta}
-              <ArrowRight />
             </Link>
           </Button>
           <Button asChild variant="outline" className="h-11">
@@ -72,8 +71,7 @@ export default async function ContributePage({ params }: PageProps<"/[lang]/cont
 
       <div className="mt-12 grid gap-10 sm:grid-cols-2">
         <section aria-labelledby="contribute-checklist">
-          <h2 id="contribute-checklist" className="flex items-center gap-2 text-heading text-foreground">
-            <ListChecks className="size-5 text-muted-foreground" aria-hidden="true" />
+          <h2 id="contribute-checklist" className="text-heading text-foreground">
             {text.checklistTitle}
           </h2>
           <ol className="mt-4 list-decimal space-y-2 pl-5 text-desc text-foreground marker:text-muted-foreground">
@@ -103,9 +101,9 @@ export default async function ContributePage({ params }: PageProps<"/[lang]/cont
         </h2>
         <ol className="mt-4 divide-y divide-border border-y border-border">
           {text.steps.map((step, index) => (
-            <li key={step} className="grid grid-cols-[2rem_minmax(0,1fr)] items-start gap-3 py-4">
-              <span className="flex size-7 items-center justify-center bg-primary text-ui font-semibold text-primary-foreground tabular-nums" aria-hidden="true">
-                {index + 1}
+            <li key={step} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-3 py-4">
+              <span className="text-desc font-semibold text-muted-foreground tabular-nums" aria-hidden="true">
+                {index + 1}.
               </span>
               <span className="text-desc text-foreground">{step}</span>
             </li>
@@ -127,7 +125,6 @@ export default async function ContributePage({ params }: PageProps<"/[lang]/cont
         <Button asChild className="mt-6 h-11">
           <Link href={localePath(lang, NEW_CONTRIBUTION_PATH)}>
             {text.cta}
-            <ArrowRight />
           </Link>
         </Button>
       </section>

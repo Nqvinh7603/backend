@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, RotateCcw, X } from "lucide-react";
+import { BookOpen, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -256,7 +256,6 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                     <p className="text-ui text-muted-foreground">{t.missing}</p>
                     <Button className="mt-4" variant="outline" onClick={() => go(index + 1)}>
                       {t.skip}
-                      <ArrowRight />
                     </Button>
                   </div>
                 ) : (
@@ -311,7 +310,6 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                         <div className="mt-5 flex flex-wrap items-center gap-2">
                           <Button onClick={() => go(index + 1)}>
                             {t.next}
-                            <ArrowRight />
                           </Button>
                           <Button asChild variant="ghost" className="text-muted-foreground">
                             <Link href={card.href} prefetch={false}>

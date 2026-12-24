@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, ChevronDown, ChevronRight } from "lucide-react";
+import { BellRing, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -83,11 +83,11 @@ function LabRow({ item, t, locale }: { item: LabListItem; t: IncidentStrings; lo
   return (
     <Link
       href={localePath(locale, `/incident-labs/${item.slug}/`)}
-      className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2.5 px-4 py-4 transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:flex sm:gap-4 sm:px-5 sm:py-5"
+      className="group grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2.5 px-4 py-4 transition-colors duration-150 hover:bg-item-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none sm:flex sm:gap-4 sm:px-5 sm:py-5"
     >
       <SeverityTag severity={item.severity} t={t} className="mt-0.5" />
       {/* Điện thoại: mức độ và trạng thái một hàng, tên bài xuống hàng dưới để rộng hết dòng. */}
-      <span className="col-span-3 row-start-2 min-w-0 sm:flex-1">
+      <span className="col-span-2 row-start-2 min-w-0 sm:flex-1">
         <span className="block text-item text-foreground group-hover:text-primary">{item.title[locale]}</span>
         <span className="mt-1.5 flex items-start gap-2 font-mono text-meta text-muted-foreground">
           <BellRing className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -101,28 +101,21 @@ function LabRow({ item, t, locale }: { item: LabListItem; t: IncidentStrings; lo
       </span>
       <span className="col-start-2 row-start-1 self-center text-right sm:w-24 sm:shrink-0 sm:self-start">
         {item.active ? (
-          <span className="inline-flex items-center gap-1.5 text-meta font-medium text-primary">
-            <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-            {t.inProgress}
-          </span>
+          <span className="text-meta font-medium text-primary">{t.inProgress}</span>
         ) : item.best !== null ? (
-          <span className="block tabular-nums">
-            <span className="text-stat text-foreground">{item.best}</span>
-            <span className="text-meta text-muted-foreground">/100</span>
-          </span>
+          <span className="block text-ui font-semibold text-foreground tabular-nums">{item.best}/100</span>
         ) : (
           <span className="text-meta text-muted-foreground">{t.notTried}</span>
         )}
         {item.attempts > 0 && <span className="mt-0.5 block text-meta text-muted-foreground">{item.best !== null && !item.active ? `${t.best}, ${t.tries(item.attempts)}` : t.tries(item.attempts)}</span>}
       </span>
-      <ChevronRight className="col-start-3 row-start-1 mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
     </Link>
   );
 }
 
 export function ScoringRules({ t, className }: { t: IncidentStrings; className?: string }) {
   return (
-    <section aria-labelledby="scoring-title" className={className ?? "rounded-2xl border border-border bg-card p-5 shadow-card xl:sticky xl:top-20"}>
+    <section aria-labelledby="scoring-title" className={className ?? "rounded-2xl border border-border bg-card p-5 xl:sticky xl:top-20"}>
       <h2 id="scoring-title" className="text-ui font-semibold text-foreground">
         {t.scoringTitle}
       </h2>

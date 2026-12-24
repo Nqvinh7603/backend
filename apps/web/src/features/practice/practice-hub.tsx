@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { StageTitle } from "@/components/page-stage";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -42,11 +41,9 @@ export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: 
               {/* Khách: bài mẫu. Loại bài khách xem được cả danh sách thì có thêm link chữ tới danh sách. */}
               <Link href={localePath(locale, row.samplePath)} prefetch={false} className="ps-action press guest-only">
                 {text.sample}
-                <ArrowRight className="size-5" aria-hidden="true" />
               </Link>
               <Link href={localePath(locale, row.listPath)} prefetch={false} className="ps-action press hide-for-guests">
                 {text.open}
-                <ArrowRight className="size-5" aria-hidden="true" />
               </Link>
               {row.isListOpen && (
                 <Link href={localePath(locale, row.listPath)} prefetch={false} className="kind-all guest-only inline-flex">

@@ -71,7 +71,7 @@ export function AnswerHtml({ answer, labels, variant = "card" }: { answer: Secti
         </section>
       )}
       {tips && tipsLabel && (
-        <section className="mt-8 rounded-2xl border border-border bg-card px-5 py-4" aria-label={tipsLabel}>
+        <section className="mt-8 border-t border-border pt-6" aria-label={tipsLabel}>
           <h2 className="flex items-center gap-2 text-subhead text-foreground">
             <Lightbulb className="size-4 text-primary" aria-hidden="true" />
             {tipsLabel}

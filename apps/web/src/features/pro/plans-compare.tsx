@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, LockKeyhole, Minus } from "lucide-react";
+import { Check, LockKeyhole, Minus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { BandPulse } from "@/components/hub-band";
@@ -405,7 +405,7 @@ function planHref(locale: Locale, plan: DealPlan) {
 const dealUntil = (locale: Locale, endsAt: string) => (locale === "vi" ? `Giá ưu đãi tới ${formatDeadline(locale, endsAt)}` : `Deal price until ${formatDeadline(locale, endsAt)}`);
 
 // Các gói của một tầng: mỗi gói một dòng kẻ, độ dài bên trái, giá (và giá gạch khi có ưu đãi thật) bên phải. Gói 7 ngày
-// (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả xanh + nhãn "Thử trước".
+// (lối vào ít rủi ro) với người chưa có Pro: dòng nền ngả xanh + chữ "Thử trước".
 function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale; plans: DealPlan[]; label: string; lifetime: string; tryCode?: string | null }) {
   const text = proStrings(locale);
   return (
@@ -419,7 +419,7 @@ function PlanRows({ locale, plans, label, lifetime, tryCode }: { locale: Locale;
             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-foreground">
               {lengthLabel(locale, plan, lifetime)}
               {(plan.bonusMonths ?? 0) > 0 && <span className="text-meta font-semibold text-primary">{text.bonusShort(plan.bonusMonths!)}</span>}
-              {isTry && <span className="inline-flex h-5 items-center border border-primary px-1.5 text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
+              {isTry && <span className="text-meta font-semibold whitespace-nowrap text-primary">{trustStrings(locale).weekTry}</span>}
             </span>
             <span className="shrink-0 text-right tabular-nums">
               {price.price < price.regular && <s className="mr-2 text-meta text-muted-foreground">{formatVnd(price.regular)}</s>}
@@ -478,7 +478,6 @@ function PlanPitch({ locale, pitch, isPicked, lifetime }: { locale: Locale; pitc
         {pitch.action ? (
           <Link href={pitch.action.href} prefetch={false} className="ps-action press">
             {pitch.action.label}
-            <ArrowRight className="size-5" aria-hidden="true" />
           </Link>
         ) : (
           <BandPulse className="h-12 w-44" />
@@ -573,8 +572,14 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             ))}
           </div>
         </div>
-        {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): một đoạn chữ, xuống dòng không mở đầu bằng dấu chấm. */}
-        {proofItems(siteProof, locale).length > 0 && <p className="mt-2 max-w-prose text-ui text-muted-foreground tabular-nums">{proofItems(siteProof, locale).join(" · ")}</p>}
+        {/* Số thật từ API (có sẵn trong HTML, mỗi số chỉ hiện khi từ 20 trở lên): mỗi số một phần tử, cách nhau bằng khoảng trống. */}
+        {proofItems(siteProof, locale).length > 0 && (
+          <ul className="mt-2 flex max-w-prose flex-wrap gap-x-4 gap-y-0.5 text-ui text-muted-foreground tabular-nums">
+            {proofItems(siteProof, locale).map((item) => (
+              <li key={item}>{item}</li>
+            ))}
+          </ul>
+        )}
       </PageStage>
       <StageBody className="grid min-w-0 grid-cols-1 gap-12 sm:gap-16">
 
@@ -597,7 +602,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
                   <h2 className="pp-name">{info.name}</h2>
                   <p className="text-ui">{info.tagline}</p>
                 </div>
-                {isCurrent && <span className="shrink-0 bg-[var(--nb-cream)] px-2 py-0.5 text-meta font-semibold text-[var(--nb-deep)]">{t.current}</span>}
+                {isCurrent && <span className="shrink-0 text-meta font-semibold">{t.current}</span>}
               </div>
               <div className="pp-top">
                 {!isPaid ? (
@@ -695,9 +700,8 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
             <h2 id="pro-samples" className="text-heading text-foreground">
               {t.band.panel}
             </h2>
-            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+            <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
               {t.band.more(free + pro + max)}
-              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </div>
           <p className="mt-1 text-lead text-foreground">{t.band.panelLabel(pro)}</p>

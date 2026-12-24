@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -39,20 +39,17 @@ export default async function FlowPage({ params }: PageProps<"/[lang]/architectu
           <ArrowLeft className="size-4" />
           {text.all}
         </Link>
-        <p className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
+        <h1 className="mt-4 text-title-sm sm:text-title text-balance text-foreground">{flow.title[lang]}</h1>
+        <p className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{text.flowOf(index + 1, orderedFlows.length)}</span>
           <LevelMeter level={flow.level} label={text.level[flow.level]} className="text-ui" />
           <span>{archCategories[flow.category][lang]}</span>
         </p>
-        <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{flow.title[lang]}</h1>
         <Simulator locale={lang} flowId={flow.id} postTitle={postTitle} />
         {next && (
-          <Link href={localePath(lang, `/architecture/${next.id}/`)} className="lift group mt-6 flex items-center justify-between gap-6 rounded-2xl border border-border bg-card px-5 py-4">
-            <span className="min-w-0">
-              <span className="block text-meta text-muted-foreground">{text.nextFlow}</span>
-              <span className="mt-0.5 block text-item text-foreground group-hover:text-primary">{next.title[lang]}</span>
-            </span>
-            <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
+          <Link href={localePath(lang, `/architecture/${next.id}/`)} className="group mt-6 block rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:bg-item-hover">
+            <span className="block text-item text-foreground wrap-anywhere group-hover:text-primary">{next.title[lang]}</span>
+            <span className="mt-0.5 block text-meta text-muted-foreground">{text.nextFlow}</span>
           </Link>
         )}
       </div>

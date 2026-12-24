@@ -27,7 +27,7 @@ import type { Locale, Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
 import { viewerOf } from "@/features/access/audience";
 import { MenuProvider, useMenu } from "./menu-provider";
-import { activeKey, BADGE_LABELS, canSee, groupsFromMenu, navGroups, stripLocale, type MenuApiItem, type MenuLabels, type NavGroup, type NavItem } from "./nav";
+import { activeKey, canSee, groupsFromMenu, navGroups, stripLocale, type MenuApiItem, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SearchCommand } from "./search-command";
 import { SiteFooter } from "./site-footer";
 import { ThemeToggle } from "./theme-toggle";
@@ -200,14 +200,13 @@ function SidebarGroups({ locale, groups, current, labels }: { locale: Locale; gr
   const isGuest = !user && !isLoading;
   // "Xem với vai trò": API lọc menu theo tài khoản thật, nên thu hẹp thêm theo vai trò đang giả.
   const viewer = viewAs ? viewerOf(user, viewAs === "max") : undefined;
-  const badgeLabels = BADGE_LABELS[locale];
   return (
     <div className="flex flex-col">
       {groups.map((group) => {
         const items = group.items.filter((item) => canSee(item, user?.permissions, features, viewer));
         if (!items.length) return null;
         if (group.key === "admin") return <AdminGroup key={group.key} locale={locale} group={group} items={items} current={current} label={labels.menu.admin} />;
-        const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} badgeLabel={item.badge ? badgeLabels[item.badge] : undefined} />);
+        const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} />);
         if (!group.label) {
           return (
             <div key={group.key} className="flex flex-col gap-1">
@@ -278,9 +277,9 @@ function AdminGroup({ locale, group, items, current, label }: { locale: Locale; 
   );
 }
 
-type SidebarLinkProps = { item: NavItem; isActive: boolean; isLocked: boolean; count?: number; countLabel?: string; dotLabel?: string; badgeLabel?: string; onNavigate?: () => void };
+type SidebarLinkProps = { item: NavItem; isActive: boolean; isLocked: boolean; count?: number; countLabel?: string; dotLabel?: string; onNavigate?: () => void };
 
-function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel, badgeLabel, onNavigate }: SidebarLinkProps) {
+function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel, onNavigate }: SidebarLinkProps) {
   const Icon = item.icon;
   return (
     <MemberLink
@@ -297,8 +296,7 @@ function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel
     >
       <Icon className="size-[17px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
-      {/* Nhãn Mới / Beta (đặt ở /admin/access): chữ nhỏ trong khung kẻ tóc, không màu nhấn. */}
-      {badgeLabel && <span className="shell-text shrink-0 rounded-sm border border-border px-1 text-caption text-muted-foreground">{badgeLabel}</span>}
+      {/* Nhãn Mới / Beta của mục (bảng menu_item) không vẽ ra nữa (24/12/2026, DESIGN.md "Bớt mùi máy làm"). */}
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
       {count > 0 && <PendingCount count={count} label={countLabel ?? ""} />}
       {dotLabel && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary" aria-hidden="true" />}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Mic, Pause, Play, RotateCcw, Timer, X } from "lucide-react";
+import { Mic, Pause, Play, RotateCcw, Timer, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -268,9 +268,8 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
                 <h3 className="mb-3 text-sm font-semibold text-foreground">{text.modelAnswer}</h3>
                 <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="mock" loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} followUpsLabel={text.reader.followUps} />
                 <p className="mt-4 text-sm">
-                  <a href={current.href} className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                  <a href={current.href} className="font-semibold text-primary hover:underline">
                     {text.source}
-                    <ArrowRight className="size-3.5" />
                   </a>
                 </p>
               </div>
@@ -302,7 +301,6 @@ function QuestionView({ locale, text, session, setSession, topicTitles, hasTimer
                 </div>
                 <Button size="lg" className="mt-5 h-12 w-full text-lead font-semibold" disabled={!score} onClick={next}>
                   {isLast ? text.finish : text.next}
-                  <ArrowRight className="size-4" />
                 </Button>
               </div>
             </>

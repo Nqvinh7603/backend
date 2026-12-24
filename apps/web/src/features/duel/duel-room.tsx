@@ -294,7 +294,7 @@ function QuestionCard({ t, state, texts, left, onAnswer }: { t: DuelStrings; sta
                   <span className="mt-0.5 w-5 shrink-0 font-semibold text-muted-foreground">{String.fromCharCode(65 + shown)}</span>
                   <span className="flex-1">{option}</span>
                   {revealedRound && (isMine || isTheirs) && (
-                    <span className="shrink-0 text-meta text-muted-foreground">{[isMine ? t.you : null, isTheirs ? t.opponentFallback : null].filter(Boolean).join(" · ")}</span>
+                    <span className="shrink-0 text-meta text-muted-foreground">{[isMine ? t.you : null, isTheirs ? t.opponentFallback : null].filter(Boolean).join(", ")}</span>
                   )}
                 </button>
               );
@@ -431,13 +431,15 @@ function StoredResult({ locale, t, result }: { locale: Locale; t: DuelStrings; r
   const line = result.winnerSeat === null ? t.draw : t.winnerLine(names[result.winnerSeat]);
   return (
     <section className="slide-up mt-8 grid gap-4 rounded-2xl border border-border bg-card p-5 text-center sm:p-8">
-      <p className="text-meta font-semibold text-primary">{t.cardEyebrow}</p>
       <p className="text-display font-bold tabular-nums text-primary">
         {host?.score ?? 0} - {guest?.score ?? 0}
       </p>
-      <p className="text-subhead text-foreground">
-        {names[0]} vs {names[1]} · {line}
-      </p>
+      <div>
+        <p className="text-subhead wrap-anywhere text-foreground">
+          {names[0]} vs {names[1]}
+        </p>
+        <p className="mt-1 text-ui text-muted-foreground">{line}</p>
+      </div>
       <Button asChild size="lg" className="mx-auto w-full sm:w-fit">
         <Link href={duelLobbyPath(locale)}>{t.newRoom}</Link>
       </Button>

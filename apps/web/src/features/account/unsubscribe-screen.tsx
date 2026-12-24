@@ -37,7 +37,7 @@ export function UnsubscribeScreen({ locale }: { locale: Locale }) {
       <span className={isOk ? "flex size-12 items-center justify-center bg-success-bg text-success" : state === "working" ? "flex size-12 items-center justify-center bg-primary-light text-primary" : "flex size-12 items-center justify-center bg-warning-bg text-warning"}>
         {state === "working" ? <Loader2 className="size-6 animate-spin" /> : isOk ? <CheckCircle2 className="size-6" /> : <TriangleAlert className="size-6" />}
       </span>
-      <h1 className="text-xl font-bold text-foreground">{state === "invalid" ? text.invalid : text.title}</h1>
+      <h1 className="text-xl font-semibold text-foreground">{state === "invalid" ? text.invalid : text.title}</h1>
       <p role="status" className="text-sm text-muted-foreground">
         {state === "working" && text.working}
         {state === "done" && text.done}

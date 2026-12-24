@@ -56,9 +56,10 @@
 /* Sáu chặng */
 .mt-parts { display: grid; gap: 16px; margin-top: 24px; }
 .mt-part { display: grid; min-width: 0; grid-row: span 5; grid-template-rows: subgrid; row-gap: 0; overflow: clip; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); background: var(--nb-soft); padding: 20px 20px 0; color: var(--tile-ink); }
-.mt-part-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mt-part-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mt-part-label { display: block; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--tile-ink-2); }
-.mt-part-weeks { display: block; margin-top: 2px; font-size: 48px; font-weight: 600; line-height: 52px; letter-spacing: -0.04em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
+/* "Tuần 1–2" là một dòng chữ thường màu của chặng, không phải số to kèm nhãn nhỏ. */
+.mt-part-weeks { font-size: 18px; font-weight: 600; line-height: 28px; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 .mt-part-logos { display: flex; gap: 12px; }
 .mt-logo { display: grid; width: 40px; height: 40px; place-items: center; }
 .mt-logo img { width: 36px; height: 36px; object-fit: contain; }
@@ -68,12 +69,8 @@
 .mt-part-points { margin-top: 8px; font-size: 16px; line-height: 28px; }
 .mt-part-end { margin-top: 12px; font-size: 16px; font-weight: 600; line-height: 24px; text-wrap: pretty; }
 .mt-part-free { display: block; align-self: end; margin: 16px -20px 0; border-top: 1px solid color-mix(in srgb, var(--nb-tint) 16%, transparent); padding: 12px 20px 16px; outline-offset: -2px; }
-.mt-part-link { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; line-height: 24px; color: var(--tile-action); }
-.mt-part-link svg { transition: transform var(--dur-base) var(--ease-out); }
-@media (hover: hover) {
-  .mt-part-free:hover { background: color-mix(in srgb, var(--nb-tint) 7%, transparent); }
-  .mt-part-free:hover svg { transform: translateX(3px); }
-}
+.mt-part-link { font-size: 16px; font-weight: 600; line-height: 24px; color: var(--tile-action); }
+@media (hover: hover) { .mt-part-free:hover { background: color-mix(in srgb, var(--nb-tint) 7%, transparent); } }
 
 /* Cách bắt đầu và form */
 .mt-start { display: grid; gap: 40px; margin-top: 56px; }

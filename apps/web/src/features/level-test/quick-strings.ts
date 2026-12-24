@@ -31,8 +31,8 @@ const strings = {
       areas: "mảng kiến thức",
       panel: "Hai bài kiểm tra",
       tests: [
-        { title: "Bài thử 8 câu", body: "Không tính giờ. Kết quả là ước lượng: cấp độ, mảng mạnh nhất và mảng yếu nhất.", meta: "~3 phút · không cần đăng nhập" },
-        { title: "Bài đầy đủ 20 câu", body: "60 giây mỗi câu, đủ Junior, Middle và Senior, kết quả lưu vào tài khoản. Pro có thêm vòng viết code 25 phút.", meta: "~20 phút · cần tài khoản miễn phí" },
+        { title: "Bài thử 8 câu", body: "Không tính giờ. Kết quả là ước lượng: cấp độ, mảng mạnh nhất và mảng yếu nhất.", meta: "~3 phút, không cần đăng nhập" },
+        { title: "Bài đầy đủ 20 câu", body: "60 giây mỗi câu, đủ Junior, Middle và Senior, kết quả lưu vào tài khoản. Pro có thêm vòng viết code 25 phút.", meta: "~20 phút, cần tài khoản miễn phí" },
       ],
       rulesTitle: "Luật của bài 20 câu",
     },
@@ -82,7 +82,7 @@ const strings = {
       areas: "areas",
       panel: "Two tests",
       tests: [
-        { title: "Quick check, 8 questions", body: "No timer. The result is an estimate: level, strongest area and weakest area.", meta: "~3 min · no login" },
+        { title: "Quick check, 8 questions", body: "No timer. The result is an estimate: level, strongest area and weakest area.", meta: "~3 min, no login" },
         { title: "Full test, 20 questions", body: "60 seconds each, covering Junior, Middle and Senior; the result is saved to your account. Pro adds a 25-minute coding round.", meta: "~20 min · free account needed" },
       ],
       rulesTitle: "Rules of the 20-question test",

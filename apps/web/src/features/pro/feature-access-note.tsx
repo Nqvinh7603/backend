@@ -51,11 +51,7 @@ export function FeatureLockCard({ locale, access, maxLaunched, backHref, backLab
   const link = accessLink(locale, locked, maxLaunched);
   return (
     <section aria-labelledby="feature-lock-title" className="max-w-xl border border-border bg-card p-5 sm:p-6">
-      <p className="flex items-center gap-2 text-label text-primary">
-        <LockKeyhole className="size-4" aria-hidden="true" />
-        Pro
-      </p>
-      <h1 id="feature-lock-title" className="mt-2 text-subhead text-foreground">
+      <h1 id="feature-lock-title" className="text-subhead text-foreground">
         {lockedTitle(locale)}
       </h1>
       <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{accessNote(locale, locked, maxLaunched)}</p>

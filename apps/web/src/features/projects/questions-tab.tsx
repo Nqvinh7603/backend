@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, ChevronDown, FolderGit2, LockKeyhole, Mic, Repeat, X } from "lucide-react";
+import { Check, ChevronDown, LockKeyhole, Mic, Repeat, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -78,12 +78,9 @@ function Summary({ counts, groups, answers, stack, locale, t }: { counts: Return
   return (
     <div className="mt-8 grid grid-cols-1 gap-4 border border-border bg-card p-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
       <div className="grid gap-3">
-        <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
-          <Stat value={counts.total} label={t.matched} />
-          <Stat value={counts.ok} label={t.canAnswer} className="text-success" />
-          <Stat value={counts.no} label={t.notYet} className="text-warning" />
-          <Stat value={counts.unmarked} label={t.unmarked} />
-        </div>
+        <p className="text-desc text-foreground tabular-nums">
+          {counts.total} {t.matched}: {counts.ok} {t.canAnswer}, {counts.no} {t.notYet}, {counts.unmarked} {t.unmarked}
+        </p>
         <Bar value={counts.ok} max={counts.total} className="h-2" />
       </div>
       <div className="flex flex-wrap gap-2">
@@ -101,19 +98,11 @@ function Summary({ counts, groups, answers, stack, locale, t }: { counts: Return
   );
 }
 
-function Stat({ value, label, className }: { value: number; label: string; className?: string }) {
-  return (
-    <span>
-      <span className={cn("text-stat tabular-nums", className)}>{value}</span> <span className="text-caption text-muted-foreground">{label}</span>
-    </span>
-  );
-}
-
 function GroupHeader({ group, t }: { group: QuestionGroup; t: ProjectStrings }) {
   const isStory = group.id === STORY_GROUP;
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <span className="grid size-8 place-items-center border border-border bg-card">{isStory ? <FolderGit2 className="size-4 text-foreground" aria-hidden="true" /> : <TechLogo id={group.id} size={18} />}</span>
+      {!isStory && <TechLogo id={group.id} size={20} />}
       <h2 className="text-subhead text-foreground">{isStory ? t.storyGroup : techName(group.id)}</h2>
       <span className="ml-auto flex w-full items-center gap-3 sm:w-56">
         <span className="flex-1">
@@ -148,7 +137,6 @@ function GroupSection({ group, data, isPro, locale, t, hideHeader }: { group: Qu
             </span>
             <Link href={localePath(locale, "/me/pro/")} className="inline-flex min-h-6 items-center gap-1 text-ui font-semibold text-primary hover:underline">
               {t.unlock}
-              <ArrowRight className="size-4" aria-hidden="true" />
             </Link>
           </li>
         )}

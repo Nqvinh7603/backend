@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import type { NotebookId } from "@/features/pro/notebooks";
@@ -69,7 +68,6 @@ function OpenBook({ locale, book, hidden }: { locale: Locale; book: ShelfBook; h
           {!isOwned && <BuyNotebookButton id={book.id as NotebookId} locale={locale} label={text.buyShort} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />}
           <Link href={book.href} className="ns-read">
             {isOwned ? text.open : text.trial}
-            <ArrowRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
       </div>
@@ -104,7 +102,6 @@ export function NotebookSetOffer({ locale, name, price, separate, firstHref }: {
         {isOwned ? (
           <Link href={firstHref} className="ps-action press">
             {text.open}
-            <ArrowRight className="size-5" aria-hidden="true" />
           </Link>
         ) : (
           <BuyNotebookButton id="all" locale={locale} label={text.buySet} labels={{ owned: text.ownedToast, failed: text.orderFailed }} />

@@ -29,8 +29,9 @@ export function SamplePage({ locale, kind }: { locale: Locale; kind: PracticeSam
         {text.back}
       </Link>
       <PageHeader className="mt-4" title={SAMPLE_TITLES[kind][locale]} lead={text.lead[kind]}>
-        <p className="mt-2 text-desc text-muted-foreground">
-          {text.open} · {text.minutes(SAMPLE_MINUTES[kind])}
+        <p className="mt-2 flex flex-wrap gap-x-3 text-desc text-muted-foreground">
+          <span>{text.open}</span>
+          <span className="tabular-nums">{text.minutes(SAMPLE_MINUTES[kind])}</span>
         </p>
       </PageHeader>
       {kind === "review-pr" ? <ReviewSample locale={locale} /> : kind === "incident-labs" ? <IncidentSample locale={locale} /> : <AwsSample locale={locale} />}

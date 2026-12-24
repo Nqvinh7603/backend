@@ -890,7 +890,7 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, ba
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {plan.name}
         {note.popular && <PopularBadge locale={locale} />}
-        {badge && <span className="inline-flex h-5 items-center rounded-sm bg-(--tier) px-1.5 text-meta font-semibold whitespace-nowrap text-card">{badge}</span>}
+        {badge && <span className="text-meta font-semibold whitespace-nowrap text-(--tier)">{badge}</span>}
       </span>
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />
@@ -916,7 +916,7 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {combo.name}
-        {combo.savingVnd > 0 && <span className="rounded-sm border border-success/40 bg-success/10 px-1.5 py-0.5 text-tag font-semibold text-success">{text.saving(formatThousands(combo.savingVnd))}</span>}
+        {combo.savingVnd > 0 && <span className="text-meta font-semibold text-success">{text.saving(formatThousands(combo.savingVnd))}</span>}
       </span>
       <span className="mt-0.5 block text-ui">
         <span className="font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd)}</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Link2 } from "lucide-react";
+import { Check, Link2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { BandPulse } from "@/components/hub-band";
@@ -194,12 +194,10 @@ export function JdPage({ locale, counts, total, sample }: Props) {
             {isGuest ? (
               <a href={signup} onClick={reportSignup} className="ps-action press">
                 {t.save}
-                <ArrowRight className="size-5" aria-hidden="true" />
               </a>
             ) : (
               <button type="button" className="ps-action press" disabled={saving.state === "saving" || !schedule} onClick={() => void saving.save()}>
                 {saving.state === "saving" ? t.saving : t.save}
-                <ArrowRight className="size-5" aria-hidden="true" />
               </button>
             )}
             <Button
@@ -237,7 +235,6 @@ export function JdPage({ locale, counts, total, sample }: Props) {
               <Button asChild size="lg">
                 <Link href={localePath(locale, `/me/pro/?plan=${OFFER_PLAN}`)}>
                   {t.proCta(schedule.total)}
-                  <ArrowRight />
                 </Link>
               </Button>
             </div>
@@ -253,7 +250,6 @@ export function JdPage({ locale, counts, total, sample }: Props) {
               <Button asChild size="lg">
                 <a href={signup} onClick={reportSignup}>
                   {t.guestCta}
-                  <ArrowRight />
                 </a>
               </Button>
             </div>

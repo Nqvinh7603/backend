@@ -12,15 +12,15 @@ const TEXT = {
   vi: {
     title: "Làm bài trong IntelliJ / VS Code",
     lead: "Cài plugin SteelReed, dán token tạo ở dưới, rồi mở đề, chạy thử và nộp bài ngay trong IDE quen thuộc. Token chỉ dùng cho phần bài tập code, hết hạn sau 90 ngày và thu hồi được bất cứ lúc nào.",
-    vscode: "Plugin VS Code →",
-    jetbrains: "Plugin IntelliJ →",
+    vscode: "Plugin VS Code",
+    jetbrains: "Plugin IntelliJ",
     steps: ["Cài plugin: tìm \"SteelReed\" trong Extensions (VS Code) hoặc Settings → Plugins → Marketplace (IntelliJ).", "Tạo token ở dưới và chép lại.", "Trong IDE chọn SteelReed: Sign in, dán token."],
   },
   en: {
     title: "Practise in IntelliJ / VS Code",
     lead: "Install the SteelReed plugin, paste a token created below, then open, run and submit exercises right in your IDE. A token only works for the code exercises, expires after 90 days and can be revoked at any time.",
-    vscode: "VS Code plugin →",
-    jetbrains: "IntelliJ plugin →",
+    vscode: "VS Code plugin",
+    jetbrains: "IntelliJ plugin",
     steps: ["Install the plugin: search \"SteelReed\" in Extensions (VS Code) or Settings → Plugins → Marketplace (IntelliJ).", "Create a token below and copy it.", "In the IDE choose SteelReed: Sign in and paste the token."],
   },
 };

@@ -1,4 +1,3 @@
-import { ArrowRight, MessageCircleQuestion } from "lucide-react";
 import { MemberLink } from "@/features/access/member-link";
 import type { Locale } from "@/lib/i18n";
 import { interviewStrings } from "./strings";
@@ -12,16 +11,14 @@ export function PostInterviewLinks({ locale, links }: { locale: Locale; links: L
   const text = interviewStrings(locale).post;
   return (
     <section aria-labelledby="post-interview-links" className="mt-12 border border-border bg-card px-5 py-5 sm:px-6">
-      <h2 id="post-interview-links" className="flex items-center gap-2 text-item text-foreground">
-        <MessageCircleQuestion className="size-5 text-primary" aria-hidden="true" />
+      <h2 id="post-interview-links" className="text-item text-foreground">
         {text.title}
       </h2>
       <ul className="mt-3 divide-y divide-border">
         {links.questions.map((question) => (
           <li key={question.href}>
-            <MemberLink href={question.href} className="group flex items-start justify-between gap-4 py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
+            <MemberLink href={question.href} className="block py-2.5 text-ui leading-[22px] text-foreground hover:text-primary">
               {question.title}
-              <ArrowRight className="mt-0.5 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
             </MemberLink>
           </li>
         ))}

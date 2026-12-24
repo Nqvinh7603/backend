@@ -83,9 +83,8 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                 </section>
                 {phases.map((phase) => (
                   <section key={phase.id} className="mt-8" aria-labelledby={phase.id}>
-                    <p className="text-meta text-muted-foreground tabular-nums">{text.phase(phase.number)}</p>
-                    <h3 id={phase.id} className="mt-0.5 text-subhead text-foreground">
-                      {phase.title}
+                    <h3 id={phase.id} className="text-subhead text-foreground">
+                      {`${text.phase(phase.number)}: ${phase.title}`}
                     </h3>
                     <p className="mt-1 text-desc text-muted-foreground">{phase.goal}</p>
                     <p className="mt-1 font-mono text-meta text-muted-foreground">{phase.stack}</p>
@@ -100,7 +99,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                                 <span className="block text-ui leading-6 font-semibold text-foreground group-hover:text-primary">
                                   {lab.title}
                                   {labAccess(lab.slug) !== "free" && (
-                                    <span className="ml-2 inline-flex items-center gap-1 align-middle text-meta font-medium text-primary">
+                                    <span className="ml-2 inline-flex items-center gap-1 align-middle text-meta font-normal text-muted-foreground">
                                       <LockKeyhole className="size-3" aria-hidden="true" />
                                       {labAccess(lab.slug) === "pro_only" ? practiceStrings(lang).proOnly : practiceStrings(lang).pro}
                                     </span>

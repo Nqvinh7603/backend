@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
@@ -26,7 +25,6 @@ export function JdPitch({ locale }: { locale: Locale }) {
         <Button asChild size="lg" className="mt-6">
           <Link href={localePath(locale, JD_PATH)}>
             {t.title}
-            <ArrowRight />
           </Link>
         </Button>
       </div>

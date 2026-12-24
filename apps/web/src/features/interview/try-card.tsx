@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, X } from "lucide-react";
+import { X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { CheckDraw } from "@/components/ui/check-draw";
@@ -94,7 +94,6 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
           <div className="try-actions">
             <Link href={localePath(locale, "/interview/quiz/")} prefetch={false} className="ps-action press">
               {text.more}
-              <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
             <button type="button" className="try-link" onClick={restart}>
               {text.again}
@@ -139,7 +138,6 @@ export function TryCard({ locale, questions }: { locale: Locale; questions: read
                 </p>
                 <button type="button" className="ps-action press" onClick={() => go(index + 1)}>
                   {index + 1 < questions.length ? text.next : text.finish}
-                  <ArrowRight className="size-5" aria-hidden="true" />
                 </button>
               </div>
             ) : (

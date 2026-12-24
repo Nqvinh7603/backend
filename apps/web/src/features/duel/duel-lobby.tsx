@@ -145,9 +145,9 @@ export function DuelLobby({ locale, topics }: { locale: Locale; topics: Topic[] 
           </p>
         )}
       </section>
-      <ul className="grid gap-1 text-ui text-muted-foreground">
+      <ul className="grid list-disc gap-1 pl-5 text-ui text-muted-foreground">
         {t.rules.map((rule) => (
-          <li key={rule}>· {rule}</li>
+          <li key={rule}>{rule}</li>
         ))}
       </ul>
       {stats && stats.played > 0 && <p className="text-ui tabular-nums text-foreground">{t.record(stats.wins, stats.losses, stats.draws)}</p>}

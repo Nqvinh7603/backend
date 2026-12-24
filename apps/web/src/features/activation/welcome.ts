@@ -24,18 +24,18 @@ const q = (topic: string, slug: string) => `/interview/${topic}/${slug}/`;
 
 export const STARTERS_BY_LEVEL: Record<Level, Starter[]> = {
   junior: [
-    { key: "answer", path: q("caching-redis", "cache-aside-pattern"), title: { vi: "Cache-aside hoạt động thế nào và vì sao cache hit rate quan trọng?", en: "How does cache-aside work, and why does cache hit rate matter?" }, meta: { vi: "Câu phỏng vấn · thẻ chốt 30 giây", en: "Interview question · 30-second card" } },
-    { key: "code", path: "/practice/sua-ai-hashmap-key-thieu-hashcode/", title: { vi: "Khoá HashMap thiếu hashCode", en: "A HashMap key without hashCode" }, meta: { vi: "Bài code dễ · 10 phút", en: "Easy exercise · 10 min" } },
+    { key: "answer", path: q("caching-redis", "cache-aside-pattern"), title: { vi: "Cache-aside hoạt động thế nào và vì sao cache hit rate quan trọng?", en: "How does cache-aside work, and why does cache hit rate matter?" }, meta: { vi: "Câu phỏng vấn, thẻ chốt 30 giây", en: "Interview question, 30-second card" } },
+    { key: "code", path: "/practice/sua-ai-hashmap-key-thieu-hashcode/", title: { vi: "Khoá HashMap thiếu hashCode", en: "A HashMap key without hashCode" }, meta: { vi: "Bài code dễ, 10 phút", en: "Easy exercise, 10 min" } },
     { key: "simulation", path: "/architecture/cache-aside/", title: { vi: "Cache-aside: đọc số dư qua Redis", en: "Cache-aside: reading the balance through Redis" }, meta: { vi: "Mô phỏng từng bước", en: "Step-by-step simulation" } },
   ],
   middle: [
-    { key: "answer", path: q("collections-dsa", "hashmap-internals"), title: { vi: "HashMap trong Java 8+ hoạt động bên trong như thế nào?", en: "How does HashMap work internally in Java 8+?" }, meta: { vi: "Câu phỏng vấn · thẻ chốt 30 giây", en: "Interview question · 30-second card" } },
-    { key: "code", path: "/practice/sua-ai-bigdecimal-equals/", title: { vi: "Đối soát hoá đơn: BigDecimal equals hay compareTo", en: "Invoice reconciliation: BigDecimal equals vs compareTo" }, meta: { vi: "Bài code dễ · 10 phút", en: "Easy exercise · 10 min" } },
+    { key: "answer", path: q("collections-dsa", "hashmap-internals"), title: { vi: "HashMap trong Java 8+ hoạt động bên trong như thế nào?", en: "How does HashMap work internally in Java 8+?" }, meta: { vi: "Câu phỏng vấn, thẻ chốt 30 giây", en: "Interview question, 30-second card" } },
+    { key: "code", path: "/practice/sua-ai-bigdecimal-equals/", title: { vi: "Đối soát hoá đơn: BigDecimal equals hay compareTo", en: "Invoice reconciliation: BigDecimal equals vs compareTo" }, meta: { vi: "Bài code dễ, 10 phút", en: "Easy exercise, 10 min" } },
     { key: "simulation", path: "/architecture/kafka-consumer-group/", title: { vi: "Kafka: partition, consumer group và offset", en: "Kafka: partitions, consumer groups and offsets" }, meta: { vi: "Mô phỏng từng bước", en: "Step-by-step simulation" } },
   ],
   senior: [
-    { key: "answer", path: q("transactions", "transactional-self-invocation-rollback-rules"), title: { vi: "Cạm bẫy của @Transactional: self-invocation, checked exception, readOnly, timeout", en: "@Transactional pitfalls: self-invocation, checked exceptions, readOnly, timeout" }, meta: { vi: "Câu phỏng vấn · thẻ chốt 30 giây", en: "Interview question · 30-second card" } },
-    { key: "code", path: "/practice/sua-ai-phan-trang-lech-mot/", title: { vi: "Phân trang: trang cuối biến mất", en: "Pagination: the last page disappears" }, meta: { vi: "Bài code dễ · 10 phút", en: "Easy exercise · 10 min" } },
+    { key: "answer", path: q("transactions", "transactional-self-invocation-rollback-rules"), title: { vi: "Cạm bẫy của @Transactional: self-invocation, checked exception, readOnly, timeout", en: "@Transactional pitfalls: self-invocation, checked exceptions, readOnly, timeout" }, meta: { vi: "Câu phỏng vấn, thẻ chốt 30 giây", en: "Interview question, 30-second card" } },
+    { key: "code", path: "/practice/sua-ai-phan-trang-lech-mot/", title: { vi: "Phân trang: trang cuối biến mất", en: "Pagination: the last page disappears" }, meta: { vi: "Bài code dễ, 10 phút", en: "Easy exercise, 10 min" } },
     { key: "simulation", path: "/architecture/outbox/", title: { vi: "Transactional outbox sang Kafka", en: "Transactional outbox to Kafka" }, meta: { vi: "Mô phỏng từng bước", en: "Step-by-step simulation" } },
   ],
 };

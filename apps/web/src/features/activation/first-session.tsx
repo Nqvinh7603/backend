@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Flame, X } from "lucide-react";
+import { Check, Flame, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -97,7 +97,7 @@ export function FirstSession({ locale, decks }: { locale: Locale; decks: Decks }
   return (
     <div className="mx-auto w-full max-w-[44rem]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-meta font-semibold text-primary">{text.kicker}</p>
+        <p className="text-meta text-muted-foreground">{text.kicker}</p>
         <Link href={home} className="text-ui font-semibold text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
           {text.skip}
         </Link>
@@ -141,10 +141,10 @@ export function KeyCard({ locale, card, label, onGraded, labels }: { locale: Loc
   return (
     <section aria-labelledby={`card-${card.id}`} className="mt-5 overflow-clip rounded-2xl border border-border bg-card">
       <div className="p-5 sm:p-6">
-        <p className="text-meta text-muted-foreground">{label}</p>
-        <h2 id={`card-${card.id}`} className="mt-1 text-subhead text-foreground">
+        <h2 id={`card-${card.id}`} className="text-subhead text-foreground">
           {card.title}
         </h2>
+        <p className="mt-1 text-meta text-muted-foreground">{label}</p>
         {!isOpen && <p className="mt-2 text-ui text-muted-foreground">{text.think}</p>}
       </div>
       {isOpen ? (
@@ -167,7 +167,6 @@ export function KeyCard({ locale, card, label, onGraded, labels }: { locale: Loc
         <div className="border-t border-border px-5 py-4 sm:px-6">
           <Button onClick={() => setOpen(true)} autoFocus>
             {text.reveal}
-            <ArrowRight />
           </Button>
         </div>
       )}
@@ -183,12 +182,10 @@ function QuizCard({ locale, card, quiz, onDone }: { locale: Locale; card: Questi
   return (
     <section aria-labelledby="session-quiz" className="mt-5 overflow-clip rounded-2xl border border-border bg-card">
       <div className="p-5 sm:p-6">
-        <p className="text-meta text-muted-foreground">
-          {text.quizLabel} · {text.quizHint}
-        </p>
-        <h2 id="session-quiz" className="mt-1 text-subhead text-foreground">
+        <h2 id="session-quiz" className="text-subhead text-foreground">
           {quiz.question}
         </h2>
+        <p className="mt-1 text-meta text-muted-foreground">{text.quizHint}</p>
         <div role="radiogroup" aria-labelledby="session-quiz" className="mt-4 grid gap-2">
           {order.map((option) => {
             const isPicked = picked === option;
@@ -228,7 +225,6 @@ function QuizCard({ locale, card, quiz, onDone }: { locale: Locale; card: Questi
         <div className="border-t border-border px-5 py-4 sm:px-6">
           <Button onClick={onDone} autoFocus>
             {text.finish}
-            <ArrowRight />
           </Button>
         </div>
       )}
@@ -267,7 +263,6 @@ function SessionDone({ locale, count }: { locale: Locale; count: number }) {
         <Button asChild>
           <Link href={localePath(locale, "/")}>
             {text.toHome}
-            <ArrowRight />
           </Link>
         </Button>
         <Button asChild variant="outline">

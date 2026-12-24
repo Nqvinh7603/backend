@@ -131,7 +131,7 @@ export function HubSpecimen({ kind, locale, data }: { kind: HubRowKey; locale: L
 
 function Frame({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <figure className="m-0 min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+    <figure className="m-0 min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
       <figcaption className="border-b border-border px-4 py-2 text-label text-muted-foreground wrap-anywhere">{label}</figcaption>
       {children}
     </figure>

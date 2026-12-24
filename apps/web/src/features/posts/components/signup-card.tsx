@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -29,7 +28,6 @@ export function PostSignupCard({ locale, topic, questions, hasQuick, className }
             <Button asChild>
               <Link href={withNextHref(localePath(locale, "/signup/"), pathname)} prefetch={false}>
                 {text.cta}
-                <ArrowRight data-icon="inline-end" aria-hidden="true" />
               </Link>
             </Button>
             {hasQuick && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Download, RotateCcw, Share2 } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Download, RotateCcw, Share2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -141,7 +141,6 @@ function Question({ locale, question, index, total, hasMoved, onAnswer, onBack }
         </Button>
         <Button type="button" variant="ghost" className="text-muted-foreground" disabled={chosen !== null} onClick={() => setChosen(SKIPPED)}>
           {t.skip}
-          <ArrowRight />
         </Button>
       </div>
     </div>
@@ -174,7 +173,6 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
         <Button asChild size="lg" className="mt-5 max-sm:w-full">
           <Link href={user ? home : `${localePath(locale, "/signup/")}?next=${next}`}>
             {user ? t.member : t.signup}
-            <ArrowRight />
           </Link>
         </Button>
         {!user && (

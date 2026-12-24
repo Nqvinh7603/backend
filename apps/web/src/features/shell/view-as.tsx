@@ -62,7 +62,7 @@ export function ViewAsBar({ locale }: { locale: Locale }) {
       <Eye className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1">
         <span className="font-semibold">{t.active(t.roles[viewAs])}</span>
-        <span className="max-sm:hidden"> · {t.note}</span>
+        <span className="ml-3 max-sm:hidden">{t.note}</span>
       </p>
       <div className="flex items-center gap-1" role="group" aria-label={t.menu}>
         {VIEW_AS_ROLES.map((role: ViewAs) => (

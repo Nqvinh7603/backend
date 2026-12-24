@@ -1,4 +1,4 @@
-import { ArrowRight, ShieldCheck, Trophy } from "lucide-react";
+import { ShieldCheck, Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -47,13 +47,12 @@ export default async function LevelTestSharedPage({ params }: PageProps<"/[lang]
   return (
     <PageBody className="max-w-[40rem]">
       <section className="mt-10 border border-border bg-card p-6 text-center sm:p-10">
-        <p className="text-meta font-semibold text-primary">{t.cardEyebrow}</p>
-        <p className="mt-3 text-display font-bold text-primary">{level}</p>
+        <p className="text-display font-bold text-primary">{level}</p>
         <h1 className="mt-3 text-subhead text-balance text-foreground">{t.headline(level)}</h1>
         <p className="mt-2 text-lead tabular-nums text-foreground">{t.scoreLine(result.score)}</p>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-meta">
           {result.verified && (
-            <span className="inline-flex items-center gap-1 border border-success/40 bg-success-bg px-2 py-0.5 font-semibold text-success">
+            <span className="inline-flex items-center gap-1 font-semibold text-success">
               <ShieldCheck className="size-3.5" aria-hidden />
               {t.verified}
             </span>
@@ -69,7 +68,6 @@ export default async function LevelTestSharedPage({ params }: PageProps<"/[lang]
         <Button asChild size="lg" className="mt-7">
           <Link href={localePath(lang, "/level-test/")}>
             {t.sharedCta}
-            <ArrowRight />
           </Link>
         </Button>
       </section>

@@ -1,4 +1,4 @@
-import { ArrowRight, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -63,7 +63,6 @@ export default async function ShareQuizPage({ params }: PageProps<"/[lang]/share
           <Button asChild size="lg" variant="outline">
             <Link href={localePath(lang, "/interview/")}>
               {t.browse}
-              <ArrowRight />
             </Link>
           </Button>
         </div>

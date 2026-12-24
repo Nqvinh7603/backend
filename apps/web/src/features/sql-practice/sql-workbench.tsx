@@ -166,7 +166,7 @@ export function SqlWorkbench({
       mode: kind,
       status: !outcome.ok ? "error" : mode === "submit" ? (verdict?.ok ? "accepted" : "failed") : "passed",
       ms: reply.ms,
-      note: !outcome.ok ? errorText(locale, outcome.error) : mode === "run" ? `${caseName} · ${text.resultMeta(outcome.rowCount, reply.ms)}` : undefined,
+      note: !outcome.ok ? errorText(locale, outcome.error) : mode === "run" ? `${caseName}: ${text.resultMeta(outcome.rowCount, reply.ms)}` : undefined,
     });
     setRun({
       kind: "done",

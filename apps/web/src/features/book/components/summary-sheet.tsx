@@ -1,4 +1,4 @@
-import { ArrowUpRight, Lightbulb, MessageCircleQuestion, TriangleAlert } from "lucide-react";
+import { Lightbulb, MessageCircleQuestion, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { BookPost, RenderedSheet } from "@/features/book/server/book";
@@ -77,9 +77,8 @@ export function SummarySheet({ locale, post, sheet }: { locale: Locale; post: Bo
       )}
 
       <p className="mt-5 flex justify-end">
-        <Link href={href} className="inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={href} className="inline-flex h-9 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {text.readPost}
-          <ArrowUpRight className="size-4" />
         </Link>
       </p>
     </section>
