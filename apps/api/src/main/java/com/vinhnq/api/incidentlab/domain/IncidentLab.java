@@ -1,6 +1,7 @@
 package com.vinhnq.api.incidentlab.domain;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,10 +55,14 @@ public record IncidentLab(String slug, int order, Level level, int minutes, Stri
 	public record Check(String id, Text title) {
 	}
 
-	public record Option(String id, Text text) {
+	/** @param wrong why this option is not the root cause; null for the correct one */
+	public record Option(String id, Text text, Text wrong) {
 	}
 
-	/** Multiple choice; {@code correct} and {@code explanation} only leave the API once the member answered. */
+	/**
+	 * Multiple choice; {@code correct}, {@code explanation} and every option's {@code wrong} only leave the API once the
+	 * member answered.
+	 */
 	public record RootCause(Text question, List<Option> options, String correct, Text explanation) {
 
 		public RootCause {
@@ -66,6 +71,13 @@ public record IncidentLab(String slug, int order, Level level, int minutes, Stri
 
 		public boolean has(String option) {
 			return options.stream().anyMatch(o -> o.id().equals(option));
+		}
+
+		/** Option id to the reason it is wrong, for every option but the correct one. */
+		public Map<String, Text> wrongReasons() {
+			Map<String, Text> reasons = new LinkedHashMap<>();
+			options.stream().filter(o -> o.wrong() != null).forEach(o -> reasons.put(o.id(), o.wrong()));
+			return reasons;
 		}
 
 	}

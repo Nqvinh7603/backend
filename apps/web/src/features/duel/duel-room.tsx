@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, X } from "lucide-react";
+import { Check, ChevronDown, Copy, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -9,11 +9,13 @@ import { Confetti } from "@/components/ui/confetti";
 import { TweenNumber } from "@/components/ui/tween-number";
 import { ApiError, api } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { QuizText } from "@/features/interview/quiz-text";
+import { ReviewedOptions } from "@/features/interview/reviewed-options";
 import { threadsShareUrl } from "@/features/referral/share";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { duelErrorText } from "./duel-lobby";
-import { duelLobbyPath, duelRoomPath, duelShareUrl, me, myPick, opponent, outcome, playerName, remainingMs, type DuelPlayer, type DuelResult, type DuelState, type DuelView, type QuestionText, type RoomTexts } from "./model";
+import { duelLobbyPath, duelRoomPath, duelShareUrl, me, myPick, opponent, outcome, playerName, remainingMs, type DuelPlayer, type DuelResult, type DuelRound, type DuelState, type DuelView, type QuestionText, type RoomTexts } from "./model";
 import { duelStrings, type DuelStrings } from "./strings";
 import { useDuelSocket } from "./use-duel-socket";
 
@@ -270,7 +272,9 @@ function QuestionCard({ t, state, texts, left, onAnswer }: { t: DuelStrings; sta
       {text ? (
         <>
           <p className="text-meta text-muted-foreground">{text.title}</p>
-          <h2 className="text-subhead text-pretty text-foreground">{text.question}</h2>
+          <h2 className="text-subhead text-pretty wrap-anywhere text-foreground">
+            <QuizText text={text.question} />
+          </h2>
           <div className="grid gap-2">
             {text.options.map((option, shown) => {
               const isRight = revealedRound?.correct === shown;
@@ -292,7 +296,14 @@ function QuestionCard({ t, state, texts, left, onAnswer }: { t: DuelStrings; sta
                   )}
                 >
                   <span className="mt-0.5 w-5 shrink-0 font-semibold text-muted-foreground">{String.fromCharCode(65 + shown)}</span>
-                  <span className="flex-1">{option}</span>
+                  <span className="min-w-0 flex-1 wrap-anywhere">
+                    <QuizText text={option} />
+                    {revealedRound && isMine && !isRight && text.reasons?.[shown] && (
+                      <span className="mt-1 block text-desc text-muted-foreground" data-option-reason>
+                        <QuizText text={text.reasons[shown]} />
+                      </span>
+                    )}
+                  </span>
                   {revealedRound && (isMine || isTheirs) && (
                     <span className="shrink-0 text-meta text-muted-foreground">{[isMine ? t.you : null, isTheirs ? t.opponentFallback : null].filter(Boolean).join(", ")}</span>
                   )}
@@ -306,7 +317,7 @@ function QuestionCard({ t, state, texts, left, onAnswer }: { t: DuelStrings; sta
             <p className="flex items-start gap-2 text-ui text-foreground">
               {pick === revealedRound.correct ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden /> : <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden />}
               <span>
-                <strong>{pick === null ? t.timeout : pick === revealedRound.correct ? t.right : t.wrong}.</strong> {text.why}
+                <strong>{pick === null ? t.timeout : pick === revealedRound.correct ? t.right : t.wrong}.</strong> <QuizText text={text.why ?? ""} />
               </span>
             </p>
           )}
@@ -396,19 +407,9 @@ function LiveResult({ locale, t, room, texts }: { locale: Locale; t: DuelStrings
         <div className="grid gap-2">
           <h3 className="text-ui font-semibold text-foreground">{t.breakdown}</h3>
           <ol className="grid gap-1">
-            {room.rounds.map((round) => {
-              const my = round.picks.find((p) => p.seat === room.you);
-              const their = round.picks.find((p) => p.seat !== room.you);
-              const title = texts.revealed.find((item) => item.index === round.index)?.title ?? round.slug;
-              return (
-                <li key={round.index} className="grid grid-cols-[1.5rem_1fr_auto_auto] items-center gap-2 border-t border-border py-2 text-ui">
-                  <span className="tabular-nums text-muted-foreground">{round.index + 1}</span>
-                  <span className="min-w-0 truncate text-foreground">{title}</span>
-                  <Mark correct={my?.correct ?? false} points={my?.points ?? 0} t={t} />
-                  <Mark correct={their?.correct ?? false} points={their?.points ?? 0} t={t} />
-                </li>
-              );
-            })}
+            {room.rounds.map((round) => (
+              <RoundReview key={round.index} locale={locale} t={t} round={round} you={room.you} text={texts.revealed.find((item) => item.index === round.index)} />
+            ))}
           </ol>
         </div>
       )}
@@ -416,9 +417,47 @@ function LiveResult({ locale, t, room, texts }: { locale: Locale; t: DuelStrings
   );
 }
 
+// Một câu của trận đã xong: điểm hai bên, mở ra là đề và bốn lựa chọn kèm vì sao đúng / sai. Câu mình trả lời sai mở sẵn.
+function RoundReview({ locale, t, round, you, text }: { locale: Locale; t: DuelStrings; round: DuelRound; you: number | null; text: QuestionText | undefined }) {
+  const my = round.picks.find((pick) => pick.seat === you);
+  const their = round.picks.find((pick) => pick.seat !== you);
+  const row = (
+    <>
+      <span className="tabular-nums text-muted-foreground">{round.index + 1}</span>
+      <span className="line-clamp-2 min-w-0 text-foreground sm:line-clamp-1">{text?.title ?? round.slug}</span>
+      <Mark correct={my?.correct ?? false} points={my?.points ?? 0} t={t} />
+      <Mark correct={their?.correct ?? false} points={their?.points ?? 0} t={t} />
+    </>
+  );
+  if (!text?.reasons) return <li className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto_auto_1rem] items-center gap-2 border-t border-border py-2.5 text-ui">{row}</li>;
+  return (
+    <li className="border-t border-border">
+      <details className="group" open={!my?.correct}>
+        <summary className="grid min-h-11 cursor-pointer list-none grid-cols-[1.5rem_minmax(0,1fr)_auto_auto_1rem] items-center gap-2 py-2.5 text-ui hover:bg-item-hover [&::-webkit-details-marker]:hidden">
+          {row}
+          <ChevronDown className="size-4 text-muted-foreground transition-transform duration-120 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        </summary>
+        <div className="pt-1 pb-5 text-left">
+          <p className="text-body font-semibold text-pretty wrap-anywhere text-foreground">
+            <QuizText text={text.question} />
+          </p>
+          {(my?.shown ?? null) === null && <p className="mt-2 text-meta text-muted-foreground">{t.timeout}</p>}
+          <ReviewedOptions
+            labels={{ right: t.rightPick, picked: t.yourPick }}
+            options={text.options.map((option, shown) => ({ text: option, reason: text.reasons?.[shown], isRight: shown === round.correct, isPicked: shown === my?.shown }))}
+          />
+          <Link href={localePath(locale, `/interview/${round.topic}/${round.slug}/`)} prefetch={false} className="mt-3 inline-block text-ui font-semibold text-primary hover:underline">
+            {t.readCard}
+          </Link>
+        </div>
+      </details>
+    </li>
+  );
+}
+
 function Mark({ correct, points, t }: { correct: boolean; points: number; t: DuelStrings }) {
   return (
-    <span className={cn("inline-flex w-16 items-center justify-end gap-1 tabular-nums", correct ? "text-success" : "text-muted-foreground")}>
+    <span className={cn("inline-flex w-12 items-center justify-end gap-1 tabular-nums sm:w-16", correct ? "text-success" : "text-muted-foreground")}>
       {correct ? <Check className="size-3.5" aria-label={t.right} /> : <X className="size-3.5" aria-label={t.wrong} />}
       {points}
     </span>

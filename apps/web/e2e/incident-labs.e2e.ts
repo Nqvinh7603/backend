@@ -22,7 +22,7 @@ async function mock(page: Page, baseURL: string) {
     id: "att-1", slug: SLUG, status: state.resolved ? "RESOLVED" : "ACTIVE", startedAt, now: new Date().toISOString(),
     fixedAt: state.fixed ? new Date().toISOString() : null, finishedAt: state.resolved ? new Date().toISOString() : null,
     hintsUsed: state.hints, hints: lab.hints.slice(0, state.hints),
-    rootCause: state.answered ? { chosen: state.answered, correct: state.answered === lab.rootCause.correct, correctOption: lab.rootCause.correct, explanation: lab.rootCause.explanation } : null,
+    rootCause: state.answered ? { chosen: state.answered, correct: state.answered === lab.rootCause.correct, correctOption: lab.rootCause.correct, explanation: lab.rootCause.explanation, wrong: Object.fromEntries(lab.rootCause.options.filter((o: { wrong?: unknown }) => o.wrong).map((o: { id: string; wrong: unknown }) => [o.id, o.wrong])) } : null,
     verifyRuns: state.verifications, score: state.resolved ? 97 : null,
   });
   const verification = (passing: boolean) => ({
@@ -116,6 +116,18 @@ test("Given the owner on call, When diagnosing, fixing, verifying and answering,
 
   await page.getByRole("radio", { name: lab.rootCause.options.find((o: { id: string }) => o.id === lab.rootCause.correct).text.vi }).check();
   await page.getByRole("button", { name: "Chốt câu trả lời" }).click();
+  // Trả lời xong: mỗi lựa chọn sai có lý do ngay dưới nó.
+  await expect(page.locator("[data-option-reason]")).toHaveCount(lab.rootCause.options.length - 1);
+  if (SHOTS)
+    for (const [width, scheme] of [[1600, "light"], [1243, "light"], [390, "light"], [390, "dark"], [1440, "dark"]] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((isDark) => document.documentElement.classList.toggle("dark", isDark), scheme === "dark");
+      const panel = page.locator("section", { has: page.locator("[data-option-reason]") }).last();
+      await panel.scrollIntoViewIfNeeded();
+      await panel.screenshot({ path: path.join(SHOTS, `incident-root-cause-${width}-${scheme}.png`) });
+    }
+  if (SHOTS) await page.setViewportSize({ width: 1600, height: 1000 });
+  if (SHOTS) await page.evaluate(() => document.documentElement.classList.remove("dark"));
   await expect(page.getByText("Chính xác").first()).toBeVisible();
 
   await page.getByRole("button", { name: "Chạy kiểm chứng" }).first().click();

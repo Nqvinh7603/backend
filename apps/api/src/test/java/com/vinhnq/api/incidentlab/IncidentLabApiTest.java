@@ -197,7 +197,11 @@ class IncidentLabApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.rootCause.chosen").value("pool-too-small"))
 			.andExpect(jsonPath("$.rootCause.correct").value(false))
 			.andExpect(jsonPath("$.rootCause.correctOption").value("http-in-tx"))
-			.andExpect(jsonPath("$.rootCause.explanation.en").value(lab().rootCause().explanation().en()));
+			.andExpect(jsonPath("$.rootCause.explanation.en").value(lab().rootCause().explanation().en()))
+			.andExpect(jsonPath("$.rootCause.wrong.length()").value(lab().rootCause().options().size() - 1))
+			.andExpect(jsonPath("$.rootCause.wrong['pool-too-small'].vi")
+				.value(lab().rootCause().wrongReasons().get("pool-too-small").vi()))
+			.andExpect(jsonPath("$.rootCause.wrong['http-in-tx']").doesNotExist());
 		postJson(owner, path, Map.of("option", "http-in-tx")).andExpect(status().isConflict());
 	}
 

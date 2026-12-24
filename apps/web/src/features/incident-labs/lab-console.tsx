@@ -10,6 +10,7 @@ import { ApiError } from "@/features/api/client";
 import { useCurrentUser } from "@/features/auth/current-user";
 import type { JavaEditorHandle } from "@/features/coderun/java-editor";
 import { pollDelay } from "@/features/coderun/poll";
+import { QuizText } from "@/features/interview/quiz-text";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { accessNote, canWork, type FeatureAccess } from "@/features/pro/entitlements";
 import { FeatureAccessNote, FeatureLockCard } from "@/features/pro/feature-access-note";
@@ -632,10 +633,15 @@ function RootCausePanel({ lab, attempt, t, locale, isBusy, onAnswer }: { lab: La
               return (
                 <li key={option.id} className={cn("flex gap-2 border px-3 py-2 text-desc", isCorrect ? "border-success bg-success-bg/60 text-foreground" : isChosen ? "border-destructive text-foreground" : "border-border text-muted-foreground")}>
                   {isCorrect ? <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : isChosen ? <X className="mt-0.5 size-4 shrink-0 text-destructive" aria-hidden="true" /> : <span className="size-4 shrink-0" aria-hidden="true" />}
-                  <span>
+                  <span className="min-w-0 wrap-anywhere">
                     {option.text[locale]}
                     {isChosen && <span className="sr-only"> ({t.yourAnswer})</span>}
                     {isCorrect && <span className="sr-only"> ({t.correctAnswer})</span>}
+                    {answer.wrong?.[option.id] && (
+                      <span className="mt-1 block text-meta text-muted-foreground" data-option-reason>
+                        <QuizText text={answer.wrong[option.id][locale]} />
+                      </span>
+                    )}
                   </span>
                 </li>
               );

@@ -75,6 +75,10 @@
         "text": {
           "vi": "Database quá tải vì lượng đơn Black Friday, query chậm nên connection trả về muộn",
           "en": "The database is overloaded by Black Friday orders; slow queries return connections late"
+        },
+        "wrong": {
+          "vi": "CPU database chỉ 15–20%, mỗi query 2 ms. Connection về muộn vì bị giữ mà không chạy SQL (`idle in transaction`), không phải vì query chậm.",
+          "en": "Database CPU is only 15–20% and queries take 2 ms. Connections come back late because they are held with no SQL running (`idle in transaction`), not because queries are slow."
         }
       },
       {
@@ -82,6 +86,10 @@
         "text": {
           "vi": "maximum-pool-size = 10 quá nhỏ cho lưu lượng cao điểm",
           "en": "maximum-pool-size = 10 is too small for peak traffic"
+        },
+        "wrong": {
+          "vi": "Tăng pool chỉ dời ngưỡng và ngốn thêm slot của Postgres. Mỗi checkout vẫn giữ connection đúng bằng thời gian chờ cổng thanh toán, cổng chậm thêm là lại hết.",
+          "en": "A bigger pool only moves the threshold and uses more Postgres slots. Each checkout still holds its connection for the provider's whole latency, so a slower provider drains it again."
         }
       },
       {
@@ -96,6 +104,10 @@
         "text": {
           "vi": "Rò connection: có nhánh code mượn connection mà không trả",
           "en": "A connection leak: some code path borrows a connection and never returns it"
+        },
+        "wrong": {
+          "vi": "Rò thì connection không bao giờ quay về. Ở đây active về 0 ngay khi cổng thanh toán hồi phục, nên connection có được trả, chỉ là trả muộn.",
+          "en": "Leaked connections never come back. Here active drops to 0 as soon as the provider recovers, so they are returned, only late."
         }
       },
       {
@@ -103,13 +115,17 @@
         "text": {
           "vi": "Tomcat hết thread vì lưu lượng tăng đột biến",
           "en": "Tomcat ran out of threads because of a traffic spike"
+        },
+        "wrong": {
+          "vi": "Mỗi pod chỉ có khoảng 24 thread đứng chờ, còn xa mức 200 của Tomcat, và lưu lượng chỉ tăng 20%. 503 đến từ việc chờ connection quá 1000 ms.",
+          "en": "Only about 24 threads per pod are waiting, far below Tomcat's 200, and traffic is up only 20%. The 503s come from waiting over 1000 ms for a connection."
         }
       }
     ],
     "correct": "http-in-tx",
     "explanation": {
-      "vi": "Database rảnh (CPU 15–20%, query 2 ms) nhưng pg_stat_activity có tới 60 phiên \"idle in transaction\": connection bị mượn mà không chạy SQL nào. CheckoutService bọc cả lời gọi PaymentClient.charge() trong tx.execute(), nên mỗi checkout giữ connection bằng đúng độ trễ của cổng thanh toán. Ở 150 ms, 10 connection mỗi pod phục vụ được khoảng 60 checkout/giây; khi cổng chậm lên 600 ms thì chỉ còn khoảng 16/giây, request thứ 11 trở đi xếp hàng quá 1000 ms và nhận ConnectionTimeoutException → 503. Tăng pool chỉ dời ngưỡng (và ngốn thêm slot của Postgres); không phải rò vì active về 0 ngay khi cổng hồi phục; Tomcat không hết thread vì lưu lượng chỉ tăng 20%.",
-      "en": "The database is idle (15–20% CPU, 2 ms queries) yet pg_stat_activity shows up to 60 sessions \"idle in transaction\": connections borrowed with no SQL running. CheckoutService wraps PaymentClient.charge() inside tx.execute(), so every checkout holds a connection for exactly the provider's latency. At 150 ms, 10 connections per pod serve about 60 checkouts/s; at 600 ms only about 16/s, so the 11th request onwards waits over 1000 ms and gets ConnectionTimeoutException → 503. A bigger pool only moves the threshold (and eats Postgres' slots); it is not a leak because active drops to 0 as soon as the provider recovers; Tomcat is not starved, traffic is only up 20%."
+      "vi": "Database rảnh (CPU 15–20%, query 2 ms) nhưng pg_stat_activity có tới 60 phiên \"idle in transaction\": connection bị mượn mà không chạy SQL nào. CheckoutService bọc cả lời gọi PaymentClient.charge() trong tx.execute(), nên mỗi checkout giữ connection bằng đúng độ trễ của cổng thanh toán. Ở 150 ms, 10 connection mỗi pod phục vụ được khoảng 60 checkout/giây; khi cổng chậm lên 600 ms thì chỉ còn khoảng 16/giây, request thứ 11 trở đi xếp hàng quá 1000 ms và nhận ConnectionTimeoutException → 503.",
+      "en": "The database is idle (15–20% CPU, 2 ms queries) yet pg_stat_activity shows up to 60 sessions \"idle in transaction\": connections borrowed with no SQL running. CheckoutService wraps PaymentClient.charge() inside tx.execute(), so every checkout holds a connection for exactly the provider's latency. At 150 ms, 10 connections per pod serve about 60 checkouts/s; at 600 ms only about 16/s, so the 11th request onwards waits over 1000 ms and gets ConnectionTimeoutException → 503."
     }
   },
   "hints": [

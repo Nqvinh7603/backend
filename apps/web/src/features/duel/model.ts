@@ -44,8 +44,9 @@ export type DuelResult = {
   rounds: { position: number; slug: string; picks: { seat: number; correct: boolean; points: number; millis: number | null; answered: boolean }[] }[];
 };
 
-// Chữ câu hỏi (route /<lang>/duel/q/<code>/): câu đang hỏi và các câu đã lộ đáp án (kèm lời giải thích).
-export type QuestionText = { index: number; title: string; question: string; options: string[]; why?: string };
+// Chữ câu hỏi (route /<lang>/duel/q/<code>/): câu đang hỏi và các câu đã lộ đáp án (kèm lời giải thích; reasons: của từng
+// lựa chọn theo thứ tự đã hiện, đáp án đúng vì sao đúng, lựa chọn sai vì sao sai).
+export type QuestionText = { index: number; title: string; question: string; options: string[]; why?: string; reasons?: string[] };
 export type RoomTexts = { current: QuestionText | null; revealed: QuestionText[] };
 
 export type Connection = "idle" | "connecting" | "open" | "reconnecting" | "closed";

@@ -1,3 +1,4 @@
+import { optionReason } from "@/features/interview/deck";
 import { getQuizDetails } from "@/features/interview/server/catalog";
 import { asMember } from "@/features/level-test/server/api";
 import { isDuelCode, type DuelView, type QuestionText, type RoomTexts } from "@/features/duel/model";
@@ -5,7 +6,7 @@ import { isLocale } from "@/lib/i18n";
 
 // Chữ câu hỏi của một phòng Đấu nhanh (JSON cho màn đấu): hỏi API bằng chính phiên người gọi (chỉ người chơi thấy câu),
 // rồi thêm chữ: câu đang hỏi với 4 lựa chọn theo thứ tự API đã xáo (không bao giờ có vị trí đúng hay lời giải thích), và
-// các câu đã lộ đáp án kèm lời giải thích. API chỉ đưa câu đã lộ vào "rounds", nên route này không thể lộ đáp án sớm.
+// các câu đã lộ đáp án kèm lời giải thích của từng lựa chọn. API chỉ đưa câu đã lộ vào "rounds", nên route này không thể lộ đáp án sớm.
 export async function GET(request: Request, ctx: RouteContext<"/[lang]/duel/q/[code]">) {
   const { lang, code } = await ctx.params;
   const headers = { "Cache-Control": "private, no-store" };
@@ -18,7 +19,7 @@ export async function GET(request: Request, ctx: RouteContext<"/[lang]/duel/q/[c
   const text = (index: number, slug: string, order: number[], withWhy: boolean): QuestionText | null => {
     const detail = bySlug.get(slug);
     if (!detail) return null;
-    return { index, title: detail.title, question: detail.quiz.question, options: order.map((i) => detail.quiz.options[i] ?? ""), ...(withWhy ? { why: detail.quiz.why } : {}) };
+    return { index, title: detail.title, question: detail.quiz.question, options: order.map((i) => detail.quiz.options[i] ?? ""), ...(withWhy ? { why: detail.quiz.why, reasons: order.map((i) => optionReason(detail.quiz, i)) } : {}) };
   };
   const current = body.question && body.phase === "QUESTION" ? text(body.question.index, body.question.slug, body.question.order, false) : null;
   const revealed = body.rounds.flatMap((round) => {

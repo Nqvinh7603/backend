@@ -72,6 +72,10 @@
         "text": {
           "vi": "Heap 1536 MB quá nhỏ: hôm qua platform hạ MaxRAMPercentage từ 80 xuống 75 nên heap mất 100 MB",
           "en": "A 1536 MB heap is too small: yesterday platform lowered MaxRAMPercentage from 80 to 75, taking 100 MB off the heap"
+        },
+        "wrong": {
+          "vi": "Cùng cờ mới đó, bản 2.13.4 chạy 12 giờ với old gen phẳng 420 MB. Tăng khoảng 29 MB mỗi phút thì heap cỡ nào cũng đầy.",
+          "en": "With the same new flag, 2.13.4 ran 12 hours with a flat 420 MB old gen. Growing about 29 MB a minute fills a heap of any size."
         }
       },
       {
@@ -79,6 +83,10 @@
         "text": {
           "vi": "HTTP client gọi price-engine rò bộ nhớ: price-engine chậm nên connection và buffer bị giữ lại không trả",
           "en": "The HTTP client to price-engine leaks: price-engine is slow, so connections and buffers pile up and are never released"
+        },
+        "wrong": {
+          "vi": "HTTP client chỉ giữ 2,1 MB với 50 connection. price-engine chậm là hệ quả, vì nó bị gọi gấp 13 lần.",
+          "en": "The HTTP client holds only 2.1 MB with 50 connections. The slow price-engine is a consequence: it gets 13 times more calls."
         }
       },
       {
@@ -93,6 +101,10 @@
         "text": {
           "vi": "Lưu lượng tăng đột biến, số object tạo ra vượt tốc độ dọn của GC",
           "en": "A traffic spike allocates objects faster than the GC can reclaim them"
+        },
+        "wrong": {
+          "vi": "Lưu lượng chỉ tăng 2%. Old gen vẫn tăng sau mỗi lần GC, tức là dữ liệu còn sống tích lại chứ không phải rác chưa kịp dọn.",
+          "en": "Traffic is up only 2%. Old gen keeps growing after each GC, so live data is piling up, not garbage waiting to be collected."
         }
       },
       {
@@ -100,13 +112,17 @@
         "text": {
           "vi": "Rò Metaspace: v2.14.0 sinh class động (proxy, lambda) mỗi request và class loader không được thu hồi",
           "en": "A Metaspace leak: v2.14.0 generates classes (proxies, lambdas) per request and the class loader is never collected"
+        },
+        "wrong": {
+          "vi": "Metaspace phẳng ở 142 MB và nằm ngoài heap. Phần tăng nằm ở old gen, trong heap.",
+          "en": "Metaspace is flat at 142 MB and lives outside the heap. The growth is in old gen, inside the heap."
         }
       }
     ],
     "correct": "unbounded-cache",
     "explanation": {
-      "vi": "Old gen sau GC tăng đều khoảng 29 MB/phút ngay từ bản deploy v2.14.0 lúc 05:12, không có điểm dừng, và về lại 330 MB sau mỗi lần restart: đó là dữ liệu sống tích lũy, không phải rác. Heap dump (MAT) chỉ ra một ConcurrentHashMap trong PriceService.cache giữ 1,12 GB với 589 214 entry, khóa PriceKey(sku, currency, customerId) có 452 870 customerId khác nhau và 63% entry đã hết hạn mà vẫn nằm đó. PriceEngineClient.quote() chỉ cần (sku, currency, segment) nên customerId trong khóa chỉ nhân bản cùng một báo giá; hit rate tụt từ 94% xuống 22% và mỗi pod thêm khoảng 15 nghìn entry/phút (1,9 KB mỗi entry). Không phải heap nhỏ: với cờ mới, bản 2.13.4 chạy 12 giờ với old gen phẳng 420 MB, còn tốc độ tăng này làm đầy heap cỡ nào cũng được. Không phải HTTP client (2,1 MB, 50 connection) hay Metaspace (142 MB, phẳng, nằm ngoài heap); lưu lượng chỉ tăng 2%. price-engine chậm là hệ quả: nó bị gọi gấp 13 lần.",
-      "en": "Old gen after GC climbs steadily by about 29 MB/min from the v2.14.0 deploy at 05:12, never levels off, and falls back to 330 MB after each restart: that is live data accumulating, not garbage. The heap dump (MAT) shows one ConcurrentHashMap in PriceService.cache retaining 1.12 GB with 589 214 entries, key PriceKey(sku, currency, customerId) with 452 870 distinct customerIds, and 63% of the entries already expired yet still there. PriceEngineClient.quote() only needs (sku, currency, segment), so customerId in the key just duplicates the same quote; the hit rate fell from 94% to 22% and each pod adds about 15 thousand entries per minute (1.9 KB each). Not a small heap: with the new flag, 2.13.4 ran 12 hours with a flat 420 MB old gen, and this growth rate fills any heap. Not the HTTP client (2.1 MB, 50 connections) nor Metaspace (142 MB, flat, off-heap); traffic is up only 2%. The slow price-engine is a consequence: it gets 13 times more calls."
+      "vi": "Old gen sau GC tăng đều khoảng 29 MB/phút ngay từ bản deploy v2.14.0 lúc 05:12, không có điểm dừng, và về lại 330 MB sau mỗi lần restart: đó là dữ liệu sống tích lũy, không phải rác. Heap dump (MAT) chỉ ra một ConcurrentHashMap trong PriceService.cache giữ 1,12 GB với 589 214 entry, khóa PriceKey(sku, currency, customerId) có 452 870 customerId khác nhau và 63% entry đã hết hạn mà vẫn nằm đó. PriceEngineClient.quote() chỉ cần (sku, currency, segment) nên customerId trong khóa chỉ nhân bản cùng một báo giá; hit rate tụt từ 94% xuống 22% và mỗi pod thêm khoảng 15 nghìn entry/phút (1,9 KB mỗi entry).",
+      "en": "Old gen after GC climbs steadily by about 29 MB/min from the v2.14.0 deploy at 05:12, never levels off, and falls back to 330 MB after each restart: that is live data accumulating, not garbage. The heap dump (MAT) shows one ConcurrentHashMap in PriceService.cache retaining 1.12 GB with 589 214 entries, key PriceKey(sku, currency, customerId) with 452 870 distinct customerIds, and 63% of the entries already expired yet still there. PriceEngineClient.quote() only needs (sku, currency, segment), so customerId in the key just duplicates the same quote; the hit rate fell from 94% to 22% and each pod adds about 15 thousand entries per minute (1.9 KB each)."
     }
   },
   "hints": [

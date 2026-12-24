@@ -32,7 +32,8 @@ export type HistoryPoint = { publicId: string; finishedAt: string; level: string
 export type Eligibility = { tier: Tier; canStart: boolean; nextStartAt: string | null; openAttempt: string | null; questions: number; secondsPerQuestion: number; codeMinutes: number; latest: Attempt | null; history: HistoryPoint[]; max?: boolean; maxVisible?: boolean };
 // Chữ câu đang làm (route /level-test/q/<id>/): câu hỏi + 4 lựa chọn theo thứ tự đã xáo, không có vị trí đúng.
 export type ShownQuestion = { position: number; title: string; question: string; options: string[] };
-export type MissedQuestion = { position: number; slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; title: string; question: string; options: string[]; picked: number | null; right: number; timedOut: boolean; why: string; posts: { title: string; href: string }[] };
+// reasons: lời giải thích của từng lựa chọn, theo thứ tự đã hiện (đáp án đúng vì sao đúng, lựa chọn sai vì sao sai).
+export type MissedQuestion = { position: number; slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; title: string; question: string; options: string[]; picked: number | null; right: number; timedOut: boolean; why: string; reasons: string[]; posts: { title: string; href: string }[] };
 export type Suggestion = { slug: string; topic: string; area: LevelTestArea; level: QuestionLevel; titleVi: string; titleEn: string; free: boolean };
 // Route /level-test/review/<id>/: báo cáo của API + chữ câu sai, lời giải thích, bài viết liên quan (chỉ Pro mới có).
 export type Review = { attempt: Attempt; full: boolean; areas: AreaScore[]; missed: MissedQuestion[]; next: Suggestion[]; weeklyRank: number | null; postSlugs: string[] };
