@@ -164,12 +164,16 @@ function StagePanel({ id, locale, text, stage, hidden, isDone, nextKey }: { id: 
   const focus = Math.max(0, stage.steps.findIndex((step) => step.key === nextKey || stepTally(step, isDone).learned < step.slugs.length));
   const visible = stepWindow(stage.steps.length, focus, showAll, STEP_WINDOW);
   const isCollapsible = stage.steps.length > STEP_WINDOW + 1;
+  // Đang thu gọn: bước đang hiện lấy key theo ô (ô 1, ô 2…), bước ẩn xếp sau. Tiến độ đọc từ máy sau khi trang chạy làm cửa sổ
+  // trượt (bước 1–4 thành 2–5): React đổi chữ ngay trong ô, không dời <li> sang ô khác, nên trang không xê dịch (CLS 0,051 ở 1920px).
+  const steps = stage.steps.map((step, index) => ({ step, index, key: step.key }));
+  const rows = showAll ? steps : [...steps.filter(({ index }) => visible[index]).map((row, slot) => ({ ...row, key: `slot-${slot}` })), ...steps.filter(({ index }) => !visible[index])];
   return (
     <div id={id} hidden={hidden} className="pb-6">
       <p className="max-w-[52rem] py-5 text-lead text-foreground">{stage.intro}</p>
       <ol className="rm-steps">
-        {stage.steps.map((step, index) => (
-          <StepRow key={step.key} text={text} step={step} number={index + 1} isDone={isDone} isNext={step.key === nextKey} hidden={!visible[index]} />
+        {rows.map(({ step, index, key }) => (
+          <StepRow key={key} text={text} step={step} number={index + 1} isDone={isDone} isNext={step.key === nextKey} hidden={!visible[index]} />
         ))}
       </ol>
       {isCollapsible && (

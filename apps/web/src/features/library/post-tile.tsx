@@ -24,7 +24,7 @@ export function PostTile({ post, labels, locale, lead, className }: { post: Libr
           {topic && <span className={cn("min-w-0 truncate", lead && "text-(--tile-ink-2)")}>{topic}</span>}
         </span>
         {/* Người đã có Pro không thấy nhãn; nhãn cao bằng dòng chữ nên ẩn đi không đổi chiều cao thẻ. */}
-        {post.access && post.access !== "free" && <ProBadge className="bg-card text-[var(--nb-tint)]" />}
+        {post.access && post.access !== "free" && <ProBadge />}
       </span>
       <span className="pt-title">{post.title}</span>
       {lead && <span className="pt-desc">{post.description}</span>}

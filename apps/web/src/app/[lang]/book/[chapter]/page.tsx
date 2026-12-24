@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -108,11 +108,7 @@ function ChapterLink({ href, label, title, direction }: { href: string; label: s
   const isNext = direction === "next";
   return (
     <Link href={href} className={`group block py-5 transition-colors hover:bg-item-hover sm:px-4 ${isNext ? "border-t border-border sm:border-t-0 sm:text-right" : ""}`}>
-      <span className={`flex items-center gap-1.5 text-ui text-muted-foreground ${isNext ? "sm:justify-end" : ""}`}>
-        {!isNext && <ArrowLeft className="size-4" />}
-        {label}
-        {isNext && <ArrowRight className="size-4" />}
-      </span>
+      <span className="block text-ui text-muted-foreground">{label}</span>
       <span className="mt-1 block text-item text-foreground group-hover:text-primary">{title}</span>
     </Link>
   );

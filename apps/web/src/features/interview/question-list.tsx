@@ -138,7 +138,7 @@ function Row({ item, isCurrent, isDone, onSelect }: { item: ListItem; isCurrent:
       >
         <Marker isCurrent={isCurrent} isDone={isDone} />
         <span className={cn(clamp, "min-w-0")}>
-          {item.access === "pro" && <ProBadge max={item.max} className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
+          {item.access === "pro" && <ProBadge max={item.max} className="mr-1.5 h-4 -translate-y-px align-middle" />}
           {item.title}
         </span>
       </Link>

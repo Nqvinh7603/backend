@@ -83,7 +83,7 @@ const strings = {
       panel: "Two tests",
       tests: [
         { title: "Quick check, 8 questions", body: "No timer. The result is an estimate: level, strongest area and weakest area.", meta: "~3 min, no login" },
-        { title: "Full test, 20 questions", body: "60 seconds each, covering Junior, Middle and Senior; the result is saved to your account. Pro adds a 25-minute coding round.", meta: "~20 min · free account needed" },
+        { title: "Full test, 20 questions", body: "60 seconds each, covering Junior, Middle and Senior; the result is saved to your account. Pro adds a 25-minute coding round.", meta: "~20 min, free account needed" },
       ],
       rulesTitle: "Rules of the 20-question test",
     },

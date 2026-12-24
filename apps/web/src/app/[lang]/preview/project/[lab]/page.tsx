@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -55,11 +55,11 @@ export default async function LabPreviewPage({ params }: PageProps<"/[lang]/prev
           <ArrowLeft className="size-4" />
           {labs.all}
         </Link>
-        <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
+        <h1 className="mt-4 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
+        <p className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-ui text-muted-foreground">
           <span className="tabular-nums">{labs.labOf(preview.number, preview.total)}</span>
           {preview.phase && <span>{`${labs.phase(preview.phase.number)}: ${preview.phase.title}`}</span>}
         </p>
-        <h1 className="mt-1 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
 
         {!preview.task && preview.access === "pro_only" && <p className="mt-5 max-w-prose text-desc text-foreground sm:text-lead">{preview.summary}</p>}
         {preview.task && (
@@ -82,7 +82,6 @@ export default async function LabPreviewPage({ params }: PageProps<"/[lang]/prev
         {preview.postPath && (
           <Link href={localePath(lang, preview.postPath)} className="mt-6 inline-flex h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
             {text.readPost}
-            <ArrowRight className="size-4" />
           </Link>
         )}
       </article>

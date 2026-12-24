@@ -30,9 +30,9 @@ const strings = {
     errors: {
       notFound: "Không tìm thấy mã này. Kiểm tra lại từng chữ giúp mình nhé.",
       expired: "Mã này đã hết hạn.",
-      usedUp: "Mã này đã hết suất. Hẹn bạn ở đợt tặng sau!",
+      usedUp: "Mã này đã hết suất. Hẹn bạn ở đợt tặng sau.",
       alreadyUsed: "Bạn đã dùng mã này rồi.",
-      membersOnly: "Mã này dành cho thành viên mới chưa từng có Pro. Cảm ơn bạn đã đồng hành!",
+      membersOnly: "Mã này dành cho thành viên mới chưa từng có Pro. Cảm ơn bạn đã đồng hành.",
       holdExpired: "Mã đã hết hạn giữ chỗ: 7 ngày đã qua mà chưa đủ số câu và bài.",
       rateLimited: "Bạn thử hơi nhiều lần. Đợi vài phút rồi thử lại nhé.",
       unknown: "Chưa dùng được mã lúc này. Thử lại sau ít phút.",
@@ -60,9 +60,9 @@ const strings = {
     errors: {
       notFound: "We can't find this code. Please check it letter by letter.",
       expired: "This code has expired.",
-      usedUp: "Every slot of this code is taken. See you at the next giveaway!",
+      usedUp: "Every slot of this code is taken. See you at the next giveaway.",
       alreadyUsed: "You already used this code.",
-      membersOnly: "This code is for new members who never had Pro. Thanks for being with us!",
+      membersOnly: "This code is for new members who never had Pro. Thanks for being with us.",
       holdExpired: "Your hold on this code expired: 7 days passed without enough questions or exercises done.",
       rateLimited: "Too many tries. Please wait a few minutes.",
       unknown: "The code can't be applied right now. Try again in a few minutes.",

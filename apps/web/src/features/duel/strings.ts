@@ -52,7 +52,7 @@ const strings = {
     reconnecting: "Mất kết nối, đang nối lại… (quá 20 giây sẽ bị xử thua)",
     errors: { duel_unavailable: "Đấu nhanh đang tạm dừng một chút. Thử lại sau ít phút.", room_not_found: "Không tìm thấy phòng này.", room_full: "Phòng đã đủ hai người.", room_closed: "Trận này đã bắt đầu hoặc đã kết thúc.", no_questions: "Chủ đề này chưa đủ câu miễn phí. Chọn chủ đề khác.", rate_limited: "Bạn tạo phòng hơi nhiều. Nghỉ một lát rồi thử lại.", feature_off: "Đấu nhanh chưa mở cho tài khoản của bạn.", generic: "Có lỗi xảy ra. Thử lại nhé." } as Record<string, string>,
     // Kết quả
-    win: "Bạn thắng!",
+    win: "Bạn thắng",
     loss: "Bạn thua",
     draw: "Hoà",
     forfeitWin: "Đối thủ bỏ cuộc, bạn thắng.",
@@ -121,7 +121,7 @@ const strings = {
     rejected: { LATE: "Too late, that answer does not count.", DUPLICATE: "You already answered this one.", WRONG_QUESTION: "The question has changed.", NOT_PLAYER: "You are not in this duel.", INVALID: "Invalid choice." } as Record<string, string>,
     reconnecting: "Connection lost, reconnecting… (after 20 seconds you lose)",
     errors: { duel_unavailable: "Quiz duels are paused for a moment. Try again in a few minutes.", room_not_found: "This room was not found.", room_full: "This room already has two players.", room_closed: "This duel has already started or ended.", no_questions: "Not enough free questions for this topic. Pick another one.", rate_limited: "You opened a lot of rooms. Take a short break and try again.", feature_off: "Quiz duels are not open for your account yet.", generic: "Something went wrong. Please try again." } as Record<string, string>,
-    win: "You won!",
+    win: "You won",
     loss: "You lost",
     draw: "Draw",
     forfeitWin: "Your opponent left, you win.",

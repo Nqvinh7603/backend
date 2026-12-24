@@ -10,7 +10,7 @@ const strings = {
     lead: "Hai vòng như một buổi phỏng vấn thật: 20 câu trắc nghiệm từ Java core tới system design, rồi một bài code chạy test thật. Biết ngay bạn đang ở Junior, Middle hay Senior và còn hổng ở đâu.",
     metaDescription: "Thử 8 câu Java backend trong khoảng 3 phút, không cần đăng nhập. Muốn kết quả đầy đủ thì làm bài 20 câu có giờ: biết bạn ở Junior, Middle hay Senior, mảng nào cần ôn.",
     rounds: [
-      { title: "Vòng 1: Trắc nghiệm", body: "20 câu trộn Junior → Senior qua 7 mảng. Mỗi câu 60 giây, hết giờ tự sang câu sau.", meta: "~20 phút" },
+      { title: "Vòng 1: Trắc nghiệm", body: "20 câu từ Junior tới Senior, qua 7 mảng. Mỗi câu 60 giây, hết giờ tự sang câu sau.", meta: "~20 phút" },
       { title: "Vòng 2: Code", body: "Một bài viết code theo trình độ vòng 1, chấm bằng test ẩn trong sandbox.", meta: "25 phút, Pro" },
     ],
     rulesTitle: "Luật phòng thi",
@@ -151,7 +151,7 @@ const strings = {
     lead: "Two rounds like a real interview: 20 timed questions from Java core to system design, then one coding problem graded by real tests. Find out whether you're Junior, Middle or Senior, and where the gaps are.",
     metaDescription: "Try 8 Java backend questions in about 3 minutes, no login. For the full picture, take the timed 20-question test: Junior, Middle or Senior, and what to study.",
     rounds: [
-      { title: "Round 1: Questions", body: "20 questions, Junior → Senior, across 7 areas. 60 seconds each; time-outs move on.", meta: "~20 min" },
+      { title: "Round 1: Questions", body: "20 questions from Junior to Senior, across 7 areas. 60 seconds each; time-outs move on.", meta: "~20 min" },
       { title: "Round 2: Code", body: "One coding problem matched to your round-1 level, graded by hidden tests in the sandbox.", meta: "25 min, Pro" },
     ],
     rulesTitle: "Exam room rules",

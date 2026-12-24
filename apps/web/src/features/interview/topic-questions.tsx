@@ -277,7 +277,7 @@ function QuestionRow({ row: { item, number, isDone }, labels }: { row: Row; labe
         <span className="pt-0.5 text-ui text-muted-foreground tabular-nums">{number}.</span>
         <span className="min-w-0">
           <span className="block text-item text-pretty text-foreground group-hover:text-primary">
-            {item.access === "pro" && <ProBadge max={item.max} className="mr-1.5 h-4 -translate-y-px px-1 align-middle" />}
+            {item.access === "pro" && <ProBadge max={item.max} className="mr-1.5 h-4 -translate-y-px align-middle" />}
             {item.title}
           </span>
           <span className="mt-1 flex flex-wrap gap-x-3 text-meta text-muted-foreground">

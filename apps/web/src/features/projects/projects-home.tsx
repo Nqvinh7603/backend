@@ -174,16 +174,16 @@ function ProjectCard({ item, cover, total, locale, t }: { item: DossierSummary; 
           <StackStrip stack={item.stack} max={8} size={28} />
         </span>
         <span className="pj-facts">
-          <span className="min-w-0">
-            <span className="block text-ui text-muted-foreground">{t.pitch}</span>
-            <span className={cn("pj-fact", !seconds && "text-warning")}>{seconds ? t.pitchSeconds(seconds) : t.fieldsLeft(6 - item.storyFilled)}</span>
+          <span className="pj-fact">
+            <span className="text-muted-foreground">{t.pitch}</span>
+            <span className={cn("font-semibold tabular-nums", !seconds && "text-warning")}>{seconds ? t.pitchSeconds(seconds) : t.fieldsLeft(6 - item.storyFilled)}</span>
           </span>
-          <span className="min-w-0">
-            <span className="block text-ui text-muted-foreground">{t.answered}</span>
-            <span className="pj-fact">{total === null ? item.answeredOk : `${Math.min(item.answeredOk, total)}/${total}`}</span>
-            <span className="pj-meter" aria-hidden="true">
-              <span style={{ width: `${total ? Math.min(100, (item.answeredOk / total) * 100) : 0}%` }} />
-            </span>
+          <span className="pj-fact">
+            <span className="text-muted-foreground">{t.answered}</span>
+            <span className="font-semibold tabular-nums">{total === null ? item.answeredOk : `${Math.min(item.answeredOk, total)}/${total}`}</span>
+          </span>
+          <span className="pj-meter" aria-hidden="true">
+            <span style={{ width: `${total ? Math.min(100, (item.answeredOk / total) * 100) : 0}%` }} />
           </span>
         </span>
       </Link>
