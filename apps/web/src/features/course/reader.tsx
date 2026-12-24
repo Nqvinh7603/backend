@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronLeft, Clock, Download } from "lucide-react";
+import { ChevronLeft, Clock, Download } from "lucide-react";
 import Link from "next/link";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -43,14 +43,8 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
             <DoneButton key={chapter.number} slug={course.slug} chapter={chapter.number} initial={chapter.done} locale={locale} />
           </div>
           {next ? (
-            <Link href={localePath(locale, coursePath(course.slug, next.number))} prefetch={false} className="lift group mt-6 flex items-center justify-between gap-6 rounded-2xl border border-border bg-card p-5">
-              <span className="min-w-0">
-                <span className="block text-label text-muted-foreground">{t.reader.next}</span>
-                <span className="mt-1 block text-item text-foreground wrap-anywhere group-hover:text-primary">
-                  {next.number}. {next.title}
-                </span>
-              </span>
-              <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            <Link href={localePath(locale, coursePath(course.slug, next.number))} prefetch={false} className="lift mt-6 block rounded-2xl border border-border bg-card p-5 text-item text-foreground wrap-anywhere hover:text-primary">
+              {t.reader.next}: {next.number}. {next.title}
             </Link>
           ) : (
             <Link href={localePath(locale, coursePath(course.slug))} prefetch={false} className="mt-6 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">

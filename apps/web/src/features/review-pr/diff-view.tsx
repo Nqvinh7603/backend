@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronDown, ChevronRight, FileCode2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronRight, FileCode2, Pencil, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -339,7 +339,7 @@ function SeniorComment({ issue, context }: { issue: GradedIssue; context: RowCon
       <h3 className="mt-2 text-ui font-semibold text-foreground">{issue.title[locale]}</h3>
       {issue.status === "PARTIAL" && issue.yourCategory && (
         <p className="mt-0.5 text-meta text-muted-foreground">
-          {t.youTagged(t.categories[issue.yourCategory])} · {t.expected(issue.categories.map((c) => t.categories[c]).join(" / "))}
+          {t.youTagged(t.categories[issue.yourCategory])}. {t.expected(issue.categories.map((c) => t.categories[c]).join(" / "))}
         </p>
       )}
       <RichText text={issue.explanation[locale]} size="desc" className="mt-2 max-w-[80ch]" />
@@ -356,8 +356,7 @@ function SeniorComment({ issue, context }: { issue: GradedIssue; context: RowCon
         <ul className="mt-2">
           {issue.related.map((q) => (
             <li key={q.ref}>
-              <Link href={localePath(locale, `/interview/${q.ref}/`)} className="group/q inline-flex min-h-8 items-start gap-1.5 py-1 text-meta font-medium text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">
-                <ArrowRight className="mt-0.5 size-3.5 shrink-0 text-muted-foreground group-hover/q:text-primary" aria-hidden="true" />
+              <Link href={localePath(locale, `/interview/${q.ref}/`)} className="inline-flex min-h-8 items-center py-1 text-meta font-medium text-foreground underline decoration-border-strong underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-ring">
                 {q.title[locale]}
               </Link>
             </li>

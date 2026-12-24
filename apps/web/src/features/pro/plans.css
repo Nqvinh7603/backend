@@ -31,9 +31,7 @@
 .pb-value { position: relative; z-index: 1; order: -1; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); }
 .pb-art { position: relative; z-index: 1; width: 88px; align-self: flex-end; margin-top: auto; transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out); }
 .pb-tile[data-off] .pb-art { opacity: 0.35; transform: translateY(10px); }
-.pb-arrow { position: absolute; z-index: 1; bottom: 14px; left: 12px; width: 18px; height: 18px; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
-@media (hover: hover) { .pb-tile:hover .pb-art { transform: translateY(-4px); opacity: 1; } .pb-tile:hover .pb-arrow { opacity: 1; } }
-.pb-tile:focus-visible .pb-arrow { opacity: 1; }
+@media (hover: hover) { .pb-tile:hover .pb-art { transform: translateY(-4px); opacity: 1; } }
 
 /* Thẻ gói: tên, giá, nút trên mảng màu của gói; các gói và mô tả ở nửa dưới. */
 .pp-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }

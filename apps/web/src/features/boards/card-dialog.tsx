@@ -600,9 +600,10 @@ function Feed({ detail, boardId, apply, locale, t }: { detail: CardDetail; board
             </li>
           ) : (
             <li key={`c${entry.comment.id}`} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
-              <p className="text-meta text-muted-foreground">
-                <span className="font-semibold text-foreground">{t.you}</span> · {when(entry.at)}
-                {entry.comment.updatedAt !== entry.comment.createdAt && ` · ${t.edited}`}
+              <p className="flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+                <span className="font-semibold text-foreground">{t.you}</span>
+                <span>{when(entry.at)}</span>
+                {entry.comment.updatedAt !== entry.comment.createdAt && <span>{t.edited}</span>}
               </p>
               {editing === entry.comment.id ? (
                 <form className="grid gap-2" onSubmit={async (event) => { event.preventDefault(); if (editDraft.trim() && (await apply(boardsApi.updateComment(boardId, detail.id, entry.comment.id, editDraft.trim())))) setEditing(null); }}>

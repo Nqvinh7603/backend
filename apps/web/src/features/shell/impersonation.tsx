@@ -113,7 +113,7 @@ export function ImpersonationBar({ locale }: { locale: Locale }) {
       <UserRound className="size-4 shrink-0" aria-hidden="true" />
       <p className="min-w-0 flex-1">
         <span className="font-semibold break-words">{t.using(name, realUser.email)}</span>
-        {minutes !== null && <span className="tabular-nums"> · {t.left(minutes)}</span>}
+        {minutes !== null && <span className="ml-3 tabular-nums">{t.left(minutes)}</span>}
       </p>
       <Button size="sm" variant="outline" className="border-white bg-white text-red-800 hover:bg-red-50 hover:text-red-900 dark:border-white dark:bg-white dark:text-red-800" disabled={isExiting} onClick={exit}>
         <LogOut aria-hidden />

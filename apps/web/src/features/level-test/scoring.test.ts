@@ -71,7 +71,7 @@ describe("level test display", () => {
 
   it("Given a result, Then the share headline and score line in both languages", () => {
     expect(levelTestStrings("vi").headline("Middle")).toBe("Mình đạt Middle Java backend");
-    expect(levelTestStrings("en").codeLine(4, 5, 80)).toBe("Round 2: 4/5 tests · 80/100");
+    expect(levelTestStrings("en").codeLine(4, 5, 80)).toBe("Round 2: 4/5 tests, 80/100");
     expect(levelTestStrings("vi").warning(3, 3)).toContain("không được xác thực");
   });
 });

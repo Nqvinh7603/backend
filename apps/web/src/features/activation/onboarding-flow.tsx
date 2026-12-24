@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Flame } from "lucide-react";
+import { Check, Flame } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { safeNext } from "@/features/access/gate";
@@ -104,8 +104,9 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
   return (
     <div className="mx-auto w-full max-w-[44rem]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-meta font-semibold text-primary">
-          {text.kicker} · <span className="tabular-nums">{text.step(step, TOTAL)}</span>
+        <p className="flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+          <span>{text.kicker}</span>
+          <span className="tabular-nums">{text.step(step, TOTAL)}</span>
         </p>
         {skip}
       </div>
@@ -172,7 +173,6 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
           <div className="mt-6">
             <Button size="lg" disabled={!level || !goal} onClick={toCard}>
               {text.continue}
-              <ArrowRight />
             </Button>
           </div>
         </section>
@@ -217,7 +217,6 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
           <div className="flex flex-wrap items-center gap-3 border-t border-border px-5 py-4 sm:px-6">
             <Button size="lg" disabled={isLeaving} onClick={() => void leave(false)} autoFocus>
               {isLeaving ? text.saving : readNext() ? text.toNext : text.toToday}
-              <ArrowRight />
             </Button>
           </div>
           <MailNotice locale={locale} notice={notice} className="border-t border-border px-5 py-4 sm:px-6" />

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -30,8 +30,7 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
     <section id={CHECKLIST_ID} aria-labelledby="onboarding-title" className="mb-8 scroll-mt-20 overflow-clip rounded-2xl border border-primary bg-card">
       <header className="flex items-start gap-4 px-5 pt-5 sm:px-6">
         <div className="min-w-0 flex-1">
-          <p className="text-meta font-semibold text-primary">{text.kicker}</p>
-          <h2 id="onboarding-title" className="mt-1 text-subhead text-foreground">
+          <h2 id="onboarding-title" className="text-subhead text-foreground">
             {view.isComplete ? text.completeTitle : text.title}
           </h2>
           <p className="mt-1 text-desc text-muted-foreground">{view.isComplete ? text.completeBody : text.lead}</p>
@@ -51,7 +50,6 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
           <Button asChild>
             <Link href={localePath(locale, TRY_PRO_PATH)} onClick={dismissOnboarding}>
               {text.tryPro}
-              <ArrowRight />
             </Link>
           </Button>
         </div>
@@ -75,7 +73,6 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
                     <Button asChild className="col-start-2 mt-3 justify-self-start sm:col-start-3 sm:mt-0">
                       <Link href={href} prefetch={false}>
                         {text.start}
-                        <ArrowRight />
                       </Link>
                     </Button>
                   </div>
@@ -99,10 +96,7 @@ export function OnboardingChecklist({ locale }: { locale: Locale }) {
                     {copy.title}
                     <span className="sr-only">{step.isDone ? ` (${text.done})` : ""}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-meta font-semibold text-muted-foreground group-hover:text-foreground">
-                    {step.isDone ? text.again : text.later}
-                    <ArrowRight className="size-3.5" />
-                  </span>
+                  <span className="text-meta font-semibold text-muted-foreground group-hover:text-foreground">{step.isDone ? text.again : text.later}</span>
                 </Link>
               </li>
             );

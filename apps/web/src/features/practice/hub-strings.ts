@@ -30,7 +30,7 @@ const strings = {
       locked: (n: number) => `${n} bài Pro`,
       unlock: "Mở bằng Pro",
       preview: "Xem trước bài",
-      stats: { exercises: "bài tập", done: "bài đã xong", kinds: "loại bài" },
+      summary: (exercises: number, kinds: number) => `${exercises} bài tập, ${kinds} loại bài`,
     },
     // Dải mời Pro dưới các thẻ (khách, thành viên chưa Pro): số bài khoá thật của từng loại.
     strip: {
@@ -79,7 +79,7 @@ const strings = {
       locked: (n: number) => `${n} Pro exercises`,
       unlock: "Unlock with Pro",
       preview: "Exercise preview",
-      stats: { exercises: "exercises", done: "done", kinds: "exercise types" },
+      summary: (exercises: number, kinds: number) => `${exercises} exercises, ${kinds} types`,
     },
     strip: {
       units: { code: (n: number) => `${n} code exercises`, "review-pr": (n: number) => `${n} Review PR exercises`, "incident-labs": (n: number) => `${n} production incidents`, "aws-labs": (n: number) => `${n} AWS labs`, project: (n: number) => `${n} MiniWallet labs` } satisfies Record<KindKey, (n: number) => string>,

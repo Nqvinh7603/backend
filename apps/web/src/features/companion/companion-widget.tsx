@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Bug, EyeOff, Lightbulb, MessageSquareWarning, MoreHorizontal, Swords, X } from "lucide-react";
+import { Bug, EyeOff, Lightbulb, MessageSquareWarning, MoreHorizontal, Swords, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -241,7 +241,6 @@ function OttoMenu({ locale, onClose }: { locale: Locale; onClose: () => void }) 
           <DropdownMenuItem key={action.key} asChild className={item}>
             <Link href={action.href} onClick={onClose}>
               <span className="flex-1">{t.actions[action.key]}</span>
-              <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
             </Link>
           </DropdownMenuItem>
         ))}
@@ -317,7 +316,6 @@ function Panel({ locale, moment, challenge, onClose }: { locale: Locale; moment:
         {actions.map((action) => (
           <Link key={action.key} href={action.href} onClick={onClose} className="group flex h-10 items-center gap-3 px-4 text-ui text-foreground hover:bg-item-hover">
             <span className="flex-1">{t.actions[action.key]}</span>
-            <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
           </Link>
         ))}
         <button

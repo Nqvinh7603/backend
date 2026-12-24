@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -92,9 +91,8 @@ export function TopicGridView({ locale, topics, labels, query = "", onClear }: G
             <ul className="mt-2 divide-y divide-border border border-border bg-card">
               {questionHits.map((hit) => (
                 <li key={hit.href}>
-                  <Link href={hit.href} prefetch={false} className="group flex items-center justify-between gap-4 px-4 py-3 text-ui font-medium text-foreground hover:bg-item-hover">
-                    <span className="min-w-0 group-hover:text-primary">{hit.title}</span>
-                    <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                  <Link href={hit.href} prefetch={false} className="block px-4 py-3 text-ui font-medium wrap-anywhere text-foreground transition-colors hover:bg-item-hover hover:text-primary">
+                    {hit.title}
                   </Link>
                 </li>
               ))}

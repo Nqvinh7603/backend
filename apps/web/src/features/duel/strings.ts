@@ -18,7 +18,7 @@ const strings = {
     quickWaiting: (seconds: number) => `Đang tìm người cùng trình độ… ${seconds}s`,
     quickCancel: "Thôi",
     quickTimeout: "Chưa có ai đang chờ. Tạo phòng rồi gửi link cho bạn bè nhé.",
-    record: (wins: number, losses: number, draws: number) => `Thành tích: ${wins} thắng · ${losses} thua${draws ? ` · ${draws} hoà` : ""}`,
+    record: (wins: number, losses: number, draws: number) => `Thành tích: ${wins} thắng, ${losses} thua${draws ? `, ${draws} hoà` : ""}`,
     rules: ["Hai người cùng 5 câu, cùng thứ tự.", "Đúng được 100 điểm, cộng tới 100 điểm nếu trả lời nhanh.", "Rớt mạng quá 20 giây là thua."],
     // Phòng
     roomTitle: "Phòng đấu",
@@ -89,7 +89,7 @@ const strings = {
     quickWaiting: (seconds: number) => `Looking for someone at your level… ${seconds}s`,
     quickCancel: "Cancel",
     quickTimeout: "Nobody is waiting right now. Open a room and send the link to a friend.",
-    record: (wins: number, losses: number, draws: number) => `Record: ${wins} won · ${losses} lost${draws ? ` · ${draws} drawn` : ""}`,
+    record: (wins: number, losses: number, draws: number) => `Record: ${wins} won, ${losses} lost${draws ? `, ${draws} drawn` : ""}`,
     rules: ["Both players get the same 5 questions in the same order.", "A right answer is worth 100 points, plus up to 100 for speed.", "Offline for more than 20 seconds means you lose."],
     roomTitle: "Duel room",
     notFound: "This room was not found. It may have expired.",

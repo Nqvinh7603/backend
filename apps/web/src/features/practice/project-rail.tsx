@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -21,12 +21,12 @@ export function ContinueBlock({ locale, next, isHydrated }: { locale: Locale; ne
       {!isHydrated ? (
         <div className="h-[4.5rem]" aria-hidden="true" />
       ) : next ? (
-        <Link href={hrefOf(locale, next)} prefetch={false} className="group grid min-h-[4.5rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 pt-1 pb-4 transition-colors hover:bg-item-hover">
-          <span className="min-w-0">
-            <span className="block text-meta text-muted-foreground">{(next.started ? text.started : text.upNext)[next.track]}</span>
-            <span className="mt-0.5 line-clamp-2 block text-item text-foreground group-hover:text-primary">{next.title}</span>
+        <Link href={hrefOf(locale, next)} prefetch={false} className="group block min-h-[4.5rem] px-4 pt-1 pb-4 transition-colors hover:bg-item-hover">
+          <span className="line-clamp-2 block text-item text-foreground group-hover:text-primary">{next.title}</span>
+          <span className="mt-0.5 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+            <span>{next.started ? text.started : text.upNext}</span>
+            <span>{text[next.track === "lab" ? "miniwallet" : next.track]}</span>
           </span>
-          <ArrowRight className="size-4 text-primary transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
         </Link>
       ) : (
         <p className="min-h-[4.5rem] px-4 pt-1 pb-4 text-desc text-muted-foreground">{text.allDone}</p>

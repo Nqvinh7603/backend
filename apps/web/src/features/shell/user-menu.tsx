@@ -13,7 +13,6 @@ import { withNextHref } from "@/features/auth/post-auth";
 import { useProStatus } from "@/features/pro/use-pro-status";
 import { getProgress, getServerProgress, streak, subscribeProgress } from "@/features/progress/store";
 import { localePath, type Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { accountStatus, accountStatusText, type AccountStatus } from "./account-status";
 import { ViewAsMenuItems } from "./view-as";
 
@@ -148,15 +147,8 @@ function AccountHeader({ user, status, locale }: { user: CurrentUser; status: Ac
           <span className="min-w-0 truncate">{at > 0 ? user.email.slice(0, at) : user.email}</span>
           {at > 0 && <span className="max-w-full shrink-0 truncate">{user.email.slice(at)}</span>}
         </span>
-        <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-          <span
-            className={cn(
-              "rounded px-1.5 py-px text-[0.6875rem] font-semibold leading-4",
-              status.kind === "pro" ? "bg-primary text-primary-foreground" : status.kind === "staff" ? "bg-foreground text-background" : "bg-muted text-foreground",
-            )}
-          >
-            {label}
-          </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <span className="font-semibold text-foreground">{label}</span>
           {detail && <span>{detail}</span>}
         </span>
       </div>
@@ -176,10 +168,10 @@ function MenuLink({ href, icon: Icon, trailing, children }: { href: string; icon
   );
 }
 
-// Pro: nhãn PRO đặc. Thành viên: chữ "Nâng cấp" màu nhấn, nhẹ, là lối vào mua gói. Quản trị: không gì.
+// Pro: chữ "Pro" xám. Thành viên: chữ "Nâng cấp" màu nhấn, là lối vào mua gói. Quản trị: không gì. Chữ thường, không viên thuốc.
 function ProTrailing({ status, label }: { status: AccountStatus; label: string }) {
-  if (status.kind === "pro") return <span className="rounded bg-primary px-1.5 py-px text-[0.6875rem] font-semibold leading-4 text-primary-foreground!">PRO</span>;
-  if (status.kind === "member") return <span className="rounded bg-primary-light px-1.5 py-px text-xs font-semibold text-primary!">{label}</span>;
+  if (status.kind === "pro") return <span className="text-xs text-muted-foreground">Pro</span>;
+  if (status.kind === "member") return <span className="text-xs font-semibold text-primary!">{label}</span>;
   return null;
 }
 

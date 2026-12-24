@@ -12,9 +12,9 @@ import { contentHref } from "./program";
 import { CONTRIBUTE_PATH, contributeStrings } from "./strings";
 
 const STATUS_CLASS: Record<Contribution["status"], string> = {
-  PENDING: "bg-warning-bg text-foreground",
-  ACCEPTED: "bg-success-bg text-success",
-  REJECTED: "bg-destructive/10 text-destructive",
+  PENDING: "text-muted-foreground",
+  ACCEPTED: "font-semibold text-success",
+  REJECTED: "font-semibold text-destructive",
 };
 
 // "Đóng góp của tôi": mọi thứ thành viên đã gửi (chương trình đóng góp lẫn góp ý dưới bài), mới nhất trước, kèm trạng thái,
@@ -49,9 +49,12 @@ export function MyContributions({ locale }: { locale: Locale }) {
         return (
           <li key={item.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-start sm:gap-6">
             <div className="min-w-0 flex-1">
-              <p className="text-meta text-muted-foreground">
-                {text.kinds[item.type]} · {text.sentAt} {date.format(new Date(item.createdAt))}
-                {item.topic && <span className="font-mono"> · {item.topic}</span>}
+              <p className="flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+                <span>{text.kinds[item.type]}</span>
+                <span>
+                  {text.sentAt} {date.format(new Date(item.createdAt))}
+                </span>
+                {item.topic && <span className="font-mono">{item.topic}</span>}
               </p>
               <p className="mt-1 text-item text-foreground">{item.title}</p>
               {item.status === "REJECTED" && item.reviewNote && (
@@ -67,7 +70,7 @@ export function MyContributions({ locale }: { locale: Locale }) {
               )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-              <span className={cn("px-2 py-0.5 text-meta font-semibold", STATUS_CLASS[item.status])}>{text.statuses[item.status]}</span>
+              <span className={cn("text-meta", STATUS_CLASS[item.status])}>{text.statuses[item.status]}</span>
               {item.rewardedAt && <span className="text-meta font-semibold text-primary">{text.rewarded}</span>}
             </div>
           </li>

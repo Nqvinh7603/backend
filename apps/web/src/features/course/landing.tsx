@@ -1,6 +1,6 @@
-import { Check, ChevronRight, LockKeyhole } from "lucide-react";
+import { Check, LockKeyhole } from "lucide-react";
 import Link from "next/link";
-import { BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
+import { BandTitle, HubBand } from "@/components/hub-band";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { formatVnd } from "@/features/pro/types";
@@ -19,16 +19,16 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
   const done = doneCount(chapters);
   const isLearning = access.full || done > 0;
   const start = continueChapter(chapters);
+  // Một dòng chữ thường thay cho hàng ô số: tiến độ (khi đang học), số chương đã có, giá (khi chưa mua).
+  const ready = `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
+  const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full ? ready : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`];
   return (
     <PageBody>
       <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<WalletDemo locale={locale} />}>
         <div className="my-auto">
           <BandTitle id="course-title" title={t.title} lead={t.lead} />
           {t.vietnameseOnly && <p className="mt-3 text-ui font-medium text-foreground">{t.vietnameseOnly}</p>}
-          <BandStats className="grid-cols-2">
-            <BandStat label={isLearning ? t.stats.done : t.stats.chapters}>{isLearning ? `${done}/${chapters.length}` : `${chapters.length}/${course.plannedChapters}`}</BandStat>
-            {access.full ? <BandStat label={t.stats.chapters}>{`${chapters.length}/${course.plannedChapters}`}</BandStat> : <BandStat label={t.stats.price}>{priceVnd === null ? t.notOnSale : formatVnd(priceVnd)}</BandStat>}
-          </BandStats>
+          <p className="mt-4 text-ui text-foreground tabular-nums">{facts.join(", ")}</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {start && (
               <Button asChild size="lg">
@@ -61,14 +61,16 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
             <h2 id="how" className="text-heading text-foreground">
               {t.how.title}
             </h2>
-            <ol className="mt-4 grid gap-3 sm:grid-cols-3">
+            <ol className="mt-4 divide-y divide-border border-y border-border">
               {t.how.steps.map((step, index) => (
-                <li key={step.title} className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-card">
-                  <span className="grid size-8 place-items-center rounded-lg bg-primary-light text-ui font-semibold text-primary tabular-nums" aria-hidden="true">
+                <li key={step.title} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 py-4">
+                  <span className="text-item text-muted-foreground tabular-nums" aria-hidden="true">
                     {index + 1}
                   </span>
-                  <h3 className="mt-3 text-item text-foreground">{step.title}</h3>
-                  <p className="mt-1 text-ui text-pretty text-muted-foreground">{step.body}</p>
+                  <div className="min-w-0">
+                    <h3 className="text-item text-foreground">{step.title}</h3>
+                    <p className="mt-1 text-ui text-pretty text-muted-foreground">{step.body}</p>
+                  </div>
                 </li>
               ))}
             </ol>
@@ -100,7 +102,7 @@ function ChapterRow({ chapter, href, t }: { chapter: ChapterInfo; href: string; 
           </span>
         </span>
         <span className="flex h-6 items-center text-muted-foreground">
-          {chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? <ChevronRight className="size-4" aria-hidden="true" /> : <LockKeyhole className="size-4" role="img" aria-label={t.locked} />}
+          {chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? null : <LockKeyhole className="size-4" role="img" aria-label={t.locked} />}
         </span>
       </Link>
     </li>

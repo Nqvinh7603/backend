@@ -69,9 +69,8 @@ export function ContributionForm({ locale, topics, levels }: { locale: Locale; t
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-6">
       {program && (
-        <p className={cn("px-3 py-2.5 text-ui", isFull ? "bg-warning-bg text-foreground" : "bg-muted text-muted-foreground")}>
-          {isFull ? text.pendingFull(program.maxPending) : text.pendingCount(program.pending, program.maxPending)}
-          {" · "}
+        <p className={cn("flex flex-wrap gap-x-3 gap-y-1 px-3 py-2.5 text-ui", isFull ? "bg-warning-bg text-foreground" : "bg-muted text-muted-foreground")}>
+          <span>{isFull ? text.pendingFull(program.maxPending) : text.pendingCount(program.pending, program.maxPending)}</span>
           <Link href={localePath(locale, CONTRIBUTE_PATH)} className="font-medium text-primary underline-offset-4 hover:underline">
             {text.checklistShort}
           </Link>

@@ -152,9 +152,9 @@ export function BoardsHome({ locale }: { locale: Locale }) {
             <summary className="cursor-pointer text-label text-muted-foreground">
               {t.closed} ({closed.length})
             </summary>
-            <ul className="mt-3 grid gap-2">
+            <ul className="mt-3 divide-y divide-border border-y border-border">
               {closed.map((board) => (
-                <li key={board.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
+                <li key={board.id} className="flex flex-wrap items-center gap-3 py-3">
                   <span className="size-6 shrink-0 rounded-[6px]" style={tileStyle(board.color)} aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate text-ui font-semibold">{board.title}</span>
                   <Button type="button" variant="secondary" size="sm" onClick={() => update(board, { archived: false })}>
@@ -245,10 +245,10 @@ function DuePill({ tone, icon, children }: { tone: DueTone; icon?: React.ReactNo
   return (
     <span
       className={cn(
-        "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-tag tabular-nums",
-        tone === "overdue" && "bg-destructive/12 text-destructive",
-        tone === "soon" && "bg-warning-bg text-warning",
-        tone === "later" && "bg-secondary text-foreground",
+        "inline-flex h-6 shrink-0 items-center gap-1 tabular-nums",
+        tone === "overdue" && "font-medium text-destructive",
+        tone === "soon" && "font-medium text-warning",
+        tone === "later" && "text-muted-foreground",
       )}
     >
       {icon}

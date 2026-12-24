@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -51,7 +50,6 @@ export default async function SharedQuickResultPage({ params }: PageProps<"/[lan
         <Button asChild size="lg" className="mt-5 max-sm:w-full">
           <Link href={quickTestPath(lang)}>
             {t.sharedCta}
-            <ArrowRight />
           </Link>
         </Button>
         <p className="mt-2 text-meta text-muted-foreground">{t.sharedNote}</p>

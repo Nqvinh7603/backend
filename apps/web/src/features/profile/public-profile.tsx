@@ -1,4 +1,4 @@
-import { Flame, Languages, MessagesSquare, Route, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import Link from "next/link";
 import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { MemberFallback } from "@/features/avatar/member-fallback";
@@ -10,16 +10,17 @@ import type { profileSummary } from "./summary";
 import type { PublicProfile } from "./types";
 import { VerifiedLevelBadge } from "./verified-level-badge";
 
-// Trang /u/<tên>: danh tính, bốn số chính, dải 14 ngày, tiến độ theo chặng. Bốn số nằm chung một thẻ.
+// Trang /u/<tên>: danh tính, các số chính (mỗi số một dòng chữ thường, ngăn bằng đường kẻ mảnh), dải 14 ngày, tiến độ theo chặng.
 export function PublicProfileView({ locale, profile, summary }: { locale: Locale; profile: PublicProfile; summary: ReturnType<typeof profileSummary> }) {
   const text = profileStrings(locale).profile;
   const { stats } = profile;
   const name = profile.name ?? profile.username;
-  const tiles = [
-    { icon: Flame, label: text.streak, value: text.days(stats.streak), note: text.longest(stats.longestStreak) },
-    { icon: MessagesSquare, label: text.questions, value: `${summary.questionsLearned}`, note: `/ ${summary.questionTotal}` },
-    { icon: Route, label: text.stages, value: `${summary.stagesDone}`, note: `/ ${summary.stageTotal}` },
-    { icon: Languages, label: text.vocab, value: `${stats.vocabLearned}`, note: `${text.posts}: ${summary.postsRead} / ${summary.postTotal}` },
+  const facts = [
+    { label: text.streak, value: text.days(stats.streak), note: text.longest(stats.longestStreak) },
+    { label: text.questions, value: `${summary.questionsLearned}`, note: `/ ${summary.questionTotal}` },
+    { label: text.stages, value: `${summary.stagesDone}`, note: `/ ${summary.stageTotal}` },
+    { label: text.posts, value: `${summary.postsRead}`, note: `/ ${summary.postTotal}` },
+    { label: text.vocab, value: `${stats.vocabLearned}`, note: "" },
   ];
 
   return (
@@ -39,15 +40,13 @@ export function PublicProfileView({ locale, profile, summary }: { locale: Locale
         </div>
       </header>
 
-      <dl className="grid grid-cols-2 gap-px overflow-clip rounded-2xl border border-border bg-border lg:grid-cols-4">
-        {tiles.map(({ icon: Icon, label, value, note }) => (
-          <div key={label} className="flex flex-col gap-1 bg-card p-4 sm:p-5">
-            <dt className="flex items-center gap-2 text-caption text-muted-foreground">
-              <Icon className="size-3.5" aria-hidden="true" />
-              {label}
-            </dt>
-            <dd className="text-stat text-primary tabular-nums">{value}</dd>
-            <dd className="text-meta text-muted-foreground tabular-nums">{note}</dd>
+      <dl className="divide-y divide-border border-y border-border">
+        {facts.map(({ label, value, note }) => (
+          <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2.5 text-ui">
+            <dt className="text-foreground">{label}</dt>
+            <dd className="text-muted-foreground tabular-nums">
+              <span className="font-semibold text-foreground">{value}</span> {note}
+            </dd>
           </div>
         ))}
       </dl>

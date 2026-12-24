@@ -127,7 +127,8 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
   return (
     <Frame t={t} locale={locale}>
       <header className="mt-4 max-w-[60rem]">
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
+        <h1 className="text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{pick(lab.title, locale)}</h1>
+        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
           <span className="tabular-nums">AWS lab {lab.order}</span>
           <LevelMeter level={lab.level} label={t.level[lab.level]} />
           <span>{t.minutes(lab.minutes)}</span>
@@ -140,7 +141,6 @@ function LabView({ lab, t, locale, onPassed }: { lab: AwsLabDetail; t: AwsString
             </span>
           )}
         </p>
-        <h1 className="mt-2 text-title-sm text-balance text-foreground wrap-anywhere sm:text-title">{pick(lab.title, locale)}</h1>
         <p className="mt-2 max-w-prose text-lead text-muted-foreground">{pick(lab.summary, locale)}</p>
       </header>
 
@@ -333,7 +333,7 @@ function Graded({ lab, result, t, locale }: { lab: AwsLabDetail; result: AwsResu
       <details className="group mt-4">
         <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 text-ui font-medium text-foreground">
           <ChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
-          {t.output} <span className="font-normal text-muted-foreground">· {t.exit(result.scriptExit)}</span>
+          {t.output} <span className="ml-1.5 font-normal text-muted-foreground">{t.exit(result.scriptExit)}</span>
         </summary>
         <pre className="mt-2 max-h-96 overflow-auto border border-border bg-background p-3 font-mono text-meta whitespace-pre-wrap text-foreground wrap-anywhere">{result.output || t.outputEmpty}</pre>
         {result.outputExceeded && <p className="mt-1 text-meta text-muted-foreground">{t.outputCut}</p>}

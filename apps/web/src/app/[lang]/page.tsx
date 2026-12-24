@@ -53,13 +53,13 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
     </div>
     <div className="guest-only">
       <Stage locale={lang} questions={heroQuestions}>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <h1 className="text-hero-sm text-balance text-foreground sm:text-display sm:font-semibold min-[85rem]:text-hero">{text.title}</h1>
+        <p className="stage-lead mt-4 max-w-lg text-lead text-pretty text-muted-foreground max-sm:hidden">{text.heroLead}</p>
+        {/* Số câu nằm dưới tiêu đề (không còn là nhãn nhỏ phía trên). "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh, không chiếm thêm hàng khi trống. */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
           <p className="text-desc text-muted-foreground tabular-nums">{text.eyebrow(questionTotal)}</p>
-          {/* "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh dòng số câu, không chiếm thêm hàng khi trống. */}
           <StudyingNow locale={lang} />
         </div>
-        <h1 className="mt-3 text-hero-sm text-balance text-foreground sm:text-display sm:font-semibold min-[85rem]:text-hero">{text.title}</h1>
-        <p className="stage-lead mt-4 max-w-lg text-lead text-pretty text-muted-foreground max-sm:hidden">{text.heroLead}</p>
         <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
       </Stage>
     <PageBody className="max-w-[88rem]">

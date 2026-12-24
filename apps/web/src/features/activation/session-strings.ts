@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n";
 const strings = {
   vi: {
     meta: "Buổi học đầu tiên",
-    kicker: "Buổi học đầu tiên · 3 phút",
+    kicker: "Buổi học đầu tiên, khoảng 3 phút",
     title: "Học 3 câu phỏng vấn, làm 1 câu trắc nghiệm",
     lead: "Đọc câu hỏi, tự nghĩ câu trả lời rồi lật thẻ chốt. Tiến độ lưu vào tài khoản, mai các câu này quay lại để ôn.",
     skip: "Bỏ qua, để sau",
@@ -19,7 +19,6 @@ const strings = {
     remembered: "Nhớ rồi",
     forgot: "Chưa chắc",
     gradeHint: "Chưa chắc thì mai câu này quay lại sớm hơn.",
-    quizLabel: "Trắc nghiệm",
     quizHint: "Một câu từ những gì vừa đọc.",
     correct: "Đúng rồi.",
     wrong: "Chưa đúng.",
@@ -34,7 +33,7 @@ const strings = {
   },
   en: {
     meta: "Your first session",
-    kicker: "Your first session · 3 minutes",
+    kicker: "Your first session, about 3 minutes",
     title: "Learn 3 interview questions, take 1 quiz",
     lead: "Read the question, answer it in your head, then flip the key card. Progress is saved to your account and these questions come back tomorrow.",
     skip: "Skip for now",
@@ -49,7 +48,6 @@ const strings = {
     remembered: "Got it",
     forgot: "Not sure",
     gradeHint: "Not sure means it comes back sooner.",
-    quizLabel: "Quiz",
     quizHint: "One question from what you just read.",
     correct: "Correct.",
     wrong: "Not quite.",

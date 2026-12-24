@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CircleCheck, Flag, RotateCcw } from "lucide-react";
+import { CircleCheck, Flag, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -87,8 +87,7 @@ export function ResultView({ lab, result, t, locale, onRetry, isStarting }: { la
             <ul className="mt-2 divide-y divide-border border-y border-border">
               {result.related.map((q) => (
                 <li key={q.ref}>
-                  <Link href={localePath(locale, `/interview/${q.ref}/`)} className="group flex min-h-11 items-start gap-2 py-2.5 text-desc font-medium text-foreground hover:text-primary focus-visible:outline-2 focus-visible:outline-ring">
-                    <ArrowRight className="mt-1 size-3.5 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
+                  <Link href={localePath(locale, `/interview/${q.ref}/`)} className="flex min-h-11 items-center py-2.5 text-desc font-medium text-foreground transition-colors hover:bg-item-hover hover:text-primary focus-visible:outline-2 focus-visible:outline-ring sm:px-2">
                     {q.title[locale]}
                   </Link>
                 </li>

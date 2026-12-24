@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Cloud, CodeXml, GitPullRequest, LockKeyhole, Siren, Wallet, type LucideIcon } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -98,7 +98,7 @@ export function useHubModel(locale: Locale, data: HubData, access: ExerciseTabAc
       inputs.push({
         key: "review-pr",
         failed: reviews.failed,
-        items: reviews.items && byOrder(reviews.items).map((item) => ({ slug: item.slug, title: item.title[locale], access: "free", track: "review-pr", href: localePath(locale, `/review-pr/${item.slug}/`), status: reviewStatus(item), difficulty: REVIEW_DIFFICULTY[item.level], minutes: item.minutes, preview: { file: `PR · ${item.files} files`, lines: [item.title[locale]], code: false } }) satisfies HubItem),
+        items: reviews.items && byOrder(reviews.items).map((item) => ({ slug: item.slug, title: item.title[locale], access: "free", track: "review-pr", href: localePath(locale, `/review-pr/${item.slug}/`), status: reviewStatus(item), difficulty: REVIEW_DIFFICULTY[item.level], minutes: item.minutes, preview: { file: `PR, ${item.files} files`, lines: [item.title[locale]], code: false } }) satisfies HubItem),
       });
     if (access.incidentLabs)
       inputs.push({
@@ -126,9 +126,9 @@ export function useHubModel(locale: Locale, data: HubData, access: ExerciseTabAc
 
 export type HubModel = ReturnType<typeof useHubModel>;
 
-// ——— Dải đầu trang: tên trang, 3 con số, bài tiếp theo, xem trước code ———
-// Đầu trang (.hub-band, globals.css) ôm tên trang, câu dẫn, 3 con số thật (số bài, số bài đã xong hay lời mời
-// đăng nhập, số loại bài), khối bài tiếp theo và cửa sổ code của bài đó. Mọi ô đổi sau /api/me giữ sẵn cỡ: chỉ chữ trong ô đổi.
+// ——— Dải đầu trang: tên trang, một dòng số liệu, bài tiếp theo, xem trước code ———
+// Đầu trang (.hub-band, globals.css) ôm tên trang, câu dẫn, một dòng chữ thường (số bài, số loại bài, số bài đã xong hay lời
+// mời đăng nhập), khối bài tiếp theo và cửa sổ code của bài đó. Mọi ô đổi sau /api/me giữ sẵn cỡ: chỉ chữ trong ô đổi.
 
 export function HubHero({ locale, model, title, lead }: { locale: Locale; model: HubModel; title: string; lead: string }) {
   const t = hubStrings(locale);
@@ -137,7 +137,7 @@ export function HubHero({ locale, model, title, lead }: { locale: Locale; model:
   const next = isReady ? heroNext(cards) : null;
   const total = isReady && viewer !== "guest" ? overall(cards) : null;
   const card = next ? cards.find((item) => item.next === next) : undefined;
-  const label = !isReady ? "" : !next ? t.hero.allDone : next.status === "attempted" ? t.hero.started : viewer === "guest" || (total && total.done === 0) ? t.hero.first : t.hero.label;
+  const label = !isReady || !next ? "" : next.status === "attempted" ? t.hero.started : viewer === "guest" || (total && total.done === 0) ? t.hero.first : t.hero.label;
   const action = card?.action === "continue" ? t.action.continue : t.action.start;
   const exercises = isReady ? cards.reduce((sum, item) => sum + (item.total ?? 0), 0) : null;
   return (
@@ -148,50 +148,50 @@ export function HubHero({ locale, model, title, lead }: { locale: Locale; model:
             {title}
           </h1>
           <p className="mt-2 max-w-prose text-lead text-muted-foreground">{lead}</p>
-          <dl className="mt-5 grid max-w-[30rem] grid-cols-3 gap-3">
-            <Stat label={t.hero.stats.exercises}>{exercises === null ? <Pulse className="h-6 w-12" /> : exercises}</Stat>
-            {viewer === "guest" ? (
-              <Stat label={t.hero.stats.done} isLabelHidden>
-                <Link href={`${localePath(locale, "/login/")}?next=${encodeURIComponent(localePath(locale, "/project/"))}`} prefetch={false} className="line-clamp-2 text-meta font-semibold text-foreground underline underline-offset-4 decoration-border-strong hover:decoration-foreground">
-                  {t.hero.guestSave}
-                </Link>
-              </Stat>
+          {/* Hẹp: hai dòng cố định; đủ rộng: một dòng. Cao cố định ở cả hai để số về sau không đẩy gì. */}
+          <p className="mt-4 flex h-11 flex-col text-desc text-foreground tabular-nums @min-[40rem]:@max-[52rem]:h-5.5 @min-[40rem]:@max-[52rem]:flex-row @min-[40rem]:@max-[52rem]:gap-x-3 @min-[72rem]:h-5.5 @min-[72rem]:flex-row @min-[72rem]:gap-x-3">
+            {exercises === null ? (
+              <Pulse className="mt-1 h-3.5 w-40 self-start" />
             ) : (
-              <Stat label={t.hero.stats.done} ariaLabel={total ? t.hero.overall(total.done, total.total) : undefined}>
-                {total ? (
-                  <>
-                    {total.done}
-                    <span className="text-desc font-normal text-muted-foreground">/{total.total}</span>
-                  </>
+              <>
+                <span className="truncate">{t.hero.summary(exercises, cards.length)}</span>
+                {viewer === "guest" ? (
+                  <Link href={`${localePath(locale, "/login/")}?next=${encodeURIComponent(localePath(locale, "/project/"))}`} prefetch={false} className="truncate font-semibold underline underline-offset-4 decoration-border-strong hover:decoration-foreground">
+                    {t.hero.guestSave}
+                  </Link>
                 ) : (
-                  <Pulse className="h-6 w-12" />
+                  total && <span className="truncate">{t.hero.overall(total.done, total.total)}</span>
                 )}
-              </Stat>
+              </>
             )}
-            <Stat label={t.hero.stats.kinds}>{cards.length}</Stat>
-          </dl>
+          </p>
           <div className="mt-5">
-            <p className="flex h-6 items-center gap-3 text-meta whitespace-nowrap text-muted-foreground">
-              {isReady ? (
-                <span className="truncate">
-                  {label}
-                  {next && <span> · {t.tracks[next.track]}</span>}
-                </span>
+            {/* Tên bài (tối đa hai dòng) rồi một dòng chữ thường ngay dưới; khung cao cố định bằng hai dòng tên + dòng phụ. */}
+            <div className="min-h-[5.25rem]">
+              {/* Hết bài: tên một dòng + lời dẫn hai dòng vẫn nằm trong khung 5.25rem, để đổi loại bài không đẩy hàng tab (exercise-tabs.e2e). */}
+              <h2 id="hub-next-title" className={cn("text-subhead text-balance text-foreground wrap-anywhere", isReady && !next ? "line-clamp-1" : "line-clamp-2")}>
+                {isReady ? (next ? next.title : t.hero.allDone) : <Pulse className="h-6 w-4/5" />}
+              </h2>
+              {!isReady ? (
+                <p className="mt-1 flex h-6 items-center">
+                  <Pulse className="h-4 w-32" />
+                </p>
+              ) : next ? (
+                <p className="mt-1 flex h-6 items-center gap-3 text-meta whitespace-nowrap text-muted-foreground">
+                  <span className="truncate">{label}</span>
+                  <span>{t.tracks[next.track]}</span>
+                  {next.difficulty && <DifficultyChip difficulty={next.difficulty} label={practiceStrings(locale).difficulty[next.difficulty]} />}
+                  {next.minutes ? <span className="tabular-nums">{t.minutes(next.minutes)}</span> : null}
+                </p>
               ) : (
-                <Pulse className="h-4 w-32" />
+                <p className="mt-1 line-clamp-2 text-meta text-muted-foreground">{t.hero.allDoneLead}</p>
               )}
-              {next?.difficulty && <DifficultyChip difficulty={next.difficulty} label={practiceStrings(locale).difficulty[next.difficulty]} />}
-              {next?.minutes ? <span className="tabular-nums">{t.minutes(next.minutes)}</span> : null}
-            </p>
-            <h2 id="hub-next-title" className="mt-1 line-clamp-2 min-h-14 text-subhead text-balance text-foreground wrap-anywhere">
-              {isReady ? (next ? next.title : t.hero.allDoneLead) : <Pulse className="h-6 w-4/5" />}
-            </h2>
+            </div>
             <div className="mt-3 flex min-h-10 flex-wrap items-center gap-x-5 gap-y-3">
               {next ? (
                 <Button asChild className="press">
                   <Link href={next.href} prefetch={false}>
                     {action}
-                    <ArrowRight data-icon="inline-end" aria-hidden="true" />
                   </Link>
                 </Button>
               ) : (
@@ -201,7 +201,7 @@ export function HubHero({ locale, model, title, lead }: { locale: Locale; model:
                 <Link href={localePath(locale, PRO_REF_PATH)} className="inline-flex min-h-6 items-center gap-1.5 text-ui font-semibold text-(--pro-ink) underline-offset-4 hover:underline">
                   <LockKeyhole className="size-4" aria-hidden="true" />
                   {t.hero.unlock}
-                  <span className="font-normal text-muted-foreground">· {t.hero.locked(locked)}</span>
+                  <span className="ml-1.5 font-normal text-muted-foreground">{t.hero.locked(locked)}</span>
                 </Link>
               )}
             </div>
@@ -210,17 +210,6 @@ export function HubHero({ locale, model, title, lead }: { locale: Locale; model:
         <CodePane label={t.hero.preview} preview={next?.preview} isLoading={!isReady} />
       </div>
     </section>
-  );
-}
-
-function Stat({ label, isLabelHidden, ariaLabel, children }: { label: string; isLabelHidden?: boolean; ariaLabel?: string; children: ReactNode }) {
-  return (
-    <div className="flex h-13 min-w-0 flex-col justify-center">
-      <dt className={cn("order-last truncate text-meta text-muted-foreground", isLabelHidden && "sr-only")}>{label}</dt>
-      <dd className="text-stat text-foreground tabular-nums" aria-label={ariaLabel}>
-        {children}
-      </dd>
-    </div>
   );
 }
 
@@ -240,7 +229,9 @@ function Tinted({ line, words }: { line: string; words: RegExp }) {
   );
 }
 
-const PANE_LINES = 12;
+// 11 dòng: vừa khung cao cố định (15.25rem) và vừa chiều cao cột chữ bên trái ở màn rộng. Từ 52rem khung code không tự quyết
+// chiều cao (basis-0): nó giãn theo cột chữ, nên code về sau không làm đầu trang cao thêm và đẩy hàng tab (exercise-tabs.e2e).
+const PANE_LINES = 11;
 
 // Cửa sổ code trong đầu trang: thẻ trắng bo góc, thanh tab có tên tệp, số dòng, code mẫu thật của bài (hay vài dòng chữ của bài không phải code).
 function CodePane({ label, preview, isLoading }: { label: string; preview?: HubPreview; isLoading: boolean }) {
@@ -253,7 +244,7 @@ function CodePane({ label, preview, isLoading }: { label: string; preview?: HubP
         </span>
         <span className="flex shrink-0 items-center">{label}</span>
       </figcaption>
-      <div className="h-36 overflow-hidden px-4 py-3 font-mono text-meta @min-[40rem]:h-[15.25rem] @min-[52rem]:h-auto @min-[52rem]:min-h-52 @min-[52rem]:flex-1" aria-hidden={isLoading || undefined}>
+      <div className="h-36 overflow-hidden px-4 py-3 font-mono text-meta @min-[40rem]:h-[15.25rem] @min-[52rem]:h-auto @min-[52rem]:min-h-52 @min-[52rem]:flex-1 @min-[52rem]:basis-0" aria-hidden={isLoading || undefined}>
         {isLoading || !preview ? (
           <div className="grid gap-2 pt-1">{[72, 48, 60, 36, 54].map((w) => <Pulse key={w} className="h-3" style={{ width: `${w}%` }} />)}</div>
         ) : preview.code ? (
@@ -283,15 +274,14 @@ function CodePane({ label, preview, isLoading }: { label: string; preview?: HubP
 
 // ——— Thẻ loại bài (hàng tab) ———
 // 14/12/2026 (prod, 1288×816): lưới thẻ 2×3 cao ~900px đẩy danh sách xuống dưới màn hình, bấm thẻ mà không thấy gì đổi. Giờ
-// là một hàng thẻ gọn (~100px): icon, tên, số bài, khoá Pro, vạch tiến độ; thẻ đang chọn nền ngả màu loại + viền dày màu loại.
+// là một hàng thẻ gọn (~84px): tên, số bài, khoá Pro, vạch tiến độ; thẻ đang chọn nền ngả màu loại + viền dày màu loại.
 // Hẹp hơn 48rem: hàng cuộn ngang (snap), không xuống dòng. Phần giàu (mẩu "vật liệu", câu dẫn, nút làm tiếp) nằm ở KindPanel
 // ngay trên danh sách của loại đang chọn.
 
 const TAB_OF: Record<KindKey, ExerciseTab> = { code: "code", "review-pr": "review-pr", "incident-labs": "incident-labs", "aws-labs": "aws-labs", project: "project" };
 
-// Mỗi loại bài một màu nhấn (token --kind-*, globals.css) và một icon; thẻ đặt --kind, mọi chỗ màu của thẻ đọc từ đó.
+// Mỗi loại bài một màu nhấn (token --kind-*, globals.css); thẻ đặt --kind, mọi chỗ màu của thẻ đọc từ đó.
 const KIND_COLOR: Record<KindKey, string> = { code: "var(--kind-code)", "review-pr": "var(--kind-review)", "incident-labs": "var(--kind-incident)", "aws-labs": "var(--kind-aws)", project: "var(--kind-project)" };
-const KIND_ICON: Record<KindKey, LucideIcon> = { code: CodeXml, "review-pr": GitPullRequest, "incident-labs": Siren, "aws-labs": Cloud, project: Wallet };
 const kindStyle = (key: KindKey) => ({ "--kind": KIND_COLOR[key] }) as CSSProperties;
 
 export function KindCards({ locale, model, tab, onPick }: { locale: Locale; model: HubModel; tab: ExerciseTab | null; onPick?: (tab: ExerciseTab) => void }) {
@@ -317,7 +307,6 @@ export function KindCards({ locale, model, tab, onPick }: { locale: Locale; mode
 export function KindCardView({ locale, card, href, isActive, onPick }: { locale: Locale; card: KindCard; href: string; isActive: boolean; onPick?: () => void }) {
   const t = hubStrings(locale);
   const kind = t.kinds[card.key];
-  const Icon = KIND_ICON[card.key];
   const isDone = card.total !== null && card.total > 0 && card.done === card.total;
   return (
     <li
@@ -330,25 +319,20 @@ export function KindCardView({ locale, card, href, isActive, onPick }: { locale:
       )}
     >
       <div className="flex flex-1 flex-col gap-2 p-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg text-(--kind)", isActive ? "bg-card" : "bg-[color-mix(in_srgb,var(--kind)_12%,transparent)]")} aria-hidden="true">
-            <Icon className="size-4" strokeWidth={1.75} />
-          </span>
-          <h3 className="min-w-0 truncate text-ui font-semibold text-foreground" title={kind.lead}>
-            <Link href={href} scroll={href.startsWith("#") ? undefined : false} onClick={onPick} aria-current={isActive ? "page" : undefined} className="outline-none after:absolute after:inset-0 after:rounded-2xl hover:text-(--kind) focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-ring">
-              {kind.title}
-            </Link>
-          </h3>
-        </div>
+        <h3 className="min-w-0 truncate text-ui font-semibold text-foreground" title={kind.lead}>
+          <Link href={href} scroll={href.startsWith("#") ? undefined : false} onClick={onPick} aria-current={isActive ? "page" : undefined} className="outline-none after:absolute after:inset-0 after:rounded-2xl hover:text-(--kind) focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-ring">
+            {kind.title}
+          </Link>
+        </h3>
         <p className="flex h-5 items-center justify-between gap-2 text-meta text-muted-foreground">
           {card.total === null ? (
             <Pulse className="h-3.5 w-20" />
           ) : card.failed ? (
             <span className="truncate">{t.loadError}</span>
           ) : (
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className="flex min-w-0 items-center gap-2.5">
               <span className="shrink-0 tabular-nums">{t.count(card.total)}</span>
-              {card.tier?.kind === "free" && <span className="truncate text-success">· {t.tier.free}</span>}
+              {card.tier?.kind === "free" && <span className="truncate text-success">{t.tier.free}</span>}
               {card.tier && card.tier.kind !== "free" && <ProChip label={t.tier.pro} />}
             </span>
           )}
@@ -372,16 +356,12 @@ export function KindCardView({ locale, card, href, isActive, onPick }: { locale:
 export function KindPanel({ locale, card, viewer, phases }: { locale: Locale; card: KindCard; viewer: Viewer | null; phases: HubModel["phases"] }) {
   const t = hubStrings(locale);
   const kind = t.kinds[card.key];
-  const Icon = KIND_ICON[card.key];
   const isDone = card.total !== null && card.total > 0 && card.done === card.total;
   const actionHref = card.action === "unlock" ? localePath(locale, PRO_REF_PATH) : (card.next?.href ?? "#");
   return (
     <div data-kind-panel={card.key} style={kindStyle(card.key)} className="grid overflow-clip rounded-2xl border border-border bg-card shadow-card @min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
       <div className="flex min-w-0 flex-col p-5">
-        <p className="flex items-center gap-2 text-item text-foreground">
-          <Icon className="size-[18px] shrink-0 text-(--kind)" strokeWidth={1.75} aria-hidden="true" />
-          {kind.title}
-        </p>
+        <p className="text-item text-foreground">{kind.title}</p>
         <p className="mt-1 line-clamp-2 text-desc text-muted-foreground">{kind.lead}</p>
         <p className="mt-3 flex h-5 items-center justify-between gap-3 text-meta text-muted-foreground">
           {card.total === null ? (
@@ -389,7 +369,7 @@ export function KindPanel({ locale, card, viewer, phases }: { locale: Locale; ca
           ) : card.failed ? (
             <span>{t.loadError}</span>
           ) : (
-            <span className="flex min-w-0 items-center gap-2 truncate">
+            <span className="flex min-w-0 items-center gap-3 truncate">
               <span className="tabular-nums">{t.count(card.total)}</span>
               {card.tier && <TierMark tier={card.tier} t={t} />}
             </span>
@@ -410,7 +390,6 @@ export function KindPanel({ locale, card, viewer, phases }: { locale: Locale; ca
               <Link href={actionHref} prefetch={false} aria-label={`${t.action[card.action]}: ${card.next?.title ?? kind.title}`}>
                 {card.action === "unlock" && <LockKeyhole aria-hidden="true" />}
                 {t.action[card.action]}
-                {card.action !== "unlock" && <ArrowRight data-icon="inline-end" aria-hidden="true" />}
               </Link>
             </Button>
           )}
@@ -421,10 +400,10 @@ export function KindPanel({ locale, card, viewer, phases }: { locale: Locale; ca
   );
 }
 
-// Nhãn khoá Pro: chip hổ phách (--pro-ink trên nền ngả 12% của nó), cùng kiểu ở thẻ và dải mời.
+// Nhãn khoá Pro: ổ khoá + chữ màu hổ phách (--pro-ink), không nền, cùng kiểu ở thẻ và đầu danh sách.
 function ProChip({ label }: { label: string }) {
   return (
-    <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--pro-ink)_12%,transparent)] px-1.5 font-medium text-(--pro-ink)">
+    <span className="inline-flex h-5 shrink-0 items-center gap-1 font-medium text-(--pro-ink)">
       <LockKeyhole className="size-3" aria-hidden="true" />
       {label}
     </span>
@@ -432,11 +411,11 @@ function ProChip({ label }: { label: string }) {
 }
 
 function TierMark({ tier, t }: { tier: NonNullable<KindCard["tier"]>; t: HubStrings }) {
-  if (tier.kind === "free") return <span className="text-success">· {t.tier.free}</span>;
+  if (tier.kind === "free") return <span className="text-success">{t.tier.free}</span>;
   if (tier.kind === "pro") return <ProChip label={t.tier.pro} />;
   return (
     <>
-      <span className="truncate">· {t.tier.mixed(tier.free)}</span>
+      <span className="truncate">{t.tier.mixed(tier.free)}</span>
       <ProChip label={t.tier.pro} />
     </>
   );
@@ -541,9 +520,7 @@ export function ProStrip({ locale, model }: { locale: Locale; model: HubModel })
   const price = entry ? t.strip.price(formatThousands(entry.priceVnd), entry.days) : null;
   return (
     <Link href={localePath(locale, PRO_REF_PATH)} prefetch={false} className={cn(box, "group flex items-center gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--pro-ink)_35%,var(--border))] bg-[color-mix(in_srgb,var(--pro-ink)_8%,var(--card))] px-4 transition-colors hover:bg-[color-mix(in_srgb,var(--pro-ink)_13%,var(--card))]")}>
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-(--pro-ink) text-card" aria-hidden="true">
-        <LockKeyhole className="size-3.5" />
-      </span>
+      <LockKeyhole className="size-4 shrink-0 text-(--pro-ink)" aria-hidden="true" />
       <span className="line-clamp-2 min-w-0 flex-1 text-desc text-foreground">
         {t.strip.offer(list)}
         {price && (
@@ -552,11 +529,7 @@ export function ProStrip({ locale, model }: { locale: Locale; model: HubModel })
           </>
         )}
       </span>
-      <span className="hidden shrink-0 items-center gap-1 text-ui font-semibold text-(--pro-ink) @min-[48rem]:inline-flex">
-        {t.strip.cta}
-        <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
-      </span>
-      <ArrowRight className="size-4 shrink-0 text-(--pro-ink) @min-[48rem]:hidden" aria-hidden="true" />
+      <span className="hidden shrink-0 text-ui font-semibold text-(--pro-ink) underline-offset-4 group-hover:underline @min-[48rem]:inline">{t.strip.cta}</span>
     </Link>
   );
 }

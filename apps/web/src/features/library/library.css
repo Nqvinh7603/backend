@@ -20,9 +20,8 @@
 .pt-lead .pt-art { width: 150px; }
 .pt-read { align-self: flex-start; margin-top: 16px; }
 
-.lb-count { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; margin-top: 16px; font-variant-numeric: tabular-nums; }
-.lb-count strong { font-size: 32px; font-weight: 600; line-height: 40px; letter-spacing: -0.03em; }
-.lb-count span { font-size: 16px; line-height: 24px; color: var(--muted-foreground); }
+/* Một dòng chữ thường: "329 bài viết, 40 chủ đề, 100 giờ đọc". */
+.lb-count { margin-top: 16px; font-size: 16px; line-height: 24px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
 .lb-search { max-width: 34rem; margin-top: 12px; }
 .lb-search input { height: 52px; border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--elevation-card); font-size: 16px; }
 
@@ -66,8 +65,6 @@
   .pt-lead .pt-desc { grid-area: 3 / 1; }
   .pt-lead .pt-meta { grid-area: 4 / 1; align-self: end; padding-top: 16px; justify-content: flex-start; gap: 20px; }
   .pt-lead .pt-read { grid-area: 5 / 1; justify-self: start; }
-  .lb-count { margin-top: 24px; }
-  .lb-count strong { font-size: 44px; line-height: 52px; }
 }
 @container (min-width: 1120px) {
   .lb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, GalleryHorizontal, Layers, ListChecks } from "lucide-react";
+import { GalleryHorizontal, Layers, ListChecks } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BandPulse } from "@/components/hub-band";
@@ -83,7 +83,6 @@ export function HubNext({ locale, total, first }: NextProps) {
         {pick ? (
           <Link href={pick.href} prefetch={false} className="ps-action press">
             {pick.action}
-            <ArrowRight className="size-5" aria-hidden="true" />
           </Link>
         ) : (
           <BandPulse className="h-12 w-40" />

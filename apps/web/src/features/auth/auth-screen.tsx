@@ -11,7 +11,7 @@ import { authStrings } from "./strings";
 const STACK: TechArtId[] = ["java", "spring", "database", "memory", "distributed", "devops", "kubernetes", "cloud"];
 
 // Khung chung của màn xác thực: form một cột giữa vùng phải; từ lg có thêm một dải thương hiệu tĩnh bên trái
-// (logo, tên site, một câu giá trị, ba lợi ích, tám logo công nghệ). Không sơ đồ, không số liệu, không chuyển động.
+// (logo, tên site, một câu giá trị, ba lợi ích, tám logo công nghệ đứng trần). Không sơ đồ, không số liệu, không chuyển động.
 // Dưới lg chỉ còn form, logo nằm trên tiêu đề.
 export function AuthScreen({ locale, title, lead, children, footer, note }: { locale: Locale; title?: string; lead?: string; children: ReactNode; footer?: ReactNode; note?: ReactNode }) {
   const text = authStrings(locale);
@@ -32,10 +32,10 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
               </li>
             ))}
           </ul>
-          <ul aria-hidden="true" className="mt-12 grid max-w-[22rem] grid-cols-4 gap-3">
+          <ul aria-hidden="true" className="mt-12 flex flex-wrap gap-4">
             {STACK.map((art) => (
-              <li key={art} style={techStyle(art)} className="flex aspect-square items-center justify-center rounded-2xl border border-[color-mix(in_srgb,var(--tech)_22%,#fff)] bg-[color-mix(in_srgb,var(--tech)_8%,#fff)] dark:border-transparent dark:bg-[#f1f4f9]">
-                <TechMark art={art} className="size-9" />
+              <li key={art} style={techStyle(art)} className="flex size-10 items-center justify-center dark:rounded-lg dark:bg-[#f1f4f9]">
+                <TechMark art={art} className="size-8" />
               </li>
             ))}
           </ul>

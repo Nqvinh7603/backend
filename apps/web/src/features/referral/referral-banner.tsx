@@ -23,7 +23,7 @@ export function ProReferralLine({ locale, className }: { locale: Locale; classNa
   return (
     <p className={className ?? "mt-3 text-ui text-muted-foreground"}>
       <Link href={localePath(locale, INVITE_PATH)} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
-        {referralStrings(locale).proLine} →
+        {referralStrings(locale).proLine}
       </Link>
     </p>
   );

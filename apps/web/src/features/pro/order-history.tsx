@@ -54,13 +54,14 @@ export function OrderHistory({ locale }: { locale: Locale }) {
           <li key={order.code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_auto_8.5rem] sm:px-6">
             <div className="min-w-0">
               <p className="font-mono text-ui font-semibold tracking-wide text-foreground">{order.code}</p>
-              <p className="truncate text-meta text-muted-foreground">
-                {order.planName ?? order.plan} · <span className="tabular-nums">{formatTime(locale, order.confirmedAt ?? order.createdAt)}</span>
+              <p className="flex flex-wrap gap-x-3 text-meta text-muted-foreground">
+                <span className="min-w-0 truncate">{order.planName ?? order.plan}</span>
+                <span className="tabular-nums">{formatTime(locale, order.confirmedAt ?? order.createdAt)}</span>
               </p>
             </div>
             <div className="flex flex-col items-end gap-1">
               <span className="text-ui font-semibold text-foreground tabular-nums">{formatVnd(order.amountVnd)}</span>
-              <span className={cn("inline-flex h-6 items-center px-2 text-meta font-medium whitespace-nowrap", order.status === "CONFIRMED" ? "bg-success-bg text-success" : order.status === "PENDING" || order.status === "PAID_CLAIMED" ? "bg-primary-light text-primary" : "bg-muted text-muted-foreground")}>{t.status[order.status]}</span>
+              <span className="text-meta whitespace-nowrap text-muted-foreground">{t.status[order.status]}</span>
             </div>
             <div className="max-sm:col-span-2 sm:justify-self-end">
               {order.status === "CONFIRMED" ? (

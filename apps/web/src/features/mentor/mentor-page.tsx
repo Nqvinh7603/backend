@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
@@ -52,8 +51,8 @@ export function MentorPage({ locale }: { locale: Locale }) {
             {stages.map((stage) => (
               <li key={stage.weeks} data-nb-book="mentor" className="mt-part rounded-3xl" style={techStyle(stage.art)}>
                 <div className="mt-part-head">
-                  <p>
-                    <span className="mt-part-label">{t.week}</span> <span className="mt-part-weeks">{stage.weeks}</span>
+                  <p className="mt-part-weeks">
+                    {t.week} {stage.weeks}
                   </p>
                   <div className="mt-part-logos">
                     {stage.logos.length > 0 ? (
@@ -79,10 +78,7 @@ export function MentorPage({ locale }: { locale: Locale }) {
                 </p>
                 <Link href={localePath(locale, stage.free.path)} className="mt-part-free rounded-b-3xl">
                   <span className="mt-part-label">{t.free}</span>{" "}
-                  <span className="mt-part-link">
-                    {stage.free.label}
-                    <ArrowRight aria-hidden="true" className="size-4" />
-                  </span>
+                  <span className="mt-part-link">{stage.free.label}</span>
                 </Link>
               </li>
             ))}

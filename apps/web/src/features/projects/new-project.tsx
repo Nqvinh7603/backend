@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -81,13 +81,10 @@ export function NewProject({ locale }: { locale: Locale }) {
   return (
     <div className="grid gap-8">
       <div className="grid gap-2">
-        <nav className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground" aria-label="Breadcrumb">
-          <Link href={localePath(locale, "/me/projects/")} className="inline-flex min-h-6 items-center hover:text-foreground">
-            {t.crumb}
-          </Link>
-          <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate text-foreground">{t.newTitle}</span>
-        </nav>
+        <Link href={localePath(locale, "/me/projects/")} className="inline-flex min-h-6 items-center gap-1.5 justify-self-start text-ui font-semibold text-primary underline-offset-4 hover:underline">
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          {t.crumb}
+        </Link>
         <h1 className="text-title-sm text-foreground sm:text-title">{t.newTitle}</h1>
         <p className="text-lead text-muted-foreground">{t.newLead}</p>
       </div>
@@ -146,7 +143,6 @@ export function NewProject({ locale }: { locale: Locale }) {
             <div className="flex flex-wrap items-center gap-3">
               <Button onClick={create} disabled={!canCreate}>
                 {isCreating ? t.creating : t.create}
-                <ArrowRight />
               </Button>
               <span className="text-meta text-muted-foreground">{t.nextStep}</span>
             </div>

@@ -1,6 +1,5 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
 import Link from "next/link";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -25,7 +24,6 @@ export function TrialNote({ locale, kind, remaining, note, className }: { locale
 export function TrialLine({ locale, text, className }: { locale: Locale; text: string; className?: string }) {
   return (
     <p className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 border-l-2 border-primary bg-primary-light px-3 py-2 text-desc text-foreground", className)} role="status">
-      <Sparkles className="size-4 shrink-0 text-primary" aria-hidden="true" />
       <span className="min-w-0 flex-1">{text}</span>
       <Link href={localePath(locale, CHECKOUT_PATH)} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
         {upsellStrings(locale).upgrade}

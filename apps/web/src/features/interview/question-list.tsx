@@ -20,7 +20,7 @@ export type ListItem = { id: string; slug: string; title: string; level: Questio
 
 const LEVEL_ORDER: QuestionLevel[] = ["junior", "mid", "senior"];
 
-// Danh sách câu của chủ đề trong ngăn kéo trái của trình đọc (focus-reader.tsx): tên chủ đề, "28 câu · 3 đã học" + vạch tiến độ,
+// Danh sách câu của chủ đề trong ngăn kéo trái của trình đọc (focus-reader.tsx): tên chủ đề, "28 câu, 3 đã học" + vạch tiến độ,
 // ô tìm + nút lọc (Chưa học), danh sách chia theo bộ câu (chủ đề con; chủ đề chưa có bộ thì theo cấp) (nhãn 12/600 xám, số câu đẩy phải), dòng 14/20 400 màu chữ menu.
 // Câu chưa học không có dấu; ✓ đã học, ● đang xem; câu pro có ổ khoá. Từ sm mỗi câu một dòng (cắt …, `title` xem đủ),
 // câu đang xem và màn điện thoại xuống được 2 dòng. Mở ra thì câu đang xem nằm giữa vùng cuộn; chọn câu thì gọi onSelect (đóng ngăn kéo).

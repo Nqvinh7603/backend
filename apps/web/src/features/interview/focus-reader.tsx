@@ -21,7 +21,7 @@ type NavLink = { href: string; title: string };
 // danh sách câu cất vào ngăn kéo trái. Khung gồm:
 // - thanh trên dính ngay dưới header app: "← chủ đề" · "Câu N / M" + vạch đã học/tổng · "Danh sách câu" (phím /) · câu trước / sau;
 // - children: đầu câu (meta, H1, hàng nút), đáp án hoặc bảng khoá Pro, bình luận;
-// - thanh dưới dính đáy (an toàn với tai thỏ): "← Câu trước" · "Đánh dấu đã học" (nút chính) · "Câu sau →".
+// - thanh dưới dính đáy (an toàn với tai thỏ): "Câu trước", "Đánh dấu đã học" (nút chính), "Câu sau".
 //   Nằm trong luồng trang (sticky, không fixed) nên không đè chữ cuối trang. Trang khoá (learnId trống) không có nút đã học.
 // Phím: ← / → sang câu trước / sau, / mở danh sách (giành trước phím / của ô tìm toàn site trên trang này).
 // Điện thoại: thanh tab đáy của app ẩn đi khi có trình đọc (globals.css, [data-focus-reader]) để không chồng hai thanh.
@@ -175,15 +175,13 @@ function NavButton({ link, label, rel, children }: { link?: NavLink; label: stri
   );
 }
 
-// Thanh dưới: từ sm là nút chữ ("← Câu trước", "Câu sau →"), điện thoại chỉ icon (nhãn cho trình đọc màn hình).
+// Thanh dưới: từ sm là nút chữ không mũi tên ("Câu trước", "Câu sau"), điện thoại chỉ icon (nhãn cho trình đọc màn hình).
 function BottomLink({ link, label, rel, side }: { link?: NavLink; label: string; rel: "prev" | "next"; side: "prev" | "next" }) {
   const isPrev = side === "prev";
-  const icon = isPrev ? <ArrowLeft /> : <ArrowRight />;
   const content = (
     <>
-      {isPrev && icon}
+      {isPrev ? <ArrowLeft className="sm:hidden" /> : <ArrowRight className="sm:hidden" />}
       <span className="max-sm:sr-only">{label}</span>
-      {!isPrev && icon}
     </>
   );
   const className = cn("max-sm:size-10 max-sm:px-0", isPrev && "sm:-ml-3");

@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Gift, LockKeyhole, QrCode } from "lucide-react";
+import { Check, Gift, QrCode } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -106,11 +106,7 @@ export function ProLockPanel({ locale, variant, proOnly = false, post, proactive
   return (
     <section aria-labelledby={`pro-lock-${variant}`} className="border border-border bg-card">
       <div className="p-5 sm:p-6">
-        <p className="flex items-center gap-2 text-label text-primary">
-          <LockKeyhole className="size-4" aria-hidden="true" />
-          {text.badge}
-        </p>
-        <h2 id={`pro-lock-${variant}`} className="mt-2 text-subhead text-foreground">
+        <h2 id={`pro-lock-${variant}`} className="text-subhead text-foreground">
           {copy.title}
         </h2>
         <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{copy.body}</p>
@@ -119,7 +115,6 @@ export function ProLockPanel({ locale, variant, proOnly = false, post, proactive
             <Button asChild variant={guestTry ? "default" : "outline"}>
               <Link href={withNextHref(localePath(locale, "/signup/"), pathname)} prefetch={false}>
                 {guestTry ? guestTry.cta : up.signUp}
-                {guestTry && <ArrowRight />}
               </Link>
             </Button>
             <Button asChild variant={guestTry ? "outline" : "default"}>
@@ -153,7 +148,6 @@ export function ProLockPanel({ locale, variant, proOnly = false, post, proactive
                 <Button asChild>
                   <a href={post.trialHref}>
                     {up.post.readWithTrial}
-                    <ArrowRight />
                   </a>
                 </Button>
                 <span className="text-meta font-medium text-muted-foreground tabular-nums">{up.post.trialLeft(trialLeft.remaining, trialLeft.limit)}</span>

@@ -16,7 +16,7 @@ export function SqlTask({ locale, exercise }: { locale: Locale; exercise: SqlExe
       <SqlMeta locale={locale} exercise={exercise} className="mt-2" />
       <h2 className="sr-only">{text.task}</h2>
       <StatementView markdown={exercise.prompt} className="mt-5 text-desc sm:text-lead" />
-      <p className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-muted px-2.5 py-1 text-meta text-foreground">
+      <p className="mt-4 flex items-center gap-1.5 text-meta text-muted-foreground">
         <ArrowDownUp className="size-3.5 text-muted-foreground" aria-hidden="true" />
         {exercise.orderMatters ? text.orderMatters : text.orderFree}
       </p>

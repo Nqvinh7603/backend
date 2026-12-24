@@ -88,7 +88,7 @@ export function LeaderboardScreen({ locale }: { locale: Locale }) {
                         ) : (
                           <span className="min-w-0 truncate text-ui text-foreground">{name}</span>
                         )}
-                        {isMe && <span className="shrink-0 text-meta text-primary">· {t.boardYou}</span>}
+                        {isMe && <span className="shrink-0 text-meta text-muted-foreground">({t.boardYou})</span>}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-ui text-foreground">{level ? levelLabel(level) : row.level}</td>

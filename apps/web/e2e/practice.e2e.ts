@@ -115,7 +115,7 @@ test("Given a member with one exercise in progress, When opening Bài tập wide
   await page.setViewportSize({ width: 1920, height: 1000 });
   await page.goto("/project/");
   const hero = page.locator('section[aria-labelledby="hub-title"]:visible');
-  await expect(hero).toContainText("Đang làm · Java");
+  await expect(hero).toContainText("Đang làm");
   await expect(hero.getByRole("link", { name: /Làm tiếp/ })).toHaveAttribute("href", "/practice/sua-ai-bigdecimal-equals/");
   const codeCard = page.locator('[data-kind="code"]');
   await expect(codeCard).toContainText(/1\/\d+/);
@@ -127,7 +127,7 @@ test("Given a member with one exercise in progress, When opening Bài tập wide
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(hero).toContainText("Đang làm · Java");
+  await expect(hero).toContainText("Đang làm");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 

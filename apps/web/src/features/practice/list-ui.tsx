@@ -228,7 +228,7 @@ export function ExerciseRow({ href, title, status, statusLabel, loading, badge, 
         <span className="min-w-0">
           <span className="text-ui font-medium text-foreground group-hover:text-primary">{title}</span>
           {badge && (
-            <span className="ml-2 inline-flex h-5 items-center gap-1 rounded-md bg-primary/8 px-1.5 align-[1px] text-meta font-medium whitespace-nowrap text-primary">
+            <span className="ml-2 inline-flex h-5 items-center gap-1 align-[1px] text-meta whitespace-nowrap text-muted-foreground">
               <LockKeyhole className="size-3" aria-hidden="true" />
               {badge}
             </span>
@@ -250,13 +250,9 @@ export function ExerciseRow({ href, title, status, statusLabel, loading, badge, 
   );
 }
 
-// Độ khó thành nhãn nhỏ (nền xám, ba vạch + chữ): đọc nhanh khi lướt danh sách dài.
+// Độ khó: ba vạch + chữ thường, không nền (24/12/2026: bỏ viên xám lặp ở mọi dòng).
 export function DifficultyChip({ difficulty, label }: { difficulty: Difficulty; label: string }) {
-  return (
-    <span className="inline-flex h-6 items-center rounded-md bg-muted px-2">
-      <DifficultyMeter difficulty={difficulty} label={label} quiet className="text-foreground/80" />
-    </span>
-  );
+  return <DifficultyMeter difficulty={difficulty} label={label} quiet className="h-6" />;
 }
 
 // Khung trắng bo góc của một nhóm bài: các dòng cách nhau một kẻ tóc.

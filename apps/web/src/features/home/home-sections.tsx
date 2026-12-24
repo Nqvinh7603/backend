@@ -1,4 +1,3 @@
-import { ArrowRight, FileCode2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { AI_ANSWERS_PER_DAY } from "@/features/pro/limits";
@@ -22,9 +21,8 @@ export function SectionHead({ id, title, link }: { id: string; title: string; li
         {title}
       </h2>
       {link && (
-        <Link href={link.href} className="group inline-flex min-h-6 shrink-0 items-center gap-1.5 text-ui font-semibold text-primary">
+        <Link href={link.href} className="inline-flex min-h-6 shrink-0 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {link.label}
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
       )}
     </div>
@@ -81,7 +79,7 @@ export function GradePitch({ locale }: { locale: Locale }) {
   );
 }
 
-// Các lối luyện còn lại, mỗi lối một ô kẻ tóc; việc cần tài khoản thì ghi rõ. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
+// Các lối luyện còn lại: một khung, mỗi lối một dòng ngăn bằng đường kẻ mảnh; việc cần tài khoản thì ghi rõ. Giá sổ tay lấy từ danh mục (null thì bỏ giá).
 export function MoreWays({ locale, notebookFrom }: { locale: Locale; notebookFrom: string | null }) {
   const { strip, ways, waysTitle, needsAccount } = todayStrings(locale);
   const items = [
@@ -94,23 +92,22 @@ export function MoreWays({ locale, notebookFrom }: { locale: Locale; notebookFro
   return (
     <section className="mt-16" aria-labelledby="home-ways">
       <SectionHead id="home-ways" title={waysTitle} />
-      {/* Làm được ngay không cần tài khoản (/projects/try/): đứng đầu và có nút. */}
-      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-2xl border border-border bg-card p-5 shadow-card">
-        <FileCode2 className="size-5 shrink-0 text-primary max-sm:hidden" strokeWidth={1.75} aria-hidden="true" />
-        <div className="min-w-0 flex-1 basis-64">
-          <h3 className="text-item text-foreground">{tryStrings(locale).homeTitle}</h3>
-          <p className="mt-0.5 text-desc text-pretty text-muted-foreground">{tryStrings(locale).homeLine}</p>
-        </div>
-        <Button asChild variant="outline">
-          <Link href={localePath(locale, TRY_PATH)}>{tryStrings(locale).homeLink}</Link>
-        </Button>
-      </div>
-      <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[75rem]:grid-cols-5">
+      <ul className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
+        {/* Làm được ngay không cần tài khoản (/projects/try/): đứng đầu và có nút. */}
+        <li className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <h3 className="text-item text-foreground">{tryStrings(locale).homeTitle}</h3>
+            <p className="mt-0.5 text-desc text-pretty text-muted-foreground">{tryStrings(locale).homeLine}</p>
+          </div>
+          <Button asChild variant="outline">
+            <Link href={localePath(locale, TRY_PATH)}>{tryStrings(locale).homeLink}</Link>
+          </Button>
+        </li>
         {items.map((item) => (
           <li key={item.href} className="min-w-0">
-            <Link href={localePath(locale, item.href)} className="lift group flex h-full min-h-14 flex-col rounded-2xl border border-border bg-card px-5 py-4">
-              <span className="text-ui font-semibold text-foreground group-hover:text-primary">{item.parts[0]}</span>
-              <span className="mt-0.5 text-desc text-pretty text-muted-foreground">
+            <Link href={localePath(locale, item.href)} className="group flex min-h-14 flex-col justify-center gap-x-6 px-5 py-3 -outline-offset-2 hover:bg-item-hover sm:flex-row sm:items-baseline sm:justify-start">
+              <span className="text-item text-foreground group-hover:text-primary sm:w-64 sm:shrink-0">{item.parts[0]}</span>
+              <span className="min-w-0 text-desc text-pretty text-muted-foreground">
                 {item.parts[1]}
                 {item.isGated && ` (${needsAccount})`}
               </span>

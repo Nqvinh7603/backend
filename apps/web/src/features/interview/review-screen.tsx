@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, CloudCheck, CloudOff, HardDrive, Layers, LoaderCircle, RotateCcw, X } from "lucide-react";
+import { Check, CloudCheck, CloudOff, HardDrive, Layers, LoaderCircle, RotateCcw, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -99,9 +99,10 @@ export function ReviewScreen({ locale, questions, topics }: { locale: Locale; qu
         </div>
         <aside className="border-t border-border p-5 sm:p-6 lg:border-t-0 lg:border-l">
           <h2 className="text-ui font-semibold text-foreground">{text.review.today}</h2>
-          <p className="mt-2 text-title text-foreground tabular-nums">{isHydrated ? today.cards : "–"}</p>
-          <p className="text-ui text-muted-foreground">{text.review.answeredToday}</p>
-          <p className="mt-4 text-ui text-foreground">{text.review.streak(isHydrated ? days : 0)}</p>
+          <p className="mt-2 text-ui text-foreground">
+            <span className="font-semibold tabular-nums">{isHydrated ? today.cards : "–"}</span> {text.review.answeredToday}
+          </p>
+          <p className="mt-1 text-ui text-muted-foreground">{text.review.streak(isHydrated ? days : 0)}</p>
           <SyncLine text={text} className="mt-4 border-t border-border pt-4" />
         </aside>
       </section>
@@ -124,7 +125,7 @@ function LeitnerBoxes({ text, piles, isHydrated }: { text: InterviewStrings; pil
                 {dueShare > 0 && <div className="absolute inset-x-0 bottom-0 bg-primary/85" style={{ height: `${dueShare * 100}%` }} />}
               </div>
             </div>
-            <p className="mt-2 text-subhead font-bold text-foreground tabular-nums">{isHydrated ? pile.total : "–"}</p>
+            <p className="mt-2 text-ui font-semibold text-foreground tabular-nums">{isHydrated ? pile.total : "–"}</p>
             <p className="text-meta text-muted-foreground">{pile.label}</p>
             {isHydrated && pile.due > 0 && <p className="text-meta font-semibold text-primary">{text.review.dueOf(pile.due)}</p>}
           </li>
@@ -204,9 +205,8 @@ function SessionView({ locale, text, session, setSession, onExit, onRestart }: {
             <>
               <div className="mt-5 border-t border-border pt-5">
                 <AnswerBody locale={locale} answer={answer} isPro={current.access === "pro"} limitLabel={proStrings(locale).limitInline} lockVariant="review" loadingLabel={text.loadingAnswer} emptyLabel={text.reader.noAnswer} shortLabel={text.reader.short} tipsLabel={text.reader.tips} followUpsLabel={text.reader.followUps} />
-                <Link href={current.href} prefetch={false} className="mt-4 inline-flex h-9 items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+                <Link href={current.href} prefetch={false} className="mt-4 inline-flex h-9 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
                   {text.source}
-                  <ArrowRight className="size-3.5" />
                 </Link>
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">

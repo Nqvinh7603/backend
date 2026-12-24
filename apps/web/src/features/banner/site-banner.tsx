@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Copy, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
 import { useCurrentUser } from "@/features/auth/current-user";
@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 import { BANNER_AUDIENCE_KEY, BANNER_AUDIENCES, BANNER_DISMISS_KEY, bannerAudienceOf, bannerText, formatCountdown, isBannerVisible, isSafeLink, localizedLink, splitOnCode, voucherCode, type BannerAudience, type SiteBanner } from "./banner";
 
 const LABELS = {
-  vi: { close: "Đóng thông báo", offer: "Ưu đãi", notice: "Thông báo", openPro: "Mở Pro", open: "Xem", copy: (code: string) => `Chép mã ${code}`, copied: "Đã chép", copiedCode: (code: string) => `Đã chép mã ${code}` },
-  en: { close: "Dismiss notice", offer: "Offer", notice: "Notice", openPro: "Open Pro", open: "See more", copy: (code: string) => `Copy code ${code}`, copied: "Copied", copiedCode: (code: string) => `Copied code ${code}` },
+  vi: { close: "Đóng thông báo", openPro: "Mở Pro", open: "Xem", copy: (code: string) => `Chép mã ${code}`, copied: "Đã chép", copiedCode: (code: string) => `Đã chép mã ${code}` },
+  en: { close: "Dismiss notice", openPro: "Open Pro", open: "See more", copy: (code: string) => `Copy code ${code}`, copied: "Copied", copiedCode: (code: string) => `Copied code ${code}` },
 } as const;
 
 // Đóng: ẩn ngay bằng thuộc tính trên <html> (luật CSS theo id, cùng luật lần vẽ đầu đọc từ localStorage) rồi nhớ ở trình duyệt.
@@ -61,7 +61,7 @@ export function SiteBannerBar({ banners, locale }: { banners: readonly SiteBanne
 }
 
 // Hình của dải, dùng chung cho site và ô xem trước ở Hệ thống › Banner. Bám bề rộng khung chứa (container query), không bề rộng
-// màn hình: hẹp (điện thoại, hộp thoại) là hai dòng — câu một dòng, dưới là mã, đếm ngược, link; rộng là một dòng có nhãn.
+// màn hình: hẹp (điện thoại, hộp thoại) là hai dòng: câu một dòng, dưới là mã, đếm ngược, link; rộng là một dòng.
 export function BannerStrip({ banner, locale, onDismiss }: { banner: SiteBanner; locale: Locale; onDismiss: () => void }) {
   const text = LABELS[locale];
   const message = bannerText(banner, locale);
@@ -76,8 +76,6 @@ export function BannerStrip({ banner, locale, onDismiss }: { banner: SiteBanner;
       {/* Rộng: cao đúng 56px tính cả viền (như đầu sidebar h-14), để hai đường kẻ ngang thẳng hàng. */}
       <div className="flex items-start gap-2 py-2 pr-2 pl-4 @xl:min-h-[55px] @xl:items-center @xl:gap-4 @xl:pr-3 @xl:pl-6">
         <div className="min-w-0 flex-1 @xl:flex @xl:items-center @xl:gap-4">
-          <span className="hidden shrink-0 text-label text-primary @xl:inline">{code ? text.offer : text.notice}</span>
-          <span aria-hidden className="hidden h-4 w-px shrink-0 bg-border-strong @xl:block" />
           <p title={message} className="truncate text-ui leading-6 font-medium @xl:min-w-0 @xl:flex-1 @xl:overflow-visible @xl:whitespace-normal @xl:text-pretty">
             {parts && code ? (
               <>
@@ -101,9 +99,8 @@ export function BannerStrip({ banner, locale, onDismiss }: { banner: SiteBanner;
               )}
               {banner.endsAt && <Countdown endsAt={banner.endsAt} locale={locale} />}
               {link && (
-                <Link href={link} prefetch={false} className="group ml-auto inline-flex min-h-6 items-center gap-1 text-ui font-semibold whitespace-nowrap text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 @xl:ml-0">
+                <Link href={link} prefetch={false} className="ml-auto inline-flex min-h-6 items-center text-ui font-semibold whitespace-nowrap text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 @xl:ml-0">
                   {isPro ? text.openPro : text.open}
-                  <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" aria-hidden />
                 </Link>
               )}
             </div>

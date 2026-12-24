@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FileCode2, FolderGit2, LockKeyhole } from "lucide-react";
+import { FileCode2, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
@@ -45,7 +45,6 @@ export function TryProjectPage({ locale }: { locale: Locale }) {
   return (
     <div className="grid gap-8">
       <div className="grid gap-2">
-        <p className="text-label text-primary">{t.crumb}</p>
         <h1 className="text-title-sm text-balance text-foreground sm:text-title">{t.title}</h1>
         <p className="max-w-3xl text-lead text-muted-foreground">{t.lead}</p>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -112,7 +111,6 @@ function CtaLink({ locale, t, onClick, size }: { locale: Locale; t: TryStrings; 
   return (
     <a href={ctaHref(locale, Boolean(user))} onClick={onClick} className={buttonVariants({ size })}>
       {user ? t.ctaMember : t.ctaSignup}
-      <ArrowRight />
     </a>
   );
 }
@@ -131,7 +129,7 @@ function TeaserList({ teaser, locale, t, pt, onHandOff }: { teaser: Teaser; loca
           {rest.map((group) => (
             <LockedLine key={group.id} icon={<TechLogo id={group.id} size={18} />} title={techName(group.id)} count={group.total} />
           ))}
-          {teaser.story > 0 && <LockedLine icon={<FolderGit2 className="size-[18px] text-foreground" aria-hidden="true" />} title={t.storyTitle} lead={t.storyLead(teaser.story)} count={teaser.story} />}
+          {teaser.story > 0 && <LockedLine title={t.storyTitle} lead={t.storyLead(teaser.story)} count={teaser.story} />}
         </ul>
       )}
 
@@ -161,9 +159,7 @@ function GroupBlock({ group, locale, t, pt }: { group: TeaserGroup; locale: Loca
   return (
     <section className="grid gap-3" aria-label={techName(group.id)}>
       <div className="flex items-center gap-3">
-        <span className="grid size-8 place-items-center border border-border bg-card">
-          <TechLogo id={group.id} size={18} />
-        </span>
+        <TechLogo id={group.id} size={20} />
         <h2 className="text-subhead text-foreground">{techName(group.id)}</h2>
         <span className="ml-auto text-meta text-muted-foreground tabular-nums">{group.total}</span>
       </div>
@@ -182,7 +178,6 @@ function GroupBlock({ group, locale, t, pt }: { group: TeaserGroup; locale: Loca
             <a href={`#${CTA_ID}`} className="inline-flex min-h-6 items-center gap-2 text-ui text-muted-foreground hover:text-foreground">
               <LockKeyhole className="size-4" aria-hidden="true" />
               {t.lockedMore(group.locked.length, techName(group.id))}
-              <ArrowRight className="size-4 text-primary" aria-hidden="true" />
             </a>
           </li>
         )}
@@ -199,13 +194,13 @@ function VisibleRow({ item, locale, pt }: { item: QuestionItem; locale: Locale; 
       </Link>
       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
         <LevelMeter level={item.level} label={pt.levels[item.level]} />
-        {item.isPro && <span className="inline-flex h-5 shrink-0 items-center rounded-sm bg-primary-light px-1.5 text-tag text-primary">Pro</span>}
+        {item.isPro && <span className="text-meta text-muted-foreground">Pro</span>}
       </span>
     </li>
   );
 }
 
-function LockedLine({ icon, title, lead, count }: { icon: React.ReactNode; title: string; lead?: string; count: number }) {
+function LockedLine({ icon, title, lead, count }: { icon?: React.ReactNode; title: string; lead?: string; count: number }) {
   return (
     <li>
       <a href={`#${CTA_ID}`} className="flex items-center gap-3 py-3 hover:bg-item-hover sm:px-3">

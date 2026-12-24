@@ -1,9 +1,9 @@
-import { ArrowLeft, ArrowRight, LockKeyhole } from "lucide-react";
+import { ArrowLeft, LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BandPanel, BandRow, BandStat, BandStats, BandTitle, HubBand } from "@/components/hub-band";
+import { BandRow, BandTitle, HubBand } from "@/components/hub-band";
 import { LinkTabs } from "@/components/link-tabs";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,7 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
   // Sổ tay dạy nền cho chủ đề này (chỉ chủ site thấy dải ba bước cho tới khi ra mắt, features/notebook/study-steps.tsx).
   const notebook = topic ? notebookForTopic(topic.id) : undefined;
   const notebookText = notebookStrings(lang);
-  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, questions: text.questionsLabel, allSets: text.allSets, openSet: text.openSet, prevSet: text.prevSet, nextSet: text.nextSet, setDone: text.setDone, setNumber: text.setNumber, setOf: text.setOf, railProgress: text.railProgress, upNext: text.upNext, setFinished: text.setFinished, goNextSet: text.goNextSet, practiceTitle: text.practiceTitle, practiceHint: text.practiceHint, review: { label: text.tabs.review, href: localePath(lang, "/interview/review/") }, mock: { label: text.tabs.mock, href: localePath(lang, "/interview/mock/") }, levels };
+  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, questions: text.questionsLabel, allSets: text.allSets, prevSet: text.prevSet, nextSet: text.nextSet, setDone: text.setDone, setOf: text.setOf, railProgress: text.railProgress, upNext: text.upNext, setFinished: text.setFinished, goNextSet: text.goNextSet, practiceTitle: text.practiceTitle, practiceHint: text.practiceHint, review: { label: text.tabs.review, href: localePath(lang, "/interview/review/") }, mock: { label: text.tabs.mock, href: localePath(lang, "/interview/mock/") }, levels };
 
   return (
     <PageBody className="mx-0 max-w-[104rem]">
@@ -80,8 +80,9 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         <ArrowLeft className="size-4" />
         {text.all}
       </Link>
-      {/* Đầu trang là đúng ô chủ đề vừa bấm ở trang Phỏng vấn, mở lớn: cùng nền, cùng logo (24/12/2026). Dưới tên: 4 con số (câu,
-          Junior, Mid, Senior), nút bắt đầu; bên phải là 6 câu đầu theo thứ tự học (câu Pro có khoá). */}
+      {/* Đầu trang là đúng ô chủ đề vừa bấm ở trang Phỏng vấn, mở lớn: cùng nền, cùng logo (24/12/2026). Dưới tên: một dòng số câu
+          theo cấp ("45 câu: 22 Junior, 18 Mid, 5 Senior"), nút bắt đầu; bên phải là 6 câu đầu theo thứ tự học (câu Pro có khoá),
+          là các dòng kẻ mảnh nằm thẳng trên nền ô, không thêm thẻ trắng bên trong. */}
       <HubBand
         labelledBy="topic-title"
         data-nb-book={coverOfGroup(group.id)}
@@ -89,38 +90,27 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         className="topic-head mt-3 rounded-3xl border border-border"
         panel={
           items.length > 0 && (
-            <BandPanel tab={head.title} label={text.questionCount(items.length)}>
-              <ul>
-                {items.slice(0, 6).map((item) => (
-                  <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 rounded-full bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
-                    {item.title.replaceAll("`", "")}
-                  </BandRow>
-                ))}
-              </ul>
-            </BandPanel>
+            <ul aria-label={text.firstQuestions} className="min-w-0 self-center border-y border-border">
+              {items.slice(0, 6).map((item) => (
+                <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 rounded-full bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
+                  {item.title.replaceAll("`", "")}
+                </BandRow>
+              ))}
+            </ul>
           )
         }
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            {topic && <p className="mb-1 text-meta text-muted-foreground">{group.title}</p>}
             <BandTitle id="topic-title" title={head.title} lead={head.description} />
           </div>
           <TopicArt art={art} className="-mt-1 w-20 shrink-0 @min-[40rem]:w-28" />
         </div>
-        <BandStats className="grid-cols-4">
-          <BandStat label={text.topicStats.questions}>{items.length}</BandStat>
-          <BandStat label={levels.junior}>{counts.junior}</BandStat>
-          <BandStat label={levels.mid}>{counts.mid}</BandStat>
-          <BandStat label={levels.senior}>{counts.senior}</BandStat>
-        </BandStats>
+        <p className="mt-4 text-ui text-foreground tabular-nums">{text.levelCounts(items.length, (["junior", "mid", "senior"] as const).filter((level) => counts[level] > 0).map((level) => `${counts[level]} ${levels[level]}`).join(", "))}</p>
         {items[0] && (
-          <div className="mt-6">
+          <div className="mt-5">
             <Button asChild className="press max-sm:w-full">
-              <Link href={items[0].href}>
-                {text.startTopic}
-                <ArrowRight data-icon="inline-end" aria-hidden="true" />
-              </Link>
+              <Link href={items[0].href}>{text.startTopic}</Link>
             </Button>
           </div>
         )}

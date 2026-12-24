@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Ellipsis, LockKeyhole, Pencil, RefreshCw, Trash2, Type } from "lucide-react";
+import { ArrowLeft, Ellipsis, LockKeyhole, Pencil, RefreshCw, Trash2, Type } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -80,13 +80,10 @@ function DossierHead({ locale, t }: { locale: Locale; t: ProjectStrings }) {
 
   return (
     <div className="grid gap-3">
-      <nav className="flex min-w-0 items-center gap-1.5 text-ui text-muted-foreground" aria-label="Breadcrumb">
-        <Link href={localePath(locale, "/me/projects/")} className="inline-flex min-h-6 shrink-0 items-center hover:text-foreground">
-          {t.crumb}
-        </Link>
-        <ChevronRight className="size-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate text-foreground">{title.split(":")[0]}</span>
-      </nav>
+      <Link href={localePath(locale, "/me/projects/")} className="inline-flex min-h-6 items-center gap-1.5 justify-self-start text-ui font-semibold text-primary underline-offset-4 hover:underline">
+        <ArrowLeft className="size-4" aria-hidden="true" />
+        {t.crumb}
+      </Link>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <h1 className="min-w-0 text-title-sm break-words text-foreground sm:text-title">{title}</h1>
         {!readOnly && (

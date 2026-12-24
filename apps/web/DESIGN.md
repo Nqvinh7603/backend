@@ -36,6 +36,22 @@ Chủ dự án: bản góc vuông, mảng navy "màu sắc xấu", "gốc cạnh
 - **Bảng của tôi** (`/me/boards`, `features/boards`, chủ dự án chốt 05/12/2026). Màn kanban là một công cụ làm việc nên có cỡ riêng: danh sách bo 12px nền trung tính đậm hơn nền trang 5%, thẻ bo 8px viền kẻ tóc + bóng 1px, nổi 1px khi trỏ; tên thẻ `text-board` 13/18; nhãn và hạn là pill nhỏ `text-tag` (nền pha 12–18% sắc, chữ cùng sắc); nền bảng chỉ pha 7% màu bảng vào `--background`, bìa thẻ 32px pha 38%. Sắc gốc và các phép pha ở `features/boards/colors.ts`.
 - **Cấm (mùi AI):** vạch màu đầu card, pill khắp nơi, viền trái màu dày cho khối chú thích, chuỗi meta nối bằng `·`, phát sáng, chữ gradient, gradient làm nền hay trang trí. Không chữ nhấn màu gạch chân trong tiêu đề, không nhãn HOT/NEW.
 
+## Bớt mùi máy làm (24/12/2026, chủ dự án: "biết là radius rồi mà vẫn thấy mùi AI đâu đâu")
+
+Mùi máy làm không đến từ bo góc hay màu, mà từ các thói quen lặp ở mọi trang. Quy tắc cho mọi màn thành viên nhìn thấy (không áp cho admin):
+
+- Không gắn mũi tên sau chữ của nút và link. Giữ: mũi tên đầu link quay lại, nút chỉ có icon (trước/sau, phân trang), mũi tên là nội dung (A → B).
+- Không nối thông tin bằng dấu chấm giữa (" · "). Thông tin độc lập thì tách phần tử, cách nhau bằng khoảng trống; cụm ngắn thì dùng dấu phẩy.
+- Không đặt nhãn nhỏ phía trên tiêu đề nếu nó chỉ gọi tên loại hay lặp lại tiêu đề. Có thông tin thật thì đưa vào tiêu đề hoặc dòng dưới.
+- Không xếp hàng ô "số to + nhãn nhỏ". Viết thành một câu. Mỗi trang tối đa một con số lớn, khi con số đó là điều chính của trang.
+- Không bọc icon trang trí trong ô vuông tô màu cạnh tiêu đề. Logo công nghệ thật thì để trần.
+- Danh sách các thứ cùng loại là các dòng ngăn bằng đường kẻ mảnh, không phải lưới thẻ rời. Thẻ chỉ dành cho ô có hình (ô chủ đề, bìa sổ tay, trạm lộ trình). Không thẻ lồng thẻ, không bóng cho khối nằm trong khối khác.
+- Không huy hiệu "Mới", không viên thuốc trang trí. Số đếm và trạng thái là chữ xám thường.
+
+## Ngày lễ (24/12/2026, chủ dự án: "bùa thêm hiệu ứng Noel, các dịp lễ tại Việt Nam khi vào web")
+
+`features/season`: vào trang đúng dịp lễ thì 26 mảnh (điện thoại 14) rơi một lượt khoảng 9 giây rồi tự gỡ khỏi trang. Một lần mỗi phiên. Noel 20–25/12 tuyết; Tết Nguyên đán cánh mai và đào; 30/4, 1/5, 2/9, 31/12, 1/1 giấy màu đỏ vàng; Trung thu ngôi sao vàng; 8/3, 20/10, 20/11 cánh hoa. Lễ âm lịch ghi ngày dương theo từng năm trong `occasions.ts` (đang có tới 2029). Chỉ transform và opacity, không bắt chuột, không lặp; không hiện ở thanh toán, bài kiểm tra, phỏng vấn thử, admin; tắt khi giảm chuyển động. Đây là ngoại lệ duy nhất của quy tắc thời lượng 120/200/320 ms. Không thêm trang trí cố định theo mùa (mũ Noel trên logo, dây đèn, viền) và không lặp lại hiệu ứng khi chuyển trang.
+
 ## Bản đồ hệ thống (làm mới giao diện 22/12/2026)
 - **Dấu nhận ra SteelReed:** một hệ thống bán hàng nhỏ (load balancer, hai máy Order API, Redis, PostgreSQL, Kafka, worker, CI/CD) vẽ cùng một bố cục ở mọi nơi (`features/system-map`). Chủ đề đang học là một vị trí trên đó.
 - **Ký hiệu** `SystemLocator` (64×28): khối của chủ đề tô đặc màu nhấn, còn lại chỉ có nét. Đứng cạnh tên chủ đề, không đứng một mình. Chủ đề ngoài hệ thống (AI, hành vi): không khối nào tô.

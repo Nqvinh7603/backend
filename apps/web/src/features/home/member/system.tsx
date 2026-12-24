@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useMemo } from "react";
 import type { QuestionCard } from "@/features/interview/deck";
@@ -41,9 +40,8 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
           </h2>
           <p className="text-lead text-muted-foreground tabular-nums">{isReady && sum === 0 ? text.empty : text.total(sum, total)}</p>
         </div>
-        <Link href={localePath(locale, "/interview/")} className="group inline-flex min-h-11 items-center gap-1.5 text-ui font-semibold text-primary">
+        <Link href={localePath(locale, "/interview/")} className="inline-flex min-h-11 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
           {strings.areasAll}
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
         </Link>
       </div>
       <div className="mh-map">
@@ -69,7 +67,6 @@ export function MemberSystem({ locale, areas, store, isReady, cards, reader, sug
                   {isReady && sum === 0 && suggested === area.id && (
                     <span className="mh-start" aria-hidden="true">
                       {text.start}
-                      <ArrowRight className="size-4" />
                     </span>
                   )}
                   {next && (

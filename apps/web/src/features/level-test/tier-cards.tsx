@@ -20,7 +20,7 @@ export function TierCards({ locale, maxVisible, current }: { locale: Locale; max
           <div key={plan} data-plan={plan} data-current={isCurrent || undefined} className={cn("border p-5", plan === highlighted ? "border-primary/40 bg-primary-light" : "border-border bg-card")}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-ui font-semibold text-foreground">{tier.name}</p>
-              {isCurrent && <span className="border border-primary/40 px-1.5 py-0.5 text-caption font-semibold text-primary">{t.currentTier}</span>}
+              {isCurrent && <span className="text-meta text-muted-foreground">{t.currentTier}</span>}
             </div>
             <ul className="mt-2 space-y-1.5">
               {tier.items.map((item) => (

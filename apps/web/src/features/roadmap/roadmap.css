@@ -1,8 +1,7 @@
 /* Lộ trình (23/12/2026, bản sáng): trạm kế tiếp là khối lớn nhất, ngay dưới là con đường tám trạm. Chỉ transform / opacity chuyển động. */
 .rm-next { position: relative; display: flex; min-width: 0; min-height: 280px; flex-direction: column; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-3xl); box-shadow: var(--elevation-card); padding: 20px; }
-.rm-next-label { position: relative; z-index: 1; color: var(--nb-tint); font-size: 15px; font-weight: 600; line-height: 24px; }
-.rm-next-title { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; max-width: 34rem; margin-top: 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; text-wrap: balance; }
-.rm-next-tally { position: relative; z-index: 1; min-height: 24px; margin-top: 10px; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
+.rm-next-title { position: relative; z-index: 1; display: -webkit-box; overflow: hidden; max-width: 34rem; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; text-wrap: balance; }
+.rm-next-tally { position: relative; z-index: 1; display: flex; min-height: 24px; flex-wrap: wrap; gap: 0 12px; margin-top: 10px; font-size: 16px; line-height: 24px; font-variant-numeric: tabular-nums; }
 .rm-next-art { position: absolute; right: 12px; bottom: 16px; width: 150px; }
 .rm-next .ps-action { position: relative; z-index: 1; align-self: flex-start; margin-top: auto; }
 /* Chữ của khách nằm sẵn trong HTML; cao cố định theo hai trường hợp ở .guest-only. */
@@ -43,7 +42,7 @@
 @media (hover: hover) { .rm-band:hover { border-color: color-mix(in srgb, var(--tech) 45%, transparent); } }
 .rm-band-number { width: 44px; flex: none; font-size: 40px; font-weight: 600; line-height: 48px; letter-spacing: -0.04em; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 .rm-band-title { font-size: 19px; font-weight: 600; line-height: 26px; text-wrap: balance; }
-.rm-band-meta { margin-top: 2px; color: var(--tile-ink-2); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.rm-band-meta { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 2px; color: var(--tile-ink-2); font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .rm-band-art { display: none; width: 104px; flex: none; }
 .rm-band-bar { position: absolute; inset: auto 16px 10px; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--border); }
 .rm-band-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); transform-origin: left; transition: transform var(--dur-slow) var(--ease-out); }

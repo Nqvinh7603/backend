@@ -100,14 +100,17 @@ function TabFromUrl({ access, ...props }: Slots & { model: HubModel; access: Exe
 // Danh sách rộng bằng các khối phía trên (23/12/2026), để mọi mép thẳng hàng.
 const COLUMN = "min-w-0";
 
-// Bấm thẻ mà đầu danh sách chỉ lấp ló ở đáy màn hình (còn thấy dưới 160px): cuộn để danh sách lên ngay dưới thanh đầu trang (mượt, tức thì khi
+// Bấm thẻ mà chưa thấy dòng bài nào (danh sách còn thấy dưới 260px: khung loại bài cao 186px + một dòng): cuộn để danh sách lên ngay dưới thanh đầu trang (mượt, tức thì khi
 // giảm chuyển động). Trước đây chỉ cuộn khi đầu danh sách đã khuất hẳn: trên Safari mép khung loại bài vừa lấp ló ở đáy màn
 // hình nên không cuộn, bấm thẻ mà không thấy gì đổi (13–14/12). scrollTo thay scrollIntoView để trừ thanh đầu trang dính.
+// 24/12/2026: ngưỡng 160 → 260. Đầu trang thấp đi 34px (hàng ô số thành một dòng) nên ở 1243×800 khung loại bài lọt vào màn
+// hình 182px mà chưa có dòng bài nào: ngưỡng cũ coi là "đã thấy" và không cuộn.
 const STICKY_OFFSET = 72;
+const MIN_VISIBLE = 260;
 function revealList(el: HTMLElement | null) {
   if (!el) return;
   const top = el.getBoundingClientRect().top;
-  if (top < window.innerHeight - 160) return;
+  if (top < window.innerHeight - MIN_VISIBLE) return;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: window.scrollY + top - STICKY_OFFSET, behavior: reduce ? "auto" : "smooth" });
   // Safari (WebKit) huỷ cuộn mượt khi danh sách vừa đổi, và kéo trang ngược lên khi danh sách tải xong (không có scroll

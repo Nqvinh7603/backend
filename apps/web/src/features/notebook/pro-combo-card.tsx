@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
@@ -37,7 +36,7 @@ export function ProComboCard({ locale }: { locale: Locale }) {
       <div className="min-w-0">
         <h2 id="pro-combo" className="flex flex-wrap items-center gap-2 text-heading text-foreground">
           {combo.name}
-          {combo.savingVnd > 0 && <span className="rounded-md bg-card px-2 py-0.5 text-ui font-semibold text-primary">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
+          {combo.savingVnd > 0 && <span className="text-ui font-semibold text-primary">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
         </h2>
         <p className="mt-2 max-w-prose text-lead text-foreground">{text.proComboLead}</p>
       </div>
@@ -48,7 +47,6 @@ export function ProComboCard({ locale }: { locale: Locale }) {
         </span>
         <Link href={href} className={cn(buttonVariants({ size: "lg" }))}>
           {text.proComboBuy}
-          <ArrowRight />
         </Link>
       </div>
     </section>

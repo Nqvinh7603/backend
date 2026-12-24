@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
 import { MemberLink } from "@/features/access/member-link";
 import type { ReactNode } from "react";
 import { TopicArt, type TopicArtId } from "@/features/interview/topic-art";
@@ -14,7 +13,8 @@ import { todayStrings } from "./strings";
 
 export type TodayLab = { slug: string; title: string; steps: string[] };
 
-// Hôm nay: ba việc, mỗi việc một ô đặc màu: đọc tiếp bài dở, câu hỏi đến hạn ôn, bước kế tiếp của bài tập.
+// Hôm nay: ba việc, mỗi việc một ô nền nhạt: đọc tiếp bài dở, câu hỏi đến hạn ôn, bước kế tiếp của bài tập. Mỗi ô chỉ có việc, một dòng phụ
+// và chữ của hành động: không nhãn nhỏ phía trên, không số lớn.
 // Mọi số đọc từ kho tiến độ trên máy (đăng nhập thì đã gộp với tài khoản); lần vẽ đầu trên server là bản rỗng.
 export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale: Locale; postTitles: Record<string, string>; labs: TodayLab[]; questionTotal: number }) {
   const text = todayStrings(locale);
@@ -38,7 +38,7 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
 
   return (
     <ol className="me-jobs">
-      <Job cover="docker-devops" art="post" name={text.reading} href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")} action={reading ? text.reading : text.readingStart}>
+      <Job cover="docker-devops" art="post" href={reading ? localePath(locale, `/posts/${reading[0]}/`) : localePath(locale, "/roadmap/")} action={reading ? text.reading : text.readingStart}>
         {isHydrated && <span className="me-job-main">{reading ? postTitles[reading[0]] : text.readingEmpty}</span>}
         {reading && (
           <>
@@ -49,18 +49,15 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
           </>
         )}
       </Job>
-      <Job cover="system-design" art="distributed" name={text.review} href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
+      <Job cover="system-design" art="distributed" href={localePath(locale, "/interview/review/")} action={text.reviewAction}>
         {isHydrated && (
           <>
-            <span className="me-job-number" aria-hidden="true">
-              {due}
-            </span>
-            <span className="sr-only">{text.due(due)}</span>
+            <span className="me-job-main tabular-nums">{text.due(due)}</span>
             <span className="me-job-more tabular-nums">{text.unseen(unseen)}</span>
           </>
         )}
       </Job>
-      <Job cover="java-core" art="java" name={text.lab} href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={text.labAction}>
+      <Job cover="java-core" art="java" href={lab ? localePath(locale, `/project/${lab.slug}/`) : localePath(locale, "/project/")} action={text.labAction}>
         {isHydrated && <span className="me-job-main">{lab ? lab.title : text.labDone}</span>}
         {lab && isHydrated && (
           <span className="me-job-more tabular-nums">
@@ -72,17 +69,13 @@ export function TodayBoard({ locale, postTitles, labs, questionTotal }: { locale
   );
 }
 
-function Job({ cover, art, name, href, action, children }: { cover: CoverId; art: TopicArtId; name: string; href: string; action: string; children: ReactNode }) {
+function Job({ cover, art, href, action, children }: { cover: CoverId; art: TopicArtId; href: string; action: string; children: ReactNode }) {
   return (
     <li className="grid min-w-0">
       <MemberLink href={href} data-nb-book={cover} className="me-job">
         <TopicArt art={art} className="me-job-art" />
-        <span className="me-job-name">{name}</span>
         {children}
-        <span className="me-job-go">
-          {action}
-          <ArrowRight className="size-4" aria-hidden="true" />
-        </span>
+        <span className="me-job-go">{action}</span>
       </MemberLink>
     </li>
   );

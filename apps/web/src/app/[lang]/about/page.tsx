@@ -1,4 +1,4 @@
-import { ArrowRight, Mail } from "lucide-react";
+import { Mail } from "lucide-react";
 import { pageMetadata } from "@/lib/seo";
 import { PageBody, PageHeader } from "@/components/page-header";
 import type { Metadata } from "next";
@@ -51,15 +51,14 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
           {text.steps.map((step, index) => (
             <li key={step.path}>
-              <Link href={localePath(lang, step.path)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-4 px-5 py-5 transition-colors hover:bg-item-hover">
-                <span className="flex size-10 items-center justify-center rounded-xl bg-primary-light text-item text-primary tabular-nums" aria-hidden="true">
-                  {index + 1}
+              <Link href={localePath(lang, step.path)} className="group grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-3 px-5 py-5 transition-colors hover:bg-item-hover">
+                <span className="text-item text-muted-foreground tabular-nums" aria-hidden="true">
+                  {index + 1}.
                 </span>
                 <span className="min-w-0">
-                  <span className="block text-item text-foreground">{step.title}</span>
+                  <span className="block text-item text-foreground group-hover:text-primary">{step.title}</span>
                   <span className="mt-1 block text-desc text-muted-foreground">{step.body}</span>
                 </span>
-                <ArrowRight className="mt-2.5 size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" aria-label={text.open} />
               </Link>
             </li>
           ))}
@@ -70,11 +69,11 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <h2 id="about-different" className="text-heading text-foreground">
           {text.differentTitle}
         </h2>
-        <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+        <dl className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
           {text.different.map((item) => (
-            <div key={item.title} className="rounded-2xl border border-border bg-card p-5 shadow-card">
+            <div key={item.title} className="grid gap-x-6 gap-y-1 px-5 py-3.5 sm:grid-cols-[12rem_minmax(0,1fr)]">
               <dt className="text-item text-foreground">{item.title}</dt>
-              <dd className="mt-1 text-desc text-muted-foreground">{item.body}</dd>
+              <dd className="text-desc text-muted-foreground">{item.body}</dd>
             </div>
           ))}
         </dl>

@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck, Code2, Puzzle } from "lucide-react";
+import { CalendarCheck, Code2, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { challengePath } from "@/features/challenge/challenge";
 import { JD_PATH } from "@/features/jd/pitch";
@@ -8,7 +8,7 @@ import { todayCardStrings } from "../today-strings";
 
 const COVERS: CoverId[] = ["java-core", "java-concurrency", "database", "spring", "system-design", "docker-devops", "automation-testing"];
 
-// Hàng cuối: kệ bảy cuốn sổ tay (mỗi cuốn một link) và ba lối đi khác.
+// Hàng cuối: kệ bảy cuốn sổ tay (mỗi cuốn một link) và ba lối đi khác (một khung, ba dòng ngăn bằng đường kẻ mảnh).
 export function MemberShelf({ locale, from, hasPlan }: { locale: Locale; from: string | null; hasPlan: boolean }) {
   const text = todayCardStrings(locale);
   const links = [
@@ -25,9 +25,8 @@ export function MemberShelf({ locale, from, hasPlan }: { locale: Locale; from: s
           </h2>
           <p className="mt-2 text-lead text-pretty text-foreground">{text.notebook.line}</p>
           {from && <p className="text-lead text-foreground tabular-nums">{text.notebook.from(from)}</p>}
-          <Link href={localePath(locale, "/notebooks/")} prefetch={false} className="group mt-3 inline-flex min-h-11 items-center gap-1.5 text-ui font-semibold text-primary">
+          <Link href={localePath(locale, "/notebooks/")} prefetch={false} className="mt-3 inline-flex min-h-11 items-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
             {text.notebook.open}
-            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </Link>
         </div>
         <div className="mh-books" aria-hidden="true">
@@ -40,10 +39,9 @@ export function MemberShelf({ locale, from, hasPlan }: { locale: Locale; from: s
       </section>
       <nav aria-label={text.also} className="mh-also">
         {links.map(({ href, icon: Icon, label }) => (
-          <Link key={href} href={href} prefetch={false} className="group">
-            <Icon className="size-6 shrink-0" aria-hidden="true" />
+          <Link key={href} href={href} prefetch={false}>
+            <Icon className="size-5 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1">{label}</span>
-            <ArrowRight className="size-5 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </Link>
         ))}
       </nav>

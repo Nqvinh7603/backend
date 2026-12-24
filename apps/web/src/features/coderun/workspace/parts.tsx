@@ -143,7 +143,7 @@ export function RunHistory({ locale, runs, summary }: { locale: Locale; runs: Ru
                   {run.total !== undefined && run.passed !== undefined && <span className="block">{text.passedOf(run.passed, run.total)}</span>}
                   <span className="block">
                     {time.format(run.at)}
-                    {run.ms !== undefined && ` · ${text.ms(run.ms)}`}
+                    {run.ms !== undefined && `, ${text.ms(run.ms)}`}
                   </span>
                 </span>
               </li>

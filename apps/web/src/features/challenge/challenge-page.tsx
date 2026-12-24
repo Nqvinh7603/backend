@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, BookOpen, RotateCw } from "lucide-react";
+import { BookOpen, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -64,7 +64,6 @@ export function ChallengePage({ locale }: { locale: Locale }) {
                 <Button asChild className="mt-5">
                   <Link href={isMember ? exerciseHref(locale, today.item) : challengeSignupHref(locale)} prefetch={false}>
                     {isMember ? text.openExercise : text.signup}
-                    <ArrowRight />
                   </Link>
                 </Button>
               )}
@@ -85,7 +84,6 @@ export function ChallengePage({ locale }: { locale: Locale }) {
                   <Button asChild>
                     <Link href={challengeSignupHref(locale)} prefetch={false}>
                       {text.signup}
-                      <ArrowRight />
                     </Link>
                   </Button>
                   <ShareChallenge locale={locale} />

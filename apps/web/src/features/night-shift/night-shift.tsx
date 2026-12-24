@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Download, GitMerge, Moon, OctagonX, RotateCcw, Share2, TriangleAlert } from "lucide-react";
+import { Check, Download, GitMerge, Moon, OctagonX, RotateCcw, Share2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -61,7 +61,6 @@ function Intro({ locale, onStart }: { locale: Locale; onStart: () => void }) {
       </dl>
       <Button type="button" size="lg" className="mt-6 max-sm:w-full" onClick={onStart}>
         {t.start}
-        <ArrowRight />
       </Button>
       <p className="mt-4 text-ui text-muted-foreground pointer-coarse:hidden">{t.howKeys}</p>
       <p className="mt-4 hidden text-ui text-muted-foreground pointer-coarse:block">{t.howTouch}</p>
@@ -155,7 +154,6 @@ function Desk({ locale, shift, onChoose, onNext }: { locale: Locale; shift: Shif
         {choice ? (
           <Button ref={nextRef} type="button" size="lg" className="h-13 w-full" onClick={next}>
             {isLast ? t.finish : t.next}
-            <ArrowRight />
           </Button>
         ) : (
           <div className="grid grid-cols-2 gap-3">
@@ -284,7 +282,6 @@ function Result({ locale, prs, choices, onRestart }: { locale: Locale; prs: Nigh
         <Button asChild size="lg" className="mt-4 max-sm:w-full">
           <Link href={localePath(locale, "/level-test/quick/")}>
             {t.cta}
-            <ArrowRight />
           </Link>
         </Button>
         {!user && (

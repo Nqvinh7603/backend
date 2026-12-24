@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Lock } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -84,7 +84,6 @@ function AwsLabRow({ item, t, locale }: { item: AwsLabListItem; t: AwsStrings; l
       <span className="hidden w-24 shrink-0 text-right text-meta sm:block">
         <RowStatus item={item} t={t} />
       </span>
-      <ChevronRight className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
     </Link>
   );
 }

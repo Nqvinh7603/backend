@@ -5,7 +5,7 @@ const strings = {
   vi: {
     title: "Mô phỏng",
     body: "Những luồng hay gặp khi phỏng vấn backend, chạy từng bước trên sơ đồ. Tự nói bước sau trước khi bấm Tiếp.",
-    stats: { flows: "luồng", steps: "bước", groups: "chủ đề" },
+    summary: (flows: number, steps: number, groups: number) => `${flows} luồng, ${steps} bước, ${groups} chủ đề`,
     start: "Bắt đầu",
     resume: "Tiếp tục",
     resumeAt: (step: number, total: number) => `bước ${step}/${total}`,
@@ -47,7 +47,7 @@ const strings = {
   en: {
     title: "Simulations",
     body: "The backend flows interviewers ask about, played step by step on a diagram. Say the next step aloud before you press Next.",
-    stats: { flows: "flows", steps: "steps", groups: "topics" },
+    summary: (flows: number, steps: number, groups: number) => `${flows} flows, ${steps} steps, ${groups} topics`,
     start: "Start",
     resume: "Continue",
     resumeAt: (step: number, total: number) => `step ${step} of ${total}`,

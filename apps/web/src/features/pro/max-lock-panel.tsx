@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowRight, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -50,11 +49,7 @@ export function MaxLockPanel({ locale, compact = false, className }: { locale: L
   return (
     <section aria-labelledby="max-lock-title" className={cn("border border-border bg-card", className)}>
       <div className="p-5 sm:p-6">
-        <p className="flex items-center gap-2 text-label text-primary">
-          <LockKeyhole className="size-4" aria-hidden="true" />
-          {text.badge}
-        </p>
-        <h2 id="max-lock-title" className="mt-2 text-subhead text-foreground">
+        <h2 id="max-lock-title" className="text-subhead text-foreground">
           {text.title}
         </h2>
         <p className="mt-1.5 max-w-prose text-ui text-muted-foreground">{text.body}</p>
@@ -65,7 +60,6 @@ export function MaxLockPanel({ locale, compact = false, className }: { locale: L
               <Button asChild>
                 <Link href={withNextHref(localePath(locale, "/signup/"), pathname)} prefetch={false}>
                   {text.signUp}
-                  <ArrowRight />
                 </Link>
               </Button>
               <Link href={`${localePath(locale, "/pro/")}#pro-max`} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
@@ -80,7 +74,6 @@ export function MaxLockPanel({ locale, compact = false, className }: { locale: L
               <Button asChild>
                 <Link href={localePath(locale, MAX_CHECKOUT_HREF)} prefetch={false}>
                   {text.cta}
-                  <ArrowRight />
                 </Link>
               </Button>
               <Link href={`${localePath(locale, "/pro/")}#pro-max`} prefetch={false} className="text-ui font-semibold text-primary underline-offset-4 hover:underline">
