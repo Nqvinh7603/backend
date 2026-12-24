@@ -16,6 +16,7 @@ import { NavProgress } from "@/features/shell/nav-progress";
 import { ThemeProvider } from "@/features/shell/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { Rewards } from "@/features/rewards/rewards";
+import { SeasonFall } from "@/features/season/season-fall";
 import { getStrings, isLocale, localePath, locales } from "@/lib/i18n";
 import { absoluteUrl, OG_LOCALES, siteOgImage, SITE_URL } from "@/lib/seo";
 import { SIDEBAR_HEAD_SCRIPT } from "@/features/coderun/workspace/workspace-state";
@@ -96,6 +97,8 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
               từ máy tính lùi sang trái cột nút của Otto (features/companion) để không đè lên nhau. */}
           <Toaster position="bottom-right" offset={{ bottom: 80, right: 96 }} mobileOffset={{ bottom: 76 }} closeButton />
           <Rewards locale={lang} />
+          {/* Ngày lễ (Noel, Tết, 30/4, 2/9, Trung thu…): một lượt tuyết hay cánh hoa rơi lúc vào trang (features/season). */}
+          <SeasonFall />
         </ThemeProvider>
       </body>
     </html>
