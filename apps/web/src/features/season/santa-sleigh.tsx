@@ -60,15 +60,3 @@ export function SantaSleigh({ className }: { className?: string }) {
     </svg>
   );
 }
-
-// Dấu nhỏ cạnh lời chào Noel: mũ đỏ viền trắng, lưới 24.
-export function SantaHatMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
-      <path d="M4 17c1-8 5-13 10.5-13 3 0 5.5 1.5 7 4.5l-5-1c1.5 3 2.5 6 2.5 9.5z" fill={RED} />
-      <path d="M3.5 18h16" stroke="#cbd5e1" strokeWidth="4.8" strokeLinecap="round" />
-      <path d="M3.5 18h16" stroke={WHITE} strokeWidth="3.6" strokeLinecap="round" />
-      <circle cx="21.2" cy="9.2" r="2.3" fill={WHITE} stroke="#cbd5e1" strokeWidth="0.6" />
-    </svg>
-  );
-}

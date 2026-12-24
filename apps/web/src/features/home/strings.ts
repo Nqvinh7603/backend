@@ -107,7 +107,7 @@ const strings = {
     levelTest: "Take the 20-minute test",
     quickTest: "Try 8 quick questions",
     quickTestNote: "About 3 minutes, no login, result right away.",
-    tryGradingGuest: "Have the AI grade an answer (account needed)",
+    tryGradingGuest: "AI grades your answer (account needed)",
     needsAccount: "account needed",
     sheet: {
       label: "Sample grading from the AI-graded mock interview",

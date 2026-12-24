@@ -1,9 +1,10 @@
 /* Ngày lễ: lượt rơi lúc vào trang (chạy một lần rồi gỡ khỏi trang) và lời chào trên thanh đầu trang.
-   Chỉ transform và opacity; không bắt chuột; không tạo thanh cuộn; không gì lặp mãi. */
+   Chỉ transform và opacity; không bắt chuột; không tạo thanh cuộn; không gì lặp mãi.
+   Không gì của ngày lễ nằm trên nội dung: mảnh rơi ở sau chữ và thẻ, ông già Noel đậu trong thanh đầu trang (24/12/2026: bản đầu bay ngang giữa màn, đè lên tên bài). */
 .season-fall {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: -1;
   overflow: hidden;
   pointer-events: none;
   contain: strict;
@@ -27,7 +28,9 @@
 }
 .season-piece svg { display: block; width: 100%; height: 100%; }
 .season-fall[data-shape="confetti"] .season-piece > i { width: calc(var(--size) * 0.7); }
-/* Nền tối: tuyết trắng. */
+/* Tuyết nằm sau chữ nên nhạt hơn chữ; nền tối: tuyết trắng. */
+.season-fall[data-shape="snow"] { opacity: 0.6; }
+.dark .season-fall[data-shape="snow"] { opacity: 0.42; }
 .dark .season-fall[data-shape="snow"] .season-piece { color: #e8eef8; }
 
 @keyframes season-drop {
@@ -41,28 +44,37 @@
   to { transform: translate3d(var(--sway), 0, 0) rotate(calc(var(--spin) + 140deg)); }
 }
 
-/* Hình bay ngang (Noel: ông già Noel và xe tuần lộc): một lượt từ trái sang phải, hơi chếch lên, xong trước khi tuyết rơi hết. */
-.season-flyby {
-  position: absolute;
-  top: clamp(96px, 20vh, 220px);
-  left: 0;
-  width: clamp(170px, 22vw, 320px);
-  animation: season-fly 7200ms cubic-bezier(0.3, 0.1, 0.5, 1) 500ms both;
-  will-change: transform;
+/* Noel: xe trượt kéo dòng "Giáng sinh an lành" ra từ sau ô tìm kiếm (mép trái của nút cắt phần chưa ra) rồi đậu lại. Chỉ dùng chỗ
+   trống còn lại của thanh, đo bằng container query: đủ rộng thì có lời chào, hẹp thì chỉ có xe, hẹp nữa thì không hiện. Lề âm bù
+   khoảng cách 8px của thanh: thanh không rộng thêm chút nào, nên không tràn ngang ở màn 360px. */
+.season-lane {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: -8px;
+  align-items: center;
+  container: season-lane / inline-size;
 }
-.season-flyby > i {
-  display: block;
-  /* 5 lượt = 7,5 giây, phủ hết chuyến bay; không lặp mãi */
-  animation: season-bob 1500ms ease-in-out 500ms 5 alternate both;
+.season-tow { display: none; align-items: center; margin-left: 8px; padding-inline: 4px; overflow: hidden; }
+.season-tow-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+  animation: season-tow 1600ms var(--ease-out) both;
 }
-.season-flyby svg { display: block; width: 100%; height: auto; }
-@keyframes season-fly {
-  from { transform: translate3d(-110%, 40px, 0) rotate(-5deg); }
-  to { transform: translate3d(100vw, -70px, 0) rotate(-5deg); }
+.season-tow-text { display: none; }
+.season-tow svg { width: 60px; height: auto; flex: none; transition: transform 200ms var(--ease-out); }
+.season-tow:hover svg, .season-tow:focus-visible svg { transform: translate3d(3px, -1px, 0) rotate(-3deg); }
+@container season-lane (min-width: 77px) { .season-tow { display: flex; } }
+@container season-lane (min-width: 256px) {
+  .season-tow { padding-inline: 8px; }
+  .season-tow-text { display: inline; }
+  .season-tow svg { width: 84px; }
 }
-@keyframes season-bob {
-  from { transform: translate3d(0, -7px, 0); }
-  to { transform: translate3d(0, 7px, 0); }
+@keyframes season-tow {
+  from { transform: translate3d(calc(-100% - 8px), 0, 0); }
+  to { transform: none; }
 }
 
 /* Lời chào: hiện sau khi trình duyệt biết ngày, nằm trong khoảng trống của thanh đầu trang nên không đẩy gì. */
@@ -76,6 +88,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .season-fall { display: none; }
-  .season-greeting { animation: none; }
-  .season-mark { transition: none; }
+  .season-greeting, .season-tow-line { animation: none; }
+  .season-mark, .season-tow svg { transition: none; }
 }
