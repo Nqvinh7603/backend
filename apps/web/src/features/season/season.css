@@ -41,9 +41,33 @@
   to { transform: translate3d(var(--sway), 0, 0) rotate(calc(var(--spin) + 140deg)); }
 }
 
+/* Hình bay ngang (Noel: ông già Noel và xe tuần lộc): một lượt từ trái sang phải, hơi chếch lên, xong trước khi tuyết rơi hết. */
+.season-flyby {
+  position: absolute;
+  top: clamp(96px, 20vh, 220px);
+  left: 0;
+  width: clamp(170px, 22vw, 320px);
+  animation: season-fly 7200ms cubic-bezier(0.3, 0.1, 0.5, 1) 500ms both;
+  will-change: transform;
+}
+.season-flyby > i {
+  display: block;
+  /* 5 lượt = 7,5 giây, phủ hết chuyến bay; không lặp mãi */
+  animation: season-bob 1500ms ease-in-out 500ms 5 alternate both;
+}
+.season-flyby svg { display: block; width: 100%; height: auto; }
+@keyframes season-fly {
+  from { transform: translate3d(-110%, 40px, 0) rotate(-5deg); }
+  to { transform: translate3d(100vw, -70px, 0) rotate(-5deg); }
+}
+@keyframes season-bob {
+  from { transform: translate3d(0, -7px, 0); }
+  to { transform: translate3d(0, 7px, 0); }
+}
+
 /* Lời chào: hiện sau khi trình duyệt biết ngày, nằm trong khoảng trống của thanh đầu trang nên không đẩy gì. */
 .season-greeting { animation: season-greet 320ms var(--ease-out) both; }
-.season-greeting:hover .season-mark, .season-greeting:focus-visible .season-mark { transform: rotate(60deg); }
+.season-greeting:hover .season-mark, .season-greeting:focus-visible .season-mark { transform: rotate(-14deg); }
 .season-mark { transition: transform 320ms var(--ease-out); }
 @keyframes season-greet {
   from { opacity: 0; transform: translate3d(0, -4px, 0); }

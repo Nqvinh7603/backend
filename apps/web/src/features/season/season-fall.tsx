@@ -7,6 +7,7 @@ import { stripLocale } from "@/features/shell/strip-locale";
 import { prefersReducedMotion } from "@/lib/motion";
 import { pieces, type Occasion, type Piece } from "@/lib/occasions";
 import { REPLAY_EVENT, useToday } from "@/lib/use-occasion";
+import { SantaSleigh } from "./santa-sleigh";
 import { SeasonShape } from "./season-shapes";
 import "./season.css";
 
@@ -89,6 +90,13 @@ export function SeasonFall() {
         if (done.current >= scene.pieces.length) setScene(null);
       }}
     >
+      {scene.occasion.flyby === "santa" && (
+        <span className="season-flyby">
+          <i>
+            <SantaSleigh />
+          </i>
+        </span>
+      )}
       {scene.pieces.map((piece, index) => (
         <span
           key={index}
