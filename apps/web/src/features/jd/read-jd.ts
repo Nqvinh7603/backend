@@ -112,10 +112,11 @@ function hitsIn(segments: Segment[], withSkipped: boolean): RawHit[] {
 
 const LEVEL_WORDS: [TargetLevel, RegExp][] = [
   ["junior", wordPattern(["intern(?:ship)?", "thực tập(?: sinh)?", "fresher", "junior", "mới ra trường"], "iu")],
-  ["middle", wordPattern(["middle", "mid(?:[\\s-]level)?", "intermediate"], "iu")],
+  ["middle", wordPattern(["middle", "mid(?:[\\s-]level)?", "intermediate", "all[\\s-]levels?", "mọi cấp(?: độ| bậc)?"], "iu")],
   ["senior", wordPattern(["senior", "sr", "lead(?:er)?", "principal", "architect", "staff", "chuyên gia", "trưởng nhóm"], "iu")],
 ];
-const YEAR_COUNT = String.raw`(\d{1,2})(?:[.,]\d)?\s*(?:\+|(?:-|–|~|to|đến|tới)\s*\d{1,2}(?:[.,]\d)?)?\s*\+?\s*(?:năm|years?|yrs?|yoe)`;
+// "Dưới 1,5 năm" là mức trần (thường của phần dành cho fresher), không phải số năm tin cần.
+const YEAR_COUNT = String.raw`(?<![\d.,]|(?:dưới|under|below|less than)\s+)(\d{1,2}(?:[.,]\d)?)\s*(?:\+|(?:-|–|~|to|đến|tới)\s*\d{1,2}(?:[.,]\d)?)?\s*\+?\s*(?:năm|years?|yrs?|yoe)`;
 const YEARS = new RegExp(YEAR_COUNT, "iu");
 const EXPERIENCE = /kinh nghiệm|experience|\bexp\b|\byoe\b/iu;
 // "Từ 3-5 năm Java backend", "At least 3 years in software development": không có chữ kinh nghiệm vẫn là số năm yêu cầu.
@@ -137,7 +138,7 @@ function readLevel(text: string, segments: Segment[]): Pick<JdReading, "level" |
   const asked = asking.flatMap((segment, index) => {
     const line = /^kinh nghiệm(?: làm việc)?:?$/iu.test(segment) ? `${segment} ${asking[index + 1] ?? ""}` : segment;
     const found = EXPERIENCE.test(line) ? YEARS.exec(line) : COMMITMENT.test(line) ? null : AT_LEAST.exec(line);
-    return found ? [Number(found[1])] : [];
+    return found ? [Number(found[1].replace(",", "."))] : [];
   })[0];
   const years = asked ?? null;
   const title = levelIn(lines.slice(0, 3).filter((line) => line.length <= 100).join("\n"));

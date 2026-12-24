@@ -77,6 +77,25 @@ for (const [width, height] of WIDTHS) {
   });
 }
 
+for (const [width, height] of WIDTHS) {
+  test(`Given a guest at ${width}px with no job ad, When they take the open ads, Then a plan for those skills opens at the top`, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, baseURL!, "/jd/#tin-dang-mo");
+    const section = page.getByRole("region", { name: /tin Java đang mở/ });
+    await expect(section).toBeInViewport();
+    // Số tin nào cũng in ra chữ, kể cả số 0.
+    await expect(section.getByRole("listitem").filter({ hasText: "SQL, database" })).toContainText("Oracle");
+    await expect(section.getByRole("listitem").last()).toContainText(/\d+ trên \d+ tin/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await section.getByRole("button", { name: /^Ra lịch ôn theo/ }).click();
+    await expect(page).toHaveURL(/k=java_sql_/);
+    await expect(page.locator(".jd-total")).toContainText("câu nên ôn trong 7 ngày");
+    await expect(page.locator(".jd-total")).toBeInViewport();
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => (window as unknown as { __cls: number }).__cls)).toBeLessThan(0.05);
+  });
+}
+
 test("Given a pasted job ad, Then its text never leaves the browser", async ({ page, baseURL }) => {
   const leaks: string[] = [];
   page.on("request", (request) => {

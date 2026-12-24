@@ -41,16 +41,16 @@ export const SKILLS: readonly Skill[] = [
   { id: "java", name: { vi: "Java core", en: "Java core" }, logo: "java", icon: "blocks", color: "#e76f00", words: ["java(?:\\s?(?:core|se|ee|\\d{1,2}))?\\+?", "core java", "jdk(?:\\s?\\d{1,2})?", "collections? framework", "stream api"], questions: { topics: ["java-core", "collections-dsa"], without: ["dynamic-programming", "dijkstra", "topological-sort", "external-sort"] } },
   { id: "oop", name: { vi: "OOP, SOLID, design pattern", en: "OOP, SOLID, design patterns" }, icon: "boxes", color: BRAND, words: ["oops?", "hướng đối tượng", "object[\\s-]oriented(?: programming| design)?", "solid principles?", "design[\\s-]patterns?", "mẫu thiết kế", "clean (?:code|architecture)", "refactor(?:ing)?", "ddd", "domain[\\s-]driven(?: design)?"], exact: ["SOLID"], questions: { topics: ["oop-design"] } },
   { id: "dsa", name: { vi: "Cấu trúc dữ liệu, giải thuật", en: "Data structures, algorithms" }, icon: "list-tree", color: BRAND, words: ["data structures?(?: (?:and|&) algorithms?)?", "algorithms?", "cấu trúc dữ liệu(?: và (?:giải thuật|thuật toán))?", "giải thuật", "thuật toán", "leetcode", "dsa"], questions: { topics: ["collections-dsa"] } },
-  { id: "concurrency", name: { vi: "Đa luồng", en: "Concurrency" }, icon: "workflow", color: BRAND, words: ["multi[\\s-]?thread(?:ing|ed|s)?", "concurren(?:cy|t programming)", "đa luồng", "bất đồng bộ", "asynchronous(?: programming)?", "virtual threads?", "completablefuture"], questions: { topics: ["concurrency"] } },
+  { id: "concurrency", name: { vi: "Đa luồng, bất đồng bộ", en: "Concurrency, async" }, icon: "workflow", color: BRAND, words: ["multi[\\s-]?thread(?:ing|ed|s)?", "concurren(?:cy|t programming)", "đa luồng", "bất đồng bộ", "asynchronous(?: programming)?", "virtual threads?", "completablefuture"], questions: { topics: ["concurrency"] } },
   { id: "jvm", name: { vi: "JVM và bộ nhớ", en: "JVM and memory" }, icon: "cpu", color: "#e76f00", words: ["jvm(?: tuning| internals)?", "garbage collect(?:ion|or)", "memory leaks?", "memory management", "heap dumps?", "jvm profiling", "profiling", "performance tuning"], questions: { topics: ["jvm"] } },
 
   // Spring và API
   { id: "rest", name: { vi: "REST API, HTTP", en: "REST API, HTTP" }, icon: "globe", color: BRAND, words: ["restful(?:\\s?(?:api|web services?|services?))?s?", "rest[\\s-]?(?:api|services?|endpoints?|web services?)s?", "web ?services?", "apis?", "http(?:/2|s)?", "soap(?: api)?", "swagger", "open ?api", "graphql", "web ?sockets?", "third[\\s-]party integrations?", "webhooks?"], exact: ["REST"], questions: { topics: ["web-api"], without: ["grpc", "protobuf"] } },
-  { id: "spring-boot", name: { vi: "Spring Boot", en: "Spring Boot" }, logo: "spring-icon", icon: "blocks", color: "#5fa62f", words: ["spring\\s?boot(?:\\s?\\d(?:\\.\\w+)?)?", "spring(?: framework| mvc| core| ioc| aop| webflux| batch)?", "web ?flux"], questions: { topics: ["spring-boot"] } },
+  { id: "spring-boot", name: { vi: "Spring Boot", en: "Spring Boot" }, logo: "spring-icon", icon: "blocks", color: "#5fa62f", words: ["spr?ing\\s?boot(?:\\s?\\d(?:\\.\\w+)?)?", "spr?ing(?: framework| mvc| core| ioc| aop| webflux| batch)?", "web ?flux"], questions: { topics: ["spring-boot"] } },
   { id: "jpa", name: { vi: "JPA, Hibernate", en: "JPA, Hibernate" }, logo: "hibernate", icon: "database", color: "#59666c", words: ["(?:spring data )?jpa", "hibernate", "spring data", "orms?", "jdbc"], questions: { topics: ["jpa-hibernate"], without: ["mybatis"] } },
   { id: "mybatis", name: { vi: "MyBatis", en: "MyBatis" }, icon: "database", color: STEEL, words: ["my ?batis", "ibatis"], questions: { tags: ["mybatis"] } },
-  { id: "security", name: { vi: "Bảo mật, JWT, OAuth2", en: "Security, JWT, OAuth2" }, icon: "shield-check", color: "#5fa62f", words: ["spring security", "jwt", "o[\\s-]?auth(?:\\s?2(?:\\.0)?)?", "oidc", "openid(?: connect)?", "sso", "keycloak", "owasp", "bảo mật", "(?:web|application|api|software|data) security", "secure coding", "authentication", "authorization", "phân quyền", "xác thực"], questions: { topics: ["security"] } },
-  { id: "testing", name: { vi: "Unit test, integration test", en: "Unit and integration tests" }, icon: "check-check", color: BRAND, words: ["unit[\\s-]?test(?:s|ing)?", "integration[\\s-]?test(?:s|ing)?", "automated tests?", "junit\\s?\\d?", "mockito", "testcontainers", "tdd", "test[\\s-]driven development", "test coverage", "kiểm thử đơn vị"], questions: { topics: ["testing"] } },
+  { id: "security", name: { vi: "Bảo mật, JWT, OAuth2", en: "Security, JWT, OAuth2" }, icon: "shield-check", color: "#5fa62f", words: ["spring security", "jwt", "o[\\s-]?auth(?:\\s?2(?:\\.0)?)?", "oidc", "openid(?: connect)?", "sso", "keycloak", "owasp", "bảo mật(?! thông tin)", "(?:web|application|api|software|data) security", "secure coding", "authentication", "authorization", "phân quyền", "xác thực"], questions: { topics: ["security"] } },
+  { id: "testing", name: { vi: "Unit test, integration test", en: "Unit and integration tests" }, icon: "check-check", color: BRAND, words: ["unit[\\s-]?test(?:s|ing)?", "unit\\s?/\\s?integration(?:\\s?/\\s?\\w+)?[\\s-]tests?", "integration[\\s-]?test(?:s|ing)?", "automated tests?", "junit\\s?\\d?", "mockito", "testcontainers", "tdd", "test[\\s-]driven development", "test coverage", "kiểm thử đơn vị"], questions: { topics: ["testing"] } },
 
   // Dữ liệu
   {
@@ -111,7 +111,7 @@ export const SKILLS: readonly Skill[] = [
       { name: "GitHub Actions", words: ["github actions?"], logo: "github-actions", color: "#2396ed" },
       { name: "Argo CD", words: ["argo\\s?cd"], color: "#e76f00" },
     ],
-    words: ["ci\\s?[/&-]\\s?cd", "continuous (?:integration|delivery|deployment)(?:[\\s/,&-]+(?:and )?(?:continuous )?(?:integration|delivery|deployment))?", "(?:ci|build|deploy(?:ment)?|release) pipelines?", "gitops", "devops(?: practices?| culture)?", "sonar\\s?qube"],
+    words: ["ci\\s?[/&-]?\\s?cd", "continuous (?:integration|delivery|deployment)(?:[\\s/,&-]+(?:and )?(?:continuous )?(?:integration|delivery|deployment))?", "(?:ci|build|deploy(?:ment)?|release) pipelines?", "gitops", "devops(?: practices?| culture)?", "sonar\\s?qube"],
     questions: { tags: ["ci-cd", "gitlab-ci", "github-actions", "jenkins", "gitops", "pipeline"] },
   },
   {
@@ -133,17 +133,21 @@ export const SKILLS: readonly Skill[] = [
 
   // Tester, AI, con người
   { id: "automation-testing", name: { vi: "Automation test", en: "Test automation" }, logo: "selenium", icon: "check-check", color: "#2cb134", words: ["selenium(?: webdriver)?", "appium", "playwright", "cypress", "testng", "cucumber", "automation test(?:ing|er)?", "test automation", "manual test(?:ing|er)?", "test cases?", "thiết kế test case", "kiểm thử (?:tự động|phần mềm)"], questions: { topics: ["automation-testing"] } },
-  { id: "ai", name: { vi: "Làm việc với AI", en: "Working with AI" }, icon: "bot", color: STEEL, words: ["llms?", "rag", "spring ai", "lang\\s?chain4?j?", "gen(?:erative)?[\\s-]?ai", "openai", "chat\\s?gpt", "(?:github )?copilot", "claude(?: code)?", "ai[\\s-](?:tools?|agents?|assistants?|coding|powered|assisted)(?: tools?)?", "công cụ ai", "prompt engineering", "vector (?:databases?|db|stores?)"], questions: { topics: ["ai-llm"] } },
+  { id: "ai", name: { vi: "Làm việc với AI", en: "Working with AI" }, icon: "bot", color: STEEL, words: ["llms?", "rag", "spring ai", "lang\\s?chain4?j?", "gen(?:erative)?[\\s-]?ai", "openai", "chat\\s?gpt", "(?:github )?copilot", "claude(?: code)?", "ai[\\s-](?:tools?|agents?|assistants?|coding|powered|assisted)(?: tools?)?", "công cụ ai", "ai[\\s-]dlc", "(?:áp dụng|ứng dụng|sử dụng|tích hợp|về|using|leverag(?:e|ing)) ai", "prompt engineering", "vector (?:databases?|db|stores?)"], questions: { topics: ["ai-llm"] } },
   { id: SOFT_SKILLS, name: { vi: "Giới thiệu, tình huống", en: "Introduction, situations" }, icon: "messages", color: BRAND, words: ["communication(?: skills?)?", "team[\\s-]?work", "giao tiếp", "làm việc nhóm", "problem[\\s-]solving", "giải quyết vấn đề", "leadership", "mentor(?:ing|s)?", "thuyết trình", "ownership", "proactive", "chủ động", "stakeholders?", "agile", "scrum", "kanban"], questions: { topics: ["behavioral"] } },
 ];
 
-// Có trong JD, nhận ra được, nhưng ngân hàng chưa có câu hỏi: nói thẳng thay vì im lặng.
+// Có trong JD, nhận ra được, nhưng ngân hàng chưa có câu hỏi: nói thẳng thay vì im lặng. Mỗi thứ một mục, để trang chỉ nhắc đúng tên có trong tin.
 export const OTHERS: readonly { name: string; words: string[]; exact?: string[] }[] = [
-  { name: "JavaScript, TypeScript", words: ["javascript", "typescript", "jquery", "es6"] },
-  { name: "React", words: ["react(?:\\.?js| native)?", "next\\.?js"] },
+  { name: "JavaScript", words: ["java ?script", "es6"] },
+  { name: "TypeScript", words: ["typescript"] },
+  { name: "jQuery", words: ["jquery"] },
+  { name: "React", words: ["react(?:\\.?js| native)?"] },
+  { name: "Next.js", words: ["next\\.?js"] },
   { name: "Angular", words: ["angular(?:\\.?js)?"] },
   { name: "Vue", words: ["vue(?:\\.?js)?", "nuxt"] },
-  { name: "HTML, CSS", words: ["html\\s?5?", "css\\s?3?"] },
+  { name: "HTML", words: ["html\\s?5?"] },
+  { name: "CSS", words: ["css\\s?3?"] },
   { name: "Node.js", words: ["node\\.?\\s?js", "nest\\.?js", "express\\.?js"] },
   { name: "Python", words: ["python", "django", "fastapi"] },
   { name: "Go", words: ["golang"] },
@@ -152,10 +156,20 @@ export const OTHERS: readonly { name: string; words: string[]; exact?: string[] 
   { name: "Kotlin", words: ["kotlin"] },
   { name: "Scala", words: ["scala"] },
   { name: "C/C++", words: ["c\\+\\+", "c/c\\+\\+"] },
-  { name: "Android, iOS", words: ["android", "ios", "flutter", "swift"] },
-  { name: "JSP, Servlet, Struts", words: ["jsp", "servlets?", "struts", "jsf", "thymeleaf"] },
-  { name: "Camunda, BPMN", words: ["camunda", "bpmn?", "activiti"] },
-  { name: "Spark, Hadoop", words: ["(?:apache )?spark", "hadoop", "airflow", "flink"] },
+  { name: "Android", words: ["android"] },
+  { name: "iOS", words: ["ios", "swift"] },
+  { name: "Flutter", words: ["flutter"] },
+  { name: "JSP", words: ["jsp", "jsf"] },
+  { name: "Servlet", words: ["servlets?"] },
+  { name: "Struts", words: ["struts"] },
+  { name: "Thymeleaf", words: ["thymeleaf"] },
+  { name: "BPM", words: ["bpmn?"] },
+  { name: "Camunda", words: ["camunda"] },
+  { name: "Activiti", words: ["activiti"] },
+  { name: "Spark", words: ["(?:apache )?spark"] },
+  { name: "Hadoop", words: ["hadoop"] },
+  { name: "Airflow", words: ["airflow"] },
+  { name: "Flink", words: ["(?:apache )?flink"] },
 ];
 
 export const ENGLISH_WORDS = ["english", "tiếng anh", "toeic", "ielts"];
