@@ -91,6 +91,14 @@ describe("readJd: kỹ năng", () => {
     ["hệ thống phân tán, chịu tải cao", ["microservices", "system-design"]],
     ["unit test với JUnit 5", ["testing"]],
     ["Selenium WebDriver", ["automation-testing"]],
+    ["triển khai theo mô hình CICD, EventSourcing", ["cicd"]],
+    ["Sping Framework", ["spring-boot"]],
+    ["unit/integration/contract test và quality gate", ["testing"]],
+    ["Ưu tiên ứng viên có kỹ năng áp dụng AI", ["ai"]],
+    ["quy trình phát triển phần mềm AI DLC", ["ai"]],
+    ["Ai Yêu Miền Bắc hơn chúng tôi?", []],
+    ["đáp ứng tiêu chuẩn về hiệu năng, bảo mật", ["security"]],
+    ["Tốt nghiệp ngành An toàn thông tin, Bảo mật thông tin", []],
   ])("reads %j", (line, expected) => {
     expect(ids(line)).toEqual(expected);
   });
@@ -104,6 +112,8 @@ describe("readJd: kỹ năng", () => {
 
   it("names technologies the question bank does not cover, except the ones of the company blurb", () => {
     expect(readJd("Requirements\n- Java\n- ReactJS, Node.js").others).toEqual(["React", "Node.js"]);
+    // Chỉ nhắc đúng tên có trong tin, không kéo theo cả nhóm.
+    expect(readJd("Requirements\n- Java, JSP, html\n- Apache Flink").others).toEqual(["JSP", "HTML", "Flink"]);
     expect(readJd(VIETNAMESE).others).toEqual([]);
   });
 
@@ -151,6 +161,7 @@ describe("readJd: cấp độ và tiếng Anh", () => {
     ["Java Developer\nRequirements\n- 3-5 years of experience", "middle", "years"],
     ["Java Developer\nRequirements\n- At least 6+ years experience", "senior", "years"],
     ["Java Developer\nYêu cầu:\n- Biết Spring", "middle", "default"],
+    ["[All level] BackEnd Engineer (Java)\nYêu cầu:\n- Riêng Junior, Fresher (kinh nghiệm dưới 1,5 năm): GPA cao", "middle", "title"],
   ] as const)("%j is %s (%s)", (text, level, from) => {
     const reading = readJd(text);
     expect([reading.level, reading.levelFrom]).toEqual([level, from]);
@@ -174,17 +185,22 @@ describe("skills.ts", () => {
     for (const id of all) expect(id).toMatch(/^[a-z][a-z-]{1,23}$/);
   });
 
-  // Câu và đầu mục lấy từ 16 tin Java thật trên VietnamWorks (23/12/2026).
+  // Câu và đầu mục lấy từ tin Java thật trên VietnamWorks và CareerViet (23–24/12/2026).
   it.each([
     ["Từ 3-5 năm Java backend", 3],
     ["Từ 6 năm Java backend", 6],
     ["At least 3 years in software development", 3],
-    ["Có kinh nghiệm thực tế tối thiểu 1,5 năm", 1],
+    ["Có kinh nghiệm thực tế tối thiểu 1,5 năm", 1.5],
     ["Tối thiểu 06 năm kinh nghiệm", 6],
     ["5+ years of experience with Java backend", 5],
     ["Kinh nghiệm\n2 năm", 2],
   ])("reads the years in %j", (line, years) => {
     expect(readJd(`Java Developer\nYêu cầu công việc\n${line}\n- Java`).years).toBe(years);
+  });
+
+  it("does not take a limit for freshers for the years asked", () => {
+    expect(readJd("Java Developer\nYêu cầu\n- Riêng với ứng viên Fresher (kinh nghiệm dưới 1,5 năm): GPA cao").years).toBeNull();
+    expect(readJd("Java Developer\nRequirements\n- Freshers with under 2 years of experience are welcome").years).toBeNull();
   });
 
   it("does not take a commitment or the age of the company for the years asked", () => {

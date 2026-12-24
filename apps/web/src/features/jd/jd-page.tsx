@@ -18,6 +18,8 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { useCopy } from "@/lib/use-copy";
 import { DayGrid } from "./day-grid";
 import { reportJd } from "./events";
+import { openAdsWanted } from "./open-ads";
+import { OpenAds } from "./open-ads-list";
 import { JdPaper } from "./paper";
 import { readJd } from "./read-jd";
 import { sharePath, signupPath } from "./share-link";
@@ -55,6 +57,11 @@ export function JdPage({ locale, counts, total, sample }: Props) {
   const price = offer && formatVnd(offer.price);
   const until = offer && offerEnd(offer);
 
+  // Điện thoại: tờ JD nằm dưới, kết quả nằm trên.
+  function showStage() {
+    requestAnimationFrame(() => stage.current?.scrollIntoView({ block: "start" }));
+  }
+
   function read(value: string, isSample = false) {
     const result = readJd(value);
     if (result.skills.length === 0) {
@@ -66,8 +73,13 @@ export function JdPage({ locale, counts, total, sample }: Props) {
     setEditing(false);
     plan.open(value, result);
     if (!isSample) reportJd("jd_read", Boolean(user), result.level);
-    // Điện thoại: tờ JD nằm dưới, kết quả nằm trên.
-    requestAnimationFrame(() => stage.current?.scrollIntoView({ block: "start" }));
+    showStage();
+  }
+
+  function planOpenAds() {
+    reportJd("jd_read", Boolean(user));
+    plan.change({ wanted: openAdsWanted() });
+    showStage();
   }
 
   function pick(id: string) {
@@ -116,7 +128,8 @@ export function JdPage({ locale, counts, total, sample }: Props) {
           </PageStage>
         </div>
         <StageBody>
-          <section aria-labelledby="jd-pick">
+          <OpenAds locale={locale} t={t} onPlan={planOpenAds} />
+          <section aria-labelledby="jd-pick" className="mt-12">
             <h2 id="jd-pick" className="text-title-sm text-balance text-foreground sm:text-title">
               {t.pick}
             </h2>
