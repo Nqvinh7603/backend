@@ -23,6 +23,7 @@
 //   GET  /__mock/post-reads       các lượt đọc thử đã trừ (check-gate kiểm prefetch / RSC không trừ lượt)
 //   GET  /api/courses/ewallet[/chapters/<n>]  khoá học giả theo phiên "valid-course-…" (scripts/lib/mock-course.mjs)
 //   GET  /api/features/launched   chỉ khi MOCK_COURSE_LAUNCHED=1: khoá học đã ra mắt cho Mọi người
+//   GET  /api/banners              chỉ khi MOCK_BANNER=1: có thanh thông báo đầu trang. Chạy cả bộ e2e thì tắt: vài bài đo vị trí khi trang chưa có thanh
 // Chạy: node scripts/mock-session-api.mjs [port]   (mặc định 4790)
 import http from "node:http";
 import { mockCourse } from "./lib/mock-course.mjs";

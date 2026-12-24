@@ -10,7 +10,9 @@ import { skillById, SOFT_SKILLS } from "./skills";
 
 export type JdLink = { wanted: Wanted[]; level: TargetLevel; date: string; isSaving: boolean };
 
-const SEPARATOR = ".";
+// Gạch dưới: Threads cắt link ở dấu chấm giữa hai mã (24/12/2026: "?k=sql.java.jpa" chỉ còn "?k=sql"). Link cũ dùng dấu chấm vẫn mở được.
+const SEPARATOR = "_";
+const SEPARATORS = /[_.]/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function idsOf(wanted: readonly Wanted[], strength: Wanted["strength"]) {
@@ -45,7 +47,7 @@ export function readLink(search: string, today: string): JdLink | null {
   const params = new URLSearchParams(search);
   const seen = new Set<string>([SOFT_SKILLS]);
   const pick = (name: string, strength: Wanted["strength"]) =>
-    (params.get(name) ?? "").split(SEPARATOR).flatMap((id): Wanted[] => {
+    (params.get(name) ?? "").split(SEPARATORS).flatMap((id): Wanted[] => {
       if (!skillById(id) || seen.has(id)) return [];
       seen.add(id);
       return [{ id, strength }];

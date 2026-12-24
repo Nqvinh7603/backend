@@ -97,7 +97,7 @@ test("Given a guest with a plan, Then saving goes through sign-up and comes back
   const href = await page.getByRole("link", { name: "Lưu lịch này" }).getAttribute("href");
   const next = new URL(new URL(href!, baseURL!).searchParams.get("next")!, baseURL!);
   expect(next.pathname).toBe("/jd/");
-  expect(Object.fromEntries(next.searchParams)).toMatchObject({ k: "java.spring-boot.redis", p: "docker", l: "senior", save: "1" });
+  expect(Object.fromEntries(next.searchParams)).toMatchObject({ k: "java_spring-boot_redis", p: "docker", l: "senior", save: "1" });
   await expect(page.locator(".jd-day")).toHaveCount(3);
   await expect(page.locator(".jd-day").first().getByRole("link").first()).toBeVisible();
   await expect(page.locator(".jd-day").nth(1).getByRole("link")).toHaveCount(0);
