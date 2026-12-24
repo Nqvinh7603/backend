@@ -360,7 +360,7 @@ function OutputDiff({ locale, expected, actual }: { locale: Locale; expected: st
       </div>
       <div className="mt-1 max-h-72 overflow-auto rounded-xl border border-border">
         <table className="w-full border-collapse font-mono text-desc">
-          <thead className="sticky top-0 bg-muted">
+          <thead className="sticky top-0 bg-muted-solid">
             <tr>
               <th scope="col" className="w-10 border-b border-border px-2 py-1 text-right text-meta font-normal text-muted-foreground">
                 #

@@ -69,7 +69,7 @@ export function DataGrid({
     <div className={cn("overflow-auto rounded-xl border border-border bg-card", maxHeight)}>
       <table className="w-full border-collapse font-mono text-desc">
         {caption && <caption className="sr-only">{caption}</caption>}
-        <thead className="sticky top-0 z-[1] bg-muted">
+        <thead className="sticky top-0 z-[1] bg-muted-solid">
           <tr>
             {grid.columns.map((column, index) => (
               <th key={index} scope="col" className="border-b border-border px-3 py-1.5 text-left font-semibold whitespace-nowrap text-foreground">

@@ -73,7 +73,7 @@ export function DiffView(props: Props) {
 
   return (
     <section id={fileId(file.path)} className="scroll-mt-20 overflow-clip rounded-2xl border border-border bg-card" aria-label={file.path}>
-      <header className={cn("sticky top-14 z-10 flex min-h-10 items-center gap-2 bg-muted px-2 py-1.5", !isCollapsed && "border-b border-border")}>
+      <header className={cn("sticky top-14 z-10 flex min-h-10 items-center gap-2 bg-muted-solid px-2 py-1.5", !isCollapsed && "border-b border-border")}>
         <button
           type="button"
           onClick={onToggleCollapsed}

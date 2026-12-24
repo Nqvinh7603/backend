@@ -31,6 +31,7 @@
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
+  --color-muted-solid: var(--muted-solid);
   --color-muted-foreground: var(--muted-foreground);
   --color-nav-foreground: var(--nav-foreground);
   --color-accent: var(--accent);
@@ -175,6 +176,8 @@
   --secondary: #f0f1f4;
   --secondary-foreground: #101b37;
   --muted: #f5f6f8;
+  /* --muted trên thẻ nhưng đục, cho thanh dính: ở nền tối --muted trong suốt, chữ cuộn phía dưới lộ qua. */
+  --muted-solid: var(--muted);
   /* Chữ menu và dòng danh sách (sidebar, danh sách câu): 72% chữ, lùi sau thân bài (85%, prose.css). */
   --nav-foreground: color-mix(in srgb, var(--foreground) 74%, var(--background));
   --muted-foreground: #586681; /* 5.9:1 trên nền trang, vẫn trên 5:1 ở --muted, --secondary, --item-hover */
@@ -259,6 +262,7 @@
   --secondary: rgb(255 255 255 / 0.07);
   --secondary-foreground: #e6eaf3;
   --muted: rgb(255 255 255 / 0.045);
+  --muted-solid: color-mix(in srgb, #ffffff 4.5%, var(--card));
   --nav-foreground: color-mix(in srgb, var(--foreground) 72%, var(--background)); /* #a9adb6, 8.5:1 */
   --muted-foreground: #94a3b8;
   --accent: rgb(255 255 255 / 0.07);
