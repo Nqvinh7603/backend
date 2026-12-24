@@ -2,7 +2,7 @@
 title: "What is an inverted index in Elasticsearch, and how do text and keyword differ?"
 level: junior
 access: pro
-order: 810
+order: 910
 subtopic: elasticsearch
 tags: [elasticsearch, full-text-search, analyzer]
 posts: [elasticsearch-indexing-co-ban]
