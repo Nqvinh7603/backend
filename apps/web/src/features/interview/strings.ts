@@ -40,7 +40,6 @@ const strings = {
       subTopics: "Chủ đề trong nhóm",
       empty: "Không có câu nào khớp bộ lọc.",
       guest: (free: number) => `${free} câu đọc miễn phí, không cần đăng nhập. Có tài khoản thì lưu tiến độ và ôn theo lịch.`,
-      guestFree: (free: number) => `${free} câu đọc miễn phí`,
       guestAction: "Tạo tài khoản",
       resume: {
         title: "Học tiếp",
@@ -51,13 +50,8 @@ const strings = {
         skim: (index: number, total: number) => `Lướt nhanh: đang ở câu ${index}/${total}`,
         go: "Làm tiếp",
       },
-      groupsTitle: (count: number) => `${count} nhóm chủ đề`,
-      topicCount: (count: number) => `${count} chủ đề`,
-      intro: (groups: number, free: number) => `Java backend trong ${groups} nhóm chủ đề, Junior tới Senior. ${free} câu đọc miễn phí.`,
+      intro: (total: number, groups: number, free: number) => `${total} câu hỏi Java backend trong ${groups} nhóm chủ đề, từ Junior tới Senior. ${free} câu đọc miễn phí.`,
       band: {
-        total: "câu hỏi",
-        topics: "chủ đề",
-        free: "câu miễn phí",
         first: "Câu miễn phí đầu tiên",
         next: "Học tiếp",
         read: "Đọc câu này",
@@ -134,7 +128,6 @@ const strings = {
       pageBody: "Mỗi câu phỏng vấn Java backend có một câu trắc nghiệm: chọn là biết đúng sai ngay, kèm giải thích ngắn. Thử xem bạn được mấy câu.",
       tryQuiz: "Làm trắc nghiệm",
       browse: "Xem câu hỏi miễn phí",
-      shareScore: "Khoe điểm",
       shareTitle: (right: number, total: number, area: string) => `Mình đúng ${right}/${total} câu trắc nghiệm phỏng vấn Java (${area}) 💪 Bạn được mấy câu?`,
     },
     quiz: {
@@ -269,7 +262,6 @@ const strings = {
       subTopics: "Topics in this group",
       empty: "No question matches the filter.",
       guest: (free: number) => `${free} questions are free to read, no account needed. With an account you keep your progress and review on a schedule.`,
-      guestFree: (free: number) => `${free} questions are free to read`,
       guestAction: "Create account",
       resume: {
         title: "Pick up where you left off",
@@ -280,13 +272,8 @@ const strings = {
         skim: (index: number, total: number) => `Skim: question ${index} of ${total}`,
         go: "Continue",
       },
-      groupsTitle: (count: number) => `${count} topic groups`,
-      topicCount: (count: number) => `${count} ${count === 1 ? "topic" : "topics"}`,
-      intro: (groups: number, free: number) => `Java backend in ${groups} topic groups, Junior to Senior. ${free} are free to read.`,
+      intro: (total: number, groups: number, free: number) => `${total} Java backend questions in ${groups} topic groups, Junior to Senior. ${free} are free to read.`,
       band: {
-        total: "questions",
-        topics: "topics",
-        free: "free questions",
         first: "First free question",
         next: "Up next",
         read: "Read it",
@@ -363,7 +350,6 @@ const strings = {
       pageBody: "Every Java backend interview question has a multiple-choice quiz: pick an answer and see right away if it is right, with a short explanation. See how many you get.",
       tryQuiz: "Take the quiz",
       browse: "Browse free questions",
-      shareScore: "Share my score",
       shareTitle: (right: number, total: number, area: string) => `I got ${right}/${total} on the Java interview quiz (${area}) 💪 How many can you get?`,
     },
     quiz: {

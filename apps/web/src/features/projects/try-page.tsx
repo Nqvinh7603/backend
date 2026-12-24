@@ -199,7 +199,7 @@ function VisibleRow({ item, locale, pt }: { item: QuestionItem; locale: Locale; 
       </Link>
       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
         <LevelMeter level={item.level} label={pt.levels[item.level]} />
-        {item.isPro && <span className="inline-flex h-5 shrink-0 items-center bg-primary-light px-1.5 text-tag text-primary">Pro</span>}
+        {item.isPro && <span className="inline-flex h-5 shrink-0 items-center rounded-sm bg-primary-light px-1.5 text-tag text-primary">Pro</span>}
       </span>
     </li>
   );

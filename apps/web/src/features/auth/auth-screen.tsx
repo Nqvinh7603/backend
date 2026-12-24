@@ -2,18 +2,22 @@ import { Check } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BrandBadge } from "@/features/brand/logo";
+import { TechMark, techStyle, type TechArtId } from "@/features/interview/tech-logo";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { localePath, type Locale } from "@/lib/i18n";
 import { authStrings } from "./strings";
 
+// Tám công nghệ có nhiều câu hỏi, cùng bộ logo với ô chủ đề ở trang Phỏng vấn.
+const STACK: TechArtId[] = ["java", "spring", "database", "memory", "distributed", "devops", "kubernetes", "cloud"];
+
 // Khung chung của màn xác thực: form một cột giữa vùng phải; từ lg có thêm một dải thương hiệu tĩnh bên trái
-// (logo, tên site, một câu giá trị, ba lợi ích). Không sơ đồ, không số liệu, không chuyển động.
+// (logo, tên site, một câu giá trị, ba lợi ích, tám logo công nghệ). Không sơ đồ, không số liệu, không chuyển động.
 // Dưới lg chỉ còn form, logo nằm trên tiêu đề.
 export function AuthScreen({ locale, title, lead, children, footer, note }: { locale: Locale; title?: string; lead?: string; children: ReactNode; footer?: ReactNode; note?: ReactNode }) {
   const text = authStrings(locale);
   return (
     <div className="grid min-h-[calc(100dvh-3.5rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-      <aside className="hidden border-r border-border bg-card lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-12 xl:px-16">
+      <aside className="hub-band hidden lg:flex lg:flex-col lg:justify-between lg:px-12 lg:py-12 xl:px-16">
         <div className="max-w-[28rem]">
           <Link href={localePath(locale, "/")} className="inline-flex items-center gap-3 text-item font-bold tracking-tight text-foreground">
             <BrandBadge />
@@ -28,8 +32,15 @@ export function AuthScreen({ locale, title, lead, children, footer, note }: { lo
               </li>
             ))}
           </ul>
+          <ul aria-hidden="true" className="mt-12 grid max-w-[22rem] grid-cols-4 gap-3">
+            {STACK.map((art) => (
+              <li key={art} style={techStyle(art)} className="flex aspect-square items-center justify-center rounded-2xl border border-[color-mix(in_srgb,var(--tech)_22%,#fff)] bg-[color-mix(in_srgb,var(--tech)_8%,#fff)] dark:border-transparent dark:bg-[#f1f4f9]">
+                <TechMark art={art} className="size-9" />
+              </li>
+            ))}
+          </ul>
         </div>
-        <p className="text-meta text-muted-foreground">{text.brand.copyright}</p>
+        <p className="mt-10 text-meta text-muted-foreground">{text.brand.copyright}</p>
       </aside>
 
       <div className="flex justify-center px-4 py-6 sm:py-14 lg:items-center lg:py-12">

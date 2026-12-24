@@ -16,7 +16,7 @@ const hrefOf = (locale: Locale, next: NextUp) => localePath(locale, next.track =
 export function ContinueBlock({ locale, next, isHydrated }: { locale: Locale; next: NextUp | null; isHydrated: boolean }) {
   const text = practiceStrings(locale).rail;
   return (
-    <section aria-label={text.continue} className="border border-border bg-card">
+    <section aria-label={text.continue} className="overflow-clip rounded-2xl border border-border bg-card">
       <h2 className="px-4 pt-4 text-label text-muted-foreground">{text.continue}</h2>
       {!isHydrated ? (
         <div className="h-[4.5rem]" aria-hidden="true" />
@@ -37,7 +37,7 @@ export function ContinueBlock({ locale, next, isHydrated }: { locale: Locale; ne
 
 export function RailBlock({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="border border-border bg-card p-4">
+    <section aria-label={title} className="rounded-2xl border border-border bg-card p-4">
       <h2 className="text-label text-muted-foreground">{title}</h2>
       {children}
     </section>
@@ -57,7 +57,7 @@ export function Meter({ label, done, total, value }: { label: string; done: numb
   return (
     <div>
       <MeterLabel label={label} value={value} />
-      <span className="mt-1.5 block h-1.5 bg-border" aria-hidden="true">
+      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
         <span className="block h-full bg-primary" style={{ width: `${total ? (done / total) * 100 : 0}%` }} />
       </span>
     </div>

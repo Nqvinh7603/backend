@@ -16,7 +16,7 @@ export function VerifyPanel({ lab, run, notice, isBusy, t, locale, onLocate }: {
   const result = run?.result ?? null;
   const pending = run && (run.status === "QUEUED" || run.status === "RUNNING") ? run : null;
   return (
-    <section aria-labelledby="verify-title" className="border border-border bg-card">
+    <section aria-labelledby="verify-title" className="overflow-clip rounded-2xl border border-border bg-card">
       <header className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2">
         <h2 id="verify-title" className="text-ui font-semibold text-foreground">
           {t.verifyTitle}
@@ -32,7 +32,7 @@ export function VerifyPanel({ lab, run, notice, isBusy, t, locale, onLocate }: {
         )}
         {(pending || (isBusy && !run)) && (
           <div>
-            <div className="coderun-progress h-0.5 w-full overflow-hidden bg-border" aria-hidden="true">
+            <div className="coderun-progress h-0.5 w-full overflow-hidden rounded-full bg-border" aria-hidden="true">
               <span />
             </div>
             <p className="mt-2 flex items-center gap-2 text-desc text-muted-foreground">
@@ -71,7 +71,7 @@ export function VerifyPanel({ lab, run, notice, isBusy, t, locale, onLocate }: {
                     </li>
                   ))}
                 </ul>
-                {result.diagnostics.length === 0 && result.compileOutput && <pre className="mt-2 max-h-48 overflow-auto bg-muted p-3 font-mono text-meta whitespace-pre-wrap text-foreground">{result.compileOutput}</pre>}
+                {result.diagnostics.length === 0 && result.compileOutput && <pre className="mt-2 max-h-48 overflow-auto rounded-xl bg-muted p-3 font-mono text-meta whitespace-pre-wrap text-foreground">{result.compileOutput}</pre>}
               </div>
             ) : (
               <p className={cn("mb-3 flex items-center gap-2 text-ui font-semibold", result.fixed ? "text-success" : "text-foreground")}>
@@ -99,7 +99,7 @@ function CheckRow({ title, outcome, t }: { title: string; outcome: { passed: boo
   return (
     <li className="py-3">
       <div className="flex items-start gap-3">
-        <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center", outcome.passed ? "bg-success-bg text-success" : "bg-destructive/12 text-destructive")}>
+        <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md", outcome.passed ? "bg-success-bg text-success" : "bg-destructive/12 text-destructive")}>
           {outcome.passed ? <Check className="size-3.5" aria-hidden="true" /> : <X className="size-3.5" aria-hidden="true" />}
           <span className="sr-only">{outcome.passed ? t.passed : t.failed}</span>
         </span>
@@ -112,7 +112,7 @@ function CheckRow({ title, outcome, t }: { title: string; outcome: { passed: boo
               {t.output}
             </button>
           )}
-          {isOpen && <pre className="mt-2 max-h-64 overflow-auto bg-muted p-3 font-mono text-meta whitespace-pre text-foreground">{outcome.output}</pre>}
+          {isOpen && <pre className="mt-2 max-h-64 overflow-auto rounded-xl bg-muted p-3 font-mono text-meta whitespace-pre text-foreground">{outcome.output}</pre>}
         </div>
         <span className="shrink-0 text-meta text-muted-foreground tabular-nums">{t.ms(outcome.timeMs)}</span>
       </div>

@@ -15,7 +15,7 @@ import { practiceStrings } from "./strings";
 
 type Slots = {
   locale: Locale;
-  // Tên trang + câu dẫn: nằm trong dải navy đầu trang (HubHero).
+  // Tên trang + câu dẫn: nằm trong lớp xanh đầu trang (HubHero).
   title: string;
   lead: string;
   // Dữ liệu của khối "bài tiếp theo" và thẻ loại bài (dựng sẵn trên server: bài Java / SQL, chặng MiniWallet, code mẫu).
@@ -97,8 +97,8 @@ function TabFromUrl({ access, ...props }: Slots & { model: HubModel; access: Exe
   return <ExerciseKindsView {...props} tab={readExerciseTab(params.get(EXERCISE_TAB_PARAM), access)} />;
 }
 
-// Danh sách: một cột đọc được (tối đa 68rem), neo trái như các trang làm việc khác.
-const COLUMN = "max-w-[68rem] min-w-0";
+// Danh sách rộng bằng các khối phía trên (23/12/2026), để mọi mép thẳng hàng.
+const COLUMN = "min-w-0";
 
 // Bấm thẻ mà đầu danh sách chỉ lấp ló ở đáy màn hình (còn thấy dưới 160px): cuộn để danh sách lên ngay dưới thanh đầu trang (mượt, tức thì khi
 // giảm chuyển động). Trước đây chỉ cuộn khi đầu danh sách đã khuất hẳn: trên Safari mép khung loại bài vừa lấp ló ở đáy màn
@@ -145,10 +145,10 @@ export function ExerciseKindsView({ locale, model, code, project, grading, tab }
   const active = tab ? model.cards.find((card) => card.key === tab) : undefined;
   const gap = tab ? "mt-6" : "";
   return (
-    <>
+    <div className="mx-auto w-full max-w-[104rem] px-4 pb-16 @min-[40rem]:px-8">
       <KindCards locale={locale} model={model} tab={tab} onPick={pick} />
       <ProStrip locale={locale} model={model} />
-      <div ref={listRef} className={cn("mt-10 scroll-mt-20", tab && "min-h-[calc(100svh-5rem)]")}>
+      <div ref={listRef} className={cn("mt-8 scroll-mt-20", tab && "min-h-[calc(100svh-5rem)]")}>
         {active && <KindPanel locale={locale} card={active} viewer={model.viewer} phases={model.phases} />}
         {/* #practice là neo cũ (trang một bài quay về "/project/#practice"): giữ trên khối danh sách. */}
         {showCode && (
@@ -177,6 +177,6 @@ export function ExerciseKindsView({ locale, model, code, project, grading, tab }
         {showProject && <div className={`${COLUMN} ${tab ? "[&>section:first-child]:mt-6" : ""}`}>{project}</div>}
         {(showCode || showProject) && <div className={COLUMN}>{grading}</div>}
       </div>
-    </>
+    </div>
   );
 }

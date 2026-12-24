@@ -17,7 +17,7 @@ export function GradeDiff({ covered, missing, labels, className, animate }: { co
           <span className="font-mono text-diff-del-fg">−</span> {labels.missing.toLowerCase()}
         </span>
       </p>
-      <ul className="grid border border-border bg-card font-mono text-meta leading-5 text-foreground">
+      <ul className="grid overflow-clip rounded-2xl border border-border bg-card font-mono text-meta leading-5 text-foreground">
         {covered.map((item, index) => (
           <DiffLine key={`+${item}`} sign="+" label={labels.covered} text={item} delay={animate ? staggerDelay(index) : undefined} />
         ))}

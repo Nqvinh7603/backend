@@ -22,7 +22,7 @@ export type SummaryState = "ready" | "loading" | "guest";
 
 export function ProgressBar({ tally, className }: { tally: Tally; className?: string }) {
   return (
-    <span className={cn("block h-1 overflow-hidden bg-muted", className)} aria-hidden="true">
+    <span className={cn("block h-1 overflow-hidden rounded-full bg-muted", className)} aria-hidden="true">
       <span className="block h-full origin-left bg-primary transition-transform duration-300 motion-reduce:transition-none" style={{ transform: `scaleX(${percent(tally) / 100})` }} />
     </span>
   );
@@ -41,7 +41,7 @@ export function Toolbar({ search, filter }: { search: ReactNode; filter: ReactNo
   );
 }
 
-const Pulse = ({ className }: { className?: string }) => <span className={cn("inline-block animate-pulse bg-muted motion-reduce:animate-none", className)} aria-hidden="true" />;
+const Pulse = ({ className }: { className?: string }) => <span className={cn("inline-block animate-pulse rounded-md bg-muted motion-reduce:animate-none", className)} aria-hidden="true" />;
 
 // "Đã xong 3/36" rồi ba nút Dễ / Vừa / Khó (x/y, bấm để lọc, bấm lại để bỏ). Khách và lúc đang tải chỉ hiện số bài.
 export function ProgressSummary({ state, levels, names, active, onPick, labels, children }: { state: SummaryState; levels: Record<Difficulty, Tally>; names: Record<Difficulty, string>; active: Difficulty | ""; onPick?: (level: Difficulty | "") => void; labels: { done: (done: number, total: number) => string; total: (total: number) => string; group: string; filter: (name: string) => string }; children?: ReactNode }) {
@@ -63,8 +63,8 @@ export function ProgressSummary({ state, levels, names, active, onPick, labels, 
               title={labels.filter(names[level])}
               onClick={() => onPick?.(pressed ? "" : level)}
               className={cn(
-                "inline-flex h-8 cursor-pointer items-center gap-1.5 px-2 text-meta whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60",
-                pressed ? "bg-muted font-semibold text-foreground inset-ring-1 inset-ring-foreground/50" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
+                "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-meta whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default disabled:opacity-60",
+                pressed ? "bg-primary-light font-semibold text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
               )}
             >
               <DifficultyMeter difficulty={level} label={names[level]} className="text-current" />
@@ -118,8 +118,8 @@ export function FilterPopover({ groups, onApply, disabled, labels }: { groups: F
                     <label
                       key={option.value || "all"}
                       className={cn(
-                        "inline-flex h-8 cursor-pointer items-center px-3 text-ui whitespace-nowrap transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                        checked ? "bg-foreground/10 font-medium text-foreground inset-ring-1 inset-ring-foreground" : "bg-foreground/5 text-foreground/70 hover:bg-foreground/10 hover:text-foreground",
+                        "inline-flex h-8 cursor-pointer items-center rounded-lg px-3 text-ui whitespace-nowrap transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                        checked ? "bg-primary-light font-medium text-primary inset-ring-1 inset-ring-primary" : "bg-muted text-foreground hover:bg-item-hover",
                       )}
                     >
                       <input type="radio" name={`filter-${group.key}`} value={option.value} checked={checked} onChange={() => setDraft((prev) => ({ ...prev, [group.key]: option.value }))} className="sr-only" />
@@ -166,7 +166,7 @@ export function ActiveFilters({ isActive, shown, chips, onClear, clearLabel }: {
             {shown}
           </span>
           {chips.map((chip) => (
-            <button key={chip.key} type="button" aria-label={chip.removeLabel} onClick={chip.onRemove} className="inline-flex h-7 cursor-pointer items-center gap-1 border border-border-strong bg-card pr-1.5 pl-2.5 text-meta text-foreground transition-colors outline-none hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring">
+            <button key={chip.key} type="button" aria-label={chip.removeLabel} onClick={chip.onRemove} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border border-border-strong bg-card pr-1.5 pl-2.5 text-meta text-foreground transition-colors outline-none hover:bg-item-hover focus-visible:ring-2 focus-visible:ring-ring">
               {chip.label}
               <X className="size-3.5 text-muted-foreground" aria-hidden="true" />
             </button>
@@ -183,7 +183,7 @@ export function ActiveFilters({ isActive, shown, chips, onClear, clearLabel }: {
 // Đầu nhóm dính dưới header của app (h-14) khi cuộn: tên nhóm, x/y đã xong (khách / đang tải: số bài), thanh mảnh.
 export function GroupHeader({ id, title, tally, text, showProgress }: { id: string; title: string; tally: Tally; text: string; showProgress: boolean }) {
   return (
-    <div className="sticky top-14 z-10 flex h-10 items-center justify-between gap-4 border-b border-border bg-background">
+    <div className="sticky top-14 z-10 flex h-11 items-center justify-between gap-4 bg-background px-1">
       <h3 id={id} className="truncate text-ui font-semibold text-foreground">
         {title}
       </h3>
@@ -218,17 +218,17 @@ export function ExerciseRow({ href, title, status, statusLabel, loading, badge, 
     </span>
   );
   return (
-    <li className="border-b border-border">
+    <li>
       <Link
         href={href}
         prefetch={false}
-        className="group grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 py-2.5 transition-colors outline-none hover:bg-item-hover focus-visible:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring @min-[36rem]:grid-cols-[1.25rem_minmax(0,1fr)_1rem_5.5rem_3.5rem] @min-[36rem]:items-center @min-[36rem]:px-2 @min-[48rem]:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_5.5rem_3.5rem]"
+        className="group grid grid-cols-[1.25rem_minmax(0,1fr)] items-start gap-x-3 px-3 py-2.5 transition-colors outline-none hover:bg-item-hover focus-visible:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring @min-[36rem]:grid-cols-[1.25rem_minmax(0,1fr)_1rem_5.5rem_3.5rem] @min-[36rem]:items-center @min-[36rem]:px-4 @min-[48rem]:grid-cols-[1.25rem_minmax(0,1fr)_8.5rem_5.5rem_3.5rem]"
       >
         <StatusIcon status={status} label={statusLabel} loading={loading} />
         <span className="min-w-0">
           <span className="text-ui font-medium text-foreground group-hover:text-primary">{title}</span>
           {badge && (
-            <span className="ml-2 inline-flex h-5 items-center gap-1 bg-primary/8 px-1.5 align-[1px] text-meta font-medium whitespace-nowrap text-primary">
+            <span className="ml-2 inline-flex h-5 items-center gap-1 rounded-md bg-primary/8 px-1.5 align-[1px] text-meta font-medium whitespace-nowrap text-primary">
               <LockKeyhole className="size-3" aria-hidden="true" />
               {badge}
             </span>
@@ -253,13 +253,16 @@ export function ExerciseRow({ href, title, status, statusLabel, loading, badge, 
 // Độ khó thành nhãn nhỏ (nền xám, ba vạch + chữ): đọc nhanh khi lướt danh sách dài.
 export function DifficultyChip({ difficulty, label }: { difficulty: Difficulty; label: string }) {
   return (
-    <span className="inline-flex h-6 items-center bg-muted px-1.5">
+    <span className="inline-flex h-6 items-center rounded-md bg-muted px-2">
       <DifficultyMeter difficulty={difficulty} label={label} quiet className="text-foreground/80" />
     </span>
   );
 }
 
-// Không bài nào khớp: một dòng giữa hai kẻ tóc. Nút gỡ lọc đã nằm ngay trên (hàng lọc đang áp), không lặp ở đây.
+// Khung trắng bo góc của một nhóm bài: các dòng cách nhau một kẻ tóc.
+export const ROWS = "divide-y divide-border overflow-clip rounded-2xl border border-border bg-card";
+
+// Không bài nào khớp: một dòng trong khung. Nút gỡ lọc đã nằm ngay trên (hàng lọc đang áp), không lặp ở đây.
 export function EmptyResult({ text }: { text: string }) {
-  return <p className="mt-4 border-y border-border py-4 text-ui text-muted-foreground">{text}</p>;
+  return <p className="mt-4 rounded-2xl border border-border bg-card px-4 py-4 text-ui text-muted-foreground">{text}</p>;
 }

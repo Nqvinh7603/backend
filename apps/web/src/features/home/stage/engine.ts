@@ -6,7 +6,7 @@ import { errorRate, levelOf, START, step, type Alive, type Sim } from "./sim";
 import { backlogText, latencyText, metricOf, percentText } from "./words";
 
 // Vòng chạy của sân khấu: mô phỏng, gói tin và vẽ canvas. Không đụng React; chữ số ghi thẳng vào phần tử có data-live, mỗi giây
-// tám lần. Vòng dừng hẳn khi `stop()` (ra khỏi tầm nhìn, tab ẩn, người xem bấm tạm dừng).
+// tám lần. Vòng dừng hẳn khi `stop()` (ra khỏi tầm nhìn, tab ẩn, hết một vòng kịch bản, người xem bấm tạm dừng).
 type Packet = { route: Route; from: PartId; to: PartId; at: number; order: boolean };
 type Faller = { x: number; y: number; vx: number; vy: number; age: number };
 type Options = { root: HTMLElement; canvas: HTMLCanvasElement; chart: HTMLCanvasElement | null; plan: Plan; locale: Locale; alive: Alive; onScriptTime: (seconds: number) => void };
@@ -41,6 +41,14 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
   let scale = 1;
   let isRunning = false;
   let isWarm = false;
+
+  // Màu gói tin và đồ thị theo nền sáng / tối: đọc biến ở stage.css, đọc lại lúc người xem đổi nền (kể cả khi mô hình đang nghỉ).
+  let tones = { read: "", order: "", bad: "", warn: "" };
+  const readTones = () => {
+    const css = getComputedStyle(root);
+    tones = { read: css.getPropertyValue("--st-read"), order: css.getPropertyValue("--st-order"), bad: css.getPropertyValue("--st-bad"), warn: css.getPropertyValue("--st-warn") };
+  };
+  readTones();
 
   const live = new Map([...root.querySelectorAll<HTMLElement>("[data-live]")].map((element) => [element, element.dataset.live!]));
 
@@ -181,7 +189,7 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
     context.clearRect(0, 0, plan.w, plan.h);
     const size = plan.id === "wide" ? 4.6 : 3.4;
     for (const isOrder of [false, true]) {
-      const color = isOrder ? "#fcd34d" : "#bfdbfe";
+      const color = isOrder ? tones.order : tones.read;
       const spots = packets.filter((packet) => packet.order === isOrder).map((packet) => [pointOn(packet.route, packet.at), pointOn(packet.route, Math.max(0, packet.at - 22))] as const);
       context.strokeStyle = color;
       context.globalAlpha = 0.4;
@@ -200,7 +208,7 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
       const t = 1 - (1 - age / RING_SECONDS) ** 3;
       trace(ringOf(plan, part, t));
       context.globalAlpha = 1 - t;
-      context.strokeStyle = isDead ? "#f87171" : "#bfdbfe";
+      context.strokeStyle = isDead ? tones.bad : tones.read;
       context.lineWidth = 2.5;
       context.stroke();
       context.globalAlpha = 1;
@@ -211,7 +219,7 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
       const shake = part !== "client" && alive[part] && level > 0.96 ? Math.sin(clock * 46) * 1.3 : 0;
       for (const shape of shapesOf(plan, part, { rise: rise[part], level, lift: lift[part], shake, time: part === "worker" && level > 0.5 ? clock * 2 : clock })) draw(shape);
     }
-    context.fillStyle = "#f87171";
+    context.fillStyle = tones.bad;
     for (const { x, y, age } of fallers) {
       context.globalAlpha = 1 - age / FALL_SECONDS;
       context.fillRect(x - size, y - size, size * 2, size * 2);
@@ -227,14 +235,17 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
     chartContext.clearRect(0, 0, width, height);
     chartContext.beginPath();
     history.forEach((value, index) => (index ? chartContext.lineTo((index / (HISTORY - 1)) * width, y(value)) : chartContext.moveTo(0, y(value))));
-    chartContext.strokeStyle = sim.p95 > 1_000 ? "#fca5a5" : sim.p95 > 120 ? "#fcd34d" : "#93c5fd";
+    const tone = sim.p95 > 1_000 ? tones.bad : sim.p95 > 120 ? tones.warn : tones.read;
+    chartContext.strokeStyle = tone;
     chartContext.lineWidth = Math.max(2, height / 30);
     chartContext.lineJoin = "round";
     chartContext.stroke();
     chartContext.lineTo(width, height);
     chartContext.lineTo(0, height);
-    chartContext.fillStyle = "rgb(147 197 253 / 0.1)";
+    chartContext.globalAlpha = 0.12;
+    chartContext.fillStyle = tone;
     chartContext.fill();
+    chartContext.globalAlpha = 1;
   }
 
   function loop(now: number) {
@@ -254,6 +265,12 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
 
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
+  const themed = new MutationObserver(() => {
+    readTones();
+    paint();
+    paintChart();
+  });
+  themed.observe(document.documentElement, { attributeFilter: ["class"] });
   resize();
 
   return {
@@ -277,6 +294,7 @@ export function createEngine({ root, canvas, chart, plan, locale, alive: firstAl
     destroy() {
       this.stop();
       observer.disconnect();
+      themed.disconnect();
     },
   };
 }

@@ -1,4 +1,4 @@
-/* Trang giá (23/12/2026). Mỗi gói một màu; bảng trên mảng navy cho bấm từng gói để thấy gói đó mở gì. Chỉ transform / opacity chuyển động. */
+/* Trang giá (23/12/2026). Mỗi gói một màu; bảng ở đầu trang cho bấm từng gói để thấy gói đó mở gì. Chỉ transform / opacity chuyển động. */
 .pb-price { margin-top: 24px; font-variant-numeric: tabular-nums; }
 .pb-price-name { font-size: 18px; font-weight: 600; line-height: 26px; }
 .pb-price-number { min-height: 76px; font-size: 68px; font-weight: 600; line-height: 76px; letter-spacing: -0.045em; white-space: nowrap; }
@@ -6,27 +6,29 @@
 .pb-pitch { grid-area: 1 / 1; min-width: 0; visibility: hidden; opacity: 0; transform: translateY(8px); }
 .pb-pitch[data-picked] { visibility: visible; opacity: 1; transform: none; transition: opacity var(--dur-slow) var(--ease-out), transform var(--dur-slow) var(--ease-out); }
 .pb-offer { margin-top: 8px; font-size: 16px; line-height: 24px; }
-.pb-offer a { display: inline-flex; max-width: 100%; flex-wrap: wrap; column-gap: 12px; background: #fffaf0; padding: 4px 10px; color: #101c45; font-weight: 500; font-variant-numeric: tabular-nums; }
+.pb-offer a { display: inline-flex; max-width: 100%; flex-wrap: wrap; column-gap: 12px; border-radius: var(--radius-md); background: #fff1cc; padding: 4px 10px; color: #6b4200; font-weight: 500; font-variant-numeric: tabular-nums; }
 .pb-offer span { white-space: nowrap; }
 .pb-offer a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pb-offer strong { font-weight: 700; }
-.pb-switch { display: grid; max-width: 400px; gap: 4px; background: #22366f; padding: 4px; }
-.pb-switch button { min-height: 44px; padding: 0 8px; font-size: 16px; font-weight: 600; color: #fff; cursor: pointer; outline-offset: 2px; transition: background-color var(--dur-fast) var(--ease-out); }
-.pb-switch button[aria-pressed="true"] { background: #fff; color: #0f1d47; }
-@media (hover: hover) { .pb-switch button:hover:not([aria-pressed="true"]) { background: #2c4486; } }
+.pb-switch { display: grid; max-width: 400px; gap: 4px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); padding: 4px; }
+.pb-switch button { min-height: 44px; padding: 0 8px; border-radius: var(--radius-lg); font-size: 16px; font-weight: 600; color: var(--muted-foreground); cursor: pointer; outline-offset: 2px; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.pb-switch button[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); }
+@media (hover: hover) { .pb-switch button:hover:not([aria-pressed="true"]) { background: var(--item-hover); color: var(--foreground); } }
 .pb-board { display: grid; min-width: 0; align-content: start; gap: 16px; }
-.pb-row { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; line-height: 24px; color: #fff; }
-.pb-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.pb-row { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; line-height: 24px; }
+.pb-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
 /* Hai cột mà hàng có ba ô: ô đầu trải cả hàng, không để trống một ô. */
 .pb-tiles > li:first-child:nth-last-child(odd) { grid-column: span 2; }
 .pb-tiles > li:first-child:nth-last-child(odd) .pb-tile { min-height: 116px; }
 .pb-tiles > li { min-width: 0; }
-.pb-tile { position: relative; display: flex; height: 100%; min-height: 168px; flex-direction: column; overflow: hidden; background: color-mix(in srgb, #fff 14%, var(--band)); padding: 12px; color: #fff; outline-offset: -4px; --ring: #fff; }
-.pb-tile::before { content: ""; position: absolute; inset: -1px; background: #1a2a5c; opacity: 0; transition: opacity var(--dur-slow) var(--ease-out); }
-.dark .pb-tile::before { background: #0f1b45; }
-.pb-tile[data-off]::before { opacity: 1; }
+.pb-tile { position: relative; display: flex; height: 100%; min-height: 168px; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); padding: 12px; color: var(--foreground); box-shadow: var(--elevation-card); outline-offset: 2px; transition: background-color var(--dur-slow) var(--ease-out), border-color var(--dur-base) var(--ease-out); }
+/* Thẻ trắng: mảng kem của hình đổi thành xanh rất nhạt để còn thấy được. */
+.pb-tile svg { --nb-cream: #dfe8fb; }
+/* Gói đang chọn chưa mở ô này: ô chìm xuống nền, chữ xám. */
+.pb-tile[data-off] { background: transparent; color: var(--muted-foreground); box-shadow: none; }
+@media (hover: hover) { .pb-tile:hover { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); } }
 .pb-label { position: relative; z-index: 1; order: -2; font-size: 15px; font-weight: 700; line-height: 20px; text-wrap: balance; }
-.pb-value { position: relative; z-index: 1; order: -1; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; line-height: 20px; }
+.pb-value { position: relative; z-index: 1; order: -1; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 14px; line-height: 20px; color: var(--muted-foreground); }
 .pb-art { position: relative; z-index: 1; width: 88px; align-self: flex-end; margin-top: auto; transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out); }
 .pb-tile[data-off] .pb-art { opacity: 0.35; transform: translateY(10px); }
 .pb-arrow { position: absolute; z-index: 1; bottom: 14px; left: 12px; width: 18px; height: 18px; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); }
@@ -35,7 +37,7 @@
 
 /* Thẻ gói: tên, giá, nút trên mảng màu của gói; các gói và mô tả ở nửa dưới. */
 .pp-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.pp-card { display: flex; min-width: 0; flex-direction: column; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); scroll-margin-top: 80px; }
+.pp-card { display: flex; min-width: 0; flex-direction: column; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); scroll-margin-top: 80px; }
 .pp-card > * { padding-inline: 20px; }
 /* Che đường hở nửa điểm ảnh giữa hai hàng cùng màu ở màn dpr lẻ. */
 .pp-top:nth-child(-n + 2) { box-shadow: 0 1px 0 var(--nb-soft); }
@@ -51,8 +53,8 @@
 .pp-outline:hover { background: var(--muted) !important; }
 
 /* Câu chuyên sâu thật: mảng màu của nhóm chủ đề. */
-.pp-samples { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.pp-sample { position: relative; display: flex; height: 100%; min-height: 132px; flex-direction: column; justify-content: space-between; gap: 12px; overflow: hidden; padding: 16px 104px 16px 16px; outline-offset: -2px; }
+.pp-samples { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.pp-sample { position: relative; display: flex; height: 100%; min-height: 132px; flex-direction: column; justify-content: space-between; gap: 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--tech) 16%, transparent); border-radius: var(--radius-2xl); padding: 16px 104px 16px 16px; outline-offset: 2px; }
 .pp-sample-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-size: 17px; font-weight: 600; line-height: 24px; text-wrap: pretty; }
 .pp-sample-meta { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
 .pp-sample-art { position: absolute; right: 10px; bottom: 12px; width: 88px; }

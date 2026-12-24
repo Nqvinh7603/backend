@@ -76,7 +76,7 @@ export function FilterMenu({ locale, sections, active }: { locale: Locale; secti
         <Button variant="outline" size="sm" className="shrink-0">
           <SlidersHorizontal aria-hidden />
           {text.filters}
-          {active > 0 && <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center bg-primary px-1 text-meta font-semibold text-primary-foreground tabular-nums">{active}</span>}
+          {active > 0 && <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-primary px-1 text-meta font-semibold text-primary-foreground tabular-nums">{active}</span>}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
@@ -139,7 +139,7 @@ export function SortSelect({ locale, value, options, onChange, className }: { lo
 
 export function SegmentedTabs({ label, value, options, onChange }: { label: string; value: string; options: (FilterOption & { count?: number })[]; onChange: (value: string) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex h-9 shrink-0 items-center gap-0.5 border border-border bg-card p-0.5">
+    <div role="tablist" aria-label={label} className="inline-flex h-10 shrink-0 items-center gap-0.5 border border-border bg-card p-1">
       {options.map((option) => {
         const isActive = option.value === value;
         return (
@@ -149,7 +149,7 @@ export function SegmentedTabs({ label, value, options, onChange }: { label: stri
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(option.value)}
-            className={cn("inline-flex h-full cursor-pointer items-center gap-1.5 px-3 text-ui font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
+            className={cn("inline-flex h-full cursor-pointer items-center gap-1.5 rounded-md px-3 text-ui font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
           >
             {option.label}
             {option.count !== undefined && <span className={cn("text-meta tabular-nums", isActive ? "text-primary/80" : "text-muted-foreground/80")}>{option.count.toLocaleString()}</span>}

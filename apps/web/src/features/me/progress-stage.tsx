@@ -11,7 +11,7 @@ import "./me.css";
 
 const EMPTY: OverviewCatalog = { stages: [], questionTotal: 0, labs: [] };
 
-// Đầu trang Tiến độ: chuỗi ngày là số lớn nhất, bên cạnh là mười bốn ngày gần nhất dựng thành cột theo số việc đã làm thật.
+// Đầu trang Tiến độ: chuỗi ngày là số lớn nhất, bên cạnh là thẻ mười bốn ngày gần nhất dựng thành cột theo số việc đã làm thật.
 // Khung cao cố định, số vẽ sau khi đọc kho nên không đẩy gì.
 export function ProgressStage({ locale, title }: { locale: Locale; title: string }) {
   const text = meStrings(locale).progress;
@@ -28,14 +28,18 @@ export function ProgressStage({ locale, title }: { locale: Locale; title: string
     <PageStage
       labelledBy="progress-title"
       aside={
-        <ol className="me-days" aria-label={text.lastDays}>
+        <div className="me-chart">
+          <p className="me-chart-title" aria-hidden="true">
+            {text.lastDays}
+          </p>
+          <ol className="me-days" aria-label={text.lastDays}>
           {data
             ? data.days.map((day) => {
                 const when = new Date(day.time);
                 return (
                   <li key={day.key} data-active={day.count > 0 || undefined} data-today={day.key === data.days.at(-1)?.key || undefined}>
                     <span className="sr-only">{text.dayCount(date.format(when), day.count)}</span>
-                    <span className="me-bar" style={day.count ? { height: `${14 + (day.count / top) * 86}%` } : undefined} aria-hidden="true">
+                    <span className="me-bar" style={day.count ? { height: `${(day.count / top) * 100}%` } : undefined} aria-hidden="true">
                       {day.count > 0 && <span className="me-bar-number">{day.count}</span>}
                     </span>
                     <span className="me-date" aria-hidden="true">
@@ -45,7 +49,8 @@ export function ProgressStage({ locale, title }: { locale: Locale; title: string
                 );
               })
             : null}
-        </ol>
+          </ol>
+        </div>
       }
     >
       <h1 id="progress-title" className="text-subhead">

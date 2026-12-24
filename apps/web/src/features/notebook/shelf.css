@@ -12,16 +12,21 @@
 .ns-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 28px; }
 .ns-slot { position: relative; display: flex; flex-direction: column; justify-content: flex-end; }
 .ns-book { position: relative; display: flex; justify-content: center; padding: 28px 6px 0; cursor: pointer; outline-offset: 2px; }
-.ns-book > svg { width: 100%; max-width: 168px; height: auto; transition: transform var(--dur-slow) var(--ease-out); }
+.ns-book > svg { width: 100%; max-width: 168px; height: auto; overflow: hidden; border-radius: 4px 12px 12px 4px; transition: transform var(--dur-slow) var(--ease-out); }
 .ns-book[aria-pressed="true"] > svg { transform: translateY(-20px); }
-.ns-plank { display: flex; min-height: 76px; flex-direction: column; justify-content: space-between; background: #2b4183; padding: 6px 6px 6px 8px; font-size: 13px; font-weight: 600; line-height: 18px; color: #fff; font-variant-numeric: tabular-nums; }
-.ns-slot[data-open] .ns-plank { background: #fffaf0; color: #0f1d47; }
+/* Thanh kệ: một tấm trắng liền, bo ở hai đầu; ô của cuốn đang mở tô xanh. */
+.ns-plank { display: flex; min-height: 76px; flex-direction: column; justify-content: space-between; border: 1px solid var(--border); border-left-width: 0; background: var(--card); padding: 6px 6px 6px 8px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--foreground); font-variant-numeric: tabular-nums; }
+.ns-plank > :last-child { color: var(--muted-foreground); }
+.ns-slot:is(:nth-child(4n + 1)) .ns-plank { border-left-width: 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
+.ns-slot:is(:nth-child(4n)) .ns-plank { border-radius: 0 var(--radius-xl) var(--radius-xl) 0; }
+.ns-slot[data-open] .ns-plank { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.ns-slot[data-open] .ns-plank > :last-child { color: inherit; }
 .ns-slot[data-filler] { align-self: end; }
 @media (hover: hover) { .ns-book:hover:not([aria-pressed="true"]) > svg { transform: translateY(-14px); } }
 .ns-book:focus-visible:not([aria-pressed="true"]) > svg { transform: translateY(-14px); }
 
 /* Cuốn đang mở: hai trang. */
-.ns-open { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.ns-open { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-3xl); background: var(--card); box-shadow: var(--elevation-card); }
 .ns-open[data-closed] { display: none; }
 .ns-left { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; padding: 20px; }
 .ns-left-title { font-size: 28px; font-weight: 600; line-height: 36px; letter-spacing: -0.02em; }
@@ -31,14 +36,14 @@
 .ns-read { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .ns-right { min-width: 0; }
 .ns-right .nb-grid { display: block; columns: auto; }
-.ns-right.nb-sheet { height: 100%; }
+.ns-right.nb-sheet { height: 100%; border-width: 1px 0 0; border-radius: 0; }
 
 /* Bên trong từng cuốn: khối nền nhạt của cuốn + tên các trang. */
 .ns-toc { display: grid; gap: 12px; }
-.ns-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+.ns-row { display: grid; grid-template-columns: minmax(0, 1fr); overflow: clip; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); box-shadow: var(--elevation-card); }
 .ns-row-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; outline-offset: -2px; }
 .ns-row-head > :last-child { flex: none; }
-.ns-row-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); align-content: center; gap: 6px 24px; background: var(--card); box-shadow: inset 0 0 0 1px var(--border); padding: 16px 20px; font-size: 16px; line-height: 26px; }
+.ns-row-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); align-content: center; gap: 6px 24px; padding: 16px 20px; font-size: 16px; line-height: 26px; }
 .ns-row-pages > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
 @media (hover: hover) { .ns-row-head:hover .ns-row-title { text-decoration: underline; text-underline-offset: 4px; } }
 
@@ -58,9 +63,13 @@
   .ns-shelf { grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .ns-slot[data-filler] { display: none; }
   .ns-book { padding-inline: 10px; }
-  .ns-plank { min-height: 80px; padding: 8px 10px; font-size: 14px; line-height: 20px; }
+  .ns-plank { min-height: 72px; padding: 8px 12px; font-size: 14px; line-height: 20px; }
+  .ns-slot:is(:nth-child(4n + 1), :nth-child(4n)) .ns-plank { border-left-width: 0; border-radius: 0; }
+  .ns-slot:first-child .ns-plank { border-left-width: 1px; border-radius: var(--radius-xl) 0 0 var(--radius-xl); }
+  .ns-slot:nth-last-child(2) .ns-plank { border-radius: 0 var(--radius-xl) var(--radius-xl) 0; }
   .ns-open { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); min-height: 380px; }
   .ns-left { padding: 28px; }
+  .ns-right.nb-sheet { border-width: 0 0 0 1px; }
   .ns-left-title { font-size: 32px; line-height: 40px; }
   .ns-row { grid-template-columns: 19rem minmax(0, 1fr); }
 }
@@ -72,7 +81,6 @@
   .ns-opens { grid-area: open; display: grid; }
   .ns-opens > * { grid-area: 1 / 1; }
   .ns-opens > .ns-open[data-closed] { display: grid; visibility: hidden; }
-  .ns-set { margin-top: auto; padding-top: 24px; }
   .ns-row-head { padding: 20px 24px; }
 }
 @container (min-width: 1080px) {
@@ -89,3 +97,4 @@
   .ns-book > svg { max-width: 190px; }
   .ns-plank { font-size: 16px; line-height: 22px; }
 }
+

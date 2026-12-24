@@ -29,8 +29,9 @@ import { mockCourse } from "./lib/mock-course.mjs";
 
 const landings = [];
 
+// PRO_3M có giá báo trước (nextPriceVnd từ nextPriceFrom) để trang Chính sách gói vẽ bảng "Giá từ …".
 const MOCK_PLANS = [
-  { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null } },
+  { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 100, endsAt: null }, nextPriceVnd: 149000, nextPriceFrom: "2026-12-31T17:00:00Z" },
   { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null },
 ];
 

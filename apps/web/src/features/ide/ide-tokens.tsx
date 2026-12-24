@@ -150,11 +150,11 @@ export function IdeTokens({ locale }: { locale: Locale }) {
           {t.listTitle}
         </h2>
         {tokens === null ? (
-          <div className="mt-3 h-24 animate-pulse border border-border bg-card" />
+          <div className="mt-3 h-24 animate-pulse rounded-2xl border border-border bg-card" />
         ) : tokens.length === 0 ? (
           <p className="mt-3 text-ui text-muted-foreground">{t.empty}</p>
         ) : (
-          <ul className="mt-3 border border-border bg-card">
+          <ul className="mt-3 overflow-clip rounded-2xl border border-border bg-card">
             {tokens.map((token) => (
               <li key={token.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border px-5 py-4 last:border-b-0">
                 <div className="min-w-0 flex-1 basis-56">

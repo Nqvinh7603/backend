@@ -48,21 +48,16 @@ type Labels = {
 type Props = { items: TopicQuestion[]; blocks: TopicBlock[]; labels: Labels };
 type Row = { item: TopicQuestion; number: number; isDone: boolean };
 
-// Nền "giấy kẻ ô kỹ thuật" (DESIGN.md: hướng bản vẽ kỹ thuật) theo màu chặng của chủ đề: lưới 16px kẻ mờ trên nền pha nhạt.
-// Không gradient trang trí, không vạch màu đầu thẻ (cấm trong DESIGN.md); chỉ là giấy kẻ.
-function blueprint(topic: string): CSSProperties {
-  const line = `color-mix(in srgb, ${topicColor(topic)} 9%, transparent)`;
-  return {
-    backgroundColor: `color-mix(in srgb, ${topicColor(topic)} 5%, var(--card))`,
-    backgroundImage: `linear-gradient(to right, ${line} 1px, transparent 1px), linear-gradient(to bottom, ${line} 1px, transparent 1px)`,
-    backgroundSize: "16px 16px",
-  };
+// Đầu một bộ: nền nhạt pha từ màu của chủ đề, viền cùng tông.
+function topicTint(topic: string): CSSProperties {
+  const color = topicColor(topic);
+  return { backgroundColor: `color-mix(in srgb, ${color} 7%, var(--card))`, borderColor: `color-mix(in srgb, ${color} 20%, var(--border))` };
 }
 
 // Hai tầng (chủ dự án 30/11/2026: bày cả trăm câu hai cột "khó dùng", thẻ toàn chữ "nhìn chán"):
-// - Mặc định: lưới thẻ bộ câu, đọc trái → phải theo thứ tự học. Thẻ: dải giấy kẻ ô màu chủ đề có icon của bộ + số bộ,
+// - Mặc định: lưới thẻ bộ câu, đọc trái → phải theo thứ tự học. Thẻ: icon của bộ trên nền nhạt màu chủ đề + số bộ,
 //   tên, mô tả, số câu theo cấp, vạch đã học, "Xem n câu hỏi →". Lưới 1 / 2 / 3 cột theo bề rộng vùng nội dung.
-// - ?set=<id> (trang chủ đề): đầu bộ (cùng dải giấy kẻ + icon), danh sách câu một cột, lọc cấp độ / chưa học (?level=…),
+// - ?set=<id> (trang chủ đề): đầu bộ (nền nhạt màu chủ đề + icon), danh sách câu một cột, lọc cấp độ / chưa học (?level=…),
 //   bộ trước / sau. Vùng nội dung ≥ 72rem thì cột phải dính 20rem: tiến độ chủ đề, "Học tiếp", "Ôn cho nhớ" (như Bài tập);
 //   hẹp hơn thì ba khối đó nằm một hàng dưới danh sách (từ 44rem), điện thoại xếp dọc.
 export function TopicQuestions(props: Props) {
@@ -127,7 +122,7 @@ function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; hre
   const isComplete = done === rows.length;
   return (
     <li className="min-w-0">
-      <Link href={href} className="lift group flex h-full flex-col border border-border bg-card">
+      <Link href={href} className="lift group flex h-full flex-col rounded-2xl border border-border bg-card">
         <div className="flex flex-1 flex-col p-5">
           <div className="flex items-center gap-4">
             <SetIcon plain topic={topic} set={sub.id} className="size-10 [&_svg]:size-5" />
@@ -140,8 +135,8 @@ function SetCard({ topic, href, order, sub, rows, labels }: { topic: string; hre
           <LevelLine rows={rows} labels={labels} className="mt-3" />
           {done > 0 && (
             <div className="mt-4 flex items-center gap-3" aria-label={`${labels.learned} ${done}/${rows.length}`}>
-              <div className="h-1 flex-1 bg-border" aria-hidden="true">
-                <div className="h-full bg-primary transition-[width]" style={{ width: `${(done / rows.length) * 100}%` }} />
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
+                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${(done / rows.length) * 100}%` }} />
               </div>
               <span className="text-meta text-muted-foreground tabular-nums">
                 {done}/{rows.length}
@@ -188,7 +183,7 @@ function SetView({ block, index, rows, labels, filter, onFilter }: { block: Topi
       </Link>
       <div className="mt-3 grid gap-8 @[72rem]:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0">
-          <header className="flex flex-wrap items-center gap-x-5 gap-y-4 border border-border px-5 py-5 sm:px-6" style={blueprint(block.topic)}>
+          <header className="flex flex-wrap items-center gap-x-5 gap-y-4 rounded-2xl border px-5 py-5 sm:px-6" style={topicTint(block.topic)}>
             <SetIcon topic={block.topic} set={sub.id} className="size-14 [&_svg]:size-7" />
             <div className="min-w-0 flex-1">
               <p className="text-label text-muted-foreground">{labels.setOf.replace("{index}", String(index + 1)).replace("{total}", String(total))}</p>
@@ -196,8 +191,8 @@ function SetView({ block, index, rows, labels, filter, onFilter }: { block: Topi
               <p className="mt-1 text-desc text-muted-foreground">{sub.description}</p>
             </div>
             <div className="flex w-full items-center gap-3 sm:w-auto" aria-label={`${labels.learned} ${done}/${setRows.length}`}>
-              <div className="h-1 flex-1 bg-border sm:w-32 sm:flex-none" aria-hidden="true">
-                <div className="h-full bg-primary transition-[width]" style={{ width: `${setRows.length ? (done / setRows.length) * 100 : 0}%` }} />
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border sm:w-32 sm:flex-none" aria-hidden="true">
+                <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${setRows.length ? (done / setRows.length) * 100 : 0}%` }} />
               </div>
               <span className="text-meta text-muted-foreground tabular-nums">
                 {labels.learned} {done}/{setRows.length}
@@ -209,11 +204,11 @@ function SetView({ block, index, rows, labels, filter, onFilter }: { block: Topi
               <Segmented label={labels.filter} value={filter} onChange={onFilter} options={[{ value: "all", label: labels.all }, ...levels.map((level) => ({ value: level, label: labels.levels[level] })), { value: "new", label: labels.fresh }]} />
             </div>
           )}
-          <ol className="mt-4 border-t border-border">
+          <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
             {visible.map((row) => (
               <QuestionRow key={row.item.slug} row={row} labels={labels} />
             ))}
-            {visible.length === 0 && <li className="py-6 text-ui text-muted-foreground">{labels.empty}</li>}
+            {visible.length === 0 && <li className="px-5 py-6 text-ui text-muted-foreground">{labels.empty}</li>}
           </ol>
           <nav className="mt-6 grid grid-cols-2 gap-3" aria-label={labels.allSets}>
             {prev ? <SetLink block={block} sub={prev} direction="prev" label={labels.prevSet} /> : <span />}
@@ -280,8 +275,8 @@ function TopicProgress({ rows, labels }: { rows: Row[]; labels: Labels }) {
         {done}
         <span className="text-ui font-medium text-muted-foreground">/{rows.length}</span>
       </p>
-      <div className="mt-2 h-1 bg-border" aria-hidden="true">
-        <div className="h-full bg-primary transition-[width]" style={{ width: `${rows.length ? (done / rows.length) * 100 : 0}%` }} />
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border" aria-hidden="true">
+        <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${rows.length ? (done / rows.length) * 100 : 0}%` }} />
       </div>
       <dl className="mt-4 grid grid-cols-3 border-t border-border pt-3">
         {LEVELS.map((level) => {
@@ -303,7 +298,7 @@ function TopicProgress({ rows, labels }: { rows: Row[]; labels: Labels }) {
 function SetLink({ block, sub, direction, label }: { block: TopicBlock; sub: TopicBlock["subtopics"][number]; direction: "prev" | "next"; label: string }) {
   const isNext = direction === "next";
   return (
-    <Link href={`${block.href}?set=${sub.id}`} className={cn("group flex items-center gap-3 border border-border bg-card p-4 hover:border-primary/50", isNext && "flex-row-reverse text-right")}>
+    <Link href={`${block.href}?set=${sub.id}`} className={cn("lift group flex items-center gap-3 rounded-2xl border border-border bg-card p-4", isNext && "flex-row-reverse text-right")}>
       <SetIcon topic={block.topic} set={sub.id} className="size-10 [&_svg]:size-5" />
       <span className="min-w-0 flex-1">
         <span className={cn("inline-flex items-center gap-1 text-meta text-muted-foreground", isNext && "flex-row-reverse")}>
@@ -318,8 +313,8 @@ function SetLink({ block, sub, direction, label }: { block: TopicBlock; sub: Top
 
 function QuestionRow({ row: { item, number, isDone }, labels }: { row: Row; labels: Labels }) {
   return (
-    <li className="border-b border-border">
-      <Link href={item.href} prefetch={false} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-4 transition-colors hover:bg-item-hover sm:px-2">
+    <li>
+      <Link href={item.href} prefetch={false} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-4 transition-colors hover:bg-item-hover sm:px-5">
         <span className="pt-0.5 text-ui text-muted-foreground tabular-nums">{number}.</span>
         <span className="min-w-0">
           <span className="block text-item text-pretty text-foreground group-hover:text-primary">
@@ -327,7 +322,7 @@ function QuestionRow({ row: { item, number, isDone }, labels }: { row: Row; labe
             {item.title}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <span className={cn("inline-flex h-6 items-center border px-2 text-meta font-medium", item.level === "senior" ? "border-primary/40 text-primary" : "border-border text-foreground")}>{labels.levels[item.level]}</span>
+            <span className={cn("inline-flex h-6 items-center rounded-md border px-2 text-meta font-medium", item.level === "senior" ? "border-primary/40 text-primary" : "border-border text-foreground")}>{labels.levels[item.level]}</span>
             {item.tags.slice(0, 3).map((tag) => (
               <span key={tag} className="text-meta text-muted-foreground">
                 #{tag}

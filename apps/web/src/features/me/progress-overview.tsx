@@ -2,7 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import { MemberLink } from "@/features/access/member-link";
-import { FillTile } from "@/features/interview/fill-tile";
+import { TopicTile } from "@/features/interview/topic-tile";
 import { useHydrated, useNow, useProgress } from "@/features/progress/use-progress";
 import { stageLook } from "@/features/roadmap/stage-look";
 import { emptyStore } from "@/features/progress/schema";
@@ -11,7 +11,7 @@ import { overview, type OverviewCatalog } from "./overview";
 import { meStrings } from "./strings";
 import "./me.css";
 
-// Tiến độ: tám chặng là tám ô mực dâng theo số bài đã đọc, rồi câu phỏng vấn và bài tập. Người mới thấy đúng khung này ở nét đứt,
+// Tiến độ: tám chặng là tám ô chủ đề có vạch theo số bài đã đọc, rồi câu phỏng vấn và bài tập. Người mới thấy đúng khung này với số 0,
 // nên không cần khung chờ riêng và số về muộn không đẩy gì.
 export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog: OverviewCatalog }) {
   const text = meStrings(locale).progress;
@@ -25,13 +25,17 @@ export function ProgressOverview({ locale, catalog }: { locale: Locale; catalog:
   return (
     <>
       <div className="me-head">
-        <h2 className="text-title-sm text-foreground sm:text-title">{text.roadmap}</h2>
+        <h2 className="text-heading text-foreground">{text.roadmap}</h2>
         <p className="text-lead text-muted-foreground tabular-nums">{text.roadmapSummary(data.posts.read, data.posts.total)}</p>
       </div>
       <ul className="me-stages">
         {data.stages.map((stage) => (
           <li key={stage.id} className="min-w-0">
-            <FillTile {...stageLook(stage.id)} title={stage.title} count={stage.read} total={stage.total} unit={text.unit(stage.total)} href={href(`/roadmap/#${stage.id}`)} label={text.stagePart(stage.title, stage.read, stage.total)} />
+            <TopicTile {...stageLook(stage.id)} title={stage.title} count={stage.read} unit={text.unit(stage.total)} href={href(`/roadmap/#${stage.id}`)} aria-label={text.stagePart(stage.title, stage.read, stage.total)} className="me-stage">
+              <span className="me-track" data-empty={stage.read === 0 || undefined} aria-hidden="true">
+                <span style={{ width: `${stage.total ? Math.max(5, Math.min(100, (stage.read / stage.total) * 100)) : 0}%` }} />
+              </span>
+            </TopicTile>
           </li>
         ))}
       </ul>

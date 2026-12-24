@@ -10,7 +10,7 @@ import "./me.css";
 export function AfterProgress({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={cn("me-settings", !useProgressSettled() && "invisible")} aria-labelledby="account-settings">
-      <h2 id="account-settings" className="text-title-sm text-foreground sm:text-title">
+      <h2 id="account-settings" className="text-heading text-foreground">
         {title}
       </h2>
       <div className="me-settings-grid">{children}</div>

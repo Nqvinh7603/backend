@@ -203,8 +203,8 @@ export function SetIcon({ topic, set, className, plain }: { topic: string; set: 
   const color = topicColor(topic);
   return (
     <span
-      className={cn("grid size-12 shrink-0 place-items-center [&_svg]:size-6", plain ? "" : "border border-[#d9dde5] bg-white", className)}
-      style={plain ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` } : { boxShadow: `4px 4px 0 ${color}` }}
+      className={cn("grid size-12 shrink-0 place-items-center [&_svg]:size-6", plain ? "rounded-lg" : "rounded-xl border border-border bg-white", className)}
+      style={plain ? { backgroundColor: `color-mix(in srgb, ${color} 12%, transparent)` } : undefined}
       aria-hidden="true"
     >
       {logo?.path ? (

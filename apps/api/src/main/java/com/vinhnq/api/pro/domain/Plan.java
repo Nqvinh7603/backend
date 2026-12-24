@@ -7,12 +7,13 @@ import java.time.Instant;
  * A paid plan (price in whole VND). It lasts {@code months} or, when {@code days} > 0, that many days ({@code months}
  * is then 0). {@code lifetime}: Pro with no end date; {@code months} is then a placeholder kept for older readers and
  * never used. {@code nextPriceVnd} becomes the price at {@code nextPriceFrom} (both null = no
- * change scheduled); {@code availableFrom}: not sold before that instant (null = always). Read through
- * {@link #asOf(Instant)}, so the switch happens by the clock, with no deploy.
+ * change scheduled); {@code availableFrom}: not sold before that instant (null = always); {@code availableUntil}: not
+ * sold from that instant on (null = no end). Read through {@link #asOf(Instant)}, so the switch happens by the clock,
+ * with no deploy.
  */
 public record Plan(String code, String nameVi, String nameEn, int priceVnd, int months, int days, boolean active,
 		boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier,
-		String notebook, String course) {
+		String notebook, String course, Instant availableUntil) {
 
 	/**
 	 * A notebook plan. {@code course} (null here) marks a course plan: it sells that course for good (the course module
@@ -22,7 +23,7 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 			boolean lifetime, Instant availableFrom, Integer nextPriceVnd, Instant nextPriceFrom, PlanTier tier,
 			String notebook) {
 		this(code, nameVi, nameEn, priceVnd, months, days, active, lifetime, availableFrom, nextPriceVnd, nextPriceFrom,
-				tier, notebook, null);
+				tier, notebook, null, null);
 	}
 
 	/**
@@ -49,7 +50,7 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 			return this;
 		}
 		return new Plan(code, nameVi, nameEn, nextPriceVnd, months, days, active, lifetime, availableFrom, null, null,
-				tier, notebook, course);
+				tier, notebook, course, availableUntil);
 	}
 
 	public boolean isMax() {
@@ -89,9 +90,10 @@ public record Plan(String code, String nameVi, String nameEn, int priceVnd, int 
 		return days > 0;
 	}
 
-	/** Active and past its first day of sale. */
+	/** Active, past its first day of sale and before the end of sale. */
 	public boolean onSale(Instant at) {
-		return active && (availableFrom == null || !at.isBefore(availableFrom));
+		return active && (availableFrom == null || !at.isBefore(availableFrom))
+				&& (availableUntil == null || at.isBefore(availableUntil));
 	}
 
 	public static final int MIN_PRICE = 1000;

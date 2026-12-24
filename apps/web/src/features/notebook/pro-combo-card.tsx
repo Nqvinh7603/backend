@@ -33,11 +33,11 @@ export function ProComboCard({ locale }: { locale: Locale }) {
   const checkout = `${localePath(locale, "/me/pro/")}?plan=${combo.code}`;
   const href = user ? checkout : `${localePath(locale, "/login/")}?next=${encodeURIComponent(checkout)}`;
   return (
-    <section aria-labelledby="pro-combo" className="ps-stage mt-12 flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+    <section aria-labelledby="pro-combo" className="mt-12 flex flex-col gap-5 rounded-3xl border border-primary/15 bg-primary-light p-5 sm:flex-row sm:items-center sm:justify-between sm:p-8">
       <div className="min-w-0">
         <h2 id="pro-combo" className="flex flex-wrap items-center gap-2 text-heading text-foreground">
           {combo.name}
-          {combo.savingVnd > 0 && <span className="bg-[#e8962e] px-2 py-0.5 text-ui font-semibold text-[#2a1700]">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
+          {combo.savingVnd > 0 && <span className="rounded-md bg-card px-2 py-0.5 text-ui font-semibold text-primary">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
         </h2>
         <p className="mt-2 max-w-prose text-lead text-foreground">{text.proComboLead}</p>
       </div>

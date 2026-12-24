@@ -64,7 +64,7 @@ export function WeeklyRanking({ locale, period }: { locale: Locale; period: "wee
         {period === "last" ? t.previousLead : t.rule}
       </p>
       {!current ? (
-        <div aria-busy="true" className="border-y border-border">
+        <div aria-busy="true" className="rounded-2xl border border-border bg-card px-4">
           {Array.from({ length: period === "last" ? 3 : 6 }, (_, index) => (
             <div key={index} className="flex h-14 items-center gap-4 border-b border-border last:border-b-0">
               <Skeleton className="h-4 w-6" />
@@ -75,7 +75,7 @@ export function WeeklyRanking({ locale, period }: { locale: Locale; period: "wee
           ))}
         </div>
       ) : current.failed || !page ? (
-        <div role="alert" className="flex flex-col items-center gap-4 border border-border bg-card p-8 text-center">
+        <div role="alert" className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-8 text-center">
           <p className="text-ui text-muted-foreground">{t.failed}</p>
           <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>
             <RotateCw />
@@ -83,7 +83,7 @@ export function WeeklyRanking({ locale, period }: { locale: Locale; period: "wee
           </Button>
         </div>
       ) : page.items.length === 0 ? (
-        <div className="flex flex-col items-center gap-4 border border-border bg-card p-8 text-center">
+        <div className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card p-8 text-center">
           <p className="text-ui text-muted-foreground">{period === "last" ? t.emptyPrevious : t.empty}</p>
           {period === "week" && (
             <Button asChild variant="outline" size="sm">
@@ -94,38 +94,40 @@ export function WeeklyRanking({ locale, period }: { locale: Locale; period: "wee
           )}
         </div>
       ) : (
-        <table className="w-full border-y border-border text-left">
-          <thead>
-            <tr className="border-b border-border text-label text-muted-foreground">
-              <th scope="col" className="w-16 py-2.5">
-                {t.columns.rank}
-              </th>
-              <th scope="col" className="py-2.5">
-                {t.columns.learner}
-              </th>
-              <th scope="col" className="py-2.5 text-right">
-                {t.columns.score}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
-            {page.items.map((row) => {
-              const isMe = isMine(row);
-              return (
-                <tr key={row.username ?? row.alias ?? row.rank} className={cn(isMe && "bg-primary-light")} aria-current={isMe ? "true" : undefined}>
-                  <td className={cn("py-3 text-item tabular-nums", isMe && "pl-2", row.rank <= 3 ? "text-primary" : "text-muted-foreground")}>{row.rank}</td>
-                  <td className="py-3">
-                    <BoardLearner locale={locale} person={row} isMe={isMe} detail={t.days(row.days)} />
-                  </td>
-                  <td className={cn("py-3 text-right text-item text-foreground tabular-nums", isMe && "pr-2")}>{formatScore(row.score, locale)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="overflow-clip rounded-2xl border border-border bg-card">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-border text-label text-muted-foreground">
+                <th scope="col" className="w-16 py-2.5 pl-4">
+                  {t.columns.rank}
+                </th>
+                <th scope="col" className="py-2.5">
+                  {t.columns.learner}
+                </th>
+                <th scope="col" className="py-2.5 pr-4 text-right">
+                  {t.columns.score}
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {page.items.map((row) => {
+                const isMe = isMine(row);
+                return (
+                  <tr key={row.username ?? row.alias ?? row.rank} className={cn(isMe && "bg-primary-light")} aria-current={isMe ? "true" : undefined}>
+                    <td className={cn("py-3 pl-4 text-item tabular-nums", row.rank <= 3 ? "text-primary" : "text-muted-foreground")}>{row.rank}</td>
+                    <td className="py-3">
+                      <BoardLearner locale={locale} person={row} isMe={isMe} detail={t.days(row.days)} />
+                    </td>
+                    <td className="py-3 pr-4 text-right text-item text-foreground tabular-nums">{formatScore(row.score, locale)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       {own && (
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border border-border bg-card px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-2xl border border-border bg-card px-4 py-3">
           <span className="flex items-center gap-3">
             <span className="text-label text-muted-foreground">{t.you}</span>
             {own.rank !== null ? (

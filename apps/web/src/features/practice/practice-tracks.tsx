@@ -18,7 +18,7 @@ export function PracticeTracks({ locale, java, sql, counts }: { locale: Locale; 
 }
 
 // Java | SQL là nút chia đôi ở đầu thanh công cụ của danh sách (ToolbarLead), không phải một hàng tab riêng: mỗi nút là
-// một link (?track=sql), bên phải tên là số bài. Kẻ tóc, góc vuông, nút đang xem nền card + viền đậm.
+// một link (?track=sql), bên phải tên là số bài. Nút đang xem là ô trắng trong khung xám nhạt.
 export function TracksView({ locale, java, sql, counts, track = "java" }: { locale: Locale; java: ReactNode; sql: ReactNode; counts: Record<Track, number>; track?: Track }) {
   const text = practiceStrings(locale);
   const base = localePath(locale, "/project/");
@@ -27,7 +27,7 @@ export function TracksView({ locale, java, sql, counts, track = "java" }: { loca
     { key: "sql", href: `${base}?track=sql`, label: text.tracks.sql, count: counts.sql },
   ] as const;
   const lead = (
-    <nav aria-label={text.tracks.label} className="inline-flex h-9 shrink-0 border border-border bg-muted p-0.5">
+    <nav aria-label={text.tracks.label} className="inline-flex h-9 shrink-0 rounded-lg border border-border bg-muted p-0.5">
       {tabs.map((tab) => {
         const isActive = track === tab.key;
         return (
@@ -36,7 +36,7 @@ export function TracksView({ locale, java, sql, counts, track = "java" }: { loca
             href={tab.href}
             scroll={false}
             aria-current={isActive ? "page" : undefined}
-            className={cn("inline-flex items-center gap-1.5 px-3 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", isActive ? "bg-card font-semibold text-foreground inset-ring-1 inset-ring-border-strong" : "font-medium text-muted-foreground hover:text-foreground")}
+            className={cn("inline-flex items-center gap-1.5 rounded-md px-3 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring", isActive ? "bg-card font-semibold text-foreground shadow-card" : "font-medium text-muted-foreground hover:text-foreground")}
           >
             {tab.label}
             <span className="font-medium text-muted-foreground tabular-nums">{tab.count}</span>

@@ -257,7 +257,7 @@ export function ContentPanel({ locale }: { locale: Locale }) {
 
       {error && <LoadError locale={locale} message={error} onRetry={reload} />}
       {notice && (
-        <p role="status" className="bg-success-bg px-4 py-3 text-ui text-success">
+        <p role="status" className="rounded-lg bg-success-bg px-4 py-3 text-ui text-success">
           {notice}
         </p>
       )}

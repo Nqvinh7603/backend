@@ -31,6 +31,8 @@ public class OttoSiteFacts {
 
 	private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
+	private static final String LIFETIME_PLAN = "PRO_LIFE";
+
 	/** Audiences that mean "members can use it" (a Pro- or Max-only launch counts: members can buy it). */
 	private static final Set<Audience> LAUNCHED = Set.of(Audience.MEMBER, Audience.PRO, Audience.MAX,
 			Audience.EVERYONE);
@@ -93,8 +95,20 @@ public class OttoSiteFacts {
 						+ day(LocalDate.ofInstant(plan.nextPriceFrom(), VN))
 						: day(LocalDate.ofInstant(plan.nextPriceFrom(), VN)) + " giá " + vnd(plan.nextPriceVnd(), false));
 			}
+			if (plan.availableUntil() != null) {
+				b.append(en ? "; not sold any more from " : "; ngừng bán từ ")
+					.append(day(LocalDate.ofInstant(plan.availableUntil(), VN)))
+					.append(en ? ", members who have it keep it" : ", ai đã mua vẫn dùng tiếp");
+			}
 			b.append('\n');
 		}
+		// Hết ngày bán thì gói không còn trong danh sách trên, nhưng vẫn có người hỏi: nói rõ là đã ngừng bán.
+		payments.plan(LIFETIME_PLAN)
+			.filter(plan -> plan.availableUntil() != null && !clock.instant().isBefore(plan.availableUntil()))
+			.ifPresent(plan -> b.append("- ").append(plan.name(lang))
+				.append(en ? ": not sold any more since " : ": đã ngừng bán từ ")
+				.append(day(LocalDate.ofInstant(plan.availableUntil(), VN)))
+				.append(en ? "; members who have it keep it\n" : "; ai đã mua vẫn dùng tiếp\n"));
 		if (offers.isEmpty()) {
 			b.append(en ? "- (no plan on sale right now)\n" : "- (hiện chưa mở bán gói nào)\n");
 		}

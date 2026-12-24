@@ -30,7 +30,7 @@ export type LibraryOptions = {
 };
 
 // posts: 24 bài đầu (thứ tự mặc định) hoặc cả danh sách; total: số bài thật; indexUrl: JSON cả danh sách (/search/library/).
-// title + counts + lead: sân khấu đầu trang (h1, số bài, bài lớn theo thứ tự mặc định, không đổi khi lọc); tabs: các cách đọc.
+// title + counts + lead: đầu trang (h1, số bài, bài lớn theo thứ tự mặc định, không đổi khi lọc); tabs: các cách đọc.
 type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions; lead?: LibraryPost; title: string; counts: { posts: number; topics: number; hours: number }; tabs?: ReactNode };
 
 // Bộ lọc đọc và ghi query string (lib/url-state.ts): đổi bộ lọc, sắp xếp, sang trang là một bước Back được (pushState);
@@ -68,7 +68,7 @@ function scrollUnderHeader(element: HTMLElement | null) {
 type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
 
 // Phần hiển thị, dùng cả làm khung tĩnh (chưa có query string) trong lúc trình duyệt chưa chạy JS.
-// Sân khấu navy: tên, số bài, ô tìm, một bài lớn, rồi tám ô chặng (lọc một chạm, bấm lại để bỏ). Dưới: cách đọc, "Lọc thêm" (khu vực /
+// Đầu trang: tên, số bài, ô tìm, một bài lớn, rồi tám ô chặng (lọc một chạm, bấm lại để bỏ). Dưới: cách đọc, "Lọc thêm" (khu vực /
 // cấp độ / tag, vẫn là ?area= ?level= ?tag=), sắp xếp, và lưới bìa.
 export function LibraryView({ locale, posts, total, levelLabels, options, lead, title, counts, tabs, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
   // Khoá theo giá trị, không theo object: lọc 100+ bài chỉ chạy lại khi bộ lọc thật sự đổi, không theo từng lần render.
@@ -109,14 +109,13 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
   const shown = gridPosts(pageData.items, { ...filters, page: pageData.page }, lead?.slug);
   const isFirstPage = shown.length < pageData.items.length;
   const labelsOf = (post: LibraryPost) => ({ minutes: text.minutes(post.minutes), level: post.level ? levelLabels[post.level] : undefined, locked: text.locked });
-  const areaOf = (post: LibraryPost) => options.areas.find((item) => item.value === post.area)?.label;
   const searchProps = search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true };
 
   return (
     <>
       <PageStage
         labelledBy="library-title"
-        aside={lead && <PostTile post={lead} locale={locale} area={areaOf(lead)} labels={labelsOf(lead)} lead={{ read: text.band.read, kicker: lead.featured ? text.band.featured : text.band.latest }} />}
+        aside={lead && <PostTile post={lead} locale={locale} labels={labelsOf(lead)} lead={{ read: text.band.read, kicker: lead.featured ? text.band.featured : text.band.latest }} />}
         below={
           <nav ref={stagesRef} aria-label={text.stage} className="lb-stages" data-picked={filters.stage ? true : undefined}>
             {options.stages.map((item) => {
@@ -143,7 +142,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
           <Button variant="outline" onClick={() => setMoreOpen((open) => !open)} aria-expanded={showMore} aria-controls="library-more" className="h-10 bg-card max-sm:h-11">
             <SlidersHorizontal className="size-4" aria-hidden="true" />
             {text.more}
-            {extraCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center bg-primary px-1 text-tag text-primary-foreground tabular-nums">{extraCount}</span>}
+            {extraCount > 0 && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-tag text-primary-foreground tabular-nums">{extraCount}</span>}
           </Button>
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
             <SelectTrigger className="h-10 w-auto min-w-0 flex-1 bg-card sm:flex-none" aria-label={text.sort}>
@@ -160,7 +159,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
         </div>
       </div>
       {showMore && (
-        <div id="library-more" className="mt-2 grid grid-cols-1 gap-2 border border-border bg-card p-3 sm:grid-cols-3">
+        <div id="library-more" className="mt-2 grid grid-cols-1 gap-2 rounded-2xl border border-border bg-card p-3 sm:grid-cols-3">
           <FilterSelect label={text.area} value={filters.area} allLabel={text.allAreas} onValueChange={pick("area")} items={options.areas} />
           <FilterSelect label={text.level} value={filters.level} allLabel={text.allLevels} onValueChange={pick("level")} items={options.levels} />
           <FilterSelect label={text.tag} value={filters.tag} allLabel={text.allTags} onValueChange={pick("tag")} items={tags.map(({ tag, count }) => ({ value: tag, label: `#${tag}`, count }))} />
@@ -171,7 +170,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
         {pageData.isPending ? (
           <ul className="lb-grid mt-6" aria-busy="true">
             {Array.from({ length: 8 }, (_, index) => (
-              <li key={index} className="min-h-[264px] animate-pulse bg-muted motion-reduce:animate-none" />
+              <li key={index} className="min-h-[208px] animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />
             ))}
           </ul>
         ) : pageData.shownCount > 0 ? (
@@ -204,7 +203,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, lead, 
               <ul className="lb-grid mt-4" data-wide-first={isFirstPage || undefined}>
                 {shown.map((post) => (
                   <li key={post.slug}>
-                    <PostTile post={post} locale={locale} area={areaOf(post)} labels={labelsOf(post)} />
+                    <PostTile post={post} locale={locale} labels={labelsOf(post)} />
                   </li>
                 ))}
               </ul>
@@ -252,10 +251,10 @@ function FilterSelect({ label, value, allLabel, items, onValueChange, className 
 
 type PagerProps = { text: LibraryStrings; page: number; pageCount: number; hrefFor: (page: number) => string; onPick: (page: number) => (event: MouseEvent<HTMLAnchorElement>) => void };
 
-// Phân trang (evon small-controls): ‹ 1 2 3 4 5 … 7 ›, ô vuông h-10, trang đang xem nền secondary; mũi tên ở hai đầu bị khoá nhưng giữ chỗ.
+// Phân trang (evon small-controls): ‹ 1 2 3 4 5 … 7 ›, ô bo góc h-10, trang đang xem nền xanh; mũi tên ở hai đầu bị khoá nhưng giữ chỗ.
 // Dưới sm: ‹ 2 / 7 ›. Mọi ô là <a href> thật để chia sẻ và mở tab mới.
 function Pager({ text, page, pageCount, hrefFor, onPick }: PagerProps) {
-  const cell = "inline-flex h-10 min-w-10 items-center justify-center px-2 text-ui font-medium tabular-nums transition-colors";
+  const cell = "inline-flex h-10 min-w-10 items-center justify-center rounded-lg px-2 text-ui font-medium tabular-nums transition-colors";
   const arrow = (target: number, label: string, icon: ReactNode) =>
     target < 1 || target > pageCount ? (
       <span aria-disabled="true" aria-label={label} className={cn(cell, "text-muted-foreground/40")}>
@@ -283,7 +282,7 @@ function Pager({ text, page, pageCount, hrefFor, onPick }: PagerProps) {
               onClick={onPick(item)}
               aria-label={text.pageLabel(item)}
               aria-current={item === page ? "page" : undefined}
-              className={cn(cell, item === page ? "bg-secondary text-foreground" : "text-foreground hover:bg-item-hover hover:text-foreground")}
+              className={cn(cell, item === page ? "bg-primary text-primary-foreground" : "text-foreground hover:bg-item-hover hover:text-foreground")}
             >
               {item}
             </a>

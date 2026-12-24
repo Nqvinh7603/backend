@@ -24,7 +24,7 @@ type Text = ReturnType<typeof roadmapStrings>;
 // Số bước hiện sẵn của một chặng dài.
 const STEP_WINDOW = 4;
 
-// Lộ trình (dựng lại 23/12/2026): trả lời "đang ở đâu, ôn gì tiếp". Trên mảng navy: trạm kế tiếp là khối lớn nhất (một nút), dưới nó là
+// Lộ trình (dựng lại 23/12/2026): trả lời "đang ở đâu, ôn gì tiếp". Đầu trang: trạm kế tiếp là khối lớn nhất (một nút), dưới nó là
 // con đường tám trạm với cờ "Bạn ở đây". Dưới nữa là tám chặng, mỗi chặng một dải màu bấm được; chặng đang ôn mở sẵn (hay mở theo #id).
 // Tiến độ đọc từ kho trên máy (cùng kho "đã học" của trang chủ đề); lần vẽ đầu (server, trước hydrate) chưa có số nào, nên trang tĩnh
 // giống nhau cho mọi người. Phần thu gọn chỉ ẩn bằng `hidden`: link vẫn có trong HTML.
@@ -231,7 +231,7 @@ function StepRow({ text, step, number, isDone, isNext, hidden }: { text: Text; s
 // Cuối chặng: 5 câu ngẫu nhiên của chặng (Phỏng vấn thử lọc sẵn chủ đề, /interview/mock/?stage=<id>; cổng Pro như Phỏng vấn thử).
 function StageCheck({ locale, text, stageId }: { locale: Locale; text: Text; stageId: string }) {
   return (
-    <div className="mt-px flex flex-col gap-3 bg-[var(--nb-soft)] px-4 py-4 sm:flex-row sm:items-center sm:gap-4">
+    <div className="rm-check">
       <div className="flex min-w-0 flex-1 items-start gap-4 sm:items-center">
         <Flag className="mt-0.5 size-4 shrink-0 text-foreground sm:mt-0" aria-hidden="true" />
         <div className="min-w-0">

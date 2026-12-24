@@ -111,7 +111,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
         <SidebarHeader locale={locale} labels={labels} />
         <nav ref={sidebarNav} className="relative flex-1 overflow-y-auto px-3 py-3">
           {/* Nền mục đang xem trượt sang mục mới khi đổi trang (thay cho nền tĩnh của từng mục sau khi JS chạy). */}
-          <SlideIndicator axis="y" className="inset-x-3 w-auto bg-primary-light" />
+          <SlideIndicator axis="y" className="inset-x-3 w-auto rounded-lg bg-primary-light" />
           <OnboardingChip locale={locale} />
           <SidebarGroups locale={locale} groups={groups} current={current} labels={labels} />
         </nav>
@@ -291,25 +291,25 @@ function SidebarLink({ item, isActive, isLocked, count = 0, countLabel, dotLabel
       onClick={onNavigate}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "relative flex h-9 items-center gap-3 px-3 text-nav transition-colors",
+        "relative flex h-9 items-center gap-3 rounded-lg px-3 text-nav transition-colors",
         isActive ? "bg-primary-light font-medium text-sidebar-accent-foreground in-data-indicator:bg-transparent" : "text-nav-foreground hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
       )}
     >
       <Icon className="size-[17px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
-      {/* Nhãn Mới / Beta (đặt ở /admin/access): chữ nhỏ trong khung kẻ tóc vuông, không pill, không màu nhấn. */}
-      {badgeLabel && <span className="shell-text shrink-0 border border-border px-1 text-caption text-muted-foreground">{badgeLabel}</span>}
+      {/* Nhãn Mới / Beta (đặt ở /admin/access): chữ nhỏ trong khung kẻ tóc, không màu nhấn. */}
+      {badgeLabel && <span className="shell-text shrink-0 rounded-sm border border-border px-1 text-caption text-muted-foreground">{badgeLabel}</span>}
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
       {count > 0 && <PendingCount count={count} label={countLabel ?? ""} />}
-      {dotLabel && <span className="absolute top-1.5 right-1.5 size-2 bg-primary" aria-hidden="true" />}
+      {dotLabel && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary" aria-hidden="true" />}
     </MemberLink>
   );
 }
 
-// Ô số vuông màu nhấn (không pill), tối đa "99+" để ô không giãn; trình đọc màn hình nghe "3 việc đang chờ".
+// Ô số màu nhấn, tối đa "99+" để ô không giãn; trình đọc màn hình nghe "3 việc đang chờ".
 function PendingCount({ count, label }: { count: number; label: string }) {
   return (
-    <span className="shell-text inline-flex h-5 min-w-5 shrink-0 items-center justify-center bg-primary px-1.5 text-meta font-semibold text-primary-foreground tabular-nums">
+    <span className="shell-text inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-primary px-1.5 text-meta font-semibold text-primary-foreground tabular-nums">
       <span aria-hidden="true">{count > 99 ? "99+" : count}</span>
       <span className="sr-only">{label}</span>
     </span>

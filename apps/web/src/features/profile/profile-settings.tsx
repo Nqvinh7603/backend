@@ -113,9 +113,9 @@ export function ProfileSettings({ locale }: { locale: Locale }) {
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="profile-username">{text.username}</Label>
-          <div className="flex items-center border border-input bg-background focus-within:border-ring">
+          <div className="flex items-center overflow-clip rounded-lg border border-input bg-card focus-within:border-ring">
             <span className="pl-3 text-ui text-muted-foreground select-none">/u/</span>
-            <Input id="profile-username" value={username} onChange={(event) => setUsername(event.target.value)} maxLength={30} autoComplete="off" spellCheck={false} className="h-11 border-0 pl-1 shadow-none focus-visible:ring-0 md:h-10" aria-describedby={message && !message.ok ? "profile-username-hint profile-settings-message" : "profile-username-hint"} aria-invalid={Boolean(message && !message.ok)} />
+            <Input id="profile-username" value={username} onChange={(event) => setUsername(event.target.value)} maxLength={30} autoComplete="off" spellCheck={false} className="h-11 rounded-none border-0 bg-transparent pl-1 shadow-none focus-visible:ring-0 md:h-10 dark:bg-transparent" aria-describedby={message && !message.ok ? "profile-username-hint profile-settings-message" : "profile-username-hint"} aria-invalid={Boolean(message && !message.ok)} />
           </div>
           <p id="profile-username-hint" className="text-meta text-muted-foreground">
             {text.usernameHint}

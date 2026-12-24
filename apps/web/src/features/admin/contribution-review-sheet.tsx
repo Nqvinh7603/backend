@@ -233,7 +233,7 @@ function ReviewBody({ locale, item, onChanged }: { locale: Locale; item: Contrib
                 <span className="text-muted-foreground">{t.reviewNote}:</span> {item.reviewNote}
               </p>
             )}
-            {item.rewardedAt && <p className="bg-success-bg px-3 py-2 text-ui text-success">{t.rewarded}</p>}
+            {item.rewardedAt && <p className="rounded-lg bg-success-bg px-3 py-2 text-ui text-success">{t.rewarded}</p>}
             {item.status === "ACCEPTED" && item.type !== "FEEDBACK" && (
               <form
                 className="flex flex-col gap-1.5"

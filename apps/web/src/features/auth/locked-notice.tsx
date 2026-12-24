@@ -7,7 +7,7 @@ import { useSearchParams } from "next/navigation";
 export function LockedNotice({ text }: { text: string }) {
   if (!useSearchParams().get("next")) return null;
   return (
-    <p className="flex items-start gap-2.5 bg-primary-light px-3.5 py-3 text-desc text-primary">
+    <p className="flex items-start gap-2.5 rounded-lg bg-primary-light px-3.5 py-3 text-desc text-primary">
       <LockKeyhole className="mt-0.5 size-4 shrink-0" />
       {text}
     </p>

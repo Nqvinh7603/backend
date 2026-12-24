@@ -35,6 +35,12 @@ describe("plan note under the price", () => {
   it("Given the 12-month plan, Then ≈ per month plus the milk tea / coffee line", () => {
     expect(planNote(year, 199000, "vi")).toEqual({ popular: false, lines: ["≈ 17.000đ/tháng", "rẻ hơn 1 ly trà sữa mỗi tháng"] });
     expect(planNote(year, 199000, "en").lines).toEqual(["≈ 17.000đ/month", "less than a coffee a month"]);
+    expect(planNote(year, 149000, "vi").lines).toContain("rẻ hơn 1 ly trà sữa mỗi tháng");
+  });
+
+  it("Given the 12-month plan at its 2027 price, Then only the price per month: 29.000đ is no longer below a milk tea", () => {
+    expect(planNote(year, 349000, "vi").lines).toEqual(["≈ 29.000đ/tháng"]);
+    expect(planNote(year, 349000, "en").lines).toEqual(["≈ 29.000đ/month"]);
   });
 
   it("Given the 7-day plan, Then the cram line and no per-month price", () => {

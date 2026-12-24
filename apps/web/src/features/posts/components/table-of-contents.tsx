@@ -35,12 +35,12 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
 
   if (variant === "inline") {
     return (
-      <details className="group border-y border-border">
-        <summary className="flex h-12 cursor-pointer list-none items-center justify-between text-ui font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+      <details className="group rounded-2xl border border-border bg-card">
+        <summary className="flex h-12 cursor-pointer list-none items-center justify-between px-4 text-ui font-semibold text-foreground [&::-webkit-details-marker]:hidden">
           {title}
           <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180" />
         </summary>
-        <nav aria-label={title} className="pb-4">
+        <nav aria-label={title} className="px-4 pb-4">
           {list}
         </nav>
       </details>
@@ -50,10 +50,10 @@ export function TableOfContents({ headings, title, variant = "aside" }: { headin
   return (
     <nav aria-label={title}>
       <p className="text-label text-muted-foreground">{title}</p>
-      <div className="mt-3 h-1 bg-muted" aria-hidden="true">
+      <div className="mt-3 h-1 overflow-hidden rounded-full bg-border" aria-hidden="true">
         {/* scaleX và không transition: thanh đổi liên tục khi cuộn (mỗi nấc 1%); width bắt tính lại bố cục, còn transition thì
             chạy lại từ đầu ở mỗi khung hình, WebKit phải vẽ lại suốt lúc cuộn. */}
-        <div className="h-1 origin-left bg-primary" style={{ transform: `scaleX(${percent / 100})` }} />
+        <div className="h-1 origin-left rounded-full bg-primary" style={{ transform: `scaleX(${percent / 100})` }} />
       </div>
       <div className="mt-4">{list}</div>
     </nav>

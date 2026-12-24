@@ -63,7 +63,7 @@ export default async function LabPreviewPage({ params }: PageProps<"/[lang]/prev
 
         {!preview.task && preview.access === "pro_only" && <p className="mt-5 max-w-prose text-desc text-foreground sm:text-lead">{preview.summary}</p>}
         {preview.task && (
-          <section className="mt-6 bg-muted px-5 py-4" aria-label={text.task}>
+          <section className="mt-6 rounded-2xl bg-muted px-5 py-4" aria-label={text.task}>
             <p className="text-meta font-semibold text-muted-foreground">{text.task}</p>
             <div className="prose mt-1 max-w-none" dangerouslySetInnerHTML={{ __html: preview.task }} />
           </section>

@@ -9,7 +9,7 @@ import type { HubCounts, HubRow } from "./practice-hub-model";
 import { practiceHubStrings } from "./practice-hub-strings";
 import "./practice-hub.css";
 
-// Luyện tập (/practice/, 23/12/2026): bảy loại bài là bảy bậc thang màu đặc, dễ → khó. Chọn một loại thì thấy ngay một mẩu thật của nó và đúng một nút
+// Luyện tập (/practice/, 23/12/2026): bảy loại bài là bảy bậc thang, dễ → khó. Chọn một loại thì thấy ngay một mẩu thật của nó và đúng một nút
 // chính. Khách thấy nút mở bài mẫu, thành viên thấy nút mở danh sách: cả hai có sẵn trong HTML tĩnh và được chọn trước khi vẽ
 // (globals.css .hide-for-guests / .guest-only), nên trang không nhảy sau /api/me.
 export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: { locale: Locale; rows: HubRow[]; counts: HubCounts; specimens: SpecimenData; challengeHref: string }) {

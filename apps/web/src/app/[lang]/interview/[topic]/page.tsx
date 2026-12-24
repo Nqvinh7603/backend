@@ -75,17 +75,17 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         <ArrowLeft className="size-4" />
         {text.all}
       </Link>
-      {/* Dải navy (14/12/2026, cùng ngôn ngữ trang Bài tập): tên, mô tả, 4 con số (câu, Junior, Mid, Senior), nút bắt đầu, và
+      {/* Dải đầu trang (14/12/2026, bản sáng 23/12): tên, mô tả, 4 con số (câu, Junior, Mid, Senior), nút bắt đầu, và
           khung 6 câu đầu theo thứ tự học (câu Pro có khoá). */}
       <HubBand
         labelledBy="topic-title"
-        className="mt-3"
+        className="mt-3 rounded-3xl border border-border"
         panel={
           items.length > 0 && (
             <BandPanel tab={head.title} label={text.questionCount(items.length)}>
               <ul>
                 {items.slice(0, 6).map((item) => (
-                  <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
+                  <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 rounded-full bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
                     {item.title}
                   </BandRow>
                 ))}

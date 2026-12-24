@@ -10,7 +10,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { useSearchField } from "@/lib/use-search-field";
 import { patchSearch, type HistoryMode } from "@/lib/url-state";
 import { applyFilters, emptyFilters, hasActiveFilters, readFilters, STATUSES, type ExerciseStatus, type PracticeFilters } from "./filters";
-import { ActiveFilters, EmptyResult, ExerciseRow, FilterPopover, GroupHeader, ProgressSummary, Toolbar } from "./list-ui";
+import { ActiveFilters, EmptyResult, ExerciseRow, FilterPopover, GroupHeader, ProgressSummary, ROWS, Toolbar } from "./list-ui";
 import { usePracticeStatus } from "./practice-status";
 import { groupItems, levelProgress } from "./progress-groups";
 import { practiceStrings } from "./strings";
@@ -85,7 +85,7 @@ export function PracticeView({ locale, items, topics, filters = emptyFilters, on
         <ActiveFilters isActive={hasActiveFilters(filters)} shown={text.shown(shown.length, items.length)} onClear={() => onChange?.(emptyFilters)} clearLabel={text.clear} chips={chips.map((chip) => ({ key: chip.key, label: chip.label, removeLabel: text.filters.remove(chip.label), onRemove: () => onChange?.(chip.patch) }))} />
       </div>
       {failed && (
-        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 bg-destructive/10 px-4 py-2.5">
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-destructive/10 px-4 py-2.5">
           <p className="text-desc text-destructive">{text.statusError}</p>
           <Button variant="outline" size="sm" onClick={retry}>
             <RotateCcw />
@@ -98,7 +98,7 @@ export function PracticeView({ locale, items, topics, filters = emptyFilters, on
         groups.map((group) => (
           <section key={group.key} className="mt-4" aria-labelledby={`topic-${group.key}`}>
             <GroupHeader id={`topic-${group.key}`} title={topicName.get(group.key) ?? group.key} tally={group} showProgress={summary === "ready"} text={summary === "ready" ? text.list.group(group.done, group.total) : String(group.total)} />
-            <ol>
+            <ol className={ROWS}>
               {group.items.map((item) => (
                 <Row key={item.slug} locale={locale} item={item} status={statusOf(item.slug)} loading={summary === "loading"} isPro={isPro} />
               ))}

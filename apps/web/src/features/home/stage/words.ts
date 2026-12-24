@@ -15,8 +15,19 @@ export const SCRIPT: readonly { scene: HeroSceneId; seconds: number }[] = [
   { scene: "apiDown", seconds: 6 },
   { scene: "healthy", seconds: 2.4 },
   { scene: "workerDown", seconds: 7 },
-  { scene: "healthy", seconds: 3 },
+  { scene: "healthy", seconds: 6 },
 ];
+
+// Nghỉ (23/12/2026, chủ dự án: "web sao lag vậy"): vẽ canvas không ngừng tốn hai phần ba một nhân CPU ở Safari. Mô hình chạy hết một
+// vòng rồi đứng yên lúc mọi khối còn sống; người xem chạm vào thì chạy tiếp, và nghỉ lại sau ngần này giây không ai chạm.
+export const TOUCH_SECONDS = 20;
+export type Cue = { index: number; spent: number };
+export const FIRST_CUE: Cue = { index: 0, spent: 0 };
+export function cueAfter({ index, spent }: Cue, seconds: number, isAuto: boolean): Cue | "rest" {
+  const total = spent + seconds;
+  if (total < (isAuto ? SCRIPT[index].seconds : TOUCH_SECONDS)) return { index, spent: total };
+  return isAuto && index < SCRIPT.length - 1 ? { index: index + 1, spent: 0 } : "rest";
+}
 
 // Bấm vào khối nào thì câu phỏng vấn của tình huống nào hiện ra. CI/CD và người dùng không có câu riêng: giữ câu đang hiện.
 export const PART_SCENE: Partial<Record<PartId, HeroSceneId>> = { lb: "apiDown", api1: "apiDown", api2: "apiDown", redis: "redisDown", db: "redisDown", kafka: "workerDown", worker: "workerDown" };

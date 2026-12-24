@@ -146,7 +146,7 @@ function ReservedCard({ locale, gift }: { locale: Locale; gift: GiftRedemption }
       </h2>
       <p className="mt-1 text-ui text-muted-foreground">{t.reservedBody(gift.code, formatProLastDay(locale, gift.holdUntil))}</p>
       <div className="mt-4 flex items-center gap-3">
-        <Progress value={percent} aria-label={t.counted(gift.learned, gift.needed)} className="h-2 rounded-none" />
+        <Progress value={percent} aria-label={t.counted(gift.learned, gift.needed)} className="h-2" />
         <span className="shrink-0 text-meta font-medium text-foreground tabular-nums">{t.counted(gift.learned, gift.needed)}</span>
       </div>
       <p className="mt-2 text-meta text-muted-foreground">{t.countedNote}</p>

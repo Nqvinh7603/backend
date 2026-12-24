@@ -45,7 +45,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
       <h1 className={heading}>{text.invite.title}</h1>
       <p className="mt-2 text-lead break-words text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
       {isMismatch && (
-        <p role="alert" className="mt-6 flex items-start gap-2.5 bg-destructive/10 px-3.5 py-3 text-ui leading-6 text-destructive">
+        <p role="alert" className="mt-6 flex items-start gap-2.5 rounded-lg bg-destructive/10 px-3.5 py-3 text-ui leading-6 text-destructive">
           <TriangleAlert className="mt-1 size-4 shrink-0" />
           {text.invite.mismatch}
         </p>

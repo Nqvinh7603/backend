@@ -8,7 +8,8 @@ import { PART_NAMES, PARTS, TALL, WIDE, type Layout, type Line } from "./topolog
 import "./system-map.css";
 
 // Bản đồ hệ thống chạy được. Chỉ HTML và CSS: khối đặt theo % bề ngang nên giãn theo khung, gói tin là ô vuông 6px chạy bằng
-// transform (GPU), không SVG động, không requestAnimationFrame. Ra khỏi tầm nhìn hoặc giảm chuyển động thì đứng yên.
+// transform (GPU), không SVG động, không requestAnimationFrame. Ra khỏi tầm nhìn hoặc giảm chuyển động thì đứng yên; đổi tình huống
+// (key của dây) thì gói tin chạy lại từ đầu.
 export function SystemMap({ locale, scene: id, className }: { locale: Locale; scene: SceneId; className?: string }) {
   const scene = SCENES[id];
   const { ref, isVisible } = useIsVisible();
@@ -17,7 +18,7 @@ export function SystemMap({ locale, scene: id, className }: { locale: Locale; sc
       {[WIDE, TALL].map((layout) => (
         <div key={layout === WIDE ? "wide" : "tall"} className={layout === WIDE ? "sysmap-wide" : "sysmap-tall"} style={{ height: layout.height }} aria-hidden="true">
           {layout.lines.map((line, index) => (
-            <Wire key={index} line={line} flow={line.edge ? (scene.flows[line.edge] ?? 0) : 0} />
+            <Wire key={`${id}-${index}`} line={line} flow={line.edge ? (scene.flows[line.edge] ?? 0) : 0} />
           ))}
           {PARTS.map((part) => {
             const state: PartScene = scene.parts[part] ?? {};

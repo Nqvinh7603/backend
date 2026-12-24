@@ -69,7 +69,7 @@ export function RolesPanel({ locale, actor, roles, permissions, error, onChanged
         </div>
         {!canManage && <p className="text-sm text-muted-foreground">{t.readOnly}</p>}
         {error && (
-          <p role="alert" className="bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {t.loadFailed} {error}
           </p>
         )}

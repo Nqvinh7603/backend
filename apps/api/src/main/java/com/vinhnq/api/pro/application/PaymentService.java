@@ -181,6 +181,11 @@ public class PaymentService implements PaymentConfirmation {
 			return promo != null && promo.appliesTo(plan.code(), today) ? Optional.of(promo) : Optional.empty();
 		}
 
+		/** This offer at {@code at}: {@link #publicOffers()} is cached, a scheduled price must not wait for the cache. */
+		public PlanOffer asOf(Instant at) {
+			return new PlanOffer(plan.asOf(at), promo, bonusMonths);
+		}
+
 	}
 
 	/** Cache of the public price list ({@code GET /api/pro/plans}). */
@@ -584,10 +589,13 @@ public class PaymentService implements PaymentConfirmation {
 			// Đơn Max tạo trước 22/12/2026 còn trừ tiền Pro (luật cũ) thì không giữ lại: thay bằng đơn đúng giá.
 			boolean sameCredit = existing.creditVnd() == creditVnd
 					&& java.util.Objects.equals(existing.creditOrderId(), creditOrderId);
+			// Giá gốc đã tăng từ lúc tạo đơn (01/01/2027): đơn đang mở mà không đắt hơn giá bây giờ thì giữ tới khi hết hạn, kể cả
+			// khi nhập thêm mã hay vừa có tiền gói 7 ngày để trừ.
+			boolean beforeRise = existing.regularVnd() < plan.priceVnd() && existing.amountVnd() <= amount;
 			// Không nhập mã: giữ đơn cũ, trừ khi giá bây giờ rẻ hơn (mã tự áp vừa có hiệu lực, đơn cũ còn giá thường).
-			if (samePlan && sameCredit && (voucherCode == null ? existing.amountVnd() <= amount
+			if (samePlan && (beforeRise || sameCredit && (voucherCode == null ? existing.amountVnd() <= amount
 					: java.util.Objects.equals(existing.voucherCode(), appliedVoucher)
-						&& existing.amountVnd() == amount)) {
+						&& existing.amountVnd() == amount))) {
 				return new Created(existing, false);
 			}
 			payments.cancel(existing.id(), user.id(), "replaced", now);

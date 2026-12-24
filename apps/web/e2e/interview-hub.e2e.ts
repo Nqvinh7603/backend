@@ -22,10 +22,10 @@ test("Phỏng vấn: trả lời ngay một câu, biết đúng sai, sang câu n
   await expect(page.locator(".hub-tile")).toHaveCount(1);
 });
 
-test("Phỏng vấn trên điện thoại: câu hỏi nằm trong màn đầu, không cuộn ngang", async ({ page }) => {
+test("Phỏng vấn trên điện thoại: ô tìm và ô chủ đề đầu tiên nằm trong màn đầu, không cuộn ngang", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/interview/");
-  const first = page.locator(".try-option").first();
-  await expect(first).toBeInViewport();
+  await expect(page.getByRole("searchbox", { name: "Tìm chủ đề hoặc câu hỏi…" })).toBeInViewport();
+  await expect(page.locator(".hub-tile").first()).toBeInViewport({ ratio: 0.5 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
 });

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageBody } from "@/components/page-header";
 import { LockKeyhole } from "lucide-react";
 import { labAccess } from "@/features/labs/access";
 import { LabCount } from "@/features/labs/lab-progress";
@@ -49,7 +48,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
   const hub = { ...(await hubData(lang, exercises, sqlExercises, phases)), entry: entryPrice(plans) };
 
   return (
-    <PageBody className="@container mx-0 max-w-[104rem]">
+    <div className="@container">
       <PracticeStatusProvider locale={lang}>
         <div className="flex flex-col">
           <ExerciseKinds
@@ -92,10 +91,10 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                     <p className="mt-1 font-mono text-meta text-muted-foreground">{phase.stack}</p>
                     <PhaseKitLink locale={lang} phaseId={phase.id} />
                     {phase.labs.length ? (
-                      <ol className="mt-4 border-t border-border">
+                      <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
                         {phase.labs.map((lab) => (
-                          <li key={lab.slug} className="border-b border-border">
-                            <Link href={localePath(lang, `/project/${lab.slug}/`)} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 py-3.5 transition-colors hover:bg-item-hover sm:px-2">
+                          <li key={lab.slug}>
+                            <Link href={localePath(lang, `/project/${lab.slug}/`)} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-3.5 transition-colors hover:bg-item-hover">
                               <span className="text-desc text-muted-foreground tabular-nums">{String(lab.number).padStart(2, "0")}</span>
                               <span className="min-w-0">
                                 <span className="block text-ui leading-6 font-semibold text-foreground group-hover:text-primary">
@@ -116,7 +115,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
                         ))}
                       </ol>
                     ) : (
-                      <p className="mt-4 border-y border-border py-4 text-ui text-muted-foreground">{text.comingSoon}</p>
+                      <p className="mt-4 rounded-2xl border border-border bg-card px-4 py-4 text-ui text-muted-foreground">{text.comingSoon}</p>
                     )}
                   </section>
                 ))}
@@ -125,7 +124,7 @@ export default async function LabsPage({ params }: PageProps<"/[lang]/project">)
           />
         </div>
       </PracticeStatusProvider>
-    </PageBody>
+    </div>
   );
 }
 

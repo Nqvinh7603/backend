@@ -14,8 +14,8 @@ import { simulationStrings } from "./strings";
 export function FlowCard({ flow, locale }: { flow: ArchFlow; locale: Locale }) {
   const text = simulationStrings(locale);
   return (
-    <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="lift group flex h-full flex-col border border-border bg-card">
-      <span className="block border-b border-border bg-background px-4 py-4">
+    <Link href={localePath(locale, `/architecture/${flow.id}/`)} className="lift group flex h-full flex-col overflow-clip rounded-2xl border border-border bg-card">
+      <span className="block border-b border-border bg-muted px-4 py-3">
         <FlowThumb flow={flow} />
       </span>
       <span className="flex flex-1 flex-col p-4">
@@ -74,7 +74,7 @@ export function FlowThumb({ flow }: { flow: ArchFlow }) {
         const glyph = nodeIcon(node);
         return (
           <g key={node.id} transform={`translate(${node.x - THUMB.node / 2} ${node.y - THUMB.node / 2})`}>
-            <rect width={THUMB.node} height={THUMB.node} className="fill-card stroke-border-strong dark:stroke-white/20" strokeWidth={1} />
+            <rect width={THUMB.node} height={THUMB.node} rx={THUMB.node * 0.22} className="fill-card stroke-border-strong dark:stroke-white/20" strokeWidth={1} />
             {"logo" in glyph ? (
               <use href={`#${logoSymbolId(glyph.logo.key)}`} x={inset} y={inset} width={icon} height={icon} fill={isDarkBrand(glyph.logo.hex) ? "var(--foreground)" : `#${glyph.logo.hex}`} />
             ) : (

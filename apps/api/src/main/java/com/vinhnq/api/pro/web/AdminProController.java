@@ -464,7 +464,7 @@ class AdminProController {
 	record PlanBody(String code, @NotBlank @Size(max = 80) String nameVi, @NotBlank @Size(max = 80) String nameEn,
 			@NotNull Integer priceVnd, @NotNull Integer months, Integer days, @NotNull Boolean active, Boolean lifetime,
 			java.time.Instant availableFrom, Integer nextPriceVnd, java.time.Instant nextPriceFrom, String tier,
-			String notebook) {
+			String notebook, java.time.Instant availableUntil) {
 	}
 
 	@GetMapping("/plans")

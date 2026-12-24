@@ -65,7 +65,7 @@ export function HubSpecimen({ kind, locale, data }: { kind: HubRowKey; locale: L
           <ul className="border-t border-border px-4 py-3 text-desc text-foreground">
             {AWS_SAMPLE.checks.map((check) => (
               <li key={check.title.en} className="flex items-center gap-2.5 py-1">
-                <span className={cn("size-2 shrink-0", check.passed ? "bg-success" : "border border-border-strong")} aria-hidden="true" />
+                <span className={cn("size-2 shrink-0 rounded-full", check.passed ? "bg-success" : "border border-border-strong")} aria-hidden="true" />
                 {check.title[locale]}
                 <span className="ml-auto shrink-0 text-meta text-muted-foreground">{check.passed ? text.pass : text.notYet}</span>
               </li>
@@ -131,7 +131,7 @@ export function HubSpecimen({ kind, locale, data }: { kind: HubRowKey; locale: L
 
 function Frame({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <figure className="m-0 min-w-0 border border-border bg-background">
+    <figure className="m-0 min-w-0 overflow-hidden rounded-2xl border border-border bg-card shadow-card">
       <figcaption className="border-b border-border px-4 py-2 text-label text-muted-foreground wrap-anywhere">{label}</figcaption>
       {children}
     </figure>

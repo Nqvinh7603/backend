@@ -177,7 +177,7 @@ function McqRound({ locale, attempt, onChange }: { locale: Locale; attempt: Atte
   const fraction = timeFraction(left, state.attempt.secondsPerQuestion);
   return (
     <div className="flex flex-1 flex-col">
-      <div className="h-1 w-full bg-muted" aria-hidden>
+      <div className="h-1 w-full overflow-hidden rounded-full bg-muted" aria-hidden>
         <div className={cn("h-full transition-[width] duration-200 ease-linear", left <= 10 ? "bg-destructive" : "bg-primary")} style={{ width: `${fraction * 100}%` }} />
       </div>
       <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
@@ -194,7 +194,7 @@ function McqRound({ locale, attempt, onChange }: { locale: Locale; attempt: Atte
             {t.loading}
           </p>
         ) : (
-          <article key={current.position} className="mt-6 border border-border bg-card p-5 select-none sm:p-8" onCopy={blockCopy} onCut={blockCopy} onContextMenu={blockCopy}>
+          <article key={current.position} className="mt-6 rounded-2xl border border-border bg-card p-5 select-none sm:p-8" onCopy={blockCopy} onCut={blockCopy} onContextMenu={blockCopy}>
             <LevelMeter level={current.level} label={questionLevelLabel(current.level)} />
             <h1 className="mt-3 text-subhead text-pretty text-foreground sm:text-title-sm">
               <QuizText text={question.question} />

@@ -154,16 +154,16 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
   const postHref = localePath(locale, `/posts/${flow.post}/`);
 
   return (
-    <section className="mt-6 min-w-0 border border-border bg-card" aria-labelledby="sim-flow-title">
+    <section className="mt-5 min-w-0 overflow-clip rounded-3xl border border-border bg-card shadow-card" aria-labelledby="sim-flow-title">
       <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 p-3 sm:p-4">
+        <div className="min-w-0 p-3 sm:p-5">
           <div className="flex items-center justify-end gap-4 px-1 pb-2">
             <h2 id="sim-flow-title" className="sr-only">
               {flow.title[locale]}
             </h2>
             <span className="figure-label shrink-0 tabular-nums">{text.step(current + 1, flow.steps.length)}</span>
           </div>
-          <div ref={diagramBox} className="overflow-x-auto bg-background">
+          <div ref={diagramBox} className="overflow-x-auto rounded-2xl bg-muted">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="mx-auto block w-full"
@@ -172,13 +172,6 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
           aria-label={flow.title[locale]}
         >
           <defs>
-            <filter id="sim-glow" x="-100%" y="-100%" width="300%" height="300%">
-              <feGaussianBlur stdDeviation="4" result="blur" />
-              <feMerge>
-                <feMergeNode in="blur" />
-                <feMergeNode in="SourceGraphic" />
-              </feMerge>
-            </filter>
             <marker id="sim-arrow-idle" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
               <path d="M0 0 L10 5 L0 10 z" className="fill-border-strong dark:fill-muted-foreground/50" />
             </marker>
@@ -233,7 +226,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
           {edge && <StepBadge x={(edge.x1 + edge.x2) / 2} y={(edge.y1 + edge.y2) / 2} tone={tone} index={current + 1} />}
           {!edge && <StepBadge x={layout.byId.get(step.to)!.x + NODE / 2} y={layout.byId.get(step.to)!.y - NODE / 2} tone={tone} index={current + 1} />}
 
-          {edge && !isReduced && !hasArrived && <circle ref={packet} cx={edge.x1} cy={edge.y1} r="6" fill={TONE_COLOR[tone]} filter="url(#sim-glow)" />}
+          {edge && !isReduced && !hasArrived && <circle ref={packet} cx={edge.x1} cy={edge.y1} r="7" fill={TONE_COLOR[tone]} className="stroke-card" strokeWidth="2" />}
         </svg>
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-3">
@@ -262,7 +255,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
           </p>
         </div>
 
-        <div className="min-w-0 border-t border-border p-4 xl:border-t-0 xl:border-l">
+        <div className="min-w-0 border-t border-border p-4 sm:p-5 xl:border-t-0 xl:border-l">
           <h3 className="px-1 text-ui font-bold text-foreground">{text.steps}</h3>
           <ol className="mt-2 grid gap-1">
             {flow.steps.map((item, index) => {
@@ -275,14 +268,14 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
                     onClick={() => jump(index)}
                     aria-current={state === "current" ? "step" : undefined}
                     className={cn(
-                      "flex w-full cursor-pointer items-start gap-3 px-2 py-2 text-left text-ui leading-snug transition-colors",
+                      "flex w-full cursor-pointer items-start gap-3 rounded-xl px-2.5 py-2 text-left text-ui leading-snug transition-colors",
                       state === "current" ? "bg-primary-light font-medium text-foreground" : "hover:bg-item-hover",
                       state === "done" && "text-foreground",
                       state === "todo" && "text-muted-foreground",
                     )}
                   >
                     <span
-                      className={cn("mt-px flex size-6 shrink-0 items-center justify-center text-meta font-semibold tabular-nums", state === "current" ? "text-white" : "border border-border-strong")}
+                      className={cn("mt-px flex size-6 shrink-0 items-center justify-center rounded-lg text-meta font-semibold tabular-nums", state !== "current" && "border border-border-strong")}
                       style={state === "current" ? { background: itemTone === "ok" ? "var(--primary)" : TONE_COLOR[itemTone], color: itemTone === "ok" ? "var(--primary-foreground)" : "#fff" } : state === "done" ? { color: TONE_COLOR[itemTone] } : undefined}
                     >
                       {index + 1}
@@ -316,7 +309,7 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
         </ol>
       </div>
 
-      <footer className="border-t border-border px-4 py-5 sm:px-6">
+      <footer className="border-t border-border px-4 py-5 sm:px-6 sm:py-6">
         <h3 className="text-ui font-bold text-foreground">{text.takeaway}</h3>
         <p className="mt-1 max-w-3xl text-lead text-foreground">{flow.takeaway[locale]}</p>
         <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
@@ -336,6 +329,7 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
       <rect
         width={NODE}
         height={NODE}
+        rx="12"
         className={cn("fill-card transition-[stroke,stroke-width] duration-300", !isActive && "stroke-border-strong dark:stroke-white/15")}
         stroke={stroke}
         strokeWidth={isActive ? 2.5 : 1.25}
@@ -355,7 +349,7 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
           {node.sub}
         </text>
       )}
-      {pulseKey !== undefined && <rect key={pulseKey} width={NODE} height={NODE} className="sim-pulse fill-none" stroke={stroke ?? "var(--primary)"} strokeWidth="2" opacity="0" />}
+      {pulseKey !== undefined && <rect key={pulseKey} width={NODE} height={NODE} rx="12" className="sim-pulse fill-none" stroke={stroke ?? "var(--primary)"} strokeWidth="2" opacity="0" />}
     </g>
   );
 }
@@ -363,7 +357,7 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
 function StepBadge({ x, y, tone, index }: { x: number; y: number; tone: Tone; index: number }) {
   return (
     <g transform={`translate(${x} ${y})`} aria-hidden="true">
-      <circle r="12" fill={tone === "ok" ? "var(--primary)" : TONE_COLOR[tone]} className="stroke-background" strokeWidth="3" />
+      <circle r="12" fill={tone === "ok" ? "var(--primary)" : TONE_COLOR[tone]} className="stroke-muted" strokeWidth="3" />
       <text y="4.5" textAnchor="middle" fontSize={SIM_TEXT} className="fill-white font-bold tabular-nums">
         {index}
       </text>
@@ -378,7 +372,7 @@ function EdgeNumbers({ x, y, numbers }: { x: number; y: number; numbers: number[
   const width = 10 + label.length * 7.5;
   return (
     <g transform={`translate(${x} ${y})`} aria-hidden="true">
-      <rect x={-width / 2} y={-10} width={width} height={20} className="fill-background stroke-border-strong dark:stroke-white/15" strokeWidth="1" />
+      <rect x={-width / 2} y={-10} width={width} height={20} rx="10" className="fill-card stroke-border-strong dark:stroke-white/15" strokeWidth="1" />
       <text y="4.5" textAnchor="middle" fontSize={SIM_TEXT} className="fill-muted-foreground font-semibold tabular-nums">
         {label}
       </text>

@@ -67,7 +67,7 @@ export function ImportDialog({ open, onOpenChange, intoBoardId, onImported, t }:
           <input
             type="file"
             accept="application/json,.json"
-            className="text-ui file:mr-3 file:border file:border-border-strong file:bg-card file:px-3 file:py-1.5 file:text-ui"
+            className="text-ui file:mr-3 file:rounded-lg file:border file:border-border-strong file:bg-card file:px-3 file:py-1.5 file:text-ui"
             onChange={async (event) => {
               const file = event.target.files?.[0];
               if (!file) return;

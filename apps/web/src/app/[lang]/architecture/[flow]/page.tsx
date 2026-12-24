@@ -47,7 +47,7 @@ export default async function FlowPage({ params }: PageProps<"/[lang]/architectu
         <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{flow.title[lang]}</h1>
         <Simulator locale={lang} flowId={flow.id} postTitle={postTitle} />
         {next && (
-          <Link href={localePath(lang, `/architecture/${next.id}/`)} className="group mt-8 flex items-center justify-between gap-6 border-y border-border py-5 transition-colors hover:bg-item-hover sm:px-4">
+          <Link href={localePath(lang, `/architecture/${next.id}/`)} className="lift group mt-6 flex items-center justify-between gap-6 rounded-2xl border border-border bg-card px-5 py-4">
             <span className="min-w-0">
               <span className="block text-meta text-muted-foreground">{text.nextFlow}</span>
               <span className="mt-0.5 block text-item text-foreground group-hover:text-primary">{next.title[lang]}</span>

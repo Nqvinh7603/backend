@@ -19,8 +19,8 @@ import "./hub.css";
 
 // Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con (và bộ câu), để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán,
 // dù tên chủ đề con không còn in trên thẻ (06/12/2026, phương án A: bìa màu chặng + mô tả 2 dòng + một thanh cấp độ).
-export type GridTopic = { id: string; title: string; description: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
-type Labels = { search: string; clear: string; results: string; questions: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
+export type GridTopic = { id: string; title: string; description: string; note?: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
+type Labels = { clear: string; results: string; questions: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
 // Chỉ mục câu hỏi công khai (tiêu đề + URL), chỉ tải khi người dùng gõ tìm lần đầu.
@@ -35,20 +35,29 @@ function loadQuestionIndex(locale: Locale) {
   return questionIndex;
 }
 
-// Trang Phỏng vấn: ô tìm (lọc nhóm, gõ từ hai ký tự thì tìm cả câu hỏi) và lưới bảy thẻ nhóm.
-// Ô một tông (23/12/2026): tên, số câu, đã học bao nhiêu và một hình; mô tả và số câu từng cấp nằm ở trang của nhóm. Dòng "đã học" giữ chỗ sẵn.
-type GridProps = { locale: Locale; topics: GridTopic[]; labels: Labels; title: string };
+// Ô tìm ở đầu trang ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts), lưới bên dưới đọc ?q=: link chia sẻ được, Back về lúc chưa tìm.
+type SearchLabels = { search: string; clear: string };
 
-// Ô tìm ghi ?q= sau khi ngừng gõ (lib/use-search-field.ts): link chia sẻ được, Back về lúc chưa tìm.
+export function TopicSearch({ labels }: { labels: SearchLabels }) {
+  const [params, setParams] = useUrlParams();
+  const search = useSearchField(params.get("q") ?? "", (q, mode) => setParams({ q }, mode));
+  return <TopicSearchView labels={labels} search={search.inputProps} />;
+}
+
+export function TopicSearchView({ labels, search }: { labels: SearchLabels; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
+  return <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="mt-5 max-w-xl" inputClassName="h-12 rounded-xl pl-10 text-base shadow-card md:h-12 md:text-base" />;
+}
+
+// Trang Phỏng vấn: gõ từ hai ký tự thì tìm cả câu hỏi; tám ô nhóm, mỗi ô tên, vài chủ đề bên trong, số câu, đã học bao nhiêu và một logo.
+type GridProps = { locale: Locale; topics: GridTopic[]; labels: Labels };
+
 export function TopicGrid(props: GridProps) {
   const [params, setParams] = useUrlParams();
-  const query = params.get("q") ?? "";
-  const search = useSearchField(query, (q, mode) => setParams({ q }, mode));
-  return <TopicGridView {...props} query={query} search={search.inputProps} />;
+  return <TopicGridView {...props} query={params.get("q") ?? ""} onClear={() => setParams({ q: "" }, "push")} />;
 }
 
 // Khung tĩnh (Suspense của useSearchParams) và màn thật dùng chung phần này.
-export function TopicGridView({ locale, topics, labels, title, query = "", search }: GridProps & { query?: string; search?: ReturnType<typeof useSearchField>["inputProps"] }) {
+export function TopicGridView({ locale, topics, labels, query = "", onClear }: GridProps & { query?: string; onClear?: () => void }) {
   const store = useProgress();
   const isHydrated = useHydrated();
   const [index, setIndex] = useState<IndexEntry[] | null>(null);
@@ -71,25 +80,19 @@ export function TopicGridView({ locale, topics, labels, title, query = "", searc
   const isSearchingQuestions = wantsQuestions && !index;
   return (
     <>
-      <section id="topics" className="mt-10 scroll-mt-20">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="text-title-sm font-semibold text-foreground">{title}</h2>
-          <SearchInput {...(search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true })} placeholder={labels.search} aria-label={labels.search} clearLabel={labels.clear} className="sm:w-80" inputClassName="h-11 bg-card pl-10" />
-        </div>
-        {/* Số kết quả cho trình đọc màn hình; mắt thường thấy lưới đổi ngay bên dưới. */}
-        <p className="sr-only" aria-live="polite">
-          {needle ? labels.results.replace("{topics}", String(visibleTopics.length)).replace("{questions}", String(questionHits.length)) : ""}
-        </p>
-      </section>
+      {/* Số kết quả cho trình đọc màn hình; mắt thường thấy lưới đổi ngay bên dưới. */}
+      <p className="sr-only" aria-live="polite">
+        {needle ? labels.results.replace("{topics}", String(visibleTopics.length)).replace("{questions}", String(questionHits.length)) : ""}
+      </p>
 
-      <div className="mt-5">
+      <div id="topics" className="mt-5 scroll-mt-20">
         {questionHits.length > 0 && (
           <section aria-label={labels.matching} className="mb-8">
             <h2 className="text-label text-muted-foreground">{labels.matching}</h2>
-            <ul className="mt-2 border-y border-border">
+            <ul className="mt-2 divide-y divide-border border border-border bg-card">
               {questionHits.map((hit) => (
-                <li key={hit.href} className="border-b border-border last:border-b-0">
-                  <Link href={hit.href} prefetch={false} className="group flex items-center justify-between gap-4 px-1 py-3 text-ui font-medium text-foreground hover:bg-item-hover sm:px-3">
+                <li key={hit.href}>
+                  <Link href={hit.href} prefetch={false} className="group flex items-center justify-between gap-4 px-4 py-3 text-ui font-medium text-foreground hover:bg-item-hover">
                     <span className="min-w-0 group-hover:text-primary">{hit.title}</span>
                     <ArrowRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden="true" />
                   </Link>
@@ -109,8 +112,8 @@ export function TopicGridView({ locale, topics, labels, title, query = "", searc
         {!isSearchingQuestions && visibleTopics.length === 0 && questionHits.length === 0 && (
           <div className="flex flex-col items-center gap-4 py-10 text-center">
             <p className="text-ui text-muted-foreground">{labels.noTopic}</p>
-            {search && (
-              <Button variant="outline" onClick={search.onClear}>
+            {onClear && (
+              <Button variant="outline" onClick={onClear}>
                 {labels.clear}
               </Button>
             )}
@@ -122,13 +125,15 @@ export function TopicGridView({ locale, topics, labels, title, query = "", searc
             const learned = isHydrated ? topic.slugs.filter((slug) => isLearned(store.cards, questionCardId(slug))).length : 0;
             return (
               <li key={topic.id} className="min-w-0">
-                <TopicTile href={topic.href} cover={coverOfGroup(topic.id)} art={artOfGroup(topic.id)} title={topic.title} className="hub-tile">
+                <TopicTile href={topic.href} cover={coverOfGroup(topic.id)} art={artOfGroup(topic.id)} title={topic.title} note={topic.note} className="hub-tile">
                   <span className="tt-count">
                     <span className="tt-number">{topic.questionCount}</span>
                     <span className="tt-unit">{labels.questions}</span>
                   </span>
                   <span className="hub-learned">{learned > 0 && `${labels.learned} ${learned}/${topic.questionCount}`}</span>
-                  <span className="hub-progress" style={{ transform: `scaleX(${learned / topic.questionCount})` }} aria-hidden="true" />
+                  <span className="hub-progress" data-empty={learned === 0 || undefined} aria-hidden="true">
+                    <span style={{ transform: `scaleX(${learned / topic.questionCount})` }} />
+                  </span>
                 </TopicTile>
               </li>
             );

@@ -70,10 +70,10 @@ export function AnswerBody({ locale, answer, isPro, loadingLabel, emptyLabel, li
   return isPro ? <ProtectedAnswer locale={locale}>{body}</ProtectedAnswer> : body;
 }
 
-// Nhóm nút chọn một (loại thẻ, cấp độ): một khối viền vuông liền, mục đang chọn tô màu nhấn, không phải dãy pill.
+// Nhóm nút chọn một (loại thẻ, cấp độ): một khung trắng bo góc, mục đang chọn tô màu nhấn.
 export function Segmented<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("flex max-w-full overflow-x-auto border border-border-strong bg-card p-0.5 [scrollbar-width:none]", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("flex max-w-full gap-0.5 overflow-x-auto rounded-xl border border-border bg-card p-1 shadow-card [scrollbar-width:none]", className)}>
       {options.map((option) => {
         const isActive = option.value === value;
         return (
@@ -84,7 +84,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             aria-checked={isActive}
             onClick={() => onChange(option.value)}
             className={cn(
-              "h-9 shrink-0 cursor-pointer px-3 text-ui font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "h-9 shrink-0 cursor-pointer rounded-lg px-3 text-ui font-semibold whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
             )}
           >

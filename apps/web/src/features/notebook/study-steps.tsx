@@ -34,7 +34,7 @@ export function StudyStepsView({ labels, notebookHref, recallHref, questionsHref
     { key: "questions", label: labels.questions, href: questionsHref },
   ] as const;
   return (
-    <nav aria-label={labels.label} className="mt-4 border border-border bg-card px-4 py-3 sm:px-5">
+    <nav aria-label={labels.label} className="mt-4 rounded-2xl border border-border bg-card px-4 py-3 shadow-card sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="text-label text-muted-foreground">{labels.label}</p>
         <p className="text-meta text-muted-foreground">{labels.hint}</p>
@@ -48,7 +48,7 @@ export function StudyStepsView({ labels, notebookHref, recallHref, questionsHref
                 href={step.href}
                 aria-current={isCurrent ? "step" : undefined}
                 className={cn(
-                  "inline-flex min-h-10 flex-1 items-center gap-2.5 px-2 text-ui",
+                  "inline-flex min-h-10 flex-1 items-center gap-2.5 rounded-lg px-2 text-ui",
                   isCurrent ? "bg-primary-light font-semibold text-primary" : "text-nav-foreground hover:bg-item-hover hover:text-foreground",
                 )}
               >

@@ -112,13 +112,13 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
     ) : !short ? (
       <p className="text-ui text-muted-foreground">{t.empty}</p>
     ) : (
-      <div className="bg-muted px-5 py-4">
+      <div className="rounded-2xl bg-muted px-5 py-4">
         <div className="prose answer-short answer-prose max-w-none" dangerouslySetInnerHTML={{ __html: short }} />
       </div>
     );
 
   return (
-    <div ref={topRef} className="mt-8 scroll-mt-24">
+    <div ref={topRef} className="mt-8 min-h-[calc(100dvh-14rem)] scroll-mt-24">
       <div className="flex flex-col gap-3 sm:flex-row">
         <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />

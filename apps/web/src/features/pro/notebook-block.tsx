@@ -19,7 +19,7 @@ export function NotebookBlock({ locale, from }: { locale: Locale; from: string |
   const text = TEXT[locale];
   const notebook = notebookStrings(locale);
   return (
-    <section aria-labelledby="pro-notebooks" className="ps-stage @container">
+    <section aria-labelledby="pro-notebooks" className="@container rounded-3xl border border-primary/15 bg-primary-light">
       <div className="grid gap-6 p-5 sm:p-8 @min-[52rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @min-[52rem]:items-center @min-[52rem]:gap-10">
         <div className="min-w-0">
           <h2 id="pro-notebooks" className="text-heading text-foreground">{text.title}</h2>

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BandTitle, HubBand } from "@/components/hub-band";
-import { PageBody } from "@/components/page-header";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { getQuestionDeck, maxQuestionCount } from "@/features/interview/server/catalog";
 import { ProCheckout } from "@/features/pro/checkout";
 import { ProGiftBox } from "@/features/pro/gift-box";
@@ -24,10 +23,8 @@ export default async function ProPage({ params }: PageProps<"/[lang]/me/pro">) {
   const maxQuestions = maxQuestionCount(await getQuestionDeck(lang));
   return (
     <PageBody className="max-w-[48rem]">
-      {/* Dải navy gọn như /pro (không số, không khung bên phải): trang làm việc, QR phải lên sớm. */}
-      <HubBand labelledBy="checkout-title">
-        <BandTitle id="checkout-title" title={text.title} lead={text.lead} />
-      </HubBand>
+      {/* Trang làm việc: chỉ tên và một câu dẫn, để phần chọn gói và mã QR lên sớm. */}
+      <PageHeader title={text.title} lead={text.lead} />
       <div className="mt-4">
         <ProGiftBox locale={lang} />
       </div>

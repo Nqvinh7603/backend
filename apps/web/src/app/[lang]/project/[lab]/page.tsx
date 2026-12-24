@@ -52,7 +52,7 @@ export default async function LabPage({ params }: PageProps<"/[lang]/project/[la
         </p>
         <h1 className="mt-1 text-title-sm sm:text-title text-balance text-foreground">{lab.title}</h1>
 
-        <section className="mt-6 bg-muted px-5 py-4" aria-label={text.task}>
+        <section className="mt-6 rounded-2xl bg-muted px-5 py-4" aria-label={text.task}>
           <p className="text-meta font-semibold text-muted-foreground">{text.task}</p>
           <div className="prose mt-1 max-w-none" dangerouslySetInnerHTML={{ __html: rendered.task }} />
           {rendered.writeYourself && (

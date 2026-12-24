@@ -228,7 +228,7 @@ function Editor({ locale, t, posts, canManage, initial, onChanged }: { locale: L
         </Section>
 
         {initial?.status === "SCHEDULED" && initial.scheduledAt && (
-          <p className="flex items-center gap-2 bg-primary-light px-4 py-3 text-ui text-primary">
+          <p className="flex items-center gap-2 rounded-lg bg-primary-light px-4 py-3 text-ui text-primary">
             <CalendarClock className="size-4 shrink-0" aria-hidden />
             {t.sheet.scheduled(new Intl.DateTimeFormat(intlLocale(locale), VN_TIME).format(new Date(initial.scheduledAt)))}
           </p>
@@ -355,7 +355,7 @@ function OfferBox({ locale, t }: { locale: Locale; t: CampaignStrings }) {
       {offer.isLoading ? (
         <p className="text-ui text-muted-foreground">…</p>
       ) : !data ? (
-        <p className="bg-warning-bg px-4 py-3 text-ui text-warning">{t.sheet.offerNone}</p>
+        <p className="rounded-lg bg-warning-bg px-4 py-3 text-ui text-warning">{t.sheet.offerNone}</p>
       ) : (
         <div className="flex flex-col gap-1 border border-border px-4 py-3">
           <p className="text-item text-foreground">{t.sheet.offerPrice(data.lifetime ? t.sheet.lifetime : (data.days ?? 0) > 0 ? t.sheet.days(data.days!) : t.sheet.months(data.months), vnd.format(data.priceVnd), vnd.format(data.regularVnd))}</p>
@@ -503,7 +503,7 @@ function ResultsView({ locale, t, campaign, results, canManage, onChanged }: { l
   return (
     <>
       <div className="scrollbar-clean flex flex-1 flex-col gap-7 overflow-y-auto px-5 py-5">
-        {campaign.note && <p className="bg-warning-bg px-4 py-3 text-ui text-warning">{t.notes[campaign.note] ?? campaign.note}</p>}
+        {campaign.note && <p className="rounded-lg bg-warning-bg px-4 py-3 text-ui text-warning">{t.notes[campaign.note] ?? campaign.note}</p>}
         {started && (
           <Section title={t.sheet.results}>
             {campaign.status === "SENDING" && (

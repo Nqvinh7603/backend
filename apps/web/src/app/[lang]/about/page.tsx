@@ -34,9 +34,9 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <h2 id="about-for" className="text-heading text-foreground">
           {text.forWhoTitle}
         </h2>
-        <ul className="mt-4 border-y border-border divide-y divide-border">
+        <ul className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
           {text.forWho.map((line) => (
-            <li key={line} className="py-3.5 text-lead text-foreground">
+            <li key={line} className="px-5 py-3.5 text-lead text-foreground">
               {line}
             </li>
           ))}
@@ -48,11 +48,11 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
           {text.howTitle}
         </h2>
         <p className="mt-1 text-desc text-muted-foreground">{text.howLead}</p>
-        <ol className="mt-4 border-y border-border divide-y divide-border">
+        <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
           {text.steps.map((step, index) => (
             <li key={step.path}>
-              <Link href={localePath(lang, step.path)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-4 py-5 transition-colors hover:bg-item-hover sm:px-2">
-                <span className="flex size-10 items-center justify-center bg-primary text-item text-primary-foreground tabular-nums" aria-hidden="true">
+              <Link href={localePath(lang, step.path)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-start gap-4 px-5 py-5 transition-colors hover:bg-item-hover">
+                <span className="flex size-10 items-center justify-center rounded-xl bg-primary-light text-item text-primary tabular-nums" aria-hidden="true">
                   {index + 1}
                 </span>
                 <span className="min-w-0">
@@ -70,9 +70,9 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <h2 id="about-different" className="text-heading text-foreground">
           {text.differentTitle}
         </h2>
-        <dl className="mt-4 grid border-y border-border sm:grid-cols-3">
+        <dl className="mt-4 grid gap-3 sm:grid-cols-3">
           {text.different.map((item) => (
-            <div key={item.title} className="border-b border-border py-5 last:border-b-0 sm:border-b-0 sm:border-l sm:px-5 sm:first:border-l-0 sm:first:pl-0">
+            <div key={item.title} className="rounded-2xl border border-border bg-card p-5 shadow-card">
               <dt className="text-item text-foreground">{item.title}</dt>
               <dd className="mt-1 text-desc text-muted-foreground">{item.body}</dd>
             </div>
@@ -84,9 +84,9 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         <h2 id="about-free" className="text-heading text-foreground">
           {text.freeTitle}
         </h2>
-        <dl className="mt-4 border-y border-border divide-y divide-border">
+        <dl className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
           {text.free.map((tier) => (
-            <div key={tier.title} className="grid gap-x-6 gap-y-1 py-3.5 sm:grid-cols-[12rem_minmax(0,1fr)]">
+            <div key={tier.title} className="grid gap-x-6 gap-y-1 px-5 py-3.5 sm:grid-cols-[12rem_minmax(0,1fr)]">
               <dt className="text-item text-foreground">{tier.title}</dt>
               <dd className="text-desc text-muted-foreground">{tier.body}</dd>
             </div>

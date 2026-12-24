@@ -20,7 +20,7 @@ const SEVERITY_TONE: Record<Severity, string> = {
 
 export function SeverityTag({ severity, t, className }: { severity: Severity; t: IncidentStrings; className?: string }) {
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center px-1.5 font-mono text-tag font-semibold tabular-nums", SEVERITY_TONE[severity], className)} title={t.severityHint[severity]}>
+    <span className={cn("inline-flex h-6 shrink-0 items-center rounded-md px-2 font-mono text-tag font-semibold tabular-nums", SEVERITY_TONE[severity], className)} title={t.severityHint[severity]}>
       {t.severity[severity]}
     </span>
   );
@@ -31,7 +31,7 @@ export function InlineText({ inlines }: { inlines: Inline[] }) {
     <>
       {inlines.map((inline, i) =>
         inline.kind === "code" ? (
-          <code key={i} className="bg-muted px-1 py-0.5 font-mono text-[0.84em] text-foreground">
+          <code key={i} className="rounded-md bg-muted px-1 py-0.5 font-mono text-[0.84em] text-foreground">
             {inline.value}
           </code>
         ) : inline.kind === "strong" ? (
@@ -52,7 +52,7 @@ export function InlineText({ inlines }: { inlines: Inline[] }) {
 export function CodeWindow({ code, title, language, t, children }: { code: string; title: string; language: string; t: IncidentStrings; children?: React.ReactNode }) {
   const { isCopied, copy } = useCopy();
   return (
-    <figure className="min-w-0 border border-border bg-card">
+    <figure className="min-w-0 overflow-clip rounded-2xl border border-border bg-card">
       <figcaption className="flex h-9 items-center gap-3 border-b border-border px-3">
         <span className="flex gap-1" aria-hidden="true">
           {[0, 1, 2].map((i) => (
@@ -60,7 +60,7 @@ export function CodeWindow({ code, title, language, t, children }: { code: strin
           ))}
         </span>
         <span className="min-w-0 truncate font-mono text-meta text-muted-foreground">{title}</span>
-        <button type="button" onClick={() => copy(code)} className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1.5 px-2 text-meta font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
+        <button type="button" onClick={() => copy(code)} className="ml-auto inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-meta font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring motion-reduce:transition-none">
           {isCopied ? <Check className="size-3.5" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
           {isCopied ? t.copied : t.copy}
         </button>

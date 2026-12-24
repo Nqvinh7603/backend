@@ -51,7 +51,7 @@ export function ResultScreen({ locale }: { locale: Locale }) {
   return (
     <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-6">
-        <section aria-labelledby="lt-result" className="border border-border bg-card p-6 sm:p-8">
+        <section aria-labelledby="lt-result" className="overflow-clip rounded-3xl shadow-card border border-border bg-card p-6 sm:p-8">
           {/* Khoảnh khắc thưởng: kim quay tới điểm, điểm đếm lên cùng nhịp, rồi cấp độ hiện ra (chỉ transform/opacity, chỗ có sẵn). */}
           <div className="level-result -mx-6 -mt-6 mb-6 sm:-mx-8 sm:-mt-8">
             <LevelReveal level={result.level} score={result.score} />
@@ -117,7 +117,7 @@ export function ResultScreen({ locale }: { locale: Locale }) {
 function PlanCta({ locale }: { locale: Locale }) {
   const t = planStrings(locale);
   return (
-    <section aria-labelledby="lt-plan-cta" className="flex flex-wrap items-center justify-between gap-4 border border-border bg-card p-5 sm:p-6">
+    <section aria-labelledby="lt-plan-cta" className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
       <div className="min-w-0 flex-1 basis-64">
         <h2 id="lt-plan-cta" className="text-item text-foreground">
           {t.fromLevelTest}
@@ -138,7 +138,7 @@ function FullReport({ locale, review }: { locale: Locale; review: Review }) {
   const t = levelTestStrings(locale);
   return (
     <>
-      <section aria-labelledby="lt-areas" className="border border-border bg-card p-6">
+      <section aria-labelledby="lt-areas" className="rounded-2xl border border-border bg-card p-6">
         <h2 id="lt-areas" className="text-subhead text-foreground">
           {t.areasTitle}
         </h2>
@@ -151,7 +151,7 @@ function FullReport({ locale, review }: { locale: Locale; review: Review }) {
         </ul>
       </section>
 
-      <section aria-labelledby="lt-missed" className="border border-border bg-card p-6">
+      <section aria-labelledby="lt-missed" className="rounded-2xl border border-border bg-card p-6">
         <h2 id="lt-missed" className="text-subhead text-foreground">
           {t.missedTitle}
         </h2>
@@ -193,7 +193,7 @@ function FullReport({ locale, review }: { locale: Locale; review: Review }) {
         )}
       </section>
 
-      <section aria-labelledby="lt-plan" className="border border-border bg-card p-6">
+      <section aria-labelledby="lt-plan" className="rounded-2xl border border-border bg-card p-6">
         <h2 id="lt-plan" className="text-subhead text-foreground">
           {t.planTitle}
         </h2>
@@ -283,7 +283,7 @@ function ShareCard({ locale, id, level, score }: { locale: Locale; id: string; l
     void shareAttempt(id).catch(() => undefined);
   };
   return (
-    <section aria-labelledby="lt-share" className="border border-border bg-card p-5">
+    <section aria-labelledby="lt-share" className="rounded-2xl border border-border bg-card p-5">
       <h2 id="lt-share" className="text-ui font-semibold text-foreground">
         {t.shareTitle}
       </h2>
@@ -324,7 +324,7 @@ function AreaBar({ locale, area }: { locale: Locale; area: AreaScore }) {
           {t.areaScore(area.correct, area.total)} · {area.percent}%
         </span>
       </div>
-      <div className="mt-1.5 h-2 bg-muted" role="img" aria-label={`${t.areas[area.area]}: ${area.percent}%`}>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${t.areas[area.area]}: ${area.percent}%`}>
         <div className={cn("bar-grow h-full", area.percent >= 75 ? "bg-success" : area.percent >= 45 ? "bg-primary" : "bg-destructive")} style={{ width: `${barWidth(area.percent)}%` }} />
       </div>
     </div>
@@ -336,7 +336,7 @@ function AreaBar({ locale, area }: { locale: Locale; area: AreaScore }) {
 export function ResultSkeleton({ label }: { label: string }) {
   return (
     <div className="mt-8 grid min-h-dvh grid-cols-1 content-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" role="status" aria-label={label}>
-      <div className="border border-border bg-card p-6 sm:p-8">
+      <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
         <div className="-mx-6 -mt-6 mb-6 sm:-mx-8 sm:-mt-8">
           <LevelWaiting />
         </div>
@@ -344,7 +344,7 @@ export function ResultSkeleton({ label }: { label: string }) {
         <Skeleton className="mt-6 h-4 w-3/4" />
         <Skeleton className="mt-2 h-4 w-1/2" />
       </div>
-      <div className="h-40 border border-border bg-card p-5">
+      <div className="h-40 rounded-2xl border border-border bg-card p-5">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="mt-3 h-3 w-48" />
         <Skeleton className="mt-6 h-9 w-40" />
