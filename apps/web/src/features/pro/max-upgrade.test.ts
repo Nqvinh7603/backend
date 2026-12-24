@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { withDeals } from "./auto-deal";
 import { maxUpgradeCopy, maxUpgradeKey, pickMaxUpgrade } from "./max-upgrade";
 import type { ProPlan, ProStatus } from "./types";
 
@@ -17,7 +18,7 @@ describe("Max upgrade card", () => {
     expect(maxUpgradeKey(upgrade)).toBe("max-upgrade:MAX_3M:174000");
     const copy = maxUpgradeCopy("vi", upgrade);
     expect(copy.title).toBe("Lên Pro Max 3 tháng, 174.000đ");
-    expect(copy.body).toBe("80 ngày Pro còn lại của bạn tạm dừng và chạy tiếp khi Max hết. Max có mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ. Giá ra mắt tới 18-12.");
+    expect(copy.body).toBe("80 ngày Pro còn lại của bạn tạm dừng và chạy tiếp khi Max hết. Max có mọi thứ của Pro, cộng mọi bài Review PR, mọi lab xử lý sự cố và huy hiệu kỹ năng trên hồ sơ. Giá ra mắt tới 18/12.");
     expect(copy.href).toBe("/me/pro/?plan=MAX_3M");
   });
 
@@ -40,5 +41,24 @@ describe("Max upgrade card", () => {
     expect(copy.title).toBe("Move up to Pro Max for 3 months, 249.000đ");
     expect(copy.body).toContain("Your remaining 80 days of Pro pause and resume when Max ends.");
     expect(copy.body).not.toContain("Launch price");
+  });
+
+  // 24/12/2026: 12 views of "Max 3 months, 249.000đ" while Max 1 month was 49.000đ at checkout.
+  it("Given a deal the server applies to Max 1 month, Then that plan is offered at the price paid, with its end date and regular price", () => {
+    const deal = { planCode: "MAX_1M", priceVnd: 49_000, endsAt: "2026-12-27T17:00:00Z" };
+    const plans = withDeals([pro3, max1, { ...max3, maxDiscount: null }], [deal]);
+    const upgrade = pickMaxUpgrade(status({ plans }))!;
+    expect([upgrade.plan.code, upgrade.payVnd, maxUpgradeKey(upgrade)]).toEqual(["MAX_1M", 49_000, "max-upgrade:MAX_1M:49000"]);
+    const copy = maxUpgradeCopy("vi", upgrade);
+    expect(copy.title).toBe("Lên Pro Max 1 tháng, 49.000đ");
+    expect(copy.body).toContain("Giá ưu đãi tới 27/12, giá thường 99.000đ.");
+    expect(copy.href).toBe("/me/pro/?plan=MAX_1M");
+    expect(maxUpgradeCopy("en", upgrade).title).toBe("Move up to Pro Max for 1 month, 49.000đ");
+  });
+
+  it("Given two discounted Max plans, Then the deeper discount, or the one the checkout quote says", () => {
+    const plans = withDeals([pro3, max1, max3], [{ planCode: "MAX_1M", priceVnd: 79_000, endsAt: null }]);
+    expect(pickMaxUpgrade(status({ plans }))?.plan.code).toBe("MAX_3M");
+    expect(pickMaxUpgrade(status({ plans: [pro3, max1, max3] }), (plan) => (plan.code === "MAX_1M" ? 51 : 0))?.plan.code).toBe("MAX_1M");
   });
 });

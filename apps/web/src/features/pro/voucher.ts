@@ -48,6 +48,18 @@ export function planPrice(plan: ProPlan, quote?: VoucherQuote | null, now?: numb
   return { price: line.finalVnd, regular: line.regularVnd, applied: line.applied, isPromo: line.applied === "promo", remaining: base.remaining, error: line.error };
 }
 
+// Mã trong ô có dùng cho gói đang chọn không. null: có dùng, câu "đã tính mã" là đúng. Không dùng (mã điền sẵn NOEL69K chỉ cho Pro 3
+// tháng, khách đang xem Max 1 tháng 49.000đ): các gói dùng được mã, và gói đang chọn có đang giảm sẵn không. Combo không có trong báo giá
+// vì không bao giờ nhận mã.
+export type CodeElsewhere = { plans: string[]; isDiscounted: boolean };
+
+export function codeElsewhere(quote: VoucherQuote | null | undefined, plan: string | null | undefined): CodeElsewhere | null {
+  if (!quote || !plan) return null;
+  const line = quote.plans.find((item) => item.plan === plan);
+  if (line && !line.error) return null;
+  return { plans: quote.plans.filter((item) => !item.error).map((item) => item.plan), isDiscounted: Boolean(line && line.finalVnd < line.regularVnd) };
+}
+
 // Phần trăm giảm so với giá thường, làm tròn: 79.000 → 63.000 là 20.
 export function percentOff(price: number, regular: number) {
   return regular > 0 && price < regular ? Math.round(((regular - price) / regular) * 100) : 0;

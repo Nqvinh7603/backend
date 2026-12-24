@@ -1,7 +1,8 @@
 "use client";
 
-import { Fragment, useMemo, type CSSProperties } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
+import { useEarlyInput } from "@/lib/use-early-input";
 import { piecesOf } from "./marks";
 import { MAX_JD_LENGTH, readJd, type JdReading, type Strength } from "./read-jd";
 import { loadJdQuestions } from "./schedule";
@@ -23,8 +24,28 @@ type Props = {
   onClear: () => void;
 };
 
+// Từ chừng này ký tự trở lên là dán chứ không phải đang gõ tay.
+const PASTED_LENGTH = 60;
+
 // Tờ JD: thẻ trắng lớn nhất ở đầu trang. Ô dán và bản đã tô cùng khung, cùng cỡ chữ, nên dán xong chữ đứng yên và nét bút chạy lên.
 export function JdPaper({ t, text, reading, active, chosen, problem, onChange, onRead, onEdit, onClear }: Props) {
+  // JD dán trước khi trang chạy xong (điện thoại chậm): giữ chữ, rồi đọc luôn như khi dán bình thường. Đọc ở nhịp sau, khi bộ định
+  // tuyến của Next đã nhận việc đổi địa chỉ (onRead ghi lịch vào URL).
+  const [early, setEarly] = useState("");
+  const field = useEarlyInput<HTMLTextAreaElement>({
+    value: text,
+    onChange: (event) => {
+      onChange(event.target.value);
+      setEarly(event.target.value);
+    },
+  });
+  const readEarly = useEffectEvent((value: string) => onRead(value.slice(0, MAX_JD_LENGTH)));
+  useEffect(() => {
+    if (early.trim().length < PASTED_LENGTH) return;
+    const timer = setTimeout(() => readEarly(early), 0);
+    return () => clearTimeout(timer);
+  }, [early]);
+
   if (reading) {
     return (
       <section className="jd-paper" aria-label={t.paper}>
@@ -75,6 +96,7 @@ export function JdPaper({ t, text, reading, active, chosen, problem, onChange, o
       </div>
       <div className="jd-input">
         <textarea
+          ref={field}
           id="jd-text"
           className="jd-text"
           value={text}

@@ -6,8 +6,10 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { localePath, type Locale } from "@/lib/i18n";
+import { withDeals } from "./auto-deal";
 import { maxUpgradeCopy, maxUpgradeKey, pickMaxUpgrade } from "./max-upgrade";
 import { useUpsellSlot } from "./upsell-slot";
+import { useAutoDeals } from "./use-plan-offer";
 import { useProStatus } from "./use-pro-status";
 
 const DISMISSED = "sr-max-upgrade-dismissed";
@@ -26,8 +28,11 @@ function readDismissed(): string | null {
 export function MaxUpgradeCard({ locale }: { locale: Locale }) {
   const { user, realUser } = useCurrentUser();
   const isOwnAccount = Boolean(user && user.id === realUser?.id);
-  const { status } = useProStatus(locale, isOwnAccount && isProUser(user));
-  const upgrade = pickMaxUpgrade(status);
+  const isAsked = isOwnAccount && isProUser(user);
+  const { status } = useProStatus(locale, isAsked);
+  // Chờ cả giá đang tự áp: gói mời và số tiền trên thẻ phải là số người này trả, không đổi sau khi đã hiện.
+  const deals = useAutoDeals(locale, isAsked);
+  const upgrade = status && deals ? pickMaxUpgrade({ ...status, plans: withDeals(status.plans, deals) }) : null;
   // Đọc một lần khi gắn: thẻ chỉ hiện sau khi /api/pro/status về, nên lần vẽ đầu ở server và trình duyệt đều trống (không lệch).
   const [dismissed, setDismissed] = useState<string | null>(() => (typeof window === "undefined" ? null : readDismissed()));
   const key = upgrade ? maxUpgradeKey(upgrade) : null;

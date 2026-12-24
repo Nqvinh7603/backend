@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { proStrings } from "./strings";
 import type { ProPlan } from "./types";
-import { showsCodeError, voucherForPlan, autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
+import { codeElsewhere, showsCodeError, voucherForPlan, autoVoucher, isVoucherError, normalizeVoucher, orderNote, percentOff, planPrice, voucherCheckError, type VoucherQuote } from "./voucher";
 
 const plan3: ProPlan = { code: "PRO_3M", name: "Pro 3 tháng", priceVnd: 79000, months: 3, promo: { priceVnd: 49000, remaining: 10, endsAt: null } };
 const plan12: ProPlan = { code: "PRO_12M", name: "Pro 12 tháng", priceVnd: 199000, months: 12, promo: null };
@@ -109,5 +110,34 @@ describe("Given a plan the code does not cover", () => {
   it("When the buyer typed the code, Then the note is shown", () => {
     expect(showsCodeError({ code: "TET20", plans: [] }, "voucher_plan", during)).toBe(true);
     expect(showsCodeError({ code: "TET20", plans: [] }, null, during)).toBe(false);
+  });
+});
+
+describe("Given a code in the box and a picked plan", () => {
+  const line = { regularVnd: 109_000, promoVnd: null, voucherVnd: null, finalVnd: 59_000, applied: "voucher" as const, error: null };
+  const other = { ...line, error: "voucher_plan" as const };
+  // 24/12/2026: the box said "NOEL69K is valid, prices include it" while Max 1 month was 49.000đ thanks to another, automatic code.
+  const noel: VoucherQuote = {
+    code: "NOEL69K",
+    plans: [{ ...line, plan: "PRO_3M" }, { ...other, plan: "MAX_1M", regularVnd: 99_000, finalVnd: 49_000 }, { ...other, plan: "PRO_12M", regularVnd: 199_000, finalVnd: 199_000, applied: "none" }],
+  };
+
+  it("When the code covers the plan, Then the usual line stands", () => {
+    expect(codeElsewhere(noel, "PRO_3M")).toBeNull();
+    expect(codeElsewhere(null, "PRO_3M")).toBeNull();
+    expect(codeElsewhere(noel, null)).toBeNull();
+  });
+
+  it("When the plan is discounted by something else, Then the line names the plan the code is for and says no code is needed", () => {
+    expect(codeElsewhere(noel, "MAX_1M")).toEqual({ plans: ["PRO_3M"], isDiscounted: true });
+    expect(proStrings("vi").checkout.voucher.elsewhere("NOEL69K", "Pro 3 tháng", true)).toBe("Mã NOEL69K dùng cho Pro 3 tháng. Gói đang chọn đã giảm sẵn, không cần mã.");
+    expect(proStrings("en").checkout.voucher.elsewhere("NOEL69K", "Pro 3 months", true)).toBe("Code NOEL69K is for Pro 3 months. The plan you picked is already discounted, no code needed.");
+  });
+
+  it("When the plan has no discount, or never takes codes (the combo), Then it says the code is not used", () => {
+    expect(codeElsewhere(noel, "PRO_12M")).toEqual({ plans: ["PRO_3M"], isDiscounted: false });
+    expect(codeElsewhere(noel, "COMBO_3M_NB_ALL")).toEqual({ plans: ["PRO_3M"], isDiscounted: false });
+    expect(proStrings("vi").checkout.voucher.elsewhere("NOEL69K", "Pro 3 tháng", false)).toBe("Mã NOEL69K dùng cho Pro 3 tháng. Gói đang chọn không dùng mã này.");
+    expect(proStrings("vi").checkout.voucher.elsewhere("TET20", "", false)).toBe("Mã TET20 không dùng cho gói đang chọn.");
   });
 });

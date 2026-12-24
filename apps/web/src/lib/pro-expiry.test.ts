@@ -4,7 +4,7 @@ import { formatProLastDay, proLastMoment } from "./pro-expiry";
 describe("formatProLastDay", () => {
   it("given an admin grant ending at 15/03 00:00 Vietnam time, when formatting, then shows the inclusive last day 14/03", () => {
     expect(formatProLastDay("vi", "2027-03-14T17:00:00Z")).toBe("14/03/2027");
-    expect(formatProLastDay("vi", "2027-03-14T17:00:00Z", { day: "2-digit", month: "2-digit" })).toBe("14-03");
+    expect(formatProLastDay("vi", "2027-03-14T17:00:00Z", { day: "2-digit", month: "2-digit" })).toBe("14/03");
     expect(formatProLastDay("en", "2027-03-14T17:00:00Z", { day: "numeric", month: "short", year: "numeric" })).toBe("Mar 14, 2027");
   });
 

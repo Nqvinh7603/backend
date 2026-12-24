@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff, TriangleAlert } from "lucide-react";
 import { useId, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEarlyInput } from "@/lib/use-early-input";
 import { cn } from "@/lib/utils";
 
 // Ô nhập của màn xác thực (form đứng một mình giữa trang): nhãn trên, ô h-12, gợi ý hoặc câu lỗi dưới ô.
@@ -14,13 +15,14 @@ const inputClass =
 
 export function TextField({ label, hint, error, aside, className, ...input }: FieldProps) {
   const id = useId();
+  const field = useEarlyInput<HTMLInputElement>(input);
   const noteId = `${id}-note`;
   return (
     <div className={cn("relative flex flex-col gap-2", className)}>
       <label htmlFor={id} className="w-fit cursor-pointer text-ui font-medium text-foreground">
         {label}
       </label>
-      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? noteId : undefined} className={inputClass} {...input} />
+      <input ref={field} id={id} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? noteId : undefined} className={inputClass} {...input} />
       {/* "Quên mật khẩu?" đứng sau ô trong DOM để thứ tự Tab là email → mật khẩu → link; hiện ở hàng nhãn. */}
       {aside}
       <FieldNote id={noteId} hint={hint} error={error} />
@@ -32,13 +34,14 @@ export function PasswordField({ label, hint, error, aside, showLabel, hideLabel,
   const id = useId();
   const noteId = `${id}-note`;
   const [isVisible, setVisible] = useState(false);
+  const field = useEarlyInput<HTMLInputElement>(input);
   return (
     <div className={cn("relative flex flex-col gap-2", className)}>
       <label htmlFor={id} className="w-fit cursor-pointer text-ui font-medium text-foreground">
         {label}
       </label>
       <div className="relative">
-        <input id={id} type={isVisible ? "text" : "password"} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? noteId : undefined} className={cn(inputClass, "pr-12")} {...input} />
+        <input ref={field} id={id} type={isVisible ? "text" : "password"} aria-invalid={error ? true : undefined} aria-describedby={error || hint ? noteId : undefined} className={cn(inputClass, "pr-12")} {...input} />
         <button
           type="button"
           onClick={() => setVisible(!isVisible)}

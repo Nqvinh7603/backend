@@ -49,7 +49,8 @@ async function open(page: Page, baseURL: string, path: string, { isMember = fals
 
 const box = (page: Page) => page.getByLabel(/Dán tin tuyển dụng vào đây|Có JD của bạn/);
 async function paste(page: Page, text: string) {
-  await expect(box(page)).toBeEditable();
+  // Sự kiện dán giả chỉ có tác dụng khi trang đã chạy (dán thật trước lúc đó: e2e/early-typing.e2e.ts).
+  await page.waitForFunction(() => Object.keys(document.getElementById("jd-text") ?? {}).some((key) => key.startsWith("__react")));
   await box(page).evaluate((element, value) => {
     const data = new DataTransfer();
     data.setData("text/plain", value);
