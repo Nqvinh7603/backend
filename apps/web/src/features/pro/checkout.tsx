@@ -25,7 +25,7 @@ import { ExpiryOfferNote } from "./expiry-offer-note";
 import { planChangeLine } from "./price-change";
 import { PriceTag } from "./price-tag";
 import { orderStrings } from "./order-strings";
-import { downloadQrPng, QrCode } from "./qr-code";
+import { QrCode, saveQrImage } from "./qr-code";
 import { ProRequestForm } from "./request-form";
 import { CheckoutFaq, ExitSurvey, PaymentFacts, ProofLine } from "./checkout-trust";
 import type { ExitReason } from "./trust";
@@ -356,7 +356,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     if (!hasOpenOrder || !order.qrPayload) return;
     try {
       setQrSaveFailed(false);
-      await downloadQrPng(order.qrPayload, `steelreed-${order.code}.png`);
+      await saveQrImage(order.qrPayload, `steelreed-${order.code}.png`);
     } catch {
       setQrSaveFailed(true);
     }

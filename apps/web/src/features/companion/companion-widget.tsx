@@ -23,7 +23,9 @@ import { useOttoLife } from "./otto-life";
 import { openFeedback, setCompanionHidden, useCompanionState } from "./store";
 import { companionStrings } from "./strings";
 
-// Otto ở góc phải dưới (12/12/2026, thay nút Discord nổi đã gỡ ở PR #307 vì ồn): một nút tròn nhỏ báo lỗi xếp trên nút Otto.
+// Otto ở góc phải dưới (12/12/2026, thay nút Discord nổi đã gỡ ở PR #307 vì ồn). Nút báo lỗi nhỏ phía trên chỉ hiện khi trỏ hay
+// focus vào Otto (24/12/2026: đứng sẵn thì nó đè lên giá và tên bài ở mép phải); màn cảm ứng không có nút này, "Góp ý & báo lỗi" nằm
+// trong menu của Otto và ở chân trang.
 // Đứng trên thanh tab đáy ở điện thoại, chừa vùng an toàn; ẩn khi in, ở trang ẩn (companion.ts), khi người xem bấm "Ẩn Otto",
 // và ở màn làm bài / trình đọc / kanban (CSS .companion). Bấm Otto (13/12/2026): có "Hỏi Otto" thì mở thẳng khung chat
 // (máy tính: popover 440×680; điện thoại: tấm che toàn màn hình), lối tắt cũ + "Góp ý & báo lỗi" + "Ẩn Otto" nằm trong menu
@@ -140,16 +142,7 @@ function Companion({ locale }: { locale: Locale }) {
 
   return (
     <Popover open={isOpen && !isSheet} onOpenChange={setOpen} modal>
-      <div data-ai-nudge={isAiVisible ? "" : undefined} className={cn("companion fixed right-4 z-30 flex flex-col items-center gap-2 print:hidden lg:right-6", isEntering && "companion-enter")}>
-        <button
-          type="button"
-          onClick={() => openFeedback("BUG")}
-          aria-label={t.reportBug}
-          title={t.reportBug}
-          className="otto-wiggle flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-popover transition-colors hover:bg-item-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          <Bug className="size-4" aria-hidden="true" />
-        </button>
+      <div data-ai-nudge={isAiVisible ? "" : undefined} className={cn("companion fixed right-4 z-30 print:hidden lg:right-6", isEntering && "companion-enter")}>
         <div className="relative">
           {nudge && !isOpen && (
             <div role="status" className="otto-bubble absolute right-[calc(100%+0.75rem)] bottom-1 flex w-max max-w-56 items-start gap-1 border border-border bg-popover py-2 pr-1 pl-3 text-desc text-popover-foreground shadow-popover">
@@ -189,6 +182,17 @@ function Companion({ locale }: { locale: Locale }) {
               {isNewChallenge && !isOpen && <span aria-hidden="true" className="otto-dot absolute top-0 right-0 size-3 rounded-full bg-amber-500 ring-2 ring-background" />}
             </button>
           </PopoverAnchor>
+          <div className="companion-bug absolute bottom-full left-1/2 -translate-x-1/2 pb-2">
+            <button
+              type="button"
+              onClick={() => openFeedback("BUG")}
+              aria-label={t.reportBug}
+              title={t.reportBug}
+              className="otto-wiggle flex size-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-popover transition-colors hover:bg-item-hover hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <Bug className="size-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
       <PopoverContent

@@ -132,3 +132,44 @@ test("thanh toán: giá báo trước nằm dưới giá của gói sắp đổi
   await expect(page.getByRole("radio", { name: /Pro 7 ngày/ })).not.toContainText("01/01/2027");
   await noHorizontalScroll(page);
 });
+
+const SAVE = { name: "Lưu ảnh QR" };
+
+test.describe("lưu ảnh QR trên iPhone", () => {
+  test.use({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1", hasTouch: true, isMobile: true });
+
+  type Shared = { files: [string, string][]; closes: boolean };
+  // Tải xuống trên iPhone thì ảnh vào app Tệp, app ngân hàng không thấy: phải là bảng chia sẻ, có "Lưu hình ảnh" vào Ảnh.
+  for (const closes of [false, true])
+    test(`mở bảng chia sẻ với ảnh PNG${closes ? ", tự đóng thì không báo lỗi" : ""}`, async ({ page, baseURL }) => {
+      await page.addInitScript((isClosing) => {
+        const shared: Shared = { files: [], closes: isClosing };
+        Object.assign(window, { shared });
+        navigator.canShare = () => true;
+        navigator.share = async (data) => {
+          shared.files.push(...(data?.files ?? []).map((file): [string, string] => [file.name, file.type]));
+          if (isClosing) throw new DOMException("closed", "AbortError");
+        };
+      }, closes);
+      const downloads: string[] = [];
+      page.on("download", (download) => downloads.push(download.suggestedFilename()));
+      await open(page, baseURL!, { theme: "light", width: 390, weekCredit: false });
+      await page.getByRole("button", SAVE).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shared: Shared }).shared.files)).toEqual([["steelreed-SRABCDE.png", "image/png"]]);
+      await expect(page.getByText("Chưa lưu được ảnh")).toHaveCount(0);
+      expect(downloads).toEqual([]);
+      await noHorizontalScroll(page);
+    });
+});
+
+test.describe("lưu ảnh QR trên Android", () => {
+  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36", hasTouch: true, isMobile: true });
+
+  test("tải ảnh về máy; mã trên màn cũng là ảnh, nhấn giữ lưu được", async ({ page, baseURL }) => {
+    await open(page, baseURL!, { theme: "dark", width: 390, weekCredit: false });
+    await expect(page.locator('img[alt^="Mã VietQR"]')).toHaveAttribute("src", /^data:image\/png;base64,/);
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", SAVE).click();
+    expect((await download).suggestedFilename()).toBe("steelreed-SRABCDE.png");
+  });
+});

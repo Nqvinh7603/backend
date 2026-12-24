@@ -27,6 +27,7 @@ Chủ dự án: bản góc vuông, mảng navy "màu sắc xấu", "gốc cạnh
 - **Bo góc theo bậc:** nhãn 6 (`rounded-sm`), nút trong thanh chọn 8 (`rounded-md`), nút và ô nhập 10 (`rounded-lg`), thẻ nhỏ 14 (`rounded-xl`), thẻ 18 (`rounded-2xl`), khối lớn 24 (`rounded-3xl`). `globals.css` tự bo mọi phần tử có class `border` (10, có đệm lớn thì 18); class `rounded-*` viết tay thắng. Ô ghép sát nhau thì khung ngoài bo và cắt, ô trong ghi `rounded-none`.
 - **Một màu hành động:** xanh logo `#1d4ed8` cho nút, link, mục đang chọn. Hổ phách chỉ cho ưu đãi và nhãn hiếm. Màu khác chỉ đến từ logo công nghệ thật, ở dạng nền rất nhạt (`tile-surface.css`).
 - **Nổi nhẹ:** thẻ có viền mảnh và `shadow-card`; thẻ bấm được nhích 2px khi trỏ (`.lift`). Lớp nổi: `shadow-popover`, `shadow-modal`.
+- **Góc phải dưới:** chỉ Otto đứng sẵn. Nút báo lỗi hiện khi trỏ hay focus vào Otto (24/12/2026: đứng sẵn thì đè lên giá sổ tay và tên bài); màn cảm ứng thì nằm trong menu của Otto và ở chân trang. Đừng thêm nút nổi thứ hai.
 - **Danh sách dài là một thẻ, các dòng ngăn bằng kẻ tóc** (`border divide-y`), không phải mỗi dòng một thẻ.
 - **Khối code là cửa sổ** (chủ dự án chốt 24/11): thanh trên có ba chấm nhạt, tên ngôn ngữ viết hoa ngắn (JAVA, YAML, BASH…) hoặc tên file từ `title="…"`, nút Chép / Đã chép bên phải (`features/posts/server/code-window.ts`, `components/code-copy.tsx`). Mermaid không thành cửa sổ.
 - **Khung hình:** sơ đồ, mô phỏng, code nằm trong khung kẻ tóc, nhãn nhỏ ở góc (`figure-frame`, `figure-label`, chữ mono chỉ ở đây và trong nhật ký).

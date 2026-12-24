@@ -423,6 +423,11 @@ body:has([data-board]) .shell-content > footer { display: none; }
 /* Otto và nút báo lỗi (features/companion): góc phải dưới, trên thanh tab đáy ở điện thoại (chừa vùng an toàn), sát góc từ lg.
    Ẩn ở màn làm bài, trình đọc câu hỏi và bảng kanban (màn công cụ toàn khung, có thanh riêng). Hiện nhẹ một lần mỗi phiên. */
 .companion { bottom: calc(4rem + env(safe-area-inset-bottom) + 0.75rem); }
+/* Nút báo lỗi: chỉ hiện khi trỏ hay focus vào Otto, để góc màn hình không đè lên nội dung. Khoảng đệm dưới nối liền hai nút nên đưa
+   chuột từ Otto lên không bị mất. Màn cảm ứng: không có (menu của Otto có "Góp ý & báo lỗi"). */
+.companion-bug { visibility: hidden; opacity: 0; transition: opacity 0.12s ease-out, visibility 0s 0.12s; }
+.companion:hover .companion-bug, .companion:has(:focus-visible) .companion-bug { visibility: visible; opacity: 1; transition-delay: 0s; }
+@media (hover: none) { .companion-bug { display: none; } }
 @media (min-width: 64rem) { .companion { bottom: 1.5rem; } }
 body:has([data-workspace]) .companion, body:has([data-focus-reader]) .companion:not([data-ai-nudge]), body:has([data-board]) .companion { display: none; }
 /* Trình đọc câu hỏi: Otto chỉ hiện lúc gợi ý "Thử để AI chấm câu bạn vừa đọc?" (companion-widget.tsx), đứng trên thanh Câu trước / Câu sau (h-16). */
