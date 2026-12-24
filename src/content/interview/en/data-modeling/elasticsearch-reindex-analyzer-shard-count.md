@@ -2,7 +2,7 @@
 title: "How do you change the analyzer/mapping of a live Elasticsearch index, and choose the shard count?"
 level: senior
 access: max
-order: 840
+order: 940
 subtopic: elasticsearch
 tags: [elasticsearch, reindex, alias, sharding]
 posts: [elasticsearch-indexing-co-ban]

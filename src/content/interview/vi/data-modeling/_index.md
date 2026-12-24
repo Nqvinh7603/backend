@@ -25,6 +25,9 @@ subtopics:
   - id: choose-database
     title: "Chọn loại database"
     description: "SQL hay NoSQL, ACID/BASE/CAP, B-tree, LSM và columnar."
+  - id: mongodb
+    title: "MongoDB"
+    description: "Embed hay reference, schema validation, update atomic, kiểu tiền, index ESR, aggregation, write concern, transaction và shard key."
   - id: elasticsearch
     title: "Elasticsearch"
     description: "Inverted index, truy vấn bool, đồng bộ từ DB và reindex."

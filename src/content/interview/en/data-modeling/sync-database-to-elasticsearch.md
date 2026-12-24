@@ -2,7 +2,7 @@
 title: "How do you correctly sync data from PostgreSQL/MySQL to Elasticsearch?"
 level: senior
 access: max
-order: 830
+order: 930
 subtopic: elasticsearch
 tags: [elasticsearch, cdc, outbox, consistency]
 posts: [elasticsearch-indexing-co-ban]

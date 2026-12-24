@@ -25,6 +25,9 @@ subtopics:
   - id: choose-database
     title: "Choosing a database"
     description: "SQL or NoSQL, ACID/BASE/CAP, B-trees, LSM and columnar."
+  - id: mongodb
+    title: "MongoDB"
+    description: "Embed or reference, schema validation, atomic updates, money types, ESR indexes, aggregation, write concern, transactions and shard keys."
   - id: elasticsearch
     title: "Elasticsearch"
     description: "Inverted indexes, bool queries, syncing from the DB, reindexing."
