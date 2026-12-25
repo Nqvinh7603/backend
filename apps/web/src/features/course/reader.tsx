@@ -42,7 +42,9 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
           <div className="mt-12 flex flex-wrap items-center gap-3 border-t border-border pt-6">
             <DoneButton key={chapter.number} slug={course.slug} chapter={chapter.number} initial={chapter.done} locale={locale} />
           </div>
-          {next ? (
+          {!course.access.full && next ? (
+            <RestOfCourse locale={locale} course={course} from={next.number} />
+          ) : next ? (
             <Link href={localePath(locale, coursePath(course.slug, next.number))} prefetch={false} className="lift mt-6 block rounded-2xl border border-border bg-card p-5 text-item text-foreground wrap-anywhere hover:text-primary">
               {t.reader.next}: {next.number}. {next.title}
             </Link>
@@ -59,6 +61,32 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
         </aside>
       </div>
     </article>
+  );
+}
+
+// Cuối chương miễn phí, với người chưa có quyền: còn những chương nào, giá, nút mua. Tên chương vẫn bấm được để xem mô tả.
+function RestOfCourse({ locale, course, from }: { locale: Locale; course: CourseOutline; from: number }) {
+  const t = courseStrings(locale);
+  return (
+    <section aria-labelledby="rest" className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+      <h2 id="rest" className="text-item text-foreground">
+        {t.reader.restTitle}
+      </h2>
+      <p className="mt-1 text-ui text-muted-foreground">{t.reader.restBody}</p>
+      <ul className="mt-4 mb-6 divide-y divide-border border-y border-border" lang="vi">
+        {course.chapters
+          .filter((chapter) => chapter.number >= from)
+          .map((chapter) => (
+            <li key={chapter.number}>
+              <Link href={localePath(locale, coursePath(course.slug, chapter.number))} prefetch={false} className="flex gap-3 py-2.5 text-ui text-foreground hover:text-primary">
+                <span className="w-5 shrink-0 text-right text-muted-foreground tabular-nums">{chapter.number}</span>
+                <span className="min-w-0 wrap-anywhere">{chapter.title}</span>
+              </Link>
+            </li>
+          ))}
+      </ul>
+      <BuyPanel locale={locale} course={course} />
+    </section>
   );
 }
 
