@@ -8,6 +8,7 @@ import { CommunityLink } from "@/features/community/community-link";
 import { FooterFeedbackLinks } from "@/features/companion/footer-links";
 import { LEGAL_PATHS, legalLabels } from "@/features/legal/content";
 import { policyPath } from "@/features/pro/policy";
+import { ownerRows, type SiteOwner } from "@/features/site-owner/site-owner";
 import { localePath, type Locale } from "@/lib/i18n";
 import { stripLocale, type MenuLabels } from "./nav";
 
@@ -37,7 +38,7 @@ const TEXT = {
 const LINK = "inline-flex min-h-6 items-center text-left underline-offset-4 hover:text-foreground hover:underline";
 
 // Chân trang của mọi trang trong khung app. pr-20 / lg:pr-24: chừa cột nút nổi của Otto ở góc phải dưới để không đè link.
-export function SiteFooter({ locale, menu, pathname }: { locale: Locale; menu: MenuLabels; pathname: string }) {
+export function SiteFooter({ locale, owner, menu, pathname }: { locale: Locale; owner?: SiteOwner | null; menu: MenuLabels; pathname: string }) {
   const text = TEXT[locale];
   const legal = legalLabels(locale);
   const link = (href: string, label: string) => (
@@ -55,7 +56,16 @@ export function SiteFooter({ locale, menu, pathname }: { locale: Locale; menu: M
           SteelReed
         </p>
         <p className="mt-3 max-w-md text-pretty">{text.payment}</p>
-        <p className="mt-2">
+        {owner && (
+          <dl className="mt-4 grid max-w-md gap-1">
+            {ownerRows(owner, locale).map((row) => (
+              <div key={row.label} className="wrap-anywhere">
+                <dt className="inline font-semibold text-foreground">{row.label}:</dt> <dd className="inline">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        <p className={owner ? "mt-1" : "mt-2"}>
           {text.contact}{" "}
           <a href={`mailto:${profile.links.email}`} className="font-semibold text-foreground underline-offset-4 hover:underline">
             {profile.links.email}

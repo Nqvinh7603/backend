@@ -2,6 +2,7 @@ package com.vinhnq.api.settings.application;
 
 import com.vinhnq.api.audit.application.AuditService;
 import com.vinhnq.api.settings.domain.SignupMode;
+import com.vinhnq.api.settings.domain.SiteOwner;
 import com.vinhnq.api.settings.persistence.SettingsRepository;
 import java.util.Map;
 import lombok.AccessLevel;
@@ -30,6 +31,21 @@ public class SettingsService {
 			audit.record(actorId, "settings.change", "setting:signup_mode", Map.of("from", previous, "to", mode));
 		}
 		return mode;
+	}
+
+	@Transactional(readOnly = true)
+	public SiteOwner siteOwner() {
+		return settings.siteOwner();
+	}
+
+	/** The audit entry says that the details changed, not what they are. */
+	@Transactional
+	public SiteOwner changeSiteOwner(long actorId, SiteOwner owner) {
+		if (!settings.siteOwner().equals(owner)) {
+			settings.saveSiteOwner(owner);
+			audit.record(actorId, "settings.change", "setting:site_owner", Map.of("shown", owner.isComplete()));
+		}
+		return owner;
 	}
 
 }
