@@ -55,7 +55,7 @@ describe("groupTopicOptions", () => {
     const topics = [{ id: "jvm", title: "JVM" }, { id: "devops", title: "DevOps" }, { id: "java-core", title: "Java core" }, { id: "new-topic", title: "New" }];
     expect(groupTopicOptions(topics, "en")).toEqual([
       { label: "Java & JVM", options: [{ value: "java-core", label: "Java core" }, { value: "jvm", label: "JVM" }] },
-      { label: "DevOps & security", options: [{ value: "devops", label: "DevOps" }] },
+      { label: "DevOps & cloud", options: [{ value: "devops", label: "DevOps" }] },
       { label: "Other", options: [{ value: "new-topic", label: "New" }] },
     ]);
   });
