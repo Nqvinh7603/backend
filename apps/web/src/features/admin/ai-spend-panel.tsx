@@ -17,7 +17,7 @@ type TopUser = { userId: number; email?: string | null; name?: string | null; ca
 type ChatSpend = { model: string; calls: number; refusals: number; costUsd: number; todayUsd: number; dailyCapUsd: number };
 export type AiSpend = { month: string; costUsd: number; capUsd: number; todayUsd: number; dailyCapUsd: number; calls: number; averageUsd: number; refusals: number; paused: boolean; configured: boolean; model: string; topUsers: TopUser[]; chat?: ChatSpend };
 // GET /api/admin/ai-interview/otto-samples: hỏi đáp gần đây (giữ 30 ngày). userId, name: chỉ có ở câu gửi từ khung chat có ghi là
-// quản trị viên xem được tên (từ 25/12/2026) và khi người xem có users.read; câu cũ hỏi lúc còn hứa ẩn danh nên để trống.
+// quản trị viên xem được tên (từ 25/12/2026) và khi người xem có users.read; câu cũ hơn chỉ chủ site thấy tên.
 type OttoSample = { id: number; lang: string; tier: string; question: string; answer?: string | null; sources: string; outcome: string; createdAt: string; userId?: number | null; name?: string | null; remindable?: boolean; remindedAt?: string | null };
 
 const TEXT = {
@@ -196,7 +196,7 @@ function OttoSamples({ locale, canRemind }: { locale: Locale; canRemind: boolean
   );
 }
 
-/** Thư nhắc quy tắc cho người viết câu chửi thề (mỗi câu một lần). Câu ẩn danh vẫn gửi được mà không lộ tên. */
+/** Thư nhắc quy tắc cho người viết câu chửi thề (mỗi câu một lần). Gửi được cả câu đang hiện ẩn danh. */
 function Remind({ sample, locale, canRemind }: { sample: OttoSample; locale: Locale; canRemind: boolean }) {
   const t = TEXT[locale];
   const [step, setStep] = useState<"idle" | "confirm" | "sending" | "sent">(sample.remindedAt ? "sent" : "idle");

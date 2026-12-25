@@ -36,16 +36,18 @@ public class OttoMessageRepository {
 			.update();
 	}
 
-	/** Newest first, keyset by id ({@code before} = 0: from the newest). The member: only on named questions, if asked for. */
-	public List<OttoSample> samples(long before, int limit, boolean withMember) {
+	/** Newest first, keyset by id ({@code before} = 0: from the newest). {@code withMember}: name the member on named questions;
+	 * {@code withUnnamed}: also on those asked before the chat said so (the site owner only). */
+	public List<OttoSample> samples(long before, int limit, boolean withMember, boolean withUnnamed) {
 		return jdbc.sql("""
 				select m.id, m.lang, m.tier, m.question, m.answer, m.sources, m.outcome, m.created_at, m.reminded_at, u.id as member_id, u.name
-				from otto_message m left join app_user u on u.id = m.user_id and m.named and :w
+				from otto_message m left join app_user u on u.id = m.user_id and :w and (m.named or :a)
 				where (:b = 0 or m.id < :b) order by m.id desc limit :l
 				""")
 			.param("b", before)
 			.param("l", limit)
 			.param("w", withMember)
+			.param("a", withUnnamed)
 			.query((rs, n) -> new OttoSample(rs.getLong("id"), rs.getString("lang"), rs.getString("tier"),
 					rs.getString("question"), rs.getString("answer"), rs.getString("sources"), rs.getString("outcome"),
 					rs.getTimestamp("created_at").toInstant(), rs.getObject("member_id", Long.class),
