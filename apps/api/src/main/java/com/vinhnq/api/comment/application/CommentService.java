@@ -3,6 +3,7 @@ package com.vinhnq.api.comment.application;
 import com.vinhnq.api.comment.domain.Comment;
 import com.vinhnq.api.comment.domain.CommentBannedException;
 import com.vinhnq.api.comment.domain.CommentLimits;
+import com.vinhnq.api.comment.domain.CommentPosted;
 import com.vinhnq.api.comment.domain.CommentRateLimitedException;
 import com.vinhnq.api.comment.domain.CommentRejectedException;
 import com.vinhnq.api.comment.domain.CommentStatus;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,8 +41,11 @@ public class CommentService {
 
 	private final Clock clock;
 
-	CommentService(CommentRepository comments) {
+	private final ApplicationEventPublisher events;
+
+	CommentService(CommentRepository comments, ApplicationEventPublisher events) {
 		this.comments = comments;
+		this.events = events;
 		this.clock = Clock.systemUTC();
 	}
 
@@ -120,7 +125,9 @@ public class CommentService {
 		checkRateLimit(authorId, clock.instant());
 		long id = comments.insert(target, parentId, authorId, body);
 		comments.adjustCount(target, 1);
-		return comments.findById(id).orElseThrow();
+		Comment posted = comments.findById(id).orElseThrow();
+		events.publishEvent(CommentPosted.of(posted, parentId == null ? List.of() : comments.participants(parentId)));
+		return posted;
 	}
 
 	@Transactional

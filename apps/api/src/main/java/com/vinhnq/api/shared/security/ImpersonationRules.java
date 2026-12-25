@@ -12,7 +12,7 @@ import java.util.Set;
  * (marketing consent and its prompt), {@code /api/pro/orders/**} (only {@code GET /api/pro/orders/current} is
  * read), {@code /api/pro/vouchers/**} (a voucher check would spend the member's rate limit) and {@code /api/auth/**} (only the session and Turnstile reads), so
  * no other sign-in can happen inside an impersonated session.</li>
- * <li>Writes only (reads stay allowed): IDE tokens, newsletter and mail preferences, the public profile, Pro
+ * <li>Writes only (reads stay allowed): IDE tokens, newsletter and mail preferences, notifications, the public profile, Pro
  * requests, gift-code redemptions, notebook orders, referrals, comments and contributions (public content under the member's name).</li>
  * </ul>
  * Everything else (progress, saves, boards, code runs, onboarding, trials) works as the member.
@@ -28,6 +28,7 @@ public final class ImpersonationRules {
 
 	/** Non-GET only. */
 	static final List<String> BLOCKED_WRITES = List.of("/api/me/ide-tokens", "/api/me/preferences", "/api/me/profile",
+			"/api/me/notifications",
 			"/api/me/referral", "/api/referrals", "/api/newsletter", "/api/pro/requests", "/api/comments",
 			"/api/contributions", "/api/payments", "/api/pro/gift", "/api/notebooks");
 

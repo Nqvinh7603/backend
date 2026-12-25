@@ -12,9 +12,9 @@ import { localePath, type Locale } from "@/lib/i18n";
 // (tối đa 5 phút), trang vẫn chạy như cũ (thanh toán vẫn hỏi 5 giây một lần). Sự kiện chỉ là tín hiệu "đọc lại", dữ liệu
 // thật luôn lấy từ API.
 
-export type LiveEventType = "order.paid" | "pro.granted" | "pro.gift" | "admin.order.created" | "admin.order.paid";
+export type LiveEventType = "order.paid" | "pro.granted" | "pro.gift" | "admin.order.created" | "admin.order.paid" | "notification";
 
-const TYPES: LiveEventType[] = ["order.paid", "pro.granted", "pro.gift", "admin.order.created", "admin.order.paid"];
+const TYPES: LiveEventType[] = ["order.paid", "pro.granted", "pro.gift", "admin.order.created", "admin.order.paid", "notification"];
 
 type Listener = (data: Record<string, unknown>) => void;
 

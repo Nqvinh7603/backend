@@ -74,6 +74,32 @@ class LiveStreamTest extends RedisIntegrationSupport {
 		assertThat(body(streamB)).doesNotContain("order.paid").doesNotContain(code);
 	}
 
+	/** Given A wrote a comment and A and B stream, when C replies to A, then only A's bell is told, with an id and no text. */
+	@Test
+	void givenAReply_thenOnlyThePersonRepliedToIsToldLive() throws Exception {
+		AppUser a = existingUser();
+		AppUser b = existingUser();
+		String target = "question:kb-live-" + UUID.randomUUID().toString().substring(0, 8);
+		Number top = JsonPath.read(comment(a, target, null, "Câu hỏi"), "$.id");
+		MvcResult streamA = openStream(a);
+		MvcResult streamB = openStream(b);
+
+		comment(existingUser(), target, top.longValue(), "Nội dung trả lời");
+
+		awaitEvent(streamA, "notification");
+		assertThat(body(streamA)).doesNotContain("Nội dung trả lời");
+		Thread.sleep(300);
+		assertThat(body(streamB)).doesNotContain("event:notification");
+	}
+
+	private String comment(AppUser author, String target, Long parentId, String text) throws Exception {
+		return mvc
+			.perform(post("/api/comments").with(signedInAs(author)).with(xsrf()).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"target\":\"" + target + "\",\"parentId\":" + parentId + ",\"body\":\"" + text + "\"}"))
+			.andExpect(status().is2xxSuccessful())
+			.andReturn().getResponse().getContentAsString();
+	}
+
 	/**
 	 * Given a staff member with orders.view and a plain member streaming,
 	 * when a member opens a new order,

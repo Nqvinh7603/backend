@@ -128,6 +128,7 @@ Khi bạn đăng ký nói chuyện về [Mentor 1:1](/mentor/), site lưu nhữn
 
 ## Lưu bao lâu
 
+- Thông báo ở chuông (tiêu đề email đã gửi cho bạn, trả lời bình luận): 90 ngày, hoặc tới khi bạn xoá.
 - Tài khoản, tiến độ, đóng góp và bình luận: tới khi bạn tự xoá tài khoản (bình luận thì bạn tự xoá riêng được). Báo cáo bình luận: cùng thời gian với bình luận đó.
 - Phiên đăng nhập: hết hạn sau 30 ngày không dùng.
 - Lượt đăng nhập bằng mật khẩu (email, địa chỉ IP, đúng hay sai): xoá sau 1 ngày. Dùng để chặn đoán mật khẩu.
@@ -145,7 +146,7 @@ Khi bạn đăng ký nói chuyện về [Mentor 1:1](/mentor/), site lưu nhữn
 - **Xem và mang đi:** tiến độ nằm sẵn trong trình duyệt của bạn. Muốn bản sao mọi dữ liệu site giữ về bạn, gửi email cho người vận hành.
 - **Sửa:** tắt hay bật lại email nhắc học, tin mới và ưu đãi ở trang [Tiến độ](/me/). Muốn đổi tên hay email, gửi email cho người vận hành.
 - **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google hay GitHub trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
-  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), lượt chạy code, lượt dùng thử, lịch sử phỏng vấn với AI chấm, câu đã hỏi Otto, kết quả kiểm tra trình độ, bài Review PR, sự cố và AWS lab đã làm, mã giới thiệu, khoá IDE, sổ tay đã mua, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
+  - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), thông báo, lượt chạy code, lượt dùng thử, lịch sử phỏng vấn với AI chấm, câu đã hỏi Otto, kết quả kiểm tra trình độ, bài Review PR, sự cố và AWS lab đã làm, mã giới thiệu, khoá IDE, sổ tay đã mua, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
   - Thời hạn Pro, Pro Max còn lại (kể cả trọn đời) và sổ tay đã mua bị huỷ, không hoàn tiền. Tạo lại tài khoản cũng không lấy lại được.
   - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó), góp ý, báo lỗi và đăng ký Mentor 1:1 bạn đã gửi. Trong đó có email hay thông tin bạn tự điền thì gửi email cho người vận hành để xoá.
   - Bạn nhận một email xác nhận đã xoá. Chủ site và quản trị viên phải được hạ vai trò trước khi tự xoá.
@@ -271,6 +272,7 @@ When you ask for a [Mentor 1:1](/en/mentor/) talk, the site stores what you fill
 
 ## How long data is kept
 
+- Notifications under the bell (subjects of emails sent to you, replies to comments): 90 days, or until you delete them.
 - Account, progress, contributions and comments: until you delete your account (you can delete single comments yourself). Comment reports: as long as the comment.
 - Sign-in sessions: end after 30 days without use.
 - Password sign-in attempts (email, IP address, success or failure): deleted after 1 day. They are used to block password guessing.
@@ -288,7 +290,7 @@ When you ask for a [Mentor 1:1](/en/mentor/) talk, the site stores what you fill
 - **See and take your data:** your progress is already in your browser. For a copy of everything the site holds about you, email the operator.
 - **Correct it:** turn study, news and offer emails off, or back on, on the [Progress](/en/me/) page. To change your name or email, email the operator.
 - **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google or GitHub within the 10 minutes before. Deletion takes effect at once and cannot be undone:
-  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), code runs, trial uses, AI-graded interview history, questions you asked Otto, level test results, Review PR, incident and AWS lab work, your referral code, IDE tokens, notebooks you bought, every sign-in session and the session cookies in the browser you use.
+  - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), notifications, code runs, trial uses, AI-graded interview history, questions you asked Otto, level test results, Review PR, incident and AWS lab work, your referral code, IDE tokens, notebooks you bought, every sign-in session and the session cookies in the browser you use.
   - Any remaining Pro or Pro Max time (lifetime included) and the notebooks you bought are forfeited, with no refund. Signing up again does not bring them back.
   - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed), feedback, bug reports and Mentor 1:1 requests you sent. If they hold your email or other details you typed in, email the operator to have them removed.
   - You get one email confirming the deletion. Site owners and admins must be demoted before they can delete themselves.
