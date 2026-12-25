@@ -22,19 +22,19 @@ import org.springframework.test.web.servlet.ResultActions;
 /** The sidebar menu from the API: filtered per visitor, edited by menu.manage only, audited. */
 class MenuApiTest extends IntegrationTestSupport {
 
-	/** The shown entries first (six from V88, Mentor 1:1 from V92), then the ones V88 hid. */
-	private static final List<String> MAIN = List.of("roadmap", "interview", "posts", "exercises", "level-test", "pro",
-			"mentor", "today", "notebook", "simulations", "resources", "vocab");
+	/** The shown entries first (six from V88, Mentor 1:1 from V92, the course behind its flag from V93), then the ones V88 hid. */
+	private static final List<String> MAIN = List.of("roadmap", "interview", "posts", "exercises", "course", "level-test",
+			"pro", "mentor", "today", "notebook", "simulations", "resources", "vocab");
 
 	private static final String HIDDEN = "('today', 'notebook', 'simulations', 'resources', 'vocab', 'invite', "
 			+ "'contributions', 'leaderboard')";
 
-	/** Back to the menu after V92: it is global state. */
+	/** Back to the menu after V93: it is global state. */
 	@AfterEach
 	void resetMenu() {
-		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case when key in ('plan', 'mentor') then 'NEW' end, "
+		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case when key in ('plan', 'mentor', 'course') then 'NEW' end, "
 				+ "audience = case key when 'plan' then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
-				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' end");
+				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' when 'course' then 'course' end");
 		for (int i = 0; i < MAIN.size(); i++) {
 			jdbc.update("update menu_item set sort_order = ? where key = ?", (i + 1) * 10, MAIN.get(i));
 		}
@@ -76,6 +76,20 @@ class MenuApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenTheCourseIsStaffOnly_whenReadingTheMenu_thenOnlyStaffSeeItRightAfterPractice() throws Exception {
+		String staff = mvc.perform(get("/api/menu").with(signedInAs(existingUser(SystemRole.ADMIN))))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.group == 'main')].key")).containsSubsequence("exercises",
+				"course", "level-test");
+		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.key == 'course')].path"))
+			.containsExactly("/courses/ewallet/");
+		mvc.perform(get("/api/menu").with(signedInAs(existingUser())))
+			.andExpect(jsonPath("$.items[*].key", not(hasItem("course"))));
+	}
+
+	@Test
 	void givenOwnerHidesAndBadgesItems_whenOthersReadNext_thenTheMenuFollowsAndChangesAreAudited() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
 		update(owner, "posts", "{\"visible\":false,\"audience\":\"EVERYONE\"}").andExpect(status().isOk());
@@ -106,8 +120,8 @@ class MenuApiTest extends IntegrationTestSupport {
 	@Test
 	void givenOwnerReorders_whenReadingNext_thenTheNewOrderAndIncompleteListsAreRefused() throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
-		List<String> reordered = List.of("interview", "roadmap", "posts", "exercises", "level-test", "pro", "mentor",
-				"today", "notebook", "simulations", "resources", "vocab");
+		List<String> reordered = List.of("interview", "roadmap", "posts", "exercises", "course", "level-test", "pro",
+				"mentor", "today", "notebook", "simulations", "resources", "vocab");
 		reorder(owner, "main", reordered).andExpect(status().isOk());
 
 		String body = mvc.perform(get("/api/menu")).andReturn().getResponse().getContentAsString();

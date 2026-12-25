@@ -28,6 +28,7 @@ import {
   Trophy,
   Users,
   UsersRound,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { includes, type Audience, type Viewer } from "@/features/access/audience";
@@ -66,7 +67,7 @@ export type NavItem = {
   // Ai thấy mục này (từ GET /api/menu). API đã lọc cho tài khoản thật; web chỉ dùng để thu hẹp khi "xem với vai trò".
   audience?: Audience;
 };
-export type FeatureKey = "reviewPr" | "levelTest" | "incidentLabs" | "notebook" | "proMax";
+export type FeatureKey = "reviewPr" | "levelTest" | "incidentLabs" | "notebook" | "course" | "proMax";
 export type MenuBadge = "NEW" | "BETA";
 
 export const BADGE_LABELS: Record<Locale, Record<MenuBadge, string>> = { vi: { NEW: "Mới", BETA: "Beta" }, en: { NEW: "New", BETA: "Beta" } };
@@ -177,9 +178,10 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   siren: Siren,
   crown: Crown,
   "users-round": UsersRound,
+  wallet: Wallet,
 };
 
-const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "proMax"] satisfies FeatureKey[];
+const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "course", "proMax"] satisfies FeatureKey[];
 
 // Sidebar dựng từ API: thứ tự, nhãn, ẩn hiện và nhãn nhỏ lấy từ bảng; cách một mục sáng lên (tiền tố đường dẫn, exact,
 // thanh dưới điện thoại, cần đăng nhập) vẫn lấy từ menu tĩnh theo khoá. Nhóm Quản trị luôn từ code (quyền), để không mục
