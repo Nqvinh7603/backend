@@ -2,7 +2,7 @@
 title: "What does an API gateway do? What are routes, predicates and filters in Spring Cloud Gateway?"
 level: mid
 access: pro
-order: 230
+order: 250
 subtopic: communication
 tags: [api-gateway, spring-cloud-gateway, webflux]
 posts: [microservices-ranh-gioi-service, spring-cloud-config-discovery-gateway]

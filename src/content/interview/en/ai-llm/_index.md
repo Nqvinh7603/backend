@@ -32,4 +32,8 @@ subtopics:
     tier: extended
     title: "Working with AI-written code"
     description: "Verifying AI suggestions, reviewing agent PRs, AI-written tests, broken refactors, agent conventions."
+  - id: spring-ai
+    tier: extended
+    title: "Spring AI"
+    description: "ChatClient, chat memory, RAG with a VectorStore, tool calling with @Tool, and MCP."
 ---

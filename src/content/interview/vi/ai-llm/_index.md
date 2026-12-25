@@ -32,4 +32,8 @@ subtopics:
     tier: extended
     title: "Làm việc với code AI viết"
     description: "Kiểm chứng gợi ý của AI, duyệt PR của agent, test AI viết, refactor sai và quy ước cho agent."
+  - id: spring-ai
+    tier: extended
+    title: "Spring AI"
+    description: "ChatClient, chat memory, RAG với VectorStore, tool calling bằng @Tool và MCP."
 ---

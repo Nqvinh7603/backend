@@ -2,7 +2,7 @@
 title: "@EventListener vs @TransactionalEventListener: what's the difference, and when do you use Kafka instead?"
 level: mid
 access: pro_only
-order: 430
+order: 460
 subtopic: aop-proxy
 tier: extended
 tags: [spring, events, transaction, kafka]

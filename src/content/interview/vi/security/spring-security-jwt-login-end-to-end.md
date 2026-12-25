@@ -2,7 +2,7 @@
 title: "Triển khai authentication và authorization bằng JWT trong Spring Security từ đầu đến cuối thế nào?"
 level: mid
 access: pro
-order: 420
+order: 440
 subtopic: spring-security-oauth
 tier: extended
 tags: [spring-security, jwt, authentication, authorization]

@@ -3,7 +3,7 @@ status: hidden
 title: "When would you choose gRPC or GraphQL over REST?"
 level: senior
 access: pro
-order: 340
+order: 370
 subtopic: protocols
 tier: extended
 tags: [grpc, graphql, rest, protobuf]

@@ -2,7 +2,7 @@
 title: "How do you implement JWT authentication and authorization in Spring Security end to end?"
 level: mid
 access: pro
-order: 420
+order: 440
 subtopic: spring-security-oauth
 tier: extended
 tags: [spring-security, jwt, authentication, authorization]
