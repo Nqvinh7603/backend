@@ -2,7 +2,7 @@
 title: "How do you design SSO properly: parent-domain cookies, logout, and linking accounts by email?"
 level: senior
 access: pro_only
-order: 450
+order: 490
 subtopic: spring-security-oauth
 tier: extended
 tags: [sso, oidc, logout, account-linking]

@@ -3,7 +3,7 @@ status: hidden
 title: "Thiết kế authentication và authorization cho hệ thống microservices thế nào?"
 level: senior
 access: pro
-order: 270
+order: 290
 subtopic: communication
 tags: [microservices, oauth2, jwt, authorization, zero-trust]
 posts: [spring-security-rest-jwt-resource-server, microservices-ranh-gioi-service]

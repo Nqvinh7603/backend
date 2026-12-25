@@ -2,7 +2,7 @@
 title: "What is CQRS, when is it worth it, and when is it overkill?"
 level: mid
 access: pro
-order: 260
+order: 280
 subtopic: communication
 tier: extended
 tags: [cqrs, read-model, eventual-consistency]

@@ -2,7 +2,7 @@
 title: "Spring Cloud gồm những thành phần nào, và đổi cấu hình lúc chạy cho nhiều service thế nào cho an toàn?"
 level: mid
 access: pro
-order: 240
+order: 260
 subtopic: communication
 tier: extended
 tags: [spring-cloud, config-server, configuration]

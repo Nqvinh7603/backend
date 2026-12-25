@@ -2,7 +2,7 @@
 title: "What does Spring Cloud consist of, and how do you safely change config at runtime across many services?"
 level: mid
 access: pro
-order: 240
+order: 260
 subtopic: communication
 tier: extended
 tags: [spring-cloud, config-server, configuration]

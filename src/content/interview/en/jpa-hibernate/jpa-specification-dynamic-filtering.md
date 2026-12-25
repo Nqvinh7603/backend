@@ -2,7 +2,7 @@
 title: "What is a JPA Specification, how does it differ from query methods, and how do you use it for dynamic filters?"
 level: mid
 access: pro
-order: 440
+order: 460
 subtopic: spring-data-queries
 tier: extended
 tags: [jpa, specification, spring-data, filtering]

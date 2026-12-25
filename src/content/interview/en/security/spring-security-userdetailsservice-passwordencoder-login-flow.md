@@ -1,0 +1,71 @@
+---
+title: "What do UserDetailsService and PasswordEncoder do in a username and password login?"
+level: junior
+access: pro
+order: 420
+subtopic: spring-security-oauth
+tags: [spring-security, userdetailsservice, passwordencoder]
+posts: [spring-security-rest-jwt-resource-server]
+related: [password-storage-bcrypt-argon2, spring-security-securityfilterchain-config-request-matchers, session-vs-jwt-authentication]
+quiz:
+  question: "At login, how does `PasswordEncoder` check the password the user typed?"
+  options:
+    - "It decrypts the stored hash back to the password and compares strings"
+    - "It compares the typed password directly with the password column"
+    - "It hands the password to `UserDetailsService`, which compares it"
+    - "It hashes the typed password with the stored hash's salt and compares the hashes"
+  answer: 3
+  why: "A password hash is one-way and cannot be decrypted. `matches(raw, encoded)` hashes the typed password again with the salt held inside the stored hash, then compares the results."
+  wrong:
+    - "A one-way hash cannot be decrypted; that is exactly why it is used to store passwords."
+    - "A direct comparison only works if the DB stores plain passwords, which must never happen."
+    - "`UserDetailsService` only loads the user by username; it does not check the password."
+---
+
+## Short answer
+
+`UserDetailsService` loads the user by username. `PasswordEncoder` compares the typed password with the stored hash. `DaoAuthenticationProvider` calls both; on success the `Authentication` goes into the `SecurityContextHolder`.
+
+| Part | Job |
+|---|---|
+| `UserDetailsService` | Find the user by username |
+| `PasswordEncoder` | Compare password and hash |
+| `DaoAuthenticationProvider` | Calls the two above |
+
+**3 points to say:**
+
+1. `UserDetailsService` only loads the user; it checks no password.
+2. Passwords are stored as hashes, never in plain text.
+3. You write two beans; Spring does the rest.
+
+## 1. How does the login flow go?
+
+1. A filter reads username and password and builds a `UsernamePasswordAuthenticationToken`.
+2. `DaoAuthenticationProvider` calls `loadUserByUsername`.
+3. `PasswordEncoder.matches` compares password and hash.
+4. On success the `Authentication` goes into the `SecurityContextHolder`.
+
+## 2. What does the code look like?
+
+```java
+@Bean
+UserDetailsService users(UserRepository repo) {
+    return username -> repo.findByEmail(username)
+        .map(u -> User.withUsername(u.getEmail())
+            .password(u.getPasswordHash())
+            .roles(u.getRole())
+            .build())
+        .orElseThrow(() -> new UsernameNotFoundException(username));
+}
+
+@Bean
+PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+}
+```
+
+## Follow-up questions
+
+- **What does `UserDetails` hold?** The username, the hashed password and the list of authorities.
+- **What happens at sign-up?** Call `passwordEncoder.encode(raw)` before saving.
+- **Trap:** "`PasswordEncoder` decrypts the hash to compare." A hash is one-way; `matches()` hashes the typed password again and compares.

@@ -2,7 +2,7 @@
 title: "JPA Specification là gì, khác query method ở đâu và dùng cho bộ lọc động thế nào?"
 level: mid
 access: pro
-order: 440
+order: 460
 subtopic: spring-data-queries
 tier: extended
 tags: [jpa, specification, spring-data, filtering]

@@ -2,7 +2,7 @@
 title: "How does OAuth 2.0 differ from OpenID Connect, and why does the authorization code flow need PKCE?"
 level: mid
 access: pro
-order: 430
+order: 460
 subtopic: spring-security-oauth
 tags: [oauth2, oidc, pkce]
 posts: [phan-quyen-rbac-sso-va-oauth2]

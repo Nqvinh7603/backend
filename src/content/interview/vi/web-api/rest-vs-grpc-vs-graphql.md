@@ -3,7 +3,7 @@ status: hidden
 title: "Khi nào chọn gRPC hoặc GraphQL thay vì REST?"
 level: senior
 access: pro
-order: 340
+order: 370
 subtopic: protocols
 tier: extended
 tags: [grpc, graphql, rest, protobuf]

@@ -2,7 +2,7 @@
 title: "Thiết kế SSO thế nào cho đúng: cookie domain cha, đăng xuất, và gộp tài khoản theo email?"
 level: senior
 access: pro_only
-order: 450
+order: 490
 subtopic: spring-security-oauth
 tier: extended
 tags: [sso, oidc, logout, account-linking]
