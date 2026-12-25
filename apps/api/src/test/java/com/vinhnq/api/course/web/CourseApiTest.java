@@ -165,6 +165,20 @@ class CourseApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenNumberedHeadings_thenTheOutlineListsThemInOrder_andNothingElseOfTheText() throws Exception {
+		jdbc.update("update course_chapter set body = ? where course = 'ewallet' and number = 2",
+				PAID_TEXT + "\n\n## 1. First `lesson`\n\n" + PAID_TEXT + "\n\n### 1. Smaller\n\n## 2. Second\r\n" + PAID_TEXT
+						+ "\n## Not numbered\n");
+
+		read(null, "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.chapters[0].lessons.length()").value(0))
+			.andExpect(jsonPath("$.chapters[1].lessons.length()").value(2))
+			.andExpect(jsonPath("$.chapters[1].lessons[0]").value("First `lesson`"))
+			.andExpect(jsonPath("$.chapters[1].lessons[1]").value("Second"))
+			.andExpect(content().string(not(containsString(PAID_TEXT))));
+	}
+
+	@Test
 	void givenGuest_whenDownloadsTheFreeZip_thenAttachmentNeverCached() throws Exception {
 		read(null, "/chapters/1/files/starter").andExpect(status().isOk())
 			.andExpect(content().bytes(ZIP))

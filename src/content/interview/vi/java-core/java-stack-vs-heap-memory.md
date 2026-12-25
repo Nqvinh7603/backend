@@ -68,6 +68,7 @@ void handle() {
 
 ## Câu hỏi nối tiếp
 
+- **Có phải cấu trúc dữ liệu stack và heap không?** Stack thì cùng ý tưởng: method gọi sau, xong trước. Heap thì chỉ trùng tên, không liên quan tới cây heap của `PriorityQueue`.
 - **Virtual thread để stack ở đâu?** Trên heap, nhỏ và co giãn, nên tạo được hàng triệu cái.
 - **Đệ quy lúc nào vẫn ổn?** Khi độ sâu nhỏ, như cây cân bằng.
 - **Bẫy:** "Primitive type luôn nằm trên stack." Field `int` của object nằm trên heap cùng object đó.

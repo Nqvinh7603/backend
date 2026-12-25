@@ -1,6 +1,6 @@
 // Dạng dữ liệu của GET /api/courses/{slug} và /chapters/{n} (apps/api, gói course). Chỉ kiểu và hàm thuần.
 export type CourseFile = { kind: "starter" | "solution"; name: string; size: number };
-export type ChapterInfo = { number: number; title: string; summary: string; duration: string; free: boolean; published: boolean; readable: boolean; done: boolean; files: CourseFile[] };
+export type ChapterInfo = { number: number; title: string; summary: string; duration: string; free: boolean; published: boolean; readable: boolean; done: boolean; lessons?: string[]; files: CourseFile[] };
 // full: đọc được cả khoá. owned: đã mua. maxUntil: mở theo Max tới lúc này. maxFrom: Max đã mua, chưa bắt đầu. staff: quản trị nội dung.
 export type CourseAccess = { full: boolean; owned: boolean; maxUntil?: string | null; maxFrom?: string | null; staff: boolean };
 // priceVnd null: không bán lúc này. chapters chỉ có chương đã đăng (nhân sự thấy cả nháp).

@@ -68,6 +68,7 @@ void handle() {
 
 ## Follow-up questions
 
+- **Are these the stack and heap data structures?** The stack works the same way: the last method called finishes first. The heap only shares the name; it has nothing to do with the heap tree behind `PriorityQueue`.
 - **Where do virtual threads keep their stack?** On the heap, small and growable, so you can create millions.
 - **When is recursion still fine?** When the depth is small, like a balanced tree.
 - **Trap:** "Primitives always live on the stack." An `int` field of an object lives on the heap with that object.
