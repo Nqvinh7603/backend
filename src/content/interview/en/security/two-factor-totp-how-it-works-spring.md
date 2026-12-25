@@ -37,7 +37,7 @@ The server and the authenticator app hold the same **secret**. Both compute a co
 
 1. Code = HMAC(secret, time step).
 2. No SMS and no network needed.
-3. Spring Security has no built-in TOTP.
+3. The app checks the TOTP code itself, usually with a library.
 
 ## 1. How is the code computed?
 
@@ -50,7 +50,7 @@ Clocks drift, so the server usually accepts one neighbouring step as well.
 
 ## 2. How does it fit into a Spring app?
 
-The Spring Security reference has no built-in TOTP mechanism. Its "one-time token" is a code the server creates and sends to the user (often a link by email), which is not TOTP. The app checks the code itself, usually with a TOTP library:
+The Spring Security reference (7.2) does not describe a built-in TOTP mechanism. Its "one-time token" is a code the server creates and sends to the user (often a link by email), which is not TOTP. The app checks the code itself, usually with a TOTP library:
 
 1. Password correct: no full session yet.
 2. Ask for the code, recompute it from the user's secret, compare.

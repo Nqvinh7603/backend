@@ -37,7 +37,7 @@ Server và app authenticator giữ chung một **secret**. Cả hai tính mã t�
 
 1. Mã = HMAC(secret, bước thời gian).
 2. Không cần SMS hay mạng.
-3. Spring Security không có sẵn TOTP.
+3. App tự kiểm mã TOTP, thường bằng thư viện.
 
 ## 1. Mã được tính thế nào?
 
@@ -50,7 +50,7 @@ code = truncate(HMAC-SHA1(secret, T))   // thường lấy 6 chữ số
 
 ## 2. Gắn vào app Spring thế nào?
 
-Tài liệu Spring Security không có cơ chế TOTP dựng sẵn. "One-time token" của nó là mã server sinh rồi gửi cho user (thường là link qua email), khác TOTP. App tự kiểm mã, thường bằng một thư viện TOTP:
+Tài liệu Spring Security (bản 7.2) không mô tả cơ chế TOTP dựng sẵn. "One-time token" của nó là mã server sinh rồi gửi cho user (thường là link qua email), khác TOTP. App tự kiểm mã, thường bằng một thư viện TOTP:
 
 1. Đúng password: chưa cấp phiên đầy đủ.
 2. Hỏi mã, tính lại từ secret của user, so.
