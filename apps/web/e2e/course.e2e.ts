@@ -180,6 +180,22 @@ test("Given the course was bought in another tab, When they press buy, Then they
   await expect(page.getByText("Bạn đã có khoá học này. Tải lại trang để đọc.")).toBeVisible();
 });
 
+test("Given the curriculum, When a guest opens a paid chapter, Then they see its lessons and a way to buy, not its text", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto(LANDING);
+  const curriculum = page.getByRole("region", { name: "Lộ trình học" });
+  await expect(curriculum.getByRole("link", { name: "Đọc chương 1" })).toBeVisible();
+  const paid = curriculum.getByRole("link", { name: "Mua để đọc chương 2" });
+  await expect(paid).toBeHidden();
+  await curriculum.getByText("Chương mẫu hai có tên dài hơn hẳn").click();
+  await expect(paid).toBeVisible();
+  await expect(curriculum.getByText("Mục mẫu 1 của chương 2")).toBeVisible();
+  await curriculum.getByRole("button", { name: "Mở tất cả" }).click();
+  await expect(curriculum.getByRole("link", { name: "Mua để đọc chương 3" })).toBeVisible();
+  await curriculum.getByRole("button", { name: "Thu gọn" }).click();
+  await expect(paid).toBeHidden();
+});
+
 test("Given the English page, Then it says the chapters are Vietnamese only", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto("/en/courses/ewallet/");

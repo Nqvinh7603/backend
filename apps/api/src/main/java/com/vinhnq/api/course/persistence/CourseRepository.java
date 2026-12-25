@@ -22,7 +22,11 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CourseRepository {
 
-	private static final String INFO = "c.number, c.title, c.summary, c.duration, c.free, c.published";
+	/** {@code lessons}: only headings written as "## 3. Title", in order. */
+	private static final String INFO = """
+			c.number, c.title, c.summary, c.duration, c.free, c.published,
+			array(select h.m[1] from regexp_matches(c.body, '^## [0-9]+[.] ([^\r\n]+)', 'gn') with ordinality as h(m, n)
+			      order by h.n) as lessons""";
 
 	private final JdbcClient jdbc;
 
@@ -49,7 +53,7 @@ public class CourseRepository {
 			.param("course", course)
 			.query(CourseRepository::file)
 			.list();
-		return jdbc.sql("select " + INFO + " from course_chapter c where c.course = :course order by c.number")
+		return jdbc.sql("select " + INFO + "\nfrom course_chapter c where c.course = :course order by c.number")
 			.param("course", course)
 			.query((rs, n) -> info(rs, files))
 			.list();
@@ -169,6 +173,7 @@ public class CourseRepository {
 		int number = rs.getInt("number");
 		return new Chapter.Info(number, rs.getString("title"), rs.getString("summary"), rs.getString("duration"),
 				rs.getBoolean("free"), rs.getBoolean("published"),
+				Arrays.asList((String[]) rs.getArray("lessons").getArray()),
 				files.stream().filter(f -> f.chapter() == number).toList());
 	}
 

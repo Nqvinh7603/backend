@@ -1,18 +1,18 @@
-import { Check, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { BandTitle, HubBand } from "@/components/hub-band";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { formatVnd } from "@/features/pro/types";
 import { localePath, type Locale } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { BuyPanel } from "./buy-panel";
+import { formatHours, totalHours } from "./curriculum";
+import { Curriculum } from "./curriculum-view";
 import { coursePath } from "./gate";
 import { courseStrings } from "./strings";
-import { continueChapter, doneCount, type ChapterInfo, type CourseOutline } from "./types";
+import { continueChapter, doneCount, type CourseOutline } from "./types";
 import { WalletDemo } from "./wallet-demo-view";
 
-// Trang giới thiệu khoá học: dải đầu có cái ví chạy thật, dưới là danh sách chương và khung giá dính bên phải.
+// Trang giới thiệu khoá học: dải đầu có cái ví chạy thật, dưới là kết quả, lộ trình từng chương và khung giá dính bên phải.
 export function CourseLanding({ locale, course }: { locale: Locale; course: CourseOutline }) {
   const t = courseStrings(locale);
   const { chapters, access, priceVnd } = course;
@@ -20,7 +20,9 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
   const isLearning = access.full || done > 0;
   const start = continueChapter(chapters);
   // Một dòng chữ thường thay cho hàng ô số: tiến độ (khi đang học), số chương đã có, giá (khi chưa mua).
-  const ready = `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
+  const hours = totalHours(chapters);
+  const isComplete = chapters.length >= course.plannedChapters;
+  const ready = isComplete ? [t.chapters.count(chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ") : `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
   const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full ? ready : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`];
   return (
     <PageBody>
@@ -46,18 +48,7 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
         <div className="min-w-0">
-          <section aria-labelledby="chapters">
-            <h2 id="chapters" className="scroll-mt-20 text-heading text-foreground">
-              {t.chapters.title}
-            </h2>
-            <p className="mt-1 text-ui text-muted-foreground">{chapters.length ? t.chapters.lead(chapters.length, course.plannedChapters) : t.chapters.empty}</p>
-            <ol className="mt-4 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
-              {chapters.map((chapter) => (
-                <ChapterRow key={chapter.number} chapter={chapter} href={localePath(locale, coursePath(course.slug, chapter.number))} t={t.chapters} />
-              ))}
-            </ol>
-          </section>
-          <section aria-labelledby="outcome" className="mt-12">
+          <section aria-labelledby="outcome">
             <h2 id="outcome" className="text-heading text-foreground">
               {t.outcome.title}
             </h2>
@@ -71,6 +62,9 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
             </ul>
             <p className="mt-4 text-ui text-pretty text-foreground tabular-nums">{t.outcome.proof}</p>
           </section>
+          <div className="mt-12">
+            <Curriculum locale={locale} course={course} openChapter={start?.number} />
+          </div>
           <section aria-labelledby="how" className="mt-12">
             <h2 id="how" className="text-heading text-foreground">
               {t.how.title}
@@ -88,37 +82,24 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
                 </li>
               ))}
             </ol>
-            <p className="mt-6 text-ui text-foreground">{t.how.needs}</p>
+          </section>
+          <section aria-labelledby="needs" className="mt-12">
+            <h2 id="needs" className="text-heading text-foreground">
+              {t.needs.title}
+            </h2>
+            <ul className="mt-4 grid list-disc gap-2 pl-5 text-ui text-pretty text-foreground marker:text-muted-foreground">
+              {t.needs.items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
           </section>
         </div>
         <aside aria-label={t.buy.title} className="order-first min-w-0 lg:order-none">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
-            <BuyPanel locale={locale} course={course} />
+            <BuyPanel locale={locale} course={course} hasIncludes />
           </div>
         </aside>
       </div>
     </PageBody>
-  );
-}
-
-function ChapterRow({ chapter, href, t }: { chapter: ChapterInfo; href: string; t: ReturnType<typeof courseStrings>["chapters"] }) {
-  const note = !chapter.published ? t.draft : chapter.done ? t.done : chapter.free ? t.free : null;
-  return (
-    <li>
-      <Link href={href} prefetch={false} className="group grid grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-x-3 px-4 py-4 outline-none transition-colors hover:bg-item-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring sm:px-5">
-        <span className={cn("text-item tabular-nums", chapter.done ? "text-success" : "text-primary")}>{chapter.number}</span>
-        <span className="min-w-0">
-          <span className="block text-item text-foreground wrap-anywhere group-hover:text-primary">{chapter.title}</span>
-          {chapter.summary && <span className="mt-1 block text-ui text-pretty text-muted-foreground wrap-anywhere">{chapter.summary}</span>}
-          <span className="mt-1 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
-            {chapter.duration && <span className="tabular-nums">{chapter.duration}</span>}
-            {note && <span className={cn("font-semibold", chapter.done ? "text-success" : "text-primary")}>{note}</span>}
-          </span>
-        </span>
-        <span className="flex h-6 items-center text-muted-foreground">
-          {chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? null : <LockKeyhole className="size-4" role="img" aria-label={t.locked} />}
-        </span>
-      </Link>
-    </li>
   );
 }

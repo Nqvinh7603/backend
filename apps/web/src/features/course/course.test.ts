@@ -6,6 +6,7 @@ import { shouldAutoCreate } from "@/features/pro/checkout-flow";
 import { maxSteer } from "@/features/pro/checkout-max-steer";
 import { isCoursePaid, regularLine } from "@/features/pro/course-offer";
 import { courseAsPlan, type CourseOffer, type ProPlan, type ProStatus } from "@/features/pro/types";
+import { groupChapters, lessonCount, totalHours } from "./curriculum";
 import { chapterNumber, courseAccess, isCoursePath, isKnownCoursePath } from "./gate";
 import { continueChapter, nextChapter, type ChapterInfo } from "./types";
 import { AMOUNT, balanceOf, ledgerSum, OPENING, walletReducer, type Action } from "./wallet-demo";
@@ -42,6 +43,30 @@ describe("chapters", () => {
     expect(continueChapter([chapter(1, true, true), chapter(2, true), chapter(3, true)])?.number).toBe(2);
     expect(continueChapter([chapter(1, true, true), chapter(2, false)])?.number).toBe(1);
     expect(nextChapter([chapter(1, true), chapter(3, true)], 1)?.number).toBe(3);
+  });
+});
+
+describe("curriculum", () => {
+  const chapter = (number: number, duration = "3–4 giờ", lessons = 2) => ({ number, duration, lessons: Array.from({ length: lessons }, (_, i) => `Mục ${i}`) }) as ChapterInfo;
+  it("Given 14 chapters, Then every one is in exactly one part, in order", () => {
+    const all = Array.from({ length: 14 }, (_, i) => chapter(i + 1));
+    const parts = groupChapters(all, "vi");
+    expect(parts.map((part) => part.chapters.length)).toEqual([5, 3, 3, 3]);
+    expect(parts.flatMap((part) => part.chapters)).toEqual(all);
+    expect(groupChapters([...all, chapter(15)], "vi").at(-1)?.chapters).toHaveLength(4);
+  });
+  it("Given only the first chapters, Then parts without a chapter are not shown", () => {
+    expect(groupChapters([chapter(1), chapter(2)], "en")).toHaveLength(1);
+    expect(groupChapters([], "en")).toEqual([]);
+  });
+  it("Given durations, Then hours add up, and one unreadable duration hides the total", () => {
+    expect(totalHours([chapter(1, "2–3 giờ"), chapter(2, "4 giờ")])).toEqual({ min: 6, max: 7 });
+    expect(totalHours([chapter(1), chapter(2, "một buổi")])).toBeNull();
+    expect(totalHours([])).toBeNull();
+  });
+  it("Given an API without lessons yet, Then the count is 0", () => {
+    expect(lessonCount([chapter(1), chapter(2, "3 giờ", 3)])).toBe(5);
+    expect(lessonCount([{ number: 1 } as ChapterInfo])).toBe(0);
   });
 });
 

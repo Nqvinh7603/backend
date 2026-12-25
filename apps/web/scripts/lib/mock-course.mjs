@@ -55,7 +55,7 @@ export function mockCourse(url, session) {
   if (!isVisible) return { status: 404, body: { error: "not_found" } };
   const isStaff = role === "staff";
   const full = ["buyer", "max", "staff"].includes(role);
-  const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);
+  const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, lessons: Array.from({ length: index === 3 ? 0 : 9 }, (_, i) => (i === 4 ? "Mục mẫu có tên dài hơn để kiểm việc xuống dòng trong cột hẹp" : `Mục mẫu ${i + 1} của \`chương ${index + 1}\``)), files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);
   if (!match[1]) {
     const access = { full, owned: role === "buyer", maxUntil: role === "max" ? "2027-03-14T17:00:00Z" : null, maxFrom: null, staff: isStaff };
     return { status: 200, body: { slug: "ewallet", title: "Khoá học mẫu", plan: "COURSE_EWALLET", priceVnd: 99_000, listPriceVnd: 149_000, plannedChapters: 14, chapters, access } };

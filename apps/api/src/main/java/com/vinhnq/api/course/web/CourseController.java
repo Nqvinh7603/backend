@@ -63,7 +63,7 @@ class CourseController {
 	}
 
 	record ChapterItem(int number, String title, String summary, String duration, boolean free, boolean published,
-			boolean readable, boolean done, List<FileBody> files) {
+			boolean readable, boolean done, List<String> lessons, List<FileBody> files) {
 	}
 
 	/** {@code maxUntil} / {@code maxFrom}: open through a paid Max period until / from then. */
@@ -93,7 +93,7 @@ class CourseController {
 				o.chapters()
 					.stream()
 					.map(c -> new ChapterItem(c.number(), c.title(), c.summary(), c.duration(), c.free(), c.published(),
-							access.canRead(c), o.done().contains(c.number()), FileBody.of(c.files())))
+							access.canRead(c), o.done().contains(c.number()), c.lessons(), FileBody.of(c.files())))
 					.toList(),
 				new AccessBody(access.full(), access.owned(), access.maxUntil(), access.maxFrom(), access.staff())));
 	}
