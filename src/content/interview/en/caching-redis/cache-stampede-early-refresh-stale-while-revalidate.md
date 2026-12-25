@@ -4,6 +4,7 @@ level: senior
 access: pro
 order: 350
 subtopic: cache-failures
+tier: extended
 tags: [cache-stampede, thundering-herd, refresh-ahead, stale-while-revalidate, caffeine]
 posts: [su-co-cache-avalanche-breakdown-penetration]
 related: [cache-avalanche-breakdown, multi-level-cache-local-redis, redis-ttl-expiration-eviction]

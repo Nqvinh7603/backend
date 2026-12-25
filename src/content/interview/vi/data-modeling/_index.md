@@ -20,15 +20,19 @@ subtopics:
     title: "Replica, failover và backup"
     description: "Replication lag, read-your-writes, failover và PITR."
   - id: partition-sharding
+    tier: extended
     title: "Partition và sharding"
     description: "Partition bảng, khi nào shard, chọn shard key và resharding."
   - id: choose-database
+    tier: extended
     title: "Chọn loại database"
     description: "SQL hay NoSQL, ACID/BASE/CAP, B-tree, LSM và columnar."
   - id: mongodb
+    tier: extended
     title: "MongoDB"
     description: "Embed hay reference, schema validation, update atomic, kiểu tiền, index ESR, aggregation, write concern, transaction và shard key."
   - id: elasticsearch
+    tier: extended
     title: "Elasticsearch"
     description: "Inverted index, truy vấn bool, đồng bộ từ DB và reindex."
 ---

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 550
 subtopic: jobs-ops
+tier: extended
 tags: [graceful-shutdown, lifecycle, async, deploy]
 posts: [graceful-shutdown-spring-boot-khong-rot-request, spring-boot-auto-configuration-va-vong-doi]
 related: [zero-downtime-rolling-update-graceful-shutdown, kubernetes-readiness-liveness-probes, spring-scheduled-pitfalls-thread-pool, executorservice-thread-pool-basics]

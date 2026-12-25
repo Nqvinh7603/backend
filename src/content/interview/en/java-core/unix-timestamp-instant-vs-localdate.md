@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 820
 subtopic: date-time
+tier: extended
 tags: [datetime, timezone]
 posts: [datetime-timezone-cho-backend]
 related: [zoneid-vs-offset-dst, time-conventions-multi-service-system, java-time-vs-legacy-date]

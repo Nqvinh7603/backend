@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 410
 subtopic: structural-patterns
+tier: extended
 tags: [design-pattern, structural, facade]
 posts: []
 related: [adapter-pattern-vs-facade-decorator, proxy-vs-decorator-pattern, layered-architecture-entity-dto]

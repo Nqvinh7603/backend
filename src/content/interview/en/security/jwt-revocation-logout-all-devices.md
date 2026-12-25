@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 360
 subtopic: sessions-tokens
+tier: extended
 tags: [jwt, revocation, logout]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [refresh-token-rotation-reuse-detection, session-vs-jwt-authentication, resource-server-jwt-validation-checklist]

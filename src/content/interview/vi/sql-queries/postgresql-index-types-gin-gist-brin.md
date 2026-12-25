@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 480
 subtopic: indexes
+tier: extended
 tags: [index, postgresql]
 posts: [explain-analyze-postgres-thuc-hanh]
 related: [how-database-index-works-btree, why-index-not-used-sargable-query, table-partitioning-pitfalls]

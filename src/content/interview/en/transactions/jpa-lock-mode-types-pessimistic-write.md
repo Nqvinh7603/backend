@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 340
 subtopic: concurrency-control
+tier: extended
 tags: [jpa, lock-mode, distributed-lock]
 posts: [optimistic-va-pessimistic-locking]
 related: [optimistic-locking-version-column, optimistic-vs-pessimistic-locking, lost-update-write-skew-serializable]

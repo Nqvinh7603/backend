@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 1030
 subtopic: delivery
+tier: extended
 tags: [security, secrets, ci-cd, kubernetes]
 posts: [ci-cd-pipeline-cho-backend, kubernetes-cho-backend-dev, git]
 related: [ci-cd-pipeline-stages-spring-boot]

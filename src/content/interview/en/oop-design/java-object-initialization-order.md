@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 170
 subtopic: oop-basics
+tier: extended
 tags: [oop, constructor, initialization]
 posts: [abstract-class-va-interface, template-method-va-composition, observer-pattern-va-spring-event]
 related: [java-class-object-constructor, observer-pattern-pitfalls]

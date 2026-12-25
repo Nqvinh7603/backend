@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 140
 subtopic: approach
+tier: extended
 tags: [trade-off, decision-making]
 posts: [phan-tich-trade-off-nhu-senior, giai-quyet-van-de-va-trade-off]
 related: [defend-design-trade-offs-in-interview, handling-technical-disagreement, blameless-postmortem-action-items]

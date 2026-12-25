@@ -5,6 +5,7 @@ level: mid
 access: pro
 order: 430
 subtopic: proxy
+tier: extended
 tags: [nginx, caddy, tls, lets-encrypt]
 posts: [deploy-spring-boot-vps-systemd-nginx]
 related: [nginx-in-front-of-spring-boot, reverse-proxy-vs-forward-proxy, ssh-hardening-ufw-fail2ban]

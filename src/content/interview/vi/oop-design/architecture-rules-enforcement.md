@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 740
 subtopic: architecture
+tier: extended
 tags: [architecture, archunit, conways-law]
 posts: [kien-truc-layered-hexagonal-clean, kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [hexagonal-ports-and-adapters, layered-architecture-entity-dto, architecture-tradeoffs-with-business]

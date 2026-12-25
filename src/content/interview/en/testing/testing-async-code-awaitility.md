@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 240
 subtopic: integration-tests
+tier: extended
 tags: [awaitility, async, kafka, flaky-test, integration-test]
 posts: [test-spring-boot-slice-va-testcontainers, spring-kafka-spring-amqp-thuc-chien]
 related: [spring-async-pitfalls, testcontainers-vs-h2-integration-tests, wiremock-third-party-api-tests, agent-disables-flaky-tests]

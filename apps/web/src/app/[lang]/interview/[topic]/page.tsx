@@ -62,17 +62,22 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
   const levels = { junior: strings.levels.junior, mid: strings.levels.mid, senior: strings.levels.senior };
   const isMixed = !topic && group.topics.length > 1;
   const items = group.questions.filter((question) => !topic || question.topic === topic.id).map((question) => ({ ...question, href: questionHref(lang, question.topic, question.slug) }));
+  // Đầu trang nói về phần hay hỏi (số câu, 6 câu đầu, nút bắt đầu); trang toàn câu mở rộng thì nói về cả trang.
+  const coreItems = items.filter((item) => !item.extended);
+  const lead = coreItems.length > 0 ? coreItems : items;
+  const extendedTotal = items.length - lead.length;
   // Mỗi chủ đề một khối bộ câu; trang nhóm "Tất cả" có nhiều chủ đề thì khối có tiêu đề + link mở chủ đề.
   const blocks = group.topics
     .filter((item) => !topic || item.id === topic.id)
     .map((item) => ({ topic: item.id, href: questionHref(lang, item.id), heading: isMixed ? item.title : undefined, subtopics: item.subtopics }));
-  const counts = topic ? topic.levels : group.levels;
+  const counts = { junior: 0, mid: 0, senior: 0 };
+  for (const item of lead) counts[item.level]++;
   const head = topic ?? group;
   const art = artOfGroup(group.id);
   // Sổ tay dạy nền cho chủ đề này (chỉ chủ site thấy dải ba bước cho tới khi ra mắt, features/notebook/study-steps.tsx).
   const notebook = topic ? notebookForTopic(topic.id) : undefined;
   const notebookText = notebookStrings(lang);
-  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, questions: text.questionsLabel, allSets: text.allSets, prevSet: text.prevSet, nextSet: text.nextSet, setDone: text.setDone, setOf: text.setOf, railProgress: text.railProgress, upNext: text.upNext, setFinished: text.setFinished, goNextSet: text.goNextSet, practiceTitle: text.practiceTitle, practiceHint: text.practiceHint, review: { label: text.tabs.review, href: localePath(lang, "/interview/review/") }, mock: { label: text.tabs.mock, href: localePath(lang, "/interview/mock/") }, levels };
+  const questionLabels = { filter: text.title, all: strings.reader.filterAll, fresh: text.filterNew, empty: text.empty, learned: text.topicStats.learned, openTopic: text.openTopic, questions: text.questionsLabel, allSets: text.allSets, prevSet: text.prevSet, nextSet: text.nextSet, setDone: text.setDone, setOf: text.setOf, railProgress: text.railProgress, upNext: text.upNext, setFinished: text.setFinished, goNextSet: text.goNextSet, practiceTitle: text.practiceTitle, practiceHint: text.practiceHint, extended: text.extended, extendedExtra: text.extendedExtra, extendedHint: text.extendedHint, showExtended: text.showExtended, hideExtended: text.hideExtended, review: { label: text.tabs.review, href: localePath(lang, "/interview/review/") }, mock: { label: text.tabs.mock, href: localePath(lang, "/interview/mock/") }, levels };
 
   return (
     <PageBody className="mx-0 max-w-[104rem]">
@@ -89,9 +94,9 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
         style={techStyle(art)}
         className="topic-head mt-3 rounded-3xl border border-border"
         panel={
-          items.length > 0 && (
+          lead.length > 0 && (
             <ul aria-label={text.firstQuestions} className="min-w-0 self-center border-y border-border">
-              {items.slice(0, 6).map((item) => (
+              {lead.slice(0, 6).map((item) => (
                 <BandRow key={item.href} href={item.href} lead={item.access === "free" ? <span className="size-1.5 rounded-full bg-success" /> : <LockKeyhole className="size-3.5 text-(--pro-ink)" aria-hidden="true" />} meta={levels[item.level]}>
                   {item.title}
                 </BandRow>
@@ -106,11 +111,12 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           </div>
           <TopicArt art={art} className="-mt-1 w-20 shrink-0 @min-[40rem]:w-28" />
         </div>
-        <p className="mt-4 text-ui text-foreground tabular-nums">{text.levelCounts(items.length, (["junior", "mid", "senior"] as const).filter((level) => counts[level] > 0).map((level) => `${counts[level]} ${levels[level]}`).join(", "))}</p>
-        {items[0] && (
+        <p className="mt-4 text-ui text-foreground tabular-nums">{(extendedTotal > 0 ? text.coreCounts : text.levelCounts)(lead.length, (["junior", "mid", "senior"] as const).filter((level) => counts[level] > 0).map((level) => `${counts[level]} ${levels[level]}`).join(", "))}</p>
+        {extendedTotal > 0 && <p className="mt-1 text-meta text-muted-foreground tabular-nums">{text.extendedMore(extendedTotal)}</p>}
+        {lead[0] && (
           <div className="mt-5">
             <Button asChild className="press max-sm:w-full">
-              <Link href={items[0].href}>{text.startTopic}</Link>
+              <Link href={lead[0].href}>{text.startTopic}</Link>
             </Button>
           </div>
         )}
@@ -130,8 +136,8 @@ export default async function GroupPage({ params }: PageProps<"/[lang]/interview
           label={text.subTopics}
           scroll={false}
           tabs={[
-            { href: questionHref(lang, group.id), label: text.groupAll, count: group.questionCount, isActive: !topic },
-            ...group.topics.map((item) => ({ href: questionHref(lang, item.id), label: item.title, count: item.questionCount, isActive: item.id === topic?.id })),
+            { href: questionHref(lang, group.id), label: text.groupAll, count: group.coreCount || group.questionCount, isActive: !topic },
+            ...group.topics.map((item) => ({ href: questionHref(lang, item.id), label: item.title, count: item.coreCount || item.questionCount, isActive: item.id === topic?.id })),
           ]}
         />
       )}

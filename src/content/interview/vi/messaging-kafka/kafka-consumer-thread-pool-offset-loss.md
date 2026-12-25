@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 420
 subtopic: consumer
+tier: extended
 tags: [kafka, consumer, offset-commit, thread-pool, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, kafka-consumer-group-rebalance-va-liveness]
 related: [kafka-offset-commit-strategies, idempotent-kafka-consumer, kafka-consumer-lag-scaling]

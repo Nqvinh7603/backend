@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 520
 subtopic: replication-ha
+tier: extended
 tags: [replication, spring, read-your-writes]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, database-failover-backup-pitr]

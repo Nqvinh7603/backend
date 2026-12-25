@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 230
 subtopic: integration-tests
+tier: extended
 tags: [wiremock, integration-test, http-client, timeout]
 posts: [tich-hop-api-ben-thu-ba, test-spring-boot-slice-va-testcontainers]
 related: [testcontainers-vs-h2-integration-tests, mock-stub-spy-mockito, third-party-api-integration-adapter]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 960
 subtopic: delivery
+tier: extended
 tags: [ci, github-actions, merge-queue, branch-protection, pull-request]
 posts: [ci-cd-pipeline-cho-backend]
 related: [ci-required-checks-block-merge, github-actions-pin-commit-sha, git-merge-vs-rebase]

@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 830
 subtopic: date-time
+tier: extended
 tags: [datetime, timezone, dst]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, time-conventions-multi-service-system, future-appointments-timezone-recurring]

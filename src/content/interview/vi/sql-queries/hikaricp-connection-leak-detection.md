@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 630
 subtopic: connection-pool
+tier: extended
 tags: [connection-pool, hikaricp, connection-leak, troubleshooting]
 posts: [connection-pool-hikaricp]
 related: [hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing, try-with-resources-suppressed-exceptions]

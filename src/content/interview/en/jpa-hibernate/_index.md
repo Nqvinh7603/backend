@@ -20,6 +20,7 @@ subtopics:
     title: "Fetching and performance"
     description: "LAZY vs EAGER, N+1, open-session-in-view, JOIN FETCH and batch inserts."
   - id: mybatis
+    tier: extended
     title: "MyBatis"
     description: "Mappers, dynamic SQL, resultMap, N+1, batch inserts, paging, transactions and caching."
 ---

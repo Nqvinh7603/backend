@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 920
 subtopic: reflection-annotations
+tier: extended
 tags: [annotation, annotation-processor, lombok]
 posts: [reflection-annotation-va-annotation-processor]
 related: [java-reflection-uses-and-costs, spring-jdk-dynamic-proxy-vs-cglib]

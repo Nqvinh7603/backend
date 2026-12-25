@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 550
 subtopic: reliable-processing
+tier: extended
 tags: [kafka, schema-registry, avro, compatibility]
 posts: [spring-kafka-spring-amqp-thuc-chien]
 related: [kafka-poison-pill-retry-dlq, kafka-dual-write-outbox, sync-vs-async-service-communication, contract-testing-vs-e2e-tests]

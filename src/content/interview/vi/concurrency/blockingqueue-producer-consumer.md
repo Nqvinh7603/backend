@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 320
 subtopic: thread-pools
+tier: extended
 tags: [blockingqueue, producer-consumer, backpressure]
 posts: [executorservice-va-virtual-thread]
 related: [executorservice-thread-pool-basics, synchronized-how-it-works, thread-safe-collections-java, interruptedexception-handling]

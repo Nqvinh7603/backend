@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 250
 subtopic: boot-config
+tier: extended
 tags: [spring-boot, startup, lifecycle, component-scan]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [springbootapplication-and-starters, spring-boot-auto-configuration-how-it-works, spring-component-scan-base-package, spring-bean-lifecycle-beanpostprocessor]

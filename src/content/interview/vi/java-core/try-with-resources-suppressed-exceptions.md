@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 520
 subtopic: exceptions
+tier: extended
 tags: [exceptions, resources]
 posts: [exception-trong-java]
 related: [java-final-finally-finalize, java-checked-vs-unchecked-exceptions]

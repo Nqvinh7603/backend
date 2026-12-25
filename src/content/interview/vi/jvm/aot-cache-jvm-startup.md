@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 190
 subtopic: jvm-internals
+tier: extended
 tags: [jvm, aot-cache, startup, project-leyden, java-25, graalvm]
 posts: [nang-java-21-len-25, docker-cho-spring-boot]
 related: [jit-compilation-and-jvm-warmup, compact-object-headers, jvm-class-loading-parent-delegation]

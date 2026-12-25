@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 330
 subtopic: estimation
+tier: extended
 tags: [estimation, caching, scalability]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, littles-law-capacity-estimation, design-url-shortener]

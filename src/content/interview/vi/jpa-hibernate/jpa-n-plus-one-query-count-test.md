@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 550
 subtopic: queries-performance
+tier: extended
 tags: [n-plus-one, testing, hibernate-statistics, performance]
 posts: [jpa-persistence-context-va-n-plus-1]
 related: [jpa-n-plus-one-problem, jpa-entitygraph-vs-join-fetch, jpa-fetch-type-lazy-vs-eager, spring-boot-slice-tests]

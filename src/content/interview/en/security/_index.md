@@ -20,6 +20,7 @@ subtopics:
     title: "Authorization"
     description: "Protecting endpoints by role on the server, RBAC, permissions and IDOR."
   - id: service-to-service
+    tier: extended
     title: "Service-to-service security"
     description: "mTLS, request signing, replay protection and secret rotation."
 ---

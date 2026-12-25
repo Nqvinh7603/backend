@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 230
 subtopic: project-stories
+tier: extended
 tags: [cv, portfolio, github, pet-project]
 posts: [pet-project-api-va-trien-khai, du-an-miniwallet-vi-dien-tu]
 related: [introduce-your-recent-project, your-role-in-the-project, pet-project-end-to-end-wallet]

@@ -5,6 +5,7 @@ level: mid
 access: pro
 order: 420
 subtopic: docker
+tier: extended
 tags: [docker-compose, docker, deployment, production]
 posts: [docker-compose-production-mot-vps]
 related: [docker-compose-when-to-use, docker-non-root-healthcheck, vps-docker-compose-blue-green-rollback]

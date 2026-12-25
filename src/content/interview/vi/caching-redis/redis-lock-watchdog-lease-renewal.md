@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 450
 subtopic: redis-patterns
+tier: extended
 tags: [distributed-lock, redis, lease, redisson]
 posts: [redis-distributed-lock-review]
 related: [redis-distributed-lock-basics, redis-lock-fencing-token, redis-pipeline-transaction-lua]

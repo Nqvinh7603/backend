@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 560
 subtopic: query-tuning
+tier: extended
 tags: [performance, pagination, search, index]
 posts: [phan-trang-va-loc-dong-jpa-specification]
 related: [spring-data-pagination-pageable, jpa-specification-dynamic-filtering, offset-vs-keyset-pagination]

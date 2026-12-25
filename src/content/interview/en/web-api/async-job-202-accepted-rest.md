@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 290
 subtopic: rest-design
+tier: extended
 tags: [async, rest, api-design, webhook]
 posts: [rest-api-async-job-va-idempotency-key]
 related: [idempotency-key-rest-api, http-status-codes-rest-api, timeout-budget-sync-service-calls]

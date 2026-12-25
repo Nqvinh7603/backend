@@ -20,6 +20,7 @@ subtopics:
     title: "Bài thiết kế kinh điển"
     description: "URL shortener, chat, news feed, thông báo và chuyển tiền ví điện tử."
   - id: deep-designs
+    tier: extended
     title: "Bài thiết kế chuyên sâu"
     description: "Bán vé không bán quá, bảng xếp hạng, autocomplete, lưu file, crawler, hẹn giờ job và chat AI."
 ---

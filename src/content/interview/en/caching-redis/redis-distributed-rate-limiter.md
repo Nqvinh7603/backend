@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 460
 subtopic: redis-patterns
+tier: extended
 tags: [rate-limiting, redis, system-design]
 posts: [rate-limiting-thuat-toan-va-redis]
 related: [rate-limiting-algorithms, redis-pipeline-transaction-lua, redis-latency-hot-key-big-key]

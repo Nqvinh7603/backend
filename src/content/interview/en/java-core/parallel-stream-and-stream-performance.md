@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 1030
 subtopic: performance-upgrades
+tier: extended
 tags: [stream, performance, parallel]
 posts: [lambda-va-stream-api]
 related: [java-stream-collectors-tomap-reduce, java-stream-pipeline-lazy-map-flatmap]

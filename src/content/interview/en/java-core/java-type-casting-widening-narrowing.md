@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 220
 subtopic: types-operators
+tier: extended
 tags: [types, casting]
 posts: [bien-va-kieu-du-lieu-java, toan-tu-va-re-nhanh-java]
 related: [java-primitive-types-and-default-values, java-integer-overflow, java-arithmetic-operators-pitfalls]

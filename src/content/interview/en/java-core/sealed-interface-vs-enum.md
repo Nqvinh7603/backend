@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 470
 subtopic: classes-enums-records
+tier: extended
 tags: [sealed, enum, refactoring]
 posts: [enum-va-nested-class, toan-tu-va-re-nhanh-java, abstract-class-va-interface]
 related: [java-enum-basics, sealed-interface-pattern-matching-switch, java-immutable-class-design]

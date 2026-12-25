@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 610
 subtopic: people
+tier: extended
 tags: [feedback, communication, mentoring]
 posts: [mentoring-cho-senior-engineer, code-review-bat-dong-va-review-mau]
 related: [handling-technical-disagreement, mentoring-story-star, code-review-what-to-look-for]

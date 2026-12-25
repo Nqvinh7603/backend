@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 310
 subtopic: concurrency-control
+tier: extended
 tags: [race-condition, unique-constraint, upsert]
 posts: [dat-ve-may-bay-giu-ghe-dong-thoi, transaction-isolation-locking, xu-ly-loi-spring-boot]
 related: [concurrent-seat-booking-no-double-sell, database-deadlock-prevention, lost-update-write-skew-serializable]

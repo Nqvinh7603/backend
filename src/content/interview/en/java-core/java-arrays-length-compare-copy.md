@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 270
 subtopic: types-operators
+tier: extended
 tags: [arrays, memory]
 posts: [mang-va-chuoi-java]
 related: [java-double-equals-vs-equals, java-primitive-types-and-default-values]

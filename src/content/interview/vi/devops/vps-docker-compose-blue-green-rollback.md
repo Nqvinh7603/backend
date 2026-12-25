@@ -5,6 +5,7 @@ level: senior
 access: pro_only
 order: 1000
 subtopic: delivery
+tier: extended
 tags: [deployment, blue-green, docker-compose, nginx]
 posts: [deploy-spring-boot-vps-systemd-nginx]
 related: [blue-green-vs-canary-deployment, docker-compose-when-to-use, db-migration-during-rolling-deploy]

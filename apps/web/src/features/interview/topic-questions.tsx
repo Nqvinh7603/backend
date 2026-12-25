@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { readEnum, useUrlParams } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { ProBadge } from "@/features/pro/pro-badge";
 import { Segmented } from "./card-parts";
 import { isLearned, type QuestionLevel } from "./deck";
 
 // access "pro": hiện ổ khoá nhỏ cạnh tên câu (khách và thành viên thường biết câu nào đọc được ngay).
-export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string; topic: string; subtopic: string; access?: "free" | "pro"; max?: true };
+export type TopicQuestion = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; href: string; topic: string; subtopic: string; access?: "free" | "pro"; max?: true; extended?: true };
 // Một khối = một chủ đề: các bộ câu (chủ đề con) theo thứ tự học trong _index.md. href: trang chủ đề (thẻ bộ trỏ tới href?set=<id>).
 // Trang nhóm "Tất cả" có nhiều khối, mỗi khối có tiêu đề; trang chủ đề chỉ một khối, không tiêu đề.
 export type TopicBlock = { topic: string; href: string; heading?: string; subtopics: { id: string; title: string; description: string }[] };
@@ -36,6 +37,11 @@ type Labels = {
   goNextSet: string;
   practiceTitle: string;
   practiceHint: string;
+  extended: string; // "Mở rộng"
+  extendedExtra: string; // "thêm {count} mở rộng"
+  extendedHint: string;
+  showExtended: string; // "Hiện {sets} bộ mở rộng ({count} câu)"
+  hideExtended: string;
   review: { label: string; href: string };
   mock: { label: string; href: string };
   levels: Record<QuestionLevel, string>;
@@ -53,10 +59,10 @@ type Row = { item: TopicQuestion; number: number; isDone: boolean };
 export function TopicQuestions(props: Props) {
   const [params, setParams] = useUrlParams();
   const filter = readEnum<Filter>(params, "level", FILTERS, "all");
-  return <TopicQuestionsView {...props} setId={params.get("set") ?? undefined} filter={filter} onFilter={(value) => setParams({ level: value }, "push", { level: "all" })} />;
+  return <TopicQuestionsView {...props} setId={params.get("set") ?? undefined} filter={filter} onFilter={(value) => setParams({ level: value }, "push", { level: "all" })} more={params.get("more") === "1"} onMore={(value) => setParams({ more: value ? "1" : "" }, "push")} />;
 }
 
-export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all", onFilter }: Props & { setId?: string; filter?: Filter; onFilter?: (value: Filter) => void }) {
+export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all", onFilter, more = false, onMore }: Props & { setId?: string; filter?: Filter; onFilter?: (value: Filter) => void; more?: boolean; onMore?: (value: boolean) => void }) {
   const store = useProgress();
   const isHydrated = useHydrated();
   const rows: Row[] = items.map((item, index) => ({ item, number: index + 1, isDone: isHydrated && isLearned(store.cards, item.id) }));
@@ -70,6 +76,18 @@ export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all
   const matches = (row: Row) => filter === "all" || (filter === "new" ? !row.isDone : row.item.level === filter);
   const shown = rows.filter(matches);
   const query = filter === "all" ? "" : `&level=${filter}`;
+  // Hai tầng (25/12/2026): mặc định chỉ hiện phần hay hỏi; bộ toàn câu mở rộng nằm sau nút "Hiện … bộ mở rộng" (?more=1).
+  // Trang mà mọi câu đều là mở rộng (Tester, AI) thì hiện hết, không có nút.
+  const hasCore = rows.some((row) => !row.item.extended);
+  const lists = blocks.map((block) => {
+    const inTopic = shown.filter((row) => row.item.topic === block.topic);
+    const sets = block.subtopics.map((sub) => ({ sub, rows: inTopic.filter((row) => row.item.subtopic === sub.id) })).filter((set) => set.rows.length > 0);
+    if (!hasCore) return { block, core: sets.map((set) => ({ ...set, extra: 0 })), extended: [] };
+    const core = sets.map((set) => ({ sub: set.sub, rows: set.rows.filter((row) => !row.item.extended), extra: set.rows.filter((row) => row.item.extended).length })).filter((set) => set.rows.length > 0);
+    return { block, core, extended: sets.filter((set) => set.rows.every((row) => row.item.extended)) };
+  });
+  const extendedSets = lists.flatMap((list) => list.extended);
+  const extendedCount = extendedSets.reduce((sum, set) => sum + set.rows.length, 0);
   return (
     <div className="@container mt-6">
       {onFilter && (
@@ -78,10 +96,9 @@ export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all
         </div>
       )}
       {shown.length === 0 && <p className="text-ui text-muted-foreground">{labels.empty}</p>}
-      {blocks.map((block) => {
-        const inTopic = shown.filter((row) => row.item.topic === block.topic);
-        const sets = block.subtopics.map((sub) => ({ sub, rows: inTopic.filter((row) => row.item.subtopic === sub.id) })).filter((set) => set.rows.length > 0);
-        if (sets.length === 0) return null;
+      {lists.map(({ block, core, extended }) => {
+        const extra = more ? extended : [];
+        if (core.length === 0 && extra.length === 0) return null;
         return (
           <section key={block.topic} aria-label={block.heading} className="mt-10 first-of-type:mt-0">
             {block.heading && (
@@ -92,21 +109,41 @@ export function TopicQuestionsView({ items, blocks, labels, setId, filter = "all
                 </Link>
               </div>
             )}
-            <ol className="divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
-              {sets.map(({ sub, rows: setRows }) => (
-                <SetRow key={sub.id} href={`${block.href}?set=${sub.id}${query}`} order={block.subtopics.indexOf(sub) + 1} sub={sub} rows={setRows} labels={labels} />
-              ))}
-            </ol>
+            {core.length > 0 && (
+              <ol className="divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
+                {core.map(({ sub, rows: setRows, extra: extraCount }, position) => (
+                  <SetRow key={sub.id} href={`${block.href}?set=${sub.id}${query}`} order={position + 1} sub={sub} rows={setRows} extra={extraCount} labels={labels} />
+                ))}
+              </ol>
+            )}
+            {extra.length > 0 && (
+              <>
+                <h3 className={cn("mb-2 text-meta font-medium text-muted-foreground", core.length > 0 && "mt-5")}>{labels.extended}</h3>
+                <ol className="divide-y divide-border overflow-clip rounded-2xl border border-border bg-card">
+                  {extra.map(({ sub, rows: setRows }, position) => (
+                    <SetRow key={sub.id} href={`${block.href}?set=${sub.id}${query}`} order={core.length + position + 1} sub={sub} rows={setRows} extra={0} labels={labels} />
+                  ))}
+                </ol>
+              </>
+            )}
           </section>
         );
       })}
+      {hasCore && extendedSets.length > 0 && onMore && (
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-border pt-5">
+          <p className="min-w-0 flex-1 basis-72 text-desc text-pretty text-muted-foreground">{labels.extendedHint}</p>
+          <Button variant="outline" onClick={() => onMore(!more)} aria-expanded={more}>
+            {more ? labels.hideExtended : labels.showExtended.replace("{sets}", String(extendedSets.length)).replace("{count}", String(extendedCount))}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
 
 // Một bộ câu là một dòng, cả dòng là link. Cột phải (đã học) giữ sẵn bề rộng: trống khi chưa học câu nào, "Đã học 1/3" khi dở,
 // dấu tích + "Đã học hết" khi xong; điện thoại chỉ còn "1/3" hoặc dấu tích (chữ để lại cho trình đọc màn hình).
-function SetRow({ href, order, sub, rows, labels }: { href: string; order: number; sub: TopicBlock["subtopics"][number]; rows: Row[]; labels: Labels }) {
+function SetRow({ href, order, sub, rows, extra, labels }: { href: string; order: number; sub: TopicBlock["subtopics"][number]; rows: Row[]; extra: number; labels: Labels }) {
   const done = rows.filter((row) => row.isDone).length;
   const isComplete = done === rows.length;
   return (
@@ -117,7 +154,7 @@ function SetRow({ href, order, sub, rows, labels }: { href: string; order: numbe
           <span className="block text-item text-pretty text-foreground group-hover:text-primary">{sub.title}</span>
           <span className="mt-1 line-clamp-2 text-desc text-muted-foreground">{sub.description}</span>
         </span>
-        <LevelLine rows={rows} labels={labels} className="col-start-2 row-start-2 mt-1.5 @[56rem]:col-start-3 @[56rem]:row-start-1 @[56rem]:mt-0.5 @[56rem]:pl-4" />
+        <LevelLine rows={rows} extra={extra} labels={labels} className="col-start-2 row-start-2 mt-1.5 @[56rem]:col-start-3 @[56rem]:row-start-1 @[56rem]:mt-0.5 @[56rem]:pl-4" />
         <span className={cn("col-start-3 row-start-1 flex min-h-5 w-10 items-center justify-end gap-1.5 pt-0.5 text-meta tabular-nums sm:w-28 @[56rem]:col-start-4", isComplete ? "font-medium text-success" : "text-muted-foreground")}>
           {isComplete ? (
             <>
@@ -139,11 +176,12 @@ function SetRow({ href, order, sub, rows, labels }: { href: string; order: numbe
 }
 
 // "3 câu hỏi: 2 Junior, 1 Mid".
-function LevelLine({ rows, labels, className }: { rows: Row[]; labels: Labels; className?: string }) {
+function LevelLine({ rows, extra, labels, className }: { rows: Row[]; extra: number; labels: Labels; className?: string }) {
   const parts = LEVELS.map((level) => ({ level, count: rows.filter((row) => row.item.level === level).length })).filter(({ count }) => count > 0);
   return (
     <span className={cn("block text-meta text-muted-foreground tabular-nums", className)}>
       {rows.length} {labels.questions}: {parts.map(({ level, count }) => `${count} ${labels.levels[level]}`).join(", ")}
+      {extra > 0 && `, ${labels.extendedExtra.replace("{count}", String(extra))}`}
     </span>
   );
 }
@@ -282,6 +320,7 @@ function QuestionRow({ row: { item, number, isDone }, labels }: { row: Row; labe
           </span>
           <span className="mt-1 flex flex-wrap gap-x-3 text-meta text-muted-foreground">
             <span>{labels.levels[item.level]}</span>
+            {item.extended && <span>{labels.extended}</span>}
             {item.tags.slice(0, 3).map((tag) => (
               <span key={tag}>#{tag}</span>
             ))}

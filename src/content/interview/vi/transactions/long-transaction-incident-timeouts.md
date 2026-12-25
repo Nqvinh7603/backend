@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 460
 subtopic: spring-transactional
+tier: extended
 tags: [incident, timeout, long-transaction, batch]
 posts: [transaction-gay-hai-va-cach-tim]
 related: [long-transaction-harm-idle-in-transaction, mvcc-read-view-innodb-postgresql, innodb-gap-lock-next-key-lock]

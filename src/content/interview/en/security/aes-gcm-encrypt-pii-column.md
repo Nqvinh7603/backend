@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 150
 subtopic: foundations
+tier: extended
 tags: [encryption, aes-gcm, pii, kms]
 posts: [luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan]
 related: [webhook-replay-protection-secret-rotation, password-storage-bcrypt-argon2]

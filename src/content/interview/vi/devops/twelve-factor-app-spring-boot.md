@@ -5,6 +5,7 @@ level: mid
 access: pro
 order: 940
 subtopic: delivery
+tier: extended
 tags: [twelve-factor, cloud-native, config]
 posts: [twelve-factor-app, kubernetes-cho-backend-dev]
 related: [ci-cd-pipeline-stages-spring-boot, logging-levels-stdout-structured, kubernetes-pod-deployment-service]

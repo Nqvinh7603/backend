@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 340
 subtopic: sessions-tokens
+tier: extended
 tags: [cookie, spa, token-storage]
 posts: [xac-thuc-session-cookie-va-jwt]
 related: [session-vs-jwt-authentication, xss-vs-csrf-and-csp, csrf-protection-when-to-disable]

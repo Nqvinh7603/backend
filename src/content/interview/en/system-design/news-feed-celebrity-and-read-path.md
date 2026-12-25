@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 560
 subtopic: classic-designs
+tier: extended
 tags: [news-feed, fan-out, redis, counters]
 posts: [thiet-ke-news-feed-threads]
 related: [news-feed-fan-out-on-write-vs-read, redis-counters-at-scale]

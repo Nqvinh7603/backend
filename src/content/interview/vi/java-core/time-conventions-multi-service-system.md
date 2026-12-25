@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 840
 subtopic: date-time
+tier: extended
 tags: [datetime, timezone, testing, architecture]
 posts: [datetime-timezone-cho-backend]
 related: [unix-timestamp-instant-vs-localdate, zoneid-vs-offset-dst, future-appointments-timezone-recurring]

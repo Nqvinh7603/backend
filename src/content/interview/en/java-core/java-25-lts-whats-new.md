@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 1010
 subtopic: performance-upgrades
+tier: extended
 tags: [java-25, java-21, lts, jep]
 posts: [nang-java-21-len-25, java-17-21-record-sealed-pattern-matching]
 related: [java-lts-versions-and-distributions, java-8-to-21-upgrade, stream-gatherers-java-24]

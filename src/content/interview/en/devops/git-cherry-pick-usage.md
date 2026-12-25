@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 170
 subtopic: git
+tier: extended
 tags: [git, cherry-pick, hotfix]
 posts: [git, git-branching-merge-rebase]
 related: [git-reset-revert-reflog-undo, git-branching-strategy-trunk-vs-gitflow, git-merge-vs-rebase]

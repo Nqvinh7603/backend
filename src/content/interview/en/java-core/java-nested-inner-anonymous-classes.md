@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 430
 subtopic: classes-enums-records
+tier: extended
 tags: [nested-class, oop]
 posts: [nested-class-va-lambda]
 related: [lambda-this-and-effectively-final, inner-class-lambda-memory-leak, java-immutable-class-design]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 440
 subtopic: spring-data-queries
+tier: extended
 tags: [jpa, specification, spring-data, filtering]
 posts: [phan-trang-va-loc-dong-jpa-specification, gio-hang-va-dat-hang-spring]
 related: [spring-data-pagination-pageable, slow-search-pagination-large-table, jpa-lazyinitializationexception-osiv]

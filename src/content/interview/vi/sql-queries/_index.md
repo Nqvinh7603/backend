@@ -23,6 +23,7 @@ subtopics:
     title: "Connection pool"
     description: "HikariCP, cạn pool, tìm connection leak và chọn kích thước pool."
   - id: oracle
+    tier: extended
     title: "Oracle"
     description: "Chuỗi rỗng là NULL, ROWNUM, VARCHAR2 theo byte, MERGE, DDL tự commit, bind variable, undo với ORA-01555 và foreign key thiếu index."
 ---

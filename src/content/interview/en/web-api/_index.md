@@ -14,6 +14,7 @@ subtopics:
     title: "WebSocket, SSE, gRPC and GraphQL"
     description: "Realtime push, gRPC, and when to leave REST."
   - id: failure-handling
+    tier: extended
     title: "Networking, timeouts and overload"
     description: "TCP, L4/L7 load balancers, timeout budgets, stale connections, 502/503/504 and Tomcat."
 ---

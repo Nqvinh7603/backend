@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 620
 subtopic: design-problems
+tier: extended
 tags: [sorting, external-sort, big-data]
 posts: [thuat-toan-co-ban-phan-2]
 related: [merge-sort-vs-quicksort, heap-priorityqueue-top-k]

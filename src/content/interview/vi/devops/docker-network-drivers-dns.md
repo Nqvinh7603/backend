@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 360
 subtopic: docker
+tier: extended
 tags: [docker, network, dns]
 posts: [docker-cho-spring-boot]
 related: [docker-port-mapping-publish, docker-compose-when-to-use, container-vs-virtual-machine]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 240
 subtopic: communication
+tier: extended
 tags: [spring-cloud, config-server, configuration]
 posts: [spring-cloud-config-discovery-gateway]
 related: [service-discovery-eureka-vs-kubernetes, api-gateway-spring-cloud-gateway]

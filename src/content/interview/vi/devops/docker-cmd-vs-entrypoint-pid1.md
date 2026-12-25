@@ -4,6 +4,7 @@ level: junior
 access: free
 order: 350
 subtopic: docker
+tier: extended
 tags: [docker, dockerfile, entrypoint, graceful-shutdown]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-basics-instructions, dockerfile-spring-boot-best-practices, zero-downtime-rolling-update-graceful-shutdown]

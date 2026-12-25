@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 550
 subtopic: behavioral-patterns
+tier: extended
 tags: [command, behavioral-pattern, executor, queue]
 posts: []
 related: [executorservice-thread-pool-basics, kafka-dual-write-outbox, strategy-pattern-spring]

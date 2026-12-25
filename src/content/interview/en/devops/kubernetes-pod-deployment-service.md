@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 510
 subtopic: kubernetes
+tier: core
 tags: [kubernetes, pod, service]
 posts: [kubernetes-cho-backend-dev]
 related: [kubernetes-readiness-liveness-probes, kubernetes-requests-limits-jvm-hpa, zero-downtime-rolling-update-graceful-shutdown]

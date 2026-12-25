@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 520
 subtopic: authorization
+tier: extended
 tags: [rbac, abac, authorization, spring-security]
 posts: [phan-quyen-rbac-sso-va-oauth2, refresh-token-xoay-vong-va-phan-quyen-spring]
 related: [authentication-vs-authorization-401-403, idor-object-level-authorization, resource-server-jwt-validation-checklist]

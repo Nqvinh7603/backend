@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 440
 subtopic: structural-patterns
+tier: extended
 tags: [design-pattern, structural, composite, tree]
 posts: [design-pattern-qua-refactor]
 related: [composition-over-inheritance, strategy-pattern-spring, recursion-base-case-stack-overflow]

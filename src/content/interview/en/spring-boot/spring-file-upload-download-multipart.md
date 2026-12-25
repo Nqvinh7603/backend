@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 370
 subtopic: web-mvc
+tier: extended
 tags: [file-upload, multipart, security, spring-mvc]
 posts: [thiet-ke-rest-api-nang-cao, thiet-ke-rest-api-spring-boot]
 related: [async-job-202-accepted-rest, spring-responseentity-vs-responsestatus, owasp-top-10-spring-boot]

@@ -8,6 +8,7 @@ subtopics:
     title: "Memory, class loading, GC and JIT"
     description: "Memory areas, class loading, how GC finds garbage, JIT, G1 vs ZGC, object headers and the AOT cache."
   - id: os-under-jvm
+    tier: extended
     title: "The OS under the JVM"
     description: "Virtual memory, file descriptors and I/O models."
   - id: production-troubleshooting

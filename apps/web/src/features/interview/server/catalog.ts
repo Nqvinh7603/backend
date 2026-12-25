@@ -25,12 +25,15 @@ export type LevelCounts = Record<QuestionLevel, number>;
 // Truy cập trong danh sách / trang câu hỏi: "pro" gồm cả pro_only và max (đều cần trả phí; chỉ proxy.ts phân biệt lượt thử).
 // max: câu chỉ có ở Pro Max (21/12/2026): nhãn và bảng mời Max thay cho Pro; proxy.ts mới là nơi quyết định ai đọc được.
 export type Access = "free" | "pro";
-export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access; subtopic: string; max?: true };
-export type Subtopic = { id: string; title: string; description: string };
-export type TopicSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts };
+export type QuestionBrief = { id: string; slug: string; title: string; level: QuestionLevel; tags: string[]; access: Access; subtopic: string; max?: true; extended?: true };
+// extended (25/12/2026): bộ câu hoặc câu "mở rộng" (ít gặp ở vòng Java backend: DevOps sâu, Oracle, MyBatis, AI…). Trang chủ đề mặc định
+// chỉ hiện phần hay hỏi; phần mở rộng bấm mới hiện. Bộ ghi `tier: extended` trong _index.md; câu ghi `tier: extended | core` để đi ngược bộ của nó.
+export type Subtopic = { id: string; title: string; description: string; extended?: true };
+// coreCount: số câu hay hỏi (không tính mở rộng); 0 khi cả chủ đề là mở rộng.
+export type TopicSummary = { id: string; title: string; description: string; questionCount: number; coreCount: number; levels: LevelCounts };
 export type CatalogTopic = TopicSummary & { subtopics: Subtopic[]; questions: QuestionBrief[] };
 type FullQuestion = Omit<QuestionBrief, "access"> & { topic: string; order: number; posts: string[]; related: string[]; markdown: string; quiz: Quiz | null; contributor?: string };
-type FullTopic = Omit<TopicSummary, "questionCount" | "levels"> & { order: number; subtopics: Subtopic[]; questions: FullQuestion[] };
+type FullTopic = Omit<TopicSummary, "questionCount" | "coreCount" | "levels"> & { order: number; subtopics: Subtopic[]; questions: FullQuestion[] };
 
 // Đọc cả thư mục một lần mỗi tiến trình (giống bài viết): giá trị lớn (kèm Markdown) không đi qua "use cache",
 // vì mục cache bị chép vào dữ liệu prerender của từng trang gọi tới. Các hàm cache bên dưới chỉ trả phần nhỏ.
@@ -60,7 +63,7 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
       const questions = await Promise.all(
         files
           .filter((file) => /^[^_].*\.md$/.test(file))
-          .map(async (file): Promise<FullQuestion> => {
+          .map(async (file): Promise<FullQuestion & { tier?: string }> => {
             const slug = file.replace(/\.md$/, "");
             const { data, content } = matter(await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, file), "utf8"));
             return {
@@ -70,6 +73,7 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
               title: plainTitle(data.title ?? slug),
               level: isLevel(data.level) ? data.level : "mid",
               subtopic: typeof data.subtopic === "string" ? data.subtopic : "",
+              tier: typeof data.tier === "string" ? data.tier : undefined,
               order: Number.isFinite(data.order) ? Number(data.order) : 9999,
               tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
               posts: Array.isArray(data.posts) ? data.posts.map(String) : [],
@@ -80,8 +84,10 @@ async function parseLocale(locale: Locale): Promise<FullTopic[]> {
             };
           }),
       );
-      const subtopics: Subtopic[] = (Array.isArray(index.subtopics) ? index.subtopics : []).map((sub: Record<string, unknown>) => ({ id: String(sub.id), title: String(sub.title ?? sub.id), description: String(sub.description ?? "") }));
-      return { id, title: String(index.title ?? id), description: String(index.description ?? ""), order: Number(index.order ?? 999), subtopics, questions: questions.sort(compareQuestions) };
+      const subtopics: Subtopic[] = (Array.isArray(index.subtopics) ? index.subtopics : []).map((sub: Record<string, unknown>) => ({ id: String(sub.id), title: String(sub.title ?? sub.id), description: String(sub.description ?? ""), ...(sub.tier === "extended" ? { extended: true as const } : {}) }));
+      const extendedSets = new Set(subtopics.filter((sub) => sub.extended).map((sub) => sub.id));
+      const tiered = questions.map(({ tier, ...question }) => ({ ...question, ...(tier === "extended" || (tier !== "core" && extendedSets.has(question.subtopic)) ? { extended: true as const } : {}) }));
+      return { id, title: String(index.title ?? id), description: String(index.description ?? ""), order: Number(index.order ?? 999), subtopics, questions: tiered.sort(compareQuestions) };
     }),
   );
   // Thứ tự nhóm (groups.ts) trước, `order` trong _index.md sau: câu sau / chủ đề tiếp theo đi hết nhóm này rồi sang nhóm kế.
@@ -104,7 +110,8 @@ function withAccess(question: FullQuestion, vis: { pro: Set<string>; max: Set<st
   return { ...question, access: vis.pro.has(question.slug) ? "pro" : "free", ...(vis.max.has(question.slug) ? { max: true as const } : {}) };
 }
 
-const brief = ({ id, slug, title, level, tags, access, subtopic, max }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access, subtopic, ...(max ? { max } : {}) });
+const brief = ({ id, slug, title, level, tags, access, subtopic, max, extended }: AccessedQuestion): QuestionBrief => ({ id, slug, title, level, tags, access, subtopic, ...(max ? { max } : {}), ...(extended ? { extended } : {}) });
+const coreOf = <T extends { extended?: true }>(questions: T[]) => questions.filter((question) => !question.extended);
 
 function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
   const counts: LevelCounts = { junior: 0, mid: 0, senior: 0 };
@@ -113,7 +120,7 @@ function countLevels(questions: { level: QuestionLevel }[]): LevelCounts {
 }
 
 function summary(topic: AccessedTopic): TopicSummary {
-  return { id: topic.id, title: topic.title, description: topic.description, questionCount: topic.questions.length, levels: countLevels(topic.questions) };
+  return { id: topic.id, title: topic.title, description: topic.description, questionCount: topic.questions.length, coreCount: coreOf(topic.questions).length, levels: countLevels(topic.questions) };
 }
 
 export function questionHref(locale: Locale, topic: string, question?: string) {
@@ -143,8 +150,8 @@ export async function getTopic(locale: Locale, topicId: string): Promise<Catalog
   return topic && { ...summary(topic), subtopics: topic.subtopics, questions: topic.questions.map(brief) };
 }
 
-export type GroupTopic = { id: string; title: string; questionCount: number; subtopics: Subtopic[] };
-export type GroupSummary = { id: string; title: string; description: string; questionCount: number; levels: LevelCounts; topics: GroupTopic[]; slugs: string[] };
+export type GroupTopic = { id: string; title: string; questionCount: number; coreCount: number; subtopics: Subtopic[] };
+export type GroupSummary = { id: string; title: string; description: string; questionCount: number; coreCount: number; levels: LevelCounts; topics: GroupTopic[]; slugs: string[] };
 export type CatalogGroup = Omit<GroupSummary, "slugs"> & { questions: (QuestionBrief & { topic: string })[] };
 
 function groupsOf(locale: Locale, topics: AccessedTopic[]) {
@@ -158,8 +165,9 @@ function groupsOf(locale: Locale, topics: AccessedTopic[]) {
         title: group.title[locale],
         description: group.description[locale],
         questionCount: questions.length,
+        coreCount: coreOf(questions).length,
         levels: countLevels(questions),
-        topics: members.map((topic) => ({ id: topic.id, title: topic.title, questionCount: topic.questions.length, subtopics: topic.subtopics })),
+        topics: members.map((topic) => ({ id: topic.id, title: topic.title, questionCount: topic.questions.length, coreCount: coreOf(topic.questions).length, subtopics: topic.subtopics })),
         members,
       };
     });
@@ -169,7 +177,7 @@ function groupsOf(locale: Locale, topics: AccessedTopic[]) {
 export async function getGroupSummaries(locale: Locale): Promise<GroupSummary[]> {
   "use cache";
   cacheLife("max");
-  return groupsOf(locale, await visibleTopics(locale)).map(({ members, ...group }) => ({ ...group, slugs: members.flatMap((topic) => topic.questions.map((question) => question.slug)) }));
+  return groupsOf(locale, await visibleTopics(locale)).map(({ members, ...group }) => ({ ...group, slugs: members.flatMap((topic) => (group.coreCount > 0 ? coreOf(topic.questions) : topic.questions).map((question) => question.slug)) }));
 }
 
 // Một nhóm kèm câu của mọi chủ đề con (không đáp án), theo thứ tự chủ đề: trang nhóm và trang chủ đề (nhóm lọc sẵn).
@@ -201,7 +209,9 @@ export async function getStudyTopics(locale: Locale): Promise<StudyTopic[]> {
     id: topic.id,
     title: topic.title,
     subtopics: topic.subtopics.flatMap((sub) => {
-      const questions = topic.questions.filter((question) => question.subtopic === sub.id);
+      // Lộ trình chỉ đi qua phần hay hỏi; chủ đề toàn câu mở rộng (Tester, AI) thì giữ cả.
+      const inSet = topic.questions.filter((question) => question.subtopic === sub.id);
+      const questions = coreOf(topic.questions).length > 0 ? coreOf(inSet) : inSet;
       return questions.length ? [{ ...sub, slugs: questions.map((question) => question.slug), levels: countLevels(questions), posts: topPosts(questions.map((question) => question.posts), 3) }] : [];
     }),
   }));

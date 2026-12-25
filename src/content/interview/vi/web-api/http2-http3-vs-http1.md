@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 150
 subtopic: http-network
+tier: extended
 tags: [http2, http3, performance, protocol]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, web-va-rest-api]
 related: [rest-vs-grpc-vs-graphql, l4-vs-l7-load-balancer, what-happens-when-calling-https-url]

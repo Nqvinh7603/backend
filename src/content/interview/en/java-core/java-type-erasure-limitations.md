@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 630
 subtopic: generics
+tier: extended
 tags: [generics, type-erasure]
 posts: [generics-trong-java]
 related: [generics-wildcards-pecs, java-reflection-uses-and-costs]

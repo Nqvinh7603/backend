@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 650
 subtopic: connection-pool
+tier: extended
 tags: [connection-pool, hikaricp, pgbouncer, capacity]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaustion]

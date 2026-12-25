@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 540
 subtopic: reliable-processing
+tier: extended
 tags: [kafka, transactions, exactly-once]
 posts: [kafka-producer-ben-trong, idempotency-kafka-va-ipn-thanh-toan, kafka-dual-write-exactly-once-va-thu-tu, spring-kafka-spring-amqp-thuc-chien]
 related: [kafka-producer-no-message-loss-config, idempotent-kafka-consumer, messaging-delivery-semantics]

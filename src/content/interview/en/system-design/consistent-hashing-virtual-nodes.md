@@ -4,6 +4,7 @@ level: mid
 access: free
 order: 250
 subtopic: building-blocks
+tier: extended
 tags: [consistent-hashing, partitioning, cache-cluster, scaling]
 posts: [consistent-hashing-chia-du-lieu-khi-scale]
 related: [db-sharding-consistent-hashing-resharding, load-balancer-how-it-works, redis-replication-sentinel-cluster]

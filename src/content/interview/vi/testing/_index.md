@@ -11,6 +11,7 @@ subtopics:
     title: "Test với Spring và database"
     description: "Slice test, Testcontainers, WireMock, test bất đồng bộ, bộ test chạy chậm và contract test."
   - id: performance-tests
+    tier: extended
     title: "Test hiệu năng"
     description: "Load, stress, soak test và tìm điểm nghẽn throughput."
 ---

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 970
 subtopic: delivery
+tier: extended
 tags: [github-actions, supply-chain, ci, security]
 posts: [ci-cd-pipeline-cho-backend]
 related: [github-actions-spring-boot-pipeline, secrets-management-ci-kubernetes, merge-queue-two-green-prs-break-main]

@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 250
 subtopic: kafka-core
+tier: extended
 tags: [kafka, partitions, capacity-planning]
 posts: [cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-message-key-partitioning, kafka-consumer-lag-scaling, kafka-isr-high-watermark-durability]

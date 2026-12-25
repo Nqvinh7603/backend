@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 330
 subtopic: production-troubleshooting
+tier: extended
 tags: [memory-leak, heap-dump, eclipse-mat, troubleshooting]
 posts: [garbage-collector-g1-zgc-va-oom, jvm-vung-nho-va-classloader]
 related: [thread-dump-heap-dump-basics, java-memory-leak-basics, java-outofmemoryerror-types-memory-leak, inner-class-lambda-memory-leak]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 620
 subtopic: people
+tier: extended
 tags: [onboarding, mentoring]
 posts: [mentoring-cho-senior-engineer]
 related: [mentoring-story-star, giving-critical-feedback-engineer]

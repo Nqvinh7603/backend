@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 160
 subtopic: schema-basics
+tier: extended
 tags: [data-modeling, normalization, schema]
 posts: [quy-trinh-data-modeling-va-table-template, thiet-ke-database-dat-ve-may-bay]
 related: [foreign-keys-and-relationship-tables, audit-columns-soft-delete-triggers, json-column-vs-relational-columns]

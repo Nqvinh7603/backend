@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 230
 subtopic: types-operators
+tier: extended
 tags: [operators, basics]
 posts: [toan-tu-va-re-nhanh-java, hello-world-va-ba-loai-loi-java]
 related: [java-type-casting-widening-narrowing, java-integer-overflow, java-race-condition]

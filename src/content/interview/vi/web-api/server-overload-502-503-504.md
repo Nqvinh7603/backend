@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 450
 subtopic: failure-handling
+tier: core
 tags: [performance, tomcat, load-balancer, troubleshooting]
 posts: [mang-may-tinh-cho-backend-tcp-dns-tls]
 related: [timeout-budget-sync-service-calls, l4-vs-l7-load-balancer, stale-tcp-connections-after-db-failover]

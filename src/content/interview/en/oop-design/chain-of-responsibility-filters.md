@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 540
 subtopic: behavioral-patterns
+tier: extended
 tags: [chain-of-responsibility, behavioral-pattern, servlet-filter, spring-security]
 posts: []
 related: [servlet-filter-vs-handlerinterceptor, strategy-pattern-spring]

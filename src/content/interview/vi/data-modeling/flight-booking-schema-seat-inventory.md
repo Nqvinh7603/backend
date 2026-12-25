@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 430
 subtopic: domain-cases
+tier: extended
 tags: [booking, data-modeling, index]
 posts: [thiet-ke-database-dat-ve-may-bay]
 related: [homestay-booking-prevent-double-booking, foreign-keys-and-relationship-tables, timestamp-vs-datetime-timestamptz]

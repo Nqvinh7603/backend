@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 150
 subtopic: acid-isolation
+tier: extended
 tags: [lost-update, write-skew, serializable, retry]
 posts: [transaction-isolation-locking, transaction-ben-trong-mvcc-undo-log]
 related: [isolation-levels-read-anomalies, optimistic-vs-pessimistic-locking, jpa-lock-mode-types-pessimistic-write]

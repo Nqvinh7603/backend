@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 770
 subtopic: lambda-streams
+tier: extended
 tags: [stream, gatherers, java-24, java-25, virtual-thread]
 posts: [nang-java-21-len-25, lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, java-stream-collectors-tomap-reduce, java-25-lts-whats-new]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 160
 subtopic: unit-tests
+tier: extended
 tags: [clock, java-time, unit-test, flaky-test]
 posts: [datetime-timezone-cho-backend, unit-test-junit-5-va-mockito]
 related: [junit5-parameterized-tests, unit-test-aaa-junit5, agent-disables-flaky-tests, java-time-vs-legacy-date]

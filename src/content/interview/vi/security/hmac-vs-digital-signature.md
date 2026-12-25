@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 140
 subtopic: foundations
+tier: extended
 tags: [hmac, digital-signature, tls]
 posts: [ma-hoa-hash-va-chu-ky-so]
 related: [encoding-hashing-encryption-signing, webhook-replay-protection-secret-rotation]

@@ -8,6 +8,7 @@ subtopics:
     title: "Bộ nhớ, class loading, GC và JIT"
     description: "Các vùng nhớ, nạp class, GC tìm rác thế nào, JIT, G1 và ZGC, header object và AOT cache."
   - id: os-under-jvm
+    tier: extended
     title: "Hệ điều hành bên dưới JVM"
     description: "Bộ nhớ ảo, file descriptor và mô hình I/O."
   - id: production-troubleshooting

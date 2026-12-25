@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 140
 subtopic: setup-mapping
+tier: extended
 tags: [enum, database, api, jackson]
 posts: [enum-trong-database-va-api]
 related: [sealed-interface-vs-enum, layered-architecture-entity-dto, factory-method-vs-abstract-factory]

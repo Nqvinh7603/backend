@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 240
 subtopic: persistence-context
+tier: extended
 tags: [equals-hashcode, entity, identity]
 posts: [orm-va-jpa]
 related: [jpa-many-to-many-vs-join-entity, jpa-entity-states-persist-merge]

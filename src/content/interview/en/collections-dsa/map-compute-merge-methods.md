@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 320
 subtopic: hashmap-inside
+tier: extended
 tags: [collections, map, java8]
 posts: [java-collections-list-set-map]
 related: [hashmap-internals, concurrenthashmap-internals]

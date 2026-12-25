@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 440
 subtopic: indexes
+tier: extended
 tags: [index, selectivity, cardinality, composite-index]
 posts: [index-ben-trong-b-tree-clustered-heap]
 related: [composite-index-leftmost-prefix, how-to-choose-indexes, why-index-not-used-sargable-query, postgres-index-not-used-like-collation-partial-stats]

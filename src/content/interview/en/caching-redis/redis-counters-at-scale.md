@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 470
 subtopic: redis-patterns
+tier: extended
 tags: [counter, system-design, write-back]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-write-strategies, redis-latency-hot-key-big-key, redis-use-cases-data-structures]

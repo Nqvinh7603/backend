@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 540
 subtopic: jobs-ops
+tier: extended
 tags: [micrometer, metrics, alerting, observability]
 posts: [spring-boot-actuator-va-giam-sat-production, xoa-du-lieu-cu-an-toan]
 related: [spring-boot-actuator-endpoints-security, kubernetes-readiness-liveness-probes, distributed-scheduled-jobs-quartz-shedlock]

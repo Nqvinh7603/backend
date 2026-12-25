@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 450
 subtopic: scale-reliability
+tier: extended
 tags: [availability, reliability, sre]
 posts: [nguyen-tac-scalability-performance-availability]
 related: [back-of-envelope-qps-and-downtime, overload-protection-traffic-spike, cap-theorem-in-system-design]

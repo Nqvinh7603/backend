@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 430
 subtopic: aop-proxy
+tier: extended
 tags: [spring, events, transaction, kafka]
 posts: [observer-pattern-va-spring-event]
 related: [observer-pattern-pitfalls, ddd-bounded-context-integration]

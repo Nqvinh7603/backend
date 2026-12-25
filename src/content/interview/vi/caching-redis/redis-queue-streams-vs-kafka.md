@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 430
 subtopic: redis-patterns
+tier: extended
 tags: [redis, queue, streams]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, redis-persistence-rdb-aof]

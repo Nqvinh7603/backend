@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 550
 subtopic: classic-designs
+tier: extended
 tags: [classic-design, chat, cassandra, fan-out]
 posts: [thiet-ke-he-thong-chat-discord, pet-project-thuc-hanh]
 related: [chat-websocket-vs-polling, news-feed-fan-out-on-write-vs-read]

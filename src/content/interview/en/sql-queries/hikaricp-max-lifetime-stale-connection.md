@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 640
 subtopic: connection-pool
+tier: extended
 tags: [hikaricp, connection-pool, stale-connection, max-lifetime]
 posts: [connection-pool-hikaricp]
 related: [connection-pool-why-hikaricp, hikaricp-connection-timeout-pool-exhaustion, hikaricp-pool-sizing, stale-tcp-connections-after-db-failover]

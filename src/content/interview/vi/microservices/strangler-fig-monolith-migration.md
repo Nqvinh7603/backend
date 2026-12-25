@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 140
 subtopic: boundaries
+tier: extended
 tags: [microservices, migration, strangler-fig]
 posts: [microservices-ranh-gioi-service]
 related: [monolith-vs-microservices-tradeoffs, microservice-boundaries-database-per-service, kafka-dual-write-outbox]

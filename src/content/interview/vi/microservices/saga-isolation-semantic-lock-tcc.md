@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 430
 subtopic: distributed-transactions
+tier: extended
 tags: [saga, tcc, isolation, concurrency]
 posts: [distributed-transaction-saga-2pc-outbox]
 related: [saga-orchestration-vs-choreography, two-phase-commit-drawbacks, idempotency-key-external-call-timeout]

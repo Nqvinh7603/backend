@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 310
 subtopic: producer
+tier: extended
 tags: [kafka, producer, batching]
 posts: [kafka-producer-ben-trong, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [why-kafka-is-fast, kafka-producer-no-message-loss-config, kafka-message-key-partitioning]

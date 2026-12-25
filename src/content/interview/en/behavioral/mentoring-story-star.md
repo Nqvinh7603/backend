@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 640
 subtopic: people
+tier: extended
 tags: [mentoring, star, growth]
 posts: [mentoring-cho-senior-engineer]
 related: [onboarding-new-developer, giving-critical-feedback-engineer, handling-technical-disagreement]

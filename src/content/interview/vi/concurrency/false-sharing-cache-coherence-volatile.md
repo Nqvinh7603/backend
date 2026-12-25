@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 270
 subtopic: shared-state
+tier: extended
 tags: [cpu-cache, volatile, memory-model, performance]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, java-high-cpu-hang-troubleshooting, volatile-happens-before]
