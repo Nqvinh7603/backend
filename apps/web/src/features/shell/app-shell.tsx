@@ -20,6 +20,7 @@ import { BrandBadge } from "@/features/brand/logo";
 import { CompanionWidget } from "@/features/companion/companion-widget";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
+import { NotificationBell } from "@/features/notifications/notification-bell";
 import { LiveEvents } from "@/features/realtime/live-events";
 import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
@@ -151,6 +152,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />
+            <NotificationBell locale={locale} />
             <UserMenu locale={locale} labels={labels.user} />
           </div>
         </header>

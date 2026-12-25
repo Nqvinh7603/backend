@@ -227,4 +227,10 @@ interface CommentJpaRepository extends Repository<CommentEntity, Long> {
 			""")
 	List<Object[]> bans(Instant beforeAt, Long beforeId, int limit);
 
+	@Query(value = """
+			select distinct author_id from comment
+			where (id = :parentId or parent_id = :parentId) and status = 'VISIBLE'
+			""", nativeQuery = true)
+	List<Long> participants(long parentId);
+
 }

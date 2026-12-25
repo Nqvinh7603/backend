@@ -1,10 +1,14 @@
 package com.vinhnq.api.mail.application;
 
+import com.vinhnq.api.mail.domain.MailDelivered;
+import com.vinhnq.api.mail.domain.MailLink;
+import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.OutboxMail;
 import com.vinhnq.api.mail.domain.RetryPolicy;
 import com.vinhnq.api.mail.domain.BulkQuota;
 import com.vinhnq.api.mail.persistence.MailOutboxRepository;
 import com.vinhnq.api.mail.persistence.MemberMailDayRepository;
+import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.domain.VnDay;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +20,7 @@ import java.util.List;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +54,10 @@ public class OutboxDispatcher {
 
 	private final MailProperties properties;
 
+	private final ApplicationEventPublisher events;
+
+	private final AppProperties app;
+
 	int batchSize() {
 		return properties.batchSize();
 	}
@@ -80,7 +89,10 @@ public class OutboxDispatcher {
 				.filter(mail -> admit(mail, now))
 				.forEach(due::add);
 		}
-		due.forEach(this::deliver);
+		List<MailDelivered.Item> done = due.stream().filter(this::deliver).map(this::delivered).toList();
+		if (!done.isEmpty()) {
+			events.publishEvent(new MailDelivered(done));
+		}
 		return handled;
 	}
 
@@ -111,10 +123,12 @@ public class OutboxDispatcher {
 		return outbox.deleteFinishedBefore(before);
 	}
 
-	private void deliver(OutboxMail mail) {
+	/** @return whether this mail is finished: sent, or given up on */
+	private boolean deliver(OutboxMail mail) {
 		try {
 			transport.send(mail.message());
 			outbox.markSent(mail.id());
+			return true;
 		}
 		catch (Exception e) {
 			int attempts = mail.attempts() + 1;
@@ -123,12 +137,20 @@ public class OutboxDispatcher {
 				log.error("Giving up on mail {} ({}) after {} attempts: {}", mail.id(), mail.message().kind(),
 						attempts, error);
 				outbox.markFailed(mail.id(), error);
+				return true;
 			}
 			else {
 				log.warn("Mail {} ({}) failed, attempt {}: {}", mail.id(), mail.message().kind(), attempts, error);
 				outbox.markRetry(mail.id(), Instant.now().plus(RetryPolicy.delayAfter(attempts)), error);
+				return false;
 			}
 		}
+	}
+
+	private MailDelivered.Item delivered(OutboxMail mail) {
+		MailMessage m = mail.message();
+		return new MailDelivered.Item(mail.id(), m.kind(), m.to(), mail.userId(), m.subject(),
+				MailLink.firstPath(m.text(), app.baseUrl()));
 	}
 
 }

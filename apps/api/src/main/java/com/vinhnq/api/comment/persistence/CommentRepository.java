@@ -104,6 +104,11 @@ public class CommentRepository {
 		return jpa.insert(target.type().name(), target.key(), parentId, authorId, body);
 	}
 
+	/** Everyone with a visible comment in one exchange: the top-level comment and its replies. */
+	public List<Long> participants(long parentId) {
+		return jpa.participants(parentId);
+	}
+
 	public void adjustCount(CommentTarget target, int delta) {
 		jpa.adjustCount(target.type().name(), target.key(), delta);
 	}
