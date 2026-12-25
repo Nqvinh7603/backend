@@ -28,9 +28,10 @@ export const INTERVIEW_GROUPS: readonly InterviewGroup[] = [
   },
   {
     id: "spring",
-    title: { vi: "Spring & API", en: "Spring & APIs" },
-    description: { vi: "HTTP và thiết kế REST API, Spring Boot, JPA và Hibernate, viết test cho code.", en: "HTTP and REST API design, Spring Boot, JPA and Hibernate, testing your code." },
-    topics: ["web-api", "spring-boot", "jpa-hibernate", "testing"],
+    // Bảo mật chuyển về đây 25/12/2026: chủ dự án tìm Spring Security trong nhóm Spring mà không thấy (trước nằm ở DevOps & Bảo mật).
+    title: { vi: "Spring, API & bảo mật", en: "Spring, APIs & security" },
+    description: { vi: "REST API, Spring Boot và AOP, Spring Data JPA, Spring Security với JWT và OAuth2, viết test cho code.", en: "REST APIs, Spring Boot and AOP, Spring Data JPA, Spring Security with JWT and OAuth2, testing your code." },
+    topics: ["web-api", "spring-boot", "jpa-hibernate", "security", "testing"],
   },
   // Nhóm riêng cho tester (chủ dự án 14/12/2026): trước nằm trong Spring & API, tester không tìm thấy phần của mình.
   {
@@ -53,9 +54,10 @@ export const INTERVIEW_GROUPS: readonly InterviewGroup[] = [
   },
   {
     id: "devops-security",
-    title: { vi: "DevOps & Bảo mật", en: "DevOps & security" },
-    description: { vi: "Docker, CI/CD, cloud, quan sát hệ thống và bảo mật ứng dụng.", en: "Docker, CI/CD, cloud, observability and application security." },
-    topics: ["devops", "security"],
+    // id giữ "devops-security" để URL nhóm cũ không gãy.
+    title: { vi: "DevOps & Cloud", en: "DevOps & cloud" },
+    description: { vi: "Git, Docker, CI/CD, rồi tới Kubernetes, AWS và quan sát hệ thống.", en: "Git, Docker, CI/CD, then Kubernetes, AWS and observability." },
+    topics: ["devops"],
   },
   {
     id: "ai-soft-skills",
