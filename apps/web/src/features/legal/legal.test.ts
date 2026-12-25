@@ -81,6 +81,9 @@ describe("legal pages", () => {
       expect(en).toContain(text);
       expect(terms.en).toContain(text);
     }
+    // Mọi thứ đang bán đều có tên trong chính sách.
+    for (const item of ["Pro Max", "combo", "sổ tay", "khoá học"]) expect(vi).toContain(item);
+    for (const item of ["Pro Max", "combo", "notebooks", "courses"]) expect(en).toContain(item);
     // Giá đổi trong admin, nên trang này chỉ trỏ sang bảng giá.
     expect(vi).not.toMatch(/\d{2,3}\.000đ/);
   });

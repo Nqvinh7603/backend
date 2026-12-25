@@ -11,11 +11,11 @@ export const purchaseVi = `
 
 SteelReed (${SITE_HOST}), site ôn phỏng vấn Java backend do đội ngũ SteelReed vận hành tại Việt Nam. Liên hệ: ${MAIL}.
 
-SteelReed chỉ bán quyền dùng nội dung trên site: Pro, Pro Max, combo và sổ tay. Không có hàng giao tận nơi.
+SteelReed chỉ bán quyền dùng nội dung trên site: Pro, Pro Max, combo, sổ tay và khoá học. Không có hàng giao tận nơi.
 
 ## Giá
 
-- Giá từng gói và ưu đãi đang chạy nằm ở [Chính sách gói](/pro/chinh-sach/) và ở trang thanh toán, tính bằng đồng Việt Nam.
+- Giá từng gói và ưu đãi đang chạy nằm ở [Chính sách gói](/pro/chinh-sach/) và ở trang thanh toán, tính bằng đồng Việt Nam. Giá khoá học ghi ở trang của khoá học.
 - Giá đang hiện là toàn bộ số tiền bạn trả cho SteelReed. Phí chuyển khoản, nếu có, do ngân hàng của bạn thu.
 - Đơn giữ nguyên giá lúc tạo trong 24 giờ. Quá 24 giờ chưa trả thì đơn hết hạn, bạn tạo đơn mới.
 
@@ -36,13 +36,14 @@ Bạn trả một lần cho cả kỳ. SteelReed không lưu thẻ và không t�
 
 - Pro và Pro Max chạy đủ thời hạn ghi trên gói, tính từ lúc đơn được xác nhận. Mua thêm khi gói còn hạn thì thời gian cộng nối tiếp.
 - Sổ tay mua một lần, dùng vĩnh viễn trong tài khoản đã mua.
+- Khoá học mua một lần, dùng vĩnh viễn trong tài khoản đã mua, gồm cả chương thêm sau này. Khoá học mở theo Pro Max 3 tháng hoặc 12 tháng thì dừng khi gói đó hết hạn.
 - Dùng trên trình duyệt của điện thoại, máy tính bảng hay máy tính. Bạn đăng nhập được trên nhiều thiết bị của mình, mỗi người một tài khoản.
 - Mỗi ngày tối đa 60 đáp án Pro khác nhau, và tối đa 200 lượt chạy code trong 24 giờ.
 
 ## Ngừng dùng và hoàn tiền
 
 - Hết kỳ, gói tự dừng và tài khoản về thành viên miễn phí. Bạn không phải huỷ gì.
-- Muốn dừng sớm, bạn cứ ngừng dùng, hoặc tự xoá tài khoản ở cuối trang [Tiến độ](/me/#delete-account). Việc xoá có hiệu lực ngay; thời hạn còn lại và sổ tay đã mua bị huỷ, không hoàn tiền.
+- Muốn dừng sớm, bạn cứ ngừng dùng, hoặc tự xoá tài khoản ở cuối trang [Tiến độ](/me/#delete-account). Việc xoá có hiệu lực ngay; thời hạn còn lại, sổ tay và khoá học đã mua bị huỷ, không hoàn tiền.
 - Thanh toán là cuối cùng, site không cam kết hoàn tiền.
 - Chuyển trùng hay chuyển nhầm (sai số tiền, sai nội dung): gửi email kèm mã đơn trong 7 ngày kể từ khi chuyển. Mỗi trường hợp được xem xét riêng.
 - Gói bị thu hồi vì dùng chung tài khoản hay chép hàng loạt thì không hoàn tiền.
@@ -61,11 +62,11 @@ export const purchaseEn = `
 
 SteelReed (${SITE_HOST}), a Java backend interview prep site run by the SteelReed team in Vietnam. Contact: ${MAIL}.
 
-SteelReed only sells access to content on the site: Pro, Pro Max, the combo and notebooks. Nothing is shipped.
+SteelReed only sells access to content on the site: Pro, Pro Max, the combo, notebooks and courses. Nothing is shipped.
 
 ## Prices
 
-- The price of each plan and any running offer are on the [Plan policy](/en/pro/policy/) page and at checkout, in Vietnamese dong.
+- The price of each plan and any running offer are on the [Plan policy](/en/pro/policy/) page and at checkout, in Vietnamese dong. A course's price is on its own page.
 - The price shown is all you pay SteelReed. A transfer fee, if any, is charged by your bank.
 - An order keeps the price it was created with for 24 hours. After 24 hours without payment it expires and you create a new one.
 
@@ -86,13 +87,14 @@ You pay once for the whole period. SteelReed stores no card and never renews on 
 
 - Pro and Pro Max run for the full period named on the plan, from the moment the order is confirmed. Buying more while a plan runs adds the new period after it.
 - Notebooks are bought once and stay in the account that bought them.
+- A course is bought once and stays in the account that bought it, including chapters added later. A course opened by Pro Max for 3 or 12 months stops when that plan ends.
 - Works in the browser of a phone, tablet or computer. You can sign in on several devices of your own; one account per person.
 - Up to 60 different Pro answers a day, and up to 200 code runs in 24 hours.
 
 ## Stopping and refunds
 
 - When the period ends the plan stops by itself and the account becomes a free member. There is nothing to cancel.
-- To stop early, just stop using it, or delete your account at the bottom of the [Progress](/en/me/#delete-account) page. Deletion takes effect at once; the time left and any notebooks are lost, with no refund.
+- To stop early, just stop using it, or delete your account at the bottom of the [Progress](/en/me/#delete-account) page. Deletion takes effect at once; the time left and any notebooks or courses are lost, with no refund.
 - Payments are final; the site does not promise refunds.
 - Paid twice or by mistake (wrong amount or memo)? Email the order code within 7 days of the transfer. Each case is looked at individually.
 - A plan revoked for account sharing or bulk copying is not refunded.

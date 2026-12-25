@@ -68,6 +68,21 @@ test("Given a guest or a member who has not bought, Then chapter 1 is readable a
   }
 });
 
+test("Given someone who finished the free chapter, Then the next chapters, the price and the buy button are right there, but not for a buyer", async ({ page, baseURL, context }) => {
+  await as(page, baseURL!, "member");
+  await page.goto(`${LANDING}1/`);
+  const rest = page.getByRole("region", { name: "Các chương tiếp theo" });
+  await expect(rest.getByRole("listitem")).toHaveCount(2);
+  await rest.getByRole("button", { name: /Mua 99\.000/ }).click();
+  await expect(page).toHaveURL(/\/me\/pro\/\?plan=COURSE_EWALLET/);
+  await context.clearCookies();
+  await page.unrouteAll();
+  await as(page, baseURL!, "buyer");
+  await page.goto(`${LANDING}1/`);
+  await expect(page.getByRole("link", { name: /Chương tiếp theo: 2/ })).toBeVisible();
+  await expect(rest).toHaveCount(0);
+});
+
 for (const role of ["buyer", "max", "staff"] as const)
   test(`Given ${role}, Then a paid chapter opens, private and with its HTML made safe`, async ({ page, baseURL }) => {
     await as(page, baseURL!, role);
@@ -182,6 +197,7 @@ const VIEWS = [
   { name: "landing-buyer", role: "buyer", path: LANDING },
   { name: "landing-max-en", role: "max", path: "/en/courses/ewallet/" },
   { name: "chapter", role: "buyer", path: `${LANDING}2/` },
+  { name: "free-end", role: "member", path: `${LANDING}1/` },
   { name: "locked", role: "member", path: `${LANDING}2/` },
   { name: "checkout", role: "member", path: "/me/pro/?plan=COURSE_EWALLET" },
 ] as const;
