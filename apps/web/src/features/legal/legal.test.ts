@@ -88,6 +88,17 @@ describe("legal pages", () => {
     expect(vi).not.toMatch(/\d{2,3}\.000đ/);
   });
 
+  it("Given the rule against swearing at Otto, Then the terms state the warning, the lock, the loss of plans and how to appeal, and every refund text agrees", () => {
+    const vi = legalDoc("vi", "terms").body;
+    const en = legalDoc("en", "terms").body;
+    for (const text of ["Không chửi thề với Otto", "Lần đầu, bạn nhận cảnh cáo", "tự khoá tài khoản", "mọi gói, sổ tay và khoá học đang có, không hoàn tiền", "để được xem lại"]) expect(vi).toContain(text);
+    for (const text of ["No swearing at Otto", "The first time, you get a warning", "locks the account", "every plan, notebook and course you have, with no refund", "to have it reviewed"]) expect(en).toContain(text);
+    expect(legalDoc("vi", "purchase").body).toContain("chửi thề với Otto sau khi đã được cảnh cáo");
+    expect(legalDoc("en", "purchase").body).toContain("swearing at Otto after a warning");
+    expect(legalDoc("vi", "privacy").body).toContain("Tin nhắn chửi thề");
+    expect(legalDoc("en", "privacy").body).toContain("A message with swearing");
+  });
+
   it("Given an English page, Then its internal links stay under /en", () => {
     for (const kind of ["terms", "privacy", "purchase"] as const) {
       const links = [...legalDoc("en", kind).body.matchAll(/\]\((\/[^)]*)\)/g)].map((match) => match[1]);

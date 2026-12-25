@@ -94,6 +94,8 @@ public class MailSamples {
 					List.of(), composer.text("proApproved.until", locale, "31/12/2026"));
 			case ACCOUNT_DELETED -> composer.notice(MailKinds.ACCOUNT_DELETED, "accountDeleted", locale, to, NAME, "/",
 					List.of());
+			case CONDUCT -> composer.notice(MailKinds.CONDUCT_WARNING, "conductWarning", locale, to, NAME, "/terms/",
+					List.of());
 			case AUTH -> composer.verifyEmail(locale, to, NAME, url(locale, "/verify-email/?token=sample"),
 					Duration.ofHours(24));
 		};

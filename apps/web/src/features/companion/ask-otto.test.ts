@@ -48,6 +48,8 @@ describe("errors and quota", () => {
   it("given API codes, when mapped, then the chat shows the right message", () => {
     expect(errorKey(429, "otto_quota")).toBe("quota");
     expect(errorKey(429, "ai_rate_limited")).toBe("rate");
+    expect(errorKey(403, "otto_warned")).toBe("warned");
+    expect(errorKey(403, "otto_locked")).toBe("locked");
     expect(errorKey(503, "ai_paused")).toBe("paused");
     expect(errorKey(401)).toBe("signIn");
     expect(errorKey(500)).toBe("failed");

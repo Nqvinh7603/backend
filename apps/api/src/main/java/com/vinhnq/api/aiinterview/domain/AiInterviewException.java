@@ -6,7 +6,7 @@ package com.vinhnq.api.aiinterview.domain;
  * {@code pro_required} (follow-up answers or a Pro question on Free), 503 {@code ai_paused} (kill switch, the day's or the month's
  * budget reached) / {@code ai_not_configured} (no API key), 422 {@code ai_refused} (the
  * model declined; nothing charged), 502 {@code ai_failed} (API error or unusable reply; nothing charged), 409
- * {@code ai_answered}.
+ * {@code ai_answered}, 403 {@code otto_warned} / {@code otto_locked} (swearing at Otto: first time, then account disabled).
  */
 public class AiInterviewException extends RuntimeException {
 
@@ -35,6 +35,16 @@ public class AiInterviewException extends RuntimeException {
 	/** "Hỏi Otto": today's chat messages are used (429 {@code otto_quota}). */
 	public static AiInterviewException chatQuota(int limit) {
 		return new AiInterviewException(429, "otto_quota", "Today's " + limit + " questions to Otto are used");
+	}
+
+	/** Swearing at Otto, first time: warned, also by mail. */
+	public static AiInterviewException conductWarning() {
+		return new AiInterviewException(403, "otto_warned", "Swearing at Otto is not allowed; next time the account is locked");
+	}
+
+	/** Swearing at Otto after a warning: the account is now disabled. */
+	public static AiInterviewException conductLocked() {
+		return new AiInterviewException(403, "otto_locked", "This account is locked for swearing at Otto after a warning");
 	}
 
 	public static AiInterviewException followUpNeedsPro() {

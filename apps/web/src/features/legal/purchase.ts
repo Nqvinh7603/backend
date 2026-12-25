@@ -46,7 +46,7 @@ Bạn trả một lần cho cả kỳ. SteelReed không lưu thẻ và không t�
 - Muốn dừng sớm, bạn cứ ngừng dùng, hoặc tự xoá tài khoản ở cuối trang [Tiến độ](/me/#delete-account). Việc xoá có hiệu lực ngay; thời hạn còn lại, sổ tay và khoá học đã mua bị huỷ, không hoàn tiền.
 - Thanh toán là cuối cùng, site không cam kết hoàn tiền.
 - Chuyển trùng hay chuyển nhầm (sai số tiền, sai nội dung): gửi email kèm mã đơn trong 7 ngày kể từ khi chuyển. Mỗi trường hợp được xem xét riêng.
-- Gói bị thu hồi vì dùng chung tài khoản hay chép hàng loạt thì không hoàn tiền.
+- Gói bị thu hồi vì dùng chung tài khoản hay chép hàng loạt, hoặc tài khoản bị khoá vì chửi thề với Otto sau khi đã được cảnh cáo, thì không hoàn tiền.
 
 ## Khiếu nại
 
@@ -97,7 +97,7 @@ You pay once for the whole period. SteelReed stores no card and never renews on 
 - To stop early, just stop using it, or delete your account at the bottom of the [Progress](/en/me/#delete-account) page. Deletion takes effect at once; the time left and any notebooks or courses are lost, with no refund.
 - Payments are final; the site does not promise refunds.
 - Paid twice or by mistake (wrong amount or memo)? Email the order code within 7 days of the transfer. Each case is looked at individually.
-- A plan revoked for account sharing or bulk copying is not refunded.
+- A plan revoked for account sharing or bulk copying, or an account locked for swearing at Otto after a warning, is not refunded.
 
 ## Complaints
 

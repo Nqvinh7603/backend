@@ -63,6 +63,24 @@ public class UserAdminService {
 		}
 	}
 
+	@Transactional(readOnly = true)
+	public AppUser get(long userId) {
+		return users.findById(userId).orElseThrow(() -> new NotFoundException("No user " + userId));
+	}
+
+	/** The site itself disables a member under a published rule ({@code reason} goes to the audit log, without an actor). */
+	@Transactional
+	public void disableForAbuse(long userId, String reason) {
+		AppUser target = get(userId);
+		if (!target.isActive()) {
+			return;
+		}
+		users.updateStatus(userId, UserStatus.DISABLED);
+		audit.record(null, "user.status", target(userId),
+				Map.of("from", target.status(), "to", UserStatus.DISABLED, "reason", reason));
+		sessions.terminateAll(userId);
+	}
+
 	private static String target(long userId) {
 		return "user:" + userId;
 	}

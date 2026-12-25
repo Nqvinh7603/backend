@@ -18,7 +18,7 @@ type ChatSpend = { model: string; calls: number; refusals: number; costUsd: numb
 export type AiSpend = { month: string; costUsd: number; capUsd: number; todayUsd: number; dailyCapUsd: number; calls: number; averageUsd: number; refusals: number; paused: boolean; configured: boolean; model: string; topUsers: TopUser[]; chat?: ChatSpend };
 // GET /api/admin/ai-interview/otto-samples: hỏi đáp gần đây (giữ 30 ngày). userId, name: chỉ có ở câu gửi từ khung chat có ghi là
 // quản trị viên xem được tên (từ 25/12/2026) và khi người xem có users.read; câu cũ hỏi lúc còn hứa ẩn danh nên để trống.
-type OttoSample = { id: number; lang: string; tier: string; question: string; answer?: string | null; sources: string; outcome: string; createdAt: string; userId?: number | null; name?: string | null };
+type OttoSample = { id: number; lang: string; tier: string; question: string; answer?: string | null; sources: string; outcome: string; createdAt: string; userId?: number | null; name?: string | null; remindable?: boolean; remindedAt?: string | null };
 
 const TEXT = {
   vi: {
@@ -47,6 +47,9 @@ const TEXT = {
     anonymous: "Ẩn danh",
     member: (id: number) => `Thành viên #${id}`,
     samplesEmpty: "Chưa có câu hỏi nào.",
+    remind: "Gửi thư nhắc không chửi thề",
+    remindConfirm: "Bấm lần nữa để gửi",
+    reminded: "Đã gửi thư nhắc",
     question: "Câu hỏi",
     answer: "Trả lời",
     outcome: "Kết quả",
@@ -77,6 +80,9 @@ const TEXT = {
     anonymous: "Anonymous",
     member: (id: number) => `Member #${id}`,
     samplesEmpty: "No questions yet.",
+    remind: "Email a reminder not to swear",
+    remindConfirm: "Press again to send",
+    reminded: "Reminder sent",
     question: "Question",
     answer: "Answer",
     outcome: "Outcome",
@@ -142,7 +148,7 @@ export function AiSpendPanel({ locale, actor }: { locale: Locale; actor: Current
             <Stat label={t.today} value={usd(data.chat.todayUsd, 3)} note={`${t.of} ${usd(data.chat.dailyCapUsd, 0)}`} />
             <Stat label={t.calls} value={String(data.chat.calls)} note={`${t.refusals}: ${data.chat.refusals}`} />
           </div>
-          <OttoSamples locale={locale} />
+          <OttoSamples locale={locale} canRemind={can(actor, "users.manage")} />
         </section>
       )}
       <section className="grid min-w-0 gap-3">
@@ -153,7 +159,7 @@ export function AiSpendPanel({ locale, actor }: { locale: Locale; actor: Current
   );
 }
 
-function OttoSamples({ locale }: { locale: Locale }) {
+function OttoSamples({ locale, canRemind }: { locale: Locale; canRemind: boolean }) {
   const t = TEXT[locale];
   const { data } = useResource<OttoSample[]>("/admin/ai-interview/otto-samples?limit=20");
   return (
@@ -181,11 +187,43 @@ function OttoSamples({ locale }: { locale: Locale }) {
                 <span className="font-medium text-foreground">{t.answer}:</span> {sample.answer}
               </p>
             )}
+            {sample.remindable && <Remind sample={sample} locale={locale} canRemind={canRemind} />}
             {sample.sources && <p className="text-meta break-all text-muted-foreground">{sample.sources}</p>}
           </article>
         ))}
       </div>
     </details>
+  );
+}
+
+/** Thư nhắc quy tắc cho người viết câu chửi thề (mỗi câu một lần). Câu ẩn danh vẫn gửi được mà không lộ tên. */
+function Remind({ sample, locale, canRemind }: { sample: OttoSample; locale: Locale; canRemind: boolean }) {
+  const t = TEXT[locale];
+  const [step, setStep] = useState<"idle" | "confirm" | "sending" | "sent">(sample.remindedAt ? "sent" : "idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function press() {
+    if (step === "idle") return setStep("confirm");
+    setStep("sending");
+    setError(null);
+    try {
+      await api<void>(`/admin/ai-interview/otto-samples/${sample.id}/remind`, { method: "POST" });
+      setStep("sent");
+    } catch (cause) {
+      setError(errorMessage(cause));
+      setStep("idle");
+    }
+  }
+
+  if (step === "sent") return <p className="text-meta text-muted-foreground">{t.reminded}</p>;
+  if (!canRemind) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <Button type="button" size="sm" variant="outline" disabled={step === "sending"} onClick={() => void press()}>
+        {step === "idle" ? t.remind : t.remindConfirm}
+      </Button>
+      {error && <span className="text-meta text-destructive">{error}</span>}
+    </div>
   );
 }
 

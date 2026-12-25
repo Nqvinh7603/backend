@@ -58,13 +58,15 @@ public class OttoChatService {
 
 	private final OttoSiteFacts facts;
 
+	private final OttoConduct conduct;
+
 	private final Clock clock;
 
 	private final TransactionTemplate tx;
 
 	OttoChatService(AiUsageRepository usage, OttoMessageRepository messages, ContentReferences references,
 			EntitlementService entitlements, OttoChatModel model, AiProperties ai, OttoProperties props,
-			OttoSiteFacts facts, Clock clock, PlatformTransactionManager transactions) {
+			OttoSiteFacts facts, OttoConduct conduct, Clock clock, PlatformTransactionManager transactions) {
 		this.usage = usage;
 		this.messages = messages;
 		this.references = references;
@@ -73,6 +75,7 @@ public class OttoChatService {
 		this.ai = ai;
 		this.props = props;
 		this.facts = facts;
+		this.conduct = conduct;
 		this.clock = clock;
 		this.tx = new TransactionTemplate(transactions);
 	}
@@ -119,6 +122,7 @@ public class OttoChatService {
 		if (question.length() > props.maxQuestionChars()) {
 			throw new InvalidInputException("A question is at most " + props.maxQuestionChars() + " characters");
 		}
+		conduct.check(userId, question);
 		List<OttoPrompt.Turn> turns = OttoPrompt.history(history, props.historyTurns(), props.maxQuestionChars() * 3);
 		AiReader reader = reader(userId);
 		AiTier tier = reader.tier();

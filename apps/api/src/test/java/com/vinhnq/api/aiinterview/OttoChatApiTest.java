@@ -96,6 +96,89 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAMemberWithAPlan_whenSwearingTwice_thenWarnedByMailThenLockedAndSignedOutButThePlanIsKept() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+		jdbc.update("insert into entitlement (user_id, source, note) values (?, 'MANUAL', 'test')", member.id());
+
+		mvc.perform(ask(member, "địt mẹ bot " + keyword)).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("otto_warned"));
+		assertThat(mails(member)).containsExactly("conduct_warning");
+		// A double click or a second tab right after the warning is warned again, not counted.
+		mvc.perform(ask(member, "địt mẹ bot " + keyword)).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("otto_warned"));
+		assertThat(accountStatus(member)).isEqualTo("ACTIVE");
+		assertThat(mails(member)).containsExactly("conduct_warning");
+		// A normal question still works after the warning, and used no quota before.
+		assertThat(stream(member, "Giải thích " + keyword)).contains("\"outcome\":\"OK\"", "\"used\":1");
+		clearInvocations(model);
+
+		jdbc.update("update otto_strike set created_at = created_at - interval '2 minutes' where user_id = ?", member.id());
+		mvc.perform(ask(member, "vcl " + keyword)).andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("otto_locked"));
+
+		assertThat(accountStatus(member)).isEqualTo("DISABLED");
+		assertThat(mails(member)).containsExactly("conduct_warning", "conduct_locked");
+		assertThat(jdbc.queryForObject("select count(*) from audit_log where target = ? and detail->>'reason' = 'otto_swearing'",
+				Integer.class, "user:" + member.id()))
+			.isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from entitlement where user_id = ?", Integer.class, member.id()))
+			.isEqualTo(1);
+		mvc.perform(get("/api/otto/status").with(signedInAs(member))).andExpect(status().isUnauthorized());
+		verify(model, never()).stream(any(), any());
+	}
+
+	@Test
+	void givenASwearingMessageFromBeforeTheRule_whenAnAdminReminds_thenItsAuthorGetsOneMailAndNoStrikeAndStaysUnnamed()
+			throws Exception {
+		AppUser member = existingUser();
+		AppUser owner = existingUser(SystemRole.OWNER);
+		long swears = oldMessage(member, "đụ mẹ mày");
+		long fine = oldMessage(member, "Kafka là gì");
+
+		mvc.perform(post("/api/admin/ai-interview/otto-samples/" + swears + "/remind").with(signedInAs(member)).with(xsrf()))
+			.andExpect(status().isForbidden());
+		mvc.perform(post("/api/admin/ai-interview/otto-samples/" + fine + "/remind").with(signedInAs(owner)).with(xsrf()))
+			.andExpect(status().isBadRequest());
+		for (int i = 0; i < 2; i++) {
+			mvc.perform(post("/api/admin/ai-interview/otto-samples/" + swears + "/remind").with(signedInAs(owner)).with(xsrf()))
+				.andExpect(status().isNoContent());
+		}
+
+		assertThat(mails(member)).containsExactly("conduct_reminder");
+		assertThat(accountStatus(member)).isEqualTo("ACTIVE");
+		assertThat(jdbc.queryForObject("select count(*) from otto_strike where user_id = ?", Integer.class, member.id()))
+			.isZero();
+		mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(owner)))
+			.andExpect(jsonPath("$[?(@.id == " + swears + ")].remindable").value(true))
+			.andExpect(jsonPath("$[?(@.id == " + swears + ")].remindedAt").isNotEmpty())
+			.andExpect(jsonPath("$[?(@.id == " + swears + ")].userId").value(org.hamcrest.Matchers.contains((Object) null)));
+	}
+
+	private long oldMessage(AppUser author, String question) {
+		return jdbc.queryForObject("insert into otto_message (user_id, lang, tier, question, sources, outcome, created_at, named)"
+				+ " values (?, 'vi', 'FREE', ?, '', 'OK', now(), false) returning id", Long.class, author.id(), question);
+	}
+
+	@Test
+	void givenStaff_whenSwearing_thenNothingIsCounted() throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+
+		stream(owner, "vcl " + keyword);
+
+		assertThat(accountStatus(owner)).isEqualTo("ACTIVE");
+		assertThat(mails(owner)).isEmpty();
+	}
+
+	private java.util.List<String> mails(AppUser user) {
+		return jdbc.queryForList("select kind from mail_outbox where recipient = ? and kind like 'conduct%' order by id", String.class, user.email());
+	}
+
+	private String accountStatus(AppUser user) {
+		return jdbc.queryForObject("select status from app_user where id = ?", String.class, user.id());
+	}
+
+	@Test
 	void givenAFreeMember_whenAsking_thenOnlyFreeTextReachesTheModelAndPaidSourcesAreLockedLinks() throws Exception {
 		setFlag("ask_otto", "MEMBER");
 		AppUser member = existingUser();
