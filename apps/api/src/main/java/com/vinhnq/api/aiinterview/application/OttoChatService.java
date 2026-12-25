@@ -83,10 +83,11 @@ public class OttoChatService {
 	/**
 	 * A checked question, ready to stream. {@code shown}: the sources the chat lists under the answer (at most
 	 * {@link #MAX_SHOWN}, each scoring at least {@link #MIN_SHOWN_SCORE}; none for a question about SteelReed itself,
-	 * where matching interview questions are noise). The model still gets every source in {@code request}.
+	 * where matching interview questions are noise). The model still gets every source in {@code request}. {@code named}:
+	 * the chat told the member that SteelReed can see who asked.
 	 */
 	public record Prepared(long userId, AiTier tier, OttoPrompt.Request request, List<OttoPrompt.Source> shown,
-			Instant askedAt, Instant heldUntil) {
+			Instant askedAt, Instant heldUntil, boolean named) {
 	}
 
 	/** At most this many sources are listed under an answer. */
@@ -108,7 +109,8 @@ public class OttoChatService {
 				props.messagesPerDay(tier), props.maxQuestionChars()));
 	}
 
-	public Prepared prepare(long userId, String lang, String text, List<OttoPrompt.Turn> history) {
+	public Prepared prepare(long userId, String lang, String text, List<OttoPrompt.Turn> history,
+			boolean named) {
 		String language = "en".equals(lang) ? "en" : "vi";
 		String question = text == null ? "" : text.strip();
 		if (question.length() < 2) {
@@ -146,7 +148,7 @@ public class OttoChatService {
 			List<OttoPrompt.Source> sources = found.stream().map(Scored::source).toList();
 			return new Prepared(userId, tier,
 					new OttoPrompt.Request(language, turns, sources, question, facts.text(language)), shown(question, found),
-					now, heldUntil);
+					now, heldUntil, named);
 		}
 		catch (RuntimeException e) {
 			release(userId, heldUntil, now);
@@ -195,7 +197,7 @@ public class OttoChatService {
 					: "SteelReed chưa có bài về chủ đề này. Bạn thử hỏi về Java, Spring, cơ sở dữ liệu hay thiết kế hệ thống nhé.";
 			onText.accept(reply);
 			tx.executeWithoutResult(t -> messages.save(p.userId(), request.lang(), p.tier().name(), request.question(),
-					reply, "", "NO_SOURCE", clock.instant()));
+					reply, "", "NO_SOURCE", clock.instant(), p.named()));
 			return new Result(ModelReply.Outcome.OK, true, used(p.userId()), limit);
 		}
 		AtomicBoolean shown = new AtomicBoolean();
@@ -213,7 +215,7 @@ public class OttoChatService {
 					reply.outcome().name(), reply.usage(), cost, reply.refusalCategory(), today(), clock.instant(),
 					AiUsageRepository.CallRef.chat(p.tier().name()));
 			messages.save(p.userId(), request.lang(), p.tier().name(), request.question(), reply.json(), sourceList,
-					reply.outcome().name(), clock.instant());
+					reply.outcome().name(), clock.instant(), p.named());
 		});
 		if (reply.outcome() == ModelReply.Outcome.REFUSED) {
 			log.info("Otto reply refused (category {})", reply.refusalCategory());

@@ -65,10 +65,11 @@ class OttoChatController {
 	@PostMapping("/api/otto/ask")
 	SseEmitter ask(Authentication authentication, @RequestBody AskBody body, HttpServletResponse response) {
 		long userId = allowed(authentication);
-		AskBody b = body == null ? new AskBody(null, null, null) : body;
+		AskBody b = body == null ? new AskBody(null, null, null, null) : body;
 		List<OttoPrompt.Turn> history = b.history() == null ? List.of()
 				: b.history().stream().filter(t -> t != null).map(t -> new OttoPrompt.Turn(t.role(), t.text())).toList();
-		OttoChatService.Prepared prepared = service.prepare(userId, b.lang(), b.question(), history);
+		OttoChatService.Prepared prepared = service.prepare(userId, b.lang(), b.question(), history,
+				Boolean.TRUE.equals(b.named()));
 
 		response.setHeader("Cache-Control", "no-cache, no-transform");
 		response.setHeader("X-Accel-Buffering", "no");
@@ -115,7 +116,8 @@ class OttoChatController {
 	record TurnBody(String role, String text) {
 	}
 
-	record AskBody(String lang, String question, List<TurnBody> history) {
+	/** {@code named}: this version of the chat says that SteelReed sees the question with the member's name. */
+	record AskBody(String lang, String question, List<TurnBody> history, Boolean named) {
 	}
 
 	record StatusBody(boolean configured, boolean paused, String tier, int used, int limit, int maxChars) {

@@ -327,7 +327,7 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenChatCalls_whenAdminsLook_thenSpendShowsChatAndSamplesHaveNoAccountDetail() throws Exception {
+	void givenChatCalls_whenAdminsLook_thenSpendShowsChatAndUnnamedSamplesHaveNoAccountDetail() throws Exception {
 		setFlag("ask_otto", "MEMBER");
 		AppUser member = existingUser();
 		AppUser owner = existingUser(SystemRole.OWNER);
@@ -344,12 +344,32 @@ class OttoChatApiTest extends IntegrationTestSupport {
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		assertThat(samples).doesNotContain(member.email(), "userId", "\"" + member.id() + "\"");
+		assertThat(samples).doesNotContain(member.email(), "\"userId\":" + member.id());
 		mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(member))).andExpect(status().isForbidden());
 
 		jdbc.update("update otto_message set created_at = now() - interval '31 days'");
 		assertThat(purge.run()).isGreaterThanOrEqualTo(1);
 		assertThat(jdbc.queryForObject("select count(*) from otto_message", Integer.class)).isZero();
+	}
+
+	@Test
+	void givenAChatThatSaysAdminsSeeTheName_whenAdminsLook_thenTheSampleCarriesTheMember() throws Exception {
+		setFlag("ask_otto", "MEMBER");
+		AppUser member = existingUser();
+		AppUser owner = existingUser(SystemRole.OWNER);
+		MvcResult result = mvc
+			.perform(post("/api/otto/ask").with(signedInAs(member))
+				.with(xsrf())
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"lang\":\"vi\",\"question\":\"Giải thích " + keyword + "\",\"named\":true}"))
+			.andExpect(status().isOk())
+			.andReturn();
+		result.getAsyncResult(5_000);
+
+		mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(owner)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[0].userId").value(member.id()))
+			.andExpect(jsonPath("$[0].name").value(member.name()));
 	}
 
 	@Test

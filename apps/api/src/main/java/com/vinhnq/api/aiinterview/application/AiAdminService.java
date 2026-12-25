@@ -63,11 +63,12 @@ public class AiAdminService {
 						chat.refusals(), chat.cost(), usage.chatDayCost(today), otto.dailyBudgetUsd()));
 	}
 
-	/** Recent "Hỏi Otto" exchanges for quality review, without any account detail (analytics.read). */
+	/** Recent "Hỏi Otto" exchanges (analytics.read); who asked, on named questions, also needs users.read. */
 	@Transactional(readOnly = true)
 	public List<OttoSample> ottoSamples(Actor actor, long before, int limit) {
 		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
-		return messages.samples(Math.max(0, before), Math.clamp(limit, 1, 100));
+		return messages.samples(Math.max(0, before), Math.clamp(limit, 1, 100),
+				actor.has(Permission.USERS_READ));
 	}
 
 	/** AI interview sessions newest first with their member, filtered, with the filtered total (analytics.read). */
