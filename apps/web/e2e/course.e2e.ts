@@ -147,6 +147,17 @@ test("Given a lifetime Pro member, When they open the course link, Then they can
   expect(calls.filter((call) => call.path === "/api/pro/orders")).toHaveLength(1);
 });
 
+test("Given a member who came to buy the course, Then the QR block comes before the other plans", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "member", { order: null, owned: false });
+  await page.goto("/me/pro/?plan=COURSE_EWALLET");
+  await expect(page.getByRole("heading", { level: 1, name: "Thanh toán khoá học" })).toBeVisible();
+  const pay = await page.getByRole("heading", { name: "Quét mã và chuyển khoản" }).boundingBox();
+  const others = await page.getByRole("heading", { name: "Hoặc chọn gói khác" }).boundingBox();
+  expect(pay!.y).toBeLessThan(others!.y);
+  await page.goto("/me/pro/");
+  await expect(page.getByRole("heading", { level: 1, name: "Mở khoá Pro" })).toBeVisible();
+});
+
 test("Given the course was bought in another tab, When they press buy, Then they are told, not charged", async ({ page, baseURL }) => {
   await as(page, baseURL!, "member", { order: null, owned: true });
   await page.goto(LANDING);
