@@ -67,11 +67,12 @@ export const commentStrings = {
   },
 } satisfies Record<Locale, unknown>;
 
-// Đường dẫn trang chứa bình luận, để người duyệt mở xem ngữ cảnh. Câu hỏi: id "kb-<slug>" không mang chủ đề, nên mở phần tìm.
+// Đường dẫn trang chứa bình luận, để người duyệt mở xem ngữ cảnh. Câu hỏi: id "kb-<slug>" không mang chủ đề,
+// nên đi qua /interview/kb/<slug>/, proxy chuyển (301) sang chủ đề hiện tại của câu; trình duyệt giữ nguyên #comment-<id>.
 export function targetHref(locale: Locale, target: string, id: number) {
   const [kind, key] = target.split(/:(.*)/);
   const base = locale === "vi" ? "" : "/en";
-  return kind === "post" ? `${base}/posts/${key}/#comment-${id}` : `${base}/interview/?q=${encodeURIComponent(key.replace(/^kb-/, ""))}`;
+  return kind === "post" ? `${base}/posts/${key}/#comment-${id}` : `${base}/interview/kb/${key.replace(/^kb-/, "")}/#comment-${id}`;
 }
 
 // Người bị chặn bình luận (mở từ bảng Nội dung trong ngăn bên phải): bỏ chặn từng người.
