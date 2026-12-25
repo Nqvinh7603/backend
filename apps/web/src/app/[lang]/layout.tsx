@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BANNER_HEAD_SCRIPT } from "@/features/banner/banner";
 import { SiteBannerSlot } from "@/features/banner/site-banner-slot";
+import { getSiteOwner } from "@/features/site-owner/server";
 import { LandingBeacon } from "@/features/acquisition/landing-beacon-client";
 import { OnboardingGate } from "@/features/activation/onboarding-gate";
 import { CodeCopy } from "@/features/posts/components/code-copy";
@@ -62,7 +63,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   if (!isLocale(lang)) notFound();
   const strings = getStrings(lang);
   // Bảng mời Pro ghi số câu Pro thật sự mở (không gồm câu chỉ có ở Pro Max).
-  const [questionTotal, menu] = await Promise.all([proQuestionTotal(lang), getSiteMenu()]);
+  const [questionTotal, menu, owner] = await Promise.all([proQuestionTotal(lang), getSiteMenu(), getSiteOwner()]);
   const labels: ShellLabels = {
     siteTitle: strings.siteTitle,
     nav: { ...strings.nav, searchHint: strings.web.searchHint },
@@ -81,7 +82,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           <Suspense fallback={null}>
             <NavProgress />
           </Suspense>
-          <AppShell locale={lang} labels={labels} searchUrls={[localePath(lang, "/search/pages/"), localePath(lang, "/search/questions/")]} questionTotal={questionTotal} menu={menu}
+          <AppShell locale={lang} labels={labels} searchUrls={[localePath(lang, "/search/pages/"), localePath(lang, "/search/questions/")]} questionTotal={questionTotal} menu={menu} owner={owner}
             // Không bọc Suspense: React gửi mọi khối Suspense trên 500 byte ở cuối HTML của trang lớn, nên banner hiện sau lần vẽ đầu và
             // đẩy cả trang xuống 71px (24/12/2026: CLS 0,087 ở / và /pro/). getSiteBanners() là "use cache" nên trang vẫn tĩnh.
             banner={<SiteBannerSlot locale={lang} />}

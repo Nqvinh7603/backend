@@ -51,7 +51,7 @@ class SecurityConfig {
 			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET, "/api/bug-reports" };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions", "/api/comments",
-			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/notebooks/catalog", "/api/banner", "/api/banners", "/api/challenge/today", "/api/challenge/ranking",
+			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/notebooks/catalog", "/api/banner", "/api/banners", "/api/site-owner", "/api/challenge/today", "/api/challenge/ranking",
 			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", "/api/shares/*", "/api/level-test/enabled", "/api/features/launched", "/api/menu", "/api/duels/*", "/api/duels/*/result",
 			// Courses: 404 while hidden; paid chapters and zips are refused inside (CourseService).
 			"/api/courses/*", "/api/courses/*/chapters/*", "/api/courses/*/chapters/*/files/*", AuthPaths.TURNSTILE, AuthPaths.PROVIDERS };

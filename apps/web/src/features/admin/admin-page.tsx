@@ -41,6 +41,7 @@ import { LevelTestBoardPanel, LevelTestPrizesPanel } from "./level-test-panel";
 import { RolesPanel } from "./roles-panel";
 import { areaOf, canOpen, isSubPage, pageHref, visibleTabs, type AdminPageKey } from "./sections";
 import { SettingsPanel } from "./settings-panel";
+import { SiteOwnerPanel } from "./site-owner-panel";
 import { SourcesPanel } from "./sources-panel";
 import { useResource } from "./use-resource";
 import { VouchersSection } from "./vouchers-panel";
@@ -179,7 +180,12 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
     case "audit":
       return <AuditPanel locale={locale} />;
     case "system":
-      return <SettingsPanel locale={locale} />;
+      return (
+        <div className="space-y-6">
+          <SettingsPanel locale={locale} />
+          <SiteOwnerPanel locale={locale} />
+        </div>
+      );
   }
 }
 

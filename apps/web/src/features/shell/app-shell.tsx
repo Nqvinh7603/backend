@@ -31,6 +31,7 @@ import { MenuProvider, useMenu } from "./menu-provider";
 import { activeKey, canSee, groupsFromMenu, navGroups, stripLocale, type MenuApiItem, type MenuLabels, type NavGroup, type NavItem } from "./nav";
 import { SeasonGreeting } from "@/features/season/season-greeting";
 import { SearchCommand } from "./search-command";
+import type { SiteOwner } from "@/features/site-owner/site-owner";
 import { SiteFooter } from "./site-footer";
 import { ThemeToggle } from "./theme-toggle";
 import { UserMenu, type UserMenuLabels } from "./user-menu";
@@ -39,7 +40,7 @@ export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLa
 
 // banner: dải thông báo do quản trị đặt (server đọc bản cache), đứng trên cùng vùng nội dung, không dính.
 // searchUrls: JSON tĩnh của bảng tìm, tải khi mở bảng lần đầu.
-type Props = { locale: Locale; labels: ShellLabels; searchUrls: string[]; questionTotal?: number; menu?: MenuApiItem[] | null; banner?: ReactNode; children: ReactNode };
+type Props = { locale: Locale; labels: ShellLabels; searchUrls: string[]; questionTotal?: number; menu?: MenuApiItem[] | null; owner?: SiteOwner | null; banner?: ReactNode; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
 
@@ -70,7 +71,7 @@ export function AppShell(props: Props) {
   );
 }
 
-function Shell({ locale, labels, searchUrls, banner, children }: Props) {
+function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
   // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Phỏng vấn.
   useProgressSync();
   const pathname = stripLocale(usePathname());
@@ -159,7 +160,7 @@ function Shell({ locale, labels, searchUrls, banner, children }: Props) {
         <main id="main" className="flex-1">
           {children}
         </main>
-        <SiteFooter locale={locale} menu={labels.menu} pathname={pathname} />
+        <SiteFooter locale={locale} owner={owner} menu={labels.menu} pathname={pathname} />
       </div>
 
       <OnboardingCelebration locale={locale} />

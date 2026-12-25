@@ -232,6 +232,11 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ banners }));
     return;
   }
+  if (url.pathname === "/api/site-owner" && process.env.MOCK_SITE_OWNER === "1") {
+    const owner = { name: "Nguyễn Văn Mẫu", address: "Số 1 đường Mẫu, phường Mẫu, thành phố Cần Thơ", taxCode: "000000000000", phone: "0900 000 000" };
+    response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(owner));
+    return;
+  }
   if (url.pathname === "/api/menu") {
     response.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ items: GUEST_MENU }));
     return;
