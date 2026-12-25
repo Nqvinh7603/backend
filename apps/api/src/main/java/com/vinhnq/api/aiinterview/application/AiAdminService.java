@@ -4,8 +4,10 @@ import com.vinhnq.api.aiinterview.domain.AiAdminView;
 import com.vinhnq.api.aiinterview.domain.AiSpend;
 import com.vinhnq.api.aiinterview.persistence.AiAdminRepository;
 import com.vinhnq.api.aiinterview.persistence.AiUsageRepository;
+import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.aiinterview.domain.OttoSample;
+import com.vinhnq.api.aiinterview.domain.Profanity;
 import com.vinhnq.api.aiinterview.persistence.OttoMessageRepository;
 import java.util.List;
 import com.vinhnq.api.audit.application.AuditService;
@@ -40,6 +42,8 @@ public class AiAdminService {
 
 	private final OttoMessageRepository messages;
 
+	private final OttoConduct conduct;
+
 	private final AuditService audit;
 
 	private final AiAdminRepository adminReads;
@@ -69,6 +73,23 @@ public class AiAdminService {
 		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
 		return messages.samples(Math.max(0, before), Math.clamp(limit, 1, 100),
 				actor.has(Permission.USERS_READ));
+	}
+
+	/**
+	 * Mails the rule against swearing to whoever wrote this message (users.manage, audited), once per message. The admin
+	 * is not told who it is: older questions were asked under a promise of anonymity.
+	 */
+	@Transactional
+	public void remindOttoAuthor(Actor actor, long messageId) {
+		RbacPolicy.require(actor, Permission.USERS_MANAGE);
+		String question = messages.question(messageId).orElseThrow(() -> new NotFoundException("No such message"));
+		if (!Profanity.in(question)) {
+			throw new InvalidInputException("This message does not swear");
+		}
+		messages.markReminded(messageId, clock.instant()).ifPresent(userId -> {
+			conduct.remind(userId);
+			audit.record(actor.userId(), "otto.remind", "otto_message:" + messageId, Map.of());
+		});
 	}
 
 	/** AI interview sessions newest first with their member, filtered, with the filtered total (analytics.read). */

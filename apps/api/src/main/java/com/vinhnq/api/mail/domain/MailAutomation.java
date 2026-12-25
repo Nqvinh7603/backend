@@ -46,6 +46,10 @@ public enum MailAutomation {
 
 	ACCOUNT_DELETED("account_deleted", Mode.REQUIRED, true, List.of(MailKinds.ACCOUNT_DELETED)),
 
+	/** Swearing at Otto: the warning, then the notice that the account is locked. */
+	CONDUCT("conduct", Mode.REQUIRED, true, 
+			List.of(MailKinds.CONDUCT_REMINDER, MailKinds.CONDUCT_WARNING, MailKinds.CONDUCT_LOCKED)),
+
 	AUTH("auth", Mode.REQUIRED, true, List.of(MailKinds.VERIFY_EMAIL, MailKinds.RESET_PASSWORD, MailKinds.INVITE));
 
 	public enum Mode {

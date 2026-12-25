@@ -124,7 +124,7 @@ Khi bạn đăng ký nói chuyện về [Mentor 1:1](/mentor/), site lưu nhữn
 - **Amazon SES** và **Resend** gửi email của site (mục Email ở trên).
 - **SePay** báo cho site khi có tiền chuyển vào tài khoản nhận thanh toán (mục [Pro](#pro) ở trên).
 - **Anthropic** (Claude): khi bạn dùng Phỏng vấn với AI chấm, câu hỏi, đáp án của SteelReed và câu trả lời bạn gõ được gửi tới API của Anthropic để chấm. Site không gửi tên, email hay mã tài khoản của bạn. Câu trả lời và kết quả chấm được lưu trong lịch sử của bạn; bạn tự xoá được từng lượt ở trang Phỏng vấn với AI chấm (xoá tài khoản cũng xoá hết).
-- **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày rồi tự xoá (xoá tài khoản cũng xoá ngay). Quản trị viên xem được chúng để cải thiện chất lượng và xử lý lạm dụng, kèm tên tài khoản nếu câu hỏi được gửi từ khung chat có ghi điều này (từ 25/12/2026); câu hỏi trước đó chỉ hiện ẩn danh.
+- **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày rồi tự xoá (xoá tài khoản cũng xoá ngay). Quản trị viên xem được chúng để cải thiện chất lượng và xử lý lạm dụng, kèm tên tài khoản nếu câu hỏi được gửi từ khung chat có ghi điều này (từ 25/12/2026); câu hỏi trước đó chỉ hiện ẩn danh. Tin nhắn chửi thề khiến bạn bị cảnh cáo hay khoá tài khoản được lưu cùng tài khoản để làm căn cứ (xem [Điều khoản](/terms/)).
 
 ## Lưu bao lâu
 
@@ -267,7 +267,7 @@ When you ask for a [Mentor 1:1](/en/mentor/) talk, the site stores what you fill
 - **Amazon SES** and **Resend** send the site's email (see Email above).
 - **SePay** tells the site when money arrives in the payment account (see [Pro](#pro) above).
 - **Anthropic** (Claude): when you use the AI-graded mock interview, the question, SteelReed's answer and the answer you type are sent to Anthropic's API for grading. The site sends no name, email or account ID. Your answers and their grading are kept in your history; you can delete each interview on the AI-graded mock interview page (deleting your account removes them all).
-- **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days, then deleted automatically (deleting your account deletes them at once). Admins can read them to improve quality and handle abuse, with your account name if the question was sent from a chat that says so (from 25 December 2026); earlier questions are shown anonymously.
+- **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days, then deleted automatically (deleting your account deletes them at once). Admins can read them to improve quality and handle abuse, with your account name if the question was sent from a chat that says so (from 25 December 2026); earlier questions are shown anonymously. A message with swearing that gets you a warning or a locked account is kept with the account as the record of why (see the [Terms](/en/terms/)).
 
 ## How long data is kept
 
@@ -314,7 +314,7 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 - Phần đọc mở cho mọi người; lộ trình, phỏng vấn, mô phỏng và bài tập cần đăng nhập (miễn phí). Một số phần cần Pro, Pro Max hoặc sổ tay mua riêng (xem dưới).
 - Mỗi người một tài khoản, dùng email thật của bạn. Giữ mật khẩu cho riêng mình.
 - Có lúc site chỉ nhận người được mời.
-- Người vận hành có thể khoá tài khoản dùng site sai mục đích (xem dưới).
+- Tài khoản dùng site sai mục đích có thể bị khoá (xem dưới).
 
 ## Pro, Pro Max và sổ tay
 
@@ -339,6 +339,7 @@ ${SITE_NAME.vi} là site giúp ôn phỏng vấn Java backend: bài viết, lộ
 - Không tấn công, dò lỗ hổng hay làm quá tải site.
 - Không tải hàng loạt nội dung bằng công cụ tự động. Site giới hạn số trang khách xem trong một khoảng thời gian, và số câu Pro mỗi ngày.
 - Không gửi đóng góp rác, quảng cáo, hoặc nội dung vi phạm pháp luật hay quyền của người khác.
+- **Không chửi thề với Otto.** Lần đầu, bạn nhận cảnh cáo trong khung chat và qua email. Sau cảnh cáo mà còn lặp lại, hệ thống tự khoá tài khoản: bạn mất quyền dùng mọi gói, sổ tay và khoá học đang có, không hoàn tiền. Áp dụng cho tin nhắn gửi từ khi có quy tắc này (25/12/2026). Nếu bạn cho là nhầm, gửi email tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) để được xem lại.
 
 ## Bản quyền nội dung
 
@@ -407,7 +408,7 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 - Reading is open to everyone; the roadmap, interview practice, simulations and exercises need a (free) account. Some parts need Pro, Pro Max or notebooks bought separately (see below).
 - One account per person, with your real email. Keep your password to yourself.
 - At times the site only accepts invited people.
-- The operator may disable accounts that misuse the site (see below).
+- Accounts that misuse the site may be locked (see below).
 
 ## Pro, Pro Max and notebooks
 
@@ -432,6 +433,7 @@ ${SITE_NAME.en} is a site for Java backend interview prep: posts, a roadmap, int
 - Do not attack, probe for vulnerabilities or overload the site.
 - Do not bulk-download content with automated tools. The site limits how many pages guests can view in a period of time, and how many Pro answers each account opens per day.
 - Do not send spam, ads, or content that breaks the law or other people's rights as contributions.
+- **No swearing at Otto.** The first time, you get a warning in the chat and by email. If it happens again after the warning, the system locks the account: you lose access to every plan, notebook and course you have, with no refund. This covers messages sent since the rule began (25 December 2026). If you think it is a mistake, email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) to have it reviewed.
 
 ## Content copyright
 

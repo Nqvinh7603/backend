@@ -25,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -65,6 +66,14 @@ class AdminAiInterviewController {
 		return ResponseEntity.ok()
 			.cacheControl(CacheControl.noStore())
 			.body(admin.ottoSamples(currentUser.actor(principal), before, limit));
+	}
+
+	/** Mails the rule against swearing to the author of this message, once; audited. 400 when it does not swear. */
+	@PostMapping("/otto-samples/{id}/remind")
+	@PreAuthorize("hasAuthority('PERM_users.manage')")
+	ResponseEntity<Void> remindOttoAuthor(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
+		admin.remindOttoAuthor(currentUser.actor(principal), id);
+		return ResponseEntity.noContent().build();
 	}
 
 	/**

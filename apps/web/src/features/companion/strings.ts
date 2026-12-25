@@ -111,9 +111,11 @@ const vi = {
       failed: "Otto chưa trả lời được, thử lại sau ít phút (không bị trừ lượt).",
       signIn: "Phiên đăng nhập đã hết, đăng nhập lại để hỏi tiếp.",
       tooLong: "Câu hỏi dài quá 500 ký tự.",
+      warned: "Cảnh cáo: không chửi thề với Otto. Lần sau tài khoản bị khoá và mất gói đang có, không hoàn tiền.",
+      locked: "Tài khoản đã bị khoá vì tiếp tục chửi thề sau khi đã được cảnh cáo. Bạn xem email để biết thêm.",
     },
     privacy: "Câu hỏi được gửi tới Anthropic (Claude) để trả lời, không kèm tên hay email, và được lưu 30 ngày. Đừng gõ thông tin cá nhân.",
-    named: "Quản trị viên xem được câu hỏi kèm tên tài khoản.",
+    named: "Quản trị viên xem được câu hỏi kèm tên tài khoản. Chửi thề: lần đầu cảnh cáo, lần sau khoá tài khoản.",
   },
 };
 
@@ -227,9 +229,11 @@ const en: CompanionStrings = {
       failed: "Otto couldn't answer, try again in a few minutes (not counted).",
       signIn: "Your session ended, sign in again to keep asking.",
       tooLong: "A question is at most 500 characters.",
+      warned: "Warning: no swearing at Otto. Next time the account is locked and you lose your plans, with no refund.",
+      locked: "This account is locked for swearing again after a warning. See your email for details.",
     },
     privacy: "Questions are sent to Anthropic (Claude) to be answered, without your name or email, and kept 30 days. Don't type personal details.",
-    named: "Admins can see your questions with your account name.",
+    named: "Admins can see your questions with your account name. Swearing: a warning first, then the account is locked.",
   },
 };
 

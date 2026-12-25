@@ -169,7 +169,7 @@ export function policyStrings(locale: Locale) {
             "When your bank reports the transfer with the right amount and memo, the order is confirmed automatically, usually within a minute, and you get an email.",
             "Payments are final; the site does not promise refunds.",
             `Paid twice or by mistake (wrong amount or memo)? Email ${email} with the order code within 7 days; each case is looked at individually.`,
-            "Pro revoked for abuse (account sharing, bulk copying) is not refunded. Deleting your account forfeits any Pro or Max time left and your notebooks, with no refund.",
+            "Pro revoked for abuse (account sharing, bulk copying), or lost when an account is locked for swearing at Otto after a warning, is not refunded. Deleting your account forfeits any Pro or Max time left and your notebooks, with no refund.",
           ],
         },
         {
@@ -303,7 +303,7 @@ export function policyStrings(locale: Locale) {
           "Khi ngân hàng báo tiền về đúng số tiền và nội dung, đơn được xác nhận tự động, thường trong khoảng một phút, và bạn nhận email.",
           "Thanh toán là cuối cùng, site không cam kết hoàn tiền.",
           `Chuyển trùng hay chuyển nhầm (sai số tiền, sai nội dung)? Gửi email tới ${email} kèm mã đơn trong 7 ngày; mỗi trường hợp được xem xét riêng.`,
-          "Pro bị thu hồi vì lạm dụng (dùng chung tài khoản, chép hàng loạt) không được hoàn. Xoá tài khoản thì thời hạn Pro, Max còn lại và sổ tay đã mua bị huỷ, không hoàn tiền.",
+          "Pro bị thu hồi vì lạm dụng (dùng chung tài khoản, chép hàng loạt), hay mất do tài khoản bị khoá vì chửi thề với Otto sau khi đã được cảnh cáo, không được hoàn. Xoá tài khoản thì thời hạn Pro, Max còn lại và sổ tay đã mua bị huỷ, không hoàn tiền.",
         ],
       },
       {

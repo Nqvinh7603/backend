@@ -10,7 +10,7 @@ export type OttoOutcome = "OK" | "REFUSED" | "TRUNCATED" | "INVALID" | "FAILED";
 export type OttoDone = { outcome: OttoOutcome; noSource: boolean; used: number; limit: number };
 export type OttoStatus = { configured: boolean; paused: boolean; tier: "FREE" | "PRO" | "MAX"; used: number; limit: number; maxChars: number };
 // error: mã hiện cho người xem (quota, rate, paused, notConfigured, refused, failed, signIn).
-export type OttoErrorKey = "quota" | "rate" | "paused" | "notConfigured" | "refused" | "failed" | "signIn" | "tooLong";
+export type OttoErrorKey = "quota" | "rate" | "paused" | "notConfigured" | "refused" | "failed" | "signIn" | "tooLong" | "warned" | "locked";
 export type OttoMessage = { id: number; role: "user" | "assistant"; text: string; sources?: OttoSource[]; streaming?: boolean; error?: OttoErrorKey };
 
 // --- SSE ---------------------------------------------------------------------------------------------------------
@@ -42,6 +42,8 @@ export function createSseParser(onEvent: (event: SseEvent) => void) {
 export function errorKey(status: number, code?: string): OttoErrorKey {
   if (status === 401) return "signIn";
   if (code === "otto_quota") return "quota";
+  if (code === "otto_warned") return "warned";
+  if (code === "otto_locked") return "locked";
   if (code === "ai_rate_limited") return "rate";
   if (code === "ai_paused") return "paused";
   if (code === "ai_not_configured") return "notConfigured";

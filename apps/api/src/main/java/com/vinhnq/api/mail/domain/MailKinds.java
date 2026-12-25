@@ -72,6 +72,15 @@ public final class MailKinds {
 	/** Transactional: the member deleted their own account (sent to the address that account had). */
 	public static final String ACCOUNT_DELETED = "account_deleted";
 
+	/** Transactional: the first time a member swears at Otto. */
+	public static final String CONDUCT_WARNING = "conduct_warning";
+
+	/** Transactional: an admin reminds a member who swore at Otto before the rule existed. */
+	public static final String CONDUCT_REMINDER = "conduct_reminder";
+
+	/** Transactional: the account was disabled for swearing at Otto after that warning. */
+	public static final String CONDUCT_LOCKED = "conduct_locked";
+
 	/** A campaign about the Pro offer running now (voucher in the banner, or the launch promo). */
 	public static final String OFFER = "offer";
 
