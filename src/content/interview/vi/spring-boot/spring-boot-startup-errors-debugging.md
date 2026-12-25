@@ -2,7 +2,7 @@
 title: "Ứng dụng Spring Boot không khởi động hoặc lỗi chỉ xảy ra trên staging: bạn điều tra thế nào?"
 level: mid
 access: pro
-order: 240
+order: 290
 subtopic: boot-config
 tier: extended
 tags: [debugging, startup, troubleshooting]

@@ -2,7 +2,7 @@
 title: "`ContextRefreshedEvent` khác `ApplicationReadyEvent` thế nào? Bean được quét và auto-config chạy lúc nào?"
 level: mid
 access: pro
-order: 250
+order: 300
 subtopic: boot-config
 tier: extended
 tags: [spring-boot, startup, lifecycle, component-scan]

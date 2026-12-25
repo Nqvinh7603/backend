@@ -2,7 +2,7 @@
 title: "How do `ContextRefreshedEvent` and `ApplicationReadyEvent` differ? When does scan and auto-configuration run?"
 level: mid
 access: pro
-order: 250
+order: 300
 subtopic: boot-config
 tier: extended
 tags: [spring-boot, startup, lifecycle, component-scan]
