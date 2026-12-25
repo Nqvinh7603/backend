@@ -65,8 +65,9 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
 // Chương trả phí với người chưa có quyền: API không trả chữ nào của chương, trang chỉ có tên, mô tả công khai và khung giá.
 export function LockedChapter({ locale, course, chapter }: { locale: Locale; course: CourseOutline; chapter: ChapterInfo }) {
   const t = courseStrings(locale);
+  // Cao bằng khung chờ (CourseSkeleton): chân trang không nhảy vào khung nhìn khi nội dung về.
   return (
-    <PageBody className="max-w-[44rem]">
+    <PageBody className="min-h-dvh max-w-[44rem]">
       <ChapterHeader locale={locale} course={course} chapter={chapter} />
       {chapter.summary && <p className="mt-4 text-lead text-foreground wrap-anywhere">{chapter.summary}</p>}
       <section aria-labelledby="locked" className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">

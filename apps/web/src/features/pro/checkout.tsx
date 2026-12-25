@@ -366,6 +366,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     setSelected(code);
     lastPick.current[tierOf(plans.find((item) => item.code === code) ?? {})] = code;
     reportFunnel("checkout_plan_selected", planDetail(code));
+    // Mã QR nằm trên danh sách gói: đưa về đó để thấy mã của gói vừa chọn.
+    if (isCourseFirst) document.getElementById("pro-pay")?.scrollIntoView({ block: "start" });
     // Quản trị viên chỉ tạo đơn thử khi bấm nút, không tự tạo khi đổi gói. Đang có Pro mà chưa có đơn: chọn gói chỉ là chọn,
     // trước khi tạo QR thấy rõ giá và hạn mới (gia hạn cộng nối tiếp, Max thì Pro tạm dừng).
     const isManual = !hasOpenOrder && (steer !== null || needsManualCreate(status, Boolean(requestedPlan()), now, fromGift));
@@ -458,6 +460,254 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
     setViewTier(null);
     pick(code);
   };
+  // Đến từ nút mua khoá học (25/12/2026): mã QR lên đầu, các gói Pro vẫn còn, nằm dưới. Trước đó QR nằm dưới cả dàn gói, sâu hơn
+  // một màn. Đọc theo URL chứ không theo gói đang chọn, để bấm đổi gói thì hai khối không đổi chỗ.
+  const isCourseFirst = course !== null && course !== undefined && requestedPlan() === course.code;
+  const planBlock = (
+    <div className={cn("p-5 sm:p-6", isCourseFirst && "border-t border-border")}>
+      <h2 id="pro-plans" className="text-item text-foreground">
+        {isCourseFirst ? courseText.otherPlans : t.stepPlan}
+      </h2>
+      <ProofLine locale={locale} proof={status.proof} className="mt-1" />
+      {steer && steerText && (steer.mode === "primary" ? (
+        <MaxSteerCard
+          text={steerText}
+          keep={keepLine(locale, steer.upgrade.plan.keep)}
+          isActive={plan === steer.upgrade.plan.code}
+          disabled={state.isBusy || isClaimed}
+          onTake={takeSteer}
+        />
+      ) : (
+        <div className="mt-3 flex flex-col gap-3 border border-border bg-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <p className="text-ui font-medium text-foreground tabular-nums wrap-anywhere">{steerText.compact}</p>
+            <p className="mt-0.5 text-meta text-muted-foreground">{steerText.why}</p>
+          </div>
+          <Button size="sm" variant="outline" className="shrink-0 self-start sm:self-auto" disabled={state.isBusy || isClaimed} onClick={takeSteer}>
+            {steerText.switchAction}
+          </Button>
+        </div>
+      ))}
+      {tiers.length === 1 && hasLifetime ? (
+        <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
+      ) : tiers.length === 1 ? (
+        <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
+          {plans.map((item) => (
+            <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={weekCreditLine(item.weekCreditVnd, locale)} />
+          ))}
+          {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
+        </div>
+      ) : (
+        // Có Max (09/12/2026, làm lại sau khi chủ dự án thấy hai cột lệch nhau): một công tắc tầng, dưới là một lưới gói
+        // cùng kiểu thẻ. Max không bán thì không có công tắc, trang y như chỉ có Pro.
+        <>
+          <div role="tablist" aria-label={m.tiers} className="mt-3 grid grid-cols-2 border border-border bg-muted p-1 sm:inline-grid">
+            {tiers.map((tier) => (
+              <button
+                key={tier}
+                type="button"
+                role="tab"
+                id={`tier-${tier}`}
+                aria-selected={tier === activeTier}
+                aria-controls="tier-panel"
+                disabled={isClaimed || state.isBusy}
+                onClick={() => switchTier(tier)}
+                className={cn(
+                  "h-9 cursor-pointer rounded-md px-4 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
+                  tier === activeTier ? "bg-card font-semibold text-foreground ring-1 ring-border-strong" : "font-medium text-muted-foreground hover:text-foreground disabled:opacity-60",
+                )}
+              >
+                {tier === "MAX" ? m.tab : m.pro}
+              </button>
+            ))}
+          </div>
+          <div id="tier-panel" role="tabpanel" aria-labelledby={`tier-${activeTier}`}>
+            {isSteerPrimary && activeTier === "PRO" && steerText ? (
+              <p className="mt-3 text-ui font-medium text-foreground">{steerText.renewal}</p>
+            ) : (
+              <p className="mt-3 text-ui text-muted-foreground">{activeTier === "MAX" ? m.tagline : m.proTagline}</p>
+            )}
+            {activeTier === "PRO" && hasLifetime ? (
+              <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{m.lifetimeProOnly}</p>
+            ) : (
+              <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {plansOfTier(plans, activeTier).map((item) => (
+                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={activeTier === "MAX" ? keepLine(locale, item.keep) : weekCreditLine(item.weekCreditVnd, locale)} />
+                ))}
+                {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
+              </div>
+            )}
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta text-muted-foreground">
+              {activeTier === "MAX" && <span>{m.noRefund}</span>}
+              <Link href={`${localePath(locale, "/pro/")}#compare-title`} className="font-semibold text-primary underline-offset-4 hover:underline">
+                {m.compare}
+              </Link>
+            </p>
+          </div>
+        </>
+      )}
+      {course && (
+        <div role="radiogroup" aria-label={courseText.group} className="mt-2 grid">
+          <CourseOption locale={locale} course={course} isActive={course.code === plan} disabled={isClaimed} onPick={pick} />
+        </div>
+      )}
+      {week && activeTier === "PRO" && <p className="mt-2 text-meta text-muted-foreground">{week.line}</p>}
+      {isClaimed ? (
+        <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
+      ) : plan === course?.code ? null : isVoucherOpen ? (
+        <VoucherForm
+          text={v}
+          value={voucherInput}
+          quote={voucher.quote}
+          elsewhere={codeNote}
+          error={voucher.error}
+          isChecking={voucher.isChecking}
+          onChange={setVoucherInput}
+          onApply={() => void checkVoucher(voucherInput)}
+          onRemove={() => {
+            setVoucher({});
+            setVoucherInput("");
+          }}
+        />
+      ) : (
+        <button type="button" onClick={() => setVoucherOpen(true)} className="mt-3 cursor-pointer text-ui font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:underline">
+          {t.haveVoucher}
+        </button>
+      )}
+    </div>
+  );
+  const payBlock = (
+    <>
+      <div className={cn("p-5 sm:p-6", !isCourseFirst && "border-t border-border")} aria-labelledby="pro-pay">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 id="pro-pay" className="scroll-mt-24 text-item text-foreground">
+            {isCourseFirst ? courseText.payTitle : t.stepPay}
+          </h2>
+          {hasOpenOrder && order.status === "PENDING" && countdown !== null && !isExpired && (
+            <p className="text-meta text-muted-foreground tabular-nums" aria-label={t.validForLabel(formatCountdown(countdown))}>
+              {t.validFor} <span className="font-semibold text-foreground">{formatCountdown(countdown)}</span>
+            </p>
+          )}
+        </div>
+        {hasOpenOrder && view === "qr" ? (
+          <>
+            <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+              <div className="flex flex-col items-center gap-2">
+                {order.qrPayload && <QrCode payload={order.qrPayload} label={t.qrAlt(formatVnd(order.amountVnd), order.memo ?? order.code)} size={216} />}
+                <p className="text-meta text-muted-foreground max-sm:hidden pointer-coarse:hidden">{t.scanHint}</p>
+                {order.qrPayload && (
+                  <div className="flex flex-col items-center gap-2 sm:hidden pointer-coarse:flex">
+                    <Button variant="outline" onClick={() => void saveQr()}>
+                      <Download aria-hidden />
+                      {o.saveQr}
+                    </Button>
+                    {qrSaveFailed && <p role="alert" className="text-meta text-destructive">{o.saveQrFailed}</p>}
+                    <div className="w-full max-w-64">
+                      <p className="text-meta font-semibold text-foreground">{o.mobileStepsTitle}</p>
+                      <ol className="mt-1 grid gap-0.5 text-meta text-muted-foreground">
+                        {o.mobileSteps.map((step, index) => (
+                          <li key={step} className="flex gap-2">
+                            <span className="font-semibold text-foreground tabular-nums">{index + 1}.</span>
+                            {step}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="text-ui text-muted-foreground">
+                  {order.planName ?? order.plan}
+                </p>
+                {!isCourse && paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
+                {isCourse && <p className="mt-0.5 text-meta font-medium text-foreground">{courseText.kept}</p>}
+                {maxEndAfter && (
+                  <p className="mt-0.5 text-meta font-medium text-foreground">
+                    {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
+                  </p>
+                )}
+                {oldCreditLine(locale, order) && <p className="mt-0.5 text-meta text-muted-foreground tabular-nums">{oldCreditLine(locale, order)}</p>}
+                {order.weekCredit && weekCreditLine(order.creditVnd, locale) && <p className="mt-0.5 text-meta font-medium text-primary">{weekCreditLine(order.creditVnd, locale)}</p>}
+                {afterPurchase && (
+                  <p className="mt-0.5 text-meta font-medium text-foreground">
+                    {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
+                  </p>
+                )}
+                <div className="mt-1">
+                  <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("amount")} />
+                  <OrderNoteLine note={orderNote(order, voucher.quote?.code)} text={v} />
+                  <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize onCopy={() => copied("memo")} />
+                  {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("account")} />}
+                </div>
+                <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} text={isCourse ? courseText.facts : undefined} />
+              </div>
+            </div>
+            {fallback && <CheaperPlanNote locale={locale} fallback={fallback} disabled={state.isBusy} onPick={pickFallback} />}
+          </>
+        ) : hasOpenOrder ? (
+          <div role="status" className="mt-4 flex flex-wrap items-center gap-3 border border-border bg-muted px-4 py-3">
+            <p className="text-ui text-foreground">{t.expired}</p>
+            <Button size="sm" disabled={state.isBusy} onClick={() => void createOrder(order.plan, voucherForPlan(voucher.quote, order.plan))}>
+              {t.renew}
+            </Button>
+          </div>
+        ) : view === "loading" ? (
+          <div className={cn("mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]", isCourseFirst && "min-h-dvh content-start sm:min-h-116")} aria-busy="true">
+            <div className="size-[216px] animate-pulse bg-muted max-sm:mx-auto" />
+            <p className="text-ui text-muted-foreground">{t.creating}</p>
+          </div>
+        ) : pickedPlan ? (
+          // Không có đơn mở và trang không tự tạo (gia hạn, mời Max, quản trị, tạo đơn lỗi): gói đang chọn, giá, hạn mới, rồi
+          // nút tạo mã. Lỗi hiện ngay trên nút và nút thành "Thử lại".
+          <div className="mt-4">
+            <p className="text-ui font-medium text-foreground">{pickedPlan.name}</p>
+            {pickedPlan.code === combo?.code || pickedPlan.course ? <span className="mt-0.5 block text-ui font-bold text-foreground tabular-nums">{formatVnd(pickedPlan.priceVnd)}</span> : <PriceTag locale={locale} plan={pickedPlan} quote={voucher.quote} className="mt-0.5 block text-ui" />}
+            <p className="mt-1 max-w-prose text-ui text-foreground tabular-nums">{pickedEnd}</p>
+            {state.error && (
+              <p role="alert" className="mt-3 text-ui text-destructive">
+                {state.error}
+              </p>
+            )}
+            <Button className="mt-3" disabled={state.isBusy || isVoucherPending} onClick={() => void createOrder(pickedPlan.code, voucherForPlan(voucher.quote, pickedPlan.code))}>
+              {state.isBusy ? t.creating : state.error ? o.retry : o.createQr}
+            </Button>
+          </div>
+        ) : (
+          <p className="mt-4 text-ui text-muted-foreground">{t.errors.invalid_input}</p>
+        )}
+      </div>
+
+      {hasOpenOrder && !isExpired && (
+        <div className="border-t border-border px-5 py-4 sm:px-6">
+          {isClaimed ? (
+            <p role="status" className="flex items-start gap-2 text-ui text-foreground">
+              {status.autoConfirm && <span className="mt-1.5 size-2 shrink-0 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden="true" />}
+              <span>{status.autoConfirm ? t.claimedAuto : t.claimed}</span>
+            </p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Button disabled={state.isBusy || claimWait !== 0} aria-describedby="pro-claim-note" onClick={() => setAsking(true)}>
+                {state.isBusy ? t.claiming : t.claim}
+              </Button>
+              <p id="pro-claim-note" className="text-meta text-muted-foreground tabular-nums">{claimWait ? t.claimWait(waitSeconds(claimWait)) : status.autoConfirm ? t.autoNote : t.manualNote}</p>
+              <ClaimDialog
+                open={isAsking}
+                amount={formatVnd(order.amountVnd)}
+                memo={order.memo ?? order.code}
+                text={t}
+                onClose={() => setAsking(false)}
+                onConfirm={() => {
+                  setAsking(false);
+                  void claim();
+                }}
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
   return (
     <div className="grid gap-6">
       <ExitSurvey locale={locale} isActive={isSurveyActive} onClosed={onSurveyClosed} />
@@ -487,246 +737,8 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
         </section>
       ) : (
         <section aria-labelledby="pro-plans" className="overflow-clip rounded-2xl border border-border bg-card shadow-card">
-          <div className="p-5 sm:p-6">
-            <h2 id="pro-plans" className="text-item text-foreground">
-              {t.stepPlan}
-            </h2>
-            <ProofLine locale={locale} proof={status.proof} className="mt-1" />
-            {steer && steerText && (steer.mode === "primary" ? (
-              <MaxSteerCard
-                text={steerText}
-                keep={keepLine(locale, steer.upgrade.plan.keep)}
-                isActive={plan === steer.upgrade.plan.code}
-                disabled={state.isBusy || isClaimed}
-                onTake={takeSteer}
-              />
-            ) : (
-              <div className="mt-3 flex flex-col gap-3 border border-border bg-muted px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-ui font-medium text-foreground tabular-nums wrap-anywhere">{steerText.compact}</p>
-                  <p className="mt-0.5 text-meta text-muted-foreground">{steerText.why}</p>
-                </div>
-                <Button size="sm" variant="outline" className="shrink-0 self-start sm:self-auto" disabled={state.isBusy || isClaimed} onClick={takeSteer}>
-                  {steerText.switchAction}
-                </Button>
-              </div>
-            ))}
-            {tiers.length === 1 && hasLifetime ? (
-              <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{t.lifetimeOwnedBody}</p>
-            ) : tiers.length === 1 ? (
-              <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
-                {plans.map((item) => (
-                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={weekCreditLine(item.weekCreditVnd, locale)} />
-                ))}
-                {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
-              </div>
-            ) : (
-              // Có Max (09/12/2026, làm lại sau khi chủ dự án thấy hai cột lệch nhau): một công tắc tầng, dưới là một lưới gói
-              // cùng kiểu thẻ. Max không bán thì không có công tắc, trang y như chỉ có Pro.
-              <>
-                <div role="tablist" aria-label={m.tiers} className="mt-3 grid grid-cols-2 border border-border bg-muted p-1 sm:inline-grid">
-                  {tiers.map((tier) => (
-                    <button
-                      key={tier}
-                      type="button"
-                      role="tab"
-                      id={`tier-${tier}`}
-                      aria-selected={tier === activeTier}
-                      aria-controls="tier-panel"
-                      disabled={isClaimed || state.isBusy}
-                      onClick={() => switchTier(tier)}
-                      className={cn(
-                        "h-9 cursor-pointer rounded-md px-4 text-ui whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed",
-                        tier === activeTier ? "bg-card font-semibold text-foreground ring-1 ring-border-strong" : "font-medium text-muted-foreground hover:text-foreground disabled:opacity-60",
-                      )}
-                    >
-                      {tier === "MAX" ? m.tab : m.pro}
-                    </button>
-                  ))}
-                </div>
-                <div id="tier-panel" role="tabpanel" aria-labelledby={`tier-${activeTier}`}>
-                  {isSteerPrimary && activeTier === "PRO" && steerText ? (
-                    <p className="mt-3 text-ui font-medium text-foreground">{steerText.renewal}</p>
-                  ) : (
-                    <p className="mt-3 text-ui text-muted-foreground">{activeTier === "MAX" ? m.tagline : m.proTagline}</p>
-                  )}
-                  {activeTier === "PRO" && hasLifetime ? (
-                    <p className="mt-3 border border-border bg-muted px-4 py-3 text-ui text-muted-foreground">{m.lifetimeProOnly}</p>
-                  ) : (
-                    <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                      {plansOfTier(plans, activeTier).map((item) => (
-                        <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={activeTier === "MAX" ? keepLine(locale, item.keep) : weekCreditLine(item.weekCreditVnd, locale)} />
-                      ))}
-                      {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
-                    </div>
-                  )}
-                  <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta text-muted-foreground">
-                    {activeTier === "MAX" && <span>{m.noRefund}</span>}
-                    <Link href={`${localePath(locale, "/pro/")}#compare-title`} className="font-semibold text-primary underline-offset-4 hover:underline">
-                      {m.compare}
-                    </Link>
-                  </p>
-                </div>
-              </>
-            )}
-            {course && (
-              <div role="radiogroup" aria-label={courseText.group} className="mt-2 grid">
-                <CourseOption locale={locale} course={course} isActive={course.code === plan} disabled={isClaimed} onPick={pick} />
-              </div>
-            )}
-            {week && activeTier === "PRO" && <p className="mt-2 text-meta text-muted-foreground">{week.line}</p>}
-            {isClaimed ? (
-              <p className="mt-2 text-meta text-muted-foreground">{t.planLocked}</p>
-            ) : plan === course?.code ? null : isVoucherOpen ? (
-              <VoucherForm
-                text={v}
-                value={voucherInput}
-                quote={voucher.quote}
-                elsewhere={codeNote}
-                error={voucher.error}
-                isChecking={voucher.isChecking}
-                onChange={setVoucherInput}
-                onApply={() => void checkVoucher(voucherInput)}
-                onRemove={() => {
-                  setVoucher({});
-                  setVoucherInput("");
-                }}
-              />
-            ) : (
-              <button type="button" onClick={() => setVoucherOpen(true)} className="mt-3 cursor-pointer text-ui font-semibold text-primary underline-offset-4 outline-none hover:underline focus-visible:underline">
-                {t.haveVoucher}
-              </button>
-            )}
-          </div>
-
-          <div className="border-t border-border p-5 sm:p-6" aria-labelledby="pro-pay">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h2 id="pro-pay" className="text-item text-foreground">
-                {t.stepPay}
-              </h2>
-              {hasOpenOrder && order.status === "PENDING" && countdown !== null && !isExpired && (
-                <p className="text-meta text-muted-foreground tabular-nums" aria-label={t.validForLabel(formatCountdown(countdown))}>
-                  {t.validFor} <span className="font-semibold text-foreground">{formatCountdown(countdown)}</span>
-                </p>
-              )}
-            </div>
-            {hasOpenOrder && view === "qr" ? (
-              <>
-                <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">
-                  <div className="flex flex-col items-center gap-2">
-                    {order.qrPayload && <QrCode payload={order.qrPayload} label={t.qrAlt(formatVnd(order.amountVnd), order.memo ?? order.code)} size={216} />}
-                    <p className="text-meta text-muted-foreground max-sm:hidden pointer-coarse:hidden">{t.scanHint}</p>
-                    {order.qrPayload && (
-                      <div className="flex flex-col items-center gap-2 sm:hidden pointer-coarse:flex">
-                        <Button variant="outline" onClick={() => void saveQr()}>
-                          <Download aria-hidden />
-                          {o.saveQr}
-                        </Button>
-                        {qrSaveFailed && <p role="alert" className="text-meta text-destructive">{o.saveQrFailed}</p>}
-                        <div className="w-full max-w-64">
-                          <p className="text-meta font-semibold text-foreground">{o.mobileStepsTitle}</p>
-                          <ol className="mt-1 grid gap-0.5 text-meta text-muted-foreground">
-                            {o.mobileSteps.map((step, index) => (
-                              <li key={step} className="flex gap-2">
-                                <span className="font-semibold text-foreground tabular-nums">{index + 1}.</span>
-                                {step}
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-ui text-muted-foreground">
-                      {order.planName ?? order.plan}
-                    </p>
-                    {!isCourse && paidThisWeekLine(status.paidThisWeek, locale) && <p className="mt-0.5 text-meta text-muted-foreground">{paidThisWeekLine(status.paidThisWeek, locale)}</p>}
-                    {isCourse && <p className="mt-0.5 text-meta font-medium text-foreground">{courseText.kept}</p>}
-                    {maxEndAfter && (
-                      <p className="mt-0.5 text-meta font-medium text-foreground">
-                        {m.maxUntilAfter(formatProLastDay(locale, maxEndAfter))} {keepLine(locale, orderPlan?.keep)}
-                      </p>
-                    )}
-                    {oldCreditLine(locale, order) && <p className="mt-0.5 text-meta text-muted-foreground tabular-nums">{oldCreditLine(locale, order)}</p>}
-                    {order.weekCredit && weekCreditLine(order.creditVnd, locale) && <p className="mt-0.5 text-meta font-medium text-primary">{weekCreditLine(order.creditVnd, locale)}</p>}
-                    {afterPurchase && (
-                      <p className="mt-0.5 text-meta font-medium text-foreground">
-                        {entitlementEnd && Date.parse(entitlementEnd) > (now ?? 0) ? o.extend(formatProLastDay(locale, entitlementEnd), formatProLastDay(locale, afterPurchase)) : o.firstUntil(formatProLastDay(locale, afterPurchase))}
-                      </p>
-                    )}
-                    <div className="mt-1">
-                      <CopyField label={t.amount} value={formatVnd(order.amountVnd)} copyValue={String(order.amountVnd)} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("amount")} />
-                      <OrderNoteLine note={orderNote(order, voucher.quote?.code)} text={v} />
-                      <CopyField label={t.memo} value={order.memo ?? order.code} copyLabel={t.copy} copiedLabel={t.copied} hint={t.memoHint} emphasize onCopy={() => copied("memo")} />
-                      {order.accountName && <CopyField label={t.accountName} value={order.accountName} copyLabel={t.copy} copiedLabel={t.copied} onCopy={() => copied("account")} />}
-                    </div>
-                    <PaymentFacts locale={locale} autoConfirm={Boolean(status.autoConfirm)} email={profile.links.email} text={isCourse ? courseText.facts : undefined} />
-                  </div>
-                </div>
-                {fallback && <CheaperPlanNote locale={locale} fallback={fallback} disabled={state.isBusy} onPick={pickFallback} />}
-              </>
-            ) : hasOpenOrder ? (
-              <div role="status" className="mt-4 flex flex-wrap items-center gap-3 border border-border bg-muted px-4 py-3">
-                <p className="text-ui text-foreground">{t.expired}</p>
-                <Button size="sm" disabled={state.isBusy} onClick={() => void createOrder(order.plan, voucherForPlan(voucher.quote, order.plan))}>
-                  {t.renew}
-                </Button>
-              </div>
-            ) : view === "loading" ? (
-              <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]" aria-busy="true">
-                <div className="size-[216px] animate-pulse bg-muted max-sm:mx-auto" />
-                <p className="text-ui text-muted-foreground">{t.creating}</p>
-              </div>
-            ) : pickedPlan ? (
-              // Không có đơn mở và trang không tự tạo (gia hạn, mời Max, quản trị, tạo đơn lỗi): gói đang chọn, giá, hạn mới, rồi
-              // nút tạo mã. Lỗi hiện ngay trên nút và nút thành "Thử lại".
-              <div className="mt-4">
-                <p className="text-ui font-medium text-foreground">{pickedPlan.name}</p>
-                {pickedPlan.code === combo?.code || pickedPlan.course ? <span className="mt-0.5 block text-ui font-bold text-foreground tabular-nums">{formatVnd(pickedPlan.priceVnd)}</span> : <PriceTag locale={locale} plan={pickedPlan} quote={voucher.quote} className="mt-0.5 block text-ui" />}
-                <p className="mt-1 max-w-prose text-ui text-foreground tabular-nums">{pickedEnd}</p>
-                {state.error && (
-                  <p role="alert" className="mt-3 text-ui text-destructive">
-                    {state.error}
-                  </p>
-                )}
-                <Button className="mt-3" disabled={state.isBusy || isVoucherPending} onClick={() => void createOrder(pickedPlan.code, voucherForPlan(voucher.quote, pickedPlan.code))}>
-                  {state.isBusy ? t.creating : state.error ? o.retry : o.createQr}
-                </Button>
-              </div>
-            ) : (
-              <p className="mt-4 text-ui text-muted-foreground">{t.errors.invalid_input}</p>
-            )}
-          </div>
-
-          {hasOpenOrder && !isExpired && (
-            <div className="border-t border-border px-5 py-4 sm:px-6">
-              {isClaimed ? (
-                <p role="status" className="flex items-start gap-2 text-ui text-foreground">
-                  {status.autoConfirm && <span className="mt-1.5 size-2 shrink-0 animate-pulse rounded-full bg-primary motion-reduce:animate-none" aria-hidden="true" />}
-                  <span>{status.autoConfirm ? t.claimedAuto : t.claimed}</span>
-                </p>
-              ) : (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <Button disabled={state.isBusy || claimWait !== 0} aria-describedby="pro-claim-note" onClick={() => setAsking(true)}>
-                    {state.isBusy ? t.claiming : t.claim}
-                  </Button>
-                  <p id="pro-claim-note" className="text-meta text-muted-foreground tabular-nums">{claimWait ? t.claimWait(waitSeconds(claimWait)) : status.autoConfirm ? t.autoNote : t.manualNote}</p>
-                  <ClaimDialog
-                    open={isAsking}
-                    amount={formatVnd(order.amountVnd)}
-                    memo={order.memo ?? order.code}
-                    text={t}
-                    onClose={() => setAsking(false)}
-                    onConfirm={() => {
-                      setAsking(false);
-                      void claim();
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
+          {isCourseFirst ? payBlock : planBlock}
+          {isCourseFirst ? planBlock : payBlock}
 
           <TrustList
             locale={locale}

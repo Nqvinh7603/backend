@@ -4,6 +4,10 @@ import { formatVnd, type CourseOffer, type ProOrder } from "./types";
 // Khoá học ở trang thanh toán (23/12/2026): mua một lần, giữ mãi, không phải gói Pro. Chữ của trang vốn nói "Pro tự mở…", nên đơn
 // khoá học dùng bộ chữ riêng ở đây. Phần thuần.
 const vi = {
+  title: "Thanh toán khoá học",
+  lead: "Quét mã QR bằng app ngân hàng hoặc MoMo. Tiền về là khoá học mở ngay.",
+  payTitle: "Quét mã và chuyển khoản",
+  otherPlans: "Hoặc chọn gói khác",
   group: "Khoá học",
   includes: "Mua một lần, giữ mãi. Không gồm Pro.",
   noVoucher: "Giá cố định, không áp mã giảm giá.",
@@ -25,6 +29,10 @@ const vi = {
 };
 
 const en: typeof vi = {
+  title: "Pay for the course",
+  lead: "Scan the QR code with your banking app or MoMo. The course opens once the money arrives.",
+  payTitle: "Scan and transfer",
+  otherPlans: "Or pick another plan",
   group: "Course",
   includes: "Pay once, keep it. Pro is not included.",
   noVoucher: "Fixed price, no discount codes.",
