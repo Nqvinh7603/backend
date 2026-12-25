@@ -2,7 +2,7 @@
 title: "What bean scopes does Spring have? Is a singleton bean thread-safe?"
 level: mid
 access: pro
-order: 160
+order: 190
 subtopic: ioc-beans
 tags: [bean-scope, singleton, thread-safety]
 posts: [ioc-va-dependency-injection]

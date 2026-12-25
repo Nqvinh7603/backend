@@ -2,7 +2,7 @@
 title: "Auto-configuration của Spring Boot hoạt động thế nào?"
 level: mid
 access: pro
-order: 220
+order: 260
 subtopic: boot-config
 tags: [auto-configuration, conditional, spring-boot]
 posts: [spring-boot-auto-configuration-va-vong-doi]

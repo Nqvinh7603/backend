@@ -2,7 +2,7 @@
 title: "Spring có những bean scope nào? Bean singleton có thread-safe không?"
 level: mid
 access: pro
-order: 160
+order: 190
 subtopic: ioc-beans
 tags: [bean-scope, singleton, thread-safety]
 posts: [ioc-va-dependency-injection]

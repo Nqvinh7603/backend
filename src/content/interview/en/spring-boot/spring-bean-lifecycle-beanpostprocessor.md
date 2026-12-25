@@ -2,7 +2,7 @@
 title: "What are the steps of a bean's lifecycle? How do BeanPostProcessor and BeanFactoryPostProcessor differ?"
 level: mid
 access: pro
-order: 170
+order: 200
 subtopic: ioc-beans
 tags: [bean-lifecycle, beanpostprocessor, startup]
 posts: [ioc-va-dependency-injection, spring-aop-proxy-advice-va-bean-post-processor, spring-boot-auto-configuration-va-vong-doi]
