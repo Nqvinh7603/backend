@@ -4,7 +4,8 @@ import type { Locale } from "@/lib/i18n";
 export type QuestionLevel = "junior" | "mid" | "senior";
 // access: free (đáp án trong JSON chủ đề, ai cũng tải được) | pro (đáp án tải từng câu, chỉ Pro).
 // max: câu chỉ có ở Pro Max (access "pro" vẫn đúng: câu cần trả phí); đáp án đi qua cùng cổng ở proxy.ts.
-export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; max?: true; topic: string; href: string };
+// set: bộ câu (chủ đề con) trong topic, để tìm câu cùng ý.
+export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; max?: true; topic: string; set?: string; href: string };
 // Một mục của ô lọc chủ đề ở Ôn lại / Phỏng vấn thử: một nhóm (groups.ts), `topics` là các chủ đề con của nó.
 // Số câu hỏi hiện trên site: MỘT cách đếm cho mọi chỗ (đầu trang Phỏng vấn, hero và mô tả trang chủ, khung app, hồ sơ, Giới thiệu),
 // từ cùng bộ câu đã lọc ẩn (getQuestionDeck), để không chỗ nào lệch số. Câu trùng id chỉ tính một lần.
@@ -105,4 +106,11 @@ export function loadProAnswer(locale: Locale, card: QuestionCard, inMock = false
     proAnswerCache.set(key, pending);
   }
   return pending;
+}
+
+// Câu khác cùng bộ với câu vừa làm sai (góp ý trên Threads, 25/12/2026): đổi tình huống để biết mình hiểu hay chỉ thuộc đáp án.
+// Ưu tiên câu cùng cấp độ, chưa làm; đã làm hết bộ thì thôi.
+export function sameIdeaCard(cards: readonly QuestionCard[], card: QuestionCard, done: Record<string, unknown>) {
+  const open = card.set ? cards.filter((item) => item.id !== card.id && item.topic === card.topic && item.set === card.set && !done[item.id]) : [];
+  return open.find((item) => item.level === card.level) ?? open[0];
 }

@@ -63,6 +63,7 @@ They all land in one bucket. Since Java 8 a bucket that grows past 8 nodes (with
 
 ## Follow-up questions
 
+- **Can two keys with different `hashCode` collide?** Yes, when the index is the same. In a 16-slot table the `Integer` keys `1` and `17` both land in bucket 1.
 - **Why is capacity a power of 2?** So `hash & (n - 1)` replaces the slower modulo.
 - **Does `HashMap` allow a `null` key?** Yes, one `null` key, stored in bucket 0.
 - **Trap:** "The table resizes only when completely full." It resizes past 75%, keeping buckets short.
