@@ -23,7 +23,7 @@ type SetParams = ReturnType<typeof useUrlParams>[1];
 
 // Hai bảng "ai dùng AI" của trang Chi phí AI chấm (13/12/2026): Phiên phỏng vấn (bấm dòng mở ngăn chi tiết, ?session=<id>)
 // và Theo thành viên (số câu AI chấm, số câu hỏi Otto hôm nay / 7 / 30 ngày, chi phí trong khoảng). Phân trang như bảng Người
-// dùng (?page=&size=), bộ lọc trong URL. Hỏi Otto chỉ có số đếm và chi phí: chữ câu hỏi giữ ẩn danh.
+// dùng (?page=&size=), bộ lọc trong URL. Hỏi Otto chỉ có số đếm và chi phí.
 export function AiUsageTables({ locale, actor }: { locale: Locale; actor: Actor }) {
   const t = aiText(locale);
   const [params, setParams] = useUrlParams();

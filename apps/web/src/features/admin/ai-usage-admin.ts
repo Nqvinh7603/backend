@@ -1,7 +1,7 @@
 // Ai dùng AI (13/12/2026, chủ dự án: "rõ mỗi lượt dùng là của thành viên nào"): phần thuần, có test, của hai bảng trên trang
 // Chi phí AI chấm: Phiên phỏng vấn (GET /api/admin/ai-interview/sessions) và Theo thành viên (…/members). Bộ lọc trong URL:
 // ?view=sessions|members, ?q=, ?tier=, ?from=&to=, ?status= (phiên), ?sort= (thành viên), ?page=&size=, ?session=<id>.
-// Hỏi Otto chỉ có số đếm và chi phí theo thành viên; chữ câu hỏi giữ ẩn danh (chính sách quyền riêng tư).
+// Hỏi Otto chỉ có số đếm và chi phí theo thành viên.
 import { readEnum } from "@/lib/url-state";
 import { PAGE_DEFAULTS, pagingQuery, readPaging, type Paging } from "./table-state";
 

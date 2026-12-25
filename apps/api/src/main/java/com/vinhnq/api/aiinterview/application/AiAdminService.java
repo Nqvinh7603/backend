@@ -67,17 +67,18 @@ public class AiAdminService {
 						chat.refusals(), chat.cost(), usage.chatDayCost(today), otto.dailyBudgetUsd()));
 	}
 
-	/** Recent "Hỏi Otto" exchanges (analytics.read); who asked, on named questions, also needs users.read. */
+	/** Recent "Hỏi Otto" exchanges (analytics.read); who asked also needs users.read, and only the site owner sees it
+	 * on questions from before the chat said admins see the name (privacy policy). */
 	@Transactional(readOnly = true)
 	public List<OttoSample> ottoSamples(Actor actor, long before, int limit) {
 		RbacPolicy.require(actor, Permission.ANALYTICS_READ);
 		return messages.samples(Math.max(0, before), Math.clamp(limit, 1, 100),
-				actor.has(Permission.USERS_READ));
+				actor.has(Permission.USERS_READ), actor.isOwner());
 	}
 
 	/**
-	 * Mails the rule against swearing to whoever wrote this message (users.manage, audited), once per message. The admin
-	 * is not told who it is: older questions were asked under a promise of anonymity.
+	 * Mails the rule against swearing to whoever wrote this message (users.manage, audited), once per message. Other
+	 * admins are not told who it is on questions from before the chat said they would be.
 	 */
 	@Transactional
 	public void remindOttoAuthor(Actor actor, long messageId) {

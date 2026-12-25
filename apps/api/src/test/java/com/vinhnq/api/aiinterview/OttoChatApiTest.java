@@ -129,7 +129,7 @@ class OttoChatApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenASwearingMessageFromBeforeTheRule_whenAnAdminReminds_thenItsAuthorGetsOneMailAndNoStrikeAndStaysUnnamed()
+	void givenASwearingMessageFromBeforeTheRule_whenAnAdminReminds_thenItsAuthorGetsOneMailAndNoStrikeAndOnlyTheOwnerSeesWho()
 			throws Exception {
 		AppUser member = existingUser();
 		AppUser owner = existingUser(SystemRole.OWNER);
@@ -152,6 +152,9 @@ class OttoChatApiTest extends IntegrationTestSupport {
 		mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(owner)))
 			.andExpect(jsonPath("$[?(@.id == " + swears + ")].remindable").value(true))
 			.andExpect(jsonPath("$[?(@.id == " + swears + ")].remindedAt").isNotEmpty())
+			.andExpect(jsonPath("$[?(@.id == " + swears + ")].userId").value(org.hamcrest.Matchers.contains((int) (long) member.id())));
+		mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(existingUser(SystemRole.ADMIN))))
+			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[?(@.id == " + swears + ")].userId").value(org.hamcrest.Matchers.contains((Object) null)));
 	}
 
@@ -421,7 +424,7 @@ class OttoChatApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.chat.calls").value(1))
 			.andExpect(jsonPath("$.chat.model").value("claude-haiku-5-5"))
 			.andExpect(jsonPath("$.chat.dailyCapUsd").value(2));
-		String samples = mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(owner)))
+		String samples = mvc.perform(get("/api/admin/ai-interview/otto-samples").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$[0].question").value("Giải thích " + keyword))
 			.andReturn()
