@@ -17,10 +17,10 @@ public class OttoMessageRepository {
 	private final JdbcClient jdbc;
 
 	public void save(long userId, String lang, String tier, String question, String answer, String sources,
-			String outcome, Instant at) {
+			String outcome, Instant at, boolean named) {
 		jdbc.sql("""
-				insert into otto_message (user_id, lang, tier, question, answer, sources, outcome, created_at)
-				values (:u, :l, :t, :q, :a, :s, :o, :at)
+				insert into otto_message (user_id, lang, tier, question, answer, sources, outcome, created_at, named)
+				values (:u, :l, :t, :q, :a, :s, :o, :at, :n)
 				""")
 			.param("u", userId)
 			.param("l", lang)
@@ -30,20 +30,24 @@ public class OttoMessageRepository {
 			.param("s", sources.substring(0, Math.min(1000, sources.length())))
 			.param("o", outcome)
 			.param("at", Timestamp.from(at))
+			.param("n", named)
 			.update();
 	}
 
-	/** Newest first, keyset by id ({@code before} = 0: from the newest). */
-	public List<OttoSample> samples(long before, int limit) {
+	/** Newest first, keyset by id ({@code before} = 0: from the newest). The member: only on named questions, if asked for. */
+	public List<OttoSample> samples(long before, int limit, boolean withMember) {
 		return jdbc.sql("""
-				select id, lang, tier, question, answer, sources, outcome, created_at from otto_message
-				where (:b = 0 or id < :b) order by id desc limit :l
+				select m.id, m.lang, m.tier, m.question, m.answer, m.sources, m.outcome, m.created_at, u.id as member_id, u.name
+				from otto_message m left join app_user u on u.id = m.user_id and m.named and :w
+				where (:b = 0 or m.id < :b) order by m.id desc limit :l
 				""")
 			.param("b", before)
 			.param("l", limit)
+			.param("w", withMember)
 			.query((rs, n) -> new OttoSample(rs.getLong("id"), rs.getString("lang"), rs.getString("tier"),
 					rs.getString("question"), rs.getString("answer"), rs.getString("sources"), rs.getString("outcome"),
-					rs.getTimestamp("created_at").toInstant()))
+					rs.getTimestamp("created_at").toInstant(), rs.getObject("member_id", Long.class),
+					rs.getString("name")))
 			.list();
 	}
 

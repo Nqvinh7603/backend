@@ -70,7 +70,7 @@ export async function askOtto(question: string, locale: Locale) {
       method: "POST",
       credentials: "same-origin",
       headers: { Accept: "text/event-stream, application/json", "Content-Type": "application/json", ...(token ? { "X-XSRF-TOKEN": token } : {}) },
-      body: JSON.stringify({ lang: locale, question, history }),
+      body: JSON.stringify({ lang: locale, question, history, named: true }),
     });
     if (!response.ok || !response.body) {
       const problem = (await response.json().catch(() => null)) as { error?: string } | null;
@@ -304,6 +304,8 @@ export function AskOttoChat({ locale, onClose, isExpanded, onToggleExpand, menu,
                 </span>
                 {draft.length > MAX_QUESTION - 100 && <span className="shrink-0 tabular-nums">{t.count(draft.length)}</span>}
               </p>
+              {/* Luôn hiện cạnh ô nhập: `named: true` trong askOtto dựa vào dòng này. */}
+              <p className="px-1 text-meta text-muted-foreground">{t.named}</p>
             </form>
           )}
         </div>

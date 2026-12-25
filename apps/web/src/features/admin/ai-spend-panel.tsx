@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AiUsageTables } from "./ai-usage-tables";
 import { api } from "@/features/api/client";
 import { can, type CurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
+import { pageHref } from "./sections";
 import { errorMessage, useResource } from "./use-resource";
 
 // Phỏng vấn thử với AI chấm (12/12/2026): chi tiêu Claude tháng này so với trần (analytics.read) và công tắc tạm dừng
@@ -14,8 +16,9 @@ type TopUser = { userId: number; email?: string | null; name?: string | null; ca
 // chat: phần "Hỏi Otto" (Claude Haiku) trong tổng trên, có trần ngày riêng để không lấn phần chấm bài.
 type ChatSpend = { model: string; calls: number; refusals: number; costUsd: number; todayUsd: number; dailyCapUsd: number };
 export type AiSpend = { month: string; costUsd: number; capUsd: number; todayUsd: number; dailyCapUsd: number; calls: number; averageUsd: number; refusals: number; paused: boolean; configured: boolean; model: string; topUsers: TopUser[]; chat?: ChatSpend };
-// GET /api/admin/ai-interview/otto-samples: hỏi đáp gần đây (giữ 30 ngày), không có thông tin tài khoản.
-type OttoSample = { id: number; lang: string; tier: string; question: string; answer?: string | null; sources: string; outcome: string; createdAt: string };
+// GET /api/admin/ai-interview/otto-samples: hỏi đáp gần đây (giữ 30 ngày). userId, name: chỉ có ở câu gửi từ khung chat có ghi là
+// quản trị viên xem được tên (từ 25/12/2026) và khi người xem có users.read; câu cũ hỏi lúc còn hứa ẩn danh nên để trống.
+type OttoSample = { id: number; lang: string; tier: string; question: string; answer?: string | null; sources: string; outcome: string; createdAt: string; userId?: number | null; name?: string | null };
 
 const TEXT = {
   vi: {
@@ -40,7 +43,9 @@ const TEXT = {
     error: "Chưa tải được số liệu.",
     chat: "Hỏi Otto",
     chatNote: "Nằm trong tổng ở trên; trần ngày riêng của chat",
-    samples: "Hỏi đáp gần đây (ẩn danh, giữ 30 ngày)",
+    samples: "Hỏi đáp gần đây (giữ 30 ngày)",
+    anonymous: "Ẩn danh",
+    member: (id: number) => `Thành viên #${id}`,
     samplesEmpty: "Chưa có câu hỏi nào.",
     question: "Câu hỏi",
     answer: "Trả lời",
@@ -68,7 +73,9 @@ const TEXT = {
     error: "Could not load the numbers.",
     chat: "Ask Otto",
     chatNote: "Included in the totals above; chat's own daily cap",
-    samples: "Recent questions (anonymous, kept 30 days)",
+    samples: "Recent questions (kept 30 days)",
+    anonymous: "Anonymous",
+    member: (id: number) => `Member #${id}`,
     samplesEmpty: "No questions yet.",
     question: "Question",
     answer: "Answer",
@@ -156,8 +163,15 @@ function OttoSamples({ locale }: { locale: Locale }) {
         {data && data.length === 0 && <p className="text-ui text-muted-foreground">{t.samplesEmpty}</p>}
         {data?.map((sample) => (
           <article key={sample.id} className="grid gap-1 border-b border-border pb-3 last:border-b-0 last:pb-0">
-            <p className="text-meta text-muted-foreground">
-              {new Date(sample.createdAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB")} · {sample.lang} · {sample.tier} · {t.outcome}: {sample.outcome}
+            <p className="text-meta wrap-anywhere text-muted-foreground">
+              {sample.userId ? (
+                <Link href={pageHref(locale, "people", { user: String(sample.userId) })} className="font-medium text-foreground hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+                  {sample.name || t.member(sample.userId)}
+                </Link>
+              ) : (
+                t.anonymous
+              )}{" "}
+              · {new Date(sample.createdAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB")} · {sample.lang} · {sample.tier} · {t.outcome}: {sample.outcome}
             </p>
             <p className="text-ui text-foreground">
               <span className="font-medium">{t.question}:</span> {sample.question}

@@ -112,7 +112,8 @@ const vi = {
       signIn: "Phiên đăng nhập đã hết, đăng nhập lại để hỏi tiếp.",
       tooLong: "Câu hỏi dài quá 500 ký tự.",
     },
-    privacy: "Câu hỏi được gửi tới Anthropic (Claude) để trả lời, không kèm tên hay email, và được lưu 30 ngày để cải thiện chất lượng. Đừng gõ thông tin cá nhân.",
+    privacy: "Câu hỏi được gửi tới Anthropic (Claude) để trả lời, không kèm tên hay email, và được lưu 30 ngày. Đừng gõ thông tin cá nhân.",
+    named: "Quản trị viên xem được câu hỏi kèm tên tài khoản.",
   },
 };
 
@@ -227,7 +228,8 @@ const en: CompanionStrings = {
       signIn: "Your session ended, sign in again to keep asking.",
       tooLong: "A question is at most 500 characters.",
     },
-    privacy: "Questions are sent to Anthropic (Claude) to be answered, without your name or email, and kept 30 days to improve quality. Don't type personal details.",
+    privacy: "Questions are sent to Anthropic (Claude) to be answered, without your name or email, and kept 30 days. Don't type personal details.",
+    named: "Admins can see your questions with your account name.",
   },
 };
 

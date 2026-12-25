@@ -16,7 +16,7 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 23/12/2026", en: "Updated: 23 December 2026" };
+const UPDATED = { vi: "Cập nhật: 25/12/2026", en: "Updated: 25 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
@@ -124,7 +124,7 @@ Khi bạn đăng ký nói chuyện về [Mentor 1:1](/mentor/), site lưu nhữn
 - **Amazon SES** và **Resend** gửi email của site (mục Email ở trên).
 - **SePay** báo cho site khi có tiền chuyển vào tài khoản nhận thanh toán (mục [Pro](#pro) ở trên).
 - **Anthropic** (Claude): khi bạn dùng Phỏng vấn với AI chấm, câu hỏi, đáp án của SteelReed và câu trả lời bạn gõ được gửi tới API của Anthropic để chấm. Site không gửi tên, email hay mã tài khoản của bạn. Câu trả lời và kết quả chấm được lưu trong lịch sử của bạn; bạn tự xoá được từng lượt ở trang Phỏng vấn với AI chấm (xoá tài khoản cũng xoá hết).
-- **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày để quản trị viên xem mẫu ẩn danh nhằm cải thiện chất lượng, rồi tự xoá (xoá tài khoản cũng xoá ngay).
+- **Anthropic** (Claude), cho Hỏi Otto: khi bạn hỏi Otto, câu hỏi, vài tin nhắn trước đó trong cuộc trò chuyện và trích đoạn bài SteelReed liên quan được gửi tới API của Anthropic để trả lời. Site không gửi tên, email hay mã tài khoản. Câu hỏi và câu trả lời được lưu 30 ngày rồi tự xoá (xoá tài khoản cũng xoá ngay). Quản trị viên xem được chúng để cải thiện chất lượng và xử lý lạm dụng, kèm tên tài khoản nếu câu hỏi được gửi từ khung chat có ghi điều này (từ 25/12/2026); câu hỏi trước đó chỉ hiện ẩn danh.
 
 ## Lưu bao lâu
 
@@ -267,7 +267,7 @@ When you ask for a [Mentor 1:1](/en/mentor/) talk, the site stores what you fill
 - **Amazon SES** and **Resend** send the site's email (see Email above).
 - **SePay** tells the site when money arrives in the payment account (see [Pro](#pro) above).
 - **Anthropic** (Claude): when you use the AI-graded mock interview, the question, SteelReed's answer and the answer you type are sent to Anthropic's API for grading. The site sends no name, email or account ID. Your answers and their grading are kept in your history; you can delete each interview on the AI-graded mock interview page (deleting your account removes them all).
-- **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days so admins can review anonymous samples to improve quality, then deleted automatically (deleting your account deletes them at once).
+- **Anthropic** (Claude), for Ask Otto: when you ask Otto, your question, a few earlier messages of the conversation and excerpts of related SteelReed articles are sent to Anthropic's API to answer it. The site sends no name, email or account ID. Questions and answers are kept 30 days, then deleted automatically (deleting your account deletes them at once). Admins can read them to improve quality and handle abuse, with your account name if the question was sent from a chat that says so (from 25 December 2026); earlier questions are shown anonymously.
 
 ## How long data is kept
 
