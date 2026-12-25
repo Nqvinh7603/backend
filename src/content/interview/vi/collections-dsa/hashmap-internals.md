@@ -63,6 +63,7 @@ Tất cả rơi vào một bucket. Từ Java 8, bucket quá 8 node (khi table �
 
 ## Câu hỏi nối tiếp
 
+- **Hai key khác `hashCode` có va chạm không?** Có, khi cùng index. Table 16 ô: key `1` và `17` (`Integer`) đều vào bucket 1.
 - **Vì sao capacity là lũy thừa của 2?** Để `hash & (n - 1)` thay cho phép chia lấy dư, nhanh hơn.
 - **`HashMap` có cho key `null` không?** Có, một key `null` nằm ở bucket 0.
 - **Bẫy:** "Table đầy hẳn mới resize." Nó resize khi vượt 75%, để bucket luôn ngắn.

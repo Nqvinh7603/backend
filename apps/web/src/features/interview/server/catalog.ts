@@ -222,7 +222,7 @@ export async function getStudyTopics(locale: Locale): Promise<StudyTopic[]> {
 export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
   "use cache";
   cacheLife("max");
-  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, ...(question.max ? { max: true as const } : {}), topic: topic.id, href: questionHref(locale, topic.id, question.slug) })));
+  return (await visibleTopics(locale)).flatMap((topic) => topic.questions.map((question) => ({ id: question.id, title: question.title, level: question.level, access: question.access, ...(question.max ? { max: true as const } : {}), topic: topic.id, ...(question.subtopic ? { set: question.subtopic } : {}), href: questionHref(locale, topic.id, question.slug) })));
 }
 
 // Số câu miễn phí đang đăng: trang Phỏng vấn và trang giá cùng lấy ở đây. Tính cả trạng thái trong Postgres (câu ẩn trong tệp có thể

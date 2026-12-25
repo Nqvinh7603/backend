@@ -16,7 +16,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
-import { loadQuizzes, matchesArea, optionOrder, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
+import { loadQuizzes, matchesArea, optionOrder, sameIdeaCard, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
 import { QuizText, WrongReason } from "./quiz-text";
 import { interviewStrings } from "./strings";
 import "./answer.css";
@@ -66,7 +66,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const [state, setState] = useState<{ key: string; saved: Saved } | null>(null);
   const saved = useMemo<Saved>(() => (state?.key === filterKey ? state.saved : isHydrated ? readSaved(filterKey) : { index: 0, results: {} }), [state, filterKey, isHydrated]);
   // Làm lại câu sai: danh sách id cố định lúc bấm, không lưu (tải lại trang thì về lượt chính).
-  const [retry, setRetry] = useState<{ key: string; ids: string[]; index: number } | null>(null);
+  const [retry, setRetry] = useState<{ key: string; ids: string[]; index: number; isSameIdea?: boolean } | null>(null);
   const isRetrying = retry?.key === filterKey;
   const deck = useMemo(() => (isRetrying ? all.filter((item) => retry.ids.includes(item.id)) : all), [all, isRetrying, retry]);
   const index = Math.min(isRetrying ? retry.index : saved.index, deck.length);
@@ -122,12 +122,16 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const go = useCallback(
     (next: number) => {
       const clamped = Math.max(0, Math.min(next, deck.length));
-      if (isRetrying) setRetry({ ...retry, index: clamped });
+      if (isRetrying && retry.isSameIdea) {
+        // Xong câu cùng ý: về lượt chính, sang câu sau câu vừa sai.
+        setRetry(null);
+        store({ ...saved, index: Math.min(saved.index + 1, all.length) });
+      } else if (isRetrying) setRetry({ ...retry, index: clamped });
       else store({ ...saved, index: clamped });
       const top = topRef.current?.getBoundingClientRect().top ?? 0;
       if (top < 0) topRef.current?.scrollIntoView({ block: "start" });
     },
-    [deck.length, isRetrying, retry, saved, store],
+    [all.length, deck.length, isRetrying, retry, saved, store],
   );
 
   const choose = useCallback(
@@ -162,6 +166,12 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const startRetry = () => {
     setRetryPicks({});
     setRetry({ key: filterKey, ids: missed, index: 0 });
+  };
+  // Vừa sai ở lượt chính: mời một câu khác cùng bộ, chỉ trong các câu người này mở được.
+  const sameIdea = card && picked && !picked.ok && !isRetrying ? sameIdeaCard(all, card, saved.results) : undefined;
+  const startSameIdea = (id: string) => {
+    setRetryPicks({});
+    setRetry({ key: filterKey, ids: [id], index: 0, isSameIdea: true });
   };
   const restart = () => {
     setRetry(null);
@@ -213,7 +223,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
           )}
           {isRetrying && (
             <p className="mt-3 flex flex-wrap items-center gap-x-3 text-meta text-muted-foreground">
-              {t.retrying(retry.ids.length)}
+              {retry.isSameIdea ? t.sameIdeaNow : t.retrying(retry.ids.length)}
               <button type="button" className="font-medium text-primary hover:underline" onClick={() => setRetry(null)}>
                 {t.backToAll}
               </button>
@@ -311,6 +321,11 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
                           <Button onClick={() => go(index + 1)}>
                             {t.next}
                           </Button>
+                          {sameIdea && (
+                            <Button variant="outline" onClick={() => startSameIdea(sameIdea.id)}>
+                              {t.sameIdea}
+                            </Button>
+                          )}
                           <Button asChild variant="ghost" className="text-muted-foreground">
                             <Link href={card.href} prefetch={false}>
                               <BookOpen />
