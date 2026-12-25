@@ -67,6 +67,11 @@ describe("legal pages", () => {
     expect(en).not.toMatch(/unlimited/i);
   });
 
+  it("Given the purchase policy, Then complaints have a first-reply and a settlement deadline (Decree 248/2026, art. 7)", () => {
+    expect(legalDoc("vi", "purchase").body).toContain("trong 2 ngày làm việc và giải quyết trong 7 ngày làm việc");
+    expect(legalDoc("en", "purchase").body).toContain("within 2 working days and settles the complaint within 7 working days");
+  });
+
   it("Given the purchase policy, Then it covers seller, price, payment, delivery, limits, refunds and complaints, and repeats the refund rule and limits of the terms", () => {
     const vi = legalDoc("vi", "purchase").body;
     const en = legalDoc("en", "purchase").body;

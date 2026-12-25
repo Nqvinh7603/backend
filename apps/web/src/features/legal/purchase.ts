@@ -54,6 +54,8 @@ Bạn trả một lần cho cả kỳ. SteelReed không lưu thẻ và không t�
 2. Người vận hành đối chiếu đơn, giao dịch chuyển khoản và quyền đã mở trong tài khoản của bạn.
 3. Kết quả gửi về email của bạn. Chưa đồng ý thì trả lời ngay thư đó.
 
+SteelReed phản hồi lần đầu trong 2 ngày làm việc và giải quyết trong 7 ngày làm việc, tính từ lúc nhận được khiếu nại. Thời hạn này áp dụng cho lỗi thanh toán, gói chưa mở, chuyển nhầm tiền, lỗi tài khoản, dữ liệu cá nhân và nội dung.
+
 Dữ liệu về đơn hàng được giữ thế nào, xem ở trang [Quyền riêng tư](/privacy/). Các điều còn lại nằm ở [Điều khoản](/terms/).
 `;
 
@@ -104,6 +106,8 @@ You pay once for the whole period. SteelReed stores no card and never renews on 
 1. Email ${MAIL}, or use **Feedback & bugs** in the footer. Include the order code if there is one, what happened and what you would like done.
 2. The operator checks the order, the bank transfer and the access opened in your account.
 3. You get the result by email. If you disagree, reply to that same email.
+
+SteelReed first replies within 2 working days and settles the complaint within 7 working days of receiving it. This covers payment problems, a plan that did not open, a mistaken transfer, account problems, personal data and content.
 
 How order data is kept is on the [Privacy](/en/privacy/) page. Everything else is in the [Terms](/en/terms/).
 `;
