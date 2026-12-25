@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 440
 subtopic: spring-security-oauth
+tier: extended
 tags: [jwt, resource-server, spring-security, idp]
 posts: [spring-security-rest-jwt-resource-server, xac-thuc-session-cookie-va-jwt]
 related: [spring-security-filter-chain-jwt-filter, jwt-revocation-logout-all-devices, oauth2-vs-oidc-authorization-code-pkce, spring-security-jwt-login-end-to-end]

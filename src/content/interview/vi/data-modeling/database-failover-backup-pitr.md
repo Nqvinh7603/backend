@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 530
 subtopic: replication-ha
+tier: extended
 tags: [failover, backup, pitr, replication]
 posts: [replication-primary-replica-va-tach-doc-ghi]
 related: [primary-replica-replication-lag, read-your-writes-replica-routing-spring, acid-vs-base-cap-database]

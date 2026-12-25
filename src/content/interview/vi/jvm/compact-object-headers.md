@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 180
 subtopic: jvm-internals
+tier: extended
 tags: [jvm, object-header, memory, java-25, jep-519]
 posts: [nang-java-21-len-25, jvm-vung-nho-va-classloader]
 related: [jvm-runtime-memory-areas, g1-vs-zgc-gc-tuning, aot-cache-jvm-startup]

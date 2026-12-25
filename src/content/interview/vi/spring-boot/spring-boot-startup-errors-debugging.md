@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 240
 subtopic: boot-config
+tier: extended
 tags: [debugging, startup, troubleshooting]
 posts: [loi-thuong-gap-spring-boot-va-cach-debug, gio-hang-va-dat-hang-spring]
 related: [jpa-lazyinitializationexception-osiv, spring-boot-property-precedence-configurationproperties, spring-boot-auto-configuration-how-it-works]

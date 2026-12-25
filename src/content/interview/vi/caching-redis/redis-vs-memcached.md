@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 230
 subtopic: redis-core
+tier: extended
 tags: [redis, memcached, valkey, cache]
 posts: [redis-ben-trong-vi-sao-nhanh, redis-cau-truc-du-lieu-thuc-te]
 related: [redis-use-cases-data-structures, why-redis-single-threaded-fast, redis-persistence-rdb-aof, multi-level-cache-local-redis]

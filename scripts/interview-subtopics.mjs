@@ -10,6 +10,28 @@ import { fileURLToPath } from "node:url";
 
 const S = (id, vi, en, viDesc, enDesc, q) => ({ id, vi, en, viDesc, enDesc, q });
 
+// Bộ câu "mở rộng" (25/12/2026): ít gặp ở vòng Java backend, trang chủ đề chỉ hiện khi bấm "Hiện … bộ mở rộng".
+// "*" = cả chủ đề. Từng câu đi ngược bộ của nó bằng `tier: core | extended` trong frontmatter của câu (script này không đụng dòng đó).
+export const EXTENDED_SETS = {
+  "ai-llm": "*",
+  "automation-testing": "*",
+  behavioral: ["ops-stories"],
+  "caching-redis": ["redis-ops"],
+  concurrency: ["java-25-concurrency"],
+  "data-modeling": ["mongodb", "elasticsearch", "partition-sharding", "choose-database"],
+  devops: ["linux-server", "kubernetes", "k8s-ops", "observability", "sre", "ci-servers", "gitops-helm", "aws", "aws-ops", "aws-deep", "iac", "net-debug", "db-ops"],
+  "jpa-hibernate": ["mybatis"],
+  jvm: ["os-under-jvm"],
+  microservices: ["distributed-jobs", "integrations"],
+  "oop-design": ["ddd"],
+  security: ["service-to-service"],
+  "sql-queries": ["oracle"],
+  "system-design": ["deep-designs"],
+  testing: ["performance-tests"],
+  "web-api": ["failure-handling"],
+};
+const isExtendedSet = (topic, id) => EXTENDED_SETS[topic] === "*" || (EXTENDED_SETS[topic] ?? []).includes(id);
+
 export const SUBTOPICS = {
   "java-core": [
     S("how-java-runs", "Java chạy thế nào", "How Java runs", "Từ source tới JVM, stack và heap, chọn bản Java.", "From source to the JVM, stack and heap, picking a Java version.", ["jdk-jre-jvm-and-how-java-runs", "java-stack-vs-heap-memory", "java-lts-versions-and-distributions"]),
@@ -245,7 +267,7 @@ function apply() {
       );
       rewrite(path.join(dir, "_index.md"), (front) => {
         const kept = front.replace(/\nsubtopics:[\s\S]*$/, "");
-        const list = subtopics.map((sub) => `  - id: ${sub.id}\n    title: ${yamlString(sub[locale])}\n    description: ${yamlString(locale === "vi" ? sub.viDesc : sub.enDesc)}`).join("\n");
+        const list = subtopics.map((sub) => `  - id: ${sub.id}\n${isExtendedSet(topic, sub.id) ? "    tier: extended\n" : ""}    title: ${yamlString(sub[locale])}\n    description: ${yamlString(locale === "vi" ? sub.viDesc : sub.enDesc)}`).join("\n");
         return `${kept}\nsubtopics:\n${list}`;
       });
     }

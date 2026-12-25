@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 160
 subtopic: sql-basics
+tier: extended
 tags: [view, materialized-view, postgresql, mysql]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [atomic-counters-and-aggregated-metrics, online-ddl-schema-migration-production]

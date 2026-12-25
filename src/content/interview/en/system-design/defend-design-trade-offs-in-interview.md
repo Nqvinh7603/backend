@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 150
 subtopic: approach
+tier: extended
 tags: [interview-process, trade-off, communication]
 posts: [phan-tich-trade-off-nhu-senior, phong-van-system-design-quy-trinh-va-yeu-cau, giai-quyet-van-de-va-trade-off]
 related: [trade-off-analysis-like-senior, system-design-interview-first-10-minutes, estimation-to-design-decisions]

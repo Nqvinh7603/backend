@@ -26,6 +26,7 @@ subtopics:
     title: "Kiến trúc ứng dụng"
     description: "Layered, hexagonal, domain model và giữ quy tắc kiến trúc."
   - id: ddd
+    tier: extended
     title: "DDD"
     description: "Entity, value object, aggregate, bounded context và khi nào đừng dùng."
 ---

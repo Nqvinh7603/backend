@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 410
 subtopic: domain-cases
+tier: extended
 tags: [counter, lost-update, aggregation, hyperloglog]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich, quy-trinh-data-modeling-va-table-template]
 related: [sql-view-vs-materialized-view, btree-lsm-columnar-storage-engines]

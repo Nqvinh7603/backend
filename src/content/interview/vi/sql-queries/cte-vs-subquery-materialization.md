@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 320
 subtopic: window-cte-classics
+tier: extended
 tags: [cte, subquery, performance]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [recursive-cte-tree-hierarchy, exists-vs-in-vs-join-subquery, planner-row-estimate-statistics]

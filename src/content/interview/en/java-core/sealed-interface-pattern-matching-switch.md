@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 460
 subtopic: classes-enums-records
+tier: extended
 tags: [sealed, pattern-matching, java-21]
 posts: [java-17-21-record-sealed-pattern-matching, toan-tu-va-re-nhanh-java, enum-va-nested-class]
 related: [java-record-vs-class, java-8-to-21-upgrade, java-enum-basics, sealed-interface-vs-enum]

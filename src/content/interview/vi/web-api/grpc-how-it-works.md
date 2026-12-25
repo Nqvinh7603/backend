@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 330
 subtopic: protocols
+tier: extended
 tags: [grpc, protobuf, http2, streaming]
 posts: [giao-tiep-dong-bo-rest-grpc-http2]
 related: [rest-vs-grpc-vs-graphql, http2-http3-vs-http1, l4-vs-l7-load-balancer]

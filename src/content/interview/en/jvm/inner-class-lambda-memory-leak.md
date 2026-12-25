@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 350
 subtopic: production-troubleshooting
+tier: extended
 tags: [memory-leak, lambda, troubleshooting]
 posts: [nested-class-va-lambda]
 related: [java-nested-inner-anonymous-classes, lambda-this-and-effectively-final, java-stack-vs-heap-memory]

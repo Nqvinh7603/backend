@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 220
 subtopic: schema-patterns
+tier: extended
 tags: [data-modeling, soft-delete, audit, trigger]
 posts: [quy-trinh-data-modeling-va-table-template, orm-va-jpa-phan-2]
 related: [data-modeling-process-new-feature, atomic-counters-and-aggregated-metrics, jpa-inheritance-strategies]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 240
 subtopic: kafka-core
+tier: extended
 tags: [kafka, performance, zero-copy]
 posts: [kafka-vi-sao-nhanh-va-ben]
 related: [kafka-topic-partition-offset, kafka-producer-send-batching, kafka-isr-high-watermark-durability]

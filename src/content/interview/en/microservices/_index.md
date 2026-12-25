@@ -17,9 +17,11 @@ subtopics:
     title: "Distributed transactions"
     description: "2PC, sagas and TCC."
   - id: integrations
+    tier: extended
     title: "Third-party and payment integrations"
     description: "Adapters, webhooks, IPN and payment reconciliation."
   - id: distributed-jobs
+    tier: extended
     title: "Jobs across many instances"
     description: "ShedLock, Quartz, leases and fencing tokens."
 ---

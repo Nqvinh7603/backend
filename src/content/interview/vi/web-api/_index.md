@@ -14,6 +14,7 @@ subtopics:
     title: "WebSocket, SSE, gRPC và GraphQL"
     description: "Đẩy realtime, gRPC và khi nào bỏ REST."
   - id: failure-handling
+    tier: extended
     title: "Mạng, timeout và quá tải"
     description: "TCP, load balancer L4/L7, timeout theo chuỗi gọi, kết nối chết, 502/503/504 và Tomcat."
 ---

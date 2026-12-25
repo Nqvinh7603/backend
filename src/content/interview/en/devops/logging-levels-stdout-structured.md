@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 710
 subtopic: observability
+tier: core
 tags: [logging, structured-logging, container]
 posts: [logging-tap-trung-elk-va-structured-log, twelve-factor-app]
 related: [traceid-mdc-request-logging, centralized-logging-elk-architecture, twelve-factor-app-spring-boot]

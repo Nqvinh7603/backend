@@ -4,6 +4,7 @@ level: senior
 access: pro
 order: 500
 subtopic: indexes
+tier: extended
 tags: [postgresql, index, explain, collation, partial-index, statistics]
 posts: [explain-analyze-postgres-thuc-hanh, index-ben-trong-b-tree-clustered-heap]
 related: [why-index-not-used-sargable-query, planner-row-estimate-statistics, query-fast-in-psql-slow-in-java, how-to-choose-indexes]

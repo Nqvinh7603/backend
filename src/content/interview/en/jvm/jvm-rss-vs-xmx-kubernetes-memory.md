@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 360
 subtopic: production-troubleshooting
+tier: extended
 tags: [kubernetes, container, native-memory, oom]
 posts: [bo-nho-ao-page-cache-va-jvm]
 related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-gc-tuning]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 130
 subtopic: how-java-runs
+tier: extended
 tags: [java-versions, jdk, upgrade]
 posts: [java-co-ban, bien-va-kieu-du-lieu-java]
 related: [jdk-jre-jvm-and-how-java-runs, jit-compilation-and-jvm-warmup, sealed-interface-pattern-matching-switch, java-8-to-21-upgrade]

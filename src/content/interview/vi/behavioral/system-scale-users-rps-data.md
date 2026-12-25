@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 270
 subtopic: project-stories
+tier: extended
 tags: [scale, metrics, behavioral]
 posts: [spring-boot-actuator-va-giam-sat-production, uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, p99-latency-vs-average, micrometer-metrics-cardinality-alerting]

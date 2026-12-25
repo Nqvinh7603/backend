@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 980
 subtopic: delivery
+tier: extended
 tags: [devsecops, ci-cd, trivy, sbom, supply-chain, security]
 posts: [ci-cd-pipeline-cho-backend]
 related: [github-actions-pin-commit-sha, secret-committed-to-repo, dockerfile-spring-boot-best-practices]

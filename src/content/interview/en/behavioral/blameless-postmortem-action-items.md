@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 410
 subtopic: incidents
+tier: extended
 tags: [postmortem, incident, on-call]
 posts: [xu-ly-su-co-va-postmortem]
 related: [incident-response-first-15-minutes, estimating-feature-work]

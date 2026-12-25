@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 540
 subtopic: estimation
+tier: extended
 tags: [architecture, trade-off, communication]
 posts: [kien-truc-phan-mem-thuc-dung-architectural-driver]
 related: [functional-vs-non-functional-requirements, avoid-overengineering-ddd-clean, architecture-rules-enforcement]

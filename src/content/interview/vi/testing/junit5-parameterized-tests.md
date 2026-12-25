@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 150
 subtopic: unit-tests
+tier: extended
 tags: [junit5, parameterized-test, unit-test]
 posts: [unit-test-junit-5-va-mockito]
 related: [unit-test-aaa-junit5, mock-stub-spy-mockito, test-coverage-vs-test-quality]

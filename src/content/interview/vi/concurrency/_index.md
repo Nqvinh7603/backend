@@ -17,6 +17,7 @@ subtopics:
     title: "Bất đồng bộ và virtual thread"
     description: "CompletableFuture, @Async, gọi song song có timeout, virtual thread."
   - id: java-25-concurrency
+    tier: extended
     title: "Concurrency Java 21–25"
     description: "ScopedValue, pinning của virtual thread và structured concurrency."
 ---

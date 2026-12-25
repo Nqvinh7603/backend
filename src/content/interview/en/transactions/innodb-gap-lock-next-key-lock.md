@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 220
 subtopic: database-locks
+tier: extended
 tags: [innodb, gap-lock, next-key-lock, phantom]
 posts: [innodb-lock-va-data-locks, transaction-isolation-locking]
 related: [innodb-shared-exclusive-intention-locks, database-deadlock-prevention, isolation-levels-read-anomalies]

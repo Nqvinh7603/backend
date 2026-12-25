@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 170
 subtopic: sql-basics
+tier: extended
 tags: [sql, stored-procedure, trigger, audit, jdbc]
 posts: [quy-trinh-data-modeling-va-table-template]
 related: [audit-columns-soft-delete-triggers, database-constraints-vs-app-validation, sql-view-vs-materialized-view]

@@ -33,7 +33,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
   // Câu miễn phí đầu tiên theo thứ tự học, Junior trước.
   const rank = { junior: 0, mid: 1, senior: 2 } as const;
   const first = deck.filter((card) => card.access === "free").sort((a, b) => rank[a.level] - rank[b.level])[0];
-  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, note: (members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title).join(", "), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
+  const topics = groups.map(({ topics: members, ...group }) => ({ ...group, questionCount: group.coreCount || group.questionCount, unit: group.coreCount > 0 && group.coreCount < group.questionCount ? text.coreUnit : undefined, note: (members.length > 1 ? members : (members[0]?.subtopics ?? [])).map((topic) => topic.title).join(", "), keywords: members.flatMap((topic) => [topic.title, ...(topic.subtopics ?? []).map((sub) => sub.title)]).join(" "), href: questionHref(lang, group.id) }));
 
   const gridProps = {
     locale: lang,

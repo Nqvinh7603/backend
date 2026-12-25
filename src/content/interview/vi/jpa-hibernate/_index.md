@@ -20,6 +20,7 @@ subtopics:
     title: "Fetch và hiệu năng"
     description: "LAZY/EAGER, N+1, open-session-in-view, JOIN FETCH và batch insert."
   - id: mybatis
+    tier: extended
     title: "MyBatis"
     description: "Mapper, dynamic SQL, resultMap, N+1, batch insert, phân trang, transaction và cache."
 ---

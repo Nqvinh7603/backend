@@ -20,6 +20,7 @@ subtopics:
     title: "Phân quyền"
     description: "Chặn endpoint theo role ở server, RBAC, permission và lỗi IDOR."
   - id: service-to-service
+    tier: extended
     title: "Service gọi service"
     description: "mTLS, ký request, chống replay và xoay secret."
 ---

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 430
 subtopic: async-virtual-threads
+tier: extended
 tags: [spring, async, thread-pool, rejection]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [spring-async-pitfalls, thread-pool-sizing, exception-in-executor-and-async-thread, spring-boot-graceful-shutdown-what-it-waits-for]

@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 520
 subtopic: behavioral-patterns
+tier: extended
 tags: [template-method, behavioral-pattern, inheritance]
 posts: [template-method-va-composition]
 related: [strategy-pattern-spring, composition-over-inheritance, abstract-class-vs-interface]

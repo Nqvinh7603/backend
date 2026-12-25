@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 460
 subtopic: indexes
+tier: extended
 tags: [index, innodb, postgresql, storage]
 posts: [index-ben-trong-b-tree-clustered-heap]
 related: [uuid-vs-auto-increment-primary-key, covering-index-and-scan-types, primary-key-vs-unique-key]

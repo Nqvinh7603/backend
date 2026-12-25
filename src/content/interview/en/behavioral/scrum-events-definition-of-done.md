@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 510
 subtopic: estimation
+tier: extended
 tags: [scrum, agile, definition-of-done, sprint]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, ci-required-checks-block-merge, code-review-purpose-pr-preparation]

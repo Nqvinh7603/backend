@@ -17,6 +17,7 @@ subtopics:
     title: "Lock, đếm, rate limit và hàng đợi"
     description: "Distributed lock, fencing token, rate limiter, bộ đếm và Redis làm queue."
   - id: redis-ops
+    tier: extended
     title: "Vận hành Redis"
     description: "Sentinel, Cluster, hot key và big key."
 ---

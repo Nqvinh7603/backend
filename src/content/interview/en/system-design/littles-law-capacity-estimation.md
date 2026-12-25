@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 320
 subtopic: estimation
+tier: extended
 tags: [estimation, capacity, performance]
 posts: [uoc-luong-back-of-the-envelope]
 related: [back-of-envelope-qps-and-downtime, slow-service-optimization-order]

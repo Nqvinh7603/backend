@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 320
 subtopic: time-data
+tier: extended
 tags: [date-time, jackson, api]
 posts: [luu-ngay-gio-trong-database-va-json]
 related: [timestamp-vs-datetime-timestamptz, future-appointments-timezone-recurring]

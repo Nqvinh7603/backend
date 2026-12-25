@@ -4,6 +4,7 @@ level: senior
 access: pro
 order: 340
 subtopic: code-review
+tier: extended
 tags: [code-review, ci, team-process]
 posts: [code-review-hieu-qua]
 related: [code-review-purpose-pr-preparation, code-review-what-to-look-for]

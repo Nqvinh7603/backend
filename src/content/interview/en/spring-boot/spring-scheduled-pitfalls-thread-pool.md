@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 530
 subtopic: jobs-ops
+tier: extended
 tags: [scheduling, thread-pool, timezone]
 posts: [cron-job]
 related: [spring-scheduled-cron-fixedrate-fixeddelay, distributed-scheduled-jobs-quartz-shedlock, micrometer-metrics-cardinality-alerting]

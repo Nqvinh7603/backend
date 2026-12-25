@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 450
 subtopic: async-virtual-threads
+tier: extended
 tags: [completablefuture, timeout, resilience]
 posts: [completablefuture-va-lap-trinh-bat-dong-bo]
 related: [completablefuture-vs-future, thread-pool-sizing, java-virtual-threads, timeout-budget-sync-service-calls, circuit-breaker-bulkhead-cascading-failure]

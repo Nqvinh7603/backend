@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 450
 subtopic: domain-cases
+tier: extended
 tags: [multi-tenant, saas, data-isolation]
 posts: [sharding-chon-shard-key-va-resharding]
 related: [shard-key-selection-cross-shard-queries, sql-view-vs-materialized-view]

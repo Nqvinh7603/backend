@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 130
 subtopic: approach
+tier: extended
 tags: [nfr, requirements, trade-off]
 posts: [phong-van-system-design-quy-trinh-va-yeu-cau]
 related: [functional-vs-non-functional-requirements, cap-theorem-in-system-design, design-e-wallet-money-transfer]

@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 330
 subtopic: producer
+tier: extended
 tags: [kafka, isr, durability, replication]
 posts: [kafka-vi-sao-nhanh-va-ben, cau-hinh-kafka-theo-muc-tieu]
 related: [kafka-producer-no-message-loss-config, why-kafka-is-fast, kafka-partition-count-sizing]

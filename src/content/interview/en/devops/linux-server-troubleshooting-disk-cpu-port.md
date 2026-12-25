@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 230
 subtopic: linux-server
+tier: core
 tags: [linux, troubleshooting, disk, cpu]
 posts: [deploy-spring-boot-vps-systemd-nginx]
 related: [spring-boot-systemd-service, logs-metrics-traces-incident-debug]

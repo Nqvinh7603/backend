@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 550
 subtopic: algorithms
+tier: extended
 tags: [heap, priority-queue, top-k]
 posts: [cay-va-heap-cho-phong-van, thuat-toan-co-ban-phan-2]
 related: [hash-linked-tree-set-map-choice, graph-bfs-dfs-shortest-path, external-sort-large-file]

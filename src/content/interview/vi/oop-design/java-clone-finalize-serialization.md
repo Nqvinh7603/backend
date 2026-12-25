@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 350
 subtopic: creational-patterns
+tier: extended
 tags: [java, object-lifecycle, serialization]
 posts: [tao-object-static-factory-builder-singleton]
 related: [static-factory-vs-builder, singleton-pattern-java-spring, prototype-pattern-shallow-deep-copy]

@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 120
 subtopic: acid-isolation
+tier: extended
 tags: [jdbc, transaction, commit, rollback, preparedstatement]
 posts: [connection-pool-hikaricp, transaction-isolation-locking]
 related: [acid-transaction-properties, sql-injection-prevention-java, transactional-self-invocation-rollback-rules]

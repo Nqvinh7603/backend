@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 330
 subtopic: thread-pools
+tier: extended
 tags: [synchronizer, semaphore, latch]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics, completablefuture-vs-future]

@@ -5,6 +5,7 @@ level: mid
 access: pro
 order: 410
 subtopic: docker
+tier: extended
 tags: [docker, security, healthcheck, kubernetes]
 posts: [docker-cho-spring-boot]
 related: [dockerfile-spring-boot-best-practices, kubernetes-readiness-liveness-probes, docker-compose-when-to-use]

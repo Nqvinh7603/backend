@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 260
 subtopic: boot-config
+tier: extended
 tags: [auto-configuration, starter, library]
 posts: [spring-boot-auto-configuration-va-vong-doi]
 related: [spring-boot-auto-configuration-how-it-works, springbootapplication-and-starters, spring-boot-property-precedence-configurationproperties]

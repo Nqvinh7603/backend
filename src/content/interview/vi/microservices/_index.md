@@ -17,9 +17,11 @@ subtopics:
     title: "Transaction phân tán"
     description: "2PC, saga và TCC."
   - id: integrations
+    tier: extended
     title: "Tích hợp bên thứ ba và thanh toán"
     description: "Adapter, webhook, IPN và đối soát thanh toán."
   - id: distributed-jobs
+    tier: extended
     title: "Job chạy trên nhiều instance"
     description: "ShedLock, Quartz, lease và fencing token."
 ---

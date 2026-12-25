@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 330
 subtopic: time-data
+tier: extended
 tags: [date-time, timezone, scheduling]
 posts: [luu-ngay-gio-trong-database-va-json, data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [timestamp-vs-datetime-timestamptz, java-time-api-serialization-jackson]

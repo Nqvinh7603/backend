@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 340
 subtopic: relationships
+tier: extended
 tags: [inheritance, mapping]
 posts: [jpa-quan-he-va-persistence-context]
 related: [jpa-owning-side-mappedby]

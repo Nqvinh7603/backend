@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 260
 subtopic: integration-tests
+tier: extended
 tags: [contract-testing, pact, spring-cloud-contract, microservices]
 posts: [microservices-ranh-gioi-service, ci-cd-pipeline-cho-backend]
 related: [wiremock-third-party-api-tests, testcontainers-vs-h2-integration-tests, slow-spring-boot-test-suite, rest-api-versioning-breaking-changes]

@@ -18,7 +18,7 @@ import "./hub.css";
 
 // Một thẻ là một nhóm (groups.ts); keywords: tên các chủ đề con (và bộ câu), để gõ "Kafka" vẫn ra nhóm Hệ thống phân tán,
 // dù tên chủ đề con không còn in trên thẻ (06/12/2026, phương án A: bìa màu chặng + mô tả 2 dòng + một thanh cấp độ).
-export type GridTopic = { id: string; title: string; description: string; note?: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
+export type GridTopic = { id: string; title: string; description: string; note?: string; unit?: string; keywords?: string; href: string; questionCount: number; levels: Record<QuestionLevel, number>; slugs: string[] };
 type Labels = { clear: string; results: string; questions: string; noTopic: string; matching: string; learned: string; levels: Record<QuestionLevel, string> };
 type IndexEntry = { title: string; href: string };
 
@@ -126,7 +126,7 @@ export function TopicGridView({ locale, topics, labels, query = "", onClear }: G
                 <TopicTile href={topic.href} cover={coverOfGroup(topic.id)} art={artOfGroup(topic.id)} title={topic.title} note={topic.note} className="hub-tile">
                   <span className="tt-count">
                     <span className="tt-number">{topic.questionCount}</span>
-                    <span className="tt-unit">{labels.questions}</span>
+                    <span className="tt-unit">{topic.unit ?? labels.questions}</span>
                   </span>
                   <span className="hub-learned">{learned > 0 && `${labels.learned} ${learned}/${topic.questionCount}`}</span>
                   <span className="hub-progress" data-empty={learned === 0 || undefined} aria-hidden="true">

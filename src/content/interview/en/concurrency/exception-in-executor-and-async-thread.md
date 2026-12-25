@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 350
 subtopic: thread-pools
+tier: extended
 tags: [exceptions, concurrency, spring]
 posts: [exception-trong-java]
 related: [java-exception-performance-cost, java-checked-vs-unchecked-exceptions, java-race-condition]

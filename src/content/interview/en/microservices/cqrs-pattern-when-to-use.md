@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 260
 subtopic: communication
+tier: extended
 tags: [cqrs, read-model, eventual-consistency]
 posts: [microservices-ranh-gioi-service, replication-primary-replica-va-tach-doc-ghi]
 related: [event-driven-architecture-pros-cons, sync-vs-async-service-communication, read-your-writes-replica-routing-spring]

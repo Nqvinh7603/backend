@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 160
 subtopic: jvm-internals
+tier: extended
 tags: [gc, g1, zgc, tuning]
 posts: [garbage-collector-g1-zgc-va-oom]
 related: [java-gc-reachability-generations-references, java-outofmemoryerror-types-memory-leak, jvm-rss-vs-xmx-kubernetes-memory]

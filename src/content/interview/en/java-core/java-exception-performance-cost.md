@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 530
 subtopic: exceptions
+tier: extended
 tags: [exceptions, performance]
 posts: [exception-trong-java]
 related: [java-checked-vs-unchecked-exceptions, exception-in-executor-and-async-thread, jit-compilation-and-jvm-warmup]

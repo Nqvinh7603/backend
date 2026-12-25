@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 360
 subtopic: window-cte-classics
+tier: extended
 tags: [cte, recursive, hierarchy]
 posts: [cte-de-quy-window-function-va-bang-tam]
 related: [cte-vs-subquery-materialization, foreign-keys-and-relationship-tables]

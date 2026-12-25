@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 240
 subtopic: database-locks
+tier: extended
 tags: [skip-locked, queue, locking]
 posts: [transaction-isolation-locking, dat-ve-may-bay-giu-ghe-dong-thoi]
 related: [database-deadlock-prevention, concurrent-seat-booking-no-double-sell]

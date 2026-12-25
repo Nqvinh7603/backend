@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 450
 subtopic: structural-patterns
+tier: extended
 tags: [design-pattern, structural, flyweight, memory]
 posts: [wrapper-bigdecimal-va-string]
 related: [java-wrapper-autoboxing-integer-cache, java-string-immutability-string-pool, java-immutable-class-design]

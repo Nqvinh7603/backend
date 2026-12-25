@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 730
 subtopic: lambda-streams
+tier: extended
 tags: [lambda, closures]
 posts: [nested-class-va-lambda, java-co-ban-phan-2]
 related: [java-nested-inner-anonymous-classes, inner-class-lambda-memory-leak, java-race-condition]

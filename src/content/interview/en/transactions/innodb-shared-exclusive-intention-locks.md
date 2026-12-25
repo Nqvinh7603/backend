@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 210
 subtopic: database-locks
+tier: extended
 tags: [innodb, locking, mysql]
 posts: [innodb-lock-va-data-locks]
 related: [innodb-gap-lock-next-key-lock, database-deadlock-prevention]

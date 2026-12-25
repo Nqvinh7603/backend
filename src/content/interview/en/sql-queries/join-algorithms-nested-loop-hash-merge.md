@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 530
 subtopic: query-tuning
+tier: extended
 tags: [join, query-execution, explain]
 posts: [join-algorithm-va-partition, database-erd-join-group-by]
 related: [planner-row-estimate-statistics, sql-join-types-inner-left-self, explain-vs-explain-analyze]

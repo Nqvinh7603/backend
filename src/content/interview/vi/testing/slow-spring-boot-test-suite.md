@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 250
 subtopic: integration-tests
+tier: extended
 tags: [spring-boot, test-performance, ci, testcontainers]
 posts: [test-spring-boot-slice-va-testcontainers]
 related: [spring-boot-slice-tests, testcontainers-vs-h2-integration-tests]

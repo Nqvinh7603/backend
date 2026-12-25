@@ -17,6 +17,7 @@ subtopics:
     title: "Locks, counters, rate limits and queues"
     description: "Distributed locks, fencing tokens, rate limiters, counters, Redis as a queue."
   - id: redis-ops
+    tier: extended
     title: "Running Redis"
     description: "Sentinel, Cluster, hot keys and big keys."
 ---

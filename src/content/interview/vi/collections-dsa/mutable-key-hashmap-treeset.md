@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 330
 subtopic: hashmap-inside
+tier: extended
 tags: [collections, immutability, hashmap]
 posts: [java-collections-ben-trong-jdk, treemap-comparator-va-iterator]
 related: [equals-hashcode-contract, hashmap-internals, comparator-contract-pitfalls]

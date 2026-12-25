@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 260
 subtopic: redis-core
+tier: extended
 tags: [redis, pipeline, lua, atomicity]
 posts: [redis-cau-truc-du-lieu-thuc-te]
 related: [why-redis-single-threaded-fast, redis-distributed-rate-limiter, redis-distributed-lock-basics]

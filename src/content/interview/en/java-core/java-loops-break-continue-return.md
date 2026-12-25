@@ -4,6 +4,7 @@ level: junior
 access: pro
 order: 240
 subtopic: types-operators
+tier: extended
 tags: [control-flow, loops]
 posts: [java-co-ban-phan-2]
 related: [java-arithmetic-operators-pitfalls, java-final-finally-finalize]

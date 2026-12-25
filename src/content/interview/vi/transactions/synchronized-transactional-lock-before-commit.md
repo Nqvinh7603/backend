@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 350
 subtopic: concurrency-control
+tier: extended
 tags: [spring, transactional, synchronized, race-condition, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, transaction-isolation-locking]
 related: [check-then-act-race-get-or-create, optimistic-vs-pessimistic-locking, transactional-self-invocation-rollback-rules]

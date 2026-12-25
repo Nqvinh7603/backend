@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 110
 subtopic: git
+tier: extended
 tags: [git, internals]
 posts: [git, git-branching-merge-rebase]
 related: [git-merge-vs-rebase, git-reset-revert-reflog-undo]

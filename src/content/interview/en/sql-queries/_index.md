@@ -23,6 +23,7 @@ subtopics:
     title: "Connection pools"
     description: "HikariCP, pool exhaustion, finding connection leaks and pool sizing."
   - id: oracle
+    tier: extended
     title: "Oracle"
     description: "Empty strings are NULL, ROWNUM, VARCHAR2 in bytes, MERGE, DDL that commits, bind variables, undo and ORA-01555, foreign keys without an index."
 ---

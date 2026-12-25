@@ -17,6 +17,7 @@ subtopics:
     title: "Async code and virtual threads"
     description: "CompletableFuture, @Async, parallel calls with timeouts, virtual threads."
   - id: java-25-concurrency
+    tier: extended
     title: "Concurrency in Java 21–25"
     description: "ScopedValue, virtual thread pinning and structured concurrency."
 ---

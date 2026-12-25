@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 460
 subtopic: scale-reliability
+tier: extended
 tags: [scalability, resilience, load-shedding]
 posts: [nguyen-tac-scalability-performance-availability, giai-quyet-van-de-va-trade-off]
 related: [availability-99-5-to-99-95, slow-service-optimization-order, scale-up-vs-scale-out]

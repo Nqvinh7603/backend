@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 530
 subtopic: behavioral-patterns
+tier: extended
 tags: [state, strategy, behavioral-pattern, state-machine]
 posts: []
 related: [strategy-pattern-spring, template-method-vs-strategy, open-closed-principle]

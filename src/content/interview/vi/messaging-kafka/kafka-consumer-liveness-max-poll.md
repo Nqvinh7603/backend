@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 430
 subtopic: consumer
+tier: extended
 tags: [kafka, consumer, liveness]
 posts: [kafka-consumer-group-rebalance-va-liveness, cau-hinh-kafka-theo-muc-tieu, kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-consumer-group-basics, kafka-rebalance-protocols, kafka-offset-commit-strategies]

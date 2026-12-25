@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 420
 subtopic: spring-transactional
+tier: extended
 tags: [transactional, self-invocation, spring-aop, proxy, transactiontemplate]
 posts: []
 related: [transactional-self-invocation-rollback-rules, spring-jdk-dynamic-proxy-vs-cglib, spring-async-pitfalls]

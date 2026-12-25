@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 250
 subtopic: schema-patterns
+tier: extended
 tags: [ddl, migration, metadata-lock, zero-downtime]
 posts: [json-ddl-online-kieu-du-lieu-va-view]
 related: [json-column-vs-relational-columns, sql-view-vs-materialized-view, db-migration-during-rolling-deploy]

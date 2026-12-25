@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 360
 subtopic: thread-pools
+tier: extended
 tags: [threadlocal, mdc, thread-pool]
 posts: [executorservice-va-virtual-thread, completablefuture-va-lap-trinh-bat-dong-bo]
 related: [spring-async-pitfalls, java-virtual-threads, executorservice-thread-pool-basics]

@@ -4,6 +4,7 @@ level: junior
 access: free
 order: 130
 subtopic: setup-mapping
+tier: extended
 tags: [schema, migration, flyway]
 posts: [orm-va-jpa, jpa-anh-xa-e-learning-va-json]
 related: [jpa-vs-hibernate-vs-jdbc-mybatis, db-migration-during-rolling-deploy]

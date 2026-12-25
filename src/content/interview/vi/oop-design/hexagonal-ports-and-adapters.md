@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 720
 subtopic: architecture
+tier: extended
 tags: [architecture, hexagonal, clean-architecture]
 posts: [kien-truc-layered-hexagonal-clean, ddd-va-cau-truc-package]
 related: [dependency-inversion-vs-injection, layered-architecture-entity-dto, domain-model-vs-jpa-entity, adapter-pattern-vs-facade-decorator]

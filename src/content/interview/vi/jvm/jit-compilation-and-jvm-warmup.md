@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 170
 subtopic: jvm-internals
+tier: extended
 tags: [jit, jvm, performance]
 posts: [java-co-ban]
 related: [jdk-jre-jvm-and-how-java-runs, java-exception-performance-cost, java-lts-versions-and-distributions]

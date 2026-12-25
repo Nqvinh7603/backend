@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 360
 subtopic: resilience
+tier: extended
 tags: [idempotency, payment, api-design, rest]
 posts: [rest-api-async-job-va-idempotency-key, idempotency-trong-he-thong-phan-tan]
 related: [payment-idempotency-key-failures-ttl, idempotency-key-rest-api, idempotency-distributed-systems, payment-reconciliation-late-ipn]

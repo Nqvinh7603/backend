@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 340
 subtopic: protocols
+tier: extended
 tags: [grpc, graphql, rest, protobuf]
 posts: [giao-tiep-dong-bo-rest-grpc-http2, thiet-ke-rest-api-spring-boot, thiet-ke-rest-api-nang-cao]
 related: [http2-http3-vs-http1, l4-vs-l7-load-balancer, rest-api-versioning-breaking-changes]

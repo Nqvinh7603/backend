@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 730
 subtopic: architecture
+tier: extended
 tags: [architecture, jpa, domain-model]
 posts: [kien-truc-layered-hexagonal-clean]
 related: [hexagonal-ports-and-adapters, ddd-entity-value-object-aggregate, layered-architecture-entity-dto]

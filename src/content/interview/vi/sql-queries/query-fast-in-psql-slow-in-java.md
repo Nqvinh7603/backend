@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 570
 subtopic: query-tuning
+tier: extended
 tags: [performance, jdbc, prepared-statement]
 posts: [sql-chay-the-nao-va-execution-plan]
 related: [slow-query-investigation-sql, planner-row-estimate-statistics, why-index-not-used-sargable-query]

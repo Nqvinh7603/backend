@@ -23,6 +23,7 @@ subtopics:
     title: "Làm việc với người"
     description: "Bất đồng thiết kế, góp ý thẳng, onboard và mentor."
   - id: ops-stories
+    tier: extended
     title: "Chuyện vận hành và DevOps"
     description: "Chuyển deploy từ script tay sang CI/CD, giải thích chi phí hạ tầng cho khách, deploy hỏng và rollback, sự cố production khi làm với khách."
 ---

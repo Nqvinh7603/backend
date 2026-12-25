@@ -4,6 +4,7 @@ level: senior
 access: pro_only
 order: 450
 subtopic: spring-security-oauth
+tier: extended
 tags: [sso, oidc, logout, account-linking]
 posts: [phan-quyen-rbac-sso-va-oauth2]
 related: [oauth2-vs-oidc-authorization-code-pkce, jwt-revocation-logout-all-devices, spa-token-storage-cookie-flags]

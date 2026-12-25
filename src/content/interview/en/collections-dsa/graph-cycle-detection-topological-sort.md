@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 570
 subtopic: algorithms
+tier: extended
 tags: [graph, topological-sort, dfs]
 posts: [do-thi-va-quy-hoach-dong]
 related: [graph-bfs-dfs-shortest-path, tree-traversal-dfs-bfs-bst]

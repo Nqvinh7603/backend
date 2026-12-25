@@ -4,6 +4,7 @@ level: mid
 access: pro_only
 order: 580
 subtopic: algorithms
+tier: extended
 tags: [dynamic-programming, recursion]
 posts: [do-thi-va-quy-hoach-dong, bai-tap-de-quy-va-sap-xep, de-quy-va-tim-kiem-nhi-phan]
 related: [recursion-base-case-stack-overflow, big-o-complexity]

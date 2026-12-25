@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 760
 subtopic: lambda-streams
+tier: extended
 tags: [stream, collectors]
 posts: [lambda-va-stream-api]
 related: [java-stream-pipeline-lazy-map-flatmap, parallel-stream-and-stream-performance]

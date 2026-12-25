@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 210
 subtopic: schema-patterns
+tier: extended
 tags: [data-modeling, i18n]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [json-column-vs-relational-columns, data-modeling-process-new-feature]

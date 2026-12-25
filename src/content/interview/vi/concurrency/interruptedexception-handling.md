@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 130
 subtopic: thread-basics
+tier: extended
 tags: [interrupt, thread, cancellation]
 posts: [thread-va-concurrency-co-ban]
 related: [java-thread-lifecycle-states, executorservice-thread-pool-basics]

@@ -5,6 +5,7 @@ level: mid
 access: pro
 order: 440
 subtopic: proxy
+tier: extended
 tags: [php, laravel, nginx, php-fpm, deployment]
 posts: []
 related: [nginx-in-front-of-spring-boot, spring-boot-systemd-service, cron-vs-systemd-timer]

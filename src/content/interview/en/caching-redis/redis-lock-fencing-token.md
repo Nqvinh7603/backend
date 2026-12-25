@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 440
 subtopic: redis-patterns
+tier: extended
 tags: [distributed-lock, fencing-token, redlock]
 posts: [redis-distributed-lock-review]
 related: [redis-distributed-lock-basics, redis-replication-sentinel-cluster]

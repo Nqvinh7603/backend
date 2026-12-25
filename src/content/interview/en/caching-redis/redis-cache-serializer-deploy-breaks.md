@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 150
 subtopic: cache-basics
+tier: extended
 tags: [spring-cache, redis, serialization, deployment]
 posts: [cache-aside-va-invalidation, redis-cau-truc-du-lieu-thuc-te]
 related: [spring-cache-cacheable-redis, cache-avalanche-breakdown, cache-ttl-too-short-too-long, jpa-entity-vs-dto-api-response]

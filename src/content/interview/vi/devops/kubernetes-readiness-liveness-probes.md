@@ -5,6 +5,7 @@ level: mid
 access: pro
 order: 540
 subtopic: kubernetes
+tier: core
 tags: [kubernetes, probes, actuator]
 posts: [chien-luoc-deploy-rolling-blue-green-canary, kubernetes-cho-backend-dev, spring-boot-actuator-va-giam-sat-production]
 related: [kubernetes-pod-deployment-service, zero-downtime-rolling-update-graceful-shutdown, jvm-container-crashloop-oomkilled-debug, spring-boot-actuator-endpoints-security]

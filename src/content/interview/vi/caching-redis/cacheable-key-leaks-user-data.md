@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 160
 subtopic: cache-basics
+tier: extended
 tags: [spring-cache, cacheable, cache-key, data-leak, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, cache-aside-va-invalidation]
 related: [spring-cache-cacheable-redis, idor-object-level-authorization, cache-invalidation-delete-vs-update]

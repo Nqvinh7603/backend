@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 440
 subtopic: async-virtual-threads
+tier: extended
 tags: [parallel-stream, transactional, threadlocal, spring, ai-generated-code]
 posts: [ba-cau-tu-hoi-khi-review-code-ai, completablefuture-va-lap-trinh-bat-dong-bo]
 related: [spring-async-pitfalls, threadlocal-leak-context-propagation, parallel-stream-and-stream-performance]

@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 250
 subtopic: joins-subqueries
+tier: extended
 tags: [join, aggregation]
 posts: [database-erd-join-group-by, bai-tap-sql-e-learning]
 related: [count-star-vs-count-column, sql-join-types-inner-left-self, when-to-denormalize-sql-schema]

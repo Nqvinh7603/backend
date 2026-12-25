@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 240
 subtopic: project-stories
+tier: extended
 tags: [pet-project, architecture, monolith]
 posts: [du-an-miniwallet-vi-dien-tu, pet-project-thuc-hanh]
 related: [design-e-wallet-money-transfer, booking-system-data-model, trade-off-analysis-like-senior]

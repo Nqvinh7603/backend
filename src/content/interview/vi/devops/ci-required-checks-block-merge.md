@@ -5,6 +5,7 @@ level: junior
 access: pro
 order: 920
 subtopic: delivery
+tier: extended
 tags: [ci, github-actions, branch-protection, pull-request]
 posts: [ci-cd-pipeline-cho-backend]
 related: [ci-cd-pipeline-stages-spring-boot, feature-branch-flow-commit-messages, slow-spring-boot-test-suite]

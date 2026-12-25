@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 560
 subtopic: algorithms
+tier: extended
 tags: [graph, bfs, dijkstra]
 posts: [do-thi-va-quy-hoach-dong]
 related: [tree-traversal-dfs-bfs-bst, graph-cycle-detection-topological-sort, heap-priorityqueue-top-k]

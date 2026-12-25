@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 180
 subtopic: cache-basics
+tier: extended
 tags: [local-cache, caffeine, multi-level-cache]
 posts: [cache-nhieu-tang-va-bo-dem-quy-mo-lon]
 related: [cache-db-consistency-race, redis-latency-hot-key-big-key, cache-avalanche-breakdown]

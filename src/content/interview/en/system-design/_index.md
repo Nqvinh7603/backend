@@ -20,6 +20,7 @@ subtopics:
     title: "Classic design problems"
     description: "URL shortener, chat, news feed, notifications and wallet transfers."
   - id: deep-designs
+    tier: extended
     title: "Deep-dive design problems"
     description: "Ticketing without overselling, leaderboards, autocomplete, file storage, crawlers, delayed jobs and AI chat."
 ---

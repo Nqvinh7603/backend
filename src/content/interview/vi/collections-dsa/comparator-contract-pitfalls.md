@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 230
 subtopic: sorting-comparing
+tier: extended
 tags: [comparator, sorting, treeset]
 posts: [thuat-toan-co-ban-phan-2, treemap-comparator-va-iterator]
 related: [comparable-vs-comparator, java-arrays-sort-timsort, mutable-key-hashmap-treeset]

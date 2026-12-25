@@ -4,6 +4,7 @@ level: senior
 access: max
 order: 540
 subtopic: classic-designs
+tier: extended
 tags: [url-shortener, id-generation, concurrency]
 posts: [thiet-ke-url-shortener]
 related: [design-url-shortener]

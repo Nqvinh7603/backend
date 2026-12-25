@@ -5,6 +5,7 @@ level: senior
 access: pro
 order: 460
 subtopic: domain-cases
+tier: extended
 tags: [ledger, money, data-modeling]
 posts: [dat-ve-may-bay-booking-ledger-lich-su]
 related: [concurrent-seat-booking-no-double-sell, optimistic-locking-version-column]

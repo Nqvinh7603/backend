@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 620
 subtopic: clean-code
+tier: extended
 tags: [clean-code, complexity, dry]
 posts: [clean-code-dat-ten-ham-va-luong-dieu-khien]
 related: [clean-code-naming-and-functions, srp-and-interface-segregation, refactoring-legacy-code-safely]

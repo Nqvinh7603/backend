@@ -26,6 +26,7 @@ subtopics:
     title: "Application architecture"
     description: "Layered, hexagonal, domain models and enforcing architecture rules."
   - id: ddd
+    tier: extended
     title: "DDD"
     description: "Entities, value objects, aggregates, bounded contexts, and when not to."
 ---

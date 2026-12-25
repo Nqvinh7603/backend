@@ -4,6 +4,7 @@ level: senior
 access: pro
 order: 460
 subtopic: consumer
+tier: extended
 tags: [kafka, consumer-lag, monitoring, troubleshooting]
 posts: [kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-consumer-lag-scaling, kafka-consumer-liveness-max-poll, kafka-poison-pill-retry-dlq]

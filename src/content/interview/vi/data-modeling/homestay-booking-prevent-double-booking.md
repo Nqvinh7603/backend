@@ -4,6 +4,7 @@ level: mid
 access: pro
 order: 420
 subtopic: domain-cases
+tier: extended
 tags: [booking, concurrency, data-modeling]
 posts: [data-modeling-case-study-da-ngon-ngu-sap-xep-lich]
 related: [flight-booking-schema-seat-inventory, sync-database-to-elasticsearch]
