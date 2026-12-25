@@ -321,6 +321,11 @@ function ThreadRow({ locale, item, canReply, isSignedIn, onReplied, onMoreReplie
   );
 }
 
+// Link tới một bình luận (#comment-<id>, vd từ Quản trị): luồng tải sau khi trình duyệt đã tìm mỏ neo, nên tự cuộn khi dòng đó hiện ra.
+function scrollToLinked(node: HTMLElement | null) {
+  if (node && window.location.hash === `#${node.id}`) node.scrollIntoView({ block: "center" });
+}
+
 function CommentView({ locale, comment, isSignedIn, onReply, onChanged, onDelete, onReport }: { locale: Locale; comment: CommentItem; isSignedIn: boolean; onReply?: () => void; onChanged: (comment: CommentItem) => void; onDelete: (comment: CommentItem) => Promise<void>; onReport: (comment: CommentItem) => void }) {
   const text = commentStrings(locale);
   const [isEditing, setEditing] = useState(false);
@@ -340,7 +345,7 @@ function CommentView({ locale, comment, isSignedIn, onReply, onChanged, onDelete
   );
 
   return (
-    <article className="flex gap-3" id={`comment-${comment.id}`}>
+    <article ref={scrollToLinked} className="flex scroll-mt-32 gap-3" id={`comment-${comment.id}`}>
       <Avatar className="mt-0.5 size-8 shrink-0">
         {author?.avatarUrl && <AvatarImage src={author.avatarUrl} alt="" referrerPolicy="no-referrer" />}
         <MemberFallback id={author?.id} name={author?.name} className="text-meta" />
