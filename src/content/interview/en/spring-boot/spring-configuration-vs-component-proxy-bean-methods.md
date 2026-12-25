@@ -1,7 +1,7 @@
 ---
 title: "How does @Bean in @Configuration differ from @Bean in @Component? What is proxyBeanMethods?"
 level: mid
-access: pro
+access: pro_only
 order: 180
 subtopic: ioc-beans
 tags: [configuration, bean, cglib-proxy]

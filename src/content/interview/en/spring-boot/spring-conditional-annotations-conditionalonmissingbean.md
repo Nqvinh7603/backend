@@ -1,7 +1,7 @@
 ---
 title: "What do the @Conditional annotations do? How does @ConditionalOnMissingBean work?"
 level: mid
-access: pro
+access: pro_only
 order: 270
 subtopic: boot-config
 tags: [conditional, auto-configuration, conditionalonmissingbean]

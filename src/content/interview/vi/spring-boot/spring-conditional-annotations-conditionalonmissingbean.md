@@ -1,7 +1,7 @@
 ---
 title: "Các annotation @Conditional làm gì? @ConditionalOnMissingBean hoạt động thế nào?"
 level: mid
-access: pro
+access: pro_only
 order: 270
 subtopic: boot-config
 tags: [conditional, auto-configuration, conditionalonmissingbean]
