@@ -115,11 +115,12 @@ public class AdminEmailService {
 	}
 
 	/**
+	 * @param viewer the site owner sees full addresses, every other role masked ones
 	 * @param type an automation key ({@code welcome}, {@code auth}…) or {@value #TEST_TYPE}; null = every kind
 	 * @param status SENT, FAILED or PENDING; null = any
 	 */
 	@Transactional(readOnly = true)
-	public MailLog.Page log(String type, String status, int offset, int size) {
+	public MailLog.Page log(AppUser viewer, String type, String status, int offset, int size) {
 		List<String> kinds = null;
 		if (type != null && !type.isBlank()) {
 			kinds = TEST_TYPE.equals(type) ? List.of(MailKinds.ADMIN_TEST) : automation(type).kinds();
@@ -128,12 +129,14 @@ public class AdminEmailService {
 		if (state != null && !STATUSES.contains(state)) {
 			throw new InvalidInputException("Unknown status: " + status);
 		}
-		return stats.log(kinds, state, offset, size);
+		MailLog.Page page = stats.log(kinds, state, offset, size);
+		return viewer.role().isOwner() ? page : page.masked();
 	}
 
 	@Transactional(readOnly = true)
-	public MailLog.Entry logEntry(long id) {
-		return stats.logEntry(id).orElseThrow(() -> new NotFoundException("No such mail"));
+	public MailLog.Entry logEntry(AppUser viewer, long id) {
+		MailLog.Entry entry = stats.logEntry(id).orElseThrow(() -> new NotFoundException("No such mail"));
+		return viewer.role().isOwner() ? entry : entry.masked();
 	}
 
 	/** The real template with sample data, addressed to the admin; nothing is queued. */

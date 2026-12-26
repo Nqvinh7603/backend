@@ -36,8 +36,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * The admin Email screen. Reading (quota, automations, audience, log, previews) needs users.read or newsletter.send;
- * switching an automation and sending a test to oneself need newsletter.send. Recipients are masked and bodies are never
- * returned from the log.
+ * switching an automation and sending a test to oneself need newsletter.send. The log shows full recipients to the site owner
+ * only (masked for other roles) and bodies are never returned from the log.
  */
 @RestController
 @Tag(name = "Admin: email", description = "Mail quota, automated mails, audience and send log")
@@ -60,15 +60,18 @@ class AdminEmailController {
 	 * @param status SENT, FAILED or PENDING; absent = any
 	 */
 	@GetMapping("/log")
-	ResponseEntity<MailLog.Page> log(@RequestParam(required = false) String type,
-			@RequestParam(required = false) String status, @RequestParam(defaultValue = "0") @Min(0) int offset,
+	ResponseEntity<MailLog.Page> log(@AuthenticationPrincipal SessionUser principal,
+			@RequestParam(required = false) String type, @RequestParam(required = false) String status,
+			@RequestParam(defaultValue = "0") @Min(0) int offset,
 			@RequestParam(defaultValue = "50") @Min(1) @Max(1000) int size) {
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(email.log(type, status, offset, size));
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(email.log(currentUser.of(principal), type, status, offset, size));
 	}
 
 	@GetMapping("/log/{id}")
-	ResponseEntity<MailLog.Entry> logEntry(@PathVariable long id) {
-		return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(email.logEntry(id));
+	ResponseEntity<MailLog.Entry> logEntry(@AuthenticationPrincipal SessionUser principal, @PathVariable long id) {
+		return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+			.body(email.logEntry(currentUser.of(principal), id));
 	}
 
 	@GetMapping("/automations/{key}/preview")

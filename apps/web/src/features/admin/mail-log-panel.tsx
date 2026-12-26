@@ -22,7 +22,7 @@ import { errorMessage, useResource } from "./use-resource";
 const COLUMNS = 6;
 
 // Nhật ký gửi (07/12/2026): mọi dòng của hộp thư đi trong 40 ngày, mới nhất trước. Lọc loại (?type=) và trạng thái (?status=),
-// phân trang như bảng Người dùng (?page=&size=, "Hiển thị x–y / tổng"), dòng đang xem ?row=. Người nhận đã che (d***@gmail.com),
+// phân trang như bảng Người dùng (?page=&size=, "Hiển thị x–y / tổng"), dòng đang xem ?row=. Chủ site thấy đủ địa chỉ, vai trò khác thấy bản che (d***@gmail.com),
 // không bao giờ hiện nội dung email.
 export function MailLogPanel({ locale }: { locale: Locale }) {
   const text = emailStrings(locale);
