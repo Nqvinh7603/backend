@@ -1,6 +1,7 @@
 package com.vinhnq.api.course.application;
 
 import com.vinhnq.api.course.domain.Chapter;
+import com.vinhnq.api.course.domain.ChapterPreview;
 import com.vinhnq.api.course.domain.Course;
 import com.vinhnq.api.course.domain.CourseAccess;
 import com.vinhnq.api.course.domain.CourseFile;
@@ -55,7 +56,8 @@ public class CourseService {
 		Course course = require(slug);
 		CourseAccess access = access(course, userId);
 		List<Chapter.Info> chapters = courses.chapters(slug).stream().filter(c -> c.published() || access.staff()).toList();
-		return new Outline(course, payments.plan(course.planCode()).filter(Plan::active).orElse(null), chapters, access,
+		Plan plan = course.free() ? null : payments.plan(course.planCode()).filter(Plan::active).orElse(null);
+		return new Outline(course, plan, chapters, access,
 				userId == null ? List.of() : courses.done(userId, slug));
 	}
 
@@ -63,6 +65,16 @@ public class CourseService {
 	public Opened chapter(String slug, int number, Long userId) {
 		Chapter chapter = readable(slug, number, userId);
 		return new Opened(chapter, userId != null && courses.done(userId, slug).contains(number));
+	}
+
+	/** The free sample of a published chapter, for whoever has not opened the course yet. */
+	@Transactional(readOnly = true)
+	public ChapterPreview preview(String slug, int number) {
+		require(slug);
+		return courses.chapter(slug, number)
+			.filter(c -> c.info().published())
+			.map(ChapterPreview::of)
+			.orElseThrow(() -> new NotFoundException("No chapter " + number));
 	}
 
 	@Transactional(readOnly = true)
@@ -84,12 +96,14 @@ public class CourseService {
 	}
 
 	private Chapter readable(String slug, int number, Long userId) {
-		CourseAccess access = access(require(slug), userId);
+		Course course = require(slug);
+		CourseAccess access = access(course, userId);
 		Chapter chapter = courses.chapter(slug, number)
 			.filter(c -> c.info().published() || access.staff())
 			.orElseThrow(() -> new NotFoundException("No chapter " + number));
 		if (!access.canRead(chapter.info())) {
-			throw new ProException(403, "course_required", "This chapter is part of the paid course");
+			throw course.free() ? new ProException(403, "sign_in_required", "Sign in to read this chapter for free")
+					: new ProException(403, "course_required", "This chapter is part of the paid course");
 		}
 		return chapter;
 	}
@@ -98,9 +112,12 @@ public class CourseService {
 		if (userId == null) {
 			return CourseAccess.NONE;
 		}
+		boolean staff = users.actorById(userId).has(Permission.CONTENT_MANAGE);
+		if (course.free()) {
+			return CourseAccess.ofMember(staff);
+		}
 		List<PaidMax> max = entitlements.paidMax(userId);
-		return CourseAccess.of(courses.owns(userId, course.slug()),
-				users.actorById(userId).has(Permission.CONTENT_MANAGE), max, course.includedPlans(), clock.instant());
+		return CourseAccess.of(courses.owns(userId, course.slug()), staff, max, course.includedPlans(), clock.instant());
 	}
 
 	private Course require(String slug) {

@@ -4,6 +4,7 @@ import com.vinhnq.api.access.application.FeatureFlags;
 import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.course.application.CourseService;
 import com.vinhnq.api.course.domain.Chapter;
+import com.vinhnq.api.course.domain.ChapterPreview;
 import com.vinhnq.api.course.domain.CourseAccess;
 import com.vinhnq.api.course.domain.CourseFile;
 import com.vinhnq.api.pro.domain.Plan;
@@ -70,13 +71,17 @@ class CourseController {
 	record AccessBody(boolean full, boolean owned, Instant maxUntil, Instant maxFrom, boolean staff) {
 	}
 
-	/** {@code priceVnd} null: not sold now. */
-	record OutlineBody(String slug, String title, String plan, Integer priceVnd, int listPriceVnd, int plannedChapters,
+	/** {@code priceVnd} null: not sold now. {@code free}: never sold, open to anyone signed in. */
+	record OutlineBody(String slug, String title, boolean free, String plan, Integer priceVnd, int listPriceVnd, int plannedChapters,
 			List<ChapterItem> chapters, AccessBody access) {
 	}
 
 	record ChapterBody(int number, String title, String summary, String duration, boolean free, boolean published,
 			String body, Map<String, String> diagrams, List<FileBody> files, boolean done) {
+	}
+
+	/** {@code opening}: up to the second heading; {@code question}: the first interview question. Either may be empty. */
+	record PreviewBody(String opening, String question, Map<String, String> diagrams) {
 	}
 
 	record DoneRequest(boolean done) {
@@ -88,7 +93,7 @@ class CourseController {
 		CourseService.Outline o = courses.outline(slug, viewer(authentication));
 		CourseAccess access = o.access();
 		Plan plan = o.plan();
-		return noStore(new OutlineBody(o.course().slug(), o.course().title(), o.course().planCode(),
+		return noStore(new OutlineBody(o.course().slug(), o.course().title(), o.course().free(), o.course().planCode(),
 				plan == null ? null : plan.priceVnd(), o.course().listPriceVnd(), o.course().plannedChapters(),
 				o.chapters()
 					.stream()
@@ -106,6 +111,15 @@ class CourseController {
 		Chapter.Info c = opened.chapter().info();
 		return noStore(new ChapterBody(c.number(), c.title(), c.summary(), c.duration(), c.free(), c.published(),
 				opened.chapter().body(), opened.chapter().diagrams(), FileBody.of(c.files()), opened.done()));
+	}
+
+	@Operation(summary = "The free sample of a chapter: its opening and one interview question")
+	@GetMapping("/chapters/{number}/preview")
+	ResponseEntity<PreviewBody> preview(@PathVariable String slug, @PathVariable int number,
+			Authentication authentication) {
+		viewer(authentication);
+		ChapterPreview p = courses.preview(slug, number);
+		return noStore(new PreviewBody(p.opening(), p.question(), p.diagrams()));
 	}
 
 	@Operation(summary = "A chapter's zip: kind starter or solution")

@@ -54,7 +54,7 @@ class SecurityConfig {
 			"/api/comments/count", "/api/comments/*/replies", "/api/leaderboard", "/api/profiles/*", "/api/pro/plans", "/api/notebooks/catalog", "/api/banner", "/api/banners", "/api/site-owner", "/api/challenge/today", "/api/challenge/ranking",
 			"/api/go/discord", "/api/presence/online", "/api/level-test/results/*", "/api/shares/*", "/api/level-test/enabled", "/api/features/launched", "/api/menu", "/api/duels/*", "/api/duels/*/result",
 			// Courses: 404 while hidden; paid chapters and zips are refused inside (CourseService).
-			"/api/courses/*", "/api/courses/*/chapters/*", "/api/courses/*/chapters/*/files/*", AuthPaths.TURNSTILE, AuthPaths.PROVIDERS };
+			"/api/courses/*", "/api/courses/*/chapters/*", "/api/courses/*/chapters/*/preview", "/api/courses/*/chapters/*/files/*", AuthPaths.TURNSTILE, AuthPaths.PROVIDERS };
 
 	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
 
