@@ -517,8 +517,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const [picked, setPicked] = useState<Tier | null>(null);
   const proof = paidThisWeekLine(paidThisWeek, locale);
   // Người đang có gói: hỏi thêm hạn của từng tầng để thẻ nói đúng "đang dùng tới…, mua thêm cộng từ…" và mở nút gia hạn.
-  const { status } = useProStatus(locale, isProUser(user) && !user?.bypass);
-  const [readAt] = useState(() => Date.now());
+  const { status, readAt } = useProStatus(locale, isProUser(user) && !user?.bypass);
   const owned: Partial<Record<Tier, OwnedPlan | null>> = { pro: ownedPlan(status, "PRO", readAt), max: ownedPlan(status, "MAX", readAt) };
   const current: Tier | null = isLoading || !user ? null : user.max && !user.bypass ? "max" : isProUser(user) ? "pro" : "free";
   // Có Pro bất kỳ (kể cả Pro nằm trong Max): không mời gói thử 7 ngày nữa.
