@@ -1,0 +1,19 @@
+/* Hình của một khoá học: mỗi phần một ô ngả màu công nghệ của phần đó, nối nhau theo thứ tự học. Vạch nối vẽ một lần lúc mở trang. */
+.cm { container-type: inline-size; min-width: 0; }
+.cm ol { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.cm ol[data-parts="3"] > li:last-child { grid-column: span 2; }
+.cm-part { position: relative; display: flex; min-width: 0; min-height: 124px; flex-direction: column; justify-content: space-between; gap: 12px; border: 1px solid color-mix(in srgb, var(--tech) 18%, var(--border)); border-radius: var(--radius-2xl); background: color-mix(in srgb, var(--tech) 7%, var(--card)); padding: 14px; }
+.cm-logos { display: flex; gap: 8px; }
+.cm-logo { display: grid; width: 40px; height: 40px; place-items: center; border-radius: var(--radius-lg); background: #fff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--tech) 16%, transparent); }
+.cm-logo img { width: 24px; height: 24px; object-fit: contain; }
+.cm-title { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--foreground); text-wrap: balance; overflow-wrap: anywhere; }
+@container (min-width: 700px) {
+  .cm ol, .cm ol[data-parts] { grid-template-columns: repeat(var(--cm-parts), minmax(0, 1fr)); gap: 20px; }
+  .cm ol[data-parts="3"] > li:last-child { grid-column: auto; }
+  .cm-part { min-height: 148px; }
+  .cm-part:not(:last-child)::after { content: ""; position: absolute; top: 34px; left: 100%; width: 20px; height: 2px; background: color-mix(in srgb, var(--tech) 55%, var(--border)); transform-origin: 0 50%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cm-part::after { animation: cm-link var(--dur-slow) var(--ease-out) calc(var(--cm-i) * 200ms + 200ms) both; }
+}
+@keyframes cm-link { from { transform: scaleX(0); } }

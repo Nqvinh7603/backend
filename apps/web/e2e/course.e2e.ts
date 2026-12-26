@@ -51,7 +51,7 @@ test("Given no launch flag, When a member opens any course page, Then it is a pl
 
 test("Given a visible course, Then unknown course URLs and file variants are 404", async ({ page, baseURL }) => {
   await as(page, baseURL!, "buyer");
-  for (const path of ["/courses/", "/courses/other/", `${LANDING}0/`, `${LANDING}01/`, `${LANDING}2/index.html`, `${LANDING}2/x/`]) expect((await page.request.get(path)).status(), path).toBe(404);
+  for (const path of ["/courses/other/", "/courses/setup/1/", `${LANDING}0/`, `${LANDING}01/`, `${LANDING}2/index.html`, `${LANDING}2/x/`]) expect((await page.request.get(path)).status(), path).toBe(404);
 });
 
 test("Given a guest or a member who has not bought, Then chapter 1 is readable and paid text is nowhere in the response", async ({ page, baseURL, context }) => {
@@ -185,15 +185,48 @@ test("Given the curriculum, When a guest opens a paid chapter, Then they see its
   await page.goto(LANDING);
   const curriculum = page.getByRole("region", { name: "Lộ trình học" });
   await expect(curriculum.getByRole("link", { name: "Đọc chương 1" })).toBeVisible();
-  const paid = curriculum.getByRole("link", { name: "Mua để đọc chương 2" });
+  const paid = curriculum.getByRole("link", { name: "Đọc thử chương 2" });
   await expect(paid).toBeHidden();
   await curriculum.getByText("Chương mẫu hai có tên dài hơn hẳn").click();
   await expect(paid).toBeVisible();
   await expect(curriculum.getByText("Mục mẫu 1 của chương 2")).toBeVisible();
   await curriculum.getByRole("button", { name: "Mở tất cả" }).click();
-  await expect(curriculum.getByRole("link", { name: "Mua để đọc chương 3" })).toBeVisible();
+  await expect(curriculum.getByRole("link", { name: "Đọc thử chương 3" })).toBeVisible();
   await curriculum.getByRole("button", { name: "Thu gọn" }).click();
   await expect(paid).toBeHidden();
+});
+
+test("Given a paid chapter, When a guest opens it, Then they read its opening and one question, then the way to buy", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto(`${LANDING}2/`);
+  await expect(page.getByText("Phần đọc thử mẫu của chương 2.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "1. Câu phỏng vấn mẫu?" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mua 99.000" })).toBeVisible();
+});
+
+test("Given the free course, Then a guest is asked to sign in and comes back, a member reads it, and nobody sees a price", async ({ page, baseURL, context }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto("/courses/git/2/");
+  await expect(page.getByRole("link", { name: "Đăng nhập để học" })).toHaveAttribute("href", `/login/?next=${encodeURIComponent("/courses/git/2/")}`);
+  await expect(page.getByRole("button", { name: /^Mua/ })).toHaveCount(0);
+  await page.goto("/courses/git/");
+  await page.getByRole("button", { name: "Nhận", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "300.000đ vẫn bị tính ship" })).toBeVisible();
+  await context.clearCookies();
+  await page.unrouteAll();
+  await as(page, baseURL!, "member");
+  await page.goto("/courses/git/2/");
+  await expect(page.getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
+});
+
+test("Given the list, Then both courses, their price and the setup page are one click away", async ({ page, baseURL }) => {
+  await as(page, baseURL!, "guest");
+  await page.goto("/courses/");
+  await expect(page.getByRole("article")).toHaveCount(2);
+  await expect(page.getByText("Miễn phí", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Chuẩn bị máy" }).click();
+  await page.getByRole("tab", { name: "macOS" }).click();
+  await expect(page.getByText("brew install git gh")).toBeVisible();
 });
 
 test("Given the English page, Then it says the chapters are Vietnamese only", async ({ page, baseURL }) => {
@@ -209,6 +242,10 @@ test("Given the plans page, Then the course block shows only with the flag befor
 });
 
 const VIEWS = [
+  { name: "index", role: "guest", path: "/courses/" },
+  { name: "setup", role: "guest", path: "/courses/setup/" },
+  { name: "git-guest", role: "guest", path: "/courses/git/" },
+  { name: "git-locked", role: "guest", path: "/courses/git/2/" },
   { name: "landing-guest", role: "guest", path: LANDING },
   { name: "landing-buyer", role: "buyer", path: LANDING },
   { name: "landing-max-en", role: "max", path: "/en/courses/ewallet/" },

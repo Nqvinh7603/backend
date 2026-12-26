@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { chapterNumber, COURSE_SLUGS, isCourseSlug } from "@/features/course/gate";
+import { courseContent } from "@/features/course/catalog";
+import { chapterNumber, COURSE_SLUGS, coursePath, isCourseSlug } from "@/features/course/gate";
 import { ChapterReader, LockedChapter } from "@/features/course/reader";
-import { getChapter, getOutline } from "@/features/course/server/api";
+import { getChapter, getOutline, getPreview } from "@/features/course/server/api";
 import { renderChapter } from "@/features/course/server/render";
 import { CourseSkeleton, CourseUnavailable } from "@/features/course/states";
 import { courseStrings } from "@/features/course/strings";
-import { isLocale } from "@/lib/i18n";
+import { getStrings, isLocale } from "@/lib/i18n";
+import { pageMetadata } from "@/lib/seo";
 
 type Props = PageProps<"/[lang]/courses/[course]/[chapter]">;
 
@@ -18,11 +20,15 @@ export function generateStaticParams() {
 export const instant = false;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { lang, chapter } = await params;
+  const { lang, course, chapter } = await params;
   const number = chapterNumber(chapter);
-  if (!isLocale(lang) || !number) return {};
+  if (!isLocale(lang) || !isCourseSlug(course) || !number) return {};
   const t = courseStrings(lang);
-  return { title: `${t.reader.chapter(number)} · ${t.metaTitle}`, robots: { index: false, follow: false } };
+  const content = courseContent(course, lang);
+  const title = `${t.reader.chapter(number)}: ${content.title}`;
+  // Chương 1 ai cũng đọc trọn được nên cho lập chỉ mục; chương khác chỉ là bản đọc thử.
+  if (number === 1) return pageMetadata({ locale: lang, path: coursePath(course, 1), title, description: content.metaDescription, siteName: getStrings(lang).siteTitle, image: { url: `/card/course/${lang}/${course}`, alt: content.title } });
+  return { title, robots: { index: false, follow: false } };
 }
 
 // Đọc một chương. API trả chữ chỉ khi người này đọc được (chương 1, đã mua, Max 3 / 12 tháng); 403 thì vẽ khung giá.
@@ -44,7 +50,9 @@ async function Content({ params }: Pick<Props, "params">) {
   if (text.state === "forbidden") {
     const info = outline.data.chapters.find((item) => item.number === number);
     if (!info) notFound();
-    return <LockedChapter locale={lang} course={outline.data} chapter={info} />;
+    const preview = await getPreview(course, number);
+    const sample = preview.state === "ok" ? { opening: (await renderChapter(preview.data.opening, preview.data.diagrams)).html, question: (await renderChapter(preview.data.question, {})).html } : null;
+    return <LockedChapter locale={lang} course={outline.data} chapter={info} sample={sample} />;
   }
   const { html, headings } = await renderChapter(text.data.body, text.data.diagrams);
   return <ChapterReader locale={lang} course={outline.data} chapter={text.data} html={html} headings={headings} />;

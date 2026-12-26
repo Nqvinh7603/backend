@@ -1,4 +1,4 @@
-import { ChevronLeft, Clock, Download } from "lucide-react";
+import { ChevronLeft, Clock, Download, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { PageBody } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -6,8 +6,10 @@ import { TableOfContents } from "@/features/posts/components/table-of-contents";
 import type { Heading } from "@/features/posts/server/markdown";
 import { localePath, type Locale } from "@/lib/i18n";
 import { BuyPanel } from "./buy-panel";
+import { courseContent } from "./catalog";
 import { DoneButton } from "./done-button";
-import { coursePath } from "./gate";
+import { coursePath, type CourseSlug } from "./gate";
+import { JoinPanel } from "./join-panel";
 import { courseStrings } from "./strings";
 import { fileHref, formatSize, nextChapter, type ChapterInfo, type ChapterText, type CourseOutline } from "./types";
 
@@ -27,7 +29,7 @@ export function ChapterReader({ locale, course, chapter, html, headings }: { loc
                   <Button asChild variant="outline">
                     <a href={fileHref(course.slug, chapter.number, file.kind)} download={file.name}>
                       <Download aria-hidden="true" />
-                      {t.reader.files[file.kind]}
+                      {courseContent(course.slug as CourseSlug, locale).files[file.kind]}
                       <span className="font-normal text-muted-foreground tabular-nums">{formatSize(file.size)}</span>
                     </a>
                   </Button>
@@ -70,9 +72,9 @@ function RestOfCourse({ locale, course, from }: { locale: Locale; course: Course
   return (
     <section aria-labelledby="rest" className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
       <h2 id="rest" className="text-item text-foreground">
-        {t.reader.restTitle}
+        {course.free ? t.join.restTitle : t.reader.restTitle}
       </h2>
-      <p className="mt-1 text-ui text-muted-foreground">{t.reader.restBody}</p>
+      <p className="mt-1 text-ui text-muted-foreground">{course.free ? t.join.restBody : t.reader.restBody}</p>
       <ul className="mt-4 mb-6 divide-y divide-border border-y border-border" lang="vi">
         {course.chapters
           .filter((chapter) => chapter.number >= from)
@@ -85,29 +87,67 @@ function RestOfCourse({ locale, course, from }: { locale: Locale; course: Course
             </li>
           ))}
       </ul>
-      <BuyPanel locale={locale} course={course} />
+      {course.free ? <JoinPanel locale={locale} isOpen={false} path={coursePath(course.slug, from)} hasTitle={false} /> : <BuyPanel locale={locale} course={course} />}
     </section>
   );
 }
 
-// Chương trả phí với người chưa có quyền: API không trả chữ nào của chương, trang chỉ có tên, mô tả công khai và khung giá.
-export function LockedChapter({ locale, course, chapter }: { locale: Locale; course: CourseOutline; chapter: ChapterInfo }) {
+// Chương chưa mở với người này: phần mở đầu và một câu phỏng vấn đọc thử (API chỉ trả đúng chừng đó), các mục còn lại, và khung
+// mua hoặc đăng nhập. sample null: API không trả kịp, trang vẫn có mô tả và khung mua.
+export function LockedChapter({ locale, course, chapter, sample }: { locale: Locale; course: CourseOutline; chapter: ChapterInfo; sample: { opening: string; question: string } | null }) {
   const t = courseStrings(locale);
+  const lessons = chapter.lessons?.slice(sample?.opening ? 1 : 0) ?? [];
+  const first = sample?.opening ? 2 : 1;
   // Cao bằng khung chờ (CourseSkeleton): chân trang không nhảy vào khung nhìn khi nội dung về.
   return (
-    <PageBody className="min-h-dvh max-w-[44rem]">
-      <ChapterHeader locale={locale} course={course} chapter={chapter} />
-      {chapter.summary && <p className="mt-4 text-lead text-foreground wrap-anywhere">{chapter.summary}</p>}
-      <section aria-labelledby="locked" className="mt-6 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
-        <h2 id="locked" className="text-item text-foreground">
-          {t.reader.lockedTitle}
-        </h2>
-        <p className="mt-1 mb-5 text-ui text-muted-foreground">{t.reader.lockedBody}</p>
-        <BuyPanel locale={locale} course={course} />
-      </section>
-      <Link href={localePath(locale, coursePath(course.slug, 1))} prefetch={false} className="mt-5 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
-        {t.readFree}
-      </Link>
+    <PageBody className="min-h-dvh max-w-[1040px]">
+      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
+        <div className="min-w-0">
+          <ChapterHeader locale={locale} course={course} chapter={chapter} />
+          {chapter.summary && !sample?.opening && <p className="mt-4 text-lead text-foreground wrap-anywhere">{chapter.summary}</p>}
+          {sample?.opening && (
+            <section aria-label={t.sample.title} className="mt-8">
+              <div className="prose" lang="vi" dangerouslySetInnerHTML={{ __html: sample.opening }} />
+            </section>
+          )}
+          {sample?.question && (
+            <section aria-labelledby="sample-question" className="mt-10 rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6">
+              <h2 id="sample-question" className="text-meta font-medium text-muted-foreground">
+                {t.sample.question}
+              </h2>
+              <div className="prose mt-2 [&_h3]:mt-0" lang="vi" dangerouslySetInnerHTML={{ __html: sample.question }} />
+            </section>
+          )}
+          {lessons.length > 0 && (
+            <section aria-labelledby="sample-rest" className="mt-10">
+              <h2 id="sample-rest" className="text-heading text-foreground">
+                {t.sample.lessons}
+              </h2>
+              <ol className="mt-3 divide-y divide-border border-y border-border text-ui text-foreground" lang="vi">
+                {lessons.map((lesson, index) => (
+                  <li key={lesson} className="grid grid-cols-[2rem_minmax(0,1fr)_1rem] items-center gap-x-2 py-2.5">
+                    <span className="text-muted-foreground tabular-nums">{index + first}</span>
+                    <span className="min-w-0 wrap-anywhere">{lesson.replaceAll("`", "")}</span>
+                    <LockKeyhole className="size-4 text-muted-foreground" aria-hidden="true" />
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
+        <aside aria-labelledby="locked" className="min-w-0">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
+            <h2 id="locked" className="text-item text-foreground">
+              {course.free ? t.join.lockedTitle : t.reader.lockedTitle}
+            </h2>
+            <p className="mt-1 mb-5 text-ui text-muted-foreground">{course.free ? t.join.lockedBody : t.reader.lockedBody}</p>
+            {course.free ? <JoinPanel locale={locale} isOpen={false} path={coursePath(course.slug, chapter.number)} hasTitle={false} /> : <BuyPanel locale={locale} course={course} />}
+            <Link href={localePath(locale, coursePath(course.slug, 1))} prefetch={false} className="mt-5 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.readFree}
+            </Link>
+          </div>
+        </aside>
+      </div>
     </PageBody>
   );
 }
@@ -118,7 +158,7 @@ function ChapterHeader({ locale, course, chapter }: { locale: Locale; course: Co
     <header>
       <Link href={localePath(locale, coursePath(course.slug))} prefetch={false} className="inline-flex items-center gap-1 text-ui font-semibold text-primary underline-offset-4 hover:underline">
         <ChevronLeft className="size-4" aria-hidden="true" />
-        {t.reader.course}
+        {courseContent(course.slug as CourseSlug, locale).title}
       </Link>
       <h1 className="mt-4 text-title-sm text-balance text-foreground wrap-anywhere sm:text-title" lang="vi">
         {chapter.title}

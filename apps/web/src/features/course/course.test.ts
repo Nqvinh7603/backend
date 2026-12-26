@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { transferReason } from "@/features/admin/order-status";
 import { isIndexable } from "@/features/access/gate";
@@ -6,8 +8,9 @@ import { shouldAutoCreate } from "@/features/pro/checkout-flow";
 import { maxSteer } from "@/features/pro/checkout-max-steer";
 import { isCoursePaid, regularLine } from "@/features/pro/course-offer";
 import { courseAsPlan, type CourseOffer, type ProPlan, type ProStatus } from "@/features/pro/types";
+import { courseContent } from "./catalog";
 import { groupChapters, lessonCount, totalHours } from "./curriculum";
-import { chapterNumber, courseAccess, isCoursePath, isKnownCoursePath } from "./gate";
+import { chapterNumber, COURSE_SLUGS, courseAccess, isCoursePath, isIndexableCourse, isKnownCoursePath } from "./gate";
 import { continueChapter, nextChapter, type ChapterInfo } from "./types";
 import { AMOUNT, balanceOf, ledgerSum, OPENING, walletReducer, type Action } from "./wallet-demo";
 
@@ -27,13 +30,15 @@ describe("course gate", () => {
   it("Given an admin viewing as a member before launch, Then 404 like that member", () => {
     expect(courseAccess({ state: "valid", course: true, viewAs: "member" }, "closed")).toBe("not_found");
   });
-  it("Given URLs, Then only the course and its chapters exist, and none is indexed", () => {
+  it("Given URLs, Then only the list, the setup page, known courses and their chapters exist", () => {
     expect(["/courses", "/courses/ewallet/1"].every(isCoursePath)).toBe(true);
     expect(isCoursePath("/courses-old")).toBe(false);
-    expect(["/courses/ewallet", "/courses/ewallet/14"].every(isKnownCoursePath)).toBe(true);
-    expect(["/courses", "/courses/x", "/courses/ewallet/0", "/courses/ewallet/1/2"].some(isKnownCoursePath)).toBe(false);
+    expect(["/courses", "/courses/setup", "/courses/ewallet", "/courses/ewallet/14", "/courses/git/10"].every(isKnownCoursePath)).toBe(true);
+    expect(["/courses/setup/1", "/courses/x", "/courses/ewallet/0", "/courses/ewallet/1/2"].some(isKnownCoursePath)).toBe(false);
     expect(chapterNumber("01")).toBeNull();
-    expect(isIndexable("/courses/ewallet/")).toBe(false);
+    expect(isIndexable("/courses/ewallet/")).toBe(true);
+    expect(["/courses", "/courses/setup", "/courses/git", "/courses/ewallet/1"].every(isIndexableCourse)).toBe(true);
+    expect(["/courses/ewallet/2", "/courses/git/10", "/courses/x"].some(isIndexableCourse)).toBe(false);
   });
 });
 
@@ -46,18 +51,36 @@ describe("chapters", () => {
   });
 });
 
+describe("catalog", () => {
+  it("Given every course, Then vi and en declare the same parts, in order and without a gap", () => {
+    for (const slug of COURSE_SLUGS) {
+      const [vi, en] = (["vi", "en"] as const).map((locale) => courseContent(slug, locale));
+      expect(vi.parts.map(({ from, to }) => [from, to])).toEqual(en.parts.map(({ from, to }) => [from, to]));
+      vi.parts.forEach((part, index) => expect(part.from).toBe(index === 0 ? 1 : vi.parts[index - 1].to + 1));
+      expect(vi.product?.figures.length).toBe(en.product?.figures.length);
+    }
+  });
+  it("Given a logo or a picture, Then its file is in public", () => {
+    for (const slug of COURSE_SLUGS) {
+      const { parts, product } = courseContent(slug, "vi");
+      const files = [...parts.flatMap((part) => part.logos.map((logo) => `/icons/logos/${logo.file}.svg`)), ...(product?.figures ?? []).flatMap((figure) => (figure.kind === "image" ? [figure.light, figure.dark] : []))];
+      expect(files.filter((file) => !existsSync(join(process.cwd(), "public", file)))).toEqual([]);
+    }
+  });
+});
+
 describe("curriculum", () => {
   const chapter = (number: number, duration = "3–4 giờ", lessons = 2) => ({ number, duration, lessons: Array.from({ length: lessons }, (_, i) => `Mục ${i}`) }) as ChapterInfo;
   it("Given 14 chapters, Then every one is in exactly one part, in order", () => {
     const all = Array.from({ length: 14 }, (_, i) => chapter(i + 1));
-    const parts = groupChapters(all, "vi");
+    const parts = groupChapters(all, courseContent("ewallet", "vi").parts);
     expect(parts.map((part) => part.chapters.length)).toEqual([5, 3, 3, 3]);
     expect(parts.flatMap((part) => part.chapters)).toEqual(all);
-    expect(groupChapters([...all, chapter(15)], "vi").at(-1)?.chapters).toHaveLength(4);
+    expect(groupChapters([...all, chapter(15)], courseContent("ewallet", "vi").parts).at(-1)?.chapters).toHaveLength(4);
   });
   it("Given only the first chapters, Then parts without a chapter are not shown", () => {
-    expect(groupChapters([chapter(1), chapter(2)], "en")).toHaveLength(1);
-    expect(groupChapters([], "en")).toEqual([]);
+    expect(groupChapters([chapter(1), chapter(2)], courseContent("ewallet", "en").parts)).toHaveLength(1);
+    expect(groupChapters([], courseContent("ewallet", "en").parts)).toEqual([]);
   });
   it("Given durations, Then hours add up, and one unreadable duration hides the total", () => {
     expect(totalHours([chapter(1, "2–3 giờ"), chapter(2, "4 giờ")])).toEqual({ min: 6, max: 7 });

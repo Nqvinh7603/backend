@@ -5,16 +5,26 @@ import { Button } from "@/components/ui/button";
 import { formatVnd } from "@/features/pro/types";
 import { localePath, type Locale } from "@/lib/i18n";
 import { BuyPanel } from "./buy-panel";
+import { courseContent } from "./catalog";
+import { CourseMap } from "./course-map";
 import { formatHours, totalHours } from "./curriculum";
 import { Curriculum } from "./curriculum-view";
-import { coursePath } from "./gate";
+import { DiffDemo } from "./diff-demo";
+import { coursePath, type CourseSlug, SETUP_PATH } from "./gate";
+import { JoinPanel } from "./join-panel";
+import { CourseProduct } from "./product";
 import { courseStrings } from "./strings";
 import { continueChapter, doneCount, type CourseOutline } from "./types";
 import { WalletDemo } from "./wallet-demo-view";
 
+// Hình bấm được ở dải đầu, mỗi khoá một hình.
+const DEMOS: Record<CourseSlug, typeof WalletDemo> = { ewallet: WalletDemo, git: DiffDemo };
+
 // Trang giới thiệu khoá học: dải đầu có cái ví chạy thật, dưới là kết quả, lộ trình từng chương và khung giá dính bên phải.
-export function CourseLanding({ locale, course }: { locale: Locale; course: CourseOutline }) {
+export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: CourseSlug; course: CourseOutline }) {
   const t = courseStrings(locale);
+  const content = courseContent(slug, locale);
+  const Demo = DEMOS[slug];
   const { chapters, access, priceVnd } = course;
   const done = doneCount(chapters);
   const isLearning = access.full || done > 0;
@@ -23,12 +33,12 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
   const hours = totalHours(chapters);
   const isComplete = chapters.length >= course.plannedChapters;
   const ready = isComplete ? [t.chapters.count(chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ") : `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
-  const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full ? ready : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`];
+  const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`];
   return (
     <PageBody>
-      <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<WalletDemo locale={locale} />}>
+      <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<Demo locale={locale} />}>
         <div className="my-auto">
-          <BandTitle id="course-title" title={t.title} lead={t.lead} />
+          <BandTitle id="course-title" title={content.title} lead={content.lead} />
           {t.vietnameseOnly && <p className="mt-3 text-ui font-medium text-foreground">{t.vietnameseOnly}</p>}
           <p className="mt-4 text-ui text-foreground tabular-nums">{facts.join(", ")}</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -50,27 +60,33 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
         <div className="min-w-0">
           <section aria-labelledby="outcome">
             <h2 id="outcome" className="text-heading text-foreground">
-              {t.outcome.title}
+              {t.outcomeTitle}
             </h2>
             <ul className="mt-4 grid gap-x-8 border-y border-border sm:grid-cols-2">
-              {t.outcome.items.map((item) => (
+              {content.outcome.items.map((item) => (
                 <li key={item.title} className="min-w-0 border-b border-border py-4 last:border-b-0 sm:nth-last-[-n+2]:border-b-0">
                   <h3 className="text-item text-foreground">{item.title}</h3>
                   <p className="mt-1 text-ui text-pretty text-muted-foreground">{item.body}</p>
                 </li>
               ))}
             </ul>
-            <p className="mt-4 text-ui text-pretty text-foreground tabular-nums">{t.outcome.proof}</p>
+            {content.outcome.proof && <p className="mt-4 text-ui text-pretty text-foreground tabular-nums">{content.outcome.proof}</p>}
           </section>
+          {content.product && (
+            <div className="mt-12">
+              <CourseProduct product={content.product} />
+            </div>
+          )}
           <div className="mt-12">
-            <Curriculum locale={locale} course={course} openChapter={start?.number} />
+            <CourseMap parts={content.parts} className="mb-10" />
+            <Curriculum locale={locale} course={course} parts={content.parts} openChapter={start?.number} />
           </div>
           <section aria-labelledby="how" className="mt-12">
             <h2 id="how" className="text-heading text-foreground">
-              {t.how.title}
+              {t.howTitle}
             </h2>
             <ol className="mt-4 divide-y divide-border border-y border-border">
-              {t.how.steps.map((step, index) => (
+              {content.steps.map((step, index) => (
                 <li key={step.title} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 py-4">
                   <span className="text-item text-muted-foreground tabular-nums" aria-hidden="true">
                     {index + 1}
@@ -85,18 +101,21 @@ export function CourseLanding({ locale, course }: { locale: Locale; course: Cour
           </section>
           <section aria-labelledby="needs" className="mt-12">
             <h2 id="needs" className="text-heading text-foreground">
-              {t.needs.title}
+              {t.needsTitle}
             </h2>
             <ul className="mt-4 grid list-disc gap-2 pl-5 text-ui text-pretty text-foreground marker:text-muted-foreground">
-              {t.needs.items.map((item) => (
+              {content.needs.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
+            <Link href={localePath(locale, SETUP_PATH)} prefetch={false} className="mt-4 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.setupLink}
+            </Link>
           </section>
         </div>
-        <aside aria-label={t.buy.title} className="order-first min-w-0 lg:order-none">
+        <aside aria-label={course.free ? t.join.title : t.buy.title} className="order-first min-w-0 lg:order-none">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
-            <BuyPanel locale={locale} course={course} hasIncludes />
+            {course.free ? <JoinPanel locale={locale} isOpen={access.full} path={coursePath(slug)} /> : <BuyPanel locale={locale} course={course} includes={content.includes} />}
           </div>
         </aside>
       </div>

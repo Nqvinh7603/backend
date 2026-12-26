@@ -8,7 +8,7 @@ import { courseStrings } from "./strings";
 import type { CourseOutline } from "./types";
 
 // Giá, đang có quyền gì, và nút mua. Đã mua thì không còn giá. Đang mở theo Max vẫn mua được để giữ mãi (nút viền).
-export function BuyPanel({ locale, course, hasIncludes = false }: { locale: Locale; course: CourseOutline; hasIncludes?: boolean }) {
+export function BuyPanel({ locale, course, includes }: { locale: Locale; course: CourseOutline; includes?: string[] }) {
   const t = courseStrings(locale);
   const { access, priceVnd, listPriceVnd } = course;
   if (access.owned) return <p className="text-ui font-medium text-foreground">{t.buy.owned}</p>;
@@ -17,7 +17,7 @@ export function BuyPanel({ locale, course, hasIncludes = false }: { locale: Loca
   return (
     <div>
       {status && <p className="mb-3 text-ui font-medium text-foreground">{status}</p>}
-      {priceVnd === null ? (
+      {priceVnd === null || !course.plan ? (
         <p className="text-item text-foreground">{t.notOnSale}</p>
       ) : (
         <>
@@ -32,9 +32,9 @@ export function BuyPanel({ locale, course, hasIncludes = false }: { locale: Loca
           <BuyCourseButton plan={course.plan} locale={locale} variant={access.maxUntil ? "outline" : "default"} label={access.maxUntil ? t.buy.keep(formatVnd(priceVnd)) : t.buy.action(formatVnd(priceVnd))} className="mt-4 w-full" />
         </>
       )}
-      {hasIncludes && course.chapters.length > 0 && (
+      {includes && course.chapters.length > 0 && (
         <ul className="mt-4 grid gap-2 border-t border-border pt-4 text-ui text-foreground">
-          {t.buy.includes([t.chapters.count(course.chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ")).map((item) => (
+          {[[t.chapters.count(course.chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", "), ...includes].map((item) => (
             <li key={item} className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
               <Check className="mt-1 size-4 text-muted-foreground" aria-hidden="true" />
               <span className="min-w-0 text-pretty tabular-nums">{item}</span>

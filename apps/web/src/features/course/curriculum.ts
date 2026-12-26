@@ -1,15 +1,7 @@
-import type { Locale } from "@/lib/i18n";
+import type { CoursePart } from "./catalog/types";
 import type { ChapterInfo } from "./types";
 
 // Lộ trình trên trang khoá học: các chương gom thành phần. Số chương, số mục, số giờ đều cộng từ dữ liệu thật của khoá.
-type Part = { from: number; to: number; title: Record<Locale, string> };
-const PARTS: Part[] = [
-  { from: 1, to: 5, title: { vi: "Lõi ví: tiền, sổ cái, chuyển khoản", en: "The core: money, ledger, transfers" } },
-  { from: 6, to: 8, title: { vi: "Sự kiện, Kafka và Redis", en: "Events, Kafka and Redis" } },
-  { from: 9, to: 11, title: { vi: "Đối soát, quan sát, đóng gói", en: "Reconciliation, observability, packaging" } },
-  { from: 12, to: 14, title: { vi: "Đưa lên AWS và đo tải", en: "Onto AWS, then load test" } },
-];
-
 export type Hours = { min: number; max: number };
 export type CurriculumPart = { title: string; chapters: ChapterInfo[]; hours: Hours | null };
 
@@ -29,10 +21,10 @@ export const lessonCount = (chapters: ChapterInfo[]) => chapters.reduce((sum, ch
 export const formatHours = ({ min, max }: Hours) => (min === max ? `${min}` : `${min}–${max}`);
 
 // Bỏ phần chưa có chương nào. Chương nằm ngoài mọi phần (thêm sau này) vào phần cuối, không bị mất khỏi trang.
-export function groupChapters(chapters: ChapterInfo[], locale: Locale): CurriculumPart[] {
-  const last = PARTS.length - 1;
-  return PARTS.map((part, index) => {
+export function groupChapters(chapters: ChapterInfo[], parts: CoursePart[]): CurriculumPart[] {
+  const last = parts.length - 1;
+  return parts.map((part, index) => {
     const own = chapters.filter(({ number }) => (number >= part.from && number <= part.to) || (index === last && number > part.to));
-    return { title: part.title[locale], chapters: own, hours: totalHours(own) };
+    return { title: part.title, chapters: own, hours: totalHours(own) };
   }).filter((part) => part.chapters.length > 0);
 }

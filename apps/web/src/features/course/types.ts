@@ -4,8 +4,12 @@ export type ChapterInfo = { number: number; title: string; summary: string; dura
 // full: đọc được cả khoá. owned: đã mua. maxUntil: mở theo Max tới lúc này. maxFrom: Max đã mua, chưa bắt đầu. staff: quản trị nội dung.
 export type CourseAccess = { full: boolean; owned: boolean; maxUntil?: string | null; maxFrom?: string | null; staff: boolean };
 // priceVnd null: không bán lúc này. chapters chỉ có chương đã đăng (nhân sự thấy cả nháp).
-export type CourseOutline = { slug: string; title: string; plan: string; priceVnd: number | null; listPriceVnd: number; plannedChapters: number; chapters: ChapterInfo[]; access: CourseAccess };
+// free: khoá miễn phí, đăng nhập là đọc được (không có plan, không có giá).
+export type CourseOutline = { slug: string; title: string; free?: boolean; plan: string | null; priceVnd: number | null; listPriceVnd: number; plannedChapters: number; chapters: ChapterInfo[]; access: CourseAccess };
 export type ChapterText = Omit<ChapterInfo, "readable"> & { body: string; diagrams: Record<string, string> };
+
+// Đọc thử một chương trả phí: phần mở đầu và một câu phỏng vấn. Thiếu phần nào thì phần đó rỗng.
+export type ChapterPreview = { opening: string; question: string; diagrams: Record<string, string> };
 
 export const fileHref = (slug: string, chapter: number, kind: CourseFile["kind"]) => `/api/courses/${slug}/chapters/${chapter}/files/${kind}`;
 
