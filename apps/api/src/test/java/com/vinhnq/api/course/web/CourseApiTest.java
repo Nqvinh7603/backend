@@ -447,7 +447,15 @@ class CourseApiTest extends IntegrationTestSupport {
 	@Test
 	void givenProMember_whenBuysTheCourse_thenProEndsTheSameDay_andTheWeekPlanTakesNothingOff() throws Exception {
 		AppUser pro = existingUser();
-		buy(pro, "PRO_7D");
+		// Other test classes switch this plan off in the shared database.
+		boolean wasActive = jdbc.queryForObject("select active from pro_plan where code = 'PRO_7D'", Boolean.class);
+		jdbc.update("update pro_plan set active = true, available_from = null where code = 'PRO_7D'");
+		try {
+			buy(pro, "PRO_7D");
+		}
+		finally {
+			jdbc.update("update pro_plan set active = ? where code = 'PRO_7D'", wasActive);
+		}
 		String ends = "select max(expires_at)::text from entitlement where user_id = ?";
 		String before = jdbc.queryForObject(ends, String.class, pro.id());
 
