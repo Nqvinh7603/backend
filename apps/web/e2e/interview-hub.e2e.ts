@@ -29,3 +29,39 @@ test("Phỏng vấn trên điện thoại: ô tìm và ô chủ đề đầu ti�
   await expect(page.locator(".hub-tile").first()).toBeInViewport({ ratio: 0.5 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
 });
+
+// Logo (tính cả phiến sáng của nền tối) không được chạm số câu, đơn vị và dòng "Đã học": ô hẹp nhất là lúc vừa lên bốn cột.
+for (const path of ["/interview/", "/en/interview/", "/", "/en/"]) {
+  test(`Ô chủ đề ở ${path}: logo không đè chữ ở mọi bề rộng`, async ({ page }) => {
+    // Thanh bên không trượt khi đổi khung hình, nếu không ô còn đang co lại lúc đo.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path);
+    await expect(page.locator(".hub-tile").first()).toBeVisible();
+    await page.waitForLoadState("load");
+    await page.evaluate(async () => { await document.fonts.ready; });
+    const problems: string[] = [];
+    for (const width of [360, 390, 700, 768, 1024, 1180, 1243, 1340, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      problems.push(
+        ...(await page.locator(".hub-tile").evaluateAll(
+          (tiles, at) =>
+            tiles.flatMap((tile) => {
+              const learned = tile.querySelector(".hub-learned");
+              if (learned && !learned.textContent) learned.textContent = "Đã học 88/94";
+              const art = (tile.querySelector(".tt-art .tech-plate") ?? tile.querySelector(".tt-art"))!.getBoundingClientRect();
+              return [...tile.querySelectorAll(".tt-number, .tt-unit, .hub-learned, .hub-progress")].flatMap((part) => {
+                const range = document.createRange();
+                range.selectNodeContents(part);
+                const overlap = [...range.getClientRects()].map((box) => (box.bottom > art.top && box.top < art.bottom ? Math.round(box.right - art.left) : 0));
+                const most = Math.max(0, ...overlap);
+                return most > 0 ? [`${at}px ${tile.querySelector(".tt-title")!.textContent}: .${part.className} ${most}px`] : [];
+              });
+            }),
+          width,
+        )),
+      );
+    }
+    expect(problems).toEqual([]);
+  });
+}

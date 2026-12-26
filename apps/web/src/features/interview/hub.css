@@ -81,22 +81,34 @@
 .hub-progress { position: relative; z-index: 1; width: 112px; max-width: 45%; height: 4px; margin-top: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--tech) 22%, transparent); }
 .hub-progress[data-empty] { visibility: hidden; }
 .hub-progress > span { display: block; height: 100%; border-radius: 2px; background: var(--tech); transform-origin: 0 50%; }
-.hub-tile .tt-art { right: 4px; bottom: 10px; width: 88px; }
-.hub-tile .tt-count { flex-direction: column; gap: 0; margin-top: auto; padding-top: 12px; }
+/* --art-room: phần đáy ô mà logo chiếm (tính cả phiến sáng của nền tối), chữ ở đáy không lấn vào. */
+.hub-tile { --art-w: 72px; --art-right: 4px; --art-room: calc(var(--art-w) * 0.69 + var(--art-right) - 12px); }
+.hub-tile .tt-art { right: var(--art-right); bottom: 10px; width: var(--art-w); }
+.hub-tile .tt-count { flex-flow: column; gap: 0; max-width: calc(100% - var(--art-room)); margin-top: auto; padding-top: 12px; }
 .hub-tile .tt-number { font-size: 28px; line-height: 32px; }
 .hub-learned { position: relative; z-index: 1; min-height: 18px; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--nb-tint); font-variant-numeric: tabular-nums; }
 @container (min-width: 640px) {
   .hub-tiles { gap: 14px; }
   .hub-tile { min-height: 176px; padding: 16px 20px; }
   .hub-tile .tt-title { font-size: 18px; line-height: 26px; }
-  .hub-tile .tt-count { flex-direction: row; gap: 6px; }
+  .hub-tile .tt-count { flex-flow: row wrap; gap: 0 6px; }
   .hub-tile .tt-number { font-size: 34px; line-height: 40px; }
-  .hub-tile .tt-art { right: 10px; bottom: 10px; width: 120px; }
+  .hub-tile { --art-w: 120px; --art-right: 10px; }
 }
-@container (min-width: 960px) { .hub-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 960px) {
+  .hub-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hub-tile { --art-w: 96px; }
+  .hub-tile .tt-count { flex-flow: column; }
+}
+@container (min-width: 1100px) {
+  .hub-tile { --art-w: 120px; }
+  .hub-tile .tt-count { flex-flow: row wrap; }
+}
 
 /* Hình vẽ (không phải logo) rộng hết khung nên nhỏ hơn một bậc để không chạm chữ. */
-.hub-tile .tt-art:not(:has(.tech-plate)) { right: 16px; bottom: 16px; width: 72px; }
+.hub-tile:not(:has(.tech-plate)) { --art-w: 48px; --art-right: 8px; --art-room: calc(var(--art-w) + var(--art-right) - 12px); }
+.hub-tile:not(:has(.tech-plate)) .tt-art { bottom: 16px; }
+@container (min-width: 640px) { .hub-tile:not(:has(.tech-plate)) { --art-w: 72px; --art-right: 16px; } }
 
 @media (prefers-reduced-motion: no-preference) {
   .try-body, .try-done { animation: fade-up var(--dur-slow) var(--ease-out) both; }
