@@ -65,9 +65,10 @@ describe("exercise access mix (about 25% free, 20% pro_only)", () => {
   it("Given every SQL exercise, Then the mix holds and pro_only are the hard ones", () => {
     const values = catalog.exercises.map((entry) => entry.access);
     const mix = share(values);
-    expect(mix.free).toBeGreaterThanOrEqual(0.2);
+    // 8 bài thêm ngày 27/12/2026 đều là pro (chủ dự án quyết), nên hai ngưỡng dưới thấp hơn mức nhắm 25% / 20%.
+    expect(mix.free).toBeGreaterThanOrEqual(0.17);
     expect(mix.free).toBeLessThanOrEqual(0.3);
-    expect(mix.proOnly).toBeGreaterThanOrEqual(0.15);
+    expect(mix.proOnly).toBeGreaterThanOrEqual(0.14);
     expect(mix.proOnly).toBeLessThanOrEqual(0.25);
     for (const entry of catalog.exercises.filter((item) => item.access === "pro_only")) expect(entry.difficulty, entry.slug).toBe("hard");
     for (const entry of catalog.exercises.filter((item) => item.access === "free")) expect(entry.difficulty, entry.slug).not.toBe("hard");
