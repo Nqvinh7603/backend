@@ -182,7 +182,7 @@ class CourseApiTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenFreeCourse_thenGuestsReadChapterOne_andAnyMemberReadsAllOfIt() throws Exception {
+	void givenFreeCourse_thenGuestsReadChapterOne_andAnyMemberWhoJoinsReadsAllOfIt() throws Exception {
 		gitChapter(1, true, true);
 		gitChapter(2, false, true);
 		gitChapter(3, false, false);
@@ -196,7 +196,18 @@ class CourseApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.error").value("sign_in_required"))
 			.andExpect(content().string(not(containsString(PAID_TEXT))));
 		AppUser member = existingUser();
-		git(member, "").andExpect(jsonPath("$.access.full").value(true)).andExpect(jsonPath("$.access.owned").value(false));
+		git(member, "").andExpect(jsonPath("$.access.full").value(false)).andExpect(jsonPath("$.joined").value(false));
+		git(member, "/chapters/1").andExpect(status().isOk());
+		git(member, "/chapters/2").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("join_required"))
+			.andExpect(content().string(not(containsString(PAID_TEXT))));
+		git(member, "").andExpect(jsonPath("$.joined").value(false));
+		join("git", member).andExpect(status().isOk());
+		join("git", member).andExpect(status().isOk());
+		git(member, "").andExpect(jsonPath("$.access.full").value(true))
+			.andExpect(jsonPath("$.access.owned").value(false))
+			.andExpect(jsonPath("$.joined").value(true))
+			.andExpect(jsonPath("$.learners").doesNotExist());
 		git(member, "/chapters/2").andExpect(status().isOk());
 		git(member, "/chapters/3").andExpect(status().isNotFound());
 		// Reading the free course opens nothing of the paid one.
@@ -621,6 +632,63 @@ class CourseApiTest extends IntegrationTestSupport {
 
 		setFlag("course", "EVERYONE");
 		expectPaidChapterOpen(member);
+	}
+
+	// --- joining --------------------------------------------------------------------------------------------
+
+	private ResultActions join(String course, AppUser user) throws Exception {
+		return mvc.perform(post("/api/courses/" + course + "/join").with(signedInAs(user)).with(xsrf()));
+	}
+
+	private ResultActions learners(AppUser admin, String query) throws Exception {
+		return mvc.perform(get("/api/admin/courses/learners?" + query).with(signedInAs(admin)));
+	}
+
+	@Test
+	void givenGuest_whenJoins_then401_andTheJoinOpensNoPaidChapter() throws Exception {
+		mvc.perform(post(COURSE + "/join").with(xsrf())).andExpect(status().isUnauthorized());
+		AppUser member = existingUser();
+		join("ewallet", member).andExpect(status().isOk());
+		expectPaidChapterClosed(member);
+	}
+
+	@Test
+	void givenTrialReader_whenBuys_thenListedAsBought_withProgressAndLastChapter() throws Exception {
+		AppUser admin = existingUser(SystemRole.OWNER);
+		AppUser member = existingUser();
+		String who = "course=ewallet&q=" + member.email();
+		learners(admin, who).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(0));
+
+		read(member, "/chapters/1").andExpect(status().isOk());
+		learners(admin, who).andExpect(jsonPath("$.total").value(1))
+			.andExpect(jsonPath("$.items[0].via").value("TRIAL"))
+			.andExpect(jsonPath("$.items[0].lastChapter").value(1))
+			.andExpect(jsonPath("$.items[0].done").value(0));
+
+		pay(JsonPath.read(order(member, PLAN).andReturn().getResponse().getContentAsString(), "$.code"), 99000);
+		read(member, "/chapters/2").andExpect(status().isOk());
+		done(member, 2, true).andExpect(status().isOk());
+		learners(admin, who + "&via=BOUGHT").andExpect(jsonPath("$.items[0].userId").value(member.id()))
+			.andExpect(jsonPath("$.items[0].email").value(member.email()))
+			.andExpect(jsonPath("$.items[0].lastChapter").value(2))
+			.andExpect(jsonPath("$.items[0].done").value(1))
+			.andExpect(jsonPath("$.items[0].chapters").value(2));
+		learners(admin, who + "&via=TRIAL").andExpect(jsonPath("$.total").value(0));
+		learners(admin, "course=git&q=" + member.email()).andExpect(jsonPath("$.total").value(0));
+	}
+
+	@Test
+	void givenLearnerScreens_thenOnlyWhoMayReadUsersOpensThem_andStaffAreNotListedForReading() throws Exception {
+		AppUser admin = existingUser(SystemRole.OWNER);
+		for (String path : List.of("/stats", "/learners")) {
+			mvc.perform(get("/api/admin/courses" + path).with(signedInAs(existingUser()))).andExpect(status().isForbidden());
+		}
+		read(admin, "/chapters/1").andExpect(status().isOk());
+		learners(admin, "q=" + admin.email()).andExpect(jsonPath("$.total").value(0));
+		mvc.perform(get("/api/admin/courses/stats").with(signedInAs(admin)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$[?(@.course=='ewallet')].chapters").value(2))
+			.andExpect(jsonPath("$[?(@.course=='git')].free").value(true));
 	}
 
 	// --- progress -------------------------------------------------------------------------------------------

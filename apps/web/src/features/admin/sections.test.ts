@@ -7,9 +7,9 @@ const owner: Actor = { id: 1, role: "OWNER", roleRank: 100, permissions: ALL };
 const moderator: Actor = { id: 5, role: "MODERATOR", roleRank: 30, permissions: ["comments.moderate"] };
 
 describe("areas and tabs (option A: at most two levels)", () => {
-  it("Given the admin area, Then eight sidebar pages (Access holds features and the menu; Level test has its own)", () => {
-    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "content", "levelTest", "email", "access", "settings"]);
-    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/level-test/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+  it("Given the admin area, Then nine sidebar pages (Access holds features and the menu; Level test has its own)", () => {
+    expect(ADMIN_AREAS).toEqual(["overview", "people", "orders", "courses", "content", "levelTest", "email", "access", "settings"]);
+    expect(ADMIN_AREAS.map(areaPath)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/courses/", "/admin/content/", "/admin/level-test/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
   });
 
   it("Given features.manage or menu.manage, Then only their own Access tab opens", () => {

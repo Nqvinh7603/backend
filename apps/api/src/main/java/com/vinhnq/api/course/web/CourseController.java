@@ -30,6 +30,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -71,9 +72,12 @@ class CourseController {
 	record AccessBody(boolean full, boolean owned, Instant maxUntil, Instant maxFrom, boolean staff) {
 	}
 
-	/** {@code priceVnd} null: not sold now. {@code free}: never sold, open to anyone signed in. */
+	/**
+	 * {@code priceVnd} null: not sold now. {@code free}: never sold, open to any member who joined. {@code learners}
+	 * null: too few to show.
+	 */
 	record OutlineBody(String slug, String title, boolean free, String plan, Integer priceVnd, int listPriceVnd, int plannedChapters,
-			List<ChapterItem> chapters, AccessBody access) {
+			List<ChapterItem> chapters, AccessBody access, boolean joined, Integer learners) {
 	}
 
 	record ChapterBody(int number, String title, String summary, String duration, boolean free, boolean published,
@@ -85,6 +89,9 @@ class CourseController {
 	}
 
 	record DoneRequest(boolean done) {
+	}
+
+	record JoinedBody(boolean joined) {
 	}
 
 	@Operation(summary = "Chapter list, price and what the viewer has; never any chapter text")
@@ -100,7 +107,8 @@ class CourseController {
 					.map(c -> new ChapterItem(c.number(), c.title(), c.summary(), c.duration(), c.free(), c.published(),
 							access.canRead(c), o.done().contains(c.number()), c.lessons(), FileBody.of(c.files())))
 					.toList(),
-				new AccessBody(access.full(), access.owned(), access.maxUntil(), access.maxFrom(), access.staff())));
+				new AccessBody(access.full(), access.owned(), access.maxUntil(), access.maxFrom(), access.staff()),
+				o.joined(), o.learners()));
 	}
 
 	@Operation(summary = "One chapter's text; 403 course_required when the viewer has not bought the course")
@@ -137,6 +145,13 @@ class CourseController {
 					ContentDisposition.attachment().filename(d.file().name()).build().toString())
 			.header("X-Content-Type-Options", "nosniff")
 			.body(d.content());
+	}
+
+	@Operation(summary = "Joins the course; a free one opens every chapter")
+	@PostMapping("/join")
+	ResponseEntity<JoinedBody> join(@PathVariable String slug, Authentication authentication) {
+		courses.join(slug, viewer(authentication));
+		return noStore(new JoinedBody(true));
 	}
 
 	@Operation(summary = "Marks a chapter the member can read as done, or not done")

@@ -5,7 +5,9 @@ import com.vinhnq.api.course.domain.ChapterPreview;
 import com.vinhnq.api.course.domain.Course;
 import com.vinhnq.api.course.domain.CourseAccess;
 import com.vinhnq.api.course.domain.CourseFile;
+import com.vinhnq.api.course.domain.Learners.Via;
 import com.vinhnq.api.course.persistence.CourseRepository;
+import com.vinhnq.api.course.persistence.EnrollmentRepository;
 import com.vinhnq.api.pro.application.EntitlementService;
 import com.vinhnq.api.pro.application.PaymentService;
 import com.vinhnq.api.pro.domain.PaidMax;
@@ -30,7 +32,12 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class CourseService {
 
+	/** Fewer learners than this and the public page says nothing. */
+	static final int SHOWN_FROM = 20;
+
 	private final CourseRepository courses;
+
+	private final EnrollmentRepository enrollments;
 
 	private final EntitlementService entitlements;
 
@@ -40,9 +47,12 @@ public class CourseService {
 
 	private final Clock clock;
 
-	/** What anyone may see of a course, plus what this viewer has. {@code plan} null = not sold now. */
+	/**
+	 * What anyone may see of a course, plus what this viewer has. {@code plan} null = not sold now. {@code learners} null
+	 * = fewer than {@link #SHOWN_FROM} joined.
+	 */
 	public record Outline(Course course, Plan plan, List<Chapter.Info> chapters, CourseAccess access,
-			List<Integer> done) {
+			List<Integer> done, boolean joined, Integer learners) {
 	}
 
 	public record Opened(Chapter chapter, boolean done) {
@@ -57,13 +67,24 @@ public class CourseService {
 		CourseAccess access = access(course, userId);
 		List<Chapter.Info> chapters = courses.chapters(slug).stream().filter(c -> c.published() || access.staff()).toList();
 		Plan plan = course.free() ? null : payments.plan(course.planCode()).filter(Plan::active).orElse(null);
+		int count = enrollments.count(slug);
 		return new Outline(course, plan, chapters, access,
-				userId == null ? List.of() : courses.done(userId, slug));
+				userId == null ? List.of() : courses.done(userId, slug), userId != null && enrollments.joined(userId, slug),
+				count < SHOWN_FROM ? null : count);
 	}
 
-	@Transactional(readOnly = true)
+	/** Opening a chapter is also how a paid course learns who is on it; a free one is joined by its button only. */
+	@Transactional
 	public Opened chapter(String slug, int number, Long userId) {
 		Chapter chapter = readable(slug, number, userId);
+		if (userId != null) {
+			Course course = require(slug);
+			Via via = via(course, access(course, userId));
+			if (!course.free() && via != Via.STAFF) {
+				enrollments.join(userId, slug, via);
+			}
+			enrollments.read(userId, slug, number);
+		}
 		return new Opened(chapter, userId != null && courses.done(userId, slug).contains(number));
 	}
 
@@ -89,6 +110,23 @@ public class CourseService {
 		return new Download(file, courses.content(slug, number, kind).orElseThrow());
 	}
 
+	/** Joins a course: a free one opens at once, a paid one only counts the member as a learner. Twice changes nothing. */
+	@Transactional
+	public void join(String slug, long userId) {
+		Course course = require(slug);
+		enrollments.join(userId, slug, via(course, access(course, userId)));
+	}
+
+	private static Via via(Course course, CourseAccess access) {
+		if (access.staff()) {
+			return Via.STAFF;
+		}
+		if (course.free()) {
+			return Via.FREE;
+		}
+		return access.owned() ? Via.BOUGHT : access.maxUntil() != null ? Via.MAX : Via.TRIAL;
+	}
+
 	@Transactional
 	public void setDone(String slug, int number, long userId, boolean done) {
 		readable(slug, number, userId);
@@ -102,8 +140,8 @@ public class CourseService {
 			.filter(c -> c.info().published() || access.staff())
 			.orElseThrow(() -> new NotFoundException("No chapter " + number));
 		if (!access.canRead(chapter.info())) {
-			throw course.free() ? new ProException(403, "sign_in_required", "Sign in to read this chapter for free")
-					: new ProException(403, "course_required", "This chapter is part of the paid course");
+			throw course.free() ? new ProException(403, userId == null ? "sign_in_required" : "join_required",
+					"Join this free course to read the chapter") : new ProException(403, "course_required", "This chapter is part of the paid course");
 		}
 		return chapter;
 	}
@@ -114,7 +152,7 @@ public class CourseService {
 		}
 		boolean staff = users.actorById(userId).has(Permission.CONTENT_MANAGE);
 		if (course.free()) {
-			return CourseAccess.ofMember(staff);
+			return CourseAccess.ofMember(staff, enrollments.joined(userId, course.slug()));
 		}
 		List<PaidMax> max = entitlements.paidMax(userId);
 		return CourseAccess.of(courses.owns(userId, course.slug()), staff, max, course.includedPlans(), clock.instant());

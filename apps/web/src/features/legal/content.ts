@@ -16,7 +16,7 @@ export const CONTACT_EMAIL = profile.links.email;
 
 // Tên site theo ngôn ngữ (bản tiếng Anh không mang tên tiếng Việt).
 const SITE_NAME = { vi: getStrings("vi").siteTitle, en: getStrings("en").siteTitle };
-const UPDATED = { vi: "Cập nhật: 25/12/2026", en: "Updated: 25 December 2026" };
+const UPDATED = { vi: "Cập nhật: 26/12/2026", en: "Updated: 26 December 2026" };
 
 const privacyVi = `
 ## Ai vận hành site
@@ -45,6 +45,8 @@ Dữ liệu này chỉ dùng để đăng nhập, lưu tiến độ, gửi nhữ
 Khi bạn đăng nhập, dữ liệu trong \`vinhnq-progress\` được đồng bộ lên máy chủ để học tiếp trên máy khác: bài đã đọc và đọc tới đâu, lịch ôn thẻ, câu phỏng vấn đã học, điểm tự chấm khi phỏng vấn thử, bước bài tập đã tick, mục đã lưu, kế hoạch học và số việc đã làm mỗi ngày.
 
 **Câu hỏi đã đọc.** Khi bạn đã đăng nhập và để trang một câu hỏi phỏng vấn (miễn phí hay Pro) mở khoảng 10 giây, máy chủ ghi: tài khoản, câu hỏi, ngày và giờ (mỗi câu một lần mỗi ngày). Không ghi IP hay trình duyệt. Dùng để biết bạn đã học thật, ví dụ khi tính phần thưởng mời bạn bè; không tính vào giới hạn câu Pro mỗi ngày. Tự xoá sau 90 ngày.
+
+**Khoá học.** Khi bạn tham gia một khoá, hoặc đăng nhập rồi mở một chương của khoá trả phí, máy chủ ghi: tài khoản, khoá học, ngày tham gia, cách tham gia (miễn phí, đã mua, qua Pro Max hay học thử), chương đã xong, chương mở gần nhất và lúc mở. Người vận hành site xem được danh sách này để biết khoá nào có người học và hỗ trợ đúng người. Giữ tới khi bạn xoá tài khoản.
 
 ## Pro
 
@@ -189,6 +191,8 @@ This data is used only to sign you in, save your progress, send the emails below
 When you are signed in, the data in \`vinhnq-progress\` syncs to the server so you can continue on another device: posts read and how far, the review-card schedule, interview questions learned, self-scores from mock interviews, exercise steps ticked, saved items, your study plan and a daily activity count.
 
 **Questions read.** When you are signed in and keep an interview question page (free or Pro) open for about 10 seconds, the server records your account, the question, the day and the time (each question once per day). No IP or browser data is stored. It shows that you really studied, for example when settling invite rewards, and never counts toward the daily Pro limit. Deleted automatically after 90 days.
+
+**Courses.** When you join a course, or open a chapter of a paid course while signed in, the server records your account, the course, the day you joined, how you joined (free, bought, through Pro Max or trying it), the chapters you finished, the last chapter you opened and when. The people who run the site can see this list, to know which courses are used and to help the right person. Kept until you delete your account.
 
 ## Pro
 

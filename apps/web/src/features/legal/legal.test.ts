@@ -15,8 +15,8 @@ describe("legal pages", () => {
     for (const kind of ["terms", "privacy", "purchase"] as const) {
       const vi = legalDoc("vi", kind);
       const en = legalDoc("en", kind);
-      expect(vi.updated).toBe("Cập nhật: 25/12/2026");
-      expect(en.updated).toContain("25 December 2026");
+      expect(vi.updated).toBe("Cập nhật: 26/12/2026");
+      expect(en.updated).toContain("26 December 2026");
       expect(vi.body.match(/^## /gm)?.length).toBe(en.body.match(/^## /gm)?.length);
     }
   });

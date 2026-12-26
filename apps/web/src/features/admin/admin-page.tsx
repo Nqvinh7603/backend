@@ -16,6 +16,7 @@ import { AuditPanel } from "./audit-panel";
 import { BannerSection } from "./banner-panel";
 import { ChallengeBlock } from "./challenge-block";
 import { CampaignsPanel } from "./campaigns-panel";
+import { CoursesPanel } from "./courses-panel";
 import { ContentPanel } from "./content-panel";
 import { EmailAutomationsPanel, EmailOverviewPanel } from "./email-panel";
 import { FeaturesPanel } from "./features-panel";
@@ -141,6 +142,8 @@ function PageBody({ locale, page, user, newsletterPosts }: { locale: Locale; pag
       return <PeopleBody locale={locale} user={user} />;
     case "orders":
       return <OrdersPanel locale={locale} actor={user} />;
+    case "courses":
+      return <CoursesPanel locale={locale} />;
     case "moderation":
       return <ModerationPanel locale={locale} actor={user} />;
     case "feedback":

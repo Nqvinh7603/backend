@@ -87,7 +87,7 @@ function RestOfCourse({ locale, course, from }: { locale: Locale; course: Course
             </li>
           ))}
       </ul>
-      {course.free ? <JoinPanel locale={locale} isOpen={false} path={coursePath(course.slug, from)} hasTitle={false} /> : <BuyPanel locale={locale} course={course} />}
+      {course.free ? <JoinPanel locale={locale} slug={course.slug} isJoined={false} path={coursePath(course.slug, from)} hasTitle={false} /> : <BuyPanel locale={locale} course={course} />}
     </section>
   );
 }
@@ -141,7 +141,7 @@ export function LockedChapter({ locale, course, chapter, sample }: { locale: Loc
               {course.free ? t.join.lockedTitle : t.reader.lockedTitle}
             </h2>
             <p className="mt-1 mb-5 text-ui text-muted-foreground">{course.free ? t.join.lockedBody : t.reader.lockedBody}</p>
-            {course.free ? <JoinPanel locale={locale} isOpen={false} path={coursePath(course.slug, chapter.number)} hasTitle={false} /> : <BuyPanel locale={locale} course={course} />}
+            {course.free ? <JoinPanel locale={locale} slug={course.slug} isJoined={false} path={coursePath(course.slug, chapter.number)} hasTitle={false} /> : <BuyPanel locale={locale} course={course} />}
             <Link href={localePath(locale, coursePath(course.slug, 1))} prefetch={false} className="mt-5 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
               {t.readFree}
             </Link>
