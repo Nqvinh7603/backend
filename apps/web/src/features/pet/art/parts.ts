@@ -6,12 +6,20 @@ const SIDES = [-1, 1];
 
 export const mirror = (svg: string) => `${svg}<g transform="translate(200 0) scale(-1 1)">${svg}</g>`;
 
-export function eyes(y: number, dx: number, r = 8) {
+// Bộ phận có đôi (tai, tay, cánh): mỗi bên một nhóm riêng, xoay quanh (x, y). Góc dương luôn là đưa ra ngoài và lên trên.
+export const pair = (part: string, x: number, y: number, svg: string) => {
+  const one = (index: number) => `<g data-p="${part}" data-i="${index}" data-o="${x} ${y}">${svg}</g>`;
+  return `${one(0)}<g transform="translate(200 0) scale(-1 1)">${one(1)}</g>`;
+};
+
+// tint: màu ánh lên ở nửa dưới con ngươi, mỗi loài một màu.
+export function eyes(y: number, dx: number, tint = "#5f7fb8", r = 9.4) {
   const open = SIDES.map((side) => {
     const x = 100 + side * dx;
-    return `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="${INK}"/>
-      <circle cx="${x + 2.6}" cy="${y - 3.2}" r="2.9" fill="#fff"/>
-      <circle cx="${x - 2.6}" cy="${y + 3.8}" r="1.5" fill="#fff" opacity=".75"/>`;
+    return `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 1.16}" fill="${INK}"/>
+      <path d="M${x - r * 0.78} ${y + r * 0.22}a${r * 0.78} ${r * 0.86} 0 0 0 ${r * 1.56} 0q-${r * 0.78} ${r * 0.5} -${r * 1.56} 0z" fill="${tint}"/>
+      <ellipse cx="${x - r * 0.26}" cy="${y - r * 0.42}" rx="${r * 0.38}" ry="${r * 0.42}" fill="#fff"/>
+      <circle cx="${x + r * 0.36}" cy="${y + r * 0.34}" r="${r * 0.17}" fill="#fff" opacity=".9"/>`;
   }).join("");
   const shut = SIDES.map((side) => `<path data-p="arc" d="M${100 + side * dx - 8} ${y + 2}q8 -9 16 0"/>`).join("");
   return `<g data-p="lids"><g data-p="open">${open}</g>
@@ -32,10 +40,10 @@ export const curl = (x: number, y: number, r: number, color: string, line: strin
   `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>
   <path d="M${x + r * 0.48} ${y}a${r * 0.48} ${r * 0.48} 0 1 1 -${r * 0.48} -${r * 0.48}" fill="none" stroke="${line}" stroke-width="2.4" stroke-linecap="round" opacity=".65"/>`;
 
-// Chân khi đi ngang: quay quanh hông (data-x, data-y); index quyết chân nào bước trước.
+// Chân khi đi ngang: quay quanh hông (data-x, data-y), bàn chân gập ở cổ chân; index quyết chân nào bước trước.
 export const leg = (x: number, hip: number, color: string, paw: string, index: number, claw?: string) =>
-  `<g data-p="leg" data-i="${index}" data-x="${x}" data-y="${hip}"><path d="M${x - 8} ${hip - 6}h16v${184 - hip - 3}q0 9-8 9t-8-9z" fill="${color}"/>
-  <path d="M${x - 8} 176q0-5 8-5 14 0 14 9 0 4-4 4h-14q-4 0-4-4z" fill="${paw}"/>${claw ? `<path d="M${x + 3} 184v-4M${x + 8} 184v-4" stroke="${claw}" stroke-width="2" stroke-linecap="round"/>` : ""}</g>`;
+  `<g data-p="leg" data-i="${index}" data-x="${x}" data-y="${hip}"><path d="M${x - 10} ${hip - 8}h20l-2 ${184 - hip - 1}q0 8-8 8t-8-8z" fill="${color}"/>
+  <g data-p="paw" data-i="${index}" data-o="${x} 175"><path d="M${x - 9} 176q0-7 9-7 16 0 16 10 0 5-5 5h-15q-5 0-5-5z" fill="${paw}"/>${claw ? `<path d="M${x + 4} 184v-4M${x + 9} 184v-4" stroke="${claw}" stroke-width="2" stroke-linecap="round"/>` : ""}</g></g>`;
 
 // Mảng tối, mảng sáng cắt gọn theo hình.
 export const shade = (id: string, shape: string, under: string, over = "") =>
@@ -59,7 +67,3 @@ export const BELL = `<circle cx="100" cy="148" r="8" fill="#f0c04f"/><path d="M9
 
 export const stroke = (color: string, width: number, d: string) =>
   `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round"/>`;
-
-// Đường đuôi thường gặp: nhìn thẳng và đi ngang.
-export const TAIL_FRONT = "M132 168c24 8 42-6 38-28";
-export const TAIL_SIDE = "M68 134C46 140 34 126 38 104";
