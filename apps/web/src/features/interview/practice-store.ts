@@ -1,12 +1,13 @@
 import { matchesArea, type QuestionCard, type QuestionLevel } from "./deck";
 import { groupOfTopic } from "./groups";
-import { practiceKey, type PracticeArea } from "./practice-deck";
+import { practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
 
 // Chỗ đang học dở của Lướt nhanh và Trắc nghiệm trong localStorage: mỗi màn một khoá, trong đó mỗi bộ lọc một mục.
 // Trước 26/12/2026 mục tên "<chủ đề>:<cấp>" và vị trí đếm trên toàn bộ kho câu, gồm cả câu mở rộng; nay là practiceKey, đếm trên
 // bộ câu của practice-deck.ts. Mục cũ chỉ đọc để quy đổi. Vị trí đếm trên những câu người đó mở được, nên chỉ quy đổi khi đã biết quyền.
 export const QUIZ_STORE = "quiz-progress";
 export const SKIM_STORE = "skim-position";
+export type PracticeStore = typeof QUIZ_STORE | typeof SKIM_STORE;
 
 export type Entries = Record<string, unknown>;
 export type QuizPick = { ok: boolean; pick: number };
@@ -100,9 +101,46 @@ export function previewQuiz(entries: Entries, scope: Pick<Scope, "areas" | "area
   return { index: previewIndex(entries, scope.area, scope.level), results: current ? entryResults(current) : carriedResults(entries, scope, deck) };
 }
 
-// Thao tác trong lúc /api/me chưa về đếm trên bộ câu miễn phí: vị trí đã lưu thắng, câu vừa trả lời thì giữ.
-export function settleQuiz(restored: QuizSaved | undefined, early: QuizSaved): QuizSaved {
-  return restored ? { index: restored.index, results: { ...restored.results, ...early.results } } : early;
+// Một thao tác trên một bộ lọc. isEarly: bấm lúc /api/me chưa về, nên vị trí đếm trên bộ câu miễn phí. isRestart: đã bấm Làm lại / Lướt lại.
+export type Move = { area: string; level: "all" | QuestionLevel; place: QuizSaved; isEarly: boolean; isRestart: boolean };
+
+// Giữ đúng CÂU đang đứng khi bộ câu dài ra; đã đi hết bộ cũ thì đứng sau câu cuối của nó.
+function sameCard(from: readonly QuestionCard[], to: readonly QuestionCard[], index: number) {
+  const isEnd = index >= from.length;
+  const card = from[isEnd ? from.length - 1 : index];
+  return card ? to.indexOf(card) + (isEnd ? 1 : 0) : 0;
+}
+
+// Đã biết quyền: làm lại thì bỏ chỗ cũ; không thì vị trí đã lưu thắng, câu vừa trả lời giữ; chưa lưu gì thì đứng ở câu đang xem.
+export function settleMove(restored: QuizSaved | undefined, { place, isRestart }: Move, freeDeck: readonly QuestionCard[], deck: readonly QuestionCard[]): QuizSaved {
+  if (restored && !isRestart) return { index: restored.index, results: { ...restored.results, ...place.results } };
+  const isUntouched = isRestart && place.index === 0 && Object.keys(place.results).length === 0;
+  return { index: isUntouched ? 0 : sameCard(freeDeck, deck, place.index), results: place.results };
+}
+
+const deckOf = ({ questions, areas, area, level }: Scope, canOpen: (card: QuestionCard) => boolean) => practiceCards(questions, areas, area, level).filter(canOpen);
+
+// Chỗ đang đứng của một bộ lọc, cho cả hai màn (Lướt nhanh không có kết quả).
+export function placeNow(store: PracticeStore, entries: Entries, scope: Scope, move: Move | undefined, isUserLoading: boolean): QuizSaved {
+  if (move && (isUserLoading || !move.isEarly)) return move.place;
+  const deck = deckOf(scope, scope.canOpen);
+  if (isUserLoading) {
+    const { index, results } = previewQuiz(entries, scope, deck);
+    // Vị trí của người có Pro dài hơn bộ câu miễn phí: đừng hiện màn "đã hết" kèm nút làm lại.
+    return { index: index > deck.length ? Math.max(0, deck.length - 1) : index, results };
+  }
+  const index = store === SKIM_STORE ? restoreSkim(entries, scope, deck) : undefined;
+  const restored = store === QUIZ_STORE ? restoreQuiz(entries, scope, deck) : index === undefined ? undefined : { index, results: {} };
+  return move ? settleMove(restored, move, deckOf(scope, (card) => card.access === "free"), deck) : (restored ?? { index: 0, results: {} });
+}
+
+export const toEntry = (store: PracticeStore, place: QuizSaved) => (store === SKIM_STORE ? place.index : place);
+
+// Các mục cần lưu khi /api/me vừa về: mọi bộ lọc đã thao tác trong lúc chờ, không chỉ bộ lọc đang mở.
+export function settledMoves(store: PracticeStore, entries: Entries, scope: Pick<Scope, "questions" | "areas" | "canOpen">, moves: Record<string, Move>): [string, unknown][] {
+  return Object.entries(moves)
+    .filter(([, move]) => move.isEarly)
+    .map(([key, move]) => [key, toEntry(store, placeNow(store, entries, { ...scope, area: move.area, level: move.level }, move, false))]);
 }
 
 type ListedQuestion = { id: string; extended?: true };

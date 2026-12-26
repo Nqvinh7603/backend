@@ -8,7 +8,6 @@ import { CheckDraw } from "@/components/ui/check-draw";
 import { Progress } from "@/components/ui/progress";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { gradeCard } from "@/features/progress/store";
-import { useHydrated } from "@/features/progress/use-progress";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { formatQuizResult } from "@/features/share/quiz-result";
 import { ShareButton } from "@/features/share/share-button";
@@ -20,9 +19,10 @@ import { loadQuizzes, optionOrder, sameIdeaCard, type QuestionCard, type Questio
 import { groupOfTopic } from "./groups";
 import { LockedFilter } from "./locked-filter";
 import { practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
-import { previewQuiz, QUIZ_STORE, readEntries, restoreQuiz, settleQuiz, writeEntry, type QuizPick, type QuizSaved } from "./practice-store";
+import { QUIZ_STORE, type QuizPick } from "./practice-store";
 import { QuizText, WrongReason } from "./quiz-text";
 import { interviewStrings } from "./strings";
+import { usePracticePlace } from "./use-practice-place";
 import "./answer.css";
 
 // Trắc nghiệm (01/12/2026, chủ dự án: "làm mới nhớ, đỡ chán hơn là đọc"): mỗi câu phỏng vấn một câu hỏi 4 lựa chọn
@@ -44,26 +44,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const all = useMemo(() => inFilter.filter(canOpen), [inFilter, canOpen]);
   const hiddenPro = inFilter.length - all.length;
 
-  // Tiến độ của bộ lọc này: chỉ đọc localStorage sau khi hydrate, để HTML server và trình duyệt khớp nhau.
-  const isHydrated = useHydrated();
-  // isEarly: bấm lúc /api/me chưa về, vị trí đếm trên bộ câu miễn phí.
-  const [state, setState] = useState<{ key: string; saved: QuizSaved; isEarly: boolean } | null>(null);
-  const restored = useMemo(() => {
-    if (!isHydrated) return undefined;
-    const entries = readEntries(QUIZ_STORE);
-    const scope = { questions, areas: topics, ...filters, canOpen };
-    return isUserLoading ? previewQuiz(entries, scope, all) : restoreQuiz(entries, scope, all);
-  }, [isHydrated, isUserLoading, questions, topics, filters, canOpen, all]);
-  const saved = useMemo<QuizSaved>(() => {
-    const moved = state?.key === filterKey ? state : null;
-    if (!moved) return restored ?? { index: 0, results: {} };
-    return moved.isEarly && !isUserLoading ? settleQuiz(restored, moved.saved) : moved.saved;
-  }, [state, filterKey, restored, isUserLoading]);
-  // Câu trả lời lúc /api/me chưa về: lưu khi đã biết quyền, cùng vị trí đúng của tài khoản.
-  const hasEarly = Boolean(state?.isEarly && state.key === filterKey && !isUserLoading);
-  useEffect(() => {
-    if (hasEarly) writeEntry(QUIZ_STORE, filterKey, saved);
-  }, [hasEarly, filterKey, saved]);
+  const [saved, store] = usePracticePlace({ store: QUIZ_STORE, questions, areas: topics, ...filters, canOpen, isUserLoading });
   // Làm lại câu sai: danh sách id cố định lúc bấm, không lưu (tải lại trang thì về lượt chính).
   const [retry, setRetry] = useState<{ key: string; ids: string[]; index: number; isSameIdea?: boolean } | null>(null);
   const isRetrying = retry?.key === filterKey;
@@ -112,14 +93,6 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
     justPicked.current = false;
     feedbackRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [picked]);
-
-  const store = useCallback(
-    (next: QuizSaved) => {
-      setState({ key: filterKey, saved: next, isEarly: isUserLoading });
-      if (!isUserLoading) writeEntry(QUIZ_STORE, filterKey, next);
-    },
-    [filterKey, isUserLoading],
-  );
 
   const go = useCallback(
     (next: number) => {
@@ -177,7 +150,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   };
   const restart = () => {
     setRetry(null);
-    store({ index: 0, results: {} });
+    store({ index: 0, results: {} }, true);
   };
 
   return (

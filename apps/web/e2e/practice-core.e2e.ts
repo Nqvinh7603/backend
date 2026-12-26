@@ -48,6 +48,57 @@ test("Pro bấm Câu sau lúc /api/me chưa về: không lưu gì, rồi về đ
   expect((await entries(page, "skim-position"))["core:all:all"]).toBe(at);
 });
 
+test("Pro chưa có tiến độ bấm Câu sau lúc /api/me chưa về: vẫn đứng ở câu đó khi bộ câu dài ra", async ({ page, baseURL }) => {
+  const answerMe = await setup(page, baseURL!, { user: { ...me, tier: "PRO" } });
+  await page.goto("/interview/skim/");
+  const [, freeTotal] = await position(page);
+  await expect(async () => {
+    await page.keyboard.press("ArrowRight");
+    expect((await position(page))[0]).toBeGreaterThan(12);
+  }).toPass({ intervals: [50] });
+  const title = await page.locator(".skim-card h2").innerText();
+  answerMe();
+  await expect.poll(async () => (await position(page))[1]).toBeGreaterThan(freeTotal);
+  await expect(page.locator(".skim-card h2")).toHaveText(title);
+  expect((await entries(page, "skim-position"))["core:all:all"]).toBe((await position(page))[0] - 1);
+});
+
+test("Trả lời một câu rồi đổi bộ lọc lúc /api/me chưa về: câu đó vẫn được lưu", async ({ page, baseURL }) => {
+  const answerMe = await setup(page, baseURL!, { user: me });
+  await page.goto("/interview/quiz/");
+  const options = page.getByRole("group", { name: "Các lựa chọn" });
+  await options.getByRole("button").first().click();
+  await expect(page.getByText(/^Đúng [01]\/1$/)).toBeVisible();
+  await pick(page, /^Mở rộng: DevOps/);
+  await expect(page.getByText("Đúng 0/0")).toBeVisible();
+  expect(await entries(page, "quiz-progress")).toEqual({});
+  answerMe();
+  await expect.poll(async () => Object.keys(((await entries(page, "quiz-progress"))["core:all:all"] as { results: object } | undefined)?.results ?? {}).length).toBe(1);
+  await pick(page, /^Mọi chủ đề/);
+  await expect(page.getByText(/^Đúng [01]\/1$/)).toBeVisible();
+});
+
+for (const [path, store, button] of [["/interview/skim/", "skim-position", "Lướt lại từ đầu"], ["/interview/quiz/", "quiz-progress", "Làm lại từ đầu"]] as const)
+  test(`Bấm ${button} lúc /api/me chưa về: không bị hoàn tác`, async ({ page, baseURL }) => {
+    const setupWith = (index: number) => setup(page, baseURL!, { user: me, stored: { [store]: { "core:all:all": store === "skim-position" ? index : { index, results: { x: { ok: false, pick: 0 } } } } } });
+    // Số câu miễn phí đổi theo kho câu: đọc từ trang trước, rồi đặt chỗ đã lưu ở cuối bộ.
+    // Lướt nhanh cần đăng nhập.
+    await page.context().addCookies([{ name: "SESSION", value: "e2e", url: baseURL! }]);
+    await page.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
+    await page.goto(path);
+    const [, total] = await position(page);
+    await page.unrouteAll();
+    const answerMe = await setupWith(total);
+    await page.goto(path);
+    await page.getByRole("button", { name: button }).click();
+    await expect.poll(async () => (await position(page))[0]).toBe(1);
+    const done = page.waitForResponse("**/api/me");
+    answerMe();
+    await done;
+    await expect.poll(async () => (await entries(page, store))["core:all:all"]).toEqual(store === "skim-position" ? 0 : { index: 0, results: {} });
+    expect((await position(page))[0]).toBe(1);
+  });
+
 test("Câu mở rộng trả lời sai ở nhóm DevOps cũ hiện lại ở mục Mở rộng", async ({ page, baseURL }) => {
   const answerMe = await setup(page, baseURL!, { user: null });
   answerMe();
