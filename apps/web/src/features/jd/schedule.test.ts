@@ -82,10 +82,8 @@ describe("buildSchedule", () => {
   });
 
   it("asks a senior harder questions than a junior", () => {
-    // Phần hay hỏi ít câu Senior, nên so cả hai đầu: nhiều câu Senior hơn và ít câu Junior hơn hẳn.
-    const count = (level: "junior" | "senior", of: "j" | "s") => plan(wanted, 7, level).questions.filter((question) => question.level === of).length;
-    expect(count("senior", "s")).toBeGreaterThan(count("junior", "s"));
-    expect(count("junior", "j")).toBeGreaterThan(count("senior", "j") + 5);
+    const hard = (level: "junior" | "senior") => plan(wanted, 7, level).questions.filter((question) => question.level === "s").length;
+    expect(hard("senior")).toBeGreaterThan(hard("junior") + 5);
     expect(plan(must("java", "spring-boot"), 3, "junior").questions.filter((question) => question.skill !== SOFT_SKILLS && question.level === "s")).toEqual([]);
   });
 
@@ -123,11 +121,31 @@ describe("buildSchedule", () => {
   describe("extended questions", () => {
     const isExtended = (question: { key: string }) => map.q[question.key][4] === "x";
 
-    it("Given a JD of broad skills, Then only common questions, however long the plan", () => {
-      const broad = must("java", "oop", "concurrency", "jvm", "rest", "spring-boot", "jpa", "security", "testing", "sql", "data-modeling", "redis", "messaging", "microservices", "system-design");
-      const { questions } = plan(broad, 30);
+    const broad = must("java", "oop", "concurrency", "jvm", "rest", "spring-boot", "jpa", "security", "testing", "sql", "data-modeling", "redis", "messaging", "microservices", "system-design");
+
+    it.each(["junior", "middle"] as const)("Given a %s JD of broad skills, Then only common questions, however long the plan", (level) => {
+      const { questions } = plan(broad, 30, level);
       expect(questions.length).toBeGreaterThan(100);
       expect(questions.filter(isExtended)).toEqual([]);
+    });
+
+    it("Given a senior JD of broad skills, Then the extended questions it adds are all senior ones", () => {
+      const extended = plan(broad, 30, "senior").questions.filter(isExtended);
+      expect(extended.length).toBeGreaterThan(0);
+      expect(extended.filter((question) => question.level !== "s")).toEqual([]);
+    });
+
+    it("Given a senior plan, Then a skill's common senior questions come before its extended ones", () => {
+      for (const { id } of broad) {
+        const own = plan(must(id), 7, "senior").questions.filter((question) => question.skill === id && question.level === "s");
+        const common = map.skill[id].filter((key) => map.q[key][2] === "s" && map.q[key][4] !== "x");
+        if (own.some(isExtended)) expect(own.slice(0, common.length).map((question) => question.key).sort()).toEqual([...common].sort());
+      }
+    });
+
+    it("Given a senior JD that does not name MongoDB or Oracle, Then neither comes up, however long the plan", () => {
+      const named = new Set([...map.skill.nosql.filter((key) => map.q[key][4] === "x"), ...map.product.oracle]);
+      expect(plan(must("sql", "data-modeling"), 30, "senior").questions.filter((question) => named.has(question.key))).toEqual([]);
     });
 
     it.each(["kubernetes", "cloud", "terraform", "mybatis", "elasticsearch", "ai", "automation-testing"])("Given a JD that names %s, Then its extended questions come in, and only its own", (id) => {

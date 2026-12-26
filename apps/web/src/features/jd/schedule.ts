@@ -14,9 +14,9 @@ import { productNamed, SKILLS, skillRank, SOFT_SKILLS } from "./skills";
 //   - Chia ngày đều nhau, làm tròn lên, giống API (StudyPlanRules) để lịch lưu vào tài khoản khớp với lịch trên trang.
 
 export type LevelKey = "j" | "m" | "s";
-// tier "x": câu mở rộng. Câu nào được vào kỹ năng nào thì scripts/build-jd-questions.mjs đã quyết.
+// tier "x": câu mở rộng. senior: câu mở rộng cấp Senior của kỹ năng rộng, chỉ lịch Senior lấy. Câu nào được vào kỹ năng nào thì scripts/build-jd-questions.mjs đã quyết.
 export type QuestionRow = [vi: string, en: string, level: LevelKey, access: "f" | "p", tier?: "x"];
-export type JdQuestionMap = { q: Record<string, QuestionRow>; skill: Record<string, string[]>; product: Record<string, string[]> };
+export type JdQuestionMap = { q: Record<string, QuestionRow>; skill: Record<string, string[]>; senior: Record<string, string[]>; product: Record<string, string[]> };
 
 // Thứ tự trong mảng là thứ tự ưu tiên khi còn ít ngày (JD nhắc nhiều lên trước).
 // product: tag của sản phẩm JD gọi đích danh (faces ở skills.ts).
@@ -54,9 +54,12 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
   const picked = new Map<string, string[]>();
   const unnamed = new Set(Object.entries(map.product).flatMap(([product, keys]) => (wanted.some((skill) => skill.product === product) ? [] : keys)));
 
+  // Câu hay hỏi đứng trước, nên trong cùng cấp độ cũng được học trước.
+  const poolOf = (skill: string) => [...(map.skill[skill] ?? []), ...(level === "senior" ? (map.senior[skill] ?? []) : [])];
+
   function take(skill: string, turns: LevelKey[], product?: string): boolean {
     const own = picked.get(skill) ?? [];
-    const pool = (map.skill[skill] ?? []).filter((key) => !used.has(key) && !unnamed.has(key));
+    const pool = poolOf(skill).filter((key) => !used.has(key) && !unnamed.has(key));
     const named = product && own.length % 2 === 1 ? pool.filter((key) => map.product[product]?.includes(key)) : [];
     for (const keys of [named, pool]) {
       for (const wantedLevel of NEAREST[turns[own.length % turns.length]]) {
@@ -94,7 +97,7 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
 
   const order = [...known].sort((a, b) => Number(a.strength === "plus") - Number(b.strength === "plus") || skillRank(a.id) - skillRank(b.id));
   const questions = [...order.map((skill) => skill.id), SOFT_SKILLS].flatMap((skill) => {
-    const position = new Map((map.skill[skill] ?? []).map((key, index) => [key, index]));
+    const position = new Map(poolOf(skill).map((key, index) => [key, index]));
     return (picked.get(skill) ?? [])
       .sort((a, b) => LEVEL_RANK[map.q[a][2]] - LEVEL_RANK[map.q[b][2]] || (position.get(a) ?? 0) - (position.get(b) ?? 0))
       .map((key): PlanQuestion => {
