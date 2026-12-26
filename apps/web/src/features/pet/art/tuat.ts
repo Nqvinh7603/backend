@@ -1,4 +1,3 @@
-import { stroke } from "./parts";
 import { quad } from "./quad";
 
 // Chó (Tuất).
@@ -8,7 +7,7 @@ export const tuat = quad({
   dust: "#f1e2cb",
   bed: "basket",
   cloth: ["#c33b2e", "#fff4e2"],
-  tail: { color: "#dda055", widths: [15, 17, 9], length: 66, front: [134, 168, -16, -230], side: [60, 124, 222, 220], marks: [[0.76, 1, "#fff4e2"]] },
+  tail: { color: "#dda055", widths: [15, 17, 9], length: 76, front: [138, 172, 6, -190], side: [60, 124, 222, 220], marks: [[0.76, 1, "#fff4e2"]] },
   head: [154, 86, 0.8],
   c: { A: "#dda055", B: "#b87a35", H: "#f0bf80", L: "#fff4e2", F: "#fff4e2", claw: "#b87a35", eye: "#8a5a2b" },
   parts: (adult) => ({

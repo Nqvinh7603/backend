@@ -69,7 +69,7 @@ test("Given no flag, When a member or a guest opens the garden, Then it is a pla
   expect(await saved(page)).toBeUndefined();
 });
 
-test("Given a new garden, When a zodiac animal is found by birth year and fed, Then the egg hatches and nothing keeps the year", async ({ page, baseURL }) => {
+test("Given a new garden, When a zodiac animal is found by birth year and fed, Then the newborn grows out of its bed and nothing keeps the year", async ({ page, baseURL }) => {
   await as(page, baseURL!, { garden: { got: { "2026-01-01": 4 }, fed: {} } });
   await page.goto(GARDEN);
   await expect(page.locator('meta[name="robots"]').first()).toHaveAttribute("content", /noindex/);
@@ -80,7 +80,9 @@ test("Given a new garden, When a zodiac animal is found by birth year and fed, T
   await page.getByLabel("Năm sinh").fill("1999");
   await page.getByRole("button", { name: "Xem con giáp" }).click();
   await expect(page.getByText("1999 tuổi Mão, con mèo")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Trứng mèo" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Mèo sơ sinh" })).toBeVisible();
+  await expect(page.getByText("Còn 3 phần ăn nữa thì đủ sức ra khỏi ổ")).toBeVisible();
+  await expect(page.locator("#main")).not.toContainText("Trứng");
   const feed = page.getByRole("button", { name: "Cho ăn" });
   for (let i = 0; i < 3; i++) await feed.click();
   await expect(page.getByRole("heading", { name: "Mèo con" })).toBeVisible();
@@ -91,6 +93,25 @@ test("Given a new garden, When a zodiac animal is found by birth year and fed, T
   expect(Object.values(garden!.fed)).toEqual([4]);
   expect(garden!.pick!.id).toBe("mao");
   expect(await page.evaluate(() => JSON.stringify({ ...localStorage }))).not.toContain("1999");
+});
+
+test("Given an egg layer and a live-born pet, When each is touched, Then the egg answers and the cub opens its eyes, then sleeps again", async ({ page, baseURL }) => {
+  await as(page, baseURL!, { garden: { got: { "2026-01-01": 3 }, fed: {}, pick: { id: "rong", at: 1 } } });
+  await page.goto(GARDEN);
+  await expect(page.getByRole("heading", { name: "Trứng rồng" })).toBeVisible();
+  await expect(page.getByText("Còn 3 phần ăn nữa thì nở")).toBeVisible();
+  await expect(page.locator(".pet-box [data-p=egg]")).toHaveCount(1);
+  await page.getByRole("button", { name: /Tuất, chó/ }).click();
+  await expect(page.getByRole("heading", { name: "Chó sơ sinh" })).toBeVisible();
+  const open = page.locator(".pet-box [data-p=open]");
+  await expect(open).toHaveAttribute("display", "none");
+  await page.locator(".pet-box [data-p=face]").click({ force: true });
+  await expect(open).toHaveAttribute("display", "inline");
+  await expect(open).toHaveAttribute("display", "none", { timeout: 9_000 });
+  const feed = page.getByRole("button", { name: "Cho ăn" });
+  for (let i = 0; i < 3; i++) await feed.click();
+  await expect(page.getByRole("heading", { name: "Chó con" })).toBeVisible();
+  await expect(page.locator(".pet-layer").getByText("chào bạn")).toBeVisible({ timeout: 8_000 });
 });
 
 test("Given ripe plants, When one is reviewed and remembered, Then there is one meal to feed", async ({ page, baseURL }) => {

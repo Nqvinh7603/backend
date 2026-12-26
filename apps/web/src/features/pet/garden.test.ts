@@ -23,8 +23,8 @@ describe("food and levels", () => {
   });
 
   it.each([
-    [0, 1, "egg", 0, 3],
-    [2, 1, "egg", 2, 3],
+    [0, 1, "newborn", 0, 3],
+    [2, 1, "newborn", 2, 3],
     [3, 2, "baby", 0, 5],
     [14, 3, "baby", 6, 7],
     [15, 4, "adult", 0, 10],

@@ -1,4 +1,4 @@
-import { mirror, nose, stroke, whiskers } from "./parts";
+import { mirror, nose, whiskers } from "./parts";
 import { quad } from "./quad";
 
 // Hổ (Dần).
@@ -16,7 +16,7 @@ export const dan = quad({
     const S = "#3a2a24",
       s = (d: string, w = 6) => `<path d="${d}" stroke="${S}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
     return {
-      back: adult ? mirror(`<path d="M56 78C38 80 32 92 24 94c4 8 10 8 14 8-3 5-8 8-12 9 8 8 18 6 24 3-1 5-3 8-6 11 12 2 22-4 28-12z" fill="#fff3dc"/>`) : "",
+      back: adult ? mirror(`<path d="M56 78C38 80 32 92 24 94c4 8 10 8 14 8-3 5-8 8-12 9 8 8 18 6 24 3-1 5-3 8-6 11 12 2 22-4 28-12z" fill="#ffe0ac"/>`) : "",
       ears: [68, 60, `<circle cx="59" cy="50" r="18" fill="#f2a445"/>
 <circle cx="60" cy="52" r="10.5" fill="${S}"/><circle cx="62" cy="55" r="6" fill="#fff3dc"/>`],
       mark: s("M88 52h24M91 61h18M100 50v20", 5) + mirror(s("M50 84l13 3M52 97l12 0") + (adult ? s("M60 66l10 5") : "")),

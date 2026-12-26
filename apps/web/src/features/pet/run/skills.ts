@@ -170,21 +170,21 @@ const rua: Skill = (p) => {
     };
   }
   let sword: HTMLElement | null = null;
-  const homeX = p.x - p.width * 0.24;
-  const homeY = p.y - p.width * 0.62;
+  const homeX = p.x - p.width * 0.2;
+  const homeY = p.y - p.width * 0.5;
   const lift = p.width * 0.75;
   function flight(q: number): [number, number, number] {
     if (q < 0.2) {
       const e = easeInOut(q / 0.2);
-      return [homeX + (p.x - homeX) * e, homeY - lift * 0.75 * e, 140 + 220 * e];
+      return [homeX + (p.x - homeX) * e, homeY - lift * 0.9 * e, -40 + 400 * e];
     }
     if (q < 0.72) {
       const loop = (q - 0.2) / 0.52;
       const angle = loop * Math.PI * 4 - Math.PI / 2;
-      return [p.x + Math.cos(angle) * p.width * 0.74 * Math.sin(loop * Math.PI), homeY - lift * 0.4 + Math.sin(angle) * lift * 0.38, 450 + (angle * 180) / Math.PI];
+      return [p.x + Math.cos(angle) * p.width * 0.74 * Math.sin(loop * Math.PI), homeY - lift * 0.55 + Math.sin(angle) * lift * 0.35, 450 + (angle * 180) / Math.PI];
     }
     const e = easeInOut((q - 0.72) / 0.28);
-    return [p.x + (homeX - p.x) * e, homeY - lift * 0.75 * (1 - e), 180 - 40 * e];
+    return [p.x + (homeX - p.x) * e, homeY - lift * 0.9 * (1 - e), -40 * e];
   }
   return {
     duration: 3.7,
@@ -198,6 +198,9 @@ const rua: Skill = (p) => {
       const [x, y, turn] = flight(q);
       if (q > 0.72) once("stars", () => p.fx.stars(p.x, homeY - lift * 0.75));
       if (sword) sword.style.transform = `translate(${x - p.width * 0.1}px, ${y - p.width * 0.36}px) rotate(${turn}deg)`;
+      // Về tới lưng thì tan vào vỏ kiếm đang đeo.
+      if (sword) sword.style.opacity = String(clamp((1 - q) / 0.06, 0, 1));
+      if (q > 0.94) once("sheathe", () => p.show("sword", true));
       if (q < 0.95 && Math.random() < 0.35) p.fx.puff(x, y, pickOne(["#f0ca63", "#fff0b8"]), 1, 10);
     },
     end() {

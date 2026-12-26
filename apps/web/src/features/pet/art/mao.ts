@@ -1,4 +1,4 @@
-import { BELL, collar, mirror, nose, stroke, whiskers } from "./parts";
+import { BELL, collar, mirror, nose, whiskers } from "./parts";
 import { quad } from "./quad";
 
 // Mèo (Mão).
@@ -17,7 +17,7 @@ export const mao = quad({
 <path d="M61 60c-2-9-2-17-1-24q11 5 19 15z" fill="#f6b8ae"/></g>
 <g transform="translate(200 0) scale(-1 1)"><g data-p="ear" data-i="1" data-o="70 62"><path d="M54 76c-4-18-5-36-2-52q21 8 36 26z" fill="#4a4550"/>
 <path d="M61 60c-2-9-2-17-1-24q11 5 19 15z" fill="#f6b8ae"/></g></g>
-${adult ? mirror(`<path d="M50 94c-12 2-18 8-26 8 4 6 10 7 14 7-3 5-7 7-11 8 9 6 20 3 28-3z" fill="#fffdf8"/>`) : ""}`,
+${adult ? mirror(`<path d="M50 94c-12 2-18 8-26 8 4 6 10 7 14 7-3 5-7 7-11 8 9 6 20 3 28-3z" fill="#ecdabd"/>`) : ""}`,
     mark: `<path d="M44 40h44q2 24-14 34T44 78z" fill="#e79a4b"/>
 <path d="M160 36h-34q-2 24 10 32t24 6z" fill="#4a4550"/>`,
     nose: nose("#e88b8b"),

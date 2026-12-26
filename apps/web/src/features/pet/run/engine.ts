@@ -1,9 +1,11 @@
 import { PET_ART } from "../art";
 import { fruitSvg } from "../art/crops";
+import { emptyBed, shellHalves } from "../art/newborn";
 import { skyOf, type PetId, type Stage } from "../garden";
 import type { Actor, Ground, PetLines, Pose } from "./actor";
 import { Effects } from "./effects";
 import { Terrain } from "./ground";
+import { IDLE_ACTS, type Gesture, type IdleAct, type IdleName } from "./idle";
 import { between, clamp, easeInOut, pickOne } from "./math";
 import { Rig } from "./rig";
 import { SKILLS, type Performance } from "./skills";
@@ -15,14 +17,19 @@ const GRAVITY = 1700;
 const SLEEP_AFTER = 45_000;
 const STOP_AFTER = 52_000;
 const BUSY_SCREENS = "[data-workspace], [data-focus-reader], [data-board]";
-const SKILL_CHANCE = { egg: 0, baby: 0.05, adult: 0.1 };
+const YAWN_AFTER = 28_000;
+const FIDGET_CHANCE = 0.3;
+const FIDGETS = Object.keys(IDLE_ACTS) as IdleName[];
+// Con sơ sinh trong giỏ: chạm vào thì mở mắt nhìn ngần này giây rồi ngủ lại.
+const PEEK_SECONDS = 5;
+const SKILL_CHANCE = { newborn: 0, baby: 0.05, adult: 0.1 };
 
-type State = "idle" | "happy" | "walk" | "crouch" | "jump" | "fall" | "shell" | "fly" | "drag" | "eat" | "skill" | "sleep";
+type State = "idle" | "fidget" | "happy" | "walk" | "crouch" | "jump" | "fall" | "shell" | "fly" | "drag" | "eat" | "skill" | "sleep";
 type Goal = Ground & { x: number; isRunning: boolean; toEat?: boolean };
 type Food = { node: HTMLElement; x: number; y: number; vx: number; vy: number; el: Element | null; isLanded: boolean };
 
 const AIRBORNE: readonly State[] = ["jump", "fall", "shell", "fly", "drag"];
-const INTERRUPTIBLE: readonly State[] = ["idle", "walk", "happy", "sleep"];
+const INTERRUPTIBLE: readonly State[] = ["idle", "fidget", "walk", "happy", "sleep"];
 
 export type EngineOptions = {
   layer: HTMLElement;
@@ -78,6 +85,12 @@ export class PetEngine implements Actor {
   private flight = { fromX: 0, fromY: 0, toX: 0, duration: 1 };
   private hand = { x: 0, y: 0 };
   private act: Performance | null = null;
+  private fidget: IdleAct | null = null;
+  private gesture: Gesture | null = null;
+  private peek = 0;
+  private munch = 0;
+  // Vừa ra khỏi trứng hay giỏ: chạm đất thì chào.
+  private isNewcomer = false;
   private food: Food | null = null;
   private mouse = { x: 0, y: 0, at: -Infinity };
   private lastTap = 0;
@@ -121,7 +134,7 @@ export class PetEngine implements Actor {
 
   // --- Phần tài riêng (skills.ts) dùng ---
   setPose(pose: Pose) {
-    if (this.stage !== "egg" && this.rig.pose !== pose) this.rig.setPose(pose);
+    if (this.stage !== "newborn" && this.rig.pose !== pose) this.rig.setPose(pose);
   }
   show(part: string, visible: boolean) {
     this.rig.show(part, visible);
@@ -144,15 +157,24 @@ export class PetEngine implements Actor {
 
   // --- Điều khiển từ React (pet-layer.tsx) ---
 
-  // Vỏ trứng đã nứt tới đâu (0–1).
+  // Vỏ trứng đã nứt tới đâu (0–1); con trong giỏ thì không có vỏ.
   setWarmth(share: number) {
-    if (this.stage === "egg") this.rig.crack(share);
+    if (this.stage === "newborn") this.rig.crack(share);
   }
 
-  // Cho ăn. Trứng thì cựa mình; con đã nở thì quả rơi xuống cạnh nó.
+  private get isEgg() {
+    return this.stage === "newborn" && "egg" in this.art.newborn;
+  }
+
+  // Cho ăn. Trứng thì cựa mình, con trong giỏ thì tỉnh dậy nhai; con đã ra ngoài thì quả rơi xuống cạnh nó.
   feed() {
-    if (this.stage === "egg") {
+    if (this.stage === "newborn") {
       this.wobble = 1.3;
+      if (!this.isEgg) {
+        this.stir(2.6);
+        this.munch = this.isStill ? 0 : 1.6;
+        this.talk(pickOne(this.lines.yummy));
+      }
       this.wake();
       return;
     }
@@ -173,7 +195,7 @@ export class PetEngine implements Actor {
     if (this.isStill) return this.evolve();
     if (!this.food && this.state !== "eat") {
       window.clearTimeout(this.evolveTimer);
-      this.evolveTimer = window.setTimeout(() => this.evolve(), this.stage === "egg" ? 900 : 300);
+      this.evolveTimer = window.setTimeout(() => this.evolve(), this.stage === "newborn" ? 900 : 300);
     }
   }
 
@@ -184,7 +206,7 @@ export class PetEngine implements Actor {
 
   // Con vật tự trổ tài thì không tính là có người chạm vào, nếu không nó chẳng bao giờ ngủ.
   private showOff() {
-    if (this.stage === "egg" || !INTERRUPTIBLE.includes(this.state)) return;
+    if (this.stage === "newborn" || !INTERRUPTIBLE.includes(this.state)) return;
     if (this.isStill) return this.talk(this.lines.hello);
     this.goal = null;
     this.vx = 0;
@@ -233,6 +255,13 @@ export class PetEngine implements Actor {
     this.rig.box.addEventListener("pointerdown", (event) => this.grab(event), { signal });
   }
 
+  // Con sơ sinh mở mắt một lúc. Đứng yên (giảm chuyển động) thì không có vòng lặp để nhắm lại, nên để nó ngủ.
+  private stir(seconds: number) {
+    if (this.isStill) return;
+    this.peek = seconds;
+    this.eyes(false);
+  }
+
   private touch() {
     const now = performance.now();
     const wasIdle = now - this.lastTouch > SLEEP_AFTER;
@@ -274,7 +303,7 @@ export class PetEngine implements Actor {
       this.vy = clamp((last[2] - first[2]) / seconds, -1300, 1100);
       this.el = null;
       this.aim = null;
-      this.enter(this.art.shell && this.stage !== "egg" && Math.hypot(this.vx, this.vy) > 420 ? "shell" : "fall");
+      this.enter(this.art.shell && this.stage !== "newborn" && Math.hypot(this.vx, this.vy) > 420 ? "shell" : "fall");
     };
     box.addEventListener("pointermove", move, { signal });
     box.addEventListener("pointerup", drop, { signal });
@@ -286,10 +315,11 @@ export class PetEngine implements Actor {
     const isDouble = now - this.lastTap < 420;
     this.lastTap = now;
     this.options.onTap();
-    if (this.stage === "egg") {
+    if (this.stage === "newborn") {
       this.bounceSpeed = -5;
       this.wobble = 1;
-      this.talk(pickOne(this.lines.knock));
+      this.talk(pickOne(this.isEgg ? this.lines.knock : this.lines.stir));
+      if (!this.isEgg) this.stir(PEEK_SECONDS);
       return this.wake();
     }
     if (isDouble) return this.perform();
@@ -315,15 +345,37 @@ export class PetEngine implements Actor {
     const stage = this.nextStage;
     if (!stage) return;
     this.nextStage = null;
-    const wasEgg = this.stage === "egg";
+    const wasNewborn = this.stage === "newborn";
+    const bed = { width: this.width, x: this.x, y: this.y };
     if (this.state === "skill") this.enter("idle");
     this.dress(stage);
     if (this.isStill) return this.refresh();
     this.fx.stars(this.x, this.y - this.width * 0.4);
-    if (stage === "egg") return this.rest(2);
+    if (stage === "newborn") return this.rest(2);
+    if (wasNewborn) return this.comeOut(bed);
     this.bounceSpeed = 9;
     if (!AIRBORNE.includes(this.state)) this.beHappy();
-    this.talk(wasEgg ? this.lines.hello : this.lines.grown, 2200);
+    this.talk(this.lines.grown, 2200);
+    this.wake();
+  }
+
+  // Trứng nứt đôi hoặc con non nhảy ra khỏi giỏ; ổ trống ở lại một lúc.
+  private comeOut(bed: { width: number; x: number; y: number }) {
+    const { newborn } = this.art;
+    const top = bed.y - (184 / 240) * bed.width;
+    this.fx.leave(emptyBed(newborn), bed.x - bed.width / 2, top, bed.width);
+    if ("egg" in newborn) shellHalves(newborn).forEach((half, index) => this.fx.shard(half, bed.x, top + bed.width * (index ? 0.52 : 0.3), bed.width * 0.38, index ? 1 : -1));
+    const { left, right } = this.terrain.room();
+    this.dir = bed.x > (left + right) / 2 ? -1 : 1;
+    this.y = bed.y - 12;
+    this.vx = this.dir * 130;
+    this.vy = -640;
+    this.el = null;
+    this.goal = null;
+    this.aim = null;
+    this.isNewcomer = true;
+    this.enter("jump");
+    this.setPose("front");
     this.wake();
   }
 
@@ -333,9 +385,13 @@ export class PetEngine implements Actor {
       this.act = null;
       this.settle();
     }
+    if (this.state === "fidget" && state !== "fidget") {
+      this.gesture = null;
+      this.squash = 1;
+    }
     this.state = state;
     this.clock = 0;
-    if (state !== "sleep" && this.rig.isShut) this.eyes(false);
+    if (state !== "sleep" && this.stage !== "newborn" && this.rig.isShut) this.eyes(false);
     if (state !== "eat" && state !== "skill") this.yum(false);
     if (state !== "fly") this.show("cloud", false);
   }
@@ -365,8 +421,26 @@ export class PetEngine implements Actor {
     this.eyes(true, true);
   }
 
+  private start(name: IdleName) {
+    this.enter("fidget");
+    this.setPose("front");
+    this.fidget = IDLE_ACTS[name];
+  }
+
+  // Một nhịp của cử chỉ lúc rảnh.
+  private gesturing(dt: number) {
+    const act = this.fidget;
+    if (!act || this.clock > act.duration) return this.rest(between(0.6, 1.8));
+    const next = act.at(this.clock);
+    if (Boolean(next.isShut) !== this.rig.isShut) this.eyes(Boolean(next.isShut));
+    if (Boolean(next.isOpen) !== Boolean(this.gesture?.isOpen)) this.yum(Boolean(next.isOpen));
+    if (act.burst && this.clock >= act.burst && this.clock - dt < act.burst) this.fx.puff(this.x, this.y - this.width * 0.36, this.dust, 6, 14);
+    this.squash = next.squash ?? 1;
+    this.gesture = next;
+  }
+
   private doze() {
-    if (this.stage === "egg" || !["idle", "walk", "happy"].includes(this.state)) return;
+    if (this.stage === "newborn" || !["idle", "fidget", "walk", "happy"].includes(this.state)) return;
     this.goal = null;
     this.vx = 0;
     this.enter("sleep");
@@ -376,7 +450,7 @@ export class PetEngine implements Actor {
 
   // Đứng yên xong thì làm gì tiếp.
   private decide(now: number) {
-    if (this.stage === "egg") return void (this.wait = 2);
+    if (this.stage === "newborn") return void (this.wait = 2);
     if (this.food?.isLanded) {
       const ground = this.terrain.measure(this.food.el);
       const x = clamp(this.food.x - 12 * Math.sign(this.food.x - this.x), ground.left, ground.right);
@@ -388,6 +462,7 @@ export class PetEngine implements Actor {
     if (this.isHungry && roll < 0.1) return this.say(this.lines.hungry);
     if (roll > 0.96 && skyOf(new Date().getHours()) === "night") return this.say(this.lines.night);
     if (Math.random() < SKILL_CHANCE[this.stage]) return this.showOff();
+    if (Math.random() < FIDGET_CHANCE) return this.start(now - this.lastTouch > YAWN_AFTER ? "yawn" : pickOne(FIDGETS));
     if (this.mouse.at > now - 4000 && roll < 0.3) {
       const near = others.filter((ground) => ground.y > this.mouse.y && this.mouse.x > ground.left && this.mouse.x < ground.right).sort((a, b) => a.y - b.y)[0];
       if (near) return this.go({ ...near, x: this.mouse.x, isRunning: true });
@@ -447,7 +522,12 @@ export class PetEngine implements Actor {
     this.fx.puff(this.x, this.y, this.dust, 6, 16);
     this.vy = 0;
     this.aim = null;
-    if (this.goal && this.goal.el === ground.el) this.enter("walk");
+    if (this.isNewcomer) {
+      this.isNewcomer = false;
+      this.vx = 0;
+      this.beHappy();
+      this.talk(this.lines.hello, 2200);
+    } else if (this.goal && this.goal.el === ground.el) this.enter("walk");
     else this.rest(between(0.4, 1.2));
   }
 
@@ -495,8 +575,12 @@ export class PetEngine implements Actor {
     let tilt = 0;
     switch (this.state) {
       case "idle":
+        if (this.stage === "newborn") this.nap(dt);
         if (!this.isHeld) this.wait -= dt;
         if (this.wait <= 0) this.decide(now);
+        break;
+      case "fidget":
+        this.gesturing(dt);
         break;
       case "happy":
         this.squash = 1 + Math.sin(this.clock * 16) * 0.05;
@@ -518,7 +602,7 @@ export class PetEngine implements Actor {
       case "fall": {
         this.fly(dt);
         stride = -26;
-        tilt = clamp(this.vy / 42, -22, 18);
+        tilt = this.pose === "front" ? 0 : clamp(this.vy / 42, -22, 18);
         const ground = this.landing(fromY, now);
         if (ground) this.land(ground);
         this.keepInside(0.5);
@@ -557,13 +641,26 @@ export class PetEngine implements Actor {
         break;
     }
     // Lò xo co giãn khi tiếp đất.
-    if (!["happy", "crouch", "eat", "skill"].includes(this.state)) {
+    if (!["happy", "fidget", "crouch", "eat", "skill"].includes(this.state)) {
       this.hop = 0;
       this.bounceSpeed += (1 - this.squash) * 420 * dt - this.bounceSpeed * 11 * dt;
       this.squash = clamp(this.squash + this.bounceSpeed * dt, 0.68, 1.25);
     }
-    this.tilt += ((this.stage === "egg" ? 0 : tilt) - this.tilt) * Math.min(1, dt * 12);
+    this.tilt += ((this.stage === "newborn" ? 0 : tilt) - this.tilt) * Math.min(1, dt * 12);
     this.place(dt, stride);
+  }
+
+  // Con sơ sinh trong giỏ: ngủ, thỉnh thoảng thở ra chữ z; bị chạm thì nhìn quanh rồi ngủ lại.
+  private nap(dt: number) {
+    if (this.isEgg) return;
+    if (this.munch > 0) {
+      this.munch -= dt;
+      this.yum(this.munch > 0 && Math.sin(this.munch * 20) > 0);
+    }
+    if (this.peek > 0) {
+      this.peek -= dt;
+      if (this.peek <= 0) this.eyes(true);
+    } else if (Math.random() < dt * 0.35) this.fx.snore(this.x + this.width * 0.2, this.y - this.width * 0.6);
   }
 
   private fly(dt: number) {
@@ -684,17 +781,15 @@ export class PetEngine implements Actor {
     const time = performance.now() / 1000;
     const isAirborne = AIRBORNE.includes(state);
     const flip = pose === "side" ? this.dir : 1;
-    let turn = state === "shell" || state === "skill" ? this.spin : this.tilt * flip;
-    if (this.stage === "egg") {
-      this.wobble *= Math.max(0, 1 - dt * 1.2);
-      turn = this.isStill ? 0 : Math.sin(time * 18) * 9 * this.wobble + Math.sin(time * 2) * 1.2;
-    }
+    const turn = state === "shell" || state === "skill" ? this.spin : this.tilt * flip;
+    this.wobble *= Math.max(0, 1 - dt * 1.2);
+    const wobble = this.isStill || this.stage !== "newborn" ? 0 : Math.sin(time * 18) * 9 * this.wobble + Math.sin(time * 2) * 1.2;
     // Mặt quay theo con trỏ.
     const dx = this.mouse.x - this.x;
     const dy = this.mouse.y - (this.y - this.width * 0.55);
     const distance = Math.hypot(dx, dy) || 1;
-    const isWatching = !this.isStill && this.mouse.at > performance.now() - 6000 && state !== "sleep";
-    const faceX = (pose === "side" ? 8 * this.dir : 0) + (isWatching ? (dx / distance) * Math.min(6, distance / 40) : 0);
+    const isWatching = !this.isStill && this.mouse.at > performance.now() - 6000 && state !== "sleep" && !this.rig.isShut;
+    const faceX = (pose === "side" ? 5 * this.dir : 0) + (isWatching ? (dx / distance) * Math.min(5, distance / 40) : 0);
     const faceY = (isWatching ? (dy / distance) * Math.min(4, distance / 60) : 0) + (state === "eat" ? 7 : 0);
     this.face[0] += (faceX - this.face[0]) * Math.min(1, dt * 9);
     this.face[1] += (faceY - this.face[1]) * Math.min(1, dt * 9);
@@ -703,7 +798,10 @@ export class PetEngine implements Actor {
 
     const below = isAirborne ? this.terrain.all(performance.now()).filter((ground) => ground.y >= this.y - 4 && this.x > ground.left - 8 && this.x < ground.right + 8).sort((a, b) => a.y - b.y)[0] : undefined;
     const groundY = below?.y ?? this.y;
+    // Con sơ sinh sắp ngủ lại thì mí mắt sụp dần.
+    const drowsy = this.stage === "newborn" && this.peek > 0 ? clamp(this.peek / 1.2, 0.1, 1) : 1;
     this.rig.place({
+      dt: this.isStill ? 0 : dt,
       x: this.x,
       y: this.y,
       width: this.width,
@@ -713,7 +811,7 @@ export class PetEngine implements Actor {
       hop: this.hop,
       squash: this.squash,
       zoom: this.zoom,
-      turn,
+      turn: this.stage === "newborn" && !this.isEgg ? wobble * 0.3 : turn,
       pivot: state === "shell" || this.inShell ? "44% 66%" : state === "skill" && this.id === "lan" && this.hop > 0 ? "50% 58%" : "50% 92%",
       stride,
       phase: this.phase,
@@ -723,7 +821,9 @@ export class PetEngine implements Actor {
       isFlying: state === "fly",
       speed: Math.abs(this.vx),
       face: this.face,
-      blink: !this.isStill && this.blinkIn < 0.13,
+      gesture: this.gesture,
+      lid: !this.isStill && this.blinkIn < 0.13 ? 0.1 : drowsy,
+      wobble,
       shadow: { y: groundY, height: isAirborne && !below ? 999 : groundY - this.y + this.hop },
       time: this.isStill ? 0 : time,
     });
@@ -750,7 +850,7 @@ export class PetEngine implements Actor {
     this.step(dt, now);
     const idleFor = now - this.lastTouch;
     if (idleFor > SLEEP_AFTER) this.doze();
-    const isAsleep = idleFor > STOP_AFTER && !this.food && (this.state === "sleep" || this.stage === "egg");
+    const isAsleep = idleFor > STOP_AFTER && !this.food && (this.state === "sleep" || this.stage === "newborn");
     this.raf = document.hidden || this.isStill || isAsleep ? 0 : requestAnimationFrame(this.frame);
   };
 

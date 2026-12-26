@@ -1,4 +1,4 @@
-import { BELL, collar, mirror, stroke } from "./parts";
+import { BELL, collar, mirror } from "./parts";
 import { quad } from "./quad";
 
 // Trâu (Sửu).

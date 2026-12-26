@@ -9,7 +9,7 @@ export const mui = quad({
   bed: "hay",
   cloth: ["#8fbd7e", "#fffdf9"],
   skull: "long",
-  tail: { color: "#f4eee3", widths: [15, 15, 3], length: 32, front: [134, 166, -34, -30], side: [62, 122, 222, 24] },
+  tail: { color: "#d8cab1", widths: [15, 15, 3], length: 32, front: [136, 166, -30, -40], side: [62, 122, 222, 24] },
   head: [156, 84, 0.79],
   c: { A: "#eadfcd", B: "#c4b498", H: "#ffffff", L: "#fffdf9", F: "#5b4a3d", claw: "#a48f78", eye: "#b99a5a" },
   parts: (adult) => ({

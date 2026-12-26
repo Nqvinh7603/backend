@@ -41,7 +41,9 @@ export interface Actor {
 export type PetLines = {
   hello: string;
   grown: string;
+  // Chạm vào quả trứng; chạm vào con sơ sinh đang ngủ.
   knock: string[];
+  stir: string[];
   yummy: string[];
   hungry: string[];
   night: string[];

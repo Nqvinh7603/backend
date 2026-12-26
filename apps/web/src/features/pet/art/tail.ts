@@ -65,12 +65,30 @@ export function tailSvg(tail: Tail, pose: Pose) {
     .join("")}${tail.end ? `<g data-p="chainEnd" transform="${shape.end}">${tail.end}</g>` : ""}`;
 }
 
-// Thân rắn khi đi ngang: một đường sóng chạy từ đuôi tới cổ.
-export function snakePath(height: number, shift: number) {
-  let path = "";
-  for (let i = 0; i <= 22; i++) {
-    const f = i / 22;
-    path += `${i ? "L" : "M"}${(26 + f * 124).toFixed(1)} ${(169 - (1 - f * 0.2) * height * (1 + Math.sin(f * 11 - shift))).toFixed(1)}`;
+// Thân rắn khi đi ngang: sóng chạy từ đuôi tới cổ rồi ngóc lên đỡ đầu; thon ở đuôi. spine: đường giữa lưng, để chấm hoa.
+export function snakeShape(height: number, shift: number) {
+  const points: [number, number][] = [];
+  for (let i = 0; i <= 26; i++) {
+    const f = i / 26;
+    points.push([14 + f * 126, 170 - (1 - f * 0.3) * height * (1 + Math.sin(f * 11 - shift))]);
   }
-  return `${path}Q174 164 172 128`;
+  const [x0, y0] = points[points.length - 1];
+  for (let i = 1; i <= 10; i++) {
+    const t = i / 10;
+    const at = (a: number, b: number, c: number, d: number) => (1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * b + 3 * t * t * (1 - t) * c + t ** 3 * d;
+    points.push([at(x0, x0 + 22, 178, 170), at(y0, y0 + 2, 158, 112)]);
+  }
+  const left: string[] = [];
+  const right: string[] = [];
+  points.forEach(([x, y], i) => {
+    const [ax, ay] = points[Math.max(0, i - 1)];
+    const [bx, by] = points[Math.min(points.length - 1, i + 1)];
+    const long = Math.hypot(bx - ax, by - ay) || 1;
+    const half = 2.5 + 10.5 * Math.min(1, i / 13) ** 0.8;
+    const [nx, ny] = [(-(by - ay) / long) * half, ((bx - ax) / long) * half];
+    left.push(`${(x + nx).toFixed(1)} ${(y + ny).toFixed(1)}`);
+    right.push(`${(x - nx).toFixed(1)} ${(y - ny).toFixed(1)}`);
+  });
+  const spine = points.slice(5).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`);
+  return { body: `M${left.join("L")}L${right.reverse().join("L")}Z`, spine: `M${spine.join("L")}` };
 }

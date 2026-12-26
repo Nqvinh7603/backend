@@ -1,4 +1,4 @@
-import { mirror, stroke } from "./parts";
+import { mirror } from "./parts";
 import { quad } from "./quad";
 
 // Khỉ (Thân).

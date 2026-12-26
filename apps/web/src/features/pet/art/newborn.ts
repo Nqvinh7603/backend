@@ -30,8 +30,8 @@ function eggPattern(kind: EggKind, spot: string, band: string) {
 }
 
 export function eggSvg({ egg, colors: [base, spot, band] }: Extract<Newborn, { egg: EggKind }>, prefix: string) {
-  const inside = `${eggPattern(egg, spot, band)}<ellipse cx="128" cy="186" rx="58" ry="30" fill="${INK}" opacity=".13"/><path d="M90 128c1-18 8-32 18-40" stroke="#fff" stroke-width="8" stroke-linecap="round" fill="none" opacity=".5"/>`;
-  return `<g data-p="shell" data-o="120 178"><g fill="${base}">${EGG}</g>${shade(`${prefix}e`, EGG, inside)}
+  const inside = `${eggPattern(egg, spot, band)}<path fill-rule="evenodd" d="M60 60h120v130H60zM62 118a49 62 0 1 0 98 0 49 62 0 1 0-98 0z" fill="${INK}" opacity=".1"/><path d="M90 128c1-18 8-32 18-40" stroke="#fff" stroke-width="8" stroke-linecap="round" fill="none" opacity=".5"/>`;
+  return `<g data-p="egg" data-o="120 178"><g fill="${base}">${EGG}</g>${shade(`${prefix}e`, EGG, inside)}
     <path data-p="crack" d="M76 130l13 9 9-13 12 15 11-14 11 13 10-12 12 11 10-9" fill="none" stroke="${INK}" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="100" pathLength="100" display="none"/></g>${NEST[egg]}`;
 }
 
@@ -45,7 +45,7 @@ export function bedSvg({ bed, cloth: [cloth, pattern], paw }: Extract<Newborn, {
       : straw(150, "#e9c46f", "#c99a3d");
   // Chăn vắt qua thành giỏ, hai bàn tay để ngoài chăn.
   const blanket = `<path d="M74 146q46 13 92 0l4 16q-6 6-12 1-6 7-13 2-6 6-12 1-7 6-13 1-6 6-13-1-6 5-12-1-7 5-13-1-6 4-12-2z" fill="${cloth}"/><path d="M88 156h.1M106 160h.1M124 161h.1M142 159h.1M157 154h.1" stroke="${pattern}" stroke-width="5.5" stroke-linecap="round"/>`;
-  const paws = `<g transform="translate(20 0)">${mirror(`<path d="M72 146c0-7 5-10 11-10s11 3 11 10-5 9-11 9-11-2-11-9z" fill="${paw}"/>`)}</g>`;
+  const paws = `<g transform="translate(20 0)">${mirror(`<path d="M63 147c0-7 5-10 11-10s11 3 11 10-5 9-11 9-11-2-11-9z" fill="${paw}"/>`)}</g>`;
   return `<g data-p="front">${back}<g transform="translate(41 46) scale(.79)">${head}</g>${front}${blanket}${paws}</g>`;
 }
 

@@ -1,4 +1,4 @@
-import { coin, collar, nose, stroke, whiskers } from "./parts";
+import { coin, collar, nose, whiskers } from "./parts";
 import { quad } from "./quad";
 
 // Chuột (Tý).

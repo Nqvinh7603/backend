@@ -25,6 +25,8 @@ export type PetArt = {
   quick?: number;
   fly?: "cloud" | "wing";
   shell?: true;
+  // Trườn: khi đi ngang cả thân là một đường sóng, không có đuôi riêng.
+  crawls?: true;
   // prefix: tiền tố cho id trong SVG (clipPath), mỗi lần vẽ một tiền tố khác nhau.
   make: (prefix: string, adult: boolean) => Look;
 };
