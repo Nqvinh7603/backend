@@ -47,6 +47,9 @@
 .pp-plans { padding-block: 16px; --primary: var(--nb-tint); }
 .pp-plans ul { border-top: 0; }
 .pp-more { padding-bottom: 20px; --primary: var(--nb-tint); }
+/* Gói đang có: thẻ lùi xuống nền xám, chữ vẫn đọc rõ, nút gia hạn vẫn bấm được. */
+.pp-card[data-owned] { background: var(--muted); box-shadow: none; }
+.pp-card[data-owned] .pp-top { background: transparent; box-shadow: none; }
 .pp-outline { background: transparent !important; border-color: var(--border-strong) !important; color: var(--tile-ink) !important; }
 .pp-outline:hover { background: var(--muted) !important; }
 
