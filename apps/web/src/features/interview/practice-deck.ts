@@ -30,12 +30,5 @@ export function practiceCards(cards: readonly QuestionCard[], areas: readonly Pr
   return pool.filter((card) => level === "all" || card.level === level);
 }
 
-// Khoá lưu vị trí trên máy. Trước 26/12/2026 khoá là "<chủ đề>:<cấp>" và vị trí đếm trên toàn bộ kho câu.
+// Tên mục lưu chỗ đang học trên máy (practice-store.ts).
 export const practiceKey = (area: string, level: string) => `core:${area}:${level}`;
-export const oldPracticeKey = (area: string, level: string) => `${area}:${level}`;
-
-// Vị trí trong bộ câu cũ đổi sang bộ mới: số câu của bộ mới đứng trước vị trí đó.
-export function carryIndex(oldDeck: readonly QuestionCard[], deck: readonly QuestionCard[], index: number) {
-  const kept = new Set(deck.map((card) => card.id));
-  return oldDeck.slice(0, index).filter((card) => kept.has(card.id)).length;
-}

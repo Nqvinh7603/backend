@@ -16,9 +16,11 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
-import { loadQuizzes, matchesArea, optionOrder, sameIdeaCard, type QuestionCard, type QuestionLevel, type Quiz } from "./deck";
+import { loadQuizzes, optionOrder, sameIdeaCard, type QuestionCard, type QuestionLevel, type Quiz } from "./deck";
 import { groupOfTopic } from "./groups";
-import { carryIndex, oldPracticeKey, practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
+import { LockedFilter } from "./locked-filter";
+import { practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
+import { previewQuiz, QUIZ_STORE, readEntries, restoreQuiz, settleQuiz, writeEntry, type QuizPick, type QuizSaved } from "./practice-store";
 import { QuizText, WrongReason } from "./quiz-text";
 import { interviewStrings } from "./strings";
 import "./answer.css";
@@ -28,30 +30,7 @@ import "./answer.css";
 // Kết quả chấm vào lịch Ôn lại (gradeCard): sai thì câu quay lại ngày mai, đúng thì lên hộp. Đi lần lượt hết câu của
 // bộ lọc; vị trí và kết quả nhớ theo bộ lọc trong localStorage (tiện ích của từng máy). Hết lượt thì làm lại câu sai.
 type Filters = { level: "all" | QuestionLevel; area: string };
-type Pick = { ok: boolean; pick: number };
-type Saved = { index: number; results: Record<string, Pick> };
-const STORAGE_KEY = "quiz-progress";
 const LETTERS = ["A", "B", "C", "D"];
-
-function readSaved(key: string): Saved | undefined {
-  try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")[key];
-    if (!value) return undefined;
-    const index = Number(value?.index);
-    return { index: Number.isInteger(index) && index >= 0 ? index : 0, results: value?.results && typeof value.results === "object" ? value.results : {} };
-  } catch {
-    return undefined;
-  }
-}
-
-function writeSaved(key: string, saved: Saved) {
-  try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...all, [key]: saved }));
-  } catch {
-    // Trình duyệt chặn lưu trữ: chỉ mất tiến độ khi tải lại trang.
-  }
-}
 
 export function QuizScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: PracticeArea[] }) {
   const text = interviewStrings(locale);
@@ -61,20 +40,30 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
   const filterKey = practiceKey(filters.area, filters.level);
   const inFilter = useMemo(() => practiceCards(questions, topics, filters.area, filters.level), [questions, filters, topics]);
-  const all = useMemo(() => inFilter.filter((item) => canReadPro || item.access === "free"), [inFilter, canReadPro]);
+  const canOpen = useCallback((item: QuestionCard) => canReadPro || item.access === "free", [canReadPro]);
+  const all = useMemo(() => inFilter.filter(canOpen), [inFilter, canOpen]);
   const hiddenPro = inFilter.length - all.length;
 
   // Tiến độ của bộ lọc này: chỉ đọc localStorage sau khi hydrate, để HTML server và trình duyệt khớp nhau.
   const isHydrated = useHydrated();
-  const [state, setState] = useState<{ key: string; saved: Saved } | null>(null);
-  const saved = useMemo<Saved>(() => {
-    if (state?.key === filterKey) return state.saved;
-    const current = isHydrated ? readSaved(filterKey) : undefined;
-    const old = isHydrated && !current ? readSaved(oldPracticeKey(filters.area, filters.level)) : undefined;
-    if (!old) return current ?? { index: 0, results: {} };
-    const oldDeck = questions.filter((item) => (canReadPro || item.access === "free") && (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic));
-    return { index: carryIndex(oldDeck, all, old.index), results: old.results };
-  }, [state, filterKey, isHydrated, filters, questions, topics, canReadPro, all]);
+  // isEarly: bấm lúc /api/me chưa về, vị trí đếm trên bộ câu miễn phí.
+  const [state, setState] = useState<{ key: string; saved: QuizSaved; isEarly: boolean } | null>(null);
+  const restored = useMemo(() => {
+    if (!isHydrated) return undefined;
+    const entries = readEntries(QUIZ_STORE);
+    const scope = { questions, areas: topics, ...filters, canOpen };
+    return isUserLoading ? previewQuiz(entries, scope, all) : restoreQuiz(entries, scope, all);
+  }, [isHydrated, isUserLoading, questions, topics, filters, canOpen, all]);
+  const saved = useMemo<QuizSaved>(() => {
+    const moved = state?.key === filterKey ? state : null;
+    if (!moved) return restored ?? { index: 0, results: {} };
+    return moved.isEarly && !isUserLoading ? settleQuiz(restored, moved.saved) : moved.saved;
+  }, [state, filterKey, restored, isUserLoading]);
+  // Câu trả lời lúc /api/me chưa về: lưu khi đã biết quyền, cùng vị trí đúng của tài khoản.
+  const hasEarly = Boolean(state?.isEarly && state.key === filterKey && !isUserLoading);
+  useEffect(() => {
+    if (hasEarly) writeEntry(QUIZ_STORE, filterKey, saved);
+  }, [hasEarly, filterKey, saved]);
   // Làm lại câu sai: danh sách id cố định lúc bấm, không lưu (tải lại trang thì về lượt chính).
   const [retry, setRetry] = useState<{ key: string; ids: string[]; index: number; isSameIdea?: boolean } | null>(null);
   const isRetrying = retry?.key === filterKey;
@@ -100,7 +89,7 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const quiz: Quiz | undefined = loaded && loaded !== "limit" ? loaded : undefined;
 
   // Câu đang hiện đã chọn chưa: trong lượt làm lại thì chỉ tính lựa chọn của lượt này.
-  const [retryPicks, setRetryPicks] = useState<Record<string, Pick>>({});
+  const [retryPicks, setRetryPicks] = useState<Record<string, QuizPick>>({});
   const picked = card ? (isRetrying ? retryPicks[card.id] : saved.results[card.id]) : undefined;
   const results = Object.entries(saved.results).filter(([id]) => all.some((item) => item.id === id));
   const right = results.filter(([, result]) => result.ok).length;
@@ -125,11 +114,11 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   }, [picked]);
 
   const store = useCallback(
-    (next: Saved) => {
-      setState({ key: filterKey, saved: next });
-      writeSaved(filterKey, next);
+    (next: QuizSaved) => {
+      setState({ key: filterKey, saved: next, isEarly: isUserLoading });
+      if (!isUserLoading) writeEntry(QUIZ_STORE, filterKey, next);
     },
-    [filterKey],
+    [filterKey, isUserLoading],
   );
 
   const go = useCallback(
@@ -197,10 +186,16 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
         <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label, isExtended: topic.extended }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
       </div>
-      {hiddenPro > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
+      {hiddenPro > 0 && all.length > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
 
       {all.length === 0 ? (
-        <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+        inFilter.length === 0 ? (
+          <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+        ) : isUserLoading ? (
+          <p className="mt-8 text-ui text-muted-foreground">{t.loading}</p>
+        ) : (
+          <LockedFilter locale={locale} locked={inFilter} />
+        )
       ) : (
         <>
           <div className="mt-6 flex items-center gap-4">

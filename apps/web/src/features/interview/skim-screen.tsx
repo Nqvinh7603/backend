@@ -12,9 +12,11 @@ import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import type { Locale } from "@/lib/i18n";
 import { FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
-import { matchesArea, type QuestionCard, type QuestionLevel } from "./deck";
+import type { QuestionCard, QuestionLevel } from "./deck";
 import { LearnButton } from "./learn-button";
-import { carryIndex, oldPracticeKey, practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
+import { LockedFilter } from "./locked-filter";
+import { practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
+import { previewIndex, readEntries, restoreSkim, SKIM_STORE, writeEntry } from "./practice-store";
 import { interviewStrings } from "./strings";
 
 // Lướt nhanh (01/12/2026, chủ dự án: "lướt qua hết các câu hỏi cho dễ hiểu"): mỗi màn một câu với thẻ chốt hiện sẵn
@@ -23,30 +25,11 @@ import { interviewStrings } from "./strings";
 // Chưa có Pro: chỉ câu free (câu pro cần đáp án Pro, mỗi câu tính vào hạn mức ngày). Vị trí đang lướt nhớ theo bộ lọc
 // trong localStorage (tiện ích của từng máy, hỏng thì bắt đầu lại từ câu đầu).
 type Filters = { level: "all" | QuestionLevel; area: string };
-const STORAGE_KEY = "skim-position";
-
-function readPosition(key: string) {
-  try {
-    const value = Number(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")[key]);
-    return Number.isInteger(value) && value >= 0 ? value : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writePosition(key: string, index: number) {
-  try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...all, [key]: index }));
-  } catch {
-    // Trình duyệt chặn lưu trữ: chỉ mất vị trí khi tải lại trang.
-  }
-}
 
 export function SkimScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: PracticeArea[] }) {
   const text = interviewStrings(locale);
   const t = text.skim;
-  const { user } = useCurrentUser();
+  const { user, isLoading: isUserLoading } = useCurrentUser();
   const canReadPro = isProUser(user);
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
   const filterKey = practiceKey(filters.area, filters.level);
@@ -56,16 +39,17 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
   const canOpen = useCallback((item: QuestionCard) => item.access === "free" || (canReadPro && (!item.max || canReadMax)), [canReadPro, canReadMax]);
   const deck = useMemo(() => inFilter.filter(canOpen), [inFilter, canOpen]);
   const hiddenPro = canReadPro ? 0 : inFilter.length - deck.length;
-  const [position, setPosition] = useState<{ key: string; index: number } | null>(null);
-  // Vị trí đã lướt của bộ lọc này: chỉ đọc sau khi hydrate, để HTML server và trình duyệt khớp nhau.
+  // isEarly: bấm lúc /api/me chưa về, vị trí đếm trên bộ câu miễn phí.
+  const [position, setPosition] = useState<{ key: string; index: number; isEarly: boolean } | null>(null);
+  // Vị trí đã lướt của bộ lọc này: chỉ đọc sau khi hydrate, để HTML server và trình duyệt khớp nhau; chỉ quy đổi khi đã biết quyền.
   const isHydrated = useHydrated();
-  const stored = useMemo(() => {
-    if (!isHydrated) return 0;
-    const old = readPosition(oldPracticeKey(filters.area, filters.level)) ?? 0;
-    const oldDeck = () => questions.filter((item) => canOpen(item) && (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic));
-    return readPosition(filterKey) ?? (old > 0 ? carryIndex(oldDeck(), deck, old) : 0);
-  }, [isHydrated, filterKey, filters, questions, topics, canOpen, deck]);
-  const saved = position?.key === filterKey ? position.index : stored;
+  const restored = useMemo(() => {
+    if (!isHydrated) return undefined;
+    const entries = readEntries(SKIM_STORE);
+    return isUserLoading ? previewIndex(entries, filters.area, filters.level) : restoreSkim(entries, { questions, areas: topics, ...filters, canOpen }, deck);
+  }, [isHydrated, isUserLoading, questions, topics, filters, canOpen, deck]);
+  const moved = position?.key === filterKey ? position : null;
+  const saved = moved && (isUserLoading || !moved.isEarly) ? moved.index : (restored ?? moved?.index ?? 0);
   const index = Math.min(saved, deck.length);
   const card = deck[index];
   const isDone = deck.length > 0 && index >= deck.length;
@@ -76,12 +60,12 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
   const go = useCallback(
     (next: number) => {
       const clamped = Math.max(0, Math.min(next, deck.length));
-      setPosition({ key: filterKey, index: clamped });
-      writePosition(filterKey, clamped);
+      setPosition({ key: filterKey, index: clamped, isEarly: isUserLoading });
+      if (!isUserLoading) writeEntry(SKIM_STORE, filterKey, clamped);
       const top = topRef.current?.getBoundingClientRect().top ?? 0;
       if (top < 0) topRef.current?.scrollIntoView({ block: "start" });
     },
-    [deck.length, filterKey],
+    [deck.length, filterKey, isUserLoading],
   );
 
   useEffect(() => {
@@ -129,10 +113,16 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
         <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label, isExtended: topic.extended }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
       </div>
-      {hiddenPro > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
+      {hiddenPro > 0 && deck.length > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
 
       {deck.length === 0 ? (
-        <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+        inFilter.length === 0 ? (
+          <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+        ) : isUserLoading ? (
+          <p className="mt-8 text-ui text-muted-foreground">{t.loading}</p>
+        ) : (
+          <LockedFilter locale={locale} locked={inFilter} />
+        )
       ) : (
         <>
           <div className="mt-6 flex items-center gap-4">

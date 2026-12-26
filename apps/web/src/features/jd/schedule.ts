@@ -54,7 +54,6 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
   const picked = new Map<string, string[]>();
   const unnamed = new Set(Object.entries(map.product).flatMap(([product, keys]) => (wanted.some((skill) => skill.product === product) ? [] : keys)));
 
-  // Câu hay hỏi đứng trước, nên trong cùng cấp độ cũng được học trước.
   const poolOf = (skill: string) => [...(map.skill[skill] ?? []), ...(level === "senior" ? (map.senior[skill] ?? []) : [])];
 
   function take(skill: string, turns: LevelKey[], product?: string): boolean {
@@ -97,9 +96,10 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
 
   const order = [...known].sort((a, b) => Number(a.strength === "plus") - Number(b.strength === "plus") || skillRank(a.id) - skillRank(b.id));
   const questions = [...order.map((skill) => skill.id), SOFT_SKILLS].flatMap((skill) => {
+    const tierRank = (key: string) => (map.q[key][4] === "x" ? 1 : 0);
     const position = new Map(poolOf(skill).map((key, index) => [key, index]));
     return (picked.get(skill) ?? [])
-      .sort((a, b) => LEVEL_RANK[map.q[a][2]] - LEVEL_RANK[map.q[b][2]] || (position.get(a) ?? 0) - (position.get(b) ?? 0))
+      .sort((a, b) => LEVEL_RANK[map.q[a][2]] - LEVEL_RANK[map.q[b][2]] || tierRank(a) - tierRank(b) || (position.get(a) ?? 0) - (position.get(b) ?? 0))
       .map((key): PlanQuestion => {
         const [vi, en, questionLevel, access] = map.q[key];
         const slash = key.indexOf("/");

@@ -135,6 +135,13 @@ describe("buildSchedule", () => {
       expect(extended.filter((question) => question.level !== "s")).toEqual([]);
     });
 
+    it.each(["docker", "network", "observability"])("Given a JD that names %s, Then within a level its common questions are studied before the extended ones", (id) => {
+      const own = plan(must(id), 14).questions.filter((question) => question.skill === id);
+      expect(own.some(isExtended)).toBe(true);
+      const ranks = own.map((question) => "jms".indexOf(question.level) * 2 + Number(isExtended(question)));
+      expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    });
+
     it("Given a senior plan, Then a skill's common senior questions come before its extended ones", () => {
       for (const { id } of broad) {
         const own = plan(must(id), 7, "senior").questions.filter((question) => question.skill === id && question.level === "s");
