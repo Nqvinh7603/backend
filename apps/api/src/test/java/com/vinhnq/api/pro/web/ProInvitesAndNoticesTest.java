@@ -84,6 +84,33 @@ class ProInvitesAndNoticesTest extends ProSupport {
 	}
 
 	@Test
+	void givenMaxEndingInFiveDays_whenNoticesRun_thenMailAndBellAboutMax_evenWhenProGoesOn() {
+		AppUser both = existingUser();
+		AppUser only = existingUser();
+		for (AppUser user : java.util.List.of(both, only)) {
+			jdbc.update("insert into entitlement (user_id, source, plan, starts_at, expires_at) values "
+					+ "(?, 'PAYMENT', 'MAX', now() - interval '30 days', now() + interval '5 days')", user.id());
+		}
+		jdbc.update("insert into entitlement (user_id, source, starts_at, expires_at) select user_id, 'PAYMENT', expires_at, "
+				+ "expires_at + interval '60 days' from entitlement where user_id = ?", both.id());
+
+		notices.sendExpiring();
+		notices.sendExpiring();
+		deliverMail();
+		awaitEvents();
+
+		for (AppUser user : java.util.List.of(both, only)) {
+			assertThat(mailbox.sentTo(user.email())).singleElement()
+				.satisfies(mail -> assertThat(mail.subject()).contains("Pro Max", "hết hạn"));
+			assertThat(jdbc.queryForObject("select href from notification where user_id = ? and kind = 'pro_expiring'",
+					String.class, user.id()))
+				.contains("/me/pro/?plan=MAX_3M");
+		}
+		assertThat(mailbox.sentTo(both.email()).getFirst().text()).contains("phần Pro còn lại của bạn chạy tiếp");
+		assertThat(mailbox.sentTo(only.email()).getFirst().text()).contains("trở về thành viên thường");
+	}
+
+	@Test
 	void givenSevenDayGift_whenNoticesRunEveryMorning_thenOneMailAboutTwoDaysBeforeTheEnd_linkedToRenew() {
 		Instant start = VnDay.startOf(VnDay.of(Instant.now()));
 		AppUser gift = existingUser();

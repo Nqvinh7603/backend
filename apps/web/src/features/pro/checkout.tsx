@@ -32,6 +32,7 @@ import type { ExitReason } from "./trust";
 import { weekCreditLine, weekHighlight } from "./trust";
 import { policyPath } from "./policy";
 import { proStrings } from "./strings";
+import { addedLine, ownedPlan } from "./owned-plan";
 import { defaultPlan, keepLine, maxPlansOnly, maxStatusLines, maxStrings, oldCreditLine } from "./max";
 import { pickerTiers, planForTier, plansOfTier, tierOf } from "./tier-picker";
 import { giftFromSearch } from "./gift";
@@ -334,6 +335,13 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   const hasLifetime = ownsLifetime;
   const m = maxStrings(locale);
   const maxPlans = maxPlansOnly(plans);
+  // Đang có gói của tầng này: mỗi thẻ nói mua thêm thì cộng từ ngày nào; gói đã mua thì thẻ mờ đi (vẫn bấm được để gia hạn).
+  const ownedTier = (item: ProPlan) => (now === null ? null : ownedPlan(status, tierOf(item), now));
+  const extraLines = (item: ProPlan) => {
+    const owned = ownedTier(item);
+    const keep = tierOf(item) === "MAX" ? keepLine(locale, item.keep) : weekCreditLine(item.weekCreditVnd, locale);
+    return [owned && now !== null ? addedLine(locale, owned, item, now) : null, keep].filter((line) => line !== null);
+  };
   const tiers = pickerTiers(plans);
   const planTier = tierOf(plans.find((item) => item.code === plan) ?? {});
   // Mời Max kiểu primary: Max nằm ở thẻ mời phía trên, lưới bên dưới mở sẵn tầng Pro (gia hạn), không giấu.
@@ -493,7 +501,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
       ) : tiers.length === 1 ? (
         <div role="radiogroup" aria-labelledby="pro-plans" className={cn("mt-3 grid gap-2 sm:grid-cols-2", plans.length > 2 && "lg:grid-cols-3")}>
           {plans.map((item) => (
-            <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={weekCreditLine(item.weekCreditVnd, locale)} />
+            <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={extraLines(item)} isOwned={ownedTier(item)?.state === "owned"} />
           ))}
           {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
         </div>
@@ -532,7 +540,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
             ) : (
               <div role="radiogroup" aria-labelledby="pro-plans" className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {plansOfTier(plans, activeTier).map((item) => (
-                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={activeTier === "MAX" ? keepLine(locale, item.keep) : weekCreditLine(item.weekCreditVnd, locale)} />
+                  <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={extraLines(item)} isOwned={ownedTier(item)?.state === "owned"} />
                 ))}
                 {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
               </div>
@@ -895,7 +903,7 @@ const optionClass = (isActive: boolean) =>
     isActive ? "border-transparent bg-[color-mix(in_srgb,var(--tier)_8%,var(--card))] ring-2 ring-[color-mix(in_srgb,var(--tier)_65%,var(--border))] ring-inset" : "border-border bg-card hover:border-[color-mix(in_srgb,var(--tier)_45%,var(--border))] disabled:opacity-60",
   );
 
-function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, badge }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string | null; badge?: string | null }) {
+function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra = [], badge, isOwned = false }: { locale: Locale; plan: ProPlan; quote?: VoucherQuote; isActive: boolean; disabled: boolean; onPick: (code: string) => void; extra?: string[]; badge?: string | null; isOwned?: boolean }) {
   const note = planNote(plan, planPrice(plan, quote).price, locale);
   const change = planChangeLine(plan, locale);
   return (
@@ -906,7 +914,7 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, ba
       disabled={disabled}
       onClick={() => onPick(plan.code)}
       style={tierStyle(tierOf(plan))}
-      className={optionClass(isActive)}
+      className={cn(optionClass(isActive), isOwned && !isActive && "bg-muted")}
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {plan.name}
@@ -916,7 +924,11 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra, ba
       <PriceTag locale={locale} plan={plan} quote={quote} className="mt-0.5 block text-ui" />
       <PlanNoteLines lines={note.lines} />
       {change && <span className="mt-0.5 block text-meta text-muted-foreground tabular-nums">{change}</span>}
-      {extra && <span className="mt-1 block text-meta font-medium text-foreground">{extra}</span>}
+      {extra.map((line) => (
+        <span key={line} className="mt-1 block text-meta font-medium text-foreground tabular-nums">
+          {line}
+        </span>
+      ))}
     </button>
   );
 }

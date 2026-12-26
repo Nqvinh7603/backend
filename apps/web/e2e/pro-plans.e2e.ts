@@ -91,3 +91,25 @@ test("chính sách gói: bảng giá từ 01/01/2027, đơn cũ giữ giá, khô
   await expect(section).toContainText("Đơn tạo trước 01/01/2027 giữ giá lúc tạo tới khi hết hạn (24 giờ).");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
+
+// Người đã mua: thẻ của gói đang có nói hạn và ngày cộng tiếp, nút là "Gia hạn" và vẫn bấm được (trước 26/12/2026 nút bị khoá).
+for (const [name, max] of [["Pro", false], ["Pro Max", true]] as const) {
+  test(`trang giá: đang có ${name} thì thẻ đó mờ đi và cho gia hạn`, async ({ page, baseURL }) => {
+    const until = "2099-03-25T02:00:00Z";
+    await page.context().addCookies([{ name: "SESSION", value: "valid-pro-owned", url: baseURL! }]);
+    await page.route("**/api/me", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ json: { ...(await response.json()), bypass: false, max } });
+    });
+    await page.route("**/api/pro/plans**", (route) => route.fulfill({ json: { plans: scheduled, paymentsEnabled: true } }));
+    await page.route("**/api/pro/status**", (route) =>
+      route.fulfill({ json: { tier: "PRO", bypass: false, plans: scheduled, paymentsEnabled: true, entitlement: { source: "PAYMENT", expiresAt: until }, max: max ? { until, proAfter: false, proDays: 0, proLifetime: false } : null } }),
+    );
+    await page.goto("/pro/");
+    const card = page.locator(`li[data-tier="${max ? "max" : "pro"}"]`);
+    await expect(card).toHaveAttribute("data-owned", "true");
+    await expect(card).toContainText("Đang dùng tới hết 25/03/2099. Mua thêm thì cộng tiếp từ 25/03/2099.");
+    await expect(card.getByRole("link", { name: `Gia hạn ${name}` })).toHaveAttribute("href", /\/me\/pro\//);
+    await expect(page.locator(".pp-card[data-owned]")).toHaveCount(1);
+  });
+}

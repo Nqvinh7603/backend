@@ -185,6 +185,15 @@ class ProMails {
 				"/me/pro/?plan=PRO_3M", List.of(composer.text("proDiscord.leave", locale)), date(expiresAt.minusSeconds(1))));
 	}
 
+	/** {@code proContinues}: the member's Pro (kept while Max ran) goes on when Max ends. */
+	void maxExpiring(AppUser user, Instant expiresAt, boolean proContinues) {
+		MailLocale locale = MailLocale.ofTag(user.locale());
+		mail.enqueue(composer.notice(MailKinds.PRO_EXPIRING, "maxExpiring", locale, user.email(), user.name(),
+				"/me/pro/?plan=MAX_3M",
+				List.of(composer.text(proContinues ? "maxExpiring.thenPro" : "maxExpiring.thenFree", locale)),
+				date(expiresAt.minusSeconds(1))));
+	}
+
 	void paid(AppUser user, PaymentOrder order, Plan plan, Instant expiresAt) {
 		MailLocale locale = MailLocale.ofTag(user.locale());
 		String planName = plan == null ? order.planCode() : plan.name(locale.tag());

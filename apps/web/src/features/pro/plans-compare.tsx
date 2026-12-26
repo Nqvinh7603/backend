@@ -7,6 +7,8 @@ import { BandPulse } from "@/components/hub-band";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { api } from "@/features/api/client";
+import { ownedLine, ownedPlan, ownedStrings, type OwnedPlan } from "./owned-plan";
+import { useProStatus } from "./use-pro-status";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { communityStrings } from "@/features/community/community";
 import { CommunityLink } from "@/features/community/community-link";
@@ -514,7 +516,12 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   const { plans, paidThisWeek } = usePlans(locale, initialPlans, initialDeals, useCodedDeal(locale, offers, isLoading ? null : bannerAudienceOf(user)));
   const [picked, setPicked] = useState<Tier | null>(null);
   const proof = paidThisWeekLine(paidThisWeek, locale);
-  const current: Tier | null = isLoading || !user ? null : isProUser(user) ? "pro" : "free";
+  // Người đang có gói: hỏi thêm hạn của từng tầng để thẻ nói đúng "đang dùng tới…, mua thêm cộng từ…" và mở nút gia hạn.
+  const { status, readAt } = useProStatus(locale, isProUser(user) && !user?.bypass);
+  const owned: Partial<Record<Tier, OwnedPlan | null>> = { pro: ownedPlan(status, "PRO", readAt), max: ownedPlan(status, "MAX", readAt) };
+  const current: Tier | null = isLoading || !user ? null : user.max && !user.bypass ? "max" : isProUser(user) ? "pro" : "free";
+  // Có Pro bất kỳ (kể cả Pro nằm trong Max): không mời gói thử 7 ngày nữa.
+  const hasPro = current === "pro" || current === "max";
   // Lúc chưa biết là ai (cả HTML từ server) coi như khách: nút chính là "Tạo tài khoản".
   const isGuest = !user;
   const all: DealPlan[] = plans ? [...plans].sort(planOrder) : [];
@@ -528,9 +535,9 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   // Gói 7 ngày là lối vào ít rủi ro: nhãn "Thử trước" cho khách và người chưa có Pro (lúc chưa biết là ai cũng coi như khách),
   // dòng "thích thì nâng cấp" (19k được trừ khi nâng cấp trong 7 ngày) luôn hiện vì đó là quy tắc chung.
   const weekPlan = tierPlans.pro.find((plan) => plan.code === WEEK_PLAN);
-  const tryCode = weekPlan && current !== "pro" ? weekPlan.code : null;
+  const tryCode = weekPlan && !hasPro ? weekPlan.code : null;
   // Nút chính: khách thì "Tạo tài khoản"; thành viên thì Pro; người có Pro thì Max (nếu có).
-  const primary: Tier = isGuest ? "free" : current === "pro" ? "max" : "pro";
+  const primary: Tier = isGuest ? "free" : hasPro ? "max" : "pro";
   const maxPlan = maxPlanToOpen(tierPlans.max);
   const href: Record<Tier, string> = {
     free: `${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, "/interview/"))}`,
@@ -540,7 +547,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
   };
   // Đầu trang nói đúng gói đang chọn. Pro: gói 7 ngày cho người chưa có Pro, gói 1 tháng cho người gia hạn. Max: gói 1 tháng.
   const byMonths = (list: DealPlan[], months: number) => list.find((plan) => plan.months === months && !isDayPlan(plan) && !plan.lifetime) ?? list[0] ?? null;
-  const proPlan = current !== "pro" && weekPlan ? weekPlan : byMonths(tierPlans.pro, 1);
+  const proPlan = !hasPro && weekPlan ? weekPlan : byMonths(tierPlans.pro, 1);
   const maxMonth = byMonths(tierPlans.max, 1);
   const offerOf = (list: DealPlan[]) => list.find((plan) => plan.deal) ?? null;
   const pitchName = (tier: "pro" | "max", plan: DealPlan | null) => (plan ? `${t.tiers[tier].name} ${lengthLabel(locale, plan, t.lifetimeShort).toLowerCase()}` : tier === "pro" ? t.band.week : t.tiers.max.name);
@@ -550,13 +557,13 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
       name: pitchName("pro", proPlan),
       plan: proPlan,
       offer: offerOf(tierPlans.pro),
-      note: current !== "pro" && (weekPlan || plans === null) ? trustStrings(locale).weekTryLine(weekPlan ? formatThousands(weekPlan.priceVnd) : "00") : t.tiers.pro.body,
-      action: proPlan && { label: current === "pro" ? t.band.renew : proPlan === weekPlan ? t.band.tryWeek : t.tiers.pro.cta, href: planHref(locale, proPlan) },
+      note: !hasPro && (weekPlan || plans === null) ? trustStrings(locale).weekTryLine(weekPlan ? formatThousands(weekPlan.priceVnd) : "00") : t.tiers.pro.body,
+      action: proPlan && { label: hasPro ? t.band.renew : proPlan === weekPlan ? t.band.tryWeek : t.tiers.pro.cta, href: planHref(locale, proPlan) },
     },
     max: { name: pitchName("max", maxMonth), plan: maxMonth, offer: offerOf(tierPlans.max), note: current === "pro" ? t.onTop : t.tiers.max.body, action: maxMonth && { label: t.tiers.max.cta, href: planHref(locale, maxMonth) } },
   };
   const shownTiers: Tier[] = holdsMax ? ["free", "pro", "max"] : tiers;
-  const shown = picked ?? (current === "pro" && hasMax ? "max" : "pro");
+  const shown = picked ?? (hasPro && hasMax ? "max" : "pro");
   // Ô của bảng "gói này mở gì" lấy thẳng từ các dòng của bảng so sánh (nhãn + ba ô), xếp theo gói mở trọn.
   const tiles: BoardTile[] = compareGroups(t.groups, t.maxGroup, hasMax || holdsMax)
     .flatMap((group) => group.rows)
@@ -595,6 +602,11 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           const info = t.tiers[tier];
           const isPaid = tier !== "free";
           const isCurrent = tier === current;
+          const has = owned[tier] ?? null;
+          // Gói đã mua hay Pro trọn đời thì thẻ mờ đi; nút của gói đang có thành "Gia hạn" (trọn đời thì không còn gì để mua).
+          const isDone = has?.state === "lifetime";
+          const canRenew = has !== null && !isDone;
+          const label = has?.state === "owned" ? ownedStrings(locale).renew(info.name) : has?.state === "queued" ? ownedStrings(locale).more(info.name) : info.cta;
           return (
             <li
               key={tier}
@@ -602,6 +614,7 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
               data-tier={tier}
               data-nb-book={TIER_COVERS[tier]}
               className="pp-card"
+              data-owned={has?.state === "owned" || isDone || undefined}
             >
               <div className="pp-top flex items-start justify-between gap-3">
                 <div className="min-w-0">
@@ -629,17 +642,18 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
               </div>
               {/* Nút + một dòng dưới, cao cố định: /api/me về (khách → thành viên) chỉ đổi chữ, thẻ không co lại. */}
               <div className="pp-top grid content-start gap-2 md:min-h-28">
-                {isCurrent ? (
+                {isDone || (isCurrent && !canRenew) ? (
                   <Button size="lg" variant="outline" className="pp-outline w-full" disabled>
                     {t.using}
                   </Button>
                 ) : tier === "free" && !isGuest ? null : (
                   <Button asChild size="lg" variant={tier === primary ? "default" : "outline"} className={cn("press w-full", tier !== primary && "pp-outline")}>
                     <Link href={href[tier]} prefetch={false}>
-                      {info.cta}
+                      {label}
                     </Link>
                   </Button>
                 )}
+                {has && <p className="text-meta text-pretty text-foreground tabular-nums">{ownedLine(locale, has)}</p>}
                 {tier === "free" && isGuest && (
                   <Link href={localePath(locale, "/interview/")} prefetch={false} className="inline-flex min-h-6 items-center justify-center text-ui font-semibold text-primary underline-offset-4 hover:underline">
                     {t.tryGuest}

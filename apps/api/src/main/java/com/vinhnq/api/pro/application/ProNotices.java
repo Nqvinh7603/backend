@@ -2,6 +2,7 @@ package com.vinhnq.api.pro.application;
 
 import com.vinhnq.api.mail.application.MailAutomations;
 import com.vinhnq.api.mail.domain.MailAutomation;
+import com.vinhnq.api.pro.domain.AccessTimeline;
 import com.vinhnq.api.pro.domain.AdminOrder;
 import com.vinhnq.api.pro.domain.Entitlement;
 import com.vinhnq.api.pro.domain.ProAlert;
@@ -56,7 +57,8 @@ public class ProNotices {
 
 	/**
 	 * Tells holders whose Pro period ends soon ({@link EntitlementRepository#endingSoon}), once per entitlement; skipped
-	 * when a later grant continues the period (the user does not actually lose Pro then).
+	 * when a later grant continues the period (the user does not actually lose Pro then). Max has its own words and
+	 * renewal link, and is announced even when Pro continues after it.
 	 * @return mails queued
 	 */
 	@Transactional
@@ -74,6 +76,16 @@ public class ProNotices {
 		int sent = 0;
 		for (Entitlement e : entitlements.endingSoon(now, BATCH)) {
 			if (!entitlements.markNotified(e.id(), now)) {
+				continue;
+			}
+			if (e.isMax()) {
+				// Max is told about by itself: when it ends the member may still have Pro, but no longer Max.
+				AccessTimeline timeline = entitlementService.timeline(e.userId());
+				if (e.expiresAt().equals(timeline.maxUntil())) {
+					users.findById(e.userId())
+						.ifPresent(user -> mails.maxExpiring(user, e.expiresAt(), timeline.proAfterMax()));
+					sent++;
+				}
 				continue;
 			}
 			Instant end = entitlementService.status(e.userId()).expiresAt();
