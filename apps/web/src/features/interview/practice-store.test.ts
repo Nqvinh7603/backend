@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { QuestionCard } from "./deck";
 import { practiceAreas, practiceCards } from "./practice-deck";
-import { needsCarry, previewQuiz, restoreQuiz, restoreSkim, resumeIndex, settleQuiz } from "./practice-store";
+import { needsCarry, placeNow, QUIZ_STORE, restoreQuiz, restoreSkim, resumeIndex, settledMoves, SKIM_STORE, type Move, type PracticeStore, type QuizSaved } from "./practice-store";
 
 const card = (topic: string, slug: string, more: Partial<QuestionCard> = {}): QuestionCard => ({ id: slug, title: slug, level: "mid", access: "free", topic, href: `/interview/${topic}/${slug}/`, ...more });
 const extended = { extended: true as const };
@@ -60,18 +60,51 @@ describe("restoring old quiz results", () => {
   });
 });
 
-describe("before /api/me answers", () => {
-  const entries = { "all:all": { index: 3, results: { "java-1": ok } } };
+describe("while /api/me is slow", () => {
+  const early = (place: Partial<QuizSaved>, more: Partial<Move> = {}): Move => ({ area: "all", level: "all", place: { index: 0, results: {}, ...place }, isEarly: true, isRestart: false, ...more });
+  // Bộ câu miễn phí: java-1, docker, git. Bộ câu Pro: java-1, java-pro, docker, git.
+  const settled = (store: PracticeStore, entries: Record<string, unknown>, move: Move) => placeNow(store, entries, scopeOf("all")[0], move, false);
+  const old = { "all:all": { index: 3, results: { "java-1": ok } } };
 
   it("shows old results but converts no position", () => {
-    const [scope, deck] = scopeOf("all", false);
-    expect(previewQuiz(entries, scope, deck)).toEqual({ index: 0, results: { "java-1": ok } });
+    expect(placeNow(QUIZ_STORE, old, scopeOf("all", false)[0], undefined, true)).toEqual({ index: 0, results: { "java-1": ok } });
   });
 
-  it("Given the member answered meanwhile, Then the saved place wins and the answer is kept", () => {
-    const early = { index: 1, results: { git: wrong } };
-    expect(settleQuiz(restoreQuiz(entries, ...scopeOf("all")), early)).toEqual({ index: 2, results: { "java-1": ok, git: wrong } });
-    expect(settleQuiz(undefined, early)).toEqual(early);
+  it("Given a saved place past the free questions, Then the finished screen with its restart button is not shown", () => {
+    expect(placeNow(SKIM_STORE, { "core:all:all": 4 }, scopeOf("all", false)[0], undefined, true).index).toBe(2);
+    expect(placeNow(SKIM_STORE, { "core:all:all": 3 }, scopeOf("all", false)[0], undefined, true).index).toBe(3);
+  });
+
+  it("Given no progress and a move, Then a Pro member stays on the same question, not the same number", () => {
+    const [, deck] = scopeOf("all");
+    for (const store of [SKIM_STORE, QUIZ_STORE] as const) {
+      expect(deck[settled(store, {}, early({ index: 1 })).index].id).toBe("docker");
+      // Đã đi hết bộ miễn phí: đứng sau câu cuối của bộ đó.
+      expect(settled(store, {}, early({ index: 3 })).index).toBe(4);
+    }
+  });
+
+  it("Given a saved place, Then it wins and the answers given meanwhile are kept", () => {
+    expect(settled(QUIZ_STORE, old, early({ index: 1, results: { git: wrong } }))).toEqual({ index: 2, results: { "java-1": ok, git: wrong } });
+  });
+
+  it("Given an answer, then another filter, Then both filters are saved", () => {
+    const moves = { "core:all:all": early({ results: { "java-1": wrong } }), "core:extended:devops:all": early({ index: 1, results: { k8s: ok } }, { area: "extended:devops" }) };
+    const { questions: cards, areas: options, canOpen } = scopeOf("all")[0];
+    expect(Object.fromEntries(settledMoves(QUIZ_STORE, {}, { questions: cards, areas: options, canOpen }, moves))).toEqual({
+      "core:all:all": { index: 0, results: { "java-1": wrong } },
+      // Hết câu mở rộng miễn phí (k8s) thì sang câu Pro kế tiếp (aws).
+      "core:extended:devops:all": { index: 1, results: { k8s: ok } },
+    });
+    // Đã lưu rồi thì không lưu lại.
+    expect(settledMoves(QUIZ_STORE, {}, { questions: cards, areas: options, canOpen }, { "core:all:all": early({}, { isEarly: false }) })).toEqual([]);
+  });
+
+  it("Given a restart, Then the saved place and results do not come back, also after moving on", () => {
+    const saved = { "core:all:all": { index: 3, results: { "java-1": wrong } } };
+    expect(settled(QUIZ_STORE, saved, early({}, { isRestart: true }))).toEqual({ index: 0, results: {} });
+    expect(settled(QUIZ_STORE, saved, early({ index: 1, results: { "java-1": ok } }, { isRestart: true }))).toEqual({ index: 2, results: { "java-1": ok } });
+    expect(settled(SKIM_STORE, { "core:all:all": 3 }, early({}, { isRestart: true })).index).toBe(0);
   });
 });
 

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { isProUser, useCurrentUser } from "@/features/auth/current-user";
 import { SaveButton } from "@/features/me/save-button";
-import { useHydrated } from "@/features/progress/use-progress";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import type { Locale } from "@/lib/i18n";
@@ -15,9 +14,10 @@ import { FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./ca
 import type { QuestionCard, QuestionLevel } from "./deck";
 import { LearnButton } from "./learn-button";
 import { LockedFilter } from "./locked-filter";
-import { practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
-import { previewIndex, readEntries, restoreSkim, SKIM_STORE, writeEntry } from "./practice-store";
+import { practiceCards, type PracticeArea } from "./practice-deck";
+import { SKIM_STORE } from "./practice-store";
 import { interviewStrings } from "./strings";
+import { usePracticePlace } from "./use-practice-place";
 
 // Lướt nhanh (01/12/2026, chủ dự án: "lướt qua hết các câu hỏi cho dễ hiểu"): mỗi màn một câu với thẻ chốt hiện sẵn
 // (Trả lời ngắn: một câu, một hình, 3 ý phải nói), không lật, không chấm. ← → / vuốt / nút để đi; Lưu để xem lại sau,
@@ -32,25 +32,14 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
   const { user, isLoading: isUserLoading } = useCurrentUser();
   const canReadPro = isProUser(user);
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
-  const filterKey = practiceKey(filters.area, filters.level);
   const inFilter = useMemo(() => practiceCards(questions, topics, filters.area, filters.level), [questions, filters, topics]);
   // Câu chỉ có ở Pro Max: chỉ lướt khi đọc được câu Max (Max, quản trị, người mua Pro trước 22/12/2026 đang có Pro); với Pro thường thì bỏ khỏi bộ thẻ.
   const canReadMax = Boolean(user && (user.bypass || user.max || user.maxQuestions));
   const canOpen = useCallback((item: QuestionCard) => item.access === "free" || (canReadPro && (!item.max || canReadMax)), [canReadPro, canReadMax]);
   const deck = useMemo(() => inFilter.filter(canOpen), [inFilter, canOpen]);
   const hiddenPro = canReadPro ? 0 : inFilter.length - deck.length;
-  // isEarly: bấm lúc /api/me chưa về, vị trí đếm trên bộ câu miễn phí.
-  const [position, setPosition] = useState<{ key: string; index: number; isEarly: boolean } | null>(null);
-  // Vị trí đã lướt của bộ lọc này: chỉ đọc sau khi hydrate, để HTML server và trình duyệt khớp nhau; chỉ quy đổi khi đã biết quyền.
-  const isHydrated = useHydrated();
-  const restored = useMemo(() => {
-    if (!isHydrated) return undefined;
-    const entries = readEntries(SKIM_STORE);
-    return isUserLoading ? previewIndex(entries, filters.area, filters.level) : restoreSkim(entries, { questions, areas: topics, ...filters, canOpen }, deck);
-  }, [isHydrated, isUserLoading, questions, topics, filters, canOpen, deck]);
-  const moved = position?.key === filterKey ? position : null;
-  const saved = moved && (isUserLoading || !moved.isEarly) ? moved.index : (restored ?? moved?.index ?? 0);
-  const index = Math.min(saved, deck.length);
+  const [saved, savePlace] = usePracticePlace({ store: SKIM_STORE, questions, areas: topics, ...filters, canOpen, isUserLoading });
+  const index = Math.min(saved.index, deck.length);
   const card = deck[index];
   const isDone = deck.length > 0 && index >= deck.length;
   const answer = useAnswer(locale, card, canReadPro);
@@ -58,14 +47,12 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
   const topRef = useRef<HTMLDivElement>(null);
 
   const go = useCallback(
-    (next: number) => {
-      const clamped = Math.max(0, Math.min(next, deck.length));
-      setPosition({ key: filterKey, index: clamped, isEarly: isUserLoading });
-      if (!isUserLoading) writeEntry(SKIM_STORE, filterKey, clamped);
+    (next: number, isRestart = false) => {
+      savePlace({ index: Math.max(0, Math.min(next, deck.length)), results: {} }, isRestart);
       const top = topRef.current?.getBoundingClientRect().top ?? 0;
       if (top < 0) topRef.current?.scrollIntoView({ block: "start" });
     },
-    [deck.length, filterKey, isUserLoading],
+    [deck.length, savePlace],
   );
 
   useEffect(() => {
@@ -143,7 +130,7 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
           {isDone ? (
             <section className="mt-6 border border-border bg-card p-6">
               <h2 className="text-subhead text-foreground">{t.done}</h2>
-              <Button className="mt-4" onClick={() => go(0)}>
+              <Button className="mt-4" onClick={() => go(0, true)}>
                 <RotateCcw />
                 {t.restart}
               </Button>
