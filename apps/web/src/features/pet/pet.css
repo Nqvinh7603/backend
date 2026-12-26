@@ -52,10 +52,19 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .pet-layer { animation: pet-in 0.32s var(--ease-out) both; }
+  /* Hình trên trang vườn: thở và chớp mắt rồi đứng yên (khoảng 30 giây); trỏ vào thì con đó nhún một cái và thở tiếp. */
+  .pet-alive [data-p="front"], .pet-alive [data-p="egg"] { transform-box: fill-box; transform-origin: 50% 100%; animation: pet-breathe 3s ease-in-out 9; }
+  .pet-alive [data-p="lids"] { transform-box: fill-box; transform-origin: center; animation: pet-blink 4.6s linear 6; }
+  li:nth-child(3n + 1) .pet-alive [data-p] { animation-delay: -1.1s; }
+  li:nth-child(3n + 2) .pet-alive [data-p] { animation-delay: -2.3s; }
+  button:hover .pet-alive [data-p="front"] { animation: pet-hello 0.32s var(--ease-out) 1, pet-breathe 3s ease-in-out 0.32s 9; }
   .pet-flap { transform-origin: 20px 16px; animation: pet-flap 0.22s ease-in-out 18 alternate; }
   .pet-sway { transform-origin: 40px 84px; animation: pet-sway 4s ease-in-out 8; }
   .pet-plot:nth-child(2n) .pet-sway { animation-delay: -1.7s; }
 }
+@keyframes pet-breathe { 0%, 100% { transform: none; } 50% { transform: scale(0.988, 1.022); } }
+@keyframes pet-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.1); } }
+@keyframes pet-hello { 0% { transform: scale(1.05, 0.93); } 55% { transform: translateY(-7px) scale(0.98, 1.03); } 100% { transform: none; } }
 @keyframes pet-in { from { opacity: 0; } }
 @keyframes pet-flap { to { transform: scaleX(0.35); } }
 @keyframes pet-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }

@@ -21,7 +21,7 @@ export default function PetLayer({ locale, pathname }: { locale: Locale; pathnam
   if (!isPetId(id)) return null;
   const { stage, have, need } = levelOf(fedTotal(garden, id));
   const isHungry = foodLeft(garden) === 0 && plotOf(progress.cards, now, 0).ripe > 0;
-  return <RunningPet key={id} id={id} stage={stage} warmth={stage === "egg" ? have / need : 1} isHungry={isHungry} locale={locale} pathname={pathname} />;
+  return <RunningPet key={id} id={id} stage={stage} warmth={stage === "newborn" ? have / need : 1} isHungry={isHungry} locale={locale} pathname={pathname} />;
 }
 
 type Props = { id: PetId; stage: Stage; warmth: number; isHungry: boolean; locale: Locale; pathname: string };

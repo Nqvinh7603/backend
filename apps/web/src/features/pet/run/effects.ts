@@ -81,6 +81,33 @@ export class Effects {
     }
   }
 
+  // Mảnh vỏ trứng văng lên rồi rơi xuống.
+  shard(svg: string, x: number, y: number, width: number, side: number) {
+    const at = (dx: number, dy: number, turn: number) => `translate(${side * dx}px, ${dy}px) rotate(${side * turn}deg)`;
+    const frames = [
+      { transform: at(0, 0, 0), opacity: 1, easing: "cubic-bezier(0.2, 0.7, 0.5, 1)" },
+      { transform: at(84, -78, 100), opacity: 1, offset: 0.4, easing: "cubic-bezier(0.5, 0, 0.8, 0.5)" },
+      { transform: at(150, 40, 230), opacity: 1, offset: 0.85 },
+      { transform: at(154, 40, 234), opacity: 0 },
+    ];
+    this.play(this.sprite(svg, x - width / 2, y, width), frames, { duration: 1100 });
+  }
+
+  // Cái ổ trống ở lại một lúc rồi mờ đi.
+  leave(svg: string, x: number, y: number, width: number) {
+    const node = this.sprite(svg, x, y, width);
+    node.style.transformOrigin = "50% 92%";
+    const frames = [
+      { transform: "none", opacity: 1 },
+      { transform: "scale(1.07, 0.88)", opacity: 1, offset: 0.06 },
+      { transform: "scale(0.98, 1.04)", opacity: 1, offset: 0.14 },
+      { transform: "none", opacity: 1, offset: 0.2 },
+      { transform: "none", opacity: 1, offset: 0.75 },
+      { transform: "none", opacity: 0 },
+    ];
+    this.play(node, frames, { duration: 2400 });
+  }
+
   heart(x: number, y: number) {
     const frames = [
       { transform: "translate(-50%, 0) scale(0.3)", opacity: 0 },

@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/i18n";
+import { isEggLayer } from "./art";
 import type { PetId } from "./garden";
 import type { PetLines } from "./run/actor";
 
@@ -20,12 +21,14 @@ const vi = {
   pickFirst: "Chọn một con để nuôi",
   pickFirstBody: "Chọn ở danh sách bên dưới, hoặc nhập năm sinh để ra con giáp của bạn.",
   egg: (name: string) => `Trứng ${name.toLowerCase()}`,
+  newborn: (name: string) => `${name} sơ sinh`,
   baby: (name: string) => `${name} con`,
   adult: (name: string) => name,
   area: (area: string) => `Giữ mảng ${area}`,
   level: (level: number) => `Cấp ${level}`,
   next: (left: number, level: number) => `Còn ${left} phần ăn nữa lên cấp ${level}`,
   toHatch: (left: number) => `Còn ${left} phần ăn nữa thì nở`,
+  toLeaveBed: (left: number) => `Còn ${left} phần ăn nữa thì đủ sức ra khỏi ổ`,
   food: (count: number) => `${count} phần ăn`,
   noFood: "Hết đồ ăn. Ôn một cây chín để hái thêm.",
   feed: "Cho ăn",
@@ -62,12 +65,14 @@ const en: Strings = {
   pickFirst: "Choose a pet",
   pickFirstBody: "Pick one from the list below, or enter your birth year to find your zodiac animal.",
   egg: (name) => `${name} egg`,
+  newborn: (name) => `Newborn ${name.toLowerCase()}`,
   baby: (name) => `Baby ${name.toLowerCase()}`,
   adult: (name) => name,
   area: (area) => `Looks after ${area}`,
   level: (level) => `Level ${level}`,
   next: (left, level) => `${left} more ${left === 1 ? "meal" : "meals"} to level ${level}`,
   toHatch: (left) => `${left} more ${left === 1 ? "meal" : "meals"} to hatch`,
+  toLeaveBed: (left) => `${left} more ${left === 1 ? "meal" : "meals"} until it can leave its bed`,
   food: (count) => `${count} ${count === 1 ? "meal" : "meals"}`,
   noFood: "Out of food. Review a ripe plant to pick more.",
   feed: "Feed",
@@ -89,6 +94,13 @@ const en: Strings = {
 
 const STRINGS: Record<Locale, Strings> = { vi, en };
 export const petStrings = (locale: Locale) => STRINGS[locale];
+
+// Tên và câu chờ lúc mới nuôi: con đẻ trứng thì nói trứng, nở; con khác là con sơ sinh trong ổ, không nhắc tới trứng.
+export function newbornCopy(locale: Locale, id: PetId, left: number) {
+  const t = STRINGS[locale];
+  const { name } = SPECIES[locale][id];
+  return isEggLayer(id) ? { title: t.egg(name), next: t.toHatch(left) } : { title: t.newborn(name), next: t.toLeaveBed(left) };
+}
 
 // Tên chi (12 con giáp), giữ tiếng Việt ở cả hai ngôn ngữ.
 export const SIGN: Partial<Record<PetId, string>> = { ty: "Tý", suu: "Sửu", dan: "Dần", mao: "Mão", rong: "Thìn", ran: "Tỵ", ngo: "Ngọ", mui: "Mùi", than: "Thân", dau: "Dậu", tuat: "Tuất", hoi: "Hợi" };
@@ -135,6 +147,7 @@ export const PET_LINES: Record<Locale, PetLines> = {
     hello: "chào bạn",
     grown: "mình lớn rồi nè",
     knock: ["cộc cộc", "sắp nở rồi"],
+    stir: ["ưm", "cho ngủ thêm tí", "ai đó"],
     yummy: ["ngon", "no rồi", "thêm nữa đi"],
     hungry: ["đói quá", "ra vườn hái gì ăn đi", "có cây chín rồi kìa"],
     night: ["khuya rồi, mai học tiếp", "ngáp"],
@@ -167,6 +180,7 @@ export const PET_LINES: Record<Locale, PetLines> = {
     hello: "hi there",
     grown: "look, I grew up",
     knock: ["knock knock", "almost out"],
+    stir: ["mm", "five more minutes", "who is it"],
     yummy: ["tasty", "all full", "more please"],
     hungry: ["so hungry", "pick me something", "something is ripe"],
     night: ["it is late, sleep first", "yawn"],

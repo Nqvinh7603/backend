@@ -19,7 +19,7 @@ import { fruitSvg, plantSvg } from "./art/crops";
 import { CROP_KINDS, fedTotal, foodLeft, isPetId, levelOf, MAX_PLANTS, plotOf, RARE, skyOf, ZODIAC, zodiacOf, type PetId, type Plot } from "./garden";
 import { GardenScene } from "./garden-scene";
 import { sendPet, setPetHidden, usePetHidden } from "./store";
-import { petStrings, SIGN, SPECIES } from "./strings";
+import { newbornCopy, petStrings, SIGN, SPECIES } from "./strings";
 import "./pet.css";
 
 // id thẻ → [tên câu hỏi, số thứ tự loại cây trong CROP_KINDS] (app/[lang]/me/garden/plants).
@@ -146,7 +146,7 @@ function PetCard({ locale, garden }: { locale: Locale; garden: Store["garden"] }
   if (!isPetId(id)) {
     return (
       <section className={CARD}>
-        <Drawing svg={petSvg("rong", "egg", "card")} className="mx-auto w-44" />
+        <Drawing svg={petSvg("rong", "newborn", "card")} className="pet-alive mx-auto w-44" />
         <div>
           <h2 className="text-subhead text-foreground">{t.pickFirst}</h2>
           <p className="mt-1 text-desc text-muted-foreground">{t.pickFirstBody}</p>
@@ -157,25 +157,26 @@ function PetCard({ locale, garden }: { locale: Locale; garden: Store["garden"] }
   const { name, area, skill } = SPECIES[locale][id];
   const { level, stage, have, need } = levelOf(fedTotal(garden, id));
   const food = foodLeft(garden);
+  const newborn = stage === "newborn" ? newbornCopy(locale, id, need - have) : null;
   function feed() {
     if (feedPet(id as PetId)) sendPet("feed");
   }
   return (
     <section className={CARD}>
-      <Drawing svg={petSvg(id, stage, "card")} className="mx-auto w-44 sm:w-full" />
+      <Drawing svg={petSvg(id, stage, "card")} className="pet-alive mx-auto w-44 sm:w-full" />
       <div className="min-w-0">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <h2 className="text-heading text-foreground">{t[stage](name)}</h2>
+          <h2 className="text-heading text-foreground">{newborn?.title ?? t[stage](name)}</h2>
           <p className="text-ui font-semibold text-foreground tabular-nums">{t.level(level)}</p>
         </div>
         <p className="text-desc text-muted-foreground">{t.area(area)}</p>
         <Progress value={(have / need) * 100} className="mt-4 h-2" aria-label={t.level(level)} />
-        <p className="mt-2 text-desc text-muted-foreground tabular-nums">{stage === "egg" ? t.toHatch(need - have) : t.next(need - have, level + 1)}</p>
+        <p className="mt-2 text-desc text-muted-foreground tabular-nums">{newborn?.next ?? t.next(need - have, level + 1)}</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button onClick={feed} disabled={food === 0}>
             {t.feed}
           </Button>
-          {stage !== "egg" && !isHidden && (
+          {stage !== "newborn" && !isHidden && (
             <Button variant="outline" onClick={() => sendPet("perform")}>
               {t.perform(skill)}
             </Button>
@@ -226,7 +227,7 @@ function Picker({ locale, garden, isReady }: { locale: Locale; garden: Garden | 
               onClick={() => pickPet(id)}
               className="flex h-full w-full cursor-pointer flex-col items-center rounded-xl border border-border bg-card px-2 pt-3 pb-4 text-center transition-colors hover:bg-item-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"
             >
-              <Drawing svg={petSvg(id, "adult", `pick-${id}`)} className="w-full max-w-32" />
+              <Drawing svg={petSvg(id, "adult", `pick-${id}`)} className="pet-alive w-full max-w-32" />
               <span className="mt-1 text-item text-foreground">{sign ? `${sign}, ${name.toLowerCase()}` : name}</span>
               <span className="text-desc text-muted-foreground">{area}</span>
               {fed > 0 && <span className="text-desc text-muted-foreground tabular-nums">{t.level(levelOf(fed).level)}</span>}

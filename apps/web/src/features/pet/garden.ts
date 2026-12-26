@@ -7,7 +7,7 @@ import type { CardSchedule, Garden } from "@/features/progress/schema";
 export const ZODIAC = ["ty", "suu", "dan", "mao", "rong", "ran", "ngo", "mui", "than", "dau", "tuat", "hoi"] as const;
 export const RARE = ["lan", "rua", "phuong"] as const;
 export type PetId = (typeof ZODIAC)[number] | (typeof RARE)[number];
-export type Stage = "egg" | "baby" | "adult";
+export type Stage = "newborn" | "baby" | "adult";
 export type Crop = "java" | "spring" | "sql" | "sys";
 export const CROP_KINDS: readonly Crop[] = ["java", "spring", "sql", "sys"];
 
@@ -26,7 +26,7 @@ export function fedTotal(garden: Garden | undefined, pet: PetId): number {
   return Object.entries(garden?.fed ?? {}).reduce((total, [key, count]) => (key.endsWith(`:${pet}`) ? total + count : total), 0);
 }
 
-// Tổng phần ăn để đạt cấp 1, 2, 3…; sau cấp cuối bảng thì cứ 50 phần một cấp. Nở ở cấp 2, trưởng thành ở cấp 4.
+// Tổng phần ăn để đạt cấp 1, 2, 3…; sau cấp cuối bảng thì cứ 50 phần một cấp. Ra khỏi trứng hay ổ ở cấp 2, trưởng thành ở cấp 4.
 const LEVEL_AT = [0, 3, 8, 15, 25, 40, 60, 85, 115, 150];
 const LEVEL_STEP = 50;
 export const BABY_LEVEL = 2;
@@ -37,14 +37,14 @@ function levelStart(level: number) {
   return level <= last ? LEVEL_AT[level - 1] : LEVEL_AT[last - 1] + (level - last) * LEVEL_STEP;
 }
 
-// have / need: phần ăn đã có trong cấp này và cần để lên cấp.
+// newborn: trứng hoặc con sơ sinh trong ổ, tuỳ loài (art/index.ts isEggLayer). have / need: phần ăn đã có trong cấp này và cần để lên cấp.
 export type Level = { level: number; stage: Stage; have: number; need: number };
 
 export function levelOf(fed: number): Level {
   let level = 1;
   while (levelStart(level + 1) <= fed) level += 1;
   const start = levelStart(level);
-  return { level, stage: level < BABY_LEVEL ? "egg" : level < ADULT_LEVEL ? "baby" : "adult", have: fed - start, need: levelStart(level + 1) - start };
+  return { level, stage: level < BABY_LEVEL ? "newborn" : level < ADULT_LEVEL ? "baby" : "adult", have: fed - start, need: levelStart(level + 1) - start };
 }
 
 export const MIN_BIRTH_YEAR = 1930;
