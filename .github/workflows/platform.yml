@@ -845,7 +845,8 @@ jobs:
           # Service không phải api/web (theo COMPOSE_PROFILES, vd. sandbox-2); compose không bao giờ được bật cả hai màu.
           others=$(compose config --services | grep -vxE '(api|web)-(blue|green)')
           # Mọi service đang bật; image đã có thì không tải lại. Tải một lần, không timeout riêng (job có timeout-minutes).
-          compose pull --quiet
+          # Docker Hub không trả lời (26/12/2026: TLS timeout khi hỏi traefik đã có sẵn trên máy) thì chỉ tải image còn thiếu.
+          compose pull --quiet || { echo "::warning::compose pull failed, pulling only missing images"; compose pull --quiet --policy missing; }
           # Runner tắt tới khi API mới chạy xong Flyway (bảng code_job) và role được cấp quyền.
           # runner chỉ có khi bật profile coderunner; không có thì không --scale (compose báo lỗi service không tồn tại).
           scale_runner=$(echo "$others" | grep -qx runner && echo "--scale runner=0" || true)
