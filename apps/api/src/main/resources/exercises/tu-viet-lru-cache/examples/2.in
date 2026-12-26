@@ -1,0 +1,6 @@
+3
+put sku1 100
+put sku1 120
+get sku1
+get sku2
+size

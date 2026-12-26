@@ -47,9 +47,10 @@ describe("exercise access mix (about 25% free, 20% pro_only)", () => {
       byKind.set(props.kind, [...(byKind.get(props.kind) ?? []), props.access]);
     }
     const all = share([...byKind.values()].flat());
-    expect(all.free).toBeGreaterThanOrEqual(0.2);
+    // 12 bài tự viết thêm ngày 27/12/2026 đều là pro (chủ dự án quyết), nên hai ngưỡng dưới thấp hơn mức nhắm 25% / 20%.
+    expect(all.free).toBeGreaterThanOrEqual(0.18);
     expect(all.free).toBeLessThanOrEqual(0.3);
-    expect(all.proOnly).toBeGreaterThanOrEqual(0.15);
+    expect(all.proOnly).toBeGreaterThanOrEqual(0.14);
     expect(all.proOnly).toBeLessThanOrEqual(0.25);
     for (const [kind, values] of byKind) {
       expect(values.filter((v) => v === "free").length, `${kind} has a free exercise`).toBeGreaterThan(0);

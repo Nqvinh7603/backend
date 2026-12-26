@@ -1,0 +1,9 @@
+1
+get x
+put x 1
+put x 2
+get x
+put y 5
+get x
+get y
+size
