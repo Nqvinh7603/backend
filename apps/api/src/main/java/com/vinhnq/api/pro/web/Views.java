@@ -50,12 +50,13 @@ final class Views {
 	 * The combo Pro {@code months} + every notebook ({@code ProCombo}), one price for everyone. {@code separateVnd}:
 	 * PRO_3M + NB_ALL bought apart (null when unknown); {@code savingVnd}: the difference (0 = not cheaper).
 	 */
-	record ComboBody(String code, String name, int priceVnd, int months, Integer separateVnd, int savingVnd) {
+	record ComboBody(String code, String name, int priceVnd, int months, Integer separateProVnd,
+			Integer separateVnd, int savingVnd) {
 
 		static ComboBody of(PaymentService.ComboOffer offer, String locale) {
 			Plan p = offer.plan();
-			return new ComboBody(p.code(), p.name(locale), p.priceVnd(), p.months(), offer.separateVnd(),
-					offer.savingVnd());
+			return new ComboBody(p.code(), p.name(locale), p.priceVnd(), p.months(), offer.separateProVnd(),
+					offer.separateVnd(), offer.savingVnd());
 		}
 
 	}

@@ -395,11 +395,12 @@ public class PaymentService implements PaymentConfirmation {
 	}
 
 	/**
-	 * The combo Pro 3 months + every notebook ({@link ProCombo}) on sale now. {@code separateVnd}: what
-	 * {@link ProCombo#PRO_PLAN} and {@link Notebook#ALL_PLAN} cost bought apart at their list prices (null when one of
-	 * them is missing); {@code savingVnd}: the difference (0 when the combo is not cheaper).
+	 * The combo Pro 3 months + every notebook ({@link ProCombo}) on sale now. {@code separateVnd}: what this buyer would
+	 * pay today for {@link ProCombo#PRO_PLAN} ({@code separateProVnd} of it, every automatic discount included) and
+	 * {@link Notebook#ALL_PLAN} (owned notebooks deducted) in two orders; both null when one of them is missing.
+	 * {@code savingVnd}: the difference (0 when the combo is not cheaper, as during a Pro deal).
 	 */
-	public record ComboOffer(Plan plan, Integer separateVnd) {
+	public record ComboOffer(Plan plan, Integer separateProVnd, Integer separateVnd) {
 
 		public int savingVnd() {
 			return separateVnd == null ? 0 : ProCombo.saving(plan.priceVnd(), separateVnd);
@@ -411,7 +412,7 @@ public class PaymentService implements PaymentConfirmation {
 	@Cacheable(cacheNames = PLANS_CACHE, key = "'combo'")
 	@Transactional(readOnly = true)
 	public Optional<ComboOffer> publicCombo() {
-		return notebookAccess.launched() ? comboOffer() : Optional.empty();
+		return notebookAccess.launched() ? comboOffer(0L, List.of()) : Optional.empty();
 	}
 
 	/**
@@ -420,23 +421,40 @@ public class PaymentService implements PaymentConfirmation {
 	 */
 	@Transactional(readOnly = true)
 	public Optional<ComboOffer> combo(long userId) {
+		List<String> owned = notebooks.owned(userId);
 		if (!notebookAccess.visibleTo(userId) || entitlements.hasLifetime(userId)
-				|| notebooks.owned(userId).containsAll(Notebook.ids())) {
+				|| owned.containsAll(Notebook.ids())) {
 			return Optional.empty();
 		}
-		return comboOffer();
+		return comboOffer(userId, owned);
 	}
 
-	private Optional<ComboOffer> comboOffer() {
+	/** {@code userId} 0: a guest. */
+	private Optional<ComboOffer> comboOffer(long userId, List<String> owned) {
 		Instant now = clock.instant();
 		List<Plan> all = payments.plans(now);
-		Optional<Integer> pro = all.stream().filter(p -> ProCombo.PRO_PLAN.equals(p.code())).findFirst().map(Plan::priceVnd);
+		Optional<Integer> pro = all.stream()
+			.filter(p -> ProCombo.PRO_PLAN.equals(p.code()))
+			.findFirst()
+			.map(p -> proPriceNow(userId, p, now));
 		Optional<Integer> books = all.stream()
 			.filter(p -> Notebook.ALL_PLAN.equals(p.code()))
 			.findFirst()
-			.map(Plan::priceVnd);
-		Integer separate = pro.isPresent() && books.isPresent() ? pro.get() + books.get() : null;
-		return all.stream().filter(p -> p.isCombo() && p.onSale(now)).findFirst().map(p -> new ComboOffer(p, separate));
+			.map(p -> comboPrice(p, owned));
+		boolean known = pro.isPresent() && books.isPresent();
+		return all.stream()
+			.filter(p -> p.isCombo() && p.onSale(now))
+			.findFirst()
+			.map(p -> new ComboOffer(p, known ? pro.get() : null, known ? pro.get() + books.get() : null));
+	}
+
+	/** What an order of this Pro plan without a typed code would cost now: the amount {@link #createOrder} charges. */
+	private int proPriceNow(long userId, Plan plan, Instant now) {
+		int price = price(plan, payments.promo(), autoVoucher(plan, userId, now), false,
+				expiryOffers.priceFor(userId, plan, now)).finalVnd();
+		return weekUpgrade(userId, plan, now).filter(w -> w.beats(plan.priceVnd(), price))
+			.map(w -> w.priceFor(plan.priceVnd()))
+			.orElse(price);
 	}
 
 	/** A course on sale; {@code listPriceVnd}: its regular price. */
