@@ -29,6 +29,7 @@ const nextConfig: NextConfig = {
   // standalone. Thiếu thì mọi ảnh og lỗi ENOENT (sự cố 02/12/2026): khai báo tường minh đúng các file cần.
   outputFileTracingIncludes: {
     "/card/**": ["./node_modules/@fontsource/inter/files/inter-{latin,latin-ext,vietnamese}-{400,700}-normal.woff"],
+    "/card/nam-2026/**": ["./src/features/year-2026/server/fonts/*.woff"],
   },
   turbopack: {
     root: repoRoot,

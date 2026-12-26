@@ -1,7 +1,7 @@
 "use client";
 
 import { BriefcaseBusiness, Check, Link2, Mail, Share2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { toast } from "sonner";
 import { siFacebook, siX } from "simple-icons";
 import { Button } from "@/components/ui/button";
@@ -35,8 +35,9 @@ const labels: Record<ShareTarget["key"], string> = { facebook: "Facebook", linke
 
 // Nút "Chia sẻ": điện thoại (màn chạm, có navigator.share) mở bảng chia sẻ của máy; còn lại mở menu nhỏ
 // gồm Sao chép liên kết và bốn link chia sẻ. `url` là địa chỉ tuyệt đối (canonical) của trang.
+// `variant`, `size`: mặc định là nút chữ xám nhỏ ở hàng meta; nơi chia sẻ là việc chính (kết quả trò chơi) thì đặt nút đặc, lớn.
 // `compact`: màn hẹp chỉ hiện icon (nhãn vẫn đọc được bằng trình đọc màn hình), để hàng meta không rớt dòng.
-export function ShareButton({ locale, url, title, description, compact, className }: { locale: Locale; url: string; title: string; description?: string; compact?: boolean; className?: string }) {
+export function ShareButton({ locale, url, title, description, compact, variant = "ghost", size = "sm", className }: { locale: Locale; url: string; title: string; description?: string; compact?: boolean; variant?: ComponentProps<typeof Button>["variant"]; size?: ComponentProps<typeof Button>["size"]; className?: string }) {
   const text = strings[locale];
   const [isOpen, setOpen] = useState(false);
   const { isCopied, copy } = useCopy();
@@ -53,7 +54,7 @@ export function ShareButton({ locale, url, title, description, compact, classNam
   return (
     <DropdownMenu open={isOpen} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className={cn("h-9 gap-1.5 px-2.5 text-ui font-semibold text-muted-foreground hover:text-foreground", className)}>
+        <Button variant={variant} size={size} className={cn(variant === "ghost" && "h-9 gap-1.5 px-2.5 text-ui font-semibold text-muted-foreground hover:text-foreground", className)}>
           <Share2 className="size-4" />
           <span className={cn(compact && "max-sm:sr-only")}>{text.share}</span>
         </Button>

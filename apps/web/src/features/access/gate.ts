@@ -17,7 +17,8 @@ export const DATA_PREFIXES = ["/search", "/vocab/data"] as const;
 // /notebook: Sổ tay chưa ra mắt (cùng cổng chủ site, features/notebook/gate.ts).
 // /courses: ra mắt 26/12/2026; chương từ 2 trở đi tự khai noindex ở trang và ở proxy (isIndexableCourse).
 // /incident-labs: Sự cố production, cùng luật với /review-pr (features/incident-labs/gate.ts).
-export const NOINDEX_PREFIXES = ["/unsubscribe", "/vocab/practice", "/leaderboard", "/share", "/s", "/level-test", "/review-pr", "/incident-labs", "/notebooks", ...DATA_PREFIXES] as const;
+// /nam-2026: trò cuối năm (27/12/2026), chỉ đi bằng link chia sẻ, chưa gắn vào menu hay sitemap.
+export const NOINDEX_PREFIXES = ["/nam-2026", "/unsubscribe", "/vocab/practice", "/leaderboard", "/share", "/s", "/level-test", "/review-pr", "/incident-labs", "/notebooks", ...DATA_PREFIXES] as const;
 
 // Máy tìm kiếm được lập chỉ mục trang này không (path đã bỏ /en): sitemap, robots.txt và meta robots cùng đọc từ đây.
 export function isIndexable(path: string) {
