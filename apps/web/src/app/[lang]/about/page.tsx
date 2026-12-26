@@ -99,6 +99,13 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         </p>
       </section>
 
+      <section className="mt-12" aria-labelledby="about-name">
+        <h2 id="about-name" className="text-heading text-foreground">
+          {text.nameTitle}
+        </h2>
+        <p className="mt-2 max-w-[42rem] text-lead text-foreground">{text.nameBody}</p>
+      </section>
+
       <section className="mt-14 border-t border-border pt-8" aria-labelledby="about-contact">
         <h2 id="about-contact" className="text-heading text-foreground">
           {text.contactTitle}
