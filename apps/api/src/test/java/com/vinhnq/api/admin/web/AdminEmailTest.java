@@ -154,22 +154,22 @@ class AdminEmailTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void givenFailedMail_whenReadingTheLog_thenRecipientMaskedErrorCutInListFullInDetail_andPagesFollowNewestFirst()
+	void givenFailedMail_whenReadingTheLog_thenOwnerSeesTheAddressErrorCutInListFullInDetail_andPagesFollowNewestFirst()
 			throws Exception {
 		AppUser owner = existingUser(SystemRole.OWNER);
+		String recipient = "dung" + UUID.randomUUID().toString().substring(0, 6) + "@gmail.com";
 		String error = "SMTP 550: " + "x".repeat(490);
 		long id = jdbc.queryForObject("""
 				insert into mail_outbox (kind, recipient, subject, html_body, text_body, status, attempts, last_error)
 				values ('verify_email', ?, 'Xác nhận email', '<p>secret link</p>', 'secret link', 'FAILED', 8, ?)
-				returning id""", Long.class, "dung" + UUID.randomUUID().toString().substring(0, 6) + "@gmail.com",
-				error);
+				returning id""", Long.class, recipient, error);
 		sent("verify_email", uniqueEmail(), "FAILED", LocalDateTime.now(VN));
 
 		mvc.perform(get("/api/admin/email/log?type=auth&status=failed&size=1&offset=1").with(signedInAs(owner)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.items.length()").value(1))
 			.andExpect(jsonPath("$.items[0].id").value(id))
-			.andExpect(jsonPath("$.items[0].recipient").value("d***@gmail.com"))
+			.andExpect(jsonPath("$.items[0].recipient").value(recipient))
 			.andExpect(jsonPath("$.items[0].error", org.hamcrest.Matchers.hasLength(MailLog.ERROR_PREVIEW)))
 			.andExpect(jsonPath("$.total").value(jdbc.queryForObject(
 					"select count(*) from mail_outbox where kind in ('verify_email', 'reset_password', 'invite') "
@@ -177,6 +177,7 @@ class AdminEmailTest extends IntegrationTestSupport {
 					Long.class)));
 		mvc.perform(get("/api/admin/email/log/" + id).with(signedInAs(owner)))
 			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.recipient").value(recipient))
 			.andExpect(jsonPath("$.error").value(error))
 			.andExpect(jsonPath("$.subject").value("Xác nhận email"))
 			.andExpect(jsonPath("$.html").doesNotExist())
@@ -207,6 +208,16 @@ class AdminEmailTest extends IntegrationTestSupport {
 		jdbc.update("update app_user set role_id = ? where id = ?", roleId, reader.id());
 
 		mvc.perform(get("/api/admin/email").with(signedInAs(reader))).andExpect(status().isOk());
+		// Only the site owner reads full addresses in the log.
+		String recipient = "reader" + UUID.randomUUID().toString().substring(0, 6) + "@gmail.com";
+		sent("verify_email", recipient, "SENT", LocalDateTime.now(VN));
+		long mailId = jdbc.queryForObject("select id from mail_outbox where recipient = ?", Long.class, recipient);
+		mvc.perform(get("/api/admin/email/log?size=1000").with(signedInAs(reader)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.items[?(@.id == " + mailId + ")].recipient").value("r***@gmail.com"));
+		mvc.perform(get("/api/admin/email/log/" + mailId).with(signedInAs(reader)))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.recipient").value("r***@gmail.com"));
 		mvc.perform(get("/api/admin/email/automations/welcome/preview?locale=en").with(signedInAs(reader)))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.html").isNotEmpty());

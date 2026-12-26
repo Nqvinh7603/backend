@@ -150,7 +150,7 @@ public class EmailStatsRepository {
 
 	private static MailLog.Entry entry(ResultSet rs, int n) throws SQLException {
 		Long campaign = rs.getObject("campaign_id", Long.class);
-		return new MailLog.Entry(rs.getLong("id"), rs.getString("kind"), MailLog.mask(rs.getString("recipient")),
+		return new MailLog.Entry(rs.getLong("id"), rs.getString("kind"), rs.getString("recipient"),
 				rs.getString("subject"), rs.getString("status"), rs.getInt("attempts"),
 				instant(rs.getTimestamp("created_at")), instant(rs.getTimestamp("sent_at")),
 				instant(rs.getTimestamp("next_attempt_at")), rs.getString("last_error"),
