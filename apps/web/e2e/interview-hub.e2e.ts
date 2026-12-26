@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { waitUntilRunning } from "./running";
 
 test("Phỏng vấn: trả lời ngay một câu, biết đúng sai, sang câu nhóm khác; ô tìm lọc được ô chủ đề", async ({ page }) => {
   await page.goto("/interview/");
@@ -7,6 +8,7 @@ test("Phỏng vấn: trả lời ngay một câu, biết đúng sai, sang câu n
   await expect(options).toHaveCount(4);
   const question = await card.getByRole("heading").innerText();
   const height = (await card.boundingBox())!.height;
+  await waitUntilRunning(page, ".try-option");
   await options.first().click();
   await expect(card.getByText(/^(Chính xác|Chưa đúng)$/)).toBeVisible();
   // Chọn là khoá: đúng một đáp án đúng, bấm ô khác không đổi gì.

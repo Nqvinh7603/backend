@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { waitUntilRunning } from "./running";
 
 // Dán JD, ra lịch ôn (/jd/): dán, sửa, chép link, lưu. Mọi /api là giả. Không khẳng định số câu cụ thể (kho câu đổi mỗi ngày).
 const WIDTHS = [[390, 844], [1243, 800], [1440, 900], [1920, 1080]] as const;
@@ -50,7 +51,7 @@ async function open(page: Page, baseURL: string, path: string, { isMember = fals
 const box = (page: Page) => page.getByLabel(/Dán tin tuyển dụng vào đây|Có JD của bạn/);
 async function paste(page: Page, text: string) {
   // Sự kiện dán giả chỉ có tác dụng khi trang đã chạy (dán thật trước lúc đó: e2e/early-typing.e2e.ts).
-  await page.waitForFunction(() => Object.keys(document.getElementById("jd-text") ?? {}).some((key) => key.startsWith("__react")));
+  await waitUntilRunning(page, "#jd-text");
   await box(page).evaluate((element, value) => {
     const data = new DataTransfer();
     data.setData("text/plain", value);
@@ -87,6 +88,7 @@ for (const [width, height] of WIDTHS) {
     await expect(section.getByRole("listitem").filter({ hasText: "SQL, database" })).toContainText("Oracle");
     await expect(section.getByRole("listitem").last()).toContainText(/\d+ trên \d+ tin/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await waitUntilRunning(page, ".jd-open-cta");
     await section.getByRole("button", { name: /^Ra lịch ôn theo/ }).click();
     await expect(page).toHaveURL(/k=java_sql-oracle_/);
     await expect(page.locator(".jd-total")).toContainText("câu nên ôn trong 7 ngày");
@@ -126,7 +128,8 @@ test("Given a guest with a plan, Then saving goes through sign-up and comes back
 test("Given the sign-up link brings a new member back, Then the plan is saved once without another click", async ({ page, baseURL }) => {
   const on = new Date(Date.now() + 7 * 3_600_000 + 4 * 86_400_000).toISOString().slice(0, 10);
   const sent = await open(page, baseURL!, `/jd/?k=java.sql&p=docker&l=middle&on=${on}&save=1`, { isMember: true });
-  await expect(page).toHaveURL(/\/me\/plan\/?$/);
+  // Máy dev biên dịch /me/plan/ ở lần mở đầu, có khi quá 5 giây.
+  await expect(page).toHaveURL(/\/me\/plan\/?$/, { timeout: 20_000 });
   const saves = sent.filter((item) => item.path === "/me/plan" && item.method === "PUT");
   expect(saves).toHaveLength(1);
   const body = JSON.parse(saves[0].body);
