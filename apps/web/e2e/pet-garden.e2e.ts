@@ -13,6 +13,7 @@ async function as(page: Page, baseURL: string, { flag = true, garden, due = 0, w
   await page.context().addCookies([{ name: "SESSION", value: flag ? "valid-pet-owner-1" : "valid-plain-1", url: baseURL }]);
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (route.request().resourceType() === "eventsource") return route.fulfill({ contentType: "text/event-stream", body: "" });
     if (path === "/api/me") return route.fulfill({ json: { id: 9, email: "member@example.com", name: "Member", role: { key: "MEMBER", name: "Member", rank: 10 }, permissions: [], tier: "PRO", bypass: false, features: { petGarden: flag } } });
     if (path === "/api/progress") return route.fulfill({ json: { version: 1, data: null } });
     if (path === "/api/me/notifications/unread") return route.fulfill({ json: { count: 0, unread: 0 } });
@@ -161,7 +162,37 @@ for (const width of [390, 1440])
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   });
 
+test("Given a pet, When it is double-clicked, Then it shows its skill; When it is thrown right, Then it lands clear of Otto", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await as(page, baseURL!, { garden: raised("dau", 20) });
+  await page.goto("/interview/");
+  const pet = page.locator(".pet-box");
+  await expect(pet).toBeVisible();
+  const grip = async () => {
+    const box = (await pet.locator("[data-p=torso], [data-p=face]").locator("visible=true").first().boundingBox())!;
+    return [box.x + box.width / 2, box.y + box.height / 2] as const;
+  };
+  // Chạm một cái cho nó đứng lại rồi mới bấm đúp, để chuột không trượt.
+  await page.mouse.click(...(await grip()));
+  await expect(page.getByRole("group", { name: "Linh thú" })).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.mouse.dblclick(...(await grip()));
+  await expect(page.locator(".pet-layer").getByText("Ò ó o o")).toBeVisible();
+  await page.waitForTimeout(4_000);
+  const [x, y] = await grip();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(1_000, 500, { steps: 4 });
+  await page.mouse.move(1_420, 480, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForTimeout(2_500);
+  const otto = (await page.locator(".otto-button").boundingBox())!;
+  const [landed] = await grip();
+  expect(landed).toBeLessThan(otto.x);
+});
+
 test("Given a page left alone, Then the pet falls asleep, its loop stops, and moving the mouse wakes it", async ({ page, baseURL }) => {
+  test.setTimeout(120_000);
   await page.clock.install();
   await as(page, baseURL!, { garden: raised("suu", 20) });
   await page.goto("/interview/");

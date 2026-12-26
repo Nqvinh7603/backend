@@ -178,8 +178,13 @@ export class PetEngine implements Actor {
   }
 
   perform() {
-    if (this.stage === "egg" || !INTERRUPTIBLE.includes(this.state)) return;
     this.lastTouch = performance.now();
+    this.showOff();
+  }
+
+  // Con vật tự trổ tài thì không tính là có người chạm vào, nếu không nó chẳng bao giờ ngủ.
+  private showOff() {
+    if (this.stage === "egg" || !INTERRUPTIBLE.includes(this.state)) return;
     if (this.isStill) return this.talk(this.lines.hello);
     this.goal = null;
     this.vx = 0;
@@ -382,7 +387,7 @@ export class PetEngine implements Actor {
     const roll = Math.random();
     if (this.isHungry && roll < 0.1) return this.say(this.lines.hungry);
     if (roll > 0.96 && skyOf(new Date().getHours()) === "night") return this.say(this.lines.night);
-    if (Math.random() < SKILL_CHANCE[this.stage]) return this.perform();
+    if (Math.random() < SKILL_CHANCE[this.stage]) return this.showOff();
     if (this.mouse.at > now - 4000 && roll < 0.3) {
       const near = others.filter((ground) => ground.y > this.mouse.y && this.mouse.x > ground.left && this.mouse.x < ground.right).sort((a, b) => a.y - b.y)[0];
       if (near) return this.go({ ...near, x: this.mouse.x, isRunning: true });
