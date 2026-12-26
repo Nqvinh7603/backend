@@ -30,6 +30,7 @@ import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTest
 import { createLaunchCheck } from "@/features/level-test/server/launch";
 import { createEntitlementChecker } from "@/features/notebook/server/entitlements";
 import { courseAccess, isCoursePath, isIndexableCourse, isKnownCoursePath } from "@/features/course/gate";
+import { gardenAccess, isGardenPath } from "@/features/pet/gate";
 import { hasNotebook, isNotebookExportPath, isNotebookPath, notebookAccess, notebookBookTarget, notebookExportAccess } from "@/features/notebook/gate";
 import { needsLaunch } from "@/features/access/feature-gate";
 import { createLaunchedFeatures, launchOf } from "@/features/access/server/launched-features";
@@ -250,6 +251,14 @@ async function route(request: NextRequest): Promise<Response> {
     if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
     if (access === "not_found") return errorPage(404, locale, MEMBER_HEADERS);
     courseAsGuest = access === "open" && courseSession?.state !== "valid";
+  }
+  // Vườn linh thú (features/pet/gate.ts): chưa ra mắt thì 404 cho ai không có cờ petGarden. Khách khi đã ra mắt: cổng đăng nhập của /me.
+  if (isGardenPath(normalized)) {
+    if (hasFileSuffix(pathname)) return new NextResponse(null, { status: 404, headers: MEMBER_HEADERS });
+    const gardenSession = await gateSession();
+    const access = gardenAccess(gardenSession, await launchFor(gardenSession, "petGarden"));
+    if (access === "unavailable") return errorPage(503, locale, { "Retry-After": "5" });
+    if (access === "not_found") return errorPage(404, locale, MEMBER_HEADERS);
   }
   // Sự cố production (features/incident-labs/gate.ts): cùng luật với Review PR, cờ incidentLabs riêng.
   const isIncidentLabs = isIncidentLabsPath(normalized);

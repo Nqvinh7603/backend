@@ -18,6 +18,7 @@ import { ImpersonationBar } from "./impersonation";
 import { ViewAsBar } from "./view-as";
 import { BrandBadge } from "@/features/brand/logo";
 import { CompanionWidget } from "@/features/companion/companion-widget";
+import { PetCompanion } from "@/features/pet/pet-companion";
 import { QuestionTotalProvider } from "@/features/pro/site-counts";
 import { PresenceHeartbeat } from "@/features/presence/presence-heartbeat";
 import { NotificationBell } from "@/features/notifications/notification-bell";
@@ -167,6 +168,7 @@ function Shell({ locale, labels, searchUrls, owner, banner, children }: Props) {
       <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
       {/* Otto + nút báo lỗi góc phải dưới, và hộp "Góp ý & báo lỗi" (features/companion). */}
       <CompanionWidget locale={locale} pathname={pathname} />
+      <PetCompanion locale={locale} pathname={pathname} />
     </div>
   );
 }

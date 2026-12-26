@@ -1,4 +1,5 @@
-import { dayKey, DAY_MS, nextSchedule } from "./leitner";
+import { foodLeft } from "@/features/pet/garden";
+import { dayKey, DAY_MS, isDue, nextSchedule } from "./leitner";
 import { hasLegacyQuestions, migrateLegacyQuestions, type LegacyQuestionMap } from "./migrate";
 import { emptyDay, emptyStore, isStore, STORAGE_KEY, type DayLog, type Plan, type Store } from "./schema";
 
@@ -118,9 +119,33 @@ function dayOf(draft: Store, now: number): DayLog {
 export function gradeCard(cardId: string, remembered: boolean, now = Date.now()) {
   updateProgress((draft) => {
     const cards = (draft.cards ??= {});
+    const wasDue = isDue(cards[cardId], now);
     cards[cardId] = nextSchedule(cards[cardId], remembered, now);
     dayOf(draft, now).cards += 1;
+    // Vườn linh thú: nhớ một câu đúng hạn thì hái được một phần ăn. Chỉ khi đã mở vườn; lịch ôn không đổi.
+    if (draft.garden && wasDue && remembered) draft.garden.got[dayKey(now)] = (draft.garden.got[dayKey(now)] ?? 0) + 1;
   });
+}
+
+// Vườn linh thú: lần đầu mở trang thì tạo vườn trống; chọn con để nuôi; cho ăn một phần (hết đồ ăn thì thôi).
+export function openGarden() {
+  if (!getProgress().garden) updateProgress((draft) => void (draft.garden ??= { got: {}, fed: {} }));
+}
+
+export function pickPet(id: string, now = Date.now()) {
+  updateProgress((draft) => {
+    (draft.garden ??= { got: {}, fed: {} }).pick = { id, at: now };
+  });
+}
+
+export function feedPet(id: string, now = Date.now()): boolean {
+  if (foodLeft(getProgress().garden) <= 0) return false;
+  updateProgress((draft) => {
+    const garden = (draft.garden ??= { got: {}, fed: {} });
+    const key = `${dayKey(now)}:${id}`;
+    garden.fed[key] = (garden.fed[key] ?? 0) + 1;
+  });
+  return true;
 }
 
 // Đưa nhiều câu vào Ôn lại một lượt (Hồ sơ dự án: các câu "Chưa"): cùng lịch với trả lời "quên" (hộp 1, quay lại sau

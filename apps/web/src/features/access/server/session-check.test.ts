@@ -86,9 +86,9 @@ describe("session tier", () => {
   });
 
   it("given the owner with unreleased features, then only flags that are exactly true are carried", async () => {
-    const owner = createSessionChecker({ origin: "http://api", fetch: json({ tier: "PRO", bypass: true, reviewPr: true, incidentLabs: true }) });
-    expect(await owner.info("abc")).toEqual({ state: "valid", tier: "PRO", bypass: true, reviewPr: true, incidentLabs: true });
-    const member = createSessionChecker({ origin: "http://api", fetch: json({ tier: "MEMBER", bypass: false, reviewPr: false, incidentLabs: "true" }) });
+    const owner = createSessionChecker({ origin: "http://api", fetch: json({ tier: "PRO", bypass: true, reviewPr: true, incidentLabs: true, petGarden: true }) });
+    expect(await owner.info("abc")).toEqual({ state: "valid", tier: "PRO", bypass: true, reviewPr: true, incidentLabs: true, petGarden: true });
+    const member = createSessionChecker({ origin: "http://api", fetch: json({ tier: "MEMBER", bypass: false, reviewPr: false, incidentLabs: "true", petGarden: false }) });
     expect(await member.info("abc")).toEqual({ state: "valid", tier: "MEMBER", bypass: false });
   });
 
