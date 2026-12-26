@@ -1,9 +1,11 @@
 // "Dán JD, ra lịch ôn" (/jd/): ánh xạ kỹ năng → câu phỏng vấn, dựng từ frontmatter (thư mục chủ đề + tags) của
 // src/content/interview/<vi|en> theo quy tắc `questions` trong src/features/jd/skills.ts. Ghi một JSON tĩnh:
 //   src/features/jd/questions.generated.json
-//     q:     { "<chủ đề>/<slug>": [tên vi, tên en, cấp j|m|s, truy cập f|p] }  chỉ câu có trong ít nhất một kỹ năng
+//     q:     { "<chủ đề>/<slug>": [tên vi, tên en, cấp j|m|s, truy cập f|p, "x" nếu là câu mở rộng] }  chỉ câu có trong ít nhất một kỹ năng
 //     skill: { "<mã kỹ năng>": ["<chủ đề>/<slug>", …] }                       dễ trước khó, rồi theo thứ tự tác giả
 //     product: { "<tag sản phẩm>": ["<chủ đề>/<slug>", …] }                    câu riêng của sản phẩm (tag ở `faces`), cùng thứ tự
+// Câu mở rộng chỉ vào kỹ năng khi JD ghi đúng công nghệ đó: kỹ năng chọn câu bằng tag (Kubernetes, AWS…), sản phẩm gọi đích danh
+// (Oracle), hoặc chủ đề không có câu hay hỏi nào (AI, Automation test). Kỹ năng rộng (Java, SQL, Redis…) chỉ có câu hay hỏi.
 // Chỉ tên câu, không đáp án. Bỏ câu chỉ mở với Pro Max (access: max): trang nói "Pro mở hết lịch này" nên lịch không được có câu Pro
 // không mở được. Sửa nội dung hay quy tắc thì chạy lại:
 //   node scripts/build-jd-questions.mjs          ghi file
@@ -27,17 +29,19 @@ export function buildJdQuestions() {
     const topics = new Set(questions.topics ?? []);
     const tags = new Set(questions.tags ?? []);
     const without = new Set(questions.without ?? []);
-    skill[id] = [...vi.entries()]
+    const productTags = faces.flatMap((face) => face.tag ?? []);
+    const matching = [...vi.entries()]
       .filter(([, q]) => !q.isMaxOnly && (topics.has(q.topic) || q.tags.some((tag) => tags.has(tag))) && !q.tags.some((tag) => without.has(tag)))
-      .sort(([ka, a], [kb, b]) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.order - b.order || (ka < kb ? -1 : ka > kb ? 1 : 0))
-      .map(([key]) => key);
+      .sort(([ka, a], [kb, b]) => LEVEL_RANK[a.level] - LEVEL_RANK[b.level] || a.order - b.order || (ka < kb ? -1 : ka > kb ? 1 : 0));
+    const isNamedTech = !questions.topics || matching.every(([, q]) => q.isExtended);
+    skill[id] = matching.filter(([, q]) => isNamedTech || !q.isExtended || q.tags.some((tag) => productTags.includes(tag))).map(([key]) => key);
     for (const key of skill[id]) used.add(key);
     for (const { tag } of faces) if (tag) product[tag] = skill[id].filter((key) => vi.get(key).tags.includes(tag));
   }
   const q = {};
   for (const key of [...used].sort()) {
     const item = vi.get(key);
-    q[key] = [item.title, en.get(key)?.title ?? item.title, item.level, item.access];
+    q[key] = [item.title, en.get(key)?.title ?? item.title, item.level, item.access, ...(item.isExtended ? ["x"] : [])];
   }
   return { q, skill, product };
 }

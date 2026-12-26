@@ -82,8 +82,10 @@ describe("buildSchedule", () => {
   });
 
   it("asks a senior harder questions than a junior", () => {
-    const hard = (level: "junior" | "senior") => plan(wanted, 7, level).questions.filter((question) => question.level === "s").length;
-    expect(hard("senior")).toBeGreaterThan(hard("junior") + 5);
+    // Phần hay hỏi ít câu Senior, nên so cả hai đầu: nhiều câu Senior hơn và ít câu Junior hơn hẳn.
+    const count = (level: "junior" | "senior", of: "j" | "s") => plan(wanted, 7, level).questions.filter((question) => question.level === of).length;
+    expect(count("senior", "s")).toBeGreaterThan(count("junior", "s"));
+    expect(count("junior", "j")).toBeGreaterThan(count("senior", "j") + 5);
     expect(plan(must("java", "spring-boot"), 3, "junior").questions.filter((question) => question.skill !== SOFT_SKILLS && question.level === "s")).toEqual([]);
   });
 
@@ -115,6 +117,32 @@ describe("buildSchedule", () => {
 
     it("Given an ad that names another database, Then no Oracle question comes up, however long the plan", () => {
       expect(sqlOf("Yêu cầu:\n- PostgreSQL, MySQL", 30).filter(isOracle)).toEqual([]);
+    });
+  });
+
+  describe("extended questions", () => {
+    const isExtended = (question: { key: string }) => map.q[question.key][4] === "x";
+
+    it("Given a JD of broad skills, Then only common questions, however long the plan", () => {
+      const broad = must("java", "oop", "concurrency", "jvm", "rest", "spring-boot", "jpa", "security", "testing", "sql", "data-modeling", "redis", "messaging", "microservices", "system-design");
+      const { questions } = plan(broad, 30);
+      expect(questions.length).toBeGreaterThan(100);
+      expect(questions.filter(isExtended)).toEqual([]);
+    });
+
+    it.each(["kubernetes", "cloud", "terraform", "mybatis", "elasticsearch", "ai", "automation-testing"])("Given a JD that names %s, Then its extended questions come in, and only its own", (id) => {
+      const extended = plan(must("java", id), 14).questions.filter(isExtended);
+      expect(extended.length).toBeGreaterThan(0);
+      expect(new Set(extended.map((question) => question.skill))).toEqual(new Set([id]));
+    });
+
+    it("asks the common questions of a named technology before its extended ones of the same level", () => {
+      const { questions } = plan(must("docker"), 1);
+      const own = questions.filter((question) => question.skill === "docker");
+      for (const { level } of own.filter(isExtended)) {
+        const common = map.skill.docker.filter((key) => map.q[key][2] === level && map.q[key][4] !== "x");
+        expect(own.map((question) => question.key)).toEqual(expect.arrayContaining(common));
+      }
     });
   });
 

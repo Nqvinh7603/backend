@@ -13,7 +13,8 @@ import { ProLockPanel } from "@/features/pro/lock-panel";
 import { TrialNote } from "@/features/pro/trial-note";
 import { api } from "@/features/api/client";
 import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
-import { matchesArea, type QuestionCard, type QuestionLevel, type TopicOption } from "./deck";
+import type { QuestionCard, QuestionLevel } from "./deck";
+import { practiceCards, type PracticeArea } from "./practice-deck";
 import { SyncLine } from "./review-screen";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,7 @@ function pickQuestions(candidates: QuestionCard[], scored: Record<string, { scor
 
 // `stages`: một mục lọc cho mỗi chặng của Lộ trình (id "stage:<chặng>"); chỉ chặng ghi trong ?stage=<chặng> (thẻ
 // "Phỏng vấn thử chặng này") hiện trong ô lọc và được chọn sẵn. Không có ?stage= thì ô lọc như cũ (Mọi chủ đề + bảy nhóm).
-export function InterviewScreen({ locale, questions, topicTitles, areas: groupAreas, stages = [] }: { locale: Locale; questions: QuestionCard[]; topicTitles: Record<string, string>; areas: TopicOption[]; stages?: TopicOption[] }) {
+export function InterviewScreen({ locale, questions, topicTitles, areas: groupAreas, stages = [] }: { locale: Locale; questions: QuestionCard[]; topicTitles: Record<string, string>; areas: PracticeArea[]; stages?: PracticeArea[] }) {
   const text = interviewStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
@@ -55,7 +56,7 @@ export function InterviewScreen({ locale, questions, topicTitles, areas: groupAr
   const isPro = isProUser(user);
   const [mockAccess, setMockAccess] = useState<"idle" | "checking" | "trial" | "locked">("idle");
 
-  const candidates = useMemo(() => questions.filter((item) => (setup.level === "all" || item.level === setup.level) && matchesArea(areas, setup.area, item.topic)), [questions, setup.level, setup.area, areas]);
+  const candidates = useMemo(() => practiceCards(questions, areas, setup.area, setup.level), [questions, setup.level, setup.area, areas]);
 
   const begin = useCallback(() => {
     setSession({ questions: pickQuestions(candidates, store.interview, Number(setup.length)), index: 0, scores: {}, isRevealed: false, isDone: false });
@@ -94,7 +95,7 @@ export function InterviewScreen({ locale, questions, topicTitles, areas: groupAr
           <FilterSelect label={text.length} value={setup.length} className={select} options={LENGTHS.map((value) => ({ value, label: text.questions(Number(value)) }))} onChange={(length) => setSetup({ ...setup, length: length as Setup["length"] })} />
           <FilterSelect label={text.level} value={setup.level} className={select} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setSetup({ ...setup, level: level as Setup["level"] })} />
           <span>{text.sentence.about}</span>
-          <FilterSelect label={text.area} value={setup.area} className={select} options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label }))]} onChange={(area) => setSetup({ ...setup, area })} />
+          <FilterSelect label={text.area} value={setup.area} className={select} options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label, isExtended: area.extended }))]} onChange={(area) => setSetup({ ...setup, area })} />
         </div>
         <div className="mt-3 text-item text-foreground sm:text-subhead">
           <label className="inline-flex cursor-pointer items-center gap-3">

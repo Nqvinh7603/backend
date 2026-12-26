@@ -12,8 +12,9 @@ import { LevelMeter } from "@/features/posts/components/level-meter";
 import { ProtectedAnswer } from "@/features/pro/protected-answer";
 import type { Locale } from "@/lib/i18n";
 import { FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
-import { matchesArea, type QuestionCard, type QuestionLevel, type TopicOption } from "./deck";
+import { matchesArea, type QuestionCard, type QuestionLevel } from "./deck";
 import { LearnButton } from "./learn-button";
+import { carryIndex, oldPracticeKey, practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
 import { interviewStrings } from "./strings";
 
 // Lướt nhanh (01/12/2026, chủ dự án: "lướt qua hết các câu hỏi cho dễ hiểu"): mỗi màn một câu với thẻ chốt hiện sẵn
@@ -27,9 +28,9 @@ const STORAGE_KEY = "skim-position";
 function readPosition(key: string) {
   try {
     const value = Number(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")[key]);
-    return Number.isInteger(value) && value >= 0 ? value : 0;
+    return Number.isInteger(value) && value >= 0 ? value : undefined;
   } catch {
-    return 0;
+    return undefined;
   }
 }
 
@@ -42,22 +43,29 @@ function writePosition(key: string, index: number) {
   }
 }
 
-export function SkimScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: TopicOption[] }) {
+export function SkimScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: PracticeArea[] }) {
   const text = interviewStrings(locale);
   const t = text.skim;
   const { user } = useCurrentUser();
   const canReadPro = isProUser(user);
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
-  const filterKey = `${filters.area}:${filters.level}`;
-  const inFilter = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic)), [questions, filters, topics]);
+  const filterKey = practiceKey(filters.area, filters.level);
+  const inFilter = useMemo(() => practiceCards(questions, topics, filters.area, filters.level), [questions, filters, topics]);
   // Câu chỉ có ở Pro Max: chỉ lướt khi đọc được câu Max (Max, quản trị, người mua Pro trước 22/12/2026 đang có Pro); với Pro thường thì bỏ khỏi bộ thẻ.
   const canReadMax = Boolean(user && (user.bypass || user.max || user.maxQuestions));
-  const deck = useMemo(() => inFilter.filter((item) => item.access === "free" || (canReadPro && (!item.max || canReadMax))), [inFilter, canReadPro, canReadMax]);
+  const canOpen = useCallback((item: QuestionCard) => item.access === "free" || (canReadPro && (!item.max || canReadMax)), [canReadPro, canReadMax]);
+  const deck = useMemo(() => inFilter.filter(canOpen), [inFilter, canOpen]);
   const hiddenPro = canReadPro ? 0 : inFilter.length - deck.length;
   const [position, setPosition] = useState<{ key: string; index: number } | null>(null);
   // Vị trí đã lướt của bộ lọc này: chỉ đọc sau khi hydrate, để HTML server và trình duyệt khớp nhau.
   const isHydrated = useHydrated();
-  const saved = position?.key === filterKey ? position.index : isHydrated ? readPosition(filterKey) : 0;
+  const stored = useMemo(() => {
+    if (!isHydrated) return 0;
+    const old = readPosition(oldPracticeKey(filters.area, filters.level)) ?? 0;
+    const oldDeck = () => questions.filter((item) => canOpen(item) && (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic));
+    return readPosition(filterKey) ?? (old > 0 ? carryIndex(oldDeck(), deck, old) : 0);
+  }, [isHydrated, filterKey, filters, questions, topics, canOpen, deck]);
+  const saved = position?.key === filterKey ? position.index : stored;
   const index = Math.min(saved, deck.length);
   const card = deck[index];
   const isDone = deck.length > 0 && index >= deck.length;
@@ -118,7 +126,7 @@ export function SkimScreen({ locale, questions, topics }: { locale: Locale; ques
   return (
     <div ref={topRef} className="mt-8 min-h-[calc(100dvh-14rem)] scroll-mt-24">
       <div className="flex flex-col gap-3 sm:flex-row">
-        <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
+        <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label, isExtended: topic.extended }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
       </div>
       {hiddenPro > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}

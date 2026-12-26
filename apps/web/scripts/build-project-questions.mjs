@@ -30,6 +30,9 @@ export function readLocale(locale) {
   for (const topic of fs.readdirSync(root).sort()) {
     const dir = path.join(root, topic);
     if (!fs.statSync(dir).isDirectory()) continue;
+    // Tầng câu, cùng luật với server/catalog.ts: bộ mở rộng trong _index.md, từng câu đi ngược bộ bằng `tier: core | extended`.
+    const sets = matter(fs.readFileSync(path.join(dir, "_index.md"), "utf8")).data.subtopics ?? [];
+    const extendedSets = new Set(sets.filter((set) => set.tier === "extended").map((set) => set.id));
     for (const file of fs.readdirSync(dir).sort()) {
       if (!/^[^_].*\.md$/.test(file)) continue;
       const { data } = matter(fs.readFileSync(path.join(dir, file), "utf8"));
@@ -41,6 +44,7 @@ export function readLocale(locale) {
         level: LEVELS[data.level],
         access: data.access === "free" ? "f" : "p",
         isMaxOnly: data.access === "max",
+        isExtended: data.tier === "extended" || (data.tier !== "core" && extendedSets.has(data.subtopic)),
         order: Number(data.order ?? 999),
         tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
       });

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Fragment, useEffect, useState } from "react";
+import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { AnswerHtml } from "./answer-html";
@@ -96,7 +96,9 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   );
 }
 
-export function FilterSelect({ label, prefix, value, options, onChange, className }: { label: string; prefix?: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; className?: string }) {
+export function FilterSelect({ label, prefix, value, options, onChange, className }: { label: string; prefix?: string; value: string; options: { value: string; label: string; isExtended?: boolean }[]; onChange: (value: string) => void; className?: string }) {
+  // Các chủ đề mở rộng đứng cuối danh sách, sau một đường kẻ.
+  const firstExtended = options.find((option) => option.isExtended);
   return (
     <Select value={value} onValueChange={onChange}>
       <SelectTrigger aria-label={label} className={cn("w-full sm:w-56", className)}>
@@ -105,9 +107,10 @@ export function FilterSelect({ label, prefix, value, options, onChange, classNam
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
+          <Fragment key={option.value}>
+            {option === firstExtended && <SelectSeparator />}
+            <SelectItem value={option.value}>{option.label}</SelectItem>
+          </Fragment>
         ))}
       </SelectContent>
     </Select>

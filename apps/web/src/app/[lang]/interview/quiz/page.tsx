@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { InterviewHeader } from "@/features/interview/interview-header";
+import { practiceAreas } from "@/features/interview/practice-deck";
 import { getGroupSummaries, getQuestionDeck } from "@/features/interview/server/catalog";
 import { QuizScreen } from "@/features/interview/quiz-screen";
 import { interviewStrings } from "@/features/interview/strings";
@@ -20,7 +21,7 @@ export default async function InterviewQuizPage({ params }: PageProps<"/[lang]/i
   return (
     <PageBody className="max-w-[52rem]">
       <InterviewHeader locale={lang} active="quiz" lead={interviewStrings(lang).quiz.lead} />
-      <QuizScreen locale={lang} questions={questions} topics={groups.map((group) => ({ id: group.id, label: group.title, topics: group.topics.map((topic) => topic.id) }))} />
+      <QuizScreen locale={lang} questions={questions} topics={practiceAreas(groups, interviewStrings(lang).hub.extended)} />
     </PageBody>
   );
 }

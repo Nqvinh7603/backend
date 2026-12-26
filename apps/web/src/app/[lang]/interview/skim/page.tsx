@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { InterviewHeader } from "@/features/interview/interview-header";
+import { practiceAreas } from "@/features/interview/practice-deck";
 import { getGroupSummaries, getQuestionDeck } from "@/features/interview/server/catalog";
 import { SkimScreen } from "@/features/interview/skim-screen";
 import { interviewStrings } from "@/features/interview/strings";
@@ -20,7 +21,7 @@ export default async function InterviewSkimPage({ params }: PageProps<"/[lang]/i
   return (
     <PageBody className="max-w-[64rem]">
       <InterviewHeader locale={lang} active="skim" lead={interviewStrings(lang).skim.lead} />
-      <SkimScreen locale={lang} questions={questions} topics={groups.map((group) => ({ id: group.id, label: group.title, topics: group.topics.map((topic) => topic.id) }))} />
+      <SkimScreen locale={lang} questions={questions} topics={practiceAreas(groups, interviewStrings(lang).hub.extended)} />
     </PageBody>
   );
 }
