@@ -33,8 +33,8 @@ class MenuApiTest extends IntegrationTestSupport {
 	@AfterEach
 	void resetMenu() {
 		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case when key in ('plan', 'mentor', 'course') then 'NEW' end, "
-				+ "audience = case key when 'plan' then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
-				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' when 'course' then 'course' end");
+				+ "audience = case when key in ('plan', 'garden') then 'MEMBER' else 'EVERYONE' end, required_permission = null, "
+				+ "required_flag = case key when 'level-test' then 'level_test' when 'notebook' then 'notebook' when 'course' then 'course' when 'garden' then 'pet_garden' end");
 		for (int i = 0; i < MAIN.size(); i++) {
 			jdbc.update("update menu_item set sort_order = ? where key = ?", (i + 1) * 10, MAIN.get(i));
 		}
@@ -87,6 +87,22 @@ class MenuApiTest extends IntegrationTestSupport {
 			.containsExactly("/courses/");
 		mvc.perform(get("/api/menu").with(signedInAs(existingUser())))
 			.andExpect(jsonPath("$.items[*].key", not(hasItem("course"))));
+	}
+
+	@Test
+	void givenThePetGardenIsOwnerOnly_whenReadingTheMenu_thenOnlyTheOwnerSeesItRightAfterThePrepPlan() throws Exception {
+		String owner = mvc.perform(get("/api/menu").with(signedInAs(existingUser(SystemRole.OWNER))))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+		assertThat(JsonPath.<List<String>>read(owner, "$.items[?(@.group == 'mine')].key")).containsSequence("plan",
+				"garden", "saved");
+		assertThat(JsonPath.<List<String>>read(owner, "$.items[?(@.key == 'garden')].flag")).containsExactly("petGarden");
+		for (SystemRole role : List.of(SystemRole.ADMIN, SystemRole.MEMBER)) {
+			mvc.perform(get("/api/menu").with(signedInAs(existingUser(role))))
+				.andExpect(jsonPath("$.items[*].key", not(hasItem("garden"))));
+		}
+		mvc.perform(get("/api/menu")).andExpect(jsonPath("$.items[*].key", not(hasItem("garden"))));
 	}
 
 	@Test

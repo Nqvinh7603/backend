@@ -3,17 +3,20 @@ import type { TrialStatus } from "@/features/pro/types";
 import type { Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 
-// Dòng trạng thái ở đầu menu tài khoản: một nhãn hạng (Quản trị / Pro / Thành viên) và một câu ngắn có ích ngay
+// Dòng trạng thái ở đầu menu tài khoản: một nhãn hạng (Quản trị / Pro Max / Pro / Thành viên) và một câu ngắn có ích ngay
 // (Pro tới ngày nào, còn mấy ngày; thành viên còn mấy lượt thử Pro hôm nay). Thuần, không gọi mạng: dễ test.
 export type AccountStatus =
   | { kind: "staff" }
+  // Ngày hết của API là Max cộng Pro nối sau, không phải ngày hết Max: không ghi ngày ở đây, trang Gói của tôi có đủ.
+  | { kind: "max" }
   | { kind: "pro"; expiresAt: string | null; daysLeft: number | null }
   | { kind: "member"; trial: { remaining: number; limit: number } | null };
 
 const DAY_MS = 86_400_000;
 
-export function accountStatus(user: Pick<CurrentUser, "tier" | "bypass" | "proExpiresAt">, trial: TrialStatus | null | undefined, now = Date.now()): AccountStatus {
+export function accountStatus(user: Pick<CurrentUser, "tier" | "bypass" | "max" | "proExpiresAt">, trial: TrialStatus | null | undefined, now = Date.now()): AccountStatus {
   if (user.bypass) return { kind: "staff" };
+  if (user.max) return { kind: "max" };
   if (user.tier === "PRO") {
     const expiresAt = user.proExpiresAt ?? null;
     const end = expiresAt ? Date.parse(expiresAt) : Number.NaN;
@@ -60,6 +63,7 @@ export function accountStatusLine(status: AccountStatus, locale: Locale) {
 export function accountStatusText(status: AccountStatus, locale: Locale): { label: string; detail: string | null } {
   const t = STRINGS[locale];
   if (status.kind === "staff") return { label: t.staff, detail: null };
+  if (status.kind === "max") return { label: "Pro Max", detail: null };
   if (status.kind === "pro") {
     if (!status.expiresAt || status.daysLeft === null) return { label: t.pro, detail: t.forever };
     return { label: t.pro, detail: `${t.until(formatDate(status.expiresAt, locale))}, ${t.daysLeft(status.daysLeft)}` };

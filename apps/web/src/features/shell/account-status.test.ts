@@ -19,6 +19,10 @@ describe("account menu status line", () => {
     expect(text(accountStatus({ tier: "PRO", proExpiresAt: "2026-12-05T02:00:00Z" }, null, NOW)).detail).toMatch(/hết hạn hôm nay$/);
   });
 
+  it("Given a Pro Max member, Then 'Pro Max' and no date (the API date also counts the Pro that follows)", () => {
+    expect(text(accountStatus({ tier: "PRO", max: true, proExpiresAt: "2027-01-03T17:30:00Z" }, null, NOW))).toEqual({ label: "Pro Max", detail: null });
+  });
+
   it("Given lifetime Pro (no end date), Then the menu reads 'Pro, trọn đời'", () => {
     const status = accountStatus({ tier: "PRO", proExpiresAt: null }, null, NOW);
     expect(text(status)).toEqual({ label: "Pro", detail: "trọn đời" });
@@ -43,6 +47,6 @@ describe("account menu status line", () => {
   });
 
   it("Given staff (bypass), Then 'Quản trị' even when the tier is PRO", () => {
-    expect(text(accountStatus({ tier: "PRO", bypass: true, proExpiresAt: "2027-01-03T17:30:00Z" }, null, NOW))).toEqual({ label: "Quản trị", detail: null });
+    expect(text(accountStatus({ tier: "PRO", bypass: true, max: true, proExpiresAt: "2027-01-03T17:30:00Z" }, null, NOW))).toEqual({ label: "Quản trị", detail: null });
   });
 });

@@ -213,7 +213,7 @@ Mọi ô tìm, bộ lọc, tab, phân trang, form, nút đi qua `docs/polish-che
 
 ## Xem với vai trò (quản trị)
 
-01/12/2026, chủ dự án: "xem web với vai trò thành viên thường / Pro", "an toàn và chuyên nghiệp nhất". Menu tài khoản của quản trị (phiên có bypass) có mục **Xem với vai trò: Khách · Thành viên · Pro**; khi bật, trên cùng trang có dải vàng "Đang xem với vai trò …" (đổi vai trò, Thoát), không dính để không đè thanh dính của từng trang.
+01/12/2026, chủ dự án: "xem web với vai trò thành viên thường / Pro", "an toàn và chuyên nghiệp nhất". Menu tài khoản của quản trị (phiên có bypass) có hàng **Xem với vai trò: Khách, Thành viên, Pro, Pro Max** (một hàng bốn nút, 26/12/2026); khi bật, trên cùng trang có dải vàng "Đang xem với vai trò …" (đổi vai trò, Thoát), không dính để không đè thanh dính của từng trang.
 - Cơ chế: cookie `sr_view_as` (8 giờ). `features/access/view-as.ts` → `applyViewAs` chỉ **hạ** quyền một phiên quản trị thật (bypass): phiên khác giữ nguyên dù cookie ghi gì, nên tự đặt cookie không mở được gì. Proxy áp cho mọi quyết định cổng (trang cần đăng nhập, câu pro, Phỏng vấn thử, SQL); khi đang giả vai trò thì không xem trước mục ẩn. Vai trò Pro thấy vùng bảo vệ nhưng **không ghi lượt xem / hạn mức**.
 - Giao diện (`CurrentUserProvider`): `user` là người dùng đã áp vai trò (bỏ hết quyền quản trị, khách thì null), `realUser` là tài khoản thật; đổi vai trò thì tải lại trang.
 - Kiểm: `view-as.test.ts`, `check-gate.mjs` mục 12 (thành viên tự đặt cookie vẫn bị khoá; quản trị + member/guest/pro đúng trang; không ghi lượt xem).
