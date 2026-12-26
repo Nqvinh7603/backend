@@ -18,7 +18,13 @@ import com.vinhnq.api.pro.domain.EntitlementSource;
 import com.vinhnq.api.pro.domain.PlanTier;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,13 +104,29 @@ class CourseApiTest extends IntegrationTestSupport {
 			.content("{\"plan\":\"" + plan + "\"}"));
 	}
 
+	private static long transferId() {
+		return Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L);
+	}
+
 	private ResultActions pay(String code, int amount) throws Exception {
-		String body = "{\"id\":" + Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L)
-				+ ",\"gateway\":\"MBBank\",\"transferType\":\"in\",\"transferAmount\":" + amount
+		return pay(transferId(), code, amount);
+	}
+
+	private ResultActions pay(long transferId, String code, int amount) throws Exception {
+		String body = "{\"id\":" + transferId + ",\"gateway\":\"MBBank\",\"transferType\":\"in\",\"transferAmount\":" + amount
 				+ ",\"code\":null,\"content\":\"MBVCB.1 " + code + " FT\",\"referenceCode\":\"FT" + code + "\"}";
 		return mvc.perform(post("/api/payments/sepay").header("Authorization", "Apikey test-sepay-key")
 			.contentType(MediaType.APPLICATION_JSON)
 			.content(body));
+	}
+
+	private int owned(AppUser user) {
+		return jdbc.queryForObject("select count(*) from course_entitlement where user_id = ?", Integer.class, user.id());
+	}
+
+	private String holdReason(long transferId) {
+		return jdbc.queryForObject("select reason from bank_transfer where provider_ref = ?", String.class,
+				"sepay:" + transferId);
 	}
 
 	private static String json(ResultActions result, String path) throws Exception {
@@ -327,6 +349,129 @@ class CourseApiTest extends IntegrationTestSupport {
 			.with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"bankRef\":\"FT26" + first + "\"}")).andExpect(status().isConflict());
+	}
+
+	@Test
+	void givenTooLittleOrTooMuchMoney_thenCourseStaysClosed_untilTheAdminMatchesTheTransfer() throws Exception {
+		AppUser member = existingUser();
+		String code = json(order(member, PLAN), "$.code");
+		long under = transferId();
+		long over = transferId();
+
+		pay(under, code, 98000).andExpect(jsonPath("$.result").value("UNMATCHED"));
+		pay(over, code, 149000).andExpect(jsonPath("$.result").value("UNMATCHED"));
+
+		assertThat(holdReason(under)).isEqualTo("AMOUNT");
+		assertThat(holdReason(over)).isEqualTo("AMOUNT");
+		expectPaidChapterClosed(member);
+
+		long queued = jdbc.queryForObject("select id from bank_transfer where provider_ref = ?", Long.class,
+				"sepay:" + over);
+		mvc.perform(post("/api/admin/pro/transfers/" + queued + "/match")
+			.with(signedInAs(existingUser(SystemRole.ADMIN)))
+			.with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"orderCode\":\"" + code + "\"}")).andExpect(status().isOk());
+		expectPaidChapterOpen(member);
+	}
+
+	@Test
+	void givenPaidCourse_whenTheBankRepeatsItOrTheMemberPaysAgain_thenOneCourse_andTheExtraMoneyIsKept()
+			throws Exception {
+		AppUser member = existingUser();
+		String code = json(order(member, PLAN), "$.code");
+		long first = transferId();
+		long second = transferId();
+
+		pay(first, code, 99000).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		pay(first, code, 99000).andExpect(jsonPath("$.result").value("DUPLICATE"));
+		pay(second, code, 99000).andExpect(jsonPath("$.result").value("DUPLICATE"));
+
+		assertThat(owned(member)).isEqualTo(1);
+		assertThat(holdReason(second)).isEqualTo("ALREADY_PAID");
+		assertThat(jdbc.queryForObject("select count(*) from bank_transfer where provider_ref = ?", Integer.class,
+				"sepay:" + first))
+			.isZero();
+	}
+
+	@Test
+	void givenOneTransferDeliveredTwiceAtOnce_thenOneCourse_andNothingKept() throws Exception {
+		AppUser member = existingUser();
+		String code = json(order(member, PLAN), "$.code");
+		long transfer = transferId();
+
+		List<String> results;
+		try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+			Callable<String> delivery = () -> json(pay(transfer, code, 99000), "$.result");
+			Future<String> one = pool.submit(delivery);
+			Future<String> two = pool.submit(delivery);
+			results = List.of(one.get(30, TimeUnit.SECONDS), two.get(30, TimeUnit.SECONDS));
+		}
+
+		assertThat(results).containsExactlyInAnyOrder("CONFIRMED", "DUPLICATE");
+		assertThat(owned(member)).isEqualTo(1);
+		assertThat(jdbc.queryForObject("select count(*) from bank_transfer where provider_ref = ?", Integer.class,
+				"sepay:" + transfer))
+			.isZero();
+	}
+
+	@Test
+	void givenExpiredOrder_whenPaidWithin14Days_thenOpen_andLaterItWaitsForTheAdmin() throws Exception {
+		AppUser late = existingUser();
+		String lateCode = json(order(late, PLAN), "$.code");
+		jdbc.update("update payment_order set status = 'EXPIRED', expires_at = now() - interval '13 days' where code = ?",
+				lateCode);
+		pay(lateCode, 99000).andExpect(jsonPath("$.result").value("CONFIRMED"));
+		expectPaidChapterOpen(late);
+
+		AppUser tooLate = existingUser();
+		String oldCode = json(order(tooLate, PLAN), "$.code");
+		jdbc.update("update payment_order set status = 'EXPIRED', expires_at = now() - interval '15 days' where code = ?",
+				oldCode);
+		pay(oldCode, 99000).andExpect(jsonPath("$.result").value("UNMATCHED"));
+		expectPaidChapterClosed(tooLate);
+	}
+
+	@Test
+	void givenSwitchToAPlan_whenTheOldCourseQrIsPaid_thenTheCourseOpens_andNoProTime() throws Exception {
+		AppUser member = existingUser();
+		String course = json(order(member, PLAN), "$.code");
+		order(member, "PRO_3M").andExpect(status().isCreated());
+
+		pay(course, 99000).andExpect(jsonPath("$.result").value("CONFIRMED"));
+
+		expectPaidChapterOpen(member);
+		mvc.perform(get("/api/me").with(signedInAs(member))).andExpect(jsonPath("$.tier").value("MEMBER"));
+	}
+
+	@Test
+	void givenProMember_whenBuysTheCourse_thenProEndsTheSameDay_andTheWeekPlanTakesNothingOff() throws Exception {
+		AppUser pro = existingUser();
+		buy(pro, "PRO_7D");
+		String ends = "select max(expires_at)::text from entitlement where user_id = ?";
+		String before = jdbc.queryForObject(ends, String.class, pro.id());
+
+		ResultActions created = order(pro, PLAN).andExpect(status().isCreated())
+			.andExpect(jsonPath("$.amountVnd").value(99000));
+		pay(json(created, "$.code"), 99000).andExpect(jsonPath("$.result").value("CONFIRMED"));
+
+		assertThat(jdbc.queryForObject(ends, String.class, pro.id())).isEqualTo(before);
+		expectPaidChapterOpen(pro);
+	}
+
+	@Test
+	void givenAProDiscountCode_whenOrdersTheCourse_thenFullPriceOrRefused_neverDiscounted() throws Exception {
+		AppUser member = existingUser();
+		// Filled in by checkout itself: ignored. Typed by the member and unknown: refused.
+		orderWithCode(member, "NOEL69K").andExpect(status().isCreated()).andExpect(jsonPath("$.amountVnd").value(99000));
+		orderWithCode(existingUser(), "KHONGCO1").andExpect(status().is4xxClientError());
+	}
+
+	private ResultActions orderWithCode(AppUser user, String voucher) throws Exception {
+		return mvc.perform(post("/api/pro/orders").with(signedInAs(user))
+			.with(xsrf())
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{\"plan\":\"" + PLAN + "\",\"voucher\":\"" + voucher + "\"}"));
 	}
 
 	@Test
