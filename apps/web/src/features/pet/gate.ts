@@ -3,7 +3,7 @@ import type { EffectiveSession } from "@/features/access/view-as";
 import { isHiddenRoute } from "@/features/companion/companion";
 
 // Cổng của Vườn linh thú: cờ petGarden (bảng feature_flag, /admin/access). Chưa ra mắt thì ai không có cờ nhận 404 như trang
-// không tồn tại; trang không có trong menu, ô tìm kiếm hay sitemap.
+// không tồn tại, và không thấy mục nào trong menu; trang không có trong ô tìm kiếm hay sitemap.
 export const GARDEN_PATH = "/me/garden/";
 
 // path đã qua normalizeGatePath.

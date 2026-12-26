@@ -1,8 +1,8 @@
 "use client";
 
-import { Check, Crown, Eye, Gem, User, UserX, X, type LucideIcon } from "lucide-react";
+import { Eye, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { VIEW_AS_ROLES, type ViewAs } from "@/features/access/view-as";
 import { setViewAs, useCurrentUser } from "@/features/auth/current-user";
 import type { Locale } from "@/lib/i18n";
@@ -27,8 +27,7 @@ const STRINGS = {
   },
 } satisfies Record<Locale, unknown>;
 
-// Mỗi vai trò một biểu tượng (Pro là vương miện như mục "Gói Pro của tôi", Pro Max là viên ngọc); vai trò đang bật có dấu tích.
-const ROLE_ICONS: Record<ViewAs, LucideIcon> = { guest: UserX, member: User, pro: Crown, max: Gem };
+// Bốn vai trò nằm trên một hàng (26/12/2026: bốn dòng riêng chiếm gần nửa menu và lẫn với các mục mở trang).
 
 export function ViewAsMenuItems({ locale }: { locale: Locale }) {
   const { realUser, viewAs } = useCurrentUser();
@@ -38,17 +37,22 @@ export function ViewAsMenuItems({ locale }: { locale: Locale }) {
     <>
       <DropdownMenuSeparator />
       <DropdownMenuLabel className="px-2.5 text-xs font-normal text-muted-foreground">{t.menu}</DropdownMenuLabel>
-      {VIEW_AS_ROLES.map((role) => {
-        const Icon = ROLE_ICONS[role];
-        const isActive = viewAs === role;
-        return (
-          <DropdownMenuItem key={role} onSelect={() => setViewAs(role)} aria-checked={isActive} role="menuitemradio" className="min-h-10 gap-2.5 px-2.5 py-2">
-            <Icon className={cn(isActive ? "text-primary" : "text-muted-foreground")} />
-            <span className="min-w-0 flex-1">{t.roles[role]}</span>
-            {isActive && <Check className="text-primary" aria-hidden="true" />}
-          </DropdownMenuItem>
-        );
-      })}
+      <DropdownMenuGroup aria-label={t.menu} className="mx-1.5 mb-1.5 flex gap-0.5 rounded-lg bg-muted p-0.5">
+        {VIEW_AS_ROLES.map((role) => {
+          const isActive = viewAs === role;
+          return (
+            <DropdownMenuItem
+              key={role}
+              onSelect={() => setViewAs(role)}
+              aria-checked={isActive}
+              role="menuitemradio"
+              className={cn("min-h-9 flex-auto justify-center px-2 text-label whitespace-nowrap sm:min-h-8", isActive ? "bg-background font-semibold text-foreground" : "text-muted-foreground focus:bg-background")}
+            >
+              {t.roles[role]}
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuGroup>
     </>
   );
 }

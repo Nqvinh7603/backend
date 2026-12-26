@@ -21,6 +21,7 @@ import {
   MessagesSquare,
   Network,
   NotebookPen,
+  PawPrint,
   ReceiptText,
   Settings,
   SquareKanban,
@@ -68,7 +69,7 @@ export type NavItem = {
   // Ai thấy mục này (từ GET /api/menu). API đã lọc cho tài khoản thật; web chỉ dùng để thu hẹp khi "xem với vai trò".
   audience?: Audience;
 };
-export type FeatureKey = "reviewPr" | "levelTest" | "incidentLabs" | "notebook" | "course" | "proMax";
+export type FeatureKey = "reviewPr" | "levelTest" | "incidentLabs" | "notebook" | "course" | "proMax" | "petGarden";
 export type MenuBadge = "NEW" | "BETA";
 
 export const BADGE_LABELS: Record<Locale, Record<MenuBadge, string>> = { vi: { NEW: "Mới", BETA: "Beta" }, en: { NEW: "New", BETA: "Beta" } };
@@ -141,6 +142,8 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], exact: true, requiresAuth: true },
         // Lộ trình ôn cấp tốc (11/12/2026): lịch ôn theo ngày tới buổi phỏng vấn, mảng yếu của bài Kiểm tra trình độ trước.
         { key: "plan", label: menu.plan, href: href("/me/plan/"), icon: CalendarCheck, match: ["/me/plan"], requiresAuth: true },
+        // Vườn linh thú (features/pet): cạnh lịch ôn vì cây trong vườn là các câu đang ôn. Chưa ra mắt thì chỉ hiện với người có cờ.
+        { key: "garden", label: menu.garden, href: href("/me/garden/"), icon: PawPrint, match: ["/me/garden"], requiresAuth: true, feature: "petGarden" },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
         { key: "boards", label: menu.boards, href: href("/me/boards/"), icon: SquareKanban, match: ["/me/boards"], requiresAuth: true },
         { key: "projects", label: menu.projects, href: href("/me/projects/"), icon: FolderGit2, match: ["/me/projects", "/projects"], requiresAuth: true },
@@ -181,9 +184,10 @@ export const MENU_ICONS: Record<string, LucideIcon> = {
   crown: Crown,
   "users-round": UsersRound,
   wallet: Wallet,
+  "paw-print": PawPrint,
 };
 
-const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "course", "proMax"] satisfies FeatureKey[];
+const FEATURE_KEYS: readonly string[] = ["reviewPr", "levelTest", "incidentLabs", "notebook", "course", "proMax", "petGarden"] satisfies FeatureKey[];
 
 // Sidebar dựng từ API: thứ tự, nhãn, ẩn hiện và nhãn nhỏ lấy từ bảng; cách một mục sáng lên (tiền tố đường dẫn, exact,
 // thanh dưới điện thoại, cần đăng nhập) vẫn lấy từ menu tĩnh theo khoá. Nhóm Quản trị luôn từ code (quyền), để không mục

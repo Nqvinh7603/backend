@@ -107,10 +107,22 @@ describe("main group: six entries to study (22/12/2026), then Mentor 1:1", () =>
 
 describe("mine group", () => {
   it("Given a member, Then only their own things, each behind sign-in", () => {
-    expect(itemsOf("mine").map((item) => item.key)).toEqual(["progress", "plan", "saved", "boards", "projects"]);
+    expect(itemsOf("mine").map((item) => item.key)).toEqual(["progress", "plan", "garden", "saved", "boards", "projects"]);
     expect(itemsOf("mine").every((item) => item.requiresAuth)).toBe(true);
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "mine")!;
     expect(en.items.find((item) => item.key === "boards")).toMatchObject({ label: "My boards", href: "/en/me/boards/" });
+  });
+
+  it("Given the pet garden is not open yet, Then only a session with its flag sees the entry, and never while viewing as another role", () => {
+    const garden = itemsOf("mine").find((item) => item.key === "garden")!;
+    expect(canSee(garden, [], {})).toBe(false);
+    expect(canSee(garden, [], { petGarden: true })).toBe(true);
+    const row: MenuApiItem = { key: "garden", group: "mine", labelVi: "Vườn linh thú", labelEn: "Pet garden", path: "/me/garden/", icon: "paw-print", audience: "MEMBER", flag: "petGarden" };
+    const fromApi = groupsFromMenu("vi", getStrings("vi").web.menu, [row]).find((group) => group.key === "mine")!.items[0];
+    expect(fromApi).toMatchObject({ href: "/me/garden/", icon: garden.icon, feature: "petGarden" });
+    expect(canSee(fromApi, [], undefined)).toBe(true);
+    expect(canSee(fromApi, [], undefined, viewerOf({ permissions: [], tier: "PRO" }, true))).toBe(false);
+    expect(activeKey(groups, "/me/garden/")).toBe("garden");
   });
 
   it("Given a board or dossier page, Then its own item lights up, not Progress or Practice", () => {

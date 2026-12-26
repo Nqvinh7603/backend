@@ -1,6 +1,6 @@
 "use client";
 
-import { Code2, Crown, Gift, LogOut, Sun, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
+import { Code2, Crown, Gift, LogOut, PawPrint, TrendingUp, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
@@ -10,8 +10,11 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { signOut, useCurrentUser, type CurrentUser } from "@/features/auth/current-user";
 import { withNextHref } from "@/features/auth/post-auth";
+import { plotOf } from "@/features/pet/garden";
+import { GARDEN_PATH } from "@/features/pet/gate";
 import { useProStatus } from "@/features/pro/use-pro-status";
 import { getProgress, getServerProgress, streak, subscribeProgress } from "@/features/progress/store";
+import { useNow, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { accountStatus, accountStatusText, type AccountStatus } from "./account-status";
@@ -23,10 +26,11 @@ export type UserMenuLabels = { signIn: string; signUp: string; signUpShort: stri
 const STRINGS = {
   vi: {
     account: "Tài khoản",
-    today: "Việc hôm nay",
     progress: "Tiến độ",
+    garden: "Vườn linh thú",
+    ripe: (count: number) => `${count} cây chín`,
     leaderboard: "Bảng xếp hạng",
-    pro: "Gói Pro của tôi",
+    pro: "Gói của tôi",
     upgrade: "Nâng cấp",
     invite: "Mời bạn bè",
     inviteBonus: "+7 ngày Pro",
@@ -35,10 +39,11 @@ const STRINGS = {
   },
   en: {
     account: "Account",
-    today: "Today",
     progress: "Progress",
+    garden: "Pet garden",
+    ripe: (count: number) => `${count} ripe`,
     leaderboard: "Leaderboard",
-    pro: "My Pro plan",
+    pro: "My plan",
     upgrade: "Upgrade",
     invite: "Invite friends",
     inviteBonus: "+7 days Pro",
@@ -47,13 +52,14 @@ const STRINGS = {
   },
 } satisfies Record<Locale, unknown>;
 
-// Mục cao ít nhất 40px (chạm được trên điện thoại), chữ dài thì xuống dòng chứ không tràn.
-const ITEM = "min-h-10 gap-2.5 px-2.5 py-2";
+// Mục cao 40px trên điện thoại (chạm được), 36px từ sm như sidebar; chữ dài thì xuống dòng chứ không tràn.
+const ITEM = "min-h-10 gap-2.5 px-2.5 py-1.5 sm:min-h-9";
 
 // Chưa đăng nhập: nút chính "Đăng ký miễn phí" (điện thoại: "Đăng ký", luôn có chữ) và link chữ "Đăng nhập" (từ sm).
 // Đang hỏi /api/me: người lần trước là khách (hay mới vào) thấy ngay hai nút đó, đã có sẵn trong HTML; người lần trước là thành viên
 // thấy ô xám cỡ avatar. CSS chọn theo html[data-banner-audience] đặt trước khi vẽ (globals.css), nên đầu trang không xô khi /api/me về.
-// Đã đăng nhập: avatar và menu tài khoản.
+// Đã đăng nhập: avatar và menu tài khoản, chỉ giữ thứ thuộc về người đó: việc học, gói và quà mời, vai trò xem thử (quản trị), đăng xuất.
+// Trang chủ ("Việc hôm nay") bấm logo là tới, thông báo ở chuông bên cạnh: không lặp lại ở đây.
 export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuLabels }) {
   const { user, isLoading } = useCurrentUser();
   // Khách bấm Đăng ký / Đăng nhập ở một trang cụ thể (bài SQL từ Threads…): xong việc quay lại đúng trang đó.
@@ -94,19 +100,21 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
         <AccountHeader user={user} status={status} locale={locale} />
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <MenuLink href={localePath(locale, "/")} icon={Sun}>
-            {t.today}
-          </MenuLink>
           <MenuLink href={localePath(locale, "/me/")} icon={TrendingUp} trailing={<StreakMeta locale={locale} />}>
             {t.progress}
           </MenuLink>
+          {user.features?.petGarden && (
+            <MenuLink href={localePath(locale, GARDEN_PATH)} icon={PawPrint} trailing={<RipeMeta locale={locale} />}>
+              {t.garden}
+            </MenuLink>
+          )}
           <MenuLink href={localePath(locale, "/leaderboard/")} icon={Trophy}>
             {t.leaderboard}
           </MenuLink>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
-          <MenuLink href={localePath(locale, "/me/pro/")} icon={Crown} trailing={<ProTrailing status={status} label={t.upgrade} />}>
+          <MenuLink href={localePath(locale, "/me/pro/")} icon={Crown} trailing={status.kind === "member" && <span className="text-xs font-semibold text-primary!">{t.upgrade}</span>}>
             {t.pro}
           </MenuLink>
           <MenuLink href={localePath(locale, "/me/invite/")} icon={Gift} trailing={<span className="text-xs text-muted-foreground">{t.inviteBonus}</span>}>
@@ -118,8 +126,8 @@ export function UserMenu({ locale, labels }: { locale: Locale; labels: UserMenuL
         </DropdownMenuGroup>
         <ViewAsMenuItems locale={locale} />
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" className={ITEM} onSelect={() => void signOut()}>
-          <LogOut />
+        <DropdownMenuItem className={ITEM} onSelect={() => void signOut()}>
+          <LogOut className="text-muted-foreground" />
           {labels.signOut}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -174,11 +182,12 @@ function MenuLink({ href, icon: Icon, trailing, children }: { href: string; icon
   );
 }
 
-// Pro: chữ "Pro" xám. Thành viên: chữ "Nâng cấp" màu nhấn, là lối vào mua gói. Quản trị: không gì. Chữ thường, không viên thuốc.
-function ProTrailing({ status, label }: { status: AccountStatus; label: string }) {
-  if (status.kind === "pro") return <span className="text-xs text-muted-foreground">Pro</span>;
-  if (status.kind === "member") return <span className="text-xs font-semibold text-primary!">{label}</span>;
-  return null;
+// Số cây chín đang chờ hái, đúng số trên trang vườn. Không có cây chín thì không hiện.
+function RipeMeta({ locale }: { locale: Locale }) {
+  const { cards } = useProgress();
+  const { ripe } = plotOf(cards, useNow(), 0);
+  if (ripe < 1) return null;
+  return <span className="text-xs text-muted-foreground tabular-nums">{STRINGS[locale].ripe(ripe)}</span>;
 }
 
 // Chuỗi ngày học đọc thẳng từ kho tiến độ trên máy (không gọi mạng, không bật đồng bộ). 0 ngày thì không hiện.
