@@ -109,8 +109,9 @@ export const courseAsPlan = (course: CourseOffer): ProPlan => ({ code: course.co
 export type SiteProof = { members?: number | null; gradedThisWeek?: number | null; passedThisWeek?: number | null; paidMembers?: number | null };
 
 // Combo Pro + sổ tay (API ProCombo): một giá cho mọi người, không áp mã giảm giá / ưu đãi. separateVnd: PRO_3M + NB_ALL mua
-// lẻ (null = không biết); savingVnd: phần tiết kiệm (0 = không rẻ hơn).
-export type ProCombo = { code: string; name: string; priceVnd: number; months: number; separateVnd?: number | null; savingVnd: number };
+// rời theo giá đang bán cho mình (null = không biết), trong đó separateProVnd là phần Pro (thiếu = API cũ, tính theo giá thường);
+// savingVnd: phần tiết kiệm (0 = không rẻ hơn). Hiển thị thì qua comboDeal (combo.ts).
+export type ProCombo = { code: string; name: string; priceVnd: number; months: number; separateProVnd?: number | null; separateVnd?: number | null; savingVnd: number };
 
 // "Tiết kiệm 29k": số tiền làm tròn xuống nghìn, viết gọn kiểu Việt Nam (cả hai ngôn ngữ, như giá).
 export const formatThousands = (amount: number) => `${Math.floor(amount / 1000)}k`;

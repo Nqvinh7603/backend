@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
@@ -35,8 +36,12 @@ class ComboPurchaseTest extends ProSupport {
 	@Autowired
 	CacheManager caches;
 
+	/** The auto-applied codes (NOEL69K…) are off unless a test turns one on: their dates run on the real clock. */
+	private List<String> codesOff;
+
 	@BeforeEach
 	void onSale() {
+		codesOff = jdbc.queryForList("update pro_voucher set active = false where active returning code", String.class);
 		jdbc.update("update pro_promo set active = false");
 		jdbc.update("update pro_plan set available_from = null where code = ?", ProCombo.CODE);
 		caches.getCache(PaymentService.PLANS_CACHE).clear();
@@ -44,6 +49,7 @@ class ComboPurchaseTest extends ProSupport {
 
 	@AfterEach
 	void back() {
+		jdbc.update("update pro_voucher set active = true where code = any(?)", (Object) codesOff.toArray(String[]::new));
 		jdbc.update("update pro_promo set active = true");
 		jdbc.update("update pro_plan set available_from = timestamptz '2026-12-12 17:00:00+00' where code = ?",
 				ProCombo.CODE);
@@ -223,6 +229,51 @@ class ComboPurchaseTest extends ProSupport {
 			.andExpect(jsonPath("$.combo.plan").value(Notebook.ALL_PLAN))
 			.andExpect(jsonPath("$.proCombo.code").value(ProCombo.CODE))
 			.andExpect(jsonPath("$.proCombo.name").value("Pro 3 months + all notebooks"));
+	}
+
+	/**
+	 * Given a code checkout applies by itself makes PRO_3M cheap, buying apart is counted at that price for guests and
+	 * members alike: no saving is claimed, and a PRO_3M order really costs that much. The combo price stays.
+	 */
+	@Test
+	void givenAutoAppliedDeal_thenSeparateUsesThePriceBuyersPay() throws Exception {
+		Map<String, Object> dates = jdbc
+			.queryForMap("select starts_at, ends_at from pro_voucher where code = 'NOEL69K'");
+		jdbc.update("""
+				update pro_voucher set active = true, amount_off_vnd = 50000, starts_at = now() - interval '1 day', ends_at = now() + interval '1 day'
+				where code = 'NOEL69K'""");
+		caches.getCache(PaymentService.PLANS_CACHE).clear();
+		try {
+			int pro = planPrice("PRO_3M") - 50000;
+			int separate = pro + planPrice(Notebook.ALL_PLAN);
+			AppUser member = existingUser();
+
+			for (ResultActions response : List.of(mvc.perform(get("/api/pro/plans")), getAs(member, "/api/pro/status"))) {
+				response.andExpect(jsonPath("$.combo.priceVnd").value(179000))
+					.andExpect(jsonPath("$.combo.separateProVnd").value(pro))
+					.andExpect(jsonPath("$.combo.separateVnd").value(separate))
+					.andExpect(jsonPath("$.combo.savingVnd").value(Math.max(0, separate - 179000)));
+			}
+			getAs(member, "/api/notebooks/catalog").andExpect(jsonPath("$.proCombo.separateVnd").value(separate));
+			postJson(member, "/api/pro/orders", "{\"plan\":\"PRO_3M\"}").andExpect(jsonPath("$.amountVnd").value(pro));
+		}
+		finally {
+			jdbc.update("update pro_voucher set active = false, starts_at = ?, ends_at = ? where code = 'NOEL69K'",
+					dates.get("starts_at"), dates.get("ends_at"));
+		}
+	}
+
+	/** Given a notebook already owned, the other six bought apart cost less, and the saving says so. */
+	@Test
+	void givenOwnedNotebook_thenSeparateDeductsIt() throws Exception {
+		AppUser member = existingUser();
+		postJson(admin(), "/api/admin/notebooks/grants",
+				"{\"email\":" + json(member.email()) + ",\"notebook\":\"spring\"}")
+			.andExpect(status().isCreated());
+		int separate = planPrice("PRO_3M") + planPrice(Notebook.ALL_PLAN) - planPrice(Notebook.planFor("spring").orElseThrow());
+
+		getAs(member, "/api/pro/status").andExpect(jsonPath("$.combo.separateVnd").value(separate))
+			.andExpect(jsonPath("$.combo.savingVnd").value(Math.max(0, separate - 179000)));
 	}
 
 	/** Given the combo's first day of sale (13/12/2026) is still ahead, it is neither shown nor orderable. */
