@@ -314,7 +314,10 @@ class CodeRunTest extends IntegrationTestSupport {
 			.getContentAsString();
 		for (Exercise any : catalog.all()) {
 			for (TestCase hidden : any.hidden()) {
-				assertThat(body).doesNotContain(json.writeValueAsString(hidden.input()).replaceAll("^\"|\"$", ""));
+				// Every string contains the empty one: a test with no input has nothing to leak.
+				if (!hidden.input().isEmpty()) {
+					assertThat(body).doesNotContain(json.writeValueAsString(hidden.input()).replaceAll("^\"|\"$", ""));
+				}
 				assertThat(body).doesNotContain(json.writeValueAsString(hidden.expected()).replaceAll("^\"|\"$", ""));
 			}
 		}
