@@ -1,0 +1,16 @@
+3
+put a 1
+put b 2
+put c 3
+get b
+get b
+put d 4
+put a 5
+get c
+get b
+put e 6
+get d
+get a
+get b
+get e
+size
