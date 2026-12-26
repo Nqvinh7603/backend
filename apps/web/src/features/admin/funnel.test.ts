@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationLines, communityLine, exitReasonLines, funnelLines, jdLines, lastDays, levelTestLines, mentorLines, nightShiftLines, quickTestLines, rate, type FunnelReport } from "./funnel";
+import { activationLines, communityLine, exitReasonLines, funnelLines, jdLines, lastDays, levelTestLines, nightShiftLines, quickTestLines, rate, type FunnelReport } from "./funnel";
 
 describe("funnel", () => {
   it("Given exit-survey answers, Then one line per reason in a fixed order, zero when nobody chose it", () => {
@@ -152,15 +152,6 @@ describe("level test lines", () => {
       ["jd_shared", 10, 20, 10],
     ]);
     expect(lines[0].details).toEqual([{ detail: "senior", last30: 9 }]);
-  });
-
-  it("Given the mentor page, Then requests are rated against page views", () => {
-    const step = (event: string, last7: number, last30: number) => ({ event, detail: null, last7, last30 });
-    const lines = mentorLines({ steps: [step("mentor_sent", 3, 4), step("mentor_viewed", 60, 80)], details: [], daily: [] }, "2026-12-30");
-    expect(lines.map((line) => [line.event, line.last7, line.rate7, line.rate30])).toEqual([
-      ["mentor_viewed", 60, null, null],
-      ["mentor_sent", 3, 5, 5],
-    ]);
   });
 
   it("Given guest night shifts, Then started, finished and shared in order, apart from the quick test", () => {

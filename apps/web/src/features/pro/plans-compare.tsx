@@ -167,8 +167,6 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         policyLink: "Xem chính sách gói & nâng cấp",
         request: "Đang tìm việc, chưa tiện trả phí?",
         requestAction: "Xin dùng thử Pro 1 ngày",
-        mentor: "Muốn có người kèm riêng?",
-        mentorAction: "Xem Mentor 1:1",
         yes: "Có",
         no: "Không",
         band: {
@@ -269,8 +267,6 @@ function strings(locale: Locale, free: number, pro: number, max: number) {
         policyLink: "See the plan & upgrade policy",
         request: "Job hunting and can't pay right now?",
         requestAction: "Ask for a 1-day Pro trial",
-        mentor: "Want someone to work with you one on one?",
-        mentorAction: "See Mentor 1:1",
         yes: "Yes",
         no: "No",
         band: {
@@ -819,12 +815,6 @@ export function PlansCompare({ locale, title, lead, free, pro, max = 0, initialP
           {t.request}{" "}
           <Link href={`${localePath(locale, CHECKOUT)}#pro-request`} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
             {t.requestAction}
-          </Link>
-        </p>
-        <p className="mt-2 text-ui text-muted-foreground">
-          {t.mentor}{" "}
-          <Link href={localePath(locale, "/mentor/")} prefetch={false} className="font-semibold text-primary underline-offset-4 hover:underline">
-            {t.mentorAction}
           </Link>
         </p>
         <p className="mt-2 text-ui text-muted-foreground">

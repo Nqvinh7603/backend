@@ -80,7 +80,6 @@ export function SiteFooter({ locale, owner, menu, pathname }: { locale: Locale; 
           </p>
           <ul aria-labelledby="footer-about" className="mt-2 space-y-1">
             {link(localePath(locale, "/about/"), menu.about)}
-            {link(localePath(locale, "/mentor/"), menu.mentor)}
             {link(localePath(locale, "/resources/"), menu.resources)}
             {link(localePath(locale, "/contribute/"), text.contribute)}
             <li>

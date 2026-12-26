@@ -84,6 +84,11 @@ const nextConfig: NextConfig = {
       { source: "/sql-practice/", destination: "/project/?track=sql#practice", permanent: false },
       { source: "/en/sql-practice", destination: "/en/project/?track=sql#practice", permanent: false },
       { source: "/en/sql-practice/", destination: "/en/project/?track=sql#practice", permanent: false },
+      // Trang Mentor 1:1 đã gỡ (26/12/2026, chủ dự án: chưa cần). Link cũ đã chia sẻ về trang gói; 307 để sau này mở lại được.
+      ...["", "/en"].flatMap((prefix) => [
+        { source: `${prefix}/mentor`, destination: `${prefix}/pro/`, permanent: false },
+        { source: `${prefix}/mentor/`, destination: `${prefix}/pro/`, permanent: false },
+      ]),
       // Bài đã gộp: ba bài generics thành một (generics-trong-java).
       ...["generics-type-erasure", "generics-wildcard-va-pecs"].flatMap((slug) => [
         { source: `/posts/${slug}`, destination: "/posts/generics-trong-java/", permanent: true },

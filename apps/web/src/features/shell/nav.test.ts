@@ -51,10 +51,10 @@ describe("admin group of the main sidebar", () => {
   });
 });
 
-const MAIN = ["roadmap", "interview", "posts", "exercises", "level-test", "pro", "mentor"];
+const MAIN = ["roadmap", "interview", "posts", "exercises", "level-test", "pro"];
 const itemsOf = (key: "main" | "mine") => groups.find((group) => group.key === key)!.items;
 
-describe("main group: six entries to study (22/12/2026), then Mentor 1:1", () => {
+describe("main group: six entries to study (22/12/2026)", () => {
   it("Given a guest or a member, Then the same entries in this order, with labels and links in both languages", () => {
     expect(itemsOf("main").map((item) => [item.key, item.label, item.href])).toEqual([
       ["roadmap", "Lộ trình", "/roadmap/"],
@@ -63,7 +63,6 @@ describe("main group: six entries to study (22/12/2026), then Mentor 1:1", () =>
       ["exercises", "Luyện tập", "/practice/"],
       ["level-test", "Kiểm tra trình độ", "/level-test/"],
       ["pro", "Gói Pro", "/pro/"],
-      ["mentor", "Mentor 1:1", "/mentor/"],
     ]);
     expect(itemsOf("main").some((item) => item.requiresAuth)).toBe(false);
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
@@ -95,7 +94,6 @@ describe("main group: six entries to study (22/12/2026), then Mentor 1:1", () =>
     ["/level-test/r/abc234xyz9kq/", "level-test"],
     ["/pro/", "pro"],
     ["/me/pro/", "pro"],
-    ["/mentor/", "mentor"],
   ])("Given %s, which has no entry of its own, Then %s lights up", (path, key) => {
     expect(activeKey(groups, path)).toBe(key);
   });
