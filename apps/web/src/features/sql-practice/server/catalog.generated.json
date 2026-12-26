@@ -2992,6 +2992,1460 @@
      }
     }
    ]
+  },
+  {
+   "slug": "order-status-pivot",
+   "order": 21,
+   "difficulty": "easy",
+   "minutes": 10,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Đơn hàng theo tháng, mỗi trạng thái một cột",
+    "en": "Orders per month, one column per status"
+   },
+   "prompt": {
+    "vi": "Bảng điều khiển vận hành cần một dòng cho mỗi tháng và một cột cho mỗi trạng thái đơn.\n\n**Yêu cầu**\n\nĐếm đơn theo tháng tạo (UTC), tách thành bốn cột theo `status`. Tháng không có đơn ở trạng thái nào thì cột đó là 0, không phải NULL.\n\n**Đầu ra**\n\n- Cột: `month` (chuỗi `YYYY-MM`), `paid`, `pending`, `cancelled`, `refunded`.\n- Thứ tự: `month` tăng dần; thứ tự dòng được chấm.",
+    "en": "The operations dashboard needs one row per month and one column per order status.\n\n**Task**\n\nCount orders by the month they were created (UTC), split into four columns by `status`. When a month has no order in a status, that column is 0, not NULL.\n\n**Output**\n\n- Columns: `month` (text `YYYY-MM`), `paid`, `pending`, `cancelled`, `refunded`.\n- Order: `month` ascending; row order is graded."
+   },
+   "hints": [
+    {
+     "vi": "Kết quả chỉ có một dòng mỗi tháng, nên chỉ `GROUP BY` tháng. Trạng thái nằm trong từng cột, không nằm trong `GROUP BY`.",
+     "en": "The result has one row per month, so `GROUP BY` the month only. The status goes into the columns, not into `GROUP BY`."
+    },
+    {
+     "vi": "Mỗi cột là một phép đếm có điều kiện: `SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid`.",
+     "en": "Each column is a conditional count: `SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid`."
+    },
+    {
+     "vi": "PostgreSQL còn có cách viết ngắn hơn: `COUNT(*) FILTER (WHERE status = 'paid')`, tự ra 0 khi không có dòng nào khớp.",
+     "en": "PostgreSQL also has a shorter form: `COUNT(*) FILTER (WHERE status = 'paid')`, which gives 0 when no row matches."
+    }
+   ],
+   "explain": {
+    "vi": "Pivot là gộp có điều kiện: mỗi cột tự chọn dòng nó đếm. `COUNT(x)` đếm mọi giá trị khác NULL, kể cả số 0; còn `SUM` trên toàn NULL ra NULL. Vì vậy dùng `SUM` với `ELSE 0`, hoặc `COUNT` không có `ELSE`.",
+    "en": "A pivot is conditional aggregation: each column picks the rows it counts. `COUNT(x)` counts every non-NULL value, including 0, while `SUM` over only NULLs is NULL. So use `SUM` with `ELSE 0`, or `COUNT` without `ELSE`."
+   },
+   "solution": "SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,\n       SUM(CASE WHEN status = 'paid' THEN 1 ELSE 0 END) AS paid,\n       SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,\n       SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,\n       SUM(CASE WHEN status = 'refunded' THEN 1 ELSE 0 END) AS refunded\nFROM orders\nGROUP BY 1\nORDER BY month;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "month",
+     "paid",
+     "pending",
+     "cancelled",
+     "refunded"
+    ],
+    "types": [
+     25,
+     20,
+     20,
+     20,
+     20
+    ],
+    "rows": [
+     [
+      "2026-08",
+      "14",
+      "2",
+      "2",
+      "2"
+     ],
+     [
+      "2026-09",
+      "15",
+      "3",
+      "2",
+      "2"
+     ],
+     [
+      "2026-10",
+      "13",
+      "2",
+      "2",
+      "2"
+     ],
+     [
+      "2026-11",
+      "4",
+      "0",
+      "1",
+      "1"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "18wiv3lca0h",
+     "why": {
+      "vi": "Bốn cột bằng nhau, ví dụ 2026-08 ra 20 ở cả bốn. `COUNT` đếm mọi giá trị khác NULL, nên số 0 từ `ELSE 0` cũng được đếm.",
+      "en": "All four columns are equal, e.g. 2026-08 shows 20 in each. `COUNT` counts every non-NULL value, so the 0 from `ELSE 0` is counted too."
+     }
+    },
+    {
+     "fingerprint": "c1iqbabrbp",
+     "why": {
+      "vi": "Tháng 2026-11 ra NULL ở `pending` thay vì 0. Không dòng nào khớp thì `CASE` toàn trả NULL, và `SUM` trên toàn NULL là NULL.",
+      "en": "2026-11 shows NULL for `pending` instead of 0. When no row matches, `CASE` returns only NULLs, and `SUM` over only NULLs is NULL."
+     }
+    },
+    {
+     "fingerprint": "1282t4jb1mp",
+     "why": {
+      "vi": "Mỗi tháng bị tách thành nhiều dòng, mỗi dòng chỉ có một cột khác 0. `status` đang nằm trong `GROUP BY`, nên mỗi trạng thái thành một nhóm riêng.",
+      "en": "Each month is split into several rows with a single non-zero column. `status` is in `GROUP BY`, so every status becomes its own group."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "days-since-previous-transaction",
+   "order": 22,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Số ngày từ giao dịch trước của ví",
+    "en": "Days since the wallet's previous transaction"
+   },
+   "prompt": {
+    "vi": "Đội chăm sóc khách hàng xem một ví đã im lặng bao lâu trước mỗi giao dịch.\n\n**Yêu cầu**\n\nVới mỗi giao dịch **thành công** của ba ví 5, 12 và 21, tính số ngày kể từ giao dịch thành công liền trước **của chính ví đó**. Lấy hiệu của hai ngày theo UTC. Giao dịch đầu tiên của ví thì để NULL.\n\nTrong một ví, xếp giao dịch theo `created_at`, rồi `id`.\n\n**Đầu ra**\n\n- Cột: `id`, `wallet_id`, `day` (date), `days_since_previous`.",
+    "en": "The support team looks at how long a wallet was quiet before each transaction.\n\n**Task**\n\nFor each **successful** transaction of wallets 5, 12 and 21, compute the number of days since the previous successful transaction **of the same wallet**. Subtract the two UTC dates. Leave NULL for a wallet's first transaction.\n\nWithin a wallet, order transactions by `created_at`, then `id`.\n\n**Output**\n\n- Columns: `id`, `wallet_id`, `day` (date), `days_since_previous`."
+   },
+   "hints": [
+    {
+     "vi": "Bạn cần đọc giá trị của dòng liền trước mà vẫn giữ nguyên từng dòng. Window function nào làm việc đó?",
+     "en": "You need a value from the previous row while keeping every row. Which window function does that?"
+    },
+    {
+     "vi": "`LAG(day) OVER (PARTITION BY wallet_id ORDER BY created_at, id)`: `PARTITION BY` để không đọc sang ví khác.",
+     "en": "`LAG(day) OVER (PARTITION BY wallet_id ORDER BY created_at, id)`: `PARTITION BY` keeps it from reading another wallet's row."
+    },
+    {
+     "vi": "Hai `date` trừ nhau ra số ngày: `(created_at AT TIME ZONE 'UTC')::date - LAG(…) OVER (…)`. Dòng đầu của ví tự ra NULL.",
+     "en": "Subtracting two `date` values gives days: `(created_at AT TIME ZONE 'UTC')::date - LAG(…) OVER (…)`. A wallet's first row is NULL by itself."
+    }
+   ],
+   "explain": {
+    "vi": "`LAG` đọc dòng liền trước trong cùng partition, không có thì trả NULL. NULL ở đây có nghĩa là chưa có gì để so; đổi thành 0 sẽ lẫn với hai giao dịch trong cùng một ngày. `WHERE` chạy trước window function, nên giao dịch `failed` không chen vào giữa.",
+    "en": "`LAG` reads the previous row of the same partition and returns NULL if there is none. NULL here means there is nothing to compare with; turning it into 0 would mix it up with two transactions on one day. `WHERE` runs before window functions, so `failed` rows do not get in between."
+   },
+   "solution": "SELECT id, wallet_id,\n       (created_at AT TIME ZONE 'UTC')::date AS day,\n       (created_at AT TIME ZONE 'UTC')::date\n         - LAG((created_at AT TIME ZONE 'UTC')::date)\n             OVER (PARTITION BY wallet_id ORDER BY created_at, id) AS days_since_previous\nFROM transactions\nWHERE status = 'success' AND wallet_id IN (5, 12, 21)\nORDER BY wallet_id, created_at, id;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "wallet_id",
+     "day",
+     "days_since_previous"
+    ],
+    "types": [
+     23,
+     23,
+     1082,
+     23
+    ],
+    "rows": [
+     [
+      "82",
+      "5",
+      "2026-10-26",
+      null
+     ],
+     [
+      "112",
+      "5",
+      "2026-11-04",
+      "9"
+     ],
+     [
+      "3001",
+      "5",
+      "2026-11-10",
+      "6"
+     ],
+     [
+      "3002",
+      "5",
+      "2026-11-11",
+      "1"
+     ],
+     [
+      "3003",
+      "5",
+      "2026-11-12",
+      "1"
+     ],
+     [
+      "142",
+      "5",
+      "2026-11-13",
+      "1"
+     ],
+     [
+      "3004",
+      "5",
+      "2026-11-14",
+      "1"
+     ],
+     [
+      "172",
+      "5",
+      "2026-11-22",
+      "8"
+     ],
+     [
+      "23",
+      "12",
+      "2026-10-08",
+      null
+     ],
+     [
+      "53",
+      "12",
+      "2026-10-17",
+      "9"
+     ],
+     [
+      "83",
+      "12",
+      "2026-10-26",
+      "9"
+     ],
+     [
+      "113",
+      "12",
+      "2026-11-04",
+      "9"
+     ],
+     [
+      "3005",
+      "12",
+      "2026-11-20",
+      "16"
+     ],
+     [
+      "3006",
+      "12",
+      "2026-11-21",
+      "1"
+     ],
+     [
+      "3007",
+      "12",
+      "2026-11-21",
+      "0"
+     ],
+     [
+      "173",
+      "12",
+      "2026-11-23",
+      "2"
+     ],
+     [
+      "3008",
+      "21",
+      "2026-10-03",
+      null
+     ],
+     [
+      "3009",
+      "21",
+      "2026-10-04",
+      "1"
+     ],
+     [
+      "3011",
+      "21",
+      "2026-10-06",
+      "2"
+     ],
+     [
+      "20",
+      "21",
+      "2026-10-07",
+      "1"
+     ],
+     [
+      "50",
+      "21",
+      "2026-10-16",
+      "9"
+     ],
+     [
+      "1050",
+      "21",
+      "2026-10-16",
+      "0"
+     ],
+     [
+      "80",
+      "21",
+      "2026-10-25",
+      "9"
+     ],
+     [
+      "140",
+      "21",
+      "2026-11-13",
+      "19"
+     ],
+     [
+      "170",
+      "21",
+      "2026-11-22",
+      "9"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "1v88y64zqdt",
+     "why": {
+      "vi": "Giao dịch đầu của ví 12 (id 23) ra -45 thay vì NULL. Thiếu `PARTITION BY`, nên `LAG` đọc sang giao dịch cuối của ví 5.",
+      "en": "Wallet 12's first transaction (id 23) shows -45 instead of NULL. Without `PARTITION BY`, `LAG` reads the last transaction of wallet 5."
+     }
+    },
+    {
+     "fingerprint": "29qf9nd4ujg",
+     "why": {
+      "vi": "Thừa các giao dịch không thành công, và khoảng cách bị ngắn lại: dòng 3005 ra 6 ngày thay vì 16. Truy vấn chưa lọc `status`.",
+      "en": "Unsuccessful transactions are included and they shorten the gaps: row 3005 shows 6 days instead of 16. The query does not filter `status`."
+     }
+    },
+    {
+     "fingerprint": "1shehhj4x3w",
+     "why": {
+      "vi": "Số ngày ra âm, và NULL nằm ở giao dịch cuối của ví. `LEAD` đọc dòng kế tiếp; ở đây cần dòng liền trước.",
+      "en": "The days are negative, and NULL sits on each wallet's last transaction. `LEAD` reads the next row; this task needs the previous one."
+     }
+    },
+    {
+     "fingerprint": "3yxbop8863",
+     "why": {
+      "vi": "Ba giao dịch đầu tiên của ba ví ra 0 thay vì NULL. Số 0 có nghĩa khác: hai giao dịch trong cùng một ngày, như dòng 3007.",
+      "en": "The first transaction of each wallet shows 0 instead of NULL. Zero means something else: two transactions on the same day, as in row 3007."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "customer-rank-by-country",
+   "order": 23,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "users",
+    "orders"
+   ],
+   "title": {
+    "vi": "Xếp hạng khách theo số đơn trong từng quốc gia",
+    "en": "Rank customers by orders within each country"
+   },
+   "prompt": {
+    "vi": "Đội marketing tặng quà cho khách mua nhiều nhất ở mỗi nước. Khách có cùng số đơn phải cùng hạng.\n\n**Yêu cầu**\n\nĐếm số đơn `paid` của từng khách, rồi xếp hạng trong từng quốc gia, nhiều đơn đứng trước. Cùng số đơn thì **cùng hạng**, và hạng sau đó nhảy cóc: hai người hạng 1 thì người kế tiếp là hạng 3.\n\nBỏ qua khách chưa khai quốc gia và khách không có đơn `paid` nào.\n\n**Đầu ra**\n\n- Cột: `country`, `user_id`, `paid_orders`, `rank`.",
+    "en": "Marketing sends a gift to the customers who buy most in each country. Customers with the same number of orders must share a rank.\n\n**Task**\n\nCount each customer's `paid` orders, then rank customers within their country, most orders first. Equal counts get the **same rank**, and the next rank skips: after two people at rank 1 comes rank 3.\n\nLeave out customers with no country and customers with no `paid` order.\n\n**Output**\n\n- Columns: `country`, `user_id`, `paid_orders`, `rank`."
+   },
+   "hints": [
+    {
+     "vi": "Làm hai bước: đếm đơn của từng khách trong một CTE, rồi xếp hạng kết quả đó.",
+     "en": "Take two steps: count orders per customer in a CTE, then rank that result."
+    },
+    {
+     "vi": "Mỗi nước có bảng hạng riêng: `OVER (PARTITION BY country ORDER BY paid_orders DESC)`.",
+     "en": "Each country has its own ranking: `OVER (PARTITION BY country ORDER BY paid_orders DESC)`."
+    },
+    {
+     "vi": "Có ba hàm: `ROW_NUMBER` cho 1, 2, 3; `DENSE_RANK` cho 1, 1, 2; `RANK` cho 1, 1, 3. Đề cần kiểu cuối.",
+     "en": "There are three functions: `ROW_NUMBER` gives 1, 2, 3; `DENSE_RANK` gives 1, 1, 2; `RANK` gives 1, 1, 3. The task wants the last one."
+    }
+   ],
+   "explain": {
+    "vi": "`RANK`, `DENSE_RANK` và `ROW_NUMBER` chỉ khác nhau khi có giá trị bằng nhau. Với `RANK`, hạng của một người bằng số người đứng trên cộng 1, nên sau nhóm đồng hạng thì hạng nhảy cóc.",
+    "en": "`RANK`, `DENSE_RANK` and `ROW_NUMBER` differ only when values are equal. With `RANK`, a person's rank is the number of people above plus 1, so it skips after a tie."
+   },
+   "solution": "WITH paid AS (\n  SELECT u.country, u.id AS user_id, COUNT(*) AS paid_orders\n  FROM users u\n  JOIN orders o ON o.user_id = u.id\n  WHERE o.status = 'paid' AND u.country IS NOT NULL\n  GROUP BY u.country, u.id\n)\nSELECT country, user_id, paid_orders,\n       RANK() OVER (PARTITION BY country ORDER BY paid_orders DESC) AS rank\nFROM paid;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "country",
+     "user_id",
+     "paid_orders",
+     "rank"
+    ],
+    "types": [
+     25,
+     23,
+     20,
+     20
+    ],
+    "rows": [
+     [
+      "SG",
+      "33",
+      "1",
+      "1"
+     ],
+     [
+      "SG",
+      "14",
+      "1",
+      "1"
+     ],
+     [
+      "SG",
+      "22",
+      "1",
+      "1"
+     ],
+     [
+      "TH",
+      "26",
+      "2",
+      "1"
+     ],
+     [
+      "TH",
+      "36",
+      "2",
+      "1"
+     ],
+     [
+      "TH",
+      "17",
+      "1",
+      "3"
+     ],
+     [
+      "TH",
+      "8",
+      "1",
+      "3"
+     ],
+     [
+      "US",
+      "28",
+      "2",
+      "1"
+     ],
+     [
+      "US",
+      "20",
+      "2",
+      "1"
+     ],
+     [
+      "US",
+      "10",
+      "1",
+      "3"
+     ],
+     [
+      "VN",
+      "38",
+      "2",
+      "1"
+     ],
+     [
+      "VN",
+      "12",
+      "2",
+      "1"
+     ],
+     [
+      "VN",
+      "16",
+      "2",
+      "1"
+     ],
+     [
+      "VN",
+      "21",
+      "2",
+      "1"
+     ],
+     [
+      "VN",
+      "34",
+      "2",
+      "1"
+     ],
+     [
+      "VN",
+      "15",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "23",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "25",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "11",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "27",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "7",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "29",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "32",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "5",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "1",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "35",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "19",
+      "1",
+      "6"
+     ],
+     [
+      "VN",
+      "3",
+      "1",
+      "6"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "2dtuezm2z0w",
+     "why": {
+      "vi": "Ba khách ở SG đều có 1 đơn nhưng ra hạng 1, 2, 3. `ROW_NUMBER` luôn đánh số khác nhau, kể cả khi số đơn bằng nhau.",
+      "en": "The three SG customers all have 1 order but get ranks 1, 2 and 3. `ROW_NUMBER` always gives different numbers, even for equal counts."
+     }
+    },
+    {
+     "fingerprint": "14xk4iqa3wc",
+     "why": {
+      "vi": "Ở TH, khách 8 và 17 ra hạng 2 thay vì 3. Đã có hai người hạng 1 ở trên, còn `DENSE_RANK` không nhảy cóc sau nhóm đồng hạng.",
+      "en": "In TH, customers 8 and 17 get rank 2 instead of 3. Two people already share rank 1, and `DENSE_RANK` does not skip after a tie."
+     }
+    },
+    {
+     "fingerprint": "ysqg5gt87b",
+     "why": {
+      "vi": "Khách ở SG ra hạng 10 dù không ai trong nước mua nhiều hơn. Thiếu `PARTITION BY country`, nên cả bảng chung một bảng hạng.",
+      "en": "SG customers get rank 10 although nobody in their country buys more. Without `PARTITION BY country`, all countries share one ranking."
+     }
+    },
+    {
+     "fingerprint": "3n4mwgb3a1",
+     "why": {
+      "vi": "Có 32 dòng thay vì 28, và khách 33 ở SG có 2 đơn thay vì 1. Đơn `pending`, `cancelled`, `refunded` cũng đang được đếm.",
+      "en": "There are 32 rows instead of 28, and customer 33 in SG has 2 orders instead of 1. `pending`, `cancelled` and `refunded` orders are counted too."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "discount-update-join",
+   "order": 24,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "products",
+    "categories"
+   ],
+   "title": {
+    "vi": "Giảm giá theo danh mục cha bằng UPDATE có JOIN",
+    "en": "Discount by parent category with UPDATE and a join"
+   },
+   "prompt": {
+    "vi": "Tuần này giảm 15% cho mọi sản phẩm đang bán thuộc các danh mục con của Electronics (`categories.id = 1`).\n\n**Yêu cầu**\n\nViết một câu `UPDATE` giảm `price` 15%, làm tròn 2 chữ số thập phân. Chỉ áp dụng cho sản phẩm `active` có danh mục với `parent_id = 1`. Sản phẩm nằm thẳng trong Electronics thì giữ giá.\n\nSau đó `SELECT` **toàn bộ** bảng `products` để kiểm: câu `SELECT` cuối cùng được chấm.\n\n**Đầu ra**\n\n- Cột: `id`, `name`, `price`, đủ 25 sản phẩm.",
+    "en": "This week every active product in a child category of Electronics (`categories.id = 1`) is 15% off.\n\n**Task**\n\nWrite one `UPDATE` that lowers `price` by 15%, rounded to 2 decimals. Apply it only to `active` products whose category has `parent_id = 1`. Products placed directly in Electronics keep their price.\n\nThen `SELECT` the **whole** `products` table to check it: the last `SELECT` is what gets graded.\n\n**Output**\n\n- Columns: `id`, `name`, `price`, for all 25 products."
+   },
+   "hints": [
+    {
+     "vi": "Trước khi sửa, viết `SELECT` với cùng điều kiện để xem những dòng nào sẽ bị đổi.",
+     "en": "Before changing anything, write a `SELECT` with the same conditions to see which rows would change."
+    },
+    {
+     "vi": "Trong PostgreSQL, `UPDATE products p SET … FROM categories c WHERE …` ghép thêm một bảng. Điều kiện ghép nằm trong `WHERE`.",
+     "en": "In PostgreSQL, `UPDATE products p SET … FROM categories c WHERE …` brings in another table. The join condition goes in `WHERE`."
+    },
+    {
+     "vi": "Cần đủ ba điều kiện: `c.id = p.category_id`, `c.parent_id = 1`, `p.active`. Giá mới là `ROUND(p.price * 0.85, 2)`.",
+     "en": "You need three conditions: `c.id = p.category_id`, `c.parent_id = 1` and `p.active`. The new price is `ROUND(p.price * 0.85, 2)`."
+    }
+   ],
+   "explain": {
+    "vi": "`UPDATE … FROM` không có `ON`: quên điều kiện ghép thì mọi sản phẩm đều ghép được với một danh mục nào đó và đều bị sửa, không có lỗi nào báo. Trên production, chạy trong transaction và xem số dòng bị sửa trước khi `COMMIT`.",
+    "en": "`UPDATE … FROM` has no `ON`: forget the join condition and every product matches some category and gets changed, with no error at all. In production, run it in a transaction and check the row count before `COMMIT`."
+   },
+   "solution": "UPDATE products p\nSET price = ROUND(p.price * 0.85, 2)\nFROM categories c\nWHERE c.id = p.category_id\n  AND c.parent_id = 1\n  AND p.active;\n\nSELECT id, name, price FROM products;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "name",
+     "price"
+    ],
+    "types": [
+     23,
+     25,
+     1700
+    ],
+    "rows": [
+     [
+      "4",
+      "Nokia 3310",
+      "59.00"
+     ],
+     [
+      "7",
+      "Chromebook",
+      "329.00"
+     ],
+     [
+      "13",
+      "Rice cooker",
+      "89.00"
+     ],
+     [
+      "14",
+      "Kettle",
+      "29.00"
+     ],
+     [
+      "15",
+      "Chef knife",
+      "59.00"
+     ],
+     [
+      "16",
+      "Coffee grinder",
+      "49.00"
+     ],
+     [
+      "17",
+      "Desk lamp",
+      "25.00"
+     ],
+     [
+      "18",
+      "Office chair",
+      "199.00"
+     ],
+     [
+      "19",
+      "Designing Data-Intensive Applications",
+      "45.00"
+     ],
+     [
+      "20",
+      "Effective Java",
+      "42.00"
+     ],
+     [
+      "21",
+      "SQL Antipatterns",
+      "35.00"
+     ],
+     [
+      "22",
+      "Mystery box",
+      "19.00"
+     ],
+     [
+      "23",
+      "Gift card 50",
+      "50.00"
+     ],
+     [
+      "24",
+      "Smart watch",
+      "249.00"
+     ],
+     [
+      "25",
+      "Earbuds",
+      "129.00"
+     ],
+     [
+      "1",
+      "Pixel 9",
+      "679.15"
+     ],
+     [
+      "2",
+      "Galaxy S25",
+      "764.15"
+     ],
+     [
+      "3",
+      "iPhone 16",
+      "764.15"
+     ],
+     [
+      "5",
+      "ThinkPad X1",
+      "1274.15"
+     ],
+     [
+      "6",
+      "MacBook Air",
+      "1019.15"
+     ],
+     [
+      "8",
+      "USB-C cable",
+      "8.42"
+     ],
+     [
+      "9",
+      "Charger 65W",
+      "33.15"
+     ],
+     [
+      "10",
+      "Phone case",
+      "12.75"
+     ],
+     [
+      "11",
+      "Screen protector",
+      "10.63"
+     ],
+     [
+      "12",
+      "Power bank",
+      "33.15"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "rdpkam52go",
+     "why": {
+      "vi": "Rice cooker còn 75.65 dù không thuộc Electronics. Thiếu `c.id = p.category_id`, nên mọi sản phẩm đang bán đều ghép được với một danh mục con.",
+      "en": "Rice cooker drops to 75.65 although it is not in Electronics. Without `c.id = p.category_id`, every active product matches some child category."
+     }
+    },
+    {
+     "fingerprint": "1lyjwtlqiyf",
+     "why": {
+      "vi": "Nokia 3310 và Chromebook cũng bị giảm giá, dù đã ngừng bán. Truy vấn chưa kiểm `active`.",
+      "en": "Nokia 3310 and Chromebook are discounted too, although they are no longer sold. The query does not check `active`."
+     }
+    },
+    {
+     "fingerprint": "eijru24g6e",
+     "why": {
+      "vi": "Smart watch còn 211.65 thay vì 249. Nó nằm thẳng trong Electronics; đề chỉ giảm giá ở các danh mục con.",
+      "en": "Smart watch drops to 211.65 instead of staying at 249. It sits directly in Electronics; only the child categories are discounted."
+     }
+    },
+    {
+     "fingerprint": "24tmvvig5im",
+     "why": {
+      "vi": "Chỉ Smart watch bị đổi giá, còn điện thoại và laptop giữ nguyên. `c.id = 1` là chính Electronics; danh mục con là những dòng có `parent_id = 1`.",
+      "en": "Only Smart watch changes, while phones and laptops keep their price. `c.id = 1` is Electronics itself; its children are the rows with `parent_id = 1`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "price-list-upsert",
+   "order": 25,
+   "difficulty": "medium",
+   "minutes": 12,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "products"
+   ],
+   "title": {
+    "vi": "Nhập bảng giá: thêm mới hoặc cập nhật (ON CONFLICT)",
+    "en": "Import a price list: insert or update (ON CONFLICT)"
+   },
+   "prompt": {
+    "vi": "Nhà cung cấp gửi bảng giá mới. Có sản phẩm đã nằm trong kho, có sản phẩm chưa.\n\n| id | category_id | name | price |\n| --- | --- | --- | --- |\n| 1 | 2 | PIXEL 9 5G | 749.00 |\n| 4 | 2 | NOKIA 3310 | 65.00 |\n| 19 | 7 | DDIA | 48.50 |\n| 26 | 2 | Pixel 9a | 499.00 |\n\n**Yêu cầu**\n\nNạp bốn dòng trên bằng một câu `INSERT … ON CONFLICT`. `id` chưa có thì thêm sản phẩm. `id` đã có thì **chỉ đổi giá**: giữ nguyên `name`, `category_id` và `active` của mình.\n\nSau đó `SELECT` **toàn bộ** bảng `products`: câu `SELECT` cuối cùng được chấm.\n\n**Đầu ra**\n\n- Cột: `id`, `name`, `price`, `active`, đủ 26 sản phẩm.",
+    "en": "A supplier sends a new price list. Some products are already in the shop and some are not.\n\n| id | category_id | name | price |\n| --- | --- | --- | --- |\n| 1 | 2 | PIXEL 9 5G | 749.00 |\n| 4 | 2 | NOKIA 3310 | 65.00 |\n| 19 | 7 | DDIA | 48.50 |\n| 26 | 2 | Pixel 9a | 499.00 |\n\n**Task**\n\nLoad the four rows with one `INSERT … ON CONFLICT`. If the `id` is new, add the product. If it exists, **change only the price**: keep our own `name`, `category_id` and `active`.\n\nThen `SELECT` the **whole** `products` table: the last `SELECT` is what gets graded.\n\n**Output**\n\n- Columns: `id`, `name`, `price`, `active`, for all 26 products."
+   },
+   "hints": [
+    {
+     "vi": "`INSERT` thường sẽ dừng ở dòng đầu vì `id` 1 đã có. `ON CONFLICT (id)` cho biết phải làm gì thay vì báo lỗi.",
+     "en": "A plain `INSERT` stops at the first row because `id` 1 exists. `ON CONFLICT (id)` says what to do instead of failing."
+    },
+    {
+     "vi": "Dòng đang được chèn có tên là `EXCLUDED`; dòng đang nằm trong bảng thì gọi bằng tên bảng, `products`.",
+     "en": "The row being inserted is called `EXCLUDED`; the row already in the table goes by the table name, `products`."
+    },
+    {
+     "vi": "Kết thúc bằng `ON CONFLICT (id) DO UPDATE SET price = EXCLUDED.price`. Cột không nhắc tới thì giữ nguyên.",
+     "en": "End with `ON CONFLICT (id) DO UPDATE SET price = EXCLUDED.price`. Columns you do not mention stay as they are."
+    }
+   ],
+   "explain": {
+    "vi": "`ON CONFLICT` cần một unique index trên cột được nêu (ở đây là khoá chính) và làm trọn trong một câu lệnh. Cách kiểm bằng `SELECT` rồi mới `INSERT` có khe hở: hai tiến trình cùng thấy chưa có, và một bên bị lỗi trùng khoá.",
+    "en": "`ON CONFLICT` needs a unique index on the named column (here the primary key) and does everything in one statement. Checking with `SELECT` and then running `INSERT` leaves a gap: two processes both see nothing, and one of them fails on the duplicate key."
+   },
+   "solution": "INSERT INTO products (id, category_id, name, price) VALUES\n  (1, 2, 'PIXEL 9 5G', 749.00),\n  (4, 2, 'NOKIA 3310', 65.00),\n  (19, 7, 'DDIA', 48.50),\n  (26, 2, 'Pixel 9a', 499.00)\nON CONFLICT (id) DO UPDATE SET price = EXCLUDED.price;\n\nSELECT id, name, price, active FROM products;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "id",
+     "name",
+     "price",
+     "active"
+    ],
+    "types": [
+     23,
+     25,
+     1700,
+     16
+    ],
+    "rows": [
+     [
+      "2",
+      "Galaxy S25",
+      "899.00",
+      "t"
+     ],
+     [
+      "3",
+      "iPhone 16",
+      "899.00",
+      "t"
+     ],
+     [
+      "5",
+      "ThinkPad X1",
+      "1499.00",
+      "t"
+     ],
+     [
+      "6",
+      "MacBook Air",
+      "1199.00",
+      "t"
+     ],
+     [
+      "7",
+      "Chromebook",
+      "329.00",
+      "f"
+     ],
+     [
+      "8",
+      "USB-C cable",
+      "9.90",
+      "t"
+     ],
+     [
+      "9",
+      "Charger 65W",
+      "39.00",
+      "t"
+     ],
+     [
+      "10",
+      "Phone case",
+      "15.00",
+      "t"
+     ],
+     [
+      "11",
+      "Screen protector",
+      "12.50",
+      "t"
+     ],
+     [
+      "12",
+      "Power bank",
+      "39.00",
+      "t"
+     ],
+     [
+      "13",
+      "Rice cooker",
+      "89.00",
+      "t"
+     ],
+     [
+      "14",
+      "Kettle",
+      "29.00",
+      "t"
+     ],
+     [
+      "15",
+      "Chef knife",
+      "59.00",
+      "f"
+     ],
+     [
+      "16",
+      "Coffee grinder",
+      "49.00",
+      "t"
+     ],
+     [
+      "17",
+      "Desk lamp",
+      "25.00",
+      "t"
+     ],
+     [
+      "18",
+      "Office chair",
+      "199.00",
+      "t"
+     ],
+     [
+      "20",
+      "Effective Java",
+      "42.00",
+      "t"
+     ],
+     [
+      "21",
+      "SQL Antipatterns",
+      "35.00",
+      "t"
+     ],
+     [
+      "22",
+      "Mystery box",
+      "19.00",
+      "t"
+     ],
+     [
+      "23",
+      "Gift card 50",
+      "50.00",
+      "t"
+     ],
+     [
+      "24",
+      "Smart watch",
+      "249.00",
+      "t"
+     ],
+     [
+      "25",
+      "Earbuds",
+      "129.00",
+      "f"
+     ],
+     [
+      "1",
+      "Pixel 9",
+      "749.00",
+      "t"
+     ],
+     [
+      "4",
+      "Nokia 3310",
+      "65.00",
+      "f"
+     ],
+     [
+      "19",
+      "Designing Data-Intensive Applications",
+      "48.50",
+      "t"
+     ],
+     [
+      "26",
+      "Pixel 9a",
+      "499.00",
+      "t"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "6re6zab5ps",
+     "why": {
+      "vi": "Pixel 9a đã được thêm, nhưng Pixel 9 vẫn giá 799 thay vì 749. Giá cũ còn nguyên khi dùng `DO NOTHING`, hoặc khi gán lại `products.price` thay vì giá của `EXCLUDED`.",
+      "en": "Pixel 9a was added, but Pixel 9 still costs 799 instead of 749. The old price stays with `DO NOTHING`, or when you assign `products.price` instead of the price in `EXCLUDED`."
+     }
+    },
+    {
+     "fingerprint": "1mi1vr88bi6",
+     "why": {
+      "vi": "Giá đúng nhưng tên bị ghi đè: sản phẩm 19 thành `DDIA`. Đề chỉ cho đổi `price` ở sản phẩm đã có.",
+      "en": "The prices are right but names were overwritten: product 19 became `DDIA`. For existing products the task changes only `price`."
+     }
+    },
+    {
+     "fingerprint": "t5xuw04sf2",
+     "why": {
+      "vi": "Nokia 3310 đã ngừng bán nay lại thành `active`. Bảng giá không có cột đó, nên `EXCLUDED.active` mang giá trị mặc định `true`.",
+      "en": "Nokia 3310 was discontinued but is `active` again. The price list has no such column, so `EXCLUDED.active` carries the default, `true`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "consecutive-month-buyers",
+   "order": 26,
+   "difficulty": "medium",
+   "minutes": 15,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "orders"
+   ],
+   "title": {
+    "vi": "Khách mua hai tháng liên tiếp",
+    "en": "Customers who bought two months in a row"
+   },
+   "prompt": {
+    "vi": "Đội giữ chân khách muốn biết ai quay lại mua ngay tháng sau.\n\n**Yêu cầu**\n\nTìm mọi cặp tháng **liền nhau** (tháng 8 và 9, tháng 9 và 10…) mà cùng một khách có ít nhất một đơn `paid` trong mỗi tháng. Tháng tính theo UTC. Mua tháng 8 rồi tháng 10 thì không tính.\n\n**Đầu ra**\n\n- Cột: `user_id`, `month`, `next_month` (hai cột sau là chuỗi `YYYY-MM`).\n- Mỗi cặp tháng của một khách chỉ có một dòng.",
+    "en": "The retention team wants to know who comes back to buy the very next month.\n\n**Task**\n\nFind every pair of **adjacent** months (August and September, September and October…) in which the same customer has at least one `paid` order in each. Months are in UTC. Buying in August and then in October does not count.\n\n**Output**\n\n- Columns: `user_id`, `month`, `next_month` (the last two are text, `YYYY-MM`).\n- One row per customer and pair of months."
+   },
+   "hints": [
+    {
+     "vi": "Đưa dữ liệu về dạng mỗi khách, mỗi tháng một dòng trước: `SELECT DISTINCT user_id, date_trunc('month', …)`.",
+     "en": "First reduce the data to one row per customer and month: `SELECT DISTINCT user_id, date_trunc('month', …)`."
+    },
+    {
+     "vi": "`LEAD(month) OVER (PARTITION BY user_id ORDER BY month)` cho biết tháng mua kế tiếp của khách đó. Tháng ấy có thể cách nhiều tháng.",
+     "en": "`LEAD(month) OVER (PARTITION BY user_id ORDER BY month)` gives that customer's next buying month. It may be several months away."
+    },
+    {
+     "vi": "Giữ dòng có `next_month = month + interval '1 month'`, rồi mới đổi cả hai sang chuỗi bằng `to_char`.",
+     "en": "Keep rows where `next_month = month + interval '1 month'`, and only then turn both into text with `to_char`."
+    }
+   ],
+   "explain": {
+    "vi": "Giữ tháng ở kiểu ngày cho tới bước cuối thì phép cộng một tháng chạy đúng cả khi qua năm mới; so chuỗi hay so số tháng thì hỏng ở tháng 12. `DISTINCT` cần có vì hai đơn trong cùng một tháng sẽ làm `LEAD` trả về chính tháng đó.",
+    "en": "Keeping the month as a date until the last step makes adding one month work across New Year too; comparing text or month numbers breaks in December. `DISTINCT` matters because two orders in one month would make `LEAD` return that same month."
+   },
+   "solution": "WITH months AS (\n  SELECT DISTINCT user_id, date_trunc('month', created_at AT TIME ZONE 'UTC')::date AS month\n  FROM orders\n  WHERE status = 'paid'\n), pairs AS (\n  SELECT user_id, month, LEAD(month) OVER (PARTITION BY user_id ORDER BY month) AS next_month\n  FROM months\n)\nSELECT user_id, to_char(month, 'YYYY-MM') AS month, to_char(next_month, 'YYYY-MM') AS next_month\nFROM pairs\nWHERE next_month = month + interval '1 month';\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "user_id",
+     "month",
+     "next_month"
+    ],
+    "types": [
+     23,
+     25,
+     25
+    ],
+    "rows": [
+     [
+      "12",
+      "2026-08",
+      "2026-09"
+     ],
+     [
+      "13",
+      "2026-08",
+      "2026-09"
+     ],
+     [
+      "16",
+      "2026-09",
+      "2026-10"
+     ],
+     [
+      "18",
+      "2026-08",
+      "2026-09"
+     ],
+     [
+      "21",
+      "2026-09",
+      "2026-10"
+     ],
+     [
+      "34",
+      "2026-08",
+      "2026-09"
+     ],
+     [
+      "37",
+      "2026-09",
+      "2026-10"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "5wpj7u6861",
+     "why": {
+      "vi": "Thừa 5 dòng, ví dụ khách 20 mua tháng 8 rồi tháng 10. `LEAD` trả về lần mua kế tiếp, dù cách bao xa: chưa kiểm hai tháng có liền nhau không.",
+      "en": "There are 5 extra rows, e.g. customer 20 bought in August and then October. `LEAD` returns the next purchase however far away: nothing checks that the months are adjacent."
+     }
+    },
+    {
+     "fingerprint": "1aqqu6h4q9s",
+     "why": {
+      "vi": "Có 14 dòng thay vì 7. Khách 2 không có đơn nào được thanh toán mà vẫn xuất hiện: truy vấn đang tính cả đơn `pending` và `cancelled`.",
+      "en": "There are 14 rows instead of 7. Customer 2 has no paid order but still shows up: the query also counts `pending` and `cancelled` orders."
+     }
+    },
+    {
+     "fingerprint": "3rprgvvyd8",
+     "why": {
+      "vi": "Khách 1 chỉ mua tháng 9 mà vẫn có cặp 9–10. Thiếu `PARTITION BY user_id`, nên `LEAD` đọc sang tháng mua của khách kế bên.",
+      "en": "Customer 1 bought only in September yet gets a September–October pair. Without `PARTITION BY user_id`, `LEAD` reads the next customer's month."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "weekly-coupon-revenue-empty-weeks",
+   "order": 27,
+   "difficulty": "hard",
+   "minutes": 18,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": true,
+   "tables": [
+    "orders",
+    "order_items"
+   ],
+   "title": {
+    "vi": "Doanh thu mã SALE10 theo tuần, kể cả tuần trống",
+    "en": "Weekly SALE10 revenue, empty weeks included"
+   },
+   "prompt": {
+    "vi": "Biểu đồ của mã SALE10 bị nối liền qua những tuần không ai dùng mã, nên trông như lúc nào cũng có đơn.\n\n**Yêu cầu**\n\nVới mỗi tuần từ tuần bắt đầu thứ Hai **2026-08-03** tới hết tuần bắt đầu thứ Hai **2026-11-09** (15 tuần, giờ UTC), đếm số đơn `paid` dùng mã `SALE10` và tính doanh thu (`quantity * unit_price`). Tuần không có đơn vẫn phải có một dòng, với cả hai số bằng 0.\n\n**Đầu ra**\n\n- Cột: `week_start` (date, ngày thứ Hai), `orders`, `revenue`.\n- Thứ tự: `week_start` tăng dần; thứ tự dòng được chấm.",
+    "en": "The SALE10 chart draws a straight line over the weeks when nobody used the coupon, so it looks as if orders never stopped.\n\n**Task**\n\nFor every week from the one starting Monday **2026-08-03** through the one starting Monday **2026-11-09** (15 weeks, UTC), count the `paid` orders that used coupon `SALE10` and compute their revenue (`quantity * unit_price`). A week with no order still needs a row, with both numbers at 0.\n\n**Output**\n\n- Columns: `week_start` (date, the Monday), `orders`, `revenue`.\n- Order: `week_start` ascending; row order is graded."
+   },
+   "hints": [
+    {
+     "vi": "`GROUP BY` chỉ tạo nhóm từ dòng có thật. Muốn có tuần trống thì phải tự tạo danh sách tuần trước.",
+     "en": "`GROUP BY` only makes groups from rows that exist. To get empty weeks, build the list of weeks yourself first."
+    },
+    {
+     "vi": "`generate_series(date '2026-08-03', date '2026-11-09', interval '7 days')` ra 15 tuần. `LEFT JOIN` đơn hàng vào đó; điều kiện về đơn đặt trong `ON`, không đặt trong `WHERE`.",
+     "en": "`generate_series(date '2026-08-03', date '2026-11-09', interval '7 days')` gives the 15 weeks. `LEFT JOIN` the orders to it, with the order conditions in `ON`, not in `WHERE`."
+    },
+    {
+     "vi": "Một đơn có nhiều dòng hàng nên đếm bằng `COUNT(DISTINCT o.id)`. Doanh thu của tuần trống là NULL: bọc bằng `COALESCE(…, 0)`.",
+     "en": "An order has several items, so count with `COUNT(DISTINCT o.id)`. An empty week's revenue is NULL: wrap it in `COALESCE(…, 0)`."
+    }
+   ],
+   "explain": {
+    "vi": "Danh sách tuần làm bảng gốc, dữ liệu ghép vào bằng `LEFT JOIN`. Điều kiện trên `orders` mà đặt ở `WHERE` thì loại luôn các dòng NULL của tuần trống, và `LEFT JOIN` thành `INNER JOIN`. `date_trunc('week', …)` luôn trả về thứ Hai.",
+    "en": "The list of weeks is the base table and the data joins it with `LEFT JOIN`. Conditions on `orders` placed in `WHERE` would drop the NULL rows of empty weeks and turn the `LEFT JOIN` into an `INNER JOIN`. `date_trunc('week', …)` always returns a Monday."
+   },
+   "solution": "WITH weeks AS (\n  SELECT generate_series(date '2026-08-03', date '2026-11-09', interval '7 days')::date AS week_start\n)\nSELECT w.week_start,\n       COUNT(DISTINCT o.id) AS orders,\n       COALESCE(SUM(i.quantity * i.unit_price), 0) AS revenue\nFROM weeks w\nLEFT JOIN orders o\n  ON date_trunc('week', o.created_at AT TIME ZONE 'UTC')::date = w.week_start\n AND o.status = 'paid'\n AND o.coupon_code = 'SALE10'\nLEFT JOIN order_items i ON i.order_id = o.id\nGROUP BY w.week_start\nORDER BY w.week_start;\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "week_start",
+     "orders",
+     "revenue"
+    ],
+    "types": [
+     1082,
+     20,
+     1700
+    ],
+    "rows": [
+     [
+      "2026-08-03",
+      "1",
+      "2516.00"
+     ],
+     [
+      "2026-08-10",
+      "0",
+      "0"
+     ],
+     [
+      "2026-08-17",
+      "0",
+      "0"
+     ],
+     [
+      "2026-08-24",
+      "0",
+      "0"
+     ],
+     [
+      "2026-08-31",
+      "1",
+      "3609.50"
+     ],
+     [
+      "2026-09-07",
+      "0",
+      "0"
+     ],
+     [
+      "2026-09-14",
+      "0",
+      "0"
+     ],
+     [
+      "2026-09-21",
+      "0",
+      "0"
+     ],
+     [
+      "2026-09-28",
+      "0",
+      "0"
+     ],
+     [
+      "2026-10-05",
+      "0",
+      "0"
+     ],
+     [
+      "2026-10-12",
+      "1",
+      "182.00"
+     ],
+     [
+      "2026-10-19",
+      "1",
+      "215.50"
+     ],
+     [
+      "2026-10-26",
+      "0",
+      "0"
+     ],
+     [
+      "2026-11-02",
+      "0",
+      "0"
+     ],
+     [
+      "2026-11-09",
+      "1",
+      "2398.00"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "i9zfz6sjcs",
+     "why": {
+      "vi": "Chỉ có 5 dòng thay vì 15: các tuần không có đơn biến mất. `GROUP BY` chỉ tạo nhóm từ những dòng có thật.",
+      "en": "There are 5 rows instead of 15: weeks without orders disappear. `GROUP BY` only makes groups from rows that exist."
+     }
+    },
+    {
+     "fingerprint": "2uzyclczw0",
+     "why": {
+      "vi": "Tuần trống ra 1 đơn, ví dụ 2026-08-10. `COUNT(*)` đếm cả dòng toàn NULL mà `LEFT JOIN` giữ lại.",
+      "en": "Empty weeks show 1 order, e.g. 2026-08-10. `COUNT(*)` counts the all-NULL row that `LEFT JOIN` keeps."
+     }
+    },
+    {
+     "fingerprint": "1lqq8uebtbu",
+     "why": {
+      "vi": "Tuần 2026-08-03 ra 3 đơn thay vì 1. Đơn đó có ba dòng hàng, nên ghép với `order_items` làm nó lặp ba lần.",
+      "en": "The week of 2026-08-03 shows 3 orders instead of 1. That order has three items, so joining `order_items` repeats it three times."
+     }
+    },
+    {
+     "fingerprint": "akdz64ms52",
+     "why": {
+      "vi": "Doanh thu của 10 tuần trống ra NULL thay vì 0. `SUM` không có dòng nào để cộng thì trả NULL.",
+      "en": "Revenue is NULL instead of 0 in the 10 empty weeks. `SUM` returns NULL when it has nothing to add."
+     }
+    },
+    {
+     "fingerprint": "r99t8gb4u5",
+     "why": {
+      "vi": "Tuần 2026-08-10 ra 3596 dù đơn của tuần đó đã hoàn tiền. Điều kiện ghép mới xét mã giảm giá, chưa xét `status`.",
+      "en": "The week of 2026-08-10 shows 3596 although its order was refunded. The join condition checks the coupon but not the `status`."
+     }
+    }
+   ]
+  },
+  {
+   "slug": "deposit-then-withdraw-48h",
+   "order": 28,
+   "difficulty": "hard",
+   "minutes": 15,
+   "access": "pro",
+   "kind": "write",
+   "orderMatters": false,
+   "tables": [
+    "transactions"
+   ],
+   "title": {
+    "vi": "Nạp xong rút ngay trong 48 giờ",
+    "en": "Money in, then straight out within 48 hours"
+   },
+   "prompt": {
+    "vi": "Đội chống gian lận tìm ví chỉ dùng để trung chuyển: tiền vừa nạp vào đã đi ra.\n\n**Yêu cầu**\n\nChỉ xét giao dịch **thành công**. Tìm các giao dịch `deposit` mà giao dịch **ngay sau đó** của cùng ví là `withdraw` hoặc `transfer_out`, và xảy ra **không quá 48 giờ** sau (đúng 48 giờ vẫn tính).\n\nTrong một ví, xếp giao dịch theo `created_at`, rồi `id`.\n\n**Đầu ra**\n\n- Cột: `wallet_id`, `deposit_id`, `out_id` (id của giao dịch tiền ra).",
+    "en": "The fraud team looks for wallets used only to pass money through: a deposit comes in and goes straight out.\n\n**Task**\n\nLook only at **successful** transactions. Find each `deposit` where the **very next** transaction of the same wallet is a `withdraw` or `transfer_out` and happens **no more than 48 hours** later (exactly 48 hours counts).\n\nWithin a wallet, order transactions by `created_at`, then `id`.\n\n**Output**\n\n- Columns: `wallet_id`, `deposit_id`, `out_id` (the id of the money-out transaction)."
+   },
+   "hints": [
+    {
+     "vi": "Từ mỗi dòng, bạn cần biết ba điều về dòng kế tiếp của cùng ví: `id`, `type`, `created_at`.",
+     "en": "From each row you need three things about the wallet's next row: `id`, `type` and `created_at`."
+    },
+    {
+     "vi": "Lấy cả ba bằng `LEAD(…) OVER w`, với `WINDOW w AS (PARTITION BY wallet_id ORDER BY created_at, id)` để khỏi viết lại ba lần.",
+     "en": "Get all three with `LEAD(…) OVER w`, using `WINDOW w AS (PARTITION BY wallet_id ORDER BY created_at, id)` to avoid writing it three times."
+    },
+    {
+     "vi": "Lọc `status = 'success'` **bên trong** CTE, để giao dịch hỏng không thành dòng kế tiếp. Lọc loại giao dịch và `next_at - created_at <= interval '48 hours'` ở ngoài.",
+     "en": "Filter `status = 'success'` **inside** the CTE, so a failed transaction never becomes the next row. Filter the types and `next_at - created_at <= interval '48 hours'` outside."
+    }
+   ],
+   "explain": {
+    "vi": "Chỗ đặt bộ lọc quyết định dòng nào là dòng kế tiếp. Lọc `status` trước `LEAD` thì bỏ được giao dịch hỏng; lọc `type` trước `LEAD` thì lại sai, vì mất các giao dịch xen giữa. Self join tìm được mọi cặp trong 48 giờ, nhưng không biết cặp nào liền nhau.",
+    "en": "Where a filter sits decides which row is next. Filtering `status` before `LEAD` removes failed rows; filtering `type` before it would be wrong, because the rows in between vanish. A self join finds every pair within 48 hours but cannot tell which ones are adjacent."
+   },
+   "solution": "WITH steps AS (\n  SELECT wallet_id, id, type, created_at,\n         LEAD(id) OVER w AS next_id,\n         LEAD(type) OVER w AS next_type,\n         LEAD(created_at) OVER w AS next_at\n  FROM transactions\n  WHERE status = 'success'\n  WINDOW w AS (PARTITION BY wallet_id ORDER BY created_at, id)\n)\nSELECT wallet_id, id AS deposit_id, next_id AS out_id\nFROM steps\nWHERE type = 'deposit'\n  AND next_type IN ('withdraw', 'transfer_out')\n  AND next_at - created_at <= interval '48 hours';\n",
+   "starter": {
+    "vi": "-- Viết truy vấn của bạn ở đây\n",
+    "en": "-- Write your query here\n"
+   },
+   "expected": {
+    "columns": [
+     "wallet_id",
+     "deposit_id",
+     "out_id"
+    ],
+    "types": [
+     23,
+     23,
+     23
+    ],
+    "rows": [
+     [
+      "5",
+      "3001",
+      "3002"
+     ],
+     [
+      "12",
+      "3005",
+      "3006"
+     ],
+     [
+      "21",
+      "3009",
+      "3011"
+     ]
+    ]
+   },
+   "mistakes": [
+    {
+     "fingerprint": "w7f91428j7",
+     "why": {
+      "vi": "Giao dịch nạp 3009 ghép với 3010, một lần rút `failed`, thay vì 3011. Giao dịch hỏng phải bị loại trước khi tìm dòng kế tiếp.",
+      "en": "Deposit 3009 is paired with 3010, a `failed` withdrawal, instead of 3011. Failed transactions must be removed before looking for the next row."
+     }
+    },
+    {
+     "fingerprint": "4vm4wbskeq",
+     "why": {
+      "vi": "Thiếu ví 21: lần rút 3011 cách lần nạp 3009 đúng 48 giờ. Đề tính cả mốc này, còn phép so sánh đang bỏ nó.",
+      "en": "Wallet 21 is missing: withdrawal 3011 comes exactly 48 hours after deposit 3009. The task includes that limit, but the comparison leaves it out."
+     }
+    },
+    {
+     "fingerprint": "66qf58oe4j",
+     "why": {
+      "vi": "Giao dịch nạp bị ghép với tiền ra của ví khác, ví dụ 1 với 2. Thiếu `PARTITION BY wallet_id`, nên dòng kế tiếp là của bất kỳ ví nào.",
+      "en": "Deposits are paired with money leaving other wallets, e.g. 1 with 2. Without `PARTITION BY wallet_id`, the next row can belong to any wallet."
+     }
+    },
+    {
+     "fingerprint": "19lu4w4xxqx",
+     "why": {
+      "vi": "Có 23 dòng thay vì 3, nhiều cặp cách nhau hơn 9 ngày. Truy vấn chưa kiểm khoảng cách 48 giờ.",
+      "en": "There are 23 rows instead of 3, and many pairs are more than 9 days apart. The query does not check the 48-hour limit."
+     }
+    },
+    {
+     "fingerprint": "179heupbior",
+     "why": {
+      "vi": "Ghép cả tiền ra xảy ra **trước** lần nạp, ví dụ 50 với 3011. Hiệu thời gian âm cũng nhỏ hơn 48 giờ, và self join không biết giao dịch nào là ngay sau.",
+      "en": "Money that left **before** the deposit is paired too, e.g. 50 with 3011. A negative gap is also under 48 hours, and a self join cannot tell which one comes next."
+     }
+    }
+   ]
   }
  ]
 }
