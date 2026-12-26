@@ -16,6 +16,7 @@ import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, isPaidNow, nee
 import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
 import { cheaperFallback, fallbackCopy, type Fallback } from "./checkout-fallback";
 import { maxSteer, maxSteerCopy, renewalEnd } from "./checkout-max-steer";
+import { apartLine, comboDeal, type ComboDeal } from "./combo";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -503,7 +504,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
           {plans.map((item) => (
             <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={extraLines(item)} isOwned={ownedTier(item)?.state === "owned"} />
           ))}
-          {combo && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
+          {combo && <ComboOption locale={locale} combo={combo} deal={comboDeal(combo, plans, voucher.quote)} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
         </div>
       ) : (
         // Có Max (09/12/2026, làm lại sau khi chủ dự án thấy hai cột lệch nhau): một công tắc tầng, dưới là một lưới gói
@@ -542,7 +543,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
                 {plansOfTier(plans, activeTier).map((item) => (
                   <PlanOption key={item.code} locale={locale} plan={item} quote={voucher.quote} isActive={item.code === plan} disabled={isClaimed} onPick={pick} badge={badgeOf(item.code)} extra={extraLines(item)} isOwned={ownedTier(item)?.state === "owned"} />
                 ))}
-                {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
+                {combo && activeTier === "PRO" && <ComboOption locale={locale} combo={combo} deal={comboDeal(combo, plans, voucher.quote)} isActive={combo.code === plan} disabled={isClaimed} onPick={pick} />}
               </div>
             )}
             <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-meta text-muted-foreground">
@@ -934,9 +935,11 @@ function PlanOption({ locale, plan, quote, isActive, disabled, onPick, extra = [
 }
 
 // Combo Pro 3 tháng + trọn bộ 6 sổ tay (11/12/2026): thẻ chọn trải hết hàng dưới các gói Pro, giá cố định (không mã, không
-// ưu đãi), nhãn "Tiết kiệm 29k" so với mua lẻ PRO_3M + NB_ALL theo giá API tính.
-function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Locale; combo: ProCombo; isActive: boolean; disabled: boolean; onPick: (code: string) => void }) {
+// ưu đãi), so với mua rời PRO_3M + NB_ALL theo giá đang bán (combo.ts): rẻ hơn thì ghi số tiết kiệm, đắt hơn thì nói mua rời rẻ hơn.
+export function ComboOption({ locale, combo, deal, isActive, disabled, onPick }: { locale: Locale; combo: ProCombo; deal: ComboDeal | null; isActive: boolean; disabled: boolean; onPick: (code: string) => void }) {
   const text = proStrings(locale).checkout.combo;
+  const isCheaper = deal !== null && deal.savingVnd > 0;
+  const apart = apartLine(deal, locale);
   return (
     <button
       type="button"
@@ -949,12 +952,13 @@ function ComboOption({ locale, combo, isActive, disabled, onPick }: { locale: Lo
     >
       <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-ui font-semibold text-foreground">
         {combo.name}
-        {combo.savingVnd > 0 && <span className="text-meta font-semibold text-success">{text.saving(formatThousands(combo.savingVnd))}</span>}
+        {isCheaper && <span className="text-meta font-semibold text-success">{text.saving(formatThousands(deal.savingVnd))}</span>}
       </span>
       <span className="mt-0.5 block text-ui">
         <span className="font-bold text-foreground tabular-nums">{formatVnd(combo.priceVnd)}</span>
-        {combo.separateVnd != null && combo.separateVnd > combo.priceVnd && <s className="ml-2 text-muted-foreground tabular-nums" aria-label={text.separate(formatVnd(combo.separateVnd))}>{formatVnd(combo.separateVnd)}</s>}
+        {isCheaper && <s className="ml-2 text-muted-foreground tabular-nums" aria-label={text.separate(formatVnd(deal.separateVnd))}>{formatVnd(deal.separateVnd)}</s>}
       </span>
+      {apart && <span className="mt-0.5 block text-meta font-medium text-foreground tabular-nums">{apart}</span>}
       <span className="mt-1 block text-meta text-muted-foreground">{text.includes}</span>
       <span className="block text-meta text-muted-foreground">{text.noVoucher}</span>
     </button>

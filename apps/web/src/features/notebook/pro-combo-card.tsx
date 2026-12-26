@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { useCurrentUser } from "@/features/auth/current-user";
+import { apartLine, comboDeal } from "@/features/pro/combo";
 import { getNotebookCatalog } from "@/features/pro/notebooks";
 import { formatThousands, type ProCombo } from "@/features/pro/types";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -32,6 +33,9 @@ export function ProComboCard({ locale }: { locale: Locale }) {
     };
   }, [locale, userId]);
   if (!combo || ownsAll) return null;
+  const deal = comboDeal(combo);
+  const isCheaper = deal !== null && deal.savingVnd > 0;
+  const apart = apartLine(deal, locale);
   const checkout = `${localePath(locale, "/me/pro/")}?plan=${combo.code}`;
   const href = user ? checkout : `${localePath(locale, "/login/")}?next=${encodeURIComponent(checkout)}`;
   return (
@@ -39,14 +43,15 @@ export function ProComboCard({ locale }: { locale: Locale }) {
       <div className="min-w-0">
         <h2 id="pro-combo" className="flex flex-wrap items-center gap-2 text-heading text-foreground">
           {combo.name}
-          {combo.savingVnd > 0 && <span className="text-ui font-semibold text-primary">{text.proComboSaving(formatThousands(combo.savingVnd))}</span>}
+          {isCheaper && <span className="text-ui font-semibold text-primary">{text.proComboSaving(formatThousands(deal.savingVnd))}</span>}
         </h2>
         <p className="mt-2 max-w-prose text-lead text-foreground">{text.proComboLead}</p>
+        {apart && <p className="mt-1 text-ui font-medium text-foreground tabular-nums">{apart}</p>}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <span className="text-ui">
           <span className="text-title font-semibold text-foreground tabular-nums">{formatVnd(combo.priceVnd, locale)}</span>
-          {combo.separateVnd != null && combo.separateVnd > combo.priceVnd && <s className="ml-2 text-muted-foreground tabular-nums">{formatVnd(combo.separateVnd, locale)}</s>}
+          {isCheaper && <s className="ml-2 text-muted-foreground tabular-nums">{formatVnd(deal.separateVnd, locale)}</s>}
         </span>
         <Link href={href} className={cn(buttonVariants({ size: "lg" }))}>
           {text.proComboBuy}
