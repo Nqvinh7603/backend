@@ -129,7 +129,7 @@ const server = http.createServer(async (request, response) => {
       response.writeHead(401, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end('{"error":"unauthenticated"}');
       return;
     }
-    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true, incidentLabs: true } : {}), ...(session.startsWith("valid-course-") ? { course: true } : {}) }));
+    response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify({ tier: tierOf(session), bypass: session.startsWith("valid-admin") || isOwner(session), ...(isOwner(session) ? { reviewPr: true, incidentLabs: true } : {}), ...(session.startsWith("valid-course-") ? { course: true } : {}), ...(session.startsWith("valid-pet-") ? { petGarden: true } : {}) }));
     return;
   }
   const course = mockCourse(url, session);

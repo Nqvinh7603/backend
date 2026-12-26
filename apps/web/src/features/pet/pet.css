@@ -1,0 +1,61 @@
+/* Lớp của con linh thú chạy quanh trang (pet-layer.tsx, run/engine.ts). Nằm dưới Otto và thanh đầu trang (z-30); chỉ thân con vật
+   và bảng nhỏ nhận chuột, chỗ khác bấm xuyên xuống trang. */
+.pet-layer { position: fixed; inset: 0; z-index: 20; overflow: hidden; pointer-events: none; }
+.pet-layer[data-busy] { display: none; }
+.pet-box, .pet-shadow, .pet-bubble, .pet-menu { position: absolute; left: 0; top: 0; }
+.pet-box { touch-action: none; will-change: transform; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pet-box svg { display: block; width: 100%; overflow: visible; }
+.pet-box :is(path, circle, ellipse) { pointer-events: auto; cursor: grab; }
+.pet-box [data-p="lids"] { transform-box: fill-box; transform-origin: center; }
+.pet-shadow { height: 7px; border-radius: 50%; background: #0f172a; opacity: 0.14; }
+.dark .pet-shadow { background: #000; }
+.pet-bubble { padding: 4px 10px; border-radius: 10px; background: var(--foreground); color: var(--background); font-size: 13px; line-height: 18px; white-space: nowrap; opacity: 0; transition: opacity 0.12s ease-out; }
+.pet-bubble[data-on] { opacity: 1; }
+.pet-layer[data-menu] .pet-bubble { opacity: 0; }
+.pet-menu { display: flex; pointer-events: auto; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--popover); color: var(--popover-foreground); box-shadow: var(--elevation-popover); font-size: 14px; line-height: 20px; }
+.pet-menu[hidden] { display: none; }
+.pet-menu > * { min-height: 40px; padding: 9px 16px; cursor: pointer; }
+.pet-menu > * + * { border-left: 1px solid var(--border); }
+.pet-menu > :hover { background: var(--item-hover); }
+.pet-menu > :focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 10px; }
+
+.pet-bit { position: absolute; display: block; font-style: normal; transform-origin: 50% 50%; }
+.pet-bit svg { display: block; width: 100%; }
+.pet-puff { border-radius: 50%; }
+.pet-ring { height: 44px; border: 3px solid; border-radius: 50%; }
+.pet-drop { height: 12px; border-radius: 3px; background: #8fbbe6; }
+.pet-snore { color: var(--muted-foreground); font-size: 15px; font-weight: 600; }
+.pet-scroll b { display: block; height: 7px; border-radius: 4px; background: #e0a93a; }
+.pet-scroll span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; height: 76px; margin: 0 5px; background: #c33b2e; color: #ffe7a8; font-size: 14px; font-weight: 600; line-height: 20px; }
+.pet-scroll em { font-style: normal; }
+
+/* Khung cảnh vườn (garden-screen.tsx): ba bảng màu theo giờ, nền tối luôn dùng màu đêm. */
+.pet-garden { --sky: #dcedf8; --sun: #f8d06a; --cloud: #fff; --far: #b9d3cf; --mid: #a9cd9c; --near: #8fbd7e; --bamboo: #5d9a5e; --door: #7c4a34; position: relative; isolation: isolate; overflow: hidden; height: 300px; border-radius: 18px; background: var(--sky); }
+.pet-garden[data-sky="dusk"] { --sky: #fbd9c0; --sun: #f08a5a; --cloud: #fdeee2; --far: #c9a9b4; --mid: #a9b58c; --near: #8aa574; --bamboo: #5c8558; }
+.pet-garden[data-sky="night"], .dark .pet-garden { --sky: #16233f; --sun: #f4ecc8; --cloud: #2a3a5c; --far: #22365a; --mid: #1f4a48; --near: #1b3f38; --bamboo: #2f6b56; --door: #f6c860; }
+.pet-scene { position: absolute; inset: auto 0 0; z-index: -1; width: 100%; height: 300px; }
+.pet-night { opacity: 0; }
+.pet-garden[data-sky="night"] .pet-night, .dark .pet-garden .pet-night { opacity: 1; }
+.pet-soil { position: absolute; inset: auto 0 0; height: 14px; }
+.pet-plots { display: grid; height: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); align-items: end; padding: 0 18px 18px; }
+.pet-plot { position: relative; display: flex; height: 140px; flex-direction: column; align-items: center; justify-content: end; border-radius: 14px; outline-offset: -2px; }
+.pet-plot svg { display: block; width: min(88px, 100%); overflow: visible; }
+.pet-tag { height: 20px; margin-bottom: 4px; padding: 0 8px; border-radius: 10px; background: var(--card); color: var(--muted-foreground); font-size: 12px; line-height: 20px; white-space: nowrap; }
+.pet-plot[data-ripe] .pet-tag { color: var(--foreground); font-weight: 600; }
+.pet-tag:empty { visibility: hidden; }
+@media (max-width: 767px) {
+  .pet-garden { height: 396px; }
+  .pet-scene { inset: 0 0 auto; height: 220px; }
+  .pet-garden::before { content: ""; position: absolute; inset: 190px 0 0; z-index: -1; background: var(--near); }
+  .pet-plots { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, 140px); align-content: end; row-gap: 12px; padding: 0 10px 18px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pet-layer { animation: pet-in 0.32s var(--ease-out) both; }
+  .pet-flap { transform-origin: 20px 16px; animation: pet-flap 0.22s ease-in-out 18 alternate; }
+  .pet-sway { transform-origin: 40px 84px; animation: pet-sway 4s ease-in-out 8; }
+  .pet-plot:nth-child(2n) .pet-sway { animation-delay: -1.7s; }
+}
+@keyframes pet-in { from { opacity: 0; } }
+@keyframes pet-flap { to { transform: scaleX(0.35); } }
+@keyframes pet-sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }

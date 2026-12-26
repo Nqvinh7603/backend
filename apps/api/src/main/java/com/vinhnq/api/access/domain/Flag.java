@@ -44,6 +44,9 @@ public enum Flag {
 	/** "AWS lab": AWS CLI / Terraform tasks graded on aws-emulator; lab 1 free, the rest Pro (checked inside). */
 	AWS_LABS("aws_labs", "awsLabs", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
 
+	/** "Vườn linh thú": the pet garden on top of card reviews; its state lives in the synced progress document. */
+	PET_GARDEN("pet_garden", "petGarden", Audience.MEMBER, null, false, EnumSet.allOf(Audience.class)),
+
 	/** Courses (the e-wallet course): landing page, reader and purchase; the outline is public once launched. */
 	COURSE("course", "course", Audience.EVERYONE, null, false,
 			EnumSet.of(Audience.OFF, Audience.OWNER, Audience.STAFF, Audience.EVERYONE)),

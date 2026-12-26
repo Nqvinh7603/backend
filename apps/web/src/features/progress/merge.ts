@@ -1,4 +1,4 @@
-import { isStore, type CardSchedule, type CodeDraft, type DayLog, type InterviewScore, type SavedMark, type SimProgress, type Status, type Store } from "./schema";
+import { isStore, type CardSchedule, type CodeDraft, type DayLog, type Garden, type InterviewScore, type SavedMark, type SimProgress, type Status, type Store } from "./schema";
 
 // Gộp tiến độ của hai nơi (máy này và tài khoản trên server) thành một. Luật gộp:
 //   learned    hợp hai bên; bài có ở cả hai thì giữ thời điểm học sớm hơn.
@@ -15,6 +15,7 @@ import { isStore, type CardSchedule, type CodeDraft, type DayLog, type Interview
 //   interview  điểm của lần chấm sau cùng (`at` lớn hơn).
 //   saved      mỗi mục giữ lần bấm sau cùng (`at` lớn hơn), kể cả lần bỏ lưu (`off`, tombstone); bằng `at` thì bỏ lưu thắng.
 //   sims       bước xa hơn, lần xem muộn hơn.
+//   garden     got và fed lấy số LỚN hơn từng khoá (như days, gộp lại không đếm đôi); con đang nuôi: lần chọn sau cùng.
 //   plan       bên có `planAt` muộn hơn; không bên nào có thì giữ bên thứ nhất (máy đang dùng).
 //   trường lạ  giữ nguyên, bên thứ nhất thắng.
 // Hàm thuần, không đổi tham số; gộp(x, x) = x và gộp lại kết quả với một bên không đổi gì (idempotent).
@@ -33,6 +34,7 @@ export function mergeStores(local: Store, remote: unknown): Store {
   assign(merged, "saved", mergeMaps(local.saved, remote.saved, pickSaved));
   assign(merged, "code", mergeMaps(local.code, remote.code, (a: CodeDraft, b: CodeDraft) => (b.at > a.at ? b : a)));
   assign(merged, "sims", mergeMaps(local.sims, remote.sims, (a: SimProgress, b: SimProgress) => ({ step: Math.max(a.step, b.step), at: Math.max(a.at, b.at) })));
+  assign(merged, "garden", mergeGarden(local.garden, remote.garden));
   const remoteWinsPlan = remote.plan && (!local.plan || (remote.planAt ?? 0) > (local.planAt ?? 0));
   assign(merged, "plan", remoteWinsPlan ? remote.plan : local.plan);
   assign(merged, "planAt", remoteWinsPlan ? remote.planAt : local.planAt);
@@ -80,6 +82,14 @@ export function mergeDay(a: DayLog, b: DayLog): DayLog {
   if (interviews) day.interviews = interviews;
   if (done.length) day.done = done;
   return day;
+}
+
+export function mergeGarden(a: Garden | undefined, b: Garden | undefined): Garden | undefined {
+  if (!a || !b) return a ?? b;
+  const garden: Garden = { got: mergeMaps(a.got, b.got, Math.max) ?? {}, fed: mergeMaps(a.fed, b.fed, Math.max) ?? {} };
+  const pick = b.pick && (!a.pick || b.pick.at > a.pick.at) ? b.pick : a.pick;
+  if (pick) garden.pick = pick;
+  return garden;
 }
 
 // So hai bản tiến độ bất kể thứ tự khoá, để biết sau khi gộp có cần đẩy lên server không.

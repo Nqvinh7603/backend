@@ -15,6 +15,7 @@ import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -90,6 +91,19 @@ class FeatureFlagApiTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.notebook").value(true))
 			.andExpect(jsonPath("$.incidentLabs").value(true));
 		mvc.perform(get("/api/me").with(signedInAs(member))).andExpect(jsonPath("$.features.notebook").value(true));
+	}
+
+	@Test
+	void givenTheSeededPetGarden_whenSessionsAreChecked_thenOnlyTheOwnerHasIt() throws Exception {
+		AppUser owner = existingUser(SystemRole.OWNER);
+		AppUser admin = existingUser(SystemRole.ADMIN);
+		AppUser member = existingUser();
+		for (AppUser other : List.of(admin, member)) {
+			mvc.perform(get("/api/auth/session").with(signedInAs(other))).andExpect(jsonPath("$.petGarden").value(false));
+			mvc.perform(get("/api/me").with(signedInAs(other))).andExpect(jsonPath("$.features.petGarden").value(false));
+		}
+		mvc.perform(get("/api/auth/session").with(signedInAs(owner))).andExpect(jsonPath("$.petGarden").value(true));
+		mvc.perform(get("/api/me").with(signedInAs(owner))).andExpect(jsonPath("$.features.petGarden").value(true));
 	}
 
 	@Test
