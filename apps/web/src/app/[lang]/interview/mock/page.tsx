@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { PageBody } from "@/components/page-header";
 import { InterviewHeader } from "@/features/interview/interview-header";
 import { InterviewScreen } from "@/features/interview/interview-screen";
+import { practiceAreas } from "@/features/interview/practice-deck";
 import { getGroupSummaries, getInterviewTopics, getQuestionDeck } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { STAGE_INTERVIEW_TOPICS } from "@/features/interview/study-path";
@@ -26,7 +27,7 @@ export default async function MockInterviewPage({ params }: PageProps<"/[lang]/i
   return (
     <PageBody className="max-w-[60rem]">
       <InterviewHeader locale={lang} active="mock" lead={interviewStrings(lang).body} />
-      <InterviewScreen locale={lang} questions={questions} topicTitles={topicTitles} areas={groups.map((group) => ({ id: group.id, label: group.title, topics: group.topics.map((topic) => topic.id) }))} stages={stageAreas} />
+      <InterviewScreen locale={lang} questions={questions} topicTitles={topicTitles} areas={practiceAreas(groups, interviewStrings(lang).hub.extended)} stages={stageAreas} />
     </PageBody>
   );
 }

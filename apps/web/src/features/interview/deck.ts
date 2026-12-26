@@ -4,8 +4,8 @@ import type { Locale } from "@/lib/i18n";
 export type QuestionLevel = "junior" | "mid" | "senior";
 // access: free (đáp án trong JSON chủ đề, ai cũng tải được) | pro (đáp án tải từng câu, chỉ Pro).
 // max: câu chỉ có ở Pro Max (access "pro" vẫn đúng: câu cần trả phí); đáp án đi qua cùng cổng ở proxy.ts.
-// set: bộ câu (chủ đề con) trong topic, để tìm câu cùng ý.
-export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; max?: true; topic: string; set?: string; href: string };
+// set: bộ câu (chủ đề con) trong topic, để tìm câu cùng ý. extended: câu mở rộng (server/catalog.ts); practice-deck.ts lọc theo cờ này.
+export type QuestionCard = { id: string; title: string; level: QuestionLevel; access: "free" | "pro"; max?: true; topic: string; set?: string; extended?: true; href: string };
 // Một mục của ô lọc chủ đề ở Ôn lại / Phỏng vấn thử: một nhóm (groups.ts), `topics` là các chủ đề con của nó.
 // Số câu hỏi hiện trên site: MỘT cách đếm cho mọi chỗ (đầu trang Phỏng vấn, hero và mô tả trang chủ, khung app, hồ sơ, Giới thiệu),
 // từ cùng bộ câu đã lọc ẩn (getQuestionDeck), để không chỗ nào lệch số. Câu trùng id chỉ tính một lần.

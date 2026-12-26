@@ -45,7 +45,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
 
   return (
     <StagePage>
-      <PageStage labelledBy="interview-title" className="hub-stage" aside={<HubNext locale={lang} total={total} first={first && { title: first.title, href: first.href }} />}>
+      <PageStage labelledBy="interview-title" className="hub-stage" aside={<HubNext locale={lang} practiceTotal={questionTotal(deck.filter((card) => !card.extended))} first={first && { title: first.title, href: first.href }} />}>
         <StageTitle id="interview-title" title={text.title} lead={text.intro(total, groups.length, free)} />
         <Suspense fallback={<TopicSearchView labels={searchLabels} />}>
           <TopicSearch labels={searchLabels} />

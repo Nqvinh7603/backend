@@ -111,6 +111,13 @@ const strings = {
       guestSignup: "Tạo tài khoản miễn phí",
       guestLogin: "Đăng nhập",
     },
+    lockedFilter: {
+      title: (count: number) => `${count} câu ở đây mở khi có Pro`,
+      maxTitle: (count: number) => `${count} câu ở đây mở khi có Pro Max`,
+      body: "Đổi chủ đề hoặc cấp để học các câu miễn phí.",
+      action: "Xem gói Pro",
+      maxAction: "Xem gói Pro Max",
+    },
     skim: {
       lead: "Mỗi màn một câu, thẻ chốt hiện sẵn: một câu trả lời, một hình, 3 ý phải nói. Bấm ← → hoặc vuốt để sang câu khác.",
       counter: (index: number, total: number) => `${index} / ${total}`,
@@ -342,6 +349,13 @@ const strings = {
       guestBody: "Create a free account to read the full explanation and follow-up questions, mark questions as studied and review them on a schedule.",
       guestSignup: "Create a free account",
       guestLogin: "Sign in",
+    },
+    lockedFilter: {
+      title: (count: number) => `${count} ${count === 1 ? "question here opens" : "questions here open"} with Pro`,
+      maxTitle: (count: number) => `${count} ${count === 1 ? "question here opens" : "questions here open"} with Pro Max`,
+      body: "Pick another topic or level to study the free questions.",
+      action: "See Pro plans",
+      maxAction: "See Pro Max",
     },
     skim: {
       lead: "One question per screen with its key card already open: one answer, one visual, 3 points to say. Use ← → or swipe to move.",

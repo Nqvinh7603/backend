@@ -16,7 +16,11 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 import { FilterSelect, isTypingTarget, useAnswer } from "./card-parts";
-import { loadQuizzes, matchesArea, optionOrder, sameIdeaCard, type QuestionCard, type QuestionLevel, type Quiz, type TopicOption } from "./deck";
+import { loadQuizzes, optionOrder, sameIdeaCard, type QuestionCard, type QuestionLevel, type Quiz } from "./deck";
+import { groupOfTopic } from "./groups";
+import { LockedFilter } from "./locked-filter";
+import { practiceCards, practiceKey, type PracticeArea } from "./practice-deck";
+import { previewQuiz, QUIZ_STORE, readEntries, restoreQuiz, settleQuiz, writeEntry, type QuizPick, type QuizSaved } from "./practice-store";
 import { QuizText, WrongReason } from "./quiz-text";
 import { interviewStrings } from "./strings";
 import "./answer.css";
@@ -26,45 +30,40 @@ import "./answer.css";
 // Kết quả chấm vào lịch Ôn lại (gradeCard): sai thì câu quay lại ngày mai, đúng thì lên hộp. Đi lần lượt hết câu của
 // bộ lọc; vị trí và kết quả nhớ theo bộ lọc trong localStorage (tiện ích của từng máy). Hết lượt thì làm lại câu sai.
 type Filters = { level: "all" | QuestionLevel; area: string };
-type Pick = { ok: boolean; pick: number };
-type Saved = { index: number; results: Record<string, Pick> };
-const STORAGE_KEY = "quiz-progress";
 const LETTERS = ["A", "B", "C", "D"];
 
-function readSaved(key: string): Saved {
-  try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}")[key];
-    const index = Number(value?.index);
-    return { index: Number.isInteger(index) && index >= 0 ? index : 0, results: value?.results && typeof value.results === "object" ? value.results : {} };
-  } catch {
-    return { index: 0, results: {} };
-  }
-}
-
-function writeSaved(key: string, saved: Saved) {
-  try {
-    const all = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...all, [key]: saved }));
-  } catch {
-    // Trình duyệt chặn lưu trữ: chỉ mất tiến độ khi tải lại trang.
-  }
-}
-
-export function QuizScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: TopicOption[] }) {
+export function QuizScreen({ locale, questions, topics }: { locale: Locale; questions: QuestionCard[]; topics: PracticeArea[] }) {
   const text = interviewStrings(locale);
   const t = text.quiz;
   const { user, isLoading: isUserLoading } = useCurrentUser();
   const canReadPro = isProUser(user);
   const [filters, setFilters] = useState<Filters>({ level: "all", area: "all" });
-  const filterKey = `${filters.area}:${filters.level}`;
-  const inFilter = useMemo(() => questions.filter((item) => (filters.level === "all" || item.level === filters.level) && matchesArea(topics, filters.area, item.topic)), [questions, filters, topics]);
-  const all = useMemo(() => inFilter.filter((item) => canReadPro || item.access === "free"), [inFilter, canReadPro]);
+  const filterKey = practiceKey(filters.area, filters.level);
+  const inFilter = useMemo(() => practiceCards(questions, topics, filters.area, filters.level), [questions, filters, topics]);
+  const canOpen = useCallback((item: QuestionCard) => canReadPro || item.access === "free", [canReadPro]);
+  const all = useMemo(() => inFilter.filter(canOpen), [inFilter, canOpen]);
   const hiddenPro = inFilter.length - all.length;
 
   // Tiến độ của bộ lọc này: chỉ đọc localStorage sau khi hydrate, để HTML server và trình duyệt khớp nhau.
   const isHydrated = useHydrated();
-  const [state, setState] = useState<{ key: string; saved: Saved } | null>(null);
-  const saved = useMemo<Saved>(() => (state?.key === filterKey ? state.saved : isHydrated ? readSaved(filterKey) : { index: 0, results: {} }), [state, filterKey, isHydrated]);
+  // isEarly: bấm lúc /api/me chưa về, vị trí đếm trên bộ câu miễn phí.
+  const [state, setState] = useState<{ key: string; saved: QuizSaved; isEarly: boolean } | null>(null);
+  const restored = useMemo(() => {
+    if (!isHydrated) return undefined;
+    const entries = readEntries(QUIZ_STORE);
+    const scope = { questions, areas: topics, ...filters, canOpen };
+    return isUserLoading ? previewQuiz(entries, scope, all) : restoreQuiz(entries, scope, all);
+  }, [isHydrated, isUserLoading, questions, topics, filters, canOpen, all]);
+  const saved = useMemo<QuizSaved>(() => {
+    const moved = state?.key === filterKey ? state : null;
+    if (!moved) return restored ?? { index: 0, results: {} };
+    return moved.isEarly && !isUserLoading ? settleQuiz(restored, moved.saved) : moved.saved;
+  }, [state, filterKey, restored, isUserLoading]);
+  // Câu trả lời lúc /api/me chưa về: lưu khi đã biết quyền, cùng vị trí đúng của tài khoản.
+  const hasEarly = Boolean(state?.isEarly && state.key === filterKey && !isUserLoading);
+  useEffect(() => {
+    if (hasEarly) writeEntry(QUIZ_STORE, filterKey, saved);
+  }, [hasEarly, filterKey, saved]);
   // Làm lại câu sai: danh sách id cố định lúc bấm, không lưu (tải lại trang thì về lượt chính).
   const [retry, setRetry] = useState<{ key: string; ids: string[]; index: number; isSameIdea?: boolean } | null>(null);
   const isRetrying = retry?.key === filterKey;
@@ -90,14 +89,17 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   const quiz: Quiz | undefined = loaded && loaded !== "limit" ? loaded : undefined;
 
   // Câu đang hiện đã chọn chưa: trong lượt làm lại thì chỉ tính lựa chọn của lượt này.
-  const [retryPicks, setRetryPicks] = useState<Record<string, Pick>>({});
+  const [retryPicks, setRetryPicks] = useState<Record<string, QuizPick>>({});
   const picked = card ? (isRetrying ? retryPicks[card.id] : saved.results[card.id]) : undefined;
   const results = Object.entries(saved.results).filter(([id]) => all.some((item) => item.id === id));
   const right = results.filter(([, result]) => result.ok).length;
   const missed = results.filter(([, result]) => !result.ok).map(([id]) => id);
   // Khoe điểm (từ 5 câu đã làm): link /share/quiz/<đúng>-<tổng>-<nhóm>/ có ảnh điểm khi dán lên mạng xã hội.
-  const areaLabel = filters.area === "all" ? text.share.allAreas : (topics.find((topic) => topic.id === filters.area)?.label ?? text.share.allAreas);
-  const shareUrl = absoluteUrl(localePath(locale, `/share/quiz/${formatQuizResult({ right, total: results.length, area: filters.area })}/`));
+  // Link chỉ nhận id nhóm (quiz-result.ts), nên chủ đề mở rộng ghi tên nhóm chứa nó.
+  const area = topics.find((topic) => topic.id === filters.area);
+  const shareArea = (area?.extended ? groupOfTopic(area.topics[0])?.id : area?.id) ?? "all";
+  const areaLabel = topics.find((topic) => topic.id === shareArea)?.label ?? text.share.allAreas;
+  const shareUrl = absoluteUrl(localePath(locale, `/share/quiz/${formatQuizResult({ right, total: results.length, area: shareArea })}/`));
   const canShare = results.length >= 5;
   const topRef = useRef<HTMLDivElement>(null);
   // Sau khi chọn: kéo lời giải thích và nút Câu tiếp vào màn hình (trên điện thoại chúng nằm dưới 4 lựa chọn).
@@ -112,11 +114,11 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   }, [picked]);
 
   const store = useCallback(
-    (next: Saved) => {
-      setState({ key: filterKey, saved: next });
-      writeSaved(filterKey, next);
+    (next: QuizSaved) => {
+      setState({ key: filterKey, saved: next, isEarly: isUserLoading });
+      if (!isUserLoading) writeEntry(QUIZ_STORE, filterKey, next);
     },
-    [filterKey],
+    [filterKey, isUserLoading],
   );
 
   const go = useCallback(
@@ -181,13 +183,19 @@ export function QuizScreen({ locale, questions, topics }: { locale: Locale; ques
   return (
     <div ref={topRef} className="mt-8 min-h-[calc(100dvh-14rem)] scroll-mt-24">
       <div className="flex flex-col gap-3 sm:flex-row">
-        <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
+        <FilterSelect label={text.area} value={filters.area} options={[{ value: "all", label: text.allAreas }, ...topics.map((topic) => ({ value: topic.id, label: topic.label, isExtended: topic.extended }))]} onChange={(area) => setFilters({ ...filters, area })} className="sm:w-64" />
         <FilterSelect label={text.level} value={filters.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setFilters({ ...filters, level: level as Filters["level"] })} className="sm:w-40" />
       </div>
-      {hiddenPro > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
+      {hiddenPro > 0 && all.length > 0 && <p className="mt-3 text-meta text-muted-foreground">{t.proOnly(hiddenPro)}</p>}
 
       {all.length === 0 ? (
-        <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+        inFilter.length === 0 ? (
+          <p className="mt-8 text-ui text-muted-foreground">{t.nothing}</p>
+        ) : isUserLoading ? (
+          <p className="mt-8 text-ui text-muted-foreground">{t.loading}</p>
+        ) : (
+          <LockedFilter locale={locale} locked={inFilter} />
+        )
       ) : (
         <>
           <div className="mt-6 flex items-center gap-4">

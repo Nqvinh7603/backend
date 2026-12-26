@@ -8,14 +8,15 @@ import { productNamed, SKILLS, skillRank, SOFT_SKILLS } from "./skills";
 //   - Còn ít ngày thì mỗi ngày nhiều câu hơn: 12 câu (1–2 ngày), 8 câu (3–5 ngày), 6 câu (từ 6 ngày). Tối đa 180 câu.
 //   - Phát câu theo vòng: vòng lẻ mỗi kỹ năng bắt buộc một câu, vòng chẵn thêm mỗi kỹ năng ưu tiên một câu. Vậy bắt buộc được gấp
 //     đôi, và lịch chỉ còn một ngày vẫn chạm đủ các kỹ năng bắt buộc trước khi hỏi sâu.
-//   - Trong một kỹ năng: theo cấp độ (LEVEL_TURNS), câu miễn phí trước. Một câu chỉ xuất hiện một lần.
+//   - Trong một kỹ năng: theo cấp độ (LEVEL_TURNS), câu hay hỏi trước câu mở rộng, rồi câu miễn phí trước. Một câu chỉ xuất hiện một lần.
 //   - Câu riêng của một sản phẩm (Oracle) chỉ có mặt khi JD gọi đích danh nó, và khi đó cứ hai câu của kỹ năng ấy có một câu như vậy.
 //   - Thứ tự học: bắt buộc trước ưu tiên, nền trước (thứ tự ở skills.ts), dễ trước khó. Vài câu giới thiệu, tình huống ở cuối.
 //   - Chia ngày đều nhau, làm tròn lên, giống API (StudyPlanRules) để lịch lưu vào tài khoản khớp với lịch trên trang.
 
 export type LevelKey = "j" | "m" | "s";
-export type QuestionRow = [vi: string, en: string, level: LevelKey, access: "f" | "p"];
-export type JdQuestionMap = { q: Record<string, QuestionRow>; skill: Record<string, string[]>; product: Record<string, string[]> };
+// tier "x": câu mở rộng. senior: câu mở rộng cấp Senior của kỹ năng rộng, chỉ lịch Senior lấy. Câu nào được vào kỹ năng nào thì scripts/build-jd-questions.mjs đã quyết.
+export type QuestionRow = [vi: string, en: string, level: LevelKey, access: "f" | "p", tier?: "x"];
+export type JdQuestionMap = { q: Record<string, QuestionRow>; skill: Record<string, string[]>; senior: Record<string, string[]>; product: Record<string, string[]> };
 
 // Thứ tự trong mảng là thứ tự ưu tiên khi còn ít ngày (JD nhắc nhiều lên trước).
 // product: tag của sản phẩm JD gọi đích danh (faces ở skills.ts).
@@ -53,13 +54,17 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
   const picked = new Map<string, string[]>();
   const unnamed = new Set(Object.entries(map.product).flatMap(([product, keys]) => (wanted.some((skill) => skill.product === product) ? [] : keys)));
 
+  const poolOf = (skill: string) => [...(map.skill[skill] ?? []), ...(level === "senior" ? (map.senior[skill] ?? []) : [])];
+
   function take(skill: string, turns: LevelKey[], product?: string): boolean {
     const own = picked.get(skill) ?? [];
-    const pool = (map.skill[skill] ?? []).filter((key) => !used.has(key) && !unnamed.has(key));
+    const pool = poolOf(skill).filter((key) => !used.has(key) && !unnamed.has(key));
     const named = product && own.length % 2 === 1 ? pool.filter((key) => map.product[product]?.includes(key)) : [];
     for (const keys of [named, pool]) {
       for (const wantedLevel of NEAREST[turns[own.length % turns.length]]) {
-        const atLevel = keys.filter((key) => map.q[key][2] === wantedLevel);
+        const everyTier = keys.filter((key) => map.q[key][2] === wantedLevel);
+        const core = everyTier.filter((key) => map.q[key][4] !== "x");
+        const atLevel = core.length > 0 ? core : everyTier;
         const key = atLevel.find((candidate) => map.q[candidate][3] === "f") ?? atLevel[0];
         if (key) {
           used.add(key);
@@ -91,9 +96,10 @@ export function buildSchedule(map: JdQuestionMap, wanted: readonly Wanted[], { l
 
   const order = [...known].sort((a, b) => Number(a.strength === "plus") - Number(b.strength === "plus") || skillRank(a.id) - skillRank(b.id));
   const questions = [...order.map((skill) => skill.id), SOFT_SKILLS].flatMap((skill) => {
-    const position = new Map((map.skill[skill] ?? []).map((key, index) => [key, index]));
+    const tierRank = (key: string) => (map.q[key][4] === "x" ? 1 : 0);
+    const position = new Map(poolOf(skill).map((key, index) => [key, index]));
     return (picked.get(skill) ?? [])
-      .sort((a, b) => LEVEL_RANK[map.q[a][2]] - LEVEL_RANK[map.q[b][2]] || (position.get(a) ?? 0) - (position.get(b) ?? 0))
+      .sort((a, b) => LEVEL_RANK[map.q[a][2]] - LEVEL_RANK[map.q[b][2]] || tierRank(a) - tierRank(b) || (position.get(a) ?? 0) - (position.get(b) ?? 0))
       .map((key): PlanQuestion => {
         const [vi, en, questionLevel, access] = map.q[key];
         const slash = key.indexOf("/");
