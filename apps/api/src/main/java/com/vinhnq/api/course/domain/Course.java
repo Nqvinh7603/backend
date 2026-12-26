@@ -16,7 +16,7 @@ public record Course(String slug, String title, String planCode, int listPriceVn
 		includedPlans = List.copyOf(includedPlans);
 	}
 
-	/** Not sold: anyone signed in reads all of it. */
+	/** Not sold: any member who joins reads all of it. */
 	public boolean free() {
 		return planCode == null;
 	}

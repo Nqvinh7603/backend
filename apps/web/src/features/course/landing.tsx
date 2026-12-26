@@ -11,10 +11,11 @@ import { formatHours, totalHours } from "./curriculum";
 import { Curriculum } from "./curriculum-view";
 import { DiffDemo } from "./diff-demo";
 import { coursePath, type CourseSlug, SETUP_PATH } from "./gate";
+import { JoinButton } from "./join-button";
 import { JoinPanel } from "./join-panel";
 import { CourseProduct } from "./product";
 import { courseStrings } from "./strings";
-import { continueChapter, doneCount, type CourseOutline } from "./types";
+import { continueChapter, doneCount, hasJoined, type CourseOutline } from "./types";
 import { WalletDemo } from "./wallet-demo-view";
 
 // Hình bấm được ở dải đầu, mỗi khoá một hình.
@@ -27,13 +28,16 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
   const Demo = DEMOS[slug];
   const { chapters, access, priceVnd } = course;
   const done = doneCount(chapters);
-  const isLearning = access.full || done > 0;
+  const isJoined = hasJoined(course);
+  // Khoá miễn phí: ai cũng thấy nút tham gia. Khoá trả phí: người đã có quyền đọc mà chưa vào học lần nào.
+  const canJoin = !isJoined && (!!course.free || access.full);
+  const isLearning = (isJoined && access.full) || done > 0;
   const start = continueChapter(chapters);
   // Một dòng chữ thường thay cho hàng ô số: tiến độ (khi đang học), số chương đã có, giá (khi chưa mua).
   const hours = totalHours(chapters);
   const isComplete = chapters.length >= course.plannedChapters;
   const ready = isComplete ? [t.chapters.count(chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ") : `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
-  const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`];
+  const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`, ...(course.learners ? [t.learners(course.learners)] : [])];
   return (
     <PageBody>
       <HubBand labelledBy="course-title" className="rounded-3xl border border-border" panel={<Demo locale={locale} />}>
@@ -42,7 +46,8 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
           {t.vietnameseOnly && <p className="mt-3 text-ui font-medium text-foreground">{t.vietnameseOnly}</p>}
           <p className="mt-4 text-ui text-foreground tabular-nums">{facts.join(", ")}</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            {start && (
+            {start && canJoin && <JoinButton slug={slug} path={coursePath(slug, start.number)} locale={locale} />}
+            {start && !canJoin && (
               <Button asChild size="lg">
                 <Link href={localePath(locale, coursePath(course.slug, start.number))} prefetch={false}>
                   {isLearning ? t.continueAt(start.number) : t.readFree}
@@ -115,7 +120,7 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
         </div>
         <aside aria-label={course.free ? t.join.title : t.buy.title} className="order-first min-w-0 lg:order-none">
           <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
-            {course.free ? <JoinPanel locale={locale} isOpen={access.full} path={coursePath(slug)} /> : <BuyPanel locale={locale} course={course} includes={content.includes} />}
+            {course.free ? <JoinPanel locale={locale} slug={slug} isJoined={isJoined} path={coursePath(slug, start?.number ?? 1)} /> : <BuyPanel locale={locale} course={course} includes={content.includes} />}
           </div>
         </aside>
       </div>

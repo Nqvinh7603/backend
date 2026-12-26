@@ -11,7 +11,7 @@ import { has, type Actor } from "./rbac";
 export type BadgeKey = "paymentsClaimed" | "proRequestsPending" | "commentsReported" | "alertsOpen" | "contributionsPending" | "bugReportsNew";
 export type AdminSummary = Partial<Record<BadgeKey | "usersTotal" | "usersNew7d" | "usersOnline" | "proActive" | "revenueMonthVnd", number | null>>;
 
-export const ADMIN_AREAS = ["overview", "people", "orders", "content", "levelTest", "email", "access", "settings"] as const;
+export const ADMIN_AREAS = ["overview", "people", "orders", "courses", "content", "levelTest", "email", "access", "settings"] as const;
 export type AdminArea = (typeof ADMIN_AREAS)[number];
 
 // `sub`: trang con không nằm trên hàng tab (Hoạt động, Nguồn, Giới thiệu của Tổng quan); đầu trang có lối về trang gốc.
@@ -28,6 +28,8 @@ export const ADMIN_TABS = [
   { key: "aiSpend", area: "overview", path: "/admin/ai-interview/", permissions: ["analytics.read"], sub: true },
   { key: "people", area: "people", path: "/admin/people/", permissions: ["users.read"] },
   { key: "orders", area: "orders", path: "/admin/orders/", permissions: ["orders.view", "members.approve"], badges: ["paymentsClaimed", "proRequestsPending"] },
+  // Khoá học (26/12/2026): bao nhiêu người tham gia từng khoá, những ai, học tới đâu.
+  { key: "courses", area: "courses", path: "/admin/courses/", permissions: ["users.read"] },
   { key: "moderation", area: "content", path: "/admin/content/", permissions: ["comments.moderate", "contributions.review"], badges: ["commentsReported", "contributionsPending"] },
   // Góp ý & báo lỗi (12/12/2026): từ nút nổi, bảng của Otto và chân trang; ô số = báo cáo còn Mới.
   { key: "feedback", area: "content", path: "/admin/content/feedback/", permissions: ["contributions.review"], badges: ["bugReportsNew"] },

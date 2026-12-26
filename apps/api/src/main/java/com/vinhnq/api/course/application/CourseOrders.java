@@ -3,7 +3,9 @@ package com.vinhnq.api.course.application;
 import com.vinhnq.api.access.application.FeatureFlags;
 import com.vinhnq.api.access.domain.Flag;
 import com.vinhnq.api.course.domain.Course;
+import com.vinhnq.api.course.domain.Learners.Via;
 import com.vinhnq.api.course.persistence.CourseRepository;
+import com.vinhnq.api.course.persistence.EnrollmentRepository;
 import com.vinhnq.api.pro.application.CoursePurchases;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +22,8 @@ class CourseOrders implements CoursePurchases {
 	private final FeatureFlags flags;
 
 	private final CourseRepository courses;
+
+	private final EnrollmentRepository enrollments;
 
 	@Override
 	public boolean visibleTo(long userId) {
@@ -39,6 +43,7 @@ class CourseOrders implements CoursePurchases {
 	@Override
 	public void grant(long userId, String course, long orderId, Long confirmedBy) {
 		courses.grant(userId, course, orderId, confirmedBy);
+		enrollments.join(userId, course, Via.BOUGHT);
 	}
 
 }

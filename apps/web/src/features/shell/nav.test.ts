@@ -10,8 +10,8 @@ const visibleLabels = (permissions: string[]) => admin.items.filter((item) => ca
 describe("admin group of the main sidebar", () => {
   it("Given an owner, Then the admin pages (tabs live in each page header, not in the sidebar)", () => {
     const all = ["users.read", "roles.manage", "invites.manage", "members.approve", "content.manage", "comments.moderate", "contributions.review", "newsletter.send", "audit.read", "settings.manage", "features.manage", "menu.manage"];
-    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Email", "Phân quyền", "Cài đặt"]);
-    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/content/", "/admin/level-test/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
+    expect(visibleLabels(all)).toEqual(["Tổng quan", "Người dùng", "Đơn hàng", "Khoá học", "Nội dung", "Email", "Phân quyền", "Cài đặt"]);
+    expect(admin.items.map((item) => item.href)).toEqual(["/admin/", "/admin/people/", "/admin/orders/", "/admin/courses/", "/admin/content/", "/admin/level-test/", "/admin/email/", "/admin/access/", "/admin/settings/"]);
   });
 
   it("Given analytics.read, Then Level test is its own sidebar item next to Overview", () => {

@@ -204,17 +204,28 @@ test("Given a paid chapter, When a guest opens it, Then they read its opening an
   await expect(page.getByRole("button", { name: "Mua 99.000" })).toBeVisible();
 });
 
-test("Given the free course, Then a guest is asked to sign in and comes back, a member reads it, and nobody sees a price", async ({ page, baseURL, context }) => {
+test("Given the free course, Then joining is one press: a guest signs in first, a member who joined reads it, and nobody sees a price", async ({ page, baseURL, context }) => {
   await as(page, baseURL!, "guest");
   await page.goto("/courses/git/2/");
-  await expect(page.getByRole("link", { name: "Đăng nhập để học" })).toHaveAttribute("href", `/login/?next=${encodeURIComponent("/courses/git/2/")}`);
   await expect(page.getByRole("button", { name: /^Mua/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Tham gia khoá học" }).click();
+  await expect(page).toHaveURL(new RegExp(`/login/\\?next=${encodeURIComponent("/courses/git/2/?join=1")}$`));
   await page.goto("/courses/git/");
   await page.getByRole("button", { name: "Nhận", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "300.000đ vẫn bị tính ship" })).toBeVisible();
   await context.clearCookies();
   await page.unrouteAll();
-  await as(page, baseURL!, "member");
+  const calls = await as(page, baseURL!, "member");
+  await page.goto("/courses/git/");
+  await page.getByRole("main").getByRole("button", { name: "Tham gia khoá học" }).first().click();
+  await expect(page).toHaveURL(/\/courses\/git\/1\/$/);
+  // Vừa đăng nhập xong quay lại với ?join=1: tự ghi danh, không phải bấm lần hai.
+  await page.goto("/courses/git/2/?join=1");
+  await expect(page).toHaveURL(/\/courses\/git\/2\/$/);
+  expect(calls.filter((call) => call.path === "/api/courses/git/join" && call.method === "POST")).toHaveLength(2);
+  await context.clearCookies();
+  await page.unrouteAll();
+  await as(page, baseURL!, "buyer");
   await page.goto("/courses/git/2/");
   await expect(page.getByText("Đoạn mở đầu mẫu của chương 2.")).toBeVisible();
 });
@@ -245,6 +256,7 @@ const VIEWS = [
   { name: "index", role: "guest", path: "/courses/" },
   { name: "setup", role: "guest", path: "/courses/setup/" },
   { name: "git-guest", role: "guest", path: "/courses/git/" },
+  { name: "git-joined", role: "buyer", path: "/courses/git/" },
   { name: "git-locked", role: "guest", path: "/courses/git/2/" },
   { name: "landing-guest", role: "guest", path: LANDING },
   { name: "landing-buyer", role: "buyer", path: LANDING },

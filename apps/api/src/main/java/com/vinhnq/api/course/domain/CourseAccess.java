@@ -7,16 +7,16 @@ import java.util.List;
 /**
  * Whether one viewer may read the paid chapters, and why. {@code owned}: bought, for good. {@code maxUntil}: open
  * through a paid Max period until then (null = not now). {@code maxFrom}: a paid Max period that will open it starts
- * then (null = none, or already open). {@code staff}: manages the content, so reads drafts too. {@code member}: signed in,
- * and the course is free for members.
+ * then (null = none, or already open). {@code staff}: manages the content, so reads drafts too. {@code member}: joined a
+ * course that is free for members.
  */
 public record CourseAccess(boolean owned, Instant maxUntil, Instant maxFrom, boolean staff, boolean member) {
 
 	public static final CourseAccess NONE = new CourseAccess(false, null, null, false, false);
 
-	/** A signed-in reader of a course that is not sold. */
-	public static CourseAccess ofMember(boolean staff) {
-		return new CourseAccess(false, null, null, staff, true);
+	/** A signed-in reader of a course that is not sold: open once they joined it. */
+	public static CourseAccess ofMember(boolean staff, boolean joined) {
+		return new CourseAccess(false, null, null, staff, joined);
 	}
 
 	/** {@code paidMax}: the viewer's paid Max periods that have not ended; only {@code includedPlans} count. */

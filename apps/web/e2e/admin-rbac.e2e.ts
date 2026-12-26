@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ALL_PERMISSIONS, mockApi, users, type Me, type MockOptions } from "./mock-api";
 
-// Khu quản trị từ 06/12/2026 (features/admin/sections.ts): tám mục ở sidebar, các trang con là hàng tab trong đầu trang.
-const NAV_NAMES = ["Tổng quan", "Người dùng", "Đơn hàng", "Nội dung", "Kiểm tra trình độ", "Email", "Phân quyền", "Cài đặt"];
+// Khu quản trị từ 06/12/2026 (features/admin/sections.ts): chín mục ở sidebar, các trang con là hàng tab trong đầu trang.
+const NAV_NAMES = ["Tổng quan", "Người dùng", "Đơn hàng", "Khoá học", "Nội dung", "Kiểm tra trình độ", "Email", "Phân quyền", "Cài đặt"];
 
 async function openAdmin(page: Page, baseURL: string | undefined, options: MockOptions, path = "/admin/") {
   const state = await mockApi(page, baseURL!, options);
