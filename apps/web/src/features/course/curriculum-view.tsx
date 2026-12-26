@@ -2,6 +2,7 @@ import { Check, ChevronDown, LockKeyhole } from "lucide-react";
 import Link from "next/link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import type { CoursePart } from "./catalog/types";
 import { CurriculumToggle } from "./curriculum-toggle";
 import { formatHours, groupChapters, lessonCount, parseHours, totalHours } from "./curriculum";
 import { coursePath } from "./gate";
@@ -12,7 +13,7 @@ type Text = ReturnType<typeof courseStrings>["chapters"];
 const LIST_ID = "course-curriculum";
 
 // Lộ trình học: phần → chương → các mục trong chương. Chương mở ra tại chỗ, không cần mua mới xem được khoá dạy gì.
-export function Curriculum({ locale, course, openChapter }: { locale: Locale; course: CourseOutline; openChapter?: number }) {
+export function Curriculum({ locale, course, parts, openChapter }: { locale: Locale; course: CourseOutline; parts: CoursePart[]; openChapter?: number }) {
   const t = courseStrings(locale).chapters;
   const { chapters } = course;
   const hours = totalHours(chapters);
@@ -31,7 +32,7 @@ export function Curriculum({ locale, course, openChapter }: { locale: Locale; co
       </div>
       {chapters.length > 0 && chapters.length < course.plannedChapters && <p className="mt-1 text-ui text-muted-foreground">{t.more(course.plannedChapters)}</p>}
       <ol id={LIST_ID} className="mt-4 grid gap-6">
-        {groupChapters(chapters, locale).map((part, index) => (
+        {groupChapters(chapters, parts).map((part, index) => (
           <li key={part.title} className="min-w-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
               <h3 className="text-item text-foreground">{t.part(index + 1, part.title)}</h3>
@@ -39,7 +40,7 @@ export function Curriculum({ locale, course, openChapter }: { locale: Locale; co
             </div>
             <ol className="mt-2 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
               {part.chapters.map((chapter) => (
-                <ChapterRow key={chapter.number} chapter={chapter} href={localePath(locale, coursePath(course.slug, chapter.number))} isOpen={chapter.number === openChapter} t={t} />
+                <ChapterRow key={chapter.number} chapter={chapter} href={localePath(locale, coursePath(course.slug, chapter.number))} isOpen={chapter.number === openChapter} isFree={!!course.free} t={t} />
               ))}
             </ol>
           </li>
@@ -49,8 +50,8 @@ export function Curriculum({ locale, course, openChapter }: { locale: Locale; co
   );
 }
 
-function ChapterRow({ chapter, href, isOpen, t }: { chapter: ChapterInfo; href: string; isOpen: boolean; t: Text }) {
-  const note = !chapter.published ? t.draft : chapter.done ? t.done : chapter.free ? t.free : null;
+function ChapterRow({ chapter, href, isOpen, isFree, t }: { chapter: ChapterInfo; href: string; isOpen: boolean; isFree: boolean; t: Text }) {
+  const note = !chapter.published ? t.draft : chapter.done ? t.done : chapter.free && !isFree ? t.free : null;
   const hours = parseHours(chapter.duration);
   return (
     <li>
@@ -66,7 +67,7 @@ function ChapterRow({ chapter, href, isOpen, t }: { chapter: ChapterInfo; href: 
             </span>
           </span>
           <span className="flex h-6 items-center gap-3 text-muted-foreground">
-            {chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? null : <LockKeyhole className="size-4" role="img" aria-label={t.locked} />}
+            {chapter.done ? <Check className="size-4 text-success" aria-hidden="true" /> : chapter.readable ? null : <LockKeyhole className="size-4" role="img" aria-label={isFree ? t.lockedFree : t.locked} />}
             <ChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
           </span>
         </summary>

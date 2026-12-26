@@ -29,7 +29,7 @@ import { isReviewPrListPath, isReviewPrPath, isReviewPrTabRequest, reviewPrAcces
 import { isLevelTestPath, LEVEL_TEST_BY_COOKIE, LEVEL_TEST_BY_MAX_AGE, levelTestAccess, sharerFrom } from "@/features/level-test/gate";
 import { createLaunchCheck } from "@/features/level-test/server/launch";
 import { createEntitlementChecker } from "@/features/notebook/server/entitlements";
-import { courseAccess, isCoursePath, isKnownCoursePath } from "@/features/course/gate";
+import { courseAccess, isCoursePath, isIndexableCourse, isKnownCoursePath } from "@/features/course/gate";
 import { hasNotebook, isNotebookExportPath, isNotebookPath, notebookAccess, notebookBookTarget, notebookExportAccess } from "@/features/notebook/gate";
 import { needsLaunch } from "@/features/access/feature-gate";
 import { createLaunchedFeatures, launchOf } from "@/features/access/server/launched-features";
@@ -368,7 +368,7 @@ async function route(request: NextRequest): Promise<Response> {
   // Bí kíp Pro: chọn bản đầy đủ hay bản xem trước theo hạng của phiên (đã kiểm ở trên), sau khi URL đã chuẩn (dấu / cuối).
   const pro = session?.state === "valid" ? proRoute : null;
   let rewriteTo: string | null = notebookRewrite;
-  let headers: Record<string, string> | null = isGated || isPreview || isLevelTest || isNotebook || isCourse ? MEMBER_HEADERS : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
+  let headers: Record<string, string> | null = isGated || isPreview || isLevelTest || isNotebook || (isCourse && !courseAsGuest) ? MEMBER_HEADERS : isCourse ? (isIndexableCourse(normalized) ? GUEST_PREVIEW_HEADERS : MEMBER_HEADERS) : isSharedDataPath(normalized) ? { "Cache-Control": DATA_CACHE_CONTROL } : null;
   if (isQuestionPage && proRoute?.kind === "question") {
     headers = MEMBER_HEADERS;
     if (session?.state !== "valid") {

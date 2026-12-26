@@ -7,11 +7,17 @@ import java.util.List;
 /**
  * Whether one viewer may read the paid chapters, and why. {@code owned}: bought, for good. {@code maxUntil}: open
  * through a paid Max period until then (null = not now). {@code maxFrom}: a paid Max period that will open it starts
- * then (null = none, or already open). {@code staff}: manages the content, so reads drafts too.
+ * then (null = none, or already open). {@code staff}: manages the content, so reads drafts too. {@code member}: signed in,
+ * and the course is free for members.
  */
-public record CourseAccess(boolean owned, Instant maxUntil, Instant maxFrom, boolean staff) {
+public record CourseAccess(boolean owned, Instant maxUntil, Instant maxFrom, boolean staff, boolean member) {
 
-	public static final CourseAccess NONE = new CourseAccess(false, null, null, false);
+	public static final CourseAccess NONE = new CourseAccess(false, null, null, false, false);
+
+	/** A signed-in reader of a course that is not sold. */
+	public static CourseAccess ofMember(boolean staff) {
+		return new CourseAccess(false, null, null, staff, true);
+	}
 
 	/** {@code paidMax}: the viewer's paid Max periods that have not ended; only {@code includedPlans} count. */
 	public static CourseAccess of(boolean owned, boolean staff, List<PaidMax> paidMax, List<String> includedPlans,
@@ -26,12 +32,12 @@ public record CourseAccess(boolean owned, Instant maxUntil, Instant maxFrom, boo
 		}
 		Instant from = until != null ? null
 				: counted.stream().map(PaidMax::startsAt).filter(now::isBefore).min(Instant::compareTo).orElse(null);
-		return new CourseAccess(owned, until, from, staff);
+		return new CourseAccess(owned, until, from, staff, false);
 	}
 
 	/** Every published chapter, not only the free one. */
 	public boolean full() {
-		return owned || maxUntil != null || staff;
+		return owned || maxUntil != null || staff || member;
 	}
 
 	public boolean canRead(Chapter.Info chapter) {

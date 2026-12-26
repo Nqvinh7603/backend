@@ -1,5 +1,6 @@
 // Khoá học giả cho e2e (mock-session-api.mjs). Chữ ở đây là chữ giả, không phải nội dung khoá học thật: repo công khai.
 // Phiên: "valid-course-member-…" thấy khoá học, chưa mua; "valid-course-buyer-…" đã mua; "valid-course-max-…" mở theo Max;
+// Khoá git (miễn phí): có phiên là đọc được cả khoá.
 // "valid-course-staff-…" quản trị nội dung (thấy cả chương nháp). Phiên khác không có cờ. Khách: khi MOCK_COURSE_LAUNCHED=1.
 import { diagramKey } from "../../src/features/posts/diagram-key.ts";
 
@@ -50,18 +51,20 @@ const files = [
 export function mockCourse(url, session) {
   const role = /^valid-course-([a-z]+)/.exec(session ?? "")?.[1] ?? null;
   const isVisible = role !== null || (!session && process.env.MOCK_COURSE_LAUNCHED === "1");
-  const match = /^\/api\/courses\/ewallet(?:\/chapters\/(\d+))?$/.exec(url.pathname);
+  const match = /^\/api\/courses\/(ewallet|git)(?:\/chapters\/(\d+)(\/preview)?)?$/.exec(url.pathname);
   if (!match) return null;
   if (!isVisible) return { status: 404, body: { error: "not_found" } };
   const isStaff = role === "staff";
-  const full = ["buyer", "max", "staff"].includes(role);
+  const isFree = match[1] === "git";
+  const full = isFree ? Boolean(session) : ["buyer", "max", "staff"].includes(role);
   const chapters = TITLES.map((title, index) => ({ number: index + 1, title, summary: `Mô tả mẫu của chương ${index + 1}, dài khoảng một câu.`, duration: "2–3 giờ", free: index === 0, published: index < 3, readable: full || index === 0, done: full && index === 0, lessons: Array.from({ length: index === 3 ? 0 : 9 }, (_, i) => (i === 4 ? "Mục mẫu có tên dài hơn để kiểm việc xuống dòng trong cột hẹp" : `Mục mẫu ${i + 1} của \`chương ${index + 1}\``)), files: index === 2 ? [] : files })).filter((chapter) => chapter.published || isStaff);
-  if (!match[1]) {
-    const access = { full, owned: role === "buyer", maxUntil: role === "max" ? "2027-03-14T17:00:00Z" : null, maxFrom: null, staff: isStaff };
-    return { status: 200, body: { slug: "ewallet", title: "Khoá học mẫu", plan: "COURSE_EWALLET", priceVnd: 99_000, listPriceVnd: 149_000, plannedChapters: 14, chapters, access } };
+  if (!match[2]) {
+    const access = { full, owned: !isFree && role === "buyer", maxUntil: !isFree && role === "max" ? "2027-03-14T17:00:00Z" : null, maxFrom: null, staff: isStaff };
+    return { status: 200, body: { slug: match[1], title: "Khoá học mẫu", free: isFree, plan: isFree ? null : "COURSE_EWALLET", priceVnd: isFree ? null : 99_000, listPriceVnd: isFree ? 0 : 149_000, plannedChapters: isFree ? 3 : 14, chapters, access } };
   }
-  const chapter = chapters.find((item) => item.number === Number(match[1]));
+  const chapter = chapters.find((item) => item.number === Number(match[2]));
   if (!chapter) return { status: 404, body: { error: "not_found" } };
-  if (!chapter.readable) return { status: 403, body: { error: "course_required" } };
+  if (match[3]) return { status: 200, body: { opening: `Phần đọc thử mẫu của chương ${chapter.number}.\n\n## 1. Mục mẫu\n\n${"Câu mẫu của phần đọc thử, dài như thật. ".repeat(10)}\n\n\`\`\`mermaid\n${DIAGRAM}\n\`\`\``, question: "### 1. Câu phỏng vấn mẫu?\n\nCâu trả lời mẫu, một đoạn ngắn.", diagrams: { [diagramKey(DIAGRAM)]: SVG } } };
+  if (!chapter.readable) return { status: 403, body: { error: isFree ? "sign_in_required" : "course_required" } };
   return { status: 200, body: { ...chapter, body: body(chapter.number), diagrams: { [diagramKey(DIAGRAM)]: SVG } } };
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { CHALLENGE_SLUGS } from "@/features/challenge/challenge";
 import { POLICY_SLUGS } from "@/features/pro/policy";
+import { COURSE_SLUGS, coursePath } from "@/features/course/gate";
 import { getGroupSummaries, getPublicQuestionSlugs, getTopicSlugs } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPracticeSummaries } from "@/features/practice/server/catalog";
@@ -40,6 +41,12 @@ const interview: SitemapSource = {
     const [groups, topics, open] = await Promise.all([getGroupSummaries(locale), getTopicSlugs(locale), getPublicQuestionSlugs(locale)]);
     return [{ path: "/interview/" }, ...groups.map((group) => ({ path: `/interview/${group.id}/` })), ...Object.keys(topics).flatMap((topic) => [{ path: `/interview/${topic}/` }, ...(open[topic] ?? []).map((slug) => ({ path: `/interview/${topic}/${slug}/` }))])];
   },
+};
+
+// Khoá học: trang giới thiệu và chương 1 (đọc trọn không cần tài khoản).
+const courses: SitemapSource = {
+  name: "courses",
+  entries: async () => COURSE_SLUGS.flatMap((slug) => [{ path: coursePath(slug) }, { path: coursePath(slug, 1) }]),
 };
 
 const vocab: SitemapSource = {
@@ -91,4 +98,4 @@ const policy: SitemapSource = {
 };
 
 // Thứ tự = thứ tự trong /sitemap.xml; nguồn đứng trước giữ path trùng (Từ vựng ở menu thuộc file vocab, không thuộc pages).
-export const sitemapSources: SitemapSource[] = [posts, vocab, interview, learning, pages, challenge, policy];
+export const sitemapSources: SitemapSource[] = [posts, vocab, interview, courses, learning, pages, challenge, policy];

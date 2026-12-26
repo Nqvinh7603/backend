@@ -82,7 +82,7 @@ class CourseApiTest extends IntegrationTestSupport {
 
 	@AfterEach
 	void noChapters() {
-		jdbc.update("delete from course_chapter where course = 'ewallet'");
+		jdbc.update("delete from course_chapter where course in ('ewallet', 'git')");
 	}
 
 	private void chapter(int number, String title, boolean free, boolean published, String body) {
@@ -167,6 +167,85 @@ class CourseApiTest extends IntegrationTestSupport {
 		read(user, "/chapters/2/files/starter").andExpect(status().isOk()).andExpect(content().bytes(ZIP));
 		read(user, "").andExpect(jsonPath("$.access.full").value(true))
 			.andExpect(jsonPath("$.chapters[1].readable").value(true));
+	}
+
+	// --- free course and samples ----------------------------------------------------------------------------
+
+	private void gitChapter(int number, boolean free, boolean published) {
+		jdbc.update("insert into course_chapter (course, number, title, free, published, body) values ('git', ?, 'Git', ?, ?, ?)",
+				number, free, published, PAID_TEXT);
+	}
+
+	private ResultActions git(AppUser user, String path) throws Exception {
+		var request = get("/api/courses/git" + path);
+		return mvc.perform(user == null ? request : request.with(signedInAs(user)));
+	}
+
+	@Test
+	void givenFreeCourse_thenGuestsReadChapterOne_andAnyMemberReadsAllOfIt() throws Exception {
+		gitChapter(1, true, true);
+		gitChapter(2, false, true);
+		gitChapter(3, false, false);
+		git(null, "").andExpect(status().isOk())
+			.andExpect(jsonPath("$.free").value(true))
+			.andExpect(jsonPath("$.priceVnd").doesNotExist())
+			.andExpect(jsonPath("$.chapters.length()").value(2))
+			.andExpect(jsonPath("$.chapters[1].readable").value(false));
+		git(null, "/chapters/1").andExpect(status().isOk());
+		git(null, "/chapters/2").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.error").value("sign_in_required"))
+			.andExpect(content().string(not(containsString(PAID_TEXT))));
+		AppUser member = existingUser();
+		git(member, "").andExpect(jsonPath("$.access.full").value(true)).andExpect(jsonPath("$.access.owned").value(false));
+		git(member, "/chapters/2").andExpect(status().isOk());
+		git(member, "/chapters/3").andExpect(status().isNotFound());
+		// Reading the free course opens nothing of the paid one.
+		expectPaidChapterClosed(member);
+	}
+
+	@Test
+	void givenPaidChapter_whenAGuestAsksForTheSample_thenOpeningAndOneQuestion_andNothingElse() throws Exception {
+		jdbc.update("update course_chapter set body = ? where course = 'ewallet' and number = 2", """
+				Lead.
+
+				## 1. Problem
+
+				Why it breaks.
+
+				```text
+				## 2. Not a heading
+				```
+
+				## 2. Fix
+
+				SECRET-FIX
+
+				## Người phỏng vấn hỏi
+
+				Intro.
+
+				### 1. First?
+
+				Answer one.
+
+				### 2. Second?
+
+				SECRET-ANSWER
+				""");
+		read(null, "/chapters/2/preview").andExpect(status().isOk())
+			.andExpect(jsonPath("$.opening").value(containsString("Not a heading")))
+			.andExpect(jsonPath("$.question").value("### 1. First?\n\nAnswer one."))
+			.andExpect(content().string(not(containsString("SECRET"))));
+		read(null, "/chapters/3/preview").andExpect(status().isNotFound());
+		setFlag("course", "STAFF");
+		read(null, "/chapters/2/preview").andExpect(status().isNotFound());
+	}
+
+	@Test
+	void givenAChapterWithoutTheHeadings_whenAskedForTheSample_thenEmpty_neverTheWholeText() throws Exception {
+		read(null, "/chapters/2/preview").andExpect(status().isOk())
+			.andExpect(jsonPath("$.opening").value(""))
+			.andExpect(jsonPath("$.question").value(""));
 	}
 
 	// --- reading --------------------------------------------------------------------------------------------

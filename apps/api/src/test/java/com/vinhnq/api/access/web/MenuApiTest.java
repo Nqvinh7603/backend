@@ -84,7 +84,7 @@ class MenuApiTest extends IntegrationTestSupport {
 		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.group == 'main')].key")).containsSubsequence("exercises",
 				"course", "level-test");
 		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.key == 'course')].path"))
-			.containsExactly("/courses/ewallet/");
+			.containsExactly("/courses/");
 		mvc.perform(get("/api/menu").with(signedInAs(existingUser())))
 			.andExpect(jsonPath("$.items[*].key", not(hasItem("course"))));
 	}
