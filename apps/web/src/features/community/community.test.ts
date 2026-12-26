@@ -4,8 +4,8 @@ import { communityStrings } from "./community";
 
 describe("communityHref", () => {
   it("given each placement, when the Discord link is rendered, then it points at the counted API redirect with that placement", () => {
-    const surfaces: CommunitySurface[] = ["footer", "home", "pro", "fab", "sidebar", "mentor"];
-    expect(surfaces.map(communityHref)).toEqual(["/api/go/discord?from=footer", "/api/go/discord?from=home", "/api/go/discord?from=pro", "/api/go/discord?from=fab", "/api/go/discord?from=sidebar", "/api/go/discord?from=mentor"]);
+    const surfaces: CommunitySurface[] = ["footer", "home", "pro", "fab", "sidebar"];
+    expect(surfaces.map(communityHref)).toEqual(["/api/go/discord?from=footer", "/api/go/discord?from=home", "/api/go/discord?from=pro", "/api/go/discord?from=fab", "/api/go/discord?from=sidebar"]);
   });
 
   it("never links straight to Discord (the click would not be counted)", () => {

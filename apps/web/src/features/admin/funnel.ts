@@ -52,7 +52,7 @@ export function funnelLines(report: FunnelReport, today: string): FunnelLine[] {
 }
 
 // "Bấm vào Discord" (community_clicked, 08/12/2026): không phải bước phễu nên không có %, chi tiết là chỗ bấm
-// (footer | home | pro | fab | sidebar | mentor | other), thành viên và khách cộng chung.
+// (footer | home | pro | fab | sidebar | other), thành viên và khách cộng chung.
 export type CommunityLine = Omit<FunnelLine, "event" | "rate7" | "rate30"> & { event: "community_clicked" };
 
 export function communityLine(report: FunnelReport, today: string): CommunityLine {
@@ -80,15 +80,6 @@ export type JdLine = Omit<FunnelLine, "event"> & { event: JdStep };
 
 export function jdLines(report: FunnelReport, today: string): JdLine[] {
   return basedLines(JD_STEPS, { jd_read: null, jd_saved: "jd_read", jd_shared: "jd_read" }, report, today);
-}
-
-// Mentor 1:1 (/mentor/, 23/12/2026; khách và thành viên): mở trang → gửi đăng ký. Nội dung đăng ký nằm ở Nội dung › Góp ý (loại Mentor 1:1).
-export const MENTOR_STEPS = ["mentor_viewed", "mentor_sent"] as const;
-export type MentorStep = (typeof MENTOR_STEPS)[number];
-export type MentorLine = Omit<FunnelLine, "event"> & { event: MentorStep };
-
-export function mentorLines(report: FunnelReport, today: string): MentorLine[] {
-  return basedLines(MENTOR_STEPS, { mentor_viewed: null, mentor_sent: "mentor_viewed" }, report, today);
 }
 
 // Mỗi bước kèm % so với bước gốc của nó (base; null: không có).

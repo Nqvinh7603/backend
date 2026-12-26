@@ -102,8 +102,6 @@ Góp ý và câu hỏi bạn đề xuất ở cuối bài được lưu cùng t�
 
 Với [chương trình đóng góp](/contribute/), site lưu thêm chủ đề, bối cảnh bạn ghi (bị hỏi ở đâu, khi nào), tên ghi công, phiên bản điều khoản người đóng góp và thời điểm bạn đồng ý. Trên nội dung được nhận chỉ hiện tên ghi công bạn chọn (hoặc không tên nếu ẩn danh), không bao giờ hiện email. Bối cảnh chỉ biên tập viên đọc.
 
-Khi bạn đăng ký nói chuyện về [Mentor 1:1](/mentor/), site lưu những gì bạn điền (mục tiêu, thời gian bạn cần, email, tài khoản nhắn tin, link hồ sơ) cùng loại trình duyệt và cỡ màn hình, chỉ để liên hệ lại với bạn. Muốn xoá, gửi email cho người vận hành.
-
 ## Bình luận
 
 - Viết bình luận dưới bài viết và câu hỏi phỏng vấn cần đăng nhập. Bình luận hiện ngay, kèm tên (chữ đầu tiên của họ tên), ảnh đại diện và thời điểm đăng. Bình luận dưới bài viết ai cũng đọc được; dưới câu hỏi phỏng vấn thì chỉ người đã đăng nhập.
@@ -150,7 +148,7 @@ Khi bạn đăng ký nói chuyện về [Mentor 1:1](/mentor/), site lưu nhữn
 - **Xoá tài khoản:** tự xoá ở cuối trang [Tiến độ](/me/#delete-account): gõ XOA, rồi nhập mật khẩu (tài khoản có mật khẩu) hoặc đăng nhập lại bằng Google hay GitHub trong 10 phút trước đó. Việc xoá có hiệu lực ngay và không hoàn tác được:
   - Bị xoá: tài khoản, tiến độ đã đồng bộ, câu đã lưu, bảng cá nhân, hồ sơ dự án, đóng góp, bình luận (cùng các trả lời dưới bình luận đó), thông báo, lượt chạy code, lượt dùng thử, lịch sử phỏng vấn với AI chấm, câu đã hỏi Otto, kết quả kiểm tra trình độ, bài Review PR, sự cố và AWS lab đã làm, mã giới thiệu, khoá IDE, sổ tay đã mua, mọi phiên đăng nhập và cookie phiên trên trình duyệt đang dùng.
   - Thời hạn Pro, Pro Max còn lại (kể cả trọn đời) và sổ tay đã mua bị huỷ, không hoàn tiền. Tạo lại tài khoản cũng không lấy lại được.
-  - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó), góp ý, báo lỗi và đăng ký Mentor 1:1 bạn đã gửi. Trong đó có email hay thông tin bạn tự điền thì gửi email cho người vận hành để xoá.
+  - Được giữ nhưng không còn gắn với bạn: đơn thanh toán (cho kế toán, như mục Lưu bao lâu), lượt giới thiệu đã thưởng cho người mời bạn, dòng nhật ký quản trị (bỏ email trong đó), góp ý và báo lỗi bạn đã gửi. Trong đó có email hay thông tin bạn tự điền thì gửi email cho người vận hành để xoá.
   - Bạn nhận một email xác nhận đã xoá. Chủ site và quản trị viên phải được hạ vai trò trước khi tự xoá.
   - Không tự xoá được thì gửi email từ chính địa chỉ của tài khoản tới [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}). Tiến độ trong trình duyệt thì bạn tự xoá bằng cách xoá dữ liệu site.
 - **Từ chối email:** tắt email nhắc học, tin mới và ưu đãi bất cứ lúc nào như ở mục Email.
@@ -248,8 +246,6 @@ Feedback and questions you suggest at the end of a post are stored with your acc
 
 For the [contributor program](/en/contribute/), the site also stores the topic, the context you write (where and when you were asked), the credit name, the contributor terms version and when you accepted it. Accepted content shows only the credit name you chose (or no name if anonymous), never your email. Only editors read the context.
 
-When you ask for a [Mentor 1:1](/en/mentor/) talk, the site stores what you fill in (your goal, when you need it, email, messaging account, profile link) with your browser type and screen size, only to get back to you. To have it deleted, email the operator.
-
 ## Comments
 
 - Writing comments under posts and interview questions needs an account. Comments appear right away with your name (the first word of it), profile picture and the time posted. Comments under posts are readable by anyone; under interview questions only by signed-in members.
@@ -296,7 +292,7 @@ When you ask for a [Mentor 1:1](/en/mentor/) talk, the site stores what you fill
 - **Delete your account:** do it yourself at the bottom of the [Progress](/en/me/#delete-account) page: type DELETE, then enter your password (password accounts) or sign in again with Google or GitHub within the 10 minutes before. Deletion takes effect at once and cannot be undone:
   - Deleted: the account, synced progress, saved items, personal boards, project dossiers, contributions, comments (with the replies under them), notifications, code runs, trial uses, AI-graded interview history, questions you asked Otto, level test results, Review PR, incident and AWS lab work, your referral code, IDE tokens, notebooks you bought, every sign-in session and the session cookies in the browser you use.
   - Any remaining Pro or Pro Max time (lifetime included) and the notebooks you bought are forfeited, with no refund. Signing up again does not bring them back.
-  - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed), feedback, bug reports and Mentor 1:1 requests you sent. If they hold your email or other details you typed in, email the operator to have them removed.
+  - Kept but no longer linked to you: payment orders (for accounting, as in How long data is kept), the referral reward already paid to whoever invited you, admin log lines (with any email removed), feedback and bug reports you sent. If they hold your email or other details you typed in, email the operator to have them removed.
   - You get one email confirming the deletion. Site owners and admins must be demoted before they can delete themselves.
   - If you cannot do it yourself, email [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL}) from the account's own address. Progress kept in your browser you can clear yourself by clearing the site's data.
 - **Refuse emails:** turn study, news and offer emails off at any time, as described under Email.
