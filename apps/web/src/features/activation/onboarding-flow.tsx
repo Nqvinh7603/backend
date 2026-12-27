@@ -14,6 +14,7 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { KeyCard } from "./first-session";
 import { reportFunnel } from "./funnel";
+import { FIRST_LESSON_PATH } from "@/features/learn/types";
 import { sessionLevel } from "./session-plan";
 import { PLAN_SIZE, todayPlan } from "./today-plan-model";
 import { rememberOnboarded, setOnboardedCookie, type WelcomeState } from "./use-welcome";
@@ -22,6 +23,10 @@ import { welcomeStrings } from "./welcome-strings";
 
 type Decks = Record<QuestionLevel, QuestionCard[]>;
 type Step = 1 | 2 | 3;
+// "Mới bắt đầu" (27/12/2026): người chưa viết được code. API chỉ biết junior | middle | senior nên lưu junior + "chỉ học thêm",
+// bỏ qua thẻ phỏng vấn và đưa thẳng tới bài đầu của lộ trình.
+type Choice = "new" | Level;
+const CHOICES: Choice[] = ["new", ...LEVELS];
 const TOTAL = 3;
 
 // Đích sau bước làm quen: ?next= (trang người mới định mở, giữ cả ?gift= / ?voucher=), không có thì Hôm nay.
@@ -44,6 +49,7 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
   const notice = useMailNotice();
   const [step, setStep] = useState<Step>(1);
   const [level, setLevel] = useState<Level | null>(null);
+  const [isNew, setNew] = useState(false);
   const [goal, setGoal] = useState<Goal | null>(null);
   const [learnedId, setLearnedId] = useState<string | null>(null);
   const [isLeaving, setLeaving] = useState(false);
@@ -76,7 +82,17 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
     if (user) rememberOnboarded(user.id);
     setOnboardedCookie();
     await Promise.race([flushProgress(), new Promise((resolve) => setTimeout(resolve, 1_500))]);
-    window.location.assign(readNext() ?? localePath(locale, "/"));
+    window.location.assign(readNext() ?? localePath(locale, isNew && !skipped ? FIRST_LESSON_PATH : "/"));
+  }
+
+  function toLesson() {
+    api("/welcome", { method: "POST", body: { level: "junior", goal: "learning" } }).catch(() => undefined);
+    void leave(false);
+  }
+
+  function choose(item: Choice) {
+    setNew(item === "new");
+    setLevel(item === "new" ? null : item);
   }
 
   function toCard() {
@@ -123,18 +139,18 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
           </h1>
           <p className="mt-2 text-lead text-muted-foreground">{text.lead}</p>
           <h2 className="mt-6 text-label text-muted-foreground">{text.levelLabel}</h2>
-          <div role="radiogroup" aria-label={text.levelLabel} className="mt-2 grid gap-3 sm:grid-cols-3">
-            {LEVELS.map((item) => {
+          <div role="radiogroup" aria-label={text.levelLabel} className="mt-2 grid gap-3 sm:grid-cols-2">
+            {CHOICES.map((item) => {
               const copy = text.levels[item];
-              const isActive = item === level;
+              const isActive = item === "new" ? isNew : item === level;
               return (
                 <button
                   key={item}
                   type="button"
                   role="radio"
                   aria-checked={isActive}
-                  onClick={() => setLevel(item)}
-                  className={cn("flex cursor-pointer flex-col items-start justify-start border bg-card p-4 text-left transition-colors outline-none hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "border-primary bg-primary/5" : "border-border")}
+                  onClick={() => choose(item)}
+                  className={cn("flex cursor-pointer flex-col items-start justify-start rounded-2xl border bg-card p-4 text-left transition-colors outline-none hover:border-primary focus-visible:ring-3 focus-visible:ring-ring/50", isActive ? "border-primary bg-primary/5" : "border-border")}
                 >
                   <span className="flex w-full items-center justify-between gap-2 text-item text-foreground">
                     {copy.name}
@@ -145,6 +161,8 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
               );
             })}
           </div>
+          {/* Người mới bắt đầu chưa cần mục tiêu phỏng vấn: ẩn mà giữ chỗ để nút không nhảy. */}
+          <div className={cn(isNew && "invisible")}>
           <h2 className="mt-6 text-label text-muted-foreground">{text.goalLabel}</h2>
           <div role="radiogroup" aria-label={text.goalLabel} className="mt-2 grid overflow-clip rounded-2xl border border-border bg-card sm:grid-cols-3">
             {GOALS.map((item, index) => {
@@ -170,9 +188,10 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
               );
             })}
           </div>
+          </div>
           <div className="mt-6">
-            <Button size="lg" disabled={!level || !goal} onClick={toCard}>
-              {text.continue}
+            <Button size="lg" disabled={isLeaving || (!isNew && (!level || !goal))} onClick={isNew ? toLesson : toCard}>
+              {isNew ? text.firstLesson : text.continue}
             </Button>
           </div>
         </section>

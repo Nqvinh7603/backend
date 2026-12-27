@@ -12,7 +12,7 @@ const web = {
     // Tagline thương hiệu (DESIGN.md): mô tả mặc định (og, meta), manifest, dải trái màn đăng nhập.
     tagline: "Đọc đến đâu, chắc đến đó.",
     hero: {
-      eyebrow: "Ôn phỏng vấn Java backend",
+      eyebrow: "Học Java backend từ số 0",
       title: "Hiểu tận gốc Java backend. Trả lời phỏng vấn tự tin.",
       body: "Lộ trình rõ ràng, bài viết đi thẳng vào bản chất, thẻ ôn mỗi ngày và một dự án ví điện tử để tự tay làm. Đăng nhập để lưu tiến độ trên mọi máy.",
       start: "Bắt đầu học",
@@ -96,7 +96,7 @@ const web = {
   en: {
     tagline: "Read your way to a steel-solid backend.",
     hero: {
-      eyebrow: "Java backend interview prep",
+      eyebrow: "Learn Java backend from zero",
       title: "Understand Java backend at the root. Answer interviews with confidence.",
       body: "A clear roadmap, focused articles, daily review cards and an e-wallet project to build yourself. Sign in to keep your progress on every device.",
       start: "Start learning",

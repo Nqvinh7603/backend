@@ -29,4 +29,4 @@ export function blocksOf(body) {
 
 export const traceKey = (block) => createHash("sha256").update(`${block.stdin}\n${block.code.trimEnd()}`).digest("hex").slice(0, 12);
 
-export const wordsOf = (body) => body.replace(/^```[\s\S]*?^```/gm, "").replace(/[#*`|>[\]():-]+/g, " ").split(/\s+/).filter(Boolean).length;
+export const wordsOf = (body) => body.replace(/^```[\s\S]*?^```/gm, "").replace(/\]\(https?:[^)]*\)/g, "]").replace(/[#*`|>[\]():-]+/g, " ").split(/\s+/).filter(Boolean).length;

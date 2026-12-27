@@ -30,13 +30,13 @@ git --version
 git version 2.56.0
 ```
 
-Cần từ 2.28. Chưa có thì cài rồi mở cửa sổ mới:
+Cần bản 2.28 trở lên. Chưa có thì cài rồi mở cửa sổ mới:
 
 - Windows: `winget install --id Git.Git -e --source winget`
 - macOS: `xcode-select --install`
 - Ubuntu, Debian: `sudo apt install git`
 
-Khai báo tên và email của bạn. Ai xem được repo cũng đọc được.
+Khai báo tên và email của bạn. Ai xem được repo cũng đọc được chúng.
 
 ```bash
 git config --global user.name "Lan Nguyen"

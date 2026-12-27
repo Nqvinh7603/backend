@@ -1,18 +1,19 @@
-import { CalendarCheck, Gauge, Map as MapIcon } from "lucide-react";
+import { CalendarCheck, FileCode2, Gauge, Map as MapIcon } from "lucide-react";
 import Link from "next/link";
 import { localePath, type Locale } from "@/lib/i18n";
 import { interviewStrings } from "./strings";
 
-// Ba việc quanh việc ôn, không còn mục riêng trên menu (27/12/2026): lộ trình ôn, kiểm tra trình độ, dán JD ra lịch ôn.
+// Bốn việc quanh việc ôn, không có mục riêng trên menu (27/12/2026): lộ trình ôn, kiểm tra trình độ, dán JD ra lịch ôn, dán file dự án.
 export function HubLinks({ locale, className }: { locale: Locale; className?: string }) {
   const text = interviewStrings(locale).hub.links;
   const items = [
     { href: "/roadmap/interview/", icon: MapIcon, ...text.roadmap },
     { href: "/level-test/", icon: Gauge, ...text.level },
     { href: "/jd/", icon: CalendarCheck, ...text.jd },
+    { href: "/projects/try/", icon: FileCode2, ...text.project },
   ];
   return (
-    <ul className={`grid grid-cols-1 gap-3 md:grid-cols-3 ${className ?? ""}`}>
+    <ul className={`grid grid-cols-1 gap-3 sm:grid-cols-2 min-[80rem]:grid-cols-4 ${className ?? ""}`}>
       {items.map(({ href, icon: Icon, title, note }) => (
         <li key={href} className="min-w-0">
           <Link href={localePath(locale, href)} className="group flex h-full gap-3 rounded-2xl border border-border bg-card px-5 py-4 transition-colors hover:border-border-strong">

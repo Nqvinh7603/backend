@@ -364,12 +364,6 @@
 .scrollbar-clean::-webkit-scrollbar { display: none; }
 /* ===================================================== */
 
-/* Phiếu chấm mẫu ở hero trang chủ: hiện dần một lần (opacity, không đẩy bố cục); tắt khi người dùng giảm chuyển động. */
-@keyframes sheet-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: no-preference) {
-  .sheet-in { animation: sheet-in 240ms ease-out both; }
-}
-
 /* Logo SteelReed: ô navy phẳng (không gradient, không bóng), bo góc như một biểu tượng app; nền tối sáng hơn một nấc để ô không chìm. */
 .brand-mark { background: #1e40af; border-radius: 24%; }
 .dark .brand-mark { background: #2563eb; }

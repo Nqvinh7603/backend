@@ -5,7 +5,7 @@ minutes: 20
 skip: Viết thử, Bên trong máy
 ---
 
-Tin tuyển dụng backend có thể ghi Redis, Kafka, microservices và nhiều cái tên nữa. Học theo danh sách tên thì không bao giờ hết. Học theo **vấn đề** thì có thứ tự, và bạn nhớ được vì sao mỗi thứ ra đời.
+Redis, Kafka, microservices: học theo danh sách tên thì không bao giờ hết. Học theo **vấn đề** thì có thứ tự, và bạn nhớ được vì sao mỗi thứ ra đời.
 
 ## Nói dễ hiểu
 

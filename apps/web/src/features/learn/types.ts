@@ -13,6 +13,8 @@ export type LessonPart = { kind: "html"; html: string } | { kind: "trace"; lines
 
 export const lessonPath = (slug: string) => `/learn/${slug}/`;
 export const PATH_HOME = "/roadmap/";
+// Bài đầu tiên của lộ trình (path.test.ts đối chiếu với src/data/learn.ts).
+export const FIRST_LESSON_PATH = "/learn/chuong-trinh-dau-tien/";
 
 export type LessonNeighbors = { stage: StageInfo; index: number; prev?: LessonInfo; next?: LessonInfo; nextStage?: StageInfo };
 export type LessonLink = { title: string; href: string };

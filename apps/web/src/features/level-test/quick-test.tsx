@@ -18,8 +18,9 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 import { useCopy } from "@/lib/use-copy";
 import { cn } from "@/lib/utils";
-import { formatQuickResult, gradeQuick, parseSavedPicks, QUICK_TOTAL, quickImagePath, quickResultPath, SKIPPED, type QuickQuestion, type QuickResult } from "./quick";
+import { formatQuickResult, gradeQuick, parseSavedPicks, QUICK_BASICS_MAX, QUICK_TOTAL, quickImagePath, quickResultPath, SKIPPED, type QuickQuestion, type QuickResult } from "./quick";
 import { reportQuick } from "./quick-events";
+import { BasicsCta } from "./basics-cta";
 import { QuickResultSummary } from "./quick-result";
 import { quickStrings } from "./quick-strings";
 import { levelLabel, questionLevelLabel } from "./scoring";
@@ -186,6 +187,8 @@ function Result({ locale, questions, picks, onRestart }: { locale: Locale; quest
         )}
         <ShareRow locale={locale} result={result} />
       </section>
+
+      {result.score <= QUICK_BASICS_MAX && <BasicsCta locale={locale} />}
 
       <section aria-labelledby="quick-missed" className="rounded-2xl border border-border bg-card p-5 sm:p-8">
         <h2 id="quick-missed" className="text-subhead text-foreground">

@@ -62,9 +62,6 @@ const vi = {
   ctaMember: "Tạo hồ sơ với stack này",
   ctaLogin: "Đã có tài khoản? Đăng nhập",
   lockedRow: "Câu bị khoá",
-  homeTitle: "Người ta sẽ hỏi gì về dự án của bạn?",
-  homeLine: "Dán pom.xml hoặc docker-compose.yml, xem ngay câu phỏng vấn theo đúng stack đó. Không cần tài khoản.",
-  homeLink: "Dán file của bạn",
   emptyStateLink: "Hoặc xem nhanh câu theo stack, không cần tạo hồ sơ",
 };
 
@@ -94,9 +91,6 @@ const en: TryStrings = {
   ctaMember: "Create a dossier with this stack",
   ctaLogin: "Have an account? Sign in",
   lockedRow: "Locked question",
-  homeTitle: "What will they ask about your project?",
-  homeLine: "Paste pom.xml or docker-compose.yml and see the interview questions for that stack. No account needed.",
-  homeLink: "Paste your file",
   emptyStateLink: "Or preview questions by stack without creating a dossier",
 };
 
