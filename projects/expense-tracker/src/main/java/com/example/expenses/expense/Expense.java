@@ -29,7 +29,7 @@ public class Expense {
 
     private String note;
 
-    // in dong, which has no smaller unit, so a whole number is exact
+    // in đồng, which has no smaller unit, so a whole number is exact
     private long amount;
 
     protected Expense() {
