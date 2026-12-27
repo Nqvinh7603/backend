@@ -1,0 +1,4 @@
+/api/categories/{name}
+/api/categories/food
+/api/categories/an-uong
+/api/tags/food

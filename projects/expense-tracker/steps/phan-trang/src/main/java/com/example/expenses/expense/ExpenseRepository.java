@@ -13,7 +13,7 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
-    // @EntityGraph loads the category in the same query. Without it, reading each category costs one more query.
+    // @EntityGraph loads the category in the same query. Without it, reading the category later fails: no session is open any more.
     @EntityGraph(attributePaths = "category")
     @Query("""
             select e from Expense e

@@ -1,0 +1,3 @@
+GET
+/api/expenses/1
+localhost:8080

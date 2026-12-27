@@ -1,0 +1,5 @@
+Host
+DELETE /api/expenses/7 HTTP/1.1
+accept: */*
+host: steelreed.com
+

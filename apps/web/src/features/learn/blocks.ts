@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-// Tách khối code của bài học. Cùng luật với scripts/learn/lesson.mjs (script chạy thật mọi khối); blocks.test.ts đối chiếu khoá trace
+// Tách khối code của bài học. Cùng luật với scripts/learn/lesson.mjs (script chạy thật mọi khối); content.test.ts đối chiếu khoá trace
 // của mọi bài với file trong src/content/learn/traces.
 export type CodeBlock = { lang: string; mode: "run" | "trace" | "fails" | null; stdin: string; code: string; meta: string };
 
@@ -14,6 +14,9 @@ const toBlock = (lang: string, rawMeta: string, code: string): CodeBlock => {
 export const traceKey = (block: Pick<CodeBlock, "stdin" | "code">) => createHash("sha256").update(`${block.stdin}\n${block.code.trimEnd()}`).digest("hex").slice(0, 12);
 
 export const blocksOf = (body: string): CodeBlock[] => [...body.matchAll(FENCE)].map((match) => toBlock(match[1], match[2], match[3]));
+
+// `file="…"` thành tên trên khối code, để người học biết dán vào đâu. Đoạn com/example/expenses giống nhau ở mọi file nên rút lại.
+const fileTitle = (meta: string) => /(?:^|\s)file="([^"]+)"/.exec(meta)?.[1].replace("/com/example/expenses/", "/…/") ?? "";
 
 const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -41,7 +44,8 @@ export function prepareLesson(body: string, labels: { result: string; error: str
       traces.set(key, block);
       return TRACE_MARK(key);
     }
-    return block.mode ? `\`\`\`${lang}\n${code}\`\`\`` : source;
+    const file = fileTitle(block.meta);
+    return block.mode || file ? `\`\`\`${lang}${file ? ` title="${file}"` : ""}\n${code}\`\`\`` : source;
   });
   if (hasPractice) {
     const start = text.indexOf(`\n## ${labels.practiceHeading}\n`);

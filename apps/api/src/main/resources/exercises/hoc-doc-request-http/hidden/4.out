@@ -1,0 +1,3 @@
+GET
+/api/expenses?minAmount=20000&sort=note
+-

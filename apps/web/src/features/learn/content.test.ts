@@ -57,6 +57,11 @@ describe("prepareLesson", () => {
     expect(text).not.toContain("data-lesson-part");
   });
 
+  it("Given a block of a named file, Then the name is its title, without the package folders every file shares", () => {
+    const { text } = prepareLesson('```java file="src/main/java/com/example/expenses/expense/Expense.java"\nint a;\n```\n', LABELS, false);
+    expect(text).toContain('```java title="src/main/java/…/expense/Expense.java"\nint a;');
+  });
+
   it("Given an exercise, Then its card goes to the end of Your turn, before the next heading", () => {
     const { text } = prepareLesson(body, LABELS, true);
     expect(text.indexOf("Đề")).toBeLessThan(text.indexOf("data-lesson-part"));

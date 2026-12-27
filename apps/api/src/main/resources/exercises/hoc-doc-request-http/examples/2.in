@@ -1,0 +1,6 @@
+Authorization
+POST /api/expenses HTTP/1.1
+Host: steelreed.com
+Content-Type: application/json
+
+{"note": "Pho bo", "amount": 45000}
