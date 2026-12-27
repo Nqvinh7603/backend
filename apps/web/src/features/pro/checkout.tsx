@@ -12,11 +12,13 @@ import { intlLocale } from "@/lib/format";
 import { localePath, type Locale } from "@/lib/i18n";
 import { formatProLastDay } from "@/lib/pro-expiry";
 import { cn } from "@/lib/utils";
-import { claimWaitMs, formatCountdown, furtherStage, isOpenOrder, isPaidNow, needsManualCreate, payView, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
+import { claimWaitMs, formatCountdown, furtherStage, hasActivePro, isOpenOrder, isPaidNow, needsManualCreate, payView, planDetail, proEndAfter, remainingMs, shouldAutoCreate, shouldRepriceForVoucher, waitSeconds, type CheckoutStage } from "./checkout-flow";
 import { interviewBadge, paidThisWeekLine } from "./checkout-hints";
 import { cheaperFallback, fallbackCopy, type Fallback } from "./checkout-fallback";
 import { maxSteer, maxSteerCopy, renewalEnd } from "./checkout-max-steer";
 import { apartLine, comboDeal, type ComboDeal } from "./combo";
+import type { UnlockCounts } from "./checkout-unlocks";
+import { UnlockNote } from "./unlock-note";
 import { ClaimDialog } from "./claim-dialog";
 import { CopyField } from "./copy-field";
 import { planNote, POPULAR_PLAN } from "./plan-note";
@@ -119,7 +121,7 @@ function useClaimWait(code: string | null, createdAt: string | undefined) {
 // checkout_left (bỏ trang khi đơn chưa trả, chi tiết = bước xa nhất: plan | qr | copied | claimed).
 // Pro trả phí còn hơn 30 ngày (21/12/2026): mời Pro Max trước, gia hạn Pro vẫn mua được (checkout-max-steer.ts);
 // checkout_max_steer_shown / checkout_max_steer_clicked, chi tiết primary | secondary. maxQuestions: số câu chỉ có ở Max.
-export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQuestions?: number }) {
+export function ProCheckout({ locale, maxQuestions = 0, unlocks }: { locale: Locale; maxQuestions?: number; unlocks?: UnlockCounts }) {
   const o = orderStrings(locale);
   const courseText = courseCopy(locale);
   const { status, error, setStatus, reload } = useProStatus(locale);
@@ -400,6 +402,9 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
   const elsewhere = codeElsewhere(voucher.quote, plan);
   const codePlans = elsewhere?.plans.flatMap((code) => buyable.find((item) => item.code === code)?.name ?? []) ?? [];
   const codeNote = voucher.quote && elsewhere ? v.elsewhere(voucher.quote.code, codePlans.length <= 2 ? codePlans.join(", ") : "", elsewhere.isDiscounted) : null;
+  // "Gói này mở gì cho bạn" trên mã QR: chỉ cho người chưa có Pro (đang có Pro thì đây là gia hạn, thẻ mời Max nói phần thêm).
+  // Khoá học là món khác, không mở câu hỏi nào.
+  const showsUnlocks = !hasActivePro(status.entitlement, now) && !ownsLifetime && !status.max && !isClaimed && !pickedPlan?.course;
   // Hạn mới nếu mua gói đang chọn (chưa tạo đơn): Pro nối tiếp sau hạn hiện tại, Max nối sau Max đang chạy hoặc từ bây giờ.
   const pickedIsMax = !!pickedPlan && tierOf(pickedPlan) === "MAX";
   const proTo = pickedPlan && !pickedIsMax && !pickedPlan.course ? renewalEnd(entitlementEnd, now, pickedPlan) : null;
@@ -598,6 +603,7 @@ export function ProCheckout({ locale, maxQuestions = 0 }: { locale: Locale; maxQ
             </p>
           )}
         </div>
+        {unlocks && showsUnlocks && pickedPlan && <UnlockNote locale={locale} tier={tierOf(pickedPlan)} counts={unlocks} />}
         {hasOpenOrder && view === "qr" ? (
           <>
             <div className="mt-4 grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)]">

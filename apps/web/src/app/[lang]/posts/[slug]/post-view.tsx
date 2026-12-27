@@ -14,6 +14,7 @@ import { postLook } from "@/features/posts/post-look";
 import { cutTeaser, stripPaywallMarker } from "@/features/posts/paywall";
 import { PostSignupCard } from "@/features/posts/components/signup-card";
 import { PostPaywall } from "@/features/posts/components/post-paywall";
+import { RememberLocked } from "@/features/pro/unlock-note";
 import { TrialNote } from "@/features/pro/trial-note";
 import { relatedPosts } from "@/features/posts/related";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
@@ -134,6 +135,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
           {gated && <div className={`prose ${PAYWALL_CLASS}`} data-reading dangerouslySetInnerHTML={{ __html: gated.html }} />}
           {/* Mốc cuối phần bị khoá: scripts/check-gate.mjs lấy chữ mẫu giữa pro-gated và mốc này. */}
           {gated && <span data-gated-end="" hidden />}
+          {cut && mode === "teaser" && <RememberLocked title={post.title} />}
           {cut && mode === "teaser" && (
             <PostPaywall locale={lang} access={access === "pro_only" ? "pro_only" : "pro"} minutes={restMinutes} outline={cut.outline} trialHref={localePath(lang, `/posts/${slug}/`)} className={PAYWALL_CLASS} />
           )}

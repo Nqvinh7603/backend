@@ -5,6 +5,7 @@ import { QuestionHeader } from "@/features/interview/question-header";
 import { getInterviewTopics, getQuestionLocked, getTopic, questionHref } from "@/features/interview/server/catalog";
 import { ProLockPanel } from "@/features/pro/lock-panel";
 import { MaxLockPanel } from "@/features/pro/max-lock-panel";
+import { RememberLocked } from "@/features/pro/unlock-note";
 import { isLocale } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 
@@ -50,6 +51,7 @@ export default async function LockedQuestionPage({ params }: PageProps<"/[lang]/
     >
       <article>
         <QuestionHeader locale={lang} topic={topic} question={question} share={{ url: absoluteUrl(href(question.slug)), description: topic.title }} />
+        <RememberLocked title={question.title} topic={topic.id} max={question.max} />
         <div className="mt-10">
           {question.max ? <MaxLockPanel locale={lang} /> : <ProLockPanel locale={lang} variant="question" />}
         </div>
