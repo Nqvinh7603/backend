@@ -33,7 +33,7 @@ const strings = {
     or: "hoặc",
     google: "Tiếp tục với Google",
     github: "Tiếp tục với GitHub",
-    locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập.",
+    locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở phần phỏng vấn, mô phỏng và bài tập.",
     giftLogin: (code: string) => `Link của bạn có mã tặng Pro ${code}. Đăng nhập xong, bấm “Dùng mã” ở trang Pro.`,
     terms: "Tài khoản dùng để đăng nhập và lưu tiến độ học của bạn.",
     results: {
@@ -89,7 +89,7 @@ const strings = {
   },
   en: {
     login: { title: "Sign in", lead: "Continue where you left off.", switchText: "No account yet?", switchLink: "Create one", submit: "Sign in", submitting: "Signing in…" },
-    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…", freeTitle: "Create a free account", lockedLead: "This part is for members. Create a free account to unlock the roadmap, interview practice, simulations and exercises.", giftTitle: "Create an account to get Pro", giftLead: (code: string) => `Your link has a Pro gift code, ${code}. Create a free account, finish the short intro, then press “Apply” on the Pro page.` },
+    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…", freeTitle: "Create a free account", lockedLead: "This part is for members. Create a free account to unlock interview practice, simulations and exercises.", giftTitle: "Create an account to get Pro", giftLead: (code: string) => `Your link has a Pro gift code, ${code}. Create a free account, finish the short intro, then press “Apply” on the Pro page.` },
     forgot: { title: "Forgot password", lead: "Enter the email you signed up with and we'll send a reset link there.", submit: "Send link", submitting: "Sending…", back: "Back to sign in" },
     reset: { title: "Set a new password", lead: "Your new password works as soon as you save it.", submit: "Save password", submitting: "Saving…" },
     fields: {
@@ -117,7 +117,7 @@ const strings = {
     or: "or",
     google: "Continue with Google",
     github: "Continue with GitHub",
-    locked: "This part is for members. Sign in free to unlock the roadmap, interview practice, simulations and exercises.",
+    locked: "This part is for members. Sign in free to unlock interview practice, simulations and exercises.",
     giftLogin: (code: string) => `Your link has a Pro gift code, ${code}. Sign in, then press “Apply” on the Pro page.`,
     terms: "Your account signs you in and saves your progress.",
     results: {

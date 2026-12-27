@@ -10,18 +10,20 @@ const strings = {
   vi: {
     title: "Giới thiệu SteelReed",
     lead: (posts: number, questions: number) =>
-      `SteelReed là nơi ôn Java backend để đi phỏng vấn: ${posts} bài viết đi thẳng vào bản chất, ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc, mô phỏng hệ thống và một dự án thật để tự tay làm. Có phần miễn phí và gói trả phí, bằng tiếng Việt và tiếng Anh.`,
-    metaDescription: "SteelReed là gì, dành cho ai, học theo cách nào và ai đứng sau: bài viết, câu hỏi phỏng vấn ôn theo lịch nhắc, mô phỏng và dự án thật.",
+      `SteelReed dạy Java backend từ số 0 tới lúc tự tin đi phỏng vấn: lộ trình sáu chặng, mỗi bài đều có chỗ tự viết code, thêm ${posts} bài viết đào sâu và ${questions} câu hỏi phỏng vấn ôn theo lịch nhắc. Có phần miễn phí và gói trả phí, bằng tiếng Việt và tiếng Anh.`,
+    metaDescription: "SteelReed là gì, dành cho ai, học theo cách nào và ai đứng sau: lộ trình Java backend từ số 0, bài viết, câu hỏi phỏng vấn và dự án thật.",
     forWhoTitle: "Dành cho ai",
     forWho: [
+      "Người chưa viết dòng code nào, hoặc học rồi mà vẫn thấy mất gốc.",
       "Lập trình viên Java muốn hiểu vì sao một thứ chạy như vậy, không chỉ nhớ cách dùng.",
       "Người sắp phỏng vấn backend, cần ôn có hệ thống thay vì đọc lướt hàng trăm câu hỏi.",
       "Người cần trả lời phỏng vấn bằng tiếng Anh với từ ngữ đúng chuyên môn.",
     ],
     howTitle: "Học như thế nào",
-    howLead: "Năm bước, mỗi bước dựa trên bước trước.",
+    howLead: "Bắt đầu từ lộ trình. Các phần còn lại dùng khi bạn cần.",
     steps: [
-      { title: "Đọc bài", body: "Mỗi bài một chủ đề, đi từ vấn đề tới cơ chế bên dưới, có sơ đồ và code chạy được. Lộ trình chỉ bài nào nên đọc trước.", path: "/posts/" },
+      { title: "Đi theo lộ trình", body: "Sáu chặng, mỗi bài một ý: ví dụ nhỏ, máy làm gì bên trong, rồi tự viết và nộp bài. Mỗi chặng kết thúc bằng một thứ bạn tự làm ra.", path: "/roadmap/" },
+      { title: "Đọc sâu thêm", body: "Mỗi bài viết một chủ đề, đi từ vấn đề tới cơ chế bên dưới, có sơ đồ và code chạy được. Đầu bài ghi cần biết gì trước.", path: "/posts/" },
       { title: "Ôn câu hỏi theo lịch nhắc", body: "Câu hỏi phỏng vấn theo chủ đề, mỗi câu có trả lời ngắn, giải thích sâu và mẹo trả lời. Câu nào nhớ rồi thì lâu mới hỏi lại, câu nào quên thì hỏi sớm.", path: "/interview/" },
       { title: "Luyện tiếng Anh phỏng vấn", body: "Thuật ngữ và câu mẫu rút từ chính các bài, để nói đúng chữ khi phỏng vấn bằng tiếng Anh.", path: "/vocab/" },
       { title: "Chạy mô phỏng", body: "Xem một request đi qua gateway, cache, database, Kafka từng bước, thay vì chỉ đọc mô tả.", path: "/architecture/" },
@@ -51,18 +53,20 @@ const strings = {
   en: {
     title: "About SteelReed",
     lead: (posts: number, questions: number) =>
-      `SteelReed is a place to prepare Java backend interviews: ${posts} focused articles, ${questions} interview questions with spaced repetition, system simulations and a real project to build. Part of it is free, the rest is in paid plans, all in English and Vietnamese.`,
-    metaDescription: "What SteelReed is, who it is for, how it works and who builds it: articles, spaced-repetition interview questions, simulations and a real project.",
+      `SteelReed teaches Java backend from zero until you are ready for interviews: a six-stage path where every lesson has you write code, plus ${posts} deeper articles and ${questions} interview questions with spaced repetition. Part of it is free, the rest is in paid plans, all in English and Vietnamese.`,
+    metaDescription: "What SteelReed is, who it is for, how it works and who builds it: a Java backend path from zero, articles, interview questions and a real project.",
     forWhoTitle: "Who it's for",
     forWho: [
+      "People who have never written code, or have studied it and still feel lost.",
       "Java developers who want to know why things work the way they do, not just how to call them.",
       "Anyone with a backend interview coming up who needs a system, not a list of hundreds of questions.",
       "Anyone who has to answer interviews in English with the right technical words.",
     ],
     howTitle: "How it works",
-    howLead: "Five steps, each building on the one before.",
+    howLead: "Start with the path. Use the rest when you need it.",
     steps: [
-      { title: "Read the articles", body: "One topic per article, from the problem down to the mechanism, with diagrams and runnable code. The roadmap tells you what to read first.", path: "/posts/" },
+      { title: "Follow the path", body: "Six stages, one idea per lesson: a small example, what the machine does, then your own code to submit. Every stage ends with something you built.", path: "/roadmap/" },
+      { title: "Go deeper", body: "One topic per article, from the problem down to the mechanism, with diagrams and runnable code. The top of each article says what to know first.", path: "/posts/" },
       { title: "Review questions on a schedule", body: "Interview questions by topic, each with a short answer, a deep dive and tips. What you know comes back rarely; what you forgot comes back soon.", path: "/interview/" },
       { title: "Practise interview English", body: "Terms and model sentences taken from the articles themselves, so you use the right words in an English interview.", path: "/vocab/" },
       { title: "Run the simulations", body: "Watch a request move through the gateway, cache, database and Kafka step by step instead of reading about it.", path: "/architecture/" },

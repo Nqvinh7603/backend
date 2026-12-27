@@ -39,6 +39,7 @@ export const learnStages: LearnStage[] = [
       { slug: "doc-loi-va-debug", exercise: "hoc-sua-ba-loi" },
       { slug: "cai-may", posts: ["java-co-ban"], questions: ["java-core/java-lts-versions-and-distributions"] },
       { slug: "du-an-doan-so", exercise: "hoc-du-an-doan-so" },
+      { slug: "so-on-java-co-ban" },
     ],
   },
   {
@@ -65,6 +66,7 @@ export const learnStages: LearnStage[] = [
       { slug: "tien-va-ngay-gio", exercise: "hoc-tien-va-ngay", questions: ["java-core/bigdecimal-money-floating-point", "java-core/java-time-vs-legacy-date"], posts: ["wrapper-bigdecimal-va-string"] },
       { slug: "doc-ghi-file", questions: ["java-core/try-with-resources-suppressed-exceptions"] },
       { slug: "du-an-so-chi-tieu", exercise: "hoc-du-an-so-chi-tieu" },
+      { slug: "so-on-oop" },
     ],
   },
   {
@@ -87,6 +89,7 @@ export const learnStages: LearnStage[] = [
       { slug: "git-luu-lich-su", questions: ["devops/git-object-model-commit-branch", "devops/git-reset-revert-reflog-undo"], posts: ["git"] },
       { slug: "git-nhanh", questions: ["devops/git-merge-vs-rebase", "devops/merge-conflict-resolution"], posts: ["git-branching-merge-rebase"] },
       { slug: "github-va-pull-request", questions: ["devops/feature-branch-flow-commit-messages", "behavioral/code-review-purpose-pr-preparation"], posts: ["code-review-hieu-qua"] },
+      { slug: "so-on-sql-va-git" },
     ],
   },
   {

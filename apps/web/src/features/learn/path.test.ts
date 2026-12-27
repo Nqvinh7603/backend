@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { learnStages } from "@shared/data/learn";
 import { ENTRIES, neighbors, pathProgress } from "./path";
-import type { StageInfo } from "./types";
+import { FIRST_LESSON_PATH, lessonPath, type StageInfo } from "./types";
 
 const stage = (id: string, slugs: string[]): StageInfo => ({ id, number: 1, title: id, outcome: "", why: "", hours: 1, lessons: slugs.map((slug) => ({ slug, title: slug, goal: "", minutes: 5, kind: "lesson" })) });
 const stages = [stage("a", ["a1", "a2"]), stage("b", ["b1", "b2"])];
@@ -22,6 +22,10 @@ describe("learning path", () => {
     expect(pathProgress(stages, { b1: 1 }).next?.lesson.slug).toBe("b2");
     expect(pathProgress(stages, { b1: 1, b2: 2 }).next?.lesson.slug).toBe("a1");
     expect(pathProgress(stages, { a1: 1, a2: 1, b1: 1, b2: 2 })).toMatchObject({ done: 4, next: undefined, byStage: { a: { done: 2, total: 2 } } });
+  });
+
+  it("Given someone new at sign-up, Then the lesson opened for them is the first of the path", () => {
+    expect(FIRST_LESSON_PATH).toBe(lessonPath(learnStages[0].lessons[0].slug));
   });
 
   it("Given the three ways in, Then each one opens a real stage", () => {

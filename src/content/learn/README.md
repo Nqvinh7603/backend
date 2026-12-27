@@ -42,6 +42,8 @@ Mở bài 2–4 câu: một việc cụ thể đang khó làm nếu thiếu ki�
 
 Bài dự án cuối chặng dùng khuôn: mở bài, `## Bạn sẽ làm ra gì`, `## Chia nhỏ việc`, các bước, `## Tự kiểm tra`, `## Làm thêm`.
 
+**Sổ ôn** (`kind: sheet`) đứng cuối mỗi chặng 1–5: bảng "Mỗi thứ một câu" có link về từng bài, một đoạn code dùng gần hết những gì đã học, bảng "Dễ nhầm", 6 câu "Tự hỏi mình", và "Đi tiếp khi nào". Sổ ôn không dạy điều gì mới.
+
 ## Độ dài
 
 Bản vi: 350–700 chữ không tính code (chặng 1–2), tối đa 850 (chặng 3–6). Một bài một ý. Dài hơn thì tách bài hoặc xoá, không gập lại để giấu.
@@ -58,7 +60,10 @@ Bản vi: 350–700 chữ không tính code (chặng 1–2), tối đa 850 (ch�
 | ` ```sql run ` rồi ` ```output ` | Script chạy thật trên PGlite (PostgreSQL bản WASM). Mỗi bài có một database mới, đã nạp `so-chi-tieu.sql`; các khối trong bài chạy nối tiếp nhau trên database đó. Mỗi câu lệnh kết thúc bằng `;` ở cuối dòng. |
 | ` ```output ` của `sql run` | Giống `psql` in ra: `SELECT` là bảng chữ (tên cột, gạch, các dòng, bỏ `(n rows)`), câu khác là lời báo như `INSERT 0 1`. Sau một bảng là một dòng trống. Thứ tự dòng có so, nên ghi `ORDER BY` khi cần. |
 | ` ```sql fails ` rồi ` ```output ` | Câu phải bị từ chối. Mỗi dòng của `output` phải có trong thông báo thật (`ERROR:`, `DETAIL:`, `HINT:`). |
-| ` ```sql `, ` ```bash `, ` ```yaml `, ` ```json `, ` ```text ` | Như thường, script không chạy. |
+| ` ```sql `, ` ```bash `, ` ```yaml `, ` ```json `, ` ```text ` | Như thường, `check.mjs` không chạy. |
+| `file="…"` sau tên ngôn ngữ | Đường dẫn của file trong dự án của người học. Code chặng 4–5 lấy từ `projects/expense-tracker`, dò lại bằng `project-check.mjs`. |
+| `same="Main.java"` | Bài Git: đoạn này phải nằm y nguyên trong file do Git ghi ra. |
+| `bash skip`, `bash fails`, `bash quiet` | Bài Git, đọc bởi `git-check.mjs`: không chạy được trong máy thử, phải báo lỗi, hoặc không cần so kết quả. |
 
 Chặng 1: viết `void main()` và `IO.println`, `IO.readln` (Java 25, không cần `public static void main`). Bài "Cài máy" giới thiệu dạng `public static void main(String[] args)` vì code cũ và Spring Boot còn dùng. Từ chặng 4 dùng dạng đầy đủ.
 

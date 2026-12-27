@@ -45,7 +45,8 @@ for (const slug of slugs) {
     const { data, body } = frontmatterOf(text);
     for (const key of ["title", "goal", "minutes"]) if (!data[key]) problems.push(`${name}: thiếu ${key}`);
     const headings = [...body.replace(/^```[\s\S]*?^```/gm, "").matchAll(/^## (.+)$/gm)].map((match) => match[1].trim());
-    const isProject = data.kind === "project";
+    // Bài dự án và sổ ôn có khuôn riêng (README).
+    const isProject = data.kind === "project" || data.kind === "sheet";
     const known = HEADINGS[locale];
     if (!isProject) {
       const expected = known.filter((heading) => headings.includes(heading));

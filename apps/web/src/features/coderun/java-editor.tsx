@@ -62,7 +62,7 @@ export const JavaEditor = forwardRef<JavaEditorHandle, Props>(function JavaEdito
           language ?? java(),
           syntaxHighlighting(classHighlighter),
           lintGutter(),
-          placeholder(placeholderText ?? "public class Main { … }"),
+          placeholder(placeholderText ?? "void main() { … }"),
           keymap.of([{ key: "Mod-Enter", run: () => (callbacks.current.onRun(), true) }, indentWithTab, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) callbacks.current.onChange(update.state.doc.toString());

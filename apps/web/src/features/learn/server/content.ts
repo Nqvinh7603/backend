@@ -9,7 +9,7 @@ import { learnStages } from "@shared/data/learn";
 import { codeLines, prepareLesson, splitAtMarks } from "../blocks";
 import { neighbors } from "../path";
 import { learnStrings } from "../strings";
-import { lessonPath, type LessonInfo, type LessonPart, type StageInfo, type TraceStep } from "../types";
+import { lessonPath, PATH_HOME, type LessonInfo, type LessonPart, type StageInfo, type TraceStep } from "../types";
 
 // Bài học "Học từ số 0": src/content/learn/{vi,en}/<slug>.md ở gốc repo, thứ tự ở src/data/learn.ts. Trong image Docker, LEARN_DIR
 // trỏ tới bản chép kèm theo. Bài có trong learn.ts mà chưa có file thì chưa hiện; chặng chưa có bài nào vẫn hiện tên, ghi "Đang viết".
@@ -41,6 +41,18 @@ export async function getStages(locale: Locale): Promise<StageInfo[]> {
       lessons: (await Promise.all(stage.lessons.map((lesson) => readLesson(locale, lesson.slug)))).flatMap((lesson) => (lesson ? [lesson.info] : [])),
     })),
   );
+}
+
+// Bài viết đào sâu cần nền gì: bài học đầu tiên trỏ tới nó trong learn.ts (`posts`), không có thì chặng 4 cho các mảng nâng cao.
+const ADVANCED_AREAS = new Set(["system-design", "messaging", "concurrency"]);
+
+export async function basicsOfPost(locale: Locale, slug: string, area?: string): Promise<{ title: string; href: string; isStage: boolean } | null> {
+  const stages = await getStages(locale);
+  const mapped = learnStages.flatMap((stage) => stage.lessons).find((lesson) => lesson.posts?.includes(slug));
+  const lesson = mapped && stages.flatMap((stage) => stage.lessons).find((item) => item.slug === mapped.slug);
+  if (lesson) return { title: lesson.title, href: localePath(locale, lessonPath(lesson.slug)), isStage: false };
+  const web = stages.find((stage) => stage.id === "web-spring");
+  return web && area && ADVANCED_AREAS.has(area) ? { title: web.title, href: localePath(locale, `${PATH_HOME}#${web.id}`), isStage: true } : null;
 }
 
 // Bài tập của một bài học: thanh trên của màn làm bài dẫn về bài học và sang bài sau, thay cho danh sách bài tập chung.

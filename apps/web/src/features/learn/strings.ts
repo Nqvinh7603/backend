@@ -50,6 +50,8 @@ const vi = {
     guest: "Tiến độ đang lưu trên trình duyệt này.",
     guestAction: "Tạo tài khoản để giữ trên mọi máy",
   },
+  // Đầu bài viết đào sâu.
+  basics: { lesson: "Chưa có nền phần này thì học trước:", stage: "Bài nâng cao. Chưa tự viết được API thì học trước:" },
   lesson: {
     of: (number: number, total: number) => `Bài ${number}/${total}`,
     goal: "Mục tiêu",
@@ -148,6 +150,7 @@ const en: LearnStrings = {
     guest: "Your progress is saved in this browser.",
     guestAction: "Create an account to keep it everywhere",
   },
+  basics: { lesson: "New to this? Start with the lesson:", stage: "An advanced article. If you have not built an API yet, start with:" },
   lesson: {
     of: (number, total) => `Lesson ${number} of ${total}`,
     goal: "Goal",
