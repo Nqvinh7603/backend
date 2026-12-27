@@ -20,6 +20,11 @@ describe("mergeStores", () => {
     expect(mergeStores(local, remote).learned).toEqual({ a: 100, b: 100, c: 300 });
   });
 
+  it("Given lessons finished on both sides, When merged, Then the union keeps the first time each was finished", () => {
+    const merged = mergeStores(store({ lessons: { "vong-lap-for": 200 } }), store({ lessons: { "vong-lap-for": 100, mang: 300 } }));
+    expect(merged.lessons).toEqual({ "vong-lap-for": 100, mang: 300 });
+  });
+
   it("Given the same card answered on both sides with `at`, When merged, Then the later answer wins even with an earlier due", () => {
     const local = store({ cards: { x: { box: 5, due: 9_000, at: 100 } } });
     const remote = store({ cards: { x: { box: 1, due: 2_000, at: 500 } } });

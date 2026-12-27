@@ -1,10 +1,10 @@
 import type { Locale } from "@/lib/i18n";
 
-// Chữ của trang Lộ trình (/roadmap/, trang riêng từ 06/12/2026). Lời giới thiệu chặng viết cho người chưa biết gì: chặng nói về cái gì, vì sao bị hỏi.
+// Chữ của Lộ trình ôn phỏng vấn (/roadmap/interview/). Lời giới thiệu chặng viết cho người chưa biết gì: chặng nói về cái gì, vì sao bị hỏi.
 // Tiếng Việt câu ngắn, thuật ngữ giữ tiếng Anh (thread, transaction, index…).
 const strings = {
   vi: {
-    title: "Lộ trình",
+    title: "Lộ trình ôn phỏng vấn",
     lead: "8 chặng ôn phỏng vấn Java backend, từ Junior tới Senior. Học theo thứ tự: mỗi bước là một bộ câu, xong thì sang bước sau.",
     path: "Tám chặng",
     here: "Bạn ở đây",
@@ -46,7 +46,7 @@ const strings = {
     } as Record<string, string>,
   },
   en: {
-    title: "Roadmap",
+    title: "Interview roadmap",
     lead: "8 stages of Java backend interview prep, from Junior to Senior. Go in order: each step is one question set; finish it, then move on.",
     path: "Eight stages",
     here: "You are here",

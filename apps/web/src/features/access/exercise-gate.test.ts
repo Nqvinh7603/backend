@@ -44,6 +44,11 @@ describe("exercise access mix (about 25% free, 20% pro_only)", () => {
     for (const slug of javaSlugs) {
       const props = javaProps(slug);
       expect(practiceExerciseAccess(slug), slug).toBe(props.access);
+      // Bài "hoc-*" thuộc bài học của Lộ trình từ số 0 (27/12/2026): mở cho mọi người, không tính vào tỉ lệ.
+      if (slug.startsWith("hoc-")) {
+        expect(props.access, slug).toBe("free");
+        continue;
+      }
       byKind.set(props.kind, [...(byKind.get(props.kind) ?? []), props.access]);
     }
     const all = share([...byKind.values()].flat());
@@ -64,7 +69,7 @@ describe("exercise access mix (about 25% free, 20% pro_only)", () => {
   });
 
   it("Given every SQL exercise, Then the mix holds and pro_only are the hard ones", () => {
-    const values = catalog.exercises.map((entry) => entry.access);
+    const values = catalog.exercises.filter((entry) => !entry.slug.startsWith("learn-")).map((entry) => entry.access);
     const mix = share(values);
     // 8 bài thêm ngày 27/12/2026 đều là pro (chủ dự án quyết), nên hai ngưỡng dưới thấp hơn mức nhắm 25% / 20%.
     expect(mix.free).toBeGreaterThanOrEqual(0.17);

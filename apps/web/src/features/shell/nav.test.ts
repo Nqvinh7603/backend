@@ -51,27 +51,26 @@ describe("admin group of the main sidebar", () => {
   });
 });
 
-const MAIN = ["roadmap", "interview", "posts", "exercises", "level-test", "pro"];
+const MAIN = ["roadmap", "exercises", "interview", "posts", "pro"];
 const itemsOf = (key: "main" | "mine") => groups.find((group) => group.key === key)!.items;
 
-describe("main group: six entries to study (22/12/2026)", () => {
+describe("main group: five entries in learning order (27/12/2026)", () => {
   it("Given a guest or a member, Then the same entries in this order, with labels and links in both languages", () => {
     expect(itemsOf("main").map((item) => [item.key, item.label, item.href])).toEqual([
-      ["roadmap", "Lộ trình", "/roadmap/"],
-      ["interview", "Phỏng vấn", "/interview/"],
-      ["posts", "Bài viết", "/posts/"],
+      ["roadmap", "Học", "/roadmap/"],
       ["exercises", "Luyện tập", "/practice/"],
-      ["level-test", "Kiểm tra trình độ", "/level-test/"],
+      ["interview", "Phỏng vấn", "/interview/"],
+      ["posts", "Thư viện", "/posts/"],
       ["pro", "Gói Pro", "/pro/"],
     ]);
     expect(itemsOf("main").some((item) => item.requiresAuth)).toBe(false);
     const en = navGroups("en", getStrings("en").web.menu).find((group) => group.key === "main")!;
     expect(en.items.map((item) => item.key)).toEqual(MAIN);
-    expect(en.items[3]).toMatchObject({ label: "Practice", href: "/en/practice/" });
+    expect(en.items[1]).toMatchObject({ label: "Practice", href: "/en/practice/" });
   });
 
   it("Given a phone, Then the bottom bar has four entries and leaves room for More", () => {
-    expect(itemsOf("main").filter((item) => item.inBottomBar).map((item) => item.key)).toEqual(["roadmap", "interview", "posts", "exercises"]);
+    expect(itemsOf("main").filter((item) => item.inBottomBar).map((item) => item.key)).toEqual(["roadmap", "exercises", "interview", "posts"]);
     expect(itemsOf("mine").some((item) => item.inBottomBar)).toBe(false);
   });
 
@@ -91,14 +90,19 @@ describe("main group: six entries to study (22/12/2026)", () => {
     ["/incident-labs/checkout-pool-exhaustion/", "exercises"],
     ["/aws-labs/s3-versioning/", "exercises"],
     ["/thu-thach/", "exercises"],
-    ["/level-test/r/abc234xyz9kq/", "level-test"],
+    ["/level-test/r/abc234xyz9kq/", "interview"],
+    ["/roadmap/interview/", "interview"],
+    ["/jd/", "interview"],
+    ["/learn/vong-lap-for/", "roadmap"],
+    ["/courses/git/", "posts"],
+    ["/resources/", "posts"],
     ["/pro/", "pro"],
     ["/me/pro/", "pro"],
   ])("Given %s, which has no entry of its own, Then %s lights up", (path, key) => {
     expect(activeKey(groups, path)).toBe(key);
   });
 
-  it.each(["/", "/resources/", "/contribute/", "/leaderboard/", "/me/invite/", "/me/ide/"])("Given %s, reached from the footer, the logo or the account menu, Then no entry lights up", (path) => {
+  it.each(["/", "/contribute/", "/leaderboard/", "/me/invite/", "/me/ide/"])("Given %s, reached from the footer, the logo or the account menu, Then no entry lights up", (path) => {
     expect(activeKey(groups, path)).toBeUndefined();
   });
 });

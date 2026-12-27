@@ -14,7 +14,7 @@ import { questionCardId } from "@/features/progress/question-ids";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { ROADMAP_PATH } from "./redirects";
+import { INTERVIEW_ROADMAP_PATH } from "./redirects";
 import { RouteMap } from "./route-map";
 import { stageLook } from "./stage-look";
 import { roadmapStrings } from "./strings";
@@ -56,7 +56,7 @@ export function RoadmapView({ locale, stages }: { locale: Locale; stages: StudyS
         {/* Có sẵn trong HTML tĩnh và ẩn với thành viên trước khi vẽ: trước đây hiện sau /api/me nên đẩy cả lộ trình xuống 24px. */}
         <p className="guest-only mt-2 max-w-[36rem] text-ui text-muted-foreground">
           {text.guest}{" "}
-          <a href={`${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, ROADMAP_PATH))}`} className="font-semibold text-foreground underline underline-offset-4">
+          <a href={`${localePath(locale, "/signup/")}?next=${encodeURIComponent(localePath(locale, INTERVIEW_ROADMAP_PATH))}`} className="font-semibold text-foreground underline underline-offset-4">
             {text.guestAction}
           </a>
         </p>

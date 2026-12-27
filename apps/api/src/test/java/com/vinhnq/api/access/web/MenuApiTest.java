@@ -22,14 +22,14 @@ import org.springframework.test.web.servlet.ResultActions;
 /** The sidebar menu from the API: filtered per visitor, edited by menu.manage only, audited. */
 class MenuApiTest extends IntegrationTestSupport {
 
-	/** The shown entries first (six from V88, Mentor 1:1 from V92, the course behind its flag from V93), then the ones V88 hid. */
-	private static final List<String> MAIN = List.of("roadmap", "interview", "posts", "exercises", "course", "level-test",
-			"pro", "mentor", "today", "notebook", "simulations", "resources", "vocab");
+	/** The five shown entries (V101), then the hidden ones. */
+	private static final List<String> MAIN = List.of("roadmap", "exercises", "interview", "posts", "pro", "course",
+			"level-test", "mentor", "today", "notebook", "simulations", "resources", "vocab");
 
-	private static final String HIDDEN = "('today', 'notebook', 'simulations', 'resources', 'vocab', 'invite', "
-			+ "'contributions', 'leaderboard')";
+	private static final String HIDDEN = "('course', 'level-test', 'mentor', 'today', 'notebook', 'simulations', "
+			+ "'resources', 'vocab', 'invite', 'contributions', 'leaderboard')";
 
-	/** Back to the menu after V93: it is global state. */
+	/** Back to the menu after V101: it is global state. */
 	@AfterEach
 	void resetMenu() {
 		jdbc.update("update menu_item set visible = key not in " + HIDDEN + ", badge = case when key in ('plan', 'mentor', 'course') then 'NEW' end, "
@@ -50,7 +50,7 @@ class MenuApiTest extends IntegrationTestSupport {
 			.getResponse()
 			.getContentAsString();
 		List<String> main = JsonPath.read(body, "$.items[?(@.group == 'main')].key");
-		assertThat(main).containsExactly("roadmap", "interview", "posts", "exercises", "pro", "mentor");
+		assertThat(main).containsExactly("roadmap", "exercises", "interview", "posts", "pro");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.group == 'mine')].key")).contains("progress")
 			.doesNotContain("leaderboard", "invite", "contributions");
 		assertThat(JsonPath.<List<String>>read(body, "$.items[?(@.key == 'exercises')].path"))
@@ -70,23 +70,30 @@ class MenuApiTest extends IntegrationTestSupport {
 
 	@Test
 	void givenStaff_whenReadingTheMenu_thenTheLevelTestItemShowsBecauseItsFlagIsOnForThem() throws Exception {
+		show("level-test");
 		mvc.perform(get("/api/menu").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andExpect(jsonPath("$.items[*].key", hasItem("level-test")))
 			.andExpect(jsonPath("$.items[?(@.key == 'level-test')].flag").value("levelTest"));
 	}
 
 	@Test
-	void givenTheCourseIsStaffOnly_whenReadingTheMenu_thenOnlyStaffSeeItRightAfterPractice() throws Exception {
+	void givenTheCourseIsShownAndStaffOnly_whenReadingTheMenu_thenOnlyStaffSeeIt() throws Exception {
+		show("course");
 		String staff = mvc.perform(get("/api/menu").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andReturn()
 			.getResponse()
 			.getContentAsString();
-		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.group == 'main')].key")).containsSubsequence("exercises",
-				"course", "level-test");
+		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.group == 'main')].key")).contains("course");
 		assertThat(JsonPath.<List<String>>read(staff, "$.items[?(@.key == 'course')].path"))
 			.containsExactly("/courses/");
 		mvc.perform(get("/api/menu").with(signedInAs(existingUser())))
 			.andExpect(jsonPath("$.items[*].key", not(hasItem("course"))));
+	}
+
+	/** An admin shows a hidden entry again at /admin/access. */
+	private void show(String key) {
+		jdbc.update("update menu_item set visible = true where key = ?", key);
+		clearCaches();
 	}
 
 	@Test

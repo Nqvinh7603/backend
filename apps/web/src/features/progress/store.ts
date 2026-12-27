@@ -191,6 +191,17 @@ export function setLearned(slug: string, learned: boolean, now = Date.now()) {
   if (learned) logActivity("topics", slug, now);
 }
 
+// Bài học "Học từ số 0": đánh dấu xong (giữ lần xong đầu tiên) và tính vào hôm nay.
+export function setLessonDone(slug: string, isDone: boolean, now = Date.now()) {
+  if (isDone === (getProgress().lessons?.[slug] !== undefined)) return;
+  updateProgress((draft) => {
+    const map = (draft.lessons ??= {});
+    if (isDone) map[slug] = now;
+    else delete map[slug];
+  });
+  if (isDone) logActivity("topics", `lesson:${slug}`, now);
+}
+
 // Lưu / bỏ lưu một bài hay câu hỏi (khoá xem savedKey ở features/me/saved.ts). Bỏ lưu để lại tombstone cho việc gộp.
 export function setSaved(key: string, saved: boolean, now = Date.now()) {
   const mark = getProgress().saved?.[key];

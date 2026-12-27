@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { lessonNavOf } from "@/features/learn/server/content";
 import { getPracticeExercises } from "@/features/practice/server/catalog";
 import { PracticePage } from "@/features/practice/practice-page";
 import { practiceStrings } from "@/features/practice/strings";
@@ -26,5 +27,5 @@ export default async function PracticeExercisePage({ params }: PageProps<"/[lang
   const index = exercises.findIndex((item) => item.slug === slug);
   if (index === -1) notFound();
   const exercise = exercises[index];
-  return <PracticePage locale={lang} exercise={exercise} number={index + 1} total={exercises.length} prev={exercises[index - 1]} next={exercises[index + 1]} topic={areaNames[exercise.topic as Area]?.[lang] ?? exercise.topic} />;
+  return <PracticePage locale={lang} exercise={exercise} number={index + 1} total={exercises.length} prev={exercises[index - 1]} next={exercises[index + 1]} lessonNav={await lessonNavOf(lang, { java: slug })} topic={areaNames[exercise.topic as Area]?.[lang] ?? exercise.topic} />;
 }

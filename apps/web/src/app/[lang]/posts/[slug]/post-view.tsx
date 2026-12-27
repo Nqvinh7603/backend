@@ -99,7 +99,7 @@ export async function PostView({ lang, slug, mode }: { lang: Locale; slug: strin
               <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-meta font-medium text-muted-foreground sm:gap-x-6">
                 {topic &&
                   (stage ? (
-                    <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="text-foreground underline-offset-4 hover:underline max-sm:basis-full">
+                    <MemberLink href={localePath(lang, `/roadmap/interview/#${stage.id}`)} className="text-foreground underline-offset-4 hover:underline max-sm:basis-full">
                       {topic}
                     </MemberLink>
                   ) : (

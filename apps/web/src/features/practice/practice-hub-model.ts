@@ -17,11 +17,11 @@ export const API_COUNTS = { aws: { total: 10, free: 1 }, review: { total: 30, fr
 
 const samplePath = (kind: PracticeSample) => `/practice/sample/${kind}/`;
 
-// Dễ → khó: xem trước, viết câu lệnh ngắn, viết code, cấu hình, đọc code người khác, dựng cả dự án, rồi xử lý sự cố.
+// Theo thứ tự học của Lộ trình (27/12/2026): Java, SQL, rồi mới tới cả hệ thống (mô phỏng), cấu hình, đọc code người khác, dựng cả dự án, rồi xử lý sự cố.
 export const HUB_ROWS: HubRow[] = [
-  { key: "simulations", samplePath: "/architecture/cache-aside/", listPath: "/architecture/", isListOpen: true },
+  { key: "java", samplePath: "/practice/hoc-bang-cuu-chuong/", listPath: "/project/", isListOpen: true },
   { key: "sql", samplePath: "/practice/sql/wallet-count-per-user/", listPath: "/practice/sql/", isListOpen: true },
-  { key: "java", samplePath: "/practice/sua-ai-hashmap-key-thieu-hashcode/", listPath: "/project/", isListOpen: true },
+  { key: "simulations", samplePath: "/architecture/cache-aside/", listPath: "/architecture/", isListOpen: true },
   { key: "aws", samplePath: samplePath("aws-labs"), listPath: "/project/?tab=aws-labs", isListOpen: false },
   { key: "review", samplePath: samplePath("review-pr"), listPath: "/project/?tab=review-pr", isListOpen: false },
   { key: "miniwallet", samplePath: "/project/ke-thua-dong-goi-va-da-hinh/", listPath: "/project/?tab=project#miniwallet", isListOpen: true },

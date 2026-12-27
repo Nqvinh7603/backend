@@ -19,6 +19,7 @@ x-web-release: &web-release
     HOSTNAME: 0.0.0.0
     CONTENT_DIR: /app/content
     INTERVIEW_DIR: /app/interview
+    LEARN_DIR: /app/learn
     EXERCISES_DIR: /app/exercises
   volumes:
     - type: bind

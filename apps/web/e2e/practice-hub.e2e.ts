@@ -6,7 +6,7 @@ for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/practice/");
     const review = page.getByRole("button", { name: /Review PR/ });
-    await expect(page.getByRole("button", { name: /Mô phỏng/ })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByRole("button", { name: /^1.*Java|Java.*bài/ })).toHaveAttribute("aria-expanded", "true");
     await review.click();
     await expect(review).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator('[id^="hub-"]:visible')).toHaveCount(1);

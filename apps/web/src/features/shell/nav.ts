@@ -113,9 +113,9 @@ export function canSee(item: NavItem, permissions: readonly string[] | undefined
   return !item.anyPermission || item.anyPermission.some((permission) => permissions?.includes(permission));
 }
 
-// Menu cho khách và thành viên: sáu mục để học (22/12/2026: 203 thành viên mà chỉ 70 người từng mở một câu hỏi, vì lạc chứ không vì
-// thiếu tính năng). Mọi trang khác giữ nguyên URL và nằm bên trong sáu mục: trắc nghiệm, phỏng vấn thử, AI chấm, đấu 1v1 trong
-// Phỏng vấn (cùng Dán JD); sổ tay, từ vựng, đọc theo chương trong Bài viết; Java, SQL, mô phỏng, MiniWallet, AWS, Review PR, sự cố trong Luyện tập.
+// Menu cho khách và thành viên: năm mục, theo đúng thứ tự học (27/12/2026, chủ dự án: "các page link sao cho dễ hiểu, không bị loạn").
+// Học = lộ trình từ số 0 và các bài học; Phỏng vấn gồm cả lộ trình ôn, kiểm tra trình độ và Dán JD; Thư viện gồm bài viết, sổ tay, khoá
+// học, từ vựng, đọc theo chương; Luyện tập gồm Java, SQL, mô phỏng, MiniWallet, AWS, Review PR, sự cố. Mọi trang giữ nguyên URL.
 // Kho tài nguyên và Đóng góp ở chân trang; mời bạn, bảng xếp hạng ở menu tài khoản. Ô tìm vẫn ra mọi trang (server/destinations.ts).
 // Của tôi chỉ hiện với thành viên. Khoá "exercises" giữ tên cũ để khớp bảng menu_item (V88 đổi nhãn và đường dẫn).
 export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
@@ -124,13 +124,10 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
     {
       key: "main",
       items: [
-        { key: "roadmap", label: menu.roadmap, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap"], inBottomBar: true },
-        { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review"], covers: ["/jd"], inBottomBar: true },
-        { key: "posts", label: menu.posts, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags"], covers: ["/book", "/notebooks", "/vocab"], inBottomBar: true },
+        { key: "roadmap", label: menu.learn, href: href("/roadmap/"), icon: MapIcon, match: ["/roadmap", "/learn"], inBottomBar: true },
         { key: "exercises", label: menu.practice, href: href("/practice/"), icon: Code2, match: ["/practice"], covers: ["/project", "/architecture", "/review-pr", "/incident-labs", "/aws-labs", "/thu-thach", "/challenge"], inBottomBar: true },
-        // Đã mở cho mọi người, nên menu dự phòng luôn có (chờ cờ thì mục này chen vào sau và đẩy Gói Pro xuống). API vẫn lọc
-        // theo cờ level_test. Trang khoe kết quả /level-test/r/ và bảng xếp hạng cũng sáng mục này.
-        { key: "level-test", label: menu.levelTest, href: href("/level-test/"), icon: Gauge, match: ["/level-test"] },
+        { key: "interview", label: menu.interview, href: href("/interview/"), icon: MessagesSquare, match: ["/interview", "/review", "/roadmap/interview"], covers: ["/jd", "/level-test"], inBottomBar: true },
+        { key: "posts", label: menu.library, href: href("/posts/"), icon: LibraryBig, match: ["/posts", "/tags"], covers: ["/book", "/notebooks", "/vocab", "/courses", "/resources"], inBottomBar: true },
         { key: "pro", label: menu.pro, href: href("/pro/"), icon: Crown, match: ["/pro"], covers: ["/me/pro"] },
       ],
     },

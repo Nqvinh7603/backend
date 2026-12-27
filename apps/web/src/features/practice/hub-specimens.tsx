@@ -9,7 +9,7 @@ import { AWS_SAMPLE, INCIDENT_SAMPLE, REVIEW_SAMPLE } from "./samples/content";
 
 export type SpecimenData = {
   sql: { task: string; columns: string[] };
-  java: { claim: string; code: string };
+  java: { task: string; code: string };
   // Tên vài bài đầu của MiniWallet.
   labs: string[];
 };
@@ -53,8 +53,8 @@ export function HubSpecimen({ kind, locale, data }: { kind: HubRowKey; locale: L
       );
     case "java":
       return (
-        <Frame label={text.aiSays}>
-          <p className="border-b border-border px-4 py-3 text-desc text-pretty text-foreground">{data.java.claim}</p>
+        <Frame label={text.task}>
+          <p className="border-b border-border px-4 py-3 text-desc text-pretty text-foreground">{data.java.task}</p>
           <Code lines={data.java.code.split("\n").map((line) => ({ text: line }))} />
         </Frame>
       );

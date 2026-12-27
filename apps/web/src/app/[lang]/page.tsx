@@ -6,7 +6,7 @@ import { HomeHeroActions } from "@/features/home/home-start";
 import { MemberHome } from "@/features/home/member-home";
 import { getTodayCatalog } from "@/features/home/server/today-catalog";
 import { packSlugs } from "@/features/home/coverage";
-import { GradePitch, MoreWays, SectionHead, TopicIndex } from "@/features/home/home-sections";
+import { SectionHead, TopicIndex } from "@/features/home/home-sections";
 import { getHeroQuestions } from "@/features/home/server/hero-questions";
 import { JdPitch } from "@/features/jd/jd-pitch";
 import { StudyingNow } from "@/features/presence/studying-now";
@@ -15,6 +15,9 @@ import { PostTile } from "@/features/library/post-tile";
 import { libraryPosts } from "@/features/library/server/posts";
 import { postCardLabels } from "@/features/posts/components/post-card";
 import { getQuickTest } from "@/features/level-test/server/quick";
+import { HomeIntro } from "@/features/learn/home-intro";
+import { getLesson, getStages } from "@/features/learn/server/content";
+import { learnStrings } from "@/features/learn/strings";
 import { getNotebookFromPrice } from "@/features/pro/server/notebook-price";
 import { formatVnd } from "@/features/pro/types";
 import type { Metadata } from "next";
@@ -31,14 +34,15 @@ export async function generateMetadata({ params }: PageProps<"/[lang]">): Promis
   return pageMetadata({ locale: lang, path: "/", title: `${strings.siteTitle} · ${strings.web.hero.eyebrow}`, absoluteTitle: true, description: todayStrings(lang).lead(await interviewTotal(lang)), siteName: strings.siteTitle });
 }
 
-// Trang chủ. Thành viên: thẻ "Việc hôm nay" (features/home/member-home.tsx). Khách (22/12/2026, "bản đồ hệ thống"): hero cho làm hỏng
-// một khối và đọc câu phỏng vấn về đúng chỗ đó, dán JD ra lịch ôn, mục lục chủ đề, AI chấm câu trả lời, các lối luyện khác, ba bài mới.
+// Trang chủ. Thành viên: thẻ "Việc hôm nay" (features/home/member-home.tsx). Khách (27/12/2026): học từ số 0 (khung
+// "Chạy từng dòng", "Bạn đang ở đâu?", sáu chặng), rồi mới tới phần ôn phỏng vấn: bản đồ hệ thống, dán JD, mục lục chủ đề, ba bài mới.
 // Câu dẫn dài (lead) vẫn là mô tả trang cho máy tìm kiếm; trên trang là một câu ngắn.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   const text = todayStrings(lang);
-  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest, heroQuestions] = await Promise.all([libraryPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang), getHeroQuestions(lang)]);
+  const [posts, questionTotal, groups, notebookFrom, todayCatalog, quickTest, heroQuestions, learnStages, demoLesson] = await Promise.all([libraryPosts(lang), interviewTotal(lang), getGroupSummaries(lang), getNotebookFromPrice(lang), getTodayCatalog(lang), getQuickTest(lang), getHeroQuestions(lang), getStages(lang), getLesson(lang, "vong-lap-for")]);
+  const demo = demoLesson?.parts.find((part) => part.kind === "trace") ?? null;
   const web = getStrings(lang).web;
   const lead = text.lead(questionTotal);
   const notebookPrice = notebookFrom === null ? null : formatVnd(notebookFrom);
@@ -49,11 +53,15 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
     {/* Thành viên và khách: cả hai có sẵn trong HTML, CSS ẩn một phần trước khi vẽ theo lần /api/me gần nhất
         (html[data-banner-audience]), nên không có phần nào chen vào sau. */}
     <div className="hide-for-guests">
-      <MemberHome locale={lang} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
+      <MemberHome locale={lang} stages={learnStages} catalog={todayCatalog} areas={areas} notebookFrom={notebookPrice} />
     </div>
     <div className="guest-only">
+      <PageBody className="max-w-[88rem]">
+        <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
+        <HomeIntro locale={lang} stages={learnStages} demo={demo} />
+      </PageBody>
       <Stage locale={lang} questions={heroQuestions}>
-        <h1 className="text-hero-sm text-balance text-foreground sm:text-display sm:font-semibold min-[85rem]:text-hero">{text.title}</h1>
+        <h2 className="text-title-sm font-semibold text-balance text-foreground sm:text-title">{learnStrings(lang).home.interviewTitle}</h2>
         <p className="stage-lead mt-4 max-w-lg text-lead text-pretty text-muted-foreground max-sm:hidden">{text.heroLead}</p>
         {/* Số câu nằm dưới tiêu đề (không còn là nhãn nhỏ phía trên). "● N người đang ôn" (ẩn khi dưới 3 người) đứng cạnh, không chiếm thêm hàng khi trống. */}
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -63,11 +71,8 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         <HomeHeroActions locale={lang} hasQuick={quickTest !== null} />
       </Stage>
     <PageBody className="max-w-[88rem]">
-      <JsonLd data={websiteJsonLd(lang, { name: getStrings(lang).siteTitle, description: lead })} />
       <JdPitch locale={lang} />
       <TopicIndex locale={lang} groups={groups.map((group) => ({ id: group.id, title: group.title, questionCount: group.questionCount, href: questionHref(lang, group.id), topics: group.topics }))} />
-      <GradePitch locale={lang} />
-      <MoreWays locale={lang} notebookFrom={notebookPrice} />
       <section className="mt-16" aria-labelledby="latest-posts">
         <SectionHead id="latest-posts" title={web.latestTitle} link={{ href: localePath(lang, "/posts/"), label: web.seeLibrary }} />
         <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">

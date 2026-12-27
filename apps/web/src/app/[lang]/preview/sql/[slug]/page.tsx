@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/json-ld";
 import { StatementView } from "@/features/coderun/statement-view";
+import { lessonNavOf } from "@/features/learn/server/content";
 import { CodeBlock, PreviewCta } from "@/features/previews/preview-parts";
 import { GuestCtaOrProLock } from "@/features/previews/member-lock";
 import { previewMetadata } from "@/features/previews/seo";
@@ -43,6 +44,7 @@ export default async function SqlPreviewPage({ params }: PageProps<"/[lang]/prev
   const related = preview.tables.map((item) => item.table.name);
   const samples = Object.fromEntries(preview.tables.flatMap((item) => (item.sample ? [[item.table.name, item.sample]] : [])));
   const strings = getStrings(lang);
+  const lesson = await lessonNavOf(lang, { sql: slug });
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
@@ -56,9 +58,9 @@ export default async function SqlPreviewPage({ params }: PageProps<"/[lang]/prev
         ]}
       />
       <article className="mx-auto max-w-[48rem]">
-        <Link href={localePath(lang, "/practice/sql/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
+        <Link href={lesson?.listHref ?? localePath(lang, "/practice/sql/")} className="inline-flex h-8 items-center gap-1.5 text-ui font-semibold text-primary underline-offset-4 hover:underline">
           <ArrowLeft className="size-4" />
-          {sql.title}
+          {lesson ? `${lesson.listLabel}: ${lesson.position}` : sql.title}
         </Link>
         <h1 className="mt-3 text-title-sm text-balance text-foreground sm:text-title">{preview.title}</h1>
         <SqlMeta locale={lang} exercise={preview} className="mt-2" />

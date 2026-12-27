@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageStage, StageBody, StagePage, StageTitle } from "@/components/page-stage";
 import { HubNext } from "@/features/interview/hub-parts";
+import { HubLinks } from "@/features/interview/hub-links";
 import { InterviewTabs } from "@/features/interview/interview-header";
 import { questionTotal } from "@/features/interview/deck";
 import { freeQuestionCount, getGroupSummaries, getQuestionDeck, questionHref } from "@/features/interview/server/catalog";
@@ -11,7 +12,6 @@ import { TopicGrid, TopicGridView, TopicSearch, TopicSearchView } from "@/featur
 import { TryCard } from "@/features/interview/try-card";
 import { getTryQuestions } from "@/features/interview/server/try-questions";
 import { getQuickTest } from "@/features/level-test/server/quick";
-import { JdRow } from "@/features/jd/jd-row";
 import { isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview">): Promise<Metadata> {
@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview"
 }
 
 // Phỏng vấn, tầng 1 (23/12/2026, chủ dự án: "khó dùng hơn javabuilder"): việc chính là chọn chủ đề, nên tám ô chủ đề nằm ngay màn đầu.
-// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: Dán JD, rồi một câu trắc nghiệm trả lời được ngay.
+// Đầu trang: tên, một câu có số thật, ô tìm và thẻ câu tiếp theo. Dưới lưới: lộ trình ôn, kiểm tra trình độ, Dán JD, rồi một câu trắc nghiệm trả lời được ngay.
 export default async function InterviewPage({ params }: PageProps<"/[lang]/interview">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -56,7 +56,7 @@ export default async function InterviewPage({ params }: PageProps<"/[lang]/inter
         <Suspense fallback={<TopicGridView {...gridProps} />}>
           <TopicGrid {...gridProps} />
         </Suspense>
-        <JdRow locale={lang} className="mt-6" />
+        <HubLinks locale={lang} className="mt-6" />
         {tryQuestions.length > 0 && <TryCard locale={lang} questions={tryQuestions} />}
       </StageBody>
     </StagePage>
