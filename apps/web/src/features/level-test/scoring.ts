@@ -160,3 +160,4 @@ export function waitUntil(eligibility: Pick<Eligibility, "canStart" | "nextStart
 // Dưới mức này thì chỗ cần học là nền tảng chứ chưa phải câu phỏng vấn: màn kết quả mời về lộ trình từ số 0 (27/12/2026).
 // Trắc nghiệm bốn lựa chọn, đoán bừa được khoảng 25 điểm.
 export const BASICS_MAX_SCORE = 30;
+export const needsBasics = (score: number) => score < BASICS_MAX_SCORE;

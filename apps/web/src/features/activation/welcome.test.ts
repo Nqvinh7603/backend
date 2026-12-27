@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { STARTERS } from "./onboarding";
-import { isLevel, LEVELS, starterPath, startersFor } from "./welcome";
+import { learnLessons } from "@shared/data/learn";
+import { CHOICES, isGoal, isLevel, LEVELS, NEW_LEARNER, starterPath, startersFor, welcomeExit } from "./welcome";
+import { welcomeStrings } from "./welcome-strings";
 
 describe("welcome: level → three starters", () => {
   it("Given each level, Then one free question, one easy exercise and one simulation, in checklist order", () => {
@@ -26,5 +28,29 @@ describe("welcome: level → three starters", () => {
     expect(starterPath("code", "guru", STARTERS)).toBe(STARTERS.code);
     expect(isLevel("senior")).toBe(true);
     expect(isLevel("Senior")).toBe(false);
+  });
+});
+
+describe("welcome: somebody who cannot code yet", () => {
+  it("Given the choices, Then \"new\" comes first and every choice has a name and a description in both languages", () => {
+    expect(CHOICES).toEqual(["new", ...LEVELS]);
+    for (const locale of ["vi", "en"] as const) {
+      for (const choice of CHOICES) {
+        const copy = welcomeStrings(locale).levels[choice];
+        expect(copy.name && copy.body, `${locale}/${choice}`).toBeTruthy();
+      }
+    }
+  });
+
+  it("Given a new learner, Then what is saved is a level and a goal the API knows", () => {
+    expect(isLevel("new")).toBe(false);
+    expect(isLevel(NEW_LEARNER.level)).toBe(true);
+    expect(isGoal(NEW_LEARNER.goal)).toBe(true);
+  });
+
+  it("Given a new learner who finishes, Then the next page is the first lesson of the path; skipping leads home", () => {
+    expect(welcomeExit(true, false)).toBe(`/learn/${learnLessons[0].slug}/`);
+    expect(welcomeExit(true, true)).toBe("/");
+    expect(welcomeExit(false, false)).toBe("/");
   });
 });

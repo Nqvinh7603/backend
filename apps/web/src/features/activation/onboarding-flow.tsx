@@ -14,19 +14,14 @@ import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { KeyCard } from "./first-session";
 import { reportFunnel } from "./funnel";
-import { FIRST_LESSON_PATH } from "@/features/learn/types";
 import { sessionLevel } from "./session-plan";
 import { PLAN_SIZE, todayPlan } from "./today-plan-model";
 import { rememberOnboarded, setOnboardedCookie, type WelcomeState } from "./use-welcome";
-import { GOALS, isGoal, isLevel, LEVELS, type Goal, type Level } from "./welcome";
+import { CHOICES, GOALS, isGoal, isLevel, NEW_LEARNER, welcomeExit, type Choice, type Goal, type Level } from "./welcome";
 import { welcomeStrings } from "./welcome-strings";
 
 type Decks = Record<QuestionLevel, QuestionCard[]>;
 type Step = 1 | 2 | 3;
-// "Mới bắt đầu" (27/12/2026): người chưa viết được code. API chỉ biết junior | middle | senior nên lưu junior + "chỉ học thêm",
-// bỏ qua thẻ phỏng vấn và đưa thẳng tới bài đầu của lộ trình.
-type Choice = "new" | Level;
-const CHOICES: Choice[] = ["new", ...LEVELS];
 const TOTAL = 3;
 
 // Đích sau bước làm quen: ?next= (trang người mới định mở, giữ cả ?gift= / ?voucher=), không có thì Hôm nay.
@@ -82,11 +77,11 @@ export function OnboardingFlow({ locale, decks }: { locale: Locale; decks: Decks
     if (user) rememberOnboarded(user.id);
     setOnboardedCookie();
     await Promise.race([flushProgress(), new Promise((resolve) => setTimeout(resolve, 1_500))]);
-    window.location.assign(readNext() ?? localePath(locale, isNew && !skipped ? FIRST_LESSON_PATH : "/"));
+    window.location.assign(readNext() ?? localePath(locale, welcomeExit(isNew, skipped)));
   }
 
   function toLesson() {
-    api("/welcome", { method: "POST", body: { level: "junior", goal: "learning" } }).catch(() => undefined);
+    api("/welcome", { method: "POST", body: NEW_LEARNER }).catch(() => undefined);
     void leave(false);
   }
 

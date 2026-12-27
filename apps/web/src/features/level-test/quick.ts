@@ -9,6 +9,7 @@ import { LEVEL_TEST_AREAS, type LevelTestArea, type QuestionLevel } from "./scor
 export const QUICK_TOTAL = 8;
 // Đúng tới chừng này câu (bốn lựa chọn, đoán bừa trung bình đúng 2) thì mời học lại từ gốc.
 export const QUICK_BASICS_MAX = 3;
+export const quickNeedsBasics = (score: number) => score <= QUICK_BASICS_MAX;
 const QUICK_MID = 5;
 // Dưới chừng này câu Mid thì không đủ để nói "Middle": không có bài thử, trang giới thiệu chỉ mời đăng ký.
 const QUICK_MIN_MID = 4;

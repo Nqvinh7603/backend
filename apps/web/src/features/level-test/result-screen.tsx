@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { fetchReview, shareAttempt } from "./api";
 import { LevelReveal, LevelWaiting } from "./level-dial";
 import { BasicsCta } from "./basics-cta";
-import { BASICS_MAX_SCORE, barWidth, isResultId, levelLabel, pointsToNext, questionLevelLabel, sharePath, type AreaScore, type Review } from "./scoring";
+import { barWidth, isResultId, levelLabel, needsBasics, pointsToNext, questionLevelLabel, sharePath, type AreaScore, type Review } from "./scoring";
 import { levelTestStrings } from "./strings";
 
 // Kết quả (09/12/2026, phương án B "thẻ kết quả + báo cáo"): thẻ đầu là cấp độ cỡ lớn, tổng điểm, dấu Đã xác thực, thang
@@ -96,7 +96,7 @@ export function ResultScreen({ locale }: { locale: Locale }) {
           </div>
         </section>
 
-        {result.score < BASICS_MAX_SCORE && <BasicsCta locale={locale} />}
+        {needsBasics(result.score) && <BasicsCta locale={locale} />}
         <PlanCta locale={locale} />
 
         {review.full ? <FullReport locale={locale} review={review} /> : <ProUpsell locale={locale} />}

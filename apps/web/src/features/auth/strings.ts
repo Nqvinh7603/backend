@@ -83,7 +83,7 @@ const strings = {
     brand: {
       name: "SteelReed",
       value: "Đọc đến đâu, chắc đến đó.",
-      benefits: ["Lộ trình tám chặng, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
+      benefits: ["Lộ trình sáu chặng từ số 0, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
       copyright: "© 2026 SteelReed.",
     },
   },
@@ -167,7 +167,7 @@ const strings = {
     brand: {
       name: "SteelReed",
       value: "Read your way to a steel-solid backend.",
-      benefits: ["An eight-stage roadmap, in the right order", "Interview questions for every post, reviewed on a schedule", "Live system simulations and MiniWallet exercises"],
+      benefits: ["A six-stage path from zero, in the right order", "Interview questions for every post, reviewed on a schedule", "Live system simulations and MiniWallet exercises"],
       copyright: "© 2026 SteelReed.",
     },
   },
