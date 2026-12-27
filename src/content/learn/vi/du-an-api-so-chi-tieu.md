@@ -79,7 +79,7 @@ public interface ReportRepository extends Repository<Expense, Long> {
 
 - `new …CategoryTotal(…)` trong JPQL: mỗi dòng kết quả thành một record. Phải ghi đủ tên package.
 - `left join`: khoản chi chưa có nhóm vẫn được cộng. Dùng `join` thường thì 5.000 đồng gửi xe biến mất khỏi báo cáo.
-- `extends Repository`: kiểu cha này không có sẵn hàm nào. Báo cáo chỉ đọc, nên không cần `save` hay `delete`.
+- `extends Repository`: kiểu cha này không có sẵn hàm nào. Báo cáo chỉ đọc, nên không cần `save` hay `delete`. Import `org.springframework.data.repository.Repository`, không phải annotation trùng tên.
 
 SQL thật mà Hibernate gửi đi, gần như câu bạn viết ở chặng 3:
 

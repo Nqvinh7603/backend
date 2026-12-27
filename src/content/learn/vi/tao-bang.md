@@ -116,7 +116,7 @@ DETAIL:  Failing row contains (5, Ví điện tử, -200000, 2026-12-04).
 
 `wallet_balance_check` là tên PostgreSQL tự đặt cho luật của cột `balance`. Đọc tên là biết luật nào bị phạm.
 
-**Lưu tiền bằng `real`.** `real` là số thực gần đúng, giống `float` của Java:
+**Lưu tiền bằng `real`.** `real` là số gần đúng như `double` của Java, nhưng còn giữ được ít chữ số hơn:
 
 ```sql run
 SELECT CAST(20000001 AS real) AS balance;
@@ -153,5 +153,5 @@ Nên có, để báo cho người dùng bằng lời dễ hiểu trước khi gh
 :::interview[Đã kiểm tra dữ liệu ở Java, vì sao vẫn cần ràng buộc trong database?]{level=junior}
 **Vì database là nơi duy nhất mọi lần ghi đều đi qua.**
 
-Dữ liệu còn tới từ app khác, từ script, từ người sửa tay. Hai yêu cầu chạy cùng lúc cũng có thể cùng qua bước kiểm tra ở Java rồi cùng ghi trùng, chỉ `UNIQUE` chặn được. Kiểm tra ở Java để báo lỗi dễ hiểu, ràng buộc ở database để dữ liệu sai không vào được.
+Dữ liệu còn tới từ app khác và từ người gõ SQL sửa tay. Hai yêu cầu chạy cùng lúc cũng có thể cùng qua bước kiểm tra ở Java rồi cùng ghi trùng, chỉ `UNIQUE` chặn được. Kiểm tra ở Java để báo lỗi dễ hiểu, ràng buộc ở database để dữ liệu sai không vào được.
 :::

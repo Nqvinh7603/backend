@@ -47,6 +47,8 @@ false
 | `containsKey(k)` | Có khoá này không |
 | `keySet()` | Mọi khoá, dùng để duyệt: `for (String key : totals.keySet())` |
 
+Với `Set`, `add` trả về `true` nếu phần tử là mới, `false` nếu đã có sẵn.
+
 Hai dòng trong vòng lặp viết gọn được thành `totals.merge(categories[i], amounts[i], Integer::sum)`. Nghĩa là: chưa có khoá thì đặt, có rồi thì cộng số mới vào số cũ. `Integer::sum` là cách đưa hàm cộng cho `merge` dùng. Bài Lambda sẽ nói kỹ cách viết này.
 
 Duyệt `HashMap` thì **thứ tự không được hứa trước**. Cần giữ thứ tự thêm vào, dùng `LinkedHashMap`. Cần xếp theo khoá, dùng `TreeMap`.
@@ -55,7 +57,7 @@ Duyệt `HashMap` thì **thứ tự không được hứa trước**. Cần gi�
 
 Tìm trong list thì phải dò từng phần tử. `HashMap` không dò như vậy. Bên trong nó là một mảng các **giỏ** (bucket). Nó hỏi khoá hai câu:
 
-1. `hashCode()`: trả về một số `int` tính từ nội dung của khoá. Từ số đó, map tính ra giỏ cần tới.
+1. `hashCode()`: trả về một số `int` đại diện cho khoá. Với `String`, số đó tính từ các ký tự. Từ số này, map tính ra giỏ cần tới.
 2. `equals()`: trong giỏ có thể có vài khoá khác nhau, nên map so xem khoá nào đúng là khoá đang tìm.
 
 Class dưới đây in ra mỗi khi được hỏi. `@Override` ở đây thay hai hàm mà mọi object đều có sẵn. `other instanceof Category that` kiểm tra `other` có phải `Category` không, đúng thì đặt tên nó là `that`.
@@ -134,7 +136,7 @@ null
 45000
 ```
 
-Mặc định, `equals` của class chỉ đúng khi hai biến chỉ cùng một object. `record` thì tự có sẵn cả hai hàm, tính từ nội dung. Vì vậy hãy dùng `record`, `String` hoặc `enum` làm khoá.
+Mặc định, hai hàm này của class không nhìn tới nội dung. `equals` chỉ đúng khi hai biến chỉ cùng một object, còn `hashCode` của hai object thường khác nhau. `record` thì tự có sẵn cả hai hàm, tính từ nội dung. Vì vậy hãy dùng `record`, `String` hoặc `enum` làm khoá.
 
 **Sửa khoá sau khi đã bỏ vào.** Map đã xếp khoá theo `hashCode` cũ và không tự xếp lại:
 
@@ -180,5 +182,5 @@ Bỏ mọi tên nhóm vào một `Set` rồi gọi `size()`. Tên trùng tự b�
 :::interview[HashMap tìm một khoá như thế nào?]{level=junior}
 **Nó dùng `hashCode` để chọn giỏ, rồi dùng `equals` để tìm đúng khoá trong giỏ đó.**
 
-Nhờ đi thẳng tới một giỏ, thời gian tìm trung bình gần như không đổi khi map lớn lên. Vì vậy viết lại `equals` thì phải viết lại `hashCode`. Quên một trong hai là khoá bỏ vào rồi mà tìm không ra.
+Nhờ đi thẳng tới một giỏ, thời gian tìm trung bình gần như không đổi khi map lớn lên. Vì vậy viết lại `equals` thì phải viết lại `hashCode`. Quên một trong hai thì tra bằng một khoá có cùng nội dung có thể không ra.
 :::

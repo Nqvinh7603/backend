@@ -99,7 +99,7 @@ symbol:   variable io
 
 ## Your turn
 
-Print the four lines the exercise asks for, and let the computer work out one of them. **Run examples** shows what your code prints. **Submit** compares it with the expected answer, line by line.
+Print the four lines the exercise asks for, and let the computer work out one of them. **Run examples** shows what your code prints. After **Submit**, the judge (the program that checks your work) compares it with the expected answer, line by line.
 
 ## Check yourself
 

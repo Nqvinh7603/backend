@@ -21,11 +21,11 @@ Every request passes through these stations. If you cannot say what one of them 
 
 | Station | Job | Lesson |
 | --- | --- | --- |
-| Filter | Checks the token | [Logging in with a JWT](https://steelreed.com/learn/dang-nhap-bang-jwt/) |
-| Controller | Turns JSON into a DTO, validates it | [DTOs and validating input](https://steelreed.com/learn/dto-va-validation/) |
-| Service | Rules, transactions | [The three layers of an application](https://steelreed.com/learn/ba-lop/), [@Transactional](https://steelreed.com/learn/transactional/) |
-| Repository | Sends SQL, always with the owner | [Everyone sees only their own data](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
-| Errors | Turns exceptions into 4xx | [Proper responses](https://steelreed.com/learn/tra-loi-dung-chuan/) |
+| Filter | Checks the token | [Logging in with a JWT](https://steelreed.com/en/learn/dang-nhap-bang-jwt/) |
+| Controller | Turns JSON into a DTO, validates it | [DTOs and validating input](https://steelreed.com/en/learn/dto-va-validation/) |
+| Service | Rules, transactions | [The three layers of an application](https://steelreed.com/en/learn/ba-lop/), [@Transactional](https://steelreed.com/en/learn/transactional/) |
+| Repository | Sends SQL, always with the owner | [Everyone sees only their own data](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/) |
+| Errors | Turns exceptions into 4xx | [Proper responses](https://steelreed.com/en/learn/tra-loi-dung-chuan/) |
 
 ## Break it down
 
@@ -79,7 +79,7 @@ public interface ReportRepository extends Repository<Expense, Long> {
 
 - `new …CategoryTotal(…)` in JPQL: each row of the result becomes a record. You have to write the full package name.
 - `left join`: expenses without a category are still counted. With a plain `join`, the 5,000 đồng for parking would vanish from the report.
-- `extends Repository`: this parent type comes with no methods at all. A report only reads, so it needs no `save` and no `delete`.
+- `extends Repository`: this parent type comes with no methods at all. A report only reads, so it needs no `save` and no `delete`. Import `org.springframework.data.repository.Repository`, not the annotation of the same name.
 
 The real SQL that Hibernate sends is close to what you wrote in stage 3:
 

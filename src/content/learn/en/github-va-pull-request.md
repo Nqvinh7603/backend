@@ -89,6 +89,8 @@ git switch -c how-to-run
 Switched to a new branch 'how-to-run'
 ```
 
+Edit `README.md`. `#` marks a heading, `##` a smaller one:
+
 ```text file="README.md"
 # Expense tracker
 

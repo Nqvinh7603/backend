@@ -33,7 +33,7 @@ Chỉ kể **một** quyết định và **một** lỗi.
 >
 > Phần em nghĩ nhiều nhất là ai được xem khoản chi nào. Số id trên URL thì ai cũng sửa được, nên câu truy vấn của em luôn lọc theo cả id lẫn người đang đăng nhập. Em có test dùng tài khoản thứ hai để thử đọc trộm.
 >
-> Lỗi em nhớ nhất là trang danh sách gửi 8 câu SQL cho một lần mở. Em bật log SQL và thấy mỗi nhóm chi lại tốn thêm một câu. Em lấy luôn nhóm chi trong câu đầu, đếm lại thì còn 2.
+> Lỗi em nhớ nhất là trang danh sách gửi 5 câu SQL cho một lần mở. Em bật log SQL và thấy mỗi nhóm chi lại tốn thêm một câu. Em lấy luôn nhóm chi trong câu đầu, đếm lại thì còn 2.
 >
 > Hiện giờ em chưa giới hạn số lần đăng nhập sai. Nếu làm tiếp, em sẽ làm phần đó trước.
 
@@ -58,7 +58,7 @@ Chọn lỗi mà bạn đã phải **đi tìm** nguyên nhân. Lỗi nhỏ mà k
 | Bạn vừa nói | Họ có thể hỏi | Hãy chuẩn bị |
 | --- | --- | --- |
 | Lọc theo người đăng nhập | Server biết ai đang gọi bằng cách nào? | Đường đi của token từ lúc đăng nhập |
-| Từ 8 câu SQL còn 2 | Hai câu đó là gì? | Một câu lấy trang, một câu đếm tổng số dòng |
+| Từ 5 câu SQL còn 2 | Hai câu đó là gì? | Một câu lấy trang, một câu đếm tổng số dòng |
 | Đang chạy có HTTPS | Server hỏng thì sao? | Bản sao lưu, và lần bạn đã thử khôi phục |
 
 ## Chỗ hay sai

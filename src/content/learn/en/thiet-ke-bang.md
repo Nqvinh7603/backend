@@ -18,7 +18,7 @@ Write a description and read it closely:
 
 **One-to-many**: one category has many expenses. The "many" side holds the `id` of the "one" side. That column is called a **foreign key**.
 
-**Many-to-many**: expenses and tags. Neither side can hold the other in a single cell, so you need a **joining table** in between. Each of its rows records one tag put on one expense.
+**Many-to-many**: expenses and tags. Neither side can hold the other in a single cell, so you need a **join table** in between. Each of its rows records one tag put on one expense.
 
 ## Try it
 
@@ -34,7 +34,7 @@ CREATE TABLE expense (
 );
 ```
 
-`category_id` has no `NOT NULL`, because an expense may be left without a category. Now add tags and the joining table. The two tags mean "Lunar New Year" and "family":
+`category_id` has no `NOT NULL`, because an expense may be left without a category. Now add tags and the join table. The two tags mean "Lunar New Year" and "family":
 
 ```sql run
 CREATE TABLE tag (
@@ -75,7 +75,7 @@ The bus ticket home has both tags; the Christmas present has one. The primary ke
 
 ## Inside the machine
 
-This kind of drawing is called an ERD. The end with three prongs is the "many" side:
+A drawing of tables and their links is called an **ERD** (entity relationship diagram). The end with three prongs is the "many" side, `PK` is a primary key and `FK` a foreign key:
 
 ```mermaid
 erDiagram
@@ -126,11 +126,11 @@ ERROR:  update or delete on table "category" violates foreign key constraint "ex
 DETAIL:  Key (id)=(1) is still referenced from table "expense".
 ```
 
-So there is never an expense pointing to a category that does not exist. Should deleting an expense remove its tag links too? Declare `REFERENCES expense (id) ON DELETE CASCADE` in the joining table.
+So there is never an expense pointing to a category that does not exist. Should deleting an expense remove its tag links too? Declare `REFERENCES expense (id) ON DELETE CASCADE` in the join table.
 
 ## Common mistakes
 
-**Packing a list into one cell**, like `'Tết, Gia đình'`. A foreign key can no longer check anything. Searching with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival. Renaming a tag means editing text in row after row. When a cell holds a list, think of a joining table.
+**Packing a list into one cell**, like `'Tết, Gia đình'`. A foreign key can no longer check anything. Searching with `LIKE '%Tết%'` also finds `Tết Trung thu`, the Mid-Autumn Festival. Renaming a tag means editing text in row after row. When a cell holds a list, think of a join table.
 
 **Avoiding repetition so hard that you store the wrong thing.** The general rule is that each fact is written in **one** place. But two equal values are not always the same fact. An order has to keep the **price at the time of purchase** on each line, even though the product table has a price column. When the product costs more next month, the old invoice must not change.
 
@@ -166,7 +166,7 @@ Between the moment Java sees the category and the moment it writes the expense, 
 ## When an interviewer asks
 
 :::interview[How do you store a many-to-many relationship in a database?]{level=junior}
-**With a joining table that holds a foreign key to each of the two tables. Its primary key is usually that pair of columns.**
+**With a join table that holds a foreign key to each of the two tables. Its primary key is usually that pair of columns.**
 
 Each row is one link, so there is no limit on how many, and duplicate pairs are refused. Facts about the link itself, such as an enrollment date or a quantity, also live there.
 :::

@@ -257,7 +257,7 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git dừng lại để khỏi đè lên phần chưa lưu. Commit xong hãy chuyển. File giống nhau ở hai nhánh thì Git cho đi, và phần sửa dở theo bạn sang nhánh kia. Vì vậy hãy xem `git status` trước.
+Git dừng lại để khỏi đè lên phần chưa lưu. Commit xong hãy chuyển (`stash` là cất tạm, bạn chưa cần). File giống nhau ở hai nhánh thì Git cho đi, và phần sửa dở theo bạn sang nhánh kia. Vì vậy hãy xem `git status` trước.
 
 **Commit cả dấu `<<<<<<<`.** Git không cản, nhưng Java sẽ báo lỗi ở đúng dòng đó. Luôn chạy thử trước khi `git add`.
 

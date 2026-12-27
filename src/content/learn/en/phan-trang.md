@@ -160,7 +160,7 @@ GET http://localhost:8080/api/expenses?size=1000
 
 With `curl`, put the address in double quotes, because `&` has a meaning of its own on the command line: `curl -i "http://localhost:8080/api/expenses?page=0&size=2"`.
 
-The graded exercise below has you write the arithmetic that Spring Data just did for you.
+The judged exercise below has you write the arithmetic that Spring Data just did for you.
 
 ## Check yourself
 

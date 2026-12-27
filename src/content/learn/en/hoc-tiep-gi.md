@@ -23,8 +23,8 @@ Before you learn a name, ask: what does it treat, and how can I see that happen 
 
 **2. Seeing how the system is doing (observability).** Measure before you talk about making things faster.
 
-- The pain: someone says "it was so slow yesterday", and you have nothing to look back at.
-- See it yourself: try to answer "how many 500 errors did the API return yesterday, and when?".
+- The pain: someone says "it was so slow yesterday", and your log does not say how long each request took.
+- See it yourself: try to answer "which path was slowest yesterday, and when?".
 - Read: [Choosing monitoring tools](https://steelreed.com/en/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/).
 
 **3. Caching and Redis.** Redis keeps data in memory, reads it very fast, and several servers can share it.
@@ -52,7 +52,7 @@ What you read once and never meet again fades. The cure is **spaced review**: as
 
 ### Reading code written by AI
 
-AI writes code faster than you can read it, so reading and checking is your job. For each piece, ask three questions:
+[Working with an AI agent](https://steelreed.com/en/learn/lam-viec-voi-ai/) showed how to hand over a task and read the diff. For each piece, ask three more questions:
 
 1. What if two people call it at the same time?
 2. What if it is called a second time?

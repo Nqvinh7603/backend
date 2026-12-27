@@ -20,20 +20,20 @@ flowchart TD
     B -->|"no"| X["401"]
     B --> C["Controller: JSON to DTO, @Valid"]
     C -->|"bad data"| Y["400"]
-    C --> D["Service: rules, opens a transaction"]
-    D -->|"not found"| Z["404"]
-    D --> E["Repository: runs SQL"]
+    C --> D["Service: rules, finds the category"]
+    D -->|"breaks a rule"| Y
+    D --> E["Repository: opens a transaction, runs SQL"]
     E --> F["PostgreSQL"]
     F --> G["201 and a DTO come back"]
 ```
 
-A sample answer: "Spring Security checks the token's signature and expiry. The controller turns the JSON into a DTO and validates it. The service opens a transaction, checks the rules and calls the repository. Hibernate sends an `INSERT`, and I return 201 with a DTO. If there is an exception, `@RestControllerAdvice` turns it into a ProblemDetail."
+A sample answer: "Spring Security checks the token's signature and expiry. The controller turns the JSON into a DTO and validates it. The service checks the date and the category, then calls `save`. That opens a transaction, Hibernate sends an `INSERT`, and I return 201 with a DTO. If there is an exception from the controller inwards, `@RestControllerAdvice` turns it into a ProblemDetail."
 
 ## Inside the machine
 
 ### Idea 1: the status code tells you where the request stopped
 
-**How do 401, 403 and 404 differ?** 401: I do not know who you are. 403: I know who you are, but you may not do this. 404: there is no such thing. For someone else's expense you can answer 404, so as not to reveal that it exists. ([Your data is yours](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/))
+**How do 401, 403 and 404 differ?** 401: I do not know who you are. 403: I know who you are, but you may not do this. 404: there is no such thing. For someone else's expense the project answers 404, so as not to reveal that it exists. ([Your data is yours](https://steelreed.com/en/learn/du-lieu-cua-ai-nguoi-nay-xem/))
 
 **The network is shaky. Is it safe to send a request again?** `GET` only reads, so yes. After repeating a `PUT` or `DELETE`, the data ends up the same as after sending it once. Repeating a `POST` may create two expenses. ([How the web works](https://steelreed.com/en/learn/web-chay-the-nao/))
 
@@ -49,7 +49,7 @@ A sample answer: "Spring Security checks the token's signature and expiry. The c
 
 ### Idea 4: JPA turns objects into SQL, and you have to look at that SQL
 
-**What is N+1?** One query fetches the list, then each row may trigger another query for something related. Fetch both in one query instead, for example with `JOIN FETCH`. ([Relationships and N+1](https://steelreed.com/en/learn/quan-he-va-n-plus-1/))
+**What is N+1?** One query fetches the list, then each row may trigger another query for something related. Fetch both in one query instead, for example with `@EntityGraph` or `JOIN FETCH`. ([Relationships and N+1](https://steelreed.com/en/learn/quan-he-va-n-plus-1/))
 
 ### Idea 5: keep and reveal only what is needed
 
@@ -91,5 +91,5 @@ Programs that call the API look at the status code first. They see 200 and carry
 :::interview[What happens between sending POST /api/expenses and getting the answer?]{level=junior}
 **The request passes Spring Security, then the controller, service and repository, reaches PostgreSQL, and comes back as 201 with a DTO.**
 
-A bad token stops at 401, bad data at 400. The service opens a transaction, so if something fails halfway, nothing is written.
+A bad token stops at 401, bad data at 400. This request writes only once, inside the transaction of `save`. A method that writes several times, such as merging categories, needs `@Transactional` in the service, so that a failure halfway leaves nothing half done.
 :::

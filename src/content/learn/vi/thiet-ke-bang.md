@@ -18,7 +18,7 @@ Hãy viết ra một câu mô tả rồi đọc kỹ nó:
 
 **Một-nhiều** (one-to-many): một nhóm có nhiều khoản chi. Bên "nhiều" giữ `id` của bên "một". Cột đó gọi là **khoá ngoại** (foreign key).
 
-**Nhiều-nhiều** (many-to-many): khoản chi và nhãn. Không bên nào giữ được bên kia trong một ô, nên cần **bảng nối** ở giữa. Mỗi dòng của nó là một lần gắn nhãn.
+**Nhiều-nhiều** (many-to-many): khoản chi và nhãn. Không bên nào giữ được bên kia trong một ô, nên cần **bảng nối** (join table) ở giữa. Mỗi dòng của nó là một lần gắn nhãn.
 
 ## Viết thử
 
@@ -75,7 +75,7 @@ Khoá chính gồm **hai cột**: cặp (khoản chi, nhãn) không được tr�
 
 ## Bên trong máy
 
-Sơ đồ dưới gọi là ERD. Đầu có ba nhánh là phía "nhiều":
+Sơ đồ các bảng và cách chúng nối nhau gọi là **ERD** (entity relationship diagram). Đầu có ba nhánh là phía "nhiều", `PK` là khoá chính, `FK` là khoá ngoại:
 
 ```mermaid
 erDiagram
@@ -160,7 +160,7 @@ Một khoản chi chỉ có một nhóm nên một ô là đủ. Đặt ngược
 ::::
 
 ::::deep[Chuyện gì xảy ra nếu bỏ khoá ngoại và chỉ kiểm tra ở Java?]
-Giữa lúc Java thấy nhóm còn đó và lúc ghi khoản chi, người khác có thể đã xoá nhóm. Khoản chi đó sẽ chỉ tới hư không, và `JOIN` âm thầm bỏ mất nó.
+Giữa lúc Java thấy nhóm còn đó và lúc ghi khoản chi, người khác có thể đã xoá nhóm. Khoản chi đó sẽ chỉ tới một nhóm không còn, và `JOIN` âm thầm bỏ mất nó.
 ::::
 
 ## Khi phỏng vấn hỏi

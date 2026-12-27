@@ -38,7 +38,7 @@ They are a wedding gift, the electricity bill and a weekend trip to the market.
 
 - Dates are written year-month-day, in single quotes. Text goes in single quotes too.
 - `DESC` means from high to low. Without it, the order is from low to high.
-- `amount DESC, id`: when two amounts are equal, the smaller `id` comes first.
+- `amount DESC, id`: when two amounts are equal, the smaller `id` comes first. A column you sort by does not have to be in the `SELECT`.
 
 You can compare with `=`, `<>` (not equal), `<`, `<=`, `>` and `>=`. There is only **one** equals sign, not `==` as in Java.
 
@@ -58,7 +58,7 @@ ORDER BY id;
  Mua cà phê hạt | 180000
 ```
 
-`LIKE` cares about upper and lower case; `ILIKE` does not. With `LIKE`, the row `Cà phê sáng` would be missing because of its capital `C`. `ILIKE` is specific to PostgreSQL.
+`LIKE` cares about upper and lower case; `ILIKE` does not. With `LIKE`, the row `Cà phê sáng` would be missing because of its capital `C`. `ILIKE` is not standard SQL, and many other databases do not know it.
 
 ## Inside the machine
 
@@ -103,7 +103,7 @@ Expense number 3 jumped to the end. PostgreSQL did not sort anything; it returne
 
 ## Common mistakes
 
-**Mixing `AND` and `OR` without parentheses.** You want food (category 1) or transport (category 2), from 100,000 đồng up:
+**Mixing `AND` and `OR` without parentheses.** Each expense keeps the `id` of its category in the column `category_id`. You want food (category 1) or transport (category 2), from 100,000 đồng up:
 
 ```sql run
 SELECT category_id, note, amount

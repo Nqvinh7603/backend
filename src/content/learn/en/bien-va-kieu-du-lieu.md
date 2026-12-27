@@ -4,7 +4,7 @@ goal: Make the computer remember a value, change it, and pick the right type for
 minutes: 15
 ---
 
-You have 200,000 dong in your wallet. Lunch costs 45,000, then a coffee costs 30,000. To know what is left after each one, the computer has to remember the remaining amount. `IO.println` only prints; it remembers nothing.
+You have 200,000 đồng in your wallet. Lunch costs 45,000, then a coffee costs 30,000. To know what is left after each one, the computer has to remember the remaining amount. `IO.println` only prints; it remembers nothing.
 
 ## In plain words
 
@@ -105,7 +105,7 @@ void main() {
 0.30000000000000004
 ```
 
-Written in bits, 0.1 never ends, just as 1/3 = 0.333… never ends, so the computer keeps the closest number it can. That is why `double` is wrong for money: use `int` or `long` for dong. Stage 2 has a lesson about money.
+Written in bits, 0.1 never ends, just as 1/3 = 0.333… never ends, so the computer keeps the closest number it can. That is why `double` is wrong for money: use `int` or `long` for đồng. Stage 2 has a lesson about money.
 
 ## Your turn
 
@@ -121,7 +121,7 @@ Work out what a customer pays for an order: the goods plus delivery, minus a vou
 The quotes make it a `String`, a series of characters, not a number. The next lesson shows how to turn text into a number.
 ::::
 
-::::deep[A flat costs 3.5 billion dong. Why can an `int` not hold that?]
+::::deep[A flat costs 3.5 billion đồng. Why can an `int` not hold that?]
 The 32 bits of an `int` only go up to 2,147,483,647. Use a `long` and write `3_500_000_000L`.
 ::::
 
@@ -130,5 +130,5 @@ The 32 bits of an `int` only go up to 2,147,483,647. Use a `long` and write `3_5
 :::interview[How do int, long and double differ, and how do you choose?]{level=junior}
 **`int` and `long` hold exact whole numbers and differ in range; `double` holds decimal numbers, many of them only approximately.**
 
-An `int` is enough for the number of items in a cart. If a number can pass 2.1 billion, such as total revenue in dong, use `long`. Weights, temperatures and ratings suit `double`. Money does not, because tiny errors add up until the books no longer balance.
+An `int` is enough for the number of items in a cart. If a number can pass 2.1 billion, such as total revenue in đồng, use `long`. Weights, temperatures and ratings suit `double`. Money does not, because tiny errors add up until the books no longer balance.
 :::

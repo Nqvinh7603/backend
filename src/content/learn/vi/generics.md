@@ -125,7 +125,7 @@ error: incompatible types: String cannot be converted to Integer
 
 Sửa bằng cách đổi dữ liệu cho đúng kiểu: `amounts.add(Integer.parseInt("45000"))`.
 
-**Điền kiểu nguyên thuỷ.**
+**Điền kiểu nguyên thuỷ.** Kiểu nguyên thuỷ (primitive type) là kiểu mà biến giữ thẳng giá trị, như `int`, `long`, `double`, `boolean`.
 
 ```java fails
 void main() {
@@ -141,7 +141,7 @@ found:    int
 
 `T` bị thay bằng `Object`, mà `int` không phải object. Dùng `Integer` thay cho `int`, `Long` thay cho `long`.
 
-**Quên điền kiểu.** Viết `List amounts = new ArrayList();` vẫn biên dịch được, nhưng Java không còn kiểm tra gì. Bạn quay lại đúng ví dụ đầu tiên. Lúc nào cũng ghi kiểu trong `< >`.
+**Quên điền kiểu.** Viết `List amounts = new ArrayList();` vẫn biên dịch được, nhưng Java không còn kiểm tra thứ bạn bỏ vào. Bạn quay lại đúng ví dụ đầu tiên. Lúc nào cũng ghi kiểu trong `< >`.
 
 ## Tự làm
 

@@ -20,7 +20,7 @@ Người dùng bấm lưu một khoản chi. Che cột phải, tự kể từng 
 | [Validation](https://steelreed.com/learn/dto-va-validation/) | Kiểm tra DTO. Sai thì trả 400, hàm của bạn không được gọi. |
 | [Controller](https://steelreed.com/learn/ba-lop/) | Nhận request, gọi service, trả kết quả. Không chứa luật. |
 | [Service](https://steelreed.com/learn/ba-lop/) | Giữ luật của ứng dụng: ngày không ở tương lai, khoản chi phải là của người gọi. |
-| [Transaction](https://steelreed.com/learn/transactional/) | Mở trước khi hàm service chạy, chốt khi hàm chạy xong. |
+| [Transaction](https://steelreed.com/learn/transactional/) | Mở trước khi hàm có `@Transactional` chạy, chốt khi hàm chạy xong. |
 | [Repository](https://steelreed.com/learn/jpa-entity-va-repository/) | Đổi lời gọi hàm thành SQL, đổi các dòng thành object. |
 | [Xử lý lỗi](https://steelreed.com/learn/tra-loi-dung-chuan/) | Exception nào ra mã nào, viết ở một chỗ. |
 
@@ -70,7 +70,7 @@ Entity có cả những trường người gọi không nên thấy, như hash c
 ::::
 
 ::::deep[N+1 là gì, bạn nhận ra nó bằng cách nào?]
-Một câu lấy danh sách, rồi mỗi dòng thêm một câu để lấy phần đi kèm. Bật log SQL và đếm số câu cho một request. Chữa bằng cách lấy luôn phần đi kèm trong câu đầu.
+Một câu lấy danh sách, rồi mỗi dòng có thể thêm một câu để lấy phần đi kèm. Bật log SQL và đếm số câu cho một request. Chữa bằng cách lấy luôn phần đi kèm trong câu đầu.
 ::::
 
 ::::deep[Đặt `@Transactional` rồi mà lỗi giữa chừng dữ liệu vẫn bị ghi một nửa. Bạn nghi những gì?]

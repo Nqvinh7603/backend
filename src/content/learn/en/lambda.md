@@ -4,7 +4,7 @@ goal: Hand a piece of behaviour to another method, the way you hand over a numbe
 minutes: 16
 ---
 
-You have a method that picks expenses above 50,000 dong. Then you need the food ones, then the ones with an empty note. Three methods, the same line by line, apart from the condition in the `if`.
+You have a method that picks expenses above 50,000 đồng. Then you need the food ones, then the ones with an empty note. Three methods, the same line by line, apart from the condition in the `if`.
 
 ## In plain words
 
@@ -56,13 +56,13 @@ Java comes with types for holding lambdas:
 | --- | --- | --- |
 | `Predicate<T>` | Takes a `T`, returns a `boolean` | `test` |
 | `Function<T, R>` | Takes a `T`, returns an `R` | `apply` |
-| `Comparator<T>` | Takes two `T`s, returns a negative number, 0 or a positive one to say which comes first | `compare` |
+| `Comparator<T>` | Takes two `T`s, returns a negative number if the first one goes first, a positive one if it goes after, 0 if they are equal | `compare` |
 
-`Expense::amount` is a **method reference**, short for `e -> e.amount()`. `Comparator.comparing(Expense::amount)` creates a comparison by amount, smallest first. `.reversed()` turns it around.
+`Expense::amount` is a **method reference**, short for `e -> e.amount()`. `Comparator.comparing(Expense::amount)` creates a comparison by amount, smallest first. `.reversed()` turns it around. `all.sort(…)` reorders the list `all` itself by that comparison.
 
 ## Inside the machine
 
-A lambda is not something entirely new. `Predicate` is an interface with exactly one abstract method (a method without a body), called a **functional interface**. When you write a lambda, Java gives you an object that implements that interface, and what stands right of the arrow is the method body.
+A lambda is not something entirely new. `Predicate` is an interface with exactly one abstract method (a method without a body), called a **functional interface**. Methods that already have a body in the interface, such as `reversed` in `Comparator`, do not count. When you write a lambda, Java gives you an object that implements that interface, and what stands right of the arrow is the method body.
 
 Since only one method is missing, the compiler knows which method your lambda is the body of, and it knows the type of `e` too.
 
@@ -144,7 +144,7 @@ Nothing. Creating a lambda only prepares the behaviour. Its body runs when some 
 No. A lambda has one body, and the compiler cannot tell which method it belongs to.
 ::::
 
-::::deep[What is a short way to remove the 0 dong expenses from an `ArrayList`?]
+::::deep[What is a short way to remove the 0 đồng expenses from an `ArrayList`?]
 `all.removeIf(e -> e.amount() == 0)`. It takes a `Predicate` and handles the removal itself, so you avoid the "removing while looping" error from the List lesson.
 ::::
 

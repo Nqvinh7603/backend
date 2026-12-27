@@ -8,7 +8,7 @@ You copy Lan's wallet into another variable to try out a payment. Afterwards, La
 
 ## In plain words
 
-For `int`, `double` and `boolean`, a variable holds **the value itself**. For an object, a variable holds only a **reference**: directions to where the object sits in memory.
+For `int`, `long`, `double`, `boolean` and `char`, a variable holds **the value itself**. These are called **primitive types**. For an object, a variable holds only a **reference**: directions to where the object sits in memory.
 
 A reference is like a note with a street address. Copy the address onto a second note and you have two notes, but still one house. If somebody follows one note and paints the door, whoever follows the other note finds the new colour.
 
@@ -42,14 +42,14 @@ a = 100, b = 70
 lan = 70, copy = 70
 ```
 
-`int b = a` copies the number, so `a` stays the same. `Wallet copy = lan` copies only the address, so `lan` and `copy` look at one wallet. The word `new` is what creates an object. Count the `new`s and you know how many objects there are.
+`int b = a` copies the number, so `a` stays the same. `Wallet copy = lan` copies only the address, so `lan` and `copy` look at one wallet. A wallet is created only when `new Wallet()` runs. Here it runs once, so there is one wallet.
 
 ## Inside the machine
 
 A running program has two areas of memory you should know:
 
 - **Stack**: every running method has its own compartment for its variables. When the method ends, the compartment is thrown away.
-- **Heap**: where every object created with `new` lives. An object stays alive as long as some reference still leads to it.
+- **Heap**: where objects live. An object is kept as long as the program can still reach it, starting from a variable in use.
 
 Step through the lines and watch the `#` numbers. Two variables with the same `#` point to one object.
 
@@ -79,7 +79,7 @@ On `spend(copy, 30)`, Java **copies** what is inside the variable `copy` into th
 
 ## Common mistakes
 
-**Going through a `null` variable.** You will meet this error more than any other at work:
+**Going through a `null` variable.** This error is very common, at work too:
 
 ```java fails
 class Wallet {
@@ -136,8 +136,8 @@ No. The second statement gives `b` a new address while `a` keeps the old one. Re
 No. The method receives a copy of the number and changes only that copy. To get a result out, the method has to `return` it.
 ::::
 
-::::deep[What happens to an object that no variable points to any more?]
-The program has no way to use it again. Java's garbage collector reclaims the memory; you do not delete it yourself.
+::::deep[What happens to an object when no variable, field or array slot points to it any more?]
+The program has no way to use it again. Java's garbage collector may now reclaim the memory, at a time it chooses; you do not delete it yourself.
 ::::
 
 ## When an interviewer asks
@@ -145,5 +145,5 @@ The program has no way to use it again. Java's garbage collector reclaims the me
 :::interview[Is Java pass-by-value or pass-by-reference?]{level=junior}
 **Java is always pass-by-value: a method receives a copy of what is in the variable.**
 
-For a primitive, that is the number. For an object, that is the reference, so the method can change what is inside the object but cannot make the caller's variable point elsewhere. Explaining that `wallet = new Wallet()` inside a method changes nothing outside shows that you really understand it.
+For a primitive type like `int`, that is the value itself. For an object, that is the reference, so the method can change what is inside the object but cannot make the caller's variable point elsewhere. Explaining that `wallet = new Wallet()` inside a method changes nothing outside shows that you really understand it.
 :::

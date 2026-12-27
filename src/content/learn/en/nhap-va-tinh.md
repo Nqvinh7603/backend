@@ -26,7 +26,7 @@ void main() {
     int quantity = Integer.parseInt(IO.readln());
 
     int total = price * quantity;
-    IO.println(item + ": " + total + " dong");
+    IO.println(item + ": " + total + " đồng");
 }
 ```
 
@@ -34,7 +34,7 @@ void main() {
 Which drink?
 Price of one?
 How many?
-Peach tea: 75000 dong
+Peach tea: 75000 đồng
 ```
 
 - `IO.readln()` waits until the user has typed a line and pressed Enter, then hands you that line as a `String`.
@@ -51,7 +51,7 @@ Peach tea: 75000 dong
 
 ## Inside the machine
 
-Split 100,000 dong between 3 people. The user types `100000`. Step through the lines and notice that `text` has quotes and `total` does not.
+Split 100,000 đồng between 3 people. The user types `100000`. Step through the lines and notice that `text` has quotes and `total` does not.
 
 ```java trace stdin="100000"
 void main() {
@@ -71,7 +71,7 @@ Each pays 33333, left over 1
 - `text` is six characters. In memory every character has its own code number; the character `1`, for example, is number 49. `parseInt` goes through the digits and works out the actual number.
 - An `int` has no room for a decimal part. So `/` between two whole numbers throws that part away; it **does not round**. The remainder comes from `%`: 33333 × 3 + 1 = 100000.
 
-Going past the limits of an `int` gives a strange result. Two flats at 1.5 billion dong each:
+Going past the limits of an `int` gives a strange result. Two flats at 1.5 billion đồng each:
 
 ```java run
 void main() {

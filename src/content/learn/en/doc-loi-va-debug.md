@@ -114,7 +114,7 @@ void main() {
 Main.java:5: error: reached end of file while parsing
 ```
 
-The `}` on line 5 gets matched with the `if`, so the file ends while `main` is still open. When the reported line looks fine, look above it. When there are several errors, fix the **first** one and compile again, because one missing character can cause a string of false errors.
+The `}` on line 5 gets matched with the `if`, so the file ends while `main` is still open. When the reported line looks fine, look above it. When there are several errors, fix the **first** one and compile again, because one missing character can cause a chain of false errors.
 
 **Giving up on a stack trace full of strange names.** The top lines can be Java's own code:
 

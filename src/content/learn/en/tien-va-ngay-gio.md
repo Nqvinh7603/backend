@@ -1,6 +1,6 @@
 ---
 title: Money, dates and times
-goal: Work out money without losing a dong, and pick the right type for a date, a month or a moment.
+goal: Work out money without losing a đồng, and pick the right type for a date, a month or a moment.
 minutes: 17
 ---
 
@@ -8,7 +8,7 @@ The lesson on variables told you not to use `double` for money. So how do you wo
 
 ## In plain words
 
-**Money.** Vietnamese prices go down to one dong and no further, so a `long` that counts dong is a good choice: exact, fast and compact. When there are real fractions, such as interest rates or dollars, use **`BigDecimal`**, an exact decimal number.
+**Money.** Vietnamese prices go down to one đồng and no further, so a `long` that counts đồng is a good choice: exact, fast and compact. When there are real fractions, such as interest rates or dollars, use **`BigDecimal`**, an exact decimal number.
 
 **Dates and times.** Each question has its own type:
 
@@ -49,14 +49,16 @@ true
 
 - A `BigDecimal` is an object, so `+ - * /` do not work on it. You call `add`, `subtract`, `multiply` and `divide`.
 - `divide(divisor, 0, RoundingMode.HALF_UP)` keeps 0 decimal places and rounds up from one half. The exact fee is 18518.505, which becomes 18519.
+- `LocalDate.of(2026, 1, 31)` creates a date. The date and time types do not use `new`.
 - `YearMonth.from(paid)` takes the month and year out of a date.
 - `plusMonths(1)` knows that February 2026 has only 28 days.
 - `LocalDate.parse` reads `year-month-day`. A day that does not exist, such as `2026-02-30`, makes it throw `DateTimeParseException`.
-- In the pattern `dd/MM/yyyy`, capital `MM` is the month. Lowercase `mm` is minutes.
+- `isAfter(paid)` asks whether this date comes after `paid`.
+- A `DateTimeFormatter` holds the pattern for printing a date. In `dd/MM/yyyy`, capital `MM` is the month. Lowercase `mm` is minutes.
 
 ## Inside the machine
 
-A `double` stores a number in bits, and 0.1 written in bits never ends. The machine has to cut it off. `BigDecimal` can show you the number that is really stored:
+A `double` stores a number in bits, and 0.1 written in bits never ends. The machine can only keep the nearest number. `BigDecimal` can show you the number that is really stored:
 
 ```java run
 void main() {
@@ -72,9 +74,9 @@ void main() {
 0.3
 ```
 
-`BigDecimal` avoids this because it keeps two whole numbers: the digits, and the **scale**, which is how many digits come after the decimal point. `0.1` is the number 1 with scale 1. Whole numbers can always be written exactly in bits. The second line went through a `double`, so it was already off. That is why you always create a `BigDecimal` from a **string**.
+`BigDecimal` avoids this because it keeps two whole numbers: the digits, and the **scale**, which is how many digits come after the decimal point. `0.1` is the number 1 with scale 1. Whole numbers can always be written exactly in bits. The second line went through a `double`, so it was already off. So when there are decimals, always create a `BigDecimal` from a **string**. Creating one from a `long`, like `new BigDecimal(total)` above, is still exact.
 
-An `Instant` counts time from one shared starting point, the beginning of 1970 in UTC (the world's reference time). It carries no time zone. You only get a date once you choose where you are standing, with `atZone`:
+An `Instant` counts time from one shared starting point, the beginning of 1970 in UTC (the world's reference time). It carries no time zone. You only get a date once you choose where you are standing, with `atZone`. In the string below, `T` separates the date from the time and `Z` means UTC:
 
 ```java run
 void main() {
@@ -148,8 +150,8 @@ Add up one month's expenses, then work out a card fee as a percentage. Use `Year
 
 ## Check yourself
 
-::::deep[How do you split 500,000 dong between 3 people with `long` and lose nothing?]
-`500000 / 3` gives 166666, and `500000 % 3` leaves 2 dong. You have to decide who pays those 2 dong, or the three parts will not add up to the bill.
+::::deep[How do you split 500,000 đồng between 3 people with `long` and lose nothing?]
+`500000 / 3` gives 166666, and `500000 % 3` leaves 2 đồng. You have to decide who pays those 2 đồng, or the three parts will not add up to the bill.
 ::::
 
 ::::deep[Why is `getMonthValue() == 12` not enough to filter a monthly report?]

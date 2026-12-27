@@ -8,7 +8,7 @@ Bạn chép ví của Lan sang một biến khác để thử trừ tiền. Th�
 
 ## Nói dễ hiểu
 
-Với `int`, `double`, `boolean`, biến giữ **chính giá trị**. Với object, biến chỉ giữ **tham chiếu** (reference): một chỉ dẫn cho biết object nằm ở đâu trong bộ nhớ.
+Với `int`, `long`, `double`, `boolean`, `char`, biến giữ **chính giá trị**. Chúng thuộc nhóm **kiểu nguyên thuỷ** (primitive type). Với object, biến chỉ giữ **tham chiếu** (reference): một chỉ dẫn cho biết object nằm ở đâu trong bộ nhớ.
 
 Tham chiếu giống tờ giấy ghi địa chỉ nhà. Chép địa chỉ sang tờ thứ hai thì bạn có hai tờ giấy, nhưng vẫn chỉ có một ngôi nhà. Ai theo tờ nào mà sơn lại cửa, người kia tới cũng thấy cửa mới.
 
@@ -42,14 +42,14 @@ a = 100, b = 70
 lan = 70, copy = 70
 ```
 
-`int b = a` chép con số, nên `a` không đổi. `Wallet copy = lan` chỉ chép địa chỉ, nên `lan` và `copy` cùng nhìn một cái ví. Chữ `new` mới là thứ tạo ra object. Đếm số chữ `new` là biết có mấy object.
+`int b = a` chép con số, nên `a` không đổi. `Wallet copy = lan` chỉ chép địa chỉ, nên `lan` và `copy` cùng nhìn một cái ví. Mỗi lần `new Wallet()` chạy mới có thêm một cái ví. Ở đây nó chạy đúng một lần, nên chỉ có một ví.
 
 ## Bên trong máy
 
 Bộ nhớ của chương trình có hai vùng bạn cần biết:
 
 - **Stack**: mỗi hàm đang chạy có một ngăn riêng, giữ các biến của hàm đó. Hàm xong thì ngăn bị bỏ đi.
-- **Heap**: nơi chứa mọi object tạo bằng `new`. Object sống tiếp chừng nào còn tham chiếu dẫn tới nó.
+- **Heap**: nơi chứa các object. Object được giữ lại chừng nào chương trình còn đường đi tới nó, bắt đầu từ một biến đang dùng.
 
 Bấm từng dòng và nhìn số `#`. Hai biến có cùng số `#` là hai biến chỉ vào một object.
 
@@ -79,7 +79,7 @@ Khi gọi `spend(copy, 30)`, Java **chép** thứ nằm trong biến `copy` sang
 
 ## Chỗ hay sai
 
-**Gọi qua một biến `null`.** Đây là lỗi bạn sẽ gặp nhiều nhất khi đi làm:
+**Gọi qua một biến `null`.** Lỗi này rất hay gặp, cả khi đã đi làm:
 
 ```java fails
 class Wallet {
@@ -129,15 +129,15 @@ Cho một chương trình tính giá thử cho khách. Nó đang làm hỏng đ�
 ## Tự kiểm tra
 
 ::::deep[Sau `Wallet b = a; b = new Wallet();`, sửa `b.balance` có làm `a` đổi không?]
-Không. Dòng thứ hai cho `b` một địa chỉ mới, còn `a` vẫn giữ địa chỉ cũ. Gán lại **biến** khác với sửa **object** mà biến chỉ tới.
+Không. Lệnh thứ hai cho `b` một địa chỉ mới, còn `a` vẫn giữ địa chỉ cũ. Gán lại **biến** khác với sửa **object** mà biến chỉ tới.
 ::::
 
 ::::deep[Hàm nhận một `int` rồi cộng 10 vào nó. Biến ở nơi gọi có đổi không, vì sao?]
 Không. Hàm nhận một bản chép của con số và chỉ sửa bản chép đó. Muốn lấy kết quả ra thì hàm phải `return`.
 ::::
 
-::::deep[Một object không còn biến nào chỉ tới thì sao?]
-Chương trình không còn cách nào dùng nó nữa. Bộ dọn rác (garbage collector) của Java sẽ tự thu hồi chỗ nhớ đó, bạn không phải tự xoá.
+::::deep[Không còn biến, trường hay ô mảng nào chỉ tới một object thì sao?]
+Chương trình không còn cách nào dùng nó nữa. Bộ dọn rác (garbage collector) của Java được phép thu hồi chỗ nhớ đó và tự chọn lúc làm, bạn không phải tự xoá.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -145,5 +145,5 @@ Chương trình không còn cách nào dùng nó nữa. Bộ dọn rác (garbage
 :::interview[Java truyền tham trị hay tham chiếu?]{level=junior}
 **Java luôn truyền tham trị: hàm nhận một bản chép của thứ nằm trong biến.**
 
-Với kiểu nguyên thuỷ, thứ đó là con số. Với object, thứ đó là tham chiếu, nên hàm sửa được bên trong object nhưng không thể bắt biến ở nơi gọi trỏ sang object khác. Kể được ví dụ `wallet = new Wallet()` trong hàm không ảnh hưởng bên ngoài là người hỏi biết bạn hiểu thật.
+Với kiểu nguyên thuỷ như `int`, thứ đó là chính giá trị. Với object, thứ đó là tham chiếu, nên hàm sửa được bên trong object nhưng không thể bắt biến ở nơi gọi trỏ sang object khác. Kể được ví dụ `wallet = new Wallet()` trong hàm không ảnh hưởng bên ngoài là người hỏi biết bạn hiểu thật.
 :::

@@ -20,7 +20,7 @@ Someone saves an expense. Cover the right-hand column and explain each station.
 | [Validation](https://steelreed.com/en/learn/dto-va-validation/) | Checks the DTO. If it is wrong, the answer is 400 and your method is never called. |
 | [Controller](https://steelreed.com/en/learn/ba-lop/) | Takes the request, calls the service, returns the result. Holds no rules. |
 | [Service](https://steelreed.com/en/learn/ba-lop/) | Holds the rules: no date in the future, the expense must belong to the caller. |
-| [Transaction](https://steelreed.com/en/learn/transactional/) | Opened before the service method runs, committed when it is done. |
+| [Transaction](https://steelreed.com/en/learn/transactional/) | Opened before a method with `@Transactional` runs, committed when it is done. |
 | [Repository](https://steelreed.com/en/learn/jpa-entity-va-repository/) | Turns method calls into SQL and rows into objects. |
 | [Error handling](https://steelreed.com/en/learn/tra-loi-dung-chuan/) | Which exception becomes which status, written in one place. |
 
@@ -70,7 +70,7 @@ An entity has fields the caller should not see, such as the password hash. A DTO
 ::::
 
 ::::deep[What is N+1, and how do you notice it?]
-One query for the list, then one more per row for what belongs to it. Turn on SQL logging and count the queries of one request. The cure is to fetch the related part in the first query.
+One query for the list, then up to one more per row for what belongs to it. Turn on SQL logging and count the queries of one request. The cure is to fetch the related part in the first query.
 ::::
 
 ::::deep[There is an `@Transactional`, yet a failure leaves half of the data written. What do you suspect?]

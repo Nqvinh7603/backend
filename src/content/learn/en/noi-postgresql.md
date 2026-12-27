@@ -52,7 +52,7 @@ volumes:
   db-data:
 ```
 
-`volumes` stores the data outside the box, so it stays when the box is removed. `healthcheck` keeps asking whether the database is ready.
+This file is written in YAML: the spaces at the start of a line say what belongs to what, so keep them. `image` names the software and its version. `environment` sets the database, user and password to create. `ports` lets your app reach the database on port 5432. `volumes` stores the data outside the box, so it stays when the box is removed. `healthcheck` keeps asking whether the database is ready.
 
 ```bash
 docker compose up -d --wait

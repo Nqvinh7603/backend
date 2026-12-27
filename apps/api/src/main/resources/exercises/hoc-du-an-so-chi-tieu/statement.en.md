@@ -13,4 +13,4 @@ Write the three methods `add`, `list` and `report`. The loop that reads commands
 
 **Constraints**
 
-- At most 100 commands; every `add` has all four parts; each amount is at most 2,000,000,000.
+- At most 100 commands; every `add` has all four parts; the month after `report` is always valid; each amount is at most 2,000,000,000.

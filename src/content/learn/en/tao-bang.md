@@ -116,7 +116,7 @@ DETAIL:  Failing row contains (5, Ví điện tử, -200000, 2026-12-04).
 
 `wallet_balance_check` is the name PostgreSQL gave to the rule on `balance`. The name tells you which rule was broken.
 
-**Storing money as `real`.** `real` is an approximate number, like `float` in Java:
+**Storing money as `real`.** `real` is an approximate number like `double` in Java, but it keeps even fewer digits:
 
 ```sql run
 SELECT CAST(20000001 AS real) AS balance;
@@ -153,5 +153,5 @@ Yes, so you can tell the user in friendly words before writing. But `UNIQUE` is 
 :::interview[If Java already validates the data, why do you still need constraints in the database?]{level=junior}
 **The database is the only place every write goes through.**
 
-Data also comes from other apps, from scripts and from people fixing things by hand. Two requests running at once can both pass the check in Java and then both write the same value; only `UNIQUE` stops that. Validate in Java for clear messages, and use constraints so bad data cannot get in.
+Data also comes from other apps and from people typing SQL to fix things by hand. Two requests running at once can both pass the check in Java and then both write the same value; only `UNIQUE` stops that. Validate in Java for clear messages, and use constraints so bad data cannot get in.
 :::

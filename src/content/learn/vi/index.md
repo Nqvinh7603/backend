@@ -14,7 +14,7 @@ Nó giống phần tra từ ở cuối sách. Từ được xếp theo bảng ch
 
 ## Viết thử
 
-Thêm 100.000 khoản chuyển khoản giả. `generate_series(1, 100000)` sinh ra các số từ 1 tới 100.000, `||` nối chữ như dấu `+` trong Java:
+Thêm 100.000 khoản chuyển khoản giả. `generate_series(1, 100000)` sinh ra các số từ 1 tới 100.000, `||` nối chữ như dấu `+` trong Java. `INSERT` ở đây lấy dòng từ một câu `SELECT` thay cho `VALUES`:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -31,7 +31,7 @@ ANALYZE
 
 `ANALYZE` cho PostgreSQL đếm lại xem bảng lớn cỡ nào. Bình thường nó tự làm sau một lúc.
 
-`EXPLAIN` đứng trước một câu để hỏi máy **đi đường nào**. Thêm `ANALYZE` trong ngoặc là chạy thật và đếm. Ba chữ sau giấu bớt những phần chưa cần:
+`EXPLAIN` đứng trước một câu để hỏi máy **đi đường nào**. Thêm `ANALYZE` trong ngoặc là chạy thật và đếm. Bốn mục còn lại giấu bớt những phần chưa cần:
 
 ```sql run
 EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, BUFFERS OFF)
@@ -46,7 +46,7 @@ SELECT note, amount FROM expense WHERE note = 'CK 77777';
    Rows Removed by Filter: 100013
 ```
 
-`Seq Scan` là đọc cả bảng từ đầu tới cuối. Máy đã xem rồi bỏ 100.013 dòng để lấy một dòng (`rows=1.00`). Giờ tạo index và hỏi lại:
+`Seq Scan` là đọc cả bảng từ đầu tới cuối. Máy đã xem rồi bỏ 100.013 dòng để lấy một dòng (`rows=1.00`). `::text` chỉ ghi rõ giá trị đó là kiểu chữ. Giờ tạo index và hỏi lại:
 
 ```sql run
 CREATE INDEX expense_note_idx ON expense (note);
@@ -126,10 +126,10 @@ Index xếp theo `note`, không xếp theo `lower(note)` (chữ đã đổi sang
 
 ## Tự làm
 
-1. Mở một bài bất kỳ ở [Luyện SQL](https://steelreed.com/practice/sql/).
+1. Mở một bài bất kỳ ở [Luyện SQL](https://steelreed.com/practice/sql/). Mỗi lần chạy là một database mới, nên viết bước 2 và 3 trong cùng một đoạn rồi mới bấm Chạy.
 2. Tạo bảng `transfer` có `id` tự phát và cột `code` kiểu `text`, rồi thêm 20.000 dòng bằng `generate_series`.
-3. Chạy `ANALYZE transfer;` và `EXPLAIN (COSTS OFF)` cho một câu tìm theo `code`.
-4. Thêm `CREATE INDEX` vào trước câu `EXPLAIN`, rồi chạy lại cả đoạn, vì mỗi lần chạy là một database mới.
+3. Viết tiếp `ANALYZE transfer;` và `EXPLAIN (COSTS OFF)` cho một câu tìm theo `code`.
+4. Thêm `CREATE INDEX` vào trước câu `EXPLAIN`, rồi chạy lại cả đoạn.
 
 Bạn đã đúng khi lần đầu thấy `Seq Scan`, lần sau thấy tên index của bạn.
 

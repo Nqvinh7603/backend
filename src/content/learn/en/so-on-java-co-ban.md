@@ -20,8 +20,8 @@ Cover the right-hand column of the table and say it in your own words. When you 
 | [for](https://steelreed.com/en/learn/vong-lap-for/) | Repeats when you know how many times. |
 | [while](https://steelreed.com/en/learn/vong-lap-while/) | Repeats as long as a condition is true. |
 | [Method](https://steelreed.com/en/learn/ham/) | A named piece of code: takes parameters, hands back a result with `return`. |
-| [Array](https://steelreed.com/en/learn/mang/) | A row of slots of one type, fixed in number, starting at slot 0. |
-| [String](https://steelreed.com/en/learn/chuoi/) | Cannot be changed. Its methods give back a new string. |
+| [Array](https://steelreed.com/en/learn/mang/) | A row of boxes of one type, fixed in number, starting at box 0. |
+| [String](https://steelreed.com/en/learn/chuoi/) | Cannot be changed. Methods such as `strip` give back a new string. |
 
 ## Read the code, remember the rest
 
@@ -62,7 +62,7 @@ Total: 105000
 | `7 / 2` | Gives `3`; the decimal part is dropped | `7.0 / 2` |
 | `"Total: " + 2 + 3` | Gives `Total: 23` | `"Total: " + (2 + 3)` |
 | `name == "Lan"` | Asks whether both are the same object, which is unreliable | `name.equals("Lan")` |
-| `i <= a.length` | Goes past the last slot and fails while running | `i < a.length` |
+| `i <= a.length` | Goes past the last box and fails while running | `i < a.length` |
 | `text.strip();` | The result is dropped, `text` is unchanged | `text = text.strip();` |
 | `int` above 2.1 billion | Overflows into a negative number, silently | `long` |
 
@@ -75,7 +75,7 @@ The compiler checks the entire file before anything runs. With one error left th
 ::::
 
 ::::deep[A method changes its `int` parameter. Does the caller's variable change?]
-No. The value was copied into the method's own memory. The method changes the copy, and that memory is discarded when it ends.
+No. The value was copied into the method's own compartment. The method changes the copy, and that compartment is discarded when it ends.
 ::::
 
 ::::deep[When do you pick `while` over `for`?]

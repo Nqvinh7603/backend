@@ -4,7 +4,7 @@ goal: Write an expense as JSON, and choose API paths that other people can guess
 minutes: 20
 ---
 
-A request has room for a body, but HTTP does not say what to write in it. A phone app sends `20/12, pho, 45`. The server has to guess: 45 dong or 45 thousand, which part is the date, and which year. The two sides need one agreed way to write data.
+A request has room for a body, but HTTP does not say what to write in it. A phone app sends `20/12, pho, 45`. The server has to guess: 45 đồng or 45 thousand, which part is the date, and which year. The two sides need one agreed way to write data.
 
 ## In plain words
 

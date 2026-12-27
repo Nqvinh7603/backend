@@ -127,7 +127,7 @@ alter table expense add column place varchar(100);
 2. Start the app. The log must say `now at version v2`.
 3. In `psql`, type `\d expense` to see the columns. `place` is the last one.
 4. Change 100 to 200 in `V2`, start again and read the error.
-5. Delete the file `V2`. Wipe the database with the two commands from step 3 above. Without Docker, run `drop table expense, flyway_schema_history;`.
+5. Delete the file `V2`. If you start the app with `./mvnw`, also run `./mvnw clean`, because Maven keeps its copy of `V2` in `target` and Flyway would run it again. Wipe the database with the two commands from step 3 above. Without Docker, run `drop table expense, flyway_schema_history;`.
 6. Start the app and look at the record one last time.
 
 You got it right when step 4 reports `checksum mismatch for migration version 2`, and in step 6 the record has a single row, version 1.

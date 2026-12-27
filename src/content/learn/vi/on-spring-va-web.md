@@ -20,20 +20,20 @@ flowchart TD
     B -->|"không"| X["401"]
     B --> C["Controller: JSON thành DTO, @Valid"]
     C -->|"sai dữ liệu"| Y["400"]
-    C --> D["Service: luật, mở transaction"]
-    D -->|"không tìm thấy"| Z["404"]
-    D --> E["Repository: chạy SQL"]
+    C --> D["Service: luật, tìm nhóm chi"]
+    D -->|"sai luật"| Y
+    D --> E["Repository: mở transaction, chạy SQL"]
     E --> F["PostgreSQL"]
     F --> G["201 và DTO trả về"]
 ```
 
-Lời kể mẫu: "Spring Security kiểm tra chữ ký và hạn của token. Controller nhận JSON thành DTO và kiểm tra dữ liệu. Service mở transaction, kiểm tra luật, gọi repository. Hibernate gửi câu `INSERT`, rồi em trả 201 kèm DTO. Có exception thì `@RestControllerAdvice` đổi nó thành ProblemDetail."
+Lời kể mẫu: "Spring Security kiểm tra chữ ký và hạn của token. Controller nhận JSON thành DTO và kiểm tra dữ liệu. Service kiểm tra ngày và nhóm chi, rồi gọi `save`. Hàm này mở transaction, Hibernate gửi câu `INSERT`, rồi em trả 201 kèm DTO. Từ controller trở vào, có exception thì `@RestControllerAdvice` đổi nó thành ProblemDetail."
 
 ## Bên trong máy
 
 ### Ý 1: mã trạng thái cho biết request dừng ở đâu
 
-**401, 403, 404 khác nhau thế nào?** 401: chưa biết bạn là ai. 403: biết rồi, nhưng bạn không được phép. 404: không có thứ đó. Xem khoản chi của người khác thì có thể trả 404, để không lộ ra là nó tồn tại. ([Dữ liệu của ai người nấy xem](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/))
+**401, 403, 404 khác nhau thế nào?** 401: chưa biết bạn là ai. 403: biết rồi, nhưng bạn không được phép. 404: không có thứ đó. Xem khoản chi của người khác thì dự án trả 404, để không lộ ra là nó tồn tại. ([Dữ liệu của ai người nấy xem](https://steelreed.com/learn/du-lieu-cua-ai-nguoi-nay-xem/))
 
 **Mạng chập chờn, gửi lại request có sao không?** `GET` chỉ đọc nên không sao. `PUT`, `DELETE` gửi lại thì dữ liệu cuối cùng vẫn như gửi một lần. `POST` thì có thể thành hai khoản chi. ([Web chạy thế nào](https://steelreed.com/learn/web-chay-the-nao/))
 
@@ -49,7 +49,7 @@ Lời kể mẫu: "Spring Security kiểm tra chữ ký và hạn của token. C
 
 ### Ý 4: JPA đổi object thành SQL, và bạn phải nhìn câu SQL đó
 
-**N+1 là gì?** Một câu lấy danh sách, rồi từng dòng có thể kéo thêm một câu để lấy thứ liên quan. Chữa bằng cách lấy cả hai trong một câu, như `JOIN FETCH`. ([Quan hệ và N+1](https://steelreed.com/learn/quan-he-va-n-plus-1/))
+**N+1 là gì?** Một câu lấy danh sách, rồi từng dòng có thể kéo thêm một câu để lấy thứ liên quan. Chữa bằng cách lấy cả hai trong một câu, như `@EntityGraph` hoặc `JOIN FETCH`. ([Quan hệ và N+1](https://steelreed.com/learn/quan-he-va-n-plus-1/))
 
 ### Ý 5: chỉ giữ và chỉ đưa ra thứ cần thiết
 
@@ -91,5 +91,5 @@ Chương trình gọi API nhìn mã trạng thái trước. Thấy 200, nó coi 
 :::interview[Chuyện gì xảy ra từ lúc client gửi POST /api/expenses tới lúc nhận kết quả?]{level=junior}
 **Request qua Spring Security, tới controller, service, repository, xuống PostgreSQL, rồi quay lại thành 201 và một DTO.**
 
-Token sai thì dừng ở 401, dữ liệu sai thì 400. Service mở transaction, nên có lỗi giữa chừng thì không có gì được ghi.
+Token sai thì dừng ở 401, dữ liệu sai thì 400. Request này chỉ ghi một lần, trong transaction của `save`. Hàm ghi nhiều lần, như gộp nhóm, thì cần `@Transactional` ở service để lỗi giữa chừng không để lại dữ liệu dở dang.
 :::

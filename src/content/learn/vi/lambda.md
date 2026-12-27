@@ -56,13 +56,13 @@ Java có sẵn các kiểu để chứa lambda:
 | --- | --- | --- |
 | `Predicate<T>` | Nhận `T`, trả `boolean` | `test` |
 | `Function<T, R>` | Nhận `T`, trả `R` | `apply` |
-| `Comparator<T>` | Nhận hai `T`, trả số âm, 0 hoặc dương để nói cái nào đứng trước | `compare` |
+| `Comparator<T>` | Nhận hai `T`, trả số âm nếu cái thứ nhất đứng trước, số dương nếu nó đứng sau, 0 nếu ngang nhau | `compare` |
 
-`Expense::amount` gọi là **tham chiếu hàm** (method reference), viết gọn của `e -> e.amount()`. `Comparator.comparing(Expense::amount)` tạo ra cách so theo số tiền, từ nhỏ tới lớn. `.reversed()` đảo lại.
+`Expense::amount` gọi là **tham chiếu hàm** (method reference), viết gọn của `e -> e.amount()`. `Comparator.comparing(Expense::amount)` tạo ra cách so theo số tiền, từ nhỏ tới lớn. `.reversed()` đảo lại. `all.sort(…)` xếp lại chính list `all` theo cách so đó.
 
 ## Bên trong máy
 
-Lambda không phải một thứ hoàn toàn mới. `Predicate` là một interface có đúng một hàm trừu tượng (hàm chưa có thân), gọi là **functional interface**. Bạn viết lambda thì Java tạo cho bạn một object thực hiện interface đó, và phần bên phải mũi tên là thân hàm.
+Lambda không phải một thứ hoàn toàn mới. `Predicate` là một interface có đúng một hàm trừu tượng (hàm chưa có thân), gọi là **functional interface**. Hàm đã có sẵn thân trong interface, như `reversed` của `Comparator`, không tính. Bạn viết lambda thì Java đưa cho bạn một object thực hiện interface đó, và phần bên phải mũi tên là thân hàm.
 
 Vì chỉ có một hàm cần viết, trình biên dịch biết lambda của bạn là thân của hàm nào, và biết luôn kiểu của `e`.
 

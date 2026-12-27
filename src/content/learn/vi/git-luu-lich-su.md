@@ -4,19 +4,19 @@ goal: Lưu từng mốc của project, xem mình đã sửa gì, và quay lại 
 minutes: 30
 ---
 
-Sổ chi tiêu đang chạy tốt. Trước khi sửa lớn, bạn chép thư mục thành `code-final`, rồi `code-final-2`. Tới bản thứ sáu, bạn không nhớ bản nào chạy được, bản nào khác gì.
+Sổ chi tiêu đang chạy tốt. Trước khi sửa lớn, bạn chép thư mục thành `code-final`, rồi `code-final-2`. Tới bản thứ sáu, bạn không nhớ bản nào chạy được.
 
 ## Nói dễ hiểu
 
-**Git** là chương trình ghi lại lịch sử của một thư mục. Mỗi mốc bạn lưu gọi là một **commit**. Một file đi qua ba nơi:
+**Git** là chương trình ghi lại lịch sử của một thư mục. Mỗi mốc gọi là một **commit**. Một file đi qua ba nơi:
 
 | Nơi | Là gì |
 | --- | --- |
-| **Thư mục làm việc** (working tree) | Các file bạn đang mở và sửa |
+| **Thư mục làm việc** (working tree) | Các file bạn đang sửa |
 | **Vùng chờ** (staging area) | Bản nháp của commit kế tiếp, do bạn chọn |
-| **Kho** (repository, gọi tắt là repo) | Mọi commit đã lưu, nằm trong thư mục ẩn `.git` |
+| **Kho** (repository, gọi tắt là repo) | Mọi commit, nằm trong thư mục ẩn `.git` |
 
-Vùng chờ giống thùng hàng chưa dán: chọn món bỏ vào, xong mới dán và ghi nhãn. Sửa năm file vẫn lưu riêng được hai.
+Vùng chờ giống thùng hàng chưa dán: chọn món bỏ vào, xong mới dán và ghi nhãn. Sửa năm file, bạn vẫn lưu riêng được hai file.
 
 ## Viết thử
 
@@ -36,7 +36,7 @@ Cần bản 2.28 trở lên. Chưa có thì cài rồi mở cửa sổ mới:
 - macOS: `xcode-select --install`
 - Ubuntu, Debian: `sudo apt install git`
 
-Khai báo tên và email của bạn. Ai xem được repo cũng đọc được chúng.
+Khai báo tên và email, ai xem được repo cũng đọc được:
 
 ```bash
 git config --global user.name "Lan Nguyen"
@@ -44,7 +44,7 @@ git config --global user.email "lan@example.com"
 git config --global init.defaultBranch main
 ```
 
-Dòng cuối đặt tên `main` cho nhánh đầu tiên, bài sau sẽ dùng.
+Dòng cuối đặt tên `main` cho nhánh đầu tiên, bài sau dùng.
 
 **Bước 2: lưu mốc đầu tiên.** Tập trong một thư mục nháp:
 
@@ -58,7 +58,7 @@ git init
 Initialized empty Git repository in /Users/lan/nhap-git/.git/
 ```
 
-Trong `nhap-git`, tạo file `Main.java`:
+Mở thư mục này trong IntelliJ bằng **File**, **Open**, rồi tạo file `Main.java`:
 
 ```java file="Main.java"
 void main() {
@@ -68,7 +68,7 @@ void main() {
 }
 ```
 
-Và file `.gitignore`, ghi những thứ Git phải bỏ qua:
+Và file `.gitignore`, những thứ Git phải bỏ qua:
 
 ```text file=".gitignore"
 .idea/
@@ -78,7 +78,7 @@ target/
 so-chi-tieu.csv
 ```
 
-Đó là cài đặt của IntelliJ, hai thư mục bytecode (dịch lại là có), file hay cất mật khẩu, và khoản chi thật của bạn.
+Đó là cài đặt IntelliJ, hai thư mục bytecode (dịch lại là có), file hay cất mật khẩu, và khoản chi thật của bạn.
 
 ```bash
 git status
@@ -97,7 +97,7 @@ Untracked files:
 nothing added to commit but untracked files present (use "git add" to track)
 ```
 
-`Untracked` là chưa được theo dõi. Đưa cả hai vào vùng chờ rồi lưu:
+`Untracked` là chưa được theo dõi. Đưa cả hai vào vùng chờ rồi lưu, `-m` là lời ghi:
 
 ```bash
 git add Main.java .gitignore
@@ -143,7 +143,7 @@ index c601d26..b49efd4 100644
  }
 ```
 
-Dấu `-` là dòng cũ, dấu `+` là dòng mới. Đúng ý thì lưu, rồi xem lịch sử:
+`-` là dòng cũ, `+` là dòng mới. Đúng ý thì lưu, rồi xem lịch sử:
 
 ```bash
 git add Main.java
@@ -158,7 +158,7 @@ git log --oneline
 de212b5 Tính tổng hai khoản chi
 ```
 
-Mới nhất ở trên cùng. Đầu dòng là **mã commit**, máy bạn ra mã khác. Lịch sử dài thì bấm `q` để thoát.
+Mới nhất ở trên cùng. Đầu dòng là **mã commit**, máy bạn ra mã khác. `HEAD` để bài sau. Lịch sử dài thì bấm `q` để thoát.
 
 **Bước 4: quay lại.**
 
@@ -203,8 +203,8 @@ committer Lan Nguyen <lan@example.com> 1798341000 +0700
 Thêm tiền xe buýt
 ```
 
-- `tree`: ảnh chụp **mọi** file Git theo dõi, không phải chỉ dòng vừa sửa.
-- `parent`: commit cha, tức là mốc ngay trước.
+- `tree`: mã của ảnh chụp **mọi** file Git theo dõi.
+- `parent`: commit cha, mốc ngay trước.
 - Còn lại là người viết, người lưu, giờ và lời ghi.
 
 ```mermaid
@@ -218,7 +218,7 @@ flowchart RL
 
 File không đổi thì hai commit dùng chung một bản.
 
-Mã commit được **băm** (hash) từ chính nội dung trên: phép tính biến dữ liệu thành 40 ký tự, khác một chữ là mã khác hẳn. Trong đó có mã của cha, nên sửa một commit cũ thì mọi commit sau cũng đổi mã. Vì thế `revert` không đụng mốc cũ.
+Mã commit được **băm** (hash) từ nội dung trên và một đoạn đầu ngắn: phép tính biến dữ liệu thành 40 ký tự, khác một chữ là mã khác hẳn. Trong đó có mã của cha, nên sửa một commit cũ thì mọi commit sau cũng đổi mã. Vì thế `revert` không đụng mốc cũ.
 
 ## Chỗ hay sai
 
@@ -279,7 +279,7 @@ Không. `git add` chép nội dung file lúc đó vào vùng chờ. Sửa thêm 
 ::::
 
 ::::deep[Hai người commit cùng các file, cùng lời ghi. Mã commit có giống nhau không?]
-Không, vì tên người và giờ lưu cũng được băm. Riêng `tree` thì giống, vì nó chỉ băm từ các file.
+Không, vì tên người và giờ lưu cũng được băm. Riêng `tree` giống, vì chỉ băm từ các file.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -287,5 +287,5 @@ Không, vì tên người và giờ lưu cũng được băm. Riêng `tree` thì
 :::interview[Commit lưu cả project hay chỉ lưu phần thay đổi?]{level=junior}
 **Một commit là ảnh chụp cả project, kèm tác giả, lời ghi và mã của commit cha.**
 
-Phần thay đổi chỉ được tính ra lúc bạn xem, bằng cách so hai ảnh chụp.
+File không đổi thì dùng chung với commit trước. Phần thay đổi được tính lúc bạn xem, bằng cách so hai ảnh.
 :::

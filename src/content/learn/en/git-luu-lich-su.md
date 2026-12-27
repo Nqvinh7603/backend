@@ -4,7 +4,7 @@ goal: Save your project step by step, see what you changed, and get back when a 
 minutes: 30
 ---
 
-Your expense tracker works. Before a big change you copy the folder to `code-final`, then to `code-final-2`. By the sixth copy, you cannot tell which one works or how they differ.
+Your expense tracker works. Before a big change you copy the folder to `code-final`, then to `code-final-2`. By the sixth copy, you cannot tell which one works.
 
 ## In plain words
 
@@ -58,7 +58,7 @@ git init
 Initialized empty Git repository in /Users/lan/git-practice/.git/
 ```
 
-Inside `git-practice`, create `Main.java`:
+Open this folder in IntelliJ with **File**, **Open**, then create `Main.java`:
 
 ```java file="Main.java"
 void main() {
@@ -97,7 +97,7 @@ Untracked files:
 nothing added to commit but untracked files present (use "git add" to track)
 ```
 
-`Untracked` means Git is not following the file yet. Put both in the staging area and save:
+`Untracked` means Git is not following the file yet. Put both in the staging area and save; `-m` gives the message:
 
 ```bash
 git add Main.java .gitignore
@@ -158,7 +158,7 @@ f27133d (HEAD -> main) Add the bus fare
 5288170 Add up two expenses
 ```
 
-The newest is at the top. Each line starts with a **commit id**, and yours will be different. When the history is long, press `q` to leave the list.
+The newest is at the top. Each line starts with a **commit id**, and yours will be different. `HEAD` is for the next lesson. When the history is long, press `q` to leave the list.
 
 **Step 4: go back.**
 
@@ -203,7 +203,7 @@ committer Lan Nguyen <lan@example.com> 1798341000 +0700
 Add the bus fare
 ```
 
-- `tree`: a snapshot of **every** file Git tracks, not only the lines you edited.
+- `tree`: the id of a snapshot of **every** file Git tracks.
 - `parent`: the commit just before this one.
 - The rest is who wrote it, who saved it, when, and the message.
 
@@ -218,7 +218,7 @@ flowchart RL
 
 When a file has not changed, both commits share one copy of it.
 
-The commit id is a **hash** of exactly the text above: a calculation that turns data into 40 characters, and one changed letter gives a completely different result. The parent's id is part of that text, so changing an old commit would change the id of every commit after it. That is why `revert` leaves the old ones alone.
+The commit id is a **hash** of the text above plus a short header: a calculation that turns data into 40 characters, and one changed letter gives a completely different result. The parent's id is part of that text, so changing an old commit would change the id of every commit after it. That is why `revert` leaves the old ones alone.
 
 ## Common mistakes
 

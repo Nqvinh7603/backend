@@ -29,8 +29,8 @@ SELECT c.name, COALESCE(SUM(e.amount), 0) AS total
 FROM category c
 LEFT JOIN expense e
        ON e.category_id = c.id
-      AND e.spent_on >= DATE '2026-12-01'
-      AND e.spent_on <  DATE '2027-01-01'
+      AND e.spent_on >= '2026-12-01'
+      AND e.spent_on <  '2027-01-01'
 GROUP BY c.id, c.name
 ORDER BY total DESC;
 ```

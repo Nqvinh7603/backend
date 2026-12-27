@@ -162,7 +162,7 @@ Khoản ngày 30/11 không bị tính. Duyệt theo `Category.values()` thì bá
 
 Người dùng gõ gì cũng được, nên đây là nơi dữ liệu sai đi vào.
 
-```java run stdin="add 2026-12-01 FOOD 45000 Phở bò\nadd 2026-02-30 FOOD 50000 Bún chả\nadd 2026-12-03 FOD 50000 Bún chả\nexit"
+```java run stdin="add 2026-12-01 FOOD 45000 Phở bò\nadd 2026-02-30 FOOD 50000 Bún chả\nadd 2026-12-03 FOD 50000 Bún chả\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
     FOOD, TRANSPORT, BOOKS, OTHER
 }
@@ -177,6 +177,9 @@ record Expense(LocalDate date, Category category, long amount, String note) {
 
 Expense parse(String text) {
     String[] parts = text.split(" ", 4);
+    if (parts.length < 4) {
+        throw new IllegalArgumentException("Cần đủ ngày, nhóm, số tiền, ghi chú");
+    }
     LocalDate date = LocalDate.parse(parts[0]);
     Category category = Category.valueOf(parts[1]);
     return new Expense(date, category, Long.parseLong(parts[2]), parts[3]);
@@ -202,10 +205,11 @@ void main() {
 Đã ghi: Phở bò
 Không ghi được: Text '2026-02-30' could not be parsed: Invalid date 'FEBRUARY 30'
 Không ghi được: No enum constant Main.Category.FOD
+Không ghi được: Cần đủ ngày, nhóm, số tiền, ghi chú
 ```
 
 - `line.startsWith("add ")` hỏi dòng có mở đầu bằng `add ` không. `substring(4)` lấy phần từ ký tự thứ năm trở đi.
-- `split(" ", 4)` cắt thành **tối đa** 4 phần. Phần cuối giữ nguyên dấu cách, nên ghi chú `Phở bò` không bị cắt đôi.
+- `split(" ", 4)` cắt thành **tối đa** 4 phần. Phần cuối giữ nguyên dấu cách, nên ghi chú `Phở bò` không bị cắt đôi. Gõ thiếu thì mảng ngắn hơn 4 ô, nên phải kiểm tra trước khi đọc `parts[3]`.
 - `Category.valueOf("FOOD")` đổi chữ thành giá trị enum, không có thì ném `IllegalArgumentException`.
 - Dấu `|` trong `catch` nghĩa là bắt một trong hai kiểu. Số tiền không phải số, hoặc không lớn hơn 0, cũng rơi vào đây.
 - `IO.readln()` trả về `null` khi hết dữ liệu vào.
@@ -266,18 +270,20 @@ void main() throws IOException {
 Cà phê, bánh mì
 ```
 
-`Files.write` ghi một danh sách, mỗi phần tử một dòng. Nối vào chương trình ở bước 5:
+`Files.write` ghi một danh sách, mỗi phần tử một dòng. Chép chương trình ở bước 5 về máy, rồi nối vào:
 
-1. Khai báo `Path file = Path.of("so-chi-tieu.csv")`.
-2. Lúc bắt đầu, gọi `load(file)` và thêm từng khoản vào sổ.
-3. Sau mỗi lệnh `add` thành công, gọi `save`. Đợi tới lúc thoát mới lưu thì tắt ngang là mất hết.
+1. Đặt bốn hàm `toLine`, `fromLine`, `save`, `load` cạnh `main`.
+2. Trong `Ledger`, thêm trường `private final Path file = Path.of("so-chi-tieu.csv");` và hàm `void open() throws IOException { expenses.addAll(load(file)); }`. `addAll` thêm mọi phần tử của một list.
+3. Trong hàm `add` của `Ledger`, ngay sau khi thêm khoản chi, gọi `save(file, expenses);`. Đợi tới lúc thoát mới lưu thì tắt ngang là mất những khoản vừa nhập.
+4. Trong `main`, gọi `ledger.open();` ngay sau khi tạo sổ. Đổi điều kiện của `while` như ở bước 4 để gõ `exit` là thoát.
+5. Ghi thêm `throws IOException` vào `add` của `Ledger` và vào `main`.
 
 ## Tự kiểm tra
 
 Chương trình trên máy bạn đã đúng khi:
 
 - Thêm ba khoản, tắt đi, mở lại, `list` vẫn đủ ba.
-- Gõ sai ngày hoặc nhóm thì có thông báo, chương trình không dừng.
+- Lệnh `add` có ngày hoặc nhóm sai thì có thông báo, chương trình không dừng.
 - Báo cáo của một tháng không có khoản nào in `Tổng: 0`.
 
 ::::deep[Vì sao kiểm tra số tiền trong `Expense` mà không để trong `parse`?]

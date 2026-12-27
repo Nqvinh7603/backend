@@ -47,6 +47,8 @@ false
 | `containsKey(k)` | Is this key there? |
 | `keySet()` | All the keys, for looping: `for (String key : totals.keySet())` |
 
+For a `Set`, `add` returns `true` if the element is new and `false` if it was already there.
+
 The two lines in the loop can be shortened to `totals.merge(categories[i], amounts[i], Integer::sum)`. It means: set the value if the key is new, otherwise add the new number to the old one. `Integer::sum` hands the adding method to `merge`. The Lambda lesson explains this notation.
 
 When you loop over a `HashMap`, **no order is promised**. Use `LinkedHashMap` to keep the order in which keys were added, or `TreeMap` to sort by key.
@@ -55,7 +57,7 @@ When you loop over a `HashMap`, **no order is promised**. Use `LinkedHashMap` to
 
 Finding something in a list means checking elements one by one. A `HashMap` does not. Inside it is an array of **buckets**, and it asks the key two questions:
 
-1. `hashCode()`: returns an `int` computed from the key's contents. From that number the map works out which bucket to go to.
+1. `hashCode()`: returns an `int` that stands for the key. For a `String` it is computed from the characters. From that number the map works out which bucket to go to.
 2. `equals()`: a bucket may hold several different keys, so the map compares to find the one you asked for.
 
 The class below prints a line whenever it is asked. `@Override` here replaces two methods every object already has. `other instanceof Category that` checks whether `other` is a `Category` and, if so, names it `that`.
@@ -134,7 +136,7 @@ null
 45000
 ```
 
-By default, `equals` on a class is true only when both variables point to one object. A `record` comes with both methods, computed from its contents. So use a `record`, a `String` or an `enum` as a key.
+By default, neither method of a class looks at the contents. `equals` is true only when both variables point to one object, and two objects usually have different `hashCode`s. A `record` comes with both methods, computed from its contents. So use a `record`, a `String` or an `enum` as a key.
 
 **Changing a key after putting it in.** The map filed the key under its old `hashCode` and does not file it again:
 
@@ -180,5 +182,5 @@ Put every category name into a `Set` and call `size()`. Duplicates are ignored f
 :::interview[How does a HashMap find a key?]{level=junior}
 **It uses `hashCode` to pick a bucket, then `equals` to find the exact key in that bucket.**
 
-Because it goes straight to one bucket, the average lookup time hardly changes as the map grows. That is why overriding `equals` means overriding `hashCode` too. Forget one of them and a key you put in cannot be found.
+Because it goes straight to one bucket, the average lookup time hardly changes as the map grows. That is why overriding `equals` means overriding `hashCode` too. Forget one of them and looking up a key with the same contents may find nothing.
 :::

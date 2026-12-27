@@ -4,7 +4,7 @@ goal: Decide what a client may send, and stop bad data before it reaches the ser
 minutes: 30
 ---
 
-Expense number 1 is a bowl of pho for 45,000 dong. Send a request that **adds** an expense, but slip an `id` into it:
+Expense number 1 is a bowl of pho for 45,000 đồng. Send a request that **adds** an expense, but slip an `id` into it:
 
 ```http file="requests.http"
 ### Meant to add, but it overwrites
@@ -167,7 +167,7 @@ Created: Form[note=Pho bo, amount=null, place=null]
 amount: missing
 ```
 
-`@interface` declares a new annotation, and `RUNTIME` keeps it available while the program runs. The bad object is created without complaint. The problem shows only when `check` walks through the fields and looks at the labels. Forget to call `check` and every label is useless.
+The program uses reflection again: `getRecordComponents()` lists the fields of the record, and `getAccessor().invoke(form)` reads the value of one. `@interface` declares a new annotation, and `RUNTIME` keeps it available while the program runs. The bad object is created without complaint. The problem shows only when `check` walks through the fields and looks at the labels. Forget to call `check` and every label is useless.
 
 ### The table already has `check (amount > 0)`, so why check here too
 

@@ -75,7 +75,7 @@ SELECT 1 = 1 AS a,
 
 `WHERE` keeps only rows whose condition is **true**. False is dropped, and so is unknown. That is how rows go missing without any error.
 
-A `LEFT JOIN` query runs in two steps, and the order matters:
+The result of a `LEFT JOIN` query is worked out as if in two steps, and the order matters:
 
 1. For each row on the left, find the rows on the right that make `ON` true. If there are none, fill in NULL.
 2. **After that**, `WHERE` filters the joined rows.

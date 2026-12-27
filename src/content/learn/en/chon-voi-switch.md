@@ -132,7 +132,7 @@ That `switch` has to produce a value to store, so every case needs a result. An 
 The compiler reports `duplicate case label`. If one value led to two branches, there would be no way to choose.
 ::::
 
-::::deep[Orders of 500,000 dong or more get 10% off. Would you use `if` or `switch`?]
+::::deep[Orders of 500,000 đồng or more get 10% off. Would you use `if` or `switch`?]
 `if`, because it is a range: 500,000, 500,001 and everything above. `switch` fits when you can list each value.
 ::::
 

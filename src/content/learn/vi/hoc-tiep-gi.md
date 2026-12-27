@@ -23,8 +23,8 @@ Trước khi học một cái tên, hãy hỏi: nó chữa việc gì, và làm 
 
 **2. Nhìn thấy hệ thống đang ra sao (observability).** Đo được rồi mới nói tới làm nhanh.
 
-- Chỗ đau: có người nói "hôm qua chậm lắm", mà bạn không có gì để xem lại.
-- Tự thấy: thử trả lời "hôm qua API có bao nhiêu lỗi 500, lúc mấy giờ".
+- Chỗ đau: có người nói "hôm qua chậm lắm", mà log không ghi mỗi request mất bao lâu.
+- Tự thấy: thử trả lời "hôm qua đường dẫn nào chậm nhất, lúc mấy giờ".
 - Đọc: [Chọn bộ công cụ giám sát](https://steelreed.com/posts/observability-stack-prometheus-grafana-loki-tempo-hay-efk/).
 
 **3. Cache và Redis.** Redis giữ dữ liệu trong RAM, đọc rất nhanh, nhiều server dùng chung được.
@@ -52,7 +52,7 @@ Câu hỏi cho từng chủ đề nằm ở [lộ trình ôn phỏng vấn](http
 
 ### Đọc code do AI viết
 
-AI viết code nhanh hơn bạn đọc, nên đọc và kiểm tra là việc của bạn. Với mỗi đoạn, hỏi ba câu:
+Bài [Làm việc với AI agent](https://steelreed.com/learn/lam-viec-voi-ai/) đã chỉ cách giao việc và đọc diff. Với mỗi đoạn, hỏi thêm ba câu:
 
 1. Hai người gọi cùng lúc thì sao?
 2. Bị gọi lại lần thứ hai thì sao?

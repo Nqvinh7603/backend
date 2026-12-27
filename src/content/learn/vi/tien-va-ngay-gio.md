@@ -4,7 +4,7 @@ goal: Tính tiền không lệch một đồng, và dùng đúng kiểu cho ngà
 minutes: 17
 ---
 
-Bài Biến đã dặn đừng dùng `double` cho tiền. Vậy phí 1,5% thì tính bằng gì? Còn ngày chi mà lưu thành chuỗi `"31/1/2026"` thì làm sao biết tháng sau là tháng mấy? Java có sẵn kiểu cho cả hai việc.
+Bài Biến đã dặn đừng dùng `double` cho tiền. Vậy phí 1,5% thì tính bằng gì? Còn ngày chi mà lưu thành chuỗi `"31/1/2026"` thì làm sao biết một tháng sau là ngày nào? Java có sẵn kiểu cho cả hai việc.
 
 ## Nói dễ hiểu
 
@@ -49,14 +49,16 @@ true
 
 - `BigDecimal` là object nên không dùng được `+ - * /`. Bạn gọi `add`, `subtract`, `multiply`, `divide`.
 - `divide(số chia, 0, RoundingMode.HALF_UP)` giữ 0 chữ số lẻ, từ nửa trở lên thì làm tròn lên. Phí đúng là 18518,505, thành 18519.
+- `LocalDate.of(2026, 1, 31)` tạo một ngày. Các kiểu ngày giờ không dùng `new`.
 - `YearMonth.from(paid)` lấy tháng và năm của một ngày.
 - `plusMonths(1)` biết tháng 2 năm 2026 chỉ có 28 ngày.
 - `LocalDate.parse` đọc dạng `năm-tháng-ngày`. Ngày không có thật như `2026-02-30` làm nó ném `DateTimeParseException`.
-- Trong mẫu `dd/MM/yyyy`, `MM` viết hoa là tháng. `mm` viết thường là phút.
+- `isAfter(paid)` hỏi ngày này có sau ngày `paid` không.
+- `DateTimeFormatter` giữ mẫu để in ngày. Trong mẫu `dd/MM/yyyy`, `MM` viết hoa là tháng. `mm` viết thường là phút.
 
 ## Bên trong máy
 
-`double` giữ số bằng các bit, và 0.1 viết theo bit thì dài vô tận. Máy phải cắt bớt. `BigDecimal` cho bạn thấy con số thật sự nằm trong máy:
+`double` giữ số bằng các bit, và 0.1 viết theo bit thì dài vô tận. Máy chỉ giữ được số gần nhất. `BigDecimal` cho bạn thấy con số thật sự nằm trong máy:
 
 ```java run
 void main() {
@@ -72,9 +74,9 @@ void main() {
 0.3
 ```
 
-`BigDecimal` tránh được vì nó giữ hai số nguyên: các chữ số, và **scale**, tức số chữ số sau dấu phẩy. `0.1` là số 1 với scale 1. Số nguyên thì viết bằng bit lúc nào cũng chính xác. Dòng thứ hai đi qua `double` nên đã lệch từ trước. Vì vậy luôn tạo `BigDecimal` từ **chuỗi**.
+`BigDecimal` tránh được vì nó giữ hai số nguyên: các chữ số, và **scale**, tức số chữ số sau dấu phẩy. `0.1` là số 1 với scale 1. Số nguyên thì viết bằng bit lúc nào cũng chính xác. Dòng thứ hai đi qua `double` nên đã lệch từ trước. Vì vậy số có phần lẻ thì luôn tạo `BigDecimal` từ **chuỗi**. Tạo từ `long`, như `new BigDecimal(total)` ở trên, vẫn chính xác.
 
-`Instant` thì đếm thời gian từ một mốc chung, đầu năm 1970 theo giờ UTC (giờ gốc của thế giới). Nó không mang múi giờ. Phải chọn nơi đang đứng bằng `atZone` thì mới ra ngày:
+`Instant` thì đếm thời gian từ một mốc chung, đầu năm 1970 theo giờ UTC (giờ gốc của thế giới). Nó không mang múi giờ. Phải chọn nơi đang đứng bằng `atZone` thì mới ra ngày. Trong chuỗi dưới đây, `T` ngăn ngày với giờ, `Z` nghĩa là giờ UTC:
 
 ```java run
 void main() {

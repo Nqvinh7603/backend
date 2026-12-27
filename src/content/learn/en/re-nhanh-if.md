@@ -22,7 +22,7 @@ void main() {
     int limit = 200_000;
 
     if (spent > limit) {
-        IO.println("Over the limit by " + (spent - limit) + " dong");
+        IO.println("Over the limit by " + (spent - limit) + " đồng");
     } else {
         IO.println("Within the limit");
     }
@@ -31,7 +31,7 @@ void main() {
 ```
 
 ```output
-Over the limit by 50000 dong
+Over the limit by 50000 đồng
 Saved
 ```
 

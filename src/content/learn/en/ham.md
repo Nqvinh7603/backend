@@ -150,7 +150,7 @@ No. Every call gets a new compartment and creates its variables again. The previ
 ## When an interviewer asks
 
 :::interview[What happens in memory when a method is called?]{level=junior}
-**A new stack frame is placed on the stack, holding the parameters and local variables of that call, and it is removed when the method ends.**
+**A new compartment (a stack frame) is placed on the stack. It holds the parameters and variables of that call, and it is removed when the method ends.**
 
-Argument values are copied into the new frame, so reassigning a parameter does not change the caller's variable. Since every call takes a frame, a method that keeps calling itself without stopping fills the stack, and Java throws a `StackOverflowError`.
+The values passed in are copied into the new compartment, so reassigning a parameter does not change the caller's variable. Since every call takes a compartment, a method that keeps calling itself without stopping fills the stack, and the program stops with a `StackOverflowError`.
 :::

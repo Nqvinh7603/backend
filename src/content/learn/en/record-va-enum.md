@@ -50,7 +50,7 @@ A `Category` can only be one of those three values (or `null`). Mistype it as `C
 
 ## Inside the machine
 
-The fields of a record are `final`, so there is no way to change a record once it exists. For a different amount, you create a new record. Step through: `#1` stays as it was, `#2` is the corrected one. Calling `note()` jumps to the `record` line, because Java wrote that method for you from it.
+The fields of a record are `final`, so they cannot be assigned again once the record exists. For a different amount, you create a new record. Step through: `#1` stays as it was, `#2` is the corrected one. Calling `note()` jumps to the `record` line, because Java wrote that method for you from it.
 
 ```java trace
 record Expense(String note, int amount) {
@@ -69,7 +69,7 @@ void main() {
 35000
 ```
 
-In return, you can pass this record to any method without worrying, because nobody can change it. The "Lan's wallet lost money" bug from the lesson on references cannot happen here.
+In return, you can pass this record to any method without worrying, because nobody can change it: the number cannot be reassigned, and a `String` never changes. An array field would be different, since its slots can still be changed. The "Lan's wallet lost money" bug from the lesson on references cannot happen here.
 
 In an enum, each value is **one single object**, created once when the enum is first used. Every `Category.FOOD` in your code leads to that same object, so comparing enums with `==` is correct.
 
@@ -180,5 +180,5 @@ With `default`, a new value always lands somewhere, so the compiler stays silent
 :::interview[When do you use a record, and when an ordinary class?]{level=junior}
 **Use a record when the type only carries data and never changes after creation; use a class when the object's state changes under its own rules.**
 
-An expense fits a record; a wallet whose balance goes up and down fits a class. A record comes with its constructor, reading methods, `equals`, `hashCode` and `toString`, so there is less code to get wrong.
+An expense fits a record; a wallet whose balance goes up and down fits a class. A record comes with its constructor, reading methods, `equals`, `toString` and `hashCode` (the partner of `equals`, which you will meet in the lesson on maps and sets), so there is less code to get wrong.
 :::

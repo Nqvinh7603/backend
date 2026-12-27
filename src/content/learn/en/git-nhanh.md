@@ -257,7 +257,7 @@ Please commit your changes or stash them before you switch branches.
 Aborting
 ```
 
-Git stops so that it does not overwrite unsaved work. Commit first, then switch. If the file is the same on both branches, Git lets you go, and your unfinished edits travel with you. So check `git status` before you switch.
+Git stops so that it does not overwrite unsaved work. Commit first, then switch (`stash` means put aside for now; you do not need it yet). If the file is the same on both branches, Git lets you go, and your unfinished edits travel with you. So check `git status` before you switch.
 
 **Committing the `<<<<<<<` markers.** Git does not stop you, but Java reports an error on that very line. Always run the program before `git add`.
 

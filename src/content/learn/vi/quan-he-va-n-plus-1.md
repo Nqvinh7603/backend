@@ -250,6 +250,8 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
 }
 ```
 
+`a ? b : c`: `a` đúng thì lấy `b`, sai thì `c`.
+
 `ExpenseService` tìm nhóm trước khi ghi:
 
 ```java file="src/main/java/com/example/expenses/expense/ExpenseService.java"
@@ -336,7 +338,7 @@ select c1_0.id,c1_0.name from category c1_0 where c1_0.id=?
 select c1_0.id,c1_0.name from category c1_0 where c1_0.id=?
 ```
 
-Câu đầu chỉ hỏi bảng `expense`, nên Hibernate nhận về các con số `category_id`. Mặc định `@ManyToOne` là **EAGER**: phải có object đi kèm ngay. Thế là nó đi hỏi từng nhóm.
+Câu đầu chỉ hỏi bảng `expense`, nên Hibernate nhận về các con số `category_id`. Mặc định `@ManyToOne` là **EAGER**: phải có object đi kèm ngay. Nên nó hỏi từng nhóm.
 
 Bốn khoản chi mà chỉ thêm ba câu, vì phở và bún chả cùng nhóm. Trong một phiên làm việc với database, gọi là **session**, Hibernate nhớ những object đã đọc. Vậy số câu là 1 cộng số nhóm **khác nhau**.
 
@@ -396,7 +398,7 @@ select e1_0.id,e1_0.amount,c1_0.id,c1_0.name,e1_0.note,e1_0.spent_on from expens
 
 **Chữa lỗi `no session` bằng cách quay về EAGER**, hoặc bật `open-in-view=true`. Lỗi biến mất, còn N+1 lặng lẽ trở lại. Với `open-in-view=true`, session mở tới khi request xong, nên đọc tên từng nhóm lại gửi thêm từng câu.
 
-**Không thấy N+1 vì máy mình ít dữ liệu.** Bốn câu xong rất nhanh. Hãy đếm dòng `org.hibernate.SQL` mỗi khi viết một API trả danh sách.
+**Không thấy N+1 vì máy mình ít dữ liệu.** Hãy đếm dòng `org.hibernate.SQL` mỗi khi viết một API trả danh sách.
 
 ## Tự làm
 
@@ -425,7 +427,7 @@ Nhóm `Food` gửi lại phải ra `409`. Nhóm số 99 phải ra `400` với tr
 ::::
 
 ::::deep[Vì sao JOIN một câu thường nhanh hơn nhiều câu nhỏ?]
-Mỗi câu là một lượt đi về giữa app và database. Database ở máy khác thì thời gian đi về cộng dồn lên nhanh.
+Mỗi câu là một lượt đi về giữa app và database. Database ở máy khác thì cộng lại rất lâu.
 ::::
 
 ::::deep[Vì sao `ExpenseRequest` nhận `categoryId` mà không nhận cả object nhóm?]

@@ -4,7 +4,7 @@ goal: Turn several database operations in one Java method into a single action, 
 minutes: 30
 ---
 
-You want to merge the category "Coffee" into "Food". That is two jobs: move every expense to Food, then delete Coffee. If the app stops right after the first, the expenses have moved and an empty category is left behind. In the [Transactions](https://steelreed.com/learn/transaction/) lesson you fixed this with `BEGIN` and `COMMIT`. Now both jobs live in one Java method.
+You want to merge the category "Coffee" into "Food". That is two jobs: move every expense to Food, then delete Coffee. If the app stops right after the first, the expenses have moved and an empty category is left behind. In the [Transactions](https://steelreed.com/en/learn/transaction/) lesson you fixed this with `BEGIN` and `COMMIT`. Now both jobs live in one Java method.
 
 ## In plain words
 
@@ -102,7 +102,7 @@ public ExpenseResponse update(Long id, ExpenseRequest request) {
 
 ## Inside the machine
 
-An annotation is only a label. At startup, Spring sees that `CategoryService` has a method with this label, so it creates one more object that stands in front of it: a **proxy**. The controller receives the proxy, not the real object. Written by hand, it would look like this:
+An annotation is only a label. At startup, Spring sees that `CategoryService` has a method with this label, so it creates one more object that stands in front of it: a **proxy**, the same idea as the stand-in object from Hibernate in the last lesson. The controller receives the proxy, not the real object. Written by hand, it would look like this:
 
 ```java run
 class CategoryService {
@@ -180,7 +180,7 @@ Initiating transaction commit
 delete from category where id=?
 ```
 
-The `delete` goes out **after** the line "Initiating transaction commit". Hibernate collects the changes made to entities and sends them just before `COMMIT`. At that moment it also compares every entity it loaded with the copy it took when loading, and sends an `UPDATE` where they differ. That is why `update` above needs no `save`.
+The `delete` goes out **after** the line "Initiating transaction commit". Hibernate collects changes and deletions of entities and usually sends them just before `COMMIT`. At that moment it also compares every entity it loaded with the copy it took when loading, and sends an `UPDATE` where they differ. That is why `update` above needs no `save`.
 
 Both repositories can share one transaction because Spring ties the database connection to the thread that is handling the request.
 

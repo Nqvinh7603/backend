@@ -1,4 +1,4 @@
-A bus company sells tickets at 120,000 dong, with discounts for children and older people.
+A bus company sells tickets at 120,000 đồng, with discounts for children and older people.
 
 **Task**
 

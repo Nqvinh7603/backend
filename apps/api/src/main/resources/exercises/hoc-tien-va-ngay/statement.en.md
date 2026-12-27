@@ -1,8 +1,8 @@
-A credit card charges a 1.5% fee on each month's total. You want to check the number on your statement, down to the last dong.
+A credit card charges a 1.5% fee on each month's total. You want to check the number on your statement, down to the last đồng.
 
 **Task**
 
-Write two methods. `totalOf(expenses, month)` returns the total of the expenses in exactly that month of that year. `feeOf(total, percent)` returns the fee rounded to a whole dong, with half a dong or more rounded up.
+Write two methods. `totalOf(expenses, month)` returns the total of the expenses in exactly that month of that year. `feeOf(total, percent)` returns the fee rounded to a whole đồng, with half a đồng or more rounded up.
 
 **Input / Output**
 

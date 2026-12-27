@@ -12,7 +12,7 @@ Chặng này trả lời một câu hỏi: chương trình dài ra thì xếp d�
 | Thứ | Nhớ là |
 | --- | --- |
 | [Class, object](https://steelreed.com/learn/class-va-object/) | Class là bản mô tả, object là một món tạo ra theo bản đó. |
-| [Constructor](https://steelreed.com/learn/constructor-va-this/) | Chạy lúc `new`, để object vừa sinh ra đã đủ dữ liệu. `this` là chính object đang chạy. |
+| [Constructor](https://steelreed.com/learn/constructor-va-this/) | Chạy lúc `new`, để object vừa sinh ra đã đủ dữ liệu. `this` là object mà đoạn code đang làm việc với nó. |
 | [Tham chiếu](https://steelreed.com/learn/tham-chieu-va-null/) | Biến giữ chỉ dẫn tới object. Gán biến là chép chỉ dẫn, không chép object. |
 | [Đóng gói](https://steelreed.com/learn/dong-goi/) | Trường để `private`, sửa qua hàm có kiểm tra, nên object không rơi vào trạng thái sai. |
 | [static, final](https://steelreed.com/learn/static-va-final/) | `static` thuộc về class, `final` là chỉ gán một lần. |
@@ -25,10 +25,12 @@ Chặng này trả lời một câu hỏi: chương trình dài ra thì xếp d�
 | [Generics](https://steelreed.com/learn/generics/) | `List<Expense>` để trình biên dịch chặn thứ không phải `Expense`. |
 | [Lambda](https://steelreed.com/learn/lambda/) | Một đoạn hành vi đưa được cho hàm khác. |
 | [Stream, Optional](https://steelreed.com/learn/stream-va-optional/) | Stream xử lý từng phần tử qua các bước. `Optional` nói rõ là có thể không có. |
+| [Tiền, ngày giờ](https://steelreed.com/learn/tien-va-ngay-gio/) | `long` đếm số đồng, `BigDecimal` khi có phần lẻ. `LocalDate` cho ngày, `Instant` cho thời điểm. |
+| [File](https://steelreed.com/learn/doc-ghi-file/) | Dữ liệu còn lại sau khi tắt chương trình. Mở thì phải đóng, `try (…)` đóng giúp bạn. |
 
 ## Nhìn code là nhớ
 
-Đoán hai dòng kết quả trước khi nhìn xuống.
+Đoán hai dòng kết quả trước khi nhìn xuống. In một map thì ra dạng `{khoá=giá trị}`.
 
 ```java run
 enum Category {
@@ -72,12 +74,12 @@ Không ghi: Số tiền phải lớn hơn 0
 
 | Viết | Chuyện xảy ra | Nên làm |
 | --- | --- | --- |
-| `b = a;` rồi sửa `b` | `a` cũng đổi, vì chỉ có một object | Tạo object mới nếu cần hai bản riêng |
+| `b = a;` rồi sửa object qua `b` | Nhìn qua `a` cũng thấy đổi, vì chỉ có một object | Tạo object mới nếu cần hai bản riêng |
 | `map.get("x")` với khoá không có | Nhận `null`, dùng tiếp thì `NullPointerException` | `getOrDefault`, hoặc kiểm tra trước |
-| Xoá phần tử trong lúc `for` duyệt list | `ConcurrentModificationException` | `removeIf` |
+| Xoá phần tử trong lúc `for` duyệt list | Thường ném `ConcurrentModificationException` | `removeIf` |
 | Có `equals`, quên `hashCode` | Tra `HashMap` không thấy | Viết cả hai, hoặc dùng `record` |
 | `catch (Exception e) { }` | Lỗi biến mất, không ai biết | Bắt đúng loại, xử lý hoặc ném tiếp |
-| `double` cho tiền | Lệch vài đồng khi cộng nhiều | `long` cho đồng, `BigDecimal` khi có số lẻ |
+| `double` cho tiền | Phần lẻ chỉ gần đúng, cộng nhiều thì lệch | `long` cho đồng, `BigDecimal` khi có số lẻ |
 
 ## Tự hỏi mình
 
@@ -90,7 +92,7 @@ Nơi gọi đưa loại list nào cũng được. Hàm chỉ cần những việ
 ::::
 
 ::::deep[`HashMap` tìm một khoá trong một triệu khoá mà không xem hết, bằng cách nào?]
-Nó tính `hashCode` của khoá để biết ngay phải mở ngăn nào, rồi dùng `equals` so với vài khoá trong ngăn đó.
+Nó tính `hashCode` của khoá để biết ngay phải mở giỏ nào, rồi dùng `equals` so với vài khoá trong giỏ đó.
 ::::
 
 ::::deep[Khi nào nên ném exception, khi nào nên trả về `Optional`?]

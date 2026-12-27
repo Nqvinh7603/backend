@@ -35,7 +35,7 @@ sudo apt update
 sudo apt install temurin-25-jdk
 ```
 
-**Bước 2: kiểm tra.** Mở cửa sổ dòng lệnh **mới** rồi gõ:
+**Bước 2: kiểm tra.** Mở cửa sổ dòng lệnh **mới** (nơi gõ lệnh, như Terminal hay PowerShell) rồi gõ:
 
 ```bash
 java -version

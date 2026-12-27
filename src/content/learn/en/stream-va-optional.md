@@ -53,13 +53,15 @@ Nothing spent on fun yet
 
 | Step | What it does |
 | --- | --- |
+| `stream()` | Start a line from a list |
 | `filter` | Keep the elements that meet a condition |
 | `sorted` | Sort with a `Comparator` |
 | `limit(2)` | Take at most the first 2 elements |
 | `map` | Turn each element into something else, here an expense into its note |
 | `toList` | Gather the result into a list that cannot be changed |
 | `mapToLong(…).sum()` | Turn into `long` numbers and add. Adding many `int`s can go past what an `int` holds. |
-| `groupingBy(key, how to combine)` | Split into groups by key, reduce each group to one value, return a `Map` |
+| `collect(…)` | Gather the result in the way you pass in. `groupingBy(key, how to combine)` splits into groups by key, reduces each group to one value and gives a `Map`. `summingLong` combines by adding. |
+| `findFirst` | Take the first element, returned in an `Optional` |
 
 For an `Optional`: `map` changes the value inside if there is one; `orElse` takes the value out, or uses a fallback when the box is empty.
 
@@ -94,7 +96,7 @@ filter 90000
 [45k, 90k]
 ```
 
-70000 is never touched. Once there are 2 results, the line stops. Being lazy means no wasted work and no temporary lists between steps.
+70000 is never touched. Once there are 2 results, the line stops. Being lazy lets a stream stop early, and steps such as `filter` and `map` need no temporary list in between.
 
 `sorted` is an exception: to know what comes first it has to see everything, so it gathers every element that reaches it before letting any continue.
 
@@ -114,7 +116,7 @@ void main() {
 java.lang.IllegalStateException: stream has already been operated upon or closed
 ```
 
-If you need two results, call `.stream()` on the original list twice.
+`count()` counts the elements and is a final step too, so after it the line has already run. If you need two results, call `.stream()` on the original list twice.
 
 **Opening an `Optional` without asking.**
 

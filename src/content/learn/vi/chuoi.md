@@ -45,7 +45,7 @@ true
 | `toUpperCase()` | Chuỗi viết hoa |
 | `contains("sữa")` | `true` nếu có đoạn đó bên trong |
 
-`split` cắt chuỗi thành một mảng, tại mỗi chỗ gặp dấu bạn chọn. Đọc một dòng của Sổ chi tiêu:
+`split` cắt chuỗi thành một mảng, tại mỗi chỗ gặp dấu bạn chọn. (Vài dấu như `.` và `|` có nghĩa riêng ở đây, dấu phẩy thì không.) Đọc một dòng của Sổ chi tiêu:
 
 ```java run
 void main() {
@@ -62,7 +62,7 @@ phở bò hết 45000 đồng
 
 ## Bên trong máy
 
-Chuỗi tạo ra rồi thì **không bao giờ đổi** (immutable). Các hàm ở trên không sửa chuỗi cũ. Chúng tạo ra một chuỗi mới và trả về cho bạn.
+Chuỗi tạo ra rồi thì **không bao giờ đổi** (immutable). Các hàm ở trên không sửa chuỗi cũ. Khi cần chữ khác đi, chúng trả về cho bạn một chuỗi mới.
 
 ```java trace
 void main() {
@@ -136,7 +136,7 @@ void main() {
 java.lang.StringIndexOutOfBoundsException
 ```
 
-Ký tự cuối luôn ở `code.length() - 1`. Người dùng cũng có thể nhập chuỗi rỗng, lúc đó `charAt(0)` cũng lỗi, nên hãy kiểm tra độ dài trước.
+Ký tự cuối luôn ở `code.length() - 1`. Người dùng cũng có thể nhập chuỗi rỗng (`""`, không có ký tự nào), lúc đó `charAt(0)` cũng lỗi, nên hãy kiểm tra độ dài trước.
 
 ## Tự làm
 

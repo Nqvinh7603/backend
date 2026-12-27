@@ -79,7 +79,9 @@ try (BufferedReader reader = Files.newBufferedReader(file)) {
 }
 ```
 
-Cú pháp này nhận mọi object thuộc interface `AutoCloseable`, tức là có hàm `close()`. Bấm từng dòng để thấy `close()` chạy **trước** `catch`:
+`BufferedReader` là object đọc file từng phần. `readLine()` trả về dòng kế tiếp, hết file thì trả về `null`, nên vòng lặp dừng ở đó.
+
+Try-with-resources nhận mọi object thuộc interface `AutoCloseable`, tức là có hàm `close()`. Bấm từng dòng để thấy `close()` chạy **trước** `catch`:
 
 ```java trace
 class Notebook implements AutoCloseable {
@@ -143,7 +145,7 @@ Bài này làm trên máy của bạn, vì cần một file thật.
 
 1. Tạo `Diary.java` với `void main() throws IOException`, và `Path file = Path.of("nhat-ky.txt")`.
 2. Hỏi người dùng một câu bằng `IO.readln("Hôm nay thế nào? ")`.
-3. Ghi thêm một dòng vào cuối file, gồm `LocalDate.now()` (ngày hôm nay), dấu phẩy, rồi câu vừa nhập. Dùng `StandardOpenOption.CREATE` cùng với `APPEND` để file tự được tạo ở lần đầu.
+3. Ghi thêm một dòng vào cuối file, gồm `LocalDate.now()` (ngày hôm nay), dấu phẩy, câu vừa nhập, và `\n` ở cuối. Gọi `Files.writeString(file, line, StandardOpenOption.CREATE, StandardOpenOption.APPEND)`, với `line` là dòng đó. `CREATE` tạo file nếu chưa có.
 4. Đọc lại file, in số dòng và từng dòng.
 
 **Cách tự biết là đã đúng:** chạy `java Diary.java` ba lần, nhập ba câu có dấu tiếng Việt. Lần thứ ba phải in 3 dòng, đủ dấu. Mở `nhat-ky.txt` bằng phần mềm viết code cũng thấy đúng 3 dòng đó. Xoá file rồi chạy lại thì in 1 dòng và không báo lỗi.
@@ -151,7 +153,7 @@ Bài này làm trên máy của bạn, vì cần một file thật.
 ## Tự kiểm tra
 
 ::::deep[Vì sao file ghi bằng máy này mở ở máy khác lại thành chữ lạ?]
-Hai bên dùng hai bảng quy ước khác nhau. Byte trong file vẫn nguyên, chỉ cách đổi byte thành chữ bị sai. Đọc bằng đúng UTF-8 là chữ trở lại.
+Hai bên dùng hai bảng quy ước khác nhau. Byte trong file vẫn nguyên, chỉ cách đổi byte thành chữ bị sai. Đọc bằng đúng bảng đã dùng lúc ghi thì chữ trở lại.
 ::::
 
 ::::deep[Chỉ viết `reader.close()` ở dòng cuối thì thiếu gì so với try-with-resources?]

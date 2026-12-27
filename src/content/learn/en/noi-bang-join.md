@@ -52,7 +52,7 @@ ORDER BY e.spent_on;
  2026-12-12 | Gửi xe tháng 12 | Đi lại
 ```
 
-- `expense e` gives the table a short name, so you can write `e.note` instead of `expense.note`.
+- `expense e` gives the table a short name, so you can write `e.note`. Once it has a short name you must use it: `expense.note` gives an error.
 - `JOIN category c` is the table to add.
 - `ON c.id = e.category_id` is the pairing condition: two rows belong together when the category's `id` equals the number the expense holds.
 
@@ -111,7 +111,7 @@ JOIN category ON category.id = expense.category_id;
 ERROR:  column reference "id" is ambiguous
 ```
 
-`ambiguous` means "this can be read in two ways". Both tables have an `id`, and PostgreSQL will not guess. Once you join tables, put the table name in front of **every** column, even one that exists in only one table today. Tomorrow it may exist in both.
+`ambiguous` means "this can be read in two ways". Both tables have an `id`, and PostgreSQL will not guess. Once you join tables, put the table name (or its short name) in front of **every** column, even one that exists in only one table today. Tomorrow it may exist in both.
 
 ## Your turn
 
@@ -136,5 +136,5 @@ Every expense is paired with every category: 14 × 5 = 70 rows. When the number 
 :::interview[Which rows does an INNER JOIN return?]{level=junior}
 **One result row for every pair of rows that makes the ON condition true. Rows without a partner are dropped.**
 
-`JOIN` on its own means `INNER JOIN`. A row that matches several rows on the other side is repeated, so summing money after a one-to-many join can easily count it twice.
+`JOIN` on its own means `INNER JOIN`. A row that matches several rows on the other side is repeated, so summing its money after the join can easily count it twice.
 :::

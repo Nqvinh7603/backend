@@ -51,7 +51,7 @@ Vẫn chạy tới cuối
 
 Java thử các `catch` từ trên xuống và dùng cái đầu tiên hợp. `NumberFormatException` là class con của `IllegalArgumentException`, nên phải đứng trước.
 
-Nơi hợp nhất để chặn dữ liệu sai là lúc tạo object. Record có **constructor viết gọn** (compact constructor) cho việc này: tên record rồi `{ }`, không có ngoặc tròn. Nó chạy trước khi các trường được gán, nên ném exception ở đây thì nơi gọi không nhận được object nào.
+Nơi thích hợp nhất để chặn dữ liệu sai là lúc tạo object. Record có **constructor viết gọn** (compact constructor) cho việc này: tên record rồi `{ }`, không có ngoặc tròn. Nó chạy trước khi các trường được gán, nên ném exception ở đây thì nơi gọi không nhận được object nào.
 
 ```java run
 record Expense(String note, int amount) {
@@ -109,8 +109,8 @@ Mời nhập khoản khác
 
 Máy tìm chỗ xử lý như sau:
 
-1. Hàm đang chạy có `catch` hợp không? `parse` không có, nên ngăn của nó bị bỏ. Dòng `return` không bao giờ chạy.
-2. Lùi về hàm đã gọi nó. `add` cũng không có, ngăn của nó cũng bị bỏ.
+1. Hàm đang chạy có `catch` hợp không? `parseInt` không có, `parse` cũng không, nên ngăn của chúng bị bỏ. Dòng `return` của `parse` không bao giờ chạy.
+2. Lùi về hàm đã gọi `parse`. `add` cũng không có, ngăn của nó cũng bị bỏ.
 3. `main` có. Máy nhảy vào `catch`, rồi đi tiếp từ đó. Dòng `Xong` bị bỏ qua.
 
 Nếu `main` cũng không bắt, chương trình dừng và in **stack trace**. Đó là danh sách các hàm đang gọi nhau, được ghi lại lúc exception được tạo.

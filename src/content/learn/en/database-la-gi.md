@@ -4,7 +4,7 @@ goal: See why data needs a program of its own to look after it, and read that da
 minutes: 14
 ---
 
-Your expense tracker saves to a file. With one user that is fine. Now two people open the app: both read the file, each adds a line and writes the whole file back, and whoever saves last wipes out the other's line. With 100,000 lines, finding one expense means reading from the top. And if the power fails while the file is being written, you are left with half a file.
+Your expense tracker saves to a file. With one user that is fine. Now two people open the app: both read the file, each adds a line and writes the whole file back, and whoever saves last wipes out the other's line. With 100,000 lines, finding one expense means reading from the top. And if the power fails while the file is being written, you may be left with half a file.
 
 ## In plain words
 

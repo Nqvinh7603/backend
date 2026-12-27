@@ -75,7 +75,7 @@ SELECT 1 = 1 AS a,
 
 `WHERE` chỉ giữ dòng có điều kiện **đúng**. "Sai" bị bỏ, "không biết" cũng bị bỏ. Đó là lý do nhiều dòng biến mất mà không có lỗi.
 
-`LEFT JOIN` chạy theo hai bước, và thứ tự này quan trọng:
+Kết quả của câu có `LEFT JOIN` được tính như theo hai bước, và thứ tự này quan trọng:
 
 1. Với mỗi dòng bên trái, tìm các dòng bên phải làm `ON` đúng. Không có dòng nào thì điền NULL.
 2. **Sau đó** `WHERE` mới lọc trên các dòng đã ghép.

@@ -62,7 +62,7 @@ Minh: 6800000 đồng
 
 - `extends Employee`: `Shipper` có sẵn `name`, `baseSalary` và `payslip()`.
 - `super(name, baseSalary)`: gọi constructor của class cha để nó điền phần của nó.
-- `@Override`: hàm `salary()` này thay cho hàm cùng tên của cha.
+- `@Override`: hàm `salary()` này thay cho hàm cùng tên, cùng tham số của cha.
 - `super.salary()`: gọi bản của cha, rồi cộng thêm tiền chuyến.
 
 Trường `private` của cha vẫn nằm trong object con, nhưng code của con không đụng trực tiếp được. Muốn mở cho class con thì có mức `protected`: class con và code cùng package dùng được.

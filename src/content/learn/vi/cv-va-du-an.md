@@ -31,8 +31,8 @@ Chạy thật: https://...      Code: https://github.com/...
 
 - Tự làm từ thiết kế bảng tới đưa lên server: Java 25, Spring Boot 4.2, PostgreSQL.
 - Đăng nhập bằng JWT. Mỗi người chỉ thấy khoản chi của mình, có test gọi thử bằng tài khoản khác.
-- 34 test, 12 trong số đó chạy với PostgreSQL thật. GitHub Actions chạy lại hết mỗi lần push.
-- Trang danh sách khoản chi: giảm từ 8 câu SQL xuống 2 sau khi sửa lỗi N+1.
+- 16 test, 9 trong số đó chạy với PostgreSQL thật. GitHub Actions chạy lại hết ở mỗi pull request.
+- Trang danh sách khoản chi: giảm từ 5 câu SQL xuống 2 sau khi sửa lỗi N+1.
 - Sao lưu database mỗi đêm, đã thử khôi phục sang một database trống.
 ```
 
@@ -52,7 +52,7 @@ Trang repo trên GitHub hiện từ trên xuống: tên và mô tả ngắn, dan
 README vì thế nên có, theo đúng thứ tự:
 
 1. Một câu nói nó làm gì, và link đang chạy.
-2. Một lệnh để chạy trên máy khác: `docker compose up`.
+2. Các lệnh để chạy trên máy khác: `docker compose up -d --wait` bật database, đặt `JWT_SECRET`, rồi `./mvnw spring-boot:run`.
 3. Vài lệnh `curl` kèm kết quả: đăng nhập, thêm khoản chi, xem tổng tháng.
 4. Vài quyết định và lý do, như "tiền lưu bằng số nguyên đồng".
 5. Những gì chưa làm.
@@ -71,7 +71,7 @@ README vì thế nên có, theo đúng thứ tự:
 
 1. Viết phần dự án theo mẫu trên, dài nhiều nhất sáu dòng.
 2. Chạy lại test, đếm lại từng con số.
-3. Viết README theo năm mục. Clone repo vào một thư mục mới rồi làm đúng theo README.
+3. Viết README theo năm mục. Clone repo vào một thư mục mới rồi làm đúng theo README. Trước đó, gõ `docker compose down` ở thư mục cũ để trả lại cổng 5432.
 4. Xuất CV ra PDF, đúng một trang.
 5. Đưa CV cho một người không biết code đọc trong một phút, rồi hỏi: "Dự án này làm gì?"
 
@@ -83,11 +83,11 @@ Bạn đã xong khi người đó trả lời đúng, bản clone chạy đượ
 Không, vì mục đó dành cho thứ bạn đã dùng. Được hỏi thì nói thật: đã đọc, biết nó giải quyết việc gì, chưa dùng trong dự án.
 ::::
 
-::::deep[Vì sao README cần cả link đang chạy lẫn lệnh `docker compose up`?]
-Link cho người xem nhanh, lệnh cho người muốn đọc và chạy thử code. Server có tắt đúng hôm đó thì vẫn còn cách thứ hai.
+::::deep[Vì sao README cần cả link đang chạy lẫn các lệnh để tự chạy?]
+Link cho người xem nhanh, các lệnh cho người muốn đọc và chạy thử code. Server có tắt đúng hôm đó thì vẫn còn cách thứ hai.
 ::::
 
-::::deep[Vì sao "34 test" vẫn chưa nói lên nhiều, nếu đứng một mình?]
+::::deep[Vì sao "16 test" vẫn chưa nói lên nhiều, nếu đứng một mình?]
 Test có thể nhiều mà không kiểm điều quan trọng. Nói thêm test bảo vệ điều gì, như "người này không đọc được khoản chi của người kia", thì con số mới có nghĩa.
 ::::
 

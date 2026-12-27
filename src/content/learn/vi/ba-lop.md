@@ -181,7 +181,7 @@ Luật đã chạy đúng, nhưng chưa ai nói cho Spring biết exception này
 
 1. Thêm ba phần trên rồi chạy lại. `POST` phở bò ngày 20/12/2026: vẫn 200.
 2. Thêm vào `requests.http` một `POST` có `"spentOn": "2099-01-01"`. Đúng khi nhận 500, và `GET` không thấy khoản đó.
-3. Tìm `spentOn must not be in the future` trong log. Ngay dưới đó, dòng `ExpenseService.create` đứng trên dòng `ExpenseController.create`: đúng thứ tự các lời gọi.
+3. Tìm `spentOn must not be in the future` trong log. Ngay dưới đó, dòng `ExpenseService.create` đứng trên dòng `ExpenseController.create`: lời gọi mới nhất nằm trên cùng.
 4. Đọc lại `ExpenseController`: không còn câu `if` hay `Map` nào. Commit.
 
 ## Tự kiểm tra

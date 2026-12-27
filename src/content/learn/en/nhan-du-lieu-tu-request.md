@@ -93,7 +93,7 @@ Content-Type: application/json
 
 {"spentOn": "2026-12-20", "note": "Pho bo", "amount": 45000}
 
-### See every expense from 20,000 dong up
+### See every expense from 20,000 đồng up
 GET http://localhost:8080/api/expenses?minAmount=20000
 
 ### See expense 1

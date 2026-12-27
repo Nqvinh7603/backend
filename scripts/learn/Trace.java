@@ -150,7 +150,7 @@ public class Trace {
 				for (int i = 0; i < Math.min(array.length(), ITEMS); i++) items.append(i == 0 ? "" : ",").append(pair(String.valueOf(i), value(thread, array.getValue(i), heap)));
 				heap.put(id, head + ",\"fields\":[" + items + "]}");
 			}
-			else if (type.startsWith("Main$") && !type.contains("Lambda")) {
+			else if (isFromLesson(object.referenceType()) && !type.contains("Lambda")) {
 				StringBuilder fields = new StringBuilder();
 				for (Field field : object.referenceType().allFields()) {
 					if (field.isStatic() || field.isSynthetic()) continue;
@@ -164,6 +164,16 @@ public class Trace {
 			}
 		}
 		return quote("#" + id);
+	}
+
+	// A class written in the lesson, inside Main or next to it. Its fields are shown; its default toString would print a new hash on every run.
+	static boolean isFromLesson(ReferenceType type) {
+		try {
+			return type.sourceName().equals("Main.java");
+		}
+		catch (AbsentInformationException noSource) {
+			return false;
+		}
 	}
 
 	static String string(ThreadReference thread, ObjectReference object) throws Exception {

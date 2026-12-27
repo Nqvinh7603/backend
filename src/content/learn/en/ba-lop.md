@@ -186,7 +186,7 @@ The rule worked, but nobody has told Spring that this exception means "the calle
 
 ## Check yourself
 
-::::deep[A new rule: at most 100 million dong per expense. Which layer do you change?]
+::::deep[A new rule: at most 100 million đồng per expense. Which layer do you change?]
 The service. It is a rule of the application, and it has to hold whether the expense comes from the API or from a file.
 ::::
 

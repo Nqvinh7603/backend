@@ -43,7 +43,7 @@ Tổng: 200000
 | `spending[0]` | Ô đầu tiên. Đọc hay gán đều được, như một biến thường |
 | `spending.length` | Số ô của mảng, không có cặp ngoặc tròn |
 
-Chưa biết giá trị thì tạo mảng trống bằng `new int[7]`. Bạn được bảy ô, ô nào cũng là 0. Số ô chốt ngay lúc tạo, sau đó không thêm hay bớt được.
+Chưa biết giá trị thì tạo mảng bằng `new int[7]`. Bạn được bảy ô, ô nào cũng là 0. Số ô chốt ngay lúc tạo, sau đó không thêm hay bớt được.
 
 Khi chỉ cần từng giá trị mà không cần chỉ số, có cách viết gọn hơn là **for-each**. Đọc là "với mỗi `amount` trong `spending`":
 
@@ -66,7 +66,7 @@ Số ngày chi trên 100 nghìn: 1
 
 ## Bên trong máy
 
-Các ô của mảng nằm **sát nhau** trong bộ nhớ, ô nào cũng rộng bằng nhau. Một ô `int` rộng 4 byte. Máy chỉ nhớ chỗ mảng bắt đầu, rồi tính ra chỗ của từng ô:
+Các ô của mảng nằm **sát nhau** trong bộ nhớ, ô nào cũng rộng bằng nhau. Một ô `int` rộng 4 byte (1 byte là 8 bit). Máy nhớ chỗ mảng bắt đầu, rồi tính ra chỗ của từng ô:
 
 ```text
 chỗ của ô i = chỗ bắt đầu + i × 4

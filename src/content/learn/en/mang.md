@@ -43,7 +43,7 @@ Total: 200000
 | `spending[0]` | The first box. Read it or assign to it like any variable |
 | `spending.length` | How many boxes there are, written without parentheses |
 
-If you do not know the values yet, `new int[7]` creates an empty array: seven boxes, all of them 0. The number of boxes is fixed at that moment. You cannot add or remove one later.
+If you do not know the values yet, `new int[7]` creates the array without them: seven boxes, all of them 0. The number of boxes is fixed at that moment. You cannot add or remove one later.
 
 When you need each value but not its index, there is a shorter form called **for-each**. Read it as "for each `amount` in `spending`":
 
@@ -66,7 +66,7 @@ Days above 100 thousand: 1
 
 ## Inside the machine
 
-The boxes of an array sit **right next to each other** in memory, and all have the same width. An `int` box is 4 bytes wide. The machine only remembers where the array starts and works out where each box is:
+The boxes of an array sit **right next to each other** in memory, and all have the same width. An `int` box is 4 bytes wide (1 byte is 8 bits). The machine remembers where the array starts and works out where each box is:
 
 ```text
 position of box i = start + i × 4

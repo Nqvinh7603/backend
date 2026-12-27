@@ -109,8 +109,8 @@ Enter another expense
 
 This is how a handler is found:
 
-1. Does the running method have a matching `catch`? `parse` does not, so its compartment is dropped. Its `return` line never runs.
-2. Go back to the method that called it. `add` has none either, so its compartment is dropped too.
+1. Does the running method have a matching `catch`? `parseInt` does not, and neither does `parse`, so their compartments are dropped. The `return` line of `parse` never runs.
+2. Go back to the method that called `parse`. `add` has none either, so its compartment is dropped too.
 3. `main` has one. Execution jumps into the `catch` and continues from there. The `Done` line is skipped.
 
 If `main` did not catch it either, the program would stop and print a **stack trace**: the list of methods that were calling each other, recorded when the exception was created.

@@ -50,7 +50,7 @@ Kiểu `Category` chỉ nhận ba giá trị trên (hoặc `null`). Gõ sai thà
 
 ## Bên trong máy
 
-Trường của record là `final`, nên không có cách nào sửa một record đã tạo. Cần số tiền khác thì tạo record mới. Bấm từng dòng: `#1` giữ nguyên, `#2` là bản đúng. Gọi `note()` thì khung nhảy lên dòng `record`, vì hàm đó do Java viết sẵn từ dòng ấy.
+Trường của record là `final`, nên tạo xong thì không gán lại được. Cần số tiền khác thì tạo record mới. Bấm từng dòng: `#1` giữ nguyên, `#2` là bản đúng. Gọi `note()` thì khung nhảy lên dòng `record`, vì hàm đó do Java viết sẵn từ dòng ấy.
 
 ```java trace
 record Expense(String note, int amount) {
@@ -69,7 +69,7 @@ void main() {
 35000
 ```
 
-Đổi lại, bạn đưa record này cho hàm nào cũng yên tâm, vì không ai sửa được nó. Lỗi "ví của Lan bị trừ" ở bài Tham chiếu không xảy ra được ở đây.
+Đổi lại, bạn đưa record này cho hàm nào cũng yên tâm, vì không ai sửa được nó: số không gán lại được, còn `String` thì không bao giờ đổi. Trường là mảng thì khác, các ô bên trong vẫn sửa được. Lỗi "ví của Lan bị trừ" ở bài Tham chiếu không xảy ra được ở đây.
 
 Còn enum thì mỗi giá trị là **một object duy nhất**, được tạo một lần khi enum được dùng lần đầu. Mọi chỗ viết `Category.FOOD` đều dẫn tới object đó, nên so enum bằng `==` là đúng.
 
@@ -172,7 +172,7 @@ Chuỗi thì gõ sai chính tả vẫn chạy, rồi tổng bị tách nhóm. V�
 ::::
 
 ::::deep[Vì sao thêm `default` vào `switch` trên enum có thể làm mất một lớp bảo vệ?]
-Có `default` thì giá trị mới luôn có chỗ rơi vào, nên máy không nhắc nữa. Không có thì `switch` trả về giá trị mà còn thiếu nhóm sẽ báo lỗi lúc biên dịch.
+Có `default` thì giá trị mới luôn có chỗ rơi vào, nên máy không nhắc nữa. Không có `default` thì mọi `switch` cho ra giá trị mà thiếu nhóm mới đều không biên dịch được.
 ::::
 
 ## Khi phỏng vấn hỏi
@@ -180,5 +180,5 @@ Có `default` thì giá trị mới luôn có chỗ rơi vào, nên máy không 
 :::interview[Khi nào dùng record, khi nào dùng class thường?]{level=junior}
 **Dùng record khi kiểu đó chỉ mang dữ liệu và không đổi sau khi tạo, dùng class khi object có trạng thái thay đổi theo luật.**
 
-Khoản chi hợp với record, chiếc ví có số dư lên xuống hợp với class. Record cho sẵn constructor, hàm đọc, `equals`, `hashCode` và `toString`, nên ít code và ít chỗ sai hơn.
+Khoản chi hợp với record, chiếc ví có số dư lên xuống hợp với class. Record cho sẵn constructor, hàm đọc, `equals`, `toString` và `hashCode` (hàm đi cùng `equals`, bạn sẽ gặp ở bài Map và Set), nên ít code và ít chỗ sai hơn.
 :::

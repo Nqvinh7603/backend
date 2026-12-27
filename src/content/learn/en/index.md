@@ -14,7 +14,7 @@ It is like the index at the back of a book. Words are in alphabetical order with
 
 ## Try it
 
-Add 100,000 made-up bank transfers. `generate_series(1, 100000)` produces the numbers from 1 to 100,000, and `||` joins text the way `+` does in Java:
+Add 100,000 made-up bank transfers. `generate_series(1, 100000)` produces the numbers from 1 to 100,000, and `||` joins text the way `+` does in Java. Here `INSERT` takes its rows from a `SELECT` instead of `VALUES`:
 
 ```sql run
 INSERT INTO expense (category_id, spent_on, note, amount)
@@ -31,7 +31,7 @@ ANALYZE
 
 `ANALYZE` lets PostgreSQL take a fresh look at how big the table is. Normally it does this by itself after a while.
 
-Put `EXPLAIN` in front of a query to ask **which route** the machine takes. `ANALYZE` inside the parentheses means really run it and count. The other options hide details you do not need yet:
+Put `EXPLAIN` in front of a query to ask **which route** the machine takes. `ANALYZE` inside the parentheses means really run it and count. The other four options hide details you do not need yet:
 
 ```sql run
 EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, BUFFERS OFF)
@@ -46,7 +46,7 @@ SELECT note, amount FROM expense WHERE note = 'CK 77777';
    Rows Removed by Filter: 100013
 ```
 
-`Seq Scan` means reading the table from start to finish. It looked at 100,013 rows and threw them away to get one (`rows=1.00`). Now create an index and ask again:
+`Seq Scan` means reading the table from start to finish. It looked at 100,013 rows and threw them away to get one (`rows=1.00`). `::text` only spells out that the value is text. Now create an index and ask again:
 
 ```sql run
 CREATE INDEX expense_note_idx ON expense (note);
@@ -126,10 +126,10 @@ The index is sorted by `note`, not by `lower(note)` (the text in lower case), so
 
 ## Your turn
 
-1. Open any exercise in [SQL practice](https://steelreed.com/practice/sql/).
+1. Open any exercise in [SQL practice](https://steelreed.com/practice/sql/). Each run starts with a new database, so write steps 2 and 3 as one script before you press Run.
 2. Create a table `transfer` with an identity `id` and a `text` column `code`, then add 20,000 rows with `generate_series`.
-3. Run `ANALYZE transfer;` and `EXPLAIN (COSTS OFF)` for a query that searches by `code`.
-4. Put a `CREATE INDEX` before the `EXPLAIN` and run the whole script again, because each run starts with a new database.
+3. Below that, write `ANALYZE transfer;` and `EXPLAIN (COSTS OFF)` for a query that searches by `code`.
+4. Put a `CREATE INDEX` before the `EXPLAIN` and run the whole script again.
 
 You have it right when the first run shows `Seq Scan` and the second shows the name of your index.
 

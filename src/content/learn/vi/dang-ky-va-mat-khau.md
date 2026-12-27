@@ -25,7 +25,7 @@ Khi đăng nhập, server tính hash của mật khẩu vừa gõ rồi so với
 </dependency>
 ```
 
-Chỉ thêm chừng này rồi chạy lại, mọi request đều nhận 401. Spring Security khoá hết theo mặc định.
+Chỉ thêm chừng này rồi chạy lại, mọi request trong `requests.http` đều nhận 401. Spring Security khoá hết theo mặc định.
 
 **2. Bảng.** Tạo `V3__create_app_user.sql`:
 
@@ -136,9 +136,9 @@ private String normalize(String email) {
 }
 ```
 
-Constructor nhận `AppUserRepository users` và `PasswordEncoder passwordEncoder`. `log` khai báo như ở `CategoryService`. `Locale.ROOT`: đổi sang chữ thường theo cách chung, không theo ngôn ngữ của máy.
+Class có nhãn `@Service`. Constructor nhận `AppUserRepository users` và `PasswordEncoder passwordEncoder`. `log` khai báo như ở `CategoryService`. `Locale.ROOT`: đổi sang chữ thường theo cách chung, không theo ngôn ngữ của máy.
 
-**7. `AuthController`**, với `@RequestMapping("/api/auth")` và `AuthService` nhận qua constructor:
+**7. `AuthController`**, với `@RestController`, `@RequestMapping("/api/auth")` và `AuthService` nhận qua constructor:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthController.java"
 @PostMapping("/register")

@@ -13,4 +13,4 @@ Viết ba hàm `add`, `list`, `report`. Vòng lặp đọc lệnh, enum `Categor
 
 **Giới hạn**
 
-- Tối đa 100 lệnh; mỗi lệnh `add` luôn đủ bốn phần; mỗi số tiền tối đa 2.000.000.000.
+- Tối đa 100 lệnh; mỗi lệnh `add` luôn đủ bốn phần; tháng sau `report` luôn viết đúng; mỗi số tiền tối đa 2.000.000.000.

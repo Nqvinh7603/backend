@@ -58,7 +58,7 @@ public class Expense {
 
     private String note;
 
-    // in dong, which has no smaller unit, so a whole number is exact
+    // in đồng, which has no smaller unit, so a whole number is exact
     private long amount;
 
     protected Expense() {
@@ -195,6 +195,8 @@ where amount = ?   value: 45000
 where note = ?   value: Pho bo
 ```
 
+`newProxyInstance` takes three things: a class loader (the part of Java that loads classes), the interfaces to implement, and the shared method, here a lambda. `Class<?>` means "a class of any type". The lambda receives the object, the method that was called and the values passed to it.
+
 Nobody wrote a class for `MiniRepository`, and still you can call it. Spring Data is more careful: it reads the method names once, at startup, and checks them against the fields of the entity.
 
 ## Common mistakes
@@ -230,7 +232,7 @@ Content-Type: application/json
 
 {"spentOn": "2026-12-21", "note": "Parking", "amount": 5000}
 
-### 20,000 dong or more
+### 20,000 đồng or more
 GET http://localhost:8080/api/expenses?minAmount=20000
 ```
 

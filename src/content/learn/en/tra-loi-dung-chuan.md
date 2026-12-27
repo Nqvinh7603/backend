@@ -116,6 +116,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 - `@RestControllerAdvice`: at startup, Spring creates this object and remembers it as the place that handles errors for every controller.
 - `@ExceptionHandler`: when an exception arrives, Spring calls the method whose parameter type matches it, and takes the status from the `ProblemDetail` it returns.
 - `ResponseEntityExceptionHandler` is a parent class that comes with Spring. It covers Spring's own errors, such as malformed JSON or `minAmount=abc`. You override one method, to add the field names.
+- `log.error(…)` writes the sentence and the stack trace of `e` to the log of the app.
 
 **Step 3.** Add an `update` method to `Expense`:
 

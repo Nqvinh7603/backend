@@ -68,7 +68,7 @@ Expense[date=2026-12-01, category=FOOD, amount=45000, note=Pho]
 Error: The amount must be above 0
 ```
 
-`Expense { … }` is the compact constructor you met in the Exceptions lesson. With the check here, nobody can create a 0 dong expense, wherever they call it from.
+`Expense { … }` is the compact constructor you met in the Exceptions lesson. With the check here, nobody can create a 0 đồng expense, wherever they call it from.
 
 ## Step 2: the ledger
 
@@ -164,7 +164,7 @@ The expense from 30 November is not counted. Looping over `Category.values()` gi
 
 Users can type anything, so this is where bad data gets in.
 
-```java run stdin="add 2026-12-01 FOOD 45000 Pho\nadd 2026-02-30 FOOD 50000 Bun cha\nadd 2026-12-03 FOD 50000 Bun cha\nexit"
+```java run stdin="add 2026-12-01 FOOD 45000 Pho\nadd 2026-02-30 FOOD 50000 Bun cha\nadd 2026-12-03 FOD 50000 Bun cha\nadd 2026-12-04 FOOD 50000\nexit"
 enum Category {
     FOOD, TRANSPORT, BOOKS, OTHER
 }
@@ -179,6 +179,9 @@ record Expense(LocalDate date, Category category, long amount, String note) {
 
 Expense parse(String text) {
     String[] parts = text.split(" ", 4);
+    if (parts.length < 4) {
+        throw new IllegalArgumentException("Need a date, category, amount and note");
+    }
     LocalDate date = LocalDate.parse(parts[0]);
     Category category = Category.valueOf(parts[1]);
     return new Expense(date, category, Long.parseLong(parts[2]), parts[3]);
@@ -204,10 +207,11 @@ void main() {
 Saved: Pho
 Could not save: Text '2026-02-30' could not be parsed: Invalid date 'FEBRUARY 30'
 Could not save: No enum constant Main.Category.FOD
+Could not save: Need a date, category, amount and note
 ```
 
 - `line.startsWith("add ")` asks whether the line begins with `add `. `substring(4)` takes everything from the fifth character on.
-- `split(" ", 4)` cuts into **at most** 4 parts. The last part keeps its spaces, so a note like `Iced coffee` stays whole.
+- `split(" ", 4)` cuts into **at most** 4 parts. The last part keeps its spaces, so a note like `Iced coffee` stays whole. If something is missing, the array has fewer than 4 slots, so check before you read `parts[3]`.
 - `Category.valueOf("FOOD")` turns text into the enum value, and throws `IllegalArgumentException` if there is none.
 - The `|` in `catch` means either of the two types. An amount that is not a number, or not above 0, ends up here too.
 - `IO.readln()` returns `null` when the input has ended.
@@ -257,29 +261,31 @@ void main() throws IOException {
     Path file = Files.createTempFile("expenses", ".csv");
     save(file, List.of(new Expense(LocalDate.of(2026, 12, 5), Category.FOOD, 29000, "Coffee, sandwich")));
     List<Expense> loaded = load(file);
-    IO.println("Read back " + loaded.size() + " expenses");
+    IO.println("Expenses read back: " + loaded.size());
     IO.println(loaded.get(0).note());
     Files.delete(file);
 }
 ```
 
 ```output
-Read back 1 expenses
+Expenses read back: 1
 Coffee, sandwich
 ```
 
-`Files.write` writes a list, one element per line. Connect it to your program from step 5:
+`Files.write` writes a list, one element per line. Copy your program from step 5 to your computer, then connect the two:
 
-1. Declare `Path file = Path.of("expenses.csv")`.
-2. At the start, call `load(file)` and add each expense to the ledger.
-3. After each successful `add`, call `save`. If you wait until exit, closing the window loses everything.
+1. Put the four methods `toLine`, `fromLine`, `save` and `load` next to `main`.
+2. In `Ledger`, add the field `private final Path file = Path.of("expenses.csv");` and the method `void open() throws IOException { expenses.addAll(load(file)); }`. `addAll` adds every element of a list.
+3. In the `add` method of `Ledger`, right after adding the expense, call `save(file, expenses);`. If you wait until exit, closing the window loses what you just entered.
+4. In `main`, call `ledger.open();` right after creating the ledger. Change the `while` condition as in step 4, so that typing `exit` ends the program.
+5. Add `throws IOException` to `add` in `Ledger` and to `main`.
 
 ## Check yourself
 
 The program on your computer is right when:
 
 - You add three expenses, close it, open it again, and `list` still shows all three.
-- A wrong date or category gives a message and the program does not stop.
+- An `add` with a wrong date or category gives a message and the program does not stop.
 - The report for a month with no expenses prints `Tổng: 0`.
 
 ::::deep[Why check the amount in `Expense` and not in `parse`?]

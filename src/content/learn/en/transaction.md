@@ -170,7 +170,7 @@ Bình's statement is valid; by the time its turn came, no row met the condition 
 ::::
 
 ::::deep[You run just one UPDATE. Do you need `BEGIN`?]
-Not for all-or-nothing: a single statement is already a transaction. Use `BEGIN` when you want to look at the result before confirming it.
+It is not required, because a single statement is already a transaction. Use `BEGIN` when you want to look at the result before confirming it.
 ::::
 
 ## When an interviewer asks

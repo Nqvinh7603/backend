@@ -157,5 +157,5 @@ Với hàm rời, nơi gọi có thể truyền nội dung của khoản này v�
 :::interview[Class và object khác nhau thế nào?]{level=junior}
 **Class là bản mô tả một loại đồ vật, object là một món cụ thể tạo từ class bằng `new`.**
 
-Class nói có những trường và hàm nào. Mỗi object giữ giá trị riêng cho các trường, còn code của hàm thì dùng chung. Sổ của bạn có một class `Expense` và hàng trăm object `Expense`.
+Class nói có những trường và hàm nào. Mỗi object giữ giá trị riêng cho các trường, còn code của hàm thì dùng chung. Sổ của bạn có một class `Expense`, còn object `Expense` thì có thể có hàng trăm.
 :::

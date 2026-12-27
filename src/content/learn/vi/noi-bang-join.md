@@ -52,7 +52,7 @@ ORDER BY e.spent_on;
  2026-12-12 | Gửi xe tháng 12 | Đi lại
 ```
 
-- `expense e` đặt tên ngắn `e` cho bảng, để viết `e.note` thay cho `expense.note`.
+- `expense e` đặt tên ngắn `e` cho bảng, để viết `e.note`. Đã đặt tên ngắn thì phải dùng nó: `expense.note` sẽ báo lỗi.
 - `JOIN category c` là bảng muốn ghép thêm.
 - `ON c.id = e.category_id` là điều kiện ghép: hai dòng đi với nhau khi `id` của nhóm bằng số mà khoản chi đang giữ.
 
@@ -111,7 +111,7 @@ JOIN category ON category.id = expense.category_id;
 ERROR:  column reference "id" is ambiguous
 ```
 
-`ambiguous` nghĩa là "có hai cách hiểu". Cả hai bảng đều có `id`, máy không đoán giúp bạn. Khi đã nối bảng, ghi tên bảng trước **mọi** cột, kể cả cột chưa trùng, vì sau này nó có thể trùng.
+`ambiguous` nghĩa là "có hai cách hiểu". Cả hai bảng đều có `id`, máy không đoán giúp bạn. Khi đã nối bảng, ghi tên bảng (hoặc tên ngắn của nó) trước **mọi** cột, kể cả cột chưa trùng, vì sau này nó có thể trùng.
 
 ## Tự làm
 
@@ -136,5 +136,5 @@ Mọi khoản chi ghép với mọi nhóm: 14 × 5 = 70 dòng. Thấy số dòng
 :::interview[INNER JOIN trả về những dòng nào?]{level=junior}
 **Mỗi cặp dòng của hai bảng làm điều kiện ON đúng sẽ thành một dòng kết quả. Dòng không có cặp thì bị bỏ.**
 
-`JOIN` viết một mình chính là `INNER JOIN`. Một dòng khớp nhiều dòng bên kia thì lặp lại nhiều lần, nên cộng tiền sau khi nối bảng một-nhiều dễ bị cộng trùng.
+`JOIN` viết một mình chính là `INNER JOIN`. Một dòng khớp nhiều dòng bên kia thì lặp lại nhiều lần, nên cộng tiền của dòng đó sau khi nối dễ bị cộng trùng.
 :::

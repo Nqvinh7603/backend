@@ -31,8 +31,8 @@ Live: https://...      Code: https://github.com/...
 
 - Built alone, from table design to deployment: Java 25, Spring Boot 4.2, PostgreSQL.
 - JWT login. Users see only their own expenses; a test tries it with a second account.
-- 34 tests, 12 of them against a real PostgreSQL. GitHub Actions runs all of them on every push.
-- Expense list: from 8 SQL queries down to 2 after fixing an N+1 problem.
+- 16 tests, 9 of them against a real PostgreSQL. GitHub Actions runs all of them on every pull request.
+- Expense list: from 5 SQL queries down to 2 after fixing an N+1 problem.
 - Nightly database backups, restored once into an empty database to prove they work.
 ```
 
@@ -52,7 +52,7 @@ A GitHub repo page shows, from top to bottom: the name and short description, th
 So the README should have, in this order:
 
 1. One sentence on what it does, and the live link.
-2. One command to run it on another machine: `docker compose up`.
+2. The commands to run it on another machine: `docker compose up -d --wait` starts the database, set `JWT_SECRET`, then `./mvnw spring-boot:run`.
 3. A few `curl` commands with their output: log in, add an expense, see the monthly total.
 4. A few decisions and the reasons, such as "amounts are stored as whole đồng".
 5. What is not done yet.
@@ -71,7 +71,7 @@ So the README should have, in this order:
 
 1. Write your project section in the shape above, six lines at most.
 2. Run the tests again and recount every number.
-3. Write the README with the five parts. Clone the repo into a new folder and follow your own README.
+3. Write the README with the five parts. Clone the repo into a new folder and follow your own README. First run `docker compose down` in the old folder, to free port 5432.
 4. Export the CV as a PDF, exactly one page.
 5. Give it to someone who does not code. After one minute, ask: "What does this project do?"
 
@@ -83,11 +83,11 @@ You are done when that person answers correctly, the fresh clone runs, and you c
 No, that section is for things you have used. If asked, tell the truth: you have read about it, you know what problem it solves, you have not used it in a project.
 ::::
 
-::::deep[Why does a README need both a live link and `docker compose up`?]
-The link is for people who want a quick look, the command for people who want to read and run the code. If the server happens to be down that day, the second way still works.
+::::deep[Why does a README need both a live link and the commands to run it?]
+The link is for people who want a quick look, the commands for people who want to read and run the code. If the server happens to be down that day, the second way still works.
 ::::
 
-::::deep[Why does "34 tests" not say much on its own?]
+::::deep[Why does "16 tests" not say much on its own?]
 You can have many tests that check nothing important. Say what they protect, such as "one user cannot read another user's expenses", and the number starts to mean something.
 ::::
 

@@ -20,7 +20,7 @@ Lan sends the token in a header with every request: `Authorization: Bearer <toke
 openssl rand -base64 48
 ```
 
-Put the text it prints into the **environment variable** `JWT_SECRET`, a value that lives outside your code. In IntelliJ: **Run > Edit Configurations**, the **Environment variables** box. On the command line: `export JWT_SECRET='...'`, or in PowerShell `$env:JWT_SECRET='...'`.
+Put the text it prints into the **environment variable** `JWT_SECRET`, a value that lives outside your code. In IntelliJ: **Run > Edit Configurations**, in the **Environment variables** box write `JWT_SECRET=...`. On the command line: `export JWT_SECRET='...'`, or in PowerShell `$env:JWT_SECRET='...'`.
 
 **2. The library and the settings.**
 
@@ -173,7 +173,7 @@ public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Excepti
 
 ## Inside the machine
 
-**A token has three parts**, separated by dots: header, content, signature. The first two are JSON written in **Base64**, a way to write bytes as text. You can read them without any key:
+**A token has three parts**, separated by dots: header, content, signature. The first two are JSON written in **Base64**, a way to write bytes as text. You can read them without any key. In `split("\\.")` the `\\` is there because a bare `.` would mean "any character":
 
 ```java run
 import java.util.Base64;
@@ -266,7 +266,7 @@ It still passes the filter until it expires, because the filter does not ask the
 ::::
 
 ::::deep[Why do a wrong email and a wrong password give the same message?]
-Two different messages would tell a stranger which emails have an account. This app still gives that away at sign-up (the 409).
+Two different messages would tell a stranger which emails have an account. This app still gives that away at sign-up (the 409), and by answering faster for an unknown email, because it has no hash to check.
 ::::
 
 ## When an interviewer asks

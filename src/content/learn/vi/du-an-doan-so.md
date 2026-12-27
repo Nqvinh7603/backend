@@ -28,7 +28,7 @@ Số 200 nằm ngoài khoảng nên không bị tính là một lượt.
 
 Đừng viết cả trò chơi một lần. Mỗi bước dưới đây là một chương trình chạy được, bước sau chỉ thêm một ý:
 
-1. Đoán đúng một lần, máy trả lời.
+1. Đoán một lần, máy trả lời.
 2. Đoán tiếp tới khi đúng, có đếm lượt.
 3. Tách phần gợi ý ra thành hàm.
 4. Thêm giới hạn 7 lượt và chặn số ngoài khoảng.

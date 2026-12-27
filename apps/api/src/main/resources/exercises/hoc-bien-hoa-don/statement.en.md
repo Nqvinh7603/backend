@@ -6,7 +6,7 @@ Create a variable `total` equal to the price of the goods and print it. Add the 
 
 **Input / Output**
 
-- Input: three lines with the price of the goods, the delivery fee and the voucher amount (in dong).
+- Input: three lines with the price of the goods, the delivery fee and the voucher amount (in đồng).
 - Output: three lines, the value of `total` after each step.
 
 **Constraints**

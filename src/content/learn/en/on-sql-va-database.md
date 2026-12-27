@@ -80,7 +80,7 @@ FROM, JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
 
 1. Cover the answers and say all eight.
 2. Open [SQL practice](https://steelreed.com/en/practice/sql/) and choose three exercises on `JOIN` and `GROUP BY`. Talk while you write: "I start from this table, join that one, filter, then group".
-3. Take a real query from the expense tracker, run `EXPLAIN` and explain every line.
+3. Take a real query from the expense tracker's log, replace each `?` with a value, run `EXPLAIN` and explain every line.
 4. Do more in [SQL](https://steelreed.com/en/interview/sql-queries/), [Data modeling](https://steelreed.com/en/interview/data-modeling/) and [Transactions](https://steelreed.com/en/interview/transactions/).
 
 You are done when you can explain the first query of this lesson without looking at the notes.

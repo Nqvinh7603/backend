@@ -21,7 +21,7 @@ kind: sheet
 | [while](https://steelreed.com/learn/vong-lap-while/) | Lặp chừng nào điều kiện còn đúng. |
 | [Hàm](https://steelreed.com/learn/ham/) | Đoạn code có tên: nhận tham số, trả kết quả bằng `return`. |
 | [Mảng](https://steelreed.com/learn/mang/) | Dãy ô cùng kiểu, số ô cố định, ô đầu tiên mang số 0. |
-| [Chuỗi](https://steelreed.com/learn/chuoi/) | Không sửa được. Hàm nào của nó cũng trả về một chuỗi mới. |
+| [Chuỗi](https://steelreed.com/learn/chuoi/) | Không sửa được. Hàm như `strip` trả về một chuỗi mới. |
 
 ## Nhìn code là nhớ
 

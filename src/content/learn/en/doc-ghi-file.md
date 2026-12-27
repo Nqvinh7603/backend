@@ -79,7 +79,9 @@ try (BufferedReader reader = Files.newBufferedReader(file)) {
 }
 ```
 
-It accepts any object with the interface `AutoCloseable`, which means it has a `close()` method. Step through and see `close()` run **before** the `catch`:
+A `BufferedReader` is an object that reads a file piece by piece. `readLine()` returns the next line, or `null` at the end of the file, which is where the loop stops.
+
+Try-with-resources accepts any object with the interface `AutoCloseable`, which means it has a `close()` method. Step through and see `close()` run **before** the `catch`:
 
 ```java trace
 class Notebook implements AutoCloseable {
@@ -143,7 +145,7 @@ Do this one on your own computer, because it needs a real file.
 
 1. Create `Diary.java` with `void main() throws IOException` and `Path file = Path.of("diary.txt")`.
 2. Ask the user for a sentence with `IO.readln("How was today? ")`.
-3. Add one line to the end of the file: `LocalDate.now()` (today's date), a comma, then the sentence. Use `StandardOpenOption.CREATE` together with `APPEND` so the file is created the first time.
+3. Add one line to the end of the file: `LocalDate.now()` (today's date), a comma, the sentence, and `\n` at the end. Call `Files.writeString(file, line, StandardOpenOption.CREATE, StandardOpenOption.APPEND)`, where `line` is that text. `CREATE` makes the file if it does not exist.
 4. Read the file back, then print the number of lines and each line.
 
 **How to know it is right:** run `java Diary.java` three times and enter three sentences, one of them with accents, such as `Phở ngon`. The third run must print 3 lines with the accents intact. Opening `diary.txt` in your code editor shows the same 3 lines. Delete the file and run again: it prints 1 line and no error.
@@ -151,7 +153,7 @@ Do this one on your own computer, because it needs a real file.
 ## Check yourself
 
 ::::deep[Why does a file written on one computer show strange symbols on another?]
-The two sides use different tables. The bytes in the file are untouched; only the conversion from bytes to letters is wrong. Read it as UTF-8 and the text comes back.
+The two sides use different tables. The bytes in the file are untouched; only the conversion from bytes to letters is wrong. Read it with the table it was written with and the text comes back.
 ::::
 
 ::::deep[What does a plain `reader.close()` on the last line miss, compared with try-with-resources?]

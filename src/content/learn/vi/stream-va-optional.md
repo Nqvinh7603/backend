@@ -53,13 +53,15 @@ Chưa có khoản giải trí
 
 | Bước | Việc |
 | --- | --- |
+| `stream()` | Mở dây chuyền từ một list |
 | `filter` | Giữ phần tử thoả điều kiện |
 | `sorted` | Sắp xếp theo `Comparator` |
 | `limit(2)` | Lấy tối đa 2 phần tử đầu |
 | `map` | Đổi mỗi phần tử thành thứ khác, ở đây là khoản chi thành ghi chú |
 | `toList` | Gom kết quả vào một list không sửa được |
 | `mapToLong(…).sum()` | Đổi thành số `long` rồi cộng. Cộng nhiều số `int` có thể vượt quá sức chứa của `int`. |
-| `groupingBy(khoá, cách gộp)` | Chia nhóm theo khoá, gộp mỗi nhóm thành một giá trị, trả về `Map` |
+| `collect(…)` | Gom kết quả theo cách bạn đưa vào. `groupingBy(khoá, cách gộp)` chia nhóm theo khoá, gộp mỗi nhóm thành một giá trị, ra một `Map`. `summingLong` là gộp bằng cách cộng. |
+| `findFirst` | Lấy phần tử đầu tiên, trả về trong một `Optional` |
 
 Với `Optional`: `map` đổi giá trị bên trong nếu có, `orElse` lấy giá trị ra hoặc dùng giá trị thay thế khi hộp rỗng.
 
@@ -94,7 +96,7 @@ lọc 90000
 [45k, 90k]
 ```
 
-Số 70000 không hề được đụng tới. Đủ 2 kết quả là dây chuyền dừng. Nhờ lười, stream không làm việc thừa và không cần list tạm giữa các bước.
+Số 70000 không hề được đụng tới. Đủ 2 kết quả là dây chuyền dừng. Nhờ lười, stream dừng được sớm, và các bước như `filter`, `map` không cần list tạm ở giữa.
 
 `sorted` là ngoại lệ: muốn biết cái nào đứng đầu thì phải xem hết, nên nó gom mọi phần tử tới nó rồi mới cho đi tiếp.
 
@@ -114,7 +116,7 @@ void main() {
 java.lang.IllegalStateException: stream has already been operated upon or closed
 ```
 
-Cần tính hai lần thì gọi `.stream()` từ list gốc hai lần.
+`count()` đếm số phần tử và cũng là một bước cuối, nên sau đó dây chuyền đã chạy xong. Cần tính hai lần thì gọi `.stream()` từ list gốc hai lần.
 
 **Mở hộp `Optional` mà không hỏi.**
 

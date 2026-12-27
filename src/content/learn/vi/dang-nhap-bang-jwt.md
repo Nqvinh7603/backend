@@ -4,7 +4,7 @@ goal: Phát một token khi đăng nhập, và hiểu Spring Security làm gì v
 minutes: 45
 ---
 
-HTTP không nhớ gì: Lan vừa đăng nhập xong, request tiếp theo lại như của người lạ. Lan cần cách chứng minh mình là ai mà không gửi lại mật khẩu.
+HTTP không nhớ gì: Lan vừa đăng nhập, request tiếp theo lại như của người lạ. Lan cần cách chứng minh mình là ai mà không gửi lại mật khẩu.
 
 ## Nói dễ hiểu
 
@@ -20,7 +20,7 @@ Lan gửi token trong header của mỗi request: `Authorization: Bearer <token>
 openssl rand -base64 48
 ```
 
-Đặt chuỗi vừa in vào **biến môi trường** `JWT_SECRET`, một giá trị nằm ngoài code. IntelliJ: **Run > Edit Configurations**, ô **Environment variables**. Ở dòng lệnh: `export JWT_SECRET='...'`, PowerShell: `$env:JWT_SECRET='...'`.
+Đặt chuỗi vừa in vào **biến môi trường** `JWT_SECRET`, một giá trị nằm ngoài code. IntelliJ: **Run > Edit Configurations**, ô **Environment variables**, ghi `JWT_SECRET=...`. Dòng lệnh: `export JWT_SECRET='...'`, PowerShell: `$env:JWT_SECRET='...'`.
 
 **2. Thư viện và cấu hình.**
 
@@ -197,9 +197,9 @@ public class Main {
 
 `sub` là id người dùng, `iat` và `exp` là lúc phát và hết hạn, tính bằng giây từ đầu năm 1970. Đừng ghi gì riêng tư ở đây.
 
-Chữ ký tính từ hai phần đầu **và khoá bí mật**. Đổi `"sub":"1"` thành `"2"` thì phải có khoá mới tính được chữ ký khớp. Vậy chữ ký bảo đảm nội dung do server viết và chưa bị sửa, nhưng không cho biết ai đang cầm token.
+Chữ ký tính từ hai phần đầu **và khoá bí mật**. Đổi `"sub":"1"` thành `"2"` thì phải có khoá mới tính được chữ ký khớp. Chữ ký bảo đảm nội dung do server viết và chưa bị sửa, nhưng không cho biết ai đang cầm token.
 
-**Một request đi qua đâu?** Trước controller có một dãy **filter**: các object lần lượt nhận request, cho đi tiếp hoặc trả lời luôn. App này có 13 cái, đây là những cái quyết định:
+**Một request đi qua đâu?** Trước controller có một dãy **filter**: các object lần lượt nhận request, cho đi tiếp hoặc trả lời luôn. App này có 13 cái, quan trọng nhất là:
 
 ```mermaid
 flowchart TD
@@ -229,7 +229,7 @@ Value: "${JWT_SECRET}"
 Reason: size must be between 32 and 2147483647
 ```
 
-**Tưởng đăng xuất là token chết.** Server không giữ danh sách token, nên token bị lấy cắp vẫn dùng được tới hết hạn. Vì vậy hạn chỉ là một giờ. Muốn thu hồi ngay thì mỗi request phải tra danh sách chặn.
+**Tưởng đăng xuất là token chết.** Server không giữ danh sách token, nên token bị lấy cắp vẫn dùng được tới hết hạn. Vì vậy hạn chỉ một giờ. Muốn thu hồi ngay thì mỗi request phải tra danh sách chặn.
 
 ## Tự làm
 
@@ -253,7 +253,7 @@ Authorization: Bearer {{lan}}
 3. Đăng nhập, chép `token` vào sau `@lan = `, gửi lại: 200.
 4. Đổi một chữ ở **giữa** token: 401, header `WWW-Authenticate` có `error="invalid_token"`.
 
-Các request cũ cũng cần dòng `Authorization`. Xoá token khỏi file trước khi commit. Bằng `curl`: `curl -i -H "Authorization: Bearer TOKEN" http://localhost:8080/api/expenses`.
+Request cũ cũng cần dòng `Authorization`. Xoá token khỏi file trước khi commit. Bằng `curl`: `curl -i -H "Authorization: Bearer TOKEN" http://localhost:8080/api/expenses`.
 
 ## Tự kiểm tra
 
@@ -266,7 +266,7 @@ Vẫn qua được filter tới lúc hết hạn, vì filter không hỏi databa
 ::::
 
 ::::deep[Vì sao sai email và sai mật khẩu trả cùng một câu?]
-Hai câu khác nhau sẽ cho người lạ biết email nào có tài khoản. App này vẫn để lộ điều đó ở chỗ đăng ký (409).
+Hai câu khác nhau sẽ cho người lạ biết email nào có tài khoản. App này vẫn để lộ điều đó ở chỗ đăng ký (409), và vì trả lời email lạ nhanh hơn.
 ::::
 
 ## Khi phỏng vấn hỏi

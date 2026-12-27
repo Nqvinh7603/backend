@@ -77,7 +77,7 @@ To https://github.com/tenban/nhap-github.git
 branch 'main' set up to track 'origin/main'.
 ```
 
-`-u` ghi nhớ `main` đi với `origin/main`, từ sau chỉ cần `git push`. Git còn in vài dòng đếm, bỏ qua được.
+`-u` ghi nhớ `main` đi với `origin/main`, từ sau chỉ cần `git push`. Các dòng đếm khác bỏ qua được.
 
 **Bước 3: làm trên nhánh, mở PR.**
 
@@ -88,6 +88,8 @@ git switch -c cach-chay
 ```output
 Switched to a new branch 'cach-chay'
 ```
+
+Sửa `README.md`, `#` là tiêu đề, `##` là tiêu đề nhỏ:
 
 ```text file="README.md"
 # Sổ chi tiêu

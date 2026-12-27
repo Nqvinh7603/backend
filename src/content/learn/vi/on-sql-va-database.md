@@ -80,7 +80,7 @@ FROM, JOIN → WHERE → GROUP BY → HAVING → SELECT → ORDER BY → LIMIT
 
 1. Che phần trả lời, nói cả tám câu.
 2. Mở [Luyện SQL](https://steelreed.com/practice/sql/), chọn ba bài về `JOIN` và `GROUP BY`. Vừa viết vừa nói: "em lấy từ bảng này, ghép bảng kia, lọc, rồi gom".
-3. Lấy một câu truy vấn thật trong Sổ chi tiêu, chạy `EXPLAIN` và giải thích từng dòng.
+3. Lấy một câu truy vấn thật trong log của Sổ chi tiêu, thay mỗi dấu `?` bằng một giá trị, chạy `EXPLAIN` và giải thích từng dòng.
 4. Làm thêm ở các chủ đề [SQL](https://steelreed.com/interview/sql-queries/), [Thiết kế dữ liệu](https://steelreed.com/interview/data-modeling/) và [Transaction](https://steelreed.com/interview/transactions/).
 
 Bạn đã xong khi giải thích được câu SQL đầu bài mà không nhìn phần chú thích.

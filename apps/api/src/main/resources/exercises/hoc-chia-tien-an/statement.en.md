@@ -1,8 +1,8 @@
-Four people can split a 350,000 dong bill evenly, but three people sharing 100,000 dong always have 1 dong left over.
+Four people can split a 350,000 đồng bill evenly, but three people sharing 100,000 đồng always have 1 đồng left over.
 
 **Task**
 
-Read the number of people, then work out how many whole dong each person pays and how much is left over. The line that reads the total is already there.
+Read the number of people, then work out how many whole đồng each person pays and how much is left over. The line that reads the total is already there.
 
 **Input / Output**
 
@@ -11,4 +11,4 @@ Read the number of people, then work out how many whole dong each person pays an
 
 **Constraints**
 
-- The total is between 1 and 2,000,000,000 dong, and there are 1 to 100 people.
+- The total is between 1 and 2,000,000,000 đồng, and there are 1 to 100 people.

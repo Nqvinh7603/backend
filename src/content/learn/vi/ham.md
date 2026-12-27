@@ -152,5 +152,5 @@ Không. Mỗi lần gọi là một ngăn mới, biến được tạo lại t�
 :::interview[Chuyện gì xảy ra trong bộ nhớ khi một hàm được gọi?]{level=junior}
 **Máy đặt thêm một ngăn (stack frame) lên stack, chứa tham số và biến cục bộ của lần gọi đó, rồi bỏ ngăn khi hàm kết thúc.**
 
-Giá trị truyền vào được chép sang ngăn mới, nên gán lại tham số không làm đổi biến ở nơi gọi. Vì mỗi lần gọi chiếm một ngăn, một hàm tự gọi lại chính nó mãi không dừng sẽ làm đầy stack, và Java ném `StackOverflowError`.
+Giá trị truyền vào được chép sang ngăn mới, nên gán lại tham số không làm đổi biến ở nơi gọi. Vì mỗi lần gọi chiếm một ngăn, một hàm tự gọi lại chính nó mãi không dừng sẽ làm đầy stack, và chương trình dừng với lỗi `StackOverflowError`.
 :::

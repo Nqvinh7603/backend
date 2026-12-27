@@ -36,7 +36,7 @@ LIMIT 3;
 
 - Ngày viết dạng năm-tháng-ngày, đặt trong nháy đơn. Chữ cũng đặt trong nháy đơn.
 - `DESC` là từ cao xuống thấp. Không ghi gì là từ thấp lên cao.
-- `amount DESC, id`: hai khoản bằng tiền nhau thì `id` nhỏ đứng trước.
+- `amount DESC, id`: hai khoản bằng tiền nhau thì `id` nhỏ đứng trước. Cột dùng để xếp không cần có trong `SELECT`.
 
 So sánh dùng `=`, `<>` (khác), `<`, `<=`, `>`, `>=`. Dấu bằng chỉ có **một**, không phải `==` như Java.
 
@@ -56,7 +56,7 @@ ORDER BY id;
  Mua cà phê hạt | 180000
 ```
 
-`LIKE` phân biệt hoa thường, `ILIKE` thì không. Đổi thành `LIKE` thì dòng `Cà phê sáng` biến mất vì chữ `C` viết hoa. `ILIKE` là của riêng PostgreSQL.
+`LIKE` phân biệt hoa thường, `ILIKE` thì không. Đổi thành `LIKE` thì dòng `Cà phê sáng` biến mất vì chữ `C` viết hoa. `ILIKE` không có trong chuẩn SQL, nhiều database khác không hiểu nó.
 
 ## Bên trong máy
 
@@ -101,7 +101,7 @@ Khoản số 3 nhảy xuống cuối. PostgreSQL không xếp gì cả, nó tr�
 
 ## Chỗ hay sai
 
-**Trộn `AND` với `OR` mà quên ngoặc.** Bạn muốn các khoản ăn uống (nhóm 1) hoặc đi lại (nhóm 2), từ 100.000 đồng trở lên:
+**Trộn `AND` với `OR` mà quên ngoặc.** Mỗi khoản chi giữ `id` của nhóm chi ở cột `category_id`. Bạn muốn các khoản ăn uống (nhóm 1) hoặc đi lại (nhóm 2), từ 100.000 đồng trở lên:
 
 ```sql run
 SELECT category_id, note, amount

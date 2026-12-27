@@ -33,7 +33,7 @@ This is an example. Replace the bug and the decision with your own.
 >
 > What I thought about most is who may see which expense. Anyone can change the id in a URL, so my query always filters by both the id and the logged-in user. I have a test where a second account tries to read someone else's data.
 >
-> The bug I remember best: opening the list sent 8 SQL queries. I turned on SQL logging and saw one extra query for each category. Now the first query fetches the categories too, and when I counted again there were 2.
+> The bug I remember best: opening the list sent 5 SQL queries. I turned on SQL logging and saw one extra query for each category. Now the first query fetches the categories too, and when I counted again there were 2.
 >
 > Failed logins are not limited yet. If I continue, that comes first.
 
@@ -58,7 +58,7 @@ Choose a bug whose cause you had to **look for**. A small bug with a clear searc
 | You just said | They may ask | Prepare |
 | --- | --- | --- |
 | Filter by the logged-in user | How does the server know who is calling? | The path of the token, from login onwards |
-| From 8 queries to 2 | What are the two? | One fetches the page, one counts all the rows |
+| From 5 queries to 2 | What are the two? | One fetches the page, one counts all the rows |
 | It runs with HTTPS | What if the server dies? | Your backups, and the time you tested a restore |
 
 ## Common mistakes

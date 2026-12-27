@@ -127,7 +127,7 @@ alter table expense add column place varchar(100);
 2. Chạy app. Log phải có `now at version v2`.
 3. Trong `psql`, gõ `\d expense` để xem các cột. `place` nằm ở cuối.
 4. Đổi 100 thành 200 trong `V2`, chạy lại và đọc lỗi.
-5. Xoá file `V2`. Xoá database bằng hai lệnh ở bước 3 phía trên. Không dùng Docker thì chạy `drop table expense, flyway_schema_history;`.
+5. Xoá file `V2`. Nếu chạy app bằng `./mvnw` thì gõ thêm `./mvnw clean`, vì Maven còn giữ bản chép của `V2` trong `target` và Flyway sẽ chạy nó. Xoá database bằng hai lệnh ở bước 3 phía trên. Không dùng Docker thì chạy `drop table expense, flyway_schema_history;`.
 6. Chạy app và xem sổ lần cuối.
 
 Bạn đã đúng khi bước 4 báo `checksum mismatch for migration version 2`, và ở bước 6 cuốn sổ chỉ có một dòng, version 1.

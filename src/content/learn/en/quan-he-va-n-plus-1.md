@@ -183,7 +183,7 @@ public class ConflictException extends RuntimeException {
     }
 ```
 
-`409 Conflict` means the request is well formed but clashes with existing data. The second method covers the case where the database itself refuses, for example over a foreign key. Two requests at the same moment can still both get past `existsByName`. The lesson Everyone sees only their own data adds a `unique` constraint to stop that.
+`409 Conflict` means the request is well formed but clashes with existing data. The second method covers the case where the database itself refuses, for example over a foreign key. In a log message, `{}` is replaced by the value that follows. Two requests at the same moment can still both get past `existsByName`. The lesson Everyone sees only their own data adds a `unique` constraint to stop that.
 
 **Step 3: link `Expense` to `Category`.** In `Expense`, add the field and its getter, and change the constructor and `update`:
 
@@ -249,6 +249,8 @@ public record ExpenseResponse(Long id, LocalDate spentOn, String note, long amou
     }
 }
 ```
+
+`a ? b : c` means: if `a` is true take `b`, otherwise take `c`. So an expense without a category gets `null` here.
 
 `ExpenseService` looks up the category before writing:
 

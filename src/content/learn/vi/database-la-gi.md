@@ -4,13 +4,13 @@ goal: Hiểu vì sao dữ liệu cần một chương trình riêng trông coi, 
 minutes: 14
 ---
 
-Sổ chi tiêu của bạn đang lưu vào một file. Một người dùng thì ổn. Giờ hai người cùng mở app: cả hai đọc file, mỗi người thêm một dòng rồi ghi đè lại, người ghi sau xoá mất dòng của người ghi trước. File lớn tới 100.000 dòng thì tìm một khoản chi phải đọc từ đầu tới cuối. Máy mất điện giữa lúc ghi thì file còn một nửa.
+Sổ chi tiêu của bạn đang lưu vào một file. Một người dùng thì ổn. Giờ hai người cùng mở app: cả hai đọc file, mỗi người thêm một dòng rồi ghi đè lại, người ghi sau xoá mất dòng của người ghi trước. File lớn tới 100.000 dòng thì tìm một khoản chi phải đọc từ đầu tới cuối. Máy mất điện giữa lúc ghi thì file có thể chỉ còn một nửa.
 
 ## Nói dễ hiểu
 
 **Cơ sở dữ liệu** (database) là nơi giữ dữ liệu có tổ chức, do một chương trình riêng trông coi. Chương trình bạn sẽ học là **PostgreSQL**. Code của bạn không tự mở file nữa mà gửi yêu cầu cho nó.
 
-Giống thư viện có người thủ kho. Bạn không tự vào kho, bạn đưa phiếu yêu cầu qua quầy. Có hai điểm giống: mọi người đều qua một quầy nên không ai làm rối việc của ai, và thủ kho biết cách tìm nhanh hơn việc lục từng kệ.
+Giống thư viện mà chỉ thủ thư được vào kho sách. Bạn đưa phiếu yêu cầu qua quầy. Có hai điểm giống: mọi người đều qua một quầy nên không ai làm rối việc của ai, và thủ thư biết cách tìm nhanh hơn việc lục từng kệ.
 
 Phiếu yêu cầu viết bằng **SQL**. Bạn nói **muốn lấy gì**, còn lấy bằng cách nào là việc của PostgreSQL.
 

@@ -12,7 +12,7 @@ This stage answers one question: as a program grows, how do you arrange data and
 | Thing | Remember |
 | --- | --- |
 | [Class, object](https://steelreed.com/en/learn/class-va-object/) | A class is the description; an object is one thing made from it. |
-| [Constructor](https://steelreed.com/en/learn/constructor-va-this/) | Runs on `new`, so an object is complete from birth. `this` is the object that is running. |
+| [Constructor](https://steelreed.com/en/learn/constructor-va-this/) | Runs on `new`, so an object is complete from birth. `this` is the object the code is working on. |
 | [Reference](https://steelreed.com/en/learn/tham-chieu-va-null/) | A variable holds directions to an object. Assigning copies the directions, not the object. |
 | [Encapsulation](https://steelreed.com/en/learn/dong-goi/) | Fields are `private` and change through methods that check, so an object never ends up invalid. |
 | [static, final](https://steelreed.com/en/learn/static-va-final/) | `static` belongs to the class; `final` means assigned once. |
@@ -25,10 +25,12 @@ This stage answers one question: as a program grows, how do you arrange data and
 | [Generics](https://steelreed.com/en/learn/generics/) | `List<Expense>` lets the compiler reject anything that is not an `Expense`. |
 | [Lambda](https://steelreed.com/en/learn/lambda/) | A piece of behaviour you can hand to another method. |
 | [Stream, Optional](https://steelreed.com/en/learn/stream-va-optional/) | A stream passes elements through steps. `Optional` says there may be nothing. |
+| [Money, dates](https://steelreed.com/en/learn/tien-va-ngay-gio/) | `long` counts đồng, `BigDecimal` handles decimals. `LocalDate` is a day, `Instant` is a moment. |
+| [Files](https://steelreed.com/en/learn/doc-ghi-file/) | Data that outlives the program. What you open must be closed; `try (…)` does it for you. |
 
 ## Read the code, remember the rest
 
-Guess the two lines of output before you look.
+Guess the two lines of output before you look. A map prints as `{key=value}`.
 
 ```java run
 enum Category {
@@ -72,12 +74,12 @@ Not saved: The amount must be above 0
 
 | You write | What happens | Do instead |
 | --- | --- | --- |
-| `b = a;` and then change `b` | `a` changes too, because there is one object | Create a new object when you need two |
+| `b = a;` and then change the object through `b` | You see the change through `a` too, because there is one object | Create a new object when you need two |
 | `map.get("x")` with a missing key | You get `null`, and using it throws `NullPointerException` | `getOrDefault`, or check first |
-| Removing while a `for` walks the list | `ConcurrentModificationException` | `removeIf` |
+| Removing while a `for` walks the list | Usually throws `ConcurrentModificationException` | `removeIf` |
 | `equals` without `hashCode` | A `HashMap` cannot find the key | Write both, or use a `record` |
 | `catch (Exception e) { }` | The error vanishes and nobody knows | Catch the exact type, handle it or let it go on |
-| `double` for money | Off by a few dong after many additions | `long` for dong, `BigDecimal` when there are decimals |
+| `double` for money | Fractions are only approximate, so long sums drift | `long` for đồng, `BigDecimal` when there are decimals |
 
 ## Ask yourself
 

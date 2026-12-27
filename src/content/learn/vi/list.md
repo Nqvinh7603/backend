@@ -42,6 +42,7 @@ Cà phê: 29000
 | Viết | Nghĩa |
 | --- | --- |
 | `List<Expense>` | Danh sách chỉ chứa `Expense`. Bỏ thứ khác vào thì không biên dịch được. |
+| `new ArrayList<>()` | Tạo một list rỗng. Cặp `<>` để trống vì Java lấy kiểu từ vế trái. |
 | `add(x)` | Thêm vào cuối |
 | `get(i)` | Lấy phần tử ở vị trí `i`, đếm từ 0 như mảng |
 | `remove(i)` | Bỏ phần tử ở vị trí `i`, các phần tử sau dồn lên |
@@ -49,7 +50,7 @@ Cà phê: 29000
 
 List chỉ chứa object, nên danh sách số viết là `List<Integer>`. `Integer` là object bọc một số `int`. Java tự bọc và tự lấy số ra giúp bạn.
 
-`List` và `ArrayList` nằm trong gói `java.util`. File viết thẳng `void main()` được Java tự import sẵn các gói cơ bản, nên bài học không ghi. File có `public class` bao ngoài thì bạn phải tự ghi ở đầu:
+`List` và `ArrayList` nằm trong package `java.util`. File viết thẳng `void main()` được Java tự import sẵn các package cơ bản, nên bài học không ghi. File có `public class` bao ngoài thì bạn phải tự ghi ở đầu:
 
 ```java
 import java.util.ArrayList;

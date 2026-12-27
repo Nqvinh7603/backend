@@ -47,7 +47,7 @@ true
 | `toUpperCase()` | The string in capitals |
 | `contains("sữa")` | `true` if that piece is somewhere inside |
 
-`split` cuts a string into an array wherever it finds the separator you choose. A line of the expense tracker could be read like this:
+`split` cuts a string into an array wherever it finds the separator you choose. (A few symbols, such as `.` and `|`, have a special meaning here. The comma does not.) A line of the expense tracker could be read like this:
 
 ```java run
 void main() {
@@ -64,7 +64,7 @@ beef noodle soup cost 45000 đồng
 
 ## Inside the machine
 
-Once created, a string **never changes** (it is immutable). The methods above do not edit the old string. They create a new one and give it back to you.
+Once created, a string **never changes** (it is immutable). The methods above never edit the old string. When the text has to change, they give you a new one.
 
 ```java trace
 void main() {
@@ -138,7 +138,7 @@ void main() {
 java.lang.StringIndexOutOfBoundsException
 ```
 
-The last character is always at `code.length() - 1`. A user can also enter an empty string, and then even `charAt(0)` fails, so check the length first.
+The last character is always at `code.length() - 1`. A user can also enter an empty string (`""`, no characters), and then even `charAt(0)` fails, so check the length first.
 
 ## Your turn
 

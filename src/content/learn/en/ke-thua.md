@@ -8,7 +8,7 @@ A company has office staff and delivery staff. Both have a name, a base salary a
 
 ## In plain words
 
-**Inheritance** means writing a class on top of an existing one: you get its fields and methods, then add or change a few things. The existing class is the **parent class**, the new one the **child class**.
+**Inheritance** means writing a class on top of an existing one: you get its fields and methods, then add or change a few things. The existing class is the **parent class**, the new one the **child class** or **subclass**.
 
 Use it only when "the child **is a** parent" is true. A shipper is an employee, so it fits. A shopping cart holds products but is not a product, so it does not.
 
@@ -62,7 +62,7 @@ Minh: 6800000 đồng
 
 - `extends Employee`: `Shipper` already has `name`, `baseSalary` and `payslip()`.
 - `super(name, baseSalary)`: calls the parent's constructor so that it fills in its own part.
-- `@Override`: this `salary()` replaces the parent's method of the same name.
+- `@Override`: this `salary()` replaces the parent's method with the same name and parameters.
 - `super.salary()`: calls the parent's version, then adds the money for the trips.
 
 A `private` field of the parent is still inside the child object, but the child's code cannot touch it directly. To open something up to child classes there is `protected`: child classes and code in the same package can use it.

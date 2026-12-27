@@ -151,7 +151,7 @@ attempting to assign weaker access privileges; was public
 
 A method declared this way in an interface is `public` even though you did not write it. The class that keeps the promise may not hide it, so write `public int apply`.
 
-**Creating an interface for everything.** If there is only one way to do something and no second one in sight, a class is enough. Pull out an interface when the second way arrives.
+**Creating an interface for everything.** If there is only one way to do something, a class is enough. Pull out an interface when the second way arrives.
 
 ## Your turn
 

@@ -116,6 +116,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 - `@RestControllerAdvice`: lúc khởi động, Spring tạo object này và nhớ nó là nơi xử lý lỗi cho mọi controller.
 - `@ExceptionHandler`: khi có lỗi, Spring gọi hàm có kiểu tham số khớp với lỗi đó, và lấy status từ `ProblemDetail` hàm trả về.
 - `ResponseEntityExceptionHandler` là class cha có sẵn. Nó lo các lỗi của Spring, như JSON viết sai hay `minAmount=abc`. Bạn chỉ viết lại một hàm để thêm tên trường.
+- `log.error(…)` ghi câu đó và stack trace của `e` vào log của app.
 
 **Bước 3.** Thêm hàm `update` vào `Expense`:
 

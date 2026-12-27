@@ -42,6 +42,7 @@ Coffee: 29000
 | Code | Meaning |
 | --- | --- |
 | `List<Expense>` | A list that holds only `Expense`. Anything else does not compile. |
+| `new ArrayList<>()` | Creates an empty list. The `<>` stays empty because Java takes the type from the left side. |
 | `add(x)` | Add at the end |
 | `get(i)` | Read the element at position `i`, counting from 0 like an array |
 | `remove(i)` | Take out the element at position `i`; the ones after it move up |

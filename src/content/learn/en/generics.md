@@ -125,7 +125,7 @@ error: incompatible types: String cannot be converted to Integer
 
 Fix it by converting the data to the right type: `amounts.add(Integer.parseInt("45000"))`.
 
-**Filling the blank with a primitive type.**
+**Filling the blank with a primitive type.** A primitive type is one whose variable holds the value itself, such as `int`, `long`, `double` or `boolean`.
 
 ```java fails
 void main() {
@@ -141,7 +141,7 @@ found:    int
 
 `T` is replaced by `Object`, and an `int` is not an object. Use `Integer` for `int` and `Long` for `long`.
 
-**Leaving the type out.** `List amounts = new ArrayList();` still compiles, but Java no longer checks anything. You are back at the first example. Always write the type inside `< >`.
+**Leaving the type out.** `List amounts = new ArrayList();` still compiles, but Java no longer checks what you put in. You are back at the first example. Always write the type inside `< >`.
 
 ## Your turn
 

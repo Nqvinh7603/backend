@@ -195,6 +195,8 @@ where amount = ?   giá trị: 45000
 where note = ?   giá trị: Pho bo
 ```
 
+`newProxyInstance` nhận ba thứ: bộ nạp class của Java, các interface cần làm theo, và hàm chung, ở đây là một lambda. `Class<?>` là "class kiểu gì cũng được". Lambda nhận object, hàm được gọi và các giá trị truyền vào.
+
 Không ai viết class cho `MiniRepository`, vậy mà gọi được. Spring Data làm kỹ hơn: nó đọc tên hàm một lần lúc khởi động, và so với các trường của entity.
 
 ## Chỗ hay sai

@@ -25,7 +25,7 @@ At login, the server hashes the password that was just typed and compares it wit
 </dependency>
 ```
 
-Add only this, restart, and every request gets a 401. Spring Security locks everything by default.
+Add only this, restart, and every request in `requests.http` gets a 401. Spring Security locks everything by default.
 
 **2. The table.** Create `V3__create_app_user.sql`:
 
@@ -37,7 +37,7 @@ create table app_user (
 );
 ```
 
-**3. The entity and repository**, in a new package `auth`. Write `AppUser` the way you wrote `Category`, with three fields `id`, `email`, `passwordHash`, and the constructor `AppUser(String email, String passwordHash)`:
+**3. The entity and repository**, in a new package `auth`. Write `AppUser` the way you wrote `Category`, with three fields `id`, `email`, `passwordHash`, a getter for each, and the constructor `AppUser(String email, String passwordHash)`:
 
 ```java file="src/main/java/com/example/expenses/auth/AppUserRepository.java"
 package com.example.expenses.auth;
@@ -136,9 +136,9 @@ private String normalize(String email) {
 }
 ```
 
-The constructor takes `AppUserRepository users` and `PasswordEncoder passwordEncoder`. Declare `log` as in `CategoryService`. `Locale.ROOT` keeps the lower-casing independent of the language of the machine.
+Mark the class with `@Service`. The constructor takes `AppUserRepository users` and `PasswordEncoder passwordEncoder`. Declare `log` as in `CategoryService`. `Locale.ROOT` keeps the lower-casing independent of the language of the machine.
 
-**7. `AuthController`**, with `@RequestMapping("/api/auth")` and an `AuthService` from the constructor:
+**7. `AuthController`**, with `@RestController`, `@RequestMapping("/api/auth")` and an `AuthService` from the constructor:
 
 ```java file="src/main/java/com/example/expenses/auth/AuthController.java"
 @PostMapping("/register")

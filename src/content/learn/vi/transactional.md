@@ -180,7 +180,7 @@ Initiating transaction commit
 delete from category where id=?
 ```
 
-Câu `delete` đi **sau** dòng "Initiating transaction commit". Hibernate gom các thay đổi trên entity lại, rồi gửi chúng ngay trước `COMMIT`. Cũng lúc đó, nó so từng entity đã đọc với bản chép lúc đọc lên, khác chỗ nào thì gửi `UPDATE`. Vì vậy `update` ở trên không cần `save`.
+Câu `delete` đi **sau** dòng "Initiating transaction commit". Hibernate gom các lần sửa và xoá entity lại, rồi thường gửi chúng ngay trước `COMMIT`. Cũng lúc đó, nó so từng entity đã đọc với bản chép lúc đọc lên, khác chỗ nào thì gửi `UPDATE`. Vì vậy `update` ở trên không cần `save`.
 
 Hai repository dùng chung được một transaction vì Spring gắn kết nối database vào luồng đang chạy request.
 
