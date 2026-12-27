@@ -137,9 +137,11 @@ export const learnStages: LearnStage[] = [
       { slug: "dockerfile-cho-spring-boot", questions: ["devops/dockerfile-spring-boot-best-practices"] },
       { slug: "docker-compose", questions: ["devops/docker-compose-when-to-use", "devops/docker-volumes-bind-mounts"], posts: ["docker-compose-production-mot-vps"] },
       { slug: "github-actions", questions: ["devops/github-actions-spring-boot-pipeline", "devops/ci-cd-pipeline-stages-spring-boot"], posts: ["ci-cd-pipeline-cho-backend"] },
-      { slug: "len-server-voi-https", questions: ["devops/nginx-caddy-https-lets-encrypt", "devops/ssh-hardening-ufw-fail2ban"] },
+      { slug: "thue-server-va-ssh", questions: ["devops/ssh-hardening-ufw-fail2ban"] },
+      { slug: "len-server-voi-https", questions: ["devops/nginx-caddy-https-lets-encrypt"] },
       { slug: "sao-luu-va-khoi-phuc", questions: ["devops/backup-3-2-1-restore-drill"], posts: ["backup-restore-postgresql-khoi-phuc-duoc"] },
       { slug: "lam-viec-voi-ai", posts: ["duyet-code-ai-viet"] },
+      { slug: "so-on-len-mang" },
     ],
   },
   {

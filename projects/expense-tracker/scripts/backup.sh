@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Writes one compressed backup of the whole database to backups/ and keeps the last 14 days.
-# Run it on the server, for example every night with cron:
+# Run it on the server once by hand (that makes the backups folder), then every night with cron:
 #   0 3 * * * cd /home/deploy/expenses && scripts/backup.sh >> backups/backup.log 2>&1
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -301,11 +301,14 @@ Stop at the first one that is wrong. For a 500, read the app's log and find the 
 
 Remove both tokens from `requests.http`. Search the project for `JWT_SECRET`: you may only find `${JWT_SECRET}`, never the real key. `.idea` must be listed in `.gitignore`, because IntelliJ may keep environment variables there.
 
+This project has no repository on GitHub yet, so create one first, as in [GitHub and pull requests](https://steelreed.com/en/learn/github-va-pull-request/). If you do not want others to see it, replace `--public` with `--private`:
+
 ```bash
 git status
 git add .
 git commit -m "Add the monthly report"
-git push
+gh repo create expense-tracker --public --source=. --remote=origin
+git push -u origin main
 ```
 
 ## Check yourself

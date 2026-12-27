@@ -301,11 +301,14 @@ Sai ở đâu thì dừng ở đó. Mã 500 thì đọc log của app, tìm dòn
 
 Xoá hai token khỏi `requests.http`. Tìm chữ `JWT_SECRET` trong dự án: chỉ được thấy `${JWT_SECRET}`, không được thấy khoá thật. `.idea` phải nằm trong `.gitignore`, vì IntelliJ có thể cất biến môi trường ở đó.
 
+Project này chưa có repo trên GitHub, nên tạo nó trước, như ở bài [GitHub và pull request](https://steelreed.com/learn/github-va-pull-request/). Không muốn người khác xem thì thay `--public` bằng `--private`:
+
 ```bash
 git status
 git add .
 git commit -m "Add the monthly report"
-git push
+gh repo create expense-tracker --public --source=. --remote=origin
+git push -u origin main
 ```
 
 ## Tự kiểm tra

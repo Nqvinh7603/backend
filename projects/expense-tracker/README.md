@@ -85,9 +85,10 @@ Paths below start at `src/main/java/com/example/expenses/` unless they say other
 | 7 | `dockerfile-cho-spring-boot` | `Dockerfile`, `.dockerignore` |
 | 8 | `docker-compose` | `compose.yaml`, then `compose.prod.yaml` |
 | 9 | `github-actions` | `.github-example/workflows/ci.yml` (jobs `test` and `image`) |
-| 10 | `len-server-voi-https` | `Caddyfile`, `compose.prod.yaml`, `.env.example`, the `deploy` job of `ci.yml` |
-| 11 | `sao-luu-va-khoi-phuc` | `scripts/backup.sh`, `scripts/restore.sh` |
-| 12 | `lam-viec-voi-ai` | the list below: every item is something that looked right and was not |
+| 10 | `thue-server-va-ssh` | nothing: the lesson sets up an empty Ubuntu server |
+| 11 | `len-server-voi-https` | `Caddyfile`, `compose.prod.yaml`, `.env.example`, the `deploy` job of `ci.yml` |
+| 12 | `sao-luu-va-khoi-phuc` | `scripts/backup.sh`, `scripts/restore.sh` |
+| 13 | `lam-viec-voi-ai` | the list below: every item is something that looked right and was not |
 
 ## Mistakes that really happened here
 
