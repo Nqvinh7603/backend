@@ -118,6 +118,7 @@ export const learnStages: LearnStage[] = [
       { slug: "dang-nhap-bang-jwt", questions: ["security/session-vs-jwt-authentication", "security/spring-security-jwt-login-end-to-end"], posts: ["spring-security-rest-jwt-resource-server"] },
       { slug: "du-lieu-cua-ai-nguoi-nay-xem", questions: ["security/idor-object-level-authorization", "security/authentication-vs-authorization-401-403"] },
       { slug: "du-an-api-so-chi-tieu" },
+      { slug: "so-on-web-spring" },
     ],
   },
   {
