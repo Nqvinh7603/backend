@@ -91,7 +91,7 @@ const strings = {
     projectTitle: "MiniWallet labs",
     projectLead: "Each lab practises one topic from one post and stands on its own. It gives you the task, the steps, the result to expect and one fault to cause. You tick the steps yourself.",
     courseNote: "If you want to be guided through writing a wallet from scratch until it runs on AWS, with tests that grade every chapter, see the course",
-    courseLink: "Write an e-wallet yourself",
+    courseLink: "Write your own e-wallet",
     progress: (done: number, total: number) => `${done}/${total} done`,
     kind: { write: "Write code", "fix-ai": "Fix the AI's code" } satisfies Record<ExerciseKind, string>,
     difficulty: { easy: "Easy", medium: "Medium", hard: "Hard" } satisfies Record<Difficulty, string>,

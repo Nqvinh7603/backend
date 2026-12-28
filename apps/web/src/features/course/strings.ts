@@ -39,7 +39,7 @@ const vi = {
   },
   outcomeTitle: "Học xong bạn làm được gì",
   howTitle: "Cách học một chương",
-  needsTitle: "Cần chuẩn bị gì",
+  needsTitle: "Cần biết và cài gì trước khi học",
   setupLink: "Xem hướng dẫn cài đặt",
   freeCourse: "miễn phí",
   learners: (n: number) => `${n} người đã tham gia`,
@@ -67,7 +67,7 @@ const vi = {
     action: (price: string) => `Mua ${price}`,
     keep: (price: string) => `Mua để giữ mãi, ${price}`,
     once: "Mua một lần, giữ mãi, gồm cả chương thêm sau này.",
-    max: "Pro Max 3 tháng và 12 tháng đang chạy cũng mở khoá học.",
+    max: "Gói Pro Max 3 tháng hoặc 12 tháng còn hạn cũng đọc được khoá học.",
     owned: "Khoá học này là của bạn",
     byMax: (day: string) => `Đang mở theo Pro Max, tới hết ${day}`,
     maxSoon: (day: string) => `Sẽ mở khi Pro Max của bạn bắt đầu, ngày ${day}`,
@@ -78,7 +78,7 @@ const vi = {
   },
   demo: {
     tab: "Ví",
-    label: "chạy ngay trong trang",
+    label: "bấm để thử",
     names: { lan: "Lan", minh: "Minh" },
     ledger: "Sổ cái",
     transfer: (n: number) => `Lệnh ${n}`,
@@ -154,7 +154,7 @@ const en: Strings = {
   },
   outcomeTitle: "What you will be able to do",
   howTitle: "How to study a chapter",
-  needsTitle: "What you need first",
+  needsTitle: "What to know and install first",
   setupLink: "See the setup guide",
   freeCourse: "free",
   learners: (n) => `${n} learners`,
@@ -182,7 +182,7 @@ const en: Strings = {
     action: (price) => `Buy for ${price}`,
     keep: (price) => `Buy to keep it, ${price}`,
     once: "One payment, yours for good, including chapters added later.",
-    max: "A running Pro Max for 3 or 12 months opens the course too.",
+    max: "An active 3-month or 12-month Pro Max plan opens the course too.",
     owned: "This course is yours",
     byMax: (day) => `Open with your Pro Max until ${day}`,
     maxSoon: (day) => `Opens when your Pro Max starts, on ${day}`,
@@ -193,7 +193,7 @@ const en: Strings = {
   },
   demo: {
     tab: "Wallet",
-    label: "runs in this page",
+    label: "try it here",
     names: { lan: "Lan", minh: "Minh" },
     ledger: "Ledger",
     transfer: (n) => `Transfer ${n}`,
@@ -225,7 +225,7 @@ const en: Strings = {
     restBody: "One payment to read them all and download the code of each chapter.",
   },
   unavailable: { title: "The course did not load", body: "The server took too long to answer. Reload the page in a few seconds." },
-  proBlock: { title: "Course: write an e-wallet yourself", body: "Sold on its own: pay once, keep it. A running Pro Max for 3 or 12 months includes it, Pro does not.", open: "See the course", price: "Price" },
+  proBlock: { title: "Course: write your own e-wallet", body: "Sold on its own: pay once, keep it. A running Pro Max for 3 or 12 months includes it, Pro does not.", open: "See the course", price: "Price" },
 };
 
 export const courseStrings = (locale: Locale): Strings => (locale === "vi" ? vi : en);

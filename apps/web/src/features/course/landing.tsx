@@ -20,7 +20,7 @@ import { WalletDemo } from "./wallet-demo-view";
 // Hình bấm được ở dải đầu, mỗi khoá một hình.
 const DEMOS: Record<CourseSlug, typeof WalletDemo> = { ewallet: WalletDemo, git: DiffDemo };
 
-// Trang giới thiệu khoá học: học xong làm được gì, các chương, cách học, cần chuẩn bị gì, giá. Màn rộng thì khung giá dính bên phải.
+// Trang giới thiệu khoá học: học xong làm được gì, cần gì trước, các chương, cách học, giá. Màn rộng thì khung giá dính bên phải.
 export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: CourseSlug; course: CourseOutline }) {
   const t = courseStrings(locale);
   const content = courseContent(slug, locale);
@@ -37,6 +37,20 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
   const isComplete = chapters.length >= course.plannedChapters;
   const ready = isComplete ? [t.chapters.count(chapters.length), hours && t.chapters.hours(formatHours(hours))].filter(Boolean).join(", ") : `${chapters.length}/${course.plannedChapters} ${t.stats.chapters}`;
   const facts = [isLearning ? `${done}/${chapters.length} ${t.stats.done}` : ready, access.full && !course.free ? ready : course.free ? t.freeCourse : priceVnd === null ? t.notOnSale : `${formatVnd(priceVnd)} ${t.stats.price}`, ...(course.learners ? [t.learners(course.learners)] : [])];
+  // Mỗi trang một nút tô đậm: nút ở dải đầu. Đã học xong chương miễn phí mà chưa mua thì nút mua là nút chính.
+  const isBuyMain = !course.free && !access.full && done > 0;
+  const panel = (
+    <aside aria-label={course.free ? t.join.title : t.buy.title} className="min-w-0 lg:order-last">
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
+        {!course.free && !access.owned && <h2 className="mb-3 text-item text-foreground">{t.buy.title}</h2>}
+        {course.free ? (
+          <JoinPanel locale={locale} slug={slug} isJoined={isJoined} path={coursePath(slug, start?.number ?? 1)} variant="outline" />
+        ) : (
+          <BuyPanel locale={locale} course={course} includes={content.includes} variant={isBuyMain ? "default" : "outline"} />
+        )}
+      </div>
+    </aside>
+  );
   return (
     <PageBody>
       <HubBand labelledBy="course-title" className="overflow-visible [&>div]:p-0 lg:[&_h1]:text-display" panel={<Demo locale={locale} />}>
@@ -47,7 +61,7 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {start && canJoin && <JoinButton slug={slug} path={coursePath(slug, start.number)} locale={locale} />}
             {start && !canJoin && (
-              <Button asChild size="lg">
+              <Button asChild size="lg" variant={isBuyMain ? "outline" : "default"}>
                 <Link href={localePath(locale, coursePath(course.slug, start.number))} prefetch={false}>
                   {isLearning ? t.continueAt(start.number) : t.readFree}
                 </Link>
@@ -61,6 +75,8 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
       </HubBand>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-12">
+        {/* Màn hẹp: giá và nút mua đứng ngay sau dải đầu. Khoá miễn phí đã có nút tham gia ở dải đầu nên khung nằm cuối. */}
+        {!course.free && panel}
         <div className="min-w-0">
           <section aria-labelledby="outcome">
             <h2 id="outcome" className="text-heading text-foreground">
@@ -76,6 +92,19 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
             </ul>
             {content.product?.place === "outcome" && <CourseProduct product={content.product} />}
             {content.outcome.proof && <p className="mt-6 text-ui text-pretty text-foreground tabular-nums">{content.outcome.proof}</p>}
+          </section>
+          <section aria-labelledby="needs" className="mt-12">
+            <h2 id="needs" className="text-heading text-foreground">
+              {t.needsTitle}
+            </h2>
+            <ul className="mt-4 grid list-disc gap-2 pl-5 text-ui text-pretty text-foreground marker:text-muted-foreground">
+              {content.needs.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+            <Link href={localePath(locale, SETUP_PATH)} prefetch={false} className="mt-4 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
+              {t.setupLink}
+            </Link>
           </section>
           <div className="mt-12">
             <Curriculum locale={locale} course={course} parts={content.parts} openChapter={start?.number} />
@@ -99,26 +128,8 @@ export function CourseLanding({ locale, slug, course }: { locale: Locale; slug: 
             </ol>
             {content.product?.place === "how" && <CourseProduct product={content.product} />}
           </section>
-          <section aria-labelledby="needs" className="mt-12">
-            <h2 id="needs" className="text-heading text-foreground">
-              {t.needsTitle}
-            </h2>
-            <ul className="mt-4 grid list-disc gap-2 pl-5 text-ui text-pretty text-foreground marker:text-muted-foreground">
-              {content.needs.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-            <Link href={localePath(locale, SETUP_PATH)} prefetch={false} className="mt-4 inline-block text-ui font-semibold text-primary underline-offset-4 hover:underline">
-              {t.setupLink}
-            </Link>
-          </section>
         </div>
-        <aside aria-label={course.free ? t.join.title : t.buy.title} className="min-w-0">
-          <div className="rounded-2xl border border-border bg-card p-5 shadow-card lg:sticky lg:top-20">
-            {!course.free && !access.owned && <h2 className="mb-3 text-item text-foreground">{t.buy.title}</h2>}
-            {course.free ? <JoinPanel locale={locale} slug={slug} isJoined={isJoined} path={coursePath(slug, start?.number ?? 1)} /> : <BuyPanel locale={locale} course={course} includes={content.includes} />}
-          </div>
-        </aside>
+        {course.free && panel}
       </div>
     </PageBody>
   );
