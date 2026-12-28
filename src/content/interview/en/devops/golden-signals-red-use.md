@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**RED** is for **services**: Rate, Errors, Duration. **USE** is for **resources** (CPU, disk, pools): Utilization, Saturation, Errors. Google's **4 golden signals** (latency, traffic, errors, saturation) combine both.
+RED is for services: Rate, Errors, Duration. USE is for resources such as CPU, disk and pools: Utilization, Saturation, Errors. Google's four golden signals are latency, traffic, errors and saturation, which is RED plus how full things are.
 
 | Method | Covers | Example |
 |---|---|---|
@@ -38,23 +38,23 @@ quiz:
 2. USE finds resource bottlenecks.
 3. Use percentiles, not averages.
 
-## 1. What's on the first dashboard?
+## 1. A customer says checkout is slow
 
-Like driving: RED is whether the car runs smoothly; USE is the temperature, fuel and tyre-pressure gauges.
+Look at the RED row first to see whether it really is slow, then go down to the USE row to find the bottleneck. Say p99 is up and pod CPU is low, but the connection pool is full: requests are waiting for a connection, and more CPU won't help. So the first dashboard has:
 
-- Top row: the API's RED (req/s, % 5xx, p95, p99).
-- Bottom row: USE of what the API depends on: pod CPU and RAM, connection pool, consumer lag.
-- Add deploy markers to see which release made errors rise.
+- The top row is the API's RED: requests per second, percentage of 5xx, p95 and p99.
+- The bottom row is USE for what the API depends on: pod CPU and RAM, connection pool, consumer lag.
+- A vertical line at each deploy, to show which release the errors started with.
 
-## 2. Why not averages?
+## 2. A 120 ms average hides two 5-second requests
 
-An average of 120 ms can hide 1% of requests taking 5 seconds. p99 shows what your slowest users actually feel.
+Take 100 requests: 98 take 20 ms and 2 take 5 seconds. The average comes out around 120 ms, which looks fine. p99 comes out at 5 seconds, which is what your slowest users are living with.
 
-Failed requests are often fast and pull p99 down during an outage: chart latency of successful requests separately.
+p99 can mislead you too. Failed requests often return very fast, so in the middle of an outage p99 may drop as if the system had recovered. Chart the latency of successful requests separately to avoid that.
 
 ## Follow-up questions
 
-- **How do you measure saturation?** Queue length, a full thread pool, requests waiting for a connection.
+- **How do you measure saturation?** Measure the work that has to wait: queue length, requests waiting for a connection, a full thread pool.
 - **What do you alert on?** Symptoms users feel, not high CPU; see [Prometheus, Grafana and SLOs](https://steelreed.com/en/interview/devops/prometheus-grafana-slo-alerting/).
-- **Error rate 0% but nobody can log in?** The load balancer fails requests before the app; no requests, no errors: alert when rate drops too.
-- **Trap:** a 60-chart dashboard: during an incident nobody knows where to look. A few RED and USE charts read in 10 seconds.
+- **Error rate is 0% but nobody can get in?** Requests are stopped at the load balancer, so the app records no errors. Alert when the rate drops too.
+- **Trap:** Packing 60 charts into one dashboard. During an incident nobody knows where to look.

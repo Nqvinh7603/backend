@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Helm**: **template** + `values.yaml`, đóng gói thành chart có version, cài, nâng cấp, rollback như package. **Kustomize**: không template, **base** YAML thuần + **overlay** vá theo môi trường, có sẵn trong `kubectl apply -k`.
+Helm điền `values.yaml` vào template rồi đóng gói thành chart có version, cài và rollback được. Kustomize không có template: một bộ YAML gốc (base), mỗi môi trường một overlay vá, có sẵn trong `kubectl`.
 
 | | Helm | Kustomize |
 |---|---|---|
@@ -40,9 +40,9 @@ quiz:
 2. Phần mềm bên ngoài cài bằng Helm.
 3. Có thể kết hợp cả hai.
 
-## 1. Kustomize trông thế nào?
+## 1. Overlay production chỉ ghi hai chỗ khác
 
-Helm như mẫu đơn có chỗ trống để điền; Kustomize như bản gốc dán thêm vài tờ giấy note sửa dòng.
+Chạy `kubectl apply -k k8s/overlays/prod` với file dưới đây, Kustomize đọc toàn bộ YAML trong `base`, đổi tag của image `shop-api`, sửa số replica thành 4 rồi gửi kết quả lên cluster.
 
 ```yaml
 # k8s/overlays/prod/kustomization.yaml
@@ -58,14 +58,18 @@ patches:
         value: 4
 ```
 
-## 2. Chọn thế nào?
+Thư mục `base` vẫn là YAML bình thường, mở ra đọc được ngay. Làm việc này bằng Helm thì Deployment phải viết lại thành template, chỗ nào có thể đổi thì thay bằng `{{ .Values... }}`.
 
-- Service nội bộ, ít khác biệt giữa môi trường: Kustomize.
-- Chart cho team khác cài, nhiều tuỳ chọn: Helm.
-- Argo CD đọc được cả hai; nhiều team dùng Helm cho phần mềm ngoài, Kustomize cho app của mình.
+## 2. App của mình dùng Kustomize, đồ của người khác dùng Helm
+
+Hai service nội bộ, staging và production chỉ khác replica với tag, thì chọn Kustomize. Chưa có gì cần đóng gói, người mới khỏi học cú pháp template.
+
+Chọn Helm khi chart được người khác cài: họ cần version rõ ràng, nhiều tuỳ chọn và lệnh rollback. Vì thế cert-manager hay Prometheus thường được cài bằng chart. Argo CD đọc được cả hai nên dùng song song vẫn ổn.
+
+Chart ngoài thiếu tuỳ chọn bạn cần thì render bằng Helm rồi vá tiếp bằng Kustomize, qua mục `helmCharts` và cờ `--enable-helm`.
 
 ## Câu hỏi nối tiếp
 
-- **Values theo môi trường trong Helm?** Xem [Helm chart và values theo môi trường](https://steelreed.com/interview/devops/helm-charts-values-per-env/).
-- **Xem YAML cuối trước khi apply?** `helm template` hoặc `kubectl kustomize overlays/prod`.
-- **Bẫy:** "Helm có template nên lúc nào cũng hơn." Chart cho 2 service mà đầy `{{ if }}` thì không ai dám sửa.
+- **Helm chia values theo môi trường thế nào?** Xem [Helm chart và values theo môi trường](https://steelreed.com/interview/devops/helm-charts-values-per-env/).
+- **Xem YAML cuối trước khi apply?** `helm template` hoặc `kubectl kustomize k8s/overlays/prod`.
+- **Bẫy:** Dựng chart riêng cho 2 service chỉ vì Helm có nhiều tính năng hơn. Vài tháng sau template đầy `{{ if }}` và không ai dám sửa.

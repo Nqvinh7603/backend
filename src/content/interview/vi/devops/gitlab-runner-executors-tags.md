@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Runner** là chương trình nhận job từ GitLab và chạy nó. **Shared runner** (nay gọi là instance runner) dùng chung, **group/project runner** riêng cho nhóm. **Executor** quyết định job chạy ở đâu; **tag** chọn runner cho job.
+Runner là chương trình nhận job từ GitLab và chạy nó. Shared runner (nay gọi là instance runner) dùng chung, group/project runner dành riêng. Executor quyết định job chạy ở đâu, tag chọn runner.
 
 | Executor | Ưu | Nhược |
 |---|---|---|
@@ -38,9 +38,9 @@ quiz:
 2. Docker executor là mặc định cho build.
 3. Runner deploy phải protected.
 
-## 1. Job chọn runner thế nào?
+## 1. Job deploy tìm tới đúng máy
 
-Runner như tài xế, tag như hạng bằng lái: xe tải chỉ giao cho tài xế có bằng C.
+Runner liên tục hỏi GitLab xem có job nào cho mình không. GitLab chỉ giao job khi runner có đủ mọi tag mà job khai. Job dưới đây đòi `prod-deploy`, nên shared runner không nhận được, còn runner trong mạng nội bộ đã đăng ký tag đó thì nhận.
 
 ```yaml
 deploy:
@@ -50,16 +50,18 @@ deploy:
     - if: $CI_COMMIT_BRANCH == "main"
 ```
 
-Runner đăng ký với tag `prod-deploy` và bật protected, chỉ nhận job từ nhánh protected.
+Tag chưa đủ an toàn, vì ai sửa được `.gitlab-ci.yml` trên nhánh của mình cũng ghi được `tags: [prod-deploy]`. Bật protected cho runner thì nó chỉ nhận job từ nhánh hoặc tag Git protected. SSH key cũng nên là biến protected, không thì job ở nhánh nào cũng đọc được.
 
-## 2. Build Docker image trong docker executor?
+## 2. Build image khi job đã nằm trong container
 
-- **Docker-in-Docker** (`services: [docker:dind]`): cần chế độ privileged, rủi ro.
-- **Buildah, BuildKit rootless**: build không cần daemon, không cần privileged.
+Docker executor cho mỗi job một container sạch, nhưng trong đó không có Docker daemon để chạy `docker build`. Có ba cách:
+
+- Buildah hoặc BuildKit rootless: không cần daemon, không cần privileged. Nên thử trước.
+- Docker-in-Docker (`services: [docker:dind]`): quen tay, nhưng runner phải bật privileged.
 - Mount `/var/run/docker.sock`: job điều khiển Docker của máy chủ, gần như có quyền root.
 
 ## Câu hỏi nối tiếp
 
-- **Job kẹt `pending`?** Không runner nào có đủ tag job cần, hoặc runner đang offline.
-- **Shared runner trên GitLab.com tốn tiền?** Tính theo phút; build nhiều thì tự host runner rẻ hơn.
-- **Bẫy:** shell runner trên server production nhận job của mọi nhánh: ai mở merge request cũng chạy được lệnh trên production.
+- **Job kẹt `pending` thì xem gì?** Có runner nào đủ tag không, và nó có online không.
+- **Shared runner trên GitLab.com tốn tiền không?** Tính theo phút, có hạn mức; build nhiều thì tự host thường rẻ hơn.
+- **Bẫy:** Cài shell runner ngay trên server production rồi để nó nhận job của mọi nhánh. Ai push được một nhánh là chạy được lệnh trên production.

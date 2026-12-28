@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định Helm báo **xong khi API server nhận YAML**, chưa cần pod chạy. **`--wait`** chờ pod ready; **`--atomic`** quá **`--timeout`** thì **tự rollback**. **Hook** chạy Job migration.
+Mặc định Helm báo xong khi API server nhận YAML, chưa cần pod chạy. `--wait` chờ pod ready, `--atomic` tự rollback khi quá `--timeout`. Hook chạy Job như migration.
 
 | Lệnh, cờ | Làm gì |
 |---|---|
@@ -40,9 +40,9 @@ Mặc định Helm báo **xong khi API server nhận YAML**, chưa cần pod ch�
 2. `--atomic` để CI tự rollback.
 3. Migration chạy bằng hook phải tương thích ngược.
 
-## 1. Trong CI
+## 1. Pipeline xanh, pod thì `CrashLoopBackOff`
 
-Không `--wait` giống báo "đã giao hàng" lúc vừa đưa gói cho shipper.
+`helm upgrade` không có `--wait` gửi YAML xong là thoát với mã 0. CI thấy thành công, còn pod mới có thể đang crash vì thiếu biến môi trường. Lệnh nên là:
 
 ```bash
 helm upgrade --install api ./chart \
@@ -50,7 +50,9 @@ helm upgrade --install api ./chart \
   --atomic --timeout 5m
 ```
 
-## 2. Hook cho migration
+Giả sử release đang ở revision 12, lần này thành 13. Pod không qua readiness trong 5 phút thì Helm quay về nội dung của 12, ghi lại thành revision 14, và lệnh trả lỗi để pipeline đỏ. Chỉ có `--wait` thì pipeline cũng đỏ, nhưng release nằm lại ở failed.
+
+## 2. Job migration chạy trước khi đổi image
 
 ```yaml
 metadata:
@@ -59,11 +61,13 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 ```
 
-Job migration chạy trước khi Deployment đổi image, và trước cả ConfigMap, Secret mới của chart: Job đọc cấu hình cũ, trừ khi chúng cũng là hook. Rollback không trả database về như cũ, nên migration phải tương thích ngược: thêm cột trước, xoá sau.
+Job này chạy trước cả ConfigMap và Secret mới của chart, nên nó đọc cấu hình cũ, trừ khi chúng cũng là hook. `pre-upgrade` cũng không chạy ở lần cài đầu tiên; cần thì khai thêm `pre-install`.
+
+Nếu sau đó pod mới hỏng, Helm lùi Deployment nhưng database vẫn giữ schema mới. Code cũ phải còn chạy được: thêm cột ở bản này, xoá cột cũ ở bản sau.
 
 ## Câu hỏi nối tiếp
 
 - **Helm 4 thì sao?** `--atomic` đổi tên thành `--rollback-on-failure`, cách dùng giữ nguyên.
 - **Lần cài đầu tiên hỏng với `--atomic`?** Không có revision trước để lùi, nên Helm gỡ luôn release.
 - **Release kẹt `pending-upgrade`?** Lần trước bị ngắt giữa chừng; `helm rollback` về revision tốt rồi chạy lại.
-- **Bẫy:** "Có `--atomic` thì rollback được mọi thứ." Dữ liệu đã migrate và message đã gửi đi không quay lại.
+- **Bẫy:** Coi `--atomic` như transaction của cả hệ thống. Dữ liệu đã migrate và message đã gửi đi không quay lại.

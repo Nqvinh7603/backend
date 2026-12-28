@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**RED** cho **service**: Rate, Errors, Duration. **USE** cho **tài nguyên** (CPU, disk, pool): Utilization, Saturation, Errors. **4 golden signals** của Google (latency, traffic, errors, saturation) gộp ý của cả hai.
+RED dùng cho service: Rate, Errors, Duration. USE dùng cho tài nguyên như CPU, disk, pool: Utilization, Saturation, Errors. Bốn golden signals của Google là latency, traffic, errors, saturation, tức RED cộng thêm độ nghẽn.
 
 | Cách đo | Gồm | Ví dụ |
 |---|---|---|
@@ -38,23 +38,23 @@ quiz:
 2. USE tìm chỗ nghẽn tài nguyên.
 3. Dùng percentile, không dùng trung bình.
 
-## 1. Dashboard đầu tiên có gì?
+## 1. Khách báo thanh toán chậm, nhìn vào đâu
 
-Như lái xe: RED là xe chạy êm không, có giật không; USE là đồng hồ nhiệt, xăng, áp suất lốp.
+Nhìn hàng RED trước để biết có chậm thật không, rồi mới xuống hàng USE tìm chỗ nghẽn. Ví dụ p99 tăng, CPU thấp nhưng connection pool đã kín: request đang chờ connection, thêm CPU không giúp gì. Dashboard đầu tiên vì vậy gồm:
 
-- Hàng trên: RED của API (req/s, % lỗi 5xx, p95, p99).
-- Hàng dưới: USE của thứ API phụ thuộc: CPU, RAM của pod, connection pool, consumer lag.
-- Thêm vạch đánh dấu mỗi lần deploy để thấy lỗi tăng sau lần nào.
+- Hàng trên, RED của API: request mỗi giây, phần trăm lỗi 5xx, p95, p99.
+- Hàng dưới, USE của thứ API dựa vào: CPU, RAM của pod, connection pool, consumer lag.
+- Vạch dọc ở mỗi lần deploy, để thấy lỗi tăng từ bản nào.
 
-## 2. Vì sao không dùng trung bình?
+## 2. Trung bình 120 ms che mất hai request 5 giây
 
-Trung bình 120 ms có thể che 1% request mất 5 giây. p99 cho thấy những người dùng chậm nhất đang chịu gì.
+Lấy 100 request: 98 cái mất 20 ms, 2 cái mất 5 giây. Trung bình khoảng 120 ms, trông vẫn đẹp, còn p99 là 5 giây.
 
-Request lỗi thường trả rất nhanh, kéo p99 xuống lúc sự cố: vẽ riêng độ trễ của request thành công.
+p99 cũng có lúc đánh lừa. Request lỗi hay trả về rất nhanh, nên giữa sự cố p99 có thể tụt xuống. Hãy vẽ riêng độ trễ của request thành công.
 
 ## Câu hỏi nối tiếp
 
-- **Saturation đo thế nào?** Độ dài hàng đợi, thread pool đầy, số request chờ connection.
+- **Saturation đo thế nào?** Độ dài hàng đợi, số request chờ connection, thread pool đầy.
 - **Cảnh báo theo gì?** Theo triệu chứng người dùng thấy, không theo CPU cao; xem [Prometheus, Grafana và SLO](https://steelreed.com/interview/devops/prometheus-grafana-slo-alerting/).
-- **Tỉ lệ lỗi 0% mà không ai vào được?** Load balancer chặn trước app, không request thì không lỗi: cảnh báo cả khi rate tụt.
-- **Bẫy:** dashboard 60 biểu đồ: lúc sự cố không ai biết nhìn đâu. Vài biểu đồ RED, USE đọc được trong 10 giây.
+- **Tỉ lệ lỗi 0% mà không ai vào được?** Request bị chặn ở load balancer nên app không thấy lỗi nào. Cần cảnh báo cả khi rate tụt.
+- **Bẫy:** Dồn 60 biểu đồ vào một dashboard. Lúc sự cố không ai biết nhìn đâu.

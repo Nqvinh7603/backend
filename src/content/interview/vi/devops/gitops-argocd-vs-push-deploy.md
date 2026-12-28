@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**GitOps**: trạng thái cluster nằm trong **Git**; agent trong cluster (**Argo CD**) liên tục **kéo** Git về, sửa cluster cho khớp. Kiểu đẩy thì CI giữ quyền admin cluster và **không thấy** ai sửa tay.
+Với GitOps, trạng thái mong muốn của cluster nằm trong Git. Argo CD chạy trong cluster, kéo Git về và sửa cluster cho khớp. Kiểu đẩy thì CI giữ quyền vào cluster, không biết ai sửa tay.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,28 @@ flowchart TD
 2. CI không cần quyền vào cluster.
 3. Rollback là `git revert`.
 
-## 1. Kéo và đẩy khác gì?
+## 1. `kubectl scale` lên 10, vài giây sau còn 3
 
-Giống máy điều hoà: bạn đặt 25 độ, máy tự đo và chỉnh mãi; không phải ai đó bật quạt một lần rồi đi.
+Git ghi `replicas: 3`, có người gõ `kubectl scale` lên 10. API server vẫn nhận lệnh, pod tăng. Argo CD thấy cluster lệch với Git (drift), có bật self-heal thì nó đưa về 3. Nó không ghi ngược vào Git, nên muốn giữ 10 thì sửa trong Git.
 
-| | Đẩy (CI chạy `kubectl`) | Kéo (Argo CD) |
-| --- | --- | --- |
-| Quyền cluster | nằm trong CI | chỉ agent trong cluster |
-| Ai sửa tay | không ai biết | thấy lệch, sửa lại |
-| Rollback | chạy lại job cũ | `git revert` |
-| Hợp với | 1–2 service, đơn giản | nhiều service, nhiều cluster |
+Với pipeline chạy `kubectl apply`, con số 10 nằm đó tới lần deploy sau mà không ai được báo.
 
-## 2. Luồng deploy thường gặp?
+## 2. Tag mới đi từ CI tới cluster
 
-1. CI build image, tag git SHA.
-2. CI (hoặc Argo CD Image Updater) sửa tag trong **repo config** riêng, mở PR cho production.
-3. Merge xong, Argo CD thấy commit mới và rollout.
+1. CI build image, gắn tag là git SHA.
+2. CI sửa tag trong repo config riêng, với production thì mở PR. Argo CD Image Updater làm thay được bước này.
+3. PR được merge, Argo CD thấy commit mới và rollout.
 
-## 3. Có gì phải để ý?
+CI chỉ cần quyền ghi vào repo config, không giữ kubeconfig của production. Deploy hỏng thì `git revert` commit đó. Chỉ một, hai service thì kiểu đẩy vẫn ổn; nhiều hơn mới đáng dựng Argo CD.
+
+## 3. Ba việc phải tính trước khi chuyển
 
 - Secret không để thẳng trong Git: dùng External Secrets hoặc Sealed Secrets.
-- Migration database vẫn cần chỗ chạy: Job với hook `PreSync`.
-- Báo deploy xong cho người: thông báo của Argo CD, không còn log của job CI.
+- Migration database chạy bằng một Job có hook `PreSync`.
+- Job CI xong trước khi rollout xong, nên cần thông báo từ Argo CD.
 
 ## Câu hỏi nối tiếp
 
-- **Argo CD hay Flux?** Argo CD có giao diện web; Flux nhẹ, thuần CLI. Cùng ý tưởng.
-- **Canary với GitOps?** Thêm Argo Rollouts.
-- **Có HPA thì sao?** Bỏ `replicas` khỏi manifest trong Git (hoặc `ignoreDifferences`), không thì Argo CD và HPA giành nhau số pod.
-- **Bẫy:** "Sửa nóng bằng `kubectl` rồi tính sau." Self-heal sửa lại gần như ngay (mặc định vài giây), không chờ chu kỳ quét Git 3 phút.
+- **Argo CD hay Flux?** Cùng ý tưởng. Argo CD có sẵn giao diện web, Flux nhẹ hơn và chủ yếu dùng qua CLI.
+- **Có HPA thì sao?** Bỏ `replicas` khỏi manifest trong Git (hoặc dùng `ignoreDifferences`), không thì Argo CD và HPA giành nhau số pod.
+- **Bẫy:** Đang sự cố mà sửa nóng bằng `kubectl` rồi định commit sau. Self-heal mặc định sửa lại trong vài giây.
