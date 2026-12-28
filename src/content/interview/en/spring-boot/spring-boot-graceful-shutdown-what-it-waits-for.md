@@ -51,7 +51,7 @@ Next the executors wait for their running tasks. The DB pool closes last, when b
 
 Since Spring Boot 3.4 graceful is the default. Older versions need `server.shutdown=graceful`.
 
-## 2. How long each kind of work is waited for by default
+## 2. How long shutdown waits for each kind of work by default
 
 | Work | Default | Config |
 |---|---|---|

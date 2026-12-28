@@ -50,7 +50,7 @@ class SeedData implements ApplicationRunner {
 
 With the `--seed` flag it loads the data, without it nothing happens. A `CommandLineRunner` can do this too, but you'd hold a raw string array and have to search it for `"--seed"` yourself. So pick `ApplicationRunner` whenever you read options; if you read no arguments, either one will do. With several runners, the lower `@Order` number goes first.
 
-## 2. The same code inside `@PostConstruct`
+## 2. `@PostConstruct` runs when other beans may not be ready
 
 `@PostConstruct` runs as soon as that one bean has been injected, when many other beans may not exist yet. It suits work internal to the bean, such as checking a config value. Seeding data or warming a cache touches several beans, so leave it to a runner, when every singleton is ready.
 

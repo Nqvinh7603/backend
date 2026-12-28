@@ -47,11 +47,11 @@ flowchart TD
 
 Lúc SIGTERM tới, app đang xử lý hai request, còn cần 5 giây và 40 giây. Listener Kafka dừng trước, rồi web server ngừng nhận request mới. Request 5 giây trả lời bình thường, request 40 giây vượt mốc 30 giây nên bị cắt.
 
-Tiếp theo, executor chờ task đang chạy. Pool DB đóng sau cùng, để các việc trên còn kết nối.
+Tiếp theo, executor chờ task đang chạy. Pool DB đóng sau cùng, để việc còn kết nối.
 
 Từ Spring Boot 3.4, graceful là mặc định; bản cũ hơn phải tự bật.
 
-## 2. Mức chờ mặc định của từng loại việc
+## 2. Thời gian chờ mặc định của từng loại việc
 
 | Việc | Mặc định | Cấu hình |
 |---|---|---|

@@ -8,7 +8,7 @@ tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]
 related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator, lru-cache-linkedhashmap]
 quiz:
-  question: "You need a map from timestamp to event; events arrive out of time order, and you often ask for all events between 9:00 and 10:00. What do you pick?"
+  question: "You need a map from timestamp to event; events arrive out of time order, and you often ask for all events from 9:00 up to, but not including, 10:00. What do you pick?"
   options:
     - "`HashMap`, since O(1) is always fastest"
     - "`TreeMap`, using `subMap(from, to)` on the sorted keys"
@@ -50,21 +50,21 @@ Start with `HashMap`. If an API returns JSON and the fields must come out in the
 
 ## 2. Range queries with `TreeMap`
 
-To find every event from 9:00 to 10:00, a `HashMap` has to scan all its entries. A `TreeMap` goes straight to 9:00 and reads on until 10:00, which costs O(log n + k), where k is the number of events returned:
+To find every event from 9:00 up to 10:00, a `HashMap` has to scan all its entries. A `TreeMap` goes straight to 9:00 and stops when it reaches 10:00, which costs O(log n + k), where k is the number of events returned:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
-byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // events 9:00–10:00
+byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // 9:00 ≤ time < 10:00
 byTime.floorKey(LocalTime.of(9, 30));                     // nearest key ≤ 9:30
 ```
 
-`subMap` includes 9:00 and leaves out 10:00. If you only need to print a sorted list once, a `HashMap` with one sort at the end is enough.
+`subMap(from, to)` leaves out the end; to include 10:00, call `subMap(from, true, to, true)`. If you only need to print a sorted list once, a `HashMap` with one sort at the end is enough.
 
 ## 3. Find common elements with `retainAll` and `HashSet`
 
 You want the users that appear in two lists of n and m elements. Put one list in a `HashSet` and call `list.retainAll(set)` on the other: each element asks the set once at O(1), O(n + m) in total.
 
-With `set.retainAll(list)`, each element of the set has to search the whole list, which makes O(n × m). Nobody notices on small test data.
+With `set.retainAll(list)`, each element of the set has to search the whole list, which makes O(n × m).
 
 ## Follow-up questions
 

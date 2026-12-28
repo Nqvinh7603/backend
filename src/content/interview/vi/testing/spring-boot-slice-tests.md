@@ -40,7 +40,7 @@ flowchart TD
 2. `@WebMvcTest` không nạp service: phải `@MockitoBean`.
 3. `@Mock` Spring không thấy; `@MockitoBean` thì có.
 
-## 1. Mỗi annotation nạp những bean nào
+## 1. Mỗi annotation test slice nạp những bean nào
 
 Để kiểm `GET /orders/42` trả đúng JSON và chặn người chưa đăng nhập, chỉ cần controller, bộ chuyển JSON và security. Dựng thêm JPA rồi nối database cho việc này là thừa, nên Spring Boot có annotation cho từng tầng:
 

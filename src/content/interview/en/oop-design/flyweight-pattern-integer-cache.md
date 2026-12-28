@@ -42,7 +42,7 @@ flowchart TD
 2. Compare `Integer` values with `equals`, not `==`.
 3. Write your own only for a huge number of duplicate objects.
 
-## 1. `==` is true for 127 and false for 128
+## 1. The `Integer` cache makes `==` true for 127 and false for 128
 
 A test compares two `Integer` ids with `==`, and it passes because the sample ids are all small. In production the ids go past 127 and the comparison returns `false` even though the numbers are equal.
 

@@ -58,7 +58,7 @@ With 4 instances, a 150% max lets the group run up to 6 for a while, and a 100% 
 
 ## 2. Health checks and graceful shutdown to avoid dropped requests
 
-By default the ASG only checks that the EC2 instance is alive, so switch it to the ELB health check type and it will know whether the app answers. Set `InstanceWarmup` longer than the JVM takes to start.
+By default the ASG only checks that the EC2 instance is alive, so switch it to ELB health checks, which test whether the app answers. Set `InstanceWarmup` longer than the JVM takes to start.
 
 On the way out, the target group's deregistration delay (300 seconds by default) waits for in-flight requests. Spring Boot has to stop cleanly too: `server.shutdown=graceful` is the default since 3.4, and older versions need it set.
 
@@ -71,5 +71,5 @@ To check metrics midway, set `CheckpointPercentages` to 25%, which pauses after 
 ## Follow-up questions
 
 - **Only one EC2 instance, no ASG?** It has to stop before the type can change; see [resizing a single EC2 instance](https://steelreed.com/en/interview/devops/aws-ec2-resize-instance-safely/).
-- **The ASG has min = max = 1?** Set `MinHealthyPercentage` to 100 and an explicit `MaxHealthyPercentage`: the new instance launches first, briefly going over the group's max. Leave max healthy out and the only instance is terminated first.
-- **Trap:** If you edit the launch template but the ASG still points at the old version, the refresh runs all the way through and rebuilds the old type.
+- **The ASG has min = max = 1?** Set `MinHealthyPercentage` to 100 and an explicit `MaxHealthyPercentage`: the new instance launches first and the group briefly has 2, so raise its max to 2 to be safe. Leave `MaxHealthyPercentage` out and the only instance is terminated while its replacement launches.
+- **Trap:** Edit the launch template but leave the ASG on the old version, and the refresh rebuilds the old type.

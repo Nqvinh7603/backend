@@ -40,7 +40,7 @@ flowchart TD
 2. `@WebMvcTest` skips services: add `@MockitoBean`.
 3. Spring can't see `@Mock`; it can see `@MockitoBean`.
 
-## 1. Which beans each annotation loads
+## 1. Which beans each test slice annotation loads
 
 To check that `GET /orders/42` returns the right JSON and rejects anonymous users, you need the controller, the JSON converter and security. Starting JPA and connecting to a database adds nothing here, so Spring Boot has an annotation per layer:
 

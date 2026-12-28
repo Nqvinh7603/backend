@@ -41,7 +41,7 @@ flowchart TD
 2. The DB is the source of truth; if Redis dies the app still runs.
 3. A small hit-rate drop means much more DB load.
 
-## 1. The first reader waits, the rest don't
+## 1. A cache miss reads the DB, later reads come from Redis
 
 The first request for user 42 finds nothing in Redis, so it goes to the DB and the result is kept for 10 minutes. Anyone who asks for user 42 in those 10 minutes is served from Redis.
 
@@ -53,13 +53,13 @@ if (u != null) redis.setex("user:" + id, 600, u);
 return u;
 ```
 
-## 2. When the hit rate slips from 99% to 95%
+## 2. A hit rate drop from 99% to 95% gives the DB five times the load
 
-It still sounds high, so work out what falls through to the DB. At 10,000 QPS a 99% hit rate sends the DB 100 QPS, and 95% sends it 500 QPS, five times as many. The formula is QPS × (1 − hit rate), and that is the number to put an alert on.
+95% still sounds high, so work out what falls through to the DB. At 10,000 QPS a 99% hit rate sends the DB 100 QPS, and 95% sends it 500 QPS, five times as many. The formula is QPS × (1 − hit rate), and that is the number to put an alert on.
 
-## 3. Finding what keeps the hit rate low
+## 3. Three causes of a low hit rate
 
-Three causes come up most:
+Check these in turn:
 
 - The TTL is too short.
 - Keys contain parts that keep changing, such as a timestamp or extra URL parameters.

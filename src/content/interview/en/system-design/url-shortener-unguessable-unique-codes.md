@@ -47,7 +47,7 @@ flowchart TD
 
 A permutation maps n to another number in the same domain, one to one, so two different numbers always give two different codes and no duplicate check is needed. Without the key, the next code can't be predicted. A 40-bit domain holds 2^40, about 1.1 trillion numbers, which fits inside the 62^7 (about 3.5 trillion) that 7 characters can express.
 
-## 2. Two requests shorten the same URL
+## 2. A unique constraint for two requests shortening the same URL
 
 ```sql
 INSERT INTO url_by_hash (url_hash, code) VALUES (?, ?)
@@ -57,9 +57,9 @@ SELECT code FROM url_by_hash WHERE url_hash = ?;  -- the loser reads the existin
 
 `url_hash` has a unique constraint, so only one `INSERT` succeeds. The other request drops the code it just took and returns the stored one. If the code ran `SELECT` first and `INSERT` after, both could see nothing there. Normalize the URL before hashing: lowercase the host and sort the query parameters.
 
-## 3. The number allocator is down for 30 minutes
+## 3. Reserve 1 million numbers to survive an allocator outage
 
-Each instance reserves 1 million numbers and hands them out from memory. At 100 new links per second that lasts 10,000 seconds, more than 2 hours. At 20% left, or 200,000 numbers, the instance asks for a new range. What remains covers 2,000 seconds, about 33 minutes. If an instance dies, its unused numbers are simply lost; there's no need to reclaim them.
+Each instance reserves 1 million numbers and hands them out from memory. At 100 new links per second that lasts 10,000 seconds, more than 2 hours. At 20% left, or 200,000 numbers, the instance asks for a new range. What remains covers 2,000 seconds, about 33 minutes. If an instance dies, its unused numbers are simply lost.
 
 ## Follow-up questions
 

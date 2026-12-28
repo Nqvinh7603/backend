@@ -41,11 +41,11 @@ flowchart TD
 2. A catch-all `Exception` handler turns 403 into 500.
 3. Prefer `oauth2ResourceServer` over a hand-written filter.
 
-## 1. The token expired and the advice breakpoint never hits
+## 1. `@RestControllerAdvice` can't catch JWT errors thrown in a filter
 
 Call the API with an expired token and you get a 401 with an empty body, even though your advice has an error JSON ready. `DelegatingFilterProxy` hands the request to `FilterChainProxy`, which picks the `SecurityFilterChain` matching the URL, and the filter that reads the Bearer token rejects it right there. `DispatcherServlet` sits behind the whole chain, and advice only hears about errors from that point inwards.
 
-## 2. Put the error JSON in the entry point
+## 2. Return the error JSON from `AuthenticationEntryPoint`
 
 ```java
 http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
@@ -56,11 +56,11 @@ http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
 
 Set the entry point in both places. With only `exceptionHandling`, an expired token still returns an empty body, because the filter that reads the token uses its own entry point.
 
-## 3. Missing permission comes back as a 500
+## 3. `@PreAuthorize` returns 500 instead of 403 because of a generic `Exception` handler
 
 `@PreAuthorize` throws `AccessDeniedException` once the request is already inside `DispatcherServlet`, so this time the advice does catch it, and an `@ExceptionHandler(Exception.class)` returns 500. Add a separate handler for `AccessDeniedException` that rethrows it, and the filter chain answers 403.
 
-## 4. Writing the JWT filter yourself
+## 4. Common mistakes in a hand-written JWT filter
 
 Put `@Component` on the filter and Spring Boot registers it a second time with the servlet container, outside the security chain. Hand-written code also tends to forget `exp` and `aud`, or swallows an exception and lets the request through.
 

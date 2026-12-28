@@ -49,7 +49,7 @@ flowchart TD
 app (stdout JSON) → Fluent Bit → Kafka → Logstash/Vector → Elasticsearch → Kibana
 ```
 
-Log hay tăng vọt đúng lúc có sự cố. Elasticsearch ghi không kịp thì log nằm chờ trong Kafka. Nếu app gửi thẳng, kho chậm sẽ kéo app chậm theo hoặc app phải vứt log.
+Log hay tăng vọt đúng lúc có sự cố. Elasticsearch ghi không kịp thì log nằm chờ trong Kafka. Nếu app gửi thẳng, kho chậm sẽ kéo app chậm theo hoặc app phải bỏ log.
 
 Mọi service dùng cùng tên trường (`service`, `level`, `traceId`, giờ UTC) thì lọc một `traceId` mới ra log của cả chuỗi.
 

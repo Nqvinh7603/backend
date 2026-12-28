@@ -40,17 +40,17 @@ flowchart TD
 2. CSP có `unsafe-inline` gần như vô dụng.
 3. XSS phá mọi lớp chống CSRF.
 
-## 1. Một bình luận chứa thẻ `<script>`
+## 1. XSS chạy script trong trang, CSRF chỉ gửi được request
 
-Trang in nguyên văn bình luận đó, và ai mở trang cũng chạy đoạn script bên trong. Nó mang origin của bạn nên đọc được DOM, đọc được phản hồi API, gửi được request dưới tên người đang xem.
+Một bình luận chứa thẻ `<script>`. Trang in nguyên văn bình luận đó thì ai mở trang cũng chạy đoạn script bên trong. Nó mang origin của bạn nên đọc được DOM, đọc được phản hồi API, gửi được request dưới tên người đang xem.
 
 CSRF thì đứng ngoài. Nạn nhân mở `evil.com`, trang này submit một form sang site của bạn và trình duyệt đính cookie vào. Request đi được nhưng `evil.com` không đọc được gì, nên CSRF token hay `SameSite` chặn được. Script XSS thì cứ lấy token ngay trong trang rồi gửi kèm.
 
-## 2. In bình luận ra cho an toàn
+## 2. Escape bằng `th:text` để chặn XSS
 
 `th:text` đổi `<` thành `&lt;`, trình duyệt hiện chữ `<script>` thay vì chạy. `th:utext` và `innerHTML` bỏ qua bước này, đừng đưa dữ liệu người dùng vào. Nếu phải cho họ nhập HTML thì lọc theo danh sách thẻ cho phép.
 
-## 3. CSP đỡ khi có chỗ quên escape
+## 3. CSP chặn script không có nonce
 
 ```http
 Content-Security-Policy: script-src 'self' 'nonce-r4nd0m'; object-src 'none'

@@ -41,11 +41,11 @@ flowchart TD
 2. Bắt `Exception` chung biến 403 thành 500.
 3. Ưu tiên `oauth2ResourceServer`, không tự viết filter.
 
-## 1. Token hết hạn, breakpoint trong advice không dừng
+## 1. `@RestControllerAdvice` không bắt được lỗi JWT ném trong filter
 
 Gọi API bằng token hết hạn, bạn nhận 401 với body rỗng dù advice đã viết sẵn JSON lỗi. `DelegatingFilterProxy` giao request cho `FilterChainProxy`, nó chọn `SecurityFilterChain` khớp URL, rồi filter đọc Bearer token từ chối luôn tại đó. `DispatcherServlet` đứng sau cả chuỗi, mà advice chỉ nghe được lỗi từ đó trở vào.
 
-## 2. Đặt JSON lỗi vào entry point
+## 2. Trả JSON lỗi từ `AuthenticationEntryPoint`
 
 ```java
 http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
@@ -56,11 +56,11 @@ http.oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults())
 
 Phải khai entry point ở cả hai chỗ. Chỉ có `exceptionHandling` thì token hết hạn vẫn ra body rỗng, vì filter đọc token dùng entry point riêng của nó.
 
-## 3. Thiếu quyền lại ra 500
+## 3. `@PreAuthorize` trả 500 thay vì 403 vì handler `Exception` chung
 
 `@PreAuthorize` ném `AccessDeniedException` khi request đã vào trong `DispatcherServlet`, nên lần này advice bắt được, và `@ExceptionHandler(Exception.class)` sẽ trả 500. Thêm handler riêng cho `AccessDeniedException` rồi ném lại, chuỗi filter sẽ trả 403.
 
-## 4. Filter JWT tự viết
+## 4. Lỗi hay gặp khi tự viết filter JWT
 
 Gắn `@Component` lên filter là Spring Boot đăng ký nó thêm một lần ở servlet container, ngoài chuỗi bảo mật. Code tự viết cũng hay quên kiểm `exp`, `aud`, hoặc nuốt exception rồi cho request đi tiếp.
 

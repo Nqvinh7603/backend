@@ -41,7 +41,7 @@ flowchart TD
 2. Spring DI helps most with DIP and OCP.
 3. They are heuristics; apply them under real change pressure.
 
-## 1. You touch the email code and the pricing tests stop compiling
+## 1. Signs that each SOLID principle is violated
 
 `OrderService` is 2,000 lines long and does pricing, emails and PDF export. You add a constructor parameter for the email part, and every pricing test that calls `new OrderService(...)` breaks, though the price formula is the same. That violates the S. The other four letters leave visible signs too:
 
@@ -53,13 +53,13 @@ flowchart TD
 | ISP | implementing 15 methods, 10 left empty | split interfaces by role |
 | DIP | a service doing `new MySqlOrderDao()` | depend on an interface, inject via constructor |
 
-## 2. What Spring already does for you
+## 2. Spring already helps with DIP and OCP
 
 A service declares an interface in its constructor and Spring passes in the implementation, which gives you DIP. Inject `List<PaymentHandler>` and a new payment method means adding one bean while the old code stays put. SRP, LSP and ISP are up to you.
 
-## 3. Opening 12 files to read one flow
+## 3. Applying SOLID mechanically creates needless interfaces
 
-This is what mechanical SOLID leads to: every class has an interface even with a single implementation, and every `if` becomes a Strategy. The next person reads through extra layers, none of which has ever changed.
+When every class has an interface for a single implementation and every `if` becomes a Strategy, reading one flow means opening 12 files. None of those extra layers has ever changed.
 
 Write it the direct way first. When the same kind of change comes up a third time (the rule of three), split it.
 

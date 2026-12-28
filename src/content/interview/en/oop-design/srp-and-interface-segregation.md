@@ -40,7 +40,7 @@ flowchart TD
 2. SRP splits classes by source of change.
 3. ISP splits interfaces by caller.
 
-## 1. Accounting changes the hours, and HR's report goes wrong
+## 1. A class serving two actors: a change for one breaks the other
 
 ```java
 class Employee {
@@ -54,7 +54,7 @@ Suppose the first two methods both call a private `regularHours()`. Accounting a
 
 Accounting and HR are two actors, so this class has two reasons to change. Put pay and reporting in separate classes and a request from one side no longer touches the other.
 
-## 2. Open the `git log` of a suspect class
+## 2. Find SRP violations with `git log`
 
 If one file keeps being edited by tickets from unrelated business areas, it serves several actors. A few other signs:
 
@@ -62,7 +62,7 @@ If one file keeps being edited by tickets from unrelated business areas, it serv
 - The name doesn't say what the class does: `OrderManager`, `XxxHelper`, `Utils`.
 - Testing one pricing rule means mocking the mail sender.
 
-## 3. `ReportService` only needs to read orders
+## 3. ISP: `ReportService` takes only the order-reading interface
 
 ```java
 interface OrderReader { Optional<Order> find(OrderId id); }

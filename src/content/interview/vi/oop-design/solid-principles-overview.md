@@ -41,7 +41,7 @@ flowchart TD
 2. Spring DI giúp nhiều nhất cho DIP và OCP.
 3. Là heuristic, chỉ áp khi có áp lực thay đổi.
 
-## 1. Sửa phần gửi mail, test tính giá không compile nữa
+## 1. Dấu hiệu vi phạm từng nguyên tắc SOLID
 
 `OrderService` dài 2.000 dòng. Bạn thêm một tham số constructor cho phần gửi mail, thế là mọi test tính giá hỏng theo dù công thức không đổi. Đó là vi phạm chữ S. Dấu hiệu của cả năm chữ:
 
@@ -53,15 +53,15 @@ flowchart TD
 | ISP | implement 15 method, 10 cái để trống | chia interface theo vai trò |
 | DIP | service tự `new MySqlOrderDao()` | phụ thuộc interface, inject qua constructor |
 
-## 2. Phần Spring làm sẵn cho bạn
+## 2. Spring hỗ trợ sẵn DIP và OCP
 
 Service khai một interface trong constructor và Spring đưa implementation vào, thế là có DIP. Inject `List<PaymentHandler>` thì thêm cách thanh toán chỉ là thêm một bean. SRP, LSP và ISP thì bạn phải tự giữ.
 
-## 3. Đọc một luồng phải mở 12 file
+## 3. Áp dụng SOLID máy móc sinh ra interface thừa
 
-Chuyện này xảy ra khi áp SOLID máy móc: class nào cũng có interface dù chỉ một implementation, `if` nào cũng thành Strategy.
+Class nào cũng có interface dù chỉ một implementation, `if` nào cũng thành Strategy, thì đọc một luồng phải mở 12 file.
 
-Cứ viết thẳng trước. Khi cùng một kiểu thay đổi lặp tới lần thứ ba (rule of three) thì tách.
+Viết thẳng trước. Khi một kiểu thay đổi lặp tới lần thứ ba (rule of three) thì tách.
 
 ## Câu hỏi nối tiếp
 

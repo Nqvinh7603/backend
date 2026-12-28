@@ -26,7 +26,7 @@ quiz:
 
 Cả hai đủ dùng. TestNG có sẵn group, `@DataProvider` và chạy song song trong `testng.xml`. JUnit hợp dự án Spring vốn đã dùng nó.
 
-| | TestNG | JUnit 5 |
+| | TestNG | JUnit 5 và 6 |
 |---|---|---|
 | Chạy trước | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` (≈ `@BeforeClass`) |
 | Nhóm | `groups = "smoke"` | `@Tag("smoke")` |
@@ -67,7 +67,7 @@ private static final ThreadLocal<WebDriver> DRIVER = new ThreadLocal<>();
 
 Unit test đã chạy bằng JUnit thì test giao diện dùng luôn, đỡ phải bảo trì hai framework. Bản hiện tại là JUnit 6, các annotation trong bảng vẫn y nguyên.
 
-TestNG đáng chọn khi bộ test UI đứng riêng một repo và cần retry có sẵn (`IRetryAnalyzer`); JUnit phải nhờ extension hoặc Maven Surefire. Dè chừng `dependsOnMethods` của TestNG: ca trước đỏ là ca sau bị bỏ qua, và khó chạy lẻ từng ca.
+Chọn TestNG khi bộ test UI đứng riêng một repo và cần retry có sẵn (`IRetryAnalyzer`); JUnit phải nhờ extension hoặc Maven Surefire. Dè chừng `dependsOnMethods` của TestNG: ca trước đỏ là ca sau bị bỏ qua, và khó chạy lẻ từng ca.
 
 ## Câu hỏi nối tiếp
 

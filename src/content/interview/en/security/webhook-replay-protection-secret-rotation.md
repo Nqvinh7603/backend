@@ -41,9 +41,9 @@ flowchart TD
 2. Verify the signature before recording the nonce.
 3. One secret per partner.
 
-## 1. Signed at 10:00, sent again at 11:00
+## 1. Sign a timestamp and nonce to block replayed webhooks
 
-The attacker changes no bytes, so the HMAC still matches. To stop this, the sender signs `timestamp + "." + nonce + "." + rawBody` and the receiver checks in order:
+A webhook signed at 10:00 is sent again by an attacker at 11:00. No byte has changed, so the HMAC still matches. To stop this, the sender signs `timestamp + "." + nonce + "." + rawBody` and the receiver checks in order:
 
 1. Timestamp off by more than 5 minutes: reject. The 11:00 copy ends here.
 2. Wrong HMAC: reject.
@@ -51,11 +51,11 @@ The attacker changes no bytes, so the HMAC still matches. To stop this, the send
 
 Keep the nonce for 10 minutes, since the timestamp may be off by 5 in either direction. The nonce must be part of what is signed, or the attacker simply swaps in a new one.
 
-## 2. The partner resends because no 200 came back
+## 2. A UNIQUE `event_id` prevents duplicates when the partner retries
 
-The network is slow, and the partner signs again with a new timestamp and nonce, so the request passes all three checks. Store a UNIQUE `event_id` in `processed_events`, in the same transaction as the work. If the ID is already there, return 200 and don't redo it.
+The network is slow, no 200 comes back, and the partner signs again with a new timestamp and nonce, so the request passes all three checks. Store a UNIQUE `event_id` in `processed_events`, in the same transaction as the work. If the ID is already there, return 200 and don't redo it.
 
-## 3. Moving from `k1` to `k2` while webhooks keep coming
+## 3. Rotating the webhook signing key from `k1` to `k2`
 
 The receiver loads both keys first and picks one by the `kid` header; only then does the sender start signing with `k2`. Do it the other way round and every webhook signed with `k2` is rejected. When the logs show no more `kid=k1`, remove the old key. If `k1` has leaked, remove it at once and accept losing a few requests.
 

@@ -60,7 +60,7 @@ services:
       db: { condition: service_healthy }
       redis: { condition: service_started }
   db:
-    image: postgres:18
+    image: postgres:19
     environment: { POSTGRES_DB: shop, POSTGRES_PASSWORD: dev }
     volumes: ["pgdata:/var/lib/postgresql"]
     healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"], interval: 5s, retries: 10 }

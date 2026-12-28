@@ -39,7 +39,7 @@ flowchart TD
 2. `heapdump`, `env`, `loggers` rất nhạy cảm.
 3. Port riêng, có xác thực.
 
-## 1. Bốn endpoint hay dùng nhất
+## 1. Bốn endpoint Actuator hay dùng nhất
 
 Thêm `spring-boot-starter-actuator` rồi gọi `/actuator/health`, bạn nhận được trạng thái `UP`. Kubernetes dùng nó làm probe. Ba endpoint sau phải tự mở:
 

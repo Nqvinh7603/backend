@@ -41,7 +41,7 @@ flowchart TD
 2. DB là nguồn sự thật; Redis chết vẫn chạy.
 3. Hit rate giảm ít là DB gánh nhiều hơn hẳn.
 
-## 1. Người đầu tiên đọc chậm, người sau đọc nhanh
+## 1. Cache miss đọc DB, lần sau đọc từ Redis
 
 Request đầu tiên hỏi user 42, Redis chưa có nên phải xuống DB, rồi kết quả được cất lại 10 phút. Trong 10 phút đó ai hỏi user 42 cũng được trả từ Redis.
 
@@ -53,13 +53,13 @@ if (u != null) redis.setex("user:" + id, 600, u);
 return u;
 ```
 
-## 2. Hit rate rớt từ 99% xuống 95%
+## 2. Hit rate giảm từ 99% xuống 95% làm tải DB gấp năm
 
-Nghe vẫn cao, nhưng thử tính phần rơi xuống DB. Với 10.000 QPS, hit rate 99% thì DB nhận 100 QPS, còn 95% thì DB nhận 500 QPS, gấp năm lần. Công thức là QPS × (1 − hit rate), và đây là con số nên đặt cảnh báo.
+Hit rate 95% nghe vẫn cao, nhưng thử tính phần rơi xuống DB. Với 10.000 QPS, hit rate 99% thì DB nhận 100 QPS, còn 95% thì DB nhận 500 QPS, gấp năm lần. Công thức là QPS × (1 − hit rate), và đây là con số nên đặt cảnh báo.
 
-## 3. Tìm chỗ làm hit rate thấp
+## 3. Ba nguyên nhân làm hit rate thấp
 
-Hay gặp ba nguyên nhân:
+Kiểm lần lượt:
 
 - TTL quá ngắn.
 - Key chứa phần đổi liên tục, như timestamp hay tham số thừa trên URL.

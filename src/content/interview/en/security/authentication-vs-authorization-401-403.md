@@ -41,15 +41,15 @@ flowchart TD
 2. 401: logging in again may work; 403: pointless.
 3. Someone else's resource may return 404.
 
-## 1. Calling `DELETE /admin/users/5` three times
+## 1. A missing token gets 401, a missing role gets 403
 
-The first call has no token. The API can't tell who is calling, so it returns 401. The second sends an ordinary user's JWT: the signature is right and it hasn't expired, but the role is `USER`, so the API returns 403. The third uses an admin's token and the delete goes through.
+Call `DELETE /admin/users/5` three times. The first call has no token. The API can't tell who is calling, so it returns 401. The second sends an ordinary user's JWT: the signature is right and it hasn't expired, but the role is `USER`, so the API returns 403. The third uses an admin's token and the delete goes through.
 
 Checking a JWT or a password is authentication. Checking a role, or permission on a particular resource, is authorization.
 
 The client uses the code to decide what comes next. On 401 it refreshes the token or logs in again, then retries. On 403 it stops, because a new token still carries role `USER`.
 
-## 2. The two places Spring Security returns errors
+## 2. `AuthenticationEntryPoint` and `AccessDeniedHandler` in Spring Security
 
 ```java
 http.authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN")
@@ -60,9 +60,9 @@ An unauthenticated request goes to `AuthenticationEntryPoint`; an authenticated 
 
 With only the lines above, a request without a token gets 403, because Spring Security's default entry point returns 403. Turn on `oauth2ResourceServer` with JWT and it becomes 401.
 
-## 3. Order 123 belongs to someone else
+## 3. Return 404 instead of 403 to hide that an order exists
 
-You call `GET /orders/123` and get 403, so now you know order 123 exists. Trying other numbers would tell you roughly how many orders there are. Returning 404, exactly as for an order that doesn't exist, gives nothing away.
+Order 123 belongs to someone else. You call `GET /orders/123` and get 403, so now you know order 123 exists. Trying other numbers would tell you roughly how many orders there are. Returning 404, exactly as for an order that doesn't exist, gives nothing away.
 
 ## Follow-up questions
 

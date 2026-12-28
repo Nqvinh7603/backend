@@ -37,7 +37,7 @@ Black box test theo đặc tả, không nhìn code. White box dựa vào cấu t
 2. White box tìm nhánh code chưa chạy.
 3. Grey box giúp kiểm kết quả tận gốc.
 
-## 1. Ví dụ so sánh ba kiểu test
+## 1. Một lỗi phí chuyển tiền qua black, white và grey box
 
 Đặc tả ghi: chuyển từ 50 triệu trở lên thì phí 10.000 đồng. Code viết thế này:
 
@@ -52,16 +52,16 @@ Người test black box chỉ cầm đặc tả. Họ chuyển đúng 50 triệu
 
 Developer test white box nhìn vào `if`, thấy hai nhánh và viết hai test: 60 triệu và 1 triệu. Cả hai xanh, độ phủ nhánh 100%, mà lỗi thiếu dấu `=` vẫn còn.
 
-Người test grey box chuyển tiền trên màn hình rồi mở bảng giao dịch bằng SQL. Họ thấy cả thứ màn hình không hiện, như một giao dịch bị ghi hai dòng.
+Người test grey box chuyển tiền trên màn hình rồi mở bảng giao dịch bằng SQL. Họ thấy cả thứ màn hình không hiện, như giao dịch ghi trùng.
 
-## 2. Kỹ thuật của từng kiểu
+## 2. Kỹ thuật của black box, white box và grey box
 
 Black box có phân vùng tương đương, giá trị biên và bảng quyết định; chính giá trị biên đã bắt được lỗi ở trên. White box đo bằng độ phủ câu lệnh và nhánh, thường qua unit test. Grey box cần biết SQL, đọc log và gọi API.
 
-Đi làm thì dùng cả ba: developer lo white box, tester bắt đầu từ black box, thêm grey box ở chỗ liên quan tới tiền.
+Đi làm thì dùng cả ba: developer lo white box, tester lo black box, thêm grey box ở phần tiền.
 
 ## Câu hỏi nối tiếp
 
-- **Tester manual có cần biết code không?** Không bắt buộc. Đọc được log, viết được `SELECT` thì báo bug chính xác hơn.
+- **Tester manual có cần biết code không?** Không bắt buộc. Đọc log, viết được `SELECT` thì báo bug chính xác hơn.
 - **Độ phủ 100% là hết bug chưa?** Chưa, như ví dụ trên. Độ phủ chỉ nói code đã chạy.
 - **Bẫy:** Coi black box là bấm thử tuỳ hứng thì dễ bỏ sót đúng con số 50 triệu.

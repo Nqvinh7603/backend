@@ -49,11 +49,11 @@ Nói "máy chủ" thay cho EC2, "kho file" thay cho S3, và gửi biểu đồ t
 
 ## 2. Chứng minh cỡ máy bằng CloudWatch và k6
 
-CloudWatch cho biết CPU thực tế, tức máy cũ thừa hay thiếu. Load test bằng k6 cho biết mỗi cỡ máy chịu được bao nhiêu người.
+CloudWatch cho biết CPU thực tế, tức máy cũ thừa hay thiếu. Load test k6 cho biết mỗi cỡ máy chịu bao nhiêu người.
 
 Có số rồi thì đưa vài phương án kèm giá mỗi tháng và rủi ro, để khách chọn.
 
-## 3. Câu trả lời mẫu
+## 3. Câu trả lời mẫu về hoá đơn AWS
 
 Thay bằng việc thật của bạn:
 

@@ -40,19 +40,19 @@ flowchart TD
 2. Lưu SHA-256 của token, không lưu nguyên.
 3. Chống race bằng UPDATE có điều kiện.
 
-## 1. R1 bị gửi lại sau khi đã đổi lấy R2
+## 1. Refresh token đã dùng bị gửi lại thì thu hồi cả family
 
 Access token hết hạn sau 15 phút, app gửi refresh token R1 lên `/auth/refresh`. Server đánh dấu R1 đã dùng, trả access token mới kèm R2. R1 và R2 thuộc cùng một family, tức chuỗi token sinh ra từ một lần đăng nhập.
 
-Hôm sau server lại nhận R1. App đã có R2, vậy nhiều khả năng có hai bên cùng giữ token. Server không biết bên nào là user thật nên thu hồi cả family và bắt đăng nhập lại.
+Hôm sau server lại nhận R1. App đã có R2, vậy nhiều khả năng hai bên cùng giữ token. Không biết bên nào là user thật, server thu hồi cả family và bắt đăng nhập lại.
 
 ## 2. Băm refresh token bằng SHA-256 là đủ
 
-Refresh token là chuỗi ngẫu nhiên dài, ví dụ 32 byte, nên không ai dò được từ hash. DB lộ thì hash cũng không gửi lên server được. BCrypt chậm là để bảo vệ mật khẩu do người đặt, và salt ngẫu nhiên của nó làm bạn không tra token bằng `WHERE` được.
+Refresh token là chuỗi ngẫu nhiên dài, ví dụ 32 byte, nên không dò được từ hash. DB lộ thì hash cũng không gửi lên server được. BCrypt chậm là để bảo vệ mật khẩu do người đặt, và salt ngẫu nhiên của nó làm bạn không tra token bằng `WHERE` được.
 
-## 3. Hai request cùng gửi R1 một lúc
+## 3. Chặn hai request đổi cùng token
 
-Nếu code đọc `used_at` rồi mới ghi, cả hai request đều thấy R1 chưa dùng và đều được cấp token mới. Gộp bước kiểm và ghi vào một câu UPDATE:
+Hai request gửi R1 cùng lúc. Nếu code đọc `used_at` rồi mới ghi, cả hai đều thấy R1 chưa dùng và đều được cấp token mới. Gộp bước kiểm và ghi vào một câu UPDATE:
 
 ```sql
 UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL;

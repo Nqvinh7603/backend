@@ -52,7 +52,7 @@ A logo in the wrong color breaks no feature, so severity is low. But the client 
 
 Now take a report screen someone opens once a year, which crashes on click: high severity, possibly low priority. A failing payment is high on both. A typo on the help page is low on both.
 
-## 3. Deferred, Duplicate and Cannot reproduce
+## 3. The Deferred, Duplicate and Cannot reproduce bug states
 
 A bug pushed to a later release becomes Deferred, with the reason written down. One that already exists is a Duplicate and links to the original. If the developer can't make it happen it's Cannot reproduce, and the tester needs to add steps, data and logs.
 

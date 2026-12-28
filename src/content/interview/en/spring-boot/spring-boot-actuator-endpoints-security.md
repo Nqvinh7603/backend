@@ -39,7 +39,7 @@ flowchart TD
 2. `heapdump`, `env`, `loggers` are very sensitive.
 3. Separate port, with authentication.
 
-## 1. The four endpoints used most
+## 1. The four most used Actuator endpoints
 
 Add `spring-boot-starter-actuator`, call `/actuator/health`, and you get the status `UP`. Kubernetes uses it as a probe. The next three you have to expose yourself:
 

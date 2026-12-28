@@ -40,13 +40,13 @@ flowchart TD
 2. Bucket dài quá 8 node thì thành cây.
 3. Vượt 0,75 × capacity thì table gấp đôi.
 
-## 1. Đường đi của `put("cat", 1)`
+## 1. Đường đi của `put("cat", 1)` trong `HashMap`
 
 `HashMap` gọi `hashCode()` của `"cat"`, trộn 16 bit cao xuống bit thấp rồi lấy `hash & 15`, vì table đang có 16 ô. Ra 7 thì vào ô số 7. Ô trống thì đặt node vào là xong.
 
 Tới lượt `"fish"`, tính ra cũng 7. Lúc này `HashMap` đi dọc list trong ô, gặp key nào `equals` thì thay value, hết list mà chưa gặp thì nối thêm vào cuối.
 
-## 2. Entry thứ 13 làm table gấp đôi
+## 2. Entry thứ 13 làm table của `HashMap` gấp đôi
 
 Table 16 ô không đợi đầy. Ngưỡng của nó là 16 × 0,75 = 12, nên thêm entry thứ 13 là lên 32 ô và chia lại toàn bộ node, tốn O(n). Biết trước số lượng thì khai luôn từ đầu:
 

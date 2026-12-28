@@ -41,15 +41,15 @@ flowchart TD
 2. Builder cho object immutable đã validate.
 3. Không tự pool object nhẹ.
 
-## 1. `new Timeout(30)` là giây hay mili giây?
+## 1. Static factory có tên nên đọc ra được đơn vị
 
-Đọc lời gọi thì không biết, mà Java cũng không cho viết hai constructor cùng nhận một `long`. `Duration.ofSeconds(30)` và `Duration.ofMillis(30)` thì đọc là hiểu.
+`new Timeout(30)` là giây hay mili giây? Lời gọi không nói, mà Java cũng không cho viết hai constructor cùng nhận một `long`. `Duration.ofSeconds(30)` và `Duration.ofMillis(30)` thì đọc là hiểu.
 
-Static factory còn trả lại được object có sẵn: `Integer.valueOf` dùng cache cho -128..127. Nó cũng chọn được class con: `EnumSet.of` dùng một class cho enum tối đa 64 hằng và class khác cho enum lớn hơn.
+Static factory còn trả lại được object có sẵn: `Integer.valueOf` dùng cache cho -128..127. Nó cũng chọn được class con: `EnumSet.of` dùng class khác khi enum quá 64 hằng.
 
-## 2. Bốn tham số tuỳ chọn, 16 tổ hợp
+## 2. Builder khi object có nhiều tham số tuỳ chọn
 
-Phủ hết 16 tổ hợp bằng constructor nạp chồng là không thực tế, và lời gọi kiểu `new X(a, null, 0, true)` rất dễ đảo nhầm chỗ. Constructor rỗng kèm setter thì dễ đọc hơn, nhưng object bị dở dang giữa các setter và không immutable được. Builder tránh được cả hai:
+Bốn tham số tuỳ chọn cho 16 tổ hợp, không ai viết đủ constructor cho chừng đó, và lời gọi kiểu `new X(a, null, 0, true)` rất dễ đảo nhầm chỗ. Constructor rỗng kèm setter dễ đọc hơn, nhưng object dở dang giữa các setter và không immutable được. Builder tránh được cả hai:
 
 ```java
 HttpRequest req = HttpRequest.newBuilder(uri)
@@ -59,11 +59,11 @@ HttpRequest req = HttpRequest.newBuilder(uri)
         .build();   // từ đây object bất biến
 ```
 
-Khi tự viết Builder, kiểm tra trong `build()`, vì lúc đó mới có đủ field để so với nhau. Cái giá là thêm một class phải bảo trì.
+Khi tự viết Builder, kiểm tra trong `build()`, vì lúc đó mới có đủ field để so với nhau. Cái giá là thêm một class bảo trì.
 
-## 3. Pool object nhẹ chỉ thêm việc
+## 3. Object nhỏ không cần pool, connection thì cần
 
-JVM cấp phát object nhỏ rất rẻ. Tự pool thì phải lo trả lại, lo dọn state cũ, quên một chỗ là rò. Chỉ nên pool thứ đắt thật như connection DB hay thread. Object immutable thì cứ dùng chung, ví dụ một `Pattern` để `static final`.
+JVM cấp phát object nhỏ rất rẻ. Tự pool thì phải trả lại và dọn state cũ, quên là rò. Chỉ nên pool thứ đắt thật như connection DB hay thread. Object immutable thì cứ dùng chung, ví dụ một `Pattern` để `static final`.
 
 ## Câu hỏi nối tiếp
 

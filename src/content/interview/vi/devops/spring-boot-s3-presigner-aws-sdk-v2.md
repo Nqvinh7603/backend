@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`S3Presigner` ký URL ngay trong app bằng credentials của IAM role. Credentials đó là loại tạm, nên chúng hết hạn thì URL chết theo.
+`S3Presigner` ký URL ngay trong app bằng credentials của IAM role. Credentials đó là loại tạm, nên chúng hết hạn thì URL cũng mất hiệu lực.
 
 ```mermaid
 flowchart LR

@@ -46,7 +46,7 @@ flowchart TD
 Không gắn volume có tên thì bảng và dữ liệu đi theo container Postgres. Xoá nó, chạy container mới là gặp một database trống. Dòng đầu dưới đây đưa dữ liệu ra named volume `pgdata`, container sau gắn lại là thấy đủ.
 
 ```bash
-docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
+docker run -d -v pgdata:/var/lib/postgresql postgres:19                         # named volume
 # postgres 17 trở xuống mount /var/lib/postgresql/data; từ 18 là /var/lib/postgresql (mount sai chỗ là mất dữ liệu)
 docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```

@@ -12,7 +12,7 @@ quiz:
   question: "Log của bộ test cho thấy Spring context được dựng lại hơn 40 lần. Nguyên nhân hay gặp nhất là gì?"
   options:
     - "Các class khác nhau ở `@MockitoBean`, property, profile"
-    - "JUnit 5 mặc định dựng lại context cho mỗi method test"
+    - "JUnit mặc định dựng lại context cho mỗi method test"
     - "Spring chỉ cache context khi test chạy song song"
     - "Testcontainers bắt mỗi class có context riêng"
   answer: 0

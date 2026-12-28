@@ -40,13 +40,13 @@ flowchart TD
 2. Spring AOP and Hibernate lazy loading are proxies.
 3. Java I/O is decorators.
 
-## 1. The controller holds a proxy and doesn't know it
+## 1. Spring injects a proxy in place of the real bean
 
 Log `orderService.getClass()` and you may see `OrderService$$SpringCGLIB$$0`. Spring generated that class at runtime and injected it in place of the real bean. Calls reach it first: for `@Transactional` it opens a transaction, calls the real method, then commits or rolls back; for `@PreAuthorize` it stops the call when permission is missing.
 
 Hibernate does the same for `LAZY` relations. You get a proxy, and the `SELECT` runs only when you call a getter such as `getName()`.
 
-## 2. Stacking retry on top of logging by hand
+## 2. Decorator: wrapping retry around logging yourself
 
 ```java
 var in = new BufferedReader(new InputStreamReader(new FileInputStream(f), UTF_8));
@@ -57,7 +57,7 @@ On the second line, whoever writes the code decides which layer goes outside. `R
 
 With inheritance, three features you can switch on and off need 7 subclasses to cover the combinations. Decorators need 3 classes, stacked at runtime.
 
-## 3. Picking one for your own code
+## 3. When to use a proxy and when to write a decorator
 
 To apply one rule to many beans without touching the callers, as with transactions or permissions, let Spring create the proxy. To add features to one particular object and keep the order visible in the code, write a decorator. The price of a proxy is that it's hard to see: nothing in the calling code tells you something sits in between.
 

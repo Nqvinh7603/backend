@@ -38,7 +38,7 @@ quiz:
 2. Passwords are stored as hashes, never in plain text.
 3. You write two beans; Spring does the rest.
 
-## 1. From the Log in button to `SecurityContextHolder`
+## 1. Four steps of a password login in Spring Security
 
 Lan types an email and a password and presses Log in. The server goes through four steps:
 
@@ -49,7 +49,7 @@ Lan types an email and a password and presses Log in. The server goes through fo
 
 Wrong password or unknown email, Spring reports `BadCredentialsException` by default, so someone probing can't tell which emails exist.
 
-## 2. The two beans you write
+## 2. Declaring the `UserDetailsService` and `PasswordEncoder` beans
 
 ```java
 @Bean

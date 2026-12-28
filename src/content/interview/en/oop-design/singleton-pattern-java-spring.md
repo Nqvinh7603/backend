@@ -43,13 +43,13 @@ flowchart TD
 2. Double-checked locking needs `volatile`.
 3. Spring does not make your bean thread-safe.
 
-## 1. Two orders both get id 1
+## 1. Two threads calling `getInstance()` create two singletons
 
-The app has just started and two threads call `getInstance()` together. Both see `instance == null`, so each creates its own `IdGenerator`, and both counters start at 1.
+The app has just started and two threads call `getInstance()` together. Both see `instance == null`, so each creates its own `IdGenerator`, and both counters start at 1. Two orders end up with id 1.
 
 A `private` constructor only stops outside code from calling `new`. The line `if (instance == null) instance = new IdGenerator()` sits inside the class, so it has to deal with threads itself.
 
-## 2. Three versions that survive many threads
+## 2. Three thread-safe ways to write a singleton
 
 ```java
 public enum IdGenerator { INSTANCE; public long next() { ... } }   // 1. enum
@@ -60,7 +60,7 @@ private static volatile Registry instance;   // 3. DCL: without volatile another
 
 Start with the enum. It can't extend another class, so when you need that, use the holder: the JVM creates `Config` on the first call and does the locking. Double-checked locking is longer and buys you nothing extra; you mostly need it to read old code.
 
-## 3. A `private` constructor can still be called from outside
+## 3. Reflection and serialization can create a second singleton
 
 Reflection gets past `private` with `setAccessible(true)`. Serializing and deserializing also gives you a second object, unless the class has a `readResolve()` that returns the existing one. For enums the JVM blocks both routes.
 
@@ -68,7 +68,7 @@ Several classloaders are hard to stop, since each one loads its own class and ho
 
 ## 4. Two bean definitions of one class give two objects
 
-Spring keeps one object per bean definition in each `ApplicationContext`. Beans are injected through constructors, so tests can pass in mocks easily. Every thread shares that bean, so don't keep changing state in its fields; see [Bean scopes and whether singletons are thread-safe](https://steelreed.com/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
+Spring keeps one object per bean definition in each `ApplicationContext`. Every thread shares that bean, so don't keep changing state in its fields; see [Bean scopes and whether singletons are thread-safe](https://steelreed.com/en/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 
 ## Follow-up questions
 

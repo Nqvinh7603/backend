@@ -8,7 +8,7 @@ tags: [restclient, webclient, resttemplate]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-mvc-vs-webflux-when-to-use, spring-boot-embedded-tomcat-thread-per-request]
 quiz:
-  question: "A new app uses Spring Boot 3.2, Spring MVC and JPA. It must call another service's REST API synchronously. Which client fits?"
+  question: "A new app uses Spring Boot 4, Spring MVC and JPA. It must call another service's REST API synchronously. Which client fits?"
   options:
     - "`RestTemplate`, because it is the only synchronous client"
     - "`WebClient` with `.block()`, because it is always faster"

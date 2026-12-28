@@ -38,7 +38,7 @@ quiz:
 2. The expression can read arguments: `#id`.
 3. Denied: `AccessDeniedException`, a 403.
 
-## 1. `nam` calls `find("lan")`
+## 1. `@PreAuthorize` compares an argument with the logged-in user
 
 ```java
 @Configuration
@@ -55,11 +55,11 @@ class AccountService {
 }
 ```
 
-`nam` is logged in, so the URL rule lets the request through. At `find`, Spring compares `#username`, which is `lan`, with the logged-in name, `nam`. They differ, so it throws `AccessDeniedException` and the method body never runs.
+`nam` calls `find("lan")`. `nam` is logged in, so the URL rule lets the request through. At `find`, Spring compares `#username`, which is `lan`, with the logged-in name, `nam`. They differ, so it throws `AccessDeniedException` and the method body never runs.
 
 Remove `@EnableMethodSecurity` and the code still compiles and the app still starts, but the other two annotations check nothing.
 
-## 2. When you must load it to know who owns it
+## 2. `@PostAuthorize` checks the owner after loading the record
 
 For `read(id)` the owner is inside the record, so the check has to wait for the result:
 
@@ -70,7 +70,7 @@ public Account read(Long id) { }
 
 By the time access is denied, the method has finished. Keep `@PostAuthorize` on reads, since an email already sent can't be taken back.
 
-## 3. Keep both layers
+## 3. Use both URL rules and `@PreAuthorize`
 
 URL rules do the coarse blocking in the filter, such as `/admin/**` needing the ADMIN role. `@PreAuthorize` sits on services for business rules, and it still applies when a job or a consumer calls in. Nobody is logged in there, so the job has to set an `Authentication` first; without one Spring throws an exception.
 

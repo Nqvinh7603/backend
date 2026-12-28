@@ -38,7 +38,7 @@ quiz:
 2. Password lưu dạng hash, không lưu dạng rõ.
 3. Bạn viết hai bean, Spring lo phần còn lại.
 
-## 1. Từ nút Đăng nhập tới `SecurityContextHolder`
+## 1. Bốn bước Spring Security kiểm đăng nhập bằng mật khẩu
 
 Lan gõ email, password rồi bấm Đăng nhập. Phía server chạy bốn bước:
 
@@ -49,7 +49,7 @@ Lan gõ email, password rồi bấm Đăng nhập. Phía server chạy bốn bư
 
 Sai password hay email không tồn tại, Spring mặc định đều báo `BadCredentialsException`, để người dò không biết email nào có thật.
 
-## 2. Hai bean bạn phải viết
+## 2. Khai báo bean `UserDetailsService` và `PasswordEncoder`
 
 ```java
 @Bean

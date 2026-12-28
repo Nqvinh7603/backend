@@ -41,7 +41,7 @@ flowchart TD
 2. Người gọi không cần `instanceof`.
 3. Phải chặn vòng lặp và cây quá sâu.
 
-## 1. Áp hai luật giảm giá cho đơn 100.000 đồng
+## 1. Gộp hai luật giảm giá bằng Composite
 
 Đơn 100.000 đồng đi qua một `RuleGroup` gồm giảm 10% rồi giảm 20%. Luật đầu trả 90.000, luật sau nhận 90.000 và trả 72.000. Code tính tiền chỉ gọi `apply` một lần, không cần biết đó là một luật hay cả nhóm.
 

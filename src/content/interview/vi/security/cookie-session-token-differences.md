@@ -41,15 +41,15 @@ flowchart TD
 2. Session thu hồi tức thì, JWT thì khó.
 3. Dùng cookie thì phải chống CSRF.
 
-## 1. Response sau khi bấm Đăng nhập
+## 1. Cookie chở session ID, dữ liệu session nằm ở server
 
-Mật khẩu đúng, server tạo một session trong Redis hoặc DB, ghi vào đó user nào đang đăng nhập, rồi trả về header này:
+Người dùng đăng nhập đúng mật khẩu, server tạo session trong Redis hoặc DB, ghi vào đó là user nào, rồi trả về header này:
 
 ```http
 Set-Cookie: SESSION=abc; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
-Từ đó trình duyệt tự gửi `SESSION=abc` ở mỗi request tới site. Server lấy `abc` đi tra để biết là ai. Cookie chỉ chở mã `abc`, còn dữ liệu đăng nhập nằm hết ở server.
+Từ đó trình duyệt tự gửi `SESSION=abc` ở mỗi request tới site. Server lấy `abc` đi tra để biết là ai. Cookie chỉ chở mã `abc`.
 
 Ba cờ nên có đủ:
 
@@ -57,7 +57,7 @@ Ba cờ nên có đủ:
 - `Secure`: chỉ gửi qua HTTPS.
 - `SameSite=Lax`: hạn chế gửi kèm request từ site khác.
 
-## 2. Khoá tài khoản mà JWT vẫn vào được
+## 2. JWT vẫn dùng được tới `exp` dù tài khoản đã bị khoá
 
 Nếu server phát JWT thì không có gì để tra. Token ghi sẵn user id và hạn `exp`, server chỉ kiểm chữ ký, đúng và còn hạn là cho qua. Client gửi nó qua header `Authorization` hoặc cũng để trong cookie.
 

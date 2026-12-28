@@ -42,7 +42,7 @@ flowchart TD
 2. Fencing token: an increasing number; old tokens are rejected.
 3. Data in the DB uses the DB's own locks.
 
-## 1. Client A wakes from a GC pause and overwrites B
+## 1. After a GC pause, a client that lost the lock still overwrites data
 
 A takes the lock with token 33, then its JVM stops for a GC longer than the TTL. The lock expires, B takes it with token 34 and writes the stock. A resumes without knowing it lost the lock and sends its own write.
 

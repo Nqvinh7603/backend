@@ -57,7 +57,7 @@ Khách biết phải nói gì với sếp và khi nào có tin mới. Phần k�
 
 Một trang là đủ: dòng thời gian từ lúc phát hiện tới lúc khôi phục, nguyên nhân bằng lời thường, việc phòng ngừa kèm người làm và hạn.
 
-## 4. Câu trả lời mẫu
+## 4. Câu trả lời mẫu về sự cố
 
 Kể sự cố bạn thật sự có mặt:
 
@@ -65,6 +65,6 @@ Kể sự cố bạn thật sự có mặt:
 
 ## Câu hỏi nối tiếp
 
-- **Lỗi do phía bạn thì sao?** Nhận thẳng, kèm việc sẽ làm. Để khách tự phát hiện thì khó nói hơn nhiều.
+- **Lỗi do phía bạn thì sao?** Nhận thẳng, kèm việc sẽ làm. Khách tự phát hiện thì khó nói hơn.
 - **Khách gọi liên tục?** Chuyển hết về một đầu mối, để người sửa lỗi không bị ngắt.
 - **Bẫy:** Hứa giờ khôi phục khi chưa biết nguyên nhân. Trễ giờ đó thì khách không tin các tin sau nữa.

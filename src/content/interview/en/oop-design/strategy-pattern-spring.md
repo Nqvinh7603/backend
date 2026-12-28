@@ -40,7 +40,7 @@ flowchart TD
 2. Strategies are chosen in one place only.
 3. Strategies are singletons, so stateless.
 
-## 1. Shipping costs 16,000 or 17,400 VND, depending on the carrier
+## 1. Move each carrier's shipping formula into its own class
 
 A 3 kg parcel costs 16,000 VND with GHN and 17,400 VND with Viettel Post (VTP). The code works it out like this:
 
@@ -51,7 +51,7 @@ else if (carrier == VTP)  fee = weight * 1800 + 12_000;   // adding J&T edits th
 
 Sign with J&T and you add a branch, then retest GHN and VTP because they share the method. Make each carrier its own `@Component` class implementing `ShippingFee`, and J&T is one new file that leaves the old formulas alone.
 
-## 2. A registry collects the beans by carrier
+## 2. A registry collects the Strategy beans by carrier
 
 Spring can inject a list of every bean of one type, so the registry only has to put them in a `Map`:
 
@@ -66,7 +66,7 @@ ShippingFee get(Carrier c) {
 
 Something still has to choose the carrier, but now that happens in one place. Code that needs a fee calls `registry.get(carrier)` instead of writing another `switch`.
 
-## 3. A `currentOrder` field prices the wrong order
+## 3. A `currentOrder` field in a Strategy bean causes a race condition
 
 A strategy bean is a singleton shared by every request. Request A sets `currentOrder`, request B overwrites it, and A calculates the fee for B's order. Pass the order as a parameter and the bug is gone. Fields that never change after creation, such as config, are fine.
 

@@ -40,7 +40,7 @@ flowchart TD
 2. Chỉ một chỗ chọn strategy.
 3. Strategy là singleton nên phải stateless.
 
-## 1. Phí ship 16.000 hay 17.400 đồng tuỳ hãng
+## 1. Tách công thức phí ship mỗi hãng thành một class
 
 Gói 3 kg gửi GHN hết 16.000 đồng, gửi Viettel Post (VTP) hết 17.400 đồng. Code đang tính thế này:
 
@@ -51,7 +51,7 @@ else if (carrier == VTP)  fee = weight * 1800 + 12_000;   // thêm J&T: lại s�
 
 Ký hợp đồng với J&T thì thêm một nhánh, rồi test lại cả GHN và VTP vì chúng nằm chung method. Tách mỗi hãng thành một class `@Component` cùng implement `ShippingFee` thì J&T là một file mới, công thức cũ không bị đụng tới.
 
-## 2. Registry gom các bean theo hãng
+## 2. Registry gom các bean Strategy theo hãng
 
 Spring inject được cả danh sách bean cùng kiểu, nên registry chỉ việc xếp chúng vào `Map`:
 
@@ -66,7 +66,7 @@ ShippingFee get(Carrier c) {
 
 Việc chọn hãng vẫn còn, nhưng giờ nằm ở một chỗ. Nơi nào cần phí thì gọi `registry.get(carrier)`, đừng `switch` lại.
 
-## 3. Field `currentOrder` làm tính nhầm đơn
+## 3. Bean Strategy giữ field `currentOrder` gây race condition
 
 Bean strategy là singleton, mọi request dùng chung. Request A gán `currentOrder`, request B gán đè, rồi A tính phí cho đơn của B. Truyền đơn hàng qua tham số thì hết lỗi này. Field không đổi sau khi tạo, như config, thì vẫn dùng được.
 

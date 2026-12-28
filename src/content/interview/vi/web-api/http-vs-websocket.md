@@ -42,13 +42,13 @@ sequenceDiagram
 2. WebSocket: hai chiều trên cùng TCP.
 3. Chỉ server đẩy xuống thì dùng SSE.
 
-## 1. Tin nhắn mới mà client chưa hỏi
+## 1. WebSocket cho server gửi tin mà client không cần hỏi
 
 Trong khung chat hỗ trợ, nhân viên vừa trả lời nhưng trình duyệt của khách chưa gửi request nào. Với HTTP, server không có gì để trả lời vào, tin phải đợi tới lần khách hỏi tiếp theo. Với WebSocket, kết nối đang mở sẵn nên server gửi tin xuống ngay.
 
 Đổi lại, tin đi qua WebSocket không cache được và không có status code. Danh sách sản phẩm hay form đặt hàng cứ để HTTP. Chọn WebSocket khi cả hai bên cùng gửi thường xuyên, như chat hay game.
 
-## 2. Handshake: `Upgrade` rồi `101`
+## 2. Handshake WebSocket: `Upgrade` rồi `101`
 
 ```http
 GET /chat HTTP/1.1
@@ -61,9 +61,9 @@ Ba dòng đầu là request, dòng cuối là response, đã lược các header
 
 ## 3. Giữ hàng nghìn kết nối WebSocket trên nhiều node
 
-Khách nối vào node 1, nhân viên nối vào node 2, nên node 2 không giữ kết nối của khách để gửi. Các node chuyển tin cho nhau qua pub/sub, thường là Redis.
+Khách nối vào node 1, nhân viên nối vào node 2, nên node 2 không gửi thẳng cho khách được. Các node chuyển tin cho nhau qua pub/sub, thường là Redis.
 
-Load balancer cắt kết nối im lặng quá lâu, vì vậy phải gửi ping định kỳ. Mỗi lần deploy, mọi client của node cũ rớt cùng lúc. Cho client chờ ngẫu nhiên rồi mới nối lại, để node mới không nhận tất cả một lượt.
+Load balancer cắt kết nối im lặng quá lâu, nên phải ping định kỳ. Mỗi lần deploy, mọi client của node cũ rớt cùng lúc. Cho client chờ ngẫu nhiên rồi mới nối lại, để node mới không nhận tất cả cùng lúc.
 
 ## Câu hỏi nối tiếp
 

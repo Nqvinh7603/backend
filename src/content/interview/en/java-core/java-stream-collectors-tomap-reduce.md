@@ -41,7 +41,7 @@ flowchart TD
 2. `reduce` combines into one value, like a total.
 3. `Stream.toList()` returns a list you can't change.
 
-## 1. The log says `Duplicate key` when two users share an email
+## 1. `toMap` throws `Duplicate key` when two users share an email
 
 Code that indexes users by email works on a dev machine, then production throws `IllegalStateException: Duplicate key an@example.com`. Two-argument `toMap` won't choose which user to keep, so you say it with a merge function:
 

@@ -41,15 +41,15 @@ flowchart TD
 2. Sessions revoke instantly, JWTs don't.
 3. Using cookies means defending against CSRF.
 
-## 1. The response after you press Log in
+## 1. The cookie carries the session ID, the server keeps the session
 
-The password is right, so the server creates a session in Redis or a DB, records which user it belongs to, and returns this header:
+The user logs in with the right password, so the server creates a session in Redis or a DB, records which user it belongs to, and returns this header:
 
 ```http
 Set-Cookie: SESSION=abc; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
-From then on the browser sends `SESSION=abc` with every request to the site. The server looks `abc` up to find out who it is. The cookie only carries the code `abc`; the login data all stays on the server.
+From then on the browser sends `SESSION=abc` with every request to the site. The server looks `abc` up to find out who it is. The cookie only carries the code `abc`.
 
 The header should have all three flags:
 
@@ -57,7 +57,7 @@ The header should have all three flags:
 - `Secure`: sent over HTTPS only.
 - `SameSite=Lax`: limits sending it with requests from other sites.
 
-## 2. The account is locked but the JWT still works
+## 2. A JWT keeps working until `exp` after the account is locked
 
 If the server issues a JWT there is nothing to look up. The token already holds the user id and an `exp` time; the server checks the signature and lets the request in if it matches and hasn't expired. The client sends it in the `Authorization` header, or in a cookie as well.
 

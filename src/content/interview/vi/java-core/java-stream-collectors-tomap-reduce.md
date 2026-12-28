@@ -41,7 +41,7 @@ flowchart TD
 2. `reduce` gộp thành một giá trị, như tổng tiền.
 3. `Stream.toList()` trả list không sửa được.
 
-## 1. Log báo `Duplicate key` khi hai user trùng email
+## 1. `toMap` ném `Duplicate key` khi hai user trùng email
 
 Code gom user theo email chạy ổn ở máy dev, lên production thì ném `IllegalStateException: Duplicate key an@example.com`. `toMap` hai tham số không tự chọn giữ ai, nên phải nói rõ bằng hàm gộp:
 

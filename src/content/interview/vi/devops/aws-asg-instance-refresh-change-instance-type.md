@@ -58,7 +58,7 @@ Với 4 máy, max 150% cho phép chạy tạm tới 6 máy, còn min 100% giữ 
 
 ## 2. Health check và graceful shutdown để không rớt request
 
-ASG mặc định chỉ xem EC2 còn sống hay không, nên phải bật health check kiểu ELB để nó biết app đã trả lời được chưa. `InstanceWarmup` đặt dài hơn thời gian JVM khởi động.
+ASG mặc định chỉ xem EC2 còn sống, nên phải bật health check kiểu ELB để biết app đã trả lời được chưa. `InstanceWarmup` đặt dài hơn thời gian JVM khởi động.
 
 Ở đầu tắt máy, deregistration delay của target group (mặc định 300 giây) chờ request đang dở. Spring Boot cũng phải tắt êm: từ bản 3.4 `server.shutdown=graceful` là mặc định, bản cũ hơn thì tự khai.
 
@@ -71,5 +71,5 @@ Muốn tự soát giữa chừng thì đặt `CheckpointPercentages` ở 25%, t�
 ## Câu hỏi nối tiếp
 
 - **Chỉ có một EC2, không ASG?** Phải stop máy mới đổi được type, xem [đổi cỡ một EC2](https://steelreed.com/interview/devops/aws-ec2-resize-instance-safely/).
-- **ASG đang min = max = 1?** Đặt `MinHealthyPercentage` 100 và ghi rõ `MaxHealthyPercentage`: ASG dựng máy mới trước, tạm vượt cả max của nhóm. Bỏ trống max healthy thì máy duy nhất bị tắt trước.
-- **Bẫy:** Sửa launch template xong mà ASG vẫn trỏ version cũ thì refresh chạy hết một vòng và dựng lại đúng type cũ.
+- **ASG đang min = max = 1?** Đặt `MinHealthyPercentage` 100 và ghi rõ `MaxHealthyPercentage`: ASG dựng máy mới trước, nhóm tạm có 2 máy, nên nâng max lên 2 cho chắc. Bỏ trống `MaxHealthyPercentage` thì máy duy nhất bị tắt cùng lúc dựng máy mới.
+- **Bẫy:** Sửa launch template xong mà ASG vẫn trỏ version cũ thì refresh vẫn dựng lại type cũ.

@@ -41,26 +41,26 @@ flowchart TD
 2. Kiểm chữ ký trước rồi mới ghi nonce.
 3. Mỗi đối tác một secret.
 
-## 1. Webhook ký lúc 10:00, gửi lại lúc 11:00
+## 1. Ký kèm timestamp và nonce để chặn webhook gửi lại
 
-Kẻ gửi lại không sửa byte nào nên HMAC vẫn khớp. Muốn chặn, bên gửi ký trên `timestamp + "." + nonce + "." + rawBody`, bên nhận kiểm lần lượt:
+Webhook ký lúc 10:00 bị kẻ khác gửi lại lúc 11:00, nguyên từng byte nên HMAC vẫn khớp. Muốn chặn, bên gửi ký trên `timestamp + "." + nonce + "." + rawBody`, bên nhận kiểm lần lượt:
 
 1. Timestamp lệch quá 5 phút thì từ chối. Bản gửi lúc 11:00 dừng ở đây.
 2. HMAC sai thì từ chối.
 3. Nonce đã có trong Redis thì từ chối, để chặn bản gửi lại trong vòng 5 phút.
 
-Giữ nonce 10 phút, vì timestamp được lệch 5 phút về cả hai phía. Nonce phải nằm trong phần được ký, nếu không kẻ gửi lại chỉ việc thay nonce mới.
+Giữ nonce 10 phút, vì timestamp được lệch 5 phút về cả hai phía. Nonce phải được ký, nếu không kẻ gửi lại chỉ việc thay nonce.
 
-## 2. Đối tác tự gửi lại vì chưa nhận được 200
+## 2. `event_id` UNIQUE chống xử lý trùng khi đối tác retry
 
-Mạng chậm, đối tác ký lại với timestamp và nonce mới nên qua hết ba bước. Lưu `event_id` UNIQUE vào bảng `processed_events`, cùng transaction với phần xử lý. Gặp mã đã có thì trả 200 và không làm lại.
+Đối tác chưa nhận được 200 thì ký lại với timestamp và nonce mới, qua hết ba bước. Lưu `event_id` UNIQUE vào bảng `processed_events`, cùng transaction với phần xử lý. Gặp mã đã có thì trả 200 và không làm lại.
 
-## 3. Đổi `k1` sang `k2` khi webhook vẫn chạy
+## 3. Xoay khoá ký webhook từ `k1` sang `k2`
 
-Bên nhận nạp cả hai khoá trước, chọn theo `kid` trong header, rồi bên gửi mới chuyển sang ký bằng `k2`. Làm ngược thì mọi webhook ký bằng `k2` bị từ chối. Khi log không còn `kid=k1` thì gỡ khoá cũ. Riêng khi `k1` đã lộ thì gỡ ngay, chấp nhận rớt vài request.
+Bên nhận nạp cả hai khoá trước, chọn theo `kid` trong header, rồi bên gửi mới chuyển sang ký bằng `k2`. Làm ngược thì mọi webhook ký bằng `k2` bị từ chối. Khi log không còn `kid=k1` thì gỡ khoá cũ. Riêng khi `k1` đã lộ thì gỡ ngay, chịu rớt vài request.
 
 ## Câu hỏi nối tiếp
 
-- **Ký bằng RSA thì có chống gửi lại không?** Không, mọi loại chữ ký đều chỉ chống sửa.
+- **Ký bằng RSA thì có chống gửi lại không?** Không, mọi chữ ký chỉ chống sửa.
 - **Xoay khoá mã hoá dữ liệu thì sao?** Lưu `keyId` cạnh dữ liệu, mã hoá lại dần ở nền.
-- **Bẫy:** Ghi nonce trước khi kiểm chữ ký thì ai cũng nhét được nonce rác vào Redis, và có thể chiếm trước nonce của request thật.
+- **Bẫy:** Ghi nonce trước khi kiểm chữ ký thì ai cũng nhét được nonce rác vào Redis, chiếm trước nonce của request thật.

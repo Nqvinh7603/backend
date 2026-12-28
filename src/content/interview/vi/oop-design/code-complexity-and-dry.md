@@ -44,13 +44,13 @@ flowchart TD
 
 Ba lệnh `if` viết nối tiếp có cyclomatic là 4: bắt đầu từ 1, mỗi nhánh cộng 1. Lồng vào nhau thì vẫn là 4, dù khó đọc hơn. Cognitive thì phân biệt được: nối tiếp là 3 điểm, lồng nhau là 1 + 2 + 3 = 6.
 
-Vì vậy, dùng cyclomatic để ước lượng số test, cognitive để tìm hàm khó đọc. Sonar mặc định cảnh báo khi hàm vượt 15 điểm cognitive.
+Dùng cyclomatic để ước lượng số test, cognitive để tìm hàm khó đọc. Sonar mặc định cảnh báo khi hàm vượt 15 điểm cognitive.
 
 ## 2. Giảm độ phức tạp ở file hay bị sửa
 
-Hàm 30 điểm mà hai năm không ai sửa thì cứ để đó. Xem lịch sử commit để tìm file vừa điểm cao vừa sửa liên tục. Ở đó, `return` sớm để bớt lồng nhau và gom logic liên quan vào một class ít method công khai.
+Hàm 30 điểm mà hai năm không ai sửa thì để đó. Xem lịch sử commit để tìm file vừa điểm cao vừa sửa liên tục. Ở đó, `return` sớm để bớt lồng nhau và gom logic liên quan vào một class ít method công khai.
 
-## 3. Hai hàm kiểm email giống nhau của hai bộ phận
+## 3. Không gộp hai hàm giống nhau của hai bộ phận khác nhau
 
 ```java
 void validateCustomerEmail(String e) { ... }   // hôm nay giống hệt nhau

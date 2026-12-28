@@ -45,9 +45,9 @@ flowchart TD
 
 Base62 của 100000 là `q0U`, của 100001 là `q0V`. Ai cũng thấy quy luật và quét được mọi link.
 
-Hoán vị biến n thành một số khác trong cùng miền, một đổi một, nên hai số khác nhau luôn ra hai mã khác nhau và không cần kiểm trùng. Không có khoá thì không đoán được mã kế tiếp. Miền 40 bit có khoảng 1,1 nghìn tỷ số, vừa trong 62^7 (khoảng 3,5 nghìn tỷ) mã 7 ký tự.
+Hoán vị biến n thành một số khác trong cùng miền, một đổi một, nên hai số khác nhau luôn ra hai mã khác nhau. Không có khoá thì không đoán được mã kế tiếp. Miền 40 bit có khoảng 1,1 nghìn tỷ số, vừa trong 62^7 (khoảng 3,5 nghìn tỷ) mã 7 ký tự.
 
-## 2. Hai request cùng rút gọn một URL
+## 2. Unique constraint khi hai request cùng rút gọn một URL
 
 ```sql
 INSERT INTO url_by_hash (url_hash, code) VALUES (?, ?)
@@ -57,7 +57,7 @@ SELECT code FROM url_by_hash WHERE url_hash = ?;  -- bên thua đọc lại mã 
 
 `url_hash` có unique constraint nên chỉ một `INSERT` thành công. Bên còn lại bỏ mã của mình và trả mã đã lưu. `SELECT` trước rồi mới `INSERT` thì cả hai có thể cùng thấy chưa có. Trước khi hash, chuẩn hoá URL: host viết thường, sắp thứ tự tham số query.
 
-## 3. Bộ cấp số ngừng 30 phút
+## 3. Xin sẵn 1 triệu số phòng khi bộ cấp số ngừng
 
 Mỗi instance xin sẵn 1 triệu số và tự cấp từ bộ nhớ. Với 100 link mới mỗi giây, khoảng đó dùng được 10.000 giây, hơn 2 giờ. Còn 20% thì xin khoảng mới; 200.000 số đó đủ cho 2.000 giây, khoảng 33 phút. Instance chết thì bỏ luôn số chưa dùng.
 
@@ -65,4 +65,4 @@ Mỗi instance xin sẵn 1 triệu số và tự cấp từ bộ nhớ. Với 10
 
 - **Lộ khoá thì sao?** Mã tính ngược được về số đếm. Cần chắc hơn thì thêm ký tự ngẫu nhiên.
 - **Chống lạm dụng thế nào?** Rate limit và quét link độc, vì link rút gọn hay bị dùng để phishing.
-- **Bẫy:** Hash URL rồi cắt 7 ký tự thì hai URL có thể ra cùng một mã. Không kiểm trùng là người dùng bị đưa tới sai trang.
+- **Bẫy:** Hash URL rồi cắt 7 ký tự thì hai URL có thể ra cùng một mã. Không kiểm trùng là người dùng tới sai trang.

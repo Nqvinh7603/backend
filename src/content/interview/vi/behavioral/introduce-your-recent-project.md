@@ -54,11 +54,11 @@ Câu đầu chưa có tên công nghệ nào.
 
 Hết phần bốn thì dừng thật, để người hỏi chọn chỗ đào sâu. Chỗ nào bạn không giải thích được thì đừng nhắc tới.
 
-## 3. Lỗi hay gặp khi giới thiệu
+## 3. Lỗi hay gặp khi giới thiệu dự án
 
 Kể từ ngày đầu vào dự án thì nói quá hai phút người nghe vẫn chưa biết app làm gì. Dự án công ty mà cứ "bên em làm" thì họ không biết bạn làm phần nào.
 
-Pet project thì nói thẳng là pet project, không ai trừ điểm.
+Pet project thì nói thẳng, không ai trừ điểm.
 
 ## Câu hỏi nối tiếp
 

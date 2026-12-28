@@ -40,13 +40,13 @@ flowchart TD
 2. A bucket longer than 8 nodes becomes a tree.
 3. Past 0.75 × capacity the table doubles.
 
-## 1. Following `put("cat", 1)`
+## 1. Following `put("cat", 1)` through a `HashMap`
 
 `HashMap` calls `hashCode()` on `"cat"`, mixes the high 16 bits into the low ones and takes `hash & 15`, because the table has 16 slots. The result is 7, so the entry goes to bucket 7. If that bucket is empty, the node is placed and that's it.
 
 Then comes `"fish"`, which also works out to 7. Now `HashMap` walks the list in the bucket: a key that `equals` the new one gets its value replaced, and if the walk ends without a match the node is appended.
 
-## 2. The 13th entry doubles the table
+## 2. The 13th entry doubles the `HashMap` table
 
 A 16-slot table doesn't wait until it is full. Its threshold is 16 × 0.75 = 12, so the 13th entry grows it to 32 slots and redistributes every node, which costs O(n). If you know the size, say so up front:
 

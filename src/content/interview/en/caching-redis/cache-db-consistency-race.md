@@ -49,7 +49,7 @@ With an outbox, you write an extra row, "product 42 changed", in the same transa
 
 With one app writing, an outbox is enough. If several apps write, or people change data with raw SQL, use CDC and accept running Debezium too.
 
-## 2. Four reasons the old price still shows
+## 2. Four reasons the cache still holds the old price
 
 Check in this order:
 

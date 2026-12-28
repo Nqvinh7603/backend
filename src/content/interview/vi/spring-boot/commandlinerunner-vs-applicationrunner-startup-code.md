@@ -50,7 +50,7 @@ class SeedData implements ApplicationRunner {
 
 Có cờ `--seed` thì nạp, không có thì bỏ qua. `CommandLineRunner` cũng làm được, nhưng bạn cầm mảng chuỗi thô và phải tự dò `"--seed"` trong đó. Vì vậy cứ cần đọc option là chọn `ApplicationRunner`; không đọc tham số nào thì dùng cái nào cũng được. Có nhiều runner thì `@Order` số nhỏ chạy trước.
 
-## 2. Cùng đoạn code đó đặt trong `@PostConstruct`
+## 2. `@PostConstruct` chạy khi các bean khác có thể chưa sẵn sàng
 
 `@PostConstruct` chạy ngay khi riêng bean đó vừa inject xong, lúc nhiều bean khác có thể chưa được tạo. Nó hợp với việc nội bộ của bean, như kiểm một giá trị cấu hình. Seed data hay warm cache đụng tới nhiều bean thì để runner, khi mọi singleton đã sẵn sàng.
 

@@ -40,13 +40,13 @@ flowchart TD
 2. Spring AOP và Hibernate lazy là proxy.
 3. Java I/O là decorator.
 
-## 1. Controller đang cầm proxy mà không biết
+## 1. Spring inject proxy thay cho bean thật
 
 In `orderService.getClass()` ra log, bạn có thể thấy `OrderService$$SpringCGLIB$$0`. Đó là class Spring sinh lúc chạy và inject thay cho bean thật. Lời gọi vào nó trước: `@Transactional` thì mở transaction, gọi method thật, rồi commit hoặc rollback; `@PreAuthorize` thì chặn luôn nếu thiếu quyền.
 
 Quan hệ `LAZY` của Hibernate cũng vậy: tới khi gọi getter như `getName()`, proxy mới chạy `SELECT`.
 
-## 2. Tự tay xếp retry lên trên log
+## 2. Decorator: tự xếp retry bọc ngoài log
 
 ```java
 var in = new BufferedReader(new InputStreamReader(new FileInputStream(f), UTF_8));
@@ -57,7 +57,7 @@ PaymentGateway gw = new RetryingGateway(new LoggingGateway(new StripeAdapter(sdk
 
 Dùng kế thừa thì ba tính năng bật tắt tuỳ ý cần 7 class con. Decorator chỉ cần 3 class rồi xếp lúc chạy.
 
-## 3. Chọn cái nào cho việc của mình
+## 3. Khi nào dùng proxy, khi nào viết decorator
 
 Muốn áp một luật chung cho nhiều bean mà code gọi không phải sửa, như transaction hay phân quyền, hãy để Spring tạo proxy. Muốn thêm tính năng cho riêng một object và thấy rõ thứ tự trong code, viết decorator. Cái giá của proxy là khó thấy: đọc code gọi không biết có gì chen vào giữa.
 

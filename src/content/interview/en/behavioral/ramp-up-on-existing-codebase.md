@@ -57,9 +57,9 @@ When it's unclear what the code should return, read the tests. When something lo
 
 Pick a small one, write a test for it, and take it through review, CI and deploy. The bug is minor, but it shows you who approves PRs, what CI checks and how code reaches production.
 
-## 4. A sample answer
+## 4. A sample answer: ramping up on an existing codebase
 
-An outline; put in your own work and numbers:
+Put in your own work and numbers:
 
 > "I joined a live payments project. In week one I ran it locally and traced the order-creation flow with a debugger. On day 4 I fixed a money-rounding bug with a test, and the PR reached production on day 6. I rewrote the setup guide, which cut the next newcomer's setup from 2 days to half a day."
 
@@ -67,4 +67,4 @@ An outline; put in your own work and numbers:
 
 - **No documentation at all?** Draw your own diagram while tracing, then ask someone who knows the system to check it.
 - **You spot ugly code in week one?** Write it down for now. A big refactor before you know why it's like that tends to break things.
-- **Trap:** Saying you read the code from start to finish. The interviewer hears no order and still doesn't know what you got done.
+- **Trap:** Saying you read the code from start to finish. The interviewer still doesn't know what you got done.

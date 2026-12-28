@@ -41,7 +41,7 @@ Talk about money and things the client can see: where the cost grew, why, then 2
 
 ## 1. Find the increase in AWS Cost Explorer
 
-The bill goes from $500 to $700 and the client sends one line: "Why is it up 40%?" You open Cost Explorer, group by service and put the two months side by side. Say $160 of the extra $200 is EC2, which is 80% of it. Now you can answer:
+The bill goes from $500 to $700 and the client sends one line: "Why is it up 40%?" You open Cost Explorer, group by service and put the two months side by side. Say $160 of the extra $200 is EC2. Now you can answer:
 
 > Most of the increase is servers. More people used the site this month, so we moved to a bigger one.
 
@@ -53,7 +53,7 @@ CloudWatch shows how much CPU is in use, so you know whether the old server was 
 
 With those numbers, lay out a few options, each with a monthly price and a risk. Then let the client choose.
 
-## 3. A sample interview answer
+## 3. A sample answer: explaining the AWS bill to a client
 
 A sample to replace with your own work:
 

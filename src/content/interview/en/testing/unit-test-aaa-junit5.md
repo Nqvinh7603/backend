@@ -41,7 +41,7 @@ flowchart TD
 2. Arrange, Act, Assert; the name states the behavior.
 3. Time and randomness: inject a `Clock`.
 
-## 1. A test for the 20% off day, November 27
+## 1. Writing a test as Arrange, Act, Assert
 
 The shop takes 20% off on November 27. This test places itself on that day, puts one 100,000 item in the cart and expects a total of 80,000. The last three lines are the three As.
 
@@ -52,11 +52,11 @@ long total = service.total(cart);                       // Act
 assertThat(total).isEqualTo(80_000);                    // Assert
 ```
 
-## 2. The morning of the 28th, the test turns red
+## 2. A test that depends on today's date fails by itself
 
-That happens when `PricingService` calls `LocalDate.now()` itself: the sale is over, so the test fails though no code changed. Let the service take a `java.time.Clock` in its constructor, pass `Clock.systemUTC()` in production and `Clock.fixed(...)` in the test. Do the same for UUIDs and random numbers: hand the source in from outside.
+If `PricingService` calls `LocalDate.now()` itself, the sale is over on November 28 and the test fails though no code changed. Let the service take a `java.time.Clock` in its constructor, pass `Clock.systemUTC()` in production and `Clock.fixed(...)` in the test. Do the same for UUIDs and random numbers: hand the source in from outside.
 
-## 3. Meeting tests from the JUnit 4 days
+## 3. Moving JUnit 4 tests to JUnit 5 and 6
 
 Moving old tests over is mostly a matter of new names:
 

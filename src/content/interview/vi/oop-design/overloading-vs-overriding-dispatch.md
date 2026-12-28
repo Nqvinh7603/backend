@@ -39,7 +39,7 @@ flowchart TD
 2. Override chọn lúc chạy theo object thật.
 3. `static`, `private`, `final` không override được.
 
-## 1. `x` giữ một `String` mà vẫn vào `f(Object)`
+## 1. Overload chọn theo kiểu khai báo, override theo object thật
 
 Khi compile dòng `f(x)`, compiler chỉ biết `x` khai báo là `Object`. Nó chọn `f(Object)` và ghi luôn vào bytecode. Lúc chạy, `x` đang giữ chuỗi `"hi"` cũng không đổi được lựa chọn đó.
 
@@ -53,15 +53,15 @@ a.speak();            // chạy Dog.speak(): override theo object thật
 
 Với `a.speak()`, compiler chỉ kiểm `Animal` có method này hay không. Chạy thân nào thì JVM chờ tới lúc gọi, thấy object là `Dog` nên chạy bản của `Dog`.
 
-## 2. Gõ nhầm `speek()` mà vẫn compile
+## 2. Thiếu `@Override`, gõ nhầm tên method vẫn compile
 
-Lớp con khi đó có thêm một method lạ, còn `a.speak()` lặng lẽ chạy bản của lớp cha. Ghi `@Override` thì compiler báo lỗi ngay. Nó kiểm theo các luật sau:
+Gõ nhầm `speak()` thành `speek()` thì lớp con có thêm một method lạ, còn `a.speak()` lặng lẽ chạy bản của lớp cha. Ghi `@Override` thì compiler báo lỗi ngay. Nó kiểm theo các luật sau:
 
 - Cùng tên, cùng tham số; kiểu trả về giống hoặc là kiểu con.
 - Quyền truy cập không hẹp hơn, checked exception không rộng hơn.
 - `final` thì cấm viết lại, `static` chỉ bị che, `private` thì lớp con tạo ra một method mới.
 
-## 3. `f(1)` khi không có `f(int)`
+## 3. Thứ tự chọn overload: nới kiểu, boxing, varargs
 
 ```java
 void f(long x) {}  void f(Integer x) {}  void f(int... x) {}

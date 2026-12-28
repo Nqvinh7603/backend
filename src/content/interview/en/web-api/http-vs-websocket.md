@@ -42,13 +42,13 @@ sequenceDiagram
 2. WebSocket: two-way on the same TCP connection.
 3. Server-to-client only: use SSE.
 
-## 1. A new message the client hasn't asked for
+## 1. WebSocket lets the server send without being asked
 
 In a support chat, the agent has just replied but the customer's browser hasn't sent any request. Over HTTP the server has nothing to respond to, so the message waits until the customer's next request. Over WebSocket the connection is already open and the server sends it right away.
 
 In exchange, messages over WebSocket can't be cached and carry no status codes. Leave product lists and order forms on HTTP. Choose WebSocket when both sides send often, as in chat or games.
 
-## 2. The handshake: `Upgrade`, then `101`
+## 2. The WebSocket handshake: `Upgrade`, then `101`
 
 ```http
 GET /chat HTTP/1.1

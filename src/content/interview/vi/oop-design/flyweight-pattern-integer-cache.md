@@ -42,7 +42,7 @@ flowchart TD
 2. So giá trị `Integer` bằng `equals`, không dùng `==`.
 3. Chỉ đáng tự viết khi có rất nhiều object trùng.
 
-## 1. `==` đúng với 127 và sai với 128
+## 1. `Integer` cache làm `==` đúng với 127, sai với 128
 
 Test so hai id kiểu `Integer` bằng `==`, dữ liệu mẫu toàn id nhỏ nên test xanh. Lên production, id vượt 127 và phép so trả `false` dù hai số bằng nhau.
 

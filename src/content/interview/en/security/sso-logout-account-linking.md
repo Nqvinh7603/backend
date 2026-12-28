@@ -45,7 +45,7 @@ flowchart TD
 
 The DNS record of `promo.example.com` still points at a cancelled service. Someone else registers that service and now controls the subdomain. If SSO relies on a shared cookie with `Domain=example.com`, browsers send the login cookie there too, even with `HttpOnly`.
 
-With an IdP, each app has its own host-only cookie. When one app is taken over, the cookies of the others are not sent to it.
+With an IdP, each app has its own host-only cookie. If one app is taken over, it doesn't receive the others' cookies.
 
 ## 2. Logout must clear the app session, the IdP session and the tokens
 
@@ -55,7 +55,7 @@ With an IdP, each app has its own host-only cookie. When one app is taken over, 
 
 For step 3 choose back-channel logout, where the IdP calls each app's server directly. Front-channel logout uses iframes and easily fails when third-party cookies are blocked.
 
-## 3. Google and GitHub return the same email
+## 3. Don't merge Google and GitHub accounts just because the email matches
 
 A matching email doesn't prove it is the same person. If one IdP lets people register an email without verifying it, an attacker only has to enter the victim's address there to get into the merged account.
 

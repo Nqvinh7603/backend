@@ -40,9 +40,9 @@ flowchart TD
 2. Column names and `ORDER BY` need a whitelist.
 3. The DB user gets minimal privileges.
 
-## 1. Typing `' OR '1'='1` into the name search box
+## 1. `PreparedStatement` stops `' OR '1'='1`
 
-The concatenated line below becomes `WHERE name = '' OR '1'='1'`. The second half is always true, so the DB returns the whole `users` table.
+Someone types `' OR '1'='1` into the name search box. The concatenated line below becomes `WHERE name = '' OR '1'='1'`. The second half is always true, so the DB returns the whole `users` table.
 
 ```java
 "SELECT * FROM users WHERE name = '" + name + "'"      // name = "' OR '1'='1" → everything leaks
@@ -52,9 +52,9 @@ ps.setString(1, name);                                  // safe: the value is on
 
 With `?`, the SQL is fixed and the value travels separately. The DB looks for someone literally named `' OR '1'='1`, finds nobody and returns nothing.
 
-## 2. The `sort` parameter is still open
+## 2. Column names in `ORDER BY` need an allowed list
 
-`ORDER BY ?` doesn't help, because the DB takes the bound value as a string constant and never as a column name. You have to check it against an allowed list yourself:
+For a `sort` parameter, `ORDER BY ?` doesn't help, because the DB takes the bound value as a string constant and never as a column name. You have to check it against an allowed list yourself:
 
 ```java
 String column = sort != null && Set.of("name", "created_at").contains(sort) ? sort : "created_at";
@@ -64,9 +64,9 @@ An unknown value here falls back to `created_at`; a public API should rather ret
 
 In review, also look for `@Query` or native queries glued together with `+`, and for `${}` in MyBatis. `${}` concatenates; `#{}` is the parameter.
 
-## 3. How much one missed spot costs
+## 3. Limit the DB user's rights to reduce the damage
 
-That depends on what the app's DB user may do. Don't give it DDL rights or superuser, so that one hole doesn't extend to dropping tables. Detailed SQL errors go to the log and never to the client. Run Semgrep or SonarQube in CI to catch concatenation before the merge.
+If you miss one concatenation, the damage depends on what the app's DB user may do. Don't give it DDL rights or superuser, so that one hole doesn't extend to dropping tables. Detailed SQL errors go to the log and never to the client. Run Semgrep or SonarQube in CI to catch concatenation before the merge.
 
 ## Follow-up questions
 

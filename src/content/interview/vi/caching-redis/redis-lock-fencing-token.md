@@ -42,7 +42,7 @@ flowchart TD
 2. Token tăng dần, token cũ bị từ chối.
 3. Dữ liệu trong DB thì dùng lock DB.
 
-## 1. Client A tỉnh dậy sau GC pause và ghi đè B
+## 1. GC pause làm client mất lock mà vẫn ghi đè
 
 A lấy lock, nhận token 33, rồi JVM dừng vì GC lâu hơn TTL. Lock hết hạn, B lấy được với token 34 và ghi tồn kho. A chạy tiếp, không biết đã mất lock, và gửi lệnh ghi.
 

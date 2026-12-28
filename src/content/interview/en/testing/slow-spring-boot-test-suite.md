@@ -12,7 +12,7 @@ quiz:
   question: "The test log shows the Spring context being rebuilt more than 40 times. What is the most common cause?"
   options:
     - "Classes differ in `@MockitoBean`, properties or profiles"
-    - "JUnit 5 rebuilds the context for every test method"
+    - "JUnit rebuilds the context for every test method"
     - "Spring caches contexts only when tests run in parallel"
     - "Testcontainers forces one context per test class"
   answer: 0

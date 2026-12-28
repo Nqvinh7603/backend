@@ -53,7 +53,7 @@ Harder to spot are statements that run on both but lock rows differently: the te
 @Testcontainers
 class OrderFlowIT {
   @Container @ServiceConnection   // configures the DataSource for you
-  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:18-alpine");
+  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:19-alpine");
 }
 ```
 

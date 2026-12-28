@@ -40,7 +40,7 @@ flowchart TD
 2. CORS does not stop CSRF.
 3. GET must never change data.
 
-## 1. A hidden form on a strange page
+## 1. A CSRF attack through a hidden form on another site
 
 You are logged in to `bank.com`, then you open another page that contains this HTML:
 
@@ -52,11 +52,11 @@ You are logged in to `bank.com`, then you open another page that contains this H
 <script>document.forms[0].submit()</script>
 ```
 
-The browser submits the form and attaches the `bank.com` cookie by itself, unless the `SameSite` flag stops it. The server sees a valid session and moves the money. The attacker never needs to know what's in the cookie.
+The browser submits the form and attaches the `bank.com` cookie by itself, unless the `SameSite` flag stops it. The server sees a valid session and moves the money.
 
-## 2. A token the strange page can't read
+## 2. A CSRF token blocks forms sent from another site
 
-Spring Security requires a CSRF token on every request that changes data. The strange page can send a form, but it can't read the token from `bank.com`, so the request gets a 403.
+Spring Security requires a CSRF token on every request that changes data. The attacking page can send a form, but it can't read the token from `bank.com`, so the request gets a 403.
 
 ```java
 http.csrf(c -> c.spa());   // SPA with a session cookie (Spring Security 7)
@@ -67,7 +67,7 @@ With `spa()` the token sits in an `XSRF-TOKEN` cookie; your JS reads it and send
 
 The second line is only right when JS sets the `Authorization` header itself. Put the JWT in a cookie and the browser sends it automatically again, so CSRF protection has to stay.
 
-## 3. CORS still lets the form reach the server
+## 3. CORS doesn't stop a form POST from another site
 
 CORS decides whether another page's JS may read the response. The form POST above needs no preflight request, so it reaches the server and is processed as usual.
 

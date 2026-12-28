@@ -47,7 +47,7 @@ The client's site has been unreachable since 10:00. Five minutes in, the team ha
 
 > "The website has been down since 10:00 for all users. We've narrowed it to the server and are rolling back. Next update at 10:30."
 
-After reading it, the client knows what to tell their own boss and when to expect news. The internal technical handling is in [the first 15 minutes of an incident](https://steelreed.com/en/interview/behavioral/incident-response-first-15-minutes/).
+The client now knows what to tell their own boss and when to expect news. For the technical side, see [the first 15 minutes of an incident](https://steelreed.com/en/interview/behavioral/incident-response-first-15-minutes/).
 
 ## 2. Send updates at the promised time
 
@@ -55,9 +55,9 @@ Still not fixed at 10:30? Write anyway, even if all you can say is that the roll
 
 ## 3. Send an incident report the next day
 
-One page will do: a timeline from detection to recovery, the cause in plain words, and prevention work with an owner and a date for each item.
+One page will do: a timeline from detection to recovery, the cause in plain words, and prevention work with owners and dates.
 
-## 4. A sample answer
+## 4. A sample answer: telling a client about an incident
 
 Pick an incident you were really part of:
 

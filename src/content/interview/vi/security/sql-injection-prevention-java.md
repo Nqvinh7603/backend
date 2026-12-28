@@ -40,9 +40,9 @@ flowchart TD
 2. Tên cột, `ORDER BY` phải whitelist.
 3. User DB chỉ có quyền tối thiểu.
 
-## 1. Gõ `' OR '1'='1` vào ô tìm tên
+## 1. `PreparedStatement` chặn được `' OR '1'='1`
 
-Dòng nối chuỗi dưới đây biến thành `WHERE name = '' OR '1'='1'`. Vế sau luôn đúng nên DB trả về cả bảng `users`.
+Có người gõ `' OR '1'='1` vào ô tìm tên. Dòng nối chuỗi dưới đây biến thành `WHERE name = '' OR '1'='1'`. Vế sau luôn đúng nên DB trả về cả bảng `users`.
 
 ```java
 "SELECT * FROM users WHERE name = '" + name + "'"      // name = "' OR '1'='1" → lộ hết
@@ -52,21 +52,21 @@ ps.setString(1, name);                                  // an toàn: giá trị 
 
 Với dấu `?`, câu SQL cố định, giá trị đi riêng. DB tìm người có tên đúng là `' OR '1'='1`, không thấy ai, trả về rỗng.
 
-## 2. Tham số `sort` vẫn hở
+## 2. Tên cột trong `ORDER BY` phải kiểm bằng danh sách cho phép
 
-`ORDER BY ?` không giúp được, vì DB coi giá trị bind là hằng chuỗi chứ không coi là tên cột. Phải tự đối chiếu với danh sách cho phép:
+Với tham số `sort`, `ORDER BY ?` không giúp được, vì DB coi giá trị bind là hằng chuỗi chứ không coi là tên cột. Phải tự đối chiếu với danh sách cho phép:
 
 ```java
 String column = sort != null && Set.of("name", "created_at").contains(sort) ? sort : "created_at";
 ```
 
-Giá trị lạ ở đây rơi về `created_at`; API công khai thì nên trả 400 để người gọi biết mình gõ sai. Hướng `ASC`/`DESC` cũng làm như vậy.
+Giá trị lạ ở đây rơi về `created_at`; API công khai thì nên trả 400. Hướng `ASC`/`DESC` cũng làm như vậy.
 
 Khi review, tìm thêm `@Query` hay native query ghép bằng dấu `+`, và `${}` trong MyBatis. `${}` nối chuỗi, `#{}` mới là tham số.
 
-## 3. Sót một chỗ thì mất bao nhiêu
+## 3. Giới hạn quyền user DB để giảm thiệt hại
 
-Còn tuỳ user DB của app được làm gì. Đừng cho nó quyền DDL hay superuser, để một lỗ hổng không kéo theo việc xoá bảng. Lỗi SQL chi tiết chỉ ghi log, không trả ra ngoài. Cho Semgrep hoặc SonarQube quét trong CI để bắt chỗ nối chuỗi trước khi merge.
+Sót một chỗ nối chuỗi thì thiệt hại tuỳ user DB của app được làm gì. Đừng cho nó quyền DDL hay superuser, để một lỗ hổng không kéo theo việc xoá bảng. Lỗi SQL chi tiết chỉ ghi log, không trả ra ngoài. Cho Semgrep hoặc SonarQube quét trong CI để bắt chỗ nối chuỗi trước khi merge.
 
 ## Câu hỏi nối tiếp
 

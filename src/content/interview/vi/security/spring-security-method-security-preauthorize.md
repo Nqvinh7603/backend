@@ -38,7 +38,7 @@ quiz:
 2. Biểu thức đọc được tham số: `#id`.
 3. Bị từ chối: `AccessDeniedException`, trả 403.
 
-## 1. `nam` gọi `find("lan")`
+## 1. `@PreAuthorize` so tham số với người đang đăng nhập
 
 ```java
 @Configuration
@@ -55,11 +55,11 @@ class AccountService {
 }
 ```
 
-`nam` đã đăng nhập nên qua được rule URL. Tới `find`, Spring so `#username` là `lan` với người đang đăng nhập là `nam`, thấy lệch thì ném `AccessDeniedException`, thân method không chạy.
+`nam` gọi `find("lan")`. `nam` đã đăng nhập nên qua được rule URL. Tới `find`, Spring so `#username` là `lan` với người đang đăng nhập là `nam`, thấy lệch thì ném `AccessDeniedException`, thân method không chạy.
 
 Bỏ `@EnableMethodSecurity` đi thì code vẫn biên dịch, app vẫn chạy, nhưng hai annotation kia không kiểm gì cả.
 
-## 2. Phải đọc ra mới biết của ai
+## 2. `@PostAuthorize` kiểm chủ sở hữu sau khi đọc bản ghi
 
 Với `read(id)`, chủ tài khoản nằm trong bản ghi, nên phải kiểm sau khi có kết quả:
 
@@ -70,7 +70,7 @@ public Account read(Long id) { }
 
 Lúc bị chặn thì method đã chạy xong. Chỉ đặt `@PostAuthorize` lên thao tác đọc, vì email đã gửi không rút lại được.
 
-## 3. Giữ cả hai lớp
+## 3. Dùng cả rule URL và `@PreAuthorize`
 
 Rule URL chặn thô ngay ở filter, như `/admin/**` cần role ADMIN. `@PreAuthorize` đặt ở service cho rule nghiệp vụ, và vẫn có hiệu lực khi job hay consumer gọi vào. Ở đó không có ai đăng nhập, nên job phải tự đặt một `Authentication` trước, thiếu nó Spring ném exception.
 

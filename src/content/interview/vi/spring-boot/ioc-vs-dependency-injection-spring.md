@@ -40,9 +40,9 @@ flowchart TD
 2. Bean là object Spring quản lý.
 3. Lợi ích thật: test không cần container.
 
-## 1. Test tính tổng tiền mà lại gọi sang VNPAY
+## 1. Constructor injection giúp test thay client thật bằng mock
 
-Bạn chỉ muốn kiểm phép cộng, nhưng `OrderService` tự `new VnpayClient()` bên trong nên test nào cũng kéo theo client thật.
+Test tính tổng tiền chỉ cần kiểm phép cộng, nhưng `OrderService` tự `new VnpayClient()` bên trong nên test nào cũng kéo theo client thật.
 
 ```java
 // Gắn chặt: không thay được bằng mock
@@ -56,9 +56,9 @@ class OrderService { private final PaymentClient client = new VnpayClient(); }
 
 Bản dưới nhận `PaymentClient` qua constructor. Test viết `new OrderService(mockClient)` là xong, không phải chờ Spring khởi động. Sau này đổi cổng thanh toán, bạn viết thêm một class implement `PaymentClient`, còn `OrderService` giữ nguyên.
 
-## 2. Ai gọi constructor đó khi app chạy thật
+## 2. `ApplicationContext` tạo bean và truyền dependency vào
 
-`ApplicationContext`. Lúc khởi động nó thấy `@Service` trên `OrderService`, xem constructor cần gì, tìm bean `PaymentClient` rồi truyền vào. Object do nó tạo và giữ như vậy gọi là bean, mặc định mỗi khai báo một object dùng chung.
+Khi app chạy thật, `ApplicationContext` gọi constructor đó. Lúc khởi động nó thấy `@Service` trên `OrderService`, xem constructor cần gì, tìm bean `PaymentClient` rồi truyền vào. Object do nó tạo và giữ như vậy gọi là bean, mặc định mỗi khai báo một object dùng chung.
 
 Việc tạo object đã chuyển từ `OrderService` sang container, và chữ "đảo ngược" trong IoC nói về chuyện đó. Bạn cũng sẽ gặp tên `BeanFactory`: nó là phần lõi tạo và tra bean. `ApplicationContext` kế thừa nó, tạo sẵn singleton lúc khởi động và thêm event, profile, i18n. Spring Boot dùng `ApplicationContext`.
 

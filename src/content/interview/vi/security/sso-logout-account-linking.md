@@ -55,7 +55,7 @@ Dùng IdP thì mỗi app có cookie host-only riêng, không gửi sang app khá
 
 Ở bước 3 nên chọn back-channel logout: IdP gọi thẳng server của từng app. Front-channel dùng iframe, dễ hỏng khi cookie bên thứ ba bị chặn.
 
-## 3. Google và GitHub trả về cùng một email
+## 3. Không tự gộp tài khoản Google và GitHub có cùng email
 
 Email trùng chưa chứng minh được cùng một người. Nếu một IdP không xác minh email, kẻ tấn công khai email của nạn nhân ở đó là vào được tài khoản đã gộp.
 
@@ -65,4 +65,4 @@ Mỗi danh tính cần lưu theo cặp `(iss, sub)`. Email trùng thì user ph�
 
 - **Mỗi app một cookie thì phải nhập mật khẩu nhiều lần?** Không; session IdP còn thì đăng nhập app khác không hỏi lại.
 - **`email_verified` có đủ để gộp không?** Không; mỗi IdP kiểm email theo cách khác nhau.
-- **Bẫy:** Lấy email làm khoá định danh thì user đổi email ở Google là mất tài khoản, còn ai nhận lại email cũ sẽ vào được.
+- **Bẫy:** Lấy email làm khoá định danh thì user đổi email ở Google là mất tài khoản, ai nhận lại email cũ sẽ vào được.

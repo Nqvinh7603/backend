@@ -47,7 +47,7 @@ flowchart TD
 
 An operation outside CRUD can become a sub-resource: cancelling an order is `POST /orders/123/cancellation`. Use lowercase, join words with hyphens and leave off suffixes such as `.json`.
 
-## 2. A service name in the URL ties clients to your microservice layout
+## 2. Keep internal service names out of the URL
 
 Clients are calling `/order-service/api/orders`. When the team splits `order-service` in two, that URL has to change and so does every client.
 

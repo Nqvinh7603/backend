@@ -62,7 +62,7 @@ if (total > 1_000_000) discount = 0.05;  // PIT changes > to >=
 
 PIT reruns tests many times, so it is slow. Limit it to core packages such as pricing and payments, or to the code changed in a PR.
 
-## 3. Goals to replace the 85% figure
+## 3. Goals to replace the 85% coverage figure
 
 The first is that every bug fix comes with a test that reproduces the bug, written before the fix. For important logic, track the mutation score and don't let it drop. Every call out to a DB, HTTP service or broker needs at least one integration test.
 

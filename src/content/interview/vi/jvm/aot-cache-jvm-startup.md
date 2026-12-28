@@ -47,12 +47,14 @@ flowchart TD
 Mỗi lần pod khởi động, JVM lại mở jar, đọc và link lại hàng nghìn class của Spring. Java 25 cho làm trước việc này khi build image:
 
 ```dockerfile
-# app.jar đã tách bằng: java -Djarmode=tools -jar app.jar extract
+COPY target/app.jar /tmp/app.jar
+RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app
+WORKDIR /app
 RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
 ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 ```
 
-Dòng `RUN` khởi động app, dựng xong context thì thoát và ghi cache. JEP 483 đo Spring PetClinic khởi động nhanh hơn khoảng 40%.
+`RUN` đầu tách jar của Spring Boot, để nguyên thì cache không có tác dụng. `RUN` sau khởi động app, dựng xong context thì thoát và ghi cache. JEP 483 đo Spring PetClinic khởi động nhanh hơn khoảng 40%.
 
 ## 2. Sai classpath thì JVM bỏ cache mà app vẫn chạy
 
@@ -60,12 +62,12 @@ Cache chỉ dùng được với đúng JDK build và đúng classpath lúc hu�
 
 Mặc định là `AOTMode=auto`: JVM ghi lỗi ở log `aot` rồi khởi động chậm như cũ. Nên thêm smoke test với `-XX:AOTMode=on`, không nạp được cache thì JVM dừng.
 
-## 3. Chọn AOT cache trước, native image khi cần khởi động cỡ trăm ms
+## 3. Khi nào chọn AOT cache, khi nào chọn native image
 
-GraalVM native image biên dịch sẵn cả app ra mã máy nên khởi động nhanh nhất. Đổi lại, reflection và proxy phải khai báo, và throughput lâu dài thường thấp hơn nếu không có PGO. Service chạy nhiều ngày thì AOT cache hợp hơn: không sửa code, vẫn có JIT.
+GraalVM native image biên dịch sẵn cả app ra mã máy nên khởi động nhanh nhất. Đổi lại, reflection và proxy phải khai báo, và throughput lâu dài thường thấp hơn nếu không có PGO. Service chạy nhiều ngày hợp AOT cache hơn: không sửa code, vẫn có JIT.
 
 ## Câu hỏi nối tiếp
 
 - **Khác CDS cũ?** AOT cache xây trên CDS, thêm class đã link sẵn và profile cho JIT.
 - **Profile giúp gì?** JIT biết sớm method nào chạy nhiều nên biên dịch sớm hơn.
-- **Bẫy:** AOT cache ở Java 25 không chứa mã máy của app. Tưởng nó giống native image rồi bỏ bước làm nóng thì những request đầu vẫn chậm.
+- **Bẫy:** AOT cache ở Java 25 không chứa mã máy của app. Bỏ bước làm nóng thì những request đầu vẫn chậm.

@@ -51,19 +51,19 @@ Bản thường hợp để thử tính năng mới. Thư viện nào chưa ch�
 
 Các bản này build từ gần như cùng mã nguồn OpenJDK nên code chạy như nhau.
 
-Temurin, Corretto và Zulu có bản miễn phí, vá đều. Không có yêu cầu gì đặc biệt thì chọn Temurin. Oracle JDK miễn phí tới một năm sau khi LTS kế tiếp ra, sau đó bản vá mới cho production phải trả phí.
+Temurin, Corretto và Zulu có bản miễn phí, vá đều. Không có yêu cầu riêng thì chọn Temurin. Oracle JDK miễn phí tới một năm sau khi LTS kế tiếp ra, sau đó bản vá mới cho production phải trả phí.
 
 ## 3. Tính năng hay dùng trong từng bản LTS
 
 | Bản | Tính năng |
 |---|---|
 | 8 | lambda, Stream, `Optional`, `java.time` |
-| 11 | `var`, `HttpClient` |
+| 11 | `HttpClient`; `var` (từ Java 10) |
 | 17 | record, text block, sealed class |
 | 21 | virtual thread, pattern matching cho switch |
-| 25 | `ScopedValue`, Stream Gatherers, virtual thread hết bị ghim bởi `synchronized` |
+| 25 | `ScopedValue`; Stream Gatherers và virtual thread hết bị ghim bởi `synchronized` (từ Java 24) |
 
-Mỗi dòng gồm cả tính năng của các bản thường trước đó, ví dụ `var` có từ Java 10. Cách nâng service cũ: [Nâng service từ Java 8 lên Java 21](https://steelreed.com/interview/java-core/java-8-to-21-upgrade/).
+Mỗi dòng gồm cả tính năng của các bản thường trước đó. Cách nâng service cũ: [Nâng service từ Java 8 lên Java 21](https://steelreed.com/interview/java-core/java-8-to-21-upgrade/).
 
 ## Câu hỏi nối tiếp
 

@@ -58,12 +58,12 @@ Temurin, Corretto and Zulu have free builds with regular patches and are common 
 | Version | Features |
 |---|---|
 | 8 | lambda, Stream, `Optional`, `java.time` |
-| 11 | `var`, `HttpClient` |
+| 11 | `HttpClient`; `var` (since Java 10) |
 | 17 | record, text block, sealed class |
 | 21 | virtual threads, pattern matching for switch |
-| 25 | `ScopedValue`, Stream Gatherers, virtual threads no longer pinned by `synchronized` |
+| 25 | `ScopedValue`; Stream Gatherers and virtual threads no longer pinned by `synchronized` (since Java 24) |
 
-Each row includes what arrived in the regular releases before it; `var`, for example, dates from Java 10. For moving an old service, see [Upgrading a service from Java 8 to Java 21](https://steelreed.com/en/interview/java-core/java-8-to-21-upgrade/).
+Each row includes what arrived in the regular releases before that LTS. For moving an old service, see [Upgrading a service from Java 8 to Java 21](https://steelreed.com/en/interview/java-core/java-8-to-21-upgrade/).
 
 ## Follow-up questions
 

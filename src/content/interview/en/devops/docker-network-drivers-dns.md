@@ -49,7 +49,7 @@ A Spring Boot app logs this when both containers were started by `docker run` wi
 
 ```bash
 docker network create shop
-docker run -d --name db --network shop -e POSTGRES_PASSWORD=dev postgres:18
+docker run -d --name db --network shop -e POSTGRES_PASSWORD=dev postgres:19
 docker run -d --name order --network shop \
   -e SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/postgres shop/order:1.4.0
 ```

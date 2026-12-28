@@ -40,7 +40,7 @@ flowchart TD
 2. CORS không chống CSRF.
 3. GET không được đổi dữ liệu.
 
-## 1. Form ẩn trên một trang lạ
+## 1. Tấn công CSRF bằng form ẩn trên trang khác
 
 Bạn đang đăng nhập `bank.com`, rồi mở một trang khác có đoạn HTML này:
 
@@ -54,9 +54,9 @@ Bạn đang đăng nhập `bank.com`, rồi mở một trang khác có đoạn H
 
 Trình duyệt gửi form đi và tự kèm cookie của `bank.com`, trừ khi cờ `SameSite` chặn lại. Server thấy session hợp lệ nên chuyển tiền.
 
-## 2. Token mà trang lạ không đọc được
+## 2. CSRF token chặn form gửi từ trang khác
 
-Spring Security đòi mỗi request đổi dữ liệu phải kèm một CSRF token. Trang lạ gửi được form nhưng không đọc được token của `bank.com`, nên request bị trả 403.
+Spring Security đòi mỗi request đổi dữ liệu phải kèm một CSRF token. Trang tấn công gửi được form nhưng không đọc được token của `bank.com`, nên request bị trả 403.
 
 ```java
 http.csrf(c -> c.spa());   // SPA dùng session cookie (Spring Security 7)
@@ -67,7 +67,7 @@ Với `spa()`, token nằm trong cookie `XSRF-TOKEN`, JS của bạn đọc ra v
 
 Dòng thứ hai chỉ đúng khi JS tự gắn header `Authorization`. Nếu bạn để JWT trong cookie thì trình duyệt lại tự gửi nó, và vẫn phải giữ CSRF.
 
-## 3. CORS vẫn để form đi tới server
+## 3. CORS không chặn được form POST từ trang khác
 
 CORS quyết định JS của trang khác có được đọc response hay không. Form POST ở trên không cần hỏi trước (preflight), nên nó tới server và được xử lý bình thường.
 
@@ -76,5 +76,5 @@ API chỉ nhận JSON cũng chưa chắc an toàn: form `text/plain` gửi đư�
 ## Câu hỏi nối tiếp
 
 - **`SameSite=Lax` có đủ không?** Chặn được form POST từ site khác, nhưng link GET vẫn kèm cookie và subdomain vẫn tính là cùng site. Nên giữ cả CSRF token.
-- **Trang bị XSS thì sao?** Mã độc chạy ngay trong trang của bạn, đọc được token nên CSRF token hết tác dụng.
-- **Bẫy:** Tắt CSRF vì "API này là REST" trong khi đăng nhập bằng session cookie. Hãy nhìn cách gửi thông tin đăng nhập, kiểu API không liên quan.
+- **Trang bị XSS thì sao?** Mã độc chạy trong trang của bạn, đọc được CSRF token nên token hết tác dụng.
+- **Bẫy:** Tắt CSRF vì "API này là REST" trong khi đăng nhập bằng session cookie. Hãy nhìn cách gửi thông tin đăng nhập.

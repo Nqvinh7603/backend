@@ -40,17 +40,17 @@ flowchart TD
 2. A CSP with `unsafe-inline` is nearly useless.
 3. XSS defeats every CSRF defense.
 
-## 1. A comment with a `<script>` tag in it
+## 1. XSS runs script in your page, CSRF can only send requests
 
-The page prints that comment as is, and everyone who opens it runs the script inside. It has your origin, so it can read the DOM, read API responses and send requests as whoever is viewing.
+A comment contains a `<script>` tag. If the page prints it as is, everyone who opens the page runs the script inside. It has your origin, so it can read the DOM, read API responses and send requests as whoever is viewing.
 
 CSRF stays outside. The victim opens `evil.com`, which submits a form to your site, and the browser attaches the cookie. The request goes through but `evil.com` can't read anything, so a CSRF token or `SameSite` stops it. An XSS script just picks the token out of the page and sends it along.
 
-## 2. Printing the comment safely
+## 2. Escape with `th:text` to stop XSS
 
 `th:text` turns `<` into `&lt;`, so the browser shows the text `<script>` and runs nothing. `th:utext` and `innerHTML` skip that step; keep user data away from them. If users must be able to enter HTML, filter it by an allowed-tags list.
 
-## 3. CSP helps when an escape was missed
+## 3. CSP blocks scripts without a nonce
 
 ```http
 Content-Security-Policy: script-src 'self' 'nonce-r4nd0m'; object-src 'none'

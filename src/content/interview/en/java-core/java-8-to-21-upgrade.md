@@ -51,7 +51,7 @@ The build is green but the container dies on start, and the log says `Unrecogniz
 | 14 | removes the CMS GC | JDK 14 ignores the old flag, 15 and later won't start |
 | 16, 17 | locks internals, drops `--illegal-access` | `InaccessibleObjectException` |
 
-## 2. Upgrading libraries before the JDK
+## 2. Upgrade Lombok, Mockito and Spring Boot before the JDK
 
 Lombok, Mockito and monitoring agents reach deep into bytecode or JDK internals, so old versions often fail on JDK 21. There is no longer a flag that unlocks everything at once; they need newer versions.
 

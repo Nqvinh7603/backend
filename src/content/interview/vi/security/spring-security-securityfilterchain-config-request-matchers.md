@@ -39,7 +39,7 @@ Khai báo một bean `SecurityFilterChain`, mỗi `requestMatchers(...)` là m�
 2. Kết thúc bằng `anyRequest()`.
 3. `hasRole` tự thêm tiền tố `ROLE_`.
 
-## 1. Dò `/admin/users` qua ba rule
+## 1. `requestMatchers` xét từ trên xuống, khớp rule đầu là dừng
 
 ```java
 @Bean
@@ -54,11 +54,11 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 
 `/admin/users` trượt dòng đầu, khớp dòng hai, nên Spring đòi role ADMIN và không đọc tiếp. `/orders` trượt cả hai, rơi xuống `anyRequest()` và chỉ cần đăng nhập. Thử chèn `/**` với `permitAll()` lên đầu: request nào cũng khớp ở đó, các rule dưới không còn được xét.
 
-## 2. Tuần sau có người thêm `/reports`
+## 2. Endpoint chưa có rule rơi vào `anyRequest()`
 
-Người đó quên sửa file cấu hình. Nhờ `anyRequest().authenticated()`, khách vãng lai vẫn không vào được. Nhưng ai có tài khoản cũng xem được, nên hệ thống nhạy cảm thì dùng `anyRequest().denyAll()`: endpoint chưa có rule là đóng hẳn, chạy thử là biết ngay.
+Tuần sau có người thêm `/reports` mà quên sửa file cấu hình. Nhờ `anyRequest().authenticated()`, khách vãng lai vẫn không vào được. Nhưng ai có tài khoản cũng xem được, nên hệ thống nhạy cảm thì dùng `anyRequest().denyAll()`: endpoint chưa có rule là đóng hẳn, chạy thử là biết ngay.
 
-## 3. Role trong DB là `ADMIN`, đăng nhập đúng vẫn 403
+## 3. `hasRole("ADMIN")` trả 403 vì thiếu tiền tố `ROLE_`
 
 `hasRole("ADMIN")` tìm authority tên `ROLE_ADMIN`, còn bạn nạp thẳng chuỗi `ADMIN` từ DB nên hai bên lệch nhau. Thêm tiền tố lúc nạp, hoặc đổi rule sang `hasAuthority("ADMIN")`. Quyền chi tiết như `order:read` cũng dùng `hasAuthority`.
 

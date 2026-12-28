@@ -40,9 +40,9 @@ flowchart TD
 2. A bean is an object Spring manages.
 3. Real payoff: tests without a container.
 
-## 1. A test for the order total that ends up calling VNPAY
+## 1. Constructor injection lets a test swap the real client for a mock
 
-You only want to check some addition, but `OrderService` calls `new VnpayClient()` itself, so every test drags the real client along.
+A test for the order total only needs to check some addition, but `OrderService` calls `new VnpayClient()` itself, so every test drags the real client along.
 
 ```java
 // Tightly coupled: cannot swap in a mock
@@ -56,9 +56,9 @@ class OrderService { private final PaymentClient client = new VnpayClient(); }
 
 The second version takes `PaymentClient` through its constructor. The test writes `new OrderService(mockClient)` and is done, with no Spring startup to wait for. If you change payment provider later, you write another class that implements `PaymentClient` and leave `OrderService` alone.
 
-## 2. Who calls that constructor in the running app
+## 2. `ApplicationContext` creates beans and passes dependencies in
 
-`ApplicationContext` does. At startup it finds `@Service` on `OrderService`, looks at what the constructor needs, finds the `PaymentClient` bean and passes it in. An object it creates and keeps this way is called a bean, by default one shared object per definition.
+In the running app, `ApplicationContext` calls that constructor. At startup it finds `@Service` on `OrderService`, looks at what the constructor needs, finds the `PaymentClient` bean and passes it in. An object it creates and keeps this way is called a bean, by default one shared object per definition.
 
 The job of creating objects has moved from `OrderService` to the container, and that is the "inversion" in IoC. You'll also meet the name `BeanFactory`: it is the core that creates and looks up beans. `ApplicationContext` extends it, creates singletons at startup and adds events, profiles and i18n. Spring Boot uses `ApplicationContext`.
 

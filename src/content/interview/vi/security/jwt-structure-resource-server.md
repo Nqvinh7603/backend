@@ -41,7 +41,7 @@ flowchart TD
 2. Cấu hình cả `issuer-uri` lẫn `audiences`.
 3. Token hỏng: 401; thiếu quyền: 403.
 
-## 1. Các trường trong header và payload
+## 1. Các trường trong header và payload của JWT
 
 Dán một access token vào công cụ decode JWT, bạn sẽ thấy các trường này:
 

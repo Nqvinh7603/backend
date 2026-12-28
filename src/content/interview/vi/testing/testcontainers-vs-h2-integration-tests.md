@@ -53,7 +53,7 @@ Khó thấy hơn là những câu chạy được ở cả hai bên nhưng khoá
 @Testcontainers
 class OrderFlowIT {
   @Container @ServiceConnection   // tự cấu hình DataSource
-  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:18-alpine");
+  static PostgreSQLContainer pg = new PostgreSQLContainer("postgres:19-alpine");
 }
 ```
 

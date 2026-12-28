@@ -40,7 +40,7 @@ flowchart TD
 2. SRP chia class theo nguồn thay đổi.
 3. ISP chia interface theo người gọi.
 
-## 1. Kế toán đổi cách tính giờ, báo cáo nhân sự sai theo
+## 1. Class phục vụ hai actor thì sửa cho bên này làm sai bên kia
 
 ```java
 class Employee {
@@ -54,15 +54,15 @@ Giả sử hai method đầu cùng gọi một method private `regularHours()`. 
 
 Kế toán và nhân sự là hai actor (nhóm người đưa yêu cầu), tức hai lý do để sửa cùng một class. Tách ra hai class thì yêu cầu bên này không chạm bên kia.
 
-## 2. Mở `git log` của class đáng ngờ
+## 2. Tìm class vi phạm SRP bằng `git log`
 
-File bị sửa bởi ticket của nhiều nghiệp vụ là đang phục vụ nhiều actor. Vài dấu hiệu khác:
+File bị sửa bởi ticket của nhiều nghiệp vụ là đang phục vụ nhiều actor. Dấu hiệu khác:
 
 - Constructor nhận 8–10 bean, import lẫn JPA, SMTP và PDF.
 - Tên không nói được class làm gì: `OrderManager`, `XxxHelper`, `Utils`.
 - Test một quy tắc tính giá mà phải mock bộ gửi mail.
 
-## 3. `ReportService` chỉ cần đọc đơn hàng
+## 3. ISP: `ReportService` chỉ nhận interface đọc đơn hàng
 
 ```java
 interface OrderReader { Optional<Order> find(OrderId id); }
@@ -74,6 +74,6 @@ Một repository có thể đúng SRP mà vẫn lộ ra 40 method trong khi mỗ
 
 ## Câu hỏi nối tiếp
 
-- **Mỗi class một method có tốt không?** Không, logic liên quan bị rải ra nhiều file và khó đọc.
+- **Mỗi class một method có tốt không?** Không, logic liên quan bị rải ra nhiều file.
 - **Vi phạm ISP lộ ra thế nào?** Class phải implement method nó không hỗ trợ, rồi ném `UnsupportedOperationException`.
 - **Bẫy:** Định nghĩa SRP là "class làm một việc" thì sẽ bị hỏi tiếp một việc là gì. Trả lời bằng actor: ai yêu cầu thì class này phải sửa.

@@ -45,7 +45,7 @@ flowchart TD
 
 Clone repo, làm đúng README mà app vẫn tắt vì thiếu một biến môi trường không ai ghi. Chép lại lỗi và cách vượt qua cho người vào sau.
 
-Trước đó nhớ xin sơ đồ hệ thống: có service nào, DB nào, ai phụ trách phần gì.
+Trước đó xin sơ đồ hệ thống: có service nào, DB nào, ai phụ trách phần gì.
 
 ## 2. Lần theo một request bằng debugger
 
@@ -57,9 +57,9 @@ Chỗ nào không rõ code phải trả về gì thì đọc test. Chỗ nào vi
 
 Chọn bug nhỏ, viết test, rồi đi đủ review, CI và deploy. Qua đó bạn biết ai duyệt PR, CI kiểm gì và code lên production thế nào.
 
-## 4. Câu trả lời mẫu
+## 4. Câu trả lời mẫu về làm quen codebase
 
-Khung mẫu, thay bằng việc và con số của bạn:
+Thay bằng việc và số của bạn:
 
 > "Vào dự án thanh toán, tuần đầu em chạy local và lần theo luồng tạo đơn bằng debugger. Ngày thứ 4 em sửa một bug làm tròn tiền kèm test, ngày thứ 6 PR lên production. Em viết lại hướng dẫn setup, người vào sau giảm từ 2 ngày xuống nửa ngày."
 

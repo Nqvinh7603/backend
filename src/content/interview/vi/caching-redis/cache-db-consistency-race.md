@@ -49,7 +49,7 @@ Với outbox, bạn ghi thêm dòng "product 42 đã đổi" trong cùng transac
 
 Một app ghi thì outbox là đủ. Nhiều app ghi hoặc hay sửa thẳng bằng SQL thì dùng CDC, đổi lại phải vận hành thêm Debezium.
 
-## 2. Bốn nguyên nhân giá cũ vẫn hiện
+## 2. Bốn nguyên nhân cache vẫn giữ giá cũ
 
 Kiểm tra theo thứ tự:
 

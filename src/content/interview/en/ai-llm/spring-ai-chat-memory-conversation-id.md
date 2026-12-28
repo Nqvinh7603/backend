@@ -40,7 +40,7 @@ An LLM remembers nothing between two calls. Chat memory stores earlier messages 
 
 ## 1. Resend chat history with MessageChatMemoryAdvisor
 
-A customer asks "Where is order 1042?", reads the answer and types "Cancel it". If the app sends only the second message, the model can't know that "it" is order 1042. The advisor below puts the session's earlier messages before the new one (code from the Spring AI 1.0 docs):
+A customer asks "Where is order 1042?", reads the answer and types "Cancel it". If the app sends only the second message, the model can't know that "it" is order 1042. The advisor below puts the session's earlier messages before the new one (code for Spring AI 1.1 and 2.0; for 2.1 see section 4):
 
 ```java
 ChatMemory chatMemory = MessageWindowChatMemory.builder().build();

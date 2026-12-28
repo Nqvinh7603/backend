@@ -47,7 +47,7 @@ flowchart TD
 
 Thao tác ngoài CRUD thì tạo một tài nguyên con, ví dụ huỷ đơn: `POST /orders/123/cancellation`. URL viết chữ thường, nối từ bằng gạch nối, không có đuôi `.json`.
 
-## 2. Tên service trong URL trói client vào cách chia microservice
+## 2. Đừng để tên service nội bộ trong URL
 
 Client đang gọi `/order-service/api/orders`. Khi team tách `order-service` làm đôi, URL đó phải đổi và mọi client sửa theo.
 

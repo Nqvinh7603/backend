@@ -26,7 +26,7 @@ quiz:
 
 Both do the job. TestNG has groups, `@DataProvider` and parallel runs in `testng.xml` built in. JUnit suits a Spring project that already uses it.
 
-| | TestNG | JUnit 5 |
+| | TestNG | JUnit 5 and 6 |
 |---|---|---|
 | Setup | `@BeforeMethod`, `@BeforeSuite` | `@BeforeEach`, `@BeforeAll` (≈ `@BeforeClass`) |
 | Grouping | `groups = "smoke"` | `@Tag("smoke")` |

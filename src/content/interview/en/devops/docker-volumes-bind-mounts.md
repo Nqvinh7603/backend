@@ -46,7 +46,7 @@ flowchart TD
 Without a volume you named, the tables and rows belong to the Postgres container. Remove it, start another, and you get an empty database. The first line below puts the data in a named volume, `pgdata`, so the next container that mounts it finds everything.
 
 ```bash
-docker run -d -v pgdata:/var/lib/postgresql postgres:18                         # named volume
+docker run -d -v pgdata:/var/lib/postgresql postgres:19                         # named volume
 # postgres 17 and older mount /var/lib/postgresql/data; 18+ uses /var/lib/postgresql (the wrong path loses data)
 docker run -d --mount type=bind,src="$PWD"/config,dst=/app/config,readonly app   # bind mount
 ```

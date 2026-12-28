@@ -43,13 +43,13 @@ flowchart TD
 2. Double-checked locking bắt buộc `volatile`.
 3. Spring không lo thread-safety thay bạn.
 
-## 1. Hai đơn hàng cùng mang id 1
+## 1. Hai thread cùng gọi `getInstance()` tạo hai singleton
 
-App vừa khởi động, hai thread cùng gọi `getInstance()`. Cả hai thấy `instance == null` nên mỗi bên `new` một `IdGenerator`, và hai bộ đếm đều bắt đầu từ 1.
+App vừa khởi động, hai thread cùng gọi `getInstance()`. Cả hai thấy `instance == null` nên mỗi bên `new` một `IdGenerator`, và hai bộ đếm đều bắt đầu từ 1. Hai đơn hàng cùng mang id 1.
 
 Constructor `private` chỉ ngăn code bên ngoài gọi `new`. Dòng `if (instance == null) instance = new IdGenerator()` nằm bên trong class, nên phải tự lo nhiều thread.
 
-## 2. Ba cách viết cho nhiều thread
+## 2. Ba cách viết singleton an toàn với nhiều thread
 
 ```java
 public enum IdGenerator { INSTANCE; public long next() { ... } }   // 1. enum
@@ -58,15 +58,15 @@ private static volatile Registry instance;   // 3. DCL: thiếu volatile thì
 // thread khác có thể thấy object chưa khởi tạo xong
 ```
 
-Cứ bắt đầu bằng enum. Enum không `extends` được class khác, khi cần thì dùng holder: JVM chỉ tạo `Config` ở lần gọi đầu và tự khoá khi tạo. Double-checked locking dài hơn mà không được thêm gì, chủ yếu cần hiểu để đọc code cũ.
+Cứ bắt đầu bằng enum. Enum không `extends` được class khác, khi cần thì dùng holder: JVM chỉ tạo `Config` ở lần gọi đầu và tự khoá khi tạo. Double-checked locking dài hơn, chủ yếu cần hiểu để đọc code cũ.
 
-## 3. Constructor `private` vẫn gọi được từ ngoài
+## 3. Reflection và serialization tạo được singleton thứ hai
 
 Reflection gọi `setAccessible(true)` là vượt qua `private`. Serialize rồi deserialize cũng ra object thứ hai, trừ khi class có `readResolve()` trả lại bản cũ. Với enum, JVM chặn cả hai đường này.
 
-Nhiều classloader thì khó chặn, vì mỗi cái nạp class riêng, có bản riêng.
+Nhiều classloader thì khó chặn, vì mỗi cái có bản riêng.
 
-## 4. Khai hai bean cùng class là có hai bản
+## 4. Singleton trong Spring tính theo bean
 
 Spring giữ một object cho mỗi định nghĩa bean trong mỗi `ApplicationContext`. Mọi thread dùng chung bean đó, vì vậy đừng để state thay đổi trong field; xem [Bean scope và singleton có thread-safe không](https://steelreed.com/interview/spring-boot/spring-bean-scopes-singleton-thread-safety/).
 

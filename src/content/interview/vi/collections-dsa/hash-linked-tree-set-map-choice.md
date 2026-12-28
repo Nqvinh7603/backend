@@ -8,7 +8,7 @@ tags: [collections, set, map]
 posts: [java-collections-list-set-map, treemap-comparator-va-iterator, cay-va-heap-cho-phong-van]
 related: [equals-hashcode-contract, hashmap-internals, comparable-vs-comparator, lru-cache-linkedhashmap]
 quiz:
-  question: "Cần map từ thời điểm sang sự kiện; sự kiện được chèn không theo thứ tự thời gian, và hay hỏi mọi sự kiện từ 9h đến 10h. Chọn gì?"
+  question: "Cần map từ thời điểm sang sự kiện; sự kiện được chèn không theo thứ tự thời gian, và hay hỏi mọi sự kiện từ 9h tới trước 10h. Chọn gì?"
   options:
     - "`HashMap`, vì tra cứu O(1) luôn nhanh nhất"
     - "`TreeMap` với `subMap(from, to)` trên khoá đã sắp"
@@ -44,25 +44,25 @@ flowchart TD
 
 Chèn `lan`, `binh`, `an` rồi in các key. `HashMap` in `[lan, an, binh]`, thứ tự do hash quyết định và có thể đổi khi table giãn. `LinkedHashMap` in `[lan, binh, an]`, đúng thứ tự chèn, vì các entry được nối thành danh sách. `TreeMap` in `[an, binh, lan]`, vì nó giữ key trong cây đỏ-đen.
 
-Ba loại `Set` cũng vậy, vì bên trong là một `Map` cùng loại.
+Ba loại `Set` cũng vậy, vì bên trong là `Map` tương ứng.
 
 Cứ dùng `HashMap` trước. JSON phải đúng thứ tự đã thêm thì đổi sang `LinkedHashMap`.
 
 ## 2. Truy vấn theo khoảng với `TreeMap`
 
-Cần mọi sự kiện từ 9h đến 10h thì `HashMap` phải quét hết các entry. `TreeMap` đi thẳng tới 9h rồi đọc tới 10h, tốn O(log n + k) với k là số sự kiện lấy ra:
+Cần mọi sự kiện từ 9h tới trước 10h thì `HashMap` phải quét hết. `TreeMap` đi thẳng tới 9h rồi đọc tới 10h, tốn O(log n + k) với k là số sự kiện lấy ra:
 
 ```java
 TreeMap<LocalTime, Event> byTime = new TreeMap<>();
-byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // các sự kiện 9h–10h
+byTime.subMap(LocalTime.of(9, 0), LocalTime.of(10, 0));   // 9h ≤ giờ < 10h
 byTime.floorKey(LocalTime.of(9, 30));                     // khoá gần nhất ≤ 9h30
 ```
 
-`subMap` lấy mốc 9h và bỏ mốc 10h. Chỉ in danh sách đã sắp một lần thì `HashMap` rồi sort là đủ.
+`subMap(from, to)` bỏ mốc cuối; muốn lấy cả 10h thì gọi `subMap(from, true, to, true)`. Chỉ in danh sách đã sắp một lần thì `HashMap` rồi sort là đủ.
 
 ## 3. Tìm phần tử chung bằng `retainAll`
 
-Cần tìm user có trong cả hai danh sách n và m phần tử. Đưa một cái vào `HashSet` rồi gọi `list.retainAll(set)` trên cái kia: mỗi phần tử hỏi set một lần O(1), tổng O(n + m).
+Tìm user có trong cả hai danh sách n và m phần tử. Đưa một cái vào `HashSet` rồi gọi `list.retainAll(set)` trên cái kia: mỗi phần tử hỏi set O(1), tổng O(n + m).
 
 Gọi `set.retainAll(list)` thì mỗi phần tử của set phải dò cả list, thành O(n × m).
 
@@ -70,4 +70,4 @@ Gọi `set.retainAll(list)` thì mỗi phần tử của set phải dò cả lis
 
 - **`LinkedHashMap` dùng làm gì nữa?** Làm LRU cache với chế độ thứ tự truy cập.
 - **`TreeMap` cho key `null` không?** Không với thứ tự tự nhiên, vì phải so sánh key.
-- **Bẫy:** Dùng `LinkedHashMap` để có key tăng dần thì chỉ đúng khi dữ liệu tình cờ được chèn theo thứ tự đó. Muốn sắp theo key thì dùng `TreeMap`.
+- **Bẫy:** Dùng `LinkedHashMap` để có key tăng dần thì chỉ đúng khi dữ liệu tình cờ được chèn theo thứ tự đó. Muốn sắp thì dùng `TreeMap`.

@@ -45,7 +45,7 @@ flowchart TD
 
 Production có lỗi gấp đúng hôm người giữ script nghỉ phép, mà script chỉ chạy được trên laptop của họ, đúng phiên bản công cụ ở đấy. Người khác mượn chạy, quên một bước là hỏng. Không ai chắc production đang ở commit nào.
 
-Mở bằng một chuyện cụ thể cỡ đó của team bạn.
+Mở bằng một chuyện như vậy của team bạn.
 
 ## 2. Chuyển từng môi trường sang CI/CD
 
@@ -53,7 +53,7 @@ Bê nguyên script cũ vào pipeline và chỉ chạy cho dev. Cách cũ vẫn g
 
 Muốn team theo thì nhắc lại một lần deploy hỏng và số giờ đã mất vì nó. Chuyện đó dễ thuyết phục hơn giới thiệu công cụ mới.
 
-## 3. Câu trả lời mẫu
+## 3. Câu trả lời mẫu về CI/CD
 
 > Dự án có dev, UAT và production trên VPS, deploy bằng script từ laptop, và tôi được giao làm cho việc deploy lặp lại được. Tôi đưa script vào GitHub Actions cho dev, chạy song song cách cũ một tuần, rồi tới UAT. Production có nút duyệt tay, image tag theo commit. Từ đó ai trong team cũng deploy được, rollback là chạy lại bản trước. Dự án sau tôi làm hơn 60 bản phát hành qua GitLab CI lên AWS.
 
@@ -61,4 +61,4 @@ Muốn team theo thì nhắc lại một lần deploy hỏng và số giờ đã
 
 - **Có ai phản đối không?** Có; tôi giữ script cũ làm đường lui đến khi pipeline chạy ổn nhiều lần.
 - **Secret để đâu?** Trong biến bí mật của CI, không ở repo hay trên laptop.
-- **Bẫy:** Sa vào YAML với runner mà quên nói cách cũ gây ra vấn đề gì. Người nghe sẽ không thấy việc này đáng làm.
+- **Bẫy:** Sa vào YAML với runner mà quên nói cách cũ gây ra vấn đề gì. Người nghe không thấy việc này đáng làm.

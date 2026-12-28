@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`S3Presigner` signs the URL inside your app with the IAM role's credentials. Those are temporary, so when they expire the URL dies with them.
+`S3Presigner` signs the URL inside your app with the IAM role's credentials. Those are temporary, so when they expire the URL stops working too.
 
 ```mermaid
 flowchart LR

@@ -41,7 +41,7 @@ flowchart TD
 2. Arrange, Act, Assert; tên test nói rõ hành vi.
 3. Thời gian và số ngẫu nhiên: inject `Clock`.
 
-## 1. Test cho đợt giảm 20% ngày 27/11
+## 1. Viết test theo Arrange, Act, Assert
 
 Cửa hàng giảm 20% trong ngày 27/11. Test dưới đây tự đứng vào ngày đó, bỏ một món 100.000 đồng vào giỏ và đòi tổng tiền là 80.000. Ba dòng cuối đúng là ba chữ A.
 
@@ -52,11 +52,11 @@ long total = service.total(cart);                       // Act
 assertThat(total).isEqualTo(80_000);                    // Assert
 ```
 
-## 2. Sáng 28/11 test tự đỏ
+## 2. Test phụ thuộc ngày hiện tại sẽ tự đỏ
 
-Chuyện này xảy ra khi `PricingService` gọi thẳng `LocalDate.now()`: qua ngày là hết giảm giá, code không đổi mà test đỏ. Cho service nhận `java.time.Clock` qua constructor, chạy thật thì truyền `Clock.systemUTC()`, trong test thì truyền `Clock.fixed(...)`. UUID và số ngẫu nhiên cũng làm vậy, đưa nguồn sinh từ ngoài vào.
+Nếu `PricingService` gọi thẳng `LocalDate.now()` thì sang 28/11 là hết giảm giá, code không đổi mà test đỏ. Cho service nhận `java.time.Clock` qua constructor, chạy thật thì truyền `Clock.systemUTC()`, trong test thì truyền `Clock.fixed(...)`. UUID và số ngẫu nhiên cũng làm vậy, đưa nguồn sinh từ ngoài vào.
 
-## 3. Gặp test viết từ thời JUnit 4
+## 3. Chuyển test JUnit 4 sang JUnit 5 và 6
 
 Code cũ đổi sang bản mới chủ yếu là thay tên:
 

@@ -41,7 +41,7 @@ flowchart TD
 2. Callers need no `instanceof`.
 3. Guard against cycles and very deep trees.
 
-## 1. Applying two discount rules to a 100,000 order
+## 1. Combining two discount rules with Composite
 
 A 100,000 order goes through a `RuleGroup` holding 10% off and then 20% off. The first rule returns 90,000; the second takes 90,000 and returns 72,000. The pricing code calls `apply` once and doesn't need to know whether it has one rule or a group.
 

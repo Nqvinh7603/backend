@@ -44,7 +44,7 @@ sequenceDiagram
 2. Faster and steadier than E2E.
 3. It checks the shape of requests and responses, not business logic.
 
-## 1. Renaming `total` to `amount` breaks Checkout
+## 1. Renaming `total` to `amount` breaks the Checkout service
 
 The Order team's PR renames the field and updates Order's tests along with it. CI is green, so it gets merged. Checkout still reads `total` and fails in production.
 

@@ -43,7 +43,7 @@ Vài file riêng cho từng user thì presigned URL của S3 là đủ. Nhiều 
 
 HLS cắt video thành đoạn ngắn. Đoạn 6 giây thì bài 10 phút có 100 file `.ts`, khoá 50 bài có 5.000 file. Ký presigned URL từng file thì phải viết lại playlist cho mỗi người xem, lại không qua CDN.
 
-Vì vậy dùng CloudFront kèm signed cookies. Một bộ cookie mở được cả path, video cache ở edge gần học viên. Chữ ký dùng key pair riêng (khai trong key group) nên không chết theo credentials tạm của role.
+Vì vậy dùng CloudFront kèm signed cookies. Một bộ cookie mở được cả path, video cache ở edge gần học viên. Chữ ký dùng key pair riêng (khai trong key group) nên không hết hạn theo credentials tạm của role.
 
 ## 2. Luồng cấp signed cookies cho học viên
 
@@ -57,4 +57,4 @@ Vì vậy dùng CloudFront kèm signed cookies. Một bộ cookie mở được 
 
 - **Thu hồi quyền thế nào?** Để hạn ngắn. Chặn ngay một file thì xoá object và invalidate cache. Gỡ key khỏi key group là hỏng mọi thứ ký bằng key đó.
 - **Học viên chia sẻ link thì sao?** Policy ràng buộc được IP, nhưng không thay được DRM.
-- **Bẫy:** Có CloudFront mà vẫn để bucket public. Ai biết địa chỉ S3 là tải thẳng, khỏi qua bước kiểm chữ ký.
+- **Bẫy:** Có CloudFront mà vẫn để bucket public. Ai biết địa chỉ S3 là tải thẳng, khỏi kiểm chữ ký.

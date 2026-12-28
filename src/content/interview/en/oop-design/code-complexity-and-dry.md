@@ -50,7 +50,7 @@ So use cyclomatic to estimate how many tests you need, and cognitive to find met
 
 A method that scores 30 but hasn't been touched for two years can wait. Use the commit history to find files that score high and keep changing, and work there first. Two common fixes are returning early to cut nesting, and gathering related logic into a class with few public methods.
 
-## 3. Two identical email checks with different owners
+## 3. Don't merge identical functions owned by different departments
 
 ```java
 void validateCustomerEmail(String e) { ... }   // identical today

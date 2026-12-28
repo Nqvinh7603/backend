@@ -40,26 +40,26 @@ flowchart TD
 2. Store the token's SHA-256, not the token.
 3. Stop races with a conditional UPDATE.
 
-## 1. R1 comes back after it was exchanged for R2
+## 1. A reused refresh token revokes the whole family
 
 The access token expires after 15 minutes and the app sends refresh token R1 to `/auth/refresh`. The server marks R1 as used and returns a new access token with R2. R1 and R2 belong to one family, the chain of tokens that started from a single login.
 
-The next day the server receives R1 again. The app already has R2 and no reason to send R1, so two parties probably hold the token. The server can't tell which is the real user, so it revokes the whole family and asks for a new login.
+The next day the server receives R1 again. The app already has R2, so two parties probably hold the token. The server can't tell which is the real user, so it revokes the whole family and asks for a new login.
 
 ## 2. SHA-256 is enough for a refresh token
 
 A refresh token is a long random string, 32 bytes for example, so nobody can guess it from its hash. If the DB leaks, the attacker only has hashes, which the server won't accept. BCrypt is slow in order to protect passwords people choose. It also adds a random salt, so you couldn't look a token up by hash in a `WHERE` clause.
 
-## 3. Two requests send R1 at the same moment
+## 3. Stop two requests from exchanging the same refresh token
 
-If the code reads `used_at` and then writes it, both requests see an unused R1 and both get new tokens. Put the check and the write in one UPDATE:
+Two requests send R1 at the same moment. If the code reads `used_at` and then writes it, both see an unused R1 and both get new tokens. Put the check and the write in one UPDATE:
 
 ```sql
 UPDATE refresh_token SET used_at = now() WHERE token_hash = ? AND used_at IS NULL;
 -- 0 rows affected: already used → treat as stolen
 ```
 
-Only one request can update that row. The downside: two tabs of the real user refreshing at once get logged out, so the client has to merge its refreshes into one.
+Only one request can update that row. The downside: two tabs of the real user refreshing at once get logged out, so the client must merge its refreshes.
 
 ## Follow-up questions
 

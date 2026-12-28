@@ -39,7 +39,7 @@ Declare a `SecurityFilterChain` bean where each `requestMatchers(...)` is one ru
 2. End with `anyRequest()`.
 3. `hasRole` adds the `ROLE_` prefix itself.
 
-## 1. Walking `/admin/users` through three rules
+## 1. `requestMatchers` are checked top down and stop at the first match
 
 ```java
 @Bean
@@ -54,11 +54,11 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 
 `/admin/users` misses the first line and matches the second, so Spring asks for the ADMIN role and reads no further. `/orders` misses both, falls to `anyRequest()` and only needs a login. Try putting `/**` with `permitAll()` at the top: every request matches there and the rules below are never checked.
 
-## 2. Next week someone adds `/reports`
+## 2. Endpoints without a rule fall to `anyRequest()`
 
-They forget to touch the security config. Thanks to `anyRequest().authenticated()`, anonymous visitors still can't get in. Anyone with an account can, though, so a sensitive system should use `anyRequest().denyAll()`: an endpoint without a rule stays shut, and the first test run shows it.
+Next week someone adds `/reports` and forgets the security config. Thanks to `anyRequest().authenticated()`, anonymous visitors still can't get in. Anyone with an account can, though, so a sensitive system should use `anyRequest().denyAll()`: an endpoint without a rule stays shut, and the first test run shows it.
 
-## 3. The DB says `ADMIN`, the login works, and it's still a 403
+## 3. `hasRole("ADMIN")` returns 403 because the `ROLE_` prefix is missing
 
 `hasRole("ADMIN")` looks for an authority named `ROLE_ADMIN`, while you loaded the plain string `ADMIN` from the DB, so the two don't match. Add the prefix when loading, or change the rule to `hasAuthority("ADMIN")`. Fine-grained permissions such as `order:read` use `hasAuthority` as well.
 

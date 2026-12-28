@@ -62,7 +62,7 @@ if (total > 1_000_000) discount = 0.05;  // PIT đổi > thành >=
 
 PIT khá chậm, chỉ nên chạy cho package lõi như giá, thanh toán, hoặc phần code đổi trong PR.
 
-## 3. Mục tiêu thay cho con số 85%
+## 3. Mục tiêu thay cho con số coverage 85%
 
 Mỗi lần sửa bug phải có một test tái hiện bug, viết trước khi sửa. Logic quan trọng thì theo dõi mutation score, không để nó tụt. Mỗi chỗ gọi ra DB, HTTP hay broker cần ít nhất một integration test.
 

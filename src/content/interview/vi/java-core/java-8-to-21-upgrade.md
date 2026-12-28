@@ -40,9 +40,9 @@ flowchart TD
 2. Spring Boot 3 cần Java 17, đổi `javax` sang `jakarta`.
 3. Đo latency, GC, RAM trước và sau.
 
-## 1. Flag và API cũ bị xoá
+## 1. Flag và API bị xoá từ Java 8 tới 21
 
-Container vừa bật đã tắt, log báo `Unrecognized VM option 'UseConcMarkSweepGC'`. Code không sai, lỗi ở flag cũ trong script khởi động. Từ 8 lên 21 có vài mốc dễ lỗi:
+Container vừa bật đã tắt, log báo `Unrecognized VM option 'UseConcMarkSweepGC'`. Lỗi ở flag cũ trong script khởi động. Các mốc dễ lỗi:
 
 | Mốc | Thay đổi | Hậu quả hay gặp |
 |---|---|---|
@@ -51,13 +51,13 @@ Container vừa bật đã tắt, log báo `Unrecognized VM option 'UseConcMarkS
 | 14 | xoá bộ GC CMS | JDK 14 bỏ qua flag cũ, từ 15 không khởi động |
 | 16, 17 | khoá API nội bộ, bỏ `--illegal-access` | `InaccessibleObjectException` |
 
-## 2. Nâng thư viện trước JDK
+## 2. Nâng Lombok, Mockito, Spring Boot trước khi nâng JDK
 
 Lombok, Mockito và agent giám sát đụng sâu vào bytecode hoặc API nội bộ, nên bản cũ hay lỗi trên JDK 21. Phải lên bản mới, không còn cờ nào mở khoá hàng loạt.
 
-Spring Boot thì đi hai bước: lên 2.7 trước, rồi mới sang 3 và đổi `javax.*` thành `jakarta.*`. Lúc hỏng còn biết tại bước nào.
+Spring Boot thì đi hai bước: lên 2.7 trước, rồi mới sang 3 và đổi `javax.*` thành `jakarta.*`.
 
-## 3. Các bước nâng cấp
+## 3. Các bước nâng từ Java 8 lên 21
 
 1. Kiểm kê: `jdeps --jdk-internals`, danh sách thư viện, JVM flags.
 2. Nâng công cụ build và thư viện, chạy test trên JDK mới.

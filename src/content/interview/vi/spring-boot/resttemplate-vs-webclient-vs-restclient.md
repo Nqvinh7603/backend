@@ -8,7 +8,7 @@ tags: [restclient, webclient, resttemplate]
 posts: [spring-mvc-dispatcherservlet-va-view]
 related: [spring-mvc-vs-webflux-when-to-use, spring-boot-embedded-tomcat-thread-per-request]
 quiz:
-  question: "App mới dùng Spring Boot 3.2, Spring MVC và JPA. Cần gọi một REST API của service khác theo kiểu đồng bộ. Nên chọn client nào?"
+  question: "App mới dùng Spring Boot 4, Spring MVC và JPA. Cần gọi một REST API của service khác theo kiểu đồng bộ. Nên chọn client nào?"
   options:
     - "`RestTemplate`, vì nó là client duy nhất chạy đồng bộ"
     - "`WebClient` rồi gọi `.block()`, vì nó luôn nhanh hơn"

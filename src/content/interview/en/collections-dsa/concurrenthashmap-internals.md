@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Reads take no lock**, **writes lock just one bucket**: an empty bucket is filled with **CAS**, a non-empty one **locks its first node**.
+Reads take no lock. Writes lock just one bucket: an empty bucket is filled with CAS, a non-empty one locks its first node.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,33 @@ flowchart TD
 2. `compute`, `merge` are atomic; the function must be short.
 3. No `null` allowed, so `get` is never ambiguous.
 
-## 1. How do Java 7 and Java 8 differ?
+## 1. Java 8 locks single buckets instead of Java 7's 16 segments
 
-Like a supermarket: Java 7 has 16 fixed checkouts; Java 8 gives every shelf its own lock, so more people shop at once.
+Java 7 split the map into `Segment`s, 16 by default, with one lock each. Two threads writing different keys still waited for each other if both keys fell in the same segment, and at most 16 threads could write at once.
 
-| Criterion | Java 7 | Java 8+ |
-|---|---|---|
-| Lock unit | 16 fixed `Segment`s | each bucket |
-| Parallelism | number of segments | close to number of buckets |
+Since Java 8 the lock sits on each bucket. The bigger the table, the more threads can write in parallel.
 
-## 2. How does `put` work?
+## 2. `put` uses CAS on an empty bucket and `synchronized` on a filled one
 
-- Empty bucket: insert with **CAS** (compare-and-swap: write only if nobody changed it), no lock.
-- Resizing: the thread helps move data first.
-- Otherwise: `synchronized` on the first node, then insert.
+The thread hashes the key to find its bucket, then meets one of three cases:
+
+- Empty bucket: insert with CAS (compare-and-swap, write only if nobody has changed it), no lock.
+- The map is resizing: the thread helps move data to the new table before it writes.
+- The bucket has nodes: `synchronized` on the first node, then insert.
+
+To count, or to create a missing value, call the built-in methods. `get` followed by `put` is two steps, and another thread can get in between:
 
 ```java
 map.merge("a", 1, Integer::sum);         // atomic add
 map.computeIfAbsent(k, key -> load());   // load() must be short, no network calls
 ```
 
-## 3. Why is `null` not allowed?
+## 3. `ConcurrentHashMap` bans `null` so `get` has one meaning
 
-So that `get` returning `null` has one meaning: no such key. A concurrent map cannot do `containsKey` and `get` atomically to tell the cases apart.
+When `get` returns `null`, the key isn't there. If `null` values were allowed you would need `containsKey` to tell the cases apart, and between the two calls another thread may have removed or added that key.
 
 ## Follow-up questions
 
-- **Is `size()` exact?** It is counted in pieces like a `LongAdder`, only an estimate while threads write.
-- **Why is a slow API call inside `computeIfAbsent` dangerous?** It holds the bucket lock, so other threads on that bucket wait.
-- **Trap:** "`ConcurrentHashMap` locks the whole map on every write." It locks only one bucket.
+- **Is `size()` exact?** The counter is split into cells like a `LongAdder`, so it is only an estimate while threads are writing.
+- **Why is a slow API call inside `computeIfAbsent` dangerous?** It holds the bucket lock, so other threads writing to that bucket wait.
+- **Trap:** Switching to `ConcurrentHashMap` and still writing `map.put(k, map.get(k) + 1)`. Each call is thread-safe but the pair isn't, so two threads counting together lose an increment.

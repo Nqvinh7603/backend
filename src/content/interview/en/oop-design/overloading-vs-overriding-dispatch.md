@@ -39,7 +39,7 @@ flowchart TD
 2. Overrides are chosen at runtime from the real object.
 3. `static`, `private`, `final` methods can't be overridden.
 
-## 1. `x` holds a `String` and still goes to `f(Object)`
+## 1. Overloads follow the declared type, overrides follow the real object
 
 When the compiler reaches `f(x)`, all it knows is that `x` is declared as `Object`. It picks `f(Object)` and writes that into the bytecode. At runtime `x` holds the string `"hi"`, but the choice is already made.
 
@@ -53,15 +53,15 @@ a.speak();            // runs Dog.speak(): override by real object
 
 For `a.speak()` the compiler only checks that `Animal` has such a method. Which body runs is left to the JVM at the moment of the call: it sees a `Dog`, so it runs the `Dog` version.
 
-## 2. A typo like `speek()` still compiles
+## 2. Without `@Override`, a misspelled method still compiles
 
-The subclass just gains a stray method, and `a.speak()` quietly runs the parent's version. With `@Override` the compiler complains right away. These are the rules it checks:
+Type `speek()` instead of `speak()` and the subclass gains a stray method, while `a.speak()` quietly runs the parent's version. With `@Override` the compiler complains right away. These are the rules it checks:
 
 - Same name and parameters; the return type is the same or a subtype.
 - Access is no narrower, checked exceptions are no broader.
 - `final` can't be rewritten, `static` is only hidden, and redeclaring a `private` method makes a new one.
 
-## 3. Calling `f(1)` when there is no `f(int)`
+## 3. Overload order: widening, boxing, varargs
 
 ```java
 void f(long x) {}  void f(Integer x) {}  void f(int... x) {}

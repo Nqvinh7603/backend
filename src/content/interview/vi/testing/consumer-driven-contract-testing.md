@@ -44,7 +44,7 @@ sequenceDiagram
 2. Nhanh và ổn định hơn E2E.
 3. Kiểm hình dạng request, response; không kiểm nghiệp vụ.
 
-## 1. Đổi `total` thành `amount` làm vỡ Checkout
+## 1. Đổi `total` thành `amount` làm hỏng service Checkout
 
 PR của team Order đổi tên field, sửa luôn test, CI xanh và merge. Checkout vẫn đọc `total` nên lỗi trên production.
 

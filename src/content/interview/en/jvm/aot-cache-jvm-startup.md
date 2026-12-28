@@ -47,12 +47,14 @@ flowchart TD
 Every time a pod starts, the JVM opens the jars, then reads and links thousands of Spring classes again. Java 25 lets you do that work once, while building the image:
 
 ```dockerfile
-# app.jar was unpacked with: java -Djarmode=tools -jar app.jar extract
+COPY target/app.jar /tmp/app.jar
+RUN java -Djarmode=tools -jar /tmp/app.jar extract --destination /app
+WORKDIR /app
 RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
 ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
 ```
 
-The `RUN` line starts the app, exits once the context is up and writes the cache. JEP 483 measured Spring PetClinic starting about 40% faster.
+The first `RUN` unpacks the Spring Boot jar; left whole, the cache has no effect. The second starts the app, exits once the context is up and writes the cache. JEP 483 measured Spring PetClinic starting about 40% faster.
 
 ## 2. With the wrong classpath the JVM drops the cache and keeps going
 
@@ -67,5 +69,5 @@ A GraalVM native image compiles the whole app to machine code ahead of time, so 
 ## Follow-up questions
 
 - **How is it different from classic CDS?** The AOT cache builds on CDS and adds pre-linked classes and JIT profiles.
-- **What do the profiles do?** The JIT knows early which methods are hot and compiles them sooner, so the app warms up faster.
-- **Trap:** The Java 25 AOT cache holds no machine code for your app. Treat it like a native image and skip the warm-up, and the first requests are still slow.
+- **What do the profiles do?** The JIT knows early which methods are hot and compiles them sooner.
+- **Trap:** The Java 25 AOT cache holds no machine code for your app. Skip the warm-up and the first requests are still slow.

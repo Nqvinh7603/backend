@@ -41,7 +41,7 @@ flowchart TD
 2. Configure both `issuer-uri` and `audiences`.
 3. Bad token: 401; missing permission: 403.
 
-## 1. The fields in the header and payload
+## 1. The fields in a JWT header and payload
 
 Paste an access token into a JWT decoder and you will see these fields:
 

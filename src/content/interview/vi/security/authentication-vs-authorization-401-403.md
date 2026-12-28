@@ -41,15 +41,15 @@ flowchart TD
 2. 401: đăng nhập lại có thể qua; 403: vô ích.
 3. Tài nguyên của người khác có thể trả 404.
 
-## 1. Gọi `DELETE /admin/users/5` ba lần
+## 1. Thiếu token trả 401, thiếu role trả 403
 
-Lần đầu không gửi token. API không biết ai đang gọi nên trả 401. Lần hai gửi JWT của một user thường: chữ ký đúng, còn hạn, nhưng role là `USER`, nên API trả 403. Lần ba dùng token của admin thì xoá được.
+Gọi `DELETE /admin/users/5` ba lần. Lần đầu không gửi token. API không biết ai đang gọi nên trả 401. Lần hai gửi JWT của một user thường: chữ ký đúng, còn hạn, nhưng role là `USER`, nên API trả 403. Lần ba dùng token của admin thì xoá được.
 
 Kiểm JWT hay mật khẩu là authentication. Kiểm role hay quyền trên từng tài nguyên là authorization.
 
-Client dựa vào mã lỗi để biết làm gì tiếp. Gặp 401 thì refresh token hoặc đăng nhập lại rồi thử lần nữa. Gặp 403 thì dừng, vì token mới vẫn mang role `USER`.
+Client gặp 401 thì refresh token hoặc đăng nhập lại rồi thử lần nữa. Gặp 403 thì dừng, vì token mới vẫn mang role `USER`.
 
-## 2. Hai chỗ Spring Security trả lỗi
+## 2. `AuthenticationEntryPoint` và `AccessDeniedHandler` trong Spring Security
 
 ```java
 http.authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN")
@@ -60,9 +60,9 @@ Request chưa xác thực đi vào `AuthenticationEntryPoint`, đã xác thực 
 
 Nếu cấu hình chỉ có đoạn trên, request không token lại nhận 403, vì entry point mặc định của Spring Security trả 403. Bật `oauth2ResourceServer` với JWT thì mới ra 401.
 
-## 3. Đơn hàng 123 là của người khác
+## 3. Trả 404 thay cho 403 để giấu đơn hàng
 
-Bạn gọi `GET /orders/123` và nhận 403, vậy là biết đơn 123 có thật. Thử lần lượt các số khác sẽ đoán được hệ thống có bao nhiêu đơn. Trả 404, giống hệt lúc đơn không tồn tại, thì không lộ gì.
+Bạn gọi `GET /orders/123`, đơn của người khác, và nhận 403, vậy là biết đơn 123 có thật. Thử các số khác sẽ đoán được có bao nhiêu đơn. Trả 404 như khi đơn không tồn tại thì không lộ gì.
 
 ## Câu hỏi nối tiếp
 
