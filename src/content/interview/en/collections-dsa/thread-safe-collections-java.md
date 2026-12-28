@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`HashMap` is unsafe** with several writing threads. **`synchronizedMap`** is safe but **locks the whole map**. **`ConcurrentHashMap`** locks per bucket: **the default choice**.
+`HashMap` breaks when several threads write. `Hashtable` and `synchronizedMap` are safe but lock the whole map. `ConcurrentHashMap` locks one bucket at a time, so make it your default.
 
 ```mermaid
 flowchart TD
@@ -36,36 +36,35 @@ flowchart TD
 
 **3 points to say:**
 
-1. Use `merge`, `compute` for atomic updates.
+1. Counting and adding up: `merge`, `compute`.
 2. `CopyOnWriteArrayList`: many reads, rare writes.
-3. Producer–consumer uses a bounded `BlockingQueue`.
+3. Producer–consumer: a bounded `BlockingQueue`.
 
-## 1. How do the options differ?
+## 1. Two views, and the counter goes up by one
 
-Like a meeting room: `synchronizedMap` locks the whole room, one person at a time; `ConcurrentHashMap` locks each chair, so many work at once.
-
-| Kind | How it's safe | Good when |
-|---|---|---|
-| `synchronizedMap` | one lock for the map | few threads |
-| `ConcurrentHashMap` | lock per bucket | default |
-| `CopyOnWriteArrayList` | copies the array on write | many reads, very few writes |
-| `ArrayBlockingQueue` | lock + waiting | producer–consumer |
-
-## 2. Where does a race still happen?
-
-Each method is safe, but combining two is not: between `get` and `put` another thread can slip in.
+Post 7 has 41 views and two people open it at the same moment. Both threads read 41 and both write 42, so one view is gone. Switching to `ConcurrentHashMap` while keeping the first line below still loses it:
 
 ```java
-map.put(k, map.get(k) + 1);       // race: lost counts
-map.merge(k, 1, Integer::sum);    // correct, atomic
+map.put(k, map.getOrDefault(k, 0) + 1);   // race: lost counts
+map.merge(k, 1, Integer::sum);            // correct, atomic
 ```
 
-## 3. Which queue for producer–consumer?
+Each method is safe, but nobody holds anything between the read and the write. `merge` does both under a single bucket lock.
 
-A **bounded** `ArrayBlockingQueue` or `LinkedBlockingQueue`: when full the producer waits, so memory never grows without limit.
+## 2. Locking the map or locking a bucket
+
+`Hashtable` has been around since Java 1.0 and every method is `synchronized`. `Collections.synchronizedMap` wraps an existing map and also shares one lock. With either, while one thread reads, all the others wait.
+
+`ConcurrentHashMap` reads without locking and a write locks only the bucket it changes, so keys in different buckets can be written in parallel. Use it for new code. The catch is that it rejects `null` keys and values.
+
+## 3. For lists and queues
+
+`CopyOnWriteArrayList` copies the whole array on every write, and in return readers need no lock. It suits a list of listeners registered at startup, and it's a bad fit for a list that is written all the time.
+
+When one side creates work and the other handles it, use an `ArrayBlockingQueue`, or a `LinkedBlockingQueue` with a capacity passed in. When the queue is full the producer waits in `put`, so memory can't grow forever.
 
 ## Follow-up questions
 
-- **What happens to `HashMap` with many writers?** Lost entries, wrong `size`; Java 7 could even loop forever while resizing.
-- **Iterating a `synchronizedList`?** Wrap the loop in `synchronized (list)`.
-- **Trap:** "A thread-safe collection makes the code using it safe." Combining methods still races.
+- **What happens when many threads write a `HashMap`?** Lost entries and a wrong `size`. Java 7 could even loop forever during a resize.
+- **What does iterating a `synchronizedList` need?** The whole loop inside `synchronized (list)`.
+- **Trap:** Swapping in a thread-safe collection and calling it done. Any two calls in a row still race, so look for a combined method such as `merge` or `putIfAbsent`.

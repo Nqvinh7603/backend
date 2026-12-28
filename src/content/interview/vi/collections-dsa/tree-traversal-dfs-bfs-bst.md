@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**DFS** đi hết một nhánh rồi quay lui, dùng **stack**; **BFS** đi **từng tầng**, dùng **queue**. Với **BST**, duyệt **inorder** (trái → gốc → phải) ra **dãy tăng dần**.
+DFS đi hết một nhánh rồi quay lui, dùng stack. BFS đi từng tầng, dùng queue. Trên BST, duyệt inorder (trái, gốc, phải) ra dãy tăng.
 
 ```mermaid
 flowchart TD
@@ -39,21 +39,24 @@ flowchart TD
 
 1. DFS tốn bộ nhớ theo chiều cao cây.
 2. BFS tốn bộ nhớ theo bề rộng tầng.
-3. Thư viện dùng cây tự cân bằng, cao O(log n).
+3. Cây tự cân bằng giữ chiều cao O(log n).
 
-## 1. Ba thứ tự DFS là gì?
+## 1. Một cây năm node, bốn cách đọc
 
-Giống đọc mục lục sách: đọc tên chương rồi các mục con (preorder), hay đọc hết mục con rồi mới tới tên chương (postorder).
+Chèn 5, 3, 8, 1, 4 vào BST rỗng. Số 5 làm gốc, 3 nằm bên trái, 8 bên phải, còn 1 và 4 là hai con của 3. Duyệt nó thì được:
 
-| Thứ tự | Đi | Dùng cho |
+| Kiểu duyệt | Đi thế nào | Kết quả |
 |---|---|---|
-| Preorder | gốc → trái → phải | copy cây |
-| Inorder | trái → gốc → phải | BST ra dãy tăng |
-| Postorder | trái → phải → gốc | xoá cây, tính kích thước |
+| Preorder | gốc → trái → phải | 5, 3, 1, 4, 8 |
+| Inorder | trái → gốc → phải | 1, 3, 4, 5, 8 |
+| Postorder | trái → phải → gốc | 1, 4, 3, 8, 5 |
+| BFS | từng tầng | 5, 3, 8, 1, 4 |
 
-## 2. Vì sao inorder của BST ra dãy tăng?
+Chép cây thì dùng preorder, có gốc rồi mới gắn con. Xoá cây hay tính kích thước thì dùng postorder, con xong trước cha.
 
-Mọi node bên trái nhỏ hơn gốc, bên phải lớn hơn gốc. Chèn 5, 3, 8, 1, 4 rồi duyệt inorder được 1, 3, 4, 5, 8.
+## 2. Vì sao inorder ra 1, 3, 4, 5, 8?
+
+BST đặt mọi node nhỏ hơn sang trái, lớn hơn sang phải, cây con nào cũng vậy. Hàm này đi hết bên trái, tới gốc, rồi sang phải:
 
 ```java
 void inorder(Node n, List<Integer> out) {
@@ -62,12 +65,16 @@ void inorder(Node n, List<Integer> out) {
 }
 ```
 
-## 3. BFS viết thế nào?
+Tới lượt 5 thì 1, 3, 4 đã xong. Node nào cũng vậy nên cả dãy tăng.
 
-Dùng `ArrayDeque`: lấy node ra, đưa con trái và phải vào cuối hàng, cứ thế đi hết từng tầng.
+## 3. BFS cần một hàng đợi
+
+Bỏ gốc vào `ArrayDeque`. Mỗi vòng lấy một node ở đầu ra, thêm hai con vào cuối. Con luôn đứng sau các node cùng tầng với cha nên ra đúng từng tầng.
+
+Hàng đợi có lúc chứa cả một tầng, mà tầng cuối của cây đầy đủ chiếm khoảng nửa số node. DFS chỉ giữ một đường từ gốc xuống.
 
 ## Câu hỏi nối tiếp
 
-- **Cây lệch thì sao?** Chèn dãy đã sắp vào BST thường thành như linked list, tìm kiếm O(n).
-- **`TreeMap` dùng cây gì?** Cây đỏ-đen, tự cân bằng sau mỗi lần chèn, xoá.
-- **Bẫy:** "Cây nào duyệt inorder cũng ra dãy tăng." Chỉ BST mới vậy.
+- **Chèn dãy đã sắp vào BST thường thì sao?** Cây lệch một bên như linked list, tìm kiếm O(n).
+- **`TreeMap` dùng cây gì?** Cây đỏ-đen, tự cân bằng khi chèn, xoá.
+- **Bẫy:** Cây nhị phân bất kỳ duyệt inorder chưa chắc ra dãy tăng, phải là BST.

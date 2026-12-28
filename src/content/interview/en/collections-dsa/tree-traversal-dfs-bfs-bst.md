@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**DFS** goes down one branch then backtracks, using a **stack**; **BFS** goes **level by level**, using a **queue**. For a **BST**, an **inorder** walk (left → root → right) gives an **ascending sequence**.
+DFS follows one branch to the end and backtracks, using a stack. BFS goes level by level, using a queue. On a BST, an inorder walk (left, root, right) comes out ascending.
 
 ```mermaid
 flowchart TD
@@ -39,21 +39,24 @@ flowchart TD
 
 1. DFS memory grows with the tree height.
 2. BFS memory grows with the level width.
-3. Libraries use self-balancing trees, height O(log n).
+3. Self-balancing trees keep the height at O(log n).
 
-## 1. What are the three DFS orders?
+## 1. One tree of five nodes, read four ways
 
-Like reading a book's table of contents: the chapter title then its sections (preorder), or all the sections before the chapter title (postorder).
+Insert 5, 3, 8, 1, 4 into an empty BST. 5 becomes the root, 3 goes left, 8 goes right, and 1 and 4 end up as the children of 3. Here is that tree read four ways:
 
-| Order | Visits | Used for |
+| Traversal | Visits | Result |
 |---|---|---|
-| Preorder | root → left → right | copying a tree |
-| Inorder | left → root → right | BST gives ascending order |
-| Postorder | left → right → root | deleting a tree, computing size |
+| Preorder | root → left → right | 5, 3, 1, 4, 8 |
+| Inorder | left → root → right | 1, 3, 4, 5, 8 |
+| Postorder | left → right → root | 1, 4, 3, 8, 5 |
+| BFS | level by level | 5, 3, 8, 1, 4 |
 
-## 2. Why is a BST's inorder ascending?
+To copy a tree use preorder, so the root exists before its children. To delete one or compute its size use postorder, so children finish first.
 
-Every node on the left is smaller than the root, every node on the right larger. Insert 5, 3, 8, 1, 4 and the inorder walk gives 1, 3, 4, 5, 8.
+## 2. Why does inorder give 1, 3, 4, 5, 8?
+
+A BST puts every smaller node on the left and every larger one on the right, and each subtree follows the same rule. This method visits the left, then the root, then the right:
 
 ```java
 void inorder(Node n, List<Integer> out) {
@@ -62,12 +65,16 @@ void inorder(Node n, List<Integer> out) {
 }
 ```
 
-## 3. How do you write BFS?
+When 5 is added, 1, 3 and 4 are already out. That holds at every node, so the sequence ascends.
 
-Use an `ArrayDeque`: take a node out, add its left and right children to the back, and so on level by level.
+## 3. BFS needs a queue
+
+Put the root in an `ArrayDeque`. Each round takes one node from the front and adds its children to the back. Children always line up behind the nodes on their parent's level, so the output goes level by level.
+
+At some point the queue holds a whole level, and in a full tree the last level is about half of all nodes. DFS only keeps one path from the root down.
 
 ## Follow-up questions
 
-- **What about a skewed tree?** Inserting sorted data into a BST often makes it like a linked list, search O(n).
+- **What if you insert sorted data into a plain BST?** The tree leans to one side like a linked list and search becomes O(n).
 - **Which tree does `TreeMap` use?** A red-black tree, rebalanced after each insert and delete.
-- **Trap:** "Any tree walked inorder gives ascending order." Only a BST does.
+- **Trap:** Inorder is ascending only on a BST, not on any binary tree.

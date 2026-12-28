@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`Future`** only gives you the result by **blocking on `get()`**. **`CompletableFuture`** lets you **chain steps, combine results and handle errors** without blocking a thread.
+To get a `Future`'s result, a thread has to wait in `get()`. `CompletableFuture` lets you chain steps, combine results and handle errors without blocking a thread.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,33 @@ flowchart TD
 2. With no executor it runs on the common pool.
 3. `join()` wraps errors in `CompletionException`.
 
-## 1. How do they differ?
+## 1. Getting the email without waiting for `loadUser`
 
-Like ordering a cake: `Future` means standing at the counter until it's ready; `CompletableFuture` means leaving your number, and the cake gets boxed, delivered and you get a call.
+With a `Future` you submit `loadUser` and call `get()`, and the calling thread sits idle until the database answers. With a `CompletableFuture` you declare the next steps up front and go do something else:
 
 ```java
 CompletableFuture.supplyAsync(() -> loadUser(id), pool)
     .thenApply(User::email)               // transform the result
     .exceptionally(e -> "unknown")        // default on error
-    .thenAccept(this::send);
+    .thenAccept(this::showEmail);
 ```
 
-## 2. `thenApply` vs `thenCompose`?
+If `loadUser` throws, `thenApply` is skipped and `exceptionally` returns `"unknown"`, so the last step always has a string to show.
 
-| Method | Function returns | Result |
-|---|---|---|
-| `thenApply` | a value `U` | `CF<U>` |
-| `thenApply` with a CF-returning function | `CF<U>` | `CF<CF<U>>`, nested |
-| `thenCompose` | `CF<U>` | `CF<U>`, flat |
+## 2. When the function returns another future
 
-## 3. Where does it run with no executor?
+`User::email` returns a `String`, so `thenApply` is enough. Calling `getOrders(u)` next is different, because it returns `CompletableFuture<List<Order>>`. `thenApply` wraps that as is, giving `CompletableFuture<CompletableFuture<List<Order>>>`, and you have to unwrap twice to reach the orders.
 
-On `ForkJoinPool.commonPool()`, shared by the whole application. I/O work (APIs, databases) must get its own executor, or it clogs the shared pool.
+`thenCompose` removes the inner layer for you and gives `CompletableFuture<List<Order>>`. Look at what your function returns: a plain value means `thenApply`, a future means `thenCompose`.
+
+## 3. Which thread runs the callback?
+
+`thenApply` runs on whichever thread finished the previous step, or on the calling thread if that step was already done. That's fine for converting a type or reading a field. If the callback is heavy or does I/O, use `thenApplyAsync(fn, pool)` to move it to your own pool.
+
+Leave out `pool` and the work lands on `ForkJoinPool.commonPool()`, which the whole application shares and which has roughly as many threads as cores. A few slow API calls there are enough to stall parallel streams elsewhere.
 
 ## Follow-up questions
 
-- **Combining many futures?** `allOf` waits for all, `anyOf` takes the first to finish.
-- **What do the `...Async` versions change?** The callback runs on an executor instead of the thread that finished the previous step.
-- **Trap:** "`getUser(id).thenApply(u -> getOrders(u))` gives `CF<List<Order>>`." It gives `CF<CF<List<Order>>>`; use `thenCompose`.
+- **How do you combine several futures?** `allOf` waits for all of them, `anyOf` takes the first to finish.
+- **How do `get()` and `join()` differ?** `get()` throws checked exceptions, with the error inside `ExecutionException`; `join()` throws unchecked.
+- **Trap:** Calling `join()` right after each `supplyAsync` makes the work run one by one again. Create all the futures first, then `join`.

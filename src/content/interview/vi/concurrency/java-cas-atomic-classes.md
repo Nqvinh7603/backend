@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**CAS** (compare-and-swap) là **lệnh CPU nguyên tử**: "còn đúng giá trị cũ thì ghi giá trị mới, không thì báo thất bại". Class **`Atomic*`** dùng CAS thử lại để tăng, giảm **không cần lock**.
+CAS (compare-and-swap) là lệnh CPU nguyên tử: còn đúng giá trị cũ thì ghi giá trị mới, không thì báo thất bại. Class `Atomic*` dựa vào nó để cập nhật không cần lock.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,35 @@ flowchart TD
 **3 ý phải nói:**
 
 1. `volatile` không làm `count++` an toàn.
-2. Contention cao thì dùng `LongAdder`.
+2. Nhiều thread tranh nhau thì dùng `LongAdder`.
 3. ABA: giá trị đổi rồi đổi về.
 
-## 1. `incrementAndGet` chạy thế nào?
+## 1. Ghi 6, nếu ô nhớ vẫn còn là 5
 
-Giống sửa bảng trắng chung: đọc số hiện tại, cộng một, chỉ ghi nếu chưa ai sửa trong lúc bạn tính; ai đã sửa thì đọc lại và thử lần nữa.
+`incrementAndGet()` đọc được 5, tính ra 6, rồi nhờ CPU ghi 6 với điều kiện ô nhớ vẫn là 5. Thread khác vừa ghi 6 trước thì CAS thất bại. Nó đọc lại, được 6, thử ghi 7. Không mất lần tăng nào, cũng không ai phải chờ khoá.
 
 ```java
 AtomicInteger count = new AtomicInteger();
 count.incrementAndGet();                  // nguyên tử, không lock
-volatile int raw; raw++;                  // vẫn race: đọc–cộng–ghi ba bước
+
+volatile int raw;                         // field
+raw++;                                    // vẫn race: đọc, cộng, ghi là ba bước
 ```
 
-## 2. Atomic khác `volatile` ở đâu?
+## 2. `volatile` dừng ở chỗ nhìn thấy
 
-| | `volatile` | `AtomicInteger` |
-|---|---|---|
-| Thấy giá trị mới | có | có |
-| Đọc–sửa–ghi nguyên tử | không | có |
+`raw++` ở trên đọc được giá trị mới nhất thật, nhưng hai thread cùng đọc 5 thì cùng ghi 6.
 
-## 3. ABA problem là gì?
+Một cờ `running` do một thread bật tắt, các thread khác chỉ đọc, thì `volatile` là đủ. Giá trị mới tính từ giá trị cũ thì dùng `Atomic*`. Nó có luôn phần nhìn thấy của `volatile`.
 
-Giá trị đổi A → B → A trong lúc bạn tính; CAS thấy vẫn là A nên tưởng không ai sửa. Sửa bằng kèm version: `AtomicStampedReference`.
+## 3. Giá trị vẫn là A nhưng đã có người sửa
+
+CAS chỉ so giá trị. Thread 1 đọc được A rồi bị tạm dừng, trong lúc đó thread 2 đổi A thành B rồi đổi lại A. Thread 1 chạy tiếp, CAS vẫn thành công.
+
+Bộ đếm thì chẳng sao. Stack hay list không lock dùng lại node cũ thì có thể nối nhầm. Khi đó dùng `AtomicStampedReference`, nó so thêm một số phiên bản tăng sau mỗi lần sửa.
 
 ## Câu hỏi nối tiếp
 
-- **Lock-free có luôn nhanh hơn?** Không, contention cao thì CAS thử lại rất nhiều lần.
-- **`LongAdder` khác gì?** Chia counter thành nhiều ô cho từng thread, cộng lại khi đọc.
-- **Bẫy:** "Đánh dấu `volatile` là `count++` an toàn." `volatile` chỉ cho thấy giá trị mới, hai thread vẫn có thể mất lần tăng.
+- **Không lock có luôn nhanh hơn không?** Không. Nhiều thread cùng ghi một biến thì CAS trượt liên tục, tốn CPU.
+- **`LongAdder` khác gì?** Nó chia bộ đếm thành nhiều ô cho các thread ghi, lúc đọc mới cộng lại. Hợp để đếm metric.
+- **Bẫy:** Hai biến `AtomicInteger` cập nhật nối nhau vẫn có lúc lệch nhau. CAS chỉ bảo vệ một biến, cần khớp cả hai thì dùng lock.

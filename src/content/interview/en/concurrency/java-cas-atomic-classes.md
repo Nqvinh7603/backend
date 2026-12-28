@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**CAS** (compare-and-swap) is **an atomic CPU instruction**: "if the value is still the old one, write the new one, otherwise report failure". **`Atomic*`** classes retry CAS to increment and decrement **without locks**.
+CAS (compare-and-swap) is an atomic CPU instruction: if the old value is still there, write the new one, otherwise report failure. The `Atomic*` classes build on it to update without locks.
 
 ```mermaid
 flowchart TD
@@ -37,32 +37,35 @@ flowchart TD
 **3 points to say:**
 
 1. `volatile` does not make `count++` safe.
-2. Under heavy contention use `LongAdder`.
+2. When many threads compete, use `LongAdder`.
 3. ABA: a value changes and changes back.
 
-## 1. How does `incrementAndGet` work?
+## 1. Write 6, if the memory still says 5
 
-Like editing a shared whiteboard: read the current number, add one, write it only if nobody changed it while you worked; if someone did, read again and retry.
+`incrementAndGet()` reads 5, computes 6, and asks the CPU to write 6 on the condition that the memory still holds 5. If another thread has just written 6, the CAS fails. It reads again, gets 6, and tries to write 7. No increment is lost, and no thread goes to sleep waiting for a lock.
 
 ```java
 AtomicInteger count = new AtomicInteger();
 count.incrementAndGet();                  // atomic, no lock
-volatile int raw; raw++;                  // still races: read–add–write is three steps
+
+volatile int raw;                         // field
+raw++;                                    // still races: read, add, write are three steps
 ```
 
-## 2. How does Atomic differ from `volatile`?
+## 2. `volatile` stops at visibility
 
-| | `volatile` | `AtomicInteger` |
-|---|---|---|
-| Sees the latest value | yes | yes |
-| Atomic read–modify–write | no | yes |
+The `raw++` above does read the latest value, but if two threads both read 5, both write 6. `volatile` can't prevent that.
 
-## 3. What is the ABA problem?
+For a `running` flag that one thread flips and others only read, `volatile` is enough. When the new value is computed from the old one, use `Atomic*`, which also gives you the visibility of `volatile`.
 
-The value goes A → B → A while you work; CAS sees A and thinks nobody changed it. Fix it with a version: `AtomicStampedReference`.
+## 3. Still A, but somebody changed it
+
+CAS only compares values. Thread 1 reads A and gets paused; meanwhile thread 2 changes A to B and back to A. Thread 1 resumes and its CAS still succeeds.
+
+A counter doesn't care. A lock-free stack or list that reuses old nodes can end up linked wrongly. In that case use `AtomicStampedReference`, which also compares a version number that goes up on every change.
 
 ## Follow-up questions
 
-- **Is lock-free always faster?** No, under heavy contention CAS retries a lot.
-- **How is `LongAdder` different?** It splits the counter into cells per thread and sums them on read.
-- **Trap:** "Mark it `volatile` and `count++` is safe." `volatile` only gives visibility; two threads can still lose increments.
+- **Is lock-free always faster?** No. When many threads write one variable, CAS keeps failing and burns CPU on retries.
+- **How is `LongAdder` different?** It splits the counter into several cells for threads to write and adds them up only on read. It suits metrics.
+- **Trap:** Two `AtomicInteger` fields updated one after the other can still be seen out of step. CAS protects one variable; if both must match, use a lock.

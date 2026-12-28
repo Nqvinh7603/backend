@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**LRU cache** bỏ phần tử **lâu không dùng nhất** khi đầy. Nhanh nhất: **`LinkedHashMap` với `accessOrder = true`** và override **`removeEldestEntry`**.
+LRU cache đầy thì bỏ phần tử lâu không dùng nhất. Cách nhanh nhất là `LinkedHashMap` bật `accessOrder` và override `removeEldestEntry`.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `get`/`put` đều O(1).
-2. Tự viết: `HashMap` + danh sách liên kết hai chiều.
-3. Đa luồng, production dùng Caffeine.
+1. `get`, `put` đều O(1).
+2. Tự viết: `HashMap` và danh sách liên kết hai chiều.
+3. Đa luồng trên production thì dùng Caffeine.
 
-## 1. Cài bằng `LinkedHashMap` thế nào?
+## 1. Cache ba chỗ, thêm key thứ tư
 
-Giống chồng áo trong tủ: áo vừa mặc đặt lên trên cùng, tủ đầy thì bỏ cái dưới đáy, cái lâu không mặc nhất.
+Tạo `new Lru<>(3)`, put A, B, C rồi gọi `get(A)`. Xếp từ lâu nhất tới mới nhất thì giờ là B, C, A. Put thêm D là map có bốn entry, vượt sức chứa, nên B bị bỏ.
 
 ```java
 class Lru<K, V> extends LinkedHashMap<K, V> {
@@ -53,18 +53,20 @@ class Lru<K, V> extends LinkedHashMap<K, V> {
 }
 ```
 
-## 2. Tự cài đặt thì gồm gì?
+Thiếu tham số `true` thì map xếp theo thứ tự chèn, và A bị bỏ dù vừa được đọc. Còn `removeEldestEntry` mặc định trả `false`, không override thì map cứ lớn mãi.
 
-- **`HashMap<K, Node>`**: tìm node theo key O(1).
-- **Danh sách liên kết hai chiều**: đưa node vừa dùng lên đầu, xoá node cuối, đều O(1).
-- Đầy thì xoá node cuối và key của nó trong map.
+## 2. Đề bài cấm dùng `LinkedHashMap`
 
-## 3. Vì sao không dùng thẳng cho đa luồng?
+Lúc đó bạn cần một `HashMap<K, Node>` để tìm node theo key, cộng một danh sách liên kết để nhớ thứ tự dùng. Mỗi lần đọc hay ghi thì gỡ node ra, gắn lên đầu. Quá sức chứa thì xoá node cuối, và nhớ xoá luôn key của nó trong map.
 
-Với access order, **cả `get` cũng sửa cấu trúc** (dời node), nên nhiều thread đọc cùng lúc là hỏng. Production dùng Caffeine (thread-safe, có hết hạn theo thời gian); nhiều server dùng chung thì dùng Redis.
+List phải là hai chiều, vì muốn gỡ một node ở giữa trong O(1) thì phải biết ngay node đứng trước nó.
+
+## 3. `get` cũng sửa map
+
+Khi bật thứ tự truy cập, mỗi lần `get` là một lần dời node. Hai thread chỉ đọc thôi cũng có thể làm hỏng các liên kết. Trong một server thì dùng Caffeine, nó thread-safe và có hết hạn theo thời gian. Nhiều server cần chung một cache thì chuyển sang Redis.
 
 ## Câu hỏi nối tiếp
 
-- **LRU khác LFU thế nào?** LRU bỏ cái lâu không dùng; LFU bỏ cái ít được dùng nhất.
-- **`initialCapacity` có giới hạn kích thước không?** Không, nó chỉ là kích thước ban đầu, map vẫn giãn.
-- **Bẫy:** "Bọc bằng `synchronizedMap` là xong." Đúng nhưng mọi thao tác dùng chung một khoá, rất chậm khi tải cao.
+- **LRU khác LFU thế nào?** LRU bỏ cái lâu không dùng nhất, LFU bỏ cái có số lần dùng ít nhất.
+- **`initialCapacity` có giới hạn kích thước không?** Không, đó chỉ là kích thước lúc đầu, map vẫn giãn tiếp.
+- **Bẫy:** Bọc `Collections.synchronizedMap` thì hết hỏng dữ liệu, nhưng mọi lần đọc phải xếp hàng qua một khoá, tải cao là chậm thấy rõ.

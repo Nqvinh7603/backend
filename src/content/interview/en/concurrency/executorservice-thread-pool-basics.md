@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Creating OS threads **costs memory and time**, and `new Thread()` per task has **no limit**. A **thread pool reuses threads**, with a queue and a way to reject work when overloaded.
+`new Thread()` per task costs memory and startup time, and nothing limits how many you create. A thread pool reuses threads, with a queue and a way to reject work when overloaded.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. `submit` hides errors in the `Future`.
 3. Shut down with `shutdown`, then `awaitTermination`.
 
-## 1. In what order does the pool take tasks?
+## 1. 111 tasks hit one pool
 
-Like a restaurant: regular staff (core) serve first; when all are busy, guests wait in line (queue); only when the line is full are temp staff called in (max); still overloaded, guests are turned away.
+This pool has core 2, max 10 and a queue of 100. Suppose 111 tasks arrive almost together and none has finished yet:
 
 ```java
 new ThreadPoolExecutor(2, 10, 60, SECONDS,
@@ -53,18 +53,23 @@ new ThreadPoolExecutor(2, 10, 60, SECONDS,
     new ThreadPoolExecutor.CallerRunsPolicy()); // overloaded: caller runs it
 ```
 
-## 2. How do the three types differ?
+- Tasks 1 and 2 each get a new thread.
+- Tasks 3 to 102 go into the queue, even though the pool has only 2 threads.
+- Tasks 103 to 110 find the queue full, so the pool adds 8 threads and reaches 10.
+- Task 111 is rejected. `CallerRunsPolicy` makes the submitting thread run it, which slows the sender down.
 
-- **`Executor`**: only `execute`.
-- **`ExecutorService`**: adds `submit`, `invokeAll`, `shutdown`.
-- **`ThreadPoolExecutor`**: the implementation with core, max, queue and rejection policy.
+With `new Thread()` the same load is 111 threads, and 10,000 requests are 10,000 threads.
 
-## 3. How do you shut a pool down properly?
+## 2. Three names, from narrow to complete
 
-`shutdown()` stops new tasks; `awaitTermination` waits for running tasks; past the deadline, `shutdownNow()` interrupts them.
+`Executor` is an interface with just `execute`. `ExecutorService` extends it with `submit`, `invokeAll` and `shutdown`, and it's the type your variables should have. `ThreadPoolExecutor` is the actual class underneath, where you set core, max, the queue and the rejection policy.
+
+## 3. Shutting the pool down on deploy
+
+Call `shutdown()` to stop taking new tasks, then `awaitTermination(30, SECONDS)` to let the existing ones finish. Past the deadline, call `shutdownNow()`: it interrupts the running threads and returns the tasks still in the queue. A task that ignores the interrupt keeps running.
 
 ## Follow-up questions
 
-- **Why avoid `Executors.newFixedThreadPool`?** Its queue is unbounded, so under load memory keeps growing.
-- **How do `execute` and `submit` differ on errors?** `execute` lets the thread die and prints it; `submit` stores it in the `Future`.
-- **Trap:** "The pool grows to max before queuing." Threads beyond core are created only once the queue is full.
+- **Why avoid `Executors.newFixedThreadPool`?** Its queue is unbounded, so sustained load runs you out of memory.
+- **What if a task throws under `execute` and under `submit`?** `execute` lets the thread die and prints the error; `submit` stores it in the `Future`, and nobody sees it unless you call `get()`.
+- **Trap:** With an unbounded queue, a max of 200 does nothing. The queue never fills, so the pool stays at its core size.

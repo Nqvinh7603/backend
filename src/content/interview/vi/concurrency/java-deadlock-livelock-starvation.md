@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Deadlock** là các thread **chờ nhau vòng tròn**: mỗi thread giữ một lock mà thread kia cần. Phòng bằng **lấy lock theo thứ tự cố định** hoặc **`tryLock` có timeout**.
+Deadlock là các thread chờ nhau thành vòng, mỗi thread giữ một lock mà thread kia cần. Phòng bằng cách lấy lock theo thứ tự cố định, hoặc `tryLock` có timeout.
 
 ```mermaid
 flowchart TD
@@ -39,9 +39,15 @@ flowchart TD
 2. Livelock: vẫn chạy mà không tiến.
 3. Starvation: một thread mãi không tới lượt.
 
-## 1. Ví dụ kinh điển và cách sửa?
+## 1. Request treo mà CPU gần như rảnh
 
-Giống hai người gặp nhau ở cầu hẹp, ai cũng chờ người kia lùi. Quy ước "luôn nhường xe đi từ phía bắc" là hết kẹt.
+API chuyển tiền không trả lời, log không có lỗi, thread pool cạn dần. Chạy `jstack <pid>`, nếu là deadlock thì có dòng "Found one Java-level deadlock", kèm từng thread đang chờ lock nào, ai giữ.
+
+Muốn biết sớm thì cho một job gọi `ThreadMXBean.findDeadlockedThreads()` theo chu kỳ, khác `null` là cảnh báo.
+
+## 2. Hai lệnh chuyển tiền ngược chiều
+
+Thread 1 chuyển từ A sang B nên khoá A rồi xin B. Thread 2 chuyển ngược lại, khoá B rồi xin A. Không ai nhả. Sửa bằng cách luôn khoá tài khoản có id nhỏ trước, bất kể chiều chuyển:
 
 ```java
 // Thread 1: lock(A) rồi lock(B); Thread 2: lock(B) rồi lock(A) → deadlock
@@ -49,22 +55,16 @@ Object first = a.id() < b.id() ? a : b, second = first == a ? b : a;
 synchronized (first) { synchronized (second) { transfer(a, b); } }   // luôn cùng thứ tự
 ```
 
-## 2. Phát hiện thế nào?
+Giờ cả hai thread đều xin cùng một lock trước, nên một bên chờ bên kia làm xong. Khi không định được thứ tự, dùng `ReentrantLock.tryLock` có timeout: không lấy được lock thứ hai thì nhả lock đầu và thử lại.
 
-- `jstack <pid>`: JVM in "Found one Java-level deadlock".
-- Giám sát bằng `ThreadMXBean.findDeadlockedThreads()`.
-- Triệu chứng: request treo, CPU thấp, thread pool cạn.
+## 3. Thử lại cũng có thể kẹt
 
-## 3. Livelock và starvation khác gì?
+Hai thread cùng nhả, cùng thử lại một nhịp thì đụng nhau mãi. Đó là livelock: CPU vẫn chạy, việc không xong. Cho mỗi bên chờ ngẫu nhiên một lúc rồi thử lại là gỡ được.
 
-| Vấn đề | Trông thế nào | Sửa |
-|---|---|---|
-| Deadlock | đứng im chờ nhau | thứ tự lock, `tryLock` |
-| Livelock | vẫn chạy, cứ nhường nhau mãi | chờ ngẫu nhiên trước khi thử lại |
-| Starvation | một thread mãi không tới lượt | lock công bằng (fair) |
+Starvation thì lock vẫn được nhả đều, nhưng một thread luôn bị thread khác lấy trước. `new ReentrantLock(true)` cấp lock theo thứ tự chờ, đổi lại chậm hơn.
 
 ## Câu hỏi nối tiếp
 
-- **Bốn điều kiện để có deadlock?** Độc quyền, giữ và chờ, không cướp được, chờ vòng tròn; phá một cái là hết.
-- **Database có deadlock không?** Có; DB tự phát hiện và huỷ một transaction, code phải thử lại.
-- **Bẫy:** "Dùng lock fair là hết deadlock." Fair chỉ chống starvation; hai thread vẫn chờ nhau mãi.
+- **Bốn điều kiện để có deadlock?** Độc quyền, giữ và chờ, không cướp được, chờ vòng tròn. Phá một là hết.
+- **Database có deadlock không?** Có. Nó tự huỷ một transaction, code phải thử lại.
+- **Bẫy:** Đổi sang lock fair không gỡ được deadlock. Fair chỉ chia lock đã nhả, mà ở đây chẳng ai nhả.

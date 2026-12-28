@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`Future`** chỉ lấy kết quả bằng cách **chặn ở `get()`**. **`CompletableFuture`** cho **nối bước, gộp kết quả, xử lý lỗi** mà không chặn thread.
+Muốn kết quả của `Future` thì thread phải đứng chờ ở `get()`. `CompletableFuture` cho nối bước, gộp kết quả, xử lý lỗi mà không chặn thread.
 
 ```mermaid
 flowchart TD
@@ -40,31 +40,33 @@ flowchart TD
 2. Không truyền executor thì chạy trên common pool.
 3. `join()` bọc lỗi trong `CompletionException`.
 
-## 1. Khác nhau ở đâu?
+## 1. Lấy email mà không đứng chờ `loadUser`
 
-Giống đặt bánh: `Future` là đứng chờ ở quầy tới khi có bánh; `CompletableFuture` là để lại số điện thoại, bánh xong thì tự gói, giao và báo bạn.
+Với `Future`, bạn submit `loadUser` rồi gọi `get()`, và thread gọi nằm im tới khi database trả lời. Với `CompletableFuture`, bạn khai trước các bước tiếp theo rồi đi làm việc khác:
 
 ```java
 CompletableFuture.supplyAsync(() -> loadUser(id), pool)
     .thenApply(User::email)               // biến đổi kết quả
     .exceptionally(e -> "unknown")        // lỗi thì giá trị mặc định
-    .thenAccept(this::send);
+    .thenAccept(this::showEmail);
 ```
 
-## 2. `thenApply` và `thenCompose` khác gì?
+`loadUser` ném lỗi thì `thenApply` bị bỏ qua và `exceptionally` trả `"unknown"`, nên bước cuối luôn có chuỗi để hiện.
 
-| Method | Hàm trả về | Kết quả |
-|---|---|---|
-| `thenApply` | giá trị `U` | `CF<U>` |
-| `thenApply` với hàm trả CF | `CF<U>` | `CF<CF<U>>`, lồng nhau |
-| `thenCompose` | `CF<U>` | `CF<U>`, phẳng |
+## 2. Hàm trả về một future nữa
 
-## 3. Không truyền executor thì chạy ở đâu?
+`User::email` trả một `String`, dùng `thenApply` là đủ. Bước sau gọi `getOrders(u)` thì khác, vì nó trả `CompletableFuture<List<Order>>`. `thenApply` bọc nguyên cái đó lại thành `CompletableFuture<CompletableFuture<List<Order>>>`, phải gỡ hai lần mới tới danh sách đơn.
 
-Trên `ForkJoinPool.commonPool()`, dùng chung cả ứng dụng. Việc I/O (gọi API, database) phải truyền executor riêng, nếu không sẽ làm nghẽn pool chung.
+`thenCompose` gỡ sẵn lớp trong và cho ra `CompletableFuture<List<Order>>`. Nhìn kiểu trả về của hàm mà chọn: giá trị thường thì `thenApply`, future thì `thenCompose`.
+
+## 3. Callback chạy trên thread nào?
+
+`thenApply` chạy luôn trên thread vừa xong bước trước, hoặc trên thread đang gọi nếu bước trước đã xong từ lâu. Đổi kiểu, lấy một field thì vậy là được. Callback nặng hoặc có I/O thì dùng `thenApplyAsync(fn, pool)` để đẩy sang pool của bạn.
+
+Quên tham số `pool` là việc rơi vào `ForkJoinPool.commonPool()`, nơi cả ứng dụng dùng chung và chỉ có số thread xấp xỉ số core. Vài lời gọi API chậm là đủ làm nghẽn parallel stream ở chỗ khác.
 
 ## Câu hỏi nối tiếp
 
-- **Gộp nhiều future?** `allOf` chờ tất cả, `anyOf` lấy cái xong trước.
-- **Bản `...Async` khác gì?** Callback chạy trên executor thay vì thread vừa hoàn thành bước trước.
-- **Bẫy:** "`getUser(id).thenApply(u -> getOrders(u))` ra `CF<List<Order>>`." Nó ra `CF<CF<List<Order>>>`; phải dùng `thenCompose`.
+- **Gộp nhiều future thế nào?** `allOf` chờ tất cả, `anyOf` lấy cái xong trước.
+- **`get()` và `join()` khác gì?** `get()` ném checked exception, lỗi nằm trong `ExecutionException`; `join()` ném unchecked.
+- **Bẫy:** Gọi `join()` ngay sau từng `supplyAsync` thì các việc lại chạy lần lượt. Tạo hết future trước, rồi mới `join`.

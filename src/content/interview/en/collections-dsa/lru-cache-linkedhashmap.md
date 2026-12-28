@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **LRU cache** evicts the **least recently used** entry when full. Quickest way: **`LinkedHashMap` with `accessOrder = true`** and an overridden **`removeEldestEntry`**.
+A full LRU cache drops the entry that has gone unused the longest. The quickest version is a `LinkedHashMap` with `accessOrder` on and `removeEldestEntry` overridden.
 
 ```mermaid
 flowchart TD
@@ -37,13 +37,13 @@ flowchart TD
 
 **3 points to say:**
 
-1. `get`/`put` are both O(1).
-2. Hand-written: `HashMap` + a doubly linked list.
-3. Multithreaded production use: Caffeine.
+1. `get` and `put` are both O(1).
+2. By hand: a `HashMap` and a doubly linked list.
+3. For multithreaded production code, use Caffeine.
 
-## 1. How do you build it with `LinkedHashMap`?
+## 1. Three slots and a fourth key
 
-Like a pile of shirts: the one you just wore goes on top; when the shelf is full, the bottom one, worn longest ago, goes out.
+Create `new Lru<>(3)`, put A, B and C, then call `get(A)`. From least to most recently used, the order is now B, C, A. Put D and the map holds four entries, one over capacity, so B goes.
 
 ```java
 class Lru<K, V> extends LinkedHashMap<K, V> {
@@ -53,18 +53,20 @@ class Lru<K, V> extends LinkedHashMap<K, V> {
 }
 ```
 
-## 2. What does a hand-written one need?
+Without that `true` the map keeps insertion order, and A would be dropped even though it was just read. And `removeEldestEntry` returns `false` by default, so if you don't override it the map grows forever.
 
-- **`HashMap<K, Node>`**: find a node by key in O(1).
-- **Doubly linked list**: move the used node to the front, remove the last node, both O(1).
-- When full, remove the last node and its key from the map.
+## 2. When `LinkedHashMap` is off the table
 
-## 3. Why not use it directly across threads?
+Then you need a `HashMap<K, Node>` to find a node by key, plus a linked list that remembers the order of use. On every read or write, unhook the node and attach it at the front. Over capacity, remove the last node, and remember to remove its key from the map too.
 
-With access order, **even `get` changes the structure** (moves a node), so concurrent reads corrupt it. In production use Caffeine (thread-safe, time-based expiry); shared across servers, use Redis.
+The list has to be doubly linked: to unhook a node from the middle in O(1) you must know the node before it right away.
+
+## 3. `get` modifies the map too
+
+With access order on, every `get` moves a node. Two threads that only read can still break the links. Inside one server use Caffeine, which is thread-safe and supports time-based expiry. If several servers need the same cache, move it to Redis.
 
 ## Follow-up questions
 
-- **LRU vs LFU?** LRU evicts the least recently used; LFU evicts the least frequently used.
-- **Does `initialCapacity` cap the size?** No, it is just the starting size; the map keeps growing.
-- **Trap:** "Wrapping it in `synchronizedMap` is enough." Correct but every operation shares one lock, very slow under load.
+- **How is LFU different?** LRU drops the entry unused for the longest time, LFU drops the one used the fewest times.
+- **Does `initialCapacity` cap the size?** No, it is only the starting size and the map keeps growing.
+- **Trap:** Wrapping it in `Collections.synchronizedMap` stops the corruption, but every read then queues for one lock, which gets slow under load.

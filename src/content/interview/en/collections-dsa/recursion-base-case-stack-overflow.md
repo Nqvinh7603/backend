@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The **base case** is recursion's **stopping condition**; every call must move closer to it. With no base case, or recursion that goes **too deep**, the JVM throws **`StackOverflowError`**.
+The base case is the condition that stops the recursion, and every call must move closer to it. With no base case, or too much depth, the JVM throws `StackOverflowError`.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,35 @@ flowchart TD
 2. Java does not optimize tail calls.
 3. For large data, switch to a loop.
 
-## 1. How much memory does recursion use?
+## 1. A log full of the same `at Ledger.sum` line
 
-Like a stack of plates: each call adds a plate (frame), removed only when it returns. Stack it too high (a thread stack is usually ~512 KB–1 MB) and it topples.
+That is what a `StackOverflowError` usually looks like: one method calling itself until the stack runs out. The method below adds up a linked list, and it does have a proper base case, returning 0 at `null`.
 
 ```java
 int sum(Node n) { return n == null ? 0 : n.value + sum(n.next); }   // 100,000 nodes: overflow
 ```
 
-## 2. Does Java optimize tail calls?
+The trouble is depth. The first call keeps its frame while it waits for the second, and the second waits for the third. At the last node, 100,000 frames sit on the stack together. A thread stack is usually around 1 MB, which leaves about 10 bytes per frame, too little for even a return address and the local variables.
 
-No. Even when the recursive call is the last thing in the method, the JVM keeps the frame, so a 100,000-node list easily overflows.
+Tests rarely catch it because test data has only a few nodes.
 
-## 3. How do you fix it?
+## 2. A tail call still overflows
 
-Switch to a loop; when you need to backtrack (trees, graphs), use an `ArrayDeque` as your own stack.
+Some people rewrite it as `sum(n.next, acc + n.value)` so the recursive call comes last. A few languages would reuse the old frame at that point. The JVM still adds a new frame for every call, so a list of 100,000 nodes easily overflows anyway.
+
+## 3. Switching to a loop
+
+Adding up a list only takes one moving variable:
 
 ```java
 int total = 0;
 for (Node n = head; n != null; n = n.next) total += n.value;
 ```
 
+Trees and graphs need backtracking, so keep an `ArrayDeque` as your own stack. It lives on the heap and has far more room. For a balanced tree plain recursion is fine: a million nodes are only about 20 levels deep.
+
 ## Follow-up questions
 
-- **Why do tests pass but production crashes?** Tests use small data; real data goes much deeper.
-- **Does raising `-Xss` help?** It only delays the error; unbounded data still needs no recursion.
-- **Trap:** "Write it as a tail call and Java turns it into a loop." Java does not do that.
+- **Does raising `-Xss` help?** It only moves the failure further out. If the data keeps growing, the recursion still has to go.
+- **Will `catch (Exception e)` catch it?** No, `StackOverflowError` is an `Error`.
+- **Trap:** A method with a correct base case can still overflow. After explaining the stopping condition, say how deep the data can get.
