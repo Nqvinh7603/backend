@@ -7,6 +7,7 @@ import { PageStage, StageBody, StagePage } from "@/components/page-stage";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { relativeTime } from "@/features/comments/strings";
+import { TopicArt, type TopicArtId } from "@/features/interview/topic-art";
 import type { CoverId } from "@/features/notebook/notebook-cover";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -190,19 +191,20 @@ function ProjectCard({ item, cover, total, locale, t }: { item: DossierSummary; 
   );
 }
 
-// Chưa có dự án: ba bước, thay cho một khung trống.
-const STEP_LOOKS: { cover: CoverId }[] = [
-  { cover: "docker-devops" },
-  { cover: "java-core" },
-  { cover: "java-concurrency" },
+// Chưa có dự án: ba bước có hình, thay cho một khung trống.
+const STEP_LOOKS: { cover: CoverId; art: TopicArtId }[] = [
+  { cover: "docker-devops", art: "devops" },
+  { cover: "java-core", art: "java" },
+  { cover: "java-concurrency", art: "talk" },
 ];
 
 function EmptySteps({ locale, t }: { locale: Locale; t: ProjectStrings }) {
   return (
     <>
       <ol className="pj-steps">
-        {STEP_LOOKS.map(({ cover }, index) => (
-          <li key={cover} data-nb-book={cover} className="tt pj-step">
+        {STEP_LOOKS.map(({ cover, art }, index) => (
+          <li key={art} data-nb-book={cover} className="tt pj-step">
+            <TopicArt art={art} className="tt-art" />
             <span className="tt-number" aria-hidden="true">
               {index + 1}
             </span>

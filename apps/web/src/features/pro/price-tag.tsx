@@ -6,7 +6,7 @@ import { discountLine } from "./max";
 import { formatVnd, isDayPlan, type ProPlan } from "./types";
 import { showsCodeError, percentOff, planPrice, type VoucherQuote } from "./voucher";
 
-// Giá một gói: giá đang áp (đậm), giá thường gạch ngang + "Ưu đãi ra mắt, còn N suất" khi còn ưu đãi.
+// Giá một gói: giá đang áp (đậm), giá thường gạch ngang + "Ưu đãi ra mắt — còn N suất" khi còn ưu đãi.
 // quote (trang thanh toán, sau khi nhập mã): giá theo báo giá của API, kèm dòng mã đã giảm bao nhiêu hoặc ưu đãi tốt hơn.
 export function PriceTag({ locale, plan, className, quote }: { locale: Locale; plan: ProPlan; className?: string; quote?: VoucherQuote | null }) {
   const text = proStrings(locale);

@@ -5,6 +5,8 @@ import { stageOfPost } from "@/features/roadmap/stages";
 import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { areaNames, type Area } from "@shared/lib/taxonomy";
 import type { PostCardData, PostCardLabels } from "../card-data";
+import { postLook } from "../post-look";
+import { PostThumb } from "./post-head";
 
 type CardPost = Pick<PostMeta, "slug" | "title" | "description" | "tags" | "level" | "minutes" | "status" | "access" | "area">;
 
@@ -31,13 +33,14 @@ export function postCardLabels(post: Pick<PostMeta, "minutes" | "level">, locale
   return { minutes: strings.web.minutes(post.minutes), level: post.level ? strings.levels[post.level] : undefined, locked: locale === "vi" ? "Cần đăng nhập" : "Sign-in required" };
 }
 
-// Dòng gọn (Bài liên quan ở cột phải, cuối bài).
+// Dòng gọn có ô hình nhỏ (Bài liên quan ở cột phải, cuối bài).
 export function PostMini({ post, locale }: { post: Pick<PostMeta, "slug" | "title" | "minutes" | "access" | "area">; locale: Locale }) {
   const strings = getStrings(locale);
   return (
-    <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group block py-3">
+    <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group grid grid-cols-[auto_minmax(0,1fr)] items-start gap-3 py-3">
+      <PostThumb look={postLook(post, stageOfPost(post.slug)?.id)} />
       <span className="min-w-0">
-        <span className="line-clamp-2 text-ui font-semibold text-foreground group-hover:text-primary" title={post.title}>{post.title}</span>
+        <span className="line-clamp-2 text-ui font-bold text-foreground group-hover:text-primary" title={post.title}>{post.title}</span>
         <span className="mt-1 flex items-center gap-2 text-meta text-muted-foreground tabular-nums">
           {strings.web.minutes(post.minutes)}
           {post.access && post.access !== "free" && <ProBadge />}

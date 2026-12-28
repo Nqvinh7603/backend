@@ -37,7 +37,7 @@ export type PostPaywall = { access: "pro" | "pro_only"; minutes: number; outline
 
 // Bảng mời Pro đúng lúc cần, ở chỗ lẽ ra là nội dung (câu pro, Phỏng vấn thử, thẻ Ôn lại, nút chạy code, chấm SQL):
 //   khách          (07/12/2026: khách chạm bảng mời 612 lần/tuần) "Đọc trọn bài này miễn phí" + số lượt thật của tài khoản
-//                  miễn phí (GET /api/pro/plans → trial), nút chính "Đăng ký miễn phí để đọc tiếp" ngay dưới tiêu đề,
+//                  miễn phí (GET /api/pro/plans → trial), nút chính "Đăng ký miễn phí — mở thử bài Pro" ngay dưới tiêu đề,
 //                  nút phụ "Xem gói Pro", rồi "Đã có tài khoản? Đăng nhập". Đăng ký xong quay về đúng URL (?next= / cookie
 //                  sob_next) và proxy tự mở bằng 1 lượt thử. Khách không thấy bảng giá (đã có ở /pro).
 //   hết lượt thử   "Bạn đã dùng hết 3 lượt thử … hôm nay" (lượt mới lúc 0 giờ giờ Việt Nam)

@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, SearchX, SlidersHorizontal, X } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { PageStage, StageBody, StageTitle } from "@/components/page-stage";
@@ -13,14 +12,16 @@ import type { HistoryMode } from "@/lib/url-state";
 import { useSearchField } from "@/lib/use-search-field";
 import { loadJsonList } from "@/lib/load-json";
 import { cn } from "@/lib/utils";
-import { emptyFilters, hasActiveFilters, libraryResults, pageWindow, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
+import { emptyFilters, gridPosts, hasActiveFilters, libraryResults, pageWindow, popularTags, readFilters, writeFilters, type LibraryFilters, type LibraryPost, type Sort } from "./filters";
 import { libraryStrings, type LibraryStrings } from "./strings";
-import { PostRow } from "./post-row";
+import { TopicTile } from "@/features/interview/topic-tile";
+import { stageLook } from "@/features/roadmap/stage-look";
+import { PostTile } from "./post-tile";
 
 const ALL = "all";
 
 export type LibraryOptions = {
-  // Ô chặng lộ trình, theo thứ tự lộ trình.
+  // Ô chặng lộ trình, theo thứ tự lộ trình; màu và hình: features/roadmap/stage-look.ts.
   stages: { value: string; label: string; count: number }[];
   areas: { value: string; label: string; count: number }[];
   levels: { value: string; label: string; count: number }[];
@@ -29,8 +30,8 @@ export type LibraryOptions = {
 };
 
 // posts: 24 bài đầu (thứ tự mặc định) hoặc cả danh sách; total: số bài thật; indexUrl: JSON cả danh sách (/search/library/).
-// title + counts: đầu trang (h1, số bài, không đổi khi lọc); tabs: các cách đọc.
-type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions; title: string; counts: { posts: number; hours: number }; tabs?: ReactNode };
+// title + counts + lead: đầu trang (h1, số bài, bài lớn theo thứ tự mặc định, không đổi khi lọc); tabs: các cách đọc.
+type Props = { locale: Locale; posts: LibraryPost[]; total: number; indexUrl: string; levelLabels: Record<string, string>; options: LibraryOptions; lead?: LibraryPost; title: string; counts: { posts: number; topics: number; hours: number }; tabs?: ReactNode };
 
 // Bộ lọc đọc và ghi query string (lib/url-state.ts): đổi bộ lọc, sắp xếp, sang trang là một bước Back được (pushState);
 // ô tìm ghi sau khi ngừng gõ ~220 ms (lib/use-search-field.ts), lần đầu push, các lần sau trong cùng lượt gõ thì replace.
@@ -67,9 +68,9 @@ function scrollUnderHeader(element: HTMLElement | null) {
 type SearchProps = ReturnType<typeof useSearchField>["inputProps"];
 
 // Phần hiển thị, dùng cả làm khung tĩnh (chưa có query string) trong lúc trình duyệt chưa chạy JS.
-// Đầu trang: tên, ô tìm, số bài. Dưới: cách đọc, "Lọc thêm" (khu vực / cấp độ / tag, vẫn là ?area= ?level= ?tag=), sắp xếp, rồi
-// cột chặng (lọc một chạm, bấm lại để bỏ) và danh sách bài.
-export function LibraryView({ locale, posts, total, levelLabels, options, title, counts, tabs, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
+// Đầu trang: tên, số bài, ô tìm, một bài lớn, rồi tám ô chặng (lọc một chạm, bấm lại để bỏ). Dưới: cách đọc, "Lọc thêm" (khu vực /
+// cấp độ / tag, vẫn là ?area= ?level= ?tag=), sắp xếp, và lưới bìa.
+export function LibraryView({ locale, posts, total, levelLabels, options, lead, title, counts, tabs, filters: current = emptyFilters, search, onChange }: Props & { filters?: LibraryFilters; search?: SearchProps; onChange?: (next: Partial<LibraryFilters>) => void }) {
   // Khoá theo giá trị, không theo object: lọc 100+ bài chỉ chạy lại khi bộ lọc thật sự đổi, không theo từng lần render.
   const { q, stage, area, level, tag, sort, page } = current;
   const filters = useMemo(() => ({ q, stage, area, level, tag, sort, page }), [q, stage, area, level, tag, sort, page]);
@@ -94,7 +95,7 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
     if (!isPlainClick(event)) return;
     event.preventDefault();
     onChange?.({ stage: value });
-    // Kết quả nằm dưới màn đầu: đưa hàng chặng lên sát đầu trang để thấy ngay danh sách vừa lọc. Bỏ lọc thì đứng yên.
+    // Kết quả nằm dưới màn đầu: đưa hàng ô chặng lên sát đầu trang để thấy ngay danh sách vừa lọc. Bỏ lọc thì đứng yên.
     if (value) scrollUnderHeader(stagesRef.current);
   };
   const tags = useMemo(() => {
@@ -105,17 +106,31 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
   const isFiltered = hasActiveFilters(filters);
   const clear = () => onChange?.({ ...emptyFilters, sort: filters.sort });
   const pick = (key: "area" | "level" | "tag") => (value: string) => onChange?.({ [key]: value === ALL ? "" : value });
+  const shown = gridPosts(pageData.items, { ...filters, page: pageData.page }, lead?.slug);
+  const isFirstPage = shown.length < pageData.items.length;
   const labelsOf = (post: LibraryPost) => ({ minutes: text.minutes(post.minutes), level: post.level ? levelLabels[post.level] : undefined, locked: text.locked });
   const searchProps = search ?? { value: "", onValueChange: () => {}, onClear: () => {}, readOnly: true };
 
   return (
     <>
-      <PageStage labelledBy="library-title" className="lb-stage">
+      <PageStage
+        labelledBy="library-title"
+        aside={lead && <PostTile post={lead} locale={locale} labels={labelsOf(lead)} lead={{ read: text.band.read, kicker: lead.featured ? text.band.featured : text.band.latest }} />}
+        below={
+          <nav ref={stagesRef} aria-label={text.stage} className="lb-stages" data-picked={filters.stage ? true : undefined}>
+            {options.stages.map((item) => {
+              const isActive = filters.stage === item.value;
+              const next = isActive ? "" : item.value;
+              return <TopicTile key={item.value} {...stageLook(item.value)} title={item.label} count={item.count} unit={text.unit} href={stageHref(next)} onClick={pickStage(next)} scroll={false} aria-current={isActive ? "true" : undefined} />;
+            })}
+          </nav>
+        }
+      >
         <StageTitle id="library-title" title={title} lead={text.lead} />
-        <SearchInput {...searchProps} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} className="lb-search" />
         <p className="lb-count">
-          {counts.posts} {text.stats.posts}, {counts.hours} {text.stats.hours}
+          {counts.posts} {text.stats.posts}, {counts.topics} {text.stats.topics}, {counts.hours} {text.stats.hours}
         </p>
+        <SearchInput {...searchProps} placeholder={text.search} aria-label={text.searchLabel} clearLabel={text.clearSearch} className="lb-search" />
       </PageStage>
       <StageBody>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -148,29 +163,16 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
         </div>
       )}
 
-      <div className="lb-body">
-      <nav ref={stagesRef} aria-label={text.stage} className="lb-stages">
-        {[{ value: "", label: text.allPosts, count: counts.posts }, ...options.stages].map((item) => {
-          const isActive = filters.stage === item.value;
-          const next = isActive ? "" : item.value;
-          return (
-            <Link key={item.value} href={stageHref(next)} onClick={pickStage(next)} scroll={false} prefetch={false} aria-current={isActive ? "true" : undefined}>
-              <span>{item.label}</span>
-              <span>{item.count}</span>
-            </Link>
-          );
-        })}
-      </nav>
-      <div ref={resultsRef} className="min-w-0 scroll-mt-20">
+      <div ref={resultsRef} className="scroll-mt-20">
         {pageData.isPending ? (
-          <ul className="pr-list mt-6" aria-busy="true">
+          <ul className="lb-grid mt-6" aria-busy="true">
             {Array.from({ length: 8 }, (_, index) => (
-              <li key={index} className="min-h-[124px]" />
+              <li key={index} className="min-h-[208px] animate-pulse rounded-2xl bg-muted motion-reduce:animate-none" />
             ))}
           </ul>
         ) : pageData.shownCount > 0 ? (
           <>
-            <section className="mt-4 @min-[960px]:mt-0">
+            <section className="mt-6">
               <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <h2 className="text-subhead text-foreground">{options.stages.find((item) => item.value === filters.stage)?.label ?? text.allPosts}</h2>
                 <div className="flex items-center gap-2">
@@ -195,10 +197,10 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
                   )}
                 </div>
               </div>
-              <ul className="pr-list mt-3">
-                {pageData.items.map((post) => (
+              <ul className="lb-grid mt-4" data-wide-first={isFirstPage || undefined}>
+                {shown.map((post) => (
                   <li key={post.slug}>
-                    <PostRow post={post} locale={locale} labels={labelsOf(post)} />
+                    <PostTile post={post} locale={locale} labels={labelsOf(post)} />
                   </li>
                 ))}
               </ul>
@@ -215,7 +217,6 @@ export function LibraryView({ locale, posts, total, levelLabels, options, title,
             </Button>
           </div>
         )}
-      </div>
       </div>
       </StageBody>
     </>

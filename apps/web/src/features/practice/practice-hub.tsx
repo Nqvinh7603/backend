@@ -3,12 +3,13 @@ import { StageTitle } from "@/components/page-stage";
 import { localePath, type Locale } from "@/lib/i18n";
 import { HubList } from "./hub-list";
 import { HubSpecimen, type SpecimenData } from "./hub-specimens";
+import { KIND_COVER, PracticeArt } from "./practice-art";
 import type { HubCounts, HubRow } from "./practice-hub-model";
 import { practiceHubStrings } from "./practice-hub-strings";
 import "./practice-hub.css";
 
-// Luyện tập (/practice/, 23/12/2026): bảy loại bài xếp dễ → khó. Chọn một loại thì thấy ngay một mẩu thật của nó và đúng một nút
-// chính (28/12: bỏ bậc thang và hình vẽ, mẩu bài thật là hình của trang). Khách thấy nút mở bài mẫu, thành viên thấy nút mở danh sách: cả hai có sẵn trong HTML tĩnh và được chọn trước khi vẽ
+// Luyện tập (/practice/, 23/12/2026): bảy loại bài là bảy bậc thang, dễ → khó. Chọn một loại thì thấy ngay một mẩu thật của nó và đúng một nút
+// chính. Khách thấy nút mở bài mẫu, thành viên thấy nút mở danh sách: cả hai có sẵn trong HTML tĩnh và được chọn trước khi vẽ
 // (globals.css .hide-for-guests / .guest-only), nên trang không nhảy sau /api/me.
 export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: { locale: Locale; rows: HubRow[]; counts: HubCounts; specimens: SpecimenData; challengeHref: string }) {
   const text = practiceHubStrings(locale);
@@ -16,8 +17,10 @@ export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: 
     const copy = text.rows[row.key];
     return {
       key: row.key,
+      cover: KIND_COVER[row.key],
       row: (
         <>
+          <PracticeArt kind={row.key} className="kind-art" />
           <span className="kind-text">
             <span className="kind-number">{index + 1}</span>
             <span className="kind-title">{copy.title}</span>
@@ -30,9 +33,6 @@ export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: 
       ),
       panel: (
         <>
-          <div className="kind-specimen">
-            <HubSpecimen kind={row.key} locale={locale} data={specimens} />
-          </div>
           <div className="min-w-0">
             <h2 className="kind-name">{copy.title}</h2>
             <p className="kind-what">{copy.what}</p>
@@ -51,6 +51,9 @@ export function PracticeHub({ locale, rows, counts, specimens, challengeHref }: 
                 </Link>
               )}
             </div>
+          </div>
+          <div className="min-w-0 text-foreground">
+            <HubSpecimen kind={row.key} locale={locale} data={specimens} />
           </div>
         </>
       ),
