@@ -1,6 +1,6 @@
 ---
 title: "MiniWallet: one e-wallet pet project that grows with the backend roadmap"
-description: "The plan for MiniWallet, the project behind the site's hands-on labs: why an e-wallet, the target architecture, six phases from plain Java to several services, an optional buy-now-pay-later phase, where WebFlux fits, and the rules for working with agents so you write the core yourself."
+description: "One e-wallet project that grows phase by phase, in place of twenty separate demos. Why this subject, what each phase builds, when to split into services, and which parts to type yourself so you can still explain them in an interview."
 date: 2026-11-20
 area: system-design
 level: mid
@@ -11,20 +11,7 @@ tags: [pet-project, e-wallet, spring-boot, microservices, learning, ai-agent]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  P0["0. Plain Java"] --> P1["1. One service + DB"] --> P2["2. Safe retries"]
-  P2 --> P3["3. Split services"] --> P4["4. Gateway, auth"] --> P5["5. Operations"]
-  P5 -.->|"optional"| P6["6. Buy now, pay later"]
-```
-
-- MiniWallet is the e-wallet every "Build it yourself" lab on the site adds to; each lab is one 30–45 minute piece.
-- A money transfer forces transactions, locks, idempotency, outbox, cache and messaging.
-- Phases 0–2 have **one** service; the split waits until phase 3, so you see what gets harder.
-- Business services use Spring MVC + virtual threads; WebFlux only at the gateway and the SSE endpoint.
-- You type the core; the agent writes scaffolding, then plays the interviewer.
-
-**Read on if:** you vibe-code working products but can't explain your own code in an interview.
+MiniWallet is a small e-wallet that the hands-on labs on this site build together, each one adding a piece in 30 to 45 minutes. It starts as plain Java, becomes one service with a database, and is split only in phase 3. You type the part that handles money, an agent does the scaffolding, and afterwards it questions you about your code.
 :::
 
 ::::sheet
@@ -94,41 +81,44 @@ flowchart TD
 - Using WebFlux for a service that calls blocking JPA.
 ::::
 
-## 1. The problem
+There are twenty demos on your machine, about 200 lines each: one tries Redis, one tries Kafka, one does login. They all run. Then in an interview somebody asks: "Two transfers of 500,000 VND from the same wallet, pressed at the same moment. What happens?" You know the keywords for an answer, but you have no code of your own to talk about.
 
-You have 20 separate demos of 200 lines each, and none had to live with an earlier decision. An interviewer asks "what if two 500,000 VND transfers run at once" and you have no real code to talk about. This post is the **plan**; the code and measurements live in each lab.
+Separate demos can't teach this, because you never have to come back next week and change them. A project that grows makes you do that. A hasty decision this week hurts next week, and fixing it is when you understand it.
 
-## 2. Key idea
+## Why moving money
 
-A project that grows forces you to change code you wrote last week. A transfer is small enough to build alone, but one wrong cent shows immediately.
+Take from one wallet, add to another; it sounds like two SQL statements. But one missing dong shows up at once, so you can't look away. Two transfers at the same time need a lock. A flaky network makes the customer press again, so you need idempotency, where sending twice still charges once. Telling other services needs an outbox, and frequent balance reads need a cache. Most of what a technical round asks about sits inside one feature that a single person can build.
 
-| Phase | Goal | Build |
-| --- | --- | --- |
-| 0 | Correct money model | `Money`, `Account`, `LedgerEntry`, `TransferService` in memory |
-| 1 | One service with a DB | `wallet-service`: REST accounts, balance, transfers; Testcontainers |
-| 2 | Safe under retries | `Idempotency-Key`, outbox table, Redis cache, rate limit |
-| 3 | Split services | `payment-service`, `notification-service`, Kafka, top-up saga |
-| 4 | Edge layer | `gateway` (JWT, rate limit), `auth-service`, SSE |
-| 5 | Operations | Docker Compose, CI, logs, metrics, tracing, k6 load test |
-| 6 (optional) | Buy now, pay later | `bnpl-service`: credit limit, instalment schedule, collection job |
+## From plain Java to several services
 
-### 2.1 Why split only in phase 3?
+```mermaid
+flowchart LR
+  P0["0. Plain Java"] --> P1["1. One service + DB"] --> P2["2. Safe retries"]
+  P2 --> P3["3. Split services"] --> P4["4. Gateway, auth"] --> P5["5. Operations"]
+  P5 -.->|"optional"| P6["6. Buy now, pay later"]
+```
 
-In phase 3 a top-up crosses two services, so you **lose the shared transaction** and messages can arrive twice or late. Only then do saga and outbox have a reason to exist, and the refactor becomes a story for the interview.
+- Phase 0: `Money`, `Account`, `LedgerEntry`, `TransferService`, all in memory, no Spring yet.
+- Phase 1: `wallet-service` on PostgreSQL, with REST for accounts, balances and transfers, tested with Testcontainers.
+- Phase 2: safe to resend. `Idempotency-Key`, an outbox table, a Redis cache, a limit on transfers per minute.
+- Phase 3: split out `payment-service` and `notification-service`, connect them with Kafka, turn top-ups into a saga.
+- Phase 4: a `gateway` that checks JWTs, an `auth-service`, and SSE to announce incoming money.
+- Phase 5: Docker Compose, CI, logs, metrics, tracing, load tests with k6.
+- Phase 6, if you feel like it: buy now, pay later.
 
-### 2.2 Where does WebFlux go?
+You don't have to go all the way. After phase 2 you already have enough to talk about in a mid-level interview.
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| WebFlux | `gateway` only forwards; SSE holds long connections | the service calls blocking JPA or JDBC |
-| Spring MVC + virtual threads | `wallet-service`, `payment-service` with `@Transactional` | you need backpressure or streaming |
-| One service | phases 0–2, boundaries are still guesses | you have a concrete reason to split |
+## Don't split before phase 3
 
-Calling JPA inside a WebFlux handler **blocks the event loop**: a few slow queries can stall the whole service.
+On day one everybody wants five services, like a big company. You then spend weeks on Kafka and gateway configuration before a single transfer works, and with every bug you have to guess whether it was the code or the network.
 
-## 3. In Java
+In phases 1 and 2 the debit and the credit share one transaction, and the database takes care of everything. In phase 3 a top-up crosses two services and that shared transaction is gone. Messages can arrive twice, late, or after you have already cancelled. That is when you see what saga and outbox are for, and you get a before-and-after story to tell.
 
-A phase 6 piece: split 1,000,000 VND into 3 instalments. VND has no minor unit, so store money as whole dong (`long`).
+Someone will also ask why you don't use WebFlux. In MiniWallet it appears only in the `gateway`, which just forwards, and in SSE, which holds many connections for a long time. Services with `@Transactional` use Spring MVC with virtual threads. Calling JPA inside a WebFlux handler blocks the event loop, and a few slow queries are enough to freeze the whole service.
+
+## One million dong in three instalments
+
+Here is a small piece of phase 6, to show how big each lab is. A customer buys something for 1,000,000 VND and pays in three instalments. It doesn't divide evenly, so where does the leftover go?
 
 ```java
 static long[] split(long total, int n) {
@@ -143,28 +133,25 @@ split(1_000_000, 3);   // [333333, 333333, 333334]
 // invariant test: sum of parts == order price, for every price and every n
 ```
 
-::::deep[Buy now, pay later: a rerun collection job never charges twice]
-BNPL lets people buy **before they have the money**: the platform pays the shop, then collects in instalments. The credit limit is held with a conditional update: `UPDATE credit_line SET used = used + :x WHERE credit_limit - used >= :x`.
+Vietnamese dong has no smaller unit, so store it as a whole number. The part most worth writing is the test on the last line: the instalments always add up to the order price, for every price and every number of instalments. Once that exists, nobody can change the split and lose a dong.
 
-A daily job picks instalments with `status = 'DUE' AND due_date <= today`. For each:
+::::deep[Rerunning the collection job without charging twice]
+With buy now, pay later, the platform pays the shop first and then collects from the customer in instalments. The credit limit is held by a conditional update: `UPDATE credit_line SET used = used + :x WHERE credit_limit - used >= :x`.
 
-1. Call `wallet-service` to debit with a fixed key `installment-{id}`; a rerun after a successful debit gets the old result back. The wallet stores the key only when the debit **succeeds**; if it also stored "not enough money", every later day would get that same error.
-2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`; 0 rows means another run already handled it.
-3. Not enough money keeps it `DUE`; past the grace period it becomes `OVERDUE` and the late fee is its own ledger row.
+Every day a job picks the instalments with `status = 'DUE' AND due_date <= today`. For each one:
 
-A job lock (Quartz cluster, ShedLock) only reduces duplicate runs; the key and the conditional update prevent double charges. Real BNPL is lending and needs a licence and KYC; the pet project uses fake money.
+1. Call `wallet-service` to debit, with the fixed key `installment-{id}`. If it was already debited, the wallet returns the earlier result. The wallet stores the key only when the debit succeeds. If it also stored "not enough money", a customer who topped up the next day would still get the old error.
+2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`. Zero rows means another run already finished it.
+3. If the wallet is short, leave it `DUE`. Past the deadline it becomes `OVERDUE`, and the late fee is its own ledger row.
+
+Locking the job with a Quartz cluster or ShedLock only makes duplicate runs rarer. What prevents double charges is the key and the conditional update. In real life this is lending and needs a licence and KYC; this project uses fake money.
 ::::
 
-## 4. Working with AI
+## What you type yourself
 
-**Hand to AI:** `pom.xml`, Docker Compose, the React UI, test data. **Type yourself:** domain logic, transaction boundaries, SQL, the test that proves a race.
+An agent can write this whole project in an afternoon, and you would be back where you started: code that runs and that you can't explain. So divide it like this. `pom.xml`, Docker Compose, the React UI and test data go to the agent. The transfer logic, where a transaction opens and closes, the SQL, and the test that proves two transfers race are yours to type.
 
-**Check after each lab:**
-
-- [ ] You can close the file and rewrite `TransferService` on paper.
-- [ ] You ran it and looked at real tests, logs and SQL results.
-- [ ] You removed a lock or an index on purpose and saw how it breaks.
-- [ ] You can talk for 2 minutes as if answering an interviewer.
+After each lab, take out the lock or the index and watch how it breaks. Then close the file and talk aloud for two minutes as if you were answering. Wherever you stumble, let the agent keep asking:
 
 ```text
 You are a senior Java backend interviewer. Below is code I wrote MYSELF
@@ -174,25 +161,19 @@ for MiniWallet and the three questions from the lab.
 - At the end: score each question 1–5 and name 2 things I should revise.
 ```
 
-## 5. Exercises
+The labs are listed by phase on the [exercises page](https://steelreed.com/en/project/). The first one has you write `Money` and watch it break in a `HashSet`, and you can do it tonight.
+
+## Exercises
 
 ### Exercise 1: Pick between two plans
 
-The agent proposes: (A) build the gateway, auth, wallet, payment, notification and Kafka in week one; (B) one `wallet-service` with PostgreSQL, split later. Pick one, give your reason, and say what would change your choice.
+The agent offers two plans. One builds the gateway, auth, wallet, payment, notification and Kafka in the first week. The other starts with one `wallet-service` on PostgreSQL and splits later. Which do you choose, why, and what would change your mind?
 
 ::::deep[Solution to Exercise 1]
-Pick **B**. With A you spend weeks configuring Kafka and the gateway before a single correct transfer exists; the service boundaries are guesses, and every bug is mixed with network errors. B lets a transaction keep data consistent, and in phase 3 you see for yourself what breaks when you split.
+The second. In the first week you don't know where the boundaries are, so splitting now is guessing, and a wrong guess costs far more to fix between two services than between two packages.
 
-The choice changes once there is a concrete reason to split: two teams that must deploy independently, or one part that must scale very differently from the rest.
+Change your mind when there is a concrete reason: two teams that must deploy independently, or one part with a very different load from the rest. For a one-person project a valid reason is to learn, and phase 3 is there for that.
 ::::
-
-## Summary
-
-- One growing project teaches more than twenty separate demos.
-- A transfer pulls in transactions, locks, idempotency, outbox, cache, messaging.
-- One service first; split in phase 3 once there is a reason.
-- WebFlux for the gateway and SSE; MVC + virtual threads for transactional services.
-- Type the core yourself; the agent scaffolds and asks the hard questions.
 
 ## Useful phrases for interviews
 
@@ -210,7 +191,3 @@ The choice changes once there is a concrete reason to split: two teams that must
 - "An overdue installment gets a late fee as a separate ledger entry."
 - "Merchant settlement is reconciled every day."
 ::::
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

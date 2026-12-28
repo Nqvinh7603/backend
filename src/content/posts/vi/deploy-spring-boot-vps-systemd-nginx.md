@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Deploy Spring Boot lên VPS Linux: systemd, Nginx HTTPS và blue-green rollback"
-description: "Đưa một service Spring Boot lên một VPS Ubuntu 24.04 mà không cần Kubernetes: chạy bằng systemd, Nginx làm HTTPS với Let's Encrypt, rồi nâng lên blue-green bằng Docker Compose để deploy không rớt request và rollback trong vài giây."
+description: "Từ `nohup java -jar` tới deploy không ai thấy 502, trên đúng một VPS Ubuntu 26.04. Làm lần lượt: để systemd trông app, đặt Nginx và HTTPS phía trước, rồi chạy hai bản cạnh nhau để đổi bản và rollback trong vài giây."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,6 +12,48 @@ tags: [deployment, linux, systemd, nginx, blue-green, docker-compose]
 ---
 
 :::summary
+Một VPS vẫn deploy êm được. Để systemd khởi động lại app khi nó chết hoặc khi máy reboot, để Nginx giữ HTTPS, rồi chạy bản mới cạnh bản cũ và chỉ chuyển khách sang khi bản mới đã khoẻ. Bản cũ cứ để chạy thêm vài phút, muốn quay lại chỉ mất vài giây.
+:::
+
+Service của bạn chạy trên một VPS 4 GB bằng `nohup java -jar app.jar &`. Mỗi lần deploy là kill bản cũ, chạy bản mới, và 40 giây khách thấy trang 502. Đêm qua nhà cung cấp khởi động lại máy. App không tự lên, và tới 8 giờ sáng mới có người gọi báo.
+
+Chưa cần Kubernetes cho chuyện này. Ba việc dưới đây làm theo thứ tự, xong việc nào là đỡ ngay việc đó.
+
+## Giao app cho systemd trông
+
+Việc đầu tiên là chuyện đêm qua. Ubuntu có sẵn systemd, chương trình khởi động và trông chừng các service trên máy. Bạn mô tả app trong một file, gọi là unit file:
+
+```ini
+# /etc/systemd/system/order-api.service
+[Unit]
+Description=Order API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=app
+EnvironmentFile=/etc/order-api/app.env
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/order-api/app.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Chạy `systemctl enable --now order-api`. Từ giờ app chết thì 5 giây sau được chạy lại, máy reboot thì app tự lên, còn log xem bằng `journalctl -u order-api -f`. Mật khẩu database để trong `app.env` với quyền 600. Sửa unit file xong nhớ `systemctl daemon-reload`, không thì systemd vẫn dùng bản cũ.
+
+## Đặt Nginx ở cửa
+
+App đang mở cổng 8080 ra Internet, không có HTTPS. Cho Nginx đứng trước giữ cổng 80 và 443, còn app chỉ nghe `127.0.0.1`. Trỏ tên miền về máy rồi chạy `sudo certbot --nginx -d api.example.com`, certbot xin chứng chỉ, sửa cấu hình Nginx và chuyển HTTP sang HTTPS cho bạn. Giữ cổng 80 mở, lần gia hạn nào nó cũng cần. Thử `certbot renew --dry-run` ngay hôm nay, đừng để tới hôm chứng chỉ hết hạn mới biết là hỏng.
+
+Firewall chỉ mở 22, 80 và 443. Nếu app chạy trong Docker thì để ý thêm một chỗ: `ports: "8081:8080"` mở cổng ra ngoài và đi vòng qua cả ufw. Phải viết `127.0.0.1:8081:8080`.
+
+## Hai bản cạnh nhau, đổi trong một lần reload
+
+Còn 40 giây 502 mỗi lần deploy. Chúng đến từ khoảng trống giữa lúc bản cũ tắt và bản mới khởi động xong, nên đừng tắt bản cũ vội.
+
 ```mermaid
 flowchart TD
   U["Người dùng HTTPS"] --> N["Nginx :443, chứng chỉ Let's Encrypt"]
@@ -21,52 +63,7 @@ flowchart TD
   G --> D
 ```
 
-- Bước 1: app chạy bằng **systemd** với user riêng, tự chạy lại khi chết và khi server khởi động lại.
-- Bước 2: **Nginx** giữ port 80/443, **certbot** xin và tự gia hạn chứng chỉ, app chỉ nghe `127.0.0.1`.
-- Bước 3: **blue-green**: bản mới chạy cạnh bản cũ, khoẻ rồi mới đổi upstream và `reload` Nginx.
-- Rollback là đổi upstream về bản cũ vẫn đang chạy: vài giây, không build lại.
-- Migration phải chạy được với cả hai bản, vì hai bản dùng chung database.
-
-**Đọc tiếp nếu:** bạn đang deploy bằng `scp app.jar` rồi `nohup java -jar &`, và mỗi lần deploy là vài chục giây trang trắng.
-:::
-
-## 1. Vấn đề
-
-Service chạy bằng `nohup java -jar` trên một VPS 4 GB. Mỗi lần deploy: kill bản cũ, chạy bản mới, 40 giây người dùng thấy 502. Đêm qua server khởi động lại, app không chạy lại, tới 8 giờ sáng mới có người báo.
-
-## 2. Ý chính
-
-Đi ba bước, mỗi bước giải một nỗi đau. Giống mở quán: trước hết có người trông quán cố định (systemd), rồi có cửa và khoá đàng hoàng (Nginx + HTTPS), cuối cùng là đổi ca mà không đóng cửa (blue-green).
-
-| Bước | Giải quyết | Công cụ |
-| --- | --- | --- |
-| Chạy như service | chết không ai biết, reboot là mất | unit systemd, `journalctl -u` |
-| Cửa vào HTTPS | TLS, chứng chỉ hết hạn, lộ port 8080 | Nginx, certbot, ufw |
-| Deploy không rớt request | 502 mỗi lần deploy, rollback chậm | Docker Compose, upstream Nginx |
-
-### 2.1 Bước 1 và 2 cần nhớ gì?
-
-- Unit file có `User=app`, `Restart=on-failure`, `EnvironmentFile=` quyền 600.
-- `sudo certbot --nginx -d api.example.com` sửa sẵn cấu hình 443 và redirect 80 → 443; giữ port 80 mở để gia hạn.
-- App chỉ nghe `127.0.0.1`, firewall chỉ mở 22, 80, 443.
-
-### 2.2 Khi nào dùng blue-green trên một máy?
-
-| Dùng khi | Không dùng khi |
-| --- | --- |
-| một VPS, vài service, cần deploy giữa giờ | RAM không đủ chạy hai bản cùng lúc |
-| cần rollback trong vài giây | cần nhiều máy, tự co giãn: dùng load balancer hoặc Kubernetes |
-| migration đã theo kiểu expand → contract | migration đổi tên, xoá cột trong cùng bản |
-
-### 2.3 Chạy thật hay vấp ở đâu?
-
-- **Máy hết RAM lúc deploy**: blue và green chạy cùng lúc. Tính `-Xmx` cho hai bản, và chỉ dừng bản cũ khi bản mới đã ổn vài phút: trước đó nó là đường rollback.
-- **Đổi upstream rồi bản cũ vẫn phục vụ**: kết nối dài (WebSocket, SSE) nằm lại ở worker Nginx cũ tới khi đóng. Đặt `worker_shutdown_timeout` và cho client tự kết nối lại.
-- **Rollback xong lại lỗi**: bản mới đã ghi dữ liệu mà code cũ không đọc được. Expand → contract áp dụng cho cả dữ liệu, không chỉ schema.
-
-## 3. Script deploy
-
-Compose có hai service `blue` (`127.0.0.1:8081`) và `green` (`127.0.0.1:8082`), cùng `image: registry.example.com/order-api:${TAG}`. Nginx có `upstream app { include /etc/nginx/upstream-app.conf; }`.
+Từ bước này app chạy bằng Docker Compose, và `restart: unless-stopped` làm phần việc của unit file ở trên. Compose có hai service `blue` (`127.0.0.1:8081`) và `green` (`127.0.0.1:8082`), cùng dùng `image: registry.example.com/order-api:${TAG}`. Trong cấu hình Nginx có `upstream app { include /etc/nginx/upstream-app.conf; }`, và script chỉ việc đổi file nhỏ đó:
 
 ```bash
 #!/usr/bin/env bash
@@ -82,30 +79,33 @@ for i in $(seq 1 30); do                                    # chờ tối đa 60
   sleep 2
 done
 echo "server 127.0.0.1:$PORT;" | sudo tee /etc/nginx/upstream-app.conf >/dev/null
-sudo nginx -t && sudo systemctl reload nginx                # đổi traffic, không rớt request
+sudo nginx -t                                               # sai cấu hình thì script dừng ở đây
+sudo systemctl reload nginx                                 # đổi traffic, không rớt request
 echo "$NEXT" > live
 # rollback: ghi lại port của $LIVE vào upstream, reload Nginx
 ```
 
-`/actuator/health/readiness` bật sẵn ở Spring Boot 4; Boot 3 chạy ngoài Kubernetes phải đặt `management.endpoint.health.probes.enabled=true`, không thì script chờ đủ 60 giây rồi bỏ. Nền tảng khác: app Go hay Node.js dùng y hệt, chỉ đổi đường dẫn health check.
+`reload` không cắt ai cả: worker cũ của Nginx làm xong request đang cầm rồi mới nghỉ, worker mới nhận khách theo cấu hình mới. Bản mới không khoẻ sau 60 giây thì script dừng, khách vẫn ở bản cũ và không biết gì.
 
-## 4. Làm việc với AI
+Đừng gộp `nginx -t && systemctl reload nginx` vào một dòng. Với `set -e`, vế đầu của `&&` lỗi thì bash vẫn chạy tiếp, file `live` bị ghi sai, và lần deploy sau sẽ thay đúng bản đang phục vụ khách.
 
-**Giao cho AI:** nháp unit file, `compose.yaml`, script deploy và cấu hình Nginx từ mô tả của bạn.
+Địa chỉ `/actuator/health/readiness` có sẵn từ Spring Boot 4. Boot 3 chạy ngoài Kubernetes thì phải bật `management.endpoint.health.probes.enabled=true`.
 
-**Tự kiểm:**
+## Trước khi tắt bản cũ
 
-- [ ] Unit file không chạy bằng root, secret nằm trong `EnvironmentFile` quyền 600.
-- [ ] Port của container bind `127.0.0.1:`, không publish ra `0.0.0.0` (Docker đi vòng qua ufw).
-- [ ] Script có `set -euo pipefail`, dừng và giữ bản cũ khi health check không qua.
-- [ ] `nginx -t` chạy trước `reload`; `certbot renew --dry-run` chạy được.
-- [ ] Tổng `-Xmx` của hai bản cộng Postgres vẫn vừa RAM máy.
+Bản cũ còn chạy là bạn còn đường lui, nên để nó thêm 5 tới 10 phút. Muốn quay lại thì ghi port cũ vào file upstream rồi reload.
 
-## 5. Bài tập
+Đường lui đó chỉ dùng được nếu database vẫn hợp với code cũ. Hai bản dùng chung một PostgreSQL, nên migration đổi tên hay xoá cột trong cùng lần deploy là bản cũ hỏng ngay, kể cả khi chưa ai rollback. Thêm trước, xoá ở lần sau.
+
+RAM là chỗ hay vấp nhất trên máy nhỏ. Trong vài phút ấy có hai JVM cùng PostgreSQL, máy 4 GB phải tính `-Xmx` cho cả hai. Job hẹn giờ cũng chạy ở cả hai bản, cần [khoá chung](https://steelreed.com/posts/cron-job/). Còn kết nối WebSocket hay SSE thì ở lại worker cũ tới khi đóng, đặt `worker_shutdown_timeout` và cho client tự nối lại.
+
+Cách này sống khoẻ khi có một máy và vài service. Máy chết thì cả hai bản cùng chết, tới lúc không chấp nhận được chuyện đó thì mới là lúc thêm máy thứ hai và load balancer.
+
+## Bài tập
 
 ### Bài 1: Duyệt unit file AI viết
 
-AI mô tả: "chạy ổn định, tự khởi động lại, an toàn". Tìm lỗi.
+AI ghi: "chạy ổn định, tự khởi động lại, an toàn". Đặt nó cạnh unit file ở trên, tìm những chỗ khác nhau và nói xem mỗi chỗ gây chuyện gì.
 
 ```ini
 [Service]
@@ -115,21 +115,12 @@ Restart=always
 ```
 
 ::::deep[Lời giải Bài 1]
-- `User=root`: lỗ hổng trong app thành quyền root trên máy; tạo user `app`.
-- Mật khẩu nằm trong `ExecStart`: ai chạy `ps aux` hay `systemctl status` cũng thấy; chuyển vào `EnvironmentFile` quyền 600.
-- Thiếu `[Install]` với `WantedBy=multi-user.target`: `enable` không có tác dụng, reboot là app không chạy.
-- `Restart=always` chạy lại cả khi app tự thoát bình thường; `on-failure` hợp hơn, thêm `RestartSec=5` (`systemctl stop` thì không bao giờ bị chạy lại).
-- Thiếu `SuccessExitStatus=143`: JVM thoát với mã 143 khi nhận SIGTERM, nên systemd ghi mỗi lần dừng bình thường là failed.
+App chạy bằng root, nên một lỗ hổng trong app là mất cả máy. Mật khẩu nằm ngay trên dòng lệnh, ai gõ `ps aux` hay `systemctl status` cũng đọc được.
+
+Thiếu phần `[Install]`, nên `systemctl enable` không có tác dụng gì và chuyện đêm qua sẽ lặp lại. `Restart=always` thì chạy lại cả khi app tự thoát bình thường, `on-failure` hợp hơn, kèm `RestartSec=5`.
+
+Thiếu `SuccessExitStatus=143` thì nhẹ hơn: JVM nhận SIGTERM sẽ thoát với mã 143, và systemd ghi mỗi lần dừng bình thường là failed. Để lâu thì không ai còn tin trạng thái failed nữa.
 ::::
-
-## Tóm tắt
-
-- systemd thay `nohup`: user riêng, `Restart=on-failure`, `enable`, log bằng `journalctl -u`.
-- Nginx + certbot giữ HTTPS; port 80 mở để gia hạn và redirect.
-- Blue-green: chạy bản mới cạnh bản cũ, health check, đổi upstream, `reload`.
-- Rollback là đổi upstream về; migration phải tương thích ngược.
-
-Đọc thêm: [GitLab CI cho Spring Boot](/posts/gitlab-ci-cho-spring-boot).
 
 ## Từ vựng tiếng Anh
 
@@ -141,7 +132,3 @@ Restart=always
 | health check | /helθ tʃek/ | kiểm app sẵn sàng | "The script waits for the readiness health check." |
 | roll back | /roʊl bæk/ | quay về bản trước | "Rolling back takes seconds because blue is still running." |
 | backward compatible | /ˈbæk.wɚd kəmˈpæt.ə.bəl/ | tương thích ngược | "Every migration must be backward compatible with the live version." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

@@ -1,6 +1,6 @@
 ---
 title: "RabbitMQ: acks, prefetch, dead-letter exchanges and retry with backoff"
-description: "Processing RabbitMQ messages safely: ack, nack and requeue, how to choose prefetch (QoS), dead-letter exchanges, a retry-with-backoff pattern using TTL + DLX, and how to stop a poison message before it burns your CPU."
+description: "One order with a bad currency code pins a consumer at 100% CPU while 50,000 other messages wait. Start from that incident to understand ack, nack and dead-letter exchanges, how to wait before retrying, and how much prefetch to allow."
 date: 2026-12-05
 area: messaging
 level: mid
@@ -13,6 +13,44 @@ tags: [rabbitmq, ack, prefetch, dead-letter-exchange, retry, poison-message]
 > **RabbitMQ** series: [1. Exchanges, bindings and routing keys](/en/posts/rabbitmq-exchange-queue-routing) · **2. Acks, prefetch, DLX and retry**
 
 :::summary
+A failed message put straight back on the queue returns at once and eats the CPU. If the data is wrong, move it to a separate queue for a person to look at; if the network or a partner failed, wait a few seconds and try again, always with a limit. Prefetch decides how much unfinished work each worker may hold, so keep it low for slow jobs.
+:::
+
+::::sheet
+### Remember
+- Ack after processing, not on receipt.
+- Transient failure: retry with backoff. Permanent failure: straight to the DLQ.
+- Low prefetch: fair, slower. High prefetch: fast, easy to pile up.
+- Quorum queues have `x-delivery-limit` (20 by default since RabbitMQ 4.0); past it, a message with no DLX is dropped.
+### Interview points
+- Consumer dies mid-processing? → Unacked messages go to another consumer with `redelivered=true`.
+- Retry with backoff in RabbitMQ? → A TTL on a wait queue + a DLX pointing back to the same queue; since 4.3, quorum queues have delayed retry built in.
+- What's a poison message? → One that always fails; requeueing it burns CPU and blocks the queue.
+### Common mistakes
+- Spring AMQP requeues by default when the listener throws: a permanent error becomes a loop.
+- A wait queue whose DLX is the main exchange: every other service bound there gets the message again.
+- One wait queue with per-message TTLs: a 60 s message at the head blocks a 1 s one behind it.
+- Retrying with `Thread.sleep` in the listener: it holds prefetch slots and slows the whole queue.
+::::
+
+Somebody sends an `OrderPaid` event with the currency code `VND2`. There is no such currency, so the listener throws. RabbitMQ sees that the work isn't done and delivers the message again, and the listener throws again. That happens four thousand times a second, with the CPU at 100% and 50,000 healthy messages waiting behind it.
+
+No line in the listener is wrong. What is missing is a decision about where a failed message goes.
+
+## Back on the queue means back at once
+
+RabbitMQ keeps a message until the consumer says it is done, which is called an ack. If the consumer dies before that, the message goes to another consumer with `redelivered=true`. That is how work doesn't get lost, and it is also how one job can run twice, so the step that takes money has to cope with [duplicates](https://steelreed.com/en/posts/idempotency-trong-he-thong-phan-tan/).
+
+When a consumer can't process a message it rejects it, and there are two ways to do so. `requeue=true` puts it back on the queue, and it is redelivered almost instantly. `requeue=false` drops it, or passes it to a dead-letter exchange (DLX) if the queue has one.
+
+Spring AMQP takes the first way by default whenever a listener throws. On a classic queue that loop has no end, and a message like this is called a poison message. Quorum queues do better: since RabbitMQ 4.0, a message returned more than 20 times is given up on. Look closely at "given up on", though. With no DLX on the queue the message is deleted, and the `VND2` order disappears without a trace.
+
+## Some errors never get better
+
+Try `VND2` another thousand times and it is still `VND2`. Errors like this go straight to a separate queue, usually called a parking lot, with an alert so somebody opens it. A database timeout or a 503 from a partner may be gone in a few seconds, so it is worth another try, as long as there is a pause and a limit.
+
+Don't pause with `Thread.sleep` in the listener, because a few failing messages are enough to stop the whole consumer. Let the message wait outside.
+
 ```mermaid
 flowchart LR
   Q["Queue orders"] --> C["Consumer"]
@@ -23,131 +61,69 @@ flowchart LR
   C -->|"after 3 attempts"| PL["Queue parking-lot"]
 ```
 
-- The broker deletes a message only after the **ack**; if the consumer dies first, the message is redelivered.
-- `nack` + **requeue=true** on a permanent failure is an endless loop: a **poison message**.
-- **Prefetch** caps unacked messages per consumer; Spring AMQP defaults to 250.
-- A **dead-letter exchange** (DLX) receives messages that were rejected, expired or overflowed.
-- Retry with backoff: a wait queue with a TTL that expires back into the main queue; after N tries, a parking lot.
+`retry-10s` is a queue with no consumers. A message sits there until its 10 seconds (the TTL) are up, and then that queue's own DLX returns it to `orders`.
 
-**Read on if:** one bad message pins a consumer at 100% CPU, or one worker hoards all the work while others sit idle.
-:::
+```java
+@Bean Queue orders() {
+    return QueueBuilder.durable("orders").quorum()
+        .deadLetterExchange("").deadLetterRoutingKey("retry-10s").build();
+}
+@Bean Queue retry10s() {
+    return QueueBuilder.durable("retry-10s").quorum().ttl(10_000)
+        .deadLetterExchange("").deadLetterRoutingKey("orders").build();
+}
+```
 
-::::sheet
-### Remember
-- Ack after processing, not on receipt.
-- Transient failure: retry with backoff. Permanent failure: straight to the DLQ.
-- Low prefetch: fair, slower. High prefetch: fast, easy to pile up.
-- Quorum queues have `x-delivery-limit` (20 by default in RabbitMQ 4.0).
-### Interview points
-- Consumer dies mid-processing? → Unacked messages go to another consumer with `redelivered=true`.
-- Retry with backoff in RabbitMQ? → A TTL on a wait queue + a DLX pointing back to the main exchange.
-- What's a poison message? → One that always fails; requeueing it burns CPU and blocks the queue.
-### Common mistakes
-- Spring AMQP requeues by default when the listener throws: a permanent error becomes a loop.
-- One wait queue with per-message TTLs: a 60 s message at the head blocks a 1 s one behind it.
-- Retrying with `Thread.sleep` in the listener: it holds prefetch slots and slows the whole queue.
-::::
+The empty string is the default exchange, which delivers to the queue whose name equals the routing key. Many guides point the wait queue back at the main exchange. If you do that, every other service bound to that exchange receives the message again too, even though it handled the first one fine.
 
-## 1. The problem
+Set the TTL on the queue rather than on each message, because RabbitMQ only expires a message once it reaches the head. A 60-second message would block the 1-second one behind it.
 
-An `OrderPaid` event carries a currency code `VND2` that doesn't exist. The listener throws, and the broker redelivers it immediately, 4,000 times a second. CPU sits at 100% and 50,000 good messages wait behind it. Meanwhile worker A holds 250 unacked messages and worker B is idle.
-
-## 2. Key idea
-
-The broker keeps a message until the consumer **acks** it. The consumer has three choices:
-
-| Command | Result | Use when |
-| --- | --- | --- |
-| `ack` | message deleted | processing is done |
-| `nack`, requeue=true | back in the queue, redelivered at once | a very brief glitch (rarely right) |
-| `nack`/`reject`, requeue=false | deleted, or sent to the **DLX** if the queue has one | permanent failure, or to retry later |
-
-No ack and the channel closes (the consumer died): the message returns to the queue with `redelivered=true`. So processing must be **idempotent**.
-
-**Prefetch** (`basic.qos`) is the maximum number of delivered but unacked messages. Low (1–10): work is shared fairly and slow jobs don't pile up on one worker. High (100–300): good throughput for fast, uniform jobs.
-
-### 2.1 How do you retry with backoff?
-
-Plain RabbitMQ queues have no built-in "redeliver in 10 seconds". The standard pattern:
-
-1. The main queue `orders` has `x-dead-letter-exchange=retry`.
-2. Transient failure: `reject` with requeue=false → the message goes to a wait queue `retry-10s` with `x-message-ttl=10000`.
-3. The wait queue's DLX points back to the main exchange: when the TTL expires, the message returns to `orders`.
-4. Read the `x-death` header (the attempt count): after 3, send it to a **parking lot** for a human.
-
-Growing backoff uses several wait queues: `retry-1s`, `retry-10s`, `retry-60s`. Put the TTL **on the queue**, because a per-message TTL only expires when the message reaches the head.
-
-| Failure type | Example | Handling |
-| --- | --- | --- |
-| Transient | DB timeout, a 503 from a partner | retry with backoff, at most N times |
-| Permanent | invalid data, a validation failure | straight to the DLQ, no retry |
-
-## 3. In Java
-
-Spring AMQP: turn off the default requeue and classify errors.
+What remains is a listener that picks the route. The number of waits so far is in the `x-death` header:
 
 ```java
 @RabbitListener(queues = "orders", concurrency = "4")
 void onOrder(OrderPaid event, @Header(name = "x-death", required = false)
              List<Map<String, ?>> death) {
-    long attempts = death == null ? 0 : (Long) death.get(0).get("count");
+    long waited = death == null ? 0 : (Long) death.get(0).get("count");
     try {
-        billing.charge(event);                       // acked automatically on normal return
+        billing.charge(event);                       // a normal return is an ack
     } catch (InvalidOrderException e) {
-        parkingLot.send(event);                      // permanent failure: no retry
-    } catch (TransientException e) {
-        if (attempts >= 3) { parkingLot.send(event); return; }   // ack, wait for a human
-        throw new AmqpRejectAndDontRequeueException(e);          // → DLX → retry-10s
+        parkingLot.send(event);                      // bad data: put it aside, no retry
+    } catch (Exception e) {
+        if (waited >= 3) { parkingLot.send(event); return; }     // enough, wait for a person
+        throw new AmqpRejectAndDontRequeueException(e);          // on to retry-10s
     }
 }
 // application.yml
 // spring.rabbitmq.listener.simple.prefetch: 20
-// spring.rabbitmq.listener.simple.default-requeue-rejected: false   // default true: a loop
+// spring.rabbitmq.listener.simple.default-requeue-rejected: false   // the default is true
 ```
 
-Other languages: Go/Node.js call `Nack(requeue=false)` and let the DLX do the rest; same pattern.
+One kind of error never reaches that `try`: broken JSON fails while Spring is turning the message into an `OrderPaid`. Spring treats it as permanent and sends it to the DLX. In this setup it comes back 10 seconds later, fails again, and this time Spring discards it and leaves only a log line. If you need to keep such messages, accept the raw `Message` and convert it inside the `try`.
 
-::::deep[Delivery limits, consumer timeouts and the delayed exchange]
-- Quorum queues count redeliveries; past **`x-delivery-limit`** the message is dropped or dead-lettered. Since RabbitMQ 4.0 the default is 20: a safety net for poison messages, not a replacement for classifying errors.
-- **Consumer timeout** (30 minutes by default): hold an unacked message too long and the broker closes the channel and redelivers. Jobs that run for hours should ack early and track state elsewhere.
-- The **delayed message exchange** plugin gives per-message delays, but stores them on one node without replication: not for millions of messages or critical data.
-- Message conversion errors (bad JSON, `MessageConversionException`) are already treated as fatal by Spring AMQP and not requeued; ordinary business exceptions are.
-- `spring.rabbitmq.listener.simple.retry.enabled=true` retries **in memory**, blocking the thread and holding prefetch slots; only fit for retries of a few hundred ms.
-::::
+Since RabbitMQ 4.3, quorum queues can do the waiting themselves. With `x-delayed-retry-type=failed` and `x-delayed-retry-min=10000`, a returned message rests for 10 seconds, then 20 the next time, and so on. Let temporary errors requeue as usual, set `x-delivery-limit` to 3, point the DLX at the parking lot, and the wait queues can go. For something new, this is what I would pick, with Spring AMQP 4.0.6, 4.1.2 or 4.2 and later. Older versions return messages with `nack`, which a 4.3 broker no longer counts towards the limit.
 
-## 4. Working with AI
+## Worker A holds 250 jobs, worker B holds none
 
-**Hand to AI:** declaring the main queue, wait queue, DLX and parking lot, plus a Testcontainers test that fails 4 times.
+The broker doesn't wait for one ack before it delivers the next message. It hands out a pile in advance, up to the prefetch, which is 250 by default in Spring AMQP. If each job takes a few milliseconds, that is a good number. If a job renders an invoice in 5 seconds, worker A is holding more than 20 minutes of work while worker B, just restarted, has nothing to do.
 
-**Check in AI-written code:**
+For slow or uneven jobs use 1 to 10. For fast, even ones, 100 to 300. Keep the ack deadline in mind as well: a quorum queue waits 30 minutes by default, then takes the message back and gives it to someone else. A job that runs for hours should be written to a table and acked right away, with its progress tracked there.
 
-- [ ] `default-requeue-rejected: false`, or it throws `AmqpRejectAndDontRequeueException`.
-- [ ] Permanent failures go straight to the DLQ, skipping retry.
-- [ ] Retries are capped (reading `x-death` or `x-delivery-limit`).
-- [ ] No `Thread.sleep` in the listener.
-- [ ] Prefetch is explicit and fits the per-message processing time.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Read a 100% CPU incident
 
-Dashboard: queue `orders` holds 50,000 messages, `redeliver rate` 4,000/s, `ack rate` 0, consumer CPU at 100%. The log repeats `IllegalStateException: unknown currency VND2`. Default Spring AMQP config. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+The dashboard shows a classic queue `orders` with 50,000 messages, a `redeliver rate` of 4,000/s, an `ack rate` of 0 and consumer CPU at 100%. The log repeats `IllegalStateException: unknown currency VND2`. Spring AMQP is on its default settings. What is happening, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 1]
-- **Diagnosis:** a poison message (bad currency code). The listener throws an ordinary exception, Spring AMQP requeues by default, and the broker redelivers at once. It occupies the head of the queue and the CPU; good messages aren't processed.
-- **15 minutes:** set `default-requeue-rejected: false` and add a DLX to the queue (via a policy, no need to redeclare the queue), restart the consumer; the bad message moves to the DLQ.
-- **Root fix:** classify errors (validation → DLQ at once; timeouts → retry with backoff), alert when the DLQ has messages, and use quorum queues so `x-delivery-limit` is a safety net.
+There is a poison message. The listener throws an ordinary exception, Spring AMQP returns it to the queue, and the broker delivers it again at once. An ack rate of zero next to a very high redeliver rate is the easiest sign to recognise.
+
+In the first 15 minutes, add a DLX to the queue with a policy so you don't have to redeclare it, set `default-requeue-rejected: false`, then restart the consumer. Keep that order: if you change the setting while there is no DLX, the bad message is simply deleted. The other 50,000 messages will then flow by themselves.
+
+The real fix is to separate the two kinds of error as above, alert when the parking lot has messages, and move to a quorum queue so redeliveries have a limit.
 ::::
 
-## Summary
-
-- Ack after processing; if the consumer dies, the message is redelivered.
-- Requeueing a permanent failure creates a poison message that burns CPU.
-- Prefetch is the number of unacked messages per consumer: low is fair, high is fast.
-- Retry with backoff = a wait queue with a TTL + a DLX back to the main queue, counted with `x-death`.
-- Past the limit, park the message and alert.
-
-Read more: [Spring Kafka and Spring AMQP in practice](/en/posts/spring-kafka-spring-amqp-thuc-chien).
+For the container and publisher settings in Spring, see [Spring Kafka and Spring AMQP in practice](https://steelreed.com/en/posts/spring-kafka-spring-amqp-thuc-chien/).
 
 ## Useful phrases for interviews
 

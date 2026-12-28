@@ -1,6 +1,6 @@
 ---
 title: "Interview practice: graphs and dynamic programming in Java"
-description: "Patterns for graph and dynamic programming interview problems: adjacency lists, BFS/DFS on grids, topological sort, BFS and Dijkstra for shortest paths, union-find; defining DP state through coin change, LIS, LCS, 0/1 knapsack and edit distance; with a table mapping problem signals to techniques and the common traps."
+description: "Greedy coin change gives 3 coins when the answer is 2, and a BFS puts every cell in the queue twice. Starting from those two bugs, see how to think through dynamic programming, BFS, Dijkstra, topological sort and union-find in an interview."
 date: 2026-11-18
 area: dsa
 level: mid
@@ -13,23 +13,7 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 > Series **Algorithm interview practice**: [1. Trees and heaps](/en/posts/cay-va-heap-cho-phong-van) · **2. Graphs and dynamic programming**
 
 :::summary
-```mermaid
-flowchart TD
-  Q{"Signal in the problem"} -->|"grid, connected regions"| G["BFS/DFS on a grid"]
-  Q -->|"shortest, unweighted"| B["Level-order BFS"]
-  Q -->|"shortest, non-negative weights"| D["Dijkstra + PriorityQueue"]
-  Q -->|"ordering with dependencies"| T["Topological sort"]
-  Q -->|"same group, edges added over time"| U["Union-find"]
-  Q -->|"count ways, min, max, repeated subproblems"| P["Dynamic programming"]
-```
-
-- Graphs use **adjacency lists**; a 2D grid is an implicit graph where each cell connects to 4 neighbors. BFS/DFS: O(V + E).
-- Unweighted shortest path: **BFS**; non-negative weights: **Dijkstra** + `PriorityQueue`, O(E log V).
-- Dependency order: **topological sort**; if not every node gets placed, there's a cycle. Edges added over time with "same group?" questions: **union-find**.
-- **DP**: repeated subproblems; define `dp[...]` in words before writing the recurrence.
-- Traps: mark visited when **enqueuing**; 0/1 knapsack iterates capacity downward.
-
-**Read on if:** you're preparing for algorithm interviews, or reviewing AI code with BFS, Dijkstra or a DP table.
+In dynamic programming, once you can say in one sentence what `dp[...]` means, the formula almost writes itself. In graph problems, check whether the edges have different costs before you choose between BFS and Dijkstra. The two most common mistakes are trusting a greedy solution without looking for a counterexample, and marking a cell as visited too late.
 :::
 
 ::::sheet
@@ -92,43 +76,55 @@ for (int i = 0; i < weight.length; i++)
 - Using Dijkstra with negative edges gives wrong answers.
 ::::
 
-## 1. The problem
+The problem: with coins of 1, 3 and 4, make 6 using as few coins as possible. What everyone thinks of first is to keep taking the largest coin that fits: 4, then 1, then 1, three coins. The answer is two 3s.
 
-"Fewest coins" with denominations `{1, 3, 4}` and amount 6: the AI's greedy solution gives 3 coins (`4 + 1 + 1`); the right answer is 2 (`3 + 3`), and it passed every sample test because the samples used `{1, 5, 10}`. In the same session, BFS on a 1000×1000 grid took 40 seconds because cells were enqueued many times.
+That approach is called greedy. It tends to pass the sample tests, because the sample is usually `{1, 5, 10}`, a set where greedy is always right. Before you write one, spend two minutes looking for numbers that break it.
 
-## 2. Key idea
+## Say what dp means before you write it
 
-Recognize the signal in the problem first, then choose the technique. For **DP** the routine is: define `dp[...]` in one sentence → recurrence → base case → fill order. **Top-down memoization** is easy to write; **bottom-up tables** can't overflow the stack and often shrink memory.
+Without greedy you have to try everything. To make 6, the last coin is a 1, a 3 or a 4, which leaves 5, 3 or 2. Each remainder is the same problem, only smaller, and those smaller problems keep coming back. Solving each of them once and writing the result in a table is dynamic programming, DP for short.
 
-| Problem | State | Recurrence |
-| --- | --- | --- |
-| Coin change | `dp[a]`: fewest coins making a | `min(dp[a - c] + 1)` |
-| LIS | `dp[i]`: longest increasing run ending at i | `max(dp[j] + 1)` with `nums[j] < nums[i]` |
-| LCS | `dp[i][j]`: LCS of `a[0..i)`, `b[0..j)` | match: diagonal + 1; else `max` of two cells |
-| 0/1 knapsack | `dp[c]`: best value with capacity c | `max(dp[c], dp[c - w] + v)`, c descending |
-| Edit distance | `dp[i][j]`: edits turning `a[0..i)` into `b[0..j)` | match: diagonal; else `1 + min` of three cells |
-
-| Technique | Use when | Don't use when |
-| --- | --- | --- |
-| BFS | shortest by edge count | edges have different weights |
-| Dijkstra | non-negative weights | negative edges (use Bellman-Ford) |
-| Recursive DFS | small regions, cycle detection | large grids: depth equals cell count, stack overflow |
-| Greedy | there's a proof (non-overlapping intervals, canonical coins) | there is no proof and nobody has looked for a counterexample |
-
-## 3. In Java
+In an interview, say one sentence before you write any code: `dp[a]` is the fewest coins that make `a`. From there the formula follows. Try each coin `c` as the last one and take the smallest `dp[a - c] + 1`.
 
 ```java
 static int coinChange(int[] coins, int amount) {      // {1,3,4}, 6 -> 2
     int[] dp = new int[amount + 1];
-    Arrays.fill(dp, amount + 1);                      // "infinity" that doesn't overflow on +1
+    Arrays.fill(dp, amount + 1);                      // "infinity" that survives +1
     dp[0] = 0;
     for (int a = 1; a <= amount; a++)
         for (int c : coins)
             if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
     return dp[amount] > amount ? -1 : dp[amount];
 }
+```
 
-// Dijkstra: PriorityQueue can't "decrease key", so push a new entry and skip stale ones on poll
+Look at the "infinity" value. With `Integer.MAX_VALUE`, adding 1 overflows to a negative number, and a negative number always wins in `Math.min`. Here `amount + 1` is big enough, since no way of making the amount needs more than `amount` coins.
+
+Other DP problems go the same way, with a different sentence:
+
+| Problem | What `dp` means | Formula |
+| --- | --- | --- |
+| Longest increasing subsequence (LIS) | `dp[i]`: longest one ending at `i` | `max(dp[j] + 1)` where `nums[j] < nums[i]` |
+| Longest common subsequence (LCS) | `dp[i][j]`: LCS of `a[0..i)` and `b[0..j)` | match: diagonal + 1, otherwise `max` of two neighbours |
+| Edit distance | `dp[i][j]`: edits from `a[0..i)` to `b[0..j)` | match: diagonal, otherwise `1 + min` of three |
+| 0/1 knapsack | `dp[c]`: best value with capacity `c` | `max(dp[c], dp[c - w] + v)`, `c` going down |
+
+If you can't see the order for filling the table, write recursion that remembers its results (memo) first; it is easier to get right.
+
+## The shortest path when every step costs the same
+
+The second problem: find the shortest path from one corner to the other on a grid with walls. A grid is a graph where each cell connects to the four next to it, so there is no adjacency list to build. Every step costs the same, so use BFS: visit all cells 1 step away, then 2 steps, spreading outwards. The first time you reach the target is the shortest path.
+
+The usual bug is marking a cell as visited when it is taken out of the queue. Between going in and coming out, another neighbour has time to put it in again. Mark it as it goes in, and each cell enters once.
+
+DFS can also cover the whole grid and suits problems that count connected regions, but it doesn't give you the shortest path. Written recursively on a large grid it can easily hit `StackOverflowError`, because the depth can equal the number of cells.
+
+## When every edge has its own cost
+
+If one road is 2 km and another is 50 km, counting steps means nothing. Dijkstra replaces the plain queue with a `PriorityQueue` and always takes out the node that is currently closest to the start:
+
+```java
+// PriorityQueue has no "decrease key", so push a new entry and skip the old one when it comes out
 PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(x -> x[1]));
 pq.offer(new int[]{src, 0});
 while (!pq.isEmpty()) {
@@ -139,32 +135,29 @@ while (!pq.isEmpty()) {
 }
 ```
 
-Complexity: coin change O(amount · k); Dijkstra O(E log V). Other languages: Python has `heapq` and `collections.deque`; Go has `container/heap`.
+Interviewers often ask about the `continue`. When the code finds a shorter way to a node, it pushes a new entry while the old one is still in the heap, so the old one has to be skipped when it comes out. The complexity is O(E log V). Dijkstra needs every cost to be non-negative. With negative edges, switch to Bellman-Ford.
 
-::::deep[Topological sort, union-find and knapsack]
-- **Kahn**: count each node's in-degree, enqueue nodes with in-degree 0, pop them and decrement their targets' in-degrees. Fewer than n nodes popped means a cycle.
-- **Union-find**: each group is a tree with a representative root; `find` with path compression and `union` by rank make each operation nearly O(1). The first edge whose ends are already in one group closes a cycle.
-- **0/1 knapsack** with a 1D array: iterate capacity **downward** (`for c = W down to w`) so each item is used once. Iterating upward turns it into unbounded knapsack.
-- **LIS** in O(n log n): keep a `tails` array and binary search the replacement position.
-::::
+## Hearing the type of problem in the text
 
-## 4. Working with AI
+Two more types come up a lot. "Course A must be taken before course B" is topological sort: take out the courses that aren't waiting for anything, cross them off, repeat. If you can't take any more and some are left, those courses are waiting for each other in a circle. When edges are added over time and the question is "are these two in the same group yet", that is union-find, and each question costs close to O(1).
 
-**Hand to AI:** random tests comparing a solution with brute force, converting recursive DFS to BFS, drawing a DP table for a small input.
+```mermaid
+flowchart TD
+  Q{"Signal in the problem"} -->|"grid, connected regions"| G["BFS/DFS on a grid"]
+  Q -->|"shortest, unweighted"| B["Level-order BFS"]
+  Q -->|"shortest, non-negative weights"| D["Dijkstra + PriorityQueue"]
+  Q -->|"ordering with dependencies"| T["Topological sort"]
+  Q -->|"same group, edges added over time"| U["Union-find"]
+  Q -->|"count ways, min, max, repeated subproblems"| P["Dynamic programming"]
+```
 
-**Check yourself in AI-written code:**
+In the interview, say it out loud in this order: what you noticed in the problem, which approach that points to, what it costs. Trees and heaps, which Dijkstra builds on, are in the [previous post](https://steelreed.com/en/posts/cay-va-heap-cho-phong-van/).
 
-- [ ] Greedy solutions come with a proof or a counterexample check.
-- [ ] BFS marks visited on enqueue, not on dequeue.
-- [ ] Dijkstra skips stale entries and isn't used with negative edges.
-- [ ] `dp[...]` has a one-sentence definition; "infinity" doesn't overflow when added to.
-- [ ] Large grids don't use recursive DFS.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review a grid BFS
 
-The AI wrote a shortest-path BFS and says "O(R·C)". On a 1000×1000 grid with many open cells, it's very slow and memory-hungry. Find the bug and fix it.
+The AI wrote a shortest-path BFS and noted "O(R·C), each cell enters the queue once". Counting on an empty 1000×1000 grid gives 1,998,001 enqueues for 1,000,000 cells. Find what is wrong and fix it.
 
 ```java
 while (!queue.isEmpty()) {
@@ -179,9 +172,7 @@ while (!queue.isEmpty()) {
 ```
 
 ::::deep[Solution 1]
-Marking visited on **dequeue** lets every neighbor enqueue a cell before it's dequeued: up to 4 copies (8 with 8 directions). The queue balloons several times over, and memory and time grow with it.
-
-Fix: mark it as soon as it's enqueued.
+A cell is only marked when it comes out, so while it is still waiting in the queue, a neighbour puts it in again. On an empty grid nearly every cell goes in twice. The answer is still right; it just takes twice the enqueues and twice the room in the queue.
 
 ```java
 if (inside(r, c) && grid[r][c] == 0 && !visited[r][c]) {
@@ -190,28 +181,20 @@ if (inside(r, c) && grid[r][c] == 0 && !visited[r][c]) {
 }
 ```
 
-Mark the start cell before enqueuing it too. Both versions return the right answer; only the cost differs.
+Remember to mark the start cell before it goes in. After the fix there are exactly 1,000,000 enqueues.
+
+What keeps the AI's version from being much worse is the `continue`. Delete that line and duplicates produce more duplicates: a 14×14 grid, with 196 cells, already takes more than 40 million enqueues.
 ::::
 
-### Exercise 2: A 0/1 knapsack broken by loop direction
+### Exercise 2: One item taken three times
 
-The AI wrote `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` for "each item at most once", with W = 10 and a single item of weight 3, value 5. The result is 15. Explain and fix.
+The problem says "each item at most once", the capacity is W = 10, and there is a single item of weight 3 and value 5. The AI wrote `for (item) for (c = w; c <= W; c++) dp[c] = max(dp[c], dp[c - w] + v)` and gets 15. Why, and how do you fix it?
 
 ::::deep[Solution 2]
-Iterating `c` **upward** means `dp[c - w]` was already updated by this same item: `dp[3] = 5`, `dp[6] = dp[3] + 5 = 10`, `dp[9] = 15`. The item is taken three times: that's unbounded knapsack.
+The `c` loop goes up, so by the time `dp[6]` is computed, `dp[3]` already contains this item: `dp[3] = 5`, `dp[6] = 10`, `dp[9] = 15`. The item is taken three times. Written this way it solves another problem, the one where you may take each item as often as you like.
 
-Fix: `for (c = W; c >= w; c--)`. Then `dp[c - w]` still holds the value **before** this item, so each item is used at most once; the result is 5.
+Turn the loop around: `for (c = W; c >= w; c--)`. Then `dp[c - w]` is still the value from before this item, and the result is 5.
 ::::
-
-## Summary
-
-- Recognize the signal: grid, shortest, weights, dependencies, groups, counting or min/max.
-- BFS for edge counts, Dijkstra for non-negative weights, skipping stale heap entries.
-- BFS marks visited on enqueue.
-- DP: define `dp[...]` in words first; greedy needs a proof.
-- 0/1 knapsack on a 1D array: capacity descending.
-
-Further reading: [Trees and heaps](/en/posts/cay-va-heap-cho-phong-van).
 
 ## Useful phrases for interviews
 
@@ -225,7 +208,3 @@ Further reading: [Trees and heaps](/en/posts/cay-va-heap-cho-phong-van).
 - "Overlapping subproblems are the signal for dynamic programming."
 - "Let me define the state in one sentence first, then the transition."
 - "Greedy fails here; with coins one, three and four, six needs two coins, not three."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

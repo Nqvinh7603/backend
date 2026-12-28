@@ -1,6 +1,6 @@
 ---
 title: "Graceful shutdown in Spring Boot: deploys that drop no requests"
-description: "A few 502s on every deploy? Usually the app stops while requests are still running, or the load balancer still sends requests to a pod that is shutting down. Graceful shutdown in Spring Boot, preStop and the grace period on Kubernetes, Docker Compose, background work, and how to prove the error count is zero."
+description: "Every deploy gives a few requests a 502, even though the new version is fine. Follow one pod from the moment it is told to stop until it exits, see where requests fall, which numbers to set, and how to measure until no errors are left."
 date: 2026-12-15
 area: spring
 level: mid
@@ -11,6 +11,13 @@ tags: [spring-boot, graceful-shutdown, kubernetes, docker, zero-downtime, deploy
 ---
 
 :::summary
+Requests drop during a deploy because the load balancer still sends traffic to a pod that is stopping, or because the app exits before it has finished. The first needs a `preStop` wait of a few seconds; Spring Boot handles the second, and has done so by default since 3.4. Add the two waits together and keep them under the grace period, or the pod still gets killed halfway.
+:::
+
+At ten in the morning you deploy `order-api`. Kubernetes replaces the pods one by one, the new version has no bugs, and still the dashboard shows a handful of 502s before going quiet. The last deploy did the same. There are few of them and they go away, so nobody opens a ticket, but one of them may have been someone who had just pressed Pay.
+
+The new version has nothing to do with it. Those requests were lost on the old pods, in the half minute each one spends packing up. To lose none, an old pod has to go through these steps in this order:
+
 ```mermaid
 flowchart LR
   A["Removed from the load balancer"] --> B["Wait a few seconds<br/>preStop"]
@@ -19,41 +26,11 @@ flowchart LR
   D --> E["Exit before the<br/>grace period"]
 ```
 
-- The app must **finish in-flight requests** before exiting: `server.shutdown=graceful`.
-- The load balancer needs **a few seconds** to stop sending new requests: a `preStop` sleep.
-- The total must stay **under the grace period**, or the app gets SIGKILL.
-- `@Async` and `@Scheduled`: running tasks get the same timeout, but **queued tasks are dropped** unless configured.
+## The pod was told to stop and customers keep coming
 
-**Read on if:** you see a few 502s or 503s on the dashboard every time you deploy.
-:::
+When a pod is deleted, Kubernetes does two things at the same moment: it tells the container to stop, and it takes the pod out of the Service. That second change has to reach every node and every load balancer, which takes a few seconds. During those seconds new requests still arrive. If the app has already closed its port they hit a locked door, and the customer gets a 502.
 
-## 1. The problem
-
-A rolling deploy replaces old pods with new ones. The old pod gets SIGTERM, and there are two ways to drop requests:
-
-- **Stopping too fast**: the JVM exits while requests are still running, and clients get errors.
-- **Stopping too early**: the load balancer has not removed the pod yet and keeps sending new requests to a closed port, giving **502**.
-
-Graceful shutdown fixes the first. `preStop` fixes the second.
-
-## 2. Turning it on in Spring Boot
-
-Two config lines cover the app side.
-
-```properties
-# the default since Spring Boot 3.4
-server.shutdown=graceful
-# wait up to 25 seconds for running requests
-spring.lifecycle.timeout-per-shutdown-phase=25s
-```
-
-On SIGTERM, Spring switches readiness to `REFUSING_TRAFFIC`, the web server **stops accepting new requests** and waits for running ones. After 25 seconds, whatever is left is cut and shutdown carries on.
-
-More: [what graceful waits for, and what still gets cut](https://steelreed.com/en/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
-
-## 3. On Kubernetes: preStop and the grace period
-
-Kubernetes sends SIGTERM and removes the pod from the Service **at the same time**, but the load balancer updates a few seconds later. `preStop` keeps the JVM serving normally in the meantime.
+The fix sounds crude: make the pod stand still for a while. `preStop` runs before the JVM receives SIGTERM, so for those 10 seconds the app serves as usual while everyone else forgets its address.
 
 ```yaml
 spec:
@@ -67,56 +44,55 @@ spec:
         httpGet: { path: /actuator/health/readiness, port: 8080 }
 ```
 
-Set the rollout to `maxUnavailable: 0`, `maxSurge: 1` so the new pod is **ready** before the old one stops.
+For the rollout, set `maxUnavailable: 0` and `maxSurge: 1`, so a new pod is ready before an old one goes. `preStop.sleep` needs Kubernetes 1.30 or later. On an older cluster use `exec` to call `sleep 10`, and make sure your image actually contains that command.
 
-## 4. On Docker Compose or a VPS
+## SIGTERM arrives and Spring finishes what it started
 
-Without Kubernetes the same points apply; only the config moves.
+After the 10 seconds the JVM receives SIGTERM. Spring Boot switches readiness to `REFUSING_TRAFFIC`, and the web server stops taking new requests and waits for the ones still running.
 
-- `docker stop` waits only **10 seconds** before SIGKILL. Set `stop_grace_period: 40s` in compose.
-- Use the exec form `ENTRYPOINT ["java", "-jar", "app.jar"]` so the JVM is PID 1 and **receives SIGTERM**. The shell form runs through `sh` and the signal never reaches the JVM.
-- With Nginx in front: remove the upstream (or switch to the new version) **before** stopping the old container.
+```properties
+# the default since Spring Boot 3.4
+server.shutdown=graceful
+# wait up to 25 seconds for running requests
+spring.lifecycle.timeout-per-shutdown-phase=25s
+```
 
-## 5. Background work
+You only need the first property on versions older than 3.4. Set the second one yourself, because the default is 30 seconds and this number has to agree with the next part. A request still running after 25 seconds is cut off. If an endpoint takes longer than that, such as a two-minute report export, turn it into a background job and let the client ask for the result later. Raising the timeout to two minutes only makes every deploy drag.
 
-`server.shutdown` covers HTTP only. Since Spring 6.1 (Boot 3.2) executors also stop in a lifecycle phase: running tasks get the phase timeout, then whatever is left is interrupted and the queue is cleared. Older versions interrupt at once.
+## Background work belongs to no request
 
-| Work | Default on shutdown | Config |
-| --- | --- | --- |
-| `@Async` | running tasks wait for the phase timeout; queued tasks dropped | to run the queue too: `spring.task.execution.shutdown.await-termination=true`, `await-termination-period=20s` |
-| `@Scheduled` | same as `@Async` | `spring.task.scheduling.shutdown.await-termination=true` |
-| Kafka listener | stops after the current batch, commits offsets | make processing idempotent so a rerun is harmless |
-| Multi-minute job | cut off | split it, save progress, make it resumable |
+A customer places an order, the app returns 200, and the confirmation email goes to `@Async`. On shutdown, `@Async` and `@Scheduled` follow their own rules. Since Spring 6.1 (Boot 3.2), tasks that are running get to use the timeout above. Tasks still waiting in the queue are dropped, and no exception tells you so. To run the whole queue as well, turn on `spring.task.execution.shutdown.await-termination=true` and give it an `await-termination-period`, say 20 seconds. That wait counts towards the total too.
 
-## 6. Proving it
+Even then, a queue in memory is lost when the machine dies, so anything that must not disappear belongs in a table or a broker. A Kafka listener finishes the batch it is holding before it stops, but write it so that reading a message twice does no harm. No timeout can wait for a job that runs an hour; split it up and record how far it got. The full shutdown order is in [this question](https://steelreed.com/en/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
 
-If you don't measure, you don't know. Run steady load during the rollout:
+## When the app runs on Docker Compose
+
+A VPS has no `preStop`, so you do that step yourself: point Nginx at the new version first, then stop the old container. `docker stop` waits only 10 seconds before it kills, so add `stop_grace_period: 40s` to the compose file.
+
+One common mistake makes all the settings above useless. With `ENTRYPOINT java -jar app.jar`, Docker runs the command through `sh`; SIGTERM stops at `sh`, and the JVM never learns it is about to be shut down. In the array form, `ENTRYPOINT ["java", "-jar", "app.jar"]`, the signal goes straight to the JVM. If your container takes exactly 10 seconds to stop every time, check this line first.
+
+## Measure until the count is zero
+
+Setting this up proves nothing yet. Send steady load to the service and roll out in the middle of it:
 
 ```bash
 k6 run --vus 50 --duration 3m smoke.js &
 kubectl rollout restart deployment/order-api
 ```
 
-The result must be **0 failed requests**. If not, check whether errors appear when new pods come up (wrong readiness) or when old pods stop (missing `preStop`, short grace period).
+You want to see 0 failed requests. If some remain, compare their timestamps with the pods'. Errors bunched around a new pod starting mean readiness says yes too early. Errors around an old pod stopping send you back to `preStop` and the grace period.
 
-## 7. Exercises
+## Exercises
 
 ### Exercise 1: Still exit 137
 
-You turned on graceful with a 30-second timeout and a 10-second `preStop`, yet old pods sometimes end with exit 137. Why?
+You set the graceful shutdown timeout to 30 seconds and `preStop` to 10 seconds, and left everything else at its default. Most deploys are clean, but now and then an old pod ends with exit 137. Why only now and then, and which number do you change?
 
 ::::deep[Solution to Exercise 1]
-`terminationGracePeriodSeconds` defaults to 30 seconds and counts **from the start of `preStop`**. 10 seconds of preStop plus up to 30 seconds of graceful shutdown is 40 seconds, over 30, so Kubernetes sends SIGKILL (137). Raise the grace period to about 45 seconds, or lower `timeout-per-shutdown-phase`. Details: [zero-downtime deploys on Kubernetes](https://steelreed.com/en/interview/devops/zero-downtime-rolling-update-graceful-shutdown/).
+`terminationGracePeriodSeconds` defaults to 30 seconds, and the clock starts when `preStop` starts. After 10 seconds of `preStop`, the app has 20 seconds left, less than the 30 it was promised. Requests normally finish in a few seconds, so nobody notices. On the day one takes more than 20 seconds, time runs out, Kubernetes sends SIGKILL, and you see 137.
+
+Raise the grace period to about 45 seconds, or lower `timeout-per-shutdown-phase` so the total stays under 30. There are a few more things to check on the Kubernetes side, see [deploys that drop no requests](https://steelreed.com/en/interview/devops/zero-downtime-rolling-update-graceful-shutdown/).
 ::::
-
-## Summary
-
-- Dropped requests during a deploy have two sources: the app stopping mid-request, and the load balancer sending to a stopping pod.
-- `server.shutdown=graceful` finishes requests; a `preStop` sleep waits for the load balancer to remove the pod.
-- preStop plus graceful must stay under Kubernetes' grace period or Docker's `stop_grace_period`.
-- Background work needs its own wait settings; prove it with steady load during a rollout.
-
-Related interview questions: [what graceful shutdown waits for](https://steelreed.com/en/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/) · [zero-downtime deploys on Kubernetes](https://steelreed.com/en/interview/devops/zero-downtime-rolling-update-graceful-shutdown/) · [pods restarting at peak because of probes](https://steelreed.com/en/interview/devops/kubernetes-probes-restart-under-load/) · [readiness, liveness and startup probes](https://steelreed.com/en/interview/devops/kubernetes-readiness-liveness-probes/).
 
 ## Useful phrases for interviews
 

@@ -1,7 +1,7 @@
 ---
 status: hidden
 title: "Deploy Spring Boot to a Linux VPS: systemd, Nginx HTTPS and blue-green rollback"
-description: "Ship a Spring Boot service to one Ubuntu 24.04 VPS without Kubernetes: run it under systemd, put Nginx with Let's Encrypt in front for HTTPS, then move to blue-green with Docker Compose for deploys that drop no requests and roll back in seconds."
+description: "From `nohup java -jar` to deploys where nobody sees a 502, on a single Ubuntu 26.04 VPS. Take it in order: let systemd look after the app, put Nginx and HTTPS in front, then run two versions side by side so switching and rolling back take seconds."
 date: 2026-12-11
 area: devops-tooling
 level: mid
@@ -12,6 +12,48 @@ tags: [deployment, linux, systemd, nginx, blue-green, docker-compose]
 ---
 
 :::summary
+One VPS is enough for smooth deploys. Let systemd restart the app when it dies or the machine reboots, let Nginx hold HTTPS, then run the new version next to the old one and move customers over only once it is healthy. Keep the old version running for a few more minutes, and going back takes seconds.
+:::
+
+Your service runs on a 4 GB VPS with `nohup java -jar app.jar &`. Every deploy means killing the old version, starting the new one, and 40 seconds of 502 pages for customers. Last night the provider rebooted the machine. The app didn't come back, and nobody called until 8 in the morning.
+
+You don't need Kubernetes for this. Do the three things below in order, and each one helps as soon as it is done.
+
+## Let systemd look after the app
+
+Start with last night. Ubuntu comes with systemd, the program that starts and watches the services on the machine. You describe the app in a file called a unit file:
+
+```ini
+# /etc/systemd/system/order-api.service
+[Unit]
+Description=Order API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=app
+EnvironmentFile=/etc/order-api/app.env
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/order-api/app.jar
+Restart=on-failure
+RestartSec=5
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Run `systemctl enable --now order-api`. From now on a crashed app is started again after 5 seconds, a reboot brings it back, and `journalctl -u order-api -f` shows the log. The database password goes in `app.env` with mode 600. After editing the unit file, remember `systemctl daemon-reload`, or systemd keeps using the old one.
+
+## Put Nginx at the door
+
+The app is exposing port 8080 to the Internet without HTTPS. Put Nginx in front to hold ports 80 and 443, and have the app listen on `127.0.0.1` only. Point your domain at the machine and run `sudo certbot --nginx -d api.example.com`; certbot gets the certificate, edits the Nginx config and redirects HTTP to HTTPS for you. Leave port 80 open, because every renewal needs it. Try `certbot renew --dry-run` today rather than finding out on the day the certificate expires.
+
+The firewall opens only 22, 80 and 443. If the app runs in Docker there is one more thing to watch: `ports: "8081:8080"` opens the port to the outside and goes around ufw altogether. Write `127.0.0.1:8081:8080`.
+
+## Two versions side by side, one reload to switch
+
+That leaves the 40 seconds of 502 on every deploy. They come from the gap between the old version stopping and the new one being ready, so don't be in a hurry to stop the old one.
+
 ```mermaid
 flowchart TD
   U["Users over HTTPS"] --> N["Nginx :443, Let's Encrypt cert"]
@@ -21,52 +63,7 @@ flowchart TD
   G --> D
 ```
 
-- Step 1: the app runs under **systemd** as its own user, restarting on crashes and after reboots.
-- Step 2: **Nginx** owns ports 80/443, **certbot** issues and renews certificates, the app listens on `127.0.0.1` only.
-- Step 3: **blue-green**: the new version runs next to the old one; once healthy, switch the upstream and `reload` Nginx.
-- Rollback is switching the upstream back to the old version, still running: seconds, no rebuild.
-- Migrations must work with both versions, because both share the database.
-
-**Read on if:** you deploy with `scp app.jar` and `nohup java -jar &`, and every deploy means tens of seconds of blank pages.
-:::
-
-## 1. The problem
-
-The service runs with `nohup java -jar` on a 4 GB VPS. Every deploy: kill the old one, start the new one, users see 502 for 40 seconds. Last night the server rebooted, the app never came back, and nobody noticed until 8 a.m.
-
-## 2. Key idea
-
-Go in three steps, each fixing one pain. Like opening a shop: first someone permanently minding it (systemd), then a proper door and lock (Nginx + HTTPS), and finally changing shifts without closing (blue-green).
-
-| Step | Fixes | Tools |
-| --- | --- | --- |
-| Run as a service | dies unnoticed, gone after reboot | systemd unit, `journalctl -u` |
-| HTTPS front door | TLS, expired certs, exposed port 8080 | Nginx, certbot, ufw |
-| Deploys without dropped requests | 502 on every deploy, slow rollback | Docker Compose, Nginx upstream |
-
-### 2.1 What matters in steps 1 and 2?
-
-- The unit has `User=app`, `Restart=on-failure`, and an `EnvironmentFile=` with mode 600.
-- `sudo certbot --nginx -d api.example.com` writes the 443 config and the 80 → 443 redirect; keep port 80 open for renewals.
-- The app listens on `127.0.0.1`; the firewall opens only 22, 80, 443.
-
-### 2.2 When does blue-green on one box fit?
-
-| Use when | Don't use when |
-| --- | --- |
-| one VPS, a few services, deploys during the day | not enough RAM for two copies at once |
-| rollback must take seconds | you need many machines or autoscaling: use a load balancer or Kubernetes |
-| migrations follow expand → contract | a release renames or drops columns in place |
-
-### 2.3 What breaks in production?
-
-- **The box runs out of RAM during a deploy**: blue and green run at the same time. Size `-Xmx` for two copies, and stop the old one only after the new one has been stable for a few minutes: until then it is your rollback.
-- **The old version still serves after the switch**: long-lived connections (WebSocket, SSE) stay on the old Nginx workers until they close. Set `worker_shutdown_timeout` and make clients reconnect.
-- **Rollback brings errors back**: the new version already wrote data the old code can't read. Expand → contract covers data, not only schema.
-
-## 3. The deploy script
-
-Compose has two services, `blue` (`127.0.0.1:8081`) and `green` (`127.0.0.1:8082`), both `image: registry.example.com/order-api:${TAG}`. Nginx has `upstream app { include /etc/nginx/upstream-app.conf; }`.
+From this step the app runs under Docker Compose, and `restart: unless-stopped` takes over from the unit file above. Compose has two services, `blue` (`127.0.0.1:8081`) and `green` (`127.0.0.1:8082`), both using `image: registry.example.com/order-api:${TAG}`. The Nginx config contains `upstream app { include /etc/nginx/upstream-app.conf; }`, and the script only has to change that small file:
 
 ```bash
 #!/usr/bin/env bash
@@ -82,30 +79,33 @@ for i in $(seq 1 30); do                                    # wait up to 60 seco
   sleep 2
 done
 echo "server 127.0.0.1:$PORT;" | sudo tee /etc/nginx/upstream-app.conf >/dev/null
-sudo nginx -t && sudo systemctl reload nginx                # switch traffic, no dropped requests
+sudo nginx -t                                               # a bad config stops the script here
+sudo systemctl reload nginx                                 # switch traffic, no dropped requests
 echo "$NEXT" > live
 # rollback: write $LIVE's port back into the upstream, reload Nginx
 ```
 
-`/actuator/health/readiness` is on by default in Spring Boot 4; on Boot 3 outside Kubernetes set `management.endpoint.health.probes.enabled=true`, or the script waits 60 seconds and gives up. Other platforms: a Go or Node.js app works the same; only the health check path changes.
+`reload` cuts nobody off: the old Nginx workers finish the requests they hold before they go, and new workers take customers with the new config. If the new version isn't healthy after 60 seconds the script stops, and customers stay on the old one without noticing.
 
-## 4. Working with AI
+Don't fold it into one line as `nginx -t && systemctl reload nginx`. With `set -e`, bash carries on when the left side of `&&` fails, the `live` file is written wrongly, and the next deploy replaces the very version that is serving customers.
 
-**Delegate to AI:** drafting the unit file, `compose.yaml`, the deploy script and the Nginx config from your description.
+`/actuator/health/readiness` is there by default since Spring Boot 4. On Boot 3 outside Kubernetes, turn on `management.endpoint.health.probes.enabled=true`.
 
-**Check yourself:**
+## Before you stop the old version
 
-- [ ] The unit does not run as root; secrets live in an `EnvironmentFile` with mode 600.
-- [ ] Container ports bind to `127.0.0.1:`, never `0.0.0.0` (Docker bypasses ufw).
-- [ ] The script has `set -euo pipefail` and stops, keeping the old version, if the health check fails.
-- [ ] `nginx -t` runs before `reload`; `certbot renew --dry-run` succeeds.
-- [ ] Both copies' `-Xmx` plus Postgres still fit in the machine's RAM.
+While the old version is running you have a way back, so leave it up for another 5 to 10 minutes. To return, write the old port into the upstream file and reload.
 
-## 5. Exercises
+That way back only works if the database still suits the old code. Both versions share one PostgreSQL, so a migration that renames or drops a column in the same deploy breaks the old version at once, even before anyone rolls back. Add first, remove in a later deploy.
+
+RAM is what small machines trip over most. For those few minutes there are two JVMs plus PostgreSQL, and on 4 GB you have to size `-Xmx` for both. Scheduled jobs also run in both versions and need [a shared lock](https://steelreed.com/en/posts/cron-job/). WebSocket and SSE connections stay with the old worker until they close, so set `worker_shutdown_timeout` and have clients reconnect.
+
+This setup does well with one machine and a few services. If the machine dies, both versions die with it, and when that is no longer acceptable it is time for a second machine and a load balancer.
+
+## Exercises
 
 ### Exercise 1: Review an AI-written unit file
 
-The AI says: "stable, restarts itself, secure". Find the problems.
+The AI says: "stable, restarts itself, secure". Put it next to the unit file above, find the differences, and say what trouble each one causes.
 
 ```ini
 [Service]
@@ -115,21 +115,12 @@ Restart=always
 ```
 
 ::::deep[Solution to Exercise 1]
-- `User=root`: any app vulnerability becomes root on the box; create an `app` user.
-- The password sits in `ExecStart`: anyone running `ps aux` or `systemctl status` sees it; move it to an `EnvironmentFile` with mode 600.
-- No `[Install]` with `WantedBy=multi-user.target`: `enable` does nothing, so after a reboot the app stays down.
-- `Restart=always` also restarts after a clean exit; `on-failure` fits better, plus `RestartSec=5` (`systemctl stop` never triggers a restart either way).
-- No `SuccessExitStatus=143`: the JVM exits with 143 on SIGTERM, so systemd records every normal stop as failed.
+The app runs as root, so one hole in the app costs you the whole machine. The password sits on the command line, where anyone typing `ps aux` or `systemctl status` can read it.
+
+There is no `[Install]` section, so `systemctl enable` does nothing and last night will happen again. `Restart=always` also restarts the app after it exits normally; `on-failure` fits better, along with `RestartSec=5`.
+
+The missing `SuccessExitStatus=143` is milder: a JVM that receives SIGTERM exits with code 143, so systemd records every normal stop as failed. After a while nobody believes a failed status any more.
 ::::
-
-## Summary
-
-- systemd replaces `nohup`: own user, `Restart=on-failure`, `enable`, logs via `journalctl -u`.
-- Nginx + certbot handle HTTPS; port 80 stays open for renewals and the redirect.
-- Blue-green: start the new version next to the old, health-check, switch the upstream, `reload`.
-- Rollback is switching the upstream back; migrations must be backward compatible.
-
-Further reading: [GitLab CI for Spring Boot](/en/posts/gitlab-ci-cho-spring-boot).
 
 ## Useful phrases for interviews
 
@@ -138,7 +129,3 @@ Further reading: [GitLab CI for Spring Boot](/en/posts/gitlab-ci-cho-spring-boot
 - "We switch the upstream to green only after the readiness check passes."
 - "Rolling back takes seconds because blue is still running."
 - "Every migration must be backward compatible with the live version."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

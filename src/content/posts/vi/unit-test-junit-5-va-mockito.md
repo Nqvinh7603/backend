@@ -1,6 +1,6 @@
 ---
 title: "Unit test khi AI viết test giúp bạn: test quyết định, không test dây nối (JUnit và Mockito)"
-description: "AI sinh được hàng chục test xanh trong vài giây; câu hỏi là test có đỏ khi logic sai không. Test cái gì ở mức unit, AAA, JUnit 5/6, Mockito (stub, mock, spy, fake, strict stubs, ArgumentCaptor), inject Clock, cách duyệt test AI viết và đo bằng mutation testing thay vì coverage."
+description: "40 test xanh, coverage 92%, vậy mà một dấu >= đổi thành > lọt qua và khách mất giảm giá suốt hai tuần. Cách đọc một bộ test do AI viết để biết nó có bắt được lỗi không, và cách viết test đáng giữ."
 date: 2026-11-18
 area: spring
 level: mid
@@ -13,22 +13,7 @@ tags: [unit-test, junit, mockito, test-pyramid, mutation-testing]
 > Cụm bài **Test trong Spring Boot**: **1. Unit test với JUnit và Mockito** · [2. Slice test và Testcontainers](/posts/test-spring-boot-slice-va-testcontainers)
 
 :::summary
-```mermaid
-flowchart TD
-  A{"Code là gì?"} -->|"Quyết định"| B["Unit test"]
-  A -->|"Dây nối"| C["Slice hoặc integration test"]
-  B --> G{"Xoá logic, test đỏ?"}
-  G -->|"Không"| X["Test vô dụng: viết lại"]
-  G -->|"Có"| OK["Giữ"]
-```
-
-- Test có giá trị khi nó **đỏ lúc hành vi sai**; test xanh với mọi cài đặt là test vô dụng.
-- Unit test cho **quyết định** (nhánh, tính toán, normalize, thứ tự); **dây nối** để slice/integration test.
-- **Stub** để cấp dữ liệu, **verify** để kiểm tác dụng phụ; không mock value object hay thư viện bên thứ ba.
-- **Coverage** đo dòng được chạy qua, không đo được kiểm; **mutation testing** (PIT) mới đo sức bộ test.
-- AI viết test nhanh nhưng hay viết **test gương**, thiếu giá trị biên; hỏi "xoá dòng này thì test nào đỏ".
-
-**Đọc tiếp nếu:** team bạn để AI sinh test, coverage cao mà bug vẫn lọt.
+Một test đáng giữ khi có một cách viết sai nào đó làm nó đỏ. Unit test hợp với chỗ code phải quyết định hay tính toán, còn câu query và phần nối các tầng thì để test có database thật lo. Coverage chỉ cho biết dòng nào đã chạy qua. Muốn biết test có nhận ra thay đổi không thì sửa thử code rồi chạy lại, hoặc để công cụ như PIT làm giúp.
 :::
 
 ::::sheet
@@ -127,37 +112,27 @@ Gõ nhầm người nhận thành `accounts.find(fromId)`. Test `anyString()` v�
 - Mock `Account` hay tạo object thật? Mock thì mất gì?
 ::::
 
-## 1. Vấn đề
+AI sinh 40 test cho `DiscountService` trong chưa đầy một phút. Coverage 92%, CI xanh, PR được duyệt nhanh. Ít lâu sau, một PR khác đổi `>=` thành `>` ở ngưỡng 500.000 đ. Cả 40 test vẫn xanh. Khách mua đúng 500.000 đ mất giảm giá suốt hai tuần, tới khi có người gọi lên hỏi.
 
-AI sinh 40 test cho `DiscountService`, coverage 92%, CI xanh. Một PR đổi `>=` thành `>` ở ngưỡng 500.000 đ; không test nào đỏ. Khách mua đúng 500.000 đ **mất giảm giá suốt hai tuần**. Test chỉ thử 100.000 và 1.000.000.
+Mở bộ test ra thì thấy nó thử đơn 100.000 và đơn 1.000.000. Hai số đó cho kết quả như nhau dù dấu so sánh là gì. Chỗ dễ sai nhất là quanh con số 500.000 thì không có test nào chạm tới.
 
-## 2. Ý chính
+## Thử làm hỏng code
 
-Một test chỉ bắt được bug nếu có ít nhất một cài đặt sai làm nó đỏ. Test lặp lại cài đặt, hoặc không chạm giá trị biên, xanh với cả code đúng lẫn code sai.
+Khi duyệt test, mình chọn một dòng trong code chính, tưởng tượng xoá nó hoặc đảo dấu của nó, rồi tìm xem test nào sẽ đỏ. Không tìm ra thì dòng đó chưa được kiểm, coverage bao nhiêu cũng vậy, vì coverage chỉ ghi nhận là dòng đó có chạy qua.
 
-| Kiểu test yếu | Vì sao vẫn xanh | Dấu hiệu khi đọc |
-| --- | --- | --- |
-| Test gương (mirror) | stub `findById`, gọi, assert đúng thứ đã stub | không nhánh hay phép tính nào được kiểm |
-| Thiếu giá trị biên | chỉ thử giá trị xa ngưỡng | không có 499.999, 500.000 |
-| Stub quá rộng | `any()` khớp cả id sai | `anyString()`, `any()` khắp nơi |
-| Verify thay assert | kiểm "đã gọi", không kiểm kết quả | `verify(...)` mà không `assertThat` |
-| Mock value object | test kiểm mock, không kiểm logic | `mock(Money.class)` |
+Làm vài lần sẽ quen mặt mấy kiểu test luôn xanh. Có kiểu dặn mock trả về một user, gọi service, rồi kiểm là nhận được đúng user đó. Nó chỉ soi lại điều chính nó vừa dặn. Có kiểu dùng `any()` hay `anyString()` khắp nơi, nên code truyền nhầm id vẫn khớp. Có kiểu chỉ kiểm là "đã gọi" mà không nhìn tới kết quả.
 
-### 2.1 Chọn kỹ thuật nào?
+PIT tự động hoá đúng cách soi này. Nó sửa từng chỗ nhỏ trong code, như đổi `>=` thành `>`, chạy lại test, rồi liệt kê những chỗ sửa mà không test nào phát hiện. Người ta gọi đó là mutation testing. Nó chạy lâu, nên chỉ để cho package có logic tiền nong, chạy ban đêm. Danh sách nó đưa ra lại rất hợp để giao cho AI viết tiếp test còn thiếu.
 
-| Kỹ thuật | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Unit test (không Spring) | nhánh nghiệp vụ, tính giá, normalize, thứ tự bắt buộc | method chỉ gọi repository rồi trả |
-| Slice / integration test | mapping JSON, query, transaction, UNIQUE | logic thuần đã unit test |
-| Mock (Mockito) | dependency bạn sở hữu: repository, `Notifier` | value object, DTO, record, class đang test |
-| `verify` / `never()` | tác dụng phụ là kết quả: lưu, gửi mail | query: assert kết quả thay vì verify |
-| Mutation testing (PIT) | package có logic quan trọng, chạy theo đêm | mỗi commit trên cả repo |
+## Chỗ nào đáng viết unit test
 
-Kim tự tháp test là nguyên tắc chi phí, không phải tỉ lệ bắt buộc: service CRUD thì integration test chiếm phần lớn. Thời gian luôn qua `Clock` inject, không `Instant.now()` trong code được test.
+Unit test chạy trong vài mili giây vì không khởi động Spring, không có database. Hợp nhất là những chỗ code phải quyết định: giảm bao nhiêu, email này chuẩn hoá ra sao, kiểm trùng trước hay mã hoá mật khẩu trước.
 
-## 3. Trong Java
+Method chỉ gọi repository rồi trả về thì chẳng có quyết định nào để kiểm. Thứ có thể sai ở đó là câu query, tên cột, JSON trả ra, và mock không nói được gì về những thứ này. Để chúng cho [slice test và Testcontainers](https://steelreed.com/posts/test-spring-boot-slice-va-testcontainers/). Một service chủ yếu là CRUD mà có nhiều integration test hơn unit test cũng là bình thường.
 
-AAA (Arrange, Act, Assert), một hành vi mỗi test, stub giá trị cụ thể, assert cả điều **không** được xảy ra.
+## Một test nói rõ điều không được xảy ra
+
+Ví dụ dưới đây là đăng ký tài khoản với email đã tồn tại. Nó chia ba phần, chuẩn bị, gọi, kiểm tra, hay gọi là Arrange, Act, Assert.
 
 ```java
 @ExtendWith(MockitoExtension.class)                   // strict stubs: stub thừa làm test đỏ
@@ -180,32 +155,21 @@ class UserServiceTest {
 // đỏ nếu bỏ trim/toLowerCase (stub không khớp), đỏ nếu đổi thứ tự kiểm trùng và hash
 ```
 
-Spring Boot 4 kéo JUnit 6 và Mockito 5; API Jupiter giữ nguyên. `@MockBean` đã bị bỏ, dùng `@MockitoBean`. Ngôn ngữ khác: Go viết table-driven test và fake bằng interface; Jest có `jest.fn()`.
+Mình đã thử làm hỏng service hai kiểu. Bỏ phần cắt khoảng trắng và viết thường thì mock không nhận ra email nữa, không có exception, test đỏ. Chuyển việc mã hoá mật khẩu lên trước thì Mockito báo `NeverWantedButInvoked`. Test bắt được cả hai nhờ hai chi tiết nhỏ: email gửi vào cố tình viết lộn xộn, còn mock thì chỉ nhận đúng một chuỗi cụ thể.
 
-::::deep[Stub, mock, spy, fake]
-| Loại | Mục đích | Mockito |
-| --- | --- | --- |
-| Stub | cấp input gián tiếp | `when(repo.exists(..)).thenReturn(true)` |
-| Mock | kiểm output gián tiếp | `verify(repo).save(..)`, `never()` |
-| Spy | object thật, override vài method | `spy(real)`, `doReturn(..).when(spy).m()` |
-| Fake | cài đặt đơn giản tự viết, có trạng thái | `InMemoryUserRepository` |
+Tên test cũng đáng bỏ công. Lúc CI đỏ, dòng đầu tiên bạn đọc là cái tên này, nên để nó nói luôn điều mong đợi.
 
-`ArgumentCaptor` để kiểm object được lưu (mật khẩu đã hash, email đã normalize). Không `lenient()` để tắt strict stubs: stub thừa là dấu hiệu test không còn khớp code.
-::::
+Spring Boot 4 dùng JUnit 6 và Mockito 5, đoạn trên chạy nguyên như với JUnit 5. Trong test có nạp Spring thì `@MockBean` đã bị bỏ, dùng `@MockitoBean`.
 
-## 4. Làm việc với AI
+## Mock ít thôi
 
-**Giao cho AI:** liệt kê nhánh và giá trị biên của một method, khung test AAA, đọc báo cáo PIT và đề xuất test cho mutant còn sống.
+Mình chỉ mock những thứ làm test chậm hoặc có tác dụng ra bên ngoài, và do team viết ra interface: repository, bộ gửi thông báo. `Money`, DTO hay entity thì cứ `new` thật. Mock `Money` là đang kiểm con số do chính mình dặn, phép cộng bên trong không hề chạy. SDK của bên khác thì bọc sau một interface của mình rồi mock interface đó.
 
-**Tự kiểm trong code AI viết:**
+Thứ nào trả dữ liệu cho code thì chỉ cần dặn nó trả gì (stub), rồi kiểm kết quả cuối cùng. `verify` để dành cho lúc bản thân lời gọi là kết quả, như đã gửi mail hay không được lưu. `verify` mọi thứ thì mỗi lần sửa cách viết bên trong là test đỏ hàng loạt, dù chẳng có gì sai.
 
-- [ ] Mỗi test chỉ ra được một dòng mà xoá hay đảo thì test đỏ.
-- [ ] Có giá trị biên (ngưỡng, ngưỡng trừ một, 0, rỗng, null).
-- [ ] Stub dùng giá trị cụ thể; `any()` chỉ ở chỗ thật sự không quan trọng.
-- [ ] Không `mock(...)` record, DTO, entity hay class đang test.
-- [ ] Không `Instant.now()` hay `Thread.sleep` trong test.
+Mockito cũng làm test đỏ khi có một dòng `when` không ai dùng tới. Hơi phiền, nhưng nó báo rằng test và code đã đi lệch nhau. Hãy xoá dòng thừa, đừng thêm `lenient()` cho im.
 
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: "Đã cover 100%"
 
@@ -216,10 +180,10 @@ AI viết test cho `boolean isEligible(long amount) { return amount >= 500_000; 
 @Test void largeOrderIsEligible()    { assertThat(service.isEligible(1_000_000)).isTrue(); }
 ```
 
-Mutant nào sống? Thêm đúng test cần thêm.
+Sửa code kiểu gì thì hai test này không nhận ra? Thêm đúng phần còn thiếu.
 
 ::::deep[Lời giải Bài 1]
-Mutant "đổi `>=` thành `>`" (conditional boundary của PIT) sống: `100_000` và `1_000_000` cho cùng kết quả với cả hai bản. Coverage 100% vì cả hai nhánh đều chạy, nhưng ngưỡng chưa bao giờ bị chạm.
+Đổi `>=` thành `>` là qua. Đổi ngưỡng thành 400.000 hay 600.000 cũng qua. Coverage vẫn 100% vì cả hai nhánh đều có chạy.
 
 ```java
 @ParameterizedTest
@@ -229,28 +193,18 @@ void eligibilityStartsExactlyAtThreshold(long amount, boolean expected) {
 }
 ```
 
-`500000, true` giết mutant `>`; `499999, false` giết mutant đổi ngưỡng.
+Dòng `500000, true` bắt được dấu `>` và ngưỡng bị nâng lên. Dòng `499999, false` bắt được ngưỡng bị hạ xuống.
 ::::
 
-### Bài 2: Test flaky
+### Bài 2: Test lúc xanh lúc đỏ
 
-`tokenExpiresAfterSevenDays` đỏ khoảng 1 trên 50 lần chạy ở CI, chạy lại thì xanh: `expected: false but was: true`. Service gọi `Instant.now()`; test tạo token bằng `Instant.now().plus(Duration.ofDays(7))`. Chẩn đoán và sửa.
+`tokenExpiresAfterSevenDays` đỏ khoảng 1 trên 50 lần chạy ở CI, chạy lại thì xanh: `expected: false but was: true`. Service gọi `Instant.now()`, còn test tạo token bằng `Instant.now().plus(Duration.ofDays(7))`. Vì sao, và sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-Test và service đọc đồng hồ ở hai thời điểm; khi CI chậm hay GC dừng giữa chừng, phép so sánh ở biên ra ngược. Không thêm retry để "xanh".
+Test và service xem đồng hồ ở hai thời điểm khác nhau. Bình thường cách nhau rất ít, nhưng lúc CI chậm hay GC chen vào giữa thì phép so sánh ngay sát mốc 7 ngày ra ngược. Cho chạy lại tới khi xanh chỉ giấu nó đi.
 
-Sửa: inject `Clock` vào service (`Clock.systemUTC()` ở production); test dùng `Clock.fixed(...)` và `Clock.offset(fixed, Duration.ofDays(8))` để đi qua biên xác định; thêm test đúng tại `expiresAt`.
+Hãy đưa `Clock` vào service qua constructor. Chạy thật dùng `Clock.systemUTC()`, test dùng `Clock.fixed(...)`, muốn nhảy qua hạn thì `Clock.offset(fixed, Duration.ofDays(8))`. Giờ đã đứng yên nên viết thêm được một test đúng tại thời điểm hết hạn, chỗ mà trước đó không ai dám viết.
 ::::
-
-## Tóm tắt
-
-- Test có giá trị khi nó đỏ lúc hành vi sai.
-- Unit test cho quyết định, slice/integration cho dây nối.
-- Stub giá trị cụ thể; không mock value object.
-- Coverage không đo sức bộ test; mutation testing thì đo.
-- Thời gian qua `Clock` inject.
-
-Đọc thêm: [Slice test và Testcontainers](/posts/test-spring-boot-slice-va-testcontainers).
 
 ## Từ vựng tiếng Anh
 

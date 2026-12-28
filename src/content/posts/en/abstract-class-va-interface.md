@@ -1,6 +1,6 @@
 ---
 title: "Abstract class or interface: choosing the abstraction and avoiding half-built objects"
-description: "Why callers should depend on a contract rather than a concrete implementation; how to choose between an interface, an abstract class, a sealed interface and composition; object initialization order and the overridable-call-in-constructor trap (including Java 25's new fix); how to review a class hierarchy an AI wrote."
+description: "CheckoutService calls StripeClient directly in 14 places, and now VNPay has to be added. Going through that split shows when an interface is enough, when an abstract class is worth it, and why a parent constructor must not call the child's methods."
 date: 2026-11-17
 area: oop-design
 level: mid
@@ -13,21 +13,7 @@ tags: [abstract-class, interface, default-method, sealed-interface, initializati
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract classes and interfaces** · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 :::summary
-```mermaid
-flowchart LR
-  Q{"What do the<br/>implementations share?"} -->|only a contract| I["Interface"]
-  Q -->|state + a skeleton| A["Abstract class"]
-  Q -->|a fixed set of variants| S["Sealed interface"]
-  Q -->|a few helper functions| C["Composition"]
-```
-
-- When callers depend on a **contract** ("what can be done"), you can swap or mock the implementation without touching them.
-- Interface: a stateless contract, a class can implement many; abstract class: an unfinished parent with fields and constructors, only one per class.
-- Interfaces have `default`, `static` and `private` methods; two clashing defaults force the class to override.
-- Initialization: static before instance, parent before child; a parent constructor calling an override shows the child its `null` fields.
-- Reviewing an AI-written hierarchy: look for `UnsupportedOperationException`, overridable calls in constructors, `Base…` classes that only hold helpers.
-
-**Read on if:** you're splitting a `PaymentGateway`, `Notifier` or repository into several implementations, or about to review a class hierarchy an AI generated.
+Callers should only know an interface, so you can swap the implementation and write tests without touching them. Keep abstract classes for implementations that really share data and the same steps. If all you want is to reuse a few functions, passing in an object is enough. In a parent class constructor, never call a method that a subclass can override.
 :::
 
 ::::sheet
@@ -99,44 +85,50 @@ flowchart TD
 - Thinking an abstract class must have at least one abstract method.
 ::::
 
-## 1. The problem
+`CheckoutService` calls `StripeClient` directly in 14 places. With only Stripe around, nobody minds. Then the company signs with VNPay, and adding a second gateway means reopening all 14 to squeeze in an `if`. The checkout tests also call the real Stripe sandbox, which makes every CI run 6 minutes slower.
 
-`CheckoutService` calls `StripeClient` directly in 14 places. Adding VNPay means editing all 14, and every checkout test hits the Stripe sandbox, adding 6 minutes to CI. The first refactor moves shared code into `BasePaymentGateway`; on staging, `VnpayGateway` throws a `NullPointerException` at startup.
+## Fourteen calls behind one interface
 
-## 2. Key idea
-
-Callers should only know the **contract**. Implementations can share in two ways: only the contract (**interface**), or state plus a processing skeleton (**abstract class**).
-
-| | Interface | Abstract class |
-| --- | --- | --- |
-| Instance fields | No (constants only) | Yes |
-| Constructor | No | Yes |
-| Methods with bodies | `default`, `static`, `private` | Any |
-| Per class | Many | One |
-
-### 2.1 Which one?
-
-Default to an interface. Move to a parent class only when the implementations really share state and a fixed skeleton.
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| Interface | component boundaries, mocking, unrelated classes with one capability (`Comparable`) | you just want a place to put shared code |
-| Abstract class | one family sharing fields and a skeleton (**Template Method**) | a subclass has to "switch off" a parent method |
-| Sealed interface | a fixed set of variants: payment results, order states | outsiders need to plug in implementations |
-| Composition | reusing a few helper functions | |
-
-### 2.2 In what order is an object built?
-
-**Static before instance, parent before child.** But **dynamic dispatch** still picks the child's override, so a parent constructor calling an override makes it read child fields that are still `null`. That's the NPE in section 1.
-
-## 3. In Java
+Read those 14 places again, and checkout needs just one thing: charge this order and tell me how it went. It doesn't need to know about Stripe or VNPay, HTTP or gRPC. Write exactly that need down as an interface:
 
 ```java
-public interface PaymentGateway {                      // contract: no state
+public interface PaymentGateway {                      // the contract: no state
     PaymentResult charge(String orderId, BigDecimal amount);
-    default boolean supportsRefund() { return false; } // evolve the API without breaking old classes
+    default boolean supportsRefund() { return false; } // the API grows without breaking old classes
 }
 
+public sealed interface PaymentResult permits Success, Failure { }
+// switch (result) { case Success s -> ...; case Failure f -> ...; }  // compiler checks every branch
+```
+
+`CheckoutService` takes a `PaymentGateway` through its constructor. Production passes a `StripeGateway`, tests pass a fake of a few lines, and those 6 minutes are gone. Adding VNPay means adding a class, with no change in checkout.
+
+Two things in the code deserve a look. `supportsRefund` has a body thanks to `default`, so you can add it to an interface that many classes already implement without breaking any of them. And `PaymentResult` is `sealed`, meaning there are exactly two kinds of result. Add a third later, and any `switch` that doesn't handle it won't compile. To keep that benefit, leave the `default` branch out of the `switch`. This suits a closed set, such as results or statuses. `PaymentGateway` has to stay open, because more gateways will come.
+
+## VnpayGateway dies at startup
+
+With the second class written, the two gateways turn out to have a lot in common: build a request, make an HTTP call, read the response. Moving the common part into a parent called `BasePaymentGateway` sounds sensible. That version goes to staging, and `VnpayGateway` throws a `NullPointerException` at startup, on a `private final` field that clearly has a value assigned.
+
+The reason is the order in which an object is built. Java runs the parent's constructor first and only then assigns the child's fields. Here the parent's constructor calls a method that `VnpayGateway` overrides. Java picks the child's version as it always does, so that version runs while its field is still `null`.
+
+The simplest way out is a constructor that only takes values and assigns them. If the child has something to compute, it does that first and passes it up with `super(value)`. Since Java 25, the child can also assign its own fields before calling `super()`:
+
+```java
+VnpayGateway(Path keyDir) {
+    this.keyDir = keyDir;   // Java 25: allowed before super()
+    super();
+}
+```
+
+This rescues old code when you can't change the parent. In a parent class of your own, fixing the cause is still better. Compile with `-Xlint:this-escape` and `javac` warns about constructors of `public` classes that call an overridable method.
+
+## When a parent class is worth it
+
+An abstract class can do two things an interface can't: it has fields for each object, and it has a constructor. In return, a class gets only one parent, while it can implement as many interfaces as it likes.
+
+The gateways here all hold an `ApiClient` and all go through the same three steps, so a parent class makes sense. Written properly, it looks like this:
+
+```java
 public abstract class HttpGateway implements PaymentGateway {
     private final ApiClient api;
     protected HttpGateway(ApiClient api) { this.api = api; }   // no overridable calls here
@@ -146,41 +138,17 @@ public abstract class HttpGateway implements PaymentGateway {
     protected abstract ApiRequest buildRequest(String orderId, BigDecimal amount);
     protected abstract PaymentResult parse(ApiResponse response);
 }
-
-public sealed interface PaymentResult permits Success, Failure { }
-// switch (result) { case Success s -> ...; case Failure f -> ...; }  // compiler checks every case
 ```
 
-Other languages: C# has both `interface` (with default methods) and `abstract class`; Go has only implicit interfaces and struct embedding.
+`charge` is `final`, so no subclass can change the sequence; they only fill in the two blanks. This is called the Template Method pattern. Checkout still knows only `PaymentGateway`. If a gateway with its own SDK comes along, it implements the interface directly and never touches the parent.
 
-::::deep[Clashing defaults, and Java 25's fix for the constructor trap]
-If two interfaces both have `default String hello()`, the compiler forces the class to override; call each one with `A.super.hello()`. Without a clash, a class method always beats a default.
+When all you share is a few functions, such as signing a request or formatting an amount, I don't build a parent class. Put them in a `RequestSigner` and pass it to the constructor; it is easier to test and nobody is tied to an inheritance tree. Also stop when a subclass has to override a method just to throw `UnsupportedOperationException`. The parent is promising something its child can't do. [SOLID with Java examples](https://steelreed.com/en/posts/solid-voi-vi-du-java/) goes further into this.
 
-Three fixes for the constructor trap:
-
-- Constructors only call `private`, `static` or `final` methods.
-- Pass a precomputed value through `super(value)`, or use a factory method that runs the subclass-dependent step **after** construction.
-- Java 25 lets you write statements before `super()` (flexible constructor bodies): `Child(String n) { this.name = n; super(); }`. Only fields **without an initializer** can be assigned there.
-
-`javac -Xlint:this-escape` warns when a constructor of a `public` class calls an overridable method.
-::::
-
-## 4. Working with AI
-
-**Hand to AI:** drawing a class diagram from existing code, generating a `FakeGateway` for tests, writing one contract test that runs against every implementation.
-
-**Check yourself in AI-written code:**
-
-- [ ] Callers take the interface, not a concrete class or a `Base…` class.
-- [ ] No method throws `UnsupportedOperationException` or has an empty body just to "satisfy the contract".
-- [ ] Constructors don't call overridable methods; `-Xlint:this-escape` shows no new warnings.
-- [ ] A closed set of variants uses `sealed`, and no `switch` has a `default` that swallows new variants.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: Review the AI's `BaseNotifier`
 
-The AI's PR description: "Refactor only, no behavior change." On staging, `EmailNotifier` throws a `NullPointerException` at startup. Find the bug, name a test that proves it, fix it.
+The PR says "refactor only, no behavior change". On staging, `EmailNotifier` throws a `NullPointerException` at startup. Find the bug, say which test would catch it, then fix it.
 
 ```java
 abstract class BaseNotifier {
@@ -199,43 +167,30 @@ class EmailNotifier extends BaseNotifier {
 ```
 
 ::::deep[Solution 1]
-The `BaseNotifier` constructor runs before `templateDir` is assigned, but dispatch still calls `EmailNotifier.loadTemplate()`. `templateDir` is still `null`, so `resolve` throws. Test: a unit test that only does `new EmailNotifier()` fails.
+The `BaseNotifier` constructor calls `loadTemplate()` before `templateDir` is assigned. The JVM points right at it: `Cannot invoke "java.nio.file.Path.resolve(String)" because "this.templateDir" is null`. A test that contains only `new EmailNotifier()` is enough to fail.
 
-Fixes:
+The smallest fix is a factory `EmailNotifier.create(dir)` that reads the file first and passes the text up with `super(template)`. Better still, drop the parent class. A template is just data, so pass in a `TemplateLoader` and you are done.
 
-- The subclass reads the file and calls `super(template)`, or use a factory `EmailNotifier.create(dir)`.
-- Better: drop the parent. The template is data; pass a `TemplateLoader` in through composition.
-
-The PR description is wrong too: changing initialization order is a behavior change.
+"No behavior change" in the PR is wrong as well. Moving the file read into the parent's constructor changes the initialization order.
 ::::
 
-### Exercise 2: Choose between two designs
+### Exercise 2: Can a receptionist be given a room
 
-A hotel has receptionists and housekeepers; only housekeepers get rooms assigned. The AI offers two designs: (A) abstract class `Employee` with `assign(Room)`, and `Receptionist` overrides it with `throw new UnsupportedOperationException()`; (B) `Employee` implements `Payable`, and only `Housekeeper` also implements `RoomAssignable`. Pick one, give the reason and the condition that would flip it.
+A hotel has receptionists and housekeepers, and only housekeepers are assigned rooms to clean. The AI offers two designs. (A) An abstract class `Employee` with `assign(Room)`, which `Receptionist` overrides with `throw new UnsupportedOperationException()`. (B) `Employee` implements the interface `Payable`, and only `Housekeeper` also implements `RoomAssignable`. Which one do you pick, and what would change your mind?
 
 ::::deep[Solution 2]
-Pick **B**. In A, `Receptionist` takes on a contract it can't keep: a caller holding an `Employee` can't tell whether `assign` is safe (breaks Liskov and Interface Segregation). In B, only `RoomAssignable` implementers get rooms, and `payroll()` needs no `if` on employee type.
+Pick B. In A, anyone holding an `Employee` can call `assign`, and only finds out it isn't allowed when the program has already thrown. In B, the function that assigns rooms takes a `RoomAssignable`, so passing a receptionist by mistake doesn't compile. Payroll only needs `Payable` and never asks what kind of employee it has.
 
-The choice flips if every employee type handles rooms: then `assign` belongs to the shared contract. If pay rules depend on the employment contract rather than the type, extract a `SalaryPolicy` and use composition.
+I would change my mind if every employee were responsible for rooms, because then `assign` really is shared. If pay depends on the type of employment contract, extract a `SalaryPolicy` and pass it in instead of adding branches to the inheritance tree.
 ::::
-
-## Summary
-
-- Callers depend on an interface by default; an abstract class only when one family shares state and a skeleton.
-- Interfaces have no state; clashing defaults force an override that calls `A.super.method()`.
-- Sealed + record + `switch`: the compiler checks every case.
-- Static before instance, parent before child; never call overridable methods from a constructor.
-- A method that throws `UnsupportedOperationException` signals a wrong contract.
-
-Further reading: [SOLID with Java examples](/en/posts/solid-voi-vi-du-java).
 
 ## Useful phrases for interviews
 
-- "I **code against interfaces**, so the implementation can be swapped or mocked in tests."
-- "With a **sealed hierarchy**, the compiler forces every switch to handle all cases."
-- "I never **call an overridable method from a constructor**, because the subclass fields aren't initialized yet."
-- "I use an **abstract class** when subclasses share state and code, and an **interface** for a capability that unrelated classes can have."
-- "A **default method** lets you evolve a published interface without breaking existing implementations."
-- "**Static before instance, parent before child, initializers before the constructor body**: that's the initialization order."
-- "An abstract class may have **no abstract methods at all**; sometimes it only exists to forbid direct instantiation."
-- "When two interfaces bring the same default method, the class must override it and can delegate with **`A.super.method()`**."
+- "I code against interfaces, so the implementation can be swapped or mocked in tests."
+- "With a sealed hierarchy, the compiler forces every switch to handle all cases."
+- "I never call an overridable method from a constructor, because the subclass fields aren't initialized yet."
+- "I use an abstract class when subclasses share state and code, and an interface for a capability that unrelated classes can have."
+- "A default method lets you evolve a published interface without breaking existing implementations."
+- "Static before instance, parent before child, initializers before the constructor body: that's the initialization order."
+- "An abstract class may have no abstract methods at all; sometimes it only exists to forbid direct instantiation."
+- "When two interfaces bring the same default method, the class must override it and can delegate with `A.super.method()`."

@@ -1,6 +1,6 @@
 ---
 title: "CI/CD for a Spring Boot backend: a GitHub Actions pipeline from commit to production"
-description: "How CI, continuous delivery and continuous deployment differ; a GitHub Actions workflow for a Spring Boot 4 service on Java 25 (build, Testcontainers, static analysis, image build and scan, deploy); build once and promote, secrets and OIDC, pinning actions to a SHA, Flyway in the pipeline, rollback; Dependabot, Renovate and AI review as extra gates while a human still approves."
+description: "Staging is green, production returns 500s, and the rollback doesn't help. Trace that incident to build a GitHub Actions pipeline for a Spring Boot service: build the image once, write migrations you can back out of, keep secrets away from other people's actions, and know where a person still has to approve."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -11,21 +11,7 @@ tags: [ci-cd, github-actions, testcontainers, flyway, docker, devops]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  PR["PR: dev or bot"] --> G["Machine gates: tests, scans, AI review"]
-  G --> H{"Human approval"}
-  H --> IMG["Image sha-commit, built once"]
-  IMG --> ENV["Staging then production, same digest"]
-```
-
-- **Build once, promote many times**: staging and production run the exact digest built from `main`; a release only adds a label.
-- Cheap, often-failing steps first: compile, unit tests, Testcontainers, static analysis, image, scan, deploy.
-- Secrets: OIDC instead of long-lived keys, minimal `permissions`, third-party actions pinned to a commit SHA.
-- Migrations run before rollout and stay backward compatible (expand → contract); rolling back code doesn't roll back the database.
-- Dependabot, Renovate and AI review are secondary gates: they open PRs and comment; approving and merging stay with humans.
-
-**Read on if:** you're setting up GitHub Actions for a Spring Boot service, or about to turn on dependency bots and AI review.
+Production has to run the exact image that passed the tests, so build it once from `main` and move the same digest through each environment. A rollback brings back the code but leaves the database where it is, which is why every migration must work with the previous version too. Bots and AI can open PRs and read them first; someone on the team still approves.
 :::
 
 ::::sheet
@@ -97,32 +83,35 @@ Flyway runs **before** the rollout and must stay backward compatible (**expand �
 - Using `pull_request_target` to build fork code with secrets.
 ::::
 
-## 1. The problem
+The team tags `v1.4.0`, the pipeline runs, and 30% of production requests return 500. Yesterday staging was green from start to finish, on the same commit. Everyone rolls back to the old version, which takes 20 minutes, and it still fails.
 
-Tag `v1.4.0`, and the production job rebuilds the image, pulling in a new SNAPSHOT: 30% of requests return 500 although staging was green. Rolling back to the old digest takes 20 minutes and still fails, because a migration just renamed a column.
+Two problems are stacked here. Take them apart one at a time and you have most of a decent pipeline.
 
-## 2. Key idea
+## One commit, two different images
 
-The pipeline is the only road from commit to production. It breaks when **what reaches production differs from what was tested**, or when an automated step has no owner. The image from `main` is tagged `sha-<commit>`; a release only adds the label `1.4.0` to the same digest.
+The production job in this story rebuilt the image from scratch. Same commit, but a SNAPSHOT dependency had been republished the evening before, and Maven pulled the new one. What ran in production was something nobody had tested.
 
-| Failure point | Symptom | Root cause |
-| --- | --- | --- |
-| Rebuilding per environment | staging green, production broken | production runs an image that was never tested |
-| Drifting actions, dependencies | a secret leaks into logs | pinned by tag, updates nobody reads |
-| Incompatible migration | still broken after rollback | the database doesn't roll back with the code |
-| 25-minute PR wait | developers batch huge PRs | no cache, repeated test setup, images built on PRs |
+So build the image once, when the code lands on `main`, and tag it by commit: `sha-<commit>`. Staging runs that image. To release, a promote job finds that same digest, adds the label `1.4.0`, and deploys by digest. The two environments differ only in configuration.
 
-### 2.1 Which gates block, which only advise?
+```mermaid
+flowchart LR
+  PR["PR: dev or bot"] --> G["Machine gates: tests, scans, AI review"]
+  G --> H{"Human approval"}
+  H --> IMG["Image sha-commit, built once"]
+  IMG --> ENV["Staging then production, same digest"]
+```
 
-| Choice | Use when | Don't use when |
-| --- | --- | --- |
-| Continuous delivery (approval button) | you need to pick the moment: banking, payments | the button is just ritual |
-| Continuous deployment | tests, monitoring, automatic rollback are trusted | you can't yet measure failure rate and recovery time |
-| Blocking gate (required status check) | tests, new issues in new code, fixable severe CVEs | style preferences, CVEs with no fix |
-| AI review | a first pass: obvious bugs, missing tests, leaked secrets | replacing human approval |
-| Bot auto-merge | patch releases that passed every check | majors, Spring Boot, the JDK, base images |
+For the same reason, don't deploy the `latest` tag. Today it points at one version, tomorrow at another, and when you need to go back you no longer know where back is.
 
-## 3. In GitHub Actions
+## Rolled back, and still broken
+
+The second problem sits in the database. `v1.4.0` came with a migration that renamed a column. The old code came back, looked for the old column name, and it was gone. Rolling back the code doesn't take the database with it.
+
+Flyway runs before the new pods start, while the old ones are still serving. So ask one thing of every migration: can the version running right now live with this schema? Adding a column is fine. Renaming or dropping one has to be spread over several releases, with the new thing added first and the old one removed last. This is called expand and contract, and exercise 2 below walks through it. If a bad migration gets out, write a new one that fixes it. Don't edit a file that has already run, or Flyway will report a checksum mismatch.
+
+## What runs on a PR
+
+On a PR I only want to know whether the code is right, and to know soon. The cheap steps that fail often go first: compile, unit tests, then Testcontainers and static analysis. The image, the vulnerability scan and the deploy wait for `main`.
 
 ```yaml
 on:
@@ -145,37 +134,35 @@ jobs:
   # deploy-*: staging or production environment, cloud login via OIDC
 ```
 
-Other platforms: GitLab CI has `environment` and `id_tokens` for OIDC; Go or Node.js services just swap `./mvnw verify` for `go test ./...` or `npm ci && npm test`.
+Put `build-test` in the required status checks for `main`; a red job you can still merge past is decoration. Block on things that are clearly right or wrong, such as tests, new issues in new code, or a severe CVE that already has a fix. Don't block on naming preferences, because people will look for ways around the rules that matter as well.
 
-::::deep[Making the PR pipeline faster]
-Measure before optimizing. Five changes usually cut the most:
+If a PR waits 25 minutes, people put more into each PR so they wait less often, and nobody reads a big PR carefully. Try to stay around 10 minutes.
 
-- **Maven cache** (`cache: maven`): minutes of downloads become seconds.
-- **Shared Testcontainers** for the whole suite (`static` containers in a base class, Spring context reused): 40 PostgreSQL startups become one.
-- **No image builds on PRs**; on `main`, the Dockerfile copies the tested jar instead of running `mvn package` again.
-- **Static analysis in a parallel job**.
-- `concurrency` with `cancel-in-progress` to cancel stale runs on repeated pushes.
+::::deep[Bringing a PR down from 25 minutes]
+First find out which step is slowest. The time usually hides in the following places.
 
-Dropping integration tests from PRs means SQL bugs only surface after merge, and a red `main` blocks the whole team. Bigger runners help little when most time is spent downloading and starting containers.
+For dependency downloads, turn on `cache: maven`, and minutes become seconds. If every test class starts its own PostgreSQL, share one container across the suite (`static` in a base class, same Spring context) and 40 startups become one. Move static analysis to its own job so it runs in parallel. Set `concurrency` with `cancel-in-progress` so a new push cancels the previous run. On `main`, let the Dockerfile copy the jar that was already tested instead of running `mvn package` again.
+
+Don't take integration tests off the PR to gain speed. SQL bugs then show up only after the merge, and a red `main` leaves the whole team waiting.
 ::::
 
-## 4. Working with AI
+## Other people's actions are holding your secrets
 
-**Hand to AI:** drafting workflows and `dependabot.yml`, reading red job logs, summarizing changelogs in bot PRs, first-pass review of each PR.
+Every `uses:` line is someone else's code running in your job, able to read whatever the job can read. And a tag such as `@v4` can be moved. In March 2025 most tags of `tj-actions/changed-files` were pointed at a commit that printed secrets to the log, and every repo that referred to it by tag was exposed.
 
-**Check yourself in AI-written code:**
+Pin outside actions to the full 40-character commit SHA, and keep the version in a comment so a bot can still update it. Start the workflow with `permissions: contents: read` and let a job ask for more when it needs it. Log in to the cloud with OIDC: GitHub issues a token that lives a few minutes and is swapped for temporary rights, so there is no long-lived access key to leak. Stay away from `pull_request_target` combined with checking out the PR's code, because that hands your secrets to a stranger's script.
 
-- [ ] Workflow-level `permissions:` is `contents: read`; jobs that ask for more have a reason.
-- [ ] Every third-party `uses:` is pinned to a 40-character SHA; no `pull_request_target` checks out PR code.
-- [ ] Deploy jobs don't run `docker build` or `mvnw package`; they take a digest.
-- [ ] Secrets go through `env:`, never command arguments or `echo`.
-- [ ] Branch protection still requires a human approval; bots and AI don't count as reviewers.
+## Bots open the PR, a person approves it
 
-## 5. Exercises
+Dependabot or Renovate opens PRs that bump versions, and AI reads each PR first to point out obvious bugs, missing tests and leaked secrets. Both are worth turning on. Small patch releases that pass every check can merge themselves. A major version, Spring Boot, the JDK or a base image needs someone to read the changelog, and a comment from the AI doesn't count as an approval.
+
+The approval button before production is similar. Keep it if you really do choose the moment, as banks and payment teams do. If everyone clicks it without looking, start measuring how often deploys fail and how long recovery takes, then think about removing the button and deploying straight through.
+
+## Exercises
 
 ### Exercise 1: Review a "faster" workflow
 
-The AI changed the production job: "faster, no waiting for the promote job, still safe thanks to caching". Find the problems and fix them.
+An AI changed the production job and wrote: "faster, no waiting for the promote job, still safe thanks to caching". Find the problems and fix them.
 
 ```yaml
 deploy-production:
@@ -190,36 +177,24 @@ deploy-production:
 ```
 
 ::::deep[Solution 1]
-- **Rebuilding in production**: this isn't the digest tested on staging; caching makes builds faster, not identical. Keep the `promote` job that finds the digest by `sha-<commit>` and deploys by digest.
-- **Deploying `latest`**: a moving tag; rollback has nothing to return to.
-- **Scanning after pushing**, with no `exit-code: '1'`: it blocks nothing.
-- **Actions by tag**: tags can be moved to other code; pin SHAs.
-- The job reads production secrets without its own `permissions`.
+This job rebuilds the image in production, the very mistake from the start of this post. Caching makes the build faster, but the result can still differ from what was tested. Keep the `promote` job, find the digest by `sha-<commit>`, and deploy that digest.
 
-Check: compare the digest running in production (`kubectl -n orders get deploy orders-service -o jsonpath='{..image}'`) with the one deployed to staging from the same commit.
+It deploys `latest`, so there is nothing to return to when you need a rollback. The scan runs after the image has been pushed and has no `exit-code: '1'`, so finding a vulnerability stops nothing. The actions are called by tag inside a job that can read production secrets, and the job declares no `permissions` of its own.
+
+To check the fix, read the running digest with `kubectl -n orders get deploy orders-service -o jsonpath='{..image}'` and compare it with the one that went to staging from the same commit.
 ::::
 
 ### Exercise 2: Review a column-rename migration
 
-`orders` has `customer_name`, to be renamed `full_name`. 3 pods, rolling updates, one-version rollback. The AI writes `ALTER TABLE orders RENAME COLUMN customer_name TO full_name;` and says "no downtime, the statement is instant". Find the problem and rewrite the plan.
+The `orders` table has a `customer_name` column that should become `full_name`. The service runs 3 pods with rolling updates and must be able to roll back one version. The AI writes `ALTER TABLE orders RENAME COLUMN customer_name TO full_name;` and says "no downtime, the statement is instant". Find the problem and rewrite the plan.
 
 ::::deep[Solution 2]
-The statement is instant, but old pods still running (and the old version on rollback) break immediately because `customer_name` is gone. Split into three releases:
+The statement really is instant. Right after it, though, the old pods that are still running fail because `customer_name` is gone, and so does the old version if you roll back. Split it into three releases:
 
-1. **Expand**: `ADD COLUMN full_name varchar(200)`; code writes both, reads `COALESCE(full_name, customer_name)`. Rollback is safe.
-2. **Migrate**: backfill `UPDATE orders SET full_name = customer_name WHERE full_name IS NULL` in batches; code reads `full_name` and stops writing the old column.
-3. **Contract**: once no version reads `customer_name`, `DROP COLUMN`.
+1. Add the column: `ADD COLUMN full_name varchar(200)`. The code writes both columns and reads `COALESCE(full_name, customer_name)`.
+2. Copy the data: `UPDATE orders SET full_name = customer_name WHERE full_name IS NULL`, in batches. The code reads `full_name` and stops writing the old column. Rolling back one version is still fine, since that version reads `full_name` first.
+3. Drop the column: once no version reads `customer_name`, run `DROP COLUMN`.
 ::::
-
-## Summary
-
-- Build once, deploy by digest; a release only adds a label.
-- Secrets: OIDC, minimal `permissions`, actions pinned by SHA.
-- Migrations before rollout, expand → contract; rollback doesn't rewind the database.
-- Blocking gates for tests and new issues; bots and AI are secondary gates.
-- Measure before optimizing the pipeline.
-
-Further reading: [An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent).
 
 ## Useful phrases for interviews
 
@@ -235,7 +210,3 @@ Further reading: [An AI-agent-friendly codebase](/en/posts/codebase-than-thien-v
 - "Rolling back means redeploying the previous digest; the schema only moves forward."
 - "Dependabot waits a seven-day cooldown before proposing a new release."
 - "AI review leaves comments; a human on the team still owns the approval."
-
----
-
-Self-compiled notes from official documentation and hands-on practice.

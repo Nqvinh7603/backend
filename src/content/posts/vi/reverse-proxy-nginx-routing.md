@@ -1,6 +1,6 @@
 ---
 title: "Reverse proxy với Nginx: routing theo path và các header X-Forwarded"
-description: "Dựng reverse proxy Nginx route /, /api, /blog tới ba service bằng Docker Compose và chạy thử: location chọn khối thế nào, quy tắc dấu / của proxy_pass, header X-Forwarded và khi nào được tin, cấu hình production như timeout, keepalive, buffering, retry."
+description: "Gọi `/api/orders` mà backend lại nhận `//orders`, chỉ vì thiếu một dấu gạch chéo trong cấu hình Nginx. Đi theo một request qua proxy để hiểu location, proxy_pass, header bị mất ở đâu, và lấy IP khách thế nào cho khỏi bị lừa."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -11,21 +11,7 @@ tags: [nginx, reverse-proxy, proxy-pass, x-forwarded-for, path-routing]
 ---
 
 :::summary
-```mermaid
-flowchart LR
-  C["Client"] --> P["Nginx :80"]
-  P -- "/" --> FE["Frontend :8000"]
-  P -- "/api/..." --> BE["Backend :8080"]
-  P -- "/blog/... (cắt prefix)" --> BL["Blog :9000"]
-```
-
-- Reverse proxy đứng phía server: client thấy một địa chỉ, proxy route theo path.
-- `location`: `=` khớp là dừng; prefix dài nhất được nhớ, nhưng regex thắng nó, trừ khi prefix có `^~`.
-- `proxy_pass` không URI: path đi nguyên; có URI (dù chỉ `/`): phần khớp location bị thay.
-- `proxy_set_header` ở location con làm mất toàn bộ header khai báo ở `server`.
-- Bẫy số 1: lấy phần tử đầu của `X-Forwarded-For` làm IP client; phải đọc từ phải sang.
-
-**Đọc tiếp nếu:** bạn sắp đặt Nginx trước vài service, hoặc backend nhận path `//orders`.
+Hầu hết lỗi route của Nginx nằm ở dấu `/` cuối: `location` và `proxy_pass` phải cùng có hoặc cùng không. Thêm một dòng `proxy_set_header` trong location con là mọi header khai ở `server` biến mất. Còn IP khách thì đọc `X-Forwarded-For` từ bên phải, vì phần bên trái ai cũng tự viết được.
 :::
 
 ::::sheet
@@ -93,38 +79,37 @@ Mặc định của Nginx hợp web tĩnh, không hẳn hợp API.
 - Bật retry `non_idempotent`: đơn hàng có thể bị tạo hai lần.
 ::::
 
-## 1. Vấn đề
+Bạn có ba service, frontend, API và blog, và muốn khách chỉ thấy một địa chỉ. Đặt Nginx phía trước, cho nó đọc path rồi chuyển vào đúng chỗ. Thứ đứng ở vị trí này gọi là reverse proxy.
 
-Cấu hình `location /api { proxy_pass http://be:8080/; }`. Backend nhận `//orders` cho `/api/orders`, và `/apiv2` lọt vào backend thành `/v2`. Rate limit theo IP đọc phần tử đầu của `X-Forwarded-For`, nên client gửi kèm `X-Forwarded-For: 6.6.6.6` là vượt giới hạn.
+```mermaid
+flowchart LR
+  C["Client"] --> P["Nginx :80"]
+  P -- "/" --> FE["Frontend :8000"]
+  P -- "/api/..." --> BE["Backend :8080"]
+  P -- "/blog/... (cắt prefix)" --> BL["Blog :9000"]
+```
 
-## 2. Ý chính
+Bạn viết cho phần API một dòng, `location /api { proxy_pass http://be:8080/; }`, rồi gọi `/api/orders`. Backend trả 404. Mở log ra thì nó nhận được `//orders`. Thử tiếp `/apiv2`, một đường không có trong hệ thống, thì nó cũng lọt vào backend, dưới tên `/v2`.
 
-Reverse proxy như **lễ tân toà nhà**: khách biết một cửa, lễ tân đọc tên phòng (path) rồi dẫn lên đúng tầng, và chỉ tin ghi chú "khách từ đâu tới" do chính lễ tân viết. **Forward proxy** đứng phía client; **load balancer** là reverse proxy chia tải giữa bản sao của cùng một service; **API gateway** thêm auth token, quota theo client.
+## Một dấu gạch chéo ở cuối
 
-**`location` chọn khối nào?** Nginx nhớ **prefix dài nhất** khớp (thứ tự viết không quan trọng); `location = /path` khớp chính xác thì dừng ngay; prefix có `^~` thì không xét regex; nếu không, **regex đầu tiên khớp theo thứ tự file** thắng prefix. Prefix so chuỗi ký tự: `location /api` khớp cả `/apiv2`, nên viết `location /api/`.
+Nginx xử lý path theo một luật duy nhất. Nếu địa chỉ trong `proxy_pass` chỉ có tên máy, như `http://backend`, path đi qua nguyên vẹn. Nếu sau tên máy có thêm gì đó, dù chỉ một dấu `/`, thì phần path khớp với `location` bị thay bằng phần đó.
 
-**`proxy_pass` làm gì với path?**
+Áp vào dòng trên: `/api` bị thay bằng `/`, phần còn lại là `/orders`, ghép lại thành `//orders`. Với `/apiv2` thì phần còn lại là `v2`, ghép thành `/v2`. Nó lọt vào được vì `location /api` chỉ so các ký tự đầu, và `/apiv2` đúng là bắt đầu bằng `/api`.
 
-| location | proxy_pass | Request | Backend nhận |
-| --- | --- | --- | --- |
-| `/api/` | `http://backend` (không URI) | `/api/orders` | `/api/orders` |
-| `/blog/` | `http://blog:9000/` | `/blog/posts/1` | `/posts/1` |
-| `/api` | `http://be:8080/` | `/api/orders` | `//orders` |
-| `/api` | `http://be:8080/` | `/apiv2` | `/v2` |
+Vậy nên viết `location /api/` có dấu gạch cuối, rồi chọn một trong hai. Muốn backend vẫn thấy `/api/orders` thì để `proxy_pass http://backend;`. Muốn cắt tiền tố thì để `proxy_pass http://blog:9000/;`, và `/blog/posts/1` tới nơi thành `/posts/1`. Với API mình giữ nguyên tiền tố. Cắt đi thì service không biết mình đang nằm dưới `/blog`, tự sinh link hay redirect là khách đi lạc.
 
-Location và URI của `proxy_pass` phải **cùng có** hoặc **cùng không có** `/` cuối.
+## Request rơi vào location nào
 
-### 2.1 Header và tin ai
+Khi có nhiều `location`, Nginx tìm prefix dài nhất khớp với path, bạn viết trước hay sau không quan trọng. Nhưng nó chưa dùng ngay. Nó xem tiếp các location dạng regex theo thứ tự trong file, và regex nào khớp trước thì thắng.
 
-Qua proxy, backend mất IP client, Host và scheme. Nginx đặt `Host $host`, `X-Real-IP $remote_addr`, `X-Forwarded-For $proxy_add_x_forwarded_for` (nối thêm, không thay), `X-Forwarded-Proto $scheme`. Phần tử đầu của `X-Forwarded-For` ai cũng giả được: tin **IP đầu tiên từ bên phải** không thuộc proxy của mình.
+Vì vậy một dòng `location ~* \.png$` thêm vào để cache ảnh có thể cướp mất `/api/reports/42.png`. Viết `location ^~ /api/` là khoá chuyện đó lại: đã khớp prefix này thì khỏi xem regex. Còn `location = /healthz` chỉ nhận đúng path ấy và dừng luôn.
 
-| Cấu hình | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Nginx (Caddy, HAProxy) | một cửa vào, route theo path/host, TLS, rate limit theo IP | cần JWT, quota theo API key, đổi route không reload |
-| API gateway (Kong, APISIX, Spring Cloud Gateway) | nhiều team, client ngoài cần auth, quota | chỉ cần route tĩnh: thêm một hệ phải vận hành |
-| Cắt prefix ở proxy | service không biết prefix | service tự sinh link, redirect: mất prefix |
+## Thêm một header, mất cả bộ
 
-## 3. Cấu hình mẫu
+Qua proxy rồi, backend chỉ thấy kết nối từ Nginx. IP khách, tên miền, http hay https đều mất, nên Nginx phải kể lại bằng header: `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. Người ta hay đặt chúng một lần ở cấp `server`. Rồi có hôm bạn thêm đúng một dòng `proxy_set_header` vào `location /api/`, và API tự nhiên sinh link sai tên miền.
+
+`proxy_set_header` chỉ được thừa hưởng khi cấp bên trong không có dòng nào. Có một dòng là cả bộ ở ngoài bị bỏ. Cách tránh là để bộ header trong một file rồi `include` lại ở những chỗ đó:
 
 ```nginx
 upstream backend { server be:8080; keepalive 32; }
@@ -144,35 +129,30 @@ server {
 }
 ```
 
-`proxy_set_header` chỉ kế thừa khi cấp hiện tại **không có** dòng nào; thêm một dòng ở location con là mất hết header của `server`.
+Bên phía Spring Boot còn phải bật đọc các header này, không thì app vẫn nghĩ mình chạy http. Boot 4.2 dùng `server.request.header.forwarded.strategy=web-server`, bản cũ hơn là `server.forward-headers-strategy=native`.
 
-::::deep[Mặc định nguy hiểm cho production và phía Spring Boot]
-| Cấu hình | Mặc định | Vấn đề | Nên làm |
+## Khách tự khai IP của mình
+
+API giới hạn 100 request mỗi phút cho một IP, lấy IP từ phần tử đầu của `X-Forwarded-For`. Một người gửi kèm `X-Forwarded-For: 6.6.6.6`, lần sau đổi số khác, và không bao giờ chạm giới hạn.
+
+Nginx không xoá giá trị khách gửi, nó nối thêm IP nó nhìn thấy vào cuối. Backend nhận `6.6.6.6, 172.22.0.1`: số đầu do khách viết, số sau do proxy của bạn viết. Đọc từ phải sang, bỏ qua các proxy của mình, IP đầu tiên còn lại là của khách. Trong Nginx, `set_real_ip_from` cùng `real_ip_recursive on` làm đúng việc đó. Trong Spring Boot thì khai dải IP proxy ở `server.tomcat.remoteip.internal-proxies`.
+
+::::deep[Vài mặc định nên đổi khi phía sau là API]
+| Cấu hình | Mặc định | Gây chuyện gì | Nên đặt |
 | --- | --- | --- | --- |
-| Timeout | connect, read, send 60s | read tính giữa hai lần đọc: nhỏ giọt giữ kết nối mãi | connect 1–2s, read theo SLA |
-| Keepalive upstream | tắt ở bản trước 1.29.7 (gọi upstream bằng HTTP/1.0); bật sẵn từ 1.29.7 | mỗi request một TCP mới, cạn port vì `TIME_WAIT` | bản cũ: `keepalive` + HTTP/1.1 + `Connection ""` |
-| Buffering | `proxy_buffering on` | phá SSE và streaming | `proxy_buffering off;` cho location đó |
-| Retry | không retry `POST`, `PATCH` | bật `non_idempotent` là có thể tạo đơn hai lần | giữ mặc định |
-| Body | `client_max_body_size 1m` | upload 3 MB nhận `413`, log backend trống | đặt theo location |
-| DNS upstream | phân giải một lần lúc đọc cấu hình | 502 khi container đổi IP | `resolver` + biến trong `proxy_pass` |
-
-- **realip**: `set_real_ip_from 172.16.0.0/12; real_ip_header X-Forwarded-For; real_ip_recursive on;` bỏ qua mọi IP tin cậy từ phải sang.
-- **Spring Boot** phải đọc header thì `getRemoteAddr()`, `getScheme()` và redirect mới đúng: `server.forward-headers-strategy=native` (Boot 4.2 đổi tên thành `server.request.header.forwarded.strategy=web-server`), `server.tomcat.remoteip.internal-proxies` khớp dải IP của proxy. Không cấu hình thì sau TLS termination app tạo link `http://`, OAuth2 redirect URI sai.
+| Timeout | connect, read, send 60s | upstream treo thì khách chờ cả phút; `read` tính giữa hai lần đọc nên trả nhỏ giọt là giữ mãi | connect 1–2s, read theo SLA |
+| Keepalive tới upstream | tắt ở bản trước 1.29.7, bật sẵn từ 1.29.7 | mỗi request mở một TCP mới, cạn port vì `TIME_WAIT` | bản cũ: `keepalive`, HTTP/1.1 và `Connection ""` |
+| Buffering | `proxy_buffering on` | SSE tới từng cục | `proxy_buffering off;` ở location đó |
+| Retry | không gửi lại `POST`, `PATCH` | bật `non_idempotent` thì có thể tạo đơn hai lần | giữ nguyên |
+| Kích thước body | `client_max_body_size 1m` | upload 3 MB nhận `413`, log backend không có gì | đặt theo location |
+| DNS của upstream | hỏi một lần lúc đọc cấu hình | 502 khi container đổi IP | `resolver` và biến trong `proxy_pass` |
 ::::
 
-## 4. Làm việc với AI
+## Lúc nào thì cần API gateway
 
-**Giao cho AI:** cấu hình Nginx từ bảng route, compose lab để thử, `curl` kiểm từng path.
+Một file Nginx là đủ khi bạn chỉ chia path, giữ TLS và giới hạn theo IP. Khi nhiều team cùng cắm service vào, khách bên ngoài cần kiểm token và có hạn mức theo API key, thì những thứ như Kong hay Spring Cloud Gateway mới đáng công vận hành thêm một hệ thống.
 
-**Tự kiểm:**
-
-- [ ] Location và `proxy_pass` cùng có hoặc cùng không có `/` cuối; không `location /api` thiếu `/`.
-- [ ] Location có `proxy_set_header` riêng đã include lại header chung.
-- [ ] IP client lấy qua realip hoặc từ phải sang, không phần tử đầu của `X-Forwarded-For`.
-- [ ] Keepalive đủ ba dòng; SSE tắt buffering; không bật retry cho `POST`.
-- [ ] `nginx -t` chạy trong CI.
-
-## 5. Bài tập
+## Bài tập
 
 ### Bài 1: Đọc cấu hình, đoán kết quả
 
@@ -185,30 +165,24 @@ location /api { proxy_pass http://be:8080/; }
 `GET /static/logo.png` và `GET /api/v2/products` đi đâu? AI nói "static đọc từ `/var/www`, API tới `/api/v2/products`". Đúng không?
 
 ::::deep[Lời giải Bài 1]
-- `/static/logo.png` khớp prefix `/static/`, nhưng regex `\.png$` cũng khớp và **regex thắng**: đọc từ `/var/cdn/static/logo.png`. Sửa bằng `location ^~ /static/`.
-- `/api/v2/products` khớp `location /api`, phần `/api` bị thay bằng `/`: backend nhận `//v2/products`. Sửa bằng `location /api/` (giữ `proxy_pass http://be:8080/` nếu muốn cắt prefix, bỏ `/` cuối nếu muốn giữ).
-- Test: lab compose với echo server trả lại path nhận được, `curl` từng request.
+Sai cả hai. `/static/logo.png` khớp prefix `/static/`, nhưng cũng khớp regex, và regex thắng: file được đọc từ `/var/cdn/static/logo.png`. Sửa bằng `location ^~ /static/`.
+
+`/api/v2/products` khớp `location /api`, phần `/api` bị thay bằng `/`, nên backend nhận `//v2/products`. Đổi thành `location /api/`, rồi giữ dấu `/` cuối ở `proxy_pass` nếu muốn cắt tiền tố, bỏ đi nếu muốn giữ.
+
+Muốn chắc thì cho một echo server đứng sau Nginx, trả lại đúng path nó nhận, rồi `curl` từng cái.
 ::::
 
-### Bài 2: Link `http://` sau TLS
+### Bài 2: Link http sau TLS
 
-TLS kết thúc ở Nginx, Spring Boot chạy HTTP phía sau. Sau đăng nhập, user bị redirect về `http://shop.vn/home` và trình duyệt cảnh báo. Nguyên nhân và cách sửa?
+TLS kết thúc ở Nginx, Spring Boot chạy HTTP phía sau. Đăng nhập xong, khách bị đưa về `http://shop.vn/home` và trình duyệt cảnh báo. Vì sao, và sửa ở đâu?
 
 ::::deep[Lời giải Bài 2]
-- Spring dựng URL redirect từ `request.getScheme()` = `http`, vì nó nhận kết nối HTTP từ Nginx.
-- Sửa hai đầu: Nginx gửi `X-Forwarded-Proto $scheme` và `Host $host`; Spring Boot bật forwarded strategy với `internal-proxies` khớp IP của Nginx.
-- Kiểm: gọi qua proxy một endpoint trả `getScheme()` + `getServerName()`, phải thấy `https` và `shop.vn`. Thêm HSTS ở Nginx.
+Spring dựng URL redirect từ `request.getScheme()`, và nó thấy `http` vì Nginx nối vào bằng HTTP.
+
+Phải sửa hai đầu. Nginx gửi `X-Forwarded-Proto $scheme` và `Host $host`. Spring Boot bật đọc forwarded header, với `internal-proxies` khớp IP của Nginx. Thiếu một bên thì bên kia vô ích.
+
+Để kiểm, viết tạm một endpoint trả `getScheme()` và `getServerName()`, gọi qua proxy phải thấy `https` và `shop.vn`.
 ::::
-
-## Tóm tắt
-
-- `location`: `=` dừng ngay, prefix dài nhất, regex thắng prefix trừ khi `^~`.
-- `proxy_pass` có URI thì thay phần khớp; dấu `/` cuối hai bên phải khớp nhau.
-- `proxy_set_header` ở location con xoá header của `server`.
-- IP client đọc `X-Forwarded-For` từ phải sang, chỉ tin proxy của mình.
-- Production: keepalive đủ ba dòng, tắt buffering cho SSE, không retry POST.
-
-Đọc thêm: [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 
 ## Từ vựng tiếng Anh
 

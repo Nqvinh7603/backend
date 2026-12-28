@@ -1,6 +1,6 @@
 ---
 title: "Cron job: biểu thức cron và @Scheduled trong Spring Boot"
-description: "Cú pháp cron của Unix, Spring và Quartz khác nhau ra sao, fixedRate vs fixedDelay, các bẫy của @Scheduled: một thread, exception bị nuốt, không chạy bù, nhiều instance với ShedLock, timezone và DST."
+description: "Email tổng kết hẹn 7 giờ sáng, khách nhận ba lần lúc 2 giờ chiều. Gỡ từng lỗi một để hiểu biểu thức cron của Spring, múi giờ, chạy nhiều pod với ShedLock, và vì sao một job chậm làm các job khác đứng chờ."
 date: 2026-11-17
 area: spring
 level: mid
@@ -13,24 +13,7 @@ tags: [cron-expression, scheduled, shedlock, quartz, idempotency]
 > Cụm bài **Cron job**: **1. Biểu thức cron và @Scheduled** · [2. Xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan)
 
 :::summary
-```mermaid
-sequenceDiagram
-  participant A as Pod A
-  participant B as Pod B
-  participant L as Bảng shedlock
-  A->>L: UPDATE ... WHERE lock_until đã qua
-  L-->>A: 1 dòng: có lock, chạy job
-  B->>L: UPDATE tương tự
-  L-->>B: 0 dòng: bỏ qua
-```
-
-- Ba phương ngữ cron: Unix 5 field, Spring 6 (có giây, **không có năm**), Quartz 6-7 với **1 = Chủ nhật**.
-- `fixedRate` đo giữa các lần bắt đầu, `fixedDelay` từ lúc lần trước kết thúc; mặc định cả hai **không chạy chồng**.
-- Mặc định mọi `@Scheduled` dùng chung **một thread**; exception bị log rồi nuốt; mốc bị lỡ thì **mất**, không chạy bù.
-- 3 pod thì job chạy 3 lần: dùng ShedLock (hoặc Kubernetes CronJob) và vẫn giữ job **idempotent**.
-- Luôn đặt `zone`; với DST, job 02:30 có thể bị bỏ qua hoặc chạy hai lần.
-
-**Đọc tiếp nếu:** bạn sắp viết job dọn dữ liệu, gửi email hay đối soát định kỳ trong Spring Boot chạy nhiều pod.
+`@Scheduled` chỉ biết bấm giờ. Nó không biết khách ở múi giờ nào, không biết còn pod khác đang chạy cùng job, và lỡ mất một lần chạy thì cũng không nhắc. Đặt `zone`, thêm khoá khi có nhiều pod, và viết job sao cho chạy hai lần vẫn ra một kết quả.
 :::
 
 ::::sheet
@@ -99,34 +82,32 @@ sequenceDiagram
 - Bật virtual thread mà nghĩ `fixedRate` vẫn không chồng nhau.
 ::::
 
-## 1. Vấn đề
+Bạn viết một job gửi email tổng kết ngày, đặt `@Scheduled(cron = "0 0 7 * * *")`, chạy thử trên máy mình thì 7 giờ sáng email tới đều. Lên production với 3 pod, khách gọi hỏi vì sao nhận ba email giống nhau, vào lúc 2 giờ chiều.
 
-Job gửi email tổng kết `@Scheduled(cron = "0 0 7 * * *")` chạy ổn trên máy dev. Lên production 3 pod, khách nhận email **ba lần**, lúc 14:00 thay vì 7:00 vì container chạy UTC. Cùng tuần, job dọn dữ liệu chạy 40 phút làm job hết hạn OTP mỗi phút đứng chờ 40 phút.
+Hai lỗi, và cả hai đều không hiện ra trên máy dev.
 
-## 2. Ý chính
+## Bảy giờ sáng ở múi giờ nào
 
-**Cron job** là tác vụ chạy định kỳ hoặc vào thời điểm xác định. `@Scheduled` không lưu trạng thái và không biết về cluster: thread, lỗi, chạy trùng và timezone là việc của bạn.
+Container chạy giờ UTC. Bảy giờ UTC là 14 giờ ở Việt Nam, máy bạn thì vốn đã để giờ Việt Nam nên không thấy gì lạ. Thêm `zone = "Asia/Ho_Chi_Minh"` vào annotation là xong. Cứ ghi `zone` cho mọi job, kể cả khi server đang đúng giờ, vì một ngày nào đó sẽ có người đổi image.
 
-| | Unix crontab / Kubernetes CronJob | Spring | Quartz |
-| --- | --- | --- | --- |
-| Số field | 5 | 6, thêm giây ở đầu | 6 hoặc 7, năm ở cuối |
-| Thứ dạng số | 0-7 (0, 7 = CN) | 0-7, 1 = MON | **1-7, 1 = CN** |
-| Ngày + thứ cùng đặt | OR | AND | không cho phép |
+Đọc lại luôn biểu thức. Spring có sáu ô: giây, phút, giờ, ngày, tháng, thứ. Cron của Unix, cũng là thứ crontab.guru hiểu, chỉ có năm ô và không có giây. Chép một biểu thức Unix vào Spring thì app không khởi động được, báo `Cron expression must consist of 6 fields (found 5 in "0 1 * * *")`. Lỗi đó còn dễ chịu. Khó chịu hơn là chép từ Quartz sang: cả hai đều nhận sáu ô, nhưng số 5 ở ô cuối là thứ Sáu trong Spring và thứ Năm trong Quartz. Viết hẳn `FRI` thì khỏi phải nhớ.
 
-Dùng **tên** thứ (`MON`, `FRI`): `5L` ở Spring là thứ Sáu cuối tháng, ở Quartz là thứ **Năm**. Ví dụ Spring: `0 0/5 * * * *` là mỗi 5 phút.
+Nếu bạn phục vụ khách ở nơi có giờ mùa hè, tránh đặt job trong khoảng 1 tới 3 giờ sáng. Một job 2:30 theo giờ New York sẽ không chạy vào ngày vặn đồng hồ tới, và theo giờ Berlin thì chạy hai lần vào ngày vặn lùi.
 
-### 2.1 Chống chạy trùng trên nhiều pod bằng gì?
+## Ba pod, ba email
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **ShedLock** | đa số job: một pod chạy, pod khác bỏ qua | cần chạy bù hay chia việc cho nhiều worker |
-| Kubernetes CronJob, `concurrencyPolicy: Forbid` | chạy trên Kubernetes, muốn tách khỏi app | không chạy trên Kubernetes |
-| Quartz cluster | cần misfire policy, scheduler phân tán thật | job đơn giản: quá nặng |
-| Queue (Kafka, bảng job) | chia nhiều việc nhỏ, retry từng việc | một việc duy nhất mỗi ngày |
+`@Scheduled` nằm trong app, nên mỗi pod là một cái đồng hồ riêng, và cả ba cùng reo. Cách hay dùng nhất là cho chúng tranh nhau một dòng trong database, ai cập nhật được dòng đó thì chạy, ai không được thì bỏ qua. ShedLock làm đúng việc này:
 
-Lock vẫn có thể hết hạn, vẫn có retry và chạy tay, nên job phải **idempotent**: xoá theo điều kiện (`updated_at < cutoff`), ghi kết quả theo khoá tự nhiên có UNIQUE, lưu bản ghi "đã gửi".
-
-## 3. Trong Java
+```mermaid
+sequenceDiagram
+  participant A as Pod A
+  participant B as Pod B
+  participant L as Bảng shedlock
+  A->>L: UPDATE ... WHERE lock_until đã qua
+  L-->>A: 1 dòng: có lock, chạy job
+  B->>L: UPDATE tương tự
+  L-->>B: 0 dòng: bỏ qua
+```
 
 ```java
 @Component
@@ -146,33 +127,29 @@ class ReportJobs {
 // spring.task.scheduling.pool.size: 4      (mặc định 1 thread cho mọi job)
 ```
 
-`lockAtMostFor` phải **dài hơn** thời gian chạy thật, không thì pod khác chạy song song. Ngôn ngữ khác: Go thường dùng `robfig/cron` kèm lock ở DB; Node.js có `node-cron`, cùng bẫy nhiều instance.
+Con số cần nghĩ là `lockAtMostFor`. Đó là lúc khoá tự nhả nếu pod đang giữ nó bị chết. Với một job chạy mỗi giờ, đặt 30 phút mà hôm đó nó chạy mất 70 phút thì tới giờ kế tiếp, pod khác thấy khoá đã trống và chạy song song. Lấy lần chạy lâu nhất từng thấy rồi cộng thêm cho rộng tay.
 
-::::deep[fixedRate, fixedDelay, chạy bù và giờ mùa hè]
-- `fixedRate = 60_000`: mỗi 60 s tính từ lúc **bắt đầu** lần trước. `fixedDelay`: 60 s sau khi lần trước **kết thúc**.
-- Với scheduler mặc định, `fixedRate` chạy trễ chứ không chồng; `cron` bỏ qua mốc lỡ. Thêm `@Async` hoặc bật virtual thread (`spring.threads.virtual.enabled=true`) thì `fixedRate` và `cron` **có thể chồng**.
-- Không chạy bù: app đang deploy đúng 00:00 thì lần đó mất. Chữa: chạy thường xuyên (mỗi giờ) với điều kiện dựa trên dữ liệu ("chưa có báo cáo ngày hôm qua").
-- DST: ở múi giờ có giờ mùa hè, 02:30 có ngày không tồn tại và có ngày xuất hiện hai lần. Đặt job ngoài khoảng 01:00–03:00, hoặc chạy theo UTC.
-- Job nặng nên đẩy sang executor riêng có giới hạn; scheduler chỉ "bấm giờ". Đặt `-` làm biểu thức để tắt job qua cấu hình.
-::::
+Khoá giảm được số lần chạy trùng, chứ không xoá hẳn: khoá có thể hết hạn, và sẽ có hôm ai đó chạy tay lại job vì tưởng nó hỏng. Nên mỗi email gửi xong hãy ghi một bản ghi "đã gửi cho user này, ngày này", có ràng buộc UNIQUE, và lần sau gặp thì bỏ qua. Job dọn dữ liệu thì xoá theo điều kiện, như `updated_at < cutoff`, chạy bao nhiêu lần cũng ra một kết quả.
 
-## 4. Làm việc với AI
+## Job dọn dữ liệu bắt OTP đứng chờ
 
-**Giao cho AI:** dịch lịch nghiệp vụ sang biểu thức cron đúng phương ngữ, sinh test in 10 lần chạy kế tiếp bằng `CronExpression.next()`, cấu hình ShedLock.
+Cùng tuần đó có chuyện khác. Job cho OTP hết hạn chạy mỗi phút, tự nhiên im 40 phút. Lý do là job dọn dữ liệu cũ đang chạy, mất đúng 40 phút. Mặc định mọi `@Scheduled` trong app dùng chung một thread, một job chậm là tất cả xếp hàng.
 
-**Tự kiểm trong code AI viết:**
+Tăng `spring.task.scheduling.pool.size` lên 4 như trong đoạn code trên là đủ cho đa số app. Lựa chọn khác là bật virtual thread, mỗi lần chạy có thread riêng, nhưng khi đó job `cron` và `fixedRate` có thể chồng lên chính nó khi lần trước chưa xong. Muốn chắc chắn lần sau chờ lần trước thì dùng `fixedDelay`, nó chỉ bắt đầu đếm khi lần trước đã kết thúc.
 
-- [ ] Biểu thức đúng phương ngữ (Spring 6 field), dùng tên thứ thay vì số.
-- [ ] Mọi `cron` có `zone`.
-- [ ] Chạy nhiều instance thì có ShedLock hoặc tương đương; `lockAtMostFor` dài hơn thời gian chạy thật.
-- [ ] Job idempotent: chạy hai lần cùng một mốc không gửi trùng, không ghi trùng.
-- [ ] Có metric hoặc alert khi job lỗi hay không chạy (thời điểm thành công cuối).
+Còn job nặng thật sự thì nên ra khỏi app web. Trên Kubernetes đã có CronJob: tài nguyên riêng, và `concurrencyPolicy: Forbid` để không chạy chồng.
 
-## 5. Bài tập
+## Hôm job không chạy
+
+Job ném exception thì Spring ghi một dòng log rồi chờ lần sau. App đang deploy đúng 7 giờ thì lần chạy đó mất luôn, không có chạy bù. Cả hai trường hợp đều không ai hay, cho tới lúc khách hỏi.
+
+Vì vậy hãy lưu lại lần chạy thành công gần nhất và đặt cảnh báo khi nó cũ quá, thứ này bắt được cả lỗi lẫn không chạy. Với việc không được phép sót, cho job chạy mỗi giờ và tự hỏi database "hôm qua đã có báo cáo chưa", chưa có thì làm. Lỡ một mốc thì mốc sau bù vào.
+
+## Bài tập
 
 ### Bài 1: Duyệt job đối soát AI viết
 
-AI viết job dưới, ghi "chạy 1h sáng mỗi ngày, an toàn khi scale". Service chạy 4 pod, container UTC. Tìm lỗi và sửa.
+AI viết job dưới đây và ghi "chạy 1h sáng mỗi ngày, an toàn khi scale". Service chạy 4 pod, container UTC. Tìm lỗi và sửa.
 
 ```java
 @Scheduled(cron = "0 1 * * *")
@@ -183,32 +160,22 @@ void reconcile() {
 ```
 
 ::::deep[Lời giải Bài 1]
-- **Sai phương ngữ**: 5 field là Unix; Spring cần 6, nên app không khởi động. Đúng: `0 0 1 * * *`.
-- **Không `zone`**: 1h UTC là 8h sáng Việt Nam; "hôm qua" cũng tính theo UTC.
-- **4 pod chạy 4 lần**: mỗi giao dịch vào sổ 4 lần. Thêm ShedLock.
-- **Không idempotent**: thêm UNIQUE `(payment_id)` trên `ledger` và upsert, để retry hay chạy tay không ghi trùng.
-- Thêm: inject `Clock` thay `LocalDate.now()`; mốc lỡ khi deploy thì mất, nên kiểm "đã đối soát ngày X chưa" ở lần chạy sau.
+App không khởi động được, vì năm ô là cú pháp Unix. Sửa thành `0 0 1 * * *` thì nó chạy lúc 1 giờ UTC, tức 8 giờ sáng ở Việt Nam, và "hôm qua" cũng đang tính theo UTC. Thêm `zone`, và lấy ngày từ một `Clock` có múi giờ rõ ràng thay cho `LocalDate.now()`.
+
+Bốn pod cùng chạy nên mỗi giao dịch vào sổ bốn lần. Thêm ShedLock, và thêm UNIQUE `(payment_id)` trên `ledger` rồi ghi kiểu upsert, để chạy tay lại cũng không nhân đôi.
+
+Cuối cùng là mốc bị lỡ. Nếu đêm đó đang deploy thì ngày hôm trước không được đối soát. Lần chạy sau nên xem những ngày nào chưa xong rồi làm bù.
 ::::
 
-### Bài 2: Chọn cách chạy job trên Kubernetes
+### Bài 2: Chọn chỗ chạy cho job nặng
 
-Job xuất báo cáo chạy 2 tiếng mỗi đêm, tốn 3 GB RAM. Service web chạy 6 pod, mỗi pod 1 GB. AI đề xuất `@Scheduled` + ShedLock trong service web. Chọn giữa đề xuất đó và Kubernetes CronJob, nêu lý do.
+Job xuất báo cáo chạy 2 tiếng mỗi đêm và cần 3 GB RAM. Service web chạy 6 pod, mỗi pod 1 GB. AI đề xuất `@Scheduled` kèm ShedLock ngay trong service web. Bạn chọn cách đó hay Kubernetes CronJob, và vì sao?
 
 ::::deep[Lời giải Bài 2]
-Chọn **Kubernetes CronJob**: job cần 3 GB, pod web chỉ có 1 GB, chạy trong pod web là OOMKilled hoặc làm chậm request thật. CronJob có tài nguyên riêng, `concurrencyPolicy: Forbid` chống chạy trùng, `backoffLimit` để retry, và không bị mất khi deploy service web.
+Kubernetes CronJob. Job cần 3 GB mà pod web có 1 GB, chạy trong đó thì pod bị OOMKilled, kéo theo cả request của khách. CronJob có tài nguyên riêng, có `concurrencyPolicy: Forbid`, có `backoffLimit` để thử lại, và deploy service web giữa đêm cũng không cắt ngang nó.
 
-Giữ `@Scheduled` + ShedLock cho job nhẹ, vài giây tới vài phút, dùng chung code và cấu hình của service.
+`@Scheduled` kèm ShedLock vẫn hợp với job chạy vài giây tới vài phút, dùng chung code và cấu hình với service.
 ::::
-
-## Tóm tắt
-
-- Unix 5 field, Spring 6, Quartz 6-7 với 1 = CN; dùng tên thứ.
-- Mặc định một thread cho mọi job; exception bị nuốt; mốc lỡ không chạy bù.
-- Nhiều pod thì job chạy nhiều lần: ShedLock hoặc Kubernetes CronJob.
-- Job phải idempotent, kể cả khi đã có lock.
-- Luôn đặt `zone`; tránh khoảng giờ DST.
-
-Đọc thêm: [Xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan).
 
 ## Từ vựng tiếng Anh
 

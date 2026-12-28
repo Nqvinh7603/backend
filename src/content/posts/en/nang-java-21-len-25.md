@@ -1,6 +1,6 @@
 ---
 title: "Upgrading Java 21 to 25: AOT cache, compact object headers, no more pinning, and Stream Gatherers"
-description: "What moving from Java 21 to Java 25 LTS buys you at runtime: virtual threads no longer pinned by synchronized (JEP 491), an AOT cache for faster startup (JEP 483, 514, 515), compact object headers for a smaller heap (JEP 519), Stream Gatherers (JEP 485); which JVM flags are gone, an upgrade order backed by measurements, and how to review a JDK bump PR written by AI."
+description: "Pods take 9 seconds to become ready, a 2 GB heap is full of small objects, and virtual threads had to be switched off again. How moving from Java 21 to 25 deals with each of these, in what order, and where it tends to break."
 coverIcon: "si:openjdk"
 date: 2026-12-09
 area: java-core
@@ -12,51 +12,54 @@ tags: [java-25, java-21, jvm, aot-cache, virtual-threads, java-migration]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  A["Java 21 LTS"] --> B["Switch JDK, run tests"]
-  B --> C["Canary: measure startup, heap, p99"]
-  C --> D["Turn on flags one by one: AOT cache, compact headers"]
-  D --> E["Adopt new APIs: Gatherers, ScopedValue"]
-```
-
-- Java 25 (9/2025) is the LTS after 21. The main gains are at runtime, with almost no code changes.
-- Since JDK 24 (JEP 491), `synchronized` no longer pins virtual threads; native calls still do.
-- **AOT cache** (JEP 483, 514): one training run, then every later start is faster; a different JDK or classpath means the cache is ignored.
-- **Compact object headers** (JEP 519): object headers shrink from 12 to 8 bytes; turn on with `-XX:+UseCompactObjectHeaders`, off by default in Java 25 (on by default only from Java 27, JEP 534).
-- What breaks is old JVM flags and libraries that call `sun.misc.Unsafe`, not syntax.
-
-**Read on if:** your service runs on Java 21 and you plan to move to 25, or AI just opened a "bump JDK" PR for you to review.
+Going from Java 21 to 25 needs almost no code changes; what you gain is in the JVM. Switch the JDK and let it run well first, then turn on the AOT cache and compact object headers one at a time, with measurements. What usually breaks is old JVM flags and libraries that call `sun.misc.Unsafe`. The AOT cache is easy to turn on without any effect, because the JVM runs as usual when it can't use the cache.
 :::
 
-## 1. The problem
+A Spring Boot service runs on Java 21 in Kubernetes. A new pod needs 9 seconds before it can take requests, so autoscaling is always late when the load jumps. The 2 GB heap is mostly small objects. The team once turned on virtual threads and had to turn them off, because an old driver waits for I/O inside `synchronized`.
 
-A Spring Boot service runs on Java 21 on Kubernetes. A new pod takes **9 seconds** to become ready, so autoscaling lags behind traffic spikes. The 2 GB heap is mostly small objects. The team once enabled virtual threads, then turned them off because an old driver blocked on I/O inside `synchronized`.
+Java 25 is the next LTS after 21, and it has something for all three. This upgrade is lighter than going to 17 together with Spring Boot 3, since there is no `javax` to `jakarta` move. The newest release today is Java 27, but it isn't an LTS, so for a long-running service I stop at 25.
 
-## 2. Key idea
+## Switch the JDK first, with nothing else turned on
 
-Moving to 25 is nothing like moving to 17: no `javax` to `jakarta` rename, and old syntax still runs. The value is in the runtime. Upgrade in order: switch the JDK, run the tests, canary with measurements, then turn on **one flag at a time** so you know which one helped.
+The first PR changes only the toolchain and the base image. Leave new flags out, so if something looks odd you know it is the JDK.
 
-| Change | Release | What you get | What to do |
-| --- | --- | --- | --- |
-| `synchronized` no longer pins virtual threads (JEP 491) | 24 | virtual threads work again for old code | nothing |
-| AOT cache (JEP 483, 514, 515) | 24–25 | faster startup and warmup | add a training step to the image build |
-| Compact object headers (JEP 519) | 25 | smaller objects, smaller heap | turn on the flag, measure |
-| Stream Gatherers (JEP 485) | 24 | custom intermediate ops: batches, windows, parallel calls | adopt gradually |
-| ScopedValue (JEP 506) | 25 | immutable context instead of `ThreadLocal` | adopt gradually |
-| ZGC is generational only (JEP 490) | 24 | `-XX:+UseZGC` is already generational | drop `-XX:+ZGenerational` |
+What breaks most often is a startup command that has been copied along for years. `-XX:+ZGenerational` is harmless: the JVM prints `Ignoring option ZGenerational; support was removed in 24.0` and carries on, because ZGC is always generational now. With `-Djava.security.manager` the JVM won't start: `Enabling a Security Manager is not supported`. And if the log shows warnings about `sun.misc.Unsafe`, some library is calling an API that is on its way out, so upgrade that library.
 
-### 2.1 Which flag, and when?
+When the tests are green, put it on one pod, leave it there for a few days, and compare startup time, heap after GC and p99 with the old pods.
 
-| Flag | Use when | Don't use when |
-| --- | --- | --- |
-| AOT cache | startup time hurts autoscaling or deploys | you don't build a fixed image (JDK or jars change at run time) |
-| Compact object headers | the heap holds many small objects and GC runs often | you have no heap and p99 numbers from before |
-| Virtual threads | I/O-bound work, code whose `synchronized` made you turn them off | pure CPU work, or blocking inside native calls (JNI) |
+The team already gains something here. Since JDK 24, a virtual thread that waits inside `synchronized` no longer holds on to the real thread underneath, so that old driver stops being a problem and virtual threads can come back. Waiting inside native code (JNI) still holds the thread.
 
-## 3. In Java
+## Nine seconds to start
 
-Stream Gatherers add intermediate operations you used to hand-write as `for` loops.
+A large part of those nine seconds goes to the JVM loading and linking thousands of classes, the same work every time. The AOT cache writes the result to a file. You run the application once while building the image, called the training run, and from then on the JVM reads the file instead of repeating the work. JEP 483 reports that the Spring PetClinic sample starts about 40% faster. How much your own app gains is something you have to measure.
+
+```dockerfile
+FROM eclipse-temurin:25-jre-noble
+WORKDIR /build
+COPY target/app.jar app.jar
+# Extract the jar: the cache has no effect on a fat jar left as it is
+RUN java -Djarmode=tools -jar app.jar extract --destination /app
+WORKDIR /app
+# Train inside the image that runs in production: same JDK, same jars
+RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
+ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
+```
+
+`onRefresh` means exit as soon as the Spring context is up. That run builds a real context, so an app that connects to the database at startup, with Flyway for example, needs its own configuration for this step.
+
+The cache only works with the exact JDK build and classpath it was trained on. If either differs, the JVM prints a few `[aot]` lines and starts as slowly as before, without stopping. So give CI one trial run with `-XX:AOTMode=on`. In that mode, a JVM that can't load the cache exits with `Unable to use AOT cache.` and you know right away.
+
+## A heap full of small objects
+
+Every object in the JVM has a header where the JVM keeps information about it. On Java 25 it is 12 bytes. A `record Point(int x, int y)` has only 8 bytes of data but takes 24, because the JVM also rounds up to a multiple of 8. With `-XX:+UseCompactObjectHeaders` the header shrinks to 8 bytes. I measured 5 million `Point`s on JDK 25, and each one came down to 16 bytes.
+
+If your heap is mostly byte arrays of a few KB, this flag does next to nothing. With lots of small objects, like the service above, it is worth trying, and remember to write down heap after GC and p99 before you turn it on. Java 25 leaves the flag off; from Java 27 it is on by default.
+
+The two features meet in one place: an AOT cache created with this flag off can't be used with it on. Add the flag to `ENTRYPOINT`, forget the training line, and you lose the cache.
+
+## A few loops you no longer write
+
+With the JVM part done, you can pick up the new APIs as you go. The one I find most useful day to day is Gatherers, which lets you put a step of your own in the middle of a stream. Grouping into batches of 500, or parallel calls with a limit, used to be hand-written.
 
 ```java
 // 100 product ids, at most 10 calls at a time, results keep their order
@@ -73,54 +76,21 @@ Stream.of(1, 2, 3, 4).gather(Gatherers.windowSliding(2)).toList();      // [[1, 
 Stream.of(1, 2, 3).gather(Gatherers.scan(() -> 0, Integer::sum)).toList(); // [1, 3, 6]
 ```
 
-Compact object headers measured on JDK 25: `record Point(int x, int y)` drops from 24 to 16 bytes per object. Other languages: Go has no per-object header like this; .NET spends 16 bytes per object on 64-bit (object header plus method table pointer).
+`ScopedValue` is final in 25 too and has [its own post](https://steelreed.com/en/posts/structured-concurrency-va-scoped-value/). If `--enable-preview` shows up in a JDK upgrade PR, ask the author why, since preview APIs can change in the next release. The syntax changes from 17 to 25 are in [this post](https://steelreed.com/en/posts/java-17-21-record-sealed-pattern-matching/).
 
-::::deep[AOT cache in a Dockerfile]
-```dockerfile
-# Train inside the image you actually run: same JDK build, same jar
-RUN java -XX:AOTCacheOutput=app.aot -Dspring.context.exit=onRefresh -jar app.jar
-ENTRYPOINT ["java", "-XX:AOTCache=app.aot", "-jar", "app.jar"]
-```
-- JDK 24 needs two steps (`-XX:AOTMode=record`, then `-XX:AOTMode=create`); JDK 25 folds them into one flag, `-XX:AOTCacheOutput` (JEP 514), and also stores method profiles for the JIT (JEP 515).
-- The cache works only with the **same JDK build** and the **same classpath** (jars only, same order). On a mismatch the JVM prints a few `[aot]` lines at startup and carries on **without the cache**; it does not stop.
-- In a CI smoke test, run with `-XX:AOTMode=on`: if the cache can't be loaded, the JVM stops right away.
-- JEP 483 reports Spring PetClinic starting about 40% faster. Measure your own app.
-::::
-
-## 4. Working with AI
-
-**Hand to AI:** switching the base image and toolchain, finding outdated JVM flags, adding the AOT training step to the Dockerfile, running the full test suite.
-
-**Check in the PR AI writes:**
-
-- [ ] No old flags left: `-XX:+ZGenerational`, `-Djava.security.manager` (the Security Manager is permanently disabled since JDK 24).
-- [ ] The startup log has no `sun.misc.Unsafe` warning; if it does, upgrade the library that prints it.
-- [ ] The AOT training step runs in the same image as production; `-Xlog:aot` shows the cache was loaded.
-- [ ] Every new flag has before and after numbers: time to ready, heap after GC, p99.
-- [ ] No `--enable-preview` reaches production unless the team agreed to use preview APIs.
-
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: The AOT cache does nothing
 
-After adding an AOT cache, pods still take 9.0 seconds (9.1 before). The log shows `[aot] shared class paths mismatch`. The Dockerfile trains in a build stage on `eclipse-temurin:25-jdk` with `-cp target/classes:target/lib/*`, while production runs `java -jar app.jar` on `eclipse-temurin:25-jre`, pulled fresh every week. Find the cause and a way to stop it from happening again.
+You added an AOT cache and pods still take 9.0 seconds; it was 9.1 before. The log has the line `[aot] shared class paths mismatch`. The Dockerfile trains in the build stage, on `eclipse-temurin:25-jdk`, with `-cp "app-classes.jar:lib/*"`. Production runs `java -jar app.jar` on `eclipse-temurin:25-jre`, pulled fresh every week. Why isn't the cache used, and how do you spare the next person the guessing?
 
 ::::deep[Solution to Exercise 1]
-- The training classpath (a `target/classes` directory) differs from the runtime one (`app.jar`); the cache requires jars only, in the same order.
-- The JDK build may differ too: build and runtime are two images, and the `25-jre` tag moves every week.
-- By default the JVM only logs it and carries on without the cache, so it is easy to miss.
-- Fix: train in the runtime stage itself with the same `java -jar app.jar` command; pin the base image by digest. Add a smoke test with `-XX:AOTMode=on` so CI goes red when the cache can't be loaded.
+The training classpath is `app-classes.jar` plus the whole `lib` directory, while production uses `app.jar`. They differ, so the JVM drops the cache.
+
+Fix that and another problem is waiting: build and runtime are two different images, and the `25-jre` tag moves every week. A different JDK build also makes the JVM drop the cache.
+
+The fix is to train inside the stage that runs in production, on the extracted jar, with the same `java -jar app.jar` command, and to pin the base image by digest. Then add a CI step that runs with `-XX:AOTMode=on`. This slipped through because the JVM only logs the mismatch and carries on; with that step, CI goes red at once.
 ::::
-
-## Summary
-
-- Moving to 25 is mostly a runtime win; switch the JDK first, then turn on flags one at a time, each with numbers.
-- JDK 24+ ends pinning from `synchronized`; native calls still pin.
-- The AOT cache needs the same JDK build and classpath, or the JVM just logs it and runs without the cache.
-- Compact object headers are off by default; turn them on when the heap holds many small objects.
-- Gatherers: `mapConcurrent`, `windowFixed` and `scan` replace hand-written `for` loops.
-
-Read more: [Java 17, 21 and 25 for the backend](/en/posts/java-17-21-record-sealed-pattern-matching).
 
 ## Useful phrases for interviews
 

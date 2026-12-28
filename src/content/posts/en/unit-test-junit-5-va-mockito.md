@@ -1,6 +1,6 @@
 ---
 title: "Unit tests when AI writes them for you: test decisions, not wiring (JUnit and Mockito)"
-description: "AI can generate dozens of green tests in seconds; the question is whether they go red when the logic is wrong. What to unit-test, AAA, JUnit 5/6, Mockito (stubs, mocks, spies, fakes, strict stubs, ArgumentCaptor), injecting a Clock, how to review AI-written tests, and measuring with mutation testing instead of coverage."
+description: "40 green tests and 92% coverage, yet a >= turned into > slips through and customers lose their discount for two weeks. How to read a test suite written by AI and tell whether it catches bugs, and how to write tests worth keeping."
 date: 2026-11-18
 area: spring
 level: mid
@@ -13,22 +13,7 @@ tags: [unit-test, junit, mockito, test-pyramid, mutation-testing]
 > **Testing in Spring Boot** series: **1. Unit testing with JUnit and Mockito** · [2. Slice tests and Testcontainers](/en/posts/test-spring-boot-slice-va-testcontainers)
 
 :::summary
-```mermaid
-flowchart TD
-  A{"What is the code?"} -->|"A decision"| B["Unit test"]
-  A -->|"Wiring"| C["Slice or integration test"]
-  B --> G{"Remove the logic: does a test fail?"}
-  G -->|"No"| X["Useless test: rewrite it"]
-  G -->|"Yes"| OK["Keep it"]
-```
-
-- A test has value when it **fails on wrong behavior**; a test that passes for every implementation is useless.
-- Unit-test **decisions** (branches, calculations, normalization, ordering); leave **wiring** to slice/integration tests.
-- **Stub** to feed data, **verify** to check side effects; don't mock value objects or third-party libraries.
-- **Coverage** measures lines executed, not checked; **mutation testing** (PIT) measures a suite's strength.
-- AI writes tests fast but tends toward **mirror tests** without boundary values; ask "which test fails if I delete this line?".
-
-**Read on if:** your team lets AI generate tests, coverage is high, and bugs still slip through.
+A test is worth keeping when some wrong version of the code would make it fail. Unit tests suit the places where code decides or calculates; queries and the wiring between layers belong to tests with a real database. Coverage only tells you which lines ran. To learn whether your tests notice a change, change the code and run them again, or let a tool such as PIT do it for you.
 :::
 
 ::::sheet
@@ -127,37 +112,27 @@ Mistype the receiver lookup as `accounts.find(fromId)`. The `anyString()` test s
 - Should you mock `Account` or create a real one? What do you lose with a mock?
 ::::
 
-## 1. The problem
+AI writes 40 tests for `DiscountService` in under a minute. Coverage is 92%, CI is green, and the PR is approved quickly. Some time later, another PR changes `>=` to `>` at the 500,000 đ threshold. All 40 tests stay green. Customers who spend exactly 500,000 đ lose their discount for two weeks, until someone calls to ask.
 
-The AI generates 40 tests for `DiscountService`: 92% coverage, CI green. A PR changes `>=` to `>` at the 500,000 VND threshold, and no test fails. Customers spending exactly 500,000 VND **lose their discount for two weeks**. The tests only tried 100,000 and 1,000,000.
+Open the suite and you find it tries an order of 100,000 and one of 1,000,000. Those two give the same result whichever comparison is used. The place most likely to go wrong, right around 500,000, isn't touched by any test.
 
-## 2. Key idea
+## Try to break the code
 
-A test can only catch a bug if at least one wrong implementation makes it fail. Tests that mirror the implementation, or never touch boundary values, pass for correct and broken code alike.
+When I review tests, I pick a line in the main code, imagine deleting it or flipping its sign, and look for the test that would fail. If I can't find one, that line isn't checked, whatever the coverage says, because coverage only records that the line ran.
 
-| Weak test | Why it stays green | How to spot it |
-| --- | --- | --- |
-| Mirror test | stub `findById`, call, assert what was stubbed | no branch or calculation is checked |
-| Missing boundaries | only values far from the threshold | no 499,999 or 500,000 |
-| Over-broad stubs | `any()` matches even the wrong id | `anyString()`, `any()` everywhere |
-| Verify instead of assert | checks "was called", not the result | `verify(...)` without `assertThat` |
-| Mocked value objects | the test checks the mock, not the logic | `mock(Money.class)` |
+After a few rounds you recognise the tests that are always green. One kind tells the mock to return a user, calls the service, then checks that it got that same user. It is only looking at its own instructions. Another uses `any()` or `anyString()` everywhere, so code that passes the wrong id still matches. Another only checks that something "was called" and never looks at the result.
 
-### 2.1 Which technique?
+PIT automates exactly this kind of check. It makes small changes in the code, such as `>=` to `>`, reruns the tests, and lists the changes no test noticed. This is called mutation testing. It takes a long time, so I keep it for packages that deal with money and run it at night. The list it produces is also a very good thing to hand to an AI to write the missing tests.
 
-| Technique | Use when | Don't use when |
-| --- | --- | --- |
-| Unit test (no Spring) | business branches, pricing, normalization, required ordering | a method that just calls a repository and returns |
-| Slice / integration test | JSON mapping, queries, transactions, UNIQUE constraints | pure logic already unit-tested |
-| Mock (Mockito) | dependencies you own: repositories, a `Notifier` | value objects, DTOs, records, the class under test |
-| `verify` / `never()` | the side effect is the outcome: saving, sending mail | queries: assert results instead |
-| Mutation testing (PIT) | packages with important logic, run nightly | every commit across the whole repo |
+## Where a unit test pays off
 
-The test pyramid is a cost principle, not a mandatory ratio: for a CRUD service, integration tests make up most of it. Time always comes through an injected `Clock`, never `Instant.now()` in code under test.
+A unit test runs in a few milliseconds because there is no Spring to start and no database. It suits the places where code has to decide: how big a discount, how to normalise this email, whether to check for duplicates before hashing the password.
 
-## 3. In Java
+A method that only calls a repository and returns the result has no decision to check. What can go wrong there is the query, a column name or the JSON it returns, and a mock can't tell you anything about those. Leave them to [slice tests and Testcontainers](https://steelreed.com/en/posts/test-spring-boot-slice-va-testcontainers/). For a service that is mostly CRUD, having more integration tests than unit tests is normal.
 
-AAA (Arrange, Act, Assert), one behavior per test, stubs with concrete values, and assertions on what must **not** happen too.
+## A test that says what must not happen
+
+The example below signs up an account with an email that already exists. It has three parts, prepare, call and check, usually called Arrange, Act, Assert.
 
 ```java
 @ExtendWith(MockitoExtension.class)                   // strict stubs: an unused stub fails the test
@@ -173,39 +148,28 @@ class UserServiceTest {
         assertThatThrownBy(() -> service.create(new CreateUserRequest("  AN@Example.dev ", "pw")))
             .isInstanceOf(DuplicateResourceException.class);
 
-        verify(encoder, never()).encode(any());          // fails if hashing happens before the duplicate check
+        verify(encoder, never()).encode(any());          // fails if hashing runs before the check
         verify(users, never()).save(any());
     }
 }
-// fails if trim/toLowerCase is dropped (the stub won't match), or if the check and hash are reordered
+// fails without trim/toLowerCase (the stub doesn't match), fails if check and hash swap places
 ```
 
-Spring Boot 4 brings JUnit 6 and Mockito 5; the Jupiter API is unchanged. `@MockBean` is gone; use `@MockitoBean`. Other languages: Go uses table-driven tests and interface fakes; Jest has `jest.fn()`.
+I tried breaking the service in two ways. Without the trimming and lowercasing, the mock no longer recognises the email, there is no exception, and the test fails. With the password hashed first, Mockito reports `NeverWantedButInvoked`. The test catches both because of two small details: the email going in is deliberately messy, and the mock accepts only one exact string.
 
-::::deep[Stubs, mocks, spies, fakes]
-| Kind | Purpose | Mockito |
-| --- | --- | --- |
-| Stub | supply indirect input | `when(repo.exists(..)).thenReturn(true)` |
-| Mock | check indirect output | `verify(repo).save(..)`, `never()` |
-| Spy | real object with a few methods overridden | `spy(real)`, `doReturn(..).when(spy).m()` |
-| Fake | a simple hand-written implementation with state | `InMemoryUserRepository` |
+The name is worth some effort too. When CI is red, it is the first line you read, so let it say what was expected.
 
-Use an `ArgumentCaptor` to check the saved object (hashed password, normalized email). Don't use `lenient()` to switch off strict stubs: an unused stub means the test no longer matches the code.
-::::
+Spring Boot 4 uses JUnit 6 and Mockito 5, and the code above runs there just as it does on JUnit 5. In tests that load Spring, `@MockBean` has been removed; use `@MockitoBean`.
 
-## 4. Working with AI
+## Go easy on the mocks
 
-**Give the AI:** listing a method's branches and boundary values, AAA test skeletons, reading PIT reports and proposing tests for surviving mutants.
+I only mock things that make a test slow or reach outside, and whose interface the team wrote: a repository, a notification sender. For `Money`, DTOs and entities, just `new` the real thing. Mock `Money`, and you are checking a number you dictated yourself, while the addition inside never runs. Put someone else's SDK behind an interface of your own and mock that.
 
-**Check in AI-written code:**
+If something only feeds data to the code, tell it what to return (a stub) and check the final result. Save `verify` for when the call itself is the result, such as a mail being sent or nothing being saved. Verify everything, and each change to how the code is written inside turns a pile of tests red with nothing actually wrong.
 
-- [ ] Each test names a line that, deleted or flipped, makes it fail.
-- [ ] Boundary values are present (threshold, threshold minus one, 0, empty, null).
-- [ ] Stubs use concrete values; `any()` only where it truly doesn't matter.
-- [ ] No `mock(...)` of records, DTOs, entities or the class under test.
-- [ ] No `Instant.now()` or `Thread.sleep` in tests.
+Mockito also fails a test when a `when` line is never used. It is a little annoying, but it tells you the test and the code have drifted apart. Delete the extra line; don't add `lenient()` to silence it.
 
-## 5. Exercises
+## Exercises
 
 ### Exercise 1: "100% covered"
 
@@ -216,10 +180,10 @@ The AI tests `boolean isEligible(long amount) { return amount >= 500_000; }` and
 @Test void largeOrderIsEligible()    { assertThat(service.isEligible(1_000_000)).isTrue(); }
 ```
 
-Which mutant survives? Add exactly the test you need.
+What changes to the code would these two tests miss? Add exactly what is missing.
 
 ::::deep[Solution to Exercise 1]
-The "`>=` becomes `>`" mutant (PIT's conditional boundary) survives: `100_000` and `1_000_000` give the same result for both versions. Coverage is 100% because both branches run, but the threshold itself is never touched.
+Changing `>=` to `>` gets through. So does moving the threshold to 400,000 or 600,000. Coverage is still 100% because both branches run.
 
 ```java
 @ParameterizedTest
@@ -229,28 +193,18 @@ void eligibilityStartsExactlyAtThreshold(long amount, boolean expected) {
 }
 ```
 
-`500000, true` kills the `>` mutant; `499999, false` kills a shifted-threshold mutant.
+The `500000, true` row catches the `>` and a threshold that moved up. The `499999, false` row catches one that moved down.
 ::::
 
-### Exercise 2: A flaky test
+### Exercise 2: Green one run, red the next
 
-`tokenExpiresAfterSevenDays` fails about 1 in 50 CI runs and passes on rerun: `expected: false but was: true`. The service calls `Instant.now()`; the test creates the token with `Instant.now().plus(Duration.ofDays(7))`. Diagnose and fix.
+`tokenExpiresAfterSevenDays` fails about 1 in 50 CI runs and passes on a rerun: `expected: false but was: true`. The service calls `Instant.now()`, and the test creates the token with `Instant.now().plus(Duration.ofDays(7))`. Why, and how do you fix it?
 
 ::::deep[Solution to Exercise 2]
-The test and the service read the clock at two different moments; when CI is slow or GC pauses in between, the boundary comparison flips. Don't add retries to make it "green".
+The test and the service look at the clock at two different moments. Usually they are very close, but when CI is slow or GC steps in between, a comparison right at the 7-day mark comes out the other way. Rerunning until it is green only hides it.
 
-Fix: inject a `Clock` into the service (`Clock.systemUTC()` in production); tests use `Clock.fixed(...)` and `Clock.offset(fixed, Duration.ofDays(8))` to cross the boundary deterministically; add a test exactly at `expiresAt`.
+Pass a `Clock` into the service through its constructor. Production uses `Clock.systemUTC()`, tests use `Clock.fixed(...)`, and `Clock.offset(fixed, Duration.ofDays(8))` jumps past the expiry. Now that time stands still, you can also add a test at the exact moment of expiry, which nobody dared to write before.
 ::::
-
-## Summary
-
-- A test has value when it fails on wrong behavior.
-- Unit tests for decisions, slice/integration tests for wiring.
-- Stub concrete values; don't mock value objects.
-- Coverage doesn't measure a suite's strength; mutation testing does.
-- Time comes through an injected `Clock`.
-
-Read more: [Slice tests and Testcontainers](/en/posts/test-spring-boot-slice-va-testcontainers).
 
 ## Useful phrases for interviews
 

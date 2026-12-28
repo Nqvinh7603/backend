@@ -1,6 +1,6 @@
 ---
 title: "Enums in production: EnumSet, EnumMap, singletons, databases and API evolution"
-description: "What EnumSet and EnumMap are under the hood, the enum singleton, persisting enums with JPA (ORDINAL, STRING or stable codes), adding enum values to an API without breaking clients, enum serialization, plus a permissions exercise with EnumSet and bitmasks."
+description: "Insert PAID in the middle of an enum, and 18,000 shipped orders are suddenly read as paid. How to store an enum so this can't happen, and how to add a value without crashing the old mobile app."
 coverIcon: "si:openjdk"
 date: 2026-11-17
 area: oop-design
@@ -14,23 +14,7 @@ tags: [enumset, enummap, enum-singleton, jpa-enumerated, api-evolution]
 > **Enums and nested classes** series: [1. Enums are classes](/en/posts/enum-va-nested-class) · **2. Enums in production** · [3. Nested classes and lambdas](/en/posts/nested-class-va-lambda)
 
 :::summary
-```mermaid
-flowchart TD
-  E["Enum"] --> DB{"How to store it?"}
-  DB -->|"ORDINAL"| O["Insert a constant: old data wrong"]
-  DB -->|"STRING"| S["Safe to reorder, tied to names"]
-  DB -->|"Converter + code"| AC["Rename freely"]
-  E --> API["API"] --> CL["Client: UNKNOWN + default"]
-  API --> SV["Server: 400 for unknown values"]
-```
-
-- `EnumSet` is a bit vector, `EnumMap` an array indexed by `ordinal`: faster than `HashSet`, `HashMap`.
-- A one-constant enum is the best singleton: thread-safe, safe against reflection and serialization.
-- `EnumType.ORDINAL` stores the position; inserting a constant in the middle silently corrupts old data.
-- **Adding** a constant to an API response can be a breaking change: Jackson throws on unknown values by default.
-- Serialization writes only the constant's **name**; an enum's `hashCode()` changes between JVM runs.
-
-**Read on if:** your enum is about to go into a database, into JSON, or to a client that doesn't deploy with you.
+Inside one JVM, an enum is hard to misuse. Once it reaches a database or an API, the names and the order of its constants become a promise to old data and to clients. Store the name or a code of your own, never the position. Adding a constant needs some thought too, because older clients don't know the new value yet.
 :::
 
 ::::sheet
@@ -98,38 +82,15 @@ Java serialization and Jackson write only the constant's **name** (`name()`), no
 - Using an enum's `hashCode()` for partitioning or sharding.
 ::::
 
-## 1. The problem
+The order status enum has `PENDING, SHIPPED`. The team needs `PAID` and, to follow the business flow, puts it in the middle. Tests are green, the deploy is quiet. The next day accounting asks why 18,000 orders shipped last month now say "paid".
 
-The team inserts `PAID` between `PENDING` and `SHIPPED`. The column uses the default `@Enumerated` (`ORDINAL`), so **18,000 old `SHIPPED` orders** (stored as `1`) now read as `PAID`, with no exception at all. The same week, old mobile app versions crash when the server returns the new `"E_WALLET"`.
+There is no exception to follow. The status column was declared with a bare `@Enumerated`, and the JPA default is `ORDINAL`, which stores the position of the constant in the enum. `SHIPPED` used to be second, so it was stored as `1`. Position `1` is now `PAID`.
 
-## 2. Key idea
+## Store the name, or a code of your own
 
-Inside one JVM, enums are hard to misuse. Once they leave the JVM, **constant names and order become a contract** with old data and with clients. Changing them takes a migration or an API evolution process.
+Change it to `@Enumerated(EnumType.STRING)` and the column holds the word `SHIPPED`. You can reorder the enum freely, and anyone opening the table with SQL can read it. I use this in most cases. The price is that the name is tied to the data: rename `SHIPPED` to `DELIVERED` in the code and you need a migration for the old rows.
 
-| Storage | Gain | Cost |
-| --- | --- | --- |
-| `ORDINAL` (default) | a few bytes | inserting or removing a constant corrupts data |
-| `STRING` | no extra code, readable in SQL | renaming a constant needs a migration |
-| `AttributeConverter` + own code | rename freely, short codes | more code, codes must be unique |
-
-When adding a constant, the **DB migration ships before** the deploy that writes it. Hibernate 6 and Flyway schemas often carry a CHECK constraint listing the values; without the migration, INSERTs fail.
-
-### 2.1 What happens when an API gains a constant?
-
-A Jackson client with defaults throws `InvalidFormatException` on an unknown enum string, and the whole response fails. Exhaustive switches (Kotlin `when`, TypeScript unions) break too.
-
-| Side | Use when | Don't use when |
-| --- | --- | --- |
-| Client: `UNKNOWN` + `@JsonEnumDefaultValue` | reading responses whose values may grow | reading incoming requests |
-| Server: return 400 for unknown values | incoming requests | silently mapping to `UNKNOWN` |
-| `EnumSet` / `EnumMap` | elements or keys are enums | you need thread safety or `null` |
-| Enum singleton (`INSTANCE`) | utilities without dependencies | in Spring: use a singleton-scoped bean |
-
-An enum's `hashCode()` is an identity hash: don't use it for partitioning or sharding; use `name()` or your own code.
-
-## 3. In Java
-
-A stable one-letter code keeps constant names apart from data.
+If the names may change, or the column already holds codes from an older system such as `C` and `B`, give each constant its own code and let a converter translate:
 
 ```java
 public enum PaymentMethod {
@@ -154,59 +115,61 @@ class PaymentMethodConverter implements AttributeConverter<PaymentMethod, String
 // fromCode("W") -> E_WALLET; fromCode("X") -> IllegalArgumentException
 ```
 
-Other languages: TypeScript and Go have no enums as strong as Java's; store strings and validate at the boundary.
+An unknown code should throw, never return `null`. Reading the wrong thing without anyone noticing is what just happened above. Add one test that goes through all of `values()` and checks `fromCode(m.code()) == m`, and you can relax when someone adds a constant.
 
-## 4. Working with AI
+If a table already stores `ORDINAL`, add a text column, copy the data using the enum order at the time it was written, and only then change the code. For those 18,000 orders, the first thing to do is move `PAID` to the end of the enum so the old data reads correctly again. Check the orders written after the deploy separately, because their `1` and `2` follow the new order.
 
-**Hand to AI:** the converter, a test that walks `values()` and checks `fromCode(m.code()) == m`, the migration that updates the CHECK constraint.
+## The database has to know the new value too
 
-**Check in AI-written code:**
+With text in the column, adding `E_WALLET` looks like one line of Java. But a column like this often has a CHECK constraint listing the valid values, written by the team or generated by Hibernate when it created the table. Deploy the code first and the migration later, and every wallet order in between fails on INSERT. Let the migration that widens the constraint run first, then the code that writes the new value.
 
-- [ ] No bare `@Enumerated` or `EnumType.ORDINAL`; `ordinal()` is never persisted anywhere.
-- [ ] A new constant has a DB migration merged before the code that writes it.
-- [ ] Clients reading responses have `UNKNOWN` and enable `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`.
-- [ ] Incoming requests with unknown values get a 400.
-- [ ] The enum's `hashCode()` is not used for partitions or cache keys outside the JVM.
+I still keep the constraint, even though it adds a step. With it in place, a hand-typed UPDATE with a spelling mistake never makes it into the table.
 
-## 5. Exercises
+## The old app sees a word it has never met
+
+The database is ours, so we can fix it. The customer's phone isn't. The server starts returning `"paymentMethod": "E_WALLET"`, and an old app that parses JSON with Jackson throws `InvalidFormatException`, which breaks the whole response along with that field. Clients in Kotlin or TypeScript whose `when` or `switch` has no fallback branch run into something similar.
+
+So whoever reads the response should already have an `UNKNOWN` constant marked with `@JsonEnumDefaultValue`, and turn on `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`. With the annotation alone and the flag forgotten, it fails just as before. In Jackson 2 the flag is in `DeserializationFeature`; in Jackson 3, which Spring Boot 4 uses, it moved to `EnumFeature`. When a screen meets `UNKNOWN`, showing "Other method" is enough.
+
+The other direction should be strict. If a client sends a method the server doesn't know, return 400 with the list of valid values. Quietly accept it as `UNKNOWN`, and you are storing an order without knowing how it was paid.
+
+## Inside the JVM, use them freely
+
+As long as an enum stays inside, the order of its constants is useful. `EnumSet` keeps each constant as one bit and `EnumMap` is an array indexed by position, so both are faster and smaller than `HashSet` and `HashMap`. Use them whenever the key is an enum. If you need a singleton in plain Java, an enum with exactly one constant is also the shortest way; in Spring you already have beans.
+
+One thing that looks harmless but must not leave the JVM is an enum's `hashCode()`. It changes from one JVM run to the next, so if you use it to pick a partition or shard, two machines get two answers. Compute it from `name()` or your own code.
+
+## Exercises
 
 ### Exercise 1: Review a "compact and fast" bitmask
 
-The AI stores user permissions in a `BIGINT` column: `mask |= 1L << p.ordinal()`, read back with `values()[bit]`. Find the bug, name a test that proves it, fix it.
+The AI stores user permissions in a `BIGINT` column: it writes with `mask |= 1L << p.ordinal()` and reads with `values()[bit]`. Find the bug, say which test would expose it, then fix it.
 
 ::::deep[Solution to Exercise 1]
-It's the `ORDINAL` trap in another form: inserting `EXPORT` in the middle of the enum changes the meaning of every stored mask. An unknown bit written by newer code makes `values()[bit]` throw `ArrayIndexOutOfBoundsException` or return the wrong permission.
+It is the same position problem in another shape. Insert an `EXPORT` permission in the middle, and stored masks change meaning; someone with the right to delete is now read as someone who may export. And when old code reads a mask written by newer code, `values()[bit]` can throw `ArrayIndexOutOfBoundsException`.
 
-Test: store a mask, insert a constant in the middle of the enum, read it back and compare the permission sets: they differ.
+The test: take a mask saved earlier as sample data, for example `DELETE` stored as `4`, and check that it always reads back as `DELETE`. When someone inserts a constant before it, the test fails.
 
-Fix: each constant declares a fixed `bit` (`READ(0), WRITE(1)`...), a `static` block checks for duplicate bits, and `fromMask` throws a clear error on unknown bits. If you need to filter users by permission in SQL, use a `role_permission` join table: `WHERE perms & 8 <> 0` can't use an index.
+The fix is a fixed bit number per constant, `READ(0), WRITE(1)`, a check for duplicate bits when the class loads, and a clear error on unknown bits. If you need to find users by permission in SQL, move this to a `role_permission` table, because `WHERE perms & 8 <> 0` can't use an ordinary index.
 ::::
 
 ### Exercise 2: Read an incident
 
-The server adds `E_WALLET` to `paymentMethod` at 10:00. From 10:02 the crash rate of Android app 3.4 rises to 12%; log: `InvalidFormatException: Cannot deserialize value of type PaymentMethod from String "E_WALLET"`. Diagnose it, say what you do in the first 15 minutes, and fix the root cause.
+The server starts returning `E_WALLET` in `paymentMethod` at 10:00. From 10:02, the crash rate of Android app 3.4 climbs to 12%, and the log says `InvalidFormatException: Cannot deserialize value of type PaymentMethod from String "E_WALLET"`. What do you do in the first 15 minutes, and what do you change afterwards so it doesn't happen again?
 
 ::::deep[Solution to Exercise 2]
-- **Diagnosis:** adding a constant to a response is a breaking change for strict clients.
-- **15 minutes:** turn off the new value with a feature flag (hide wallet orders or map them server-side); no need to roll back the whole deploy.
-- **Root fix:** clients add `UNKNOWN` + `@JsonEnumDefaultValue`; the API docs say enums may gain values; the server enables new values only once enough clients have upgraded.
+Waiting for people to update the app takes days, so the urgent part is on the server. Turn the new value off with a feature flag, or return a value old clients can read to those clients. There is no need to roll back the whole deploy.
+
+Afterwards, add `UNKNOWN` and the flag for unknown values to the app, say in the API docs that this enum may gain values, and only turn a new value on when enough people run a version that can read it.
 ::::
-
-## Summary
-
-- `EnumSet` and `EnumMap` replace `HashSet` and `HashMap` when keys are enums.
-- Never `ORDINAL`; use `STRING` or a converter with a stable code.
-- The DB migration ships before the deploy that writes a new constant.
-- A new constant in a response can crash clients; clients read leniently, unknown request values get 400.
-- Serialization writes only the name; don't use an enum's `hashCode()` outside the JVM.
 
 ## Useful phrases for interviews
 
-- "I **never persist the ordinal**; I use `EnumType.STRING` or a converter with **stable codes**, so reordering constants can't corrupt data."
-- "Adding an enum value is **not automatically backward compatible**; clients should be **tolerant readers** and map unknown values to `UNKNOWN`."
-- "For enum keys I use **`EnumMap` and `EnumSet`**: an array and a bit vector, no hashing at all."
-- "An **enum singleton** is thread-safe on initialization and survives reflection and serialization."
-- "Schema migrations for a new enum value **go out before the code** that writes it."
-- "Enum serialization only writes the **name**, so renaming a constant breaks previously stored data."
-- "When I store a permission set as a **bitmask**, every constant gets a **fixed bit**, never its ordinal."
-- "On requests I **reject unknown values with a 400**; on responses I make clients tolerant."
+- "I never persist the ordinal; I use `EnumType.STRING` or a converter with stable codes, so reordering constants can't corrupt data."
+- "Adding an enum value is not automatically backward compatible; clients should be tolerant readers and map unknown values to `UNKNOWN`."
+- "For enum keys I use `EnumMap` and `EnumSet`: an array and a bit vector, no hashing at all."
+- "An enum singleton is thread-safe on initialization and survives reflection and serialization."
+- "Schema migrations for a new enum value go out before the code that writes it."
+- "Enum serialization only writes the name, so renaming a constant breaks previously stored data."
+- "When I store a permission set as a bitmask, every constant gets a fixed bit, never its ordinal."
+- "On requests I reject unknown values with a 400; on responses I make clients tolerant."
