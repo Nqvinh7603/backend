@@ -181,7 +181,7 @@ test("Given the course was bought in another tab, When they press buy, Then they
 test("Given the curriculum, When a guest opens a paid chapter, Then they see its lessons and a way to buy, not its text", async ({ page, baseURL }) => {
   await as(page, baseURL!, "guest");
   await page.goto(LANDING);
-  const curriculum = page.getByRole("region", { name: "Lộ trình học" });
+  const curriculum = page.getByRole("region", { name: "Nội dung các chương" });
   await expect(curriculum.getByRole("link", { name: "Đọc chương 1" })).toBeVisible();
   const paid = curriculum.getByRole("link", { name: "Đọc thử chương 2" });
   await expect(paid).toBeHidden();
@@ -231,7 +231,7 @@ test("Given the list, Then both courses, their price and the setup page are one 
   await page.goto("/courses/");
   await expect(page.getByRole("article")).toHaveCount(2);
   await expect(page.getByText("Miễn phí", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Chuẩn bị máy" }).click();
+  await page.getByRole("link", { name: "Xem hướng dẫn cài đặt" }).click();
   await page.getByRole("tab", { name: "macOS" }).click();
   await expect(page.getByText("brew install git gh")).toBeVisible();
 });

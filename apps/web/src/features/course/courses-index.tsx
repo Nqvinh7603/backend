@@ -13,12 +13,14 @@ import { doneCount, type CourseOutline } from "./types";
 // Trang danh sách khoá học: mỗi khoá một khúc cách nhau bằng kẻ mảnh, hình các phần nằm dưới chữ (không đóng khung ngoài: các phần đã là ô). Khoá chưa có chương nào thì không hiện.
 export function CoursesIndex({ locale, courses }: { locale: Locale; courses: CourseOutline[] }) {
   const t = courseStrings(locale);
+  // Khoá miễn phí đứng trước: dễ hơn và học được ngay. Nút của khoá đứng đầu là nút chính của trang.
+  const ordered = [...courses].sort((a, b) => Number(!!b.free) - Number(!!a.free));
   return (
     <PageBody className="min-h-dvh">
       <PageHeader isHub title={t.index.title} lead={t.index.lead} />
       <ul className="mt-8 divide-y divide-border border-y border-border">
-        {courses.map((course) => (
-          <CourseCard key={course.slug} locale={locale} course={course} />
+        {ordered.map((course, index) => (
+          <CourseCard key={course.slug} locale={locale} course={course} isFirst={index === 0} />
         ))}
       </ul>
       <section aria-labelledby="setup" className="flex flex-col gap-4 py-8 sm:flex-row sm:items-center sm:justify-between">
@@ -30,7 +32,7 @@ export function CoursesIndex({ locale, courses }: { locale: Locale; courses: Cou
         </div>
         <Button asChild size="lg" variant="outline" className="shrink-0 self-start sm:self-auto">
           <Link href={localePath(locale, SETUP_PATH)} prefetch={false}>
-            {t.index.setup}
+            {t.index.setupOpen}
           </Link>
         </Button>
       </section>
@@ -38,7 +40,7 @@ export function CoursesIndex({ locale, courses }: { locale: Locale; courses: Cou
   );
 }
 
-function CourseCard({ locale, course }: { locale: Locale; course: CourseOutline }) {
+function CourseCard({ locale, course, isFirst }: { locale: Locale; course: CourseOutline; isFirst: boolean }) {
   const t = courseStrings(locale);
   if (!isCourseSlug(course.slug)) return null;
   const content = courseContent(course.slug, locale);
@@ -63,7 +65,7 @@ function CourseCard({ locale, course }: { locale: Locale; course: CourseOutline 
               {price}
               {!course.free && !course.access.owned && course.priceVnd !== null && course.priceVnd < course.listPriceVnd && <s className="ml-2 text-ui font-normal text-muted-foreground">{formatVnd(course.listPriceVnd)}</s>}
             </p>
-            <Button asChild size="lg">
+            <Button asChild size="lg" variant={isFirst ? "default" : "outline"}>
               <Link href={href} prefetch={false} aria-label={`${t.index.open}: ${content.title}`}>
                 {t.index.open}
               </Link>

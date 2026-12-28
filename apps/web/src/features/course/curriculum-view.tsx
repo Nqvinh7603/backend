@@ -34,8 +34,14 @@ export function Curriculum({ locale, course, parts, openChapter }: { locale: Loc
       <ol id={LIST_ID} className="mt-4 grid gap-6">
         {groupChapters(chapters, parts).map((part, index) => (
           <li key={part.title} className="min-w-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-              <h3 className="text-item text-foreground">{t.part(index + 1, part.title)}</h3>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">
+              <div className="flex min-w-0 items-center gap-2">
+                {part.logos.map((logo) => (
+                  // eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần next/image
+                  <img key={logo.file} src={`/icons/logos/${logo.file}.svg`} alt="" width={24} height={24} className="size-6 shrink-0 object-contain" />
+                ))}
+                <h3 className="min-w-0 text-item text-foreground">{t.part(index + 1, part.title)}</h3>
+              </div>
               <p className="text-meta text-muted-foreground tabular-nums">{[t.count(part.chapters.length), part.hours && t.hours(formatHours(part.hours))].filter(Boolean).join(", ")}</p>
             </div>
             <ol className="mt-2 divide-y divide-border overflow-clip rounded-2xl border border-border bg-card shadow-card">
