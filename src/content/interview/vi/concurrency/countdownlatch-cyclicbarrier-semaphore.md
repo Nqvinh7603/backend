@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`CountDownLatch`**: chờ **counter về 0**, dùng một lần. **`CyclicBarrier`**: **N thread chờ nhau** rồi cùng đi. **`Semaphore`**: **giới hạn số thread vào cùng lúc** bằng permit.
+`CountDownLatch` chờ counter về 0, dùng một lần. `CyclicBarrier` cho N thread chờ nhau rồi cùng đi tiếp. `Semaphore` phát permit để giới hạn số thread vào cùng lúc.
 
 ```mermaid
 flowchart TD
@@ -42,15 +42,13 @@ flowchart TD
 2. Luôn dùng bản có timeout.
 3. `release()` đặt trong `finally`.
 
-## 1. Ba công cụ khác nhau thế nào?
+## 1. `CountDownLatch` và `CyclicBarrier` đều để chờ
 
-- **Latch** như cửa hàng chờ đủ 3 nhân viên tới mới mở cửa, mở rồi thì thôi.
-- **Barrier** như nhóm leo núi: ai tới chỗ nghỉ trước thì chờ cả nhóm, rồi đi chặng tiếp.
-- **Semaphore** như bãi xe 20 chỗ: hết chỗ thì xe sau phải chờ.
+Lúc khởi động, service nạp ba cache trên ba thread. Thread chính gọi `latch.await(30, SECONDS)`, mỗi thread nạp xong thì gọi `countDown()`. Counter từ 3 về 0 là service bắt đầu nhận request. Latch đã mở thì không đóng lại được.
 
-## 2. `Semaphore` dùng thế nào?
+`CyclicBarrier` hợp với job tính nhiều vòng. Bốn thread chia nhau dữ liệu, thread nào xong vòng 1 thì gọi `barrier.await()` để chờ ba thread kia, đủ bốn mới sang vòng 2. Barrier dùng lại được cho các vòng sau.
 
-Giới hạn số lời gọi đồng thời tới API đối tác, kể cả khi chạy trên virtual thread.
+## 2. `Semaphore(20)` giữ tối đa 20 lời gọi tới đối tác
 
 ```java
 Semaphore permits = new Semaphore(20);
@@ -59,12 +57,16 @@ try { return partnerApi.call(); }
 finally { permits.release(); }
 ```
 
-## 3. Với virtual thread thì sao?
+Khi 20 lời gọi còn đang chạy, lời gọi thứ 21 chờ tối đa 100 ms rồi báo bận. Nếu bỏ `finally`, mỗi lần API ném lỗi là mất một permit; sau 20 lỗi thì không ai gọi được nữa.
 
-Virtual thread rẻ nên không còn pool giới hạn hộ bạn. Tài nguyên khan hiếm (kết nối DB, API đối tác) phải tự giới hạn bằng `Semaphore`.
+## 3. Virtual thread không có pool để giới hạn hộ
+
+Pool 200 thread vốn cũng giới hạn luôn số lời gọi đồng thời ở mức 200. Chuyển sang virtual thread, mỗi request có một thread mới, nên hàng nghìn lời gọi có thể tới đối tác cùng lúc. Kết nối DB còn có connection pool chặn lại, còn API đối tác thì phải tự đặt `Semaphore`.
+
+`Semaphore` chỉ đếm trong một JVM. Chạy ba instance, mỗi instance 20 permit, thì đối tác có thể nhận 60 lời gọi.
 
 ## Câu hỏi nối tiếp
 
 - **Code hiện đại còn cần latch không?** Ít hơn; chờ nhiều việc thường dùng `CompletableFuture.allOf`.
-- **`release()` thừa thì sao?** Số permit tăng lên, giới hạn bị phá.
-- **Bẫy:** "Latch hay barrier cũng giới hạn được số request đồng thời." Chúng chỉ chờ; giới hạn là việc của `Semaphore`.
+- **`release()` thừa thì sao?** Số permit tăng quá 20 và giới hạn không còn đúng.
+- **Bẫy:** Dùng latch hay barrier để giới hạn request đồng thời thì không chặn được ai, vì chúng chỉ bắt thread chờ. Hãy dùng `Semaphore`.

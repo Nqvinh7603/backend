@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-`BlockingQueue` packages the locking and waiting: **`put` waits when full**, **`take` waits when empty**. A **bounded** queue gives **backpressure** instead of filling the heap.
+`BlockingQueue` handles the locking and waiting for you: `put` waits when the queue is full, `take` waits when it is empty. With a bound, a producer that is too fast gets held back (backpressure) and the heap doesn't fill up.
 
 ```mermaid
 flowchart TD
@@ -38,12 +38,12 @@ flowchart TD
 **3 points to say:**
 
 1. No hand-written `wait`/`notify`.
-2. Always set a bound: unbounded is a slow OOM.
+2. Always set a capacity, or risk an OOM.
 3. Stop with a poison pill or `interrupt`.
 
-## 1. Minimal code?
+## 1. `put` blocks the producer once 1,000 orders are queued
 
-Like a sushi conveyor with a fixed number of plates: when it's full the chef waits, when it's empty the customers wait.
+The producer reads orders from a file and `put`s them in the queue; the consumer `take`s them out and writes to the DB. If the consumer is slower, the queue gradually reaches 1,000 orders and the next `put` waits until a slot opens.
 
 ```java
 BlockingQueue<Order> queue = new ArrayBlockingQueue<>(1000);
@@ -55,7 +55,9 @@ while (true) {                          // consumer
 }
 ```
 
-## 2. What does each method do when full?
+With `wait`/`notify` you have to hold the right lock, recheck the condition in a `while` loop and wake the right thread. Get one step wrong and a thread waits forever, a bug that is very hard to reproduce.
+
+## 2. Full queue: `put`, `offer` and `add` behave differently
 
 | Method | When full |
 |---|---|
@@ -64,14 +66,14 @@ while (true) {                          // consumer
 | `offer(x)` | returns `false` at once |
 | `add` | throws `IllegalStateException` |
 
-## 3. Which queue to pick?
+A background job can use `put`. Inside an HTTP request, prefer `offer` with a time limit, so the user gets an early error instead of an endless wait.
 
-- **`ArrayBlockingQueue`**: fixed array, one lock; always bounded.
-- **`LinkedBlockingQueue`**: two locks, so put and take run in parallel; remember to pass a capacity.
-- **`SynchronousQueue`**: holds nothing, hands each item straight from producer to consumer.
+## 3. Start with `ArrayBlockingQueue`
+
+Its constructor requires a capacity, so you can't forget one. When many threads fight over its single lock, try `LinkedBlockingQueue`: `put` and `take` use separate locks and can run in parallel, but you must remember to pass a capacity. `SynchronousQueue` holds nothing; `put` waits until a consumer takes the item directly.
 
 ## Follow-up questions
 
-- **Several consumers: how many poison pills?** One per consumer; or use an [ExecutorService](https://steelreed.com/en/interview/concurrency/executorservice-thread-pool-basics/), which is a producer-consumer too.
-- **When Kafka instead of a `BlockingQueue`?** When work crosses processes or must survive a restart; a `BlockingQueue` is lost when the JVM stops.
-- **Trap:** "`new LinkedBlockingQueue<>()` is enough." Without a capacity the bound is `Integer.MAX_VALUE`: a fast producer fills the heap.
+- **Several consumers: how many poison pills?** One per consumer. Or use an [ExecutorService](https://steelreed.com/en/interview/concurrency/executorservice-thread-pool-basics/), which is a producer-consumer inside.
+- **When would you use Kafka instead of a `BlockingQueue`?** When work crosses processes or must survive a restart; a `BlockingQueue` is lost when the JVM stops.
+- **Trap:** `new LinkedBlockingQueue<>()` with no capacity is bounded at `Integer.MAX_VALUE`. `put` almost never waits, so a fast producer fills the heap.

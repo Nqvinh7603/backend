@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định pool `@Async` có **queue không giới hạn**: không đầy mà ăn dần bộ nhớ. Đã **giới hạn queue** thì pool đầy sẽ ném **`RejectedExecutionException`**.
+Pool `@Async` mặc định có queue không giới hạn, nên không đầy mà ăn dần bộ nhớ. Đã giới hạn queue thì pool đầy sẽ ném `RejectedExecutionException`.
 
 ```mermaid
 flowchart TD
@@ -40,19 +40,23 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Boot mặc định 8 thread; phải tự đặt `queue-capacity`.
+1. Boot mặc định 8 thread; tự đặt `queue-capacity`.
 2. Đầy queue và đủ max thread mới reject.
 3. Tách executor cho từng loại việc.
 
-## 1. Cấu hình thực tế?
-
-Giống quầy bán vé: quầy có số nhân viên cố định và hàng chờ dài tối đa; quá đà thì từ chối, không mở thêm quầy vô hạn.
+## 1. Core 4, max 8, queue 200: task thứ 209 bị từ chối
 
 ```yaml
 spring.task.execution.pool.core-size: 4
 spring.task.execution.pool.max-size: 8
 spring.task.execution.pool.queue-capacity: 200
 ```
+
+Giả sử chưa task nào xong. Bốn task đầu có thread ngay, 200 task sau vào queue. Queue đầy rồi pool mới tạo thêm thread cho task 205 tới 208. Task 209 bị từ chối, và exception ném ra ngay tại chỗ gọi method `@Async`.
+
+## 2. Executor riêng cho việc gửi mail
+
+Mail server chậm thì chỉ pool của mail đầy, các việc nền khác vẫn chạy.
 
 ```java
 @Bean(name = "mailExecutor", defaultCandidate = false)
@@ -69,11 +73,9 @@ Executor mailExecutor() {
 public void sendReceipt(...) { ... }
 ```
 
-Thiếu `defaultCandidate = false` thì khai báo `Executor` riêng làm Boot bỏ pool mặc định, các dòng `spring.task.execution.pool.*` không còn tác dụng.
+Thiếu `defaultCandidate = false` thì Boot bỏ pool mặc định, các dòng `spring.task.execution.pool.*` hết tác dụng. Lỗi do proxy và transaction: xem [bẫy @Async](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
 
-Proxy/`this` và transaction: xem [bẫy @Async](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
-
-## 2. Chọn rejection policy thế nào?
+## 3. Rejection policy khi pool đầy
 
 | Policy | Khi pool đầy |
 |---|---|
@@ -81,16 +83,14 @@ Proxy/`this` và transaction: xem [bẫy @Async](https://steelreed.com/interview
 | `CallerRunsPolicy` | Thread gọi tự chạy task (làm chậm request) |
 | `DiscardPolicy` | Bỏ task im lặng |
 
-Thanh toán / gửi mail: **không discard**; log + metric + fallback (queue bền).
+Thanh toán hay gửi mail thì đừng dùng `DiscardPolicy`. Lưu việc cần làm vào DB trước để còn chạy lại.
 
-## 3. Prod cần theo dõi gì?
+## 4. Theo dõi queue và tắt pool trên prod
 
-- Active count, queue size, số lần reject (Micrometer trên `ThreadPoolTaskExecutor`).
-- Graceful shutdown: task trong queue có thể bị bỏ nếu không bật `await-termination`; xem [graceful shutdown](https://steelreed.com/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/).
-- Exception trên thread async: [exception đi đâu](https://steelreed.com/interview/concurrency/exception-in-executor-and-async-thread/).
+Micrometer đo sẵn số thread đang chạy và độ dài queue; số lần reject thì tự đếm trong `RejectedExecutionHandler`. Khi tắt ứng dụng, task trong queue có thể bị bỏ nếu chưa bật `await-termination`, xem [graceful shutdown](https://steelreed.com/interview/spring-boot/spring-boot-graceful-shutdown-what-it-waits-for/). Lỗi trong task: xem [exception đi đâu](https://steelreed.com/interview/concurrency/exception-in-executor-and-async-thread/).
 
 ## Câu hỏi nối tiếp
 
-- **`@Async` trên virtual thread?** `spring.threads.virtual.enabled=true` làm Boot dùng `SimpleAsyncTaskExecutor`, không có pool hay queue; vẫn cần **giới hạn số task đồng thời**.
-- **Queue vô hạn (`Integer.MAX_VALUE`)?** OOM khi producer nhanh hơn consumer.
-- **Bẫy:** “Thêm `@Async` là không block request.” Request return sớm, nhưng task vẫn có thể bị reject hoặc chết im nếu pool cạn.
+- **`@Async` trên virtual thread?** `spring.threads.virtual.enabled=true` làm Boot dùng `SimpleAsyncTaskExecutor`, không pool, không queue. Vẫn cần đặt `spring.task.execution.simple.concurrency-limit`.
+- **Queue vô hạn có hại gì?** Task vào nhanh hơn xử lý thì hết heap, và `max-size` không bao giờ được dùng tới.
+- **Bẫy:** Gắn `@Async` rồi nghĩ request không thể lỗi vì mail. Pool đầy thì exception ném ngay trong request, không bắt là người dùng nhận 500.

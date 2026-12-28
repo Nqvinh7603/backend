@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Exception **không bay về thread gọi**: nó chỉ ở trong thread chạy task. Nó đi đâu phụ thuộc vào **cách bạn chạy task**.
+Exception không quay về thread gọi. `execute()` đưa nó cho `UncaughtExceptionHandler`, `submit()` cất nó trong `Future`, còn `@Async void` có handler riêng của Spring.
 
 ```mermaid
 flowchart TD
@@ -39,24 +39,24 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. `execute()`: thread chết, lỗi in ra `System.err`.
+1. `execute()`: worker chết, lỗi in ra `System.err`.
 2. `submit()`: lỗi nằm im trong `Future`.
-3. Task định kỳ ném lỗi là dừng lịch chạy.
+3. `scheduleAtFixedRate` gặp lỗi là dừng lịch chạy.
 
-## 1. Vì sao lỗi không về thread gọi?
+## 1. `submit()` trả về trước khi task ném exception
 
-Giống giao việc cho shipper: shipper làm rơi hàng thì lỗi xảy ra ở chỗ shipper, bạn chỉ biết nếu hỏi lại hoặc shipper báo về.
+Job gửi báo cáo không chạy xong mà log không có dòng lỗi nào. Mở code ra thấy `executor.submit(...)`, và không ai gọi `get()` trên `Future` trả về.
 
-## 2. Các cách chạy khác nhau thế nào?
+Lúc task ném exception, thread gọi đã đi tiếp từ trước, nên `try/catch` đặt quanh `submit()` không bắt được gì. Exception chỉ đi ngược lên stack của thread đang chạy task. Nó dừng ở đâu tuỳ cách bạn giao task:
 
 | Cách chạy | Lỗi đi đâu |
 |---|---|
-| `execute()` | `UncaughtExceptionHandler`, mặc định in ra `System.err`, có thể không vào log |
+| `execute()` | `UncaughtExceptionHandler`, mặc định in ra `System.err`, có thể không vào file log |
 | `submit()` | cất trong `Future`, chỉ `get()` mới ném lại |
 | `CompletableFuture` | trong future, cần `exceptionally`/`handle` |
-| `@Async void` | `AsyncUncaughtExceptionHandler` |
+| `@Async void` | `AsyncUncaughtExceptionHandler`, mặc định ghi log ERROR |
 
-## 3. Bắt lỗi đúng chỗ thế nào?
+## 2. Bắt và log exception ngay trong task
 
 ```java
 executor.submit(() -> {
@@ -65,10 +65,10 @@ executor.submit(() -> {
 });
 ```
 
-Task định kỳ (`scheduleAtFixedRate`) luôn bọc `try/catch`, nếu không một lần lỗi làm các lần sau không chạy nữa.
+Cách này chạy đúng với mọi dòng trong bảng. Với `scheduleAtFixedRate` thì nó là bắt buộc: chỉ một lần ném exception là các lần sau không chạy nữa, và cũng không có log. `@Scheduled` của Spring thì khác, mặc định nó log lỗi rồi vẫn chạy lần kế tiếp.
 
 ## Câu hỏi nối tiếp
 
-- **Đặt handler cho pool thế nào?** Dùng `ThreadFactory` gán `UncaughtExceptionHandler` có log.
-- **`CompletableFuture` không ai đọc thì sao?** Lỗi mất dấu, phải gắn `whenComplete` để log.
-- **Bẫy:** "`submit()` lỗi sẽ vào `UncaughtExceptionHandler`." Đó là đường của `execute()`; `submit()` giấu lỗi trong `Future`.
+- **Đặt handler cho cả pool thế nào?** Dùng `ThreadFactory` gán `UncaughtExceptionHandler` có log. Handler này chỉ có tác dụng với `execute()`.
+- **`CompletableFuture` không ai đọc thì sao?** Lỗi mất dấu, nên gắn `whenComplete` để log.
+- **Bẫy:** Đổi `execute()` sang `submit()` mà không đọc `Future` thì `UncaughtExceptionHandler` không còn được gọi. Lỗi biến mất khỏi log dù task vẫn hỏng như cũ.

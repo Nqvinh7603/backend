@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Spring giữ transaction trong **ThreadLocal** của thread đang gọi. `parallelStream()` chạy trên thread của **common pool**, nên các thread đó **nằm ngoài transaction**.
+Spring giữ transaction trong `ThreadLocal` của thread đang gọi. `parallelStream()` chia việc sang thread của common pool, và các thread đó nằm ngoài transaction.
 
 | Thứ cần có | Thread gọi | Thread của `parallelStream` |
 | --- | --- | --- |
@@ -37,19 +37,17 @@ Spring giữ transaction trong **ThreadLocal** của thread đang gọi. `parall
 
 1. Transaction gắn với một thread.
 2. Thread khác ghi riêng, không rollback chung.
-3. Muốn nhanh: query gộp, batch, hoặc lô nhỏ có chủ đích.
+3. Muốn nhanh thì gộp query, ghi theo batch.
 
-## 1. Sai thế nào khi chạy thật?
+## 1. Một đơn lỗi, các `save` ở thread khác không rollback
 
-Giống chia việc cho người ngoài công ty: họ làm được, nhưng không ký vào hợp đồng của bạn, huỷ hợp đồng không huỷ được phần họ đã làm.
+Job đổi giá 1.000 đơn hàng, `parallelStream()` chia cho thread gọi và các thread của common pool. Giữa chừng một đơn ném exception. Phần chạy trên thread gọi được rollback, còn mỗi `save` ở thread khác đã commit trong transaction riêng của nó. Trong bảng giờ lẫn cả giá cũ và giá mới.
 
-- Phần tử lỗi giữa chừng: phần đã ghi ở thread khác **không rollback**.
-- Đọc quan hệ lazy trong lambda: nhiều thread dùng chung một `Session`, lỗi thất thường; entity nạp ngay trong thread đó thì `LazyInitializationException`.
-- Common pool dùng chung cả JVM: một job nặng làm chậm mọi `parallelStream` khác.
+Lambda đọc quan hệ lazy cũng hỏng. Nhiều thread dùng chung một `Session` thì lỗi lúc có lúc không; entity nạp ngay trong thread phụ thì ném `LazyInitializationException`. Common pool lại dùng chung cả JVM, nên job này còn làm chậm mọi `parallelStream` khác.
 
-## 2. Viết lại thế nào?
+## 2. Gộp query và ghi theo batch trên một thread
 
-Việc chậm thường do **N+1** hoặc ghi từng dòng, không phải do thiếu thread:
+Job kiểu này thường chậm vì N+1 hoặc ghi từng dòng. Sửa đúng chỗ đó thì một thread là đủ:
 
 ```java
 @Transactional
@@ -60,10 +58,12 @@ public void reprice(List<Long> ids) {
 // spring.jpa.properties.hibernate.jdbc.batch_size=50
 ```
 
-Thật sự cần song song: chia danh sách thành lô, mỗi lô một transaction riêng trên executor có giới hạn, và chấp nhận lô nào lỗi thì chạy lại lô đó.
+Với batch 50, 1.000 lệnh `UPDATE` được gửi trong 20 lượt.
+
+Dữ liệu lớn tới mức vẫn cần song song thì chia danh sách thành lô. Mỗi lô chạy một transaction riêng trên executor có giới hạn, lô nào lỗi thì chạy lại lô đó.
 
 ## Câu hỏi nối tiếp
 
 - **`@Async` có cùng vấn đề?** Có, xem [Bẫy của @Async](https://steelreed.com/interview/concurrency/spring-async-pitfalls/).
 - **Virtual thread thì sao?** Vẫn là thread khác, transaction không đi theo.
-- **Bẫy:** "Nhiều thread hơn thì nhanh hơn." Thêm thread vẫn bị giới hạn bởi pool connection database, thường chỉ 10.
+- **Bẫy:** Tăng số thread để job nhanh hơn mà quên connection pool, thường chỉ có 10 kết nối. Các thread thừa chỉ đứng chờ, và request khác cũng hết kết nối theo.

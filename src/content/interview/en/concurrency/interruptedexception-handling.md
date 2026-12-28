@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An interrupt is **a polite request to stop**: one thread sets a flag, the other **decides to stop itself**. Catching `InterruptedException` means **the flag is already cleared**, so you must **rethrow** or **set the flag again**.
+An interrupt is a request to stop, and the thread that receives it decides to stop itself. When `InterruptedException` is thrown the flag is already cleared, so rethrow it or set the flag again.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,11 @@ flowchart TD
 2. Never leave the catch empty.
 3. Compute loops check the flag themselves.
 
-## 1. What does correct handling look like?
+## 1. Set the interrupt flag again in the catch
 
-Like a manager knocking to say "time to go": you pack up and leave yourself, nobody drags you out. But if you hear it and forget, nobody reminds you.
+The application is shutting down, and the pool calls `shutdownNow()` while a worker is inside `Thread.sleep(1000)`. `sleep` stops waiting at once, clears the interrupt flag and throws `InterruptedException`.
+
+If the method can declare `throws InterruptedException`, let the exception travel up. If it can't, as in `Runnable.run()`, do this:
 
 ```java
 try { Thread.sleep(1000); }
@@ -54,18 +56,20 @@ catch (InterruptedException e) {
 }
 ```
 
-## 2. Who responds to an interrupt?
+With the flag set again, the calling code can still tell that a stop was requested.
 
-- `sleep`, `wait`, `join`, `BlockingQueue.take`: throw `InterruptedException` at once.
-- Pure compute loops: don't stop by themselves; check `Thread.currentThread().isInterrupted()`.
-- Old socket I/O: usually ignores it; close the socket or set a timeout.
+## 2. Which code responds to an interrupt and which doesn't
 
-## 3. Why does it matter?
+- `sleep`, `wait`, `join` and `BlockingQueue.take` throw `InterruptedException` at once.
+- A pure compute loop doesn't stop by itself; check `Thread.currentThread().isInterrupted()` on each pass.
+- Reading a `java.net.Socket` on a platform thread doesn't respond; close the socket or set a read timeout.
 
-A pool's `shutdownNow()` and cancelling a `Future` both rely on interrupts. Swallow the flag and tasks don't stop, so the app shuts down slowly or hangs.
+## 3. Swallowing the interrupt defeats `shutdownNow()`
+
+`shutdownNow()` and `Future.cancel(true)` only send an interrupt; neither can force a task to stop. If the task catches the exception and carries on, the pool thread stays alive and the JVM doesn't exit. On Kubernetes the pod waits out the default 30 seconds and is then killed, cutting off whatever was in progress.
 
 ## Follow-up questions
 
-- **`Thread.interrupted()` vs `isInterrupted()`?** `interrupted()` reads and **clears** the flag; `isInterrupted()` only reads.
-- **The method can't throw checked exceptions?** Set the flag again and return, or wrap in a runtime exception.
-- **Trap:** "An empty catch is fine." The flag is already cleared, so the stop request is lost.
+- **How does `Thread.interrupted()` differ from `isInterrupted()`?** `interrupted()` reads and clears the flag; `isInterrupted()` only reads.
+- **You want to report the failure but can't throw a checked exception?** Set the flag again first, then wrap it in a runtime exception.
+- **Trap:** Leaving the catch empty and relying on an outer `while (!isInterrupted())`. The flag has been cleared, so that condition stays true and the loop keeps running.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Spring keeps the transaction in a **ThreadLocal** of the calling thread. `parallelStream()` runs on **common-pool** threads, so they are **outside the transaction**.
+Spring keeps the transaction in a `ThreadLocal` of the calling thread. `parallelStream()` hands work to common-pool threads, and those threads are outside the transaction.
 
 | What you need | Calling thread | `parallelStream` thread |
 | --- | --- | --- |
@@ -36,20 +36,18 @@ Spring keeps the transaction in a **ThreadLocal** of the calling thread. `parall
 **3 points to say:**
 
 1. A transaction is bound to one thread.
-2. Other threads write separately, no shared rollback.
-3. For speed: one query, batching, or deliberate small chunks.
+2. Other threads write separately, with no shared rollback.
+3. For speed, combine queries and write in batches.
 
-## 1. What goes wrong in real runs?
+## 1. One order fails, and `save` calls on other threads don't roll back
 
-Like handing work to people outside your company: they can do it, but they did not sign your contract, and cancelling the contract does not undo their part.
+A job reprices 1,000 orders, and `parallelStream()` splits them between the calling thread and the common pool. Halfway through, one order throws. The work done on the calling thread rolls back, but each `save` on another thread has already committed in its own transaction. The table now holds a mix of old and new prices.
 
-- One element fails halfway: work already written on other threads **does not roll back**.
-- Touching a lazy relation in the lambda: several threads share one `Session`, so it fails randomly; an entity loaded on that thread gives `LazyInitializationException`.
-- The common pool is shared by the whole JVM: one heavy job slows every other `parallelStream`.
+Reading a lazy relation in the lambda breaks too. Several threads sharing one `Session` fail at random, and an entity loaded on a worker thread throws `LazyInitializationException`. The common pool also serves the whole JVM, so this job slows every other `parallelStream`.
 
-## 2. How do you rewrite it?
+## 2. Combine queries and write in batches on one thread
 
-Slowness usually comes from **N+1** or row-by-row writes, not from too few threads:
+Jobs like this are usually slow because of N+1 or row-by-row writes. Fix that and one thread is enough:
 
 ```java
 @Transactional
@@ -60,10 +58,12 @@ public void reprice(List<Long> ids) {
 // spring.jpa.properties.hibernate.jdbc.batch_size=50
 ```
 
-If you truly need parallelism: split the list into chunks, one transaction per chunk on a bounded executor, and accept re-running a failed chunk.
+With a batch size of 50, 1,000 `UPDATE`s go out in 20 trips.
+
+If there is so much data that you still need parallelism, split the list into chunks. Run each chunk in its own transaction on a bounded executor, and re-run any chunk that fails.
 
 ## Follow-up questions
 
 - **Does `@Async` have the same problem?** Yes, see [@Async pitfalls](https://steelreed.com/en/interview/concurrency/spring-async-pitfalls/).
 - **What about virtual threads?** Still a different thread; the transaction does not follow.
-- **Trap:** "More threads means faster." Extra threads are still capped by the database connection pool, often just 10.
+- **Trap:** Adding threads for speed while forgetting the connection pool, often just 10 connections. The extra threads only wait, and other requests run out of connections too.

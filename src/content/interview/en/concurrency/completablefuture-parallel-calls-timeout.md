@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Run the calls on a **dedicated bounded executor**, set **timeouts on the HTTP client itself**, let **optional branches fall back to a default** on failure, and keep a **total time budget**.
+Run the calls on a dedicated bounded executor and set timeouts on the HTTP client. Optional branches fall back to a default when they fail, and the whole request has one deadline.
 
 ```mermaid
 flowchart TD
@@ -44,29 +44,33 @@ flowchart TD
 2. A broken optional branch returns a default.
 3. Branches that hang need a bulkhead and a circuit breaker.
 
-## 1. What does the code look like?
+## 1. The `recs` branch returns an empty list after 300 ms
 
-Like ordering from three restaurants at once: the main course must arrive, a late dessert is skipped, and the whole meal waits at most 2 seconds.
+A product page needs the user, the price and some recommendations. Without the user or the price there is no page, but it still works without recommendations. So when `recs` fails or takes over 300 ms it returns an empty list, and the whole page waits at most 2 seconds.
 
 ```java
-var user = supplyAsync(() -> userApi.get(id), ioPool);
-var recs = supplyAsync(() -> recApi.get(id), ioPool)
-    .completeOnTimeout(List.of(), 300, MILLISECONDS);   // optional: empty if late
-return user.thenCombine(recs, Page::new).orTimeout(2, SECONDS).join();
+var user  = supplyAsync(() -> userApi.get(id), ioPool);
+var price = supplyAsync(() -> priceApi.get(id), ioPool);
+var recs  = supplyAsync(() -> recApi.get(id), ioPool)
+    .completeOnTimeout(List.of(), 300, MILLISECONDS)   // late: empty
+    .exceptionally(e -> List.of());                    // failed: empty too
+return allOf(user, price, recs)
+    .thenApply(v -> new Page(user.join(), price.join(), recs.join()))
+    .orTimeout(2, SECONDS).join();
 ```
 
-## 2. Why isn't a CompletableFuture timeout enough?
+## 2. `orTimeout` does not return the thread to the pool
 
-`orTimeout` only marks the future as failed; the HTTP call keeps running and **holds the thread** until it ends. To free the thread, set connect/read timeouts on the HTTP client.
+After 2 seconds `orTimeout` completes the future with a `TimeoutException` and the caller gets the error. The `ioPool` thread is still stuck in the HTTP call, because `CompletableFuture` never interrupts a thread. With 20 threads in the pool, 20 hanging calls use it up.
 
-## 3. How do you protect against a branch that hangs?
+To get the thread back, set the connect and read timeouts on the HTTP client itself, shorter than the 2-second deadline.
 
-- **Bulkhead**: a separate pool or `Semaphore` for that dependency, so a hang can't eat all shared threads.
-- **Circuit breaker**: after repeated failures, open the circuit and fail fast instead of waiting.
-- Log and time each branch.
+## 3. A bulkhead and circuit breaker for the service that hangs
+
+If all three services share a pool, the one that hangs takes the threads the other two need. Give it its own pool or `Semaphore`, which is called a bulkhead. Add a circuit breaker so that after repeated failures requests fail at once instead of waiting out the timeout. Time each branch to see which one slows the page.
 
 ## Follow-up questions
 
 - **Is there a neater way in Java 21+?** Virtual threads let you write plain blocking code; structured concurrency is still a preview in Java 25.
-- **Why not the common pool?** Blocking I/O would take over the pool the whole application shares.
-- **Trap:** "`orTimeout(2s)` gives the thread back after 2 seconds." Only the future ends; the thread stays stuck in the call.
+- **Why not the common pool?** The whole application shares it, and a few blocking I/O calls can take it over.
+- **Trap:** If `orTimeout(2, SECONDS)` is your only timeout, the pool still runs dry when the other service hangs. The future ends, but the thread hasn't come back.

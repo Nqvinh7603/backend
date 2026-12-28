@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**`CountDownLatch`**: wait until **a counter hits 0**, single use. **`CyclicBarrier`**: **N threads wait for each other**, then go together. **`Semaphore`**: **limits how many threads enter at once** with permits.
+`CountDownLatch` waits until a counter reaches 0 and works once. `CyclicBarrier` makes N threads wait for each other, then continue together. `Semaphore` hands out permits to limit how many threads enter at once.
 
 ```mermaid
 flowchart TD
@@ -42,15 +42,13 @@ flowchart TD
 2. Always use the timeout version.
 3. Put `release()` in `finally`.
 
-## 1. How do the three differ?
+## 1. `CountDownLatch` and `CyclicBarrier` are both for waiting
 
-- **Latch** is a shop that opens once all 3 staff arrive, then it's done.
-- **Barrier** is a hiking group: whoever reaches the rest stop first waits for everyone, then the next stretch starts.
-- **Semaphore** is a 20-space car park: when full, the next car waits.
+At startup a service loads three caches on three threads. The main thread calls `latch.await(30, SECONDS)`, and each loader calls `countDown()` when it finishes. Once the counter goes from 3 to 0, the service starts taking requests. An open latch can't be closed again.
 
-## 2. How do you use a `Semaphore`?
+`CyclicBarrier` suits a job that computes in rounds. Four threads split the data, and whichever finishes round 1 calls `barrier.await()` to wait for the other three; round 2 starts when all four are there. The barrier is reusable for later rounds.
 
-To cap concurrent calls to a partner API, even on virtual threads.
+## 2. `Semaphore(20)` allows at most 20 calls to the partner
 
 ```java
 Semaphore permits = new Semaphore(20);
@@ -59,12 +57,16 @@ try { return partnerApi.call(); }
 finally { permits.release(); }
 ```
 
-## 3. What about virtual threads?
+While 20 calls are running, the 21st waits up to 100 ms and then reports busy. Without the `finally`, every API error loses a permit, and after 20 errors no request can get through.
 
-Virtual threads are cheap, so no pool limits things for you anymore. Scarce resources (DB connections, partner APIs) must be capped yourself with a `Semaphore`.
+## 3. Virtual threads have no pool to limit calls for you
+
+A 200-thread pool also happened to cap concurrent calls at 200. On virtual threads every request gets a new thread, so thousands of calls can reach the partner together. DB connections are still capped by the connection pool, but for a partner API you have to add the `Semaphore` yourself.
+
+A `Semaphore` only counts inside one JVM. Three instances with 20 permits each can send the partner 60 calls.
 
 ## Follow-up questions
 
 - **Do modern codebases still need latches?** Less so; waiting for several tasks usually uses `CompletableFuture.allOf`.
-- **What if you `release()` too often?** The permit count grows and the limit breaks.
-- **Trap:** "A latch or barrier can also cap concurrent requests." They only wait; limiting is `Semaphore`'s job.
+- **What if you call `release()` too often?** The permit count grows past 20 and the limit no longer holds.
+- **Trap:** A latch or barrier won't cap concurrent requests, because it only makes threads wait. Use a `Semaphore`.

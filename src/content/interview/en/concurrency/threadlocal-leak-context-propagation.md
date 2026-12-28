@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Pool threads **live a long time**, so a `ThreadLocal` without `remove()` **stays around** for the next request: a memory leak and **leaked data**. The other way round, context like a trace id **doesn't move to other threads by itself**.
+Pool threads are reused, so a `ThreadLocal` you forget to `remove()` leaks into the next request and holds memory. Going the other way, a trace id doesn't move to another thread by itself.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Capture context at submit, restore it on the worker.
 3. Java 25: `ScopedValue` for immutable context.
 
-## 1. Why does a `ThreadLocal` leak in a pool?
+## 1. Without `remove()`, request B reads request A's user
 
-Like a hotel wardrobe: the last guest forgot their things, and the next guest finds them.
+A filter puts user A into `CURRENT_USER` on thread `http-nio-8080-exec-3`, and the response goes out without clearing it. Later Tomcat gives that same thread to request B. If B hits a public endpoint that never sets a user, `CURRENT_USER.get()` returns user A.
 
 ```java
 try {
@@ -54,19 +54,20 @@ try {
 }
 ```
 
-## 2. Why do async logs lose the trace id?
+The GC can't free the old value either, because the thread is alive and still holds it.
 
-MDC and `SecurityContext` live in the request thread's `ThreadLocal`. A task on an executor runs on another thread, so they're missing.
+## 2. The MDC is empty when a task runs on an executor
 
-- Spring: a `TaskDecorator` captures the MDC at submit and restores it on the worker.
-- Micrometer Context Propagation does this for many libraries.
+The controller's log line has a trace id, and the one inside the `@Async` method has none. The MDC and `SecurityContext` live in the request thread's `ThreadLocal`, while the task runs on another thread.
 
-## 3. What do virtual threads change?
+In Spring, write a `TaskDecorator` that captures the MDC at submit, restores it on the worker and clears it afterwards. Spring also ships `ContextPropagatingTaskDecorator`, built on Micrometer Context Propagation, which carries over every registered context.
 
-Each task gets a new thread, so fewer "previous guest" leaks, but with thousands of threads large `ThreadLocal`s cost memory. `ScopedValue` (Java 25) binds a value to a scope and ends with it.
+## 3. Virtual threads and `ScopedValue` in Java 25
+
+Each task gets a new virtual thread, so nothing is left over from the previous task. In exchange, 10,000 threads each holding a 100 KB buffer in a `ThreadLocal` take about 1 GB. `ScopedValue` binds a value to a stretch of code; when that code finishes the value is gone, with no `remove()` needed.
 
 ## Follow-up questions
 
-- **Does `InheritableThreadLocal` solve it?** It copies only when a thread is created; pools reuse threads, so it's wrong.
-- **Leaks on redeploy?** The value holds the old app's classes, so its classloader can't be freed.
-- **Trap:** "A `ThreadLocal` clears itself when the request ends." Pool threads don't die, so the value stays.
+- **Does `InheritableThreadLocal` solve it?** No, it copies only when a thread is created, and a pool reuses old threads.
+- **Why does a redeploy leak memory?** A value left on a thread holds the old application's classes, so its classloader can't be freed.
+- **Trap:** Calling `remove()` at the end of the method without `finally`. Any request that throws skips that line, and the old user stays on the thread.
