@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-An element's position is **fixed at insertion** by `hashCode` (`HashMap`) or `compareTo` (`TreeSet`). Change a field used for hashing and the element is **lost in the wrong place**, with **no error at all**.
+`HashMap` and `TreeSet` place an element once, when it is added. Change a field used by `hashCode` or `compareTo` and later lookups go to the wrong place, with no exception.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. The entry stays: a memory leak.
 3. Keys must be immutable: `String`, `record`.
 
-## 1. What does the breakage look like?
+## 1. `contains` returns `false` while the `Point` is still in the set
 
-Like storing a shirt in a drawer labelled "red shirt", then dyeing it blue: you look in the "blue shirt" drawer and find nothing, while the shirt still sits in the old drawer.
+`set.add(p)` computes the hash from (1, 2), picks a bucket and stores that hash in the node. The line `p.x = 9` changes only the object; the set never hears about it.
 
 ```java
 Set<Point> set = new HashSet<>();
@@ -54,18 +54,20 @@ set.contains(p);         // false
 set.remove(p);           // false, the element still takes space
 ```
 
-## 2. What about `TreeSet`?
+`contains` computes the hash from (9, 2), so it usually looks in another bucket. Even if it lands in the old one, the hash stored in the node doesn't match. `set.size()` is still 1. In a `HashMap`, `get` and `remove` fail the same way.
 
-The tree is ordered by the old value; changing a field used in `compareTo` breaks the order, so searches take the wrong branch and return wrong answers.
+## 2. `TreeSet` takes the wrong branch once the compared value changes
 
-## 3. How do you prevent it?
+A `TreeSet` holds 10, 20, 30 with 20 at the root. Change the object 10 to 40 and it stays to the left of 20. Look for 40 and the tree compares with 20, goes right, passes 30, runs out of nodes and returns `false`. Iterating gives 40, 20, 30, out of order.
 
-- Use immutable keys: `String`, `Integer`, a `record` with fixed fields.
-- Need a change: **remove → modify → put** again.
-- Don't use a JPA entity whose id the database generates as a key.
+## 3. Use immutable keys, or take the element out before changing it
+
+`String`, `Integer` and a `record` with immutable fields all work as keys. If a value has to change, `remove` the element first, modify it, then add it back.
+
+A JPA entity whose id the database generates has the same problem if `hashCode` uses the id: it is `null` before saving and set afterwards, so the hash changes. Using the id itself as the key, once the entity is saved, is safer.
 
 ## Follow-up questions
 
 - **Symptoms in production?** Memory slowly grows, the cache misses although the data is there.
-- **Is a `record` safe?** Yes, if the fields inside are immutable too.
-- **Trap:** "Changing a key throws an exception." Nothing is thrown, which makes it very hard to spot.
+- **Is a `record` safe?** Yes, if the fields inside are immutable too; a `record` holding a modifiable `List` still breaks.
+- **Trap:** Don't wait for an exception to tell you a key was changed. The map just returns `null`, so the bug is easily mistaken for missing data.

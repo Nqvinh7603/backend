@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**`int[]`** dùng **dual-pivot quicksort**. **Object** dùng **TimSort** vì cần **ổn định**: phần tử bằng nhau giữ nguyên thứ tự cũ.
+`int[]` dùng dual-pivot quicksort. Object dùng TimSort vì cần sort ổn định: các phần tử bằng nhau giữ nguyên thứ tự cũ.
 
 ```mermaid
 flowchart TD
@@ -42,29 +42,29 @@ flowchart TD
 2. TimSort O(n log n), gần O(n) với dữ liệu gần sắp.
 3. `parallelSort` dùng chung common pool.
 
-## 1. Vì sao cần ổn định với object?
+## 1. Sort ổn định giữ thứ tự tên khi xếp tiếp theo phòng ban
 
-Giống danh sách nhân viên đã xếp theo tên, giờ xếp tiếp theo phòng ban: sort ổn định giữ tên vẫn theo thứ tự trong mỗi phòng.
+Màn hình nhân viên đang xếp theo tên, người dùng bấm thêm cột phòng ban. An và Bình cùng phòng IT nên comparator thứ hai coi là bằng nhau. Sort ổn định vẫn giữ An trước Bình.
 
 ```java
 employees.sort(Comparator.comparing(Employee::name));
 employees.sort(Comparator.comparing(Employee::dept));   // trong mỗi phòng, tên vẫn theo A–Z
 ```
 
-Với `int`, hai số 5 giống hệt nhau, đổi chỗ không ai biết, nên dùng quicksort nhanh hơn.
+Với `int[]`, hai số 5 đổi chỗ cho nhau thì mảng vẫn y như cũ. Không cần ổn định nên JDK chọn quicksort, nhanh và tốn ít bộ nhớ phụ.
 
-## 2. TimSort chạy thế nào?
+## 2. TimSort tận dụng các đoạn đã sắp sẵn
 
-- Tìm các **run** (đoạn đã sắp sẵn) trong dữ liệu.
-- Run ngắn thì kéo dài bằng **insertion sort**.
-- **Merge** các run lại; dữ liệu gần sắp thì gần như chỉ còn một lần duyệt, O(n).
+TimSort quét mảng từ trái sang, tìm các run, tức đoạn đã tăng dần sẵn; đoạn giảm dần thì nó đảo ngược lại. Run nào quá ngắn được kéo dài bằng binary insertion sort, rồi các run được merge với nhau.
 
-## 3. Có nên `parallelSort` trong web service?
+Mảng 1.000 phần tử đã đúng thứ tự chỉ có một run, nên TimSort so 999 cặp liền kề rồi dừng. Dữ liệu gần đúng thứ tự cũng gần O(n), xấu nhất là O(n log n).
 
-Thường không: nó dùng chung `ForkJoinPool.commonPool()` với stream song song khác, nhiều request cùng lúc sẽ tranh nhau CPU.
+## 3. Tránh `Arrays.parallelSort` trong web service
+
+`parallelSort` chia mảng lớn cho các thread của `ForkJoinPool.commonPool()`. Pool này dùng chung cho cả JVM, kể cả parallel stream, nên nhiều request cùng sort sẽ tranh nhau CPU. Nó hợp với batch job chạy riêng.
 
 ## Câu hỏi nối tiếp
 
 - **`Collections.sort(list)` dùng gì?** Gọi `list.sort`, dùng TimSort; `ArrayList` sort ngay trên mảng của nó, list khác thì chép ra mảng trước.
 - **Worst case quicksort có là O(n²) không?** Quicksort thuần thì có; `Arrays.sort` của JDK hiện nay chuyển sang heap sort khi đệ quy quá sâu nên vẫn O(n log n).
-- **Bẫy:** "Java dùng cùng một thuật toán cho mọi mảng." Primitive và object dùng hai thuật toán khác nhau.
+- **Bẫy:** Đổi `Integer[]` sang `int[]` là đổi luôn thuật toán, và `int[]` không nhận `Comparator` để sort giảm dần.

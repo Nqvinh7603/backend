@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Use **dynamic programming** (DP) when a problem has **repeating subproblems** and the big answer is **built from smaller answers**. **Memoization**: recursion + remembering results. **Tabulation**: a loop filling a table.
+Use dynamic programming (DP) when subproblems repeat and the big answer can be built from smaller ones. Memoization is recursion that remembers results; tabulation is a loop that fills a table.
 
 ```mermaid
 flowchart TD
@@ -42,9 +42,11 @@ flowchart TD
 2. Memoization solves subproblems on demand.
 3. Tabulation has no recursion and saves memory easily.
 
-## 1. Why is recursive Fibonacci slow?
+## 1. Plain recursive `fib(5)` computes `fib(2)` three times
 
-Like asking for directions where everyone starts over from scratch: `fib(5)` calls `fib(3)` twice and `fib(2)` three times. Remember computed results and each `fib(k)` is computed once.
+Draw the call tree of `fib(5)` and you count 15 calls for only six distinct values, `fib(0)` to `fib(5)`. `fib(3)` is computed twice and `fib(2)` three times, and that repeated work grows exponentially with n.
+
+Memoization stores each result in the `memo` array. The next time `fib(3)` is needed it is an O(1) array read, so the whole problem drops to O(n).
 
 ```java
 long fib(int n, long[] memo) {          // memoization, O(n)
@@ -54,9 +56,9 @@ long fib(int n, long[] memo) {          // memoization, O(n)
 }
 ```
 
-## 2. How do you write tabulation?
+## 2. Tabulation only has to keep the last two numbers
 
-Compute from the smallest case up, keeping only the last two numbers, so memory is O(1).
+`fib(n)` depends on the two values right before it, so working from the bottom up needs no array at all. Memory goes down to O(1).
 
 ```java
 long a = 0, b = 1;
@@ -64,16 +66,14 @@ for (int i = 0; i < n; i++) { long t = a + b; a = b; b = t; }
 return a;
 ```
 
-## 3. Which to choose?
+Prefer this for large n, because memoization recurses n levels deep and can hit `StackOverflowError`. Memoization is handier when the fill order is hard to work out.
 
-| Criterion | Memoization | Tabulation |
-|---|---|---|
-| Direction | top-down | bottom-up |
-| Risk | stack overflow on deep recursion | you set the order yourself |
-| Saving memory | hard | easy, keep a few rows |
+## 3. Coin change shows both signs of a DP problem
+
+The task asks for the fewest coins that make 11, using coins of 1, 2 and 5. Take a 5 and the same problem remains for 6, so the big answer is built from a smaller one. Other choices lead to 6 as well, so subproblems repeat. When a task asks for "the fewest", "the most" or "how many ways", check for those two things.
 
 ## Follow-up questions
 
-- **How do you spot a DP problem?** It asks for "number of ways" or "min/max" and subproblems repeat.
-- **The table is too big?** Keep only the last two rows instead of the whole table.
-- **Trap:** "Memoization is still O(2ⁿ) because it still branches twice." The second branch hits the cache at once, so it's O(n).
+- **What if subproblems don't repeat?** Divide and conquer is enough, as in merge sort; a cache buys nothing.
+- **What if the table is too big?** If each row depends only on the previous one, keep the last two rows.
+- **Trap:** The code still makes two recursive calls, but that doesn't leave memoization at O(2ⁿ). The second call reads the cache and returns at once.

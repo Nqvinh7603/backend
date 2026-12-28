@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**External merge sort**: sort từng khối vừa RAM, ghi ra đĩa thành **run** (đoạn đã sắp), rồi **gộp các run bằng min-heap**.
+Dùng external merge sort: sort từng khối vừa RAM, ghi mỗi khối ra đĩa thành một run (đoạn đã sắp), rồi gộp các run bằng min-heap.
 
 ```mermaid
 flowchart TD
@@ -41,16 +41,15 @@ flowchart TD
 2. Pha 2: min-heap k phần tử gộp k run.
 3. Dữ liệu chỉ đọc/ghi khoảng hai lần.
 
-## 1. Vì sao không sort thẳng trong RAM?
+## 1. Pha 1 cắt file 100 GB thành khoảng 25 run
 
-Giống xếp 100 thùng sách trong căn phòng chỉ chứa 8 thùng: xếp từng nhóm 8 thùng cho gọn, cất ra kho, rồi lấy dần cuốn nhỏ nhất ở đầu mỗi nhóm.
+Đọc 4 GB đầu tiên vào RAM, sort, ghi ra `run-0`, rồi làm tiếp với 4 GB sau. Hết file thì trên đĩa có khoảng 25 run đã sắp.
 
-- File 100 GB, RAM 8 GB: sort từng khối ~4 GB, được ~25 run.
-- Mỗi run giữ một buffer đọc tuần tự nhỏ.
+Khối phải nhỏ hơn RAM khá nhiều vì một dòng text nạp thành `String` chiếm nhiều byte hơn trong file. Đĩa cũng phải trống thêm khoảng 100 GB cho các run tạm.
 
-## 2. Gộp các run thế nào?
+## 2. Pha 2 gộp 25 run bằng min-heap
 
-Min-heap chứa phần tử đầu của mỗi run; lấy nhỏ nhất ra ghi, rồi nạp phần tử kế tiếp của run đó. Mỗi bước O(log k).
+Phần tử nhỏ nhất của cả file chắc chắn nằm ở đầu một run nào đó. Heap giữ 25 phần tử đầu: lấy cái nhỏ nhất ra ghi, rồi nạp phần tử kế tiếp của đúng run đó. Mỗi bước tốn O(log k).
 
 ```java
 var heap = new PriorityQueue<Head>(Comparator.comparing(Head::value));
@@ -58,14 +57,14 @@ runs.forEach(r -> heap.add(r.next()));
 while (!heap.isEmpty()) { Head h = heap.poll(); out.write(h.value()); if (h.run().hasNext()) heap.add(h.run().next()); }
 ```
 
-## 3. Tối ưu thêm thế nào?
+Mỗi run chỉ cần một buffer đọc. Buffer 4 MB thì 25 run dùng hết 100 MB RAM.
 
-- Đọc/ghi theo khối lớn (vài MB) để đĩa đọc tuần tự.
-- Nén run tạm nếu CPU dư mà đĩa chậm.
-- Nhiều run quá thì gộp nhiều lượt.
+## 3. Thời gian chủ yếu nằm ở đọc và ghi đĩa
+
+Hai pha đọc 200 GB và ghi 200 GB, nên tối ưu thì bắt đầu từ đĩa. Đọc và ghi theo khối vài MB để đĩa chạy tuần tự, và nén run tạm nếu CPU còn dư. Khi số run nhiều tới mức buffer không vừa RAM thì gộp nhiều lượt, mỗi lượt thêm một lần đọc và ghi toàn bộ dữ liệu.
 
 ## Câu hỏi nối tiếp
 
 - **Có cần tự viết không?** Thường không: `sort` của Linux, Spark hoặc database đã làm sẵn.
-- **Vì sao không nạp hết run vào `ArrayList`?** Không đủ RAM, đó chính là lý do phải sort ngoài.
-- **Bẫy:** "Nút thắt là CPU so sánh." Thường là I/O đĩa, nên tối ưu số lần đọc/ghi.
+- **Vì sao không nạp hết run vào `ArrayList`?** Các run cộng lại vẫn là 100 GB, không vừa 8 GB RAM.
+- **Bẫy:** Giảm số phép so sánh thường không giúp nhanh hơn mấy, vì CPU phải chờ đĩa. Giảm số lượt đọc/ghi trước.

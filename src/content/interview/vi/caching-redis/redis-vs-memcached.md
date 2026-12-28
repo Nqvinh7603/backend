@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Memcached** là cache **chuỗi thuần**, **đa luồng**, không lưu đĩa, không replica. **Redis** có **nhiều kiểu dữ liệu**, lệnh atomic, persistence và replica; dự án mới gần như luôn chọn **Redis hoặc Valkey**.
+Memcached là cache chuỗi đa luồng, không lưu đĩa, không replica. Redis có nhiều kiểu dữ liệu, persistence và replica. Dự án mới thường chọn Redis hoặc Valkey.
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,26 @@ flowchart TD
 2. Redis: leaderboard, lock, replica, failover.
 3. Valkey là fork mở của Redis.
 
-## 1. So sánh nhanh?
+## 1. Leaderboard cần sorted set, Memcached chỉ có chuỗi
 
-Memcached như tủ khoá gửi đồ: gửi và lấy nhanh, thế thôi. Redis như nhà kho có kệ, ngăn, sổ sách và kho dự phòng.
+Người chơi được cộng 10 điểm. Với Redis, một lệnh `ZINCRBY` cập nhật điểm và giữ luôn thứ hạng, rồi `ZRANGE ... REV` lấy ra 10 người đứng đầu.
 
-| | Memcached | Redis / Valkey |
-|---|---|---|
-| Kiểu dữ liệu | chuỗi byte | string, hash, set, sorted set, stream… |
-| Luồng | đa luồng | lệnh chạy một luồng |
-| Lưu đĩa | không | RDB, AOF |
-| Replica, failover | không có sẵn | replica, Sentinel, Cluster |
+Memcached chỉ thấy value là một chuỗi byte. Ứng dụng phải đọc cả bảng điểm về, sửa, rồi ghi đè lại; hai request làm cùng lúc có thể mất một lần cộng nếu không dùng CAS.
 
-## 2. Khi nào chọn cái nào?
+## 2. Restart node: Memcached mất cache, Redis nạp lại được
 
-- **Memcached**: chỉ cần cache object đã serialize, muốn một node dùng hết nhiều lõi, khởi động lại mất cache cũng được.
-- **Redis/Valkey**: cần sorted set, `INCR`, rate limiter, lock, session, hoặc cần cache không biến mất khi một node chết.
+Memcached khởi động lại là cache trống, cũng không có replication sẵn. Redis ghi được xuống đĩa bằng RDB hoặc AOF, có replica, còn Sentinel hoặc Cluster lo việc chuyển sang replica khi node chính chết.
 
-## 3. Chuyện giấy phép hiện nay?
+Đổi lại, Memcached xử lý lệnh trên nhiều luồng nên một node dùng được nhiều lõi. Redis chạy lệnh trên một luồng.
 
-- Redis 7.4 (2024) bỏ giấy phép BSD; cộng đồng tách ra **Valkey** (BSD, Linux Foundation), AWS và Google Cloud đều có dịch vụ Valkey.
-- **Redis 8** (2025) thêm lựa chọn AGPLv3.
+## 3. Mặc định chọn Redis hoặc Valkey
+
+Dự án thường bắt đầu bằng cache rồi cần thêm session, lock. Memcached hợp khi chỉ cache object đã serialize, cần nhiều lõi và chấp nhận mất cache.
+
+Về giấy phép, Redis 7.4 (2024) bỏ BSD nên cộng đồng tách ra Valkey (BSD, Linux Foundation), AWS và Google Cloud đều có dịch vụ. Redis 8 (2025) thêm lựa chọn AGPLv3.
 
 ## Câu hỏi nối tiếp
 
 - **Redis một luồng có chậm hơn Memcached?** Mỗi node Redis vẫn đạt hàng trăm nghìn lệnh/giây; cần hơn thì shard bằng Cluster.
 - **Đổi Redis sang Valkey có phải sửa code?** Thường không: cùng giao thức, Lettuce, Jedis, Spring Data Redis dùng được.
-- **Bẫy:** "Redis có persistence nên thay được PostgreSQL." AOF vẫn có thể mất khoảng 1 giây, và không có truy vấn quan hệ.
+- **Bẫy:** Thấy Redis có persistence rồi bỏ luôn PostgreSQL thì khi sập, AOF vẫn có thể mất khoảng 1 giây dữ liệu, lại không có truy vấn quan hệ.

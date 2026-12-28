@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Use **external merge sort**: sort chunks that fit in RAM and write them to disk as **runs** (sorted pieces), then **merge the runs with a min-heap**. The bottleneck is **disk I/O**.
+Use external merge sort: sort chunks that fit in RAM, write each one to disk as a run (a sorted piece), then merge the runs with a min-heap.
 
 ```mermaid
 flowchart TD
@@ -41,16 +41,15 @@ flowchart TD
 2. Phase 2: a k-element min-heap merges k runs.
 3. Data is read and written only about twice.
 
-## 1. Why not sort in RAM directly?
+## 1. Phase 1 cuts the 100 GB file into about 25 runs
 
-Like sorting 100 boxes of books in a room that fits 8: tidy each group of 8, store it away, then keep taking the smallest book from the front of each group.
+Read the first 4 GB into RAM, sort it, write it out as `run-0`, then do the same with the next 4 GB. At the end of the file the disk holds about 25 runs, each in order internally.
 
-- 100 GB file, 8 GB RAM: sort ~4 GB chunks, giving ~25 runs.
-- Each run keeps a small sequential read buffer.
+The chunk has to be well below the RAM size, because a line of text loaded as a `String` takes more bytes than it does in the file. You also need roughly another 100 GB of free disk for the temporary runs.
 
-## 2. How do you merge the runs?
+## 2. Phase 2 merges 25 runs with a min-heap
 
-A min-heap holds the first element of each run; take the smallest out, write it, then load the next element of that run. Each step is O(log k).
+The smallest element of the whole file must be at the head of some run. The heap holds the 25 heads: take the smallest, write it, then load the next element from that same run. Each step costs O(log k).
 
 ```java
 var heap = new PriorityQueue<Head>(Comparator.comparing(Head::value));
@@ -58,14 +57,14 @@ runs.forEach(r -> heap.add(r.next()));
 while (!heap.isEmpty()) { Head h = heap.poll(); out.write(h.value()); if (h.run().hasNext()) heap.add(h.run().next()); }
 ```
 
-## 3. How do you optimize further?
+Each run needs just one read buffer. At 4 MB per buffer, 25 runs use 100 MB of RAM.
 
-- Read and write in big blocks (a few MB) so the disk reads sequentially.
-- Compress temp runs if CPU is spare and the disk is slow.
-- Too many runs: merge in several passes.
+## 3. Most of the time goes to disk reads and writes
+
+The two phases read 200 GB and write 200 GB, so start tuning with the disk. Read and write in blocks of a few MB to keep access sequential, and compress the temporary runs if there is CPU to spare. When there are so many runs that their buffers no longer fit in RAM, merge in several passes; each extra pass reads and writes all the data once more.
 
 ## Follow-up questions
 
 - **Do you write it yourself?** Usually not: Linux `sort`, Spark or a database already do it.
-- **Why not load all runs into an `ArrayList`?** Not enough RAM, which is exactly why you sort externally.
-- **Trap:** "The bottleneck is CPU comparisons." It is usually disk I/O, so optimize the number of reads and writes.
+- **Why not load all runs into an `ArrayList`?** Together the runs are still 100 GB, which doesn't fit in 8 GB of RAM.
+- **Trap:** Cutting comparisons first barely speeds things up, because the CPU is usually waiting for the disk. Reduce the read and write passes first.

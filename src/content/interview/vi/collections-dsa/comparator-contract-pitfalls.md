@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Comparator phải **đối xứng, bắc cầu, ổn định**. Viết **`a - b`** dễ **tràn số**; vi phạm thì sort ném lỗi **"violates its general contract"**.
+`a - b` có thể tràn `int` và đổi dấu, làm sort ra sai thứ tự hoặc ném "violates its general contract". Comparator phải đối xứng, bắc cầu, nhất quán.
 
 ```mermaid
 flowchart TD
@@ -43,9 +43,9 @@ flowchart TD
 2. Vi phạm contract thì sort thỉnh thoảng ném lỗi.
 3. `TreeSet` coi `compare == 0` là trùng.
 
-## 1. `a - b` sai ở đâu?
+## 1. `a - b` tràn `int` khi hai số cách nhau quá xa
 
-Giống đồng hồ 12 giờ: quá 12 lại quay về 1. Số `int` cũng vậy, vượt giới hạn thì quay sang số âm.
+Lấy `Integer.MIN_VALUE` trừ 1, kết quả không còn vừa 32 bit nên quay thành 2.147.483.647, một số dương. Comparator vì thế báo số nhỏ nhất của `int` lớn hơn 1, và list chỉ có hai phần tử này cũng bị sắp ngược.
 
 ```java
 Comparator<Integer> bad = (a, b) -> a - b;
@@ -53,15 +53,21 @@ bad.compare(Integer.MIN_VALUE, 1);   // tràn thành số dương: sai
 Comparator<Integer> good = Integer::compare;
 ```
 
-## 2. Ba tính chất phải giữ là gì?
+`Integer.compare` so bằng `<` và `==`, không trừ, nên không tràn.
 
-- **Đối xứng**: `compare(a, b)` và `compare(b, a)` trái dấu nhau.
-- **Bắc cầu**: a > b và b > c thì a > c.
-- **Ổn định**: cùng hai phần tử luôn cho cùng kết quả (không dùng random, không so field đang đổi).
+## 2. TimSort ném lỗi khi kết quả so sánh mâu thuẫn
 
-## 3. Vì sao `TreeSet` chỉ còn 1 phần tử?
+Contract của `Comparator` đòi ba điều:
 
-`TreeSet` không gọi `equals`, nó coi `compare == 0` là trùng.
+- Đối xứng: `compare(a, b)` và `compare(b, a)` trái dấu nhau.
+- Bắc cầu: a > b và b > c thì a > c.
+- Nhất quán: cùng một cặp luôn ra cùng kết quả, nên đừng so bằng số ngẫu nhiên hay field đang bị thread khác sửa.
+
+TimSort chỉ phát hiện mâu thuẫn trong lúc merge, và chỉ với một số thứ tự dữ liệu. Những lần còn lại nó trả về list sai thứ tự mà không báo gì.
+
+## 3. `TreeSet` bỏ phần tử khi `compare` trả 0
+
+Hai nhân viên cùng phòng IT nhưng set chỉ giữ An. `TreeSet` không gọi `equals`; comparator chỉ so `dept` nên trả 0, và Bình bị coi là trùng.
 
 ```java
 var set = new TreeSet<>(Comparator.comparing(Employee::dept));
@@ -74,4 +80,4 @@ set.size();   // 1 → thêm .thenComparing(Employee::name)
 
 - **Debug lỗi contract thế nào?** Viết test kiểm ba tính chất trên dữ liệu thật, log cặp phần tử vi phạm.
 - **Phần tử trùng có làm `a - b` sai không?** Không, trùng thì vẫn ra 0 đúng; lỗi nằm ở tràn số.
-- **Bẫy:** "Lỗi contract lần nào cũng xuất hiện." Nó chỉ lộ với một số dữ liệu, nên dễ lọt qua test.
+- **Bẫy:** Test xanh với vài phần tử chưa chứng minh comparator đúng. Lỗi contract chỉ lộ với một số dữ liệu, nên dễ lọt tới production.
