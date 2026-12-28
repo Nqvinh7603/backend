@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Safest is **keeping tokens out of JavaScript**: use a **BFF**, so the browser only holds an **`HttpOnly; Secure; SameSite=Lax`** session cookie. Tokens in **`localStorage`** can be read by any XSS.
+The safest choice is to keep tokens out of JavaScript: a backend (BFF) holds them and the browser only has an `HttpOnly; Secure; SameSite=Lax` session cookie. A token in `localStorage` can be read by any XSS script.
 
 ```mermaid
 flowchart TD
@@ -41,30 +41,29 @@ flowchart TD
 2. An SPA holding tokens: access token in memory.
 3. `HttpOnly` doesn't stop XSS.
 
-## 1. How do the storage options compare?
+## 1. `localStorage`, a JavaScript variable and an `HttpOnly` cookie
 
-Like leaving your house key: `localStorage` is under the doormat, anyone in the yard takes it; an `HttpOnly` cookie is a safe only the postman (the browser) can open.
+`localStorage.getItem("access_token")` is all a malicious script needs to take the token. It also stays there after the tab is closed, which makes this the easiest option and the riskiest.
 
-| Storage | XSS can read it? | Note |
-|---|---|---|
-| `localStorage` | yes | easiest, riskiest |
-| JS memory | yes, while the page is open | gone on reload |
-| `HttpOnly` cookie | can't read it | needs CSRF protection |
-| BFF | JS never sees tokens | the backend keeps them |
+An access token in a JavaScript variable is better: it disappears on reload, and a script can only take it while the page is open. The refresh token lives longer, so put it in an `HttpOnly` cookie that JavaScript can't read. The browser sends cookies on its own, so you then need CSRF protection.
 
-## 2. What do the cookie flags do?
+If you can run a BFF, choose it, because both tokens stay on the server.
 
-- `HttpOnly`: JavaScript can't read it.
+## 2. Flags on the session cookie
+
+- `HttpOnly`: JavaScript can't read the cookie.
 - `Secure`: sent over HTTPS only.
-- `SameSite=Lax`: limits sending from other sites.
-- `__Host-` prefix: exact host only, `Path=/`, no domain attribute.
+- `SameSite=Lax`: not sent with POST requests from other sites, but still sent when a user clicks a link to yours.
+- `__Host-` prefix: requires `Secure`, `Path=/` and no `Domain`, so another subdomain can't overwrite it.
 
-## 3. Does `HttpOnly` stop XSS?
+A refresh token cookie with `Path=/auth/refresh` can't use the `__Host-` prefix.
 
-No. Malicious script can still call APIs from the page, and the browser attaches the cookie; it just can't **steal** the cookie and take it elsewhere.
+## 3. XSS can still send requests despite `HttpOnly`
+
+The malicious script runs inside your own page. It calls `fetch("/api/orders")`, the browser attaches the cookie, and the server can't tell it from a real action. `HttpOnly` only keeps the script from copying the cookie's value to another machine. Stopping XSS takes output escaping and a CSP.
 
 ## Follow-up questions
 
-- **What is a BFF?** Backend-for-frontend: a small server in front of the APIs that keeps tokens and gives the browser a cookie.
-- **Where does the refresh token go?** An `HttpOnly` cookie whose `Path` points only to `/auth/refresh`.
-- **Trap:** "An `HttpOnly` cookie means no more XSS worries." XSS still sends requests as the user; fix XSS at the root.
+- **What is a BFF?** Backend-for-frontend: a small server in front of the APIs that keeps the tokens and gives the browser a session cookie.
+- **A reload loses the access token. Then what?** The SPA calls `/auth/refresh`, the cookie goes along, and the server returns a new access token.
+- **Trap:** If you move tokens into cookies and forget CSRF protection, another site can make the browser send requests with the user's cookie attached.

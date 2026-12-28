@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**RBAC** grants permissions to roles and roles to users. Code should **check permissions** (`orders:refund`), **not roles** (`ADMIN`), so changing access is just changing data.
+RBAC grants permissions to roles and roles to users. Code should check the permission (`orders:refund`) rather than the role name (`ADMIN`), so that changing who may do what is only a data change.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Context-based conditions need ABAC.
 3. Permissions in a JWT revoke slowly.
 
-## 1. The data model and the check?
+## 1. Adding a `SUPPORT` role without touching code
 
-Like a staff badge: it says "may issue refunds" (permission), not "is a manager" (role). A new position just needs a badge with the right rights.
+The support team needs to issue refunds. If the code says `hasRole('ADMIN')`, you have to find every such line, edit it and redeploy. If the code checks a permission, you add one row to `role_permissions` linking `SUPPORT` to `orders:refund`.
 
 ```java
 // users → roles → permissions, collected into GrantedAuthority at login
@@ -51,21 +51,20 @@ Like a staff badge: it says "may issue refunds" (permission), not "is a manager"
 public void refund(long orderId) { ... }
 ```
 
-Adding a `SUPPORT` role that may refund: just add a row to `role_permissions`, no code change.
+## 2. RBAC can't tell which branch an order belongs to
 
-## 2. What if RBAC isn't enough?
+The managers of branch A and branch B have the same role and the same `orders:refund` permission. A rule such as "only approve orders from your own branch" depends on the `branch_id` of both the user and the order, which RBAC has no way to express.
 
-"Only approve orders from your own branch" depends on user and record attributes: use **ABAC** (attribute-based) or check ownership right in the query.
+That part needs ABAC, where the decision is based on attributes. The simplest version puts the `branch_id` condition in the query that loads the order, so an order from another branch is simply not found.
 
-## 3. Permissions in the JWT or looked up per request?
+## 3. Permissions in the JWT or looked up per request
 
-| Approach | Pro | Con |
-|---|---|---|
-| In the JWT | no DB call | revocation waits for expiry |
-| Per request | changes apply at once | needs a 1–5 minute cache |
+With permissions in the JWT the API makes no DB call, but someone who just lost a permission can keep using the old token until it expires. A lookup per request revokes sooner. The price is a 1–5 minute cache to spare the DB, and old permissions stay valid for as long as that cache entry.
+
+For sensitive actions such as refunds, look them up. The JWT suits permissions that rarely change, combined with short-lived tokens.
 
 ## Follow-up questions
 
-- **`hasRole` vs `hasAuthority`?** `hasRole('ADMIN')` adds a prefix and checks `ROLE_ADMIN`.
-- **Check in the controller or the service?** The service, so every call path is checked.
-- **Trap:** "Checking roles in code is flexible enough." Every policy change means editing code and redeploying.
+- **`hasRole` vs `hasAuthority`?** `hasRole('ADMIN')` adds a prefix and checks `ROLE_ADMIN`; `hasAuthority` compares the exact string you wrote.
+- **Check in the controller or the service?** In the service, so every call path is checked.
+- **Trap:** If you check `orders:refund` but forget the branch, the manager of branch A can still refund orders from branch B.

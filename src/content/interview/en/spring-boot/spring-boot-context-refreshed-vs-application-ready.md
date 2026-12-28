@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Spring Boot startup: **refresh the context** (scan + auto-config + create beans + start the embedded server), then **run the runners**. `ContextRefreshedEvent` means the container is done; `ApplicationReadyEvent` means the app can **take traffic**.
+Scanning, auto-configuration, bean creation and opening the port all happen while the context refreshes. Spring then publishes `ContextRefreshedEvent`, runs the runners, and finally publishes `ApplicationReadyEvent`, when the app can take traffic.
 
 ```mermaid
 flowchart TD
@@ -39,35 +39,30 @@ flowchart TD
 
 **3 points to say:**
 
-1. `@ComponentScan` and auto-configuration run during **refresh**, not when `main` returns.
-2. At `ContextRefreshed` the port is open, but the runners have not run.
-3. Post-startup init: `ApplicationRunner` / `ApplicationReadyEvent`, not heavy network calls in `@PostConstruct`.
+1. Component scan and auto-configuration run during refresh.
+2. At `ContextRefreshedEvent` the port is open, but no runner has run.
+3. Post-startup work goes in a runner or `ApplicationReadyEvent`.
 
-## 1. In what order are beans “found”?
+## 1. Component scan runs before auto-configuration
 
-Like opening a shop: stock your own shelves (`@Component` in the scan package) first; automatic suppliers (`AutoConfiguration`) only fill gaps.
+`main()` calls `SpringApplication.run`, which refreshes the context. Spring first reads classes marked `@Service`, `@Repository` and so on, from the `@SpringBootApplication` package down ([component scan](https://steelreed.com/en/interview/spring-boot/spring-component-scan-base-package/)).
 
-- **Component scan**: picks up `@Service`, `@Repository`, etc. under the `@SpringBootApplication` package; see [component scan](https://steelreed.com/en/interview/spring-boot/spring-component-scan-base-package/).
-- **Auto-configuration**: runs after application beans, creates defaults only with `@ConditionalOnMissingBean`; see [auto-configuration](https://steelreed.com/en/interview/spring-boot/spring-boot-auto-configuration-how-it-works/).
-- **`@SpringBootApplication`** only enables both mechanisms; it does not register each bean by hand.
+Only then does it look at [auto-configuration](https://steelreed.com/en/interview/spring-boot/spring-boot-auto-configuration-how-it-works/). Thanks to that order, `@ConditionalOnMissingBean` knows whether you declared your own `DataSource` before it creates the default. With all definitions in place, Spring creates the singleton beans and opens the port.
 
-## 2. How do the two events differ?
+## 2. Runners run between `ContextRefreshedEvent` and `ApplicationReadyEvent`
 
-| Event | At this point |
-|---|---|
-| `ContextRefreshedEvent` | All singleton beans are initialized and the web server has **started**; may fire again on child context refresh |
-| `ApplicationReadyEvent` | `SpringApplication.run` is almost done; the runners have **finished** |
+Say an `ApplicationRunner` takes 20 seconds to load a cache. `ContextRefreshedEvent` comes before those 20 seconds: the beans exist and Tomcat is listening, but the cache is empty. `ApplicationReadyEvent` comes after the runner finishes, and only then does readiness switch to accepting traffic.
 
-`CommandLineRunner` / `ApplicationRunner` run **between** the two: after refresh, **before** ready.
+`ContextRefreshedEvent` can also arrive more than once if the app has child contexts, so code placed there may run repeatedly.
 
-## 3. Common in interviews / production?
+## 3. Choosing where startup code goes
 
-- Warm caches, register with discovery: use `ApplicationRunner` or listen for `ApplicationReadyEvent`.
-- Avoid calling APIs in `@PostConstruct` on early beans: Tomcat may not be listening yet.
-- Integration tests: `@SpringBootTest(webEnvironment = RANDOM_PORT)` is only safe to hit after the context is **ready**.
+Work that must finish before traffic arrives, such as loading a cache, belongs in an `ApplicationRunner`. Work that should wait until the app is ready, such as notifying another system, belongs in an `ApplicationReadyEvent` listener.
 
-## Follow-ups
+Keep `@PostConstruct` for checks and setup inside the bean. A network call there holds up the whole refresh, and a call back into the app itself fails because the port isn't open yet.
 
-- **Which event signals a scan failure?** `ApplicationFailedEvent` with `ConditionEvaluationReport` when using `--debug`.
-- **What about lazy init (`spring.main.lazy-initialization=true`)?** Beans are created on **first use**, not at refresh; faster startup, slower first request.
-- **Trap:** “`ContextRefreshed` means the app is ready.” The port is open, but runners have not finished and readiness does not accept traffic yet.
+## Follow-up questions
+
+- **Which event signals a failed startup?** `ApplicationFailedEvent`; run with `--debug` to see the auto-configuration condition report.
+- **What does `spring.main.lazy-initialization=true` change?** Beans are created on first use; startup is faster but the first request is slower.
+- **Trap:** If you send traffic as soon as the port opens, requests can arrive before the runners have loaded their data. Rely on readiness instead.

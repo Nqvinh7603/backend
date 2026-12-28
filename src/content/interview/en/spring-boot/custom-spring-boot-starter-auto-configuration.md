@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Split an **autoconfigure module** (code) from a **starter module** (just a pom), registered in **`AutoConfiguration.imports`**. Wrap every bean in **`@ConditionalOnMissingBean`** so services can still override it.
+Split it into two modules: autoconfigure holds the configuration code, and the starter is only a pom. Register the configuration class in `AutoConfiguration.imports`, and put `@ConditionalOnMissingBean` on the beans so a service can still supply its own.
 
 ```mermaid
 flowchart TD
@@ -36,24 +36,21 @@ flowchart TD
   C -->|"service declares its own"| O["Service's bean wins"]
 ```
 
-
 **3 points to say:**
 
 1. Two modules: autoconfigure and starter.
 2. Register via the imports file, not scanning.
 3. Every bean gets `@ConditionalOnMissingBean`.
 
-## 1. How are the modules laid out?
+## 1. The starter module, the autoconfigure module and the imports file
 
-Like a borrowed tool kit: the box (starter) only lists what is inside, while the assembly guide (autoconfigure) says how to put it together.
+A service adds a single dependency, `acme-audit-spring-boot-starter`. That module has no classes. Its pom pulls in the audit library and `acme-audit-spring-boot-autoconfigure`, which holds the configuration code, properties and conditions.
 
-- **`acme-audit-spring-boot-autoconfigure`**: config code, properties, conditions.
-- **`acme-audit-spring-boot-starter`**: an empty pom that only declares dependencies.
-- **Registration**: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
+Component scanning can't see those classes, because the library's package is outside the service's package. Boot finds them through this file in the autoconfigure jar, with one fully qualified class name per line:
 
-Don't rely on component scanning: the library's package is not under the app's package.
+`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
 
-## 2. What does an auto-configuration look like?
+## 2. `@ConditionalOnMissingBean` lets a service replace the default bean
 
 ```java
 @AutoConfiguration
@@ -65,9 +62,11 @@ public class AuditAutoConfiguration {
 }
 ```
 
-## 3. How do you test it?
+Auto-configuration is evaluated after the service's own beans. If the service declares an `AuditClient`, the method above is skipped; otherwise it gets the default. With `acme.audit.enabled=false` the whole configuration class is left out.
 
-Use **`ApplicationContextRunner`**: check each condition branch without starting a real app.
+## 3. Testing each condition with `ApplicationContextRunner`
+
+This test turns the starter off with a property and checks that no `AuditClient` bean is created. It only builds a small context and doesn't start the whole application.
 
 ```java
 new ApplicationContextRunner()
@@ -76,8 +75,10 @@ new ApplicationContextRunner()
     .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditClient.class));
 ```
 
+Add another test for a service that declares its own `AuditClient`.
+
 ## Follow-up questions
 
-- **Naming?** Third parties use `xyz-spring-boot-starter`; `spring-boot-starter-*` is reserved for Spring.
-- **Optional libraries?** Mark them `optional` and add `@ConditionalOnClass`.
-- **Trap:** "A `@Configuration` in the jar gets picked up automatically." Without the imports file, Boot never loads it.
+- **How should a starter be named?** Use `xyz-spring-boot-starter`; the `spring-boot-starter-*` form is reserved for Spring.
+- **What about optional libraries?** Mark them `optional` in the pom and add `@ConditionalOnClass`, so the bean only exists when the library does.
+- **Trap:** If you forget the imports file, Boot skips the configuration class without a word. The service only fails where something needs an `AuditClient` injected.

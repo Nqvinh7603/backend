@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Server và app authenticator giữ chung một **secret**. Cả hai tính mã từ secret và thời gian hiện tại (RFC 6238, mỗi bước 30 giây), nên ra cùng mã mà không cần mạng.
+Server và app authenticator giữ chung một secret. Mỗi bên tự tính mã từ secret và thời gian hiện tại (RFC 6238, mỗi bước 30 giây), nên ra cùng mã mà không cần mạng.
 
 | Bước | Việc |
 |---|---|
@@ -39,29 +39,31 @@ Server và app authenticator giữ chung một **secret**. Cả hai tính mã t�
 2. Không cần SMS hay mạng.
 3. App tự kiểm mã TOTP, thường bằng thư viện.
 
-## 1. Mã được tính thế nào?
+## 1. Mã TOTP tính từ secret và bước 30 giây
+
+Từ 09:00:00 tới 09:00:29, số bước `T` không đổi nên điện thoại và server ra cùng một mã. Sang 09:00:30, `T` tăng 1 và mã đổi.
 
 ```text
 T    = floor(unixTime / 30)
 code = truncate(HMAC-SHA1(secret, T))   // thường lấy 6 chữ số
 ```
 
-Đồng hồ có thể lệch, nên server thường chấp nhận thêm một bước liền kề.
+Đồng hồ có thể lệch vài giây, nên server thường chấp nhận thêm một bước liền kề.
 
-## 2. Gắn vào app Spring thế nào?
+## 2. Thêm bước kiểm TOTP vào luồng đăng nhập Spring
 
-Tài liệu Spring Security (bản 7.2) không mô tả cơ chế TOTP dựng sẵn. "One-time token" của nó là mã server sinh rồi gửi cho user (thường là link qua email), khác TOTP. App tự kiểm mã, thường bằng một thư viện TOTP:
+Tài liệu Spring Security (bản 7.2) không mô tả cơ chế TOTP dựng sẵn. "One-time token" trong đó là mã server sinh rồi gửi cho user, thường qua email, nên khác TOTP. Dùng thư viện TOTP rồi tự nối vào luồng đăng nhập:
 
-1. Đúng password: chưa cấp phiên đầy đủ.
-2. Hỏi mã, tính lại từ secret của user, so.
-3. Đúng mới cấp session hoặc JWT.
+1. Password đúng: chưa cấp phiên đầy đủ, user chỉ được gọi endpoint nhập mã.
+2. Tính lại mã từ secret của user rồi so.
+3. Mã đúng mới cấp session hoặc JWT.
 
-## 3. Lưu secret thế nào?
+## 3. Secret TOTP phải mã hoá, không hash
 
-Mã hoá rồi lưu. Không hash được như password, vì server cần secret gốc để tính mã.
+Lần đăng nhập nào server cũng cần secret gốc để tính mã, nên không hash một chiều như password được. Khoá giải mã để ngoài DB, chẳng hạn trong KMS, phòng khi lộ bản sao lưu DB.
 
 ## Câu hỏi nối tiếp
 
-- **Mất điện thoại thì sao?** Cấp recovery code dùng một lần ngay lúc bật 2FA.
-- **Chặn dò mã thế nào?** Rate limit số lần nhập, và không nhận lại một mã đã dùng.
-- **Bẫy:** "Hash secret TOTP như hash password." Hash rồi thì server không tính lại được mã.
+- **Mất điện thoại thì sao?** Dùng recovery code đã cấp lúc bật 2FA, mỗi mã một lần.
+- **Chặn dò mã thế nào?** Giới hạn số lần nhập, và không nhận lại một mã đã dùng.
+- **Bẫy:** Cấp JWT đầy đủ ngay sau bước password rồi mới hỏi mã thì 2FA vô dụng, vì client gọi thẳng API được.
