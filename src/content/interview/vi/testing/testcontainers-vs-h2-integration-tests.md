@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**H2** nhanh nhưng là **database khác**. **Testcontainers** chạy đúng PostgreSQL/MySQL **bản production** trong Docker, nên mặc định chọn nó. `@Transactional` trên integration test tiện dọn dữ liệu nhưng **che giấu bug**.
+Mặc định chọn Testcontainers: nó chạy đúng PostgreSQL hay MySQL bản production trong Docker. H2 nhanh nhưng là database khác. Rollback bằng `@Transactional` che mất bug xảy ra lúc commit.
 
 ```mermaid
 flowchart TD
@@ -34,22 +34,19 @@ flowchart TD
   T -->|"dọn dữ liệu"| C["TRUNCATE, ID ngẫu nhiên, @Sql"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. H2 thiếu toán tử `jsonb`, khác lock.
 2. Chọn Testcontainers, dùng chung một container.
 3. Dọn dữ liệu bằng TRUNCATE, không bằng rollback.
 
-## 1. Vì sao không tin H2?
+## 1. SQL của PostgreSQL có câu không chạy trên H2
 
-Giống tập lái trên xe số tự động rồi đi thi xe số sàn: kỹ năng gần giống nhưng chỗ khác nhau mới làm rớt.
+Câu `INSERT ... ON CONFLICT DO UPDATE` chạy tốt trên PostgreSQL nhưng H2 báo lỗi cú pháp, kể cả khi bật chế độ tương thích. Toán tử của `jsonb` cũng không có. Migration viết cho PostgreSQL vì thế thường hỏng ngay lúc khởi động test.
 
-- Khác kiểu dữ liệu, cú pháp (không có `ON CONFLICT DO UPDATE`), cách khoá dòng.
-- Migration viết cho PostgreSQL thường không chạy trên H2.
+Khó thấy hơn là những câu chạy được ở cả hai bên nhưng khoá dòng khác nhau: test xanh trên H2, lên production mới sai. H2 chỉ hợp khi ứng dụng dùng SQL rất cơ bản và máy chạy test không có Docker.
 
-## 2. Cấu hình Testcontainers thế nào?
+## 2. Khai báo PostgreSQL container với `@ServiceConnection`
 
 ```java
 @SpringBootTest
@@ -60,20 +57,20 @@ class OrderFlowIT {
 }
 ```
 
-Ghim đúng phiên bản production; `static` để cả class dùng chung. Testcontainers 2 dùng `org.testcontainers.postgresql.PostgreSQLContainer`, không còn `<?>`; class cũ ở `org.testcontainers.containers` đã deprecated.
+Ghi đúng phiên bản production đang chạy. Có `static` thì mọi test trong class dùng chung một container. Từ Testcontainers 2, import `org.testcontainers.postgresql.PostgreSQLContainer`, không còn `<?>`; class cũ trong `org.testcontainers.containers` đã deprecated.
 
-## 3. Vì sao `@Transactional` trên test nguy hiểm?
+## 3. `@Transactional` trên test bỏ qua bước commit
 
-Test rollback nên **không bao giờ commit**:
+Mỗi test xong là rollback, nên một số đường chạy khác hẳn production:
 
-- Listener chạy sau commit không bao giờ chạy.
-- Lazy loading "chạy được" vì session còn mở, production thì lỗi.
-- Request HTTP thật (`RANDOM_PORT`) chạy ở thread khác, rollback không áp dụng.
+- Listener chạy sau commit không được gọi.
+- Lazy loading vẫn chạy vì session còn mở, trong khi production ném lỗi.
+- Request HTTP thật (`RANDOM_PORT`) chạy ở thread khác và tự commit, nên rollback không dọn được.
 
-Thay bằng `TRUNCATE` trong `@BeforeEach` hoặc dữ liệu có ID ngẫu nhiên.
+Nên `TRUNCATE` trong `@BeforeEach`, hoặc cho mỗi test dữ liệu có ID ngẫu nhiên.
 
 ## Câu hỏi nối tiếp
 
-- **Ngoài DB còn dùng cho gì?** Kafka, Redis: test với đúng thứ chạy production. AWS thì LocalStack; từ 3/2026 image mới cần auth token.
-- **CI chậm vì khởi động container?** Dùng chung container, image `-alpine`, chạy song song.
-- **Bẫy:** "Pass trên H2 là đúng trên PostgreSQL." Khác biệt về chuỗi, timezone, lock thường chỉ lộ ở production.
+- **Ngoài DB còn dùng cho gì?** Kafka, Redis. AWS thì có LocalStack; từ 3/2026 image mới cần auth token.
+- **CI chậm vì khởi động container?** Dùng chung container giữa các class, chọn image `-alpine`, chạy song song.
+- **Bẫy:** Pass trên H2 chưa đủ để kết luận query đúng trên PostgreSQL. So sánh chuỗi, timezone và lock là ba chỗ hay lệch.

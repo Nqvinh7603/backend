@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **stub** returns canned data and you check the **result**. A **mock** lets you check **whether it was called**. A **spy** wraps a real object and overrides only a few methods.
+A stub returns canned data so the code can continue, and you check the result. A mock lets you check whether a method was called. A spy wraps a real object and overrides only a few methods.
 
 ```mermaid
 flowchart TD
@@ -33,17 +33,15 @@ flowchart TD
   T --> P["Spy: wraps real object<br/>overrides some methods"]
 ```
 
-
-
 **3 points to say:**
 
 1. Stubs use `when...thenReturn`; mocks are checked with `verify`.
 2. A spy calls real code; stub a spy with `doReturn`.
 3. Unused stubs raise `UnnecessaryStubbingException`.
 
-## 1. A stub and a mock in one test?
+## 1. A `checkout` test that uses a stub and a mock
 
-Like a rehearsal: the stand-in (stub) reads prepared lines, the director (mock) writes down who said what.
+A test for `checkout` shouldn't call the real payment gateway, so `gateway.charge` is set up to return `OK`. That lets the code reach the step that saves the order, and the last line checks that `repo.save` was called.
 
 ```java
 when(gateway.charge(any())).thenReturn(new ChargeResult("OK")); // stub
@@ -51,26 +49,26 @@ service.checkout(cart);
 verify(repo).save(any(Order.class));                            // mock
 ```
 
-## 2. What is the spy trap?
+Both `gateway` and `repo` are created with `mock()` or `@Mock`. Which name fits depends on whether the test uses the object to supply data or to check a call.
+
+## 2. Stubbing a spy needs `doReturn`
+
+A spy runs real code until you stub it. Java evaluates `list.get(0)` before it calls `when(...)`, so on an empty list the exception is thrown before the stub is registered.
 
 ```java
 List<String> list = spy(new ArrayList<>());
-when(list.get(0)).thenReturn("x");  // calls the REAL get(0) → IndexOutOfBoundsException
-doReturn("x").when(list).get(0);    // correct: the real method is not called
+when(list.get(0)).thenReturn("x");  // calls the real get(0): IndexOutOfBoundsException
+doReturn("x").when(list).get(0);    // the real method is not called
 ```
 
-Needing a spy often means the class is too big; split out the dependency.
+If you have to spy on the class under test, it is usually doing too much. Move the part you want to fake into a separate dependency.
 
-## 3. What does `UnnecessaryStubbingException` tell you?
+## 3. `UnnecessaryStubbingException` reports an unused stub
 
-Mockito (strict mode, the default with `MockitoExtension`) reports a stub **nobody used**.
-
-- It may just be extra setup: delete it.
-- Worse: a stub with **wrong arguments**, so the code took another branch and the test still passed.
-- Use `lenient()` only when you really need it.
+`MockitoExtension` is strict by default and fails the test when nothing calls a stub. If it is leftover setup, delete it. Also check whether the code took a different branch from the one you meant to test. Keep `lenient()` for stubs in shared setup that some tests really don't need.
 
 ## Follow-up questions
 
-- **When should you `verify`?** For important side effects: sending email, charging a payment, publishing an event.
-- **What should you not mock?** Value objects, `List`, external libraries you can use for real.
-- **Trap:** "More `verify` calls make a stronger test." The test sticks to the implementation and breaks on refactoring even when behavior is unchanged.
+- **When should you `verify`?** When the side effect is the thing being tested: sending email, charging a payment, publishing an event.
+- **What should you not mock?** Value objects, `List`, and libraries that can run for real inside the test.
+- **Trap:** Adding `verify` for every call ties the test to the implementation. After a refactor the behavior is the same, yet the test fails.

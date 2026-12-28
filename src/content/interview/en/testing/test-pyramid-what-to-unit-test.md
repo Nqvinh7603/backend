@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Test pyramid**: many **unit tests** (fast, cheap), fewer **integration tests** (real DB, HTTP), very few **end-to-end** tests (slow). Unit-test **logic with branches**.
+The test pyramid splits your tests by speed and cost. Unit-test logic with branches, and mock only dependencies that are slow or unstable.
 
 ```mermaid
 flowchart TD
@@ -33,40 +33,32 @@ flowchart TD
   X["Payment SDK, RestTemplate"] -->|"don't mock directly"| W["Wrap behind interface<br/>WireMock, contract test"]
 ```
 
-
-
 **3 points to say:**
 
 1. Many unit, fewer integration, very few E2E.
 2. Business logic: unit tests; queries and mapping: integration tests.
 3. Don't mock what you don't own: wrap it behind an interface.
 
-## 1. What gets a unit test, what gets an integration test?
+## 1. Choosing a unit or integration test by the kind of bug
 
-Like checking a car: each part on the bench (unit), then assembled and driven in the yard (integration).
+A promotion function can get a comparison wrong or apply codes in the wrong order. Calling it with a few inputs exposes those bugs, so a unit test is enough. The same goes for order state rules and complex validation.
 
-| Unit test | Integration test |
-|---|---|
-| Pricing, promotions | SQL queries, entity mapping |
-| Order state rules | JSON, security config |
-| Complex validation | Transactions, migrations |
+A wrong column name in SQL is different, because only a real database will complain. Queries, mapping, migrations and transactions therefore need integration tests. So do JSON and security, where the mistakes sit in framework configuration.
 
-A useless test: stub returns X, then assert the result is X.
+One kind of unit test should be deleted: a stub returns X, then the test asserts the result is X. It runs none of your logic.
 
-## 2. Do you mock the payment SDK or `RestTemplate`?
+## 2. Wrapping the payment SDK behind your own interface
 
-**Not directly**: the API is complex, and a wrong mock still passes.
+Mocking SDK classes or `RestTemplate` directly means guessing what they return. If the guess is wrong, the test still passes. Create a `PaymentGateway` interface with only the methods you need and test the service with a mock of that.
 
-- Wrap the SDK behind your own interface (`PaymentGateway`); test the service by mocking that interface.
-- Test the wrapper (adapter) with **WireMock**: real requests, errors, timeouts.
-- Internal services: add **contract tests** (Pact, Spring Cloud Contract).
+The class that calls the real SDK (the adapter) is tested against WireMock, a fake HTTP server that can also return errors and timeouts. If the other side is an internal service, add contract tests (Pact, Spring Cloud Contract) so both teams find out when the API drifts.
 
-## 3. Where does TDD fit?
+## 3. TDD suits business logic and bug fixes
 
-Write a failing test, make it pass, then clean up. It fits best for **business logic** and **bug fixes** (write the test that reproduces the bug first).
+TDD means writing a failing test, writing code to make it pass, then cleaning up. It works well for a pricing formula. For a bug, write the test that reproduces it first.
 
 ## Follow-up questions
 
-- **What is the right ratio?** No fixed number; you want fast feedback you can trust when deploying.
-- **Mock cheap dependencies?** No; replace only what is slow or unstable.
-- **Trap:** "A unit test is one class with every dependency mocked." A "unit" is one behavior, not one class.
+- **What is the right ratio?** There is no fixed number; the suite should run fast and be trustworthy enough to deploy on.
+- **Should cheap dependencies be mocked?** No, use the real object.
+- **Trap:** Many people take "unit" to mean one class and mock everything around it. A unit is one behavior, and that behavior can span several classes.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Hold a seat with **one conditional UPDATE**, then **check the affected row count**: 0 rows means someone else holds it. Add a **unique constraint** and an **idempotency key**.
+Hold the seat with one conditional `UPDATE`, then look at the affected row count: 0 rows means someone already holds it. Add a unique constraint on tickets and an idempotency key for repeated requests.
 
 ```mermaid
 flowchart TD
@@ -34,35 +34,37 @@ flowchart TD
   H --> C["UNIQUE on issued tickets<br/>last line of defense"]
 ```
 
-
 **3 points to say:**
 
 1. One conditional UPDATE, 0 rows means you lost.
 2. A unique constraint is the last line of defence.
 3. Holds expire; a repeated request doesn't hold more.
 
-## 1. What does the hold look like?
+## 1. Holding a seat with a conditional `UPDATE`
 
-Like a ticket desk with one sticker per seat: whoever sticks it first owns the seat, the next person sees the sticker.
+Customers A and B both click to hold seat 5A, and their requests land on two different servers. Both run this statement:
 
 ```sql
 UPDATE seat SET status = 'HELD', hold_id = ?, expires_at = ?
 WHERE id = ? AND status = 'AVAILABLE';   -- 0 rows = already held
 ```
 
-## 2. Why no double sale without locking first?
+Checking that the seat is free and holding it happen in one statement, so no other request can slip in between. The application reads the row count: 1 means continue, 0 means ask the customer to pick another seat.
 
-UPDATE **locks the row**. The second buyer **waits**, then the database **re-checks the `WHERE`** on the latest data: the seat is `HELD`, so 0 rows change. It's correct even at READ COMMITTED.
+## 2. The row lock gives the later request 0 rows
 
-## 3. What are the layers of protection?
+A's request arrives first, so its `UPDATE` locks the row for 5A. B's request has to wait. When A commits, the database re-checks B's `WHERE` against the latest version, sees `HELD` and updates nothing. READ COMMITTED is enough; SERIALIZABLE isn't needed.
 
-- **Conditional UPDATE** (several seats: lock in id order).
-- **Constraint**: `UNIQUE(flight_id, seat_no)` on issued tickets.
-- **Idempotency key**: a retry doesn't hold another seat.
-- **Expiry**: the "free seats" query treats `expires_at < now()` as free, so a late cleanup job never causes errors.
+When holding several seats at once, lock them in id order to avoid deadlocks.
+
+## 3. Unique constraint, idempotency key and hold expiry
+
+`UNIQUE(flight_id, seat_no)` on issued tickets blocks a double sale even when the code has a bug. With an idempotency key, a request resent after a network failure gets the earlier result and doesn't hold another seat.
+
+A `HELD` seat past its `expires_at` must count as free in both the seat search and the condition of the `UPDATE` above. Then a late cleanup job doesn't leave seats stuck. When issuing the ticket, check `hold_id` again so an earlier holder whose hold expired can't take the seat.
 
 ## Follow-up questions
 
-- **Assigning seats automatically?** `FOR UPDATE SKIP LOCKED` so each request takes a different seat.
-- **Hundreds fighting for one flight?** Keep the transaction tiny, do slow work outside; if overloaded, use a virtual queue.
-- **Trap:** "Checking free seats in code, then saving, is enough." That's check-then-act; it double-sells.
+- **What if the system assigns seats automatically?** `FOR UPDATE SKIP LOCKED`, so each request takes a different seat.
+- **Hundreds of people fighting for one flight?** Keep the transaction very short and move slow work outside it; if overloaded, use a virtual queue.
+- **Trap:** Running a `SELECT`, seeing a free seat and then calling `save` in Java is check-then-act. Two requests both read it as free and the seat is sold twice.

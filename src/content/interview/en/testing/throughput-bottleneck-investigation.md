@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Low CPU with flat throughput means requests are **waiting**, not computing. Rule out the **load generator** first, then use **Little's law** to find the **queue that is growing**.
+Rule out the load generator first. Then use Little's law to work out how many requests run at once and find where they are waiting.
 
 ```mermaid
 flowchart TD
@@ -34,36 +34,35 @@ flowchart TD
   P --> Q["Where is a queue growing?"]
 ```
 
-
-
 **3 points to say:**
 
 1. Low CPU, flat throughput: requests are waiting.
 2. Concurrency = throughput × latency, compared with each pool.
 3. Look for queues: DB pool, HTTP pool, locks, downstream services.
 
-## 1. What does Little's law say?
+## 1. Little's law: 800 req/s × 50 ms = 40 concurrent requests
 
-Like a checkout counter: people in line = arrivals per minute × time per person.
+Say each request takes 50 ms and holds a DB connection the whole time. At 800 req/s there are on average 800 × 0.05 = 40 requests in progress. If the DB pool also has exactly 40 connections, it is fully used.
 
-- 800 req/s × 0.05 s = **40 requests at once**.
-- The DB pool has exactly 40 connections: new requests **queue up**, and the CPU stays idle.
+Add more load and new requests have to wait for a connection. Latency rises, throughput stays at 800, and the CPU is idle because waiting threads don't use it.
 
-## 2. Where do you look for the queue?
+## 2. Checking each place a queue can form
 
-- **Load generator**: a k6/Gatling machine out of CPU or bandwidth gives wrong numbers.
-- **Pools**: `hikaricp.connections.pending` > 0 means waiting for DB connections.
-- **Locks**: a few thread dumps seconds apart; many threads `BLOCKED` in one place is a clue.
-- **Kubernetes**: CPU throttled by the limit even at 40% average.
+Check the load generator first, because if it is the problem every later measurement is meaningless:
 
-## 3. How do you fix it?
+1. Load generator: if k6 or Gatling runs out of CPU or bandwidth, 800 is its own limit.
+2. Connection pool: `hikaricp.connections.pending` staying above 0 means there aren't enough connections.
+3. Locks in code: take a few thread dumps seconds apart and look for many threads `BLOCKED` on the same line.
+4. Kubernetes: a container can be throttled in short periods even when its average CPU is only 40%.
 
-- Grow the pool **only if downstream has room** (the DB can take more).
-- Better: **hold resources for less time**, such as faster queries and no HTTP calls inside transactions.
-- **Change one thing at a time**, then measure.
+## 3. Shortening connection hold time before growing the pool
+
+If each request held its connection for only 25 ms, the same 40 connections could carry up to 40 / 0.025 = 1,600 req/s. Getting there means tuning queries and moving HTTP calls outside the transaction.
+
+Growing the pool also works, but only if the DB has room; otherwise the queue moves from the application to the DB. Change one thing at a time, then measure again.
 
 ## Follow-up questions
 
-- **Do virtual threads fix it?** They remove the thread limit, but the bottleneck moves to the DB pool.
+- **Do virtual threads fix it?** They remove the limit on threads, but requests still wait at the DB pool.
 - **How do you spot CPU throttling?** The metric `container_cpu_cfs_throttled_periods_total` rises.
-- **Trap:** "Spare CPU means more instances will be faster." If the bottleneck is the DB or a shared lock, the queue only grows.
+- **Trap:** Seeing spare CPU and adding instances. When the bottleneck is the DB or a shared lock, new instances only send more requests into the same queue.

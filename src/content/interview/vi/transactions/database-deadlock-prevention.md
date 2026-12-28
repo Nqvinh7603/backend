@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Deadlock** là các transaction **chờ khoá của nhau thành vòng tròn**. Database tự **huỷ một bên**. Phòng bằng cách **khoá theo cùng một thứ tự**.
+Deadlock là khi các transaction chờ khoá của nhau thành vòng. Cách phòng chính là luôn lấy khoá theo cùng một thứ tự.
 
 ```mermaid
 flowchart TD
@@ -35,41 +35,39 @@ flowchart TD
   B -.->|"phòng"| O["Khoá theo thứ tự id<br/>ORDER BY id FOR UPDATE"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Database tự huỷ một bên, ứng dụng phải retry.
 2. Khoá theo thứ tự cố định, ví dụ id nhỏ trước.
 3. Transaction ngắn, index đúng để khoá ít.
 
-## 1. Deadlock xảy ra thế nào?
+## 1. Hai lệnh chuyển tiền ngược chiều khoá chéo nhau
 
-Giống hai xe ở ngã tư hẹp, mỗi xe chờ xe kia lùi: không ai đi được.
+An chuyển tiền cho Bình đúng lúc Bình chuyển cho An, và code luôn khoá tài khoản nguồn trước. Transaction thứ nhất khoá tài khoản An rồi chờ Bình. Transaction thứ hai đã khoá Bình và đang chờ An.
 
-Chuyển tiền A→B và B→A cùng lúc: bên thứ nhất khoá A rồi chờ B, bên thứ hai khoá B rồi chờ A. Quy tắc "khoá nguồn trước" không cứu được.
+Database phát hiện vòng chờ này, rollback một transaction và trả lỗi deadlock cho nó. Transaction còn lại chạy tiếp bình thường.
 
-## 2. Phòng thế nào?
+## 2. Khoá tài khoản theo thứ tự id
 
-**Luôn khoá theo thứ tự id** (nhỏ trước), bất kể chiều chuyển:
+Quy tắc "khoá nguồn trước" cho ra thứ tự khác nhau tuỳ chiều chuyển. Sắp theo id thì cả hai transaction đều xin tài khoản có id nhỏ trước, bên đến sau chờ ngay từ khoá đầu tiên nên không tạo thành vòng.
 
 ```sql
 SELECT id FROM account WHERE id IN (?, ?)
 ORDER BY id FOR UPDATE;   -- ai cũng khoá cùng thứ tự
 ```
 
-## 3. Còn cách nào khác?
+## 3. Giữ ít khoá, trong thời gian ngắn
 
-- **Transaction ngắn**, không gọi API ngoài khi đang giữ khoá.
-- **Index đúng** để UPDATE không quét và khoá thừa.
-- **Đặt giới hạn chờ**: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
-- **Xem chi tiết**: `SHOW ENGINE INNODB STATUS` (MySQL), log của PostgreSQL.
+Khó bắt mọi câu lệnh trong hệ thống theo đúng một thứ tự, nên vẫn cần giảm khả năng va chạm:
+
+- Không gọi API ngoài khi transaction đang giữ khoá.
+- Có index cho điều kiện `WHERE`, nếu không InnoDB khoá cả những dòng nó chỉ quét qua.
+- Đặt giới hạn chờ: `lock_timeout` (PostgreSQL), `innodb_lock_wait_timeout` (MySQL).
+
+Khi deadlock vẫn xảy ra, xem hai câu SQL liên quan bằng `SHOW ENGINE INNODB STATUS` trên MySQL hoặc trong log của PostgreSQL. Từ đó tìm ra chỗ code lấy khoá sai thứ tự.
 
 ## Câu hỏi nối tiếp
 
 - **Mã lỗi deadlock là gì?** MySQL 1213, PostgreSQL `40P01`.
-- **Retry đặt ở đâu?** Ngoài transaction, giới hạn số lần, có độ trễ ngẫu nhiên.
-- **Bẫy:** "Deadlock là bug của database." Nó do thứ tự lấy khoá trong code ứng dụng.
+- **Retry mấy lần?** Vài lần, mỗi lần chờ thêm một khoảng ngẫu nhiên để hai bên không đụng lại nhau.
+- **Bẫy:** Retry đặt bên trong transaction cũ thì không có tác dụng, vì database đã huỷ transaction đó. Phải mở transaction mới và chạy lại từ đầu.

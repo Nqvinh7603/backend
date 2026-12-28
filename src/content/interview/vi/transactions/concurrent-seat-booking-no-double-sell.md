@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Giữ chỗ bằng **một câu UPDATE có điều kiện** rồi **xem số dòng bị ảnh hưởng**: 0 dòng là đã có người giữ. Thêm **unique constraint** và **idempotency key**.
+Giữ ghế bằng một câu `UPDATE` có điều kiện rồi xem số dòng bị ảnh hưởng. Thêm unique constraint trên vé và idempotency key cho request lặp.
 
 ```mermaid
 flowchart TD
@@ -34,39 +34,37 @@ flowchart TD
   H --> C["UNIQUE trên vé đã xuất<br/>chốt chặn cuối"]
 ```
 
-
-
-
-
-
 **3 ý phải nói:**
 
 1. Một UPDATE có điều kiện, 0 dòng là thua.
 2. Unique constraint làm lớp chặn cuối.
 3. Giữ chỗ có hạn, request lặp không giữ thêm.
 
-## 1. Câu giữ chỗ trông thế nào?
+## 1. Giữ ghế bằng `UPDATE` có điều kiện
 
-Giống quầy vé chỉ có một cái tem cho mỗi ghế: ai dán tem trước thì ghế là của người đó, người sau thấy tem rồi.
+Khách A và B cùng bấm giữ ghế 5A. Hai request vào hai server, cùng chạy câu này:
 
 ```sql
 UPDATE seat SET status = 'HELD', hold_id = ?, expires_at = ?
 WHERE id = ? AND status = 'AVAILABLE';   -- 0 dòng = đã có người giữ
 ```
 
-## 2. Vì sao không bán trùng dù không khoá trước?
+Kiểm ghế trống và giữ ghế nằm trong cùng một câu, nên không request nào chen được vào giữa. Được 1 dòng thì đi tiếp, 0 thì báo khách chọn ghế khác.
 
-UPDATE **khoá dòng**. Người đến sau phải **chờ**, rồi database **kiểm lại `WHERE`** trên dữ liệu mới nhất: ghế đã `HELD` nên cập nhật 0 dòng. Đúng ngay ở mức READ COMMITTED.
+## 2. Khoá dòng khiến người đến sau nhận 0 dòng
 
-## 3. Các lớp bảo vệ là gì?
+Request của A tới trước nên `UPDATE` khoá dòng ghế 5A. Request của B phải chờ. Khi A commit, database kiểm lại `WHERE` của B trên bản mới nhất, thấy `HELD` và không cập nhật gì. READ COMMITTED là đủ.
 
-- **UPDATE có điều kiện** (giữ nhiều ghế thì khoá theo thứ tự id).
-- **Constraint**: `UNIQUE(flight_id, seat_no)` trên vé đã xuất.
-- **Idempotency key**: retry không giữ thêm ghế.
-- **Hết hạn**: truy vấn ghế trống coi `expires_at < now()` là trống, job dọn chạy trễ cũng không sai.
+Giữ nhiều ghế một lúc thì khoá theo thứ tự id để tránh deadlock.
+
+## 3. Unique constraint, idempotency key và hạn giữ ghế
+
+`UNIQUE(flight_id, seat_no)` trên bảng vé đã xuất chặn bán trùng kể cả khi code có bug. Nhờ idempotency key, request gửi lại nhận kết quả cũ, không giữ thêm ghế.
+
+Ghế `HELD` đã quá `expires_at` phải được coi là trống ở cả câu tìm ghế lẫn điều kiện của câu `UPDATE` trên. Job dọn chạy trễ cũng không kẹt ghế. Lúc xuất vé, kiểm lại `hold_id` để người giữ cũ đã hết hạn không lấy được ghế.
 
 ## Câu hỏi nối tiếp
 
-- **Tự xếp ghế cho khách?** `FOR UPDATE SKIP LOCKED` để mỗi request lấy một ghế khác nhau.
-- **Hàng trăm người giành một chuyến?** Transaction thật ngắn, việc chậm làm ngoài; quá tải thì hàng đợi ảo.
-- **Bẫy:** "Kiểm còn ghế trong code rồi lưu là đủ." Đó chính là check-then-act, sẽ bán trùng.
+- **Tự xếp ghế cho khách thì sao?** `FOR UPDATE SKIP LOCKED` để mỗi request lấy một ghế khác nhau.
+- **Hàng trăm người giành một chuyến?** Giữ transaction thật ngắn, đưa việc chậm ra ngoài; quá tải thì dùng hàng đợi ảo.
+- **Bẫy:** `SELECT` thấy ghế trống rồi mới `save` trong code Java là check-then-act. Hai request cùng đọc thấy trống và ghế bị bán hai lần.

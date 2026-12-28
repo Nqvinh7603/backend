@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**ACID** is four promises a transaction makes: **all or nothing**, **always valid**, **no one sees half-done work**, **committed means never lost**.
+ACID is four properties of a transaction: all or nothing, constraints hold, unfinished changes stay hidden, and committed data is never lost.
 
 ```mermaid
 flowchart TD
@@ -34,37 +34,35 @@ flowchart TD
   L -->|"ROLLBACK or crash"| A["Undo uncommitted changes"]
 ```
 
-
 **3 points to say:**
 
 1. The four letters: A, C, I, D.
-2. Durability comes from the **WAL**: log on disk before data.
-3. All-or-nothing comes from the **undo log** (InnoDB).
+2. Durability comes from the WAL: log on disk before data.
+3. All-or-nothing comes from the undo log (InnoDB).
 
-## 1. What do the four letters mean?
+## 1. The four properties in one bank transfer
 
-Think of a bank transfer: money that leaves account A must arrive in account B, it never "gets lost on the way".
+Moving 200,000 from A to B takes two `UPDATE` statements: debit A, then credit B. Put them in one transaction and the database guarantees:
 
-- **Atomicity**: debit A, then fail before crediting B, and both are undone.
-- **Consistency**: constraints always hold (foreign keys, unique, `CHECK`).
-- **Isolation**: other transactions don't see the half-done state.
-- **Durability**: once commit says OK, the data is safe.
+- Atomicity: if it fails after debiting A and before crediting B, A gets its old balance back.
+- Consistency: after commit, constraints (foreign keys, unique, `CHECK`) still hold.
+- Isolation: other transactions don't see A debited while B is not yet credited. How strict this is depends on the isolation level.
+- Durability: once commit reports success, a server crash doesn't lose the change.
 
-## 2. What if the power goes out right after commit?
+## 2. The WAL keeps the change when power fails after commit
 
-The database uses a **write-ahead log (WAL)**: before changing the data files, it writes a "change journal" to disk. Commit only returns once the journal is `fsync`ed (forced to disk). After a power cut, startup **replays the journal (redo)**, so the change is still there.
+At commit, the data pages you changed are usually still in RAM. The database only writes the write-ahead log (WAL), which describes the changes, and calls `fsync` to force it to disk. Only then does `COMMIT` return.
 
-## 3. Redo log vs undo log?
+After a power cut, the database reads the WAL at startup and reapplies (redo) the changes that never reached the table files.
 
-| | Redo log / WAL | Undo log |
-|---|---|---|
-| Stores | New values | Old values |
-| Used for | Crash recovery | Rollback, reading old versions |
+## 3. The undo log is for rollback, the redo log for recovery
 
-PostgreSQL has no undo log: old row versions stay in the table until `VACUUM` cleans them.
+The redo log (InnoDB) or WAL (PostgreSQL) records new changes so they can be reapplied after a crash. InnoDB's undo log keeps the old values for rollback, and lets other transactions read the old version while you haven't committed.
+
+PostgreSQL has no undo log. Old row versions stay in the table until `VACUUM` cleans them up.
 
 ## Follow-up questions
 
-- **Can I skip `fsync` on commit to go faster?** Yes (`synchronous_commit = off`, `innodb_flush_log_at_trx_commit = 2`), but a crash may lose up to about the last second of transactions.
+- **Can you skip `fsync` on commit to go faster?** Yes (`synchronous_commit = off`, `innodb_flush_log_at_trx_commit = 2`), but a crash may lose up to about the last second of transactions.
 - **Who keeps "balance never negative"?** The application, or `CHECK (balance >= 0)` in the database.
-- **Trap:** "The C in ACID is the C in CAP." CAP's C is about nodes seeing the same data, a different thing.
+- **Trap:** Explaining ACID with the C from CAP is a wrong answer. CAP's C is about nodes seeing the same data.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Mock the **dependencies** (repository, payment gateway) and use the **real object** for the class under test. One test per behavior: **the success case**, **each failure case**, and in failure cases **assert no side effects** with `verify(..., never())`.
+Use the real object for the class under test and mock its dependencies. Write one test for the success case and one for each failure case. On failure, check both the exception and that nothing was written, using `verify(..., never())`.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Failure cases matter as much as success.
 3. `never()` proves nothing was written.
 
-## 1. What do the two tests look like?
+## 1. Testing an accepted and a declined payment
 
-Like testing a car's brakes: you don't only check that it drives, you check that it stops when you brake.
+When the gateway declines the card, `placeOrder` must throw `PaymentDeclinedException` and must not save an order. Those are two separate facts, so the second test has two checks.
 
 ```java
 @ExtendWith(MockitoExtension.class)
@@ -65,14 +65,17 @@ class OrderServiceTest {
 }
 ```
 
-## 2. How do you pick the cases?
+`service` is a real object; only `payment` and `orders` are mocks. `verify` works only on mocks and spies.
 
-- **Success**: the returned result and the data that gets saved.
-- **Failures**: bad input, a dependency throwing, out of stock. One test each, named after the behavior.
-- **Boundaries**: an empty cart, quantity 0, exactly at the limit.
+## 2. Picking cases from the branches of `placeOrder`
+
+Read the method from top to bottom. Every place it can stop early is a case: an invalid cart, no stock, a payment that throws. Give each one its own test, named after the behavior like `savesNothingWhenPaymentDeclined`, so a red test tells you what broke.
+
+Then add the boundary values: an empty cart, quantity 0, a total exactly at the limit.
 
 ## Follow-up questions
 
-- **`@InjectMocks` or `new`?** `new OrderService(payment, orders)` is clearer and fails to compile when the constructor changes.
-- **How do you check "no email was sent"?** `verifyNoInteractions(mailer)`.
-- **Trap:** "`spy(service)` and stub a few of its methods to make it easier." Then you're testing a modified copy, not the real code.
+- **`@InjectMocks` or `new`?** `new OrderService(payment, orders)` is clearer, and the test stops compiling when the constructor changes.
+- **How do you check that no email was sent?** `verifyNoInteractions(mailer)`.
+- **Should you `spy(service)` and stub some of its methods?** No, the stubbed part is real code that is no longer tested.
+- **Trap:** A failure case with only `assertThrows` isn't enough. Code that calls `save` before `charge` still throws the right exception, and the test never notices.

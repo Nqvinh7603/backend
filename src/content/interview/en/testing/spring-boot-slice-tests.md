@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**`@SpringBootTest`** starts **the whole application**: complete but slow. A **slice test** starts one layer: **`@WebMvcTest`** for controllers, **`@DataJpaTest`** for repositories. **`@MockitoBean`** replaces a Spring bean with a mock.
+`@SpringBootTest` starts the whole application, so it is slow. `@WebMvcTest` starts only the web layer and `@DataJpaTest` only the JPA layer. `@MockitoBean` puts a mock into the Spring context, while Spring knows nothing about `@Mock`.
 
 ```mermaid
 flowchart TD
@@ -34,17 +34,15 @@ flowchart TD
   Q -->|"pure logic"| U["@Mock, no context"]
 ```
 
-
-
 **3 points to say:**
 
 1. A slice loads little, so it is much faster.
 2. `@WebMvcTest` skips services: add `@MockitoBean`.
 3. Spring can't see `@Mock`; it can see `@MockitoBean`.
 
-## 1. What does each annotation load?
+## 1. Which beans each annotation loads
 
-Like fixing one room: you don't rebuild the whole house (`@SpringBootTest`), you set up just that room (a slice).
+To check that `GET /orders/42` returns the right JSON and rejects anonymous users, you need the controller, the JSON converter and security. Starting JPA and connecting to a database adds nothing here, so Spring Boot has an annotation per layer:
 
 | Annotation | Loads | Skips |
 |---|---|---|
@@ -52,9 +50,11 @@ Like fixing one room: you don't rebuild the whole house (`@SpringBootTest`), you
 | `@WebMvcTest` | Controllers, JSON, security, `MockMvc` | Services, repositories |
 | `@DataJpaTest` | JPA, repositories | Web, services |
 
-`@MockitoBean` replaces `@MockBean` (removed in Spring Boot 4).
+Use slices for single layers and keep a few `@SpringBootTest` classes for flows that run end to end.
 
-## 2. How do you write a `@WebMvcTest`?
+## 2. `@WebMvcTest` needs `@MockitoBean` for the service
+
+The controller takes `OrderService` in its constructor, but the web slice doesn't create that bean. `@MockitoBean` creates a mock and places it in the context for Spring to inject. `@Mock` only creates one inside the test class, which suits unit tests that don't use Spring.
 
 ```java
 @WebMvcTest(OrderController.class)
@@ -64,19 +64,21 @@ class OrderControllerTest {
 }
 ```
 
-## 3. Why `flush()` and `clear()` in `@DataJpaTest`?
+Older code with `@MockBean` has to move to `@MockitoBean`, because Spring Boot 4 removed it.
 
-`findById` right after `save` returns the object from memory without running SQL, so a wrong mapping still passes.
+## 3. `@DataJpaTest` needs `flush()` and `clear()` to read from the database
+
+Right after `save`, `findById` returns the object still held in the persistence context and runs no `SELECT`. A mapping that reads wrongly still passes.
 
 ```java
 repo.save(order);
 em.flush();    // force the SQL, check constraints
-em.clear();    // drop the in-memory cache
+em.clear();    // drop the entities held in memory
 repo.findById(id);  // a real SELECT
 ```
 
 ## Follow-up questions
 
-- **Does `@MockitoBean` slow things down?** Yes: each different mock combination is a new context to build.
-- **Which DB does `@DataJpaTest` use?** An embedded one by default; use Testcontainers for the real DB.
-- **Trap:** "`@WebMvcTest` loads the real service." It doesn't; without `@MockitoBean` the context fails to start.
+- **Does `@MockitoBean` slow the suite down?** Yes. Each different combination of mocks makes Spring build another context.
+- **Which DB does `@DataJpaTest` use?** An embedded one by default; add Testcontainers for the real DB.
+- **Trap:** Declaring `@Mock OrderService` in a `@WebMvcTest` compiles, but the context fails to start because Spring can't find the bean.

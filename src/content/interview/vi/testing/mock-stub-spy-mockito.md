@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Stub** trả dữ liệu dựng sẵn, ta kiểm **kết quả**. **Mock** cho ta kiểm **nó có được gọi không**. **Spy** bọc object thật, chỉ override vài method.
+Stub trả dữ liệu dựng sẵn để code chạy tiếp, ta kiểm kết quả. Mock cho ta kiểm một method có được gọi không. Spy bọc object thật, chỉ ghi đè vài method.
 
 ```mermaid
 flowchart TD
@@ -33,17 +33,15 @@ flowchart TD
   T --> P["Spy: bọc object thật<br/>ghi đè vài method"]
 ```
 
-
-
 **3 ý phải nói:**
 
 1. Stub dùng `when...thenReturn`; mock kiểm bằng `verify`.
 2. Spy gọi code thật; stub spy bằng `doReturn`.
 3. Stub thừa bị báo `UnnecessaryStubbingException`.
 
-## 1. Stub và mock trong một test?
+## 1. Test `checkout` dùng cả stub lẫn mock
 
-Giống diễn tập: diễn viên đóng thế (stub) đọc thoại có sẵn, còn đạo diễn (mock) ghi lại ai đã nói gì.
+Test `checkout` không nên gọi cổng thanh toán thật, nên ta định sẵn cho `gateway.charge` trả về `OK`. Nhờ đó code đi tiếp tới bước lưu đơn, và dòng cuối kiểm `repo.save` đã được gọi.
 
 ```java
 when(gateway.charge(any())).thenReturn(new ChargeResult("OK")); // stub
@@ -51,26 +49,26 @@ service.checkout(cart);
 verify(repo).save(any(Order.class));                            // mock
 ```
 
-## 2. Spy có bẫy gì?
+Cả `gateway` và `repo` đều tạo bằng `mock()` hoặc `@Mock`. Gọi là stub hay mock tuỳ vào việc test dùng nó để cấp dữ liệu hay để kiểm lời gọi.
+
+## 2. Stub một spy phải dùng `doReturn`
+
+Spy chạy code thật nếu chưa được stub. Java tính `list.get(0)` trước rồi mới gọi `when(...)`, nên với list rỗng, exception văng ra trước khi stub kịp đăng ký.
 
 ```java
 List<String> list = spy(new ArrayList<>());
-when(list.get(0)).thenReturn("x");  // gọi get(0) THẬT → IndexOutOfBoundsException
-doReturn("x").when(list).get(0);    // đúng: không gọi method thật
+when(list.get(0)).thenReturn("x");  // gọi get(0) thật: IndexOutOfBoundsException
+doReturn("x").when(list).get(0);    // không gọi method thật
 ```
 
-Phải dùng spy thường là dấu hiệu class quá lớn, nên tách phụ thuộc ra.
+Nếu phải spy chính class đang test, class đó thường ôm quá nhiều việc. Nên tách phần cần giả ra thành một phụ thuộc riêng.
 
-## 3. `UnnecessaryStubbingException` nói gì?
+## 3. `UnnecessaryStubbingException` báo stub không được dùng
 
-Mockito (chế độ strict, mặc định với `MockitoExtension`) báo có stub **không ai dùng tới**.
-
-- Có thể chỉ là setup thừa: xoá đi.
-- Tệ hơn: stub **sai đối số**, code đi nhánh khác mà test vẫn xanh.
-- `lenient()` chỉ dùng khi thật sự cần.
+`MockitoExtension` mặc định chạy ở chế độ strict và làm test đỏ khi có stub không ai gọi tới. Nếu đó là setup thừa thì xoá. Nhưng cũng nên xem lại code có rẽ sang nhánh khác với nhánh bạn định test hay không. Chỉ dùng `lenient()` khi stub nằm trong phần setup chung và có test thật sự không cần nó.
 
 ## Câu hỏi nối tiếp
 
-- **Khi nào nên `verify`?** Cho tác dụng phụ quan trọng: gửi email, gọi thanh toán, publish event.
-- **Không nên mock gì?** Value object, `List`, thư viện bên ngoài mà dùng bản thật được.
-- **Bẫy:** "Càng nhiều `verify` test càng chắc." Test dính vào cách cài đặt, refactor là vỡ dù hành vi không đổi.
+- **Khi nào nên `verify`?** Khi tác dụng phụ chính là điều cần kiểm: gửi email, gọi thanh toán, publish event.
+- **Không nên mock gì?** Value object, `List`, và thư viện chạy bản thật được ngay trong test.
+- **Bẫy:** Thêm `verify` cho mọi lời gọi làm test bám vào cách cài đặt. Refactor xong, hành vi không đổi mà test vẫn đỏ.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Coverage** only tells you which lines **ran**, not whether the result **was checked**. Start from **the bugs that actually escaped**, then use **mutation testing** (PIT) to find missing asserts.
+Coverage tells you which lines ran, not whether anyone checked the result. Review the bugs that escaped to see which kind of test was missing, then use mutation testing (PIT) to find missing asserts.
 
 ```mermaid
 flowchart TD
@@ -35,42 +35,39 @@ flowchart TD
   U --> P["Mutation testing PIT<br/>read surviving mutants"]
 ```
 
-
-
-
 **3 points to say:**
 
 1. Coverage measures lines run, not asserts.
-2. Learn from escaped bugs: a missing case or a missing integration test.
+2. Escaped bugs: a missing case or a missing integration test?
 3. Mutation testing reveals missing asserts.
 
-## 1. How do you analyze escaped bugs?
+## 1. Sorting the bugs that reached production
 
-Like a doctor reviewing missed diagnoses: which cases slipped through, and why the check missed them.
+Open the bug list for the last few months and ask of each one: which test should have failed? The answers usually fall into three groups:
 
-- **Wiring bugs**: a query wrong on real PostgreSQL, JSON, security, while unit tests mocked everything.
-- **Edge cases**: null, empty lists, money rounding, time zones.
-- **Misread requirements**: the test checks what the code does, not what the business needs.
+- Wiring bugs: a query wrong on real PostgreSQL, wrong JSON, wrong security rules, while the unit tests mocked all of it.
+- Edge values: null, empty lists, money rounding, time zones.
+- Misread requirements: the test asserts what the code does, and the business needed something else.
 
-## 2. How does mutation testing work?
+Add tests for the biggest group first.
 
-PIT **changes the code on purpose** and runs the tests. If no test fails, the mutant "survives": an assert is missing.
+## 2. PIT changes the code to find missing asserts
+
+PIT produces copies of the code with one change each, called mutants, and runs the tests against every copy. If a test fails, the mutant is killed. If everything stays green, the mutant survives and that spot is unchecked.
 
 ```java
 if (total > 1_000_000) discount = 0.05;  // PIT changes > to >=
-// surviving mutant → nothing tests exactly 1,000,000
+// surviving mutant: nothing tests exactly 1,000,000
 ```
 
-It is slow, so run it on core packages (pricing, payments) or only on code changed in the PR.
+PIT reruns tests many times, so it is slow. Limit it to core packages such as pricing and payments, or to the code changed in a PR.
 
-## 3. What should the goals become?
+## 3. Goals to replace the 85% figure
 
-- Every bug fix comes with a **test that reproduces it**, written first.
-- Important logic keeps a stable **mutation score**.
-- Every outbound call (DB, HTTP, broker) has an **integration test**.
+The first is that every bug fix comes with a test that reproduces the bug, written before the fix. For important logic, track the mutation score and don't let it drop. Every call out to a DB, HTTP service or broker needs at least one integration test.
 
 ## Follow-up questions
 
-- **Is branch coverage better?** More useful than line coverage, but it still doesn't measure asserts.
-- **A hard coverage gate?** Teams write tests to hit the number; only alert on a sharp drop.
-- **Trap:** "High coverage means safe." A test that calls a method without asserting still gives it 100% coverage.
+- **Is branch coverage better?** It is more useful than line coverage because it shows branches that never ran, but it still doesn't measure asserts.
+- **Should there be a hard coverage gate?** A hard gate makes teams write tests to hit the number; alert on a sharp drop instead.
+- **Trap:** Don't offer high coverage as proof of safety. A test that calls a method and asserts nothing can still reach 100%.

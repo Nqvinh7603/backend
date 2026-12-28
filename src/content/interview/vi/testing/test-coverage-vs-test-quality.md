@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Coverage** chỉ biết dòng nào **được chạy**, không biết kết quả **có được kiểm**. Xem lại **các bug đã lọt**, rồi dùng **mutation testing** (PIT) tìm chỗ thiếu assert.
+Coverage chỉ cho biết dòng nào đã chạy. Xem lại các bug đã lọt để biết thiếu loại test nào, rồi dùng mutation testing (PIT) tìm chỗ thiếu assert.
 
 ```mermaid
 flowchart TD
@@ -35,42 +35,39 @@ flowchart TD
   U --> P["Mutation testing PIT<br/>đọc mutant sống sót"]
 ```
 
-
-
-
 **3 ý phải nói:**
 
 1. Coverage đo dòng chạy, không đo assert.
 2. Bug lọt: thiếu case hay thiếu integration test?
 3. Mutation testing chỉ ra assert còn thiếu.
 
-## 1. Phân tích bug lọt thế nào?
+## 1. Phân loại các bug đã lọt ra production
 
-Giống bác sĩ xem lại ca bệnh bị bỏ sót: ca nào lọt, vì sao khám không ra.
+Mở danh sách bug của vài tháng gần nhất và hỏi với từng bug: test nào đáng lẽ phải đỏ? Câu trả lời thường rơi vào ba nhóm:
 
-- **Lỗi dây nối**: query sai trên PostgreSQL thật, JSON, security, trong khi unit test mock hết.
-- **Lỗi biên**: null, danh sách rỗng, làm tròn tiền, múi giờ.
-- **Hiểu sai yêu cầu**: test kiểm đúng điều code làm, không phải điều nghiệp vụ cần.
+- Lỗi kết nối giữa các phần: query sai trên PostgreSQL thật, JSON sai, security sai, trong khi unit test đã mock hết.
+- Lỗi ở giá trị biên: null, danh sách rỗng, làm tròn tiền, múi giờ.
+- Hiểu sai yêu cầu: test khẳng định đúng điều code đang làm, còn nghiệp vụ cần điều khác.
 
-## 2. Mutation testing hoạt động ra sao?
+Bổ sung test cho nhóm nhiều bug nhất trước.
 
-PIT **cố ý sửa code** rồi chạy test. Không test nào fail thì mutant "sống": thiếu assert.
+## 2. PIT sửa code để tìm assert còn thiếu
+
+PIT sửa code mỗi lần một chỗ, gọi là mutant, rồi chạy test. Có test đỏ thì mutant bị giết. Tất cả vẫn xanh thì mutant sống sót, chỗ đó chưa được kiểm.
 
 ```java
 if (total > 1_000_000) discount = 0.05;  // PIT đổi > thành >=
-// mutant sống → chưa có test cho đúng mốc 1.000.000
+// mutant sống: chưa có test cho đúng mốc 1.000.000
 ```
 
-Chậm, nên chạy cho package lõi (giá, thanh toán) hoặc chỉ code đổi trong PR.
+PIT khá chậm, chỉ nên chạy cho package lõi như giá, thanh toán, hoặc phần code đổi trong PR.
 
-## 3. Đổi mục tiêu thành gì?
+## 3. Mục tiêu thay cho con số 85%
 
-- Mỗi bug fix có **test tái hiện bug** viết trước.
-- Logic quan trọng giữ **mutation score** ổn định.
-- Mỗi chỗ gọi ra ngoài (DB, HTTP, broker) có **integration test**.
+Mỗi lần sửa bug phải có một test tái hiện bug, viết trước khi sửa. Logic quan trọng thì theo dõi mutation score, không để nó tụt. Mỗi chỗ gọi ra DB, HTTP hay broker cần ít nhất một integration test.
 
 ## Câu hỏi nối tiếp
 
-- **Branch coverage tốt hơn không?** Hữu ích hơn line coverage, nhưng vẫn không đo assert.
-- **Có nên đặt ngưỡng coverage cứng?** Team sẽ viết test cho đủ số; chỉ nên cảnh báo khi coverage tụt mạnh.
-- **Bẫy:** "Coverage cao là an toàn." Một test gọi method mà không assert vẫn đưa coverage lên 100%.
+- **Branch coverage tốt hơn không?** Hữu ích hơn line coverage vì thấy nhánh chưa chạy, nhưng vẫn không đo assert.
+- **Có nên đặt ngưỡng coverage cứng?** Ngưỡng cứng khiến team viết test cho đủ số; nên cảnh báo khi coverage tụt mạnh.
+- **Bẫy:** Đừng lấy coverage cao làm bằng chứng an toàn. Test gọi method mà không assert gì vẫn có thể đạt 100%.
