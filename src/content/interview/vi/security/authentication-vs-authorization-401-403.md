@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Authentication** trả lời **"bạn là ai"**, **authorization** trả lời **"bạn được làm gì"**. Chưa biết là ai thì **401**, biết rồi mà không đủ quyền thì **403**.
+Authentication xác định bạn là ai, authorization xét bạn được làm gì. Chưa biết bạn là ai thì trả 401, biết rồi mà không đủ quyền thì trả 403.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,31 @@ flowchart TD
 2. 401: đăng nhập lại có thể qua; 403: vô ích.
 3. Tài nguyên của người khác có thể trả 404.
 
-## 1. Hai khái niệm khác nhau thế nào?
+## 1. Gọi `DELETE /admin/users/5` ba lần
 
-Giống vào toà nhà: bảo vệ kiểm thẻ nhân viên (bạn là ai); thẻ chỉ mở được tầng của phòng bạn (được làm gì).
+Lần đầu không gửi token. API không biết ai đang gọi nên trả 401. Lần hai gửi JWT của một user thường: chữ ký đúng, còn hạn, nhưng role là `USER`, nên API trả 403. Lần ba dùng token của admin thì xoá được.
 
-| | Authentication | Authorization |
-|---|---|---|
-| Câu hỏi | bạn là ai | được làm gì |
-| Kiểm gì | mật khẩu, JWT, chứng chỉ | role, quyền trên tài nguyên |
-| Lỗi | 401 | 403 |
+Kiểm JWT hay mật khẩu là authentication. Kiểm role hay quyền trên từng tài nguyên là authorization.
 
-## 2. Spring Security xử lý ở đâu?
+Client dựa vào mã lỗi để biết làm gì tiếp. Gặp 401 thì refresh token hoặc đăng nhập lại rồi thử lần nữa. Gặp 403 thì dừng, vì token mới vẫn mang role `USER`.
 
-- `AuthenticationEntryPoint`: chưa xác thực → 401.
-- `AccessDeniedHandler`: đã xác thực, thiếu quyền → 403.
+## 2. Hai chỗ Spring Security trả lỗi
 
 ```java
 http.authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN")
                                  .anyRequest().authenticated());
 ```
 
-## 3. Có nên trả 404 thay 403?
+Request chưa xác thực đi vào `AuthenticationEntryPoint`, đã xác thực mà thiếu quyền thì vào `AccessDeniedHandler`. Muốn đổi JSON trả về thì sửa ở hai chỗ này.
 
-Với tài nguyên của người khác (`/orders/123` không phải của bạn), trả 404 để không lộ là bản ghi đó có tồn tại.
+Nếu cấu hình chỉ có đoạn trên, request không token lại nhận 403, vì entry point mặc định của Spring Security trả 403. Bật `oauth2ResourceServer` với JWT thì mới ra 401.
+
+## 3. Đơn hàng 123 là của người khác
+
+Bạn gọi `GET /orders/123` và nhận 403, vậy là biết đơn 123 có thật. Thử lần lượt các số khác sẽ đoán được hệ thống có bao nhiêu đơn. Trả 404, giống hệt lúc đơn không tồn tại, thì không lộ gì.
 
 ## Câu hỏi nối tiếp
 
-- **Token hết hạn trả gì?** 401, client refresh rồi thử lại.
-- **Phân quyền theo từng bản ghi ở đâu?** Ở tầng service, ví dụ `@PreAuthorize` kiểm chủ sở hữu.
-- **Bẫy:** "Đã đăng nhập mà thiếu quyền thì trả 401." Đó là 403, vì server đã biết bạn là ai.
+- **Token hết hạn trả gì?** 401, để client refresh rồi thử lại.
+- **Kiểm quyền trên từng bản ghi ở đâu?** Ở tầng service, ví dụ `@PreAuthorize` kiểm chủ sở hữu.
+- **Bẫy:** Trả 401 cho người đã đăng nhập mà thiếu quyền thì client có thể cứ refresh token rồi gọi lại mãi. Trường hợp này là 403.

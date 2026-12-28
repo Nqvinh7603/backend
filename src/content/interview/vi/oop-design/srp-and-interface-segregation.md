@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Trách nhiệm là một lý do thay đổi**, gắn với **một actor** (kế toán, nhân sự). **ISP**: không ép client dùng method nó không cần.
+Một trách nhiệm là một lý do thay đổi, gắn với một actor như kế toán hay nhân sự. SRP chia class theo actor. ISP chia interface để người gọi chỉ thấy method mình cần.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,11 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. Trách nhiệm là một actor, không phải một method.
+1. Đếm actor, đừng đếm method.
 2. SRP chia class theo nguồn thay đổi.
 3. ISP chia interface theo người gọi.
 
-## 1. Một class nhiều actor hỏng thế nào?
-
-Giống một nhân viên vừa làm kế toán vừa làm nhân sự: sếp kế toán đổi quy trình thì báo cáo nhân sự cũng lệch theo.
+## 1. Kế toán đổi cách tính giờ, báo cáo nhân sự sai theo
 
 ```java
 class Employee {
@@ -52,16 +50,19 @@ class Employee {
 }
 ```
 
-Nếu hai method đầu dùng chung `regularHours()`, kế toán đổi cách tính giờ sẽ làm sai báo cáo của nhân sự.
+Giả sử hai method đầu cùng gọi một method private `regularHours()`. Kế toán yêu cầu bỏ giờ làm thêm khỏi phép tính, bạn sửa `regularHours()` và bảng lương đúng. Nhưng báo cáo của nhân sự cũng đổi: người làm 48 giờ nay chỉ còn 40.
 
-## 2. Dấu hiệu vi phạm SRP?
+Kế toán và nhân sự là hai actor (nhóm người đưa yêu cầu), tức hai lý do để sửa cùng một class. Tách ra hai class thì yêu cầu bên này không chạm bên kia.
 
-- Lịch sử commit: file bị sửa bởi các ticket thuộc nhiều nghiệp vụ khác nhau.
-- Constructor tiêm 8–10 bean; import vừa JPA, vừa SMTP, vừa PDF.
-- Tên mơ hồ: `OrderManager`, `XxxHelper`, `Utils`.
-- Test một quy tắc tính giá phải mock cả bộ gửi mail.
+## 2. Mở `git log` của class đáng ngờ
 
-## 3. ISP trông thế nào?
+File bị sửa bởi ticket của nhiều nghiệp vụ là đang phục vụ nhiều actor. Vài dấu hiệu khác:
+
+- Constructor nhận 8–10 bean, import lẫn JPA, SMTP và PDF.
+- Tên không nói được class làm gì: `OrderManager`, `XxxHelper`, `Utils`.
+- Test một quy tắc tính giá mà phải mock bộ gửi mail.
+
+## 3. `ReportService` chỉ cần đọc đơn hàng
 
 ```java
 interface OrderReader { Optional<Order> find(OrderId id); }
@@ -69,10 +70,10 @@ interface OrderWriter { void save(Order o); }
 class ReportService { ReportService(OrderReader reader) { ... } }   // chỉ thấy phần đọc
 ```
 
-Class đúng SRP vẫn có thể lộ interface quá to (repository 40 method, mỗi client dùng 2). Tách ra thì client gọn, mock trong test nhỏ.
+Một repository có thể đúng SRP mà vẫn lộ ra 40 method trong khi mỗi nơi gọi dùng 2. ISP xử lý chỗ này: vẫn một class, implement cả hai interface. `ReportService` không gọi nhầm `save()` được, và mock trong test chỉ còn một method.
 
 ## Câu hỏi nối tiếp
 
-- **Mỗi class một method có tốt không?** Không: logic liên quan bị tản mát, khó đọc.
-- **Vi phạm ISP lộ ra thế nào?** Method ném `UnsupportedOperationException`.
-- **Bẫy:** "SRP là class làm đúng một việc." "Một việc" quá mơ hồ; dùng tiêu chí actor.
+- **Mỗi class một method có tốt không?** Không, logic liên quan bị rải ra nhiều file và khó đọc.
+- **Vi phạm ISP lộ ra thế nào?** Class phải implement method nó không hỗ trợ, rồi ném `UnsupportedOperationException`.
+- **Bẫy:** Định nghĩa SRP là "class làm một việc" thì sẽ bị hỏi tiếp một việc là gì. Trả lời bằng actor: ai yêu cầu thì class này phải sửa.

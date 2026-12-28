@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**A responsibility is one reason to change**, tied to **one actor** (accounting, HR). SRP is violated when **several actors must change one class**. **ISP**: don't force clients to depend on methods they don't need.
+A responsibility is one reason to change, tied to one group of people who ask for changes (an actor), such as accounting or HR. SRP splits classes by actor. ISP splits interfaces so callers only see the methods they need.
 
 ```mermaid
 flowchart TD
@@ -36,13 +36,11 @@ flowchart TD
 
 **3 points to say:**
 
-1. A responsibility is an actor, not a method.
+1. Count actors rather than methods.
 2. SRP splits classes by source of change.
 3. ISP splits interfaces by caller.
 
-## 1. How does a class with many actors break?
-
-Like one employee doing both accounting and HR: when the accounting boss changes a process, the HR report drifts too.
+## 1. Accounting changes the hours, and HR's report goes wrong
 
 ```java
 class Employee {
@@ -52,16 +50,19 @@ class Employee {
 }
 ```
 
-If the first two share `regularHours()`, accounting changing how hours count breaks HR's report.
+Suppose the first two methods both call a private `regularHours()`. Accounting asks you to leave overtime out, you edit `regularHours()`, and payroll is right. But HR's report changes too: someone who worked 48 hours now shows 40.
 
-## 2. Signs of an SRP violation?
+Accounting and HR are two actors, so this class has two reasons to change. Put pay and reporting in separate classes and a request from one side no longer touches the other.
 
-- Commit history: the file is changed by tickets from unrelated business areas.
-- The constructor injects 8–10 beans; imports mix JPA, SMTP and PDF.
-- Vague names: `OrderManager`, `XxxHelper`, `Utils`.
+## 2. Open the `git log` of a suspect class
+
+If one file keeps being edited by tickets from unrelated business areas, it serves several actors. A few other signs:
+
+- The constructor takes 8–10 beans, and imports mix JPA, SMTP and PDF.
+- The name doesn't say what the class does: `OrderManager`, `XxxHelper`, `Utils`.
 - Testing one pricing rule means mocking the mail sender.
 
-## 3. What does ISP look like?
+## 3. `ReportService` only needs to read orders
 
 ```java
 interface OrderReader { Optional<Order> find(OrderId id); }
@@ -69,10 +70,10 @@ interface OrderWriter { void save(Order o); }
 class ReportService { ReportService(OrderReader reader) { ... } }   // sees only reads
 ```
 
-A class can follow SRP yet expose too wide an interface (a 40-method repository where each client uses 2). Splitting keeps clients lean and test mocks small.
+A repository can follow SRP and still expose 40 methods when each caller uses 2. ISP deals with that: there is still one implementing class, but it implements both interfaces. `ReportService` can't call `save()` by mistake, and its test mock has a single method.
 
 ## Follow-up questions
 
-- **Is one method per class good?** No: related logic gets scattered and hard to read.
-- **How does an ISP violation show up?** Methods throwing `UnsupportedOperationException`.
-- **Trap:** "SRP means a class does exactly one thing." "One thing" is too vague; use the actor test.
+- **Is one method per class a good idea?** No, related logic gets spread over many files and is hard to read.
+- **How does an ISP violation show up?** A class has to implement a method it doesn't support, then throws `UnsupportedOperationException`.
+- **Trap:** Define SRP as "a class does one thing" and the next question is what one thing means. Answer with the actor: whose request makes this class change.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Cookie** là **cách trình duyệt lưu và tự gửi** dữ liệu, **session** là trạng thái đăng nhập **lưu ở server**, **token** (JWT) là **giấy chứng nhận có chữ ký**, tự chứa thông tin.
+Session là trạng thái đăng nhập ở server. Token như JWT tự chứa thông tin, có chữ ký, client giữ. Cookie là thứ trình duyệt tự gửi kèm request, chở session ID hoặc token.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,32 @@ flowchart TD
 2. Session thu hồi tức thì, JWT thì khó.
 3. Dùng cookie thì phải chống CSRF.
 
-## 1. Mỗi thứ là gì?
+## 1. Response sau khi bấm Đăng nhập
 
-Giống đi xem phim: **session** là tên bạn trong danh sách ở quầy (server giữ), **token** là vé có đóng dấu (bạn giữ), **cookie** là túi áo đựng thứ đó.
-
-| | Lưu ở đâu | Thu hồi |
-|---|---|---|
-| Session | server (DB, Redis) | xoá là xong ngay |
-| JWT | client | phải chờ hết hạn hoặc thêm denylist |
-| Cookie | trình duyệt | là kênh, không phải cơ chế xác thực |
-
-## 2. Cookie đăng nhập cần những cờ nào?
+Mật khẩu đúng, server tạo một session trong Redis hoặc DB, ghi vào đó user nào đang đăng nhập, rồi trả về header này:
 
 ```http
 Set-Cookie: SESSION=abc; HttpOnly; Secure; SameSite=Lax; Path=/
 ```
 
-- `HttpOnly`: JavaScript không đọc được, giảm hại khi bị XSS.
+Từ đó trình duyệt tự gửi `SESSION=abc` ở mỗi request tới site. Server lấy `abc` đi tra để biết là ai. Cookie chỉ chở mã `abc`, còn dữ liệu đăng nhập nằm hết ở server.
+
+Ba cờ nên có đủ:
+
+- `HttpOnly`: JavaScript không đọc được cookie, đỡ hại khi bị XSS.
 - `Secure`: chỉ gửi qua HTTPS.
-- `SameSite=Lax`: hạn chế gửi từ site khác.
+- `SameSite=Lax`: hạn chế gửi kèm request từ site khác.
+
+## 2. Khoá tài khoản mà JWT vẫn vào được
+
+Nếu server phát JWT thì không có gì để tra. Token ghi sẵn user id và hạn `exp`, server chỉ kiểm chữ ký, đúng và còn hạn là cho qua. Client gửi nó qua header `Authorization` hoặc cũng để trong cookie.
+
+Vì thế khi admin khoá một user, token đã phát vẫn dùng được tới `exp`, trừ khi bạn thêm denylist. Với session, xoá bản ghi ở server là request sau bị từ chối.
+
+Web chỉ có một backend thì nên chọn session, vì đơn giản và đuổi user ra được ngay. JWT hợp khi nhiều service cần tự kiểm người gọi mà không hỏi chung kho session.
 
 ## Câu hỏi nối tiếp
 
-- **Lưu token trong `localStorage` được không?** Được nhưng bị XSS là lộ; cookie `HttpOnly` an toàn hơn.
-- **Session có scale được không?** Được, lưu chung trong Redis hoặc DB cho mọi instance.
-- **Bẫy:** "Cookie và session là hai cách đăng nhập khác nhau." Cookie thường chính là thứ chở session ID.
+- **Lưu token trong `localStorage` được không?** Được, nhưng bị XSS là lộ token. Cookie `HttpOnly` an toàn hơn.
+- **Nhiều instance thì session có chạy được không?** Có, để session trong Redis hoặc DB cho mọi instance dùng chung.
+- **Bẫy:** Xếp cookie và session thành hai cách đăng nhập để so sánh. Chúng thường đi cùng nhau, cookie chở session ID.

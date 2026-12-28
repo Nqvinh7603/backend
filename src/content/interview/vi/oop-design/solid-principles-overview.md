@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**SOLID** là năm nguyên tắc giúp **code dễ thay đổi**: Single Responsibility, Open/Closed, Liskov, Interface Segregation, Dependency Inversion.
+SOLID là năm nguyên tắc giúp code dễ thay đổi: Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, Dependency Inversion.
 
 ```mermaid
 flowchart TD
@@ -38,37 +38,33 @@ flowchart TD
 **3 ý phải nói:**
 
 1. Mỗi chữ cái gắn một ví dụ thật.
-2. Spring DI cho DIP, SRP, OCP khá tự nhiên.
+2. Spring DI giúp nhiều nhất cho DIP và OCP.
 3. Là heuristic, chỉ áp khi có áp lực thay đổi.
 
-## 1. Mỗi nguyên tắc vi phạm trông thế nào?
+## 1. Sửa phần gửi mail, test tính giá không compile nữa
 
-Giống tủ đồ nghề chia ngăn: mỗi ngăn một loại, thêm dụng cụ mới không phải dọn lại cả tủ.
+`OrderService` dài 2.000 dòng. Bạn thêm một tham số constructor cho phần gửi mail, thế là mọi test tính giá hỏng theo dù công thức không đổi. Đó là vi phạm chữ S. Dấu hiệu của cả năm chữ:
 
 | Nguyên tắc | Dấu hiệu vi phạm | Cách sửa |
 |---|---|---|
-| SRP | `OrderService` 2.000 dòng vừa tính giá, gửi mail, xuất PDF | tách `PricingService`, `OrderNotifier` |
+| SRP | một class vừa tính giá, gửi mail, xuất PDF | tách `PricingService`, `OrderNotifier` |
 | OCP | thêm cách thanh toán là sửa `switch` ở 5 chỗ | Strategy |
 | LSP | lớp con ném `UnsupportedOperationException` | tách interface |
 | ISP | implement 15 method, 10 cái để trống | chia interface theo vai trò |
-| DIP | service tự `new MySqlOrderDao()` | phụ thuộc interface, tiêm qua constructor |
+| DIP | service tự `new MySqlOrderDao()` | phụ thuộc interface, inject qua constructor |
 
-## 2. Spring hỗ trợ thế nào?
+## 2. Phần Spring làm sẵn cho bạn
 
-- **DIP**: constructor injection.
-- **SRP**: mỗi bean một trách nhiệm.
-- **OCP**: tiêm `List<PaymentHandler>`, thêm handler là thêm bean.
+Service khai một interface trong constructor và Spring đưa implementation vào, thế là có DIP. Inject `List<PaymentHandler>` thì thêm cách thanh toán chỉ là thêm một bean. SRP, LSP và ISP thì bạn phải tự giữ.
 
-## 3. Áp SOLID có lúc nào sai?
+## 3. Đọc một luồng phải mở 12 file
 
-Có, khi áp máy móc:
-- interface cho mọi class chỉ có một implementation;
-- chia class vụn tới mức đọc một luồng phải mở 12 file.
+Chuyện này xảy ra khi áp SOLID máy móc: class nào cũng có interface dù chỉ một implementation, `if` nào cũng thành Strategy.
 
-Chỉ áp khi thay đổi thật sự lặp lại (rule of three).
+Cứ viết thẳng trước. Khi cùng một kiểu thay đổi lặp tới lần thứ ba (rule of three) thì tách.
 
 ## Câu hỏi nối tiếp
 
-- **Lợi ích đo được?** Diff tính năng nhỏ hơn, ít merge conflict, unit test không cần dựng cả Spring.
-- **Interviewer hay đào gì?** "Trách nhiệm trong SRP là gì?", "DIP khác DI ra sao?".
-- **Bẫy:** "SRP là class chỉ có một method." Nó nói về một nguồn lý do thay đổi.
+- **Nhìn vào đâu để biết SOLID có ích?** Diff của tính năng mới nhỏ đi, ít merge conflict, unit test không phải dựng cả Spring.
+- **DIP khác DI ra sao?** DIP là nguyên tắc: phụ thuộc vào interface. DI là kỹ thuật đưa object từ ngoài vào.
+- **Bẫy:** Hiểu SRP là mỗi class một method thì code vỡ vụn. SRP nói về lý do thay đổi, một class có thể nhiều method.

@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả hai **bọc một object và cài cùng interface**, code gần giống hệt; khác ở **mục đích**. **Proxy kiểm soát truy cập**, thường giấu mình; **Decorator thêm hành vi**, người gọi tự xếp chồng.
+Cả hai bọc một object và cài cùng interface. Proxy kiểm soát việc gọi object thật, thường giấu mình. Decorator thêm hành vi, do người gọi tự xếp. Spring AOP dùng proxy.
 
 ```mermaid
 flowchart TD
@@ -40,35 +40,29 @@ flowchart TD
 2. Spring AOP và Hibernate lazy là proxy.
 3. Java I/O là decorator.
 
-## 1. Proxy dùng khi nào?
+## 1. Controller đang cầm proxy mà không biết
 
-Giống thư ký giám đốc: bạn tưởng nói chuyện với giám đốc, nhưng thư ký quyết định có cho gặp không.
-- **Lazy loading**: Hibernate trả proxy cho quan hệ `LAZY`, gọi getter mới chạy `SELECT`.
-- **Kiểm quyền**: `@PreAuthorize` chặn trước khi vào method.
-- **Bao quanh lời gọi**: `@Transactional` mở transaction, gọi method thật, rồi commit hoặc rollback.
+In `orderService.getClass()` ra log, bạn có thể thấy `OrderService$$SpringCGLIB$$0`. Đó là class Spring sinh lúc chạy và inject thay cho bean thật. Lời gọi vào nó trước: `@Transactional` thì mở transaction, gọi method thật, rồi commit hoặc rollback; `@PreAuthorize` thì chặn luôn nếu thiếu quyền.
 
-## 2. Decorator dùng khi nào?
+Quan hệ `LAZY` của Hibernate cũng vậy: tới khi gọi getter như `getName()`, proxy mới chạy `SELECT`.
 
-Khi muốn **ghép tính năng tuỳ ý** mà không đẻ một class con cho mỗi tổ hợp:
+## 2. Tự tay xếp retry lên trên log
 
 ```java
 var in = new BufferedReader(new InputStreamReader(new FileInputStream(f), UTF_8));
 PaymentGateway gw = new RetryingGateway(new LoggingGateway(new StripeAdapter(sdk)));
 ```
 
-3 tính năng thì kế thừa cần 7 class tổ hợp; decorator chỉ cần 3 class rồi xếp lúc chạy.
+Ở dòng thứ hai, người viết code chọn lớp nào nằm ngoài. `RetryingGateway` bọc `LoggingGateway` nên mỗi lần thử lại đều có log; đổi chỗ hai lớp thì chỉ còn log một lần cho cả chuỗi.
 
-## 3. Đặt cạnh nhau thì khác ở đâu?
+Dùng kế thừa thì ba tính năng bật tắt tuỳ ý cần 7 class con. Decorator chỉ cần 3 class rồi xếp lúc chạy.
 
-| Tiêu chí | Proxy | Decorator |
-|---|---|---|
-| Mục đích | kiểm soát truy cập | thêm hành vi |
-| Ai bọc | framework, người gọi không biết | người gọi tự ghép |
-| Xếp chồng | thường một lớp | nhiều lớp là bình thường |
-| Ví dụ | `@Transactional`, Hibernate lazy | Java I/O |
+## 3. Chọn cái nào cho việc của mình
+
+Muốn áp một luật chung cho nhiều bean mà code gọi không phải sửa, như transaction hay phân quyền, hãy để Spring tạo proxy. Muốn thêm tính năng cho riêng một object và thấy rõ thứ tự trong code, viết decorator. Cái giá của proxy là khó thấy: đọc code gọi không biết có gì chen vào giữa.
 
 ## Câu hỏi nối tiếp
 
 - **Gọi `this.method()` có `@Transactional` trong cùng class thì sao?** Không qua proxy nên không có transaction; tách sang bean khác.
-- **Proxy có làm `getClass()` bất ngờ không?** Có: trả `OrderService$$SpringCGLIB$$0`; so entity bằng id, đừng so `getClass()`.
-- **Bẫy:** "Proxy và Decorator khác nhau về code." Code gần y hệt; khác ở ý đồ và ai là người bọc.
+- **So sánh hai entity bằng `getClass()` được không?** Dễ sai, vì một bên có thể là proxy của Hibernate. So bằng id.
+- **Bẫy:** Cố tìm khác biệt trong code của hai pattern thì sẽ bí, vì chúng gần y hệt. Hãy nói về ý đồ và ai là người bọc.

@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Authentication** answers **"who are you"**, **authorization** answers **"what may you do"**. Not knowing who you are is **401**; known but lacking permission is **403**.
+Authentication establishes who you are; authorization decides what you may do. If the server doesn't know who you are it returns 401. If it knows and you lack permission, it returns 403.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,31 @@ flowchart TD
 2. 401: logging in again may work; 403: pointless.
 3. Someone else's resource may return 404.
 
-## 1. How do the two differ?
+## 1. Calling `DELETE /admin/users/5` three times
 
-Like entering an office building: security checks your staff card (who you are); the card only opens your own floor (what you may do).
+The first call has no token. The API can't tell who is calling, so it returns 401. The second sends an ordinary user's JWT: the signature is right and it hasn't expired, but the role is `USER`, so the API returns 403. The third uses an admin's token and the delete goes through.
 
-| | Authentication | Authorization |
-|---|---|---|
-| Question | who are you | what may you do |
-| Checks | password, JWT, certificate | roles, permissions on a resource |
-| Error | 401 | 403 |
+Checking a JWT or a password is authentication. Checking a role, or permission on a particular resource, is authorization.
 
-## 2. Where does Spring Security handle it?
+The client uses the code to decide what comes next. On 401 it refreshes the token or logs in again, then retries. On 403 it stops, because a new token still carries role `USER`.
 
-- `AuthenticationEntryPoint`: not authenticated → 401.
-- `AccessDeniedHandler`: authenticated, missing permission → 403.
+## 2. The two places Spring Security returns errors
 
 ```java
 http.authorizeHttpRequests(a -> a.requestMatchers("/admin/**").hasRole("ADMIN")
                                  .anyRequest().authenticated());
 ```
 
-## 3. Should you return 404 instead of 403?
+An unauthenticated request goes to `AuthenticationEntryPoint`; an authenticated one without permission goes to `AccessDeniedHandler`. Those are the two places to edit if you want different error JSON.
 
-For someone else's resource (`/orders/123` isn't yours), return 404 so you don't reveal the record exists.
+With only the lines above, a request without a token gets 403, because Spring Security's default entry point returns 403. Turn on `oauth2ResourceServer` with JWT and it becomes 401.
+
+## 3. Order 123 belongs to someone else
+
+You call `GET /orders/123` and get 403, so now you know order 123 exists. Trying other numbers would tell you roughly how many orders there are. Returning 404, exactly as for an order that doesn't exist, gives nothing away.
 
 ## Follow-up questions
 
-- **What does an expired token return?** 401; the client refreshes and retries.
-- **Where do per-record permissions go?** In the service layer, e.g. `@PreAuthorize` checking ownership.
-- **Trap:** "Logged in but lacking permission returns 401." That's 403, because the server knows who you are.
+- **What does an expired token return?** 401, so the client refreshes and retries.
+- **Where do you check permission on a single record?** In the service layer, for example `@PreAuthorize` checking the owner.
+- **Trap:** Return 401 to a logged-in user who lacks permission and the client may keep refreshing its token and calling again. This case is 403.

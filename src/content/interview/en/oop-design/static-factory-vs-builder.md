@@ -8,7 +8,7 @@ tags: [creational-pattern, builder, static-factory]
 posts: [tao-object-static-factory-builder-singleton]
 related: [singleton-pattern-java-spring, factory-method-vs-abstract-factory, java-clone-finalize-serialization]
 quiz:
-  question: "Constructor `Pizza(size, cheese, ham, olive, sauce, crust)` has 4 optional parameters. Which creation approach does the page recommend?"
+  question: "The constructor `Pizza(size, cheese, ham, olive, sauce, crust)` has 4 optional parameters. Which way of creating it fits best?"
   options:
     - "A Builder that validates in `build()` and returns an immutable object"
     - "Several overloaded constructors, each adding one parameter"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **static factory** (`Money.of(...)`, `List.of(...)`) replaces a constructor when you need **a meaningful name** or **to return an existing object**. A **Builder** is for **many optional parameters**.
+Use a static factory (`Money.of(...)`, `List.of(...)`) when you need a meaningful name or want to return an existing object. Use a Builder when there are many optional parameters. Otherwise a constructor is enough.
 
 ```mermaid
 flowchart TD
@@ -41,37 +41,32 @@ flowchart TD
 2. Builders give immutable, validated objects.
 3. Don't pool lightweight objects yourself.
 
-## 1. Where does a static factory beat a constructor?
+## 1. Is `new Timeout(30)` seconds or milliseconds?
 
-- **It has a name**: `Duration.ofSeconds` and `ofMillis`; two constructors taking `long` can't be told apart.
-- **It needn't create a new object**: `Integer.valueOf` returns cached objects in -128..127.
-- **It can return a hidden subtype**: `EnumSet.of` picks an implementation by size.
-- **It can validate before creating**.
+The call doesn't tell you, and Java won't let you write two constructors that both take a single `long`. `Duration.ofSeconds(30)` and `Duration.ofMillis(30)` explain themselves.
 
-## 2. What does a Builder look like?
+A static factory can also do two things a constructor can't. It can hand back an existing object: `Integer.valueOf` uses a cache for -128..127. And it can choose a subclass for you: `EnumSet.of` uses one class for enums of up to 64 constants and another for larger ones.
 
-Like ordering pizza in an app: tick each option (cheese, sausage, thin crust); only when you press "order" does the app check and create it.
+## 2. Four optional parameters, 16 combinations
+
+Covering all 16 with overloaded constructors isn't practical, and in a call like `new X(a, null, 0, true)` arguments are easily swapped. An empty constructor plus setters reads better, but the object is half-built between setters and can't be immutable. A Builder avoids both problems:
 
 ```java
 HttpRequest req = HttpRequest.newBuilder(uri)
         .timeout(Duration.ofSeconds(3))
         .header("Idempotency-Key", key)
         .POST(body)
-        .build();   // validated here, immutable object
+        .build();   // immutable from here on
 ```
 
-| Approach | Readable | Immutable | Safe |
-|---|---|---|---|
-| Overloaded constructors | poor: `new X(a, null, 0, true)` | yes | easy to swap arguments |
-| Empty constructor + setters | good | no | half-built object between setters |
-| Builder | good | yes | validation in one place |
+When you write your own Builder, put the checks in `build()`, because only then are all the fields there to compare. The cost is one more class to maintain.
 
-## 3. Should you pool objects to avoid creating them?
+## 3. Pooling small objects only adds work
 
-Usually **not**: modern GCs allocate lightweight objects very cheaply; pools add complexity and leak easily. Pool only truly expensive resources (DB connections, threads). Reusing immutable objects is good: compile a `Pattern` once as `static final`.
+The JVM allocates small objects very cheaply. With your own pool you have to return objects and clear their old state, and one missed return is a leak. Pool only what is truly expensive, such as DB connections or threads. Immutable objects can simply be shared, for example a `Pattern` compiled once and kept in a `static final` field.
 
 ## Follow-up questions
 
-- **Lombok `@Builder` pitfalls?** It ignores field defaults without `@Builder.Default`, and doesn't validate.
-- **What about few parameters?** A `record` with a compact constructor is enough.
-- **Trap:** "A static factory method is the Factory Method pattern." Factory Method relies on inheritance; a static factory is just a static method that creates objects.
+- **What should you watch for with Lombok `@Builder`?** It ignores field defaults without `@Builder.Default`, and it doesn't validate for you.
+- **What about few parameters?** A `record` with a compact constructor is enough, and the checks go right there.
+- **Trap:** Calling `List.of` the Factory Method pattern. In that pattern subclasses override the method that creates the object, while `List.of` is only a static method.
