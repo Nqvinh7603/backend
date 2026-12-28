@@ -29,6 +29,8 @@ async function as(page: Page, baseURL: string, role: Role, shop: Shop = { order:
       shop.order = ORDER;
       return route.fulfill({ json: ORDER });
     }
+    // Bấm trước khi biết là khách: nút gửi luôn, API thật trả 401 rồi trang mới đưa đi đăng nhập.
+    if (path.endsWith("/join") && role === "guest") return route.fulfill({ status: 401, json: { error: "unauthenticated" } });
     if (path === "/api/pro/status") return route.fulfill({ json: { tier: "MEMBER", bypass: false, entitlement: shop.entitlement ?? null, lifetime: shop.lifetime, request: null, paymentsEnabled: true, autoConfirm: true, plans: PLANS, order: shop.order, course: shop.owned ? null : COURSE } });
     // Ưu đãi đang chạy tự áp mã của nó; API thật luôn trả danh sách gói.
     if (path.startsWith("/api/pro/vouchers/")) return route.fulfill({ json: { code: path.split("/").pop(), plans: [] } });
