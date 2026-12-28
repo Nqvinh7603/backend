@@ -37,26 +37,31 @@ flowchart TD
 2. Dự phòng đủ công suất khi mất một AZ.
 3. Thứ nào chỉ ở một AZ là điểm chết đơn.
 
-## 1. Từng tầng
+## 1. Vài phút đầu sau khi AZ-a mất
 
-- ALB và ASG hoặc ECS: subnet ở nhiều AZ.
-- RDS Multi-AZ failover. S3 và DynamoDB đã trải nhiều AZ sẵn.
-- ElastiCache cần replica ở AZ khác.
-- NAT gateway: mỗi AZ một cái (hoặc một regional NAT gateway), nếu không, AZ còn lại mất đường ra internet.
+Health check hỏng, ALB thôi gửi request sang AZ-a. RDS chuyển sang standby ở AZ-b trong khoảng một đến hai phút, connection cũ đứt hết, app phải retry. Auto Scaling group bắt đầu tạo máy bù ở AZ-b, cũng mất vài phút.
 
-## 2. Khi một AZ sập
+## 2. Mỗi AZ đang chạy 70% thì không đủ
 
-- Instance trong AZ đó mất; ALB ngừng gửi traffic tới (health check).
-- ASG tạo bù ở AZ còn lại, mất vài phút. Lúc AZ sập, ai cũng xin máy cùng lúc nên có thể không đủ: chạy sẵn đủ máy (static stability) chắc hơn trông vào scale.
-- RDS failover khoảng một đến hai phút: có lỗi tạm, connection đứt, app cần retry.
-- Công suất: 2 AZ thì mỗi AZ phải gánh được 100% tải; 3 AZ thì mỗi AZ gánh khoảng 50%.
+Hai AZ cùng ở mức 70%, mất một bên thì bên kia phải gánh 140% và quá tải. Hai AZ thì mỗi bên phải gánh được toàn bộ tải, tức bình thường dùng dưới 50%. Ba AZ thì mỗi bên chỉ cần gánh được nửa tổng tải.
 
-## 3. Vượt AZ
+Đừng trông vào việc tạo thêm máy: lúc đó ai cũng xin, AWS có thể không còn đủ. Chạy sẵn đủ máy chắc hơn, cách này gọi là static stability.
 
-Region sập rất hiếm. Muốn chịu cả việc đó thì phải multi-region, đắt và phức tạp. Chốt RTO và RPO trước khi chọn.
+## 3. Những chỗ hay nằm ở một AZ
+
+- NAT gateway: mỗi AZ một cái, hoặc một regional NAT gateway. Chỉ có một cái ở AZ-a thì AZ-b mất luôn đường ra internet.
+- ElastiCache: cần replica ở AZ khác.
+- ALB, ASG, ECS: khai subnet ở nhiều AZ.
+- RDS: bật Multi-AZ.
+
+S3 và DynamoDB đã trải nhiều AZ sẵn.
+
+## 4. Cả region sập
+
+Rất hiếm, và muốn chịu được thì phải chạy multi-region, đắt hơn nhiều. Chốt trước được ngừng bao lâu (RTO), được mất bao nhiêu dữ liệu (RPO).
 
 ## Câu hỏi nối tiếp
 
-- **Test thế nào?** Fault Injection Service hoặc tập failover RDS định kỳ.
+- **Test thế nào?** Dùng Fault Injection Service hoặc tập failover RDS định kỳ.
 - **Multi-AZ có tốn thêm?** Có: instance dự phòng và data transfer giữa các AZ.
-- **Bẫy:** "Có ASG là HA" nhưng ASG chỉ gắn một subnet. Mất AZ đó là mất hết.
+- **Bẫy:** Có Auto Scaling group nhưng chỉ gắn một subnet. Subnet nằm trong đúng một AZ, AZ đó sập là mất hết.

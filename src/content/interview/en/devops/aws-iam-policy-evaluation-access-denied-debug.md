@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Everything starts as an **implicit deny**. One **explicit deny** anywhere beats everything. Guardrails like **SCPs** and **permission boundaries** never grant access, they only set a **ceiling**: a request must pass every ceiling and have at least one Allow.
+If nothing allows a request, it is denied by default. One explicit deny anywhere denies it outright. SCPs and permission boundaries never grant access, they only set a ceiling: a request must fit under every ceiling and have at least one Allow.
 
 ```mermaid
 flowchart TD
@@ -46,29 +46,29 @@ flowchart TD
 2. SCPs and boundaries only set ceilings.
 3. Read the error message first.
 
-## 1. What are the layers?
+## 1. An admin role that can't write to S3
 
-Like entering a building: group security (SCP), a badge limited to some floors (boundary), an invitation from the team you visit (resource policy), your own staff card (identity policy).
+The role has `AdministratorAccess`, calls `s3:PutObject` and gets AccessDenied with the words `with an explicit deny in a service control policy`. Giving the role more permissions won't help, because a Deny beats every Allow. The SCP lives in AWS Organizations, so only whoever manages Organizations can change it.
 
-- **SCP** (Service Control Policy): set in Organizations, applies to the whole account, admins included. An **RCP** (resource control policy) is the same kind of ceiling on the resource side.
-- **Permission boundary**: a ceiling for one user or role, often used when developers may create roles.
-- **Resource policy** (bucket, KMS key, SQS): allows from the resource side; cross-account needs **both sides** to Allow.
+## 2. Which policies grant and which ones cap
 
-## 2. Debug AccessDenied in order
+Permissions come from identity policies (on a user or role) and resource policies (on a bucket, KMS key or SQS queue). Inside one account either Allow is usually enough; across accounts you need both.
 
-1. `aws sts get-caller-identity`: the right role?
-2. Read the message: AWS names the blocking policy type ("explicit deny in a service control policy", "no identity-based policy allows").
-3. CloudTrail: the action, resource ARN, conditions (`aws:SourceIp`, tags, region).
-4. **IAM Policy Simulator** or Access Analyzer to retest.
+The rest are ceilings. An SCP covers a whole member account, admins included, and an RCP does the same from the resource side. A permission boundary covers a single user or role, and is common when developers may create their own roles.
 
-## 3. Often-forgotten culprits
+## 3. Four steps to track down AccessDenied
 
-- The **KMS key policy** when reading SSE-KMS objects.
-- VPC endpoint conditions (`aws:SourceVpce`) in bucket policies.
-- SCPs blocking unapproved regions.
+1. Run `aws sts get-caller-identity` to confirm the role.
+2. Read the whole message. AWS usually names the type of policy that blocked you, such as `no identity-based policy allows`.
+3. Open CloudTrail for the action, the ARN and conditions like `aws:SourceIp`, tags or region.
+4. Retest with IAM Policy Simulator or Access Analyzer.
+
+## 4. S3 permissions look right but the read still fails
+
+An object encrypted with SSE-KMS also needs permission on the KMS key, so check the key policy. The bucket policy may only accept requests through one VPC endpoint (`aws:SourceVpce`), and an SCP may block the region you call.
 
 ## Follow-up questions
 
 - **Can a resource policy grant access alone?** Within one account it can; across accounts it can't.
-- **Why don't SCPs restrict the management account?** SCPs don't apply to it; keep it empty of workloads.
-- **Trap:** adding broader Allows to "fix" an explicit deny: useless, and it opens more access.
+- **Do SCPs restrict the management account?** No, so don't run workloads there.
+- **Trap:** Answering an explicit deny with broader Allows. The error stays, and the role now has too much access.

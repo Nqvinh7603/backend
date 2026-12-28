@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Gắn **IAM role** vào EC2 qua instance profile. SDK tự lấy credentials tạm từ metadata service và tự đổi, không có key nào trong code hay file cấu hình.
+Gắn IAM role vào EC2 qua instance profile. SDK tự lấy credentials tạm từ metadata service và tự đổi khi gần hết hạn, nên không có key nào trong code hay file cấu hình.
 
 ```mermaid
 flowchart LR
@@ -38,25 +38,30 @@ flowchart LR
 2. Credentials tạm, tự xoay.
 3. Policy chỉ đúng bucket và action cần.
 
-## 1. Hoạt động thế nào
+## 1. `S3Client.create()` lấy key ở đâu
 
-- SDK chạy **default credentials provider chain**: biến môi trường, profile, rồi role của instance.
-- Dịch vụ khác tương tự: ECS dùng task role, EKS dùng IRSA hoặc Pod Identity, Lambda dùng execution role.
-- Chạy local: `aws sso login` và dùng profile, không copy key.
+```java
+S3Client s3 = S3Client.create();
+```
 
-## 2. Làm cho đúng
+Dòng này không truyền key nào. SDK dò lần lượt biến môi trường, profile trên máy, rồi tới role của instance; thứ tự này gọi là default credentials provider chain. Trên EC2 đã gắn role, nó xin credentials tạm từ metadata service.
 
-- Policy hẹp: `s3:GetObject` trên một bucket, không `s3:*`.
-- Bắt buộc IMDSv2. Lỗi SSRF trong app sẽ không lấy được credentials dễ dàng như IMDSv1.
-- Container trên EC2 không lấy được credentials sau khi bật IMDSv2: hop limit mặc định là 1 (trừ khi AMI hoặc mặc định của account đặt 2). Tăng lên 2, hoặc dùng task role.
-- Ở ECS, tách task role (quyền của app) khỏi execution role (kéo image, ghi log).
+Cùng dòng code đó, ECS cấp credentials qua task role, EKS qua IRSA hoặc Pod Identity, Lambda qua execution role. Trên máy mình thì `aws sso login` rồi dùng profile.
 
-## 3. Truy cập chéo tài khoản
+## 2. Policy hẹp và IMDSv2
 
-Role ở account B có trust policy tin account A. App ở A gọi `sts:AssumeRole` để lấy credentials tạm của B.
+App chỉ đọc một bucket thì cho `s3:GetObject` trên đúng bucket đó, đừng cho `s3:*`. Trên instance, bắt buộc IMDSv2: muốn lấy credentials phải xin token trước, nên một lỗi SSRF khó moi được chúng hơn so với IMDSv1.
+
+## 3. Bật IMDSv2 xong, container mất quyền
+
+App trong Docker trên EC2 bỗng không lấy được credentials. Token của IMDSv2 mặc định chỉ đi được một hop, trừ khi AMI hoặc mặc định của account đặt 2, mà container nằm xa hơn một hop. Tăng hop limit lên 2, hoặc chạy trên ECS với task role. Ở ECS nhớ tách task role (quyền của app) khỏi execution role (kéo image, ghi log).
+
+## 4. Bucket nằm ở account khác
+
+Account B tạo một role, trust policy của role đó tin account A. App ở A gọi `sts:AssumeRole` và nhận credentials tạm của B.
 
 ## Câu hỏi nối tiếp
 
 - **Credentials hết hạn giữa chừng?** SDK tự làm mới trước khi hết hạn.
-- **Cần key cho hệ thống ngoài AWS?** Dùng IAM Roles Anywhere hoặc OIDC, tránh key sống lâu.
-- **Bẫy:** gắn `AdministratorAccess` cho instance để hết AccessDenied. Một lỗi SSRF là mất cả tài khoản.
+- **Hệ thống ngoài AWS thì sao?** Dùng IAM Roles Anywhere hoặc OIDC, tránh key sống lâu.
+- **Bẫy:** Gắn `AdministratorAccess` cho instance để hết AccessDenied. Một lỗi SSRF trong app là mất cả tài khoản.

@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Changing the type is **stop → change type → start**: a few minutes down. Before: **create an AMI or snapshot** and check for an **Elastic IP** (a fixed IP). After: check the app, DNS and whether the **CI runner** came back.
+Stop the instance, change the type, start it again: a few minutes of downtime. Before that, create an AMI or snapshot and check for an Elastic IP (a fixed IP). Afterwards check the app, DNS and the CI runner.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Without an Elastic IP, the public IP changes.
 3. Check every service restarts after boot.
 
-## 1. Which commands?
+## 1. Five commands, in this order
 
-Like moving house: photograph your things first, keep the same street number, and check water and power once moved.
+AWS only lets you change the type once the instance has fully stopped, which is why there is a `wait` in the middle. Watch the first command: `create-image` also reboots the machine by default, so the quiet window starts there.
 
 ```bash
 aws ec2 create-image --instance-id i-0abc --name pre-resize-2026-12-11  # reboots by default for a consistent image
@@ -53,27 +53,26 @@ aws ec2 modify-instance-attribute --instance-id i-0abc --instance-type Value=t3.
 aws ec2 start-instances --instance-ids i-0abc
 ```
 
-## 2. What stays and what is lost?
+## 2. What survives a stop/start
 
 | Thing | After stop/start |
 |---|---|
 | EBS volumes, Security Groups, private IP | unchanged |
-| Auto-assigned public IP | **changes** |
+| Auto-assigned public IP | changes |
 | Elastic IP | unchanged |
-| Instance store volumes | **data lost** |
+| Instance store volumes | data lost |
 
-You cannot go from x86 (t3) to ARM Graviton (t4g) this way: build a new instance. Going from t2/m4 to a Nitro type (t3, m5) needs ENA and NVMe drivers, or it won't boot.
+Going from x86 (t3) to ARM Graviton (t4g) needs a new instance. Moving from t2 or m4 to a Nitro type (t3, m5) requires ENA and NVMe drivers, or the machine won't boot.
 
-## 3. What do you check after start?
+## 3. Is the app back, and is it using the new RAM
 
-- `systemctl status order-api` and a health check through the real domain.
-- The CI runner (GitLab Runner, GitHub runner) is back online and a test job runs.
-- New RAM: raise `-Xmx` if the app should use it.
-- CloudWatch CPU alarms still have sensible thresholds.
+Run `systemctl status order-api`, then call the health check through the real domain so DNS gets tested too. If the machine hosts a GitLab Runner or GitHub runner, run a test job on it.
+
+With a fixed `-Xmx` the heap stays the same size however much RAM you add, so raise it yourself. Review the CloudWatch CPU alarm thresholds too.
 
 ## Follow-up questions
 
-- **No downtime allowed?** Launch a new, bigger instance from the AMI and move DNS or the load balancer to it, see [moving servers with Route 53](https://steelreed.com/en/interview/devops/route53-records-ttl-server-migration/).
+- **No downtime allowed?** Launch a bigger instance from the AMI and move DNS or the load balancer to it, see [moving servers with Route 53](https://steelreed.com/en/interview/devops/route53-records-ttl-server-migration/).
 - **A T instance slows down at the same load?** It ran out of CPU credits in `standard` mode (the t2 default); check `CPUCreditBalance`. T3 defaults to `unlimited`: no throttling, but you pay extra above the baseline.
-- **Start fails with `InsufficientInstanceCapacity`?** The AZ is out of that type and the instance stays stopped: retry or pick another type.
-- **Trap:** forgetting that without an Elastic IP, DNS still points at the old IP, which now belongs to someone else.
+- **Start fails with `InsufficientInstanceCapacity`?** The AZ is out of that type for now and the instance stays stopped. Retry or pick another type.
+- **Trap:** Forgetting to check for an Elastic IP. The machine comes up fine, but DNS still points at the old IP, which may already belong to someone else.

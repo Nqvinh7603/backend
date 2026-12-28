@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Cả ba chạy code mà bạn đỡ phải quản máy chủ. **ECS Fargate** chạy container đơn giản, **EKS** là Kubernetes, **Lambda** chạy theo từng request.
+ECS Fargate chạy container mà không phải quản máy chủ, EKS là Kubernetes do AWS dựng sẵn, Lambda chạy function theo từng request. Chọn theo số service, số người vận hành và kiểu tải.
 
 | | ECS Fargate | EKS | Lambda |
 |---|---|---|---|
@@ -39,21 +39,26 @@ Cả ba chạy code mà bạn đỡ phải quản máy chủ. **ECS Fargate** ch
 2. Đã dùng Kubernetes: EKS.
 3. Việc ngắn, thưa, theo event: Lambda.
 
-## 1. ECS và EKS
+## 1. Ba service và một team nhỏ
 
-- ECS đơn giản, gắn chặt AWS, không tính phí control plane.
-- EKS là Kubernetes chuẩn, nhiều công cụ nhưng phức tạp hơn nhiều.
-- Fargate không phải quản node; chạy trên EC2 thì rẻ hơn khi tải ổn định nhưng tự quản node.
+Có sẵn image Spring Boot thì ECS Fargate ít việc nhất: khai CPU, RAM, số task, AWS lo máy bên dưới. ECS không tính phí control plane, đổi lại cấu hình của nó chỉ dùng được trên AWS.
 
-## 2. Lambda và cold start của Java
+EKS đáng công khi team đã quen Kubernetes hoặc cần bộ công cụ của nó, đổi lại phải nâng version và trông cluster.
 
-- Lần gọi đầu phải khởi động JVM, chậm hơn Node hay Go.
-- **SnapStart** chụp snapshot sau init rồi khôi phục: giảm cold start đáng kể. Thứ tạo lúc init (connection, token, số ngẫu nhiên) bị chụp theo, phải tạo lại sau khi khôi phục.
-- Cách khác: GraalVM native image, giảm dependency, provisioned concurrency (tốn tiền).
-- Giới hạn mỗi lần chạy 15 phút. Lambda gọi RDS nên đi qua RDS Proxy; không thì mỗi instance giữ connection riêng và dễ cạn `max_connections`.
+Tải đều thì chạy ECS hay EKS trên EC2 rẻ hơn Fargate, nhưng bạn tự quản node.
+
+## 2. Lambda Java chậm ở lần gọi đầu
+
+Lần đầu phải khởi động JVM rồi nạp class, nên chậm hơn Node hay Go. Thử SnapStart trước: AWS chụp trạng thái sau bước init, lần sau khôi phục từ đó. Connection, token hay số ngẫu nhiên tạo lúc init cũng bị chụp theo, phải tạo lại sau khi khôi phục.
+
+Bớt dependency cũng giúp. Chưa đủ nhanh thì dùng provisioned concurrency (trả tiền giữ sẵn instance) hoặc GraalVM native image.
+
+## 3. Hai giới hạn hay đụng của Lambda
+
+Mỗi lần chạy tối đa 15 phút, job dài hơn thì dùng container. Mỗi instance Lambda giữ connection DB riêng, traffic tăng vọt là dễ cạn `max_connections`, nên gọi RDS qua RDS Proxy.
 
 ## Câu hỏi nối tiếp
 
 - **API tải ổn định cả ngày?** Container thường rẻ hơn Lambda.
 - **Spring Boot trên Lambda?** Spring Cloud Function hoặc `aws-serverless-java-container`.
-- **Bẫy:** chọn EKS cho 3 service vì "ai cũng dùng". Công vận hành lớn hơn lợi ích.
+- **Bẫy:** Dựng EKS cho 3 service vì thấy nơi khác dùng. Công vận hành lớn hơn phần lợi thu về.

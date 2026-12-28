@@ -23,7 +23,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đi từ ngoài vào trong: DNS, route, security group, rồi mới tới database. Timeout: mạng chặn. Refused: port đó không ai nghe. Auth failed: đã tới DB.
+Đi từ ngoài vào trong: DNS, route, security group, rồi mới tới database. Timeout là bị mạng chặn, refused là không ai nghe port đó, auth failed là đã tới DB.
 
 ```mermaid
 flowchart LR
@@ -36,23 +36,31 @@ flowchart LR
 2. Refused thì nghi sai port, DB chưa chạy.
 3. Mỗi bước kiểm bằng một lệnh.
 
-## 1. DNS và vị trí mạng
+## 1. Đọc dòng lỗi trong log app
 
-- `nslookup <endpoint>`: có ra IP private không?
-- App và RDS cùng VPC chưa? Khác VPC cần peering hoặc Transit Gateway, kèm route ở cả hai phía.
+`Connect timed out` nghĩa là gói tin gửi đi mà không ai trả lời, nên chưa cần đụng tới password. `Connection refused` thì đã có máy trả lời, xem lại port và trạng thái của RDS. Còn `password authentication failed` là mạng đã thông, xuống thẳng mục 4.
 
-## 2. Security group và NACL
+## 2. Endpoint ra IP nào, có đường tới không
 
-- Security group của RDS có inbound 5432 từ security group của EC2 chưa?
-- NACL stateless: có chặn port 5432 hay port tạm của chiều về không?
-- `nc -zv <endpoint> 5432` từ EC2 để biết mạng thông chưa. VPC Reachability Analyzer chỉ ra chỗ bị chặn.
+Trên EC2 chạy `nslookup <endpoint>`, nên ra một IP private. App và RDS khác VPC thì cần peering hoặc Transit Gateway, kèm route ở cả hai phía.
 
-## 3. Sau khi TCP thông
+## 3. Security group của RDS và NACL
 
-Kiểm username và password (secret vừa rotate?), SSL bắt buộc, `too many connections` do pool quá lớn so với `max_connections`, tên database đúng chưa.
+Chạy `nc -zv <endpoint> 5432` từ EC2. Lệnh bị treo thì mở security group của RDS, tìm dòng inbound 5432 có nguồn là security group của EC2.
+
+Dòng đó có rồi thì xem NACL. NACL là stateless, nên ngoài port 5432 nó còn phải cho các port tạm của chiều về. Vẫn chưa ra thì VPC Reachability Analyzer chỉ được chỗ chặn.
+
+## 4. `nc` thông mà app vẫn lỗi
+
+Lúc này lỗi nằm ở bước đăng nhập hoặc trong cấu hình app:
+
+- Username, password: secret có vừa rotate không?
+- RDS bắt SSL mà app chưa bật.
+- `too many connections`: tổng pool của các instance vượt `max_connections`.
+- Tên database trong URL sai.
 
 ## Câu hỏi nối tiếp
 
-- **Từ laptop vào được mà từ app thì không?** Hai nguồn khác security group và subnet.
-- **Mới chạy tốt, giờ timeout?** Ai đó sửa security group hay route; xem CloudTrail.
-- **Bẫy:** mở security group của DB ra `0.0.0.0/0` để "test cho nhanh" rồi quên đóng.
+- **Từ laptop vào được mà từ app thì không?** Hai nguồn khác security group và subnet, nên phải kiểm từ chính EC2.
+- **Hôm qua chạy tốt, giờ timeout?** Thường là ai đó sửa security group hay route; xem CloudTrail.
+- **Bẫy:** Mở security group của DB ra `0.0.0.0/0` để thử cho nhanh rồi quên đóng. RDS mà có IP public thì cả internet dò password được.

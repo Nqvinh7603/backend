@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đổi type là **stop → đổi type → start**, mất vài phút. Trước: **tạo AMI hoặc snapshot**, kiểm **Elastic IP** (IP cố định). Sau: kiểm app, DNS và **CI runner** đã chạy lại chưa.
+Tắt máy, đổi type, bật lại, mất vài phút downtime. Trước đó tạo AMI hoặc snapshot và xem máy có Elastic IP (IP cố định) chưa. Bật lại rồi thì kiểm app, DNS và CI runner.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Không Elastic IP thì IP đổi.
 3. Kiểm service chạy lại sau boot.
 
-## 1. Các lệnh?
+## 1. Năm lệnh theo đúng thứ tự
 
-Giống chuyển nhà: chụp ảnh đồ đạc trước, giữ nguyên số nhà, dọn xong kiểm lại điện nước.
+AWS chỉ cho đổi type khi máy đã tắt hẳn, vì thế có lệnh `wait` ở giữa. Để ý lệnh đầu tiên: `create-image` mặc định cũng reboot máy, nên giờ vắng tính từ đây.
 
 ```bash
 aws ec2 create-image --instance-id i-0abc --name pre-resize-2026-12-11  # mặc định reboot để ảnh nhất quán
@@ -53,27 +53,26 @@ aws ec2 modify-instance-attribute --instance-id i-0abc --instance-type Value=t3.
 aws ec2 start-instances --instance-ids i-0abc
 ```
 
-## 2. Cái gì giữ, cái gì mất?
+## 2. Thứ còn, thứ mất sau stop/start
 
 | Thứ | Sau stop/start |
 |---|---|
 | Ổ EBS, Security Group, private IP | giữ nguyên |
-| Public IP tự cấp | **đổi** |
+| Public IP tự cấp | đổi |
 | Elastic IP | giữ nguyên |
-| Ổ instance store | **mất dữ liệu** |
+| Ổ instance store | mất dữ liệu |
 
-Không đổi được từ x86 (t3) sang ARM Graviton (t4g) theo cách này: phải dựng máy mới. Từ t2/m4 lên máy Nitro (t3, m5) cần driver ENA và NVMe, thiếu là không boot.
+Từ x86 (t3) sang ARM Graviton (t4g) thì phải dựng máy mới. Từ t2 hay m4 lên máy Nitro (t3, m5) thì cần sẵn driver ENA và NVMe, thiếu là không boot.
 
-## 3. Kiểm gì sau khi start?
+## 3. App sống lại chưa, và có dùng RAM mới không
 
-- `systemctl status order-api`, health check qua domain thật.
-- CI runner (GitLab Runner, GitHub runner) đã online lại, job thử chạy được.
-- RAM mới: tăng `-Xmx` nếu muốn app dùng thêm RAM.
-- Cảnh báo CloudWatch theo CPU còn đúng ngưỡng không.
+Chạy `systemctl status order-api`, rồi gọi health check qua domain thật để kiểm luôn DNS. Nếu máy có GitLab Runner hay GitHub runner thì chạy thử một job.
+
+RAM tăng nhưng `-Xmx` cố định thì heap vẫn như cũ, phải tự nâng. Xem lại cả ngưỡng cảnh báo CPU trên CloudWatch.
 
 ## Câu hỏi nối tiếp
 
-- **Không muốn downtime?** Dựng máy mới từ AMI với type lớn hơn, chuyển DNS hoặc load balancer sang, xem [đổi server bằng Route 53](https://steelreed.com/interview/devops/route53-records-ttl-server-migration/).
+- **Không muốn downtime?** Dựng máy lớn hơn từ AMI rồi chuyển DNS hoặc load balancer sang, xem [đổi server bằng Route 53](https://steelreed.com/interview/devops/route53-records-ttl-server-migration/).
 - **Máy T chậm dần dù tải không đổi?** Hết CPU credit ở chế độ `standard` (mặc định của t2); xem `CPUCreditBalance`. T3 mặc định `unlimited`: không bị bóp CPU nhưng tính thêm tiền khi vượt mức nền.
-- **Start báo `InsufficientInstanceCapacity`?** AZ tạm hết type đó, máy vẫn stopped: thử lại hoặc chọn type khác.
-- **Bẫy:** quên rằng không có Elastic IP thì DNS trỏ vào IP cũ, đã thuộc về người khác.
+- **Start báo `InsufficientInstanceCapacity`?** AZ tạm hết type đó, máy vẫn stopped. Thử lại hoặc chọn type khác.
+- **Bẫy:** Quên kiểm Elastic IP. Máy lên bình thường nhưng DNS vẫn trỏ vào IP cũ, và IP đó có thể đã cấp cho người khác.
