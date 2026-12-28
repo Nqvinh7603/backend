@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Unit test tốt kiểm **một hành vi**, chạy **nhanh**, lần nào cũng **cùng kết quả**, không chạm DB hay mạng. Viết theo **AAA**: chuẩn bị, gọi, kiểm.
+Unit test tốt kiểm một hành vi, chạy nhanh, lần nào cũng cùng kết quả, không chạm DB hay mạng. Viết theo AAA: chuẩn bị, gọi, kiểm.
 
 ```mermaid
 flowchart TD
@@ -41,9 +41,9 @@ flowchart TD
 2. Arrange, Act, Assert; tên test nói rõ hành vi.
 3. Thời gian và số ngẫu nhiên: inject `Clock`.
 
-## 1. Một test AAA trông thế nào?
+## 1. Test cho đợt giảm 20% ngày 27/11
 
-Giống thử công thức nấu ăn: chuẩn bị nguyên liệu (Arrange), nấu (Act), nếm (Assert).
+Cửa hàng giảm 20% trong ngày 27/11. Test dưới đây tự đứng vào ngày đó, bỏ một món 100.000 đồng vào giỏ và đòi tổng tiền là 80.000. Ba dòng cuối đúng là ba chữ A.
 
 ```java
 var service = new PricingService(Clock.fixed(Instant.parse("2026-11-27T10:00:00Z"), ZoneOffset.UTC));
@@ -52,26 +52,24 @@ long total = service.total(cart);                       // Act
 assertThat(total).isEqualTo(80_000);                    // Assert
 ```
 
-## 2. Code gọi `LocalDate.now()` thì test sao?
+## 2. Sáng 28/11 test tự đỏ
 
-Test phải **tất định** (chạy lúc nào cũng ra một kết quả).
+Chuyện này xảy ra khi `PricingService` gọi thẳng `LocalDate.now()`: qua ngày là hết giảm giá, code không đổi mà test đỏ. Cho service nhận `java.time.Clock` qua constructor, chạy thật thì truyền `Clock.systemUTC()`, trong test thì truyền `Clock.fixed(...)`. UUID và số ngẫu nhiên cũng làm vậy, đưa nguồn sinh từ ngoài vào.
 
-- Đừng gọi `now()` thẳng; **inject `java.time.Clock`**.
-- Trong test truyền `Clock.fixed(...)`.
-- UUID, số ngẫu nhiên: inject nguồn sinh như vậy.
+## 3. Gặp test viết từ thời JUnit 4
 
-## 3. JUnit 5 khác JUnit 4 chỗ nào hay gặp?
+Code cũ đổi sang bản mới chủ yếu là thay tên:
 
-| JUnit 4 | JUnit 5 |
+| JUnit 4 | JUnit 5 và 6 |
 |---|---|
 | `@Before` | `@BeforeEach` |
 | `@Test(expected = ...)` | `assertThrows(...)` |
 | `@RunWith` | `@ExtendWith` |
 
-JUnit 5 có thêm `@ParameterizedTest` để chạy một test với nhiều bộ dữ liệu.
+Muốn chạy một test với nhiều bộ dữ liệu thì dùng `@ParameterizedTest`.
 
 ## Câu hỏi nối tiếp
 
 - **Nhiều assert trong một test được không?** Được nếu cùng kiểm một hành vi; dùng `assertAll` để thấy hết lỗi.
 - **Spring Boot 4 dùng JUnit mấy?** JUnit 6, giữ nguyên API Jupiter, cần Java 17+.
-- **Bẫy:** "Dùng `Thread.sleep` để chờ là ổn." Nó chậm và chập chờn; kiểm soát thời gian bằng `Clock`.
+- **Bẫy:** Chờ bằng `Thread.sleep(2000)` thì máy nhanh phí hai giây, máy chậm vẫn đỏ. Điều khiển thời gian bằng `Clock`.

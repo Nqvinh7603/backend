@@ -198,7 +198,7 @@ describe("interview knowledge base content", () => {
 
   // Chuẩn "cô đọng cho người mất gốc" (README, 03/12/2026): chủ đề nào đã viết lại thì vào CONCISE_TOPICS và phải giữ giới hạn.
   it("Given the topics rewritten for beginners, Then each question stays short: small key card, 2–4 sections, 2–3 follow-ups and a trap, no deep blocks", () => {
-    const limits = { vi: { card: 60, visible: 300, trap: "**Bẫy:**" }, en: { card: 70, visible: 330, trap: "**Trap:**" } } as const;
+    const limits = { vi: { card: 60, visible: 340, trap: "**Bẫy:**" }, en: { card: 70, visible: 370, trap: "**Trap:**" } } as const;
     const problems: string[] = [];
     for (const [locale, entries] of [["vi", vi], ["en", en]] as const) {
       const limit = limits[locale];

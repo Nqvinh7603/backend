@@ -24,12 +24,12 @@ quiz:
 
 ## Trả lời ngắn
 
-`HashMap` là **mảng bucket**: băm key ra index, trùng index thì nối thành list, list dài thì thành cây. `get`/`put` trung bình **O(1)**.
+`HashMap` giữ một mảng các ô (bucket). Băm key ra số ô, trùng ô thì nối thành list, list dài thì thành cây. `get`, `put` trung bình O(1).
 
 ```mermaid
 flowchart TD
-  K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 5"]
-  B --> L["list: cat → dog"]
+  K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 7"]
+  B --> L["list: cat → fish"]
   L -->|"quá 8 node, table ≥ 64"| T["cây đỏ-đen"]
   K -->|"size > 0,75 × capacity"| R["gấp đôi table"]
 ```
@@ -40,30 +40,28 @@ flowchart TD
 2. Bucket dài quá 8 node thì thành cây.
 3. Vượt 0,75 × capacity thì table gấp đôi.
 
-## 1. `put` đi qua những bước nào?
+## 1. Đường đi của `put("cat", 1)`
 
-Giống tủ thư nhiều ngăn: tên người nhận được đổi thành số ngăn; hai thư cùng ngăn thì xếp chồng trong ngăn đó.
+`HashMap` gọi `hashCode()` của `"cat"`, trộn 16 bit cao xuống bit thấp rồi lấy `hash & 15`, vì table đang có 16 ô. Ra 7 thì vào ô số 7. Ô trống thì đặt node vào là xong.
 
-- Gọi `hashCode()`, trộn bit cao xuống bit thấp.
-- Lấy index = `hash & (n - 1)` để chọn bucket.
-- Bucket rỗng: đặt node vào. Có node: duyệt, key `equals` thì thay value, không thì nối thêm.
+Tới lượt `"fish"`, tính ra cũng 7. Lúc này `HashMap` đi dọc list trong ô, gặp key nào `equals` thì thay value, hết list mà chưa gặp thì nối thêm vào cuối.
 
-## 2. Resize diễn ra khi nào?
+## 2. Entry thứ 13 làm table gấp đôi
 
-Ngưỡng = capacity × 0,75. Mặc định 16 × 0,75 = 12: thêm entry thứ 13 thì table gấp đôi lên 32 và chia lại các node, tốn O(n).
+Table 16 ô không đợi đầy. Ngưỡng của nó là 16 × 0,75 = 12, nên thêm entry thứ 13 là lên 32 ô và chia lại toàn bộ node, tốn O(n). Biết trước số lượng thì khai luôn từ đầu:
 
 ```java
 new HashMap<>(16);                // resize khi có entry thứ 13
 HashMap.newHashMap(2_000);        // Java 19+: đủ chỗ cho 2.000 entry, không resize
 ```
 
-## 3. Mọi key cùng `hashCode` thì sao?
+## 3. Khi mọi key cùng một `hashCode`
 
-Tất cả rơi vào một bucket. Từ Java 8, bucket quá 8 node (khi table ≥ 64; nhỏ hơn thì resize) đổi thành cây đỏ-đen, nên tệ nhất là O(log n) thay vì O(n).
+Tất cả dồn vào một ô và `get` phải dò từng node. Từ Java 8, ô nào quá 8 node thì đổi thành cây đỏ-đen, nên chậm nhất là O(log n) chứ không còn O(n). Table dưới 64 ô thì chưa đổi thành cây vội, nó gấp đôi table trước.
 
 ## Câu hỏi nối tiếp
 
 - **Hai key khác `hashCode` có va chạm không?** Có, khi cùng index. Table 16 ô: key `1` và `17` (`Integer`) đều vào bucket 1.
 - **Vì sao capacity là lũy thừa của 2?** Để `hash & (n - 1)` thay cho phép chia lấy dư, nhanh hơn.
 - **`HashMap` có cho key `null` không?** Có, một key `null` nằm ở bucket 0.
-- **Bẫy:** "Table đầy hẳn mới resize." Nó resize khi vượt 75%, để bucket luôn ngắn.
+- **Bẫy:** Nói "table đầy mới resize" là hụt điểm. Vượt 75% đã resize rồi, để ô nào cũng ngắn.

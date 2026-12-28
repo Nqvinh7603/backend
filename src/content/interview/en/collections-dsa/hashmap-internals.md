@@ -24,12 +24,12 @@ quiz:
 
 ## Short answer
 
-`HashMap` is an **array of buckets**: hash the key into an index, chain same-index entries into a list, turn long lists into a tree. `get`/`put` are **O(1)** on average.
+`HashMap` keeps an array of buckets. The key's hash picks the bucket, keys in the same bucket form a list, and a long list turns into a tree. `get` and `put` are O(1) on average.
 
 ```mermaid
 flowchart TD
-  K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 5"]
-  B --> L["list: cat → dog"]
+  K["put('cat', 1)"] -->|"hash & (n - 1)"| B["bucket 7"]
+  B --> L["list: cat → fish"]
   L -->|"over 8 nodes, table ≥ 64"| T["red-black tree"]
   K -->|"size > 0.75 × capacity"| R["double the table"]
 ```
@@ -40,30 +40,28 @@ flowchart TD
 2. A bucket longer than 8 nodes becomes a tree.
 3. Past 0.75 × capacity the table doubles.
 
-## 1. What steps does `put` take?
+## 1. Following `put("cat", 1)`
 
-Like a wall of mailboxes: the recipient's name turns into a box number; two letters for the same box stack inside it.
+`HashMap` calls `hashCode()` on `"cat"`, mixes the high 16 bits into the low ones and takes `hash & 15`, because the table has 16 slots. The result is 7, so the entry goes to bucket 7. If that bucket is empty, the node is placed and that's it.
 
-- Call `hashCode()` and mix the high bits into the low bits.
-- Index = `hash & (n - 1)` picks the bucket.
-- Empty bucket: place the node. Otherwise walk it: an `equals` key replaces the value, else append.
+Then comes `"fish"`, which also works out to 7. Now `HashMap` walks the list in the bucket: a key that `equals` the new one gets its value replaced, and if the walk ends without a match the node is appended.
 
-## 2. When does resizing happen?
+## 2. The 13th entry doubles the table
 
-Threshold = capacity × 0.75. By default 16 × 0.75 = 12: adding the 13th entry doubles the table to 32 and redistributes the nodes, costing O(n).
+A 16-slot table doesn't wait until it is full. Its threshold is 16 × 0.75 = 12, so the 13th entry grows it to 32 slots and redistributes every node, which costs O(n). If you know the size, say so up front:
 
 ```java
 new HashMap<>(16);                // resizes at the 13th entry
 HashMap.newHashMap(2_000);        // Java 19+: room for 2,000 entries, no resize
 ```
 
-## 3. What if every key has the same `hashCode`?
+## 3. When every key has the same `hashCode`
 
-They all land in one bucket. Since Java 8 a bucket that grows past 8 nodes (with a table ≥ 64; smaller tables resize instead) becomes a red-black tree, so the worst case is O(log n) instead of O(n).
+They all pile into one bucket and `get` has to check node after node. Since Java 8 a bucket that grows past 8 nodes becomes a red-black tree, so the worst case is O(log n) rather than O(n). With fewer than 64 slots it doubles the table first and leaves the tree for later.
 
 ## Follow-up questions
 
 - **Can two keys with different `hashCode` collide?** Yes, when the index is the same. In a 16-slot table the `Integer` keys `1` and `17` both land in bucket 1.
 - **Why is capacity a power of 2?** So `hash & (n - 1)` replaces the slower modulo.
 - **Does `HashMap` allow a `null` key?** Yes, one `null` key, stored in bucket 0.
-- **Trap:** "The table resizes only when completely full." It resizes past 75%, keeping buckets short.
+- **Trap:** Saying "it resizes when the table is full" costs you points. It resizes past 75%, so that every bucket stays short.
