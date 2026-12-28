@@ -4,13 +4,13 @@ goal: Đưa code lên GitHub, gộp thay đổi qua pull request, và không đ�
 minutes: 35
 ---
 
-Một buổi chiều ly cà phê đổ lên laptop, máy tắt luôn. Sổ chi tiêu với ba mươi commit nằm hết trong đó. Git giữ lịch sử rất kỹ, nhưng giữ ngay trên chiếc máy vừa hỏng.
+Một buổi chiều ly cà phê đổ lên laptop, máy hỏng luôn. Sổ chi tiêu với ba mươi commit chỉ nằm trong máy đó. Git giữ đủ lịch sử, nhưng giữ ngay trên chiếc máy vừa hỏng.
 
-GitHub là trang web cất thêm một bản repo của bạn. Có bản đó rồi thì người khác cũng xem code và góp ý được, kể cả nhà tuyển dụng.
+GitHub là trang web lưu thêm một bản repo của bạn trên mạng. Máy hỏng thì code vẫn còn, và người khác, kể cả nhà tuyển dụng, xem được code và góp ý.
 
-## Đưa repo lên
+## Đưa repo lên GitHub bằng gh và git push
 
-Tạo tài khoản ở [github.com](https://github.com), rồi cài `gh`, công cụ dòng lệnh của GitHub. Windows: `winget install --id GitHub.cli`. macOS, Linux: xem [cli.github.com](https://cli.github.com). Mở cửa sổ mới và đăng nhập:
+Tạo tài khoản ở [github.com](https://github.com), rồi cài `gh`, công cụ dòng lệnh của GitHub. Windows: `winget install --id GitHub.cli`. macOS, Linux: xem [cli.github.com](https://cli.github.com). Mở cửa sổ dòng lệnh mới và đăng nhập:
 
 ```bash skip
 gh auth login
@@ -53,7 +53,7 @@ Giờ tạo repo trên GitHub. `--private` là chỉ bạn xem được, `--publ
 gh repo create nhap-github --private --source=. --remote=origin
 ```
 
-Lệnh này cũng ghi vào repo trên máy rằng có một bản ở xa, gọi là remote, tên là `origin`. Gửi commit lên đó gọi là push. Dưới đây `tenban` là tên tài khoản của bạn:
+Lệnh này cũng ghi địa chỉ repo trên GitHub vào repo trên máy. Bản repo ở nơi khác như vậy gọi là remote, ở đây tên là `origin`. Gửi commit lên remote gọi là push. Dưới đây `tenban` là tên tài khoản của bạn:
 
 ```bash
 git remote -v
@@ -68,11 +68,11 @@ To https://github.com/tenban/nhap-github.git
 branch 'main' set up to track 'origin/main'.
 ```
 
-`-u` ghi nhớ `main` đi với `origin/main`, lần sau chỉ cần `git push`. Git còn in vài dòng đếm, bỏ qua được.
+`-u` ghi nhớ `main` trên máy đi với `main` trên `origin`, lần sau chỉ cần `git push`. Git còn in vài dòng tiến độ, bạn bỏ qua được.
 
-## Mở một pull request
+## Tạo pull request bằng gh pr create
 
-Bạn muốn thêm cách chạy vào README. Làm trên một nhánh:
+Bạn muốn thêm hướng dẫn chạy chương trình vào README. Làm trên một nhánh:
 
 ```bash
 git switch -c cach-chay
@@ -112,13 +112,13 @@ Nhánh đã ở trên GitHub nhưng `main` chưa đổi gì. Pull request (PR) l
 gh pr create --fill
 ```
 
-Mở link mà lệnh in ra, vào Files changed đọc từng dòng như đang đọc code của người khác. Việc này gọi là review. Ổn thì bấm Merge pull request, Confirm merge, rồi Delete branch.
+Mở link mà lệnh in ra, vào Files changed đọc từng dòng như đang đọc code của người khác. Việc này gọi là review. Không thấy lỗi thì bấm Merge pull request, Confirm merge, rồi Delete branch.
 
-PR nhỏ thì người ta mới đọc kỹ được, nên mỗi PR một việc. Lời ghi commit cũng nên nói đã đổi gì: "Chặn số tiền âm" giúp người đọc hơn "sửa code".
+PR nhỏ thì người review mới đọc kỹ được, nên mỗi PR chỉ làm một việc. Lời ghi commit cũng nên nói rõ đã đổi gì: "Chặn số tiền âm" rõ hơn "sửa code".
 
-## Lấy phần mới về
+## Cập nhật main trên máy bằng git pull
 
-PR gộp trên GitHub, còn `main` trên máy bạn vẫn cũ:
+PR được gộp trên GitHub, còn `main` trên máy bạn vẫn là bản cũ. Kéo commit mới về rồi xoá nhánh đã gộp:
 
 ```bash
 git switch main
@@ -138,7 +138,7 @@ Fast-forward
 Deleted branch cach-chay (was a6ad8ad).
 ```
 
-Lạ ở dòng thứ hai: Git báo `up to date with 'origin/main'` dù GitHub đã có commit mới. `origin/main` chỉ là ghi chép trên máy bạn về lần liên lạc gần nhất. `git pull` mới thật sự hỏi GitHub, tải commit còn thiếu, rồi merge vào `main`. Cả vòng trông như sau:
+Dòng thứ hai dễ gây hiểu lầm: Git báo `up to date with 'origin/main'` (đã khớp) dù GitHub đã có commit mới. `origin/main` chỉ ghi lại trạng thái của GitHub ở lần kết nối gần nhất. Khi chạy `git pull`, Git mới hỏi GitHub, tải commit còn thiếu, rồi merge vào `main`. Cả quy trình:
 
 ```mermaid
 flowchart LR
@@ -148,9 +148,9 @@ flowchart LR
     D -->|"pull"| A
 ```
 
-Có lúc chính lệnh push bị từ chối, kèm chữ `rejected` và `fetch first`. GitHub chỉ nhận khi commit của bạn nối tiếp commit mới nhất ở đó, để bạn không lỡ đè mất việc của người khác. Chạy `git pull --no-rebase --no-edit` để gộp phần của họ rồi push lại. Đừng thêm `--force`, nó làm nhánh trên GitHub mất các commit kia.
+Có lúc lệnh push bị từ chối, kèm chữ `rejected` và `fetch first`. Nghĩa là GitHub có commit mà máy bạn chưa có, và nó từ chối để bạn không ghi đè code của người khác. Chạy `git pull --no-rebase --no-edit` để gộp commit của họ rồi push lại. Đừng thêm `--force`, vì nó làm nhánh trên GitHub mất các commit của họ.
 
-Mua máy mới thì chép cả repo, kèm lịch sử, bằng `git clone`:
+Trên máy mới, tải cả repo kèm lịch sử về bằng `git clone`:
 
 ```bash
 cd ..
@@ -161,18 +161,18 @@ git clone https://github.com/tenban/nhap-github.git ban-sao
 Cloning into 'ban-sao'...
 ```
 
-## Mật khẩu đã lên là đã lộ
+## Không push mật khẩu và khoá API lên GitHub
 
-Đừng push mật khẩu, khoá API (chuỗi bí mật để gọi một dịch vụ dưới tên bạn), file `.env` hay dữ liệu riêng của ai. Xoá file rồi commit không cứu được, vì commit cũ vẫn giữ nó. Lỡ push rồi thì đổi mật khẩu, huỷ khoá ngay, dọn lịch sử tính sau.
+Đừng push mật khẩu, khoá API (chuỗi bí mật để gọi một dịch vụ dưới tên bạn), file `.env` hay dữ liệu riêng của ai. Xoá file rồi commit lại cũng không có tác dụng, vì commit cũ vẫn còn file đó. Lỡ push thì coi như đã lộ: đổi mật khẩu, huỷ khoá ngay, sau đó mới xoá khỏi lịch sử Git.
 
-Để AI viết code giúp cũng dễ dính chuyện này, vì nó tự sửa file và chạy lệnh thay bạn. Cho nó làm trên một nhánh riêng. Trước khi merge, xem `git status` để thấy file lạ, đọc mọi dòng trong `git diff main`. Còn dòng chưa hiểu thì chưa merge.
+Để AI viết code giúp cũng dễ gặp lỗi này, vì nó tự sửa file và chạy lệnh thay bạn. Cho nó làm trên một nhánh riêng. Trước khi merge, xem `git status` để phát hiện file lạ và đọc mọi dòng trong `git diff main`. Nếu còn dòng chưa hiểu thì chưa merge.
 
 ## Tự làm
 
 Đưa Sổ chi tiêu thật lên GitHub.
 
 1. Viết `README.md`: chương trình làm gì, cách chạy, một ví dụ gõ vào và kết quả.
-2. Chạy `git log --oneline -- "*.env" "*.csv"`. Không in gì là được. Có in thì xoá thư mục `.git`, sửa `.gitignore`, rồi `git init` và commit lại.
+2. Chạy `git log --oneline -- "*.env" "*.csv"`. Không in gì là đạt. Nếu có in, xoá thư mục `.git` (mất luôn lịch sử commit cũ), sửa `.gitignore`, rồi `git init` và commit lại.
 3. Tạo repo `so-chi-tieu` với `--public`, rồi push `main`.
 4. Tạo nhánh, sửa một việc nhỏ, mở PR có mô tả: đổi gì, đã thử thế nào.
 5. Đọc Files changed, merge, rồi pull.
@@ -182,11 +182,11 @@ Mở link repo trong cửa sổ ẩn danh: phải thấy README, không thấy `
 ## Tự kiểm tra
 
 ::::deep[Bạn commit ba lần, chưa push thì máy hỏng. GitHub còn gì?]
-Chỉ còn tới lần push cuối. Commit chỉ ghi vào repo trên máy.
+Chỉ có các commit đã push trước đó. Commit chỉ ghi vào repo trên máy.
 ::::
 
 ::::deep[Repo để private thì commit mật khẩu có sao không?]
-Có. Ai được mời vào đều đọc được, và một ngày repo có thể thành public. Bí mật phải nằm ngoài Git.
+Có. Ai được mời vào đều đọc được, và sau này repo có thể thành public. Mật khẩu và khoá phải để ngoài Git.
 ::::
 
 ::::deep[Làm một mình thì mở PR để làm gì?]
@@ -196,7 +196,7 @@ Có. Ai được mời vào đều đọc được, và một ngày repo có th�
 ## Khi phỏng vấn hỏi
 
 :::interview[Bạn lỡ push mật khẩu database lên GitHub. Làm gì trước?]{level=junior}
-**Đổi mật khẩu ngay, vì đã push là coi như lộ.**
+**Đổi mật khẩu ngay, vì mật khẩu đã push lên thì phải coi như đã lộ.**
 
-Xoá file hay xoá lịch sử không lấy lại được bản người khác đã tải. Đổi xong thì báo cho nhóm, xem mật khẩu cũ có bị ai dùng không, rồi đưa nó ra khỏi code.
+Xoá file hay xoá lịch sử cũng không thu hồi được bản người khác đã tải. Đổi xong thì báo cho nhóm, kiểm tra xem có ai đã dùng mật khẩu cũ không, rồi chuyển mật khẩu ra khỏi code.
 :::
