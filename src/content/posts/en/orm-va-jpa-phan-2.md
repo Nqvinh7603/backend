@@ -1,6 +1,6 @@
 ---
 title: "ORM and JPA: JPQL, native queries, @Transactional and locking"
-description: "Where derived queries fall short, JPQL and native queries with @Query and @Modifying, dynamic queries, @Transactional pitfalls, optimistic vs pessimistic locking and open-session-in-view."
+description: "A 100-seat course ends up with 103 students, even though enroll has @Transactional. Fixing it with one UPDATE in the repository, then on to the places where JPA surprises newcomers: calls through this, @Modifying, JPQL and native queries, open-session-in-view."
 date: 2026-11-17
 area: database
 level: senior
@@ -13,20 +13,7 @@ tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · **5. JPQL, @Transactional, locking**
 
 :::summary
-```mermaid
-flowchart LR
-  A["Tx A reads seats_left = 1"] --> W["Both write 0"]
-  B["Tx B reads seats_left = 1"] --> W
-  W --> X["101 students / 100 seats"]
-```
-
-- A transaction isn't a lock: two transactions that read and then write still lose updates.
-- `@Transactional` works through a proxy: `this.method()`, `private`/`final` methods get no transaction; checked exceptions commit by default.
-- Against lost updates: a conditional UPDATE for single-row operations, `@Version` when conflicts are rare, `FOR UPDATE` for "hot" rows.
-- Derived queries for 1–2 conditions, JPQL for fixed joins, native for DB-specific features, Specifications for dynamic filters.
-- Bulk `@Modifying` bypasses the persistence context and `@Version`; turn off open-session-in-view.
-
-**Read on if:** your service decrements stock, reserves seats or moves money through JPA.
+`@Transactional` ties steps together, but it doesn't stop two people from reading the same number and overwriting each other. For seats or stock, write one conditional `UPDATE` with `@Query` and `@Modifying`. That statement goes straight to the database, so an entity already in memory becomes out of date. For an API, turn off `open-in-view` so a connection isn't held for the whole request.
 :::
 
 ::::sheet
@@ -127,35 +114,18 @@ Move the `REQUIRES_NEW` method into the transferring class itself and call `this
 - Without splitting the bean, how else can self-invocation get a transaction?
 ::::
 
-## 1. The problem
+A course has 100 seats and opens for enrollment at 9:00. By 9:01 the `enrollments` table has 103 rows. The `enroll` method has `@Transactional`; it reads `seatsLeft`, sees there is room, subtracts 1 and calls `save`. The test is still green, because only one person enrolls in the test.
 
-A 100-seat course opens at 9:00; at 9:01 the `enrollments` table has 103 rows. `enroll` is `@Transactional`, reads `seatsLeft`, subtracts 1, saves; the single-threaded test is green. The next day's fix calls the method through `this`, and from then on there's no transaction at all.
+```mermaid
+flowchart LR
+  A["Tx A reads seats_left = 1"] --> W["Both write 0"]
+  B["Tx B reads seats_left = 1"] --> W
+  W --> X["101 students / 100 seats"]
+```
 
-## 2. Key idea
+With one seat left, two transactions both read 1, both write 0, and both add an enrollment row. Both commit without trouble. A transaction makes sure its own steps all finish or are all undone, and leaves it to you to deal with two people pushing through at once.
 
-A transaction gives **"all or nothing"**, not **"one at a time"**. Two transactions both reading `seats_left = 1` and both writing 0 is a **lost update**, in every ORM and every DB at the default isolation.
-
-| Failure | Symptom | Root cause |
-| --- | --- | --- |
-| Lost update | overselling, wrong balances | read in the app, then write a precomputed value |
-| Self-invocation | `@Transactional` seems absent | called through `this`, not the proxy |
-| Checked exception | a business error, yet data is written | by default only `RuntimeException`/`Error` roll back |
-| `UnexpectedRollbackException` | the outer method "caught it" and still fails | an inner `REQUIRED` method marked it rollback-only |
-
-### 2.1 What guards the invariant, what runs the query?
-
-| Tool | Use when | Don't use when |
-| --- | --- | --- |
-| Conditional UPDATE (`where seatsLeft > 0`) | a simple single-row operation | you need entity logic, callbacks, `@Version` |
-| `@Version` (optimistic) | rare conflicts, forms edited across requests | hot rows: thousands reserving at once |
-| `FOR UPDATE` (pessimistic) | frequent conflicts, multi-step logic | locking many rows in no fixed order |
-| JPQL `@Query` | fixed joins and group-bys (written against entity names) | window functions, upserts |
-| Native `@Query` | DB-specific features | no integration test on the real DB |
-| Specification | dynamic filters | fixed queries |
-
-Three rules for `@Transactional`: put it on `public` methods of a service bean, called from another bean; make business errors unchecked or declare `rollbackFor`; keep only SQL inside.
-
-## 3. In Java
+## Let the UPDATE check for a free seat
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long> {
@@ -178,32 +148,39 @@ class EnrollmentService {                          // called from a controller, 
 }
 ```
 
-Other languages: Django has `select_for_update()` and `F('seats') - 1`; EF Core has `RowVersion` and `ExecuteUpdate`.
+`takeSeat` checks and subtracts in one statement. The later person waits for that row, and by the time it's their turn `seatsLeft` is 0, the statement changes 0 rows and `enroll` throws. Someone who clicks twice runs into the unique constraint on (student, course), the whole transaction is undone, and the seat it took is given back.
 
-::::deep[Bulk updates, JPQL and open-session-in-view]
-- **Load-then-modify** keeps validation, `@Version`, `@PreUpdate`, cascades and auditing, but 10,000 rows means 10,000 entities. **Bulk `@Modifying`** is one SQL statement but skips all of that, and entities already in the persistence context go stale: use `@Modifying(clearAutomatically = true, flushAutomatically = true)`.
-- **JPQL** queries entity names and fields (`select u from User u`), not tables; interface projections (`getTeacherName()`) keep results lean. Bind every parameter; map dynamic sorting from a whitelist.
-- **Derived queries** with names like `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc` should become `@Query`.
-- **Open-session-in-view** (on by default in Boot) keeps the session open through rendering: lazy queries fire from controllers and the connection is held for the whole request. Set `spring.jpa.open-in-view=false`.
-- **Retries for `@Version`** wrap outside the transaction; the error is `ObjectOptimisticLockingFailureException`.
-::::
+To trust it, write a test that fires 20 requests in parallel at a course with 5 seats left and expects exactly 5 rows. Keep `findForUpdate` for when you have to read several things before deciding, and `@Version` for places where two people rarely edit at once. Each approach is measured in [the 100-seat booking post](https://steelreed.com/en/posts/optimistic-va-pessimistic-locking/).
 
-## 4. Working with AI
+## The next day someone splits the method
 
-**Delegate to AI:** JPQL/native queries, Specifications for filters, concurrent Testcontainers tests.
+The controller now calls `register`, and `register` calls `enroll` in the same class. A call through `this` doesn't pass Spring's proxy, so `enroll` no longer has a transaction. With `takeSeat` you find out at once, because `@Modifying` demands a transaction and you get a `TransactionRequiredException`. The scary ones are methods that only call `save`: each `save` commits on its own, and if it breaks halfway, the first part stays in the table.
 
-**Check yourself:**
+Moving `enroll` to another bean fixes it. There are a few more ways for this annotation to do nothing, such as a `private` method, or a checked exception that still commits. They are in [the post on @Transactional](https://steelreed.com/en/posts/phong-van-bi-hoi-transactional-khong-chay/).
 
-- [ ] `@Transactional` methods are `public`, not `final`, called from another bean.
-- [ ] Business exceptions are unchecked, or have `rollbackFor`.
-- [ ] "Check then decrement" uses a conditional UPDATE, `@Version` or `@Lock`, not read-then-`save`.
-- [ ] A test fires 20 concurrent requests at a course with 5 seats left: exactly 5 enrollments.
+## The entity in memory knows nothing about the UPDATE
 
-## 5. Exercises
+Say you read the `Course` earlier in the same transaction and then call `takeSeat`. The database has subtracted, but the object in your hands still shows the old number of seats, and reading again with `findById` gives you that same old object. Declare `@Modifying(clearAutomatically = true, flushAutomatically = true)` and pending changes are sent down first, then JPA forgets the old entities.
+
+An `UPDATE` like this also skips `@Version`, `@PreUpdate` and cascades. On the other hand, changing the status of 10,000 rows takes one statement, where going through entities means loading 10,000 objects. I use entities when I'm changing a few rows and need the things just listed.
+
+## When the method name is longer than the query
+
+For one or two conditions, let Spring Data build the query from the method name; `findByStatus` explains itself. Once you reach something like `findByStatusAndPriceBetweenAndTeacherNameContainingIgnoreCaseOrderByCreatedAtDesc`, switch to `@Query`.
+
+By default that takes JPQL, which uses entity and field names, so you write `from User u`; put the table name `users` there and the app won't start. JPQL handles fixed joins and GROUP BY. If you need syntax that belongs to one database, such as PostgreSQL's `jsonb` operators, add `nativeQuery = true` and be sure to test on that same database. For a search screen with five filters, any of which can be empty, combine them with a [Specification](https://steelreed.com/en/posts/phan-trang-va-loc-dong-jpa-specification/). Whichever you choose, values from the user go through parameters like `:id`, never through string concatenation.
+
+## Turn off open-session-in-view
+
+By default Spring Boot keeps the JPA session open until the response is written, so a controller can call `course.getTeacher()` and still get data. That is handy at first, but every such call is a query slipping out from outside the service, and the connection is held for the whole request.
+
+Set `spring.jpa.open-in-view=false`. A few places will then throw `LazyInitializationException`, and those are exactly the places where the service didn't load enough. Add a fetch join there and return a DTO.
+
+## Exercises
 
 ### Exercise 1: Review an import with "one transaction per row"
 
-AI's description: "each row gets its own transaction via `REQUIRES_NEW`, a bad row rolls back without affecting others". Importing 1,000 rows with row 500 invalid leaves a partial record of row 500 in the DB. Find the bugs, name a test, fix it.
+An AI describes its code: "each row gets its own transaction via `REQUIRES_NEW`, a bad row rolls back without affecting others". You import 1,000 rows, row 500 is invalid, and the database still holds half of row 500. Find the bugs, think of a test that catches them, and fix the code.
 
 ```java
 @Service
@@ -219,31 +196,26 @@ public class ImportService {
 ```
 
 ::::deep[Solution to Exercise 1]
-- `importOne` is called through `this`, so there's no transaction: each `save` commits on its own, and what was saved before validation stays.
-- Even through the proxy, `InvalidRowException` is checked, so it commits by default.
-- Test: import 3 rows with row 2 invalid; the DB has exactly 2 rows and nothing from row 2.
-- Fix: move `importOne` into a `RowImporter` bean with `@Transactional(propagation = REQUIRES_NEW, rollbackFor = InvalidRowException.class)`, validate before `save`. Or use a `TransactionTemplate` inside the loop.
+`importAll` calls `importOne` through `this`, so there is no transaction at all. Each `save` commits on its own, and whatever was saved before the validation stays.
+
+Fix that and one more bug remains: `InvalidRowException` is a checked exception, and by default Spring still commits when it sees one.
+
+Test: import 3 rows with row 2 invalid. The database must have exactly 2 rows and nothing from row 2.
+
+Fix: move `importOne` to a `RowImporter` bean with `@Transactional(propagation = REQUIRES_NEW, rollbackFor = InvalidRowException.class)`, and validate before `save`. If you don't want another class, use a `TransactionTemplate` inside the loop.
 ::::
 
 ### Exercise 2: Read an `UnexpectedRollbackException` incident
 
-After adding loyalty points, order failures (500s) rise from 0.1% to 4%, matching the rate of failed point awards. Log: `UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only` from `OrderService.placeOrder`, right after `WARN loyalty failed`. Diagnose, act within 15 minutes, fix the root cause.
+Since loyalty points were added, orders failing with a 500 have gone from 0.1% to 4%, exactly the rate at which awarding points fails. The log shows `UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only` in `OrderService.placeOrder`, right after `WARN loyalty failed`. Why, what do you do in the first 15 minutes, and where is the real fix?
 
 ::::deep[Solution to Exercise 2]
-- `loyaltyService.addPoints` is also `@Transactional` (`REQUIRED`) and joins `placeOrder`'s transaction. It throws a `RuntimeException` through the proxy, marking the whole transaction rollback-only; `placeOrder` catches and logs, but at commit Spring rolls back and throws `UnexpectedRollbackException`.
-- **15 minutes:** switch off loyalty points with a feature flag; search logs for rolled-back orders to contact customers.
-- **Root fix:** points must never break an order: publish an event handled by `@TransactionalEventListener(AFTER_COMMIT)` or an outbox. Test: when `addPoints` throws, the order is still saved.
+`loyaltyService.addPoints` has `@Transactional` too, `REQUIRED` by default, so it runs in the same transaction as `placeOrder`. When it throws a `RuntimeException`, the whole transaction is marked rollback-only. `placeOrder` catches the error, logs it and carries on, and at commit Spring rolls back and throws the exception you see. The order is lost along with the points.
+
+In the first 15 minutes, switch off loyalty points with a feature flag, then search the log for orders that were rolled back so you can contact the customers.
+
+The real fix is to keep points from ever breaking an order. Publish an event once the order is placed and award points in a `@TransactionalEventListener(phase = AFTER_COMMIT)`, or go through an outbox if they must not be lost. Add a test: when `addPoints` throws, the order must still be saved.
 ::::
-
-## Summary
-
-- Transactions group steps, they don't queue people; lost updates still happen.
-- `@Transactional` only works through the proxy; checked exceptions commit by default.
-- One row: a conditional UPDATE; rare conflicts: `@Version`; hot multi-step rows: `FOR UPDATE`.
-- JPQL for fixed joins, Specifications for dynamic filters.
-- Bulk `@Modifying` bypasses the persistence context; turn off open-in-view.
-
-Further reading: [Optimistic and pessimistic locking](/en/posts/optimistic-va-pessimistic-locking).
 
 ## Useful phrases for interviews
 

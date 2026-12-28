@@ -1,6 +1,6 @@
 ---
 title: "Testing Spring Boot: slice tests, integration tests and Testcontainers"
-description: "What @WebMvcTest, @DataJpaTest and other slices load, @SpringBootTest with MockMvc or a real server, the @Transactional-in-tests traps, context caching, Testcontainers with @ServiceConnection, testing security with real JWTs, and the Spring Boot 4 testing changes, through a working lab."
+description: "Every slice test is green, and a regular user can still call the delete-user API. What each kind of Spring Boot test loads, where a green test checks nothing, and how to run a real PostgreSQL with Testcontainers without slowing the suite down."
 date: 2026-11-18
 area: spring
 level: senior
@@ -12,24 +12,8 @@ tags: [spring-boot-test, webmvctest, datajpatest, testcontainers, integration-te
 
 > **Testing in Spring Boot** series: [1. Unit testing with JUnit and Mockito](/en/posts/unit-test-junit-5-va-mockito) · **2. Slice tests and Testcontainers**
 
-Most bugs in a REST service live at the seams: wrong JSON mapping, validation that never runs, a query that fails on the real DB, security answering 500 instead of 403. This post tests those seams with slice tests, integration tests and Testcontainers while keeping the suite fast. Examples come from a Spring Boot 4.0.3 lab: `mvn test` runs 29 tests, 28 pass, 1 is skipped.
-
 :::summary
-```mermaid
-flowchart TD
-  A{"What must the test answer?"} -->|"Logic"| U["Unit test, no Spring"]
-  A -->|"HTTP layer"| C["@WebMvcTest"]
-  A -->|"Repository and SQL"| D["@DataJpaTest + flush/clear"]
-  A -->|"Whole flow, authorization"| E["@SpringBootTest + Testcontainers"]
-```
-
-- A **slice test** loads one layer: `@WebMvcTest` (web), `@DataJpaTest` (JPA + DB, rolled back after each test).
-- `@SpringBootTest` loads the whole app; `MockMvc` runs on the test thread, `RANDOM_PORT` is real HTTP.
-- In `@DataJpaTest`, call `flush()` + `clear()`, or you only test the first-level cache.
-- `@Transactional` on integration tests **hides bugs**; important tests should really commit.
-- **Testcontainers** + `@ServiceConnection`: a real DB in Docker, Boot picks up URL, user and password.
-
-**Read on if:** your test suite keeps slowing down, or passes on H2 and fails in production.
+`@WebMvcTest` can check URLs, status codes and JSON, but it doesn't load your security configuration, so test permissions with `@SpringBootTest`. In a `@DataJpaTest`, call `flush()` and then `clear()` before reading back, and run on the same database as production. When test classes share one configuration, Spring only has to start once.
 :::
 
 ::::sheet
@@ -90,7 +74,7 @@ The test's transaction stays open the whole time, so it **hides bugs** productio
 - Share one container across the whole suite
 - Keep `@MockitoBean` combinations identical across classes
 - Avoid `@DirtiesContext`, it forces a context restart
-- Pin the image: `postgres:17-alpine`, not `latest`
+- Pin the image: `postgres:19`, not `latest`
 
 ### Remember
 - Choose the test by the question, not by habit.
@@ -107,47 +91,40 @@ The test's transaction stays open the whole time, so it **hides bugs** productio
 - A catch-all `@ExceptionHandler(Exception.class)` turning 403 into 500.
 ::::
 
-## 1. The problem
+The delete-user API has `@PreAuthorize("hasRole('ADMIN')")` and a green slice test. In production, a regular user calls it, gets a 200, and the other user really is deleted. An admin who tries to delete themselves gets a 500 where it should be a 400. Both bugs slipped through because no test sent a request the whole way, through the real security, the real controller and the real error handling.
 
-The delete-user API has `@PreAuthorize("hasRole('ADMIN')")`. The slice test passes. In production a regular user gets **200**, and an admin deleting themselves gets **500** instead of 400. The slice doesn't load `SecurityConfig`, so no test saw either bug.
+Each kind of Spring Boot test builds only part of the app, so each can only answer one kind of question:
 
-## 2. Key idea
+```mermaid
+flowchart TD
+  A{"What must the test answer?"} -->|"Logic"| U["Unit test, no Spring"]
+  A -->|"HTTP layer"| C["@WebMvcTest"]
+  A -->|"Repository and SQL"| D["@DataJpaTest + flush/clear"]
+  A -->|"Whole flow, authorization"| E["@SpringBootTest + Testcontainers"]
+```
 
-Choose the test type by **the question it must answer**, not by habit. Slices are fast because they skip unrelated beans: `@Service` isn't loaded into `@WebMvcTest`; you supply it with `@MockitoBean`.
+## @WebMvcTest doesn't read SecurityConfig
 
-| Annotation | Loads | Answers |
-| --- | --- | --- |
-| (Mockito only) | no Spring | business logic |
-| `@WebMvcTest(X.class)` | controller, advice, Jackson, validation, default security | URLs, status, JSON, validation |
-| `@DataJpaTest` | entities, repositories, DataSource | mapping, queries, constraints |
-| `@SpringBootTest` + MockMvc | whole context, no server | the full flow through the real security chain |
-| `@SpringBootTest(RANDOM_PORT)` | whole context + real Tomcat | cookies, container filters, thread switches |
+`@WebMvcTest(UserController.class)` builds just the web layer: the controller, `@ControllerAdvice`, JSON conversion and validation. Services aren't there, so you supply fakes with `@MockitoBean`. It is fast, and a good fit for questions like "does a malformed email give a 400".
 
-### 2.1 Common traps
+To be that fast, it skips your `@Configuration` classes, and `SecurityConfig` is one of them. The test runs with Spring Boot's default security. If nobody turns on `@EnableMethodSecurity`, `@PreAuthorize` sits there and does nothing. The test for the delete-user API was green because it never asked about permissions.
 
-| Trap | Effect | Fix |
-| --- | --- | --- |
-| No `flush()` + `clear()` in `@DataJpaTest` | rereads the in-memory object; wrong mappings still pass | always `flush()`, `clear()` before rereading |
-| `IDENTITY` ids | `save()` already ran the INSERT; unique errors throw at `save` | `assertThatThrownBy(() -> repo.saveAndFlush(dup))` |
-| `@Transactional` on integration tests | no rollback with `RANDOM_PORT`; hides `LazyInitializationException`; `AFTER_COMMIT` never runs | commit for real, clean up data |
-| Slice tests for authorization | slices use the default chain, not yours | `@SpringBootTest` with real JWTs |
-| A different `@MockitoBean` set per class | each set is a new Spring context | share a base class, avoid `@DirtiesContext` |
+## For permissions, build the whole app
 
-### 2.2 What changed in Spring Boot 4?
+`@SpringBootTest` builds the entire app. Add `@AutoConfigureMockMvc` and requests go through your real security filter chain without opening a port. Sign tokens with the app's own `JwtEncoder`, create users with exactly the permissions you want to check, then call: no token gives 401, a missing permission 403, an admin 204, an admin deleting themselves 400.
 
-- Test starters per module: `spring-boot-starter-webmvc-test`, `-data-jpa-test`; slice packages moved accordingly.
-- `@MockBean` is gone; use `@MockitoBean` (available since Boot 3.4).
-- JUnit 6 (same Jupiter API); `RestTestClient` added.
+The 403 case turns up the most bugs. `@PreAuthorize` throws `AccessDeniedException` once the request has already reached the controller layer, so a catch-all `@ExceptionHandler(Exception.class)` grabs it too and answers 500.
 
-## 3. In Java
+If you need to check cookies or Tomcat filters, set `webEnvironment = RANDOM_PORT` to get a real server. It is slower, and a few of these are enough.
+
+## A repository test that reads from memory
 
 ```java
 @DataJpaTest
-@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // keep the datasource, no H2
 @Testcontainers(disabledWithoutDocker = true)
 class UserRepositoryPostgresTest {
     @Container @ServiceConnection
-    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:17-alpine"); // pinned
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:19"); // pinned
 
     @Autowired UserRepository users;
     @Autowired TestEntityManager em;
@@ -162,64 +139,47 @@ class UserRepositoryPostgresTest {
 }
 ```
 
-One shared container: declare it as `@Bean @ServiceConnection` in a `@TestConfiguration` and `@Import` it everywhere. Other languages: Testcontainers exists for Go, Node.js, .NET and Python.
+Take out the `flush` and `clear` line and this test stays green even when the join table mapping is wrong. JPA remembers the object you just saved and hands you the same one, with the role still inside it. `flush()` makes the SQL run, `clear()` drops the old object, and the next read has to rebuild it from the database.
 
-::::deep[Authorization tests with real JWTs]
-The integration test signs tokens with the app's own `JwtEncoder`, creates users with **exactly** the permissions the test needs, then checks:
+The PostgreSQL here is real: Testcontainers starts it in Docker and stops it when the tests are done. H2 is quicker, but it locks rows and compares strings differently, so some queries pass on H2 and fail in production. `@ServiceConnection` lets Boot take the URL, user and password from the container. Many older posts also add `@AutoConfigureTestDatabase(replace = NONE)`, which you no longer need since Boot 3.4.
 
-| Scenario | Expected |
-| --- | --- |
-| wrong password, no token, tampered signature | 401, `WWW-Authenticate: Bearer`, `application/problem+json` |
-| role missing the permission | 403 |
-| missing ADMIN on a `@PreAuthorize` method | 403 |
-| reusing an old refresh token | 401 and the whole family revoked |
+With `disabledWithoutDocker = true`, a machine without Docker skips this test instead of failing. That is kind to someone who has just cloned the code, but on CI keep an eye on the number of skipped tests.
 
-`@PreAuthorize` throws `AccessDeniedException` **inside** the controller, so an advice with `@ExceptionHandler(Exception.class)` swallows it and returns 500. You only see this with the real advice, real method security and the real chain together.
-::::
+## Let the test really commit
 
-## 4. Working with AI
+`@DataJpaTest` rolls back after each test. It is so convenient that many people put `@Transactional` on their `@SpringBootTest` as well. The whole test then lives in one long transaction, and it hides exactly the things that tend to break: reading a lazy relation in the controller works while production throws `LazyInitializationException`, and an `AFTER_COMMIT` listener is never called, since nothing commits. With `RANDOM_PORT` the server runs on another thread, so the test's rollback can't reach it anyway.
 
-**Give the AI:** `@WebMvcTest` skeletons for every endpoint, an authorization test matrix, shared Testcontainers config.
+For the flows that matter, I let them commit and delete the data in `@BeforeEach`.
 
-**Check in AI-written code:**
+## Don't make Spring start again
 
-- [ ] `@DataJpaTest` calls `flush()` + `clear()` before rereading.
-- [ ] No `@Transactional` on `RANDOM_PORT` tests or key flow tests.
-- [ ] Authorization is tested with `@SpringBootTest`, not slices.
-- [ ] No `@MockBean`, no unexplained `@DirtiesContext`.
-- [ ] Testcontainers images have pinned versions, never `latest`.
+Once a context is built, Spring keeps it for the next test class, as long as the configuration is identical. One different `@MockitoBean` is enough to make it start the whole app again. Share the container too: declare a `@Bean @ServiceConnection` in one `@TestConfiguration` and `@Import` it into the tests that need it.
 
-## 5. Exercises
+If you are moving to Spring Boot 4, two things need changing by hand. `@MockBean` is gone and replaced by `@MockitoBean`, and each technology has its own test starter, such as `spring-boot-starter-webmvc-test`.
+
+## Exercises
 
 ### Exercise 1: "Authorization tested"
 
-The AI writes a `@WebMvcTest(UserController.class)` with `@WithMockUser(roles = "USER")` calling `DELETE /api/v1/users/2`, expecting 403, noted as "authorization tested". It fails: 200. The AI suggests adding `@EnableMethodSecurity` to the test. What do you think?
+An AI writes `@WebMvcTest(UserController.class)` with `@WithMockUser(roles = "USER")`, calls `DELETE /api/v1/users/2`, expects a 403, and notes "authorization tested". The test is red because it gets a 200. The AI suggests adding `@EnableMethodSecurity` to the test. What do you think?
 
 ::::deep[Solution to Exercise 1]
-The slice doesn't load `SecurityConfig` (it needs a `@Component` the slice skips), so `@PreAuthorize` has no effect. Adding `@EnableMethodSecurity` makes the test pass but still doesn't exercise your real chain (URL rules, the roles converter).
+Adding it turns the test green, but you have switched on security for that test alone. Whether the real app has it on is still unknown, and your URL rules and the conversion from token to roles haven't been touched.
 
-Keep the slice for error mapping and JSON. Move authorization tests to `@SpringBootTest` + MockMvc with JWTs signed by the app's `JwtEncoder`: regular user 403, admin 204, admin deleting themselves 400.
+Keep this slice test for JSON and error codes. Move the permission checks to `@SpringBootTest` with MockMvc, using tokens signed by the app's `JwtEncoder`: a regular user gets 403, an admin 204, an admin deleting themselves 400.
 ::::
 
 ### Exercise 2: Suite went from 2 to 9 minutes
 
-`org.springframework.test.context.cache=DEBUG` reports 14 contexts for 40 test classes. Each class declares its own `@MockitoBean`s and three use `@DirtiesContext`. How do you fix it?
+With `org.springframework.test.context.cache=DEBUG` turned on, the log shows 14 contexts for 40 test classes. Each class declares its own `@MockitoBean`s, and three have `@DirtiesContext`. How do you fix it?
 
 ::::deep[Solution to Exercise 2]
-Every different set of `@MockitoBean`, `@TestPropertySource`, profiles or `@Import` is a different cache key, meaning one more app startup (and maybe one more container). `@DirtiesContext` throws the context away.
+14 contexts means the app starts 14 times, perhaps with 14 containers. Any difference in `@MockitoBean`, `@TestPropertySource`, profiles or `@Import` makes Spring build a new context, and `@DirtiesContext` tells it to throw away the one it has.
 
-Fix: one base class for integration tests with the same `@MockitoBean`s (mock only external systems) and the same `@Import(PostgresConfig.class)`; replace `@DirtiesContext` with data cleanup in `@BeforeEach`. Target: one context for `@SpringBootTest`, one for `@DataJpaTest`. Move integration tests to `failsafe` (`*IT.java`) to run them in parallel on CI.
+Move the integration tests under one base class: the same set of `@MockitoBean`s, faking only outside systems, and the same `@Import(PostgresConfig.class)`. Remove `@DirtiesContext` and clean up the data in `@BeforeEach` instead. Aim for one context for `@SpringBootTest` and one for `@DataJpaTest`.
+
+If it is still slow, rename these tests to `*IT.java` so `failsafe` runs them separately, in parallel on CI.
 ::::
-
-## Summary
-
-- Choose the test type by the question it must answer.
-- Slices don't prove authorization; use `@SpringBootTest` with real JWTs.
-- `flush()` + `clear()` in `@DataJpaTest`.
-- `@Transactional` on integration tests hides bugs.
-- Keep `@MockitoBean` sets identical; share one container.
-
-Read more: [Unit testing with JUnit and Mockito](/en/posts/unit-test-junit-5-va-mockito).
 
 ## Useful phrases for interviews
 

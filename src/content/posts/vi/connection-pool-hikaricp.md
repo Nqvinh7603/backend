@@ -1,6 +1,6 @@
 ---
 title: "Connection pool và HikariCP: bên trong, cấu hình và chọn kích thước"
-description: "Vì sao cần connection pool, HikariCP chờ connection thế nào, các tham số quan trọng, chọn kích thước bằng Little's Law, PgBouncer transaction pooling, @Transactional giữ connection, virtual thread, pool của HTTP client và metric cần theo dõi, kèm thí nghiệm đo bằng số."
+description: "Hai mươi pod đứng chờ connection trong khi CPU của PostgreSQL chỉ 15%. Lần ra ai đang giữ connection, tính pool cần bao nhiêu, đặt các timeout của HikariCP, và biết lúc nào cần PgBouncer."
 date: 2026-11-18
 area: database
 level: senior
@@ -11,22 +11,7 @@ tags: [connection-pool, hikaricp, pgbouncer, littles-law, virtual-threads]
 ---
 
 :::summary
-```mermaid
-flowchart TD
-  A["getConnection"] --> B{"Có connection rảnh?"}
-  B -- có --> OK["Cho mượn"]
-  B -- không --> E["Chờ tối đa connectionTimeout"]
-  E -- "có người trả" --> OK
-  E -- "hết giờ" --> X["SQLTransientConnectionException"]
-```
-
-- Mở connection PostgreSQL tốn TCP, TLS, xác thực và một **process** mới; pool trả giá đó một lần.
-- Pool cạn: chờ tối đa `connectionTimeout` (mặc định 30 s) rồi ném `SQLTransientConnectionException`.
-- Connection cần ≈ throughput × thời gian giữ (Little's Law): giữ ngắn quan trọng hơn pool to.
-- Khởi đầu `(core của DB × 2) + số đĩa`; tổng mọi instance < `max_connections`; `maxLifetime` ngắn hơn mọi timeout của DB và mạng.
-- Gọi HTTP trong `@Transactional` giữ connection suốt lời gọi: 200 task từ 55 ms thành 1.100 ms.
-
-**Đọc tiếp nếu:** log có `Connection is not available, request timed out`, hoặc bạn sắp scale service lên nhiều pod dùng chung một database.
+Pool cạn phần lớn là vì connection bị giữ lâu. Lấy số transaction mỗi giây nhân với thời gian mỗi cái giữ connection là ra số cần. Đừng gọi HTTP khi đang giữ connection, và tắt `open-in-view` thì bản sửa mới có tác dụng. Tổng pool của mọi pod phải nhỏ hơn `max_connections` của database.
 :::
 
 ::::sheet
@@ -124,34 +109,24 @@ Viết endpoint đếm ledger bằng `dataSource.getConnection()` không `close(
 - `leakDetectionThreshold` có trả connection về pool không?
 ::::
 
-## 1. Vấn đề
+Service thanh toán vừa tăng lên 20 pod, mỗi pod mở sẵn 10 connection. PostgreSQL để `max_connections = 100`, nên những pod lên sau báo `FATAL: sorry, too many clients already` rồi chết. Cả team tạm bớt pod cho qua chuyện.
 
-Service thanh toán 20 pod, mỗi pod pool 10, PostgreSQL `max_connections = 100`. Sau khi scale, pod mới lỗi `too many connections`. Tuần sau cổng thanh toán chậm 2 giây, log đầy `SQLTransientConnectionException ... (total=10, active=10, waiting=180)`, trong khi CPU của DB chỉ 15%.
+Tuần sau, cổng thanh toán của đối tác chậm đi 2 giây. Log đầy `SQLTransientConnectionException ... (total=10, active=10, waiting=180)`. Nhìn sang database thì CPU chỉ 15%, nó đang gần như ngồi chơi.
 
-## 2. Ý chính
+## Mười connection đang ở trong tay ai
 
-Tạo connection thì đắt (mở mới khoảng 1,1 ms trên loopback, mượn từ pool 0,045 ms, chưa tính TLS và fork), dùng thì rẻ. Pool chỉ cần đủ cho số connection **đang bận**: theo Little's Law, 2.000 transaction/s × 5 ms giữ = 10 connection. Pool to hơn chỉ dời hàng đợi vào DB, nơi mọi query cùng chậm.
+Mở một connection tới PostgreSQL là bắt tay TCP, TLS, xác thực, rồi server sinh thêm một process. Đo bằng H2 trên cùng một máy, chưa có mấy bước nặng đó, mở mới đã mất khoảng 1,1 ms, còn mượn cái có sẵn chỉ 0,045 ms. Vì vậy app mở vài cái từ đầu rồi cho mượn qua lại. Chỗ giữ chúng gọi là connection pool, Spring Boot dùng HikariCP.
 
-| Tham số | Mặc định | Đặt thế nào |
-| --- | --- | --- |
-| `maximumPoolSize` | 10 | `(core DB × 2) + số đĩa`, chia cho số instance |
-| `connectionTimeout` | 30 s | 1–3 s, ngắn hơn timeout request |
-| `maxLifetime` | 30 phút | ngắn hơn MySQL `wait_timeout`, firewall, NAT (AWS NAT 350 s rảnh) |
-| `keepaliveTime` | 2 phút (bản cũ: tắt) | ~60 s nếu có thiết bị mạng hay đóng connection rảnh |
-| `leakDetectionThreshold` | tắt | bật khi nghi có chỗ giữ connection quá lâu |
+```mermaid
+flowchart TD
+  A["getConnection"] --> B{"Có connection rảnh?"}
+  B -- có --> OK["Cho mượn"]
+  B -- không --> E["Chờ tối đa connectionTimeout"]
+  E -- "có người trả" --> OK
+  E -- "hết giờ" --> X["SQLTransientConnectionException"]
+```
 
-### 2.1 Khi nào tăng pool, khi nào làm khác?
-
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Tăng `maximumPoolSize` | `pending` cao **và** DB còn dư CPU | DB đã bão hoà, hoặc tổng vượt `max_connections` |
-| Giữ connection ngắn hơn | `usage` p99 cao: transaction dài, gọi ngoài | |
-| PgBouncer transaction mode | nhiều instance, transaction ngắn | cần `SET` cấp session, advisory lock, `LISTEN/NOTIFY` |
-| `connectionTimeout` ngắn | muốn quá tải thành lỗi nhanh | job batch chấp nhận chờ lâu |
-
-Với virtual thread, thread gần như miễn phí nên pool thành chốt chặn chính; đừng tăng pool theo số thread.
-
-## 3. Trong Java
+Theo dòng log thì cả 10 cái đang được mượn, 180 request đứng chờ. Người mượn là method đầu tiên trong đoạn này:
 
 ```java
 // Sai: connection bị giữ suốt lời gọi HTTP 50 ms–30 s
@@ -171,56 +146,63 @@ public void pay(long orderId) {
 // 200 virtual thread, pool 10, gọi ngoài 50 ms: 1.112 ms -> 55 ms, connectionTimeout 500 ms: 102 lỗi -> 0
 ```
 
-Cần ghi trạng thái "đang thanh toán" trước khi gọi để không trùng; xem bài idempotency. Đặt `spring.jpa.open-in-view=false` cho API, vì mặc định connection có thể bị giữ tới khi viết xong response. Ngôn ngữ khác: Go `database/sql` có `SetMaxOpenConns`; Node.js `pg.Pool` có `max`.
+`@Transactional` mượn connection từ lúc vào method và giữ tới lúc commit. Trong 2 giây chờ cổng thanh toán, connection đó không chạy câu SQL nào. Mười cái, mỗi cái kẹt 2 giây, thành ra một pod chỉ qua được khoảng 5 đơn mỗi giây.
 
-::::deep[PgBouncer, HTTP client và metric]
-- **PgBouncer transaction mode**: connection thật thuộc về client trong một transaction. Hỏng: `SET` cấp session (dùng `SET LOCAL`), advisory lock, bảng tạm, prepared statement (pgjdbc chuyển sang named statement sau 5 lần chạy: lỗi `prepared statement "S_1" does not exist`). Chữa: PgBouncer 1.21+ với `max_prepared_statements`, hoặc `prepareThreshold=0`.
-- **HTTP client cũng có pool**: Apache HttpClient 5 mặc định tổng 25, **mỗi route 5**. Gọi một host 50 request song song thì 45 cái chờ.
-- **Metric** (`hikaricp.connections.*` qua Micrometer): `pending` > 0 kéo dài, `active` sát `max`, `acquire` p99 tăng (pool hoặc DB nghẽn), `usage` p99 tăng (giữ lâu).
-::::
+Bản dưới gọi cổng thanh toán xong rồi mới mở một transaction ngắn để ghi. Trước khi gọi, vẫn nên ghi lại là đơn đang được thanh toán, để khách bấm lần nữa không bị trừ hai lần, xem [bài idempotency](https://steelreed.com/posts/idempotency-trong-he-thong-phan-tan/).
 
-## 4. Làm việc với AI
+## Sửa rồi mà connection vẫn không được trả
 
-**Giao cho AI:** tính kích thước pool từ throughput và thời gian giữ, tìm mọi lời gọi HTTP hay Kafka nằm trong `@Transactional`, viết dashboard từ metric Hikari.
+Test gọi thẳng service thì nhanh hẳn, đưa lên web lại y như cũ. Thủ phạm là `spring.jpa.open-in-view`, Spring Boot mặc định bật. Nó giữ session JPA mở cho cả request, nên connection mượn từ câu `findById` đầu tiên nằm lại đó tới khi viết xong response, qua luôn 2 giây chờ kia. Với API thì đặt nó thành `false`.
 
-**Tự kiểm trong code AI viết:**
+## Bao nhiêu connection là đủ
 
-- [ ] Số pod × `maximumPoolSize` + job + admin < `max_connections`.
-- [ ] `connectionTimeout` vài giây, không để mặc định 30 s cho API.
-- [ ] `maxLifetime` ngắn hơn mọi timeout của DB, proxy và mạng.
-- [ ] Không có lời gọi HTTP, sleep hay chờ lock ngoài bên trong `@Transactional`.
-- [ ] `open-in-view` tắt; có cảnh báo trên `pending` và `usage`.
+Service chạy 2.000 transaction mỗi giây, mỗi cái giữ connection 5 ms, thì cùng lúc có 2.000 × 0,005 = 10 connection đang bận. Phép nhân này tên là Little's Law. Để mỗi transaction giữ 50 ms thì con số thành 100. Rút ngắn thời gian giữ có lợi hơn nới pool là vì vậy.
 
-## 5. Bài tập
+Phía database cũng có giới hạn. Người ta hay bắt đầu từ số core nhân hai cộng số đĩa, tức khoảng 17 với máy 8 core. Quá mức đó thì các query giành nhau CPU và cùng chậm đi. Con số này tính cho cả cụm, nên 20 pod thì mỗi pod chỉ vài cái:
+
+```yaml
+spring:
+  jpa:
+    open-in-view: false
+  datasource:
+    hikari:
+      maximum-pool-size: 4       # 20 pod × 4 = 80, dưới 100 còn chỗ cho job và người vào sửa tay
+      connection-timeout: 2000   # 2 giây; để mặc định 30 giây thì khách bỏ đi trước khi thấy lỗi
+      max-lifetime: 300000       # 5 phút, ngắn hơn mọi timeout của database và mạng
+      keepalive-time: 60000      # mỗi phút chạm vào connection rảnh một lần
+```
+
+Sau đó nhìn hai metric. `hikaricp.connections.usage` cho biết mỗi lần mượn kéo dài bao lâu, cao thì tìm chỗ đang giữ lâu. `hikaricp.connections.pending` là số người đang chờ. Nó cứ trên 0 trong khi connection được trả nhanh và CPU database còn dư, lúc đó mới nới pool. Chuyển sang virtual thread cũng không đổi cách tính này: thread rẻ nên hàng nghìn request chạy cùng lúc, và pool là chỗ chúng phải xếp hàng.
+
+## Khi số pod cứ tăng
+
+Tới 100 pod thì mỗi pod một connection cũng đã chạm trần. Lúc đó đặt PgBouncer ở giữa, chạy chế độ transaction: rất nhiều client dùng chung một ít connection thật, mỗi cái chỉ thuộc về một client trong một transaction.
+
+Đổi lại, thứ gì gắn với session đều không tin được nữa, như `SET`, advisory lock hay `LISTEN`. Lỗi hay gặp nhất là `prepared statement "S_1" does not exist`. PgBouncer từ 1.21 đã hỗ trợ prepared statement qua `max_prepared_statements`, bản mới bật sẵn. Kẹt ở bản cũ thì thêm `prepareThreshold=0` vào JDBC URL.
+
+## Bài tập
 
 ### Bài 1: Duyệt đề xuất "tăng pool lên 50"
 
-Dashboard: `pending` 180, `active = max = 10`, `usage` p99 2,1 s, CPU DB 15%. AI đề xuất `maximumPoolSize: 50` cho 20 pod. DB 8 core, SSD, `max_connections = 100`. Bạn trả lời gì?
+Dashboard: `pending` 180, `active = max = 10`, `usage` p99 là 2,1 giây, CPU database 15%. AI đề xuất `maximumPoolSize: 50` cho cả 20 pod. Database 8 core, SSD, `max_connections = 100`. Bạn trả lời sao?
 
 ::::deep[Lời giải Bài 1]
-- 20 × 50 = 1.000 connection, gấp 10 lần `max_connections`: pod mới không khởi động được.
-- CPU DB 15% và `usage` p99 2,1 s: connection bị **giữ lâu**, không phải DB chậm. Tìm chỗ gọi ngoài trong transaction (thường là cổng thanh toán).
-- Sửa gốc như mục 3. Sau đó tính lại: DB 8 core gợi ý ~17 connection bận cho cả cụm; 20 pod thì mỗi pod 2–5, hoặc đặt PgBouncer giữa.
+Không nhận. 20 × 50 = 1.000 connection, gấp 10 lần mức database cho phép, pod mới sẽ không khởi động nổi.
+
+Số liệu cũng chỉ sang hướng khác. Database rảnh mà mỗi lần mượn kéo dài 2,1 giây, nghĩa là có chỗ cầm connection rồi đứng chờ thứ khác. Tìm lời gọi ra ngoài nằm trong `@Transactional`, thường là cổng thanh toán, và đưa nó ra ngoài như ở trên.
+
+Sửa xong thì tính lại pool. Database 8 core hợp với khoảng 17 connection bận cho cả cụm, nên mỗi pod 2 tới 5 là vừa. Cần nhiều pod hơn nữa thì đặt PgBouncer.
 ::::
 
 ### Bài 2: Đọc lỗi `Connection reset`
 
-Mỗi sáng, request đầu tiên sau đêm ít traffic lỗi `Connection reset`, request sau thì ổn. Service chạy sau NAT Gateway của AWS, Hikari đặt `keepaliveTime=0` (tắt), `maxLifetime` mặc định. Chẩn đoán và sửa.
+Sáng nào cũng vậy, request đầu tiên sau một đêm vắng khách bị `Connection reset`, các request sau thì ổn. Service nằm sau NAT Gateway của AWS, Hikari đặt `keepaliveTime=0` (tắt) và `maxLifetime` để mặc định. Chuyện gì xảy ra, sửa thế nào?
 
 ::::deep[Lời giải Bài 2]
-- NAT Gateway xoá connection rảnh quá 350 s, không báo cho hai đầu. Keepalive tắt, `maxLifetime` 30 phút: connection rảnh nằm yên quá 350 s, nên pool đưa ra connection đã chết.
-- Sửa: `keepaliveTime` ~60 s để chạm connection rảnh, `maxLifetime` ngắn hơn mọi timeout trên đường đi (ví dụ 5 phút). Kiểm cả MySQL `wait_timeout`, PgBouncer `server_idle_timeout`.
+NAT Gateway bỏ những connection rảnh quá 350 giây và không báo cho bên nào. Keepalive đang tắt, `maxLifetime` là 30 phút, nên đêm vắng khách có connection nằm yên quá 350 giây. Pool tưởng nó còn sống và đưa cho request đầu tiên.
+
+Đặt `keepaliveTime` khoảng 60 giây để connection rảnh luôn được chạm tới, và `maxLifetime` ngắn hơn mọi timeout trên đường đi, ví dụ 5 phút. Kiểm luôn `wait_timeout` nếu dùng MySQL, `server_idle_timeout` nếu có PgBouncer.
 ::::
-
-## Tóm tắt
-
-- Pool trả giá mở connection một lần; pool cạn thì chờ `connectionTimeout` rồi lỗi.
-- Connection cần ≈ throughput × thời gian giữ: giữ ngắn quan trọng hơn pool to.
-- Tổng mọi instance < `max_connections`; quá nhiều instance thì PgBouncer.
-- `maxLifetime` ngắn hơn mọi timeout của DB và mạng.
-- Không gọi HTTP trong `@Transactional`; tắt `open-in-view`.
-
-Đọc thêm: [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
 
 ## Từ vựng tiếng Anh
 
@@ -234,7 +216,3 @@ Mỗi sáng, request đầu tiên sau đêm ít traffic lỗi `Connection reset`
 | transaction pooling | /trænˈzæk.ʃən ˈpuː.lɪŋ/ | dùng chung connection theo từng transaction | "Transaction pooling breaks anything that relies on session state." |
 | headroom | /ˈhed.ruːm/ | biên độ dự phòng | "We kept headroom under max_connections for rolling deploys." |
 | saturated | /ˈsætʃ.ə.reɪ.t̬ɪd/ | bão hoà | "Once the database is saturated, more connections only add contention." |
-
----
-
-Ghi chép tự tổng hợp từ tài liệu chính thức và kinh nghiệm thực tế.

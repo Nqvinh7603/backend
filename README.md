@@ -16,7 +16,7 @@ Bản dịch tiếng Anh phải dùng đúng slug của bài gốc:
 npm run new -- "Post title" en slug-cua-bai-goc
 ```
 
-`src/content/posts/vi/mau-bai-viet.md` là bài mẫu cho code, sơ đồ Mermaid và bảng. Tag viết thường, nối bằng dấu gạch ngang.
+`src/content/posts/vi/mau-bai-viet.md` là bài nháp để thử hiển thị; cách viết ở `src/content/posts/README.md`. Tag viết thường, nối bằng dấu gạch ngang.
 
 ### Bài trong series ôn tập
 
