@@ -10,16 +10,16 @@ related: [monolith-vs-microservices-tradeoffs, strangler-fig-monolith-migration,
 quiz:
   question: "Service báo cáo cần dữ liệu đơn hàng nên đọc thẳng bảng `orders` của service đặt hàng. Vấn đề chính là gì?"
   options:
-    - "Schema thành hợp đồng ngầm: đổi cột là vỡ bên kia, mất deploy độc lập"
+    - "Schema thành hợp đồng ngầm: đổi cột là hỏng bên kia, mất deploy độc lập"
     - "Không sao nếu chỉ đọc, chỉ ghi chéo mới phá ranh giới service"
     - "Chỉ chậm hơn gọi API, ngoài ra không có rủi ro thiết kế nào"
     - "Chỉ sai khi hai service viết bằng hai ngôn ngữ khác nhau"
   answer: 0
   why: "Đọc chéo cũng biến schema thành hợp đồng ngầm, nên đội đặt hàng không đổi bảng được mà không hỏi ai. Dữ liệu chéo phải đi qua API hoặc bản sao dựng từ event."
   wrong:
-    - "Chỉ đọc thôi cũng đã phụ thuộc tên bảng, tên cột. Đội đặt hàng đổi schema là báo cáo vỡ."
+    - "Chỉ đọc thôi cũng đã phụ thuộc tên bảng, tên cột. Đội đặt hàng đổi schema là báo cáo lỗi."
     - "Đọc thẳng DB thường còn nhanh hơn gọi API. Cái mất là coupling vào schema, không phải tốc độ."
-    - "Ngôn ngữ không liên quan. Hai service cùng viết bằng Java vẫn dính nhau qua schema của bảng `orders`."
+    - "Ngôn ngữ không liên quan. Hai service cùng viết bằng Java vẫn phụ thuộc nhau qua schema của bảng `orders`."
 ---
 
 ## Trả lời ngắn

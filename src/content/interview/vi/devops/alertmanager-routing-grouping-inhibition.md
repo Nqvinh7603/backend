@@ -8,17 +8,17 @@ tags: [prometheus, alertmanager, alerting, on-call]
 posts: [spring-boot-actuator-va-giam-sat-production]
 related: [prometheus-grafana-slo-alerting, small-team-alerting-uptime-on-call, slo-error-budget-policy]
 quiz:
-  question: "Một node chết, 40 pod trên đó cùng bắn cảnh báo, kèm cảnh báo `NodeDown`. Muốn người trực chỉ nhận `NodeDown`. Dùng gì?"
+  question: "Một node hỏng, 40 pod trên đó cùng gửi cảnh báo, kèm cảnh báo `NodeDown`. Muốn người trực chỉ nhận `NodeDown`. Dùng gì?"
   options:
     - "Silence mọi cảnh báo pod vĩnh viễn"
     - "Tăng `for:` của mọi rule lên 1 giờ"
     - "Xoá rule cảnh báo pod"
-    - "Inhibit rule: khi `NodeDown` đang bắn thì chặn cảnh báo pod cùng nhãn `node`"
+    - "Inhibit rule: khi `NodeDown` đang firing thì chặn cảnh báo pod cùng nhãn `node`"
   answer: 3
-  why: "Inhibition chặn cảnh báo hệ quả khi cảnh báo gốc đang bắn và nhãn khớp nhau. Silence là tắt tay tạm thời; xoá rule thì mất cảnh báo khi pod lỗi thật."
+  why: "Inhibition chặn cảnh báo hệ quả khi cảnh báo gốc đang firing và nhãn khớp nhau. Silence là tắt tay tạm thời; xoá rule thì mất cảnh báo khi pod lỗi thật."
   wrong:
     - "Silence là tắt tay có hạn cho lúc bảo trì; tắt mãi thì pod lỗi trên node khoẻ cũng không ai biết."
-    - "`for:` dài chỉ làm mọi cảnh báo đến trễ 1 giờ, kể cả lỗi thật; node chết quá 1 giờ thì 40 cảnh báo vẫn bắn."
+    - "`for:` dài chỉ làm mọi cảnh báo đến trễ 1 giờ, kể cả lỗi thật; node hỏng quá 1 giờ thì 40 cảnh báo vẫn được gửi."
     - "Xoá rule thì pod lỗi trên node còn sống cũng không còn cảnh báo."
 ---
 

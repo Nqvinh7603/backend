@@ -15,9 +15,9 @@ quiz:
     - "Bỏ qua, vì bên thứ ba đã tự test SDK của họ"
     - "Bọc SDK sau interface của mình, test adapter bằng WireMock"
   answer: 3
-  why: "Mock SDK trực tiếp chỉ kiểm giả định của bạn về nó và vỡ khi SDK đổi. Bọc sau interface thì logic nghiệp vụ mock interface đó, còn adapter được test với HTTP thật qua WireMock hoặc contract test."
+  why: "Mock SDK trực tiếp chỉ kiểm giả định của bạn về nó và hỏng khi SDK đổi. Bọc sau interface thì logic nghiệp vụ mock interface đó, còn adapter được test với HTTP thật qua WireMock hoặc contract test."
   wrong:
-    - "Mock class của SDK chỉ kiểm giả định của bạn về nó, và test vỡ hàng loạt mỗi khi SDK đổi API."
+    - "Mock class của SDK chỉ kiểm giả định của bạn về nó, và test hỏng hàng loạt mỗi khi SDK đổi API."
     - "Unit test không được chạm mạng: sandbox chậm, lúc chập chờn và không tạo được lỗi theo ý."
     - "Họ test SDK của họ, không test cách code của bạn gọi nó và xử lý lỗi nó trả về."
 ---

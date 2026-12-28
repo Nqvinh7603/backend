@@ -17,10 +17,10 @@ quiz:
     - "Một `DELETE` trong transaction lớn để lỗi thì rollback được"
     - "Tắt binlog/WAL tạm thời để câu `DELETE` lớn chạy nhanh hơn"
   answer: 1
-  why: "Một `DELETE` khổng lồ giữ khoá lâu, phình undo/WAL và làm replica trễ nặng; chạy nửa đêm không đổi bản chất đó. Batch nhỏ, ngắn, có nghỉ thì dừng và chạy tiếp được."
+  why: "Một `DELETE` khổng lồ giữ khoá lâu, sinh nhiều undo/WAL và làm replica trễ nặng; chạy nửa đêm không đổi bản chất đó. Batch nhỏ, ngắn, có nghỉ thì dừng và chạy tiếp được."
   wrong:
-    - "Nửa đêm chỉ ít người dùng hơn; câu `DELETE` vẫn giữ khoá lâu, phình WAL/undo và làm replica trễ."
-    - "Transaction càng lớn càng giữ khoá lâu và phình undo; nếu lỗi, rollback 50 triệu dòng cũng lâu chẳng kém."
+    - "Nửa đêm chỉ ít người dùng hơn; câu `DELETE` vẫn giữ khoá lâu, sinh nhiều WAL/undo và làm replica trễ."
+    - "Transaction càng lớn càng giữ khoá lâu và sinh nhiều undo; nếu lỗi, rollback 50 triệu dòng cũng lâu chẳng kém."
     - "Log này nuôi replica và crash recovery. Tắt đi thì replica lệch dữ liệu, còn `DELETE` vẫn giữ khoá như cũ."
 ---
 

@@ -18,7 +18,7 @@ quiz:
   why: "Lúc rolling, code cũ vẫn đọc `name`, nên schema phải tương thích với cả hai bản; expand/contract chia việc thành nhiều release. Rename một lần làm code cũ lỗi ngay, và rollback deploy không rollback DB."
   wrong:
     - "Trong lúc rolling, pod cũ vẫn query cột `name`; rename xong là chúng lỗi ngay."
-    - "Ai chạy thì vẫn là rename một phát làm pod cũ lỗi, lại thêm nhiều pod tranh nhau chạy migration."
+    - "Ai chạy thì vẫn là rename trong một bước, làm pod cũ lỗi, lại thêm nhiều pod tranh nhau chạy migration."
     - "Rollback deploy chỉ đổi lại code. Cột vẫn mang tên mới, nên code cũ quay về là lỗi."
 ---
 

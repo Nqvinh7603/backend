@@ -15,11 +15,11 @@ quiz:
     - "Dùng chung class `Product` của Catalog qua một thư viện chung"
     - "Gộp Catalog và Billing để chỉ còn một `Product` duy nhất"
   answer: 1
-  why: "Context giao tiếp qua hợp đồng hẹp (API, integration event) có ACL dịch mô hình. Chung bảng hay chung entity làm hai context dính chặt, đổi một bên là vỡ bên kia."
+  why: "Context giao tiếp qua hợp đồng hẹp (API, integration event) có ACL dịch mô hình. Chung bảng hay chung entity làm hai context phụ thuộc chặt, đổi một bên là hỏng bên kia."
   wrong:
-    - "Đọc thẳng bảng làm Billing phụ thuộc schema của Catalog: Catalog đổi cột là Billing vỡ."
+    - "Đọc thẳng bảng làm Billing phụ thuộc schema của Catalog: Catalog đổi cột là Billing lỗi."
     - "Chung class thì mọi thay đổi `Product` của Catalog kéo theo Billing, dù hai bên cần những field khác nhau."
-    - "Sản phẩm ở Catalog và ở Billing mang nghĩa khác nhau; gộp lại cho một model phình to phục vụ cả hai."
+    - "Sản phẩm ở Catalog và ở Billing mang nghĩa khác nhau; gộp lại thì một model quá lớn phải phục vụ cả hai."
 ---
 
 ## Trả lời ngắn

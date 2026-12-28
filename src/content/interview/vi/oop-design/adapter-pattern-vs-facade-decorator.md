@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Cổng có thể đã trừ tiền rồi; báo FAILED và thử lại ngay dễ trừ tiền khách hai lần."
     - "Timeout cũng xảy ra khi request chưa tới cổng; báo SUCCESS thì có thể giao hàng mà chưa thu tiền."
-    - "Adapter có nhiệm vụ giấu SDK vendor; để exception của nó lọt lên thì nghiệp vụ dính chặt vào vendor."
+    - "Adapter có nhiệm vụ giấu SDK vendor; để exception của nó lọt lên thì nghiệp vụ phụ thuộc chặt vào vendor."
 ---
 
 ## Trả lời ngắn

@@ -16,7 +16,7 @@ quiz:
     - "Thêm `@Transactional` quanh lệnh gọi Redis"
     - "Đặt TTL cho key tồn kho để tự sửa sai lệch"
   answer: 1
-  why: "Redis chỉ giữ cửa cho nhanh; nó có thể mất dữ liệu khi failover hoặc lệch với DB. Nguồn sự thật vẫn là câu UPDATE có điều kiện trong DB. `@Transactional` không bao được Redis."
+  why: "Redis chỉ lọc trước cho nhanh; nó có thể mất dữ liệu khi failover hoặc lệch với DB. Nguồn sự thật vẫn là câu UPDATE có điều kiện trong DB. `@Transactional` không bao được Redis."
   wrong:
     - "Atomic chỉ bảo đảm Redis đếm đúng. Redis failover có thể mất các lệnh ghi cuối, và counter có thể lệch với DB."
     - "`@Transactional` chỉ quản transaction của DB. Lệnh Redis không nằm trong đó, rollback cũng không hoàn lại `DECR`."

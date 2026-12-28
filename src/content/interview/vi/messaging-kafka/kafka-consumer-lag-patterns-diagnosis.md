@@ -9,7 +9,7 @@ tags: [kafka, consumer-lag, monitoring, troubleshooting]
 posts: [kafka-so-partition-lag-va-tac-vu-dai]
 related: [kafka-consumer-lag-scaling, kafka-consumer-liveness-max-poll, kafka-poison-pill-retry-dlq]
 quiz:
-  question: "Lag của group tăng rồi tụt về gần 0, lặp lại khoảng 5 phút một lần. Log có `consumer poll timeout has expired` và `member ... leaving group`. Nguyên nhân?"
+  question: "Lag của group tăng rồi giảm về gần 0, lặp lại khoảng 5 phút một lần. Log có `consumer poll timeout has expired` và `member ... leaving group`. Nguyên nhân?"
   options:
     - "Producer gửi theo lô mỗi 5 phút"
     - "Một batch xử lý lâu hơn `max.poll.interval.ms`, consumer bị đá khỏi group, rebalance lặp lại"

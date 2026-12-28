@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Một class không implement được cùng interface generic hai lần, và `User` trong thư viện cũng không sửa được."
     - "`equals` chỉ trả lời bằng hay không bằng, không nói ai đứng trước. `sort` cần `compareTo` hoặc `Comparator`."
-    - "Vẫn phải sửa `User`, điều đề bài không cho. Cờ static còn là state toàn cục, hai màn sort cùng lúc sẽ đạp nhau."
+    - "Vẫn phải sửa `User`, điều đề bài không cho. Cờ static còn là state toàn cục, hai màn hình sort cùng lúc sẽ đổi cờ của nhau."
 ---
 
 ## Trả lời ngắn

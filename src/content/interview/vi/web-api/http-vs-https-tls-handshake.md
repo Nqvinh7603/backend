@@ -11,7 +11,7 @@ quiz:
   question: "Với TLS 1.3, chi phí chính của HTTPS so với HTTP nằm ở đâu?"
   options:
     - "Mã hoá bất đối xứng cho từng request, nên mỗi request chậm gấp đôi"
-    - "Mã hoá từng byte dữ liệu, vì việc đó ngốn nhiều CPU"
+    - "Mã hoá từng byte dữ liệu, vì việc đó tốn nhiều CPU"
     - "Handshake 1 RTT lúc mở kết nối; mã hoá đối xứng sau đó rất rẻ"
     - "Handshake 3 RTT cho mỗi request, kể cả khi dùng keep-alive"
   answer: 2

@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Interface và Strategy ở chỗ không bao giờ đổi chính là nợ: thêm lớp phải đọc, phải sửa mà không ai cần."
     - "Cả năm nguyên tắc đều dùng được trong thực tế, như DIP để dễ test hay LSP khi kế thừa. Vấn đề là áp đúng chỗ."
-    - "Spring DI chỉ lo việc nối dependency. Class ôm nhiều việc hay lớp con phá hợp đồng thì DI không cứu được."
+    - "Spring DI chỉ lo việc nối dependency. Class làm quá nhiều việc hay lớp con phá hợp đồng thì DI không sửa được."
 ---
 
 ## Trả lời ngắn

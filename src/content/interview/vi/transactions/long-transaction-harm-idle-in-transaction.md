@@ -17,7 +17,7 @@ quiz:
   answer: 1
   why: "Throughput ≈ số connection / thời gian giữ = 10 / 1 giây. Trong lúc gọi HTTP, connection vẫn bị transaction giữ, nên SQL nhanh hay virtual thread đều không giúp; hãy đưa I/O ra ngoài transaction."
   wrong:
-    - "SQL nhanh không cứu được: mỗi request vẫn chiếm một connection trọn 1 giây, và chỉ có 10 connection."
+    - "SQL nhanh cũng không đủ: mỗi request vẫn chiếm một connection trọn 1 giây, và chỉ có 10 connection."
     - "Virtual thread giải phóng thread chứ không giải phóng connection. Vẫn 10 connection, mỗi cái bị giữ 1 giây."
     - "Connection không chạy SQL nhưng vẫn bị transaction đang mở giữ, chưa về pool nên request khác không mượn được."
 ---

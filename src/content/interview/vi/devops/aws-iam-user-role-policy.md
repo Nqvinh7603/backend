@@ -18,7 +18,7 @@ quiz:
   wrong:
     - "Access key cố định nằm trong image thì ai kéo được image là có key, và key không tự đổi."
     - "Root làm được mọi thứ trên account và không giới hạn được bằng IAM policy; không bao giờ dùng cho app."
-    - "Service chỉ cần ghi một bucket. Quyền admin nghĩa là một lỗi trong app đủ để phá cả account."
+    - "Service chỉ cần ghi một bucket. Quyền admin nghĩa là một lỗi trong app đủ để làm hỏng cả account."
 ---
 
 ## Trả lời ngắn

@@ -16,7 +16,7 @@ quiz:
     - "Lưu theo tên client vì `MultipartFile` đã tự làm sạch đường dẫn"
     - "Chỉ cần chặn file lớn hơn `max-file-size` là đủ"
   answer: 1
-  why: "Tên từ client có thể chứa `../` để ghi ra ngoài thư mục, và đuôi file nói dối được. Hãy tự sinh tên và kiểm magic bytes; `MultipartFile` không tự làm sạch tên."
+  why: "Tên từ client có thể chứa `../` để ghi ra ngoài thư mục, và đuôi file có thể bị giả. Hãy tự sinh tên và kiểm magic bytes; `MultipartFile` không tự làm sạch tên."
   wrong:
     - "Tên vẫn chứa `../` nên file bị ghi ra ngoài thư mục upload. Đuôi `.png` cũng không chứng minh nội dung là ảnh."
     - "`getOriginalFilename()` trả đúng chuỗi client gửi, kể cả `../`. Spring không làm sạch giúp."

@@ -15,9 +15,9 @@ quiz:
     - "Kiểm tra cảm nhận màu sắc và bố cục có đẹp không"
     - "Kịch bản chỉ chạy một lần khi chuyển dữ liệu"
   answer: 0
-  why: "Tự động hoá có lợi khi ca chạy lặp nhiều lần, ổn định và kết quả rõ ràng đúng sai. Giao diện đang đổi làm test vỡ liên tục; cảm nhận thẩm mỹ cần con người; việc làm một lần thì viết script tốn hơn làm tay."
+  why: "Tự động hoá có lợi khi ca chạy lặp nhiều lần, ổn định và kết quả rõ ràng đúng sai. Giao diện đang đổi làm test hỏng liên tục; cảm nhận thẩm mỹ cần con người; việc làm một lần thì viết script tốn hơn làm tay."
   wrong:
-    - "Thiết kế đổi mỗi tuần thì test vỡ mỗi tuần, công bảo trì nhiều hơn công tiết kiệm được."
+    - "Thiết kế đổi mỗi tuần thì test hỏng mỗi tuần, công bảo trì nhiều hơn công tiết kiệm được."
     - "Đẹp hay không là đánh giá chủ quan, không có kết quả đúng sai rõ ràng để máy kiểm."
     - "Chỉ chạy một lần thì không có lần lặp nào để thu lại công viết script."
 ---

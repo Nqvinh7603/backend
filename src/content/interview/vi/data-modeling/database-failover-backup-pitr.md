@@ -17,7 +17,7 @@ quiz:
     - "Restore bản backup full rồi phát lại log tới ngay trước 10:00 (PITR)"
     - "Rollback transaction đó trên primary dù nó đã commit"
   answer: 2
-  why: "Replica chép cả lệnh `DELETE` nhầm trong vài mili giây nên không cứu được. Chỉ backup full + log liên tục mới khôi phục được tới đúng thời điểm trước sự cố."
+  why: "Replica chép cả lệnh `DELETE` nhầm trong vài mili giây nên không dùng để khôi phục được. Chỉ backup full + log liên tục mới khôi phục được tới đúng thời điểm trước sự cố."
   wrong:
     - "Replica đã phát lại lệnh `DELETE` gần như ngay lập tức, nên dữ liệu trên đó cũng mất rồi."
     - "Replica đồng bộ tốt chỉ trễ cỡ mili giây tới vài giây; chỉ replica cố ý đặt trễ mới còn dữ liệu."

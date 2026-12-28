@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "Muốn vậy phải sắp xếp trước rồi mới cắt. Ở đây `WHERE ROWNUM <= 10` chạy trước `ORDER BY`."
     - "Không có gì bảo đảm là cũ nhất. Database lấy 10 dòng gặp trước theo cách đọc nó chọn."
-    - "Câu này hợp lệ và chạy êm, nên lỗi hay lọt tới production."
+    - "Câu này hợp lệ và không báo lỗi, nên kết quả sai dễ lọt tới production."
 ---
 
 ## Trả lời ngắn

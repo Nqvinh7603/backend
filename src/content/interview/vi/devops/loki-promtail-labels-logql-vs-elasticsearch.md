@@ -13,7 +13,7 @@ quiz:
     - "Loki không hỗ trợ label dạng số"
     - "Promtail gửi log trùng lặp khi có label mới"
     - "Loki phải đánh index full-text cho mọi label"
-    - "Mỗi giá trị `user_id` tạo một stream riêng: hàng triệu stream nhỏ làm index và bộ nhớ phình to"
+    - "Mỗi giá trị `user_id` tạo một stream riêng: hàng triệu stream nhỏ làm tăng index và bộ nhớ"
   answer: 3
   why: "Loki tách stream theo tổ hợp label. Label có hàng triệu giá trị tạo hàng triệu stream nhỏ, chunk vụn. Giá trị như vậy để trong nội dung log rồi lọc bằng `|=` hoặc `| json`."
   wrong:

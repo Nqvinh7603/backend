@@ -15,7 +15,7 @@ quiz:
     - "Tự viết một method `retryPolicy` cho khớp gợi ý"
     - "Tra tài liệu chính thức của đúng bản Spring đang dùng xem có gì"
   answer: 3
-  why: "AI hay bịa method nghe hợp lý hoặc lấy API của bản khác. Tài liệu chính thức của đúng phiên bản là nguồn sự thật; nâng bản hay tự chế method chỉ để khớp gợi ý là làm ngược."
+  why: "AI hay bịa method nghe hợp lý hoặc lấy API của bản khác. Tài liệu chính thức của đúng phiên bản là nguồn sự thật; nâng bản hay tự viết method chỉ để khớp gợi ý là làm ngược."
   wrong:
     - "AI có thể bịa tiếp một method khác. Compile được cũng chưa chắc đó là cách đúng của bản Spring đang dùng."
     - "Chưa có gì cho thấy method này tồn tại ở bản nào. Nâng version chỉ để khớp một gợi ý là rủi ro không cần thiết."

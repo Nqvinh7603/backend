@@ -20,7 +20,7 @@ quiz:
   wrong:
     - "Cách viết này phổ biến nhưng có bug: `a - b` tràn khi hai số trái dấu và cách nhau quá xa."
     - "Phần tử trùng cho `a - b` bằng 0, đúng nghĩa là bằng nhau, nên sort vẫn đúng."
-    - "Kích thước list không làm comparator sai. Kết quả sai đến từ giá trị của `a` và `b`, list 2 phần tử cũng dính."
+    - "Kích thước list không làm comparator sai. Kết quả sai đến từ giá trị của `a` và `b`, list 2 phần tử cũng sai."
 ---
 
 ## Trả lời ngắn

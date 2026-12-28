@@ -12,7 +12,7 @@ quiz:
   options:
     - "Không gì, Kafka chuyển dữ liệu cũ theo ánh xạ mới"
     - "Key giữ partition cũ vì Kafka nhớ ánh xạ của từng key"
-    - "Nhiều key sang partition khác, thứ tự có thể vỡ lúc chuyển tiếp"
+    - "Nhiều key sang partition khác, thứ tự có thể sai lúc chuyển tiếp"
     - "Không làm được, số partition cố định sau khi tạo topic"
   answer: 2
   why: "Partition = `murmur2(key) % N`, đổi N là đổi ánh xạ, và dữ liệu cũ không được di chuyển. Số partition tăng được nhưng không giảm được."

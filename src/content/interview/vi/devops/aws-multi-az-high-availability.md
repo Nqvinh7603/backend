@@ -9,7 +9,7 @@ related: [aws-rds-multi-az-vs-read-replica, aws-vpc-subnet-security-group]
 quiz:
   question: "Hệ thống chạy 2 AZ, mỗi AZ dùng khoảng 70% công suất. Một AZ sập thì điều gì xảy ra?"
   options:
-    - "AZ còn lại phải gánh 140% tải và quá tải"
+    - "AZ còn lại phải nhận 140% công suất và quá tải"
     - "Mọi thứ tiếp tục bình thường vì đã Multi-AZ"
     - "ALB tự nhân đôi số instance ngay lập tức"
     - "RDS tự chuyển sang region khác"

@@ -19,7 +19,7 @@ quiz:
   wrong:
     - "3 lần của SDK nhân 3 lần của `@Retryable` thành tới 9 lần gọi: vượt deadline 15 s và mỗi lần đều tính tiền."
     - "Người dùng chờ lâu gấp bốn mà số lần gọi và tiền token vẫn nhân lên như cũ."
-    - "Thiếu timeout từng call thì một call treo ăn hết cả 15 s, không còn thời gian cho lần thử lại."
+    - "Thiếu timeout từng call thì một call bị treo chiếm hết cả 15 s, không còn thời gian cho lần thử lại."
 ---
 
 ## Trả lời ngắn

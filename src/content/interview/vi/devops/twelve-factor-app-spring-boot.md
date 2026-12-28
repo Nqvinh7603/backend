@@ -21,7 +21,7 @@ quiz:
   wrong:
     - "12-Factor đòi một bản build chạy mọi nơi; image khác nhau cũng không giúp pod này đọc session trong RAM pod khác."
     - "Mỗi container có filesystem riêng nên pod khác không đọc được file đó, và file mất khi pod bị thay."
-    - "12-Factor khuyến khích scale ngang bằng cách thêm process; một pod duy nhất còn là điểm chết duy nhất."
+    - "12-Factor khuyến khích scale ngang bằng cách thêm process; chỉ có một pod thì pod đó là single point of failure."
 ---
 
 ## Trả lời ngắn

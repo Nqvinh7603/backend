@@ -20,7 +20,7 @@ quiz:
   wrong:
     - "Mỗi lần chạy mất 30 phút mà code vẫn đọc giờ thật, nên sát mốc 30 phút vẫn lúc xanh lúc đỏ."
     - "Tắt test là bỏ luôn việc kiểm logic hết hạn. Phụ thuộc giờ sửa được, không phải lý do để bỏ test."
-    - "Retry chỉ giấu việc test không tất định; bug thật cũng lọt nếu may xanh một lần."
+    - "Retry chỉ giấu việc test không tất định; bug thật cũng bị bỏ qua nếu một lần chạy tình cờ xanh."
 ---
 
 ## Trả lời ngắn
