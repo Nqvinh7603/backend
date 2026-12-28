@@ -1,6 +1,6 @@
 ---
 title: "RAG với PostgreSQL và pgvector: embedding, index HNSW và lọc theo quyền"
-description: "Trả lời từ tài liệu nội bộ mà không lộ dòng người dùng không được xem: embedding và chunk, index HNSW của pgvector, vì sao lọc sau index làm mất kết quả, quyền đặt ở câu SQL chứ không ở prompt; cách duyệt code RAG do AI viết."
+description: "Nhân viên Đà Nẵng hỏi thưởng Tết, bot đưa ra bảng lương của chi nhánh Hà Nội. Quyền xem tài liệu phải nằm trong câu SQL, và vì sao thêm điều kiện lọc xong thì index vector của pgvector có lúc trả thiếu kết quả."
 date: 2026-11-27
 area: database
 level: senior
@@ -14,21 +14,7 @@ coverIcon: "postgresql"
 > Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · **5. RAG với pgvector** · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Câu hỏi + user"] --> E["Embed câu hỏi"]
-  E --> S["SQL: WHERE quyền<br/>ORDER BY khoảng cách"]
-  S --> P["Prompt + 5 đoạn"]
-  P --> L["LLM trả lời, trích nguồn"]
-```
-
-- RAG: tìm đoạn tài liệu gần câu hỏi nhất, nhét vào prompt, để LLM trả lời có trích nguồn.
-- Chữ nào đã vào prompt thì model đều nói ra được; quyền phải lọc **trong câu truy vấn**, không trong prompt.
-- pgvector đủ cho vài triệu đoạn nếu dữ liệu đã ở PostgreSQL: một transaction, một backup, join được với bảng quyền.
-- Index HNSW lọc `WHERE` **sau** khi quét: lọc chặt thì 5 kết quả còn 1; bật `hnsw.iterative_scan` hoặc tách index.
-- Đổi model embedding là phải embed lại toàn bộ; lưu tên model cạnh vector.
-
-**Đọc tiếp nếu:** bạn sắp làm chatbot hỏi tài liệu.
+RAG là tìm vài đoạn tài liệu gần câu hỏi nhất rồi đưa cho model đọc trước khi trả lời. Chữ nào đã vào prompt thì model đều có thể nói ra, nên ai được xem gì phải lọc ngay trong câu truy vấn. Dữ liệu đang ở PostgreSQL và có tới vài triệu đoạn thì pgvector là đủ, chỉ cần để ý chuyện index lọc sau khi quét.
 :::
 
 ::::sheet
@@ -47,10 +33,10 @@ flowchart LR
 | IVFFlat | build nhanh, cần dữ liệu có sẵn để chia cụm |
 
 ### Lọc theo quyền
-Index gần đúng lọc `WHERE` **sau** khi quét `hnsw.ef_search` (mặc định 40) ứng viên. Điều kiện khớp 10% dòng thì trung bình chỉ còn ~4 kết quả.
+Index gần đúng lọc `WHERE` **sau** khi quét `hnsw.ef_search` (mặc định 40) ứng viên. Nếu không quét tiếp, điều kiện khớp 10% dòng thì trung bình chỉ còn ~4 kết quả.
 
 ```sql
-SET hnsw.iterative_scan = relaxed_order; -- pgvector 0.8+
+SET hnsw.iterative_scan = strict_order; -- pgvector 0.8; từ 1.0 đã bật sẵn
 ```
 
 ### Ghi nhớ
@@ -67,31 +53,23 @@ SET hnsw.iterative_scan = relaxed_order; -- pgvector 0.8+
 - Trộn vector của hai model embedding trong một cột.
 ::::
 
-## 1. Vấn đề
+Công ty có 12 chi nhánh, 40.000 tài liệu nội bộ và một con bot trả lời câu hỏi từ đống tài liệu đó. Một nhân viên Đà Nẵng hỏi "chính sách thưởng Tết", bot trả lời rất đầy đủ, kèm bảng lương thưởng của chi nhánh Hà Nội. Mở prompt ra thì đã có sẵn câu "chỉ trả lời theo quyền của người dùng".
 
-Bot hỏi đáp nội bộ có 40.000 tài liệu của 12 chi nhánh. Nhân viên Đà Nẵng hỏi "chính sách thưởng Tết" và nhận bảng lương thưởng của chi nhánh Hà Nội. Prompt có ghi "chỉ trả lời theo quyền của người dùng".
+Câu dặn đó không cứu được gì, vì lúc model đọc tới nó thì bảng lương đã nằm ngay bên dưới.
 
-## 2. Ý chính
+## Bảng lương vào prompt từ lúc nào
 
-**RAG** (retrieval-augmented generation) có hai đường. Đường **nạp** chia tài liệu thành đoạn (chunk), đổi mỗi đoạn thành vector bằng model **embedding**, lưu kèm siêu dữ liệu quyền. Đường **hỏi** embed câu hỏi, lấy k đoạn có vector gần nhất, đưa vào prompt.
+Bot kiểu này chạy theo cách gọi là RAG (retrieval-augmented generation). Từ trước, tài liệu được cắt thành từng đoạn vài trăm token, mỗi đoạn đi qua một model embedding để thành một dãy số, hai đoạn gần nghĩa thì hai dãy số gần nhau. Khi có câu hỏi, đổi câu hỏi thành dãy số tương tự, tìm vài đoạn gần nhất, dán vào prompt rồi mới gọi model.
 
-LLM không có khái niệm quyền; nó dùng mọi chữ có trong prompt. Rò rỉ xảy ra ở **bước tìm kiếm**: `SELECT` thiếu `WHERE tenant_id = ?`. Coi tìm kiếm vector là một câu SQL có `ORDER BY` khoảng cách; quy tắc phân quyền, index, kế hoạch truy vấn vẫn áp dụng. `tenant_id` lấy từ principal đã xác thực.
+```mermaid
+flowchart LR
+  Q["Câu hỏi + user"] --> E["Embed câu hỏi"]
+  E --> S["SQL: WHERE quyền<br/>ORDER BY khoảng cách"]
+  S --> P["Prompt + 5 đoạn"]
+  P --> L["LLM trả lời, trích nguồn"]
+```
 
-| Chỗ hỏng | Triệu chứng | Gốc rễ |
-| --- | --- | --- |
-| Lọc quyền trong prompt | lộ dữ liệu chi nhánh khác | model không thi hành quyền |
-| Lọc sau index gần đúng | "không tìm thấy" dù tài liệu có | HNSW lọc `WHERE` sau khi quét |
-| Đổi model embedding | kết quả tìm vô nghĩa | vector hai model không so được |
-
-### 2.1 Lưu vector ở đâu?
-
-| Lựa chọn | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| pgvector, không index | mỗi tenant < 50.000 đoạn, cần recall 100% | cả bảng hàng triệu dòng, lọc lỏng |
-| pgvector + **HNSW** | 100.000 đến vài triệu đoạn, dữ liệu đã ở PostgreSQL | RAM không chứa nổi index |
-| Vector DB riêng | hàng trăm triệu vector, vận hành được thêm một hệ | cần join với bảng quyền trong cùng transaction |
-
-## 3. Trong Java
+Vậy chỗ rò rỉ là bước tìm. Nhìn kỹ thì nó chỉ là một câu `SELECT` có `ORDER BY` khoảng cách, và câu đó thiếu `WHERE`. Phân quyền ở đây làm y như với bảng đơn hàng:
 
 ```java
 record Chunk(long id, String text, String source) {}
@@ -113,34 +91,31 @@ List<Chunk> search(Principal user, float[] q) {
 }
 ```
 
-Index `USING hnsw (embedding vector_cosine_ops)` chỉ dùng được cho `<=>`; viết `<->` là quét cả bảng. Spring AI gói việc này thành `PgVectorStore`; filter dựng bằng `FilterExpressionBuilder`, không ghép chuỗi.
+`tenantId` và nhóm lấy từ người đã đăng nhập. Lấy từ tham số request thì ai cũng tự đổi được. Khi quyền của một tài liệu thay đổi, cập nhật `acl_groups` của mọi đoạn thuộc nó trong cùng transaction. Làm được vậy là nhờ vector nằm chung database với dữ liệu gốc, và với mình đó là lý do lớn nhất để dùng pgvector.
 
-::::deep[Lọc sau index, tham số HNSW và đổi model embedding]
-- **Vì sao 5 kết quả còn 1**: HNSW trả `ef_search` (mặc định 40) ứng viên gần nhất trên **toàn bảng**, rồi mới áp `WHERE`. Điều kiện khớp 10% dòng thì còn khoảng 4; tenant chiếm 1% thường nhận 0.
-- **Sửa**: `SET hnsw.iterative_scan = relaxed_order` (pgvector 0.8+) quét thêm tới `hnsw.max_scan_tuples`; partial index hoặc partition cho vài tenant lớn; tenant nhỏ thì lọc B-tree rồi quét chính xác (20.000 vector 1.536 chiều chỉ vài chục ms).
-- **Giới hạn**: HNSW tối đa 2.000 chiều với `vector`, 4.000 với `halfvec`. `<=>` trả **khoảng cách** (1 − similarity): `similarityThreshold(0.8)` của Spring AI là khoảng cách ≤ 0,2.
-- **Chia đoạn** 200–800 token, chồng 10–20%, cắt theo heading. Lưu `source` để trích nguồn.
-- **Đổi quyền tài liệu** thì cập nhật `acl_groups` của mọi chunk trong cùng transaction: lý do lớn nhất để giữ vector cạnh dữ liệu gốc.
-- **Đổi model embedding**: cột hoặc bảng mới, embed lại ở nền, chuyển truy vấn khi xong. Không trộn vector của hai model.
-- Câu hỏi có mã chính xác ("lỗi E1042") thì vector tìm kém; kết hợp full-text.
-::::
+## Thêm WHERE xong thì mất kết quả
 
-## 4. Làm việc với AI
+Bảng lớn thì cần index, thường là HNSW với `vector_cosine_ops`. Ops này đi với toán tử `<=>`, viết nhầm thành `<->` là PostgreSQL quét cả bảng.
 
-**Giao cho AI:** code chia đoạn và nạp dữ liệu, migration schema, 50 cặp câu hỏi–đoạn đúng để đo recall.
+HNSW tìm gần đúng, và nó lọc sau. Nó lấy ra khoảng 40 đoạn gần nhất của toàn bảng (`hnsw.ef_search`), rồi mới xét `WHERE`. Chi nhánh chiếm 10% số đoạn thì trung bình còn 4, chi nhánh chiếm 1% thường chẳng còn đoạn nào. Bot trả lời "không có thông tin" trong khi tài liệu vẫn nằm đó.
 
-**Tự kiểm:**
+pgvector 1.0, ra tháng 12/2026, đã sửa mặc định: thiếu kết quả thì index tự quét tiếp. Bản 0.8 cũng có tính năng này nhưng đang tắt, phải tự chạy `SET hnsw.iterative_scan = strict_order`. Kiểm bằng `SELECT extversion FROM pg_extension WHERE extname = 'vector'` xem mình đang ở bản nào, vì dịch vụ database thuê ngoài thường lên bản chậm.
 
-- [ ] Mọi truy vấn vector có điều kiện tenant và nhóm, lấy từ principal đã xác thực.
-- [ ] Không ghép chuỗi filter từ input người dùng.
-- [ ] Toán tử trong `ORDER BY` khớp ops class; `EXPLAIN` thấy index scan.
-- [ ] Có test: user tenant A không bao giờ nhận chunk của tenant B, kể cả khi hỏi đúng nội dung của B.
+Quét tiếp cũng có điểm dừng, khoảng 20.000 dòng. Nên với chi nhánh nhỏ, cách chắc hơn là B-tree trên `tenant_id`: lọc ra vài nghìn đoạn trước rồi so khoảng cách từng đoạn, kết quả đúng tuyệt đối mà vẫn nhanh. Chi nhánh thật lớn thì cho một partial index riêng.
 
-## 5. Bài tập
+## Lúc nào nên nghĩ tới thứ khác
 
-### Bài 1: Duyệt endpoint "đã lọc theo phòng ban"
+Dưới khoảng 50.000 đoạn sau khi lọc thì chưa cần index vector. Từ đó tới vài triệu đoạn, pgvector với HNSW chạy tốt miễn là index nằm vừa trong RAM. Lên hàng trăm triệu, hoặc khi việc tìm kiếm làm chậm các giao dịch chính, hãy xem database vector riêng, và nhớ rằng lúc đó quyền phải đồng bộ sang một nơi thứ hai.
 
-Tìm lỗi và viết test chứng minh.
+Có một loại câu hỏi mà vector làm kém: mã chính xác như "lỗi E1042". Gặp nhiều câu như vậy thì ghép thêm [tìm theo từ khoá](https://steelreed.com/posts/tim-kiem-lai-full-text-vector-rerank/).
+
+Cuối cùng là tên model embedding, cột `embedding_model` trong câu SQL. Vector của hai model khác nhau không so được với nhau. Đổi model nghĩa là tính lại toàn bộ: thêm cột mới, chạy nền cho xong, rồi mới chuyển truy vấn sang. Không lưu tên thì tới lúc kết quả tìm ra vô nghĩa, bạn không biết dòng nào thuộc model nào.
+
+## Bài tập
+
+### Bài 1: Đã lọc theo phòng ban
+
+Endpoint này được giới thiệu là "đã lọc theo phòng ban". Tìm lỗi và viết test chứng minh.
 
 ```java
 @GetMapping("/ask")
@@ -153,31 +128,26 @@ String ask(@RequestParam String q, @RequestParam String dept) {
 ```
 
 ::::deep[Lời giải Bài 1]
-- `dept` lấy từ query param: ai cũng gửi được `dept=hr`. Phòng ban phải lấy từ principal (`@AuthenticationPrincipal`).
-- Ghép chuỗi: `dept=x' || dept != 'x` biến filter thành luôn đúng, đọc mọi phòng ban.
-- Test: user phòng `sales` gọi `/ask?dept=hr` và `/ask?dept=x' || dept != 'x`; bắt prompt bằng một `ChatModel` giả, assert không chunk nào có `dept != sales`.
-- Sửa: `b.eq("dept", principal.dept())` với `FilterExpressionBuilder`.
+`dept` lấy từ query param, nên ai cũng gửi được `dept=hr`. Phòng ban phải lấy từ người đã đăng nhập, qua `@AuthenticationPrincipal`.
+
+Chuỗi lọc còn được ghép bằng tay. Gửi `dept=x' || dept != 'x` là điều kiện luôn đúng, đọc được mọi phòng.
+
+Test: đăng nhập bằng người phòng `sales`, gọi `/ask?dept=hr` rồi gọi với chuỗi ở trên. Dùng một `ChatModel` giả để bắt lấy prompt, kiểm trong đó không có đoạn nào ngoài phòng `sales`.
+
+Sửa: dựng điều kiện bằng `FilterExpressionBuilder`, `b.eq("dept", principal.dept())`.
 ::::
 
-### Bài 2: Đọc sự cố recall
+### Bài 2: Bot nói không biết
 
-Sau khi thêm điều kiện `tenant_id`, tỉ lệ "không có thông tin" tăng từ 4% lên 31%, gần như toàn ở tenant nhỏ; tenant lớn bình thường. `EXPLAIN` thấy `Index Scan using chunk_embedding_idx`. AI đề xuất "tăng `topK` lên 50". Chẩn đoán và sửa.
+Hệ thống chạy pgvector 0.8. Sau khi thêm điều kiện `tenant_id`, tỉ lệ trả lời "không có thông tin" tăng từ 4% lên 31%, gần như toàn ở các chi nhánh nhỏ. `EXPLAIN` cho thấy `Index Scan using chunk_embedding_idx`. AI đề xuất tăng `topK` lên 50. Bạn thấy sao?
 
 ::::deep[Lời giải Bài 2]
-- HNSW lấy 40 ứng viên gần nhất trên toàn bảng rồi mới lọc `tenant_id`; tenant nhỏ hiếm khi có đoạn nào trong 40 ứng viên. Tăng `topK` không đổi số ứng viên HNSW quét (do `ef_search` quyết định) và nhét thêm đoạn không liên quan vào prompt.
-- Sửa nhanh: `SET hnsw.iterative_scan = relaxed_order` ở session hoặc `ALTER DATABASE`.
-- Sửa gốc: tenant nhỏ lọc B-tree rồi quét chính xác; tenant lớn có partial index riêng. Đo lại recall bằng bộ câu hỏi chuẩn theo từng nhóm tenant.
+Tăng `topK` không giúp gì. Số đoạn HNSW lấy ra do `ef_search` quyết định, vẫn là 40 đoạn gần nhất của cả bảng, và chi nhánh nhỏ hiếm khi có đoạn nào trong số đó. Với chi nhánh lớn thì `topK` 50 còn nhét thêm đoạn không liên quan vào prompt.
+
+Sửa nhanh: bật `hnsw.iterative_scan = strict_order` bằng `ALTER DATABASE`, hoặc lên pgvector 1.0, nơi nó đã bật sẵn.
+
+Sửa gốc: chi nhánh nhỏ lọc bằng B-tree rồi so chính xác, chi nhánh lớn có partial index. Sau đó đo lại bằng một bộ câu hỏi có đáp án, tách riêng từng nhóm chi nhánh.
 ::::
-
-## Tóm tắt
-
-- RAG: nạp (chia đoạn, embed, lưu quyền) và hỏi (embed, tìm k đoạn, prompt).
-- Quyền nằm trong câu truy vấn, lấy từ principal; không nằm trong prompt.
-- pgvector + HNSW đủ cho vài triệu đoạn khi dữ liệu đã ở PostgreSQL.
-- HNSW lọc sau khi quét: bật iterative scan hoặc tách index cho tenant nhỏ.
-- Toán tử khớp ops class; đổi model embedding là embed lại toàn bộ.
-
-Đọc tiếp: [Tìm kiếm lai: full-text, vector và rerank](/posts/tim-kiem-lai-full-text-vector-rerank).
 
 ## Từ vựng tiếng Anh
 

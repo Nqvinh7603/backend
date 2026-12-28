@@ -1,6 +1,6 @@
 ---
 title: "Third-party integration: choosing a provider, sync versus async, webhooks and an anti-corruption layer"
-description: "A common playbook for integrating payment gateways, SMS, eKYC or shipping providers: the order to evaluate requirements in, provider selection criteria, picking an integration style, receiving webhooks safely, hiding the provider behind your own interface, logging and testing."
+description: "Webhook signatures fail now and then, somebody turns the check off, and from then on anyone can change an order's status. How to receive results from a payment gateway or eKYC provider without forgeries, duplicates or their error codes all over your code."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,24 +12,8 @@ tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection
 
 > **Third-party integration** series: **1. Choosing a provider, webhooks and an anti-corruption layer** · [2. Timeouts, retries, circuit breakers and bulkheads](/en/posts/timeout-retry-va-circuit-breaker)
 
-Every third-party integration (payment gateway, SMS OTP, eKYC, shipping) is a dependency you don't control: slow, cryptic errors, duplicate webhooks, API changes. This post extracts the **general playbook**. The concrete VNPay QR example lives in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay) and the [late IPNs and reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat); timeouts, retries, circuit breakers and bulkheads are in [part 2](/en/posts/timeout-retry-va-circuit-breaker).
-
 :::summary
-```mermaid
-flowchart LR
-    A["Our backend"] -->|"1. synchronous call to create"| B["Third party"]
-    B -->|"2. webhook when done"| A
-    A -->|"3. ask for status when the webhook is late"| B
-    J["Job scanning stuck requests"] --> A
-```
-
-- Evaluate in order: **security → reliability → performance → complexity** (by the cost of getting it wrong).
-- Long tasks (payments, eKYC): call synchronously to create, receive the result asynchronously via **webhook**.
-- Webhooks are the main path; polling and a scanning job are the safety net; all go through one **idempotent** update.
-- Webhooks: verify the signature on the **raw body**, check the timestamp, dedupe by event id, store then return 2xx fast.
-- **Anti-corruption layer**: the provider's status codes live only in the adapter; unknown codes become `Unknown`.
-
-**Read on if:** you are about to receive webhooks from an external API.
+For slow work such as payments or eKYC, call the partner to create a request, then wait for the result by webhook, with a job that asks for the status when no webhook comes. Verify the signature on the exact bytes you received, before parsing. Keep the partner's status codes inside one adapter, so changing partners doesn't mean changing the whole system.
 :::
 
 ::::sheet
@@ -99,33 +83,13 @@ sealed interface GatewayStatus {
 - Applying webhooks in arrival order, so state moves backwards.
 ::::
 
-## 1. The problem
+A payment gateway calls `/webhooks/payments` whenever a customer has paid, with a signature so you know it is really them. The code receives a `@RequestBody WebhookEvent`, turns that object back into JSON and computes the signature. Most of the time it matches, and now and then it doesn't. After a week of this, somebody got tired and switched the check off.
 
-A webhook controller takes `@RequestBody WebhookEvent` and computes the HMAC over re-serialized JSON. The signature is "sometimes wrong" because field order and whitespace differ from the original bytes. A week later someone **disables signature checks** to make it work: now anyone can call the public endpoint and change order status.
+From that day, anyone who knows the address can send a piece of JSON saying their order has been paid.
 
-## 2. Key idea
+## The signature covers the exact bytes
 
-The adapter is the only interpreter between you and the provider.
-
-| Style | Use when | Don't use when |
-| --- | --- | --- |
-| Synchronous, wait for the result | fast, under 1–2 s: exchange rates, address checks | long tasks: their latency becomes yours |
-| Create synchronously, result via webhook | payments, eKYC | you can't expose a public endpoint |
-| Queue + worker | no need to wait: email, SMS, pushing orders | the user needs the result now |
-
-A webhook may never arrive (endpoint down when they call, wrong URL). Use **both**: webhooks as the main path; ask for status when overdue; a job scans stuck requests; daily reconciliation by file.
-
-### 2.1 Receiving webhooks safely
-
-| Step | What |
-| --- | --- |
-| 1. Signature on the raw body | take `byte[]`/`String`, verify the HMAC, then parse |
-| 2. Replay protection | a signed timestamp, reject skew over 5 minutes; dedupe by event id |
-| 3. Store, then 2xx | write to the DB or outbox; heavy work runs later |
-| 4. Tolerate duplicates and reordering | `refunded` can arrive before `succeeded`: the state machine only moves forward |
-
-
-## 3. In Java
+The partner signs the exact bytes it sends. Parse them into an object and write them out again, and the field order, spacing or number format may change slightly, and one different byte gives a completely different signature. So take the raw body, and parse only after the check:
 
 ```java
 @PostMapping("/webhooks/payments")
@@ -144,59 +108,69 @@ ResponseEntity<String> receive(@RequestBody byte[] raw,
 }
 ```
 
-Outside the adapter, business code sees only `PaymentGateway` with `createCheckout`, `queryStatus`, `parseCallback` and our own enums; no `vnp_ResponseCode` leaks out.
+The sending time is part of what is signed, and anything more than 5 minutes off is refused, so someone who captured an old request can't keep sending it. Compare signatures with `MessageDigest.isEqual`, because an ordinary `equals` stops at the first wrong character and the response time slowly gives the right signature away.
 
-::::deep[Choosing a provider]
-Compare across seven groups: security and compliance, fees, reliability (SLA, a status query API, callback retries), settlement (T+1 or T+n, reconciliation by file or API), integration (docs, sandbox), operations (support, incident channels), exit cost.
+Every partner has its own header names and its own way of joining the string, so turn the example in their documentation into a fixed test. [VNPay](https://steelreed.com/en/posts/tich-hop-cong-thanh-toan-vnpay/), for one, signs URL parameters and not a body.
 
-PCI DSS 3.2.1 retired on 31/03/2024; the current version is 4.0.1: ask for a valid Attestation of Compliance. Fee schedules change: record them in an ADR with the date you took them.
+## Webhooks arrive twice, out of order, or never
 
-One provider is easy to integrate and reconcile, but their outage is your lost revenue; several give failover but double reconciliation and testing. SMS OTP nearly always needs several; payment gateways usually start with one, behind your own interface.
+The partner keeps sending until it gets a 2xx, so duplicates are normal. `refunded` can also arrive before `succeeded`. Store the event id so you recognise one you have handled, and only let the status move forward, with an `UPDATE` that includes the current status in its condition. If it changes 0 rows, ignore the event.
+
+Reply quickly, but only after saving. If you send a 2xx first and saving then fails, the event is gone, because the partner believes you have it. Emails and calls to other services can run afterwards.
+
+As for the webhook that never comes, perhaps because your server was restarting when they called, you have to go and ask:
+
+```mermaid
+flowchart LR
+    A["Our backend"] -->|"1. synchronous call to create"| B["Third party"]
+    B -->|"2. webhook when done"| A
+    A -->|"3. ask for status when the webhook is late"| B
+    J["Job scanning stuck requests"] --> A
+```
+
+A job looks for requests stuck for more than a few minutes and calls the status API, and at the end of the day you reconcile against the partner's file. All three routes go through the same update method, so it doesn't matter which one gets there first. [The post on late IPNs](https://steelreed.com/en/posts/thanh-toan-ipn-muon-va-doi-soat/) says more about reconciliation.
+
+Creating first and getting the result later is for slow work. An exchange rate or an address check answers in a second or two, so simply call and wait. Sending an SMS or passing an order to a carrier goes in a queue, because the customer doesn't need to stand there. Every kind of call needs [timeouts and a circuit breaker](https://steelreed.com/en/posts/timeout-retry-va-circuit-breaker/).
+
+## Their code 24 stops at the door
+
+At VNPay, code 24 means the customer cancelled. Another partner has another table, and it is very easy for `vnp_ResponseCode` to spread through your business code. On the day you add a second gateway, there is an `if` everywhere.
+
+Define an interface in your own language, `PaymentGateway` with `createCheckout`, `queryStatus` and `parseCallback`, and give each partner an adapter that translates its codes into your statuses. This is known as an anti-corruption layer. Translate a code you have never seen into `Unknown` and raise an alert. Guess that it means failure, let the customer pay again, and you will have far more apologising to do.
+
+## Choose a partner by what is hardest to repair
+
+When people compare vendors, the price list usually comes out first. I go in order of what is hardest to rescue if it is wrong. Security comes first; for a payment gateway, ask for a valid PCI DSS attestation (the current version is 4.0.1). Reliability is next: is there a status API, how often do they resend a failed webhook, what does the reconciliation file look like? Slowness can be softened with a queue and poor documentation costs extra hours, so those come later.
+
+For SMS OTP, have two senders ready, because when one is congested customers can't log in. One payment gateway is enough to start with, as long as the interface above is in place.
+
+## Exercises
+
+### Exercise 1: Connect an eKYC service
+
+An eKYC service takes photos of an ID card and a face, reports the result by webhook 5 to 60 seconds later, and has an API to ask for the status of each request. How do you design the flow?
+
+::::deep[Solution for Exercise 1]
+The customer submits photos: encrypt and store them, create a `kyc_request` row with status `SUBMITTED`, put the partner call in a queue, and answer the customer right away.
+
+A worker calls the partner with `kyc_request.id` as the idempotency key, a timeout, and spaced-out retries. Once the call succeeds, the status becomes `PROCESSING`.
+
+The webhook arrives: check the signature on the raw body and the sending time, store it exactly as received, move to `APPROVED`, `REJECTED` or `NEEDS_REVIEW` with a conditional `UPDATE`, then return 2xx.
+
+Every minute a job asks for the status of requests that have been `PROCESSING` for more than 2 minutes, with a rate limit so the partner doesn't block you.
 ::::
 
-## 4. Working with AI
+### Exercise 2: Paid, but the order is still waiting
 
-**Give the AI:** adapters from the provider's docs, fixed signature test vectors, a mock server (WireMock) for slow responses, 503s, unknown codes, duplicate webhooks.
+A customer has been charged and the order is still `PENDING`. The log shows the gateway calling at 10:02 and your code replying `00` (received), but nothing changed in the database. The gateway didn't call again. What happened?
 
-**Check in AI-written code:**
+::::deep[Solution for Exercise 2]
+The code replied `00` before the data was saved. Perhaps the update ran asynchronously and failed, or the commit failed after the reply had gone out. The gateway saw `00` and considered it done.
 
-- [ ] Signatures are verified on the raw body, compared with `MessageDigest.isEqual`.
-- [ ] Timestamps are checked and event ids deduplicated.
-- [ ] State transitions are conditional `UPDATE`s that only move forward.
-- [ ] Provider codes never appear outside the adapter; unknown codes become `Unknown` and alert.
+The fix: record the call and update the order in the same transaction, and reply `00` only after the commit. If the processing is slow, at least store the call in a table first.
 
-## 5. Exercises
-
-### Exercise 1: Designing an eKYC integration
-
-An eKYC service takes an ID card photo and a portrait, returns results 5–60 s later via webhook, and offers a per-request status API. Design the flow.
-
-::::deep[Solution to Exercise 1]
-- **Table** `kyc_request(id, user_id, provider_ref, status, ...)`, states `SUBMITTED → PROCESSING → APPROVED | REJECTED | NEEDS_REVIEW`.
-- **Submit**: store the encrypted images, create the record, queue the call.
-- **Worker** calls the provider with idempotency key = `kyc_request.id`, a timeout, jittered retries.
-- **Webhook**: verify the raw-body signature and timestamp, store it verbatim, transition conditionally, return 2xx at once.
-- **Job** every minute queries requests stuck in `PROCESSING` for over 2 minutes, rate-limited.
+Also store which code you replied with and how long it took, so next time you see it at a glance. And the job that asks for the status of overdue `PENDING` orders will rescue whatever slips through, including today's.
 ::::
-
-### Exercise 2: "Paid but the order is still pending"
-
-A customer was charged but the order is still `PENDING`. Logs show an IPN at 10:02 and the handler returned `00`, yet the DB didn't change. The gateway won't resend. Diagnose and fix.
-
-::::deep[Solution to Exercise 2]
-The handler returned `00` **before** the transaction committed (e.g. it replied in the controller while the update ran asynchronously and failed, or the commit failed after the response went out). The gateway saw `00` and stopped retrying.
-
-Fix: return `00` only after a durable write (the callback record plus the status change in one transaction, or an outbox write first). Store the response code and handling time next to the callback record so this kind of bug is visible at once. A job querying overdue `PENDING` payments is the final safety net.
-::::
-
-## Summary
-
-- Long tasks: create synchronously, results via webhook, plus polling and a scanning job.
-- Verify signatures on the raw body, check timestamps, dedupe, store then 2xx.
-- The state machine only moves forward; duplicate and out-of-order webhooks are normal.
-- Provider codes live only in the adapter.
-
-Read more: [Integrating the VNPay gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay).
 
 ## Useful phrases for interviews
 

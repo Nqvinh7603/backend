@@ -1,6 +1,6 @@
 ---
 title: "Evaluating LLM output: golden sets, LLM-as-judge and prompt regressions"
-description: "Unit tests can't assert on free text: build a golden set, layer hard checks, reference comparison and LLM-as-judge, calibrate the judge against human labels, and stop a new prompt from degrading answers in CI."
+description: "A prompt was edited to sound friendlier, 312 unit tests stayed green, and 18% of refund answers then gave the wrong number of days. How to build a set of real questions, what to check first, and how to read a 95% score."
 date: 2026-11-27
 area: spring
 level: senior
@@ -14,23 +14,7 @@ coverIcon: "lucide:clipboard-check"
 > **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · [2. LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · [6. Hybrid search](/en/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · **8. Evaluating LLM output** · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · [10. An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  G["Golden set<br/>200 cases"] --> R["Run the new prompt/model"]
-  R --> K["Hard checks<br/>schema, citations"]
-  K --> J["LLM-as-judge<br/>with a rubric"]
-  J --> C{"Pass rate ≥ the old version?"}
-  C -->|yes| M["Merge"]
-  C -->|no| X["Block the PR"]
-```
-
-- LLM output is free text and non-deterministic; you can't `assertEquals`, only score it over a set of cases.
-- **Golden set**: 100–300 real questions with answers or criteria, grouped into slices, grown from incidents.
-- Layer the checks: cheap, reliable hard checks first, LLM-as-judge next, human grading of samples to calibrate the judge.
-- Judges are biased (they like long answers, and themselves); use yes/no rubrics, a model from another family, and measure agreement with humans.
-- Changing the prompt, the model or retrieval is a code change: run the golden set before merging.
-
-**Read on if:** your team tunes prompts by "it reads fine", or your LLM feature tests mock the model and are always green.
+Unit tests with a mocked model can't tell you whether the answers are any good. What you can measure is a set of about 200 real questions with answers approved by a person, run again whenever the prompt, the model or the document search changes. Check with code whatever code can check, let a different model grade the rest, and always compare with the version now running.
 :::
 
 ::::sheet
@@ -65,23 +49,23 @@ flowchart LR
 - Giving the judge the answer as both context and claim.
 ::::
 
-## 1. The problem
+Someone on the team edited the support bot's prompt to make it "friendlier". Five sample answers read well, all 312 unit tests were green, and it was merged. A week later somebody noticed that 18% of the answers about refunds said the customer had 30 days. The policy says 14.
 
-A team tweaks the support bot's prompt to be "friendlier". All 312 unit tests stay green because the model is mocked. A week later, 18% of refund answers say "30 days" while the policy is 14.
+Those tests weren't wrong. They mock the model, so they only check the code around it: is it called correctly, what happens on an error. Nobody was checking the words the model wrote.
 
-## 2. Key idea
+## Two hundred questions with answers
 
-Code around the LLM can be tested like any code. The **behavior** of prompt plus model can only be measured statistically over a set of cases: free text means scoring by criteria, non-determinism means measuring rates, wide-reaching changes mean comparing **each slice** with the old version. The merge gate compares with the **baseline** (what's running), not with 100%.
+The same prompt gives two different answers on two runs, so `assertEquals` is no use. What you can do is give the bot an exam: take about 200 questions customers have really asked, attach an answer or a set of criteria to each, and count how many it gets right. This is called a golden set.
 
-| Check | Use when | Don't use when |
-| --- | --- | --- |
-| Hard checks (schema, regex, has a citation, length) | structured output, clear rules | judging tone or correctness of meaning |
-| Reference comparison | there's a single right answer: "14 days", "SKU-889" | open questions |
-| Embedding similarity | quickly flagging far-off cases | deciding pass/fail: one wrong number still looks "similar" |
-| LLM-as-judge with a rubric | correct meaning, grounded in sources, right tone | not yet calibrated against humans |
-| Human grading | calibrating the judge, before big releases | every PR |
+Take the questions from real logs and from the times the bot was wrong. Split them into groups such as refunds, delivery, or Vietnamese typed without accents, because an overall score can hide one group getting worse. A person has to read and approve the answers. Saving today's output as the expected answer is quick, but it also approves everything the bot is getting wrong today. And put a few dozen questions aside that you never look at while editing the prompt, so you can tell whether you are teaching to the test.
 
-## 3. In Java
+## Cheap checks first
+
+Ordinary code catches many of the mistakes. A refund answer has to contain "14 days", JSON has to match the schema, there has to be a link to the source. These checks cost almost nothing and never grade unfairly.
+
+Avoid embedding similarity for deciding right or wrong. "You have 30 days to get a refund" and "You have 14 days to get a refund" are almost identical, and differ exactly where it matters most.
+
+For what is left, such as whether the answer sticks to the policy, ask another model to grade it. This is LLM-as-judge:
 
 ```java
 @Tag("llm-eval")   // runs on PRs that change prompts/models, and nightly
@@ -107,33 +91,33 @@ class RefundAnswerEvalTest {
 }
 ```
 
-Other languages: Python has promptfoo, DeepEval, Ragas; Node.js uses promptfoo.
+This examiner has habits of its own. It likes long answers, likes writing that sounds like itself, and goes easy when the question is vague. So ask yes or no for each criterion instead of a mark from 1 to 10, and use a different model family from the one taking the exam. Before you trust it, have people grade 50 to 100 answers by hand and see how often the two agree. Below 80%, fix the criteria before you start using it.
 
-::::deep[How judges are biased, and noise with 200 cases]
-- **Common biases**: preferring longer answers, preferring their own model's style, order effects when comparing two answers, leniency with vague rubrics. Fixes: yes/no per criterion, a judge from another model family, swapping order in pairwise comparisons.
-- **Calibration**: humans label 50–100 cases; measure how often the judge agrees. Low agreement means fixing the rubric before trusting the judge.
-- **Noise**: with 200 cases, each case is 0.5 points, and rerunning the same prompt moves a few points. Make the threshold "no slice drops more than 3 points", and rerun when results sit near it.
-- **Hidden set**: keep some cases out of prompt tuning so you don't "memorize" the golden set.
-- Pin dated model versions; aliases like `-latest` change the model without anyone deploying.
-::::
+## Reading a score of 95%
 
-## 4. Working with AI
+The new version scores 95%, the running one 96%. Is it worse? With 200 questions, luck alone moves the result by about 1.5 points either way, so one point tells you nothing. In a group of 25 questions, a single extra miss costs 4 points. When a result is close to the line, run it two or three more times or add questions to that group, then open the list of failures and read them.
 
-**Hand to AI:** generating question variants from real cases, writing a JSONL harness, drafting rubrics, summarizing failed cases by error group.
+The bar for blocking a PR is the version in production. Don't ask for 100%, since today's version doesn't reach it either:
 
-**Check yourself in AI-written code:**
+```mermaid
+flowchart LR
+  G["Golden set<br/>200 cases"] --> R["Run the new prompt/model"]
+  R --> K["Hard checks<br/>schema, citations"]
+  K --> J["LLM-as-judge<br/>with a rubric"]
+  J --> C{"Pass rate ≥ the old version?"}
+  C -->|yes| M["Merge"]
+  C -->|no| X["Block the PR"]
+```
 
-- [ ] Expected answers are human-reviewed, not copied from current output.
-- [ ] The judge gets the question, the policy or context, and the answer; the answer never goes in the context slot.
-- [ ] The judge is from another model family and its agreement with human labels was measured.
-- [ ] Assertions use the pass rate versus baseline, with per-slice results and the list of failed ids.
-- [ ] Tests calling a real model have their own tag and don't run on every local build.
+Running all 200 questions costs money and takes a few minutes, so keep it behind its own tag and run it only when a PR touches the prompt, the model or the document search, plus once a night. The nightly run is there for a reason: some changes never go through a PR.
 
-## 5. Exercises
+The model name is one of them. Some providers offer names ending in `-latest`, which point to one version today and another next month. Put an exact version in your configuration. With Claude, an id such as `claude-sonnet-5-6` is already a fixed version. Moving to a newer one is a PR, and it sits this exam like any other.
 
-### Exercise 1: Review an evaluation test
+## Exercises
 
-The AI says "checks answers are factually grounded with FactCheckingEvaluator". The test is 100% green even when you deliberately break the prompt. Why?
+### Exercise 1: The test that is always green
+
+AI wrote a test that "checks answers are factual using FactCheckingEvaluator". You deliberately change the prompt so the bot answers wrongly, and the test is still 100% green. Why?
 
 ```java
 String answer = support.prompt().user(c.question()).call().content();
@@ -142,31 +126,25 @@ var verdict = FactCheckingEvaluator.builder(ChatClient.builder(chatModel)).build
 assertThat(verdict.isPass()).isTrue();
 ```
 
-::::deep[Solution 1]
-`FactCheckingEvaluator` checks whether the answer is supported by the documents in `dataList` (it ignores `userText`). The test passes **the answer itself** as the document, so every answer supports itself. A secondary bug: the judge uses the same `chatModel` that generated the answer.
+::::deep[Solution for Exercise 1]
+`FactCheckingEvaluator` asks the grading model whether the answer is supported by the document that comes with it. It doesn't read the question. This test passes the answer itself as the document, so every answer supports itself. On top of that, the grader is the same model that is being tested.
 
-Fix: `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, with a judge from another model family. Prove it: add a control case with a fixed wrong answer ("30 days") and assert `isPass() == false`. An evaluation harness needs a red test first too.
+The fix: pass the policy, `new EvaluationRequest(c.question(), List.of(new Document(c.policyText())), answer)`, and grade with a different model family.
+
+To be sure it is really grading this time, add a fixed wrong answer ("30 days") and check that the result is `isPass() == false`. A grader has to go red once before you can trust it.
 ::::
 
-### Exercise 2: Read a regression
+### Exercise 2: Nobody changed anything and the score dropped
 
-Nobody changed the prompt or code, but the nightly run drops from 94% to 90%; the "no diacritics" slice falls from 91% to 64%, other slices unchanged. Traces show `gen_ai.response.model` changed from `...-2026-05-01` to `...-2026-09-12` two days ago. Diagnose it, say what to do in 15 minutes, fix the root cause.
+Nobody touched the prompt or the code. The nightly run fell from 94% to 90%; the group typed without accents went from 91% to 64% and the others stayed the same. Traces show `gen_ai.response.model` changing from `...-2026-05-01` to `...-2026-09-12` two days ago. Explain it, say what you do now, and how to stop it happening again.
 
-::::deep[Solution 2]
-- The config calls the model through an alias; the provider moved the alias to a new version that's worse at Vietnamese without diacritics. It's a "deploy" you didn't make.
-- 15 minutes: pin the model to the dated version (`...-2026-05-01`).
-- Root fix: always pin versions; upgrading the model is a PR that runs the full golden set; alert when `gen_ai.response.model` differs from the expected value.
+::::deep[Solution for Exercise 2]
+The configuration calls the model by a general name, and the provider has just pointed that name at a new version. The new one is weaker on Vietnamese without accents. Production switched models without the team deploying anything.
+
+Right now, put the exact old version, `...-2026-05-01`, in the configuration.
+
+From then on, always name an exact version, treat a model upgrade as a PR that runs the full golden set, and alert when `gen_ai.response.model` isn't the value you expect.
 ::::
-
-## Summary
-
-- Unit tests with a mocked model can't measure output quality; a golden set can.
-- The golden set has slices, human-reviewed answers and a hidden part.
-- Hard checks first, LLM-as-judge next, human grading to calibrate the judge.
-- The merge gate compares with the baseline per slice, not with 100%.
-- Pin model versions; changing the model is a code change.
-
-Further reading: [Observability for LLM calls](/en/posts/observability-cho-llm-call).
 
 ## Useful phrases for interviews
 

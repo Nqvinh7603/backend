@@ -1,6 +1,6 @@
 ---
 title: "Hybrid search: full-text, vectors and reranking"
-description: "Keyword search misses synonyms, vector search misses exact codes: combine both branches with Reciprocal Rank Fusion right inside PostgreSQL, rerank the top 50 with a cross-encoder, and measure with recall@k instead of gut feeling."
+description: "A customer asks about error E1042 and the bot explains E1024. Searching by meaning and searching by keyword are each blind in their own way. Combining them in one SQL query helps a lot, and here is when a rerank step is worth adding."
 date: 2026-11-27
 area: database
 level: senior
@@ -14,23 +14,7 @@ coverIcon: "lucide:search"
 > **Backend in the AI era** series: [1. Calling an LLM from the backend](/en/posts/goi-llm-tu-backend) · [2. LLM API cost and latency](/en/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection and LLM application security](/en/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Reviewing AI-written code](/en/posts/duyet-code-ai-viet) · [5. RAG with pgvector](/en/posts/rag-postgresql-pgvector) · **6. Hybrid search** · [7. Observability for LLM calls](/en/posts/observability-cho-llm-call) · [8. Evaluating LLM output](/en/posts/danh-gia-output-llm) · [9. Tool calling and agents](/en/posts/goi-tool-va-agent-trong-backend) · [10. An AI-agent-friendly codebase](/en/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Query"] --> K["Full-text<br/>top 50"]
-  Q --> V["Vector<br/>top 50"]
-  K --> F["RRF: Σ 1/(60 + rank)"]
-  V --> F
-  F --> R["Rerank top 30–50"]
-  R --> A["Top 5 to the LLM"]
-```
-
-- **Full-text** catches exact words, codes and names; **vector** catches synonyms and paraphrases. Each misses exactly where the other is strong.
-- The two scores aren't on the same scale; combine by **rank** with **Reciprocal Rank Fusion**, `k = 60`.
-- A cross-encoder **reranker** is more accurate but slow: run it only on the 30–50 fused candidates.
-- Measure with **recall@k** and **MRR** on real questions; don't tune weights by feel.
-- Data already in PostgreSQL: do it in one SQL query; need typo correction and facets: Elasticsearch.
-
-**Read on if:** your RAG bot answers wrongly when users type error codes.
+Keyword search finds exact codes and names but doesn't understand synonyms; vector search is the other way round. Run both, take 50 results from each, and merge them by rank with Reciprocal Rank Fusion. Leave reranking for later, once a set of test questions shows it is worth a few hundred extra milliseconds.
 :::
 
 ::::sheet
@@ -61,35 +45,35 @@ A cross-encoder reads the (question, document) pair together, more accurate than
 - Reranking 500 candidates synchronously in the request.
 ::::
 
-## 1. The problem
+A customer writes: "The machine shows error E1042." The support bot searches by vector and replies with the instructions for error E1024, clearly written and completely wrong. In the same week, somebody typed "waterproof jacket" into the shop's search box, which works by keyword, and found nothing, although the warehouse was full of "rain-proof coats".
 
-A support bot uses vector search. A customer asks about "error E1042", and the bot returns the guide for **E1024** because the two passages mean nearly the same thing. The old keyword search box, meanwhile, finds nothing for "water-resistant jacket" when the product says "waterproof raincoat".
+Two different tools fail in two different ways, and luckily each one is good at exactly what the other gets wrong.
 
-## 2. Key idea
+## E1042 and E1024 look the same
 
-Keyword search compares **characters**; vector search compares **approximate meaning**. An embedding model squeezes a whole passage into one vector, so "E1042" and "E1024" land almost in the same spot. An inverted index doesn't know "water-resistant" and "waterproof" mean the same. They fail in different places, so combining them fixes most of each other's mistakes.
+Vector search compresses a whole passage into a list of numbers that stands for its meaning. "How to fix error E1042" and "How to fix error E1024" mean almost the same thing, so they end up side by side. Error codes, product codes and function names all suffer from this.
 
-| Query type | Full-text | Vector |
-| --- | --- | --- |
-| Codes, part numbers, SKUs, function names | good | poor |
-| Synonyms, long phrasing | poor | good |
-| Vietnamese typed without diacritics | good if stripped at index time | depends on the model |
+Keyword search (full-text) compares words. E1042 is E1042 and nothing else. But it has no idea that "waterproof" and "rain-proof" are the same. Vietnamese typed without accents works well, provided accents were removed when the text was indexed.
 
-### 2.1 How to combine?
+So give the user's question to both. What remains is turning two lists into one.
 
-BM25 or `ts_rank_cd` scores have no upper bound; cosine distance lies in [0, 2]. Adding them lets one side dominate. **RRF** uses only ranks: first in both branches scores 2/61, first in one scores 1/61. Each branch must fetch wide (50) before fusing.
+## Merging two lists by rank
 
-| Approach | Use when | Don't use when |
-| --- | --- | --- |
-| Full-text only | codes, names, logs, short exact queries | users ask in natural sentences |
-| Hybrid RRF | the default for RAG and search boxes | there's no eval set, just "to be safe" |
-| Hybrid + rerank | the top 5 decides the answer, a few hundred ms are affordable | autocomplete needs under 50 ms |
+The first instinct is half of one score plus half of the other. The trouble is that they aren't measured on the same scale: a keyword score has no upper limit, while cosine distance runs from 0 to 2. Add them and one side swallows the other, in a different way for every question.
 
-**Recall@k**: the share of questions with a correct document in the top k. **MRR**: the mean of 1/rank of the first correct document.
+Reciprocal Rank Fusion throws the scores away and keeps only the ranks. A result gets 1/(60 + rank) from each list it appears in, and those are added up. First in both lists earns 2/61, first in one list earns 1/61. The 60 is the usual value and rarely needs tuning.
 
-## 3. In Java
+```mermaid
+flowchart LR
+  Q["Query"] --> K["Full-text<br/>top 50"]
+  Q --> V["Vector<br/>top 50"]
+  K --> F["RRF: Σ 1/(60 + rank)"]
+  V --> F
+  F --> R["Rerank top 30–50"]
+  R --> A["Top 5 to the LLM"]
+```
 
-One SQL query runs both branches as CTEs and fuses them with RRF; filter by tenant in **both** branches.
+If the data is in PostgreSQL, both branches fit in a single SQL query:
 
 ```java
 List<Long> hybridSearch(String tenant, String q, float[] v) {
@@ -113,30 +97,27 @@ List<Long> hybridSearch(String tenant, String q, float[] v) {
 }
 ```
 
-The `tsv` column uses the `simple` configuration plus `unaccent` for accent-insensitive search. Elasticsearch's `rrf` retriever does the same job.
+Two things are easy to miss. The `tenant_id` condition must be in both branches; forget one and you leak another customer's data. And the vector branch asks for 50 rows while an HNSW index looks at only about 40 candidates by default (`hnsw.ef_search`). pgvector 1.0 keeps scanning until it has enough; on older versions, set `ef_search` to 100.
 
-::::deep[Reranking: cross-encoders, latency, fallback]
-Vector search uses a **bi-encoder**: query and documents are embedded separately. A **cross-encoder** reads the pair in one model pass, so it catches fine-grained relations, at the cost of one pass per candidate.
+If you also need typo correction or result counts for each filter, Elasticsearch fits better, and it has `rrf` built in.
 
-Options: a provider's rerank API, an open model hosted internally (the bge-reranker family), or an LLM as judge. Rerank only 30–50 candidates; set a timeout, say 300 ms, and fall back to the RRF order. A rerank failure must not fail the request. Measure before adding: how much MRR improves, how much p95 grows.
-::::
+## Reading the top few dozen again
 
-## 4. Working with AI
+The right result is usually somewhere in the first 30 rows, just not among the 5 you hand to the model. Reranking means reading those 30 to 50 rows again with a more careful model, called a cross-encoder. It reads the question together with each document, so it is more accurate than comparing two lists of numbers, but it has to run once per document.
 
-**Give the AI:** the hybrid CTE, a `tsvector` column migration, a script computing recall@k and MRR from an eval set, query variants (no diacritics, abbreviations, codes).
+I add this step only when the top 5 decide the answer and users can live with a few hundred extra milliseconds. Suggestions while typing can't afford it. When you do add it, set a timeout of about 300 ms and fall back to the previous order, so that a broken reranker doesn't break the whole search box.
 
-**Check in AI-written code:**
+## Fifty questions before you tune anything
 
-- [ ] The vector branch sorts `<=>` **ascending**.
-- [ ] Each branch has a wide `LIMIT` (30–100) before fusing.
-- [ ] Tenant and permission filters appear in **both** branches.
-- [ ] recall@k is reported before and after the change on the same eval set.
+Every decision above needs numbers behind it, or the team will try a few queries and argue. Take about 50 real questions, note the right document for each, and measure two things. Recall@k is the share of questions whose right document is among the first k results. MRR says how high it sits: rank 1 scores 1, rank 2 scores a half, and you take the average.
 
-## 5. Exercises
+Merging the two branches usually raises recall. Reranking can't bring in new documents, it only improves MRR. If recall is low and you add a reranker, you are fixing the wrong part.
 
-### Exercise 1: An AI-written vector branch
+## Exercises
 
-The AI wrote this, described as "fetch the 50 most relevant chunks for RRF". Hybrid recall is **lower** than full-text alone.
+### Exercise 1: Worse after merging
+
+AI wrote this vector branch, described as "take the 50 most relevant passages for RRF". Measurements show lower recall after merging than with full-text alone. Why?
 
 ```sql
 vec AS (
@@ -146,33 +127,25 @@ vec AS (
         ORDER BY dist DESC LIMIT 50) t)
 ```
 
-Find the bug.
+::::deep[Solution for Exercise 1]
+`<=>` returns a distance, where smaller means closer. Sorting `DESC` takes the 50 passages furthest from the question, and RRF then gives them points as if they were relevant. The vector branch only adds rubbish.
 
-::::deep[Solution to Exercise 1]
-`<=>` returns a **distance**, not a similarity. `DESC` puts the 50 **farthest** chunks on top, and RRF adds them as if relevant: the vector branch only adds noise.
+An HNSW index also only serves ascending order with a `LIMIT`, so this version scans the whole table too.
 
-Test: a case where a chunk nearly repeats the question verbatim must rank first in the vector branch. Fix: drop both `DESC`s. Also: an HNSW index only serves `ORDER BY embedding <=> ... ASC LIMIT n`, so the `DESC` version scans the whole table too.
+Fix it by removing both `DESC`s. To keep it from coming back, add a test: a passage that nearly copies the question must rank first in the vector branch.
 ::::
 
-### Exercise 2: Reranking slows everything
+### Exercise 2: Slow after adding a reranker
 
-After adding reranking, `/search` p95 went from 180 ms to 1.4 s, and 6% of requests time out at the gateway (2 s). Traces: the `rerank` span takes 1.1 s, each request sends 200 candidates, and the provider returns 429 at peak. Diagnose, the 15-minute action, the root fix.
+After reranking was added, `/search` p95 went from 180 ms to 1.4 seconds, and 6% of requests hit the gateway's 2-second limit. The trace shows a 1.1-second `rerank` span, each request sends 200 candidates, and the vendor returns 429 at peak hours. What do you do now, and what is the real fix?
 
-::::deep[Solution to Exercise 2]
-200 synchronous candidates are too many: time scales with candidate count, call volume exceeds quota so you get 429s, and retries slow things further.
+::::deep[Solution for Exercise 2]
+200 candidates is too many. The time grows with the number of candidates, and the volume hits the vendor's limit, so you get 429s and the retries make it slower still.
 
-15 minutes: turn reranking off with a config flag and fall back to the RRF order. Root fix: a 30–50 candidate window, a 300 ms timeout with RRF fallback, a circuit breaker on the rerank API; re-measure MRR to confirm 50 candidates still suffice.
+Now: turn reranking off with its configuration flag and use the RRF order.
+
+The real fix: send only 30 to 50 candidates, time out at 300 ms and fall back to the RRF order, and put a circuit breaker on the rerank API. Measure MRR again to be sure 50 candidates are enough.
 ::::
-
-## Summary
-
-- Full-text catches codes and names; vectors catch synonyms.
-- Fuse by rank with RRF `k = 60`, each branch fetching wide.
-- Filter permissions in both branches.
-- Rerank after fusion, a few dozen candidates, with timeout and fallback.
-- Measure recall@k and MRR before and after every change.
-
-Read more: [Elasticsearch: analyzers, inverted index and mapping](/en/posts/elasticsearch-indexing-co-ban).
 
 ## Useful phrases for interviews
 

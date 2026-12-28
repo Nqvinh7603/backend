@@ -1,6 +1,6 @@
 ---
 title: "Giải quyết vấn đề như senior: định nghĩa, causal diagram, 5 Whys và checklist"
-description: "Vấn đề là khoảng cách giữa thực tế cảm nhận và kỳ vọng của một stakeholder; case study thang máy với causal diagram, quy trình bảy bước, checklist tư duy phản biện, 5 Whys, Seven-So-What, 80/20 và checklist order, duplication, relationship, direction, consistency cho hệ phân tán."
+description: "Sếp bảo xem dùng Elasticsearch cho báo cáo chậm, cuối cùng một bảng tổng hợp là xong. Cách hỏi ra vấn đề thật trước khi bàn công nghệ, ba hướng để xử lý nó, và hỏi \"vì sao\" tới đâu thì dừng."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -13,21 +13,7 @@ tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causa
 > Cụm bài **Giải quyết vấn đề và trade-off**: **1. Giải quyết vấn đề** · [2. Phân tích trade-off](/posts/phan-tich-trade-off-nhu-senior)
 
 :::summary
-```mermaid
-flowchart LR
-  P["Thực tế cảm nhận"] -- "khoảng cách = vấn đề" --> E["Thực tế kỳ vọng"]
-  S1["Đổi thực tế"] -.-> P
-  S2["Đổi cảm nhận"] -.-> P
-  S3["Điều chỉnh kỳ vọng"] -.-> E
-```
-
-- Vấn đề = khoảng cách giữa thực tế **một stakeholder cảm nhận** và thực tế họ **kỳ vọng**.
-- Ba cách đóng: đổi thực tế (thường đắt nhất), đổi cảm nhận, điều chỉnh kỳ vọng.
-- **Problem statement**: một câu có stakeholder và con số, không mở đầu bằng tên công nghệ.
-- **5 Whys** dừng ở thứ sửa được ở mức hệ thống, không dừng ở "lỗi do người".
-- Review hệ phân tán bằng năm câu: order, duplication, relationship, direction, consistency.
-
-**Đọc tiếp nếu:** câu đầu tiên trong cuộc họp thiết kế của team bạn thường là tên một công nghệ.
+Vấn đề là khoảng cách giữa cái một người đang thấy và cái họ mong, nên trước hết hãy hỏi người đó là ai và họ mong con số nào. Có ba cách thu hẹp nó: đổi hệ thống, đổi cách người ta cảm nhận, hoặc chỉnh lại kỳ vọng, và cách đầu thường đắt nhất. Khi có sự cố, hỏi "vì sao" tới lúc gặp thứ sửa được trong hệ thống.
 :::
 
 ::::sheet
@@ -92,37 +78,13 @@ Review thiết kế dùng queue hay nhiều service bằng năm câu hỏi:
 - Tối ưu query backend khi thời gian thật nằm ở frontend.
 ::::
 
-## 1. Vấn đề
+Sếp ghé bàn: "Báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không?" Câu này dễ nhận lời, vì nghe như một việc rõ ràng. Hai tuần nữa bạn sẽ có thêm một cụm máy phải nuôi, và có khi báo cáo vẫn chậm.
 
-Sếp nói "báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không". Đo ra báo cáo tháng mất **45 giây**, kế toán chấp nhận số liệu chậm 1 giờ. Một bảng tổng hợp cập nhật mỗi giờ đưa nó xuống dưới 5 giây, không thêm hệ thống nào.
+Người làm chuyện này rồi quay lại với một câu trả lời khác. Họ đo, thấy báo cáo tháng mất 45 giây. Họ hỏi kế toán, biết số liệu trễ một giờ cũng không sao. Thế là một bảng tổng hợp, cập nhật mỗi giờ, đưa báo cáo xuống dưới 5 giây mà không thêm hệ thống nào.
 
-## 2. Ý chính
+## Viết ra trước khi bàn công nghệ
 
-Senior nhận một *tình huống* ("khách than chậm") và tự tìm vấn đề thật là gì, của ai. Cảm nhận không phải thực tế khách quan: spinner trống quay 3 giây bị chê "chậm" dù API chỉ mất 800 ms.
-
-Ví dụ thang máy: toà nhà hai thang, sáng nào cũng quá tải. **Causal diagram** (sơ đồ nhân quả) phân rã "nhân viên bực" thành *chờ lâu* VÀ *không có gì làm khi chờ*; lá của cây là các giải pháp để so chi phí.
-
-| Hướng | Ví dụ thang máy | Chi phí | Trong phần mềm |
-| --- | --- | --- | --- |
-| Capacity | lắp thêm thang | rất cao, tháng tới năm | scale out, máy to hơn |
-| Demand | giãn giờ chấm công 8:00–9:30 | gần như 0 | rate limit, queue san tải, batch lệch giờ |
-| Perception | gương, TV ở sảnh | thấp | skeleton UI, `202 Accepted` kèm trạng thái job |
-
-Thứ tự hay dùng: san demand trước, đổi perception phần còn lại, tăng capacity khi đã đo và hai cách kia không đủ.
-
-### 2.1 Khi nào dùng công cụ nào?
-
-| Công cụ | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Problem statement | mọi yêu cầu bắt đầu bằng tên công nghệ | sự cố đang cháy: rollback trước, hỏi sau |
-| Causal diagram | triệu chứng có nhiều nguyên nhân VÀ/HOẶC | lỗi một dòng đã rõ |
-| 5 Whys | tìm gốc sau sự cố | dừng ở "dev A quên kiểm tra" |
-| 80/20 (Pareto) | nhiều nhánh, cần chọn 20% gây 80% thời gian chờ | các nhánh ngang nhau |
-| Seven-So-What ("rồi sao?") | lường hệ quả xấu của một giải pháp | trước khi định nghĩa xong vấn đề |
-
-## 3. Trong thực tế
-
-Problem statement viết trước khi bàn công nghệ, theo checklist: mục tiêu, phạm vi, ràng buộc, giả định, stakeholder, câu hỏi thật.
+Khác biệt nằm ở mấy dòng này, viết trong mười phút:
 
 ```text
 Stakeholder: kế toán (xem hằng ngày), giám đốc tài chính (xem cuối tháng).
@@ -134,78 +96,66 @@ Giả định:    chậm do query (chưa đo), không do bước xuất Excel.
 Câu hỏi thật: "dùng Elasticsearch" là phương án; mục tiêu là "báo cáo tháng dưới 5 s".
 ```
 
-::::deep[Ba bẫy và năm câu hỏi review hệ phân tán]
-Ba bẫy hay gặp: **nhảy vào giải pháp sớm** ("dùng Kafka"), **giải sai vấn đề** (tối ưu query 400 → 120 ms trong khi người dùng chờ 6 MB JavaScript), **không mở rộng** (team chỉ biết Java nên mọi thứ thành "thêm một service Java").
+Hai dòng cuối đáng tiền nhất. "Chậm do query" mới là đoán, nên việc tiếp theo là đo. Còn Elasticsearch được xếp lại đúng chỗ của nó, là một phương án trong vài phương án.
 
-| Mục | Câu hỏi | Ví dụ lỗi |
-| --- | --- | --- |
-| **Order** | Thứ tự có được đảm bảo, trong phạm vi nào? | `OrderCancelled` đến trước `OrderCreated` vì khác partition |
-| **Duplication** | Chạy hai lần thì sao? | Retry tạo hai payment; Kafka at-least-once xử lý trùng |
-| **Relationship** | Ai sở hữu dữ liệu, xoá một bên thì sao? | Hai service cùng ghi một bảng |
-| **Direction** | Ai gọi ai, có vòng không? | A gọi B, B gọi lại A, vòng timeout |
-| **Consistency** | Sync hay async, lệch bao lâu? | Đọc replica ngay sau ghi, không thấy thay đổi của mình |
+Khi có người mở đầu bằng tên một công nghệ, bạn không cần cãi. Hỏi "mình đang muốn con số nào thay đổi, và cho ai" là câu chuyện tự quay về. Cũng nên bắt AI làm vậy: yêu cầu nó viết phần này và liệt kê các điều chưa kiểm trước khi được đề xuất gì. Chỉ có lúc hệ thống đang cháy thì khoan, rollback đã rồi hỏi sau.
 
-Soát thêm ba thứ trong đầu: **misconception** (nghĩ `@Transactional` bao luôn việc gửi Kafka), **assumption** ("client không bao giờ retry") và **expectation** không nói ra ("realtime" có khi là "trước 9 giờ sáng"). Dán năm câu vào template design doc hoặc PR.
+## Hai cái thang máy
 
-Bug "không tái hiện được" hay nằm ở **input ẩn** (config, timezone của JVM, cache); sự cố lan rộng hay nằm ở **output ẩn** (event, email, side effect).
-::::
+Một toà nhà có hai thang máy, sáng nào cũng chen chúc và nhân viên bực mình. Lắp thêm thang thì mất cả năm và rất nhiều tiền. Có nơi cho giãn giờ vào làm từ 8:00 tới 9:30, gần như không tốn gì. Có nơi đặt gương và TV ở sảnh. Thang vẫn chậm y như cũ, mà lời than giảm hẳn, vì người ta có cái để nhìn.
 
-## 4. Làm việc với AI
-
-AI đề xuất giải pháp rất nhanh; bắt nó định nghĩa vấn đề trước.
-
-**Giao cho AI:** causal diagram từ mô tả sự cố, danh sách giả định chưa kiểm, Seven-So-What.
-
-**Tự kiểm trong output AI viết:**
-
-- [ ] Có problem statement với stakeholder và con số trước mọi tên công nghệ.
-- [ ] Có phương án demand hoặc perception, không chỉ capacity.
-- [ ] Mỗi giả định có cách kiểm (số đo, query, log).
-- [ ] 5 Whys kết thúc ở thứ sửa được ở mức hệ thống (test, constraint, checklist, alert).
-
-```text
-Đây là mô tả tình huống. Đừng đề xuất công nghệ vội.
-1. Viết problem statement: stakeholder, thực tế đo được, kỳ vọng có số, phạm vi, ràng buộc.
-2. Liệt kê giả định chưa kiểm và cách kiểm từng cái.
-3. Đề xuất một phương án cho mỗi nhóm: capacity, demand, perception; so chi phí.
+```mermaid
+flowchart LR
+  P["Thực tế cảm nhận"] -- "khoảng cách = vấn đề" --> E["Thực tế kỳ vọng"]
+  S1["Đổi thực tế"] -.-> P
+  S2["Đổi cảm nhận"] -.-> P
+  S3["Điều chỉnh kỳ vọng"] -.-> E
 ```
 
-## 5. Bài tập
+Phần mềm cũng có ba hướng đó. Thêm máy là hướng đầu. Dời batch sang giờ khác, đưa việc vào queue hay giới hạn tần suất là giãn giờ vào làm. Hiện khung trang trước khi có dữ liệu, hay trả `202` kèm trạng thái công việc, là cái gương ở sảnh.
 
-### Bài 1: 5 Whys cho email trùng
+Mình thường thử giãn tải trước, rồi chỉnh phần cảm nhận, thêm máy sau cùng khi đã đo và thấy hai hướng kia không đủ. Nhớ rằng cảm nhận cũng đo được. API trả lời trong 800 ms mà màn hình trắng 3 giây thì người dùng nói "chậm" là đúng, và tối ưu query thêm nữa cũng không ai thấy.
 
-Job gửi email nhắc lịch gửi trùng cho khách ba lần trong một đêm. Làm 5 Whys tới nguyên nhân gốc sửa được ở mức hệ thống.
+## Hỏi vì sao, và biết chỗ dừng
+
+Sau một sự cố, 5 Whys là hỏi "vì sao" liên tiếp để đi từ triệu chứng về gốc. Con số 5 không quan trọng, chỗ dừng mới quan trọng. Dừng ở "bạn A quên kiểm tra" thì lần sau bạn B sẽ quên. Hỏi thêm một câu nữa, "vì sao quên mà vẫn lên được production", là ra những thứ sửa được: thiếu một test, thiếu ràng buộc unique, không có cảnh báo.
+
+Cách này đi theo một đường thẳng. Khi lỗi cần hai ba điều kiện cùng xảy ra, vẽ sơ đồ nhân quả (causal diagram) ra giấy sẽ thấy đủ các nhánh, và thường chỉ cần cắt một nhánh rẻ nhất.
+
+## Năm chữ để soi một thiết kế có queue
+
+Hệ thống nhiều service hay hỏng theo vài kiểu quen mặt, nên trước khi duyệt mình hỏi về thứ tự, chạy lặp, chủ dữ liệu, chiều gọi và độ lệch. Message huỷ đơn tới trước message tạo đơn thì sao? Worker chạy lại lần hai thì sao? Có hai service cùng ghi một bảng không? A gọi B rồi B gọi ngược lại A? Vừa ghi xong đọc ở replica thì thấy gì?
+
+Hỏi mấy câu này tốn vài phút trong buổi review. Danh sách đầy đủ ở phần tóm lược đầu bài, chép vào template PR của team là dùng được.
+
+## Bài tập
+
+### Bài 1: Ba email trong một đêm
+
+Job nhắc lịch gửi cho khách ba email giống nhau trong một đêm. Hỏi "vì sao" cho tới khi gặp thứ sửa được trong hệ thống.
 
 ::::deep[Lời giải Bài 1]
-- Vì sao gửi ba lần? Ba pod đều chạy job.
-- Vì sao? `@Scheduled` chạy trên mọi instance; tuần trước HPA scale từ 1 lên 3 pod.
-- Vì sao không ai phát hiện? Môi trường test chỉ có 1 pod.
-- Vì sao job không chống trùng? Thiết kế giả định "chỉ có một instance".
+- Vì sao gửi ba lần? Có ba pod, pod nào cũng chạy job.
+- Vì sao pod nào cũng chạy? `@Scheduled` chạy trên mọi instance, và tuần trước hệ thống tự tăng từ 1 lên 3 pod.
+- Vì sao không ai thấy trước? Môi trường test chỉ có 1 pod.
+- Vì sao job không tự chống trùng? Lúc viết, mọi người ngầm coi là chỉ có một instance, và không ghi điều đó ở đâu cả.
 
-Gốc: giả định số instance không được ghi lại và không được kiểm. Sửa: khoá phân tán cho job (ShedLock) **và** đánh dấu đã gửi theo `reminder_id` với unique constraint, để mọi lần chạy lặp đều vô hại. Thêm "chạy trên N instance thì sao?" vào checklist review (mục Duplication).
+Gốc là giả định không được ghi ra. Sửa bằng hai lớp: khoá cho job để mỗi lần chỉ một pod chạy (ShedLock), và đánh dấu đã gửi theo `reminder_id` với ràng buộc unique, để lỡ chạy lại cũng không sao. Rồi thêm câu "chạy trên nhiều instance thì sao" vào danh sách review.
 ::::
 
-### Bài 2: Chọn hướng cho "app chậm lúc 9 giờ sáng"
+### Bài 2: App chậm lúc 9 giờ sáng
 
-Người dùng than "app chậm" khoảng 8:45–9:30 mỗi sáng. AI đề xuất tăng gấp đôi số pod. Đưa ít nhất một phương án cho mỗi nhóm capacity, demand, perception, và nói khi nào tăng pod là đúng.
+Người dùng than app chậm khoảng 8:45 tới 9:30 mỗi sáng. AI đề xuất tăng gấp đôi số pod. Đưa ra ít nhất một phương án cho mỗi hướng ở phần thang máy, và nói khi nào tăng pod là đúng.
 
 ::::deep[Lời giải Bài 2]
-- **Capacity:** thêm index cho query nặng nhất, tăng pod hoặc connection pool.
-- **Demand:** dời job đồng bộ hay batch đang chạy 9:00 sang giờ khác; thêm jitter cho TTL cache để không hết hạn cùng lúc; rate limit client gọi dồn.
-- **Perception:** skeleton UI, tải phần quan trọng trước, kết quả từng phần.
+Thêm năng lực: đánh index cho query nặng nhất, tăng pod hoặc connection pool.
 
-Đo trước: nếu CPU pod 90% và query nhanh thì tăng pod là đúng. Nếu DB là nút thắt, thêm pod chỉ làm DB tệ hơn; nếu một batch 9:00 chiếm tải, san demand rẻ hơn nhiều.
+Giãn tải: dời batch đang chạy lúc 9:00 sang giờ khác, cho thời hạn cache lệch nhau một chút để không hết hạn cùng lúc, giới hạn những client gọi dồn dập.
+
+Cảm nhận: hiện khung trang trước, tải phần quan trọng trước.
+
+Đo rồi mới chọn. CPU của pod 90% mà query vẫn nhanh thì tăng pod là đúng. Nghẽn ở database thì thêm pod chỉ làm nó nghẽn hơn. Còn nếu một batch lúc 9:00 chiếm phần lớn tải, dời nó đi là xong và gần như không mất gì.
 ::::
-
-## Tóm tắt
-
-- Vấn đề là khoảng cách giữa cảm nhận và kỳ vọng của một người cụ thể.
-- Ba cách đóng: đổi thực tế, đổi cảm nhận, điều chỉnh kỳ vọng; capacity thường đắt nhất.
-- Problem statement có stakeholder và con số, trước tên công nghệ.
-- 5 Whys không dừng ở "lỗi do người".
-- Review phân tán: order, duplication, relationship, direction, consistency.
-
-Đọc thêm: [Phần 2: Phân tích trade-off](/posts/phan-tich-trade-off-nhu-senior).
 
 ## Từ vựng tiếng Anh
 

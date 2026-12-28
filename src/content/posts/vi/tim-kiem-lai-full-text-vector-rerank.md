@@ -1,6 +1,6 @@
 ---
 title: "Tìm kiếm lai: full-text, vector và rerank"
-description: "Tìm theo từ khoá trượt từ đồng nghĩa, tìm theo vector trượt mã chính xác: ghép hai nhánh bằng Reciprocal Rank Fusion ngay trong PostgreSQL, rerank top 50 bằng cross-encoder, đo bằng recall@k thay vì cảm giác."
+description: "Khách hỏi lỗi E1042, bot đưa hướng dẫn của lỗi E1024. Tìm theo nghĩa và tìm theo từ khoá mỗi bên mù một kiểu, ghép hai bên trong một câu SQL thì đỡ hẳn, và lúc nào mới đáng thêm bước rerank."
 date: 2026-11-27
 area: database
 level: senior
@@ -14,23 +14,7 @@ coverIcon: "lucide:search"
 > Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · [2. Chi phí và độ trễ LLM API](/posts/chi-phi-va-do-tre-llm-api) · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · **6. Tìm kiếm lai** · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  Q["Câu hỏi"] --> K["Full-text<br/>top 50"]
-  Q --> V["Vector<br/>top 50"]
-  K --> F["RRF: Σ 1/(60 + hạng)"]
-  V --> F
-  F --> R["Rerank top 30–50"]
-  R --> A["Top 5 cho LLM"]
-```
-
-- **Full-text** bắt đúng từ, mã, tên riêng; **vector** bắt đồng nghĩa và cách diễn đạt khác. Mỗi bên trượt đúng chỗ bên kia giỏi.
-- Điểm hai bên không cùng thang; ghép theo **hạng** bằng **Reciprocal Rank Fusion**, `k = 60`.
-- **Rerank** bằng cross-encoder chính xác hơn nhưng chậm: chỉ chạy trên 30–50 ứng viên đã ghép.
-- Đo bằng **recall@k** và **MRR** trên tập câu hỏi thật, không chỉnh trọng số bằng cảm giác.
-- Dữ liệu đã ở PostgreSQL thì làm trong một câu SQL; cần sửa lỗi gõ, facet thì Elasticsearch.
-
-**Đọc tiếp nếu:** bot RAG của bạn trả lời sai khi người dùng gõ mã lỗi.
+Tìm theo từ khoá bắt đúng mã và tên riêng nhưng không hiểu từ đồng nghĩa, tìm theo vector thì ngược lại. Cho cả hai cùng chạy, mỗi bên lấy 50 kết quả, rồi ghép theo thứ hạng bằng Reciprocal Rank Fusion. Rerank để sau, khi đã có một tập câu hỏi cho thấy nó đáng thêm vài trăm mili giây.
 :::
 
 ::::sheet
@@ -61,35 +45,35 @@ Cross-encoder đọc cặp (câu hỏi, tài liệu) cùng lúc, chính xác hơ
 - Rerank 500 ứng viên đồng bộ trong request.
 ::::
 
-## 1. Vấn đề
+Khách nhắn: "Máy báo lỗi E1042". Bot hỗ trợ tìm bằng vector và gửi lại hướng dẫn xử lý lỗi E1024, viết rất rành mạch, sai hoàn toàn. Cùng tuần đó, ở ô tìm kiếm của shop, vốn tìm theo từ khoá, có người gõ "áo chống nước" và không thấy món nào, dù kho còn đầy "áo mưa không thấm".
 
-Bot hỗ trợ dùng vector search. Khách hỏi "máy báo lỗi E1042", bot trả hướng dẫn của lỗi **E1024** vì hai đoạn gần như cùng nghĩa. Ô tìm kiếm từ khoá thì gõ "áo chống nước" không ra "áo mưa không thấm".
+Hai công cụ khác nhau, hỏng theo hai kiểu khác nhau, và may là kiểu này lại đúng sở trường của kiểu kia.
 
-## 2. Ý chính
+## E1042 và E1024 trông giống hệt nhau
 
-Tìm theo từ khoá so **ký tự**, tìm theo vector so **nghĩa gần đúng**. Model embedding nén cả đoạn thành một vector, nên "E1042" và "E1024" gần như cùng vị trí. Inverted index thì không biết "chống nước" và "không thấm" cùng nghĩa. Hai cách sai ở chỗ khác nhau, nên ghép lại sửa được phần lớn lỗi của nhau.
+Tìm theo vector nén cả một đoạn văn thành một dãy số thể hiện nghĩa. Hai đoạn "cách xử lý lỗi E1042" và "cách xử lý lỗi E1024" gần như cùng nghĩa nên nằm sát nhau. Mã lỗi, mã hàng, tên hàm đều dễ bị như vậy.
 
-| Kiểu câu hỏi | Full-text | Vector |
-| --- | --- | --- |
-| Mã, số hiệu, SKU, tên hàm | tốt | kém |
-| Đồng nghĩa, diễn đạt dài | kém | tốt |
-| Tiếng Việt không dấu | tốt nếu bỏ dấu khi index | tuỳ model |
+Tìm theo từ khoá (full-text) thì so từng chữ. E1042 là E1042, không nhầm được. Nhưng nó không biết "chống nước" và "không thấm" là một. Tiếng Việt gõ không dấu thì nó làm tốt nếu lúc lập chỉ mục đã bỏ dấu sẵn.
 
-### 2.1 Ghép thế nào?
+Vậy câu hỏi của người dùng cứ đưa cho cả hai bên. Còn lại là ghép hai danh sách làm một.
 
-Điểm BM25 hay `ts_rank_cd` không có giới hạn trên; khoảng cách cosine nằm trong [0, 2]. Cộng hai thứ này thì một bên lấn át. **RRF** chỉ dùng hạng: đứng đầu cả hai nhánh được 2/61, đứng đầu một nhánh được 1/61. Mỗi nhánh phải lấy rộng (50) trước khi ghép.
+## Ghép hai danh sách theo thứ hạng
 
-| Cách | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| Chỉ full-text | mã, tên, log, câu ngắn chính xác | người dùng hỏi bằng câu tự nhiên |
-| Hybrid RRF | mặc định cho RAG và ô tìm kiếm | chưa có tập đo, "thêm cho chắc" |
-| Hybrid + rerank | top 5 quyết định câu trả lời, chịu thêm vài trăm ms | autocomplete cần dưới 50 ms |
+Phản xạ đầu tiên là lấy nửa điểm bên này cộng nửa điểm bên kia. Khó ở chỗ hai loại điểm không cùng thước đo: điểm từ khoá có thể lên tới bao nhiêu cũng được, còn khoảng cách cosine chỉ từ 0 tới 2. Cộng vào thì một bên nuốt mất bên kia, và mỗi câu hỏi lại lệch một kiểu.
 
-**Recall@k**: tỉ lệ câu hỏi có tài liệu đúng trong top k. **MRR**: trung bình của 1/hạng tài liệu đúng đầu tiên.
+Reciprocal Rank Fusion bỏ điểm đi, chỉ giữ thứ hạng. Mỗi kết quả được 1/(60 + hạng) ở mỗi bên nó có mặt, rồi cộng lại. Đứng đầu cả hai bên được 2/61, đứng đầu một bên được 1/61. Số 60 là giá trị quen dùng, hiếm khi phải chỉnh.
 
-## 3. Trong Java
+```mermaid
+flowchart LR
+  Q["Câu hỏi"] --> K["Full-text<br/>top 50"]
+  Q --> V["Vector<br/>top 50"]
+  K --> F["RRF: Σ 1/(60 + hạng)"]
+  V --> F
+  F --> R["Rerank top 30–50"]
+  R --> A["Top 5 cho LLM"]
+```
 
-Một câu SQL chạy hai nhánh trong CTE và ghép bằng RRF; lọc tenant ở **cả hai** nhánh.
+Dữ liệu ở PostgreSQL thì cả hai nhánh nằm gọn trong một câu SQL:
 
 ```java
 List<Long> hybridSearch(String tenant, String q, float[] v) {
@@ -113,30 +97,27 @@ List<Long> hybridSearch(String tenant, String q, float[] v) {
 }
 ```
 
-Cột `tsv` dùng cấu hình `simple` cộng `unaccent` để tìm không dấu. Elasticsearch có retriever `rrf` làm cùng việc.
+Có hai chỗ dễ sót. Điều kiện `tenant_id` phải có ở cả hai nhánh, quên một bên là lộ dữ liệu khách khác. Và nhánh vector lấy 50 dòng trong khi index HNSW mặc định chỉ xét khoảng 40 ứng viên (`hnsw.ef_search`). pgvector 1.0 tự quét tiếp cho đủ, còn bản cũ thì đặt `ef_search` lên 100.
 
-::::deep[Rerank: cross-encoder, độ trễ, fallback]
-Vector search dùng **bi-encoder**: câu hỏi và tài liệu được embed riêng. **Cross-encoder** đọc cả cặp trong một lần chạy model nên bắt được quan hệ chi tiết, đổi lại phải chạy một lần cho mỗi ứng viên.
+Nếu bạn còn cần sửa lỗi gõ hay đếm số kết quả theo từng bộ lọc thì Elasticsearch hợp hơn, và nó cũng có sẵn `rrf`.
 
-Lựa chọn: API rerank của nhà cung cấp, model mở chạy nội bộ (họ bge-reranker), hoặc LLM chấm. Chỉ rerank 30–50 ứng viên; timeout ví dụ 300 ms, quá hạn thì dùng thứ tự RRF. Rerank lỗi không được làm cả request lỗi. Đo trước khi thêm: MRR tăng bao nhiêu, p95 thêm bao nhiêu.
-::::
+## Đọc kỹ lại vài chục dòng đầu
 
-## 4. Làm việc với AI
+Kết quả đúng thường đã nằm đâu đó trong 30 dòng đầu, chỉ là chưa lên tới 5 dòng đưa cho model. Rerank là đọc lại 30 tới 50 dòng ấy bằng một model kỹ hơn, gọi là cross-encoder. Nó đọc câu hỏi cùng lúc với từng tài liệu nên chính xác hơn so hai dãy số, đổi lại phải chạy một lần cho mỗi tài liệu.
 
-**Giao cho AI:** CTE hybrid, migration cột `tsvector`, script tính recall@k và MRR từ tập đo, biến thể câu hỏi (không dấu, viết tắt, có mã).
+Mình chỉ thêm bước này khi 5 dòng đầu quyết định câu trả lời và người dùng chịu được thêm vài trăm mili giây. Gợi ý lúc đang gõ thì không kịp. Khi thêm, đặt timeout khoảng 300 ms, quá hạn thì dùng luôn thứ tự cũ, đừng để rerank hỏng mà cả ô tìm kiếm hỏng theo.
 
-**Tự kiểm trong code AI viết:**
+## Năm mươi câu hỏi trước khi chỉnh gì
 
-- [ ] Nhánh vector sắp `<=>` **tăng dần**.
-- [ ] Mỗi nhánh có `LIMIT` rộng (30–100) trước khi ghép.
-- [ ] Điều kiện tenant và quyền có ở **cả hai** nhánh.
-- [ ] Có số recall@k trước và sau thay đổi trên cùng tập đo.
+Mọi quyết định ở trên đều cần số để dựa vào, nếu không cả team sẽ thử vài câu rồi cãi nhau. Lấy chừng 50 câu hỏi thật, ghi tài liệu đúng cho từng câu, rồi đo hai con số. Recall@k là bao nhiêu phần trăm câu có tài liệu đúng trong k kết quả đầu. MRR cho biết nó đứng cao hay thấp: hạng 1 được 1 điểm, hạng 2 được nửa điểm, rồi lấy trung bình.
 
-## 5. Bài tập
+Ghép hai nhánh thường kéo recall lên. Rerank không thêm được tài liệu mới, nó chỉ đẩy MRR. Recall đang thấp mà đi thêm rerank là sửa nhầm chỗ.
 
-### Bài 1: Nhánh vector AI viết
+## Bài tập
 
-AI viết, mô tả "lấy 50 đoạn liên quan nhất để ghép RRF". Recall của hybrid **thấp hơn** chỉ full-text.
+### Bài 1: Ghép vào lại tệ hơn
+
+AI viết nhánh vector này, mô tả "lấy 50 đoạn liên quan nhất để ghép RRF". Đo ra thì recall sau khi ghép thấp hơn chỉ dùng full-text. Vì sao?
 
 ```sql
 vec AS (
@@ -146,33 +127,25 @@ vec AS (
         ORDER BY dist DESC LIMIT 50) t)
 ```
 
-Tìm lỗi.
-
 ::::deep[Lời giải Bài 1]
-`<=>` trả **khoảng cách**, không phải độ giống. `DESC` đưa 50 đoạn **xa nhất** lên đầu, rồi RRF cộng chúng vào như tài liệu liên quan: nhánh vector chỉ thêm nhiễu.
+`<=>` trả về khoảng cách, càng nhỏ càng gần. Sắp `DESC` là lấy 50 đoạn xa câu hỏi nhất, rồi RRF cộng điểm cho chúng như thể chúng liên quan. Nhánh vector lúc này chỉ góp thêm rác.
 
-Test: một case có đoạn gần như nguyên văn câu hỏi phải đứng hạng 1 ở nhánh vector. Sửa: bỏ cả hai `DESC`. Kèm theo: index HNSW chỉ phục vụ `ORDER BY embedding <=> ... ASC LIMIT n`, nên bản `DESC` còn quét cả bảng.
+Index HNSW cũng chỉ phục vụ chiều tăng dần có `LIMIT`, nên bản này còn quét cả bảng.
+
+Sửa bằng cách bỏ cả hai chữ `DESC`. Để không lặp lại, thêm một test: có một đoạn gần như chép nguyên câu hỏi thì nó phải đứng hạng 1 ở nhánh vector.
 ::::
 
-### Bài 2: Rerank làm chậm
+### Bài 2: Thêm rerank thì chậm
 
-Sau khi thêm rerank, p95 `/search` từ 180 ms lên 1,4 s, 6% request timeout ở gateway (2 s). Trace: span `rerank` 1,1 s, mỗi request gửi 200 ứng viên; nhà cung cấp trả 429 lúc cao điểm. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Sau khi thêm rerank, p95 của `/search` từ 180 ms lên 1,4 giây, và 6% request quá hạn 2 giây ở gateway. Trace cho thấy span `rerank` mất 1,1 giây, mỗi request gửi 200 ứng viên, giờ cao điểm nhà cung cấp trả 429. Bạn làm gì ngay, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-200 ứng viên đồng bộ là quá nhiều: thời gian tỉ lệ với số ứng viên, lượng gọi vượt quota nên bị 429, retry làm chậm thêm.
+200 ứng viên là quá nhiều. Thời gian đi theo số ứng viên, và lượng gửi đi lớn nên chạm hạn mức của nhà cung cấp, bị 429 rồi thử lại càng chậm thêm.
 
-15 phút: tắt rerank bằng cờ cấu hình, quay về thứ tự RRF. Sửa gốc: cửa sổ rerank 30–50, timeout 300 ms với fallback về RRF, circuit breaker cho API rerank; đo lại MRR để chắc 50 ứng viên vẫn đủ.
+Làm ngay: tắt rerank bằng cờ cấu hình, dùng thứ tự RRF.
+
+Sửa gốc: chỉ gửi 30 tới 50 ứng viên, timeout 300 ms rồi quay về thứ tự RRF, thêm circuit breaker cho API rerank. Đo lại MRR để chắc 50 ứng viên vẫn đủ.
 ::::
-
-## Tóm tắt
-
-- Full-text bắt mã và tên; vector bắt đồng nghĩa.
-- Ghép theo hạng bằng RRF `k = 60`, mỗi nhánh lấy rộng.
-- Lọc quyền ở cả hai nhánh.
-- Rerank sau ghép, vài chục ứng viên, có timeout và fallback.
-- Đo recall@k và MRR trước và sau mỗi thay đổi.
-
-Đọc thêm: [Elasticsearch: analyzer, inverted index và mapping](/posts/elasticsearch-indexing-co-ban).
 
 ## Từ vựng tiếng Anh
 

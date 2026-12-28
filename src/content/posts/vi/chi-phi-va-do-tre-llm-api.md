@@ -1,6 +1,6 @@
 ---
 title: "Chi phí và độ trễ của LLM API: token, cache prompt, batch và chọn model"
-description: "Hoá đơn và p99 của LLM API tăng theo token, không theo số request. Cách ước lượng chi phí mỗi tác vụ, giữ prefix ổn định để cache prompt trúng, dùng batch cho việc không gấp, chọn model nhỏ hơn có đo chất lượng và đặt ngân sách token theo người dùng."
+description: "Chatbot gửi kèm 30 trang chính sách trong mỗi câu hỏi, riêng tiền đọc đã 2.000 USD một ngày. Bài đi từng bước: cache prompt, bắt model viết ngắn, chạy batch, rồi mới đổi model, bước nào cũng tính ra tiền."
 date: 2026-11-27
 area: system-design
 level: senior
@@ -14,21 +14,7 @@ coverIcon: "lucide:coins"
 > Cụm bài **Backend thời AI**: [1. Gọi LLM từ backend](/posts/goi-llm-tu-backend) · **2. Chi phí và độ trễ LLM API** · [3. Prompt injection và bảo mật ứng dụng LLM](/posts/prompt-injection-va-bao-mat-ung-dung-llm) · [4. Duyệt code AI viết](/posts/duyet-code-ai-viet) · [5. RAG với pgvector](/posts/rag-postgresql-pgvector) · [6. Tìm kiếm lai](/posts/tim-kiem-lai-full-text-vector-rerank) · [7. Observability cho LLM call](/posts/observability-cho-llm-call) · [8. Đánh giá output LLM](/posts/danh-gia-output-llm) · [9. Gọi tool và agent](/posts/goi-tool-va-agent-trong-backend) · [10. Codebase thân thiện với AI agent](/posts/codebase-than-thien-voi-ai-agent)
 
 :::summary
-```mermaid
-flowchart LR
-  S["Phần cố định: system prompt, tool, tài liệu"] --> M["Model"]
-  Q["Phần đổi: câu hỏi"] --> M
-  M --> O["Token ra: đắt nhất, chậm nhất"]
-  S -. "cache prompt" .-> M
-```
-
-- Tiền và thời gian tính theo token: token vào × giá vào + token ra × giá ra; token ra đắt và chậm hơn nhiều.
-- Đo chi phí trên mỗi tác vụ hoàn thành, không trên mỗi request; retry và vòng tool đều cộng vào.
-- Cache prompt chỉ trúng khi phần đầu prompt giống nhau từng byte: phần cố định trước, phần đổi sau.
-- Việc không gấp gửi qua Batch API: rẻ khoảng một nửa, trả kết quả trong 24 giờ.
-- Model nhỏ hơn rẻ hơn tới vài chục lần; chỉ đổi khi bộ kiểm chất lượng nói vẫn đạt.
-
-**Đọc tiếp nếu:** hoá đơn LLM của bạn tăng nhanh hơn traffic, hoặc p99 của tính năng AI vượt vài giây.
+Tiền và thời gian của LLM API đi theo số token, nên hai chatbot cùng số câu hỏi có thể chênh nhau hàng chục lần. Prompt dài và lặp lại thì bật cache trước, vì đó là chỗ giảm nhiều nhất mà câu trả lời không đổi. Muốn nhanh hơn thì bắt model viết ngắn lại. Đổi sang model rẻ để sau cùng, khi đã có cách đo chất lượng.
 :::
 
 ::::sheet
@@ -49,27 +35,47 @@ flowchart LR
 - Giảm p99 nhanh nhất? → Giảm token ra và stream.
 ::::
 
-## 1. Vấn đề
+Chatbot hỗ trợ của một cửa hàng gửi kèm 30 trang chính sách trong mỗi câu hỏi, khoảng 20.000 token. Một ngày có 50.000 câu, nhân lên là 1 tỉ token vào. Với Claude Sonnet 5.6 theo giá tháng 12/2026, 1 triệu token vào là 2 USD, 1 triệu token ra là 10 USD. Vậy riêng việc đọc đã tốn 2.000 USD mỗi ngày. Câu trả lời trung bình 400 token, thêm 200 USD nữa. Trong khi đó người dùng vẫn than chậm, p99 là 9 giây.
 
-Chatbot hỗ trợ gửi kèm 30 trang chính sách (khoảng 20.000 token) trong mỗi câu hỏi. 50.000 câu hỏi mỗi ngày là 1 tỉ token vào; với giá giả định 3 USD cho 1 triệu token, riêng phần vào đã là 3.000 USD mỗi ngày. p99 là 9 giây.
+Tách hoá đơn ra hai dòng như vậy là biết bắt đầu từ đâu. Hơn chín phần mười số tiền trả cho việc model đọc lại đúng 30 trang của câu hỏi trước.
 
-## 2. Ý chính
+## Ba mươi trang đọc đi đọc lại
 
-Provider tính tiền và tốn thời gian theo **token**, nên chi phí đi theo độ dài prompt và câu trả lời, không theo số request. Token ra thường đắt gấp 4–8 lần token vào và sinh tuần tự, nên quyết định phần lớn latency.
+Provider có thể giữ kết quả đã tính cho phần đầu của prompt, gọi là prompt caching. Request sau mở đầu giống hệt thì phần đó tính giá đọc cache, với Sonnet 5.6 là 0,10 USD cho 1 triệu token. Một tỉ token ở trên còn khoảng 100 USD một ngày, và chữ đầu tiên cũng ra sớm hơn.
 
-### 2.1 Dùng đòn bẩy nào trước?
+Đổi lại, lần ghi vào cache đắt hơn giá thường 25%, và cache chỉ sống 5 phút kể từ lần dùng gần nhất. Chatbot có khách hỏi liên tục thì gần như chỉ trả tiền đọc. Tính năng nội bộ mỗi giờ vài câu thì ghi hoài mà chẳng mấy khi được đọc, bật cache còn tốn thêm.
 
-Rẻ nhất trước: cache, batch, bớt token, sau cùng mới đổi model. Retry và vòng gọi tool gửi lại toàn bộ context, nên cũng tính vào ngân sách.
+"Giống hệt" ở đây là từng byte một, tính từ đầu prompt. Vì vậy thứ tự ghép prompt quyết định cache có trúng hay không:
 
-| Đòn bẩy | Dùng khi | Không dùng khi |
-| --- | --- | --- |
-| **Cache prompt** | phần đầu prompt dài và lặp lại | prompt ngắn hơn ngưỡng tối thiểu (thường ~1.024 token) |
-| **Batch API** | job đêm, phân loại hàng loạt | người dùng đang chờ |
-| Model nhỏ hơn, routing theo độ khó | phân loại, trích xuất | chưa có bộ kiểm chất lượng để so |
-| Giới hạn token ra | câu trả lời cho người đọc, JSON có schema | cần văn bản dài trọn vẹn |
-| Bớt token vào (ít đoạn RAG, tóm tắt lịch sử) | context phình theo thời gian | đoạn bị bỏ chứa thông tin cần |
+```mermaid
+flowchart LR
+  S["Phần cố định: system prompt, tool, tài liệu"] --> M["Model"]
+  Q["Phần đổi: câu hỏi"] --> M
+  M --> O["Token ra: đắt nhất, chậm nhất"]
+  S -. "cache prompt" .-> M
+```
 
-## 3. Trong Java
+Ngày giờ, mã request hay tên khách mà nằm trên đầu là mọi thứ phía sau phải tính lại. Danh sách tool cũng vậy: Claude xếp tool trước cả system prompt, nên chỉ cần app khởi động lại và đăng ký tool theo thứ tự khác là mất cache.
+
+Với Claude, cache không tự bật. Trong Spring AI, đặt `spring.ai.anthropic.chat.cache-options.strategy=SYSTEM_ONLY`, vì mặc định là `NONE`. Prompt ngắn quá mức tối thiểu (512 token với các model Claude hiện hành) thì bị bỏ qua mà không có lỗi nào. Bật xong nhớ xem `getCacheReadInputTokens()` trong `usage` có khác 0 không, đừng chỉ nhìn cấu hình.
+
+## Chín giây nằm ở câu trả lời
+
+Model đọc prompt khá nhanh, còn token ra thì sinh lần lượt từng cái. Câu trả lời dài gấp đôi thì chờ gần gấp đôi, mà mỗi token ra lại đắt gấp năm token vào. Nên muốn kéo p99 xuống thì yêu cầu viết ngắn ngay trong prompt, kiểu "tối đa 5 câu", hoặc trả JSON theo schema.
+
+Nhiều người đặt `max_tokens` rồi tưởng là xong. Nó chỉ là cái phanh: chạm ngưỡng thì câu bị cắt ngang, model không biết mà viết gọn lại. Các model Claude mới còn suy nghĩ trước khi trả lời, phần đó cũng tính tiền như token ra, nên việc dễ thì hạ `effort` xuống.
+
+Với chat thì stream từng chữ về. Tổng thời gian vẫn vậy, nhưng người dùng được đọc sớm nên đỡ sốt ruột.
+
+## Việc ban đêm và chuyện đổi model
+
+Phân loại 200.000 ticket cũ hay tóm tắt cuối ngày thì không có ai ngồi chờ. Gửi qua Batch API, giá còn một nửa, kết quả về trong vòng 24 giờ.
+
+Đổi model là bước hấp dẫn nhất trên giấy. Claude Haiku 5.5 rẻ bằng một phần hai mươi Sonnet 5.6, miễn là prompt không quá 100.000 token. Phân loại, trích thông tin thì nó thường làm được. Mình vẫn để bước này sau cùng, vì mấy bước trước hầu như không đụng tới chất lượng câu trả lời, còn bước này thì có. Trước khi đổi, hãy có một [tập câu hỏi để chấm](https://steelreed.com/posts/danh-gia-output-llm/).
+
+## Biết ai đã tiêu bao nhiêu
+
+Một người viết script gọi chatbot cả đêm là đủ làm hỏng mọi con số ở trên. Vì vậy đặt hạn mức theo người dùng và ghi lại token sau mỗi lần gọi:
 
 ```java
 String answer(String userId, String question) {
@@ -93,31 +99,13 @@ String answer(String userId, String question) {
 }
 ```
 
-Ngôn ngữ khác: SDK Python, Node.js, Go đều trả `usage` trong mỗi phản hồi; tên trường mỗi provider một khác.
+Hạn mức kiểm trước, cộng sau, nên vài request chạy cùng lúc có thể vượt một chút. Với hạn mức ngày thì chấp nhận được. Một điểm nữa: với Claude, `getPromptTokens()` đã gồm cả token đọc từ cache. Muốn quy ra tiền cho đúng thì đếm riêng phần cache, vì giá hai loại lệch nhau hai mươi lần.
 
-::::deep[Cache prompt hoạt động thế nào]
-- Provider lưu trạng thái đã tính của **phần đầu** prompt. Request sau có cùng prefix, giống từng byte, thì phần đó được tính giá rẻ hơn nhiều và trả token đầu nhanh hơn.
-- Thứ làm hỏng prefix: giờ hiện tại, id request, tên người dùng đặt trên đầu; danh sách tool đổi thứ tự; JSON từ map không sắp key.
-- Có provider cache tự động, có provider cần đánh dấu điểm cache; ghi cache có thể đắt hơn đọc. Cache sống vài phút, nên traffic thưa thì ít trúng.
-- Kiểm bằng số token đọc từ cache trong `usage`, theo dõi tỉ lệ này trên dashboard.
-::::
+## Bài tập
 
-## 4. Làm việc với AI
+### Bài 1: Cache đã bật mà không trúng
 
-**Giao cho AI:** script ước lượng chi phí từ log `usage` thật, gom token theo tính năng và model; test kiểm prefix prompt không đổi giữa hai request.
-
-**Tự kiểm trong code AI viết:**
-
-- [ ] Phần cố định của prompt đứng trước; không có giờ hay id request trong đó; tool có thứ tự cố định.
-- [ ] Có giới hạn token ra cho từng tính năng.
-- [ ] Mỗi lời gọi ghi metric token vào, ra, đọc cache, theo model và tính năng.
-- [ ] Có hạn mức token theo người dùng hoặc tenant, kiểm trước khi gọi.
-
-## 5. Bài tập
-
-### Bài 1: Duyệt "đã bật cache prompt"
-
-AI mô tả "đã bật prompt caching, chi phí sẽ giảm 90%". Sau một ngày, token đọc từ cache vẫn bằng 0. Tìm lỗi và sửa.
+AI mở PR ghi "đã bật prompt caching, chi phí sẽ giảm 90%". Sau một ngày, token đọc từ cache vẫn bằng 0. Tìm lỗi và sửa.
 
 ```java
 String system = "Hôm nay là " + LocalDateTime.now() + ".\n" + POLICY_DOC;
@@ -125,30 +113,22 @@ chat.prompt().system(system).user(question).call().content();
 ```
 
 ::::deep[Lời giải Bài 1]
-`LocalDateTime.now()` đứng đầu system prompt nên prefix đổi mỗi giây, cache không bao giờ trúng; mỗi request còn có thể trả giá ghi cache.
+`LocalDateTime.now()` đứng đầu system prompt, lần gọi nào cũng ra một chuỗi khác, nên cache không bao giờ trúng. Tệ hơn, mỗi request còn có thể trả giá ghi cache.
 
-Sửa: `POLICY_DOC` lên đầu, ngày xuống cuối (hoặc vào tin nhắn user), chỉ ghi ngày, không ghi giờ. Test: gửi hai request liên tiếp, assert token đọc từ cache lớn hơn 0; thêm cảnh báo khi tỉ lệ này tụt.
+Đưa `POLICY_DOC` lên đầu, ngày xuống cuối hoặc vào tin nhắn của user, và chỉ ghi ngày thôi, bỏ giờ. Để chắc là đã sửa đúng, gửi hai request liên tiếp rồi kiểm token đọc từ cache của request thứ hai lớn hơn 0. Trên production thì đặt cảnh báo khi tỉ lệ đọc cache tụt.
 ::::
 
-### Bài 2: Đọc hoá đơn tăng gấp ba
+### Bài 2: Hoá đơn tăng gấp ba
 
-Số request không đổi, hoá đơn tuần này gấp 3 tuần trước. Dashboard: token vào mỗi request từ 6.000 lên 19.000, tỉ lệ đọc cache từ 70% xuống 2%, bắt đầu từ bản deploy thứ Ba. Chẩn đoán, việc làm trong 15 phút, sửa gốc.
+Số request không đổi, hoá đơn tuần này gấp 3 tuần trước. Dashboard cho thấy token vào mỗi request từ 6.000 lên 19.000, tỉ lệ đọc cache từ 70% xuống 2%, bắt đầu từ bản deploy thứ Ba. Chuyện gì đã xảy ra, 15 phút đầu làm gì, và sửa gốc thế nào?
 
 ::::deep[Lời giải Bài 2]
-- Bản thứ Ba vừa làm prompt dài ra (thêm lịch sử đầy đủ hoặc nhiều đoạn RAG hơn), vừa làm prefix đổi (tên người dùng chèn lên đầu, hoặc thứ tự tool đổi mỗi lần khởi động).
-- 15 phút: so diff prompt với bản trước; rollback hoặc tắt bằng feature flag.
-- Sửa gốc: phần riêng từng người xuống sau phần cố định, sắp tool theo tên, giới hạn hoặc tóm tắt lịch sử. Cảnh báo khi tỉ lệ đọc cache tụt hoặc token vào trung bình tăng quá 30%.
+Bản thứ Ba làm hai việc cùng lúc. Prompt dài ra, có thể do gửi cả lịch sử hội thoại hoặc nhiều đoạn tài liệu hơn. Phần đầu prompt cũng thay đổi liên tục, có thể do tên người dùng được chèn lên đầu, hoặc thứ tự tool đổi sau mỗi lần khởi động.
+
+Trong 15 phút đầu, so prompt thật của hai bản, rồi rollback hoặc tắt bằng feature flag.
+
+Sửa gốc: phần riêng của từng người đặt sau phần cố định, tool sắp theo tên, lịch sử dài thì cắt hoặc tóm tắt. Thêm cảnh báo khi tỉ lệ đọc cache tụt hoặc token vào trung bình tăng quá 30%, để lần sau biết trong ngày chứ không chờ tới cuối tuần.
 ::::
-
-## Tóm tắt
-
-- Chi phí một tác vụ = token vào × giá vào + token ra × giá ra, cộng cả retry và vòng tool.
-- Token ra quyết định phần lớn latency.
-- Cache prompt cần prefix giống từng byte: cố định trước, đổi sau.
-- Việc không gấp đi Batch API; đổi model nhỏ chỉ khi có bộ kiểm chất lượng.
-- Hạn mức token theo người dùng, metric token theo model.
-
-Đọc thêm: [Đánh giá output LLM](/posts/danh-gia-output-llm).
 
 ## Từ vựng tiếng Anh
 
