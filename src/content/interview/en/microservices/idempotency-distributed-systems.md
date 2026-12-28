@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An **idempotent** operation gives the **same end result** whether it runs once or many times. The sender can't tell **a lost request from a lost response**, so it must retry, which means any channel can **duplicate**. The surest guard is a **unique constraint in the DB**.
+An idempotent operation leaves the same result however many times it runs. A sender that times out has to send again, so the receiver may see the request twice. The surest guard is a unique constraint in the DB.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,28 @@ flowchart TD
 2. Check-then-insert has a race condition.
 3. A lock does not replace idempotency.
 
-## 1. What does idempotent mean?
+## 1. The customer taps "Pay" and gets a timeout
 
-Like a lift call button: press it once or ten times, the lift comes once. A "Pay" button that isn't idempotent charges twice on a double click.
+They don't know whether the money left their account, and neither does the app. Maybe the request never arrived. Maybe the server charged the card and the reply was lost on the way back.
 
-| Semantics | How | Risk |
-|---|---|---|
-| At-most-once | no retry | loss |
-| At-least-once | retry until acked | duplicates |
-| Exactly-once | at-least-once + receiver dedup | design effort |
+Don't resend and you may lose the order (at-most-once). Resend until you get a confirmation and you may charge twice (at-least-once). Most systems resend and let the receiver drop duplicates. That is what "exactly-once" usually means in practice.
 
-## 2. Why isn't check-then-insert enough?
+## 2. Two retries land at the same moment
 
 ```java
 if (!repo.existsByRequestId(id)) repo.save(order); // both requests see "not there"
 ```
 
-- Only a **unique constraint** (`UNIQUE (user_id, request_id)`) blocks the second copy when two requests arrive together.
-- Catch `DataIntegrityViolationException` and **return the earlier result**.
+Both check before either has written, so the order is saved twice. Add `UNIQUE (user_id, request_id)` and the DB only accepts the first. The second throws `DataIntegrityViolationException`; catch it, read the saved order in a new transaction and return that.
 
-## 3. Can a distributed lock replace it?
+Sometimes you don't need this key at all: `UPDATE ... WHERE status = 'PENDING'` changes no rows the second time, and `SET x = 5` still gives 5 when repeated, unlike `x = x + 1`.
 
-**No.** A lock only prevents two runs **at the same time**. A retry arriving **after** the lock is released runs again, and a lock can expire midway. Idempotency needs a **durable record** that the work was done.
+## 3. The retry arrives after the lock is released
 
-Other ways: `UPDATE ... WHERE status = 'PENDING'`, or `SET x = 5` instead of `x = x + 1`.
+A distributed lock only prevents two runs at the same time. A retry that comes a few seconds late gets the lock and charges again. The lock can also expire while its holder is paused. You need a durable record in the DB that this work was done.
 
 ## Follow-up questions
 
-- **Which HTTP methods are idempotent?** GET, PUT, DELETE per the spec; POST needs an idempotency key.
-- **A duplicate arrives while the first is still running?** Return 409 so the client retries later; don't run in parallel.
-- **Trap:** "Turning on Kafka exactly-once removes duplicates." It only applies inside Kafka, not to your DB or external APIs.
+- **Which HTTP methods are idempotent?** Per the spec GET, PUT and DELETE are. POST needs an idempotency key.
+- **A duplicate arrives while the first is still running?** Return 409 so the client tries again later.
+- **Trap:** Turn on Kafka's exactly-once and relax, and your DB or an external API can still be written twice, because it only works inside Kafka.

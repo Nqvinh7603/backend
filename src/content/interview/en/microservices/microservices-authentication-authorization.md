@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-**Centralized authentication, distributed authorization**: an **IdP** (login server) issues **short-lived JWTs**, the gateway rejects early, but **every service still verifies the JWT itself**. Permissions on data are checked by the service that owns that data.
+An IdP (login server) issues short-lived JWTs, and the gateway turns away invalid requests early. Every service still verifies the JWT itself and checks permissions on its own data.
 
 ```mermaid
 sequenceDiagram
@@ -42,21 +42,15 @@ sequenceDiagram
 2. Services verify JWTs via JWKS.
 3. Object permissions are checked in the service.
 
-## 1. Who does what?
+## 1. From the login screen to invoice 42
 
-Like an office building: the guard at the gate checks badges, but each office still checks your badge before opening its filing cabinet.
+The user logs in at an IdP such as Keycloak or Auth0, does MFA there and gets back a short-lived JWT. The IdP publishes its public keys at a JWKS address so anyone can check the signature.
 
-| Component | Responsibility |
-|---|---|
-| IdP (Keycloak, Auth0) | login, MFA, issuing tokens, publishing public keys (JWKS) |
-| Gateway | reject requests without a valid token, rate limit |
-| Each service | verify the token again, check permission on the object |
+The gateway drops bad or expired tokens and applies rate limits. The `invoice` service verifies the token again, then checks something the gateway can't know: whether invoice 42 belongs to this person.
 
-## 2. Why not just trust the gateway?
+## 2. A compromised pod calls `invoice` directly
 
-- An attacker who takes over one pod can **call services directly**, skipping the gateway.
-- An `X-User-Id` header added by the gateway can be forged by anyone on the network.
-- Verify with a cached public key; no IdP call needed.
+An attacker already inside the network has no need to go through the gateway. If `invoice` trusts an `X-User-Id` header, they simply write that header themselves. A JWT they can't sign.
 
 ```yaml
 spring.security.oauth2.resourceserver.jwt:
@@ -64,14 +58,16 @@ spring.security.oauth2.resourceserver.jwt:
   audiences: orders-api        # tokens issued for other services are rejected
 ```
 
-## 3. Which token does service-to-service use?
+This config makes the service check the signature, expiry, `iss` and `aud`. The public keys are cached, so there is no IdP call per request. Each service sets its own `audiences`.
 
-- **Forward the user token**: simple, but `aud` must include the target service.
-- **Token exchange**: swap it for a new token only for the target, with a narrower scope.
-- **Client credentials**: background jobs with no user; the service uses its own identity.
+## 3. When `orders` has to call `invoice`
+
+The simplest way is to forward the user's token, provided `aud` includes `invoice`. A token like that works in several places, so a leak does wider damage.
+
+Token exchange is stricter: `orders` swaps it for a new token meant only for `invoice`, with a narrower scope. A background job has no user, so it gets a token through client credentials and acts under the service's own identity.
 
 ## Follow-up questions
 
-- **Does invoice 42 belong to this user?** Query with the owner (`WHERE id = ? AND customer_id = ?`) to block IDOR.
-- **Put every permission in the token?** Tokens bloat and changes wait for expiry; keep only coarse roles and scopes.
-- **Trap:** "The gateway checked the token, so services can skip it." One compromised pod opens the whole system.
+- **How do you check that invoice 42 belongs to this user?** Put the owner in the query: `WHERE id = ? AND customer_id = ?`. Forgetting this is an IDOR bug.
+- **Can you put every permission in the token?** The token bloats, and changes wait until it expires. Keep only coarse roles and scopes.
+- **Trap:** Internal services skip the check because the gateway did it, and one compromised pod can read every customer's data.

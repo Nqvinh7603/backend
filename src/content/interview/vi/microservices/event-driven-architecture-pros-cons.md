@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Trong **event-driven architecture**, service **phát event** về việc đã xảy ra (`OrderPlaced`), ai quan tâm thì tự nghe; **producer không biết consumer**. Được **coupling lỏng**; mất **nhất quán ngay**, event có thể **trùng, lệch thứ tự**.
+Service phát event về việc đã xảy ra (`OrderPlaced`), ai quan tâm thì tự nghe. Thêm tính năng ít đụng code cũ, đổi lại dữ liệu khớp chậm, event có thể trùng, lệch thứ tự.
 
 ```mermaid
 flowchart TD
@@ -40,34 +40,27 @@ flowchart TD
 2. Event có thể trùng, đến muộn.
 3. Cần outbox, consumer idempotent.
 
-## 1. Khác gọi API trực tiếp ở đâu?
+## 1. Thêm điểm thưởng mà không sửa service đặt hàng
 
-Giống loa phát thanh của khu phố: người phát không cần biết ai nghe. Gọi API thì như gọi điện từng nhà.
+Theo kiểu gọi API, `placeOrder()` lưu đơn, gọi thanh toán rồi gọi thông báo. Muốn cộng điểm thưởng thì đội đặt hàng phải thêm lời gọi thứ ba, và service điểm chết là đặt hàng dễ lỗi theo.
 
-| | Gọi API (REST, gRPC) | Event-driven |
-|---|---|---|
-| Producer biết bên nhận | có | không |
-| Một bên nhận chết | cả luồng lỗi | event nằm chờ trong broker |
-| Thêm bên nhận mới | sửa producer | thêm consumer |
-| Kết quả | có ngay | đến sau vài ms tới vài giây |
+Theo kiểu event, `placeOrder()` lưu đơn rồi phát `OrderPlaced`. Service điểm thưởng tự đăng ký nghe, đội đặt hàng không sửa gì. Nó chết một lúc thì event vẫn nằm chờ trong Kafka.
 
-Thêm cộng điểm thưởng: service điểm thưởng tự nghe `OrderPlaced`, service đặt hàng không sửa gì.
+## 2. Đặt xong đơn, điểm chưa hiện
 
-## 2. Phải trả giá gì?
+Event tới sau vài mili giây tới vài giây, màn hình phải chịu được khoảng trễ đó. Còn phải tự lo:
 
-- **Eventual consistency**: vừa đặt đơn có thể chưa thấy điểm thưởng.
-- **At-least-once**: event có thể đến hai lần, nên consumer phải **idempotent**.
-- **Thứ tự** chỉ đảm bảo trong một partition: key theo `orderId`.
-- Ghi DB và publish lệch nhau: dùng **transactional outbox**.
-- Debug khó: gắn `traceId` vào header message.
+- Event có thể tới hai lần, consumer phải idempotent, nếu không khách được cộng điểm đôi.
+- Thứ tự chỉ giữ trong một partition, nên đặt key là `orderId`.
+- App chết sau khi lưu đơn mà chưa kịp phát thì mất event. Transactional outbox ghi cả hai trong một transaction.
+- Lần theo lỗi qua nhiều service cần `traceId` trong header message.
 
-## 3. Khi nào không nên dùng?
+## 3. Chỗ nên cứ gọi thẳng
 
-- Hệ thống nhỏ, một đội: broker là thêm thứ phải vận hành.
-- Bước cần nhất quán ngay (trừ số dư) hoặc người dùng phải đợi kết quả.
+Trừ số dư cần kết quả ngay, hoặc người dùng đang đợi câu trả lời, thì gọi API đơn giản hơn. Hệ thống nhỏ, một đội, cũng chưa đáng nuôi broker.
 
 ## Câu hỏi nối tiếp
 
-- **Event sourcing có phải EDA?** Không: event sourcing là cách **lưu trạng thái**, EDA là cách service **giao tiếp**.
-- **Event nên đặt tên thế nào?** Thì quá khứ (`OrderPlaced`), không phải lệnh gửi đích danh (`GiveRewardPoints`).
-- **Bẫy:** "Event-driven nên không còn coupling." Coupling chuyển sang **schema của event**; đổi tên một field vẫn làm vỡ consumer.
+- **Event sourcing có phải là event-driven không?** Không. Event sourcing là cách lưu trạng thái, event-driven là cách service nói chuyện.
+- **Đặt tên event thế nào?** Dùng thì quá khứ, như `OrderPlaced`. `GiveRewardPoints` là ra lệnh cho một service, bên phát lại phải biết bên nhận.
+- **Bẫy:** Tưởng dùng event là hết phụ thuộc, rồi đổi tên một field trong `OrderPlaced` và làm vỡ mọi consumer đang đọc nó.

@@ -25,7 +25,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Một **IdP** (máy chủ đăng nhập) phát **JWT ngắn hạn**, gateway chặn sớm, nhưng **mỗi service vẫn tự verify JWT** và tự kiểm quyền trên dữ liệu của mình.
+IdP (máy chủ đăng nhập) phát JWT ngắn hạn, gateway chặn sớm request không hợp lệ. Mỗi service vẫn tự verify JWT và kiểm quyền trên dữ liệu của mình.
 
 ```mermaid
 sequenceDiagram
@@ -42,21 +42,15 @@ sequenceDiagram
 2. Service tự verify JWT qua JWKS.
 3. Quyền trên đối tượng kiểm ở service.
 
-## 1. Ai làm việc gì?
+## 1. Token đi từ màn hình đăng nhập tới hoá đơn 42
 
-Giống toà nhà văn phòng: bảo vệ ở cổng kiểm thẻ, nhưng mỗi phòng vẫn tự kiểm thẻ trước khi cho mở tủ hồ sơ.
+Người dùng đăng nhập ở IdP như Keycloak hay Auth0, làm MFA ở đó và cầm về một JWT ngắn hạn. IdP công bố khoá công khai ở địa chỉ JWKS để service kiểm chữ ký.
 
-| Thành phần | Trách nhiệm |
-|---|---|
-| IdP (Keycloak, Auth0) | đăng nhập, MFA, phát token, công bố khoá công khai (JWKS) |
-| Gateway | chặn request không có token hợp lệ, rate limit |
-| Từng service | verify lại token, kiểm quyền trên đối tượng |
+Gateway loại token sai hoặc hết hạn, kèm rate limit. Service `invoice` verify lại, rồi kiểm điều gateway không biết: hoá đơn 42 có của người này không.
 
-## 2. Vì sao service không tin luôn gateway?
+## 2. Một pod bị chiếm gọi thẳng vào `invoice`
 
-- Kẻ tấn công chiếm được một pod có thể **gọi thẳng service**, bỏ qua gateway.
-- Header `X-User-Id` do gateway gắn thì ai trong mạng cũng giả được.
-- Verify bằng khoá công khai đã cache, không cần gọi IdP.
+Kẻ tấn công đã ở trong mạng thì khỏi cần qua gateway. Nếu `invoice` tin header `X-User-Id`, hắn chỉ việc tự ghi. Còn JWT thì hắn không ký được.
 
 ```yaml
 spring.security.oauth2.resourceserver.jwt:
@@ -64,14 +58,16 @@ spring.security.oauth2.resourceserver.jwt:
   audiences: orders-api        # token phát cho service khác bị từ chối
 ```
 
-## 3. Service gọi service mang token nào?
+Cấu hình này khiến service kiểm chữ ký, hạn dùng, `iss` và `aud`. Khoá công khai được cache, khỏi gọi IdP mỗi request. Mỗi service khai `audiences` riêng.
 
-- **Chuyển tiếp token người dùng**: đơn giản, nhưng `aud` phải chứa cả service đích.
-- **Token exchange**: đổi lấy token mới chỉ dành cho service đích, phạm vi hẹp hơn.
-- **Client credentials**: job nền không có người dùng, service dùng danh tính của chính nó.
+## 3. Khi `orders` cần gọi tiếp sang `invoice`
+
+Đơn giản nhất là chuyển tiếp token của người dùng, với điều kiện `aud` có cả `invoice`. Token đó dùng được nhiều nơi nên lộ ra thì hại rộng.
+
+Chặt hơn là token exchange: `orders` đổi lấy token mới chỉ dành cho `invoice`, quyền hẹp hơn. Job nền không có người dùng thì dùng client credentials, mang danh tính của service.
 
 ## Câu hỏi nối tiếp
 
-- **Hoá đơn số 42 có phải của user này?** Query kèm chủ sở hữu (`WHERE id = ? AND customer_id = ?`) để chống IDOR.
-- **Nhét hết quyền vào token?** Token phình to, quyền đổi phải chờ hết hạn; chỉ để role, scope thô.
-- **Bẫy:** "Gateway kiểm token rồi, service bên trong khỏi kiểm." Một pod bị chiếm là cả hệ thống mở cửa.
+- **Kiểm chủ của hoá đơn 42 thế nào?** Đưa chủ sở hữu vào query, `WHERE id = ? AND customer_id = ?`. Quên chỗ này là lỗi IDOR.
+- **Nhét hết quyền vào token được không?** Token sẽ phình to, đổi quyền phải đợi hết hạn. Chỉ để role và scope thô.
+- **Bẫy:** Gateway kiểm rồi nên service bỏ qua, thế là một pod bị chiếm đọc được dữ liệu mọi khách.

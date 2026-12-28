@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Each service handles **one business capability** (ordering, payment), with **high cohesion** inside and **loose coupling** outside. The rules follow: **own data**, **independent deploys**, **designed for failure**.
+Each service covers one whole business capability, owns its data and can be deployed alone. Inside, things belong together (high cohesion); outside, it depends on little (loose coupling).
 
 ```mermaid
 flowchart TD
@@ -41,29 +41,26 @@ flowchart TD
 2. Deploying together means wrong boundaries.
 3. Design for failure from day one.
 
-## 1. How big is "one job"?
+## 1. One discount code, five services to change
 
-Like a restaurant: kitchen, cashier and delivery each do their whole part.
+A team turned each table into a service: `orders`, `order_items`, `coupons`, `prices`, `customers`. When they add discount codes, they open five pull requests and have to deploy all five together. The system is still one block, with a network in the middle. People call this a distributed monolith.
 
-- A service is **one business capability**, not a table or a CRUD operation.
-- One service per table means a feature must change and deploy 5 services at once: that is a **distributed monolith**.
+Group it by business instead, and orders, line items and discount rules sit in one order service. The same feature takes one pull request.
 
-## 2. How do cohesion and coupling differ?
+## 2. Two checks for a boundary
 
-| | High cohesion | Loose coupling |
-|---|---|---|
-| About | inside one service | relations between services |
-| Good sign | order logic lives together | changing Payment doesn't redeploy Order |
-| Bad sign | one feature edits three services | reading another service's tables |
+Ask first whether the logic for orders lives in one place. If it does, cohesion is high. If a small feature means editing three services, the logic has been torn apart.
 
-## 3. What concrete rules follow?
+Then ask whether changing the payment service forces you to redeploy the order service. If it doesn't, coupling is loose. What usually tightens it again is reading another service's tables directly.
 
-- **Own DB**: need data? Call an API or keep a copy from events.
-- **Versioned contracts**: OpenAPI, `.proto`, event schemas; changes stay backward compatible.
-- **Design for failure**: timeouts, bounded retries, circuit breakers, idempotent consumers.
+## 3. Keeping deploys independent
+
+- When you need another service's data, call its API or keep a copy built from events.
+- Contracts (OpenAPI, `.proto`, event schemas) are versioned, and changes stay backward compatible so old clients keep working.
+- Outgoing calls have a timeout, bounded retries and a circuit breaker. Consumers must cope with duplicate messages.
 
 ## Follow-up questions
 
-- **Two services always change together?** Merge them; the boundary is wrong.
-- **Can services share libraries?** Technical ones yes; libraries with business entities no.
-- **Trap:** "A circuit breaker removes tight coupling." Breakers stop failures spreading; they don't fix wrong boundaries.
+- **What if two services always change together?** Merge them; the boundary is in the wrong place.
+- **Can services share libraries?** Technical ones such as logging, yes. Don't share business entities, since changing one field forces every service to upgrade.
+- **Trap:** Add circuit breakers to cure tight coupling, and failures spread less, but one feature still means changing five services.

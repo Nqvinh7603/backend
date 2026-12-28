@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Thao tác **idempotent** cho **cùng kết quả** dù chạy nhiều lần. Timeout thì bên gửi phải retry, nên mọi kênh đều có thể **trùng**. Chặn chắc nhất bằng **unique constraint trong DB**.
+Thao tác idempotent chạy mấy lần cũng để lại cùng kết quả. Gặp timeout thì bên gửi phải gửi lại, nên bên nhận có thể thấy hai lần. Chặn chắc nhất bằng unique constraint.
 
 ```mermaid
 flowchart TD
@@ -40,33 +40,28 @@ flowchart TD
 2. Check rồi insert có race condition.
 3. Lock không thay được idempotency.
 
-## 1. Idempotent nghĩa là gì?
+## 1. Bấm "Thanh toán", màn hình báo timeout
 
-Giống nút gọi thang máy: bấm 1 lần hay 10 lần thang vẫn chỉ đến một lần. Nút "Thanh toán" không idempotent thì bấm đúp là trừ tiền hai lần.
+Khách không biết tiền đã trừ chưa, app cũng vậy. Có thể request chưa tới nơi, cũng có thể server trừ xong rồi mà câu trả lời rớt trên đường về.
 
-| Ngữ nghĩa | Cách làm | Rủi ro |
-|---|---|---|
-| At-most-once | không retry | mất |
-| At-least-once | retry tới khi có ack | trùng |
-| Exactly-once | at-least-once + bên nhận khử trùng | tốn công thiết kế |
+Không gửi lại thì có khi mất đơn (at-most-once). Gửi lại tới khi được xác nhận thì có khi trừ hai lần (at-least-once). Thường người ta gửi lại, rồi để bên nhận loại bản trùng; "exactly-once" thực chất là vậy.
 
-## 2. Vì sao check rồi insert không đủ?
+## 2. Hai bản retry tới cùng một lúc
 
 ```java
 if (!repo.existsByRequestId(id)) repo.save(order); // hai request cùng thấy "chưa có"
 ```
 
-- Chỉ **unique constraint** (`UNIQUE (user_id, request_id)`) mới chặn được bản thứ hai khi hai request tới cùng lúc.
-- Bắt `DataIntegrityViolationException` rồi **trả kết quả cũ**.
+Cả hai kiểm tra trước khi bên nào kịp ghi, nên đơn hàng được lưu hai lần. Thêm `UNIQUE (user_id, request_id)` thì DB chỉ nhận bản đầu. Bản sau ném `DataIntegrityViolationException`; bắt lỗi đó, đọc đơn đã lưu trong một transaction mới rồi trả về.
 
-## 3. Distributed lock có thay được không?
+Có khi còn gọn hơn: `UPDATE ... WHERE status = 'PENDING'` chạy lần hai không sửa dòng nào, `SET x = 5` chạy lại vẫn là 5, khác `x = x + 1`.
 
-**Không.** Lock chỉ ngăn hai lần chạy **cùng lúc**. Retry tới **sau khi** lock nhả vẫn chạy lại, và lock còn có thể hết hạn giữa chừng. Idempotency cần **bản ghi bền** rằng việc đã làm.
+## 3. Lock nhả rồi, retry mới tới
 
-Cách khác: `UPDATE ... WHERE status = 'PENDING'`, hoặc `SET x = 5` thay vì `x = x + 1`.
+Distributed lock chỉ ngăn hai lần chạy cùng lúc. Bản retry tới muộn vài giây sẽ lấy được lock và trừ tiền lần nữa. Lock còn có thể hết hạn khi bên giữ đang bị pause. Phải có bản ghi trong DB rằng việc này đã làm.
 
 ## Câu hỏi nối tiếp
 
-- **HTTP method nào idempotent?** GET, PUT, DELETE theo spec; POST cần idempotency key.
-- **Request trùng tới khi bản đầu chưa xong?** Trả 409 để client thử lại sau, không chạy song song.
-- **Bẫy:** "Bật exactly-once của Kafka là hết trùng." Nó chỉ áp dụng trong Kafka, không gồm DB hay API bên ngoài.
+- **HTTP method nào idempotent?** Theo spec có GET, PUT, DELETE. POST thì cần idempotency key.
+- **Bản trùng tới khi bản đầu còn đang chạy?** Trả 409 để client thử lại sau.
+- **Bẫy:** Bật exactly-once của Kafka rồi yên tâm thì DB và API bên ngoài vẫn có thể bị ghi hai lần. Nó chỉ lo phần trong Kafka.

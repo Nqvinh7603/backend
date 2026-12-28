@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **monolith** deploys as one unit, with method calls inside. **Microservices** deploy independently, each owns its data, and they call each other over the network. Split when **many teams need independent deploys** or parts **need different scaling**.
+A monolith deploys as one unit. Microservices deploy separately, each owns its data, and they call each other over the network. Split when teams need independent deploys or one part needs very different scaling.
 
 ```mermaid
 flowchart TD
@@ -41,32 +41,30 @@ flowchart TD
 2. Start with a modular monolith.
 3. Avoid the distributed monolith.
 
-## 1. How do the two differ?
+## 1. `payment.charge(order)` before and after the split
 
-A monolith is one house: rooms are a few steps apart. Microservices are a row of houses: more independence, but visiting means going out on the street.
+In a monolith this line is a method call that takes nanoseconds. If it throws, the transaction rolls back and the order never existed.
 
-| | Monolith | Microservices |
-|---|---|---|
-| Deploy | one artifact | one pipeline per service |
-| Calls | method call, nanoseconds | HTTP, messages: milliseconds, can fail |
-| Transactions | ACID in one DB | sagas, outbox, lagging data |
-| Operations | simple | tracing, discovery, on-call per service |
+Move payment to its own service and the same line becomes an HTTP request. It takes milliseconds, and after a timeout you don't know whether the money was taken. Two DBs share no transaction, so you add sagas and an outbox. Finding a bug needs tracing, and each service has its own pipeline and on-call.
 
-## 2. How should a new project start?
+In return, the payment team deploys when it is ready and waits for nobody.
 
-- A **modular monolith**: clear modules that don't touch each other's tables.
-- Split a module into a service when there is a **measurable reason**: teams waiting on each other's deploys, or one part with very different load.
+## 2. Five devs, one product
 
-## 3. What is a distributed monolith?
+A group this size should keep a modular monolith: one artifact, clear modules inside, and no module reading another's tables. If a boundary turns out wrong, you refactor in one repo, which is far easier than moving data between two services.
 
-Many services that are still **tightly bound**, the worst of both. Signs:
+Split once you can measure a reason, for example teams that have to wait for each other to deploy, or image processing that burns far more CPU than everything else.
 
-- One feature needs several services deployed together, in order.
+## 3. Split, but still stuck together
+
+The worst result is a distributed monolith: you pay for the network and still can't deploy separately. The signs:
+
+- One feature needs several services deployed together, in the right order.
 - Services read each other's tables, or are split by layer (a controller service, a DB service).
 - Shared libraries hold business entities.
 
 ## Follow-up questions
 
 - **How do you split a running monolith?** Strangler fig: move routes one by one through the gateway to new services.
-- **Split services but share one DB to keep transactions?** Still a distributed monolith: change a column and the other side breaks.
-- **Trap:** "Microservices make the system faster." Every network hop adds latency and another place to fail.
+- **Split services but share one DB to keep transactions?** They stay tied through the schema; change a column and the other side breaks.
+- **Trap:** Split to make the system faster and it often gets slower, since every network call adds latency and one more place to fail.

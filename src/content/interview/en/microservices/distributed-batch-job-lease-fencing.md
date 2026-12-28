@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-A **planner** splits the work into chunks, and **many workers claim chunks with a lease** (a time-limited right to hold them). If a worker pauses past its lease, **fencing** blocks it from writing results, and a **`UNIQUE` key** per task blocks duplicate sends.
+A planner splits the work into chunks, and workers claim them with a lease, a right to hold a chunk for a limited time. If a worker wakes up after its lease expired, fencing blocks its write and a `UNIQUE` key blocks duplicate sends.
 
 ```mermaid
 flowchart TD
@@ -40,14 +40,13 @@ flowchart TD
 2. Fencing stops the old worker writing results.
 3. A `UNIQUE` key stops duplicate effects.
 
-## 1. Emailing 10 million users takes 2 days: where's the bottleneck?
+## 1. Ten million emails in 2 days
 
-Like handing out flyers: each person takes an area and writes their name on a board with an expiry time. If they're not done by then, someone else takes the area.
+Divide 2 days by 10 million and you get about 17 ms per email. Most of that is waiting on the network, so sending in parallel helps a lot.
 
-- 2 days / 10 million ≈ 17 ms per email: mostly **waiting on the network**, so parallelism is right.
-- The real limit is the **provider's quota**: at 1,000 emails/s it takes nearly 3 hours.
+Before adding workers, ask for the provider's quota. At 1,000 emails/s the best you can do is 10,000 seconds, nearly 3 hours. Workers beyond that point only collect rate-limit errors.
 
-## 2. How does a worker claim a chunk?
+## 2. Claiming a chunk with one `UPDATE`
 
 ```sql
 UPDATE chunk SET status = 'RUNNING', owner = :me, lease_until = now() + interval '5 min'
@@ -57,18 +56,18 @@ WHERE id = (SELECT id FROM chunk WHERE status = 'PENDING'
 RETURNING id;
 ```
 
-`SKIP LOCKED` lets each worker skip chunks someone else has locked, so nobody waits.
+This takes a chunk nobody has started, or one whose lease ran out. When two workers run it together, `SKIP LOCKED` makes the second one pass over the locked row and take the next chunk without waiting.
 
-## 3. A 6-minute GC pause with a 5-minute lease?
+## 3. A 6-minute GC pause on a 5-minute lease
 
-An expired lease **cannot stop** the old worker; it wakes up and carries on.
+Worker A stops for 6 minutes and B re-claims the chunk. A wakes up with no idea it lost the lease and carries on. It has to be stopped at the write: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`. By now `owner` is B, so A's statement changes 0 rows. That is fencing.
 
-- **Fencing**: `UPDATE chunk SET status = 'DONE' WHERE id = ? AND owner = ?`; the old worker's write fails.
-- **Heartbeat**: renew the lease periodically.
-- Fencing cannot take back sent emails: a `UNIQUE (campaign_id, user_id)` table blocks the second send.
+A healthy worker renews its lease regularly (a heartbeat) so a long chunk isn't taken away.
+
+Fencing can't take back an email already sent. Before each send, insert a row into a table with `UNIQUE (campaign_id, user_id)`; if it is a duplicate, skip that user.
 
 ## Follow-up questions
 
-- **Why not Kafka?** You can: one message per chunk, consumer groups replace leases; you still need dedup.
-- **What if a chunk keeps failing?** After N tries mark it `FAILED` for a human, don't retry forever.
-- **Trap:** "A Redis lock with a TTL guarantees one worker." A pause longer than the TTL breaks that; you need fencing.
+- **Why not Kafka?** You can. Each chunk becomes a message and the consumer group replaces the lease, but you still need dedup.
+- **What if a chunk keeps failing?** After N attempts, mark it `FAILED` for a human to look at.
+- **Trap:** Rely on a Redis lock with a TTL, and a single pause longer than the TTL gives you two workers writing. You still need fencing.

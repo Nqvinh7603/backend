@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-`@Scheduled` thuần chạy trên **mọi instance**, nên job chạy N lần. Job cố định dùng **ShedLock**, lịch động dùng **Quartz cluster**; chọn gì thì job **vẫn phải idempotent**.
+`@Scheduled` chạy trên mọi instance, nên ba pod là ba lần chạy. Lịch cố định thì thêm ShedLock, lịch động thì dùng Quartz cluster. Cách nào job cũng phải idempotent, tức chạy lại không gây hại.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,9 @@ flowchart TD
 2. Quartz cluster khoá bằng bảng DB.
 3. Job vẫn phải idempotent.
 
-## 1. ShedLock dùng thế nào?
+## 1. Ba pod, ba dòng log lúc 10:05
 
-Giống phòng họp có tấm biển "đang dùng tới 10 giờ": ai treo biển trước thì được vào. Quá giờ trên biển thì người khác được vào, dù cuộc họp cũ chưa xong.
+Job hỏi trạng thái thanh toán chạy mỗi 5 phút. Lên ba pod thì đúng 10:05 cả ba cùng hỏi cổng thanh toán. Có ShedLock, pod nào giành được dòng trong bảng khoá thì chạy, hai pod kia bỏ lượt.
 
 ```java
 @Scheduled(cron = "0 */5 * * * *")
@@ -50,23 +50,22 @@ Giống phòng họp có tấm biển "đang dùng tới 10 giờ": ai treo bi�
 public void queryPendingPayments() { ... }
 ```
 
-`lockAtMostFor` phải **lớn hơn thời gian chạy dài nhất**. Hết hạn thì khoá được nhả dù job chưa xong, và ShedLock **không ngắt** job đang chạy: hai lần chạy chồng nhau.
+`lockAtLeastFor` giữ khoá ít nhất 30 giây, phòng khi đồng hồ các pod lệch nhau.
 
-## 2. Ba lựa chọn so với nhau thế nào?
+## 2. Khoá 5 phút, job chạy 12 phút
 
-| | ShedLock | Quartz cluster | K8s CronJob |
-|---|---|---|---|
-| Hợp với | Job cố định | Lịch động, chạy bù khi lỡ giờ | Tiến trình độc lập |
-| Chi phí | Một bảng | 11 bảng, khoá DB | Pod mới mỗi lần |
+Từ phút thứ 5 khoá đã hết hạn. Tới lịch kế tiếp, pod khác lấy được khoá và chạy chồng lên. ShedLock không ngắt job cũ, mặc định cũng không tự gia hạn khoá. Vì vậy đặt `lockAtMostFor` dài hơn hẳn lần chạy lâu nhất.
 
-## 3. Quartz cluster tránh chạy trùng thế nào?
+## 3. Lúc nào cần tới Quartz hay CronJob
 
-- Mọi node dùng chung bảng `QRTZ_*`, giành trigger bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`.
-- Cần `isClustered=true`, `instanceId` khác nhau, **đồng hồ các máy đồng bộ**.
-- Lỡ giờ quá `misfireThreshold` (mặc định 60 giây) thì chọn: chạy bù một lần hay bỏ qua.
+Thử ShedLock trước vì chỉ tốn một bảng. Chuyển sang Quartz khi người dùng tự đặt lịch, hoặc lỡ giờ thì phải chạy bù.
+
+Đổi lại bạn nuôi 11 bảng `QRTZ_*`. Các node giành trigger bằng `SELECT … FOR UPDATE` trên `QRTZ_LOCKS`, cần `isClustered=true`, `instanceId` khác nhau và đồng hồ đồng bộ. Trễ quá `misfireThreshold` (mặc định 60 giây) thì chạy bù hay bỏ qua tuỳ cấu hình.
+
+Kubernetes CronJob hợp với việc tách hẳn khỏi app, mỗi lần chạy dựng một pod mới.
 
 ## Câu hỏi nối tiếp
 
-- **Cần chia việc cho nhiều node?** ShedLock, Quartz chỉ đảm bảo một nơi chạy; song song thì chia chunk + `FOR UPDATE SKIP LOCKED`.
-- **Đối soát ngày bị lỡ vài lần?** Tự tính các kỳ còn thiếu từ dữ liệu, không dựa vào misfire.
-- **Bẫy:** "Có ShedLock thì không cần idempotency." Khoá hết hạn, GC pause hay node chết vẫn có thể gây chạy hai lần.
+- **Muốn nhiều node cùng làm một job lớn?** Chia chunk rồi giành bằng `FOR UPDATE SKIP LOCKED`. ShedLock chỉ cho một nơi chạy.
+- **Đối soát ngày bị lỡ vài hôm thì sao?** Tự tính các ngày còn thiếu từ dữ liệu, đừng trông vào misfire.
+- **Bẫy:** Có ShedLock rồi bỏ idempotency thì khoá hết hạn một lần là dữ liệu bị xử lý hai lần.

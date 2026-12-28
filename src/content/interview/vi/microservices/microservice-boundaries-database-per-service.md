@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Ranh giới service đi theo **nghiệp vụ**, không theo bảng. Mỗi service **giữ dữ liệu riêng**; DB dùng chung biến schema thành **hợp đồng ngầm**.
+Chia service theo nghiệp vụ, mỗi service giữ dữ liệu của mình. Dùng chung DB thì đổi một cột là vỡ bên khác. DB riêng thì mất transaction và join xuyên service.
 
 ```mermaid
 flowchart TD
@@ -40,32 +40,26 @@ flowchart TD
 2. Không đọc thẳng bảng của service khác.
 3. Cái giá: saga, dữ liệu trễ.
 
-## 1. Tìm ranh giới thế nào?
+## 1. Chữ "Product" có hai nghĩa
 
-Giống các phòng ban công ty: kế toán giữ sổ của kế toán, kho giữ sổ của kho.
+Với đội bán hàng, Product là tên, ảnh, giá. Với đội kho, nó là số lượng và vị trí kệ. Ranh giới thường nằm giữa hai cách hiểu đó. Vùng mỗi từ chỉ có một nghĩa gọi là bounded context.
 
-1. **Event storming**: cùng người hiểu nghiệp vụ liệt kê sự kiện (`OrderPlaced`, `PaymentCaptured`) rồi gom nhóm.
-2. Mỗi nhóm là một **bounded context**: trong đó một từ như "Product" chỉ có **một nghĩa**.
-3. Ranh giới tốt: một thay đổi nghiệp vụ thường **chỉ chạm một service**, do **một đội** sở hữu.
+Để tìm ra chúng, ngồi với người hiểu nghiệp vụ, liệt kê sự kiện (`OrderPlaced`, `PaymentCaptured`) rồi gom nhóm (event storming). Chia ổn thì phần lớn thay đổi chỉ chạm một service, một đội.
 
-## 2. Vì sao không dùng chung database?
+## 2. Đổi tên một cột, báo cáo vỡ
 
-| Khi dùng chung bảng | Hệ quả |
-|---|---|
-| Đổi một cột | phải hỏi mọi bên, mất deploy độc lập |
-| Ai cũng ghi được | không ai thực sự giữ luật của dữ liệu |
+Service báo cáo đọc thẳng bảng `orders`. Đội đặt hàng đổi `total` thành `total_amount`, deploy xong thì báo cáo lỗi. Schema đã thành hợp đồng ngầm: sửa bảng phải hỏi mọi đội, hết deploy độc lập.
 
-Chỉ đọc chéo cũng vậy: schema đã thành hợp đồng ngầm. Dữ liệu chéo đi qua **API** hoặc **bản sao dựng từ event**.
+Ghi chéo còn tệ hơn, vì không ai giữ được luật của dữ liệu. Cần dữ liệu thì gọi API, hoặc giữ bản sao dựng từ event.
 
-## 3. DB riêng sinh ra vấn đề gì?
+## 3. Những thứ mất đi khi tách DB
 
-| Vấn đề | Cách xử lý |
-|---|---|
-| Không còn transaction xuyên service | **saga** + outbox |
-| Không join được giữa hai DB | **read model** dựng từ event |
+Đặt hàng và thanh toán không còn chung transaction. Thanh toán hỏng thì có bước huỷ đơn: đó là saga, kèm outbox để khỏi mất event.
+
+Cũng hết `JOIN` đơn hàng với khách hàng. Màn hình cần cả hai thì đọc bảng dựng sẵn từ event (read model), hơi trễ.
 
 ## Câu hỏi nối tiếp
 
-- **DB riêng có phải máy riêng?** Không bắt buộc: schema hoặc user riêng trên cùng cluster cũng được, miễn không ai truy cập chéo.
-- **Ranh giới liên quan tới đội thế nào?** Nó phản ánh cấu trúc đội (luật Conway).
-- **Bẫy:** "Service càng nhỏ càng tốt." Quá nhỏ thì thành distributed monolith với hàng chục lời gọi mạng mỗi request.
+- **DB riêng có cần máy riêng không?** Không. Schema và user riêng là đủ, miễn không ai đọc chéo.
+- **Ranh giới liên quan gì tới đội?** Hệ thống thường phản ánh cấu trúc đội (luật Conway), chia lệch thì các đội phải chờ nhau.
+- **Bẫy:** Cứ chia thật nhỏ thì mỗi request tốn hàng chục lời gọi mạng, mà vẫn phải deploy cùng nhau.

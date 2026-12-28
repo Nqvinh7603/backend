@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-In **event-driven architecture**, a service **publishes events** about what happened (`OrderPlaced`), and whoever cares listens; **the producer doesn't know its consumers**. You gain **loose coupling**; you lose **immediate consistency**, and events may be **duplicated or out of order**.
+A service publishes events about what happened (`OrderPlaced`), whoever cares listens, and the publisher doesn't need to know who they are. New features barely touch old code, but data catches up later, and events can repeat or arrive out of order.
 
 ```mermaid
 flowchart TD
@@ -40,34 +40,27 @@ flowchart TD
 2. Events may repeat or arrive late.
 3. You need an outbox and idempotent consumers.
 
-## 1. How is it different from calling an API?
+## 1. Adding reward points without touching the order service
 
-Like a neighbourhood loudspeaker: the announcer doesn't need to know who listens. Calling an API is like phoning each house.
+With API calls, `placeOrder()` saves the order, calls payment, then calls notification. To award points, the order team has to add a third call, and when the rewards service is down, orders can easily fail too.
 
-| | API calls (REST, gRPC) | Event-driven |
-|---|---|---|
-| Producer knows receivers | yes | no |
-| One receiver is down | the whole flow fails | the event waits in the broker |
-| New receiver | change the producer | add a consumer |
-| Result | immediate | arrives ms to seconds later |
+With events, `placeOrder()` saves the order and publishes `OrderPlaced`. The rewards service subscribes on its own and the order team changes nothing. If rewards goes down for a while, the events wait in Kafka.
 
-Adding reward points: the rewards service listens to `OrderPlaced`, and the order service changes nothing.
+## 2. The order is in, the points aren't there yet
 
-## 2. What is the price?
+Events arrive milliseconds to seconds later, and the screen has to cope with that gap. A few more things are now yours to handle:
 
-- **Eventual consistency**: right after ordering, points may not show yet.
-- **At-least-once**: an event may arrive twice, so consumers must be **idempotent**.
-- **Ordering** is only guaranteed within a partition: key by `orderId`.
-- DB write and publish can diverge: use a **transactional outbox**.
-- Harder debugging: put a `traceId` in message headers.
+- An event can arrive twice, so consumers must be idempotent, or the customer gets double points.
+- Order is only kept within a partition, so use `orderId` as the key.
+- If the app dies after saving the order but before publishing, the event is lost. A transactional outbox writes both in one transaction.
+- Failures are spread over several services, so put a `traceId` in the message headers to follow them.
 
-## 3. When should you not use it?
+## 3. Where a direct call is still better
 
-- A small system with one team: the broker is one more thing to run.
-- Steps that need immediate consistency (debiting a balance) or where the user must wait for the result.
+When a step needs its result right away, such as debiting a balance, or a user is waiting for the answer, an API call is simpler. A small system run by one team doesn't justify a broker yet either.
 
 ## Follow-up questions
 
-- **Is event sourcing EDA?** No: event sourcing is how you **store state**; EDA is how services **communicate**.
-- **How should events be named?** Past tense (`OrderPlaced`), not commands sent to one service (`GiveRewardPoints`).
-- **Trap:** "Event-driven means no coupling." Coupling moves into the **event schema**; renaming a field still breaks consumers.
+- **Is event sourcing the same as event-driven?** No. Event sourcing is a way to store state; event-driven is how services talk.
+- **How do you name events?** In the past tense, like `OrderPlaced`. `GiveRewardPoints` is an order to one service, and the publisher has to know its receiver again.
+- **Trap:** Believe events remove all coupling, rename a field in `OrderPlaced`, and every consumer reading it breaks.
