@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Người hỏi muốn biết **bạn** làm gì, không phải team. Nêu **vai trò, quy mô team**, **phần bạn sở hữu** từ thiết kế tới chạy thật, và phần **người khác làm**.
+Nêu vai trò và quy mô team, phần **bạn** giữ từ thiết kế tới chạy thật, rồi nói rõ phần nào người khác làm.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,28 @@ flowchart TD
 2. Phần sở hữu, đi tới tận deploy.
 3. Nói rõ phần không phải của mình.
 
-## 1. Tách phần mình khỏi phần team
+## 1. "Bọn em làm backend cho app ví"
 
-- **Vai trò**: "backend developer trong team 5 người, 2 backend".
-- **Sở hữu**: phần bạn quyết định và chịu trách nhiệm khi nó lỗi.
-- **Tham gia**: phần bạn review, sửa bug, nhưng người khác dẫn.
-- Làm một mình thì nói vậy, kèm cách tự kiểm (test, CI).
+Nghe câu này chưa thấy bạn ở đâu. Thử nói lại:
 
-## 2. Câu trả lời mẫu với MiniWallet
+> "Em là backend developer trong team 5 người, có 2 backend. Em giữ module chuyển tiền, từ thiết kế bảng tới deploy. Phần nạp tiền do bạn còn lại làm, em chỉ review."
 
-"MiniWallet em làm một mình nên em chịu mọi phần, nhưng em đầu tư sâu nhất ở hai chỗ. Một là luồng chuyển tiền: em thiết kế bảng, khoá dòng ví theo thứ tự id và viết test 40 lệnh đồng thời. Hai là nhận IPN từ cổng thanh toán qua Kafka, xử lý IPN trùng và tới muộn. Phần JWT em dựa nhiều vào tài liệu Spring Security, em chưa tự thiết kế."
+"Giữ" nghĩa là bạn quyết định cách làm và được gọi khi nó lỗi. Phần chỉ review hay sửa vài bug thì nói là có tham gia.
 
-## 3. Lỗi hay gặp
+## 2. Dự án làm một mình
 
-- "Bọn em làm" suốt câu trả lời: nghe như bạn đứng ngoài.
-- Nhận hết công về mình: câu hỏi nối tiếp sẽ lộ ngay.
-- Chỉ kể task, không kể quyết định.
+Cứ nói thẳng, kèm cách bạn tự kiểm như test và CI, rồi chọn một hai chỗ làm kỹ nhất:
+
+> "MiniWallet em làm một mình, kỹ nhất ở hai chỗ. Một là luồng chuyển tiền: em thiết kế bảng, khoá dòng ví theo id và viết test 40 lệnh đồng thời. Hai là nhận IPN qua Kafka, xử lý IPN trùng và tới muộn. Phần JWT em làm theo tài liệu Spring Security."
+
+## 3. Chuẩn bị cho câu "vì sao khoá theo thứ tự id?"
+
+Người tự làm sẽ trả lời được: A chuyển cho B cùng lúc B chuyển cho A, mỗi bên khoá ví mình trước thì chờ nhau và deadlock. Khoá theo id thì ai cũng bắt đầu từ cùng một ví.
+
+Phần nào nhận là của mình thì chuẩn bị sẵn một quyết định như vậy.
 
 ## Câu hỏi nối tiếp
 
-- **Quyết định kỹ thuật nào là của bạn?** Nêu một, kèm phương án đã bỏ và lý do.
-- **Phần bạn làm lỗi trên production thì sao?** Kể bạn phát hiện bằng gì và sửa thế nào.
-- **Bẫy:** nhận cả phần người khác làm; hỏi sâu hai câu là lộ.
+- **Quyết định kỹ thuật nào là của bạn?** Nêu một cái, kèm phương án đã bỏ và lý do.
+- **Phần bạn làm từng lỗi trên production chưa?** Kể bạn phát hiện bằng gì và sửa thế nào.
+- **Bẫy:** Nhận luôn phần người khác làm. Hỏi thêm hai câu là lộ, phần bạn làm thật bị nghi theo.

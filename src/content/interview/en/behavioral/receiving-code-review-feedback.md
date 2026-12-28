@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Comments are about **the code**, not you. Answer **every comment**: fix it, give **reasons with evidence**, or ask a question. If it goes back and forth more than twice, **have a quick call** and write the outcome in the PR.
+Answer every comment: fix it if you agree, ask if it's unclear, give reasons with evidence if you disagree. After two rounds, have a call.
 
 ```mermaid
 flowchart TD
@@ -41,22 +41,26 @@ flowchart TD
 2. No comment goes unanswered.
 3. Repeated mistakes go into a checklist.
 
-## 1. How do you handle 15 comments?
+## 1. Read all 15 before fixing any
 
-Like getting a marked paper back: read it all, sort it, then fix the heaviest items first.
+Comment 2 asks for a better variable name. Comment 9 points out a query with no filter on the customer, so one person can see another's orders. Work from the top down and the most serious one sits waiting.
 
-- **Blocking** (bugs, security, missing tests): fix first.
-- **Suggestions, nits** (naming, formatting): fix if cheap, or note "next PR" with a ticket.
-- Push separate fix commits and reply "fixed in `a1b2c3`" so the reviewer can recheck quickly.
+So read them all once, then start with bugs, security holes and missing tests. Fix names and formatting on the spot if it's quick; if not, open a ticket and note "next PR".
 
-## 2. When you disagree
+Push each group of fixes as its own commit and reply "fixed in `a1b2c3`".
 
-- Give reasons with data: a test, a benchmark, the official docs.
-- Ask what worries the reviewer: they often see a risk you missed.
-- Still stuck? Ask a third person or follow the team's rule; don't resolve it yourself.
+## 2. The reviewer wants `null`, you want an exception
+
+"I think my way is better" gives them nothing to work with. Offer something they can check, then ask what worries them:
+
+> "I throw here because returning `null` makes the caller fail with a `NullPointerException` on some other line, which is harder to trace. I added a test for this case. Is there a risk you still see?"
+
+A test, a benchmark or the official docs all work. Sometimes they know about a caller you haven't seen, and then changing your mind is perfectly fine.
+
+If two rounds don't settle it, take ten minutes on a call and write the outcome in the PR. Still open? Bring in a third person or follow the team's rule. Don't click resolve yourself.
 
 ## Follow-up questions
 
-- **Who resolves a thread?** Usually the commenter, unless the team agrees otherwise.
+- **Who resolves a thread?** Usually the person who commented, unless the team agrees otherwise.
 - **Told about the same mistake repeatedly?** Add it to your self-review checklist, or propose a lint rule so a machine catches it.
-- **Trap:** "Accept every comment to get approved faster." Fixing without understanding means repeating it next time, sometimes making it worse.
+- **Trap:** Accepting everything to get approved faster. If you don't know why you changed it, you'll repeat it in the next PR, and you may turn correct code into wrong code.

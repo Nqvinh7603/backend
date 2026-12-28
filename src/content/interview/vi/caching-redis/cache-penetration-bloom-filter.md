@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Penetration**: request hỏi **key không tồn tại**, cache không bao giờ hit nên **mọi request xuống DB**. Chữa bằng **cache kết quả rỗng** hoặc **Bloom filter**.
+Request hỏi key không tồn tại thì cache không bao giờ hit, lần nào cũng xuống DB. Chữa bằng cache kết quả rỗng hoặc Bloom filter.
 
 ```mermaid
 flowchart TD
@@ -39,17 +39,19 @@ flowchart TD
 
 1. Kiểm tra đầu vào trước tiên.
 2. Cache kết quả rỗng 30–60 giây.
-3. Bloom filter nói "không" mới là chắc chắn.
+3. Bloom filter nói "không" mới chắc chắn.
 
-## 1. Cache kết quả rỗng thế nào?
+## 1. `GET /products/999999999`
 
-Giống quầy thông tin dán sẵn "không có người tên X": khỏi chạy vào kho tìm mỗi lần bị hỏi.
+Sản phẩm này không có. Redis miss, DB trả về rỗng nên code không cất gì. Gọi một nghìn lần là DB chịu một nghìn câu query.
 
-Lưu một giá trị đánh dấu (`"__NULL__"`) với TTL 30–60 giây. Rủi ro: id bịa vô hạn làm đầy cache bằng key rác; bản ghi tạo sau đó vẫn bị báo "không có" tới hết TTL, nên **xoá đánh dấu khi insert**.
+Id âm hay sai định dạng thì trả 400 từ đầu. Id trông hợp lệ như trên thì cất một giá trị đánh dấu `"__NULL__"` với TTL 30–60 giây, lần sau Redis trả lời luôn. Nhớ xoá đánh dấu khi insert, nếu không bản ghi vừa tạo vẫn bị báo là không có.
 
-## 2. Bloom filter hoạt động ra sao?
+## 2. Khi mỗi request là một id bịa khác nhau
 
-Một mảng bit và vài hàm hash: có bit nào là 0 thì **chắc chắn không có**; mọi bit là 1 thì chỉ là **có thể có**.
+Đánh dấu kiểu trên chỉ làm Redis đầy key rác. Dùng Bloom filter: một mảng bit và vài hàm hash. Có bit bằng 0 là chắc chắn không có. Tất cả bằng 1 thì mới là có thể có, phải hỏi tiếp cache rồi DB.
+
+Ví dụ kiểm tra username lúc đăng ký:
 
 ```java
 BloomFilter<String> f = BloomFilter.create(Funnels.stringFunnel(UTF_8), 100_000_000, 0.01);
@@ -57,14 +59,14 @@ if (!f.mightContain(username)) return AVAILABLE;               // chắc chắn 
 return userRepo.existsByUsername(username) ? TAKEN : AVAILABLE;
 ```
 
-Sai số 1% chỉ tốn khoảng 9,6 bit mỗi phần tử: 100 triệu username khoảng 120 MB.
+Với sai số 1%, mỗi phần tử tốn khoảng 9,6 bit, nên 100 triệu username hết chừng 120 MB.
 
-## 3. Chạy nhiều instance thì dùng gì?
+## 3. Nhiều instance, dữ liệu thêm bớt
 
-RedisBloom (`BF.ADD`, `BF.EXISTS`). Bloom chuẩn không xoá được phần tử: dùng Cuckoo filter hoặc dựng lại định kỳ.
+Filter trên nằm trong một JVM. Nhiều instance thì dùng chung RedisBloom với `BF.ADD` và `BF.EXISTS`, và insert bản ghi nào cũng phải `BF.ADD` theo. Bloom filter chuẩn không xoá được phần tử, cần xoá thì dùng Cuckoo filter hoặc dựng lại định kỳ.
 
 ## Câu hỏi nối tiếp
 
-- **Chặn sớm nhất ở đâu?** Kiểm tra đầu vào: id âm, sai định dạng thì trả 400.
-- **Kiểm tra username trống có đủ không?** Không, unique constraint ở DB mới là chốt chặn thật khi đăng ký.
-- **Bẫy:** "Bloom filter nói 'có' là chắc chắn có." Nó chỉ chắc khi nói "không".
+- **Filter báo username còn trống là đủ chưa?** Chưa. Hai người có thể đăng ký cùng lúc, phải có unique constraint ở DB.
+- **Sai số 1% gây hại gì?** Khoảng 1% id bịa vẫn xuống DB, kết quả vẫn đúng.
+- **Bẫy:** Thấy filter báo "có" là tin luôn. Như vậy một username chưa ai dùng vẫn có thể bị từ chối.

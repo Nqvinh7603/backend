@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-By default **delete the key instead of updating it**, in the order **write the DB, commit, then delete the cache entry**. Deleting gives the same result however many times it runs, so ordering cannot hurt you.
+Delete the key, don't update it. Write the DB, commit, then delete. However many deletes run, and in whatever order, the result is the same.
 
 ```mermaid
 flowchart TD
@@ -39,33 +39,29 @@ flowchart TD
 2. Write the DB, commit, then delete.
 3. The TTL is the final safety net.
 
-## 1. Why not update the cache?
+## 1. The DB says 130, the cache says 120
 
-Like two people fixing a price board: if the later fix gets pinned up first, the older board covers it again.
+Admin A changes a price from 100 to 120, and right after that admin B changes it to 130. Each one writes the DB, then `SET`s the new price in Redis. A's command is slow on the network and lands after B's. The DB holds 130, the cache holds 120, and it stays wrong until the TTL ends.
 
-| Step | DB | Cache |
-|---|---|---|
-| A writes DB = 1 | 1 | |
-| B writes DB = 2, sets cache = 2 | 2 | 2 |
-| A sets cache = 1 (arrives late) | 2 | **1, wrong until the TTL** |
+Each `SET` is still atomic; nothing guarantees which one arrives first. Switch both to `DEL` and either order just deletes the key, so the next read loads 130 from the DB.
 
-With a delete, any order gives the right result: the next read loads the new value.
+## 2. What breaks if you delete before writing the DB?
 
-## 2. Why write the DB first, then delete?
+The writer deletes the key while its transaction is still running. A reader comes in, finds the cache empty and reads the DB. Nothing is committed yet, so it gets the old price and puts it back in the cache. Once the writer commits, nobody deletes that key again. The gap lasts from the delete to the commit, so long transactions get caught more often.
 
-Delete first, and while the writer has not committed, a reader misses, reads the DB **still holding the old value** and loads it back into the cache. That error window is as long as the whole transaction.
+## 3. Hooking the delete to the commit
 
-## 3. How do you delete "after commit" in Spring?
+In Spring, publish an event when the product changes and let a listener run after the commit:
 
 ```java
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 void on(ProductChanged e) { redis.delete("product:" + e.id()); }
 ```
 
-You can delete once more a few hundred ms later (delayed double delete) to clean up an old value loaded by a slow reader.
+A small gap remains: a reader that read the old price before the commit may store it after the delete. Deleting once more a few hundred milliseconds later (delayed double delete) clears most of these, and the TTL takes care of the rest.
 
 ## Follow-up questions
 
-- **What if the delete fails?** Retry through a queue, or use CDC reading the binlog to delete.
+- **What if the delete fails?** Retry through a queue, or let CDC read the DB's log and delete the key.
 - **When is updating the cache reasonable?** When each key has a single writer and a version to compare.
-- **Trap:** "Deleting the cache inside `@Transactional` happens after the write." It has not committed yet, so readers can still see the old value.
+- **Trap:** Calling the delete on the last line of a `@Transactional` method. The transaction hasn't committed at that point, so a reader still has time to reload the old price.

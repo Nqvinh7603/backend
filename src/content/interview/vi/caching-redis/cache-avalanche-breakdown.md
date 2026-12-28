@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Avalanche**: nhiều key hết hạn cùng lúc, tải dồn xuống DB. **Breakdown**: **một key cực nóng** hết hạn, nghìn request cùng nạp lại.
+Avalanche: nhiều key hết hạn cùng lúc, tải dồn xuống DB. Breakdown: một key rất nóng hết hạn, nghìn request cùng nạp lại.
 
 ```mermaid
 flowchart TD
@@ -36,38 +36,36 @@ flowchart TD
 
 **3 ý phải nói:**
 
-1. TTL cộng thêm số ngẫu nhiên để key không hết hạn cùng lúc.
+1. TTL cộng thêm số ngẫu nhiên.
 2. Key nóng: chỉ một request nạp lại.
 3. Cache sập: giới hạn tải xuống DB.
 
-## 1. Ba hiện tượng khác nhau thế nào?
+## 1. Đúng 3:00, 10.000 key biến mất
 
-Giống cả lớp nộp bài cùng một phút (avalanche), hay cả lớp cùng hỏi đúng một câu (breakdown).
+Lúc 2:00 một job nạp 10.000 sản phẩm vào Redis, key nào cũng để TTL một giờ. Tới 3:00 tất cả hết hạn, mọi lượt đọc sản phẩm rơi xuống DB. Đó là avalanche.
 
-| Hiện tượng | Nguyên nhân | Cách chữa |
-|---|---|---|
-| Avalanche | nhiều key hết hạn cùng lúc | TTL + jitter |
-| Breakdown | một key nóng hết hạn | single-flight, làm mới sớm |
-| Penetration | hỏi key không tồn tại | cache giá trị rỗng, Bloom filter |
+Cách chữa là cộng thêm một số ngẫu nhiên (jitter) vào TTL, ví dụ 0–600 giây. Các key sẽ hết hạn rải trong mười phút, khoảng 17 key mỗi giây.
 
-## 2. Chống breakdown thế nào?
+## 2. Một key trang chủ, 2.000 lượt đọc mỗi giây
 
-Chỉ một request được nạp DB, số còn lại chờ hoặc trả bản cũ.
+Key này hết hạn và nạp lại mất 300 ms. Trong lúc đó chừng 600 request cùng miss và chạy cùng một query. Đó là breakdown, hay stampede. Jitter vô ích vì chỉ có một key.
+
+Cho đúng một request nạp lại, số còn lại chờ hoặc nhận bản cũ:
 
 ```text
 SET lock:product:42 <token> NX PX 3000   # chỉ một instance được nạp lại
 ```
 
-Trong một JVM, Caffeine `LoadingCache` đã tự gộp các lần nạp cùng key.
+Trong một JVM, Caffeine `LoadingCache` đã tự gộp các lần nạp cùng key. Muốn có bản cũ để trả thì làm mới key trước hạn.
 
-## 3. Redis sập giữa giờ cao điểm thì làm gì?
+Còn hỏi key không có cả trong DB là [penetration](https://steelreed.com/interview/caching-redis/cache-penetration-bloom-filter/), chữa bằng cache giá trị rỗng hoặc Bloom filter.
 
-- Timeout ngắn và circuit breaker để thread không treo.
-- Giới hạn số request xuống DB; không cho tất cả "fallback DB".
-- Trả bản cũ hoặc mặc định cho chức năng phụ, ưu tiên luồng quan trọng như thanh toán.
+## 3. Redis sập giữa giờ cao điểm
+
+Dồn hết request sang DB thì DB sập theo. Đặt timeout ngắn và circuit breaker để thread không treo, rồi giới hạn số request được xuống DB. Ưu tiên luồng như thanh toán, chức năng phụ thì trả bản cũ hoặc giá trị mặc định.
 
 ## Câu hỏi nối tiếp
 
-- **Warm-up cache sau deploy thế nào?** Nạp trước các key nóng nhất, tăng tải dần.
-- **Lock hết hạn trước khi nạp xong?** Request khác nạp trùng; đặt `PX` dài hơn thời gian nạp.
-- **Bẫy:** "Thêm replica Redis là chống được avalanche." Key hết hạn đồng loạt thì replica không giúp gì.
+- **Sau deploy cache trống thì sao?** Nạp trước các key nóng nhất rồi tăng tải dần.
+- **Lock hết hạn trước khi nạp xong?** Request khác sẽ nạp trùng. Đặt `PX` dài hơn thời gian nạp.
+- **Bẫy:** Thêm replica Redis để chống avalanche. Key hết hạn thì replica cũng mất key đó, DB vẫn lãnh đủ.

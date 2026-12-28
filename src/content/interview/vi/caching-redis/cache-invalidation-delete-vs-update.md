@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Mặc định **xoá key thay vì cập nhật**, theo thứ tự **ghi DB, commit, rồi mới xoá cache**. Xoá làm lại bao nhiêu lần cũng như nhau, nên không sợ sai thứ tự.
+Xoá key, đừng cập nhật nó. Thứ tự là ghi DB, commit, rồi mới xoá. Xoá mấy lần, trước hay sau, kết quả vẫn như nhau.
 
 ```mermaid
 flowchart TD
@@ -39,33 +39,29 @@ flowchart TD
 2. Ghi DB, commit rồi mới xoá.
 3. TTL là lưới an toàn cuối cùng.
 
-## 1. Vì sao không cập nhật cache?
+## 1. DB ghi 130 mà cache giữ 120
 
-Giống hai người cùng sửa bảng giá: người sửa sau mà dán bảng trước thì bảng cũ lại đè lên.
+Admin A sửa giá từ 100 lên 120, ngay sau đó admin B sửa lên 130. Mỗi bên ghi DB xong thì `SET` giá mới vào Redis. Lệnh của A bị chậm trên mạng nên tới sau lệnh của B. DB đang là 130, cache lại là 120, và sai như vậy tới hết TTL.
 
-| Bước | DB | Cache |
-|---|---|---|
-| A ghi DB = 1 | 1 | |
-| B ghi DB = 2, set cache = 2 | 2 | 2 |
-| A set cache = 1 (đến muộn) | 2 | **1, sai tới hết TTL** |
+Từng lệnh `SET` vẫn atomic, nhưng thứ tự tới thì không ai bảo đảm. Đổi cả hai sang `DEL` thì tới trước hay sau cũng chỉ là xoá, và lần đọc kế tiếp nạp 130 từ DB.
 
-Xoá thì thứ tự nào cũng ra kết quả đúng: lần đọc sau nạp bản mới.
+## 2. Xoá trước rồi mới ghi DB thì hỏng ở đâu?
 
-## 2. Vì sao ghi DB trước rồi mới xoá?
+Writer xoá key, transaction còn đang chạy. Một reader vào, thấy cache trống nên đọc DB, và vì chưa commit nên nhận giá cũ rồi cất lại vào cache. Writer commit xong thì không còn ai xoá key đó nữa. Transaction càng lâu càng dễ dính.
 
-Xoá trước thì trong lúc writer chưa commit, reader miss, đọc DB **vẫn là giá trị cũ** rồi nạp lại vào cache. Cửa sổ lỗi này rộng bằng cả transaction.
+## 3. Gắn lệnh xoá vào sau commit
 
-## 3. Xoá "sau commit" trong Spring thế nào?
+Trong Spring, phát một event khi sửa sản phẩm và để listener chạy sau commit:
 
 ```java
 @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
 void on(ProductChanged e) { redis.delete("product:" + e.id()); }
 ```
 
-Có thể xoá thêm lần nữa sau vài trăm ms (delayed double delete) để dọn bản cũ do reader chậm nạp.
+Vẫn còn một khe nhỏ: reader đọc giá cũ trước commit nhưng sau lệnh xoá mới cất vào cache. Xoá lần nữa sau vài trăm mili giây (delayed double delete) để dọn, còn sót thì TTL lo.
 
 ## Câu hỏi nối tiếp
 
-- **Xoá cache thất bại thì sao?** Thử lại qua hàng đợi, hoặc dùng CDC đọc binlog để xoá.
+- **Lệnh xoá thất bại thì sao?** Thử lại qua hàng đợi, hoặc dùng CDC đọc log của DB rồi xoá.
 - **Khi nào cập nhật cache là hợp lý?** Khi mỗi key chỉ có một writer và có version để so sánh.
-- **Bẫy:** "Xoá cache bên trong `@Transactional` là sau khi ghi." Lúc đó chưa commit, reader vẫn đọc được giá trị cũ.
+- **Bẫy:** Gọi xoá ở dòng cuối của method `@Transactional`. Lúc đó transaction chưa commit, reader vẫn kịp nạp lại giá cũ.

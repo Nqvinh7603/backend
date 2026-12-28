@@ -8,7 +8,7 @@ tags: [behavioral, learning, spike]
 posts: [uoc-luong-va-chia-viec]
 related: [estimating-feature-work, ramp-up-on-existing-codebase, deadline-pressure-estimate-communication]
 quiz:
-  question: "Được giao một tính năng bạn chưa biết cách làm. Bước đầu tiên page khuyên là gì?"
+  question: "Được giao một tính năng bạn chưa biết cách làm. Bước đầu tiên nên làm là gì?"
   options:
     - "Hỏi senior ngay cách làm để khỏi mất thời gian"
     - "Tự mày mò im lặng tới khi xong mới báo"
@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Đừng **im lặng ôm việc**, cũng đừng **hỏi ngay khi chưa thử**: **làm rõ "xong" là gì**, **spike có timebox**, **đề xuất cách làm** cho người có kinh nghiệm duyệt, rồi **chia nhỏ, báo tiến độ sớm**.
+Hỏi rõ thế nào là xong, tự thử trong một hai ngày, đề xuất cách làm cho senior duyệt, rồi chia nhỏ và báo tiến độ.
 
 ```mermaid
 flowchart TD
@@ -41,25 +41,30 @@ flowchart TD
 2. Thử có giới hạn thời gian.
 3. Lệch kế hoạch thì báo sớm.
 
-## 1. Làm rõ "xong" thế nào?
+## 1. Ticket chỉ ghi "Thêm xuất báo cáo PDF"
 
-Giống nhận nấu một món chưa từng nấu: hỏi trước "mấy người ăn, có ai dị ứng, mấy giờ ăn", rồi mới tìm công thức.
+Một dòng đó chưa cho biết báo cáo dài cỡ nào, chờ bao lâu thì được, file đưa cho người dùng ra sao. Viết lại thành tiêu chí chấp nhận theo dạng Given/When/Then rồi gửi người giao việc xác nhận:
 
-Viết **tiêu chí chấp nhận** dạng Given/When/Then và gửi lại người giao việc xác nhận: "Xuất báo cáo PDF, tối đa 10.000 dòng, xong trong 30 giây, gửi qua email."
+```text
+Given  báo cáo có tối đa 10.000 dòng
+When   người dùng bấm "Xuất PDF"
+Then   trong 30 giây, file được gửi qua email
+```
 
-## 2. Spike rồi đề xuất ra sao?
+Nếu họ trả lời "có báo cáo tới 200.000 dòng" thì bạn vừa tránh được việc chọn nhầm cách làm.
 
-- **Spike có timebox** 1–2 ngày: đọc tài liệu, thử 1–2 thư viện, làm bản thử nhỏ chạy được.
-- Hết giờ mà vẫn kẹt thì hỏi, kèm **đã thử gì, vướng ở đâu**.
-- Viết **đề xuất ngắn**: cách làm, phương án khác đã loại vì sao, rủi ro. Nhờ senior duyệt trước khi làm thật.
+## 2. Hai ngày để thử
 
-## 3. Trong lúc làm thì sao?
+Khoảng thử này gọi là spike, và phải có hạn chót (timebox), thường 1–2 ngày. Tiêu chí ở trên cho biết cần thử gì: lấy một hai thư viện, xuất đúng 10.000 dòng, xem có kịp 30 giây không.
 
-- Chia thành việc nhỏ 1–2 ngày, báo tiến độ ở standup.
-- Thấy lệch kế hoạch quá khoảng 30%: báo ngay, đề xuất cắt phạm vi hoặc dời ngày.
+Hết giờ mà vẫn kẹt thì hỏi, kể rõ đã thử gì và vướng ở đâu. Thử được rồi thì viết nửa trang: chọn cách nào, đã loại cách nào và vì sao, còn rủi ro gì. Nhờ senior đọc trước khi làm thật.
+
+## 3. Dự tính 5 ngày, giờ thấy cần 7
+
+Lệch như vậy là 40%. Quá khoảng 30% thì báo ngay hôm đó, kèm lựa chọn: tuần này cho tải file trực tiếp, phần gửi email làm sau, hoặc dời ngày. Chia việc thành từng phần 1–2 ngày thì mới thấy lệch sớm như thế.
 
 ## Câu hỏi nối tiếp
 
-- **Hỏi lúc nào là vừa?** Sau khi tự thử có giới hạn thời gian (ví dụ 30–60 phút) và ghi lại đã thử gì.
-- **Không có ai biết công nghệ đó?** Spike dài hơn, đề xuất thêm phương án dự phòng đơn giản.
-- **Bẫy:** chọn ngay thư viện phổ biến nhất rồi code, chưa hỏi "xong" nghĩa là gì.
+- **Kẹt bao lâu thì nên hỏi?** Với một chỗ vướng nhỏ, tự thử 30–60 phút rồi hỏi, kèm những gì đã thử.
+- **Không ai trong team biết công nghệ đó?** Xin spike dài hơn và chuẩn bị một phương án dự phòng đơn giản.
+- **Bẫy:** Chọn thư viện phổ biến nhất rồi code luôn. Tới lúc biết yêu cầu thật thì có khi phải bỏ đi làm lại.

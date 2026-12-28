@@ -8,7 +8,7 @@ tags: [onboarding, codebase, behavioral]
 posts: [mentoring-cho-senior-engineer, uoc-luong-va-chia-viec]
 related: [onboarding-new-developer, code-review-purpose-pr-preparation, estimating-feature-work]
 quiz:
-  question: "Joining a running project, you describe how you learned the codebase. Which order does the page recommend?"
+  question: "Joining a running project, you describe how you learned the codebase. Which order works best?"
   options:
     - "Read all the code start to finish before changing anything"
     - "Take a big feature right away to learn fastest"
@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The interviewer wants **an ordered approach** and **concrete results**, not "I read the code": **the big picture**, **run it locally**, **trace one request**, **fix a small bug**, then **write it down** for the next person.
+Tell it in the order you did it, with results: look at the diagram, run it locally, trace one request, fix a small bug, write things down for the next person.
 
 ```mermaid
 flowchart TD
@@ -41,26 +41,30 @@ flowchart TD
 2. Trace one real request.
 3. A small bug through the whole process.
 
-## 1. In what order?
+## 1. Day one, the app won't start on your machine
 
-Like arriving in a new city: look at the map first, ride one bus route end to end, then explore the side streets on your own.
-1. **Big picture**: the system diagram, services, DBs, who owns what.
-2. **Run it locally**: note whatever gets in the way.
-3. **Trace one request**, e.g. "place order": from controller through service to DB, with a debugger and logs.
-4. **A small bug with a test**, through review, CI and deploy.
+You clone the repo, follow the README, and the app still exits because of an environment variable nobody wrote down. Note the error and how you got past it; the next newcomer will hit the same one.
 
-## 2. A sample story?
+Before running anything, ask for the system diagram: which services, which DBs, who owns what.
 
-"I joined a live payments project. In week one I ran it locally and traced the order-creation flow with a debugger. On day 4 I fixed a money-rounding bug with a test, and the PR reached production on day 6. I rewrote the setup guide, cutting the next newcomer's setup from 2 days to half a day."
+## 2. Following one order
 
-## 3. What makes you learn fast?
+Put a breakpoint in the controller that receives "place order" and step through the service down to the DB, watching the logs as you go.
 
-- Read the **tests** to understand expected behaviour.
-- `git log` and `git blame` to see why code ended up this way.
-- Ask the right person, after trying for 30 minutes and noting what you tried.
+When it's unclear what the code should return, read the tests. When something looks odd, `git blame` leads you to the commit and the reason. Still stuck after 30 minutes? Ask, and say what you tried.
+
+## 3. The first bug you ship
+
+Pick a small one, write a test for it, and take it through review, CI and deploy. The bug is minor, but it shows you who approves PRs, what CI checks and how code reaches production.
+
+## 4. Turning it into an answer
+
+An outline; put in your own work and numbers:
+
+> "I joined a live payments project. In week one I ran it locally and traced the order-creation flow with a debugger. On day 4 I fixed a money-rounding bug with a test, and the PR reached production on day 6. I rewrote the setup guide, which cut the next newcomer's setup from 2 days to half a day."
 
 ## Follow-up questions
 
-- **No documentation at all?** Draw your own diagram while tracing, and have an old hand review it for 15 minutes.
-- **You spot ugly code in week one?** Note it; no big refactor before you understand why it's like that.
-- **Trap:** "I read the entire codebase from start to finish"; no order and no result.
+- **No documentation at all?** Draw your own diagram while tracing, then ask someone who knows the system to check it.
+- **You spot ugly code in week one?** Write it down for now. A big refactor before you know why it's like that tends to break things.
+- **Trap:** Saying you read the code from start to finish. The interviewer hears no order and still doesn't know what you got done.

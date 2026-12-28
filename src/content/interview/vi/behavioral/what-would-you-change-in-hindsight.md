@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Chọn **một hai quyết định cụ thể**: **vì sao lúc đó hợp lý**, **giờ biết thêm gì**, **làm khác thế nào, giá bao nhiêu**. Nói về quyết định, không chê người.
+Chọn một hai quyết định cụ thể. Nói vì sao lúc đó hợp lý, giờ biết thêm gì, làm khác đi thì được gì và mất gì.
 
 ```mermaid
 flowchart TD
@@ -39,18 +39,24 @@ flowchart TD
 2. Dữ kiện mới làm đổi lựa chọn.
 3. Cách làm mới cũng có giá.
 
-## 1. Chọn gì để kể
+## 1. Kafka trong một dự án một người
 
-- Quyết định **có hậu quả đo được**: chậm, khó sửa, tốn tiền vận hành.
-- Không chọn "viết lại bằng công nghệ mới": đó là sở thích, không phải bài học.
-- Có quyết định bạn **vẫn giữ** thì nói luôn, cho thấy bạn cân bằng.
+MiniWallet tách payment và notification qua Kafka từ khá sớm, vì người làm muốn học event-driven. Về sau mới thấy giá phải trả: test chạy chậm, lỗi khó debug.
 
-## 2. Câu trả lời mẫu với MiniWallet
+Quyết định như vậy đáng đem ra kể, vì nó để lại hậu quả chỉ ra được. Còn "em sẽ viết lại bằng framework mới" chỉ cho biết bạn thích gì.
 
-"Có hai chỗ em sẽ đổi. Một: em tách payment và notification qua Kafka khá sớm. Lúc đó em muốn học event-driven, nhưng với một người, chạy Kafka làm test chậm và khó debug; giờ em sẽ dùng outbox trong một app trước, tách khi cần. Hai: em thêm metric sau cùng, nên lúc tìm nút thắt phải đoán. Em giữ nguyên PostgreSQL và khoá dòng ví."
+## 2. Nói cả cái giá của cách mới
+
+Câu mẫu với MiniWallet:
+
+> "Có hai chỗ em sẽ đổi. Chỗ đầu là Kafka: lúc đó em muốn học event-driven, nhưng một mình chạy Kafka làm test chậm và khó debug. Giờ em sẽ dùng outbox trong một app trước, chấp nhận hai phần phải deploy chung, khi nào cần mới tách. Chỗ thứ hai là metric: em thêm sau cùng nên lúc tìm nút thắt toàn phải đoán. Em vẫn giữ PostgreSQL và cách khoá dòng ví."
+
+Đoạn "chấp nhận hai phần phải deploy chung" rất nên có. Thiếu nó, người phỏng vấn sẽ hỏi ngay cách mới dở ở đâu.
+
+Câu cuối về PostgreSQL cho thấy bạn đã xem lại cả những quyết định vẫn đúng.
 
 ## Câu hỏi nối tiếp
 
-- **Sao lúc đó không làm vậy?** Nói thật thông tin thiếu lúc đó, không tự bào chữa.
-- **Quyết định nào bạn vẫn bảo vệ?** Nêu một cái và bằng chứng nó đúng.
-- **Bẫy:** đổ lỗi cho team cũ hoặc trả lời "không đổi gì cả".
+- **Sao lúc đó không làm vậy luôn?** Nói thật lúc đó bạn chưa biết điều gì, hoặc đang ưu tiên điều gì. Không cần bào chữa.
+- **Quyết định nào bạn vẫn bảo vệ?** Nêu một cái kèm bằng chứng, ví dụ test chuyển tiền đồng thời vẫn ra đúng số dư.
+- **Bẫy:** Đổ cho team cũ. Người phỏng vấn sẽ nghĩ tới ngày bạn kể về họ y như thế. Trả lời "không đổi gì" thì họ hiểu là bạn chưa từng nhìn lại.

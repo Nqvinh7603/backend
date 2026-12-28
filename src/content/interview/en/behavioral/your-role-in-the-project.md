@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-The interviewer wants to know what **you** did, not the team. Give your **role and team size**, the **part you owned** from design to production, and the part **others built**.
+Give your role and team size, the part **you** owned from design to production, then say clearly which parts others built.
 
 ```mermaid
 flowchart TD
@@ -39,25 +39,28 @@ flowchart TD
 2. What you owned, all the way to deploy.
 3. Name what wasn't yours.
 
-## 1. Separate your work from the team's
+## 1. "We built the backend for a wallet app"
 
-- **Role**: "backend developer on a team of 5, 2 on the backend".
-- **Owned**: what you decided and answer for when it breaks.
-- **Contributed**: what you reviewed or fixed while someone else led.
-- Working alone? Say so, plus how you checked yourself (tests, CI).
+You aren't in that sentence yet. Try again:
 
-## 2. Sample answer with MiniWallet
+> "I was a backend developer on a team of 5, two of us on the backend. I owned the transfer module, from table design to deploy. The other backend developer built top-ups; I only reviewed that part."
 
-"I built MiniWallet alone, so every part is mine, but I went deepest in two places. One is the transfer flow: I designed the tables, locked wallet rows in id order and wrote a 40-concurrent-transfer test. The other is receiving IPNs from the payment gateway over Kafka, handling duplicate and late IPNs. For JWT I leaned heavily on the Spring Security docs; I didn't design that myself."
+"Owned" here means you decided how it works and you get the call when it breaks. If you only reviewed something or fixed a few bugs, say you contributed.
 
-## 3. Common mistakes
+## 2. A project you built alone
 
-- "We did" through the whole answer: it sounds like you watched.
-- Claiming all the credit: the follow-ups expose it fast.
-- Listing tasks, never the decisions.
+Just say so, add how you checked yourself, such as tests and CI, then pick the one or two places where you went deepest:
+
+> "I built MiniWallet alone and went deepest in two places. One is the transfer flow: I designed the tables, locked wallet rows in id order and wrote a test with 40 concurrent transfers. The other is receiving IPNs from the payment gateway over Kafka, handling duplicate and late ones. For JWT I leaned heavily on the Spring Security docs; I didn't design that myself."
+
+## 3. Getting ready for "why lock in id order?"
+
+Someone who built it can answer: A pays B while B pays A, each side locks its own wallet first, and the two wait on each other in a deadlock. Lock by id and both start from the same wallet.
+
+For every part you call yours, have one decision like this ready.
 
 ## Follow-up questions
 
 - **Which technical decision was yours?** Name one, with the option you dropped and why.
-- **What if your part failed in production?** Say how you found out and how you fixed it.
-- **Trap:** claiming others' work; two deeper questions expose it.
+- **Has your part ever failed in production?** Say how you found out and how you fixed it.
+- **Trap:** Claiming someone else's work. Two more questions expose it, and then the parts you did build come under doubt as well.

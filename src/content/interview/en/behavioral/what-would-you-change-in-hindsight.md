@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Pick **one or two concrete decisions**: **why it made sense then**, **what you know now**, **what you'd do instead and what it costs**. Talk about decisions, not people.
+Pick one or two concrete decisions. Say why each made sense then, what you know now, and what doing it differently would gain and cost.
 
 ```mermaid
 flowchart TD
@@ -39,18 +39,24 @@ flowchart TD
 2. New facts are what change the choice.
 3. The new approach has a cost too.
 
-## 1. What to pick
+## 1. Kafka in a one-person project
 
-- A decision **with measurable consequences**: slow, hard to change, costly to run.
-- Not "rewrite it in the new framework": that's taste, not a lesson.
-- Mention a decision you'd **keep**; it shows balance.
+MiniWallet split payment and notification over Kafka quite early, because its author wanted to learn event-driven design. The price showed up later: tests ran slowly and bugs were hard to debug.
 
-## 2. Sample answer with MiniWallet
+A decision like that is worth telling because it left consequences you can point to. "I'd rewrite it in a newer framework" only says what you like.
 
-"There are two things I'd change. One: I split payment and notification over Kafka quite early. I wanted to learn event-driven design, but for one person, running Kafka made tests slow and debugging hard; now I'd use an outbox inside one app first and split when needed. Two: I added metrics last, so finding bottlenecks meant guessing. I'd keep PostgreSQL and the wallet row locks."
+## 2. Name the price of the new way too
+
+A sample with MiniWallet:
+
+> "There are two things I'd change. The first is Kafka: I wanted to learn event-driven design, but running it alone made tests slow and debugging hard. Now I'd start with an outbox inside one app, accept that the two parts deploy together, and split them when there's a need. The second is metrics: I added them last, so finding bottlenecks was guesswork. I'd keep PostgreSQL and the way I lock wallet rows."
+
+Make sure "accept that the two parts deploy together" is in there. Without it, the next question will be what's bad about the new approach.
+
+The last sentence, about PostgreSQL, shows you also went back over the decisions that still hold.
 
 ## Follow-up questions
 
-- **Why didn't you do that then?** Say honestly what information was missing; don't defend yourself.
-- **Which decision do you still defend?** Name one and the evidence that it was right.
-- **Trap:** blaming the old team or answering "I wouldn't change anything".
+- **Why didn't you do that then?** Say honestly what you didn't know or what you were putting first. There's no need to defend yourself.
+- **Which decision do you still defend?** Name one with evidence, such as a concurrent-transfer test that still ends with the right balance.
+- **Trap:** Blaming the old team. The interviewer pictures you describing them the same way one day. And "I wouldn't change anything" sounds like you never looked back.

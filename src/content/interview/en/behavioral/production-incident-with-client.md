@@ -25,7 +25,7 @@ quiz:
 
 ## Short answer
 
-Tell them **early**, even before you know the cause: **impact, what you are doing, next update time**. Keep a **fixed update rhythm** and close with a short **incident report**.
+Tell them early, even without a cause: who is affected, what you are doing, when the next update comes. Close with a short report.
 
 ```mermaid
 flowchart TD
@@ -38,29 +38,33 @@ flowchart TD
 **3 points to say:**
 
 1. Tell early; don't wait for the cause.
-2. Fixed update rhythm, one contact.
+2. Updates on time, from one contact.
 3. Close with a report that has actions.
 
-## 1. What goes in the first message?
+## 1. The 10:05 message
 
-Like a delayed flight: passengers need to know how long and when the next announcement comes, not which part broke.
+The client's site has been unreachable since 10:00. Five minutes in, the team has narrowed it to the server but doesn't know why yet. That is already enough to write:
 
-- **Impact**: which feature, who is affected, since when.
-- **What you are doing**: for example, rolling back.
-- **Next update time**, and keep it.
+> "The website has been down since 10:00 for all users. We've narrowed it to the server and are rolling back. Next update at 10:30."
 
-The internal technical handling is in [the first 15 minutes of an incident](https://steelreed.com/en/interview/behavioral/incident-response-first-15-minutes/).
+After reading it, the client knows what to tell their own boss and when to expect news. The internal technical handling is in [the first 15 minutes of an incident](https://steelreed.com/en/interview/behavioral/incident-response-first-15-minutes/).
 
-## 2. What does a sample answer sound like?
+## 2. It's 10:30 and still not fixed
 
-> **S**: the client's website went down during business hours. **T**: I was the technical contact for the client. **A**: within minutes I messaged them: "the site is down, we've narrowed it to the server, next update at 10:30"; a colleague restored service while I kept the update rhythm. **R**: service was back that morning; the next day I sent a report with prevention steps, and the client agreed to add early alerts.
+Write at 10:30 anyway, even if all you can say is that the rollback is done, the site isn't back, and the next update is at 11:00. Miss one promised update and the client starts calling the people doing the repair.
 
-## 3. What goes in the client incident report?
+## 3. The report you send the next day
 
-A timeline (detected, restored), the cause in plain words, and prevention actions, each with an owner and a date.
+One page will do: a timeline from detection to recovery, the cause in plain words, and prevention work with an owner and a date for each item.
+
+## 4. Telling it in the interview
+
+Pick an incident you were really part of and follow this outline:
+
+> "The client's site went down during business hours and I was their technical contact. Within minutes I told them the impact and when they'd hear from me next. A colleague restored the service while I kept the updates going. It was back that morning; the next day I sent a report, and the client agreed to add early alerts."
 
 ## Follow-up questions
 
-- **Was it your fault?** Own it directly, with what you will do; dodging loses more trust than the bug.
-- **The client keeps calling?** One contact answers so the people fixing it aren't interrupted.
-- **Trap:** staying silent until it's fixed, or promising a recovery time before you know the cause.
+- **What if it was your side's fault?** Own it, along with what you will do. The talk gets much harder if the client finds out alone.
+- **The client keeps calling?** Send every call to one contact, so the people fixing it aren't interrupted.
+- **Trap:** Promising a recovery time before you know the cause. Miss it, and the client stops believing the later updates too.
