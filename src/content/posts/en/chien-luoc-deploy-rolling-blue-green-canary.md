@@ -15,18 +15,17 @@ A rolling update is the default choice. To keep it from dropping requests, a new
 :::
 
 ::::sheet
-### Deployment strategies
-They differ in three things: how fast you can roll back, how much extra capacity it costs, and whether **two versions run at once**.
-
+### Rolling, blue-green, canary and feature flags compared
+The strategies differ in how fast you can roll back and how much extra capacity they need.
 | Strategy | Rollback | Extra cost |
 | --- | --- | --- |
-| Rolling (K8s default) | `rollout undo`, also gradual | A few pods |
-| Blue-green | Switch router to blue: seconds | Double during switch |
-| Canary | Weight back to 0 | Small |
-| Feature flag | Turn flag off: instant | Almost zero |
+| Rolling (K8s default) | `rollout undo`, pod by pod | A few pods |
+| Blue-green | Switch the router back in seconds | Double during the switch |
+| Canary | Cut canary traffic to 0 | Small |
+| Feature flag | Turn the flag off in seconds | Almost zero |
 
-### How a canary runs
-Send 1–5% of traffic to the new version, **compare it with the old version at the same time**, grow it if the numbers look good, drop it to 0 if not.
+### Steps of a canary deployment
+A **canary** sends 1–5% of traffic to the new version and compares it with the old one over the same period. Good numbers mean more traffic, bad ones mean 0.
 
 ```mermaid
 flowchart TD
@@ -36,15 +35,15 @@ flowchart TD
   B -->|bad| R["Weight back to 0"]
 ```
 
-### Deploy is not release
-Deploy puts the binary on machines; release lets users see the feature. A **feature flag** separates the two and can be turned off in seconds.
+### Separating deploy and release with a feature flag
+Deploying puts code on the servers, and releasing lets users see the feature. A **feature flag** separates the two.
 
-- **Release flag**: hides unfinished code, lives weeks
-- **Kill switch**: turns off a heavy feature under load
-- **Experiment flag**: splits users by user id hash
+- A release flag hides unfinished work
+- A kill switch turns off a heavy feature under load
+- An experiment flag splits users by a hash of the user id
 
 ### Schema changes with expand/contract
-Versions N and N+1 share one database, so renaming a column takes several releases: **expand**, migrate, and only then **contract**.
+The old and new versions share one database, so renaming a column takes several releases. **Expand/contract** adds the new column, moves the data, and only then drops the old one.
 
 ```mermaid
 flowchart TD
@@ -54,36 +53,36 @@ flowchart TD
   D --> E["Contract: drop phone"]
 ```
 
-### Three probes and graceful shutdown
-**Readiness** decides whether a pod gets traffic, **liveness** decides whether it is restarted, startup shields both during a slow start.
+### The three Kubernetes probes and graceful shutdown
+Readiness decides whether a pod gets traffic, liveness whether the container restarts. The startup probe delays both until the app has started.
 
-- Liveness checks internal state only, never the DB
-- `maxSurge: 1, maxUnavailable: 0`: capacity never drops
-- SIGTERM: readiness becomes `REFUSING_TRAFFIC`, in-flight requests finish
-- `preStop` sleep, because endpoint removal runs in parallel
+- Liveness checks state inside the app only, never the DB
+- `maxSurge: 1, maxUnavailable: 0` keeps the full pod count
+- On SIGTERM, the app finishes running requests, then stops
+- `preStop` waits a few seconds so the Ingress stops sending
 
 ### Remember
 - Every strategy except recreate runs two versions together.
-- Never rename or drop a column with the code change.
-- Code rolls back; a `DROP COLUMN` does not.
+- Never rename or drop a column in the same release as the code.
+- You can roll back code, but not a `DROP COLUMN`.
 - A canary needs numeric stop criteria.
 ### Interview points
-- Readiness vs liveness? → Readiness removes from traffic, liveness restarts the container.
-- Rename a column with no downtime? → Expand/contract over several releases, each one reversible.
-- Blue-green or canary? → Blue-green rolls back instantly; canary limits who sees errors.
+- How do readiness and liveness differ? → Failed readiness stops traffic, failed liveness restarts the container.
+- How do you rename a column with no downtime? → Use expand/contract over several releases.
+- Blue-green or canary? → Blue-green for a fast rollback, canary so few users see errors.
 ### Common mistakes
-- A liveness probe that checks the database restarts the whole fleet.
-- A 1% canary on low traffic: too few requests to conclude.
-- Leaving feature flags in the code forever.
+- Liveness checks the database, so a slow DB restarts every pod.
+- A 1% canary on low traffic gets too few requests to conclude.
+- Old feature flags are never removed.
 ::::
 
 The team deploys a 6-pod service with a rolling update. Every time, clients see 40 to 60 errors with status 502, and then everything is normal again. Before anyone gets around to it, a release renames the column `phone` to `phone_number`. The migration finishes and the three old pods still waiting to be replaced start failing at once, because the column they read is gone.
 
 The two look unrelated, but both happen in the same window, while old and new pods are alive together. A rolling update replaces pods a few at a time, so every deploy has that window.
 
-## Forty 502s from two directions
+## Avoiding 502s in a rolling update with readiness and preStop
 
-Some of them come from new pods that receive requests while Spring is still starting. The readiness probe handles this: until a pod says it is ready, the Service sends it nothing.
+Some of the 502s come from new pods that receive requests while Spring is still starting. The readiness probe handles this: until a pod says it is ready, the Service sends it nothing.
 
 The rest come from old pods. When Kubernetes stops a pod, it sends SIGTERM and removes the pod from the list of traffic targets, and the two happen in parallel. The app stops accepting connections right away, while the Ingress finds out a few seconds later. Requests that land in those seconds become 502s.
 
@@ -112,15 +111,15 @@ spec:
             preStop: { exec: { command: ["sleep", "10"] } }   # wait for endpoints to update
 ```
 
-`preStop` makes the pod sleep for 10 seconds before the app receives SIGTERM, long enough for the Ingress to stop sending. After that the app has up to 30 seconds to finish what it is doing. `terminationGracePeriodSeconds` covers both parts, so it has to be more than 40, and past it the pod is killed. `server.shutdown=graceful` has been the default since Spring Boot 3.4; it is written out for anyone on an older version. `maxUnavailable: 0` keeps the full number of pods during the change. In return the rollout is slower and the cluster needs room for one extra pod.
+`preStop` makes the pod sleep for 10 seconds before the app receives SIGTERM, long enough for the Ingress to stop sending. After that the app has up to 30 seconds to finish what it is doing. `terminationGracePeriodSeconds` covers both parts, so it has to be more than 40. Past that, Kubernetes sends SIGKILL and running requests are cut off. `server.shutdown=graceful` has been the default since Spring Boot 3.4; it is written out for anyone on an older version. `maxUnavailable: 0` keeps the full number of pods during the change. In return the rollout is slower and the cluster needs room for one extra pod.
 
-## Keep the database out of liveness
+## A liveness probe should not check the database
 
-When readiness fails, the pod stops getting traffic for a while. When liveness fails, the container is restarted. Many teams point both at the same endpoint, one that checks the database. Then the database has a slow day, liveness fails in every pod, the whole fleet restarts together, and all of it opens new connections to a database that is already struggling. Liveness should only look at the state inside the app.
+When readiness fails, the pod stops getting traffic for a while. When liveness fails, the container is restarted. Many teams point both at the same endpoint, one that checks the database. Then one day the database is slow, liveness fails in every pod, the whole fleet restarts together, and all of it opens new connections to a database that is already overloaded. Liveness should only look at the state inside the app.
 
-The line `readinessState,db` above cuts both ways too. If one pod loses its own connection, it is taken out, which is what you want. If the database is really down, every pod is taken out. When your app can still do something useful without the database, remove `db`.
+The line `readinessState,db` above has a benefit and a cost. If only one pod loses its database connection, that pod stops getting traffic, which is what you want. If the database itself is down, every pod stops getting traffic. When your app can still do something useful without the database, remove `db`.
 
-## Renaming a column takes five steps
+## Renaming a column without downtime using expand/contract
 
 Back to `phone`. A migration has to work with the version of the code just before it, so the rename is spread over several releases. This is called expand/contract:
 
@@ -130,11 +129,11 @@ Back to `phone`. A migration has to work with the version of the code just befor
 4. Stop writing the old column.
 5. Watch for a while, and only then drop `phone`.
 
-If the only reason is a nicer name, I wouldn't do it. When you do have to, this way any step that goes wrong can be taken back by one. `kubectl rollout undo` only brings the code back, and a column you have `DROP`ped takes its data with it. APIs and messages between services follow the same rule: you can add a field any time, but removing one waits until everybody has stopped using it.
+If the only reason is a nicer name, I wouldn't do it. When you do have to, this way you can go back one step whenever something goes wrong. `kubectl rollout undo` only brings the code back, and a column you have `DROP`ped takes its data with it. APIs and messages between services follow the same rule: you can add a field any time, but removing one waits until everybody has stopped using it.
 
-## When a rolling update isn't reassuring enough
+## Canary, blue-green and feature flags for risky changes
 
-Most releases are fine with a rolling update. Something like a change to how prices are calculated should reach a few people first. A canary sends about 5% of traffic to the new version and compares it with the old one over the same period:
+Most releases are fine with a rolling update. A risky change, such as a new way of calculating prices, should reach a small group of users first. A canary sends about 5% of traffic to the new version and compares it with the old one over the same period:
 
 ```mermaid
 flowchart LR
@@ -149,7 +148,7 @@ If you need to be able to go back within seconds, blue-green fits better: build 
 
 ## Exercises
 
-### Exercise 1: Count the pods in a rolling update
+### Exercise 1: Count pods with maxSurge and maxUnavailable
 
 A Deployment with `replicas: 10` keeps the defaults `maxSurge: 25%`, `maxUnavailable: 25%`. During a rollout, how many pods exist at most, and how many are serving at least? If the service runs at 80% CPU, should you keep the defaults?
 
@@ -161,7 +160,7 @@ At 80% CPU, 8 pods carrying the load of 10 means each one reaches 100%. Change t
 In return, only one pod is replaced at a time and each has to become ready, so the rollout takes about 10 startups. If the cluster has no room for an eleventh pod, it stands still.
 ::::
 
-### Exercise 2: Split the `full_name` column
+### Exercise 2: Split the `full_name` column without downtime
 
 The `customer` table has `full_name`, a new requirement needs `first_name` and `last_name`, and the service runs a rolling update over 6 pods. An AI suggests a single migration shipped with the new code: add two columns, copy the data, drop `full_name`. Rewrite the plan and note, for each release, how far back you can go.
 
