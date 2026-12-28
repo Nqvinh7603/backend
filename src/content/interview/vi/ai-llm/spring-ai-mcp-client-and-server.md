@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**MCP** (Model Context Protocol) là giao thức mở để app AI dùng tool do chương trình khác cung cấp. MCP server đưa tool ra; MCP client trong app AI gọi chúng.
+MCP (Model Context Protocol) là giao thức mở để app AI dùng tool do chương trình khác cung cấp. MCP server đưa tool ra, MCP client trong app AI gọi chúng.
 
 | Vai | Starter | Việc |
 |---|---|---|
@@ -37,9 +37,23 @@ quiz:
 2. Spring AI có starter cho cả hai.
 3. Server HTTP: tự thêm xác thực.
 
-## 1. Phía client làm thế nào?
+## 1. Đưa method tra đơn hàng ra làm tool
 
-Theo docs Spring AI 2.1:
+Team đơn hàng có sẵn method tra trạng thái đơn. Chatbot chăm sóc khách cần nó, trợ lý nội bộ cũng cần. Để khỏi chép method vào từng app, team đó dựng một MCP server và gắn `@McpTool`:
+
+```java
+@Component
+class OrderTools {
+    @McpTool(name = "order-status", description = "Get the status of an order")
+    public String status(@McpToolParam(description = "Order id", required = true) String id) {
+        return orders.statusOf(id);
+    }
+}
+```
+
+## 2. Chatbot nối tới server đó
+
+App AI chỉ khai địa chỉ (theo docs Spring AI 2.1):
 
 ```yaml
 spring:
@@ -52,33 +66,22 @@ spring:
               url: http://localhost:8081
 ```
 
+Rồi đưa các tool lấy được vào `ChatClient`:
+
 ```java
 @Autowired SyncMcpToolCallbackProvider mcpTools;
 
 chatClient.prompt().user(question).tools(mcpTools).call().content();
 ```
 
-## 2. Phía server làm thế nào?
+## 3. Cổng 8081 đang mở cho cả mạng nội bộ
 
-```java
-@Component
-class OrderTools {
-    @McpTool(name = "order-status", description = "Get the status of an order")
-    public String status(@McpToolParam(description = "Order id", required = true) String id) {
-        return orders.statusOf(id);
-    }
-}
-```
+Server chạy qua mạng thì dùng Streamable HTTP, đặt `spring.ai.mcp.server.protocol=STREAMABLE`. Endpoint này mặc định không xác thực, ai gọi tới được là tra được đơn của mọi khách. Đặt Spring Security phía trước rồi hãy mở ra.
 
-## 3. Transport nào?
-
-- **STDIO:** client chạy server như một process con, hợp cho tool trên máy local.
-- **Streamable HTTP:** server chạy như một service qua mạng. Đặt `spring.ai.mcp.server.protocol=STREAMABLE`.
-
-SSE đã bị đánh dấu deprecated.
+Tool chỉ dùng trên máy mình thì chọn STDIO: client tự chạy server như một process con, không mở cổng nào. SSE đã deprecated, đừng chọn cho dự án mới.
 
 ## Câu hỏi nối tiếp
 
-- **Khác gì `@Tool` thường?** `@Tool` chạy ngay trong app. MCP đưa tool ra ngoài process để nhiều app AI dùng chung.
+- **Khác gì `@Tool` thường?** `@Tool` chạy ngay trong app, một app dùng thì vậy là đủ. Nhiều app dùng chung mới cần MCP.
 - **Server MCP lạ có tin được không?** Không mặc nhiên. Lọc tool được phép dùng, ví dụ bằng `McpToolFilter`.
-- **Bẫy:** "MCP thay cho tool calling." Model vẫn tool calling như cũ; MCP chỉ là cách tool được cung cấp cho app.
+- **Bẫy:** Nói MCP thay cho tool calling là lẫn hai tầng. Model vẫn yêu cầu gọi tool như cũ, MCP chỉ lo đưa tool tới app.

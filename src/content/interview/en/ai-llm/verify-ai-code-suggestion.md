@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Treat an AI suggestion as **a draft from a stranger**: understand every line, **check the API against the official docs** for your version, and **have a test that reproduces the bug**.
+Treat an AI suggestion as a draft from a stranger: understand every line, look the API up in the docs for your version, and have a test that reproduces the bug go from red to green.
 
 ```mermaid
 flowchart TD
@@ -41,23 +41,25 @@ flowchart TD
 2. Red test first, green after.
 3. The docs for your version are the reference.
 
-## 1. What do you check?
+## 1. The IDE underlines `retryPolicy` in red
 
-Like copying a classmate's homework: you must understand it, because you're the one being asked.
+The AI says to add `.retryPolicy(...)` to `RestClient.Builder`. You paste it in and the IDE says there is no such method. AI often makes up plausible names like this, or borrows an API from another version.
 
-- **Does the API exist**: the method, annotation or property in the version you run.
-- **Does it fix the root cause**: or just hide the symptom, like a `try/catch` that swallows the error.
-- **Edge cases**: `null`, an empty list, two requests at once.
-- **Security**: string-built SQL, tokens in logs, disabled SSL checks.
+Open `pom.xml` to see which Spring version you run, then read the docs for that version. Spring Framework 7, for example, already ships `@Retryable` and `RetryTemplate`. If you keep asking the AI until something compiles, you may end up with a workaround you don't understand.
 
-## 2. Why the test first?
+## 2. Write the red test before pasting the code
 
-- A red test proves you understood the bug.
-- Green after the change proves the suggestion really fixes it.
-- Run the whole suite so nothing else broke; the smaller the diff, the easier to check.
+Say an empty cart makes the API return 500. Write a test that sends an empty cart and expects 400, and check that it fails; now you know you understood the bug. Paste the suggestion in, and a green test means that bug is gone. Then run the whole suite to see whether anything else broke.
+
+## 3. Read the diff for four things
+
+- A hidden error: a `try/catch` that swallows the exception turns the test green too.
+- Edge cases: `null`, an empty list, two requests at once.
+- Security holes: SQL built from strings, tokens in logs, SSL checks turned off.
+- Changes that have nothing to do with the bug. Take them out to keep the diff small.
 
 ## Follow-up questions
 
-- **The AI wrote the test too?** Check the test goes red when you remove the fix; a test that can't fail is useless.
-- **Interviewer asks "do you use AI?"** Answer honestly and describe how you verify; that's what they want to hear.
-- **Trap:** "It compiles and runs on my machine, so it's right." Running code can still have wrong logic, missed edge cases or a security hole.
+- **What if the AI wrote the test too?** Remove the fix and run it again. If it stays green, it doesn't test this bug.
+- **The interviewer asks "do you use AI?"** Answer honestly, then describe how you verify, following the steps above.
+- **Trap:** It compiles, it runs on your machine, so you push. Your machine has one user, so a bug with two requests at once only shows up in production.

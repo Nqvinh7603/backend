@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Không đọc từ dòng 1 tới 1.400.** Để **máy chạy hết cổng kiểm**, rồi **phân loại theo rủi ro**: tiền, quyền, migration thì đọc từng dòng.
+Để máy chạy hết cổng kiểm, yêu cầu tách đổi tên khỏi đổi logic, rồi đọc từng dòng ở vùng tiền, quyền, dữ liệu cá nhân, migration.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,29 @@ flowchart TD
 2. Đòi test hành vi cũ trước refactor.
 3. Người ký vùng rủi ro cao.
 
-## 1. Quy trình duyệt?
+## 1. Một dấu `>=` lẫn giữa hàng trăm dòng đổi tên
 
-Giống kiểm hàng nhập kho: máy quét mã vạch kiểm số lượng trước, người chỉ mở kiểm kỹ những thùng hàng giá trị cao.
+Agent đổi `getUser` thành `findUser` ở khắp repo, và trong cùng PR sửa điều kiện miễn phí ship từ `>=` thành `>`. Thế là đơn vừa chạm mức 500.000 đồng lại phải trả ship. Đọc lần lượt từ đầu thì tới dòng đó mắt đã mỏi.
 
-- Máy chạy: compile, test, ArchUnit, linter, quét secret và thư viện, lint migration.
-- PR trộn đổi tên với đổi logic: yêu cầu tách thành hai PR.
-- Người đọc kỹ vùng rủi ro, lướt phần còn lại.
+Nên trả PR lại, xin tách làm hai: một PR chỉ đổi tên, một PR đổi logic. PR đổi tên có compiler và test kiểm gần hết, bạn chỉ cần lướt.
 
-## 2. Phân loại rủi ro thế nào?
+## 2. Việc của máy, việc của người
 
-| Mức | Vùng | Cách duyệt |
-|---|---|---|
-| Cao | tiền, quyền, dữ liệu cá nhân, migration, concurrency | đọc từng dòng |
-| Vừa | logic nghiệp vụ thường | đọc kỹ, chạy thử |
-| Thấp | đổi tên, format, tài liệu | duyệt lướt |
+Trước khi mở diff, CI phải xong:
 
-## 3. Test do agent viết có tin được không?
+- compile, test, linter
+- ArchUnit
+- quét secret và thư viện
+- lint migration
 
-Test cùng agent viết sau code hay kiểm lại đúng điều nó tin, kể cả lỗi. Dùng mutation test (PIT) để xem test có thật sự bắt được thay đổi hành vi.
+Phần còn lại xếp theo thiệt hại nếu sai. Tiền, quyền, dữ liệu cá nhân, migration và code chạy đồng thời thì đọc từng dòng, phải có người ký. Logic nghiệp vụ thường thì đọc kỹ rồi chạy thử. Format và tài liệu thì lướt.
+
+## 3. Bộ test xanh do chính agent viết
+
+Agent viết `>` rồi viết test theo code đó, nên test xác nhận luôn cái sai. Đòi test hành vi cũ trước refactor: đơn 500.000 đồng được miễn ship, xanh trên code cũ. Vùng quan trọng thì thêm mutation test (PIT): nó tự sửa code xem test có đỏ không.
 
 ## Câu hỏi nối tiếp
 
-- **AI duyệt PR được không?** Được ở lượt đầu, nhưng người ký vùng rủi ro cao.
-- **Vì sao PR do AI viết khó duyệt?** To, trộn nhiều loại thay đổi, viết tự tin nên lỗi trông như đúng.
-- **Bẫy:** "Test xanh hết nên merge được." Test cùng agent viết có thể khẳng định chính lỗi của nó.
+- **AI duyệt PR được không?** Được ở lượt đầu. Vùng rủi ro cao vẫn cần người ký.
+- **Vì sao PR do AI viết khó duyệt?** PR to, trộn nhiều loại thay đổi, code gọn nên chỗ sai trông như đúng.
+- **Bẫy:** Thấy test xanh hết là bấm merge. Nếu test và code cùng một agent viết, màu xanh chỉ cho biết chúng khớp nhau.

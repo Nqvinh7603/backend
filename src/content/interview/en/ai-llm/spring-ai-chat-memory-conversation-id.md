@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-An LLM remembers nothing between two calls. Chat memory stores earlier messages under a **conversation id**, and an advisor inserts them into the prompt on every call. Each chat session needs its own id.
+An LLM remembers nothing between two calls. Chat memory stores earlier messages under a conversation id, and an advisor inserts them into the prompt on every call.
 
 | Part | Job |
 |---|---|
@@ -34,13 +34,13 @@ An LLM remembers nothing between two calls. Chat memory stores earlier messages 
 
 **3 points to say:**
 
-1. Memory means the app resends history; the model does not remember.
+1. The app resends history; the model does not remember.
 2. One conversation id per chat session.
 3. Cap the number of messages to save tokens.
 
-## 1. What does the code look like?
+## 1. "Cancel it", but which order
 
-As in the Spring AI 1.0 docs:
+A customer asks "Where is order 1042?", reads the answer and types "Cancel it". If the app sends only the second message, the model can't know that "it" is order 1042. The advisor below puts the session's earlier messages before the new one (code from the Spring AI 1.0 docs):
 
 ```java
 ChatMemory chatMemory = MessageWindowChatMemory.builder().build();
@@ -56,18 +56,22 @@ chatClient.prompt()
     .content();
 ```
 
-A call without a conversation id throws `IllegalArgumentException`; there is no default id.
+Forget the id and the call throws `IllegalArgumentException`, because Spring AI has no default id.
 
-## 2. Where is the history stored?
+## 2. Two customers on one id
 
-The default is `InMemoryChatMemoryRepository`: lost on restart and not shared between instances. Production uses a repository backed by a database, such as `JdbcChatMemoryRepository`.
+Memory tells sessions apart only by the id you pass. Hard-code `"default"` to silence that exception and every customer's messages pile into one history, so one person sees another's orders. The app keeps running normally, so nothing warns you.
 
-## 3. What changed in newer versions?
+## 3. Restart the app and the history is gone
 
-The Spring AI 2.1 docs mark the `ChatMemory` API as deprecated in favour of **Session Memory**: `.advisors(SessionAdvisors.session("session-abc"))`. The idea is the same: history is tied to an id.
+By default messages sit in RAM (`InMemoryChatMemoryRepository`). A restart clears them, and with two instances each holds only part of the chat. In production, use `JdbcChatMemoryRepository` to store them in a database.
+
+## 4. From Spring AI 2.1 on
+
+The `ChatMemory` API is deprecated since 2.1 and goes away in 3.0. Its replacement is Session Memory, called with `.advisors(SessionAdvisors.session(sessionId))`. History is still tied to an id, as before.
 
 ## Follow-up questions
 
-- **Why keep only 20 messages?** A longer history costs more tokens and can overflow the context window.
-- **Where does the id come from?** The server derives it from the user or session; it does not trust an id sent by the client.
-- **Trap:** one fixed id for every user. Histories mix, and one user sees another's content.
+- **Why keep only 20 messages?** Every call resends the history, so a longer one costs more tokens and can overflow the context window.
+- **Where does the id come from?** The server derives it from the logged-in user and the chat session.
+- **Trap:** Accepting an id from the client without checking who owns it. Anyone who guesses someone else's id can carry on inside their history.

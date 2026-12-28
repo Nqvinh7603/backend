@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Prompts don't enforce permissions**: the model uses every word in its context. Permissions belong **in the vector query**, with tenant and groups taken **from the authenticated user**.
+Filter by permission inside the vector query, with tenant and groups taken from the authenticated user. Once a chunk is in the prompt, the model can use it.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,11 @@ flowchart TD
 2. Never take the tenant from params or the question.
 3. Update chunks in the same transaction as permission changes.
 
-## 1. How do permissions follow the data?
+## 1. The other branch's chunk gets in at retrieval
 
-Like a library that only brings out the books you may borrow: the librarian filters at the shelf, rather than handing you the whole stock and saying "don't read what isn't yours".
+Someone at the Hue branch asks about the dealer discount. The vector query takes the 8 chunks closest to the question with no tenant condition, so Da Nang's discount table lands in the prompt too. The model sees a number and answers with it, and the instruction in the prompt doesn't stop that.
+
+Put the condition in that same query:
 
 ```java
 var filter = new FilterExpressionBuilder();
@@ -51,18 +53,20 @@ vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
                                  filter.in("acl_group", principal.groups().toArray())).build()).build());
 ```
 
-## 2. Where else does it break?
+## 2. The filter is there and data still leaks
 
-- The tenant taken from a param, the body, or the user's question.
-- Concatenated filter strings instead of the builder.
-- Changing a document's permissions but forgetting its chunks' `acl_group`.
+It is usually one of these three:
 
-## 3. How do you prove it with tests?
+- The tenant is read from a param, the body or the question, so a client sees another branch by changing the value.
+- The filter is built by joining strings, so user input can rewrite the condition. Use the builder as above.
+- A document's permissions changed but its chunks still carry the old `acl_group`.
 
-Testcontainers runs PostgreSQL + pgvector, a fake `ChatModel` captures the prompt; assert a tenant-A user **never** gets tenant B's chunks.
+## 3. A test that captures the prompt before the model
+
+Run PostgreSQL with pgvector in Testcontainers, load documents for tenants A and B, then have a user of A ask something only B's documents can answer. A fake `ChatModel` keeps the prompt it receives, and the test fails if any chunk of B is in it.
 
 ## Follow-up questions
 
-- **Filter after taking the top-k?** You easily lose results and still risk leaks; filter inside the query.
+- **Can you take the top-k and filter in Java afterwards?** Better not. If 6 of the 8 chunks belong to other tenants you are left with 2, and one forgotten filter is a leak.
 - **Is caching answers dangerous?** Yes, if the cache key doesn't include tenant and permissions.
-- **Trap:** "Telling the prompt 'answer only within permissions' is enough." The model uses every word in context; filter in the query.
+- **Trap:** Making the prompt stricter and trusting it after a few good tries. The chunk is still in the context, so a clever question gets the data out again.

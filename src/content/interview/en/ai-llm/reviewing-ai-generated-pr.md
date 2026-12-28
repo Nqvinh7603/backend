@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-**Don't read from line 1 to line 1,400.** Let **machines run every gate** first, then **triage by risk**: money, permissions, personal data and migrations get read line by line.
+Let machines run every check, ask for renames to be split from logic changes, then read money, permissions, personal data and migrations line by line.
 
 ```mermaid
 flowchart TD
@@ -41,28 +41,29 @@ flowchart TD
 2. Require tests of the old behaviour before refactoring.
 3. A human signs off on high-risk areas.
 
-## 1. What's the review process?
+## 1. One `>=` lost among hundreds of renamed lines
 
-Like checking goods into a warehouse: a barcode scanner counts everything first, and people only open the high-value boxes.
+The agent renames `getUser` to `findUser` across the repo, and in the same PR changes the free-shipping condition from `>=` to `>`. Now an order of exactly 500,000 dong, right at the free-shipping mark, pays for shipping. Read top to bottom and your eyes are tired by the time you reach that line.
 
-- Machines run: compile, tests, ArchUnit, linters, secret and dependency scans, migration lint.
-- A PR mixing renames and logic changes: ask for two PRs.
-- People read risky areas closely and skim the rest.
+So the first step is to send the PR back and ask for two: one that only renames, one that changes logic. The compiler and the tests check most of a rename, so you can skim that one.
 
-## 2. How do you triage risk?
+## 2. What machines check, what people read
 
-| Level | Areas | How to review |
-|---|---|---|
-| High | money, permissions, personal data, migrations, concurrency | line by line |
-| Medium | ordinary business logic | read carefully, run it |
-| Low | renames, formatting, docs | skim |
+Before you open the diff, CI should have finished:
 
-## 3. Can you trust tests the agent wrote?
+- compile, tests, linter
+- ArchUnit
+- secret and dependency scans
+- migration lint
 
-Tests the same agent writes after the code tend to check exactly what it believes, bugs included. Use mutation testing (PIT) to see whether tests really catch behaviour changes.
+Sort the rest by how much damage a mistake does. Money, permissions, personal data, migrations and concurrent code get read line by line, and a human signs off. Ordinary business logic gets a careful read and a trial run. Formatting and docs get a skim.
+
+## 3. Green tests written by the same agent
+
+The agent wrote `>` and then wrote tests from that code, so the tests confirm the mistake. Ask for tests of the old behaviour before the refactor: a 500,000 dong order ships free, green on the old code. For important areas, add mutation testing (PIT), which alters the code and checks whether a test fails.
 
 ## Follow-up questions
 
-- **Can AI review PRs?** For a first pass, but a human signs off on high-risk areas.
-- **Why are AI-written PRs hard to review?** They're big, mix kinds of change, and read confidently, so bugs look right.
-- **Trap:** "All tests are green, so it can merge." Tests the same agent wrote may confirm its own bugs.
+- **Can AI review PRs?** For a first pass, yes. High-risk areas still need a human to sign off.
+- **Why are AI-written PRs hard to review?** They are big, mix kinds of change, and the code is tidy, so the wrong parts look right too.
+- **Trap:** Merging because every test is green. If one agent wrote both tests and code, green only tells you they agree with each other.

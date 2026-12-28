@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-**Prompt không thi hành quyền**: model dùng mọi chữ trong ngữ cảnh. Quyền nằm **trong truy vấn vector**, tenant lấy **từ người dùng đã xác thực**.
+Lọc quyền ngay trong truy vấn vector, tenant và nhóm lấy từ người dùng đã xác thực. Chunk nào đã vào prompt thì model đều có thể dùng.
 
 ```mermaid
 flowchart TD
@@ -40,9 +40,11 @@ flowchart TD
 2. Tenant không lấy từ param hay câu hỏi.
 3. Đổi quyền thì cập nhật chunk cùng transaction.
 
-## 1. Quyền đi theo dữ liệu thế nào?
+## 1. Chunk của chi nhánh khác lọt vào từ bước tìm kiếm
 
-Giống thư viện chỉ đưa ra những cuốn bạn được mượn: thủ thư lọc ngay ở kệ, không phải đưa hết cả kho rồi dặn bạn "đừng đọc cuốn không phải của mình".
+Nhân viên chi nhánh Huế hỏi mức chiết khấu cho đại lý. Truy vấn vector lấy 8 chunk gần câu hỏi nhất mà không có điều kiện tenant, nên bảng chiết khấu của Đà Nẵng cũng vào prompt. Model thấy số thì trả lời theo số đó, lời dặn trong prompt không cản được.
+
+Thêm điều kiện vào chính truy vấn đó:
 
 ```java
 var filter = new FilterExpressionBuilder();
@@ -51,18 +53,20 @@ vectorStore.similaritySearch(SearchRequest.builder().query(question).topK(8)
                                  filter.in("acl_group", principal.groups().toArray())).build()).build());
 ```
 
-## 2. Những chỗ hay hỏng khác?
+## 2. Đã có filter mà vẫn lộ
 
-- Tenant lấy từ param, body hoặc từ câu hỏi người dùng.
-- Ghép chuỗi filter thay vì dùng builder.
-- Đổi quyền tài liệu mà quên cập nhật `acl_group` của các chunk.
+Thường là một trong ba chỗ sau:
 
-## 3. Chứng minh bằng test thế nào?
+- Tenant đọc từ param, body hoặc câu hỏi, nên client đổi giá trị là xem được chi nhánh khác.
+- Filter ghép bằng cộng chuỗi, nên giá trị người dùng gửi lên sửa được cả điều kiện. Dùng builder như trên.
+- Tài liệu đã đổi quyền nhưng các chunk vẫn giữ `acl_group` cũ.
 
-Testcontainers chạy PostgreSQL + pgvector, `ChatModel` giả bắt lại prompt; kiểm user tenant A **không bao giờ** nhận chunk của tenant B.
+## 3. Test bắt lại prompt trước khi tới model
+
+Dùng Testcontainers chạy PostgreSQL có pgvector, nạp tài liệu của tenant A và B, rồi cho user của A hỏi một câu mà chỉ tài liệu B trả lời được. `ChatModel` giả giữ lại prompt nhận được, trong đó có chunk nào của B là test đỏ.
 
 ## Câu hỏi nối tiếp
 
-- **Lọc sau khi lấy top-k được không?** Dễ thiếu kết quả và vẫn có rủi ro lộ; lọc ngay trong truy vấn.
+- **Lấy top-k xong rồi lọc trong Java được không?** Không nên. Lấy 8 chunk mà 6 chunk của tenant khác thì chỉ còn 2, và quên lọc một chỗ là lộ.
 - **Cache câu trả lời có nguy hiểm không?** Có, nếu khoá cache không gồm tenant và quyền.
-- **Bẫy:** "Dặn trong prompt 'chỉ trả lời theo quyền' là đủ." Model dùng mọi chữ trong ngữ cảnh; quyền phải lọc ở truy vấn.
+- **Bẫy:** Viết prompt cứng hơn rồi thử vài câu thấy ổn. Chunk vẫn nằm trong ngữ cảnh, nên gặp câu hỏi khéo là dữ liệu lại lộ.

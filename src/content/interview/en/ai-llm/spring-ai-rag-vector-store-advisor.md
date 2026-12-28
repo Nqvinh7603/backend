@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Load your documents into a `VectorStore`. When a question arrives, `QuestionAnswerAdvisor` finds the chunks closest to it and inserts them into the prompt, so the LLM answers from them.
+Load your documents into a `VectorStore`. When a question arrives, `QuestionAnswerAdvisor` finds the closest chunks and inserts them into the prompt, so the LLM answers from them.
 
 | Step | API |
 |---|---|
@@ -38,7 +38,9 @@ Load your documents into a `VectorStore`. When a question arrives, `QuestionAnsw
 2. The advisor inserts the found documents into the prompt.
 3. Tune `topK` and `similarityThreshold`.
 
-## 1. What does the code look like?
+## 1. Load once, search on every question
+
+The `add` line below runs first, before anyone has asked anything. `VectorStore` has the `EmbeddingModel` turn each chunk into a vector (an embedding), then stores it.
 
 ```java
 vectorStore.add(documents);                    // load once
@@ -50,9 +52,11 @@ String answer = chatClient.prompt()
     .content();
 ```
 
-`VectorStore` is a common interface; underneath it can be PGvector, Redis, Elasticsearch or Qdrant.
+When a question comes in, it is turned into a vector too, to find the nearest chunks. The advisor inserts them into the prompt, and the chat model reads it and writes the answer. `VectorStore` is an interface, so this code stays the same on PGvector, Redis, Elasticsearch or Qdrant.
 
-## 2. How do you tune the search?
+## 2. Two numbers to check when the bot goes off topic
+
+Log the chunks that were found before blaming the model. If the right one is missing, raise `topK`, the maximum number of chunks to take. If many are unrelated, raise `similarityThreshold` to drop chunks below that similarity.
 
 ```java
 QuestionAnswerAdvisor.builder(vectorStore)
@@ -60,14 +64,14 @@ QuestionAnswerAdvisor.builder(vectorStore)
     .build();
 ```
 
-`topK`: how many chunks to take at most. `similarityThreshold`: drop chunks below that similarity.
+Set it too high and some questions find nothing at all, so try real questions before settling on a value.
 
-## 3. What is `RetrievalAugmentationAdvisor`?
+## 3. Assembling the blocks yourself
 
-A RAG advisor built from pluggable blocks, such as `VectorStoreDocumentRetriever`. By default, when no document is found, it tells the model not to answer; change that with `allowEmptyContext(true)`.
+`RetrievalAugmentationAdvisor` lets you swap each part, for example `VectorStoreDocumentRetriever` for the search. When no document is found, by default it tells the model not to answer; change that with `allowEmptyContext(true)` on `ContextualQueryAugmenter`. For a first version, `QuestionAnswerAdvisor` is enough.
 
 ## Follow-up questions
 
-- **What should happen when nothing is found?** Answer "I don't know" instead of letting the model make something up.
-- **How do you filter by permission?** Filter inside the search using metadata, not after the text is already in the prompt.
-- **Trap:** "RAG retrains the model." The model does not change; documents are only inserted into the prompt at question time.
+- **What should happen when nothing is found?** Answer "I don't know" and don't let the model make something up.
+- **How do you filter by permission?** With metadata inside the search itself, before any chunk reaches the prompt.
+- **Trap:** Saying RAG retrains the model. The model doesn't change at all; edit a document and forget to load it again, and the bot keeps answering from the old version.

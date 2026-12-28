@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-`ChatClient` is Spring AI's fluent API for calling an LLM, much like `RestClient` for HTTP. Inject the `ChatClient.Builder` that Boot has configured, then call `prompt().user(...).call().content()`.
+`ChatClient` is Spring AI's API for calling an LLM, with chained calls in the style of `RestClient`. Inject the `ChatClient.Builder` that Boot has configured, then call `prompt().user(...).call().content()`.
 
 | Call | Returns |
 |---|---|
@@ -39,7 +39,9 @@ quiz:
 2. `call()` waits for the whole answer, `stream()` returns it in parts.
 3. `entity()` gives structured output.
 
-## 1. What does the code look like?
+## 1. From `GET /ai` to an answer
+
+`GET /ai?question=...` reaches the `ask` method. The question becomes the user message, `call()` sends it to the model and waits, and `content()` takes out the text for the browser.
 
 ```java
 @RestController
@@ -60,15 +62,19 @@ class AiController {
 }
 ```
 
-## 2. Where does the system prompt go?
+There is no URL or API key in the code; Boot reads them from configuration.
 
-Set it once when building the client:
+## 2. Standing instructions go in the constructor
+
+Instructions that apply to every request (the system prompt) are set once when you build the client, so no method has to repeat them:
 
 ```java
 builder.defaultSystem("You are the shop's assistant. Answer briefly.").build();
 ```
 
-## 3. How do you get structured output?
+## 3. Getting a record back instead of a string
+
+The code after this needs film titles in a `List`. A regex breaks as soon as the model words things differently, so declare a record and pass it to `entity()`:
 
 ```java
 record ActorFilms(String actor, List<String> movies) { }
@@ -79,8 +85,10 @@ ActorFilms films = chatClient.prompt()
     .entity(ActorFilms.class);
 ```
 
+Spring AI sends a description of the record's structure along, then turns the JSON that comes back into an object. The model still gets the structure wrong sometimes, so handle the failure too.
+
 ## Follow-up questions
 
-- **How does `ChatClient` differ from `ChatModel`?** `ChatModel` is the layer that calls one provider's model. `ChatClient` sits on top and adds advisors, tools and defaults.
-- **When do you stream?** When the user should see the text appear bit by bit instead of waiting for the whole answer.
-- **Trap:** "The LLM remembers the previous question." Every call is independent; to remember, add chat memory.
+- **How does `ChatClient` differ from `ChatModel`?** `ChatModel` calls one provider's model directly. `ChatClient` sits on top and adds advisors, tools and defaults.
+- **When do you stream?** When the answer is long and someone is waiting, so the text appears as it is written.
+- **Trap:** Assuming the LLM remembers the last question. Every `prompt()` is a new call, and without chat memory "what about the other one?" gets a guess.

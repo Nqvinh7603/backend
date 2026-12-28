@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-LLM không nhớ gì giữa hai lần gọi. Chat memory lưu tin nhắn cũ theo **conversation id**, rồi một advisor chèn chúng vào prompt mỗi lần gọi.
+LLM không nhớ gì giữa hai lần gọi. Chat memory lưu tin nhắn cũ theo conversation id, rồi một advisor chèn chúng vào prompt mỗi lần gọi.
 
 | Thành phần | Việc |
 |---|---|
@@ -38,9 +38,9 @@ LLM không nhớ gì giữa hai lần gọi. Chat memory lưu tin nhắn cũ the
 2. Mỗi phiên chat một conversation id.
 3. Giới hạn số tin để đỡ tốn token.
 
-## 1. Code trông thế nào?
+## 1. "Huỷ nó đi" là huỷ đơn nào
 
-Theo docs Spring AI 1.0:
+Khách hỏi "Đơn 1042 tới đâu rồi?", đọc trả lời xong gõ tiếp "Huỷ nó đi". Nếu app chỉ gửi câu thứ hai, model không thể biết "nó" là đơn 1042. Advisor dưới đây chèn các tin cũ của phiên vào trước câu mới (code theo docs Spring AI 1.0):
 
 ```java
 ChatMemory chatMemory = MessageWindowChatMemory.builder().build();
@@ -56,18 +56,22 @@ chatClient.prompt()
     .content();
 ```
 
-Không truyền conversation id thì lời gọi ném `IllegalArgumentException`; không có id mặc định.
+Quên truyền id thì ném `IllegalArgumentException`, vì không có id mặc định.
 
-## 2. Lịch sử lưu ở đâu?
+## 2. Hai khách chung một id
 
-Mặc định là `InMemoryChatMemoryRepository`: mất khi restart, không chia sẻ giữa các instance. Production dùng repository lưu xuống DB, ví dụ `JdbcChatMemoryRepository`.
+Memory chỉ phân biệt các phiên bằng id bạn truyền vào. Ghi cứng `"default"` cho hết exception trên thì tin của mọi khách dồn vào một lịch sử, người này thấy chuyện đơn hàng của người kia. App vẫn chạy, không báo lỗi gì.
 
-## 3. Bản mới thay đổi gì?
+## 3. Restart app là mất lịch sử
 
-Docs Spring AI 2.1 ghi API `ChatMemory` đã deprecated, thay bằng **Session Memory**: `.advisors(SessionAdvisors.session("session-abc"))`. Ý tưởng không đổi: lịch sử gắn với một id.
+Mặc định tin nhắn nằm trong RAM (`InMemoryChatMemoryRepository`). Restart là hết, chạy hai instance thì mỗi bên giữ một phần. Production nên dùng `JdbcChatMemoryRepository`, lưu xuống DB.
+
+## 4. Từ Spring AI 2.1
+
+API `ChatMemory` đã deprecated từ 2.1 và sẽ bị bỏ ở 3.0. Bản thay thế là Session Memory, gọi bằng `.advisors(SessionAdvisors.session(sessionId))`, vẫn gắn lịch sử với một id.
 
 ## Câu hỏi nối tiếp
 
-- **Vì sao chỉ giữ 20 tin?** Lịch sử càng dài càng tốn token và có thể vượt context window.
-- **Id lấy từ đâu?** Server suy ra từ user hoặc phiên, không tin id client tự gửi lên.
-- **Bẫy:** dùng một id cố định cho mọi user. Lịch sử bị trộn, người này thấy nội dung của người kia.
+- **Vì sao chỉ giữ 20 tin?** Lịch sử được gửi lại mỗi lần, càng dài càng tốn token, dễ vượt context window.
+- **Id lấy từ đâu?** Server suy ra từ user đã đăng nhập và phiên chat.
+- **Bẫy:** Nhận id client gửi lên mà không kiểm chủ. Ai đoán được id của người khác là chat tiếp được trong lịch sử của họ.

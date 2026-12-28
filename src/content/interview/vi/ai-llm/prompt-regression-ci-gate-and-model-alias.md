@@ -24,7 +24,7 @@ quiz:
 
 ## Trả lời ngắn
 
-Xem **`gen_ai.response.model`** trong trace: bản có ngày mới nghĩa là gọi **qua alias** và provider đã chuyển nó. Việc ngay: **ghim phiên bản có ngày**.
+Xem `gen_ai.response.model` trong trace. Ra bản có ngày mới hơn nghĩa là bạn gọi qua alias và provider đã chuyển nó. Ghim lại bản có ngày trước.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,30 @@ flowchart TD
 2. Cổng CI so với baseline theo từng slice.
 3. Case sát ngưỡng chạy nhiều lần lấy đa số.
 
-## 1. Vì sao nghi alias?
+## 1. Trace đêm qua ghi một model khác
 
-Giống đặt món "món đặc biệt hôm nay": tên không đổi mà món mỗi ngày một khác. Không ai đổi prompt hay code mà điểm giảm, trace lại hiện model có ngày phát hành mới, nghĩa là `-latest` đã trỏ sang bản khác.
+Đặt trace của hai đêm cạnh nhau. Prompt giống hệt, commit giống hệt, chỉ `gen_ai.response.model` là khác: đêm qua nó mang ngày phát hành mới hơn. Code gọi tên `-latest`, và cái tên đó giờ trỏ sang bản mới.
+
+Đưa production về bản cũ trước đã:
 
 ```yaml
 spring.ai.openai.chat.model: your-model-2026-10-15   # ghim bản có ngày, không dùng -latest
 ```
 
-ID của Claude từ 4.6, như `claude-opus-5-6`, không có ngày nhưng đã là bản ghim, không phải alias.
+ID của Claude từ 4.6, như `claude-opus-5-6`, không có ngày nhưng đã là bản ghim sẵn.
 
-## 2. Cổng CI thiết kế thế nào?
+## 2. Cổng đặt cứng 90% vẫn báo xanh
 
-- So với baseline của bản đang chạy, không dùng ngưỡng tuyệt đối như 95%.
-- Theo từng slice: "không slice nào giảm quá 3 điểm, tổng không giảm".
-- Đổi model có chủ đích thì chạy đánh giá như một thay đổi thường.
+Tổng điểm đêm qua đúng 90% nên qua được cổng đó, trong khi slice câu không dấu mất 27 điểm. Vì vậy hãy so với baseline của bản đang chạy, và so từng slice: không slice nào giảm quá 3 điểm, tổng không giảm.
 
-## 3. Giảm nhiễu thế nào?
+Cổng chạy trên PR nên chỉ bắt được thay đổi đi qua PR. Muốn nâng model thì sửa dòng cấu hình trên trong một PR để tập vàng chạy lại. Provider tự đổi thì phải nhờ bản đánh giá hằng đêm và cảnh báo.
 
-- Case sát ngưỡng chạy 2–3 lần, lấy đa số.
-- Đánh giá ở cùng `temperature` với production.
+## 3. Case lúc đậu lúc rớt
+
+Có case lần này đậu, lần sau rớt dù không ai đổi gì. Cho case sát ngưỡng chạy 3 lần lấy đa số, và đánh giá bằng đúng tham số của production, kể cả `temperature`.
 
 ## Câu hỏi nối tiếp
 
-- **Cảnh báo gì cho chuyện này?** Khi model trả về khác model mong đợi.
-- **Sửa prompt cho hợp model mới ngay có được không?** Ghim trước cho ổn định, rồi mới đánh giá bản mới.
-- **Bẫy:** "Hạ ngưỡng cổng là xong." Chỉ che vấn đề; gốc là model đổi mà bạn không biết.
+- **Đặt cảnh báo gì để biết sớm?** Báo khi model trả về khác model mong đợi.
+- **Sửa prompt cho hợp model mới luôn được không?** Ghim trước, rồi sửa prompt và đánh giá bản mới trong PR riêng.
+- **Bẫy:** Hạ ngưỡng thì pipeline xanh lại ngay, nhưng người gõ không dấu vẫn nhận câu trả lời tệ, và lần sau model đổi bạn cũng không hay.

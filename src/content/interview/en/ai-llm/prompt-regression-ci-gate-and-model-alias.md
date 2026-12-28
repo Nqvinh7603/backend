@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Check **`gen_ai.response.model`** in the trace first: a new dated version means you call **through an alias** and the provider moved it. The immediate fix is **pinning a dated version again**.
+Look at `gen_ai.response.model` in the trace. If it carries a newer date, you are calling through an alias and the provider has moved it. Pin the dated version again first.
 
 ```mermaid
 flowchart TD
@@ -40,29 +40,30 @@ flowchart TD
 2. The CI gate compares against the baseline per slice.
 3. Borderline cases run several times by majority.
 
-## 1. Why suspect the alias?
+## 1. Last night's trace names a different model
 
-Like ordering "today's special": the name stays the same but the dish changes daily. Nobody changed the prompt or code yet the score dropped, and the trace shows a newly dated model, so `-latest` now points elsewhere.
+Put the traces from both nights side by side. Same prompt, same commit, and only `gen_ai.response.model` differs: last night it carries a newer release date. The code calls a `-latest` name, and that name now points to the new release.
+
+Get production back on the old version first:
 
 ```yaml
 spring.ai.openai.chat.model: your-model-2026-10-15   # pin a dated version, not -latest
 ```
 
-Claude IDs from 4.6 on, like `claude-opus-5-6`, carry no date but are already pinned versions, not aliases.
+Claude IDs from 4.6 on, like `claude-opus-5-6`, carry no date but are already pinned.
 
-## 2. How is the CI gate designed?
+## 2. A gate fixed at 90% stays green
 
-- Compare against production's baseline, not an absolute threshold like 95%.
-- Per slice: "no slice drops more than 3 points, the total doesn't drop".
-- A deliberate model change is evaluated like any other change.
+Last night's total was exactly 90%, so it passes that gate while the no-diacritics slice loses 27 points. Compare with the baseline of the version in production instead, slice by slice: no slice drops more than 3 points, and the total doesn't drop.
 
-## 3. How do you reduce noise?
+The gate runs on PRs, so it only catches changes that arrive in one. To upgrade the model, edit the config line above in a PR and let the golden set run. A change on the provider's side has to be caught by the nightly evaluation and an alert.
 
-- Borderline cases run 2–3 times, taking the majority.
-- Evaluate at the same `temperature` as production.
+## 3. Cases that pass one run and fail the next
+
+Some cases flip between runs with nothing changed. Run the borderline ones 3 times and take the majority, and evaluate with the same settings as production, `temperature` included.
 
 ## Follow-up questions
 
-- **What alert catches this?** When the returned model differs from the expected one.
-- **Fix the prompt for the new model right away?** Pin first for stability, then evaluate the new version.
-- **Trap:** "Lower the gate threshold and you're done." That hides it; the root cause is a model change you didn't know about.
+- **Which alert tells you early?** One that fires when the model in the response differs from the one you expect.
+- **Can you adjust the prompt for the new model right away?** Pin first so production is stable, then change the prompt and evaluate the new version in its own PR.
+- **Trap:** Lowering the threshold turns the pipeline green at once, but people typing without diacritics still get bad answers, and you won't notice the next model change either.

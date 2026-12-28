@@ -24,7 +24,7 @@ quiz:
 
 ## Short answer
 
-Put `@Tool` on a Java method and pass the object to `ChatClient` with `.tools(...)`. The model only **requests** a tool call; your app runs the method and sends the result back.
+Put `@Tool` on a Java method and pass the object to `ChatClient` with `.tools(...)`. The model only requests a tool call; your app runs the method and sends the result back.
 
 | API | Job |
 |---|---|
@@ -39,13 +39,15 @@ Put `@Tool` on a Java method and pass the object to `ChatClient` with `.tools(..
 2. The `description` helps the model pick the right tool.
 3. Risky tools: check permissions in the app.
 
-## 1. What does the code look like?
+## 1. "What day is tomorrow?"
+
+The model has no clock, so it can only guess at this one. Give it a method that knows the time:
 
 ```java
 class DateTimeTools {
-    @Tool(description = "Get the current date and time in the user's timezone")
+    @Tool(description = "Get the current date and time in Vietnam")
     String getCurrentDateTime() {
-        return LocalDateTime.now().toString();
+        return LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).toString();
     }
 }
 
@@ -55,21 +57,25 @@ String answer = chatClient.prompt("What day is tomorrow?")
     .content();
 ```
 
-## 2. How does the tool loop run?
+That single `.call()` usually goes to the model twice:
 
-1. The app sends the prompt with the tool definitions.
-2. The model answers with a tool call request and its arguments.
-3. Spring AI runs the method and sends the result back to the model.
-4. This repeats until the model answers without calling a tool.
+1. The app sends the question with the tool definitions.
+2. The model asks to call `getCurrentDateTime`.
+3. Spring AI runs the method and sends the date and time back.
+4. The model works out tomorrow and answers.
 
-With `ChatClient`, Spring AI runs the whole loop for you.
+If the model needs another tool the loop goes round again, and `ChatClient` handles all of it.
 
-## 3. Why does the `description` matter?
+## 2. The model picks a tool by its description
 
-The model only reads the name and the description to decide which tool to call. Without a description only the method name is left, which is rarely clear enough.
+It can't read the method body. It sees the name, the `description` and the parameters. With two undescribed tools called `getOrder` and `findOrder`, it can easily pick the wrong one. Say what the tool returns, and describe parameters with `@ToolParam`.
+
+## 3. `.tools(...)` adds to `.defaultTools(...)`
+
+If the client already has order tools and one call adds a weather tool, the model sees both. So keep a refund tool out of the defaults and pass it only to the call that needs it.
 
 ## Follow-up questions
 
 - **What is `returnDirect`?** The tool result goes straight back to the caller instead of to the model.
 - **How do you declare an optional parameter?** `@ToolParam(required = false)`; by default every parameter is required.
-- **Trap:** "The model calls your API itself." The model cannot touch your systems; the app runs the tool, so the app must check permissions and arguments.
+- **Trap:** Trusting whatever arguments the model sends. A user can talk it into sending someone else's order id, so the method has to check permissions as it would for any request.
